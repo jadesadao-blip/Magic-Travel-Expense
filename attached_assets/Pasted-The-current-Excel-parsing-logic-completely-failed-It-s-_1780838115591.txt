@@ -1,0 +1,23 @@
+The current Excel parsing logic completely failed. It's reading '0' for all budgets and completely missing the expenses. Also, the file upload input restricts PDF files. Please fix these issues immediately with the following strict instructions:
+
+1. Fix the Upload Input: > Update the file input element to accept PDFs. Add accept='.xlsx, .xls, .pdf, application/pdf' to the input tag. Ensure your file handler doesn't crash if a PDF is selected.
+
+2. Completely Rewrite the Excel Parser Logic (Using SheetJS/XLSX):
+Your current parser is failing because the Excel file has multiple header rows, merged cells, and complex column layouts (LAK, CNY, USD columns). You MUST use a Row-by-Row Scanning approach instead of relying on standard JSON conversion.
+
+Implement this exact parsing algorithm:
+
+Read the sheet using XLSX.utils.sheet_to_json(worksheet, { header: 1 }) to get a raw array of arrays (rows and columns) to bypass merged-cell issues.
+
+Iterate through every row.
+
+Detecting Budgets: If a row's first column (or second) starts with a Roman numeral (I, II, III, IV, V), treat it as a Main Category. The budget amount is usually found by scanning the next few columns to the right for a valid number. Keep a special lookout for 'V. ເງິນແຮ' as the Advance Cash bucket.
+
+Detecting Expenses: Scan for the string 'VI. ສະສາງເງິນແຮ' (Clearance). Once you hit this row, switch the parser's mode to 'Expense Mode'. Any numbered row (1, 2, 3...) below this line is an Actual Expense, NOT a budget. Scan the columns to the right of the description to find the actual amount paid and determine the currency column.
+
+Detecting Sub-items: If a row is numbered (1, 2, 3...) but appears before the 'VI. ສະສາງເງິນແຮ' section, it is a Budget Sub-item.
+
+3. Currency Column Mapping:
+The Excel sheet has columns for LAK, CNY, and USD. Your parser must check the column index. If a number is found in the column designated for CNY, the currency property MUST be set to 'CNY', not 'LAK'.
+
+Please update the parseExcel utility function with this robust, raw-array scanning method. The current method of matching keys is too brittle for this template.

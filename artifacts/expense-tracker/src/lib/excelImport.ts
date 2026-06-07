@@ -38,20 +38,9 @@ export interface ImportParseResult {
 const CURRENCIES = ["LAK", "USD", "CNY", "VND", "THB"] as const;
 type Currency = (typeof CURRENCIES)[number];
 
-const ROMAN_NUMERAL_RE = /^\s*(I{1,3}|IV|V|VI{0,3}|IX|X)\s*[.)]\s*/i;
-const SECTION_VI_RE = /^\s*VI\s*[.)]/i;
-
-function detectCurrency(row: Record<string, unknown>, headers: string[]): { currency: Currency; amount: number } | null {
-  for (const cur of CURRENCIES) {
-    for (const h of headers) {
-      if (h.toUpperCase().includes(cur)) {
-        const val = parseFloat(String(row[h] ?? "").replace(/,/g, ""));
-        if (!isNaN(val) && val > 0) return { currency: cur, amount: val };
-      }
-    }
-  }
-  return null;
-}
+const ROMAN_NUMERAL_RE = /^\s*(I{1,3}|IV|VI{0,3}|IX|X)\s*[.):\s]/i;
+const SECTION_VI_RE = /^\s*VI\s*[.):\s]/i;
+const NUMBERED_ROW_RE = /^\s*(\d+)\s*[.):\s]/;
 
 function parseDate(raw: unknown): string | null {
   if (!raw) return null;
@@ -64,23 +53,17 @@ function parseDate(raw: unknown): string | null {
     }
   }
   const str = String(raw).trim();
-  const patterns = [
-    /^(\d{4})-(\d{2})-(\d{2})$/,
-    /^(\d{2})\/(\d{2})\/(\d{4})$/,
-    /^(\d{1,2})-(\d{1,2})-(\d{4})$/,
+  const patterns: [RegExp, (m: RegExpMatchArray) => string][] = [
+    [/^(\d{4})-(\d{2})-(\d{2})$/, m => m[0]],
+    [/^(\d{2})\/(\d{2})\/(\d{4})$/, m => `${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`],
+    [/^(\d{1,2})-(\d{1,2})-(\d{4})$/, m => `${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`],
   ];
-  for (const p of patterns) {
-    const m = str.match(p);
-    if (m) {
-      if (p === patterns[0]) return str;
-      if (p === patterns[1]) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
-      if (p === patterns[2]) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
-    }
+  for (const [pat, fmt] of patterns) {
+    const m = str.match(pat);
+    if (m) return fmt(m);
   }
   const d = new Date(str);
-  if (!isNaN(d.getTime())) {
-    return d.toISOString().slice(0, 10);
-  }
+  if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
   return null;
 }
 
@@ -122,8 +105,73 @@ function buildDefaultExchangeRates(baseCurrency: string): ExchangeRate[] {
     .map(([currency, rate]) => ({ currency, rate }));
 }
 
+/**
+ * Find the header row that contains currency column names and return a map of
+ * currency → column index. This is the key to correct currency detection.
+ */
+function findCurrencyColumns(rawRows: unknown[][]): {
+  headerRowIdx: number;
+  colIdx: Partial<Record<Currency, number>>;
+  remarkColIdx: number;
+} {
+  for (let i = 0; i < rawRows.length; i++) {
+    const row = rawRows[i].map(c => String(c ?? "").trim().toUpperCase());
+    const colIdx: Partial<Record<Currency, number>> = {};
+    for (let j = 0; j < row.length; j++) {
+      for (const cur of CURRENCIES) {
+        if (row[j] === cur || row[j].startsWith(cur)) {
+          if (colIdx[cur] === undefined) colIdx[cur] = j;
+        }
+      }
+    }
+    if (Object.keys(colIdx).length > 0) {
+      const remarkColIdx = row.findIndex(c => /REMARK|ໝາຍເຫດ|NOTE/i.test(c));
+      return { headerRowIdx: i, colIdx, remarkColIdx };
+    }
+  }
+  return { headerRowIdx: -1, colIdx: {}, remarkColIdx: -1 };
+}
+
+/**
+ * Given a data row (string array) and the currency column index map, find the
+ * first currency column that has a valid positive number and return it.
+ */
+function getAmountByCurrencyCol(
+  row: string[],
+  colIdx: Partial<Record<Currency, number>>,
+): { amount: number; currency: Currency } | null {
+  for (const cur of CURRENCIES) {
+    const idx = colIdx[cur];
+    if (idx === undefined || idx >= row.length) continue;
+    const raw = row[idx].replace(/,/g, "").trim();
+    const val = parseFloat(raw);
+    if (!isNaN(val) && val > 0) return { amount: val, currency: cur };
+  }
+  return null;
+}
+
+/**
+ * Scan to the right of the label columns to find any positive number,
+ * regardless of which exact column it lands in. Used as a fallback for
+ * budget rows where the currency header might not have been found.
+ */
+function scanRightForNumber(row: string[], startCol: number): number | null {
+  for (let j = startCol; j < row.length; j++) {
+    const val = parseFloat(row[j].replace(/,/g, "").trim());
+    if (!isNaN(val) && val > 0) return val;
+  }
+  return null;
+}
+
 export async function parseExpenseExcel(file: File): Promise<ImportParseResult> {
   const warnings: string[] = [];
+
+  const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+  if (isPdf) {
+    throw new Error(
+      "ໄຟລ໌ PDF ບໍ່ສາມາດ parse ຄ່າໃຊ້ຈ່າຍໄດ້ອັດຕະໂນມັດ — ກະລຸນາສົ່ງໄຟລ໌ .xlsx ທີ່ສ້າງຈາກ Excel"
+    );
+  }
 
   const buffer = await file.arrayBuffer();
   const wb = XLSX.read(buffer, { type: "array", cellDates: false, raw: false });
@@ -138,8 +186,8 @@ export async function parseExpenseExcel(file: File): Promise<ImportParseResult> 
   if (rawRows.length === 0) throw new Error("ໄຟລ໌ Excel ຫວ່າງເປົ່າ — ບໍ່ພົບຂໍ້ມູນ");
 
   const allText = rawRows.flat().map(c => String(c ?? "").trim()).filter(Boolean);
-
   const metaRows = rawRows.slice(0, Math.min(10, rawRows.length));
+
   const tripName =
     findMetaValue(metaRows, ["ໂຄງການ", "project", "ຊື່ການເດີນທາງ", "trip"]) ||
     findMetaValue(metaRows, ["ໜ້າວຽກ", "task"]) ||
@@ -170,24 +218,14 @@ export async function parseExpenseExcel(file: File): Promise<ImportParseResult> 
     exchangeRates,
   };
 
-  const categories: ParsedCategory[] = [];
-  const expenses: ParsedExpense[] = [];
-
-  let headerRowIdx = -1;
-  let headers: string[] = [];
-
-  for (let i = 0; i < rawRows.length; i++) {
-    const row = rawRows[i].map(c => String(c ?? "").trim());
-    if (row.some(c => /LAK|USD|CNY|VND|THB|ງົບ|ຈ່າຍ|ລວມ|budget|actual/i.test(c))) {
-      headerRowIdx = i;
-      headers = row;
-      break;
-    }
-  }
+  const { headerRowIdx, colIdx, remarkColIdx } = findCurrencyColumns(rawRows);
 
   if (headerRowIdx === -1) {
-    warnings.push("ບໍ່ພົບແຖວຫົວຂໍ້ (header) ທີ່ຊັດເຈນ — ຈະໃຊ້ການຄາດເດົາ");
+    warnings.push("ບໍ່ພົບຄໍລຳສະກຸນເງິນ (LAK/CNY/USD) — ຈະໃຊ້ການຄາດເດົາ");
   }
+
+  const categories: ParsedCategory[] = [];
+  const expenses: ParsedExpense[] = [];
 
   let inExpenseSection = false;
   let currentCategoryHint = "";
@@ -197,58 +235,67 @@ export async function parseExpenseExcel(file: File): Promise<ImportParseResult> 
 
   for (const rawRow of dataRows) {
     const row = rawRow.map(c => String(c ?? "").trim());
-    const firstCell = row[0] || row[1] || "";
-    if (!firstCell && row.every(c => !c)) continue;
 
-    if (SECTION_VI_RE.test(firstCell)) {
+    // Skip fully empty rows
+    if (row.every(c => !c)) continue;
+
+    // The "first meaningful cell" — try col 0 first, then col 1
+    const firstCell = row[0] || row[1] || "";
+    const secondCell = row[0] ? (row[1] || "") : "";
+
+    // ── Section VI: switch to expense mode ──────────────────────────────
+    if (SECTION_VI_RE.test(firstCell) || SECTION_VI_RE.test(secondCell)) {
       inExpenseSection = true;
       continue;
     }
 
-    const romanMatch = firstCell.match(ROMAN_NUMERAL_RE);
-    if (romanMatch && !inExpenseSection) {
+    // ── Budget section: Roman numeral rows (I–V) before VI ──────────────
+    if (!inExpenseSection && ROMAN_NUMERAL_RE.test(firstCell)) {
       const label = firstCell.replace(ROMAN_NUMERAL_RE, "").trim() ||
-        row.slice(1).find(c => c) || "";
+        row.slice(1).find(c => c && !/^\d/.test(c)) || "";
 
-      if (/ເງິນແຮ|advance|wallet|ວົງເງິນ/i.test(firstCell + label)) {
-        const found = detectCurrency(
-          Object.fromEntries(headers.map((h, i) => [h, row[i]])),
-          headers
-        );
-        if (found) {
-          categories.push({ categoryName: "ເງິນແຮ (Advance)", allocatedAmount: found.amount, currency: found.currency });
-          currentCategoryHint = "ເງິນແຮ (Advance)";
-        }
-      } else {
-        const found = detectCurrency(
-          Object.fromEntries(headers.map((h, i) => [h, row[i]])),
-          headers
-        );
+      const found = getAmountByCurrencyCol(row, colIdx);
+      const amount = found?.amount ?? scanRightForNumber(row, 2) ?? 0;
+      const currency = found?.currency ?? baseCurrency;
+
+      if (/ເງິນແຮ|advance|wallet|ວົງເງິນ/i.test(firstCell + " " + label)) {
         categories.push({
-          categoryName: label || `ໝວດ ${romanMatch[1]}`,
-          allocatedAmount: found?.amount ?? 0,
-          currency: found?.currency ?? baseCurrency,
+          categoryName: "ເງິນແຮ (Advance)",
+          allocatedAmount: amount,
+          currency,
         });
-        currentCategoryHint = label || `ໝວດ ${romanMatch[1]}`;
+        currentCategoryHint = "ເງິນແຮ (Advance)";
+      } else {
+        categories.push({
+          categoryName: label || firstCell.replace(ROMAN_NUMERAL_RE, "").trim() || `ໝວດ`,
+          allocatedAmount: amount,
+          currency,
+        });
+        currentCategoryHint = label || `ໝວດ`;
       }
       continue;
     }
 
+    // ── Expense section: numbered rows after VI ──────────────────────────
     if (inExpenseSection) {
-      const numberedMatch = firstCell.match(/^\d+[\s.)]/);
-      if (!numberedMatch && !firstCell) continue;
+      const numMatch = firstCell.match(NUMBERED_ROW_RE) || secondCell.match(NUMBERED_ROW_RE);
+      if (!numMatch) continue;
 
-      const descCell = row.find((c, i) => i > 0 && c && !/^\d+$/.test(c)) || firstCell;
+      // Description: first non-empty, non-numeric cell after the row number
+      const descStartCol = firstCell.match(NUMBERED_ROW_RE) ? 1 : 2;
+      const descCell =
+        row.slice(descStartCol).find(c => c && !/^\d+([,.]?\d+)?$/.test(c)) ||
+        firstCell.replace(NUMBERED_ROW_RE, "").trim() ||
+        "ລາຍຈ່າຍ";
 
-      const rowObj: Record<string, unknown> = {};
-      headers.forEach((h, i) => { rowObj[h] = row[i]; });
-
-      const found = detectCurrency(rowObj, headers);
+      // Amount + currency by column index (the core fix)
+      const found = getAmountByCurrencyCol(row, colIdx);
       if (!found && !isNoBillSheet) continue;
 
       const amountPaid = found?.amount ?? 0;
       const currency = found?.currency ?? baseCurrency;
 
+      // Date: scan the row for a parseable date within the trip range
       let expenseDate = startDate;
       for (const cell of row) {
         const d = parseDate(cell);
@@ -257,7 +304,6 @@ export async function parseExpenseExcel(file: File): Promise<ImportParseResult> 
           break;
         }
       }
-
       if (!expenseDate) {
         expenseDayCounter++;
         const d = new Date(startDate);
@@ -265,11 +311,7 @@ export async function parseExpenseExcel(file: File): Promise<ImportParseResult> 
         expenseDate = d.toISOString().slice(0, 10);
       }
 
-      const remarkIdx = headers.findIndex(h => /remark|ໝາຍເຫດ|note/i.test(h));
-      const remark = remarkIdx >= 0 ? row[remarkIdx] : "";
-
-      const budgetIdx = headers.findIndex(h => /budget|ງົບ|ຕັ້ງຕົ້ນ/i.test(h));
-      const budgetVal = budgetIdx >= 0 ? parseFloat(String(row[budgetIdx]).replace(/,/g, "")) : NaN;
+      const remark = remarkColIdx >= 0 && remarkColIdx < row.length ? row[remarkColIdx] : "";
 
       const exchangeRate = (() => {
         const r = exchangeRates.find(e => e.currency === currency);
@@ -277,10 +319,9 @@ export async function parseExpenseExcel(file: File): Promise<ImportParseResult> 
       })();
 
       expenses.push({
-        description: descCell || "ລາຍຈ່າຍ",
+        description: descCell,
         expenseDate,
         amountPaid,
-        budgetAmount: !isNaN(budgetVal) && budgetVal > 0 ? budgetVal : undefined,
         currency,
         exchangeRate,
         isNoBill: isNoBillSheet,
@@ -296,7 +337,7 @@ export async function parseExpenseExcel(file: File): Promise<ImportParseResult> 
   }
 
   if (expenses.length === 0) {
-    warnings.push("ບໍ່ພົບລາຍຈ່າຍ (VI) — ກວດເບິ່ງໂຄງສ້າງໄຟລ໌");
+    warnings.push("ບໍ່ພົບລາຍຈ່າຍ (VI) — ກວດເບິ່ງວ່າແຖວ VI. ສະສາງ... ມີຢູ່ໃນໄຟລ໌");
   }
 
   return { meta, categories, expenses, warnings };

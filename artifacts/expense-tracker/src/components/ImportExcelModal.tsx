@@ -198,7 +198,7 @@ export default function ImportExcelModal({ open, onOpenChange }: Props) {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".xlsx,.xls"
+              accept=".xlsx,.xls,.pdf,application/pdf"
               className="hidden"
               onChange={onFileInputChange}
             />
