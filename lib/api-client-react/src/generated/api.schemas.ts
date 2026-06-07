@@ -34,6 +34,8 @@ export interface CurrentUser {
   /** @nullable */
   department?: string | null;
   /** @nullable */
+  position?: string | null;
+  /** @nullable */
   defaultExchangeRates?: ExchangeRate[] | null;
 }
 
@@ -51,6 +53,7 @@ export interface UserUpdate {
   fullName?: string;
   employeeCode?: string;
   department?: string;
+  position?: string;
   role?: UserUpdateRole;
   /** @nullable */
   defaultExchangeRates?: ExchangeRate[] | null;

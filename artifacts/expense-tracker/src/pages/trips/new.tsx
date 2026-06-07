@@ -350,9 +350,9 @@ export default function TripNew() {
           <CardContent className="p-4 space-y-4">
             <div className="flex justify-between items-center">
               <div>
-                <Label>ອັດຕາແລກປ່ຽນ</Label>
+                <Label>ອັດຕາແລກປ່ຽນ (ສະເພາະການເດີນທາງນີ້)</Label>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  1 ໜ່ວຍ = ເທົ່າໃດກີບ (₭)
+                  ອັດຕາເຫຼົ່ານີ້ໃຊ້ສະເພາະທຣິບນີ້ເທົ່ານັ້ນ — 1 ໜ່ວຍ = ເທົ່າໃດກີບ (₭)
                 </p>
               </div>
               <Button

@@ -29,6 +29,7 @@ export const GetCurrentUserResponse = zod.object({
   "email": zod.string().nullish(),
   "role": zod.enum(['EMPLOYEE', 'MANAGER', 'FINANCE']),
   "department": zod.string().nullish(),
+  "position": zod.string().nullish(),
   "defaultExchangeRates": zod.array(zod.object({"currency": zod.string().min(1), "rate": zod.number()})).nullish()
 })
 
@@ -43,6 +44,7 @@ export const UpdateCurrentUserBody = zod.object({
   "fullName": zod.string().min(1).optional(),
   "employeeCode": zod.string().optional(),
   "department": zod.string().optional(),
+  "position": zod.string().optional(),
   "role": zod.enum(['EMPLOYEE', 'MANAGER', 'FINANCE']).optional(),
   "defaultExchangeRates": zod.array(zod.object({"currency": zod.string().min(1), "rate": zod.number()})).nullish()
 })
@@ -55,6 +57,7 @@ export const UpdateCurrentUserResponse = zod.object({
   "email": zod.string().nullish(),
   "role": zod.enum(['EMPLOYEE', 'MANAGER', 'FINANCE']),
   "department": zod.string().nullish(),
+  "position": zod.string().nullish(),
   "defaultExchangeRates": zod.array(zod.object({"currency": zod.string().min(1), "rate": zod.number()})).nullish()
 })
 
