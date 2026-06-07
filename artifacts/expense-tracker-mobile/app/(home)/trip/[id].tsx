@@ -173,7 +173,11 @@ function ExpenseRow({
     >
       <View style={s.icon}>
         {isDeleting ? (
-          <ActivityIndicator size="small" color={colors.primary} />
+          <ActivityIndicator
+            size="small"
+            color={colors.primary}
+            testID={`expense-row-spinner-${expense.id}`}
+          />
         ) : (
           <Feather
             name={expense.isNoBill ? "file-text" : "file"}

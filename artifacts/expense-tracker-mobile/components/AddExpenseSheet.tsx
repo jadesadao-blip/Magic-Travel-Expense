@@ -313,7 +313,10 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
       onRequestClose={handleClose}
     >
       <Pressable style={s.overlay} onPress={handleClose}>
-        <Pressable style={[s.sheet, { paddingBottom: bottomPad + 16 }]}>
+        <Pressable
+          style={[s.sheet, { paddingBottom: bottomPad + 16 }]}
+          testID="add-expense-sheet"
+        >
           <View style={s.handle} />
 
           <View style={s.sheetHeader}>
