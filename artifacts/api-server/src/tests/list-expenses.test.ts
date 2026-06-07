@@ -89,6 +89,23 @@ vi.mock("@clerk/express", () => ({
   clerkClient: {},
 }));
 
+// drizzle-orm mock — turn asc()/desc()/eq() into inspectable descriptors so
+// the @workspace/db mock can honour the handler's actual ORDER BY contract.
+// asc(col)/desc(col) capture the *column identity* and direction the handler
+// requests; the orderBy() mock below sorts using those descriptors. This means
+// a change to the handler's orderBy clause (different column, or desc instead
+// of asc) is reflected in the mocked result order — and therefore caught by an
+// ordering assertion that seeds rows unsorted.
+vi.mock("drizzle-orm", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("drizzle-orm")>();
+  return {
+    ...actual,
+    eq: (..._args: unknown[]) => ({ __op: "eq" }),
+    asc: (col: unknown) => ({ __order: "asc" as const, col }),
+    desc: (col: unknown) => ({ __order: "desc" as const, col }),
+  };
+});
+
 vi.mock("../lib/auth", () => ({
   requireAuth: (req: any, _res: any, next: any) => {
     req.appUser = {
@@ -139,8 +156,26 @@ vi.mock("@workspace/db", () => ({
               return {
                 where: function () {
                   return {
-                    orderBy: function () {
-                      return Promise.resolve(state.expenseRows);
+                    // Honour the handler's ORDER BY: the descriptors produced
+                    // by the mocked asc()/desc() carry the requested column and
+                    // direction, so we sort state.expenseRows exactly as the DB
+                    // would. Rows can therefore be seeded unsorted and the
+                    // response order reflects the handler's real orderBy clause.
+                    orderBy: function (
+                      ...orders: Array<{ __order: "asc" | "desc"; col: unknown }>
+                    ) {
+                      const sorted = [...state.expenseRows].sort((a, b) => {
+                        for (const o of orders) {
+                          const key = o.col as string;
+                          const dir = o.__order === "desc" ? -1 : 1;
+                          const av = a.expense[key] as string | number;
+                          const bv = b.expense[key] as string | number;
+                          if (av < bv) return -1 * dir;
+                          if (av > bv) return 1 * dir;
+                        }
+                        return 0;
+                      });
+                      return Promise.resolve(sorted);
                     },
                   };
                 },
@@ -153,8 +188,16 @@ vi.mock("@workspace/db", () => ({
   },
 
   tripsTable: {},
-  budgetCategoriesTable: {},
-  dailyExpensesTable: {},
+  // Column markers: the values are the property names the orderBy mock reads off
+  // each expense row, so asc(dailyExpensesTable.expenseDate) sorts by the row's
+  // expenseDate, asc(dailyExpensesTable.id) sorts by its id, etc.
+  budgetCategoriesTable: { id: "id", categoryName: "categoryName" },
+  dailyExpensesTable: {
+    id: "id",
+    tripId: "tripId",
+    categoryId: "categoryId",
+    expenseDate: "expenseDate",
+  },
   attachmentsTable: {},
 }));
 
@@ -266,6 +309,49 @@ describe("GET /api/trips/:tripId/expenses", () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toHaveLength(3);
+  });
+
+  // -------------------------------------------------------------------------
+  // Ordering — expenseDate ASC, then id ASC (the handler ORDER BY contract)
+  // -------------------------------------------------------------------------
+  //
+  // The handler orders results via
+  //   .orderBy(asc(dailyExpensesTable.expenseDate), asc(dailyExpensesTable.id))
+  // The drizzle mock interprets those asc()/desc() descriptors and sorts
+  // accordingly (see the @workspace/db mock above), so rows are seeded
+  // deliberately OUT OF ORDER. If the ORDER BY clause regresses — a different
+  // column, a flipped direction, a dropped tiebreak, or removal entirely — the
+  // mocked result order changes and these assertions fail.
+
+  it("returns expenses in expenseDate ASC, id ASC order with matching day numbers", async () => {
+    // Intentionally scrambled: dates out of order AND, within the shared
+    // 2025-06-02 date, the higher id (21) seeded before the lower id (20) to
+    // exercise the secondary id ASC tiebreak.
+    state.expenseRows = [
+      { expense: makeExpenseRow({ id: 30, expenseDate: "2025-06-05" }), categoryName: null },
+      { expense: makeExpenseRow({ id: 21, expenseDate: "2025-06-02" }), categoryName: null },
+      { expense: makeExpenseRow({ id: 10, expenseDate: "2025-06-01" }), categoryName: null },
+      { expense: makeExpenseRow({ id: 20, expenseDate: "2025-06-02" }), categoryName: null },
+    ];
+
+    const res = await request(app).get(LIST_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(4);
+
+    // Response array arrives sorted by expenseDate ASC, then id ASC.
+    expect(res.body.map((e: { id: number }) => e.id)).toEqual([10, 20, 21, 30]);
+    expect(res.body.map((e: { expenseDate: string }) => e.expenseDate.slice(0, 10))).toEqual([
+      "2025-06-01",
+      "2025-06-02",
+      "2025-06-02",
+      "2025-06-05",
+    ]);
+
+    // Day numbers are computed from the trip startDate (2025-06-01) and must
+    // line up with the sorted dates: day 1, day 2, day 2, day 5 — non-decreasing
+    // across the sorted result.
+    expect(res.body.map((e: { dayNumber: number }) => e.dayNumber)).toEqual([1, 2, 2, 5]);
   });
 
   // -------------------------------------------------------------------------
