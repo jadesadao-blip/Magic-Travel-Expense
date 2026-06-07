@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
 import { ArrowLeft, Receipt } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { categoryLabel } from "@/lib/utils";
 
 export default function TripDetail() {
   const [, params] = useRoute("/trips/:id");
@@ -138,7 +139,7 @@ export default function TripDetail() {
                     </div>
                     <div className="flex justify-between items-center text-xs">
                       <div className="text-muted-foreground flex items-center gap-2">
-                        {exp.categoryName && <Badge variant="outline" className="text-[10px] px-1.5 py-0">{exp.categoryName}</Badge>}
+                        <Badge variant="outline" className="text-[10px] px-1.5 py-0">{categoryLabel(exp.categoryId, exp.categoryName)}</Badge>
                         {exp.amountPaid !== exp.amountLak && <span>{exp.amountPaid} {exp.currency}</span>}
                       </div>
                       <div className="flex items-center gap-1">

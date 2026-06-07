@@ -1,6 +1,7 @@
 import React from "react";
 import { format } from "date-fns";
 import type { TripSummary } from "@workspace/api-client-react";
+import { categoryLabel } from "@/lib/utils";
 
 const STORAGE_PREFIX = `${import.meta.env.BASE_URL}api/storage`.replace(/\/{2,}/g, "/");
 
@@ -77,7 +78,7 @@ export default function PrintableReport({ summary }: { summary: TripSummary }) {
                   {exp.isNoBill && <span className="ml-2 text-xs">[ບໍ່ມີບິນ]</span>}
                 </div>
                 <div className="text-xs">
-                  {exp.categoryName ? `${exp.categoryName} • ` : ""}
+                  {categoryLabel(exp.categoryId, exp.categoryName)} • 
                   {exp.amountPaid} {exp.currency}
                   {exp.currency !== "LAK" ? ` (ອັດຕາ ${exp.exchangeRate})` : ""}
                 </div>
