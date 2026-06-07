@@ -638,7 +638,7 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
     overviewSpent: {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 22,
-      color: colors.foreground,
+      color: colors.primary,
     },
     overviewBudget: {
       fontFamily: "NotoSansLao_700Bold",
@@ -757,11 +757,6 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       paddingHorizontal: 16,
       paddingVertical: 14,
       gap: 8,
-      elevation: 4,
-      shadowColor: "#000",
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.3,
-      shadowRadius: 4,
     },
     fabText: {
       fontFamily: "NotoSansLao_700Bold",
