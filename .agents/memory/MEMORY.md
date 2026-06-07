@@ -1,2 +1,3 @@
 - [Object storage authorization](object-storage-auth.md) — private objects need per-path authz: linked via owner chain, fresh uploads via owner-scoped path; never trust client objectPath.
 - [Expense-tracker theming](expense-tracker-theming.md) — shadcn HSL-token app with no .dark toggle; set :root itself to the target theme; override @theme radius scale to globally reshape Tailwind rounded-* corners.
+- [Clerk sign-in bot protection](clerk-sign-in-bot-protection.md) — Turnstile silently blocks automated <SignIn> submit; test with testClerkAuth, not the Clerk UI; DOM auto-login works for real humans only.
