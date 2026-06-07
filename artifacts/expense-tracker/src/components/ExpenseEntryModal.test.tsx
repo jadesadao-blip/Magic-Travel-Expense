@@ -337,3 +337,42 @@ describe("ExpenseEntryModal save validation", () => {
     });
   });
 });
+
+describe("ExpenseEntryModal scan-to-save", () => {
+  it("saves the auto-filled expense with the attachment after a successful scan", async () => {
+    const user = userEvent.setup();
+    mocks.scanFn.mockResolvedValueOnce({
+      amount: 250,
+      currency: "thb",
+      date: "2026-06-01",
+      merchant: "Cafe Vientiane",
+    });
+
+    renderModal();
+    await uploadReceipt(user);
+
+    // Wait for the form to be populated by the scan result.
+    await waitFor(() => {
+      expect(screen.getByTestId("input-amount")).toHaveValue(250);
+    });
+
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    expect(mocks.createFn).toHaveBeenCalledTimes(1);
+    expect(mocks.createFn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tripId: 1,
+        data: expect.objectContaining({
+          description: "Cafe Vientiane",
+          amountPaid: 250,
+          currency: "THB",
+          expenseDate: new Date("2026-06-01").toISOString(),
+          isNoBill: false,
+          attachments: [
+            { fileType: "image/jpeg", fileUrl: "uploads/u1/receipt.jpg" },
+          ],
+        }),
+      }),
+    );
+  });
+});
