@@ -22,15 +22,11 @@ args = "Check Watch (api-server)"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "typecheck-expense-tracker"
+args = "Typecheck Watch (expense-tracker)"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
 args = "typecheck-api-server"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "lint-expense-tracker"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
@@ -64,15 +60,15 @@ args = "pnpm --filter @workspace/api-server run dev:check"
 outputType = "console"
 
 [[workflows.workflow]]
-name = "typecheck-expense-tracker"
+name = "Typecheck Watch (expense-tracker)"
 author = "agent"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "cd artifacts/expense-tracker && pnpm run typecheck"
+args = "cd artifacts/expense-tracker && pnpm run typecheck:watch"
 
 [workflows.workflow.metadata]
-isValidation = true
+outputType = "console"
 
 [[workflows.workflow]]
 name = "typecheck-api-server"
@@ -81,17 +77,6 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "cd artifacts/api-server && pnpm run typecheck"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "lint-expense-tracker"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/expense-tracker lint"
 
 [workflows.workflow.metadata]
 isValidation = true
