@@ -78,7 +78,7 @@ export default function GlobalAddExpense() {
         <button
           data-testid="fab-add-expense-global"
           onClick={handleFabClick}
-          className="flex items-center justify-center w-14 h-14 bg-primary text-primary-foreground rounded-full shadow-xl hover:scale-105 active:scale-95 transition-transform"
+          className="flex items-center justify-center w-16 h-16 bg-primary text-primary-foreground rounded-full shadow-[0_0_24px_-2px_hsl(var(--primary)/0.7)] hover:scale-105 active:scale-95 transition-transform"
           aria-label="ເພີ່ມຄ່າໃຊ້ຈ່າຍ"
         >
           <Plus className="w-6 h-6" />

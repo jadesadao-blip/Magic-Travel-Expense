@@ -129,13 +129,13 @@ export default function TripsList() {
                     <div className="flex justify-between items-end border-t pt-3">
                       <div>
                         <div className="text-xs text-muted-foreground mb-1">ຈ່າຍໄປແລ້ວ</div>
-                        <div className={`font-bold ${isOverBudget ? 'text-destructive' : 'text-foreground'}`}>
+                        <div className={`font-num font-bold tabular-nums ${isOverBudget ? 'text-destructive' : 'text-foreground'}`}>
                           {formatMoney(trip.totalSpent)}
                         </div>
                       </div>
                       <div className="text-right">
                         <div className="text-xs text-muted-foreground mb-1">ງົບປະມານລວມ</div>
-                        <div className="font-medium text-foreground">
+                        <div className="font-num font-semibold tabular-nums text-foreground">
                           {formatMoney(trip.totalBudget)}
                         </div>
                       </div>

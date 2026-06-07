@@ -48,18 +48,18 @@ export default function TripSummary() {
       <Card className={`border-none shadow-md ${summary.balanceType === 'REFUND' ? 'bg-success/10' : summary.balanceType === 'REIMBURSE' ? 'bg-warning/10' : 'bg-muted'}`}>
         <CardContent className="p-6 text-center">
           <p className="text-sm font-medium mb-2">{getBalanceTypeLao(summary.balanceType)}</p>
-          <div className={`text-4xl font-black mb-4 ${summary.balanceType === 'REFUND' ? 'text-success' : summary.balanceType === 'REIMBURSE' ? 'text-warning' : 'text-foreground'}`}>
+          <div className={`text-4xl font-num font-black tabular-nums mb-4 ${summary.balanceType === 'REFUND' ? 'text-success' : summary.balanceType === 'REIMBURSE' ? 'text-warning' : 'text-foreground'}`}>
             {formatMoney(Math.abs(summary.balance))}
           </div>
           
           <div className="grid grid-cols-2 gap-4 text-sm mt-6 pt-4 border-t border-border/50">
             <div>
               <div className="text-muted-foreground mb-1">ງົບປະມານລວມ</div>
-              <div className="font-semibold">{formatMoney(summary.totalBudget)}</div>
+              <div className="font-num font-bold tabular-nums">{formatMoney(summary.totalBudget)}</div>
             </div>
             <div>
               <div className="text-muted-foreground mb-1">ຈ່າຍໄປແລ້ວ</div>
-              <div className="font-semibold">{formatMoney(summary.totalSpent)}</div>
+              <div className="font-num font-bold tabular-nums">{formatMoney(summary.totalSpent)}</div>
             </div>
           </div>
         </CardContent>
@@ -70,7 +70,7 @@ export default function TripSummary() {
         {summary.categories.map(cat => (
           <div key={cat.id} className="flex justify-between items-center p-3 bg-card rounded-lg shadow-sm border border-border/50">
             <span className="font-medium text-sm">{cat.categoryName}</span>
-            <span className="font-bold text-sm">{formatMoney(cat.spentAmount)}</span>
+            <span className="font-num font-bold text-sm tabular-nums">{formatMoney(cat.spentAmount)}</span>
           </div>
         ))}
       </div>

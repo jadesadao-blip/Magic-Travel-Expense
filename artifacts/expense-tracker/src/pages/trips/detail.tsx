@@ -65,19 +65,19 @@ export default function TripDetail() {
           <div className="flex justify-between items-end mb-4">
             <div>
               <div className="text-sm opacity-80 mb-1">ຈ່າຍໄປແລ້ວ</div>
-              <div className={`text-2xl font-bold ${isOverBudget ? 'text-destructive-foreground bg-destructive px-2 rounded' : ''}`}>
+              <div className={`text-2xl font-num font-extrabold tabular-nums ${isOverBudget ? 'text-destructive-foreground bg-destructive px-2 rounded' : ''}`}>
                 {formatMoney(trip.totalSpent)}
               </div>
             </div>
             <div className="text-right">
               <div className="text-xs opacity-80 mb-1">ງົບປະມານ</div>
-              <div className="text-lg">{formatMoney(trip.totalBudget)}</div>
+              <div className="text-lg font-num font-bold tabular-nums">{formatMoney(trip.totalBudget)}</div>
             </div>
           </div>
           
           <div className="w-full h-2 bg-primary-foreground/20 rounded-full overflow-hidden">
             <div 
-              className={`h-full rounded-full ${isOverBudget ? 'bg-destructive-foreground' : 'bg-white'}`} 
+              className={`h-full rounded-full ${isOverBudget ? 'bg-destructive-foreground' : 'bg-primary-foreground'}`} 
               style={{ width: `${Math.min((trip.totalSpent / (trip.totalBudget || 1)) * 100, 100)}%` }}
             />
           </div>
@@ -96,7 +96,7 @@ export default function TripDetail() {
                 <CardContent className="p-3">
                   <div className="flex justify-between items-center mb-2">
                     <span className="font-semibold">{cat.categoryName}</span>
-                    <span className={`font-bold ${isCatOver ? 'text-destructive' : ''}`}>{formatMoney(cat.spentAmount)}</span>
+                    <span className={`font-num font-bold tabular-nums ${isCatOver ? 'text-destructive' : ''}`}>{formatMoney(cat.spentAmount)}</span>
                   </div>
                   <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
                     <div 
@@ -134,7 +134,7 @@ export default function TripDetail() {
                   <div key={exp.id} className="ml-4 p-3 bg-card rounded-xl shadow-sm border border-border/50 flex flex-col gap-2">
                     <div className="flex justify-between items-start">
                       <div className="font-medium text-sm">{exp.description}</div>
-                      <div className="font-bold text-sm">{formatMoney(exp.amountLak)}</div>
+                      <div className="font-num font-bold text-sm tabular-nums">{formatMoney(exp.amountLak)}</div>
                     </div>
                     <div className="flex justify-between items-center text-xs">
                       <div className="text-muted-foreground flex items-center gap-2">

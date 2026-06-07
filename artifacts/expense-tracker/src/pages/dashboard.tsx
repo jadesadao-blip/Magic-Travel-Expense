@@ -69,7 +69,7 @@ export default function Dashboard() {
               <Wallet className="w-4 h-4" />
               <span className="text-xs font-medium">ງົບປະມານລວມ</span>
             </div>
-            <div className="text-lg font-bold truncate">{formatMoney(totalBudget)}</div>
+            <div className="text-lg font-num font-extrabold tabular-nums truncate">{formatMoney(totalBudget)}</div>
           </CardContent>
         </Card>
         
@@ -80,7 +80,7 @@ export default function Dashboard() {
               <CheckCircle2 className="w-4 h-4" />
               <span className="text-xs font-medium">ຈ່າຍໄປແລ້ວ</span>
             </div>
-            <div className={`text-lg font-bold truncate ${isOverBudget ? 'text-destructive' : ''}`}>
+            <div className={`text-lg font-num font-extrabold tabular-nums truncate ${isOverBudget ? 'text-destructive' : ''}`}>
               {formatMoney(totalSpent)}
             </div>
           </CardContent>
@@ -107,7 +107,7 @@ export default function Dashboard() {
                       </div>
                     </div>
                     <div className="flex justify-between items-end">
-                      <div className="text-sm font-medium">
+                      <div className="text-sm font-num font-semibold tabular-nums">
                         {formatMoney(trip.totalSpent)} <span className="text-xs text-muted-foreground font-normal">/ {formatMoney(trip.totalBudget)}</span>
                       </div>
                       <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden">
