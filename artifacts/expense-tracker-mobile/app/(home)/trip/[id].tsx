@@ -82,7 +82,7 @@ function LongPressHint({ colors }: { colors: ReturnType<typeof import("@/hooks/u
             flex: 1,
           }}
         >
-          ກົດຄ້າງໃສ່ລາຍຈ່າຍເພື່ອລຶບ
+          ກົດຄ້າງໃສ່ລາຍຈ່າຍເພື່ອແກ້ໄຂ ຫຼື ລຶບ
         </Text>
         <Feather name="x" size={13} color={colors.mutedForeground} />
       </Animated.View>
@@ -261,6 +261,22 @@ export default function TripDetailScreen() {
     );
   }
 
+  function handleLongPressMenu(expense: Expense) {
+    Alert.alert(
+      expense.description,
+      undefined,
+      [
+        { text: "ຍົກເລີກ", style: "cancel" },
+        { text: "ແກ້ໄຂ", onPress: () => setEditingExpense(expense) },
+        {
+          text: "ລຶບ",
+          style: "destructive",
+          onPress: () => handleDeletePress(expense),
+        },
+      ]
+    );
+  }
+
   useEffect(() => {
     if (trip) {
       navigation.setOptions({ title: trip.tripName });
@@ -431,7 +447,7 @@ export default function TripDetailScreen() {
                       key={exp.id}
                       expense={exp}
                       onPress={() => setEditingExpense(exp)}
-                      onLongPress={() => handleDeletePress(exp)}
+                      onLongPress={() => handleLongPressMenu(exp)}
                       testID={`expense-row-${exp.id}`}
                     />
                   ))}

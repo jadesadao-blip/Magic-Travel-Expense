@@ -5,9 +5,11 @@ import { signInAs, getClerkToken } from "./session";
  * E2E coverage for the expense deletion flow in the mobile app.
  *
  * The delete flow is: long-press an expense row → react-native Alert.alert
- * shows a confirmation dialog (window.confirm on web) → user confirms → the
- * DELETE /api/expenses/:id call fires → on success, queries are invalidated
- * and the row disappears; on failure, an error alert is shown.
+ * shows a two-option action sheet (Edit / Delete) as a confirm dialog on web
+ * (OK = Delete, Cancel = cancel) → user accepts → a second confirm dialog
+ * asks for final confirmation → user accepts → the DELETE /api/expenses/:id
+ * call fires → on success, queries are invalidated and the row disappears;
+ * on failure, an error alert is shown.
  *
  * Auth uses the same backend-ticket path as the web e2e suite: Clerk's
  * front-end password flow returns needs_client_trust in a headless browser
@@ -161,10 +163,11 @@ test(
     // timeline query is invalidated + re-fetched.
     await expect(expenseRow).toBeHidden({ timeout: 20_000 });
 
-    // A confirm dialog must have appeared for the long-press to have
-    // triggered the delete — catch misses where the dialog was never shown.
-    const confirmDialog = dialogs.find((d) => d.type === "confirm");
-    expect(confirmDialog).toBeTruthy();
+    // Two confirm dialogs must have appeared:
+    //   1. The action sheet (Edit / Delete) — OK maps to Delete on web.
+    //   2. The delete confirmation dialog.
+    const confirmDialogs = dialogs.filter((d) => d.type === "confirm");
+    expect(confirmDialogs.length).toBeGreaterThanOrEqual(2);
 
     // The description text is gone from the page.
     await expect(page.getByText(description)).toBeHidden();
@@ -172,11 +175,11 @@ test(
 );
 
 // ---------------------------------------------------------------------------
-// Cancelling the confirmation leaves the row intact
+// Cancelling the action sheet leaves the row intact
 // ---------------------------------------------------------------------------
 
 test(
-  "dismissing the confirmation dialog leaves the expense row on the timeline",
+  "dismissing the action sheet dialog leaves the expense row on the timeline",
   async ({ page }) => {
     await signInAs(page, EMPLOYEE_EMAIL);
     const token = await getClerkToken(page);
@@ -190,7 +193,8 @@ test(
     const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
     await expect(expenseRow).toBeVisible({ timeout: 20_000 });
 
-    // Dismiss (cancel) the confirmation dialog.
+    // Dismiss the first confirm dialog (the action sheet). On web, dismissing
+    // maps to the Cancel button, so no edit or delete action is taken.
     page.on("dialog", async (dialog) => {
       if (dialog.type() === "confirm") {
         await dialog.dismiss();
