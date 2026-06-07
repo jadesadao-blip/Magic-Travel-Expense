@@ -424,6 +424,19 @@ export default function TripDetailScreen() {
           />
         }
       >
+        <View style={s.brandedHeader}>
+          <View style={s.badge}>
+            <Text style={s.badgeText}>MT</Text>
+          </View>
+          <Text style={s.appName}>Magic Expense</Text>
+          <Text style={s.tripTitle}>{trip.tripName}</Text>
+          {trip.destination ? (
+            <Text style={s.tripSubtitle}>{trip.destination}</Text>
+          ) : (
+            <Text style={s.tripSubtitle}>{trip.startDate} → {trip.endDate}</Text>
+          )}
+        </View>
+
         <View style={s.overview}>
           <View style={s.overviewRow}>
             <View>
@@ -610,6 +623,46 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       backgroundColor: colors.background,
       alignItems: "center",
       justifyContent: "center",
+    },
+    brandedHeader: {
+      alignItems: "center",
+      paddingHorizontal: 20,
+      paddingTop: 24,
+      paddingBottom: 8,
+      marginBottom: 8,
+    },
+    badge: {
+      width: 64,
+      height: 64,
+      backgroundColor: colors.primary,
+      borderRadius: colors.radius,
+      alignItems: "center",
+      justifyContent: "center",
+      marginBottom: 16,
+    },
+    badgeText: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 24,
+      color: colors.primaryForeground,
+    },
+    appName: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 14,
+      color: colors.mutedForeground,
+      marginBottom: 8,
+    },
+    tripTitle: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 26,
+      color: colors.foreground,
+      marginBottom: 6,
+      textAlign: "center",
+    },
+    tripSubtitle: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 14,
+      color: colors.mutedForeground,
+      textAlign: "center",
     },
     errorText: {
       fontFamily: "NotoSansLao_400Regular",
