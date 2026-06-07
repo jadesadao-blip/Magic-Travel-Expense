@@ -9,5 +9,7 @@
 export interface CategoryInput {
   /** @minLength 1 */
   categoryName: string;
+  subItem?: string | null;
   allocatedAmount: number;
+  currency?: string;
 }

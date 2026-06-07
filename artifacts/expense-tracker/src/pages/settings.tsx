@@ -66,7 +66,6 @@ export default function Settings() {
   const [editing, setEditing] = useState(false);
   const [fullName, setFullName] = useState("");
   const [department, setDepartment] = useState("");
-  const [position, setPosition] = useState("");
 
   const updateMutation = useUpdateCurrentUser({
     mutation: {
@@ -84,14 +83,12 @@ export default function Settings() {
   function startEditing(u: CurrentUser) {
     setFullName(u.fullName ?? "");
     setDepartment(u.department ?? "");
-    setPosition(u.position ?? "");
     setEditing(true);
   }
 
   function cancelEditing(u: CurrentUser) {
     setFullName(u.fullName ?? "");
     setDepartment(u.department ?? "");
-    setPosition(u.position ?? "");
     setEditing(false);
   }
 
@@ -150,11 +147,10 @@ export default function Settings() {
           {user.email && (
             <p className="text-sm text-muted-foreground mt-0.5 truncate">{user.email}</p>
           )}
-          {user.position && (
+          {user.department && (
             <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
               <BadgeCheck className="w-3 h-3" />
-              {user.position}
-              {user.department && ` · ${user.department}`}
+              {user.department}
             </p>
           )}
         </div>
@@ -193,7 +189,6 @@ export default function Settings() {
                     data: {
                       fullName: fullName.trim() || user.fullName,
                       department: department.trim(),
-                      position: position.trim(),
                     },
                   })
                 }
@@ -223,22 +218,13 @@ export default function Settings() {
             placeholder="ກຳນົດໂດຍຜູ້ດູແລລະບົບ"
           />
 
-          <div className="grid grid-cols-2 gap-3">
-            <ProfileField
-              label="ພະແນກ"
-              value={editing ? department : (user.department ?? "")}
-              editing={editing}
-              onChange={setDepartment}
-              placeholder="ເຊັ່ນ: ໄອທີ, ການຕະຫຼາດ"
-            />
-            <ProfileField
-              label="ຕຳແໜ່ງ"
-              value={editing ? position : (user.position ?? "")}
-              editing={editing}
-              onChange={setPosition}
-              placeholder="ເຊັ່ນ: ວິສະວະກອນ"
-            />
-          </div>
+          <ProfileField
+            label="ພະແນກ"
+            value={editing ? department : (user.department ?? "")}
+            editing={editing}
+            onChange={setDepartment}
+            placeholder="ເຊັ່ນ: ໄອທີ, ການຕະຫຼາດ"
+          />
 
           {!editing && (
             <p className="text-xs text-muted-foreground text-center pt-1">

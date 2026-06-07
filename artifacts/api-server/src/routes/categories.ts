@@ -71,11 +71,17 @@ router.post(
       .values({
         tripId: params.data.tripId,
         categoryName: parsed.data.categoryName,
+        subItem: parsed.data.subItem ?? null,
         allocatedAmount: parsed.data.allocatedAmount,
+        currency: parsed.data.currency ?? "LAK",
       })
       .returning();
 
-    res.status(201).json(serializeCategory(category, 0));
+    const [tripForRates] = await db
+      .select({ exchangeRates: tripsTable.exchangeRates })
+      .from(tripsTable)
+      .where(eq(tripsTable.id, params.data.tripId));
+    res.status(201).json(serializeCategory(category, 0, tripForRates?.exchangeRates ?? []));
   },
 );
 
@@ -114,7 +120,11 @@ router.patch(
       .returning();
 
     const spent = await categorySpent(updated.id);
-    res.json(UpdateCategoryResponse.parse(serializeCategory(updated, spent)));
+    const [tripForRates] = await db
+      .select({ exchangeRates: tripsTable.exchangeRates })
+      .from(tripsTable)
+      .where(eq(tripsTable.id, updated.tripId));
+    res.json(UpdateCategoryResponse.parse(serializeCategory(updated, spent, tripForRates?.exchangeRates ?? [])));
   },
 );
 

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Link } from "wouter";
+import CreateTripModal from "@/components/CreateTripModal";
 import { useListTrips, getListTripsQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey } from "@workspace/api-client-react";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -45,6 +46,7 @@ export default function TripsList() {
     query: { queryKey: getListTripsQueryKey() },
   });
   const [tab, setTab] = useState<TripStatus>("all");
+  const [createOpen, setCreateOpen] = useState(false);
 
   if (isLoading) {
     return (
@@ -79,15 +81,14 @@ export default function TripsList() {
             {trips?.length ?? 0} ລາຍການທັງໝົດ
           </p>
         </div>
-        <Link href="/trips/new">
-          <button
-            data-testid="btn-create-trip"
-            className="flex items-center gap-2 bg-primary text-black px-4 py-2.5 rounded-xl font-bold text-sm shadow-sm hover:opacity-90 active:scale-[0.98] transition-all"
-          >
-            <Plus className="w-4 h-4" strokeWidth={2.5} />
-            ສ້າງໃໝ່
-          </button>
-        </Link>
+        <button
+          data-testid="btn-create-trip"
+          onClick={() => setCreateOpen(true)}
+          className="flex items-center gap-2 bg-primary text-black px-4 py-2.5 rounded-xl font-bold text-sm shadow-sm hover:opacity-90 active:scale-[0.98] transition-all"
+        >
+          <Plus className="w-4 h-4" strokeWidth={2.5} />
+          ສ້າງໃໝ່
+        </button>
       </div>
 
       {/* Filter Tabs */}
@@ -122,11 +123,12 @@ export default function TripsList() {
           <p className="text-sm text-muted-foreground mb-6 max-w-xs">
             ຍັງບໍ່ມີລາຍການໃນໝວດໝູ່ນີ້.
           </p>
-          <Link href="/trips/new">
-            <button className="text-sm bg-primary text-black px-6 py-2.5 rounded-xl font-bold shadow-sm hover:opacity-90">
-              + ສ້າງລາຍການໃໝ່
-            </button>
-          </Link>
+          <button
+            onClick={() => setCreateOpen(true)}
+            className="text-sm bg-primary text-black px-6 py-2.5 rounded-xl font-bold shadow-sm hover:opacity-90"
+          >
+            + ສ້າງລາຍການໃໝ່
+          </button>
         </div>
       ) : (
         <div className="space-y-4">
@@ -207,6 +209,7 @@ export default function TripsList() {
           })}
         </div>
       )}
+      <CreateTripModal open={createOpen} onOpenChange={setCreateOpen} />
     </div>
   );
 }

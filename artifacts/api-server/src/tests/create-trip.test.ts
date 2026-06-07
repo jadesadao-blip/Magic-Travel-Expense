@@ -285,8 +285,8 @@ describe("POST /api/trips", () => {
     // insert #2 should have been called with the category rows
     expect(state.insertCallCount).toBe(2);
     expect(state.insertedCategoryValues).toEqual([
-      { tripId: 7, categoryName: "Accommodation", allocatedAmount: 3000000 },
-      { tripId: 7, categoryName: "Meals", allocatedAmount: 1000000 },
+      { tripId: 7, categoryName: "Accommodation", subItem: null, allocatedAmount: 3000000, currency: "LAK" },
+      { tripId: 7, categoryName: "Meals", subItem: null, allocatedAmount: 1000000, currency: "LAK" },
     ]);
   });
 

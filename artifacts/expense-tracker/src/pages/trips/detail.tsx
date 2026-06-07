@@ -101,20 +101,51 @@ export default function TripDetail() {
         </CardContent>
       </Card>
 
+      {/* Reserve card — sum of V. ເງິນແຮ categories */}
+      {(() => {
+        const reserveCats = (trip.categories ?? []).filter(c =>
+          c.categoryName.startsWith("V.")
+        );
+        if (reserveCats.length === 0) return null;
+        const totalReserve = reserveCats.reduce((s, c) => s + c.allocatedAmountLak, 0);
+        const reserveSpent = reserveCats.reduce((s, c) => s + c.spentAmount, 0);
+        const reserveRemaining = totalReserve - reserveSpent;
+        const isOver = reserveRemaining < 0;
+        return (
+          <Card className="border border-primary/30 shadow-sm bg-primary/5">
+            <CardContent className="p-4 flex justify-between items-center">
+              <div>
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-0.5">V. ເງິນແຮ — ຍອດຄົງເຫຼືອ</p>
+                <p className={`text-xl font-num font-extrabold tabular-nums ${isOver ? 'text-destructive' : 'text-primary'}`}>
+                  {formatMoney(reserveRemaining)}
+                </p>
+              </div>
+              <div className="text-right text-xs text-muted-foreground space-y-0.5">
+                <p>ວົງເງິນ: <span className="font-semibold text-foreground">{formatMoney(totalReserve)}</span></p>
+                <p>ໃຊ້ໄປ: <span className="font-semibold text-foreground">{formatMoney(reserveSpent)}</span></p>
+              </div>
+            </CardContent>
+          </Card>
+        );
+      })()}
+
       {/* Categories */}
       <div>
         <h3 className="text-sm font-bold mb-3 px-1">ໝວດໝູ່ງົບປະມານ</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {trip.categories?.map(cat => {
-            const perc = cat.allocatedAmount ? (cat.spentAmount / cat.allocatedAmount) * 100 : 0;
-            const isCatOver = cat.spentAmount > cat.allocatedAmount;
+            const perc = cat.allocatedAmountLak ? (cat.spentAmount / cat.allocatedAmountLak) * 100 : 0;
+            const isCatOver = cat.spentAmount > cat.allocatedAmountLak;
             return (
               <Card key={cat.id} className="border-none shadow-sm text-sm">
                 <CardContent className="p-3">
-                  <div className="flex justify-between items-center mb-2">
-                    <span className="font-semibold">{cat.categoryName}</span>
-                    <span className={`font-num font-bold tabular-nums ${isCatOver ? 'text-destructive' : ''}`}>{formatMoney(cat.spentAmount)}</span>
+                  <div className="flex justify-between items-center mb-1">
+                    <span className="font-semibold text-xs leading-tight">{cat.categoryName}</span>
+                    <span className={`font-num font-bold tabular-nums text-sm ${isCatOver ? 'text-destructive' : ''}`}>{formatMoney(cat.spentAmount)}</span>
                   </div>
+                  {cat.subItem && (
+                    <p className="text-[10px] text-muted-foreground mb-1.5 truncate">{cat.subItem}</p>
+                  )}
                   <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
                     <div 
                       className={`h-full rounded-full ${isCatOver ? 'bg-destructive' : perc > 80 ? 'bg-warning' : 'bg-primary'}`} 
@@ -123,7 +154,7 @@ export default function TripDetail() {
                   </div>
                   <div className="flex justify-between mt-1 text-[10px] text-muted-foreground">
                     <span>ເຫຼືອ {formatMoney(cat.remaining)}</span>
-                    <span>ຈາກ {formatMoney(cat.allocatedAmount)}</span>
+                    <span>ຈາກ {formatMoney(cat.allocatedAmountLak)}</span>
                   </div>
                 </CardContent>
               </Card>

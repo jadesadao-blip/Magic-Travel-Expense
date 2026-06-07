@@ -6,7 +6,6 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { UserUpdateRole } from './userUpdateRole';
-import type { ExchangeRate } from './exchangeRate';
 
 export interface UserUpdate {
   /** @minLength 1 */
@@ -14,6 +13,4 @@ export interface UserUpdate {
   employeeCode?: string;
   department?: string;
   role?: UserUpdateRole;
-  /** @nullable */
-  defaultExchangeRates?: ExchangeRate[] | null;
 }

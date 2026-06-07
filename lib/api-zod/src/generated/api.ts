@@ -28,9 +28,7 @@ export const GetCurrentUserResponse = zod.object({
   "fullName": zod.string(),
   "email": zod.string().nullish(),
   "role": zod.enum(['EMPLOYEE', 'MANAGER', 'FINANCE']),
-  "department": zod.string().nullish(),
-  "position": zod.string().nullish(),
-  "defaultExchangeRates": zod.array(zod.object({"currency": zod.string().min(1), "rate": zod.number()})).nullish()
+  "department": zod.string().nullish()
 })
 
 
@@ -44,9 +42,7 @@ export const UpdateCurrentUserBody = zod.object({
   "fullName": zod.string().min(1).optional(),
   "employeeCode": zod.string().optional(),
   "department": zod.string().optional(),
-  "position": zod.string().optional(),
-  "role": zod.enum(['EMPLOYEE', 'MANAGER', 'FINANCE']).optional(),
-  "defaultExchangeRates": zod.array(zod.object({"currency": zod.string().min(1), "rate": zod.number()})).nullish()
+  "role": zod.enum(['EMPLOYEE', 'MANAGER', 'FINANCE']).optional()
 })
 
 export const UpdateCurrentUserResponse = zod.object({
@@ -56,9 +52,7 @@ export const UpdateCurrentUserResponse = zod.object({
   "fullName": zod.string(),
   "email": zod.string().nullish(),
   "role": zod.enum(['EMPLOYEE', 'MANAGER', 'FINANCE']),
-  "department": zod.string().nullish(),
-  "position": zod.string().nullish(),
-  "defaultExchangeRates": zod.array(zod.object({"currency": zod.string().min(1), "rate": zod.number()})).nullish()
+  "department": zod.string().nullish()
 })
 
 
@@ -148,7 +142,7 @@ export const ListTripsResponse = zod.array(ListTripsResponseItem)
 
 export const createTripBodyBaseCurrencyDefault = `LAK`;
 
-
+export const createTripBodyCategoriesItemCurrencyDefault = `LAK`;
 
 export const CreateTripBody = zod.object({
   "tripName": zod.string().min(1),
@@ -163,7 +157,9 @@ export const CreateTripBody = zod.object({
 })).optional(),
   "categories": zod.array(zod.object({
   "categoryName": zod.string().min(1),
-  "allocatedAmount": zod.number()
+  "subItem": zod.string().nullish(),
+  "allocatedAmount": zod.number(),
+  "currency": zod.string().default(createTripBodyCategoriesItemCurrencyDefault)
 })).optional()
 })
 
@@ -200,7 +196,10 @@ export const GetTripResponse = zod.object({
   "id": zod.number(),
   "tripId": zod.number(),
   "categoryName": zod.string(),
+  "subItem": zod.string().nullish(),
+  "currency": zod.string(),
   "allocatedAmount": zod.number(),
+  "allocatedAmountLak": zod.number(),
   "spentAmount": zod.number(),
   "remaining": zod.number()
 }))
@@ -256,7 +255,10 @@ export const UpdateTripResponse = zod.object({
   "id": zod.number(),
   "tripId": zod.number(),
   "categoryName": zod.string(),
+  "subItem": zod.string().nullish(),
+  "currency": zod.string(),
   "allocatedAmount": zod.number(),
+  "allocatedAmountLak": zod.number(),
   "spentAmount": zod.number(),
   "remaining": zod.number()
 }))
@@ -329,7 +331,10 @@ export const GetTripSummaryResponse = zod.object({
   "id": zod.number(),
   "tripId": zod.number(),
   "categoryName": zod.string(),
+  "subItem": zod.string().nullish(),
+  "currency": zod.string(),
   "allocatedAmount": zod.number(),
+  "allocatedAmountLak": zod.number(),
   "spentAmount": zod.number(),
   "remaining": zod.number()
 })),
@@ -372,11 +377,13 @@ export const CreateCategoryParams = zod.object({
 })
 
 
-
+export const createCategoryBodyCurrencyDefault = `LAK`;
 
 export const CreateCategoryBody = zod.object({
   "categoryName": zod.string().min(1),
-  "allocatedAmount": zod.number()
+  "subItem": zod.string().nullish(),
+  "allocatedAmount": zod.number(),
+  "currency": zod.string().default(createCategoryBodyCurrencyDefault)
 })
 
 
@@ -392,14 +399,19 @@ export const UpdateCategoryParams = zod.object({
 
 export const UpdateCategoryBody = zod.object({
   "categoryName": zod.string().min(1).optional(),
-  "allocatedAmount": zod.number().optional()
+  "subItem": zod.string().nullish(),
+  "allocatedAmount": zod.number().optional(),
+  "currency": zod.string().optional()
 })
 
 export const UpdateCategoryResponse = zod.object({
   "id": zod.number(),
   "tripId": zod.number(),
   "categoryName": zod.string(),
+  "subItem": zod.string().nullish(),
+  "currency": zod.string(),
   "allocatedAmount": zod.number(),
+  "allocatedAmountLak": zod.number(),
   "spentAmount": zod.number(),
   "remaining": zod.number()
 })

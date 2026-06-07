@@ -33,10 +33,6 @@ export interface CurrentUser {
   role: CurrentUserRole;
   /** @nullable */
   department?: string | null;
-  /** @nullable */
-  position?: string | null;
-  /** @nullable */
-  defaultExchangeRates?: ExchangeRate[] | null;
 }
 
 export type UserUpdateRole = typeof UserUpdateRole[keyof typeof UserUpdateRole];
@@ -53,10 +49,7 @@ export interface UserUpdate {
   fullName?: string;
   employeeCode?: string;
   department?: string;
-  position?: string;
   role?: UserUpdateRole;
-  /** @nullable */
-  defaultExchangeRates?: ExchangeRate[] | null;
 }
 
 export interface ExchangeRate {
@@ -110,7 +103,10 @@ export interface BudgetCategory {
   id: number;
   tripId: number;
   categoryName: string;
+  subItem?: string | null;
+  currency: string;
   allocatedAmount: number;
+  allocatedAmountLak: number;
   spentAmount: number;
   remaining: number;
 }
@@ -132,7 +128,9 @@ export const TripInputStatus = {
 export interface CategoryInput {
   /** @minLength 1 */
   categoryName: string;
+  subItem?: string | null;
   allocatedAmount: number;
+  currency?: string;
 }
 
 export interface TripInput {
@@ -171,7 +169,9 @@ export interface TripUpdate {
 export interface CategoryUpdate {
   /** @minLength 1 */
   categoryName?: string;
+  subItem?: string | null;
   allocatedAmount?: number;
+  currency?: string;
 }
 
 export interface Attachment {

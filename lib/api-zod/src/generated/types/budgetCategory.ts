@@ -10,7 +10,10 @@ export interface BudgetCategory {
   id: number;
   tripId: number;
   categoryName: string;
+  subItem?: string | null;
+  currency: string;
   allocatedAmount: number;
+  allocatedAmountLak: number;
   spentAmount: number;
   remaining: number;
 }

@@ -33,6 +33,7 @@ import {
   serializeCategory,
   serializeExpense,
   attachmentsByExpenses,
+  lakRate,
 } from "../lib/tripData";
 
 const router: IRouter = Router();
@@ -112,7 +113,9 @@ router.post("/trips", requireAuth, async (req, res): Promise<void> => {
       data.categories.map((c) => ({
         tripId: trip.id,
         categoryName: c.categoryName,
+        subItem: c.subItem ?? null,
         allocatedAmount: c.allocatedAmount,
+        currency: c.currency ?? "LAK",
       })),
     );
   }
@@ -161,10 +164,14 @@ router.get("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
     .orderBy(asc(budgetCategoriesTable.id));
   const spentMap = await spentByCategories(row.trip.id);
 
+  const tripRates = row.trip.exchangeRates ?? [];
   const serializedCategories = categories.map((c) =>
-    serializeCategory(c, spentMap.get(c.id) ?? 0),
+    serializeCategory(c, spentMap.get(c.id) ?? 0, tripRates),
   );
-  const totalBudget = categories.reduce((s, c) => s + c.allocatedAmount, 0);
+  const totalBudget = serializedCategories.reduce(
+    (s, c) => s + c.allocatedAmountLak,
+    0,
+  );
   const tripSpent = await spentByTrips([row.trip.id]);
 
   res.json(
@@ -229,10 +236,14 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
     .where(eq(budgetCategoriesTable.tripId, updated.id))
     .orderBy(asc(budgetCategoriesTable.id));
   const spentMap = await spentByCategories(updated.id);
+  const updatedRates = updated.exchangeRates ?? [];
   const serializedCategories = categories.map((c) =>
-    serializeCategory(c, spentMap.get(c.id) ?? 0),
+    serializeCategory(c, spentMap.get(c.id) ?? 0, updatedRates),
   );
-  const totalBudget = categories.reduce((s, c) => s + c.allocatedAmount, 0);
+  const totalBudget = serializedCategories.reduce(
+    (s, c) => s + c.allocatedAmountLak,
+    0,
+  );
   const tripSpent = await spentByTrips([updated.id]);
 
   res.json(
@@ -386,11 +397,15 @@ router.get(
       .where(eq(budgetCategoriesTable.tripId, row.trip.id))
       .orderBy(asc(budgetCategoriesTable.id));
     const spentMap = await spentByCategories(row.trip.id);
+    const summaryRates = row.trip.exchangeRates ?? [];
     const serializedCategories = categories.map((c) =>
-      serializeCategory(c, spentMap.get(c.id) ?? 0),
+      serializeCategory(c, spentMap.get(c.id) ?? 0, summaryRates),
     );
 
-    const totalBudget = categories.reduce((s, c) => s + c.allocatedAmount, 0);
+    const totalBudget = serializedCategories.reduce(
+      (s, c) => s + c.allocatedAmountLak,
+      0,
+    );
     const tripSpent = await spentByTrips([row.trip.id]);
     const totalSpent = tripSpent.get(row.trip.id) ?? 0;
     const balance = totalBudget - totalSpent;

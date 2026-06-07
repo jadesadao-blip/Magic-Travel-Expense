@@ -1,6 +1,7 @@
 import { eq, inArray, sql } from "drizzle-orm";
 import {
   db,
+  tripsTable,
   budgetCategoriesTable,
   dailyExpensesTable,
   attachmentsTable,
@@ -8,6 +9,14 @@ import {
   type DailyExpense,
   type BudgetCategory,
 } from "@workspace/db";
+
+type ExchangeRates = { currency: string; rate: number }[];
+
+export function lakRate(currency: string, rates: ExchangeRates): number {
+  if (!currency || currency === "LAK") return 1;
+  const r = rates.find((e) => e.currency === currency);
+  return r && r.rate > 0 ? r.rate : 1;
+}
 
 export function dayNumberFor(startDate: string, expenseDate: string): number {
   const start = new Date(`${startDate}T00:00:00Z`).getTime();
@@ -24,12 +33,19 @@ export async function budgetByTrips(
   const rows = await db
     .select({
       tripId: budgetCategoriesTable.tripId,
-      total: sql<number>`coalesce(sum(${budgetCategoriesTable.allocatedAmount}), 0)`,
+      allocatedAmount: budgetCategoriesTable.allocatedAmount,
+      currency: budgetCategoriesTable.currency,
+      exchangeRates: tripsTable.exchangeRates,
     })
     .from(budgetCategoriesTable)
-    .where(inArray(budgetCategoriesTable.tripId, tripIds))
-    .groupBy(budgetCategoriesTable.tripId);
-  for (const r of rows) map.set(r.tripId, Number(r.total));
+    .innerJoin(tripsTable, eq(budgetCategoriesTable.tripId, tripsTable.id))
+    .where(inArray(budgetCategoriesTable.tripId, tripIds));
+  for (const r of rows) {
+    const lak =
+      Number(r.allocatedAmount) *
+      lakRate(r.currency ?? "LAK", (r.exchangeRates as ExchangeRates) ?? []);
+    map.set(r.tripId, (map.get(r.tripId) ?? 0) + lak);
+  }
   return map;
 }
 
@@ -94,14 +110,20 @@ export function serializeTrip(
 export function serializeCategory(
   category: BudgetCategory,
   spent: number,
+  exchangeRates: ExchangeRates = [],
 ) {
+  const rate = lakRate(category.currency ?? "LAK", exchangeRates);
+  const allocatedAmountLak = category.allocatedAmount * rate;
   return {
     id: category.id,
     tripId: category.tripId,
     categoryName: category.categoryName,
+    subItem: category.subItem ?? null,
+    currency: category.currency ?? "LAK",
     allocatedAmount: category.allocatedAmount,
+    allocatedAmountLak,
     spentAmount: spent,
-    remaining: category.allocatedAmount - spent,
+    remaining: allocatedAmountLak - spent,
   };
 }
 

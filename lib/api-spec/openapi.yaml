@@ -711,7 +711,9 @@ components:
         - id
         - tripId
         - categoryName
+        - currency
         - allocatedAmount
+        - allocatedAmountLak
         - spentAmount
         - remaining
       properties:
@@ -721,7 +723,14 @@ components:
           type: integer
         categoryName:
           type: string
+        subItem:
+          type: string
+          nullable: true
+        currency:
+          type: string
         allocatedAmount:
+          type: number
+        allocatedAmountLak:
           type: number
         spentAmount:
           type: number
@@ -735,8 +744,14 @@ components:
         categoryName:
           type: string
           minLength: 1
+        subItem:
+          type: string
+          nullable: true
         allocatedAmount:
           type: number
+        currency:
+          type: string
+          default: LAK
 
     CategoryUpdate:
       type: object
@@ -744,8 +759,13 @@ components:
         categoryName:
           type: string
           minLength: 1
+        subItem:
+          type: string
+          nullable: true
         allocatedAmount:
           type: number
+        currency:
+          type: string
 
     Attachment:
       type: object

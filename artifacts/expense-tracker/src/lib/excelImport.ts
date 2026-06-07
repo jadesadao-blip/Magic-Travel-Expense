@@ -362,6 +362,7 @@ export function toTripInput(meta: ParsedTripMeta, categories: ParsedCategory[]):
     categories: categories.map(c => ({
       categoryName: c.categoryName,
       allocatedAmount: c.allocatedAmount,
+      currency: c.currency || "LAK",
     })),
   };
 }

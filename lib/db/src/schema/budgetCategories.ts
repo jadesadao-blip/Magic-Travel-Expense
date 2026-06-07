@@ -13,7 +13,9 @@ export const budgetCategoriesTable = pgTable("budget_categories", {
   id: serial("id").primaryKey(),
   tripId: integer("trip_id").notNull(),
   categoryName: text("category_name").notNull(),
+  subItem: text("sub_item"),
   allocatedAmount: doublePrecision("allocated_amount").notNull().default(0),
+  currency: text("currency").notNull().default("LAK"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
