@@ -222,6 +222,26 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
     });
   }
 
+  async function handleRetryScan() {
+    if (!attachment?.fileUrl) return;
+    try {
+      const scan = await scanReceipt.mutateAsync({
+        data: { objectPath: attachment.fileUrl },
+      });
+      if (scan.amount != null) setAmountPaid(String(scan.amount));
+      if (scan.currency) applyCurrency(scan.currency.toUpperCase());
+      if (scan.date) setExpenseDate(clampDate(scan.date, minDate, maxDate));
+      if (scan.merchant && !description) setDescription(scan.merchant);
+      setScanFailed(false);
+      toast({
+        title: "ສະແກນສຳເລັດ",
+        description: "ກວດກາ ແລະ ແກ້ໄຂຂໍ້ມູນຕາມຕ້ອງການ.",
+      });
+    } catch {
+      setScanFailed(true);
+    }
+  }
+
   const isBusy = uploading || createExpense.isPending;
 
   return (
@@ -293,9 +313,26 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                     ເລືອກໄຟລ໌ໃໝ່
                   </Button>
                   {scanFailed && !uploading && (
-                    <div className="mt-2 flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive" data-testid="scan-failed-notice">
-                      <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
-                      <span>ສະແກນໃບບິນບໍ່ສຳເລັດ — ກະລຸນາປ້ອນຂໍ້ມູນດ້ວຍຕົນເອງ.</span>
+                    <div className="mt-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive" data-testid="scan-failed-notice">
+                      <div className="flex items-start gap-2">
+                        <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                        <span>ສະແກນໃບບິນບໍ່ສຳເລັດ — ກະລຸນາປ້ອນຂໍ້ມູນດ້ວຍຕົນເອງ.</span>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="mt-2 w-full border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        onClick={handleRetryScan}
+                        disabled={scanReceipt.isPending}
+                        data-testid="button-retry-scan"
+                      >
+                        {scanReceipt.isPending ? (
+                          <><Spinner className="w-3.5 h-3.5 mr-1.5" /> ກຳລັງສະແກນ...</>
+                        ) : (
+                          "ສະແກນຄືນໃໝ່"
+                        )}
+                      </Button>
                     </div>
                   )}
                 </div>
