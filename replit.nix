@@ -1,5 +1,6 @@
 {pkgs}: {
   deps = [
+    pkgs.chromium
     pkgs.libgbm
     pkgs.xorg.libxshmfence
     pkgs.xorg.libXrandr
