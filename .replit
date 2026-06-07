@@ -48,6 +48,10 @@ args = "Expo Metro Dev"
 task = "workflow.run"
 args = "Dev + Typecheck Watch (expense-tracker)"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "check-api-server"
+
 [[workflows.workflow]]
 name = "Check Watch (api-server)"
 author = "agent"
@@ -135,6 +139,17 @@ args = "pnpm --filter @workspace/expense-tracker run dev:check"
 
 [workflows.workflow.metadata]
 outputType = "console"
+
+[[workflows.workflow]]
+name = "check-api-server"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "pnpm --filter @workspace/api-server run check"
+
+[workflows.workflow.metadata]
+isValidation = true
 
 [agent]
 stack = "PNPM_WORKSPACE"
