@@ -23,6 +23,7 @@ import userEvent from "@testing-library/user-event";
 
 const mocks = vi.hoisted(() => ({
   updateFn: vi.fn(),
+  deleteFn: vi.fn(),
 }));
 
 vi.mock("@workspace/api-client-react", () => ({
@@ -32,6 +33,15 @@ vi.mock("@workspace/api-client-react", () => ({
     isPending: false,
     mutate: (vars: unknown) => {
       mocks.updateFn(vars);
+      opts?.mutation?.onSuccess?.();
+    },
+  }),
+  useDeleteExpense: (opts: {
+    mutation?: { onSuccess?: () => void; onError?: (e: unknown) => void };
+  }) => ({
+    isPending: false,
+    mutate: (vars: unknown) => {
+      mocks.deleteFn(vars);
       opts?.mutation?.onSuccess?.();
     },
   }),
