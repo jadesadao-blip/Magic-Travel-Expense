@@ -7,6 +7,7 @@ import { Bell, Plus, Plane, MapPin, Calendar, FileSpreadsheet, TrendingUp, Clock
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import ImportExcelModal from "@/components/ImportExcelModal";
+import CreateTripModal from "@/components/CreateTripModal";
 
 const formatMoney = (val: number) =>
   new Intl.NumberFormat("en-LA", {
@@ -64,6 +65,7 @@ export default function Dashboard() {
 
   const [tab, setTab] = useState<TripStatus>("all");
   const [importOpen, setImportOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
 
   const isLoading = summaryLoading || tripsLoading;
 
@@ -205,15 +207,15 @@ export default function Dashboard() {
       </div>
 
       {/* ── CTA Button ── */}
-      <Link href="/trips/new">
-        <button
-          data-testid="btn-new-trip"
-          className="w-full h-12 rounded-xl bg-primary text-black font-bold text-sm flex items-center justify-center gap-2 hover:opacity-90 active:scale-[0.98] transition-all"
-        >
-          <Plus className="w-5 h-5 shrink-0" strokeWidth={2.5} />
-          ສ້າງແຜນເດີນທາງໃໝ່
-        </button>
-      </Link>
+      <button
+        data-testid="btn-new-trip"
+        onClick={() => setCreateOpen(true)}
+        className="w-full h-12 rounded-xl bg-primary text-black font-bold text-sm flex items-center justify-center gap-2 hover:opacity-90 active:scale-[0.98] transition-all"
+      >
+        <Plus className="w-5 h-5 shrink-0" strokeWidth={2.5} />
+        ສ້າງແຜນເດີນທາງໃໝ່
+      </button>
+      <CreateTripModal open={createOpen} onOpenChange={setCreateOpen} />
 
       {/* ── Trip List with Filter Tabs ── */}
       <div className="space-y-4">
