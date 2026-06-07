@@ -1,6 +1,7 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
 import { LayoutDashboard, Plane, Settings as SettingsIcon } from "lucide-react";
+import GlobalAddExpense from "@/components/GlobalAddExpense";
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -51,6 +52,9 @@ export default function AppLayout({ children }: AppLayoutProps) {
           {children}
         </div>
       </main>
+
+      {/* Global add-expense FAB (available on every screen) */}
+      <GlobalAddExpense />
 
       {/* Bottom Tab Bar - Mobile only */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 h-16 bg-card border-t flex justify-around items-center px-4 pb-safe shadow-[0_-4px_12px_rgba(0,0,0,0.02)] z-50">

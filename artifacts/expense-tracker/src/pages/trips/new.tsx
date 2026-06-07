@@ -19,7 +19,16 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Plus, Trash2, ArrowLeft, Upload, Loader2, FileSpreadsheet } from "lucide-react";
+
+const CURRENCY_OPTIONS = ["USD", "CNY", "VND", "THB", "EUR", "JPY", "KRW", "SGD"];
 
 export default function TripNew() {
   const [, setLocation] = useLocation();
@@ -116,7 +125,15 @@ export default function TripNew() {
       toast({ variant: "destructive", title: "ກະລຸນາປ້ອນຊື່ການເດີນທາງ" });
       return;
     }
-    
+    if (exchangeRates.some(r => !r.currency || !(r.rate > 0))) {
+      toast({
+        variant: "destructive",
+        title: "ອັດຕາແລກປ່ຽນບໍ່ຖືກຕ້ອງ",
+        description: "ກະລຸນາໃສ່ອັດຕາທີ່ຫຼາຍກວ່າ 0 ຫຼື ລຶບແຖວທີ່ບໍ່ໃຊ້.",
+      });
+      return;
+    }
+
     createMutation.mutate({
       data: {
         tripName,
@@ -304,6 +321,80 @@ export default function TripNew() {
             </Card>
           </TabsContent>
         </Tabs>
+
+        <Card className="border-none shadow-sm">
+          <CardContent className="p-4 space-y-4">
+            <div className="flex justify-between items-center">
+              <div>
+                <Label>ອັດຕາແລກປ່ຽນ</Label>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  1 ໜ່ວຍ = ເທົ່າໃດກີບ (₭)
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                data-testid="button-add-rate"
+                onClick={() =>
+                  setExchangeRates([...exchangeRates, { currency: "USD", rate: 0 }])
+                }
+              >
+                <Plus className="w-4 h-4 mr-1" /> ເພີ່ມ
+              </Button>
+            </div>
+            {exchangeRates.length === 0 && (
+              <p className="text-xs text-muted-foreground">
+                ບໍ່ມີອັດຕາແລກປ່ຽນ. ກົດ "ເພີ່ມ" ເພື່ອຮອງຮັບສະກຸນເງິນຕ່າງປະເທດ.
+              </p>
+            )}
+            {exchangeRates.map((rate, idx) => (
+              <div key={idx} className="flex gap-2 items-center">
+                <Select
+                  value={rate.currency}
+                  onValueChange={(v) => {
+                    const next = [...exchangeRates];
+                    next[idx] = { ...next[idx], currency: v };
+                    setExchangeRates(next);
+                  }}
+                >
+                  <SelectTrigger className="w-28" data-testid={`select-rate-currency-${idx}`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CURRENCY_OPTIONS.map((c) => (
+                      <SelectItem key={c} value={c}>
+                        {c}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Input
+                  type="number"
+                  inputMode="decimal"
+                  placeholder="ອັດຕາ (ກີບ)"
+                  value={rate.rate || ""}
+                  data-testid={`input-rate-value-${idx}`}
+                  onChange={(e) => {
+                    const next = [...exchangeRates];
+                    next[idx] = { ...next[idx], rate: Number(e.target.value) };
+                    setExchangeRates(next);
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() =>
+                    setExchangeRates(exchangeRates.filter((_, i) => i !== idx))
+                  }
+                >
+                  <Trash2 className="w-4 h-4 text-destructive" />
+                </Button>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
 
         <Button type="submit" className="w-full h-12 text-base shadow-lg" disabled={createMutation.isPending}>
           {createMutation.isPending ? "ກໍາລັງສ້າງ..." : "ບັນທຶກການເດີນທາງ"}

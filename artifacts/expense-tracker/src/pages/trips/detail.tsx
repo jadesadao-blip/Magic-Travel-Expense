@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React from "react";
 import { useRoute, useLocation, Link } from "wouter";
 import { 
   useGetTrip, getGetTripQueryKey,
@@ -7,15 +7,13 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
-import { ArrowLeft, Plus, Receipt } from "lucide-react";
+import { ArrowLeft, Receipt } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import ExpenseEntryModal from "@/components/ExpenseEntryModal";
 
 export default function TripDetail() {
   const [, params] = useRoute("/trips/:id");
   const tripId = Number(params?.id);
   const [, setLocation] = useLocation();
-  const [modalOpen, setModalOpen] = useState(false);
 
   const { data: trip, isLoading: isLoadingTrip } = useGetTrip(tripId, {
     query: { enabled: !!tripId, queryKey: getGetTripQueryKey(tripId) }
@@ -156,18 +154,6 @@ export default function TripDetail() {
         )}
       </div>
 
-      {/* Floating Action Button */}
-      <div className="fixed bottom-20 md:bottom-8 right-4 md:right-8 z-50">
-        <button 
-          data-testid="fab-add-expense"
-          onClick={() => setModalOpen(true)}
-          className="flex items-center justify-center w-14 h-14 bg-primary text-primary-foreground rounded-full shadow-xl hover:scale-105 active:scale-95 transition-transform"
-        >
-          <Plus className="w-6 h-6" />
-        </button>
-      </div>
-
-      <ExpenseEntryModal trip={trip} open={modalOpen} onOpenChange={setModalOpen} />
     </div>
   );
 }

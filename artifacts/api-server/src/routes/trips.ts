@@ -84,6 +84,14 @@ router.post("/trips", requireAuth, async (req, res): Promise<void> => {
   }
   const data = parsed.data;
 
+  const rates = data.exchangeRates ?? [];
+  if (rates.some((r) => !r.currency || !(r.rate > 0))) {
+    res
+      .status(400)
+      .json({ error: "Each exchange rate must have a currency and a rate greater than 0" });
+    return;
+  }
+
   const [trip] = await db
     .insert(tripsTable)
     .values({
@@ -94,7 +102,7 @@ router.post("/trips", requireAuth, async (req, res): Promise<void> => {
       endDate: toDateOnly(data.endDate),
       baseCurrency: data.baseCurrency ?? "LAK",
       status: data.status ?? "DRAFT",
-      exchangeRates: data.exchangeRates ?? [],
+      exchangeRates: rates,
     })
     .returning();
 
@@ -190,6 +198,16 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
   const user = req.appUser!;
   if (row.trip.ownerId !== user.id && !canSeeAllTrips(user)) {
     res.status(403).json({ error: "Forbidden" });
+    return;
+  }
+
+  if (
+    parsed.data.exchangeRates !== undefined &&
+    parsed.data.exchangeRates.some((r) => !r.currency || !(r.rate > 0))
+  ) {
+    res
+      .status(400)
+      .json({ error: "Each exchange rate must have a currency and a rate greater than 0" });
     return;
   }
 

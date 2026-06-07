@@ -46,9 +46,14 @@ export type ReceiptScan = {
 
 export async function scanReceipt(objectPath: string): Promise<ReceiptScan> {
   const { buffer, contentType } = await downloadObjectBuffer(objectPath);
-  const mimeType = contentType.startsWith("image/") ? contentType : "image/jpeg";
+  const isPdf = contentType.toLowerCase().includes("pdf");
+  const mimeType = isPdf
+    ? "application/pdf"
+    : contentType.startsWith("image/")
+      ? contentType
+      : "image/jpeg";
 
-  const prompt = `You are an OCR assistant for travel expense receipts. Read this receipt image and extract:
+  const prompt = `You are an OCR assistant for travel expense receipts. Read this receipt (an image or a PDF document) and extract:
 - amount: the final TOTAL amount paid as a plain number (no thousands separators, no currency symbol). Null if not found.
 - date: the receipt date in strict YYYY-MM-DD format. Null if not found.
 - currency: the 3-letter ISO currency code (e.g. LAK, THB, USD, VND, CNY). Infer from symbols or text. Null if unclear.

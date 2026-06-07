@@ -32,7 +32,7 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/hooks/use-toast";
-import { Camera, Receipt, CheckCircle2 } from "lucide-react";
+import { Camera, Receipt, CheckCircle2, FileText } from "lucide-react";
 
 type Mode = "scan" | "nobill";
 
@@ -78,6 +78,8 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
   const [remark, setRemark] = useState("");
   const [attachment, setAttachment] = useState<AttachmentInput | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewIsPdf, setPreviewIsPdf] = useState(false);
+  const [fileName, setFileName] = useState("");
   const [uploading, setUploading] = useState(false);
 
   const requestUpload = useRequestUploadUrl();
@@ -114,6 +116,8 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
     setAttachment(null);
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl(null);
+    setPreviewIsPdf(false);
+    setFileName("");
   }
 
   function resetAndClose() {
@@ -134,6 +138,8 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
   async function handleFile(file: File) {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl(URL.createObjectURL(file));
+    setPreviewIsPdf(file.type.toLowerCase().includes("pdf"));
+    setFileName(file.name);
     setUploading(true);
     try {
       const uploadInfo = await requestUpload.mutateAsync({
@@ -235,8 +241,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/*"
-                capture="environment"
+                accept="image/*,application/pdf"
                 className="hidden"
                 data-testid="input-receipt-file"
                 onChange={(e) => {
@@ -246,11 +251,20 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
               />
               {previewUrl ? (
                 <div className="relative">
-                  <img
-                    src={previewUrl}
-                    alt="receipt"
-                    className="w-full h-40 object-cover rounded-xl border"
-                  />
+                  {previewIsPdf ? (
+                    <div className="w-full h-40 rounded-xl border bg-muted flex flex-col items-center justify-center gap-2 px-3">
+                      <FileText className="w-10 h-10 text-primary" />
+                      <span className="text-xs text-muted-foreground truncate max-w-full">
+                        {fileName || "ເອກະສານ PDF"}
+                      </span>
+                    </div>
+                  ) : (
+                    <img
+                      src={previewUrl}
+                      alt="receipt"
+                      className="w-full h-40 object-cover rounded-xl border"
+                    />
+                  )}
                   {uploading && (
                     <div className="absolute inset-0 bg-black/40 rounded-xl flex items-center justify-center text-white gap-2 text-sm">
                       <Spinner className="w-5 h-5" /> ກຳລັງສະແກນ...
@@ -269,7 +283,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                     onClick={() => fileInputRef.current?.click()}
                     disabled={uploading}
                   >
-                    ຖ່າຍຮູບໃໝ່
+                    ເລືອກໄຟລ໌ໃໝ່
                   </Button>
                 </div>
               ) : (
@@ -279,7 +293,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                   className="w-full h-32 border-2 border-dashed rounded-xl flex flex-col items-center justify-center gap-2 text-muted-foreground hover:bg-muted/50"
                 >
                   <Camera className="w-7 h-7" />
-                  <span className="text-sm">ຖ່າຍ ຫຼື ເລືອກຮູບບິນ</span>
+                  <span className="text-sm">ຖ່າຍຮູບ ຫຼື ເລືອກໄຟລ໌ (ຮູບ/PDF)</span>
                 </button>
               )}
             </div>
