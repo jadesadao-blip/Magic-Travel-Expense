@@ -1,0 +1,407 @@
+/**
+ * Integration tests for the trip update endpoint.
+ *
+ * Covers PATCH /api/trips/:tripId
+ *
+ * What is verified:
+ *  - A valid body updates trip fields and returns 200 with the correct shape
+ *  - A non-owner employee receives 403 and nothing is updated
+ *  - An unknown trip receives 404
+ *  - An invalid tripId param receives 400
+ *  - Invalid exchange rates receive 400
+ *
+ * All DB and helper-module interactions are stubbed — no real Postgres calls
+ * are made. tripData helpers (spentByCategories, spentByTrips, serializeTrip,
+ * serializeCategory) are mocked at the module level.
+ *
+ * DB call sequence for PATCH /api/trips/:tripId:
+ *   select #1  → loadTripWithOwner (tripsTable innerJoin usersTable)
+ *   update #1  → tripsTable UPDATE … RETURNING
+ *   select #2  → budgetCategoriesTable SELECT (categories for the trip)
+ */
+
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import request from "supertest";
+
+// ---------------------------------------------------------------------------
+// Hoisted shared state — created BEFORE vi.mock() factories run
+// ---------------------------------------------------------------------------
+
+const state = vi.hoisted(() => ({
+  requestingUser: {
+    id: 1,
+    role: "EMPLOYEE" as string,
+    clerkUserId: "test_clerk_user",
+    fullName: "Test User",
+    email: null as string | null,
+  },
+
+  // Returned from loadTripWithOwner (null → 404)
+  tripWithOwner: null as null | {
+    trip: Record<string, unknown>;
+    ownerName: string;
+  },
+
+  // Returned from the tripsTable UPDATE … RETURNING
+  updatedTripRow: null as null | Record<string, unknown>,
+
+  // Returned from the categories SELECT
+  categoryRows: [] as Record<string, unknown>[],
+
+  // Spy captures
+  updatedTripValues: null as unknown,
+
+  // Call counters reset in beforeEach
+  selectCallCount: 0,
+  updateCallCount: 0,
+}));
+
+// ---------------------------------------------------------------------------
+// Module mocks
+// ---------------------------------------------------------------------------
+
+vi.mock("pino-http", () => ({
+  default: () => (req: any, _res: any, next: any) => {
+    req.log = {
+      error: vi.fn(),
+      warn: vi.fn(),
+      info: vi.fn(),
+      debug: vi.fn(),
+    };
+    next();
+  },
+}));
+
+vi.mock("../lib/logger", () => ({
+  logger: {
+    error: vi.fn(),
+    warn: vi.fn(),
+    info: vi.fn(),
+    debug: vi.fn(),
+  },
+}));
+
+vi.mock("@clerk/express", () => ({
+  clerkMiddleware: () => (_req: any, _res: any, next: any) => next(),
+  getAuth: () => ({ userId: "test_clerk_user" }),
+  clerkClient: {},
+}));
+
+vi.mock("../lib/auth", () => ({
+  requireAuth: (req: any, _res: any, next: any) => {
+    req.appUser = { ...state.requestingUser };
+    next();
+  },
+  canSeeAllTrips: (user: any) =>
+    user.role === "MANAGER" || user.role === "FINANCE",
+}));
+
+// Mock tripData helpers so we don't need to simulate their internal DB calls.
+// spentByCategories and spentByTrips are called after the update.
+vi.mock("../lib/tripData", () => ({
+  budgetByTrips: async (tripIds: number[]) => {
+    const map = new Map<number, number>();
+    for (const id of tripIds) map.set(id, 0);
+    return map;
+  },
+  spentByTrips: async (tripIds: number[]) => {
+    const map = new Map<number, number>();
+    for (const id of tripIds) map.set(id, 0);
+    return map;
+  },
+  spentByCategories: async () => new Map<number, number>(),
+  serializeTrip: (trip: any, ownerName: string, totalBudget: number, totalSpent: number) => ({
+    id: trip.id,
+    tripName: trip.tripName,
+    destination: trip.destination,
+    startDate: trip.startDate,
+    endDate: trip.endDate,
+    baseCurrency: trip.baseCurrency,
+    status: trip.status,
+    ownerId: trip.ownerId,
+    ownerName,
+    totalBudget,
+    totalSpent,
+    exchangeRates: trip.exchangeRates ?? [],
+    createdAt: trip.createdAt,
+  }),
+  serializeCategory: (cat: any, spent: number) => ({
+    id: cat.id,
+    tripId: cat.tripId,
+    categoryName: cat.categoryName,
+    allocatedAmount: cat.allocatedAmount,
+    spentAmount: spent,
+    remaining: cat.allocatedAmount - spent,
+  }),
+  serializeExpense: vi.fn(),
+  attachmentsByExpenses: async () => new Map(),
+}));
+
+// Drizzle mock:
+//   select #1  → loadTripWithOwner: .from().innerJoin().where()
+//   update #1  → tripsTable UPDATE … RETURNING
+//   select #2  → budgetCategoriesTable SELECT … orderBy()
+vi.mock("@workspace/db", () => ({
+  db: {
+    select: function (_fields?: unknown) {
+      return {
+        from: function (_table: unknown) {
+          return {
+            innerJoin: function (_other: unknown, _on: unknown) {
+              return {
+                where: function () {
+                  state.selectCallCount++;
+                  if (state.selectCallCount === 1) {
+                    // loadTripWithOwner
+                    return Promise.resolve(
+                      state.tripWithOwner ? [state.tripWithOwner] : [],
+                    );
+                  }
+                  return Promise.resolve([]);
+                },
+              };
+            },
+            where: function () {
+              state.selectCallCount++;
+              if (state.selectCallCount === 2) {
+                // categories SELECT
+                return {
+                  orderBy: function () {
+                    return Promise.resolve(state.categoryRows);
+                  },
+                };
+              }
+              return { orderBy: () => Promise.resolve([]) };
+            },
+          };
+        },
+      };
+    },
+
+    update: function (_table: unknown) {
+      return {
+        set: function (values: unknown) {
+          state.updatedTripValues = values;
+          return {
+            where: function () {
+              return {
+                returning: function () {
+                  state.updateCallCount++;
+                  return Promise.resolve(
+                    state.updatedTripRow ? [state.updatedTripRow] : [],
+                  );
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+  },
+
+  tripsTable: {},
+  budgetCategoriesTable: {},
+  dailyExpensesTable: {},
+  attachmentsTable: {},
+  usersTable: {},
+}));
+
+// ---------------------------------------------------------------------------
+// Import the Express app AFTER all mocks are in place
+// ---------------------------------------------------------------------------
+
+import app from "../app";
+
+// ---------------------------------------------------------------------------
+// Fixture helpers
+// ---------------------------------------------------------------------------
+
+function makeTripRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 10,
+    ownerId: 1,
+    tripName: "Original Trip",
+    destination: "Vientiane",
+    startDate: "2025-07-01",
+    endDate: "2025-07-07",
+    baseCurrency: "LAK",
+    status: "DRAFT",
+    exchangeRates: [],
+    createdAt: "2025-06-01T00:00:00Z",
+    ...overrides,
+  };
+}
+
+const PATCH_ROUTE = "/api/trips/10";
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("PATCH /api/trips/:tripId", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.selectCallCount = 0;
+    state.updateCallCount = 0;
+    state.tripWithOwner = { trip: makeTripRow(), ownerName: "Test User" };
+    state.updatedTripRow = makeTripRow({ tripName: "Updated Trip" });
+    state.categoryRows = [];
+    state.updatedTripValues = null;
+    state.requestingUser = {
+      id: 1,
+      role: "EMPLOYEE",
+      clerkUserId: "test_clerk_user",
+      fullName: "Test User",
+      email: null,
+    };
+  });
+
+  // -------------------------------------------------------------------------
+  // Happy path
+  // -------------------------------------------------------------------------
+
+  it("returns 200 with the updated trip when the body is valid", async () => {
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ tripName: "Updated Trip" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.id).toBe(10);
+    expect(res.body.tripName).toBe("Updated Trip");
+    expect(res.body.ownerId).toBe(1);
+  });
+
+  it("returns the correct response shape including categories", async () => {
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ tripName: "Updated Trip" });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty("id");
+    expect(res.body).toHaveProperty("tripName");
+    expect(res.body).toHaveProperty("categories");
+    expect(Array.isArray(res.body.categories)).toBe(true);
+  });
+
+  it("calls the DB update exactly once", async () => {
+    await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ destination: "Bangkok" });
+
+    expect(state.updateCallCount).toBe(1);
+  });
+
+  it("includes budget categories in the response when the trip has them", async () => {
+    state.categoryRows = [
+      { id: 1, tripId: 10, categoryName: "Accommodation", allocatedAmount: 2000000 },
+      { id: 2, tripId: 10, categoryName: "Meals", allocatedAmount: 1000000 },
+    ];
+    state.updatedTripRow = makeTripRow();
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ status: "ACTIVE" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.categories).toHaveLength(2);
+    expect(res.body.categories[0].categoryName).toBe("Accommodation");
+    expect(res.body.categories[1].categoryName).toBe("Meals");
+  });
+
+  // -------------------------------------------------------------------------
+  // Exchange rate validation
+  // -------------------------------------------------------------------------
+
+  it("returns 400 when an exchange rate has a zero rate", async () => {
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ exchangeRates: [{ currency: "THB", rate: 0 }] });
+
+    expect(res.status).toBe(400);
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  it("returns 400 when an exchange rate has a negative rate", async () => {
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ exchangeRates: [{ currency: "USD", rate: -5 }] });
+
+    expect(res.status).toBe(400);
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  it("returns 400 when an exchange rate is missing a currency", async () => {
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ exchangeRates: [{ currency: "", rate: 160 }] });
+
+    expect(res.status).toBe(400);
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  it("returns 200 when valid exchange rates are provided", async () => {
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ exchangeRates: [{ currency: "THB", rate: 160 }] });
+
+    expect(res.status).toBe(200);
+  });
+
+  // -------------------------------------------------------------------------
+  // Access control
+  // -------------------------------------------------------------------------
+
+  it("returns 403 when the requesting user does not own the trip", async () => {
+    state.requestingUser = { ...state.requestingUser, id: 2 };
+    // trip.ownerId = 1, requester id = 2 → not allowed
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ tripName: "Hijacked" });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe("Forbidden");
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  it("returns 403 even for a MANAGER role user who doesn't own the trip", async () => {
+    // PATCH /trips/:tripId checks ownerId only — managers cannot edit others' trips
+    state.requestingUser = { ...state.requestingUser, id: 99, role: "MANAGER" };
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ tripName: "Manager takeover" });
+
+    expect(res.status).toBe(403);
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  // -------------------------------------------------------------------------
+  // Not found
+  // -------------------------------------------------------------------------
+
+  it("returns 404 when the trip does not exist", async () => {
+    state.tripWithOwner = null;
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ tripName: "Ghost" });
+
+    expect(res.status).toBe(404);
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  // -------------------------------------------------------------------------
+  // Input validation
+  // -------------------------------------------------------------------------
+
+  it("returns 400 when tripId is not a number", async () => {
+    const res = await request(app)
+      .patch("/api/trips/not-a-number")
+      .send({ tripName: "Bad param" });
+
+    expect(res.status).toBe(400);
+    expect(state.selectCallCount).toBe(0);
+    expect(state.updateCallCount).toBe(0);
+  });
+});
