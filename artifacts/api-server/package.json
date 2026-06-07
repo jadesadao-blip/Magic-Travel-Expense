@@ -10,7 +10,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "typecheck:watch": "tsc -p tsconfig.json --noEmit --watch",
     "test": "vitest run",
-    "test:watch": "vitest",
+    "test:watch": "vitest --watch",
     "dev:check": "concurrently --names \"TESTS,TYPES\" --prefix-colors \"cyan,magenta\" \"pnpm test:watch\" \"pnpm typecheck:watch\""
   },
   "dependencies": {
