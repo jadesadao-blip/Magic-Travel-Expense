@@ -33,7 +33,6 @@ import {
   serializeCategory,
   serializeExpense,
   attachmentsByExpenses,
-  lakRate,
 } from "../lib/tripData";
 
 const router: IRouter = Router();

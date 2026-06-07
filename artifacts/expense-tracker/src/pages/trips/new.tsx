@@ -110,6 +110,7 @@ export default function TripNew() {
       if (data.source === "template") setPrefillBanner(`ໃຊ້ແມ່ແບບ: ${data.templateName}`);
       if (data.source === "upload") setPrefillBanner("ດຶງຂໍ້ມູນຈາກໄຟລ໌ສຳເລັດ");
     } catch {
+      // invalid sessionStorage JSON — ignore
     }
   }, []);
 
