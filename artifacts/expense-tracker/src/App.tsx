@@ -249,7 +249,7 @@ function ClerkQueryClientCacheInvalidator() {
 
 // Fetch user on login to provision
 function UserProvisioner({ children }: { children: React.ReactNode }) {
-  const { data } = useGetCurrentUser({ query: { retry: false, queryKey: getGetCurrentUserQueryKey() } });
+  useGetCurrentUser({ query: { retry: false, queryKey: getGetCurrentUserQueryKey() } });
   return <>{children}</>;
 }
 

@@ -36,6 +36,10 @@ args = "typecheck-expense-tracker"
 task = "workflow.run"
 args = "typecheck-api-server"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "lint-expense-tracker"
+
 [[workflows.workflow]]
 name = "api-tests"
 author = "agent"
@@ -87,6 +91,17 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "cd artifacts/api-server && pnpm run typecheck"
+
+[workflows.workflow.metadata]
+isValidation = true
+
+[[workflows.workflow]]
+name = "lint-expense-tracker"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "pnpm --filter @workspace/expense-tracker lint"
 
 [workflows.workflow.metadata]
 isValidation = true

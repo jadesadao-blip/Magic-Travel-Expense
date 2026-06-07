@@ -3,7 +3,7 @@ import { useGetDashboard, getGetDashboardQueryKey } from "@workspace/api-client-
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { format } from "date-fns";
 import { Link } from "wouter";
-import { Plus, Wallet, Clock, CheckCircle2, AlertCircle, Plane } from "lucide-react";
+import { Plus, Wallet, CheckCircle2, Plane } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function Dashboard() {

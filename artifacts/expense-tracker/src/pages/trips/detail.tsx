@@ -122,7 +122,7 @@ export default function TripDetail() {
         {timeline?.length === 0 ? (
           <div className="text-center py-10 text-muted-foreground text-sm">ຍັງບໍ່ມີຄ່າໃຊ້ຈ່າຍ. ເພີ່ມໃໝ່ເລີຍ!</div>
         ) : (
-          timeline?.map((day, idx) => (
+          timeline?.map((day) => (
             <div key={day.dayNumber} className="space-y-3 relative">
               <div className="flex justify-between items-center sticky top-0 bg-background/95 py-2 z-10 backdrop-blur">
                 <Badge variant="secondary" className="font-semibold">ມື້ທີ {day.dayNumber}</Badge>
