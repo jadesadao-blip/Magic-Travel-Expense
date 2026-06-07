@@ -12,6 +12,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
 import {
+  ActionSheetIOS,
   ActivityIndicator,
   Alert,
   Animated,
@@ -275,19 +276,37 @@ export default function TripDetailScreen() {
   }
 
   function handleLongPressMenu(expense: Expense) {
-    Alert.alert(
-      expense.description,
-      undefined,
-      [
-        { text: "ຍົກເລີກ", style: "cancel" },
-        { text: "ແກ້ໄຂ", onPress: () => setEditingExpense(expense) },
+    if (Platform.OS === "ios") {
+      ActionSheetIOS.showActionSheetWithOptions(
         {
-          text: "ລຶບ",
-          style: "destructive",
-          onPress: () => handleDeletePress(expense),
+          title: expense.description,
+          options: ["ຍົກເລີກ", "ແກ້ໄຂ", "ລຶບ"],
+          cancelButtonIndex: 0,
+          destructiveButtonIndex: 2,
         },
-      ]
-    );
+        (buttonIndex) => {
+          if (buttonIndex === 1) {
+            setEditingExpense(expense);
+          } else if (buttonIndex === 2) {
+            handleDeletePress(expense);
+          }
+        }
+      );
+    } else {
+      Alert.alert(
+        expense.description,
+        undefined,
+        [
+          { text: "ຍົກເລີກ", style: "cancel" },
+          { text: "ແກ້ໄຂ", onPress: () => setEditingExpense(expense) },
+          {
+            text: "ລຶບ",
+            style: "destructive",
+            onPress: () => handleDeletePress(expense),
+          },
+        ]
+      );
+    }
   }
 
   useEffect(() => {
