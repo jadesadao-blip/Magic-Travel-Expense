@@ -2,12 +2,18 @@ import React, { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import {
   useCreateTrip,
+  useListMasterCategories,
   getListTripsQueryKey,
   getGetDashboardQueryKey,
   getGetCurrentUserQueryKey,
   ExchangeRate,
   TripInputStatus,
   type CurrentUser,
+} from "@workspace/api-client-react";
+import {
+  BUDGET_CURRENCIES,
+  EXCHANGE_RATE_CURRENCIES,
+  type BudgetCurrency,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
@@ -26,20 +32,6 @@ import { Plus, Trash2, ArrowLeft } from "lucide-react";
 
 const TRIP_PREFILL_KEY = "trip_prefill";
 
-const MAIN_CATEGORIES = [
-  "I. ຄ່າປີ້ຍົນໄປ-ກັບ",
-  "II. ອັດຕາກິນຂອງພະນັກງານ",
-  "III. ຄ່າທີ່ພັກ",
-  "IV. ຄ່າວີຊ່າ",
-  "V. ເງິນແຮ",
-  "VI. ສະສາງເງິນແຮ",
-];
-
-const BUDGET_CURRENCIES = ["LAK", "USD", "CNY", "VND"] as const;
-type BudgetCurrency = (typeof BUDGET_CURRENCIES)[number];
-
-const EXCHANGE_RATE_CURRENCIES = ["USD", "CNY", "VND", "THB", "EUR", "JPY", "KRW", "SGD"];
-
 const FALLBACK_RATES: ExchangeRate[] = [
   { currency: "USD", rate: 22000 },
   { currency: "CNY", rate: 3000 },
@@ -54,7 +46,7 @@ interface BudgetRow {
 }
 
 function emptyRow(): BudgetRow {
-  return { categoryName: MAIN_CATEGORIES[0], subItem: "", allocatedAmount: 0, currency: "LAK" };
+  return { categoryName: "", subItem: "", allocatedAmount: 0, currency: "LAK" };
 }
 
 export default function TripNew() {
@@ -63,6 +55,9 @@ export default function TripNew() {
   const { toast } = useToast();
 
   const cachedUser = queryClient.getQueryData<CurrentUser>(getGetCurrentUserQueryKey());
+
+  const { data: masterCats, isLoading: catsLoading } = useListMasterCategories();
+  const categoryNames = masterCats?.map((c) => c.name) ?? [];
 
   const createMutation = useCreateTrip({
     mutation: {
@@ -91,20 +86,26 @@ export default function TripNew() {
     return FALLBACK_RATES;
   });
   const [prefillBanner, setPrefillBanner] = useState("");
+  const [prefillApplied, setPrefillApplied] = useState(false);
 
   useEffect(() => {
+    if (catsLoading || prefillApplied) return;
     const raw = sessionStorage.getItem(TRIP_PREFILL_KEY);
-    if (!raw) return;
+    if (!raw) { setPrefillApplied(true); return; }
     try {
       const data = JSON.parse(raw);
       if (data.suggestedName) setTripName(data.suggestedName);
       if (data.baseCurrency) setBaseCurrency(data.baseCurrency);
       if (Array.isArray(data.categories) && data.categories.length > 0) {
         setRows(data.categories.map((c: Partial<BudgetRow>) => ({
-          categoryName: c.categoryName && MAIN_CATEGORIES.includes(c.categoryName) ? c.categoryName : MAIN_CATEGORIES[0],
+          categoryName: c.categoryName && categoryNames.includes(c.categoryName)
+            ? c.categoryName
+            : (categoryNames[0] ?? ""),
           subItem: c.subItem ?? "",
           allocatedAmount: c.allocatedAmount ?? 0,
-          currency: (BUDGET_CURRENCIES as readonly string[]).includes(c.currency ?? "") ? c.currency as BudgetCurrency : "LAK",
+          currency: (BUDGET_CURRENCIES as readonly string[]).includes(c.currency ?? "")
+            ? c.currency as BudgetCurrency
+            : "LAK",
         })));
       }
       if (data.source === "template") setPrefillBanner(`ໃຊ້ແມ່ແບບ: ${data.templateName}`);
@@ -112,14 +113,15 @@ export default function TripNew() {
     } catch {
       // invalid sessionStorage JSON — ignore
     }
-  }, []);
+    setPrefillApplied(true);
+  }, [catsLoading, categoryNames, prefillApplied]);
 
   function updateRow(idx: number, patch: Partial<BudgetRow>) {
     setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
   }
 
   function addRow() {
-    setRows((prev) => [...prev, emptyRow()]);
+    setRows((prev) => [...prev, { ...emptyRow(), categoryName: categoryNames[0] ?? "" }]);
   }
 
   function removeRow(idx: number) {
@@ -141,7 +143,7 @@ export default function TripNew() {
       return;
     }
 
-    const validRows = rows.filter((r) => r.allocatedAmount > 0 || r.subItem.trim() !== "");
+    const validRows = rows.filter((r) => r.categoryName && (r.allocatedAmount > 0 || r.subItem.trim() !== ""));
 
     createMutation.mutate({
       data: {
@@ -223,13 +225,30 @@ export default function TripNew() {
                 <p className="text-sm font-bold">ລາຍການງົບປະມານ</p>
                 <p className="text-xs text-muted-foreground mt-0.5">ໝວດໝູ່ + ລາຍລະອຽດ + ຈຳນວນເງິນ</p>
               </div>
-              <Button type="button" variant="ghost" size="sm" onClick={addRow} className="shrink-0">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={addRow}
+                className="shrink-0"
+                disabled={catsLoading || categoryNames.length === 0}
+              >
                 <Plus className="w-4 h-4 mr-1" />
                 ເພີ່ມ
               </Button>
             </div>
 
-            {rows.length === 0 && (
+            {catsLoading && (
+              <p className="text-xs text-muted-foreground text-center py-2">ກຳລັງໂຫຼດໝວດໝູ່...</p>
+            )}
+
+            {!catsLoading && categoryNames.length === 0 && (
+              <p className="text-xs text-amber-500 text-center py-2">
+                ຍັງບໍ່ມີໝວດໝູ່ — Admin ຕ້ອງເພີ່ມໝວດໝູ່ກ່ອນ
+              </p>
+            )}
+
+            {rows.length === 0 && !catsLoading && (
               <p className="text-xs text-muted-foreground text-center py-4">
                 ກົດ "ເພີ່ມ" ເພື່ອເພີ່ມລາຍການງົບ
               </p>
@@ -238,7 +257,6 @@ export default function TripNew() {
             <div className="space-y-3">
               {rows.map((row, idx) => (
                 <div key={idx} className="rounded-xl border border-border bg-card/50 p-3 space-y-2.5">
-                  {/* Row header: category + delete */}
                   <div className="flex items-center gap-2">
                     <div className="flex-1 min-w-0">
                       <Select
@@ -246,10 +264,10 @@ export default function TripNew() {
                         onValueChange={(v) => updateRow(idx, { categoryName: v })}
                       >
                         <SelectTrigger className="h-9 text-xs font-semibold">
-                          <SelectValue />
+                          <SelectValue placeholder="ເລືອກໝວດໝູ່..." />
                         </SelectTrigger>
                         <SelectContent>
-                          {MAIN_CATEGORIES.map((cat) => (
+                          {categoryNames.map((cat) => (
                             <SelectItem key={cat} value={cat} className="text-xs">
                               {cat}
                             </SelectItem>
@@ -266,7 +284,6 @@ export default function TripNew() {
                     </button>
                   </div>
 
-                  {/* Sub-item */}
                   <Input
                     placeholder="ລາຍລະອຽດ / ລາຍການຍ່ອຍ (ຖ້າມີ)"
                     value={row.subItem}
@@ -274,7 +291,6 @@ export default function TripNew() {
                     className="h-9 text-sm"
                   />
 
-                  {/* Amount + currency */}
                   <div className="flex gap-2">
                     <Input
                       type="number"

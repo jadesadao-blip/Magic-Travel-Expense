@@ -2,6 +2,7 @@ import {
   useCreateTrip,
   useListTemplates,
   getListTripsQueryKey,
+  BASE_CURRENCIES,
 } from "@workspace/api-client-react";
 import type { CategoryInput } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
@@ -23,7 +24,6 @@ import { showAlert } from "@/utils/alert";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 
-const CURRENCIES = ["LAK", "USD", "THB", "EUR", "CNY", "KRW", "JPY", "VND", "SGD"];
 
 export default function NewTripScreen() {
   const colors = useColors();
@@ -156,7 +156,7 @@ export default function NewTripScreen() {
         <View style={s.section}>
           <Text style={s.label}>ສະກຸນເງິນຫຼັກ</Text>
           <View style={s.currencyGrid}>
-            {CURRENCIES.map((c) => (
+            {BASE_CURRENCIES.map((c) => (
               <Pressable
                 key={c}
                 style={[s.currencyChip, currency === c && s.currencyChipActive]}

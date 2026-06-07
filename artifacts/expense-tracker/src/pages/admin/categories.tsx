@@ -1,0 +1,275 @@
+import React, { useState } from "react";
+import { useLocation } from "wouter";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  useGetCurrentUser,
+  useListMasterCategoriesAdmin,
+  useCreateMasterCategory,
+  useUpdateMasterCategory,
+  useDeleteMasterCategory,
+  getListMasterCategoriesQueryKey,
+  getListMasterCategoriesAdminQueryKey,
+  type MasterCategoryAdmin,
+} from "@workspace/api-client-react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useToast } from "@/hooks/use-toast";
+import { Plus, Pencil, Check, X, Trash2, ArrowLeft, ShieldAlert } from "lucide-react";
+
+export default function AdminCategories() {
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  const { data: user, isLoading: userLoading } = useGetCurrentUser();
+
+  const invalidateAll = () => {
+    queryClient.invalidateQueries({ queryKey: getListMasterCategoriesQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getListMasterCategoriesAdminQueryKey() });
+  };
+
+  const { data: categories, isLoading } = useListMasterCategoriesAdmin();
+
+  const createMut = useCreateMasterCategory({
+    mutation: { onSuccess: invalidateAll },
+  });
+  const updateMut = useUpdateMasterCategory({
+    mutation: { onSuccess: invalidateAll },
+  });
+  const deleteMut = useDeleteMasterCategory({
+    mutation: { onSuccess: invalidateAll },
+  });
+
+  const [newName, setNewName] = useState("");
+  const [newOrder, setNewOrder] = useState("0");
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editOrder, setEditOrder] = useState("0");
+
+  if (userLoading) {
+    return (
+      <div className="flex items-center justify-center py-24">
+        <p className="text-sm text-muted-foreground">ກຳລັງໂຫຼດ...</p>
+      </div>
+    );
+  }
+
+  if (!user || user.role !== "ADMIN") {
+    return (
+      <div className="flex flex-col items-center justify-center py-24 gap-4 text-center">
+        <ShieldAlert className="w-12 h-12 text-muted-foreground" />
+        <p className="text-base font-semibold">ບໍ່ມີສິດເຂົ້າເຖິງ</p>
+        <p className="text-sm text-muted-foreground">ໜ້ານີ້ສຳລັບ Admin ເທົ່ານັ້ນ</p>
+        <Button variant="outline" onClick={() => setLocation("/dashboard")}>ກັບຄືນ</Button>
+      </div>
+    );
+  }
+
+  const handleCreate = async () => {
+    if (!newName.trim()) return;
+    try {
+      await createMut.mutateAsync({ data: { name: newName.trim(), displayOrder: Number(newOrder) || 0 } });
+      setNewName("");
+      setNewOrder("0");
+      toast({ title: "ເພີ່ມໝວດໝູ່ສຳເລັດ" });
+    } catch {
+      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດເພີ່ມໄດ້" });
+    }
+  };
+
+  const startEdit = (cat: MasterCategoryAdmin) => {
+    setEditingId(cat.id);
+    setEditName(cat.name);
+    setEditOrder(String(cat.displayOrder));
+  };
+
+  const handleUpdate = async (id: number) => {
+    if (!editName.trim()) return;
+    try {
+      await updateMut.mutateAsync({ id, data: { name: editName.trim(), displayOrder: Number(editOrder) || 0 } });
+      setEditingId(null);
+      toast({ title: "ແກ້ໄຂສຳເລັດ" });
+    } catch {
+      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດແກ້ໄຂໄດ້" });
+    }
+  };
+
+  const handleToggle = async (cat: MasterCategoryAdmin) => {
+    try {
+      await updateMut.mutateAsync({ id: cat.id, data: { isActive: !cat.isActive } });
+      toast({ title: cat.isActive ? "ປິດໃຊ້ງານແລ້ວ" : "ເປີດໃຊ້ງານແລ້ວ" });
+    } catch {
+      toast({ variant: "destructive", title: "ຜິດພາດ" });
+    }
+  };
+
+  const handleDelete = async (id: number, name: string) => {
+    if (!confirm(`ລຶບ "${name}"? ໝວດໝູ່ນີ້ຈະຖືກປິດໃຊ້ງານ`)) return;
+    try {
+      await deleteMut.mutateAsync({ id });
+      toast({ title: "ລຶບສຳເລັດ" });
+    } catch {
+      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດລຶບໄດ້" });
+    }
+  };
+
+  const active = categories?.filter((c) => c.isActive) ?? [];
+  const inactive = categories?.filter((c) => !c.isActive) ?? [];
+
+  return (
+    <div className="space-y-5 pb-20 animate-in fade-in slide-in-from-bottom-4 duration-400">
+      <div className="flex items-center gap-3">
+        <button
+          onClick={() => setLocation("/dashboard")}
+          className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-muted"
+        >
+          <ArrowLeft className="w-5 h-5" />
+        </button>
+        <div>
+          <h1 className="text-xl font-bold">ຈັດການໝວດໝູ່ຫຼັກ</h1>
+          <p className="text-xs text-muted-foreground">ໝວດໝູ່ທີ່ອະນຸຍາດໃນລະບົບ</p>
+        </div>
+      </div>
+
+      <Card>
+        <CardContent className="p-4">
+          <p className="text-sm font-bold mb-3">ເພີ່ມໝວດໝູ່ໃໝ່</p>
+          <div className="flex gap-2">
+            <Input
+              placeholder="ຊື່ໝວດໝູ່ (ເຊັ່ນ: I. ຄ່າປີ້ຍົນໄປ-ກັບ)"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              className="flex-1"
+              onKeyDown={(e) => e.key === "Enter" && handleCreate()}
+            />
+            <Input
+              type="number"
+              placeholder="ລຳດັບ"
+              value={newOrder}
+              onChange={(e) => setNewOrder(e.target.value)}
+              className="w-24 shrink-0"
+              title="ລຳດັບການສະແດງ"
+            />
+            <Button
+              onClick={handleCreate}
+              disabled={!newName.trim() || createMut.isPending}
+              className="shrink-0"
+            >
+              <Plus className="w-4 h-4 mr-1" />
+              ເພີ່ມ
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="p-4 space-y-2">
+          <div className="flex items-center justify-between mb-3">
+            <p className="text-sm font-bold">ໝວດໝູ່ທີ່ໃຊ້ງານ ({active.length})</p>
+            <p className="text-xs text-muted-foreground">ລຳດັບ · ຊື່ · ຈັດການ</p>
+          </div>
+
+          {isLoading && <p className="text-sm text-muted-foreground py-4 text-center">ກຳລັງໂຫຼດ...</p>}
+
+          {!isLoading && active.length === 0 && (
+            <p className="text-sm text-muted-foreground text-center py-6">
+              ຍັງບໍ່ມີໝວດໝູ່. ເພີ່ມໝວດໝູ່ທຳອິດຂ້າງເທິງ.
+            </p>
+          )}
+
+          {active.map((cat) => (
+            <div key={cat.id} className="flex items-center gap-2 p-3 rounded-xl border border-border bg-card/50">
+              {editingId === cat.id ? (
+                <>
+                  <span className="text-xs text-muted-foreground w-4 shrink-0">#</span>
+                  <Input
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    className="flex-1 h-8 text-sm"
+                    onKeyDown={(e) => e.key === "Enter" && handleUpdate(cat.id)}
+                    autoFocus
+                  />
+                  <Input
+                    type="number"
+                    value={editOrder}
+                    onChange={(e) => setEditOrder(e.target.value)}
+                    className="w-16 h-8 text-sm shrink-0"
+                  />
+                  <button
+                    onClick={() => handleUpdate(cat.id)}
+                    disabled={updateMut.isPending}
+                    className="w-7 h-7 flex items-center justify-center rounded text-green-500 hover:bg-green-500/10 shrink-0"
+                  >
+                    <Check className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => setEditingId(null)}
+                    className="w-7 h-7 flex items-center justify-center rounded text-muted-foreground hover:bg-muted shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="text-xs text-muted-foreground w-6 shrink-0 text-center font-mono">
+                    {cat.displayOrder}
+                  </span>
+                  <span className="flex-1 text-sm font-medium min-w-0 truncate">{cat.name}</span>
+                  <button
+                    onClick={() => handleToggle(cat)}
+                    disabled={updateMut.isPending}
+                    className="text-xs px-2 py-0.5 rounded border border-border hover:bg-muted text-muted-foreground shrink-0"
+                  >
+                    ປິດ
+                  </button>
+                  <button
+                    onClick={() => startEdit(cat)}
+                    className="w-7 h-7 flex items-center justify-center rounded hover:bg-muted text-muted-foreground shrink-0"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => handleDelete(cat.id, cat.name)}
+                    disabled={deleteMut.isPending}
+                    className="w-7 h-7 flex items-center justify-center rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
+            </div>
+          ))}
+
+          {inactive.length > 0 && (
+            <>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide pt-3 pb-1">
+                ປິດໃຊ້ງານ ({inactive.length})
+              </p>
+              {inactive.map((cat) => (
+                <div
+                  key={cat.id}
+                  className="flex items-center gap-2 p-3 rounded-xl border border-border/50 bg-muted/20 opacity-60"
+                >
+                  <span className="text-xs text-muted-foreground w-6 shrink-0 text-center font-mono">
+                    {cat.displayOrder}
+                  </span>
+                  <span className="flex-1 text-sm font-medium text-muted-foreground line-through min-w-0 truncate">
+                    {cat.name}
+                  </span>
+                  <button
+                    onClick={() => handleToggle(cat)}
+                    disabled={updateMut.isPending}
+                    className="text-xs px-2 py-0.5 rounded border border-border hover:bg-muted text-muted-foreground shrink-0"
+                  >
+                    ເປີດ
+                  </button>
+                </div>
+              ))}
+            </>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

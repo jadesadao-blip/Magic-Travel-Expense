@@ -65,5 +65,5 @@ export async function requireAuth(
 }
 
 export function canSeeAllTrips(user: User): boolean {
-  return user.role === "MANAGER" || user.role === "FINANCE";
+  return user.role === "MANAGER" || user.role === "FINANCE" || user.role === "ADMIN";
 }

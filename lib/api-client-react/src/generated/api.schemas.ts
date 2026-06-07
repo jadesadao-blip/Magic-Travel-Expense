@@ -20,6 +20,7 @@ export const CurrentUserRole = {
   EMPLOYEE: 'EMPLOYEE',
   MANAGER: 'MANAGER',
   FINANCE: 'FINANCE',
+  ADMIN: 'ADMIN',
 } as const;
 
 export interface CurrentUser {
@@ -42,6 +43,7 @@ export const UserUpdateRole = {
   EMPLOYEE: 'EMPLOYEE',
   MANAGER: 'MANAGER',
   FINANCE: 'FINANCE',
+  ADMIN: 'ADMIN',
 } as const;
 
 export interface UserUpdate {
@@ -348,5 +350,31 @@ export interface UploadUrlResponse {
   /** Normalized object path (e.g. `/objects/uploads/uuid`). Store this in your database. */
   objectPath: string;
   metadata?: UploadUrlRequest;
+}
+
+export interface MasterCategory {
+  id: number;
+  name: string;
+  displayOrder: number;
+}
+
+export interface MasterCategoryAdmin {
+  id: number;
+  name: string;
+  displayOrder: number;
+  isActive: boolean;
+}
+
+export interface MasterCategoryInput {
+  /** @minLength 1 */
+  name: string;
+  displayOrder?: number;
+}
+
+export interface MasterCategoryUpdate {
+  /** @minLength 1 */
+  name?: string;
+  displayOrder?: number;
+  isActive?: boolean;
 }
 

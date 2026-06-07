@@ -1,6 +1,7 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, Plane, Settings as SettingsIcon } from "lucide-react";
+import { LayoutDashboard, Plane, Settings as SettingsIcon, ShieldCheck } from "lucide-react";
+import { useGetCurrentUser } from "@workspace/api-client-react";
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -8,11 +9,15 @@ interface AppLayoutProps {
 
 export default function AppLayout({ children }: AppLayoutProps) {
   const [location] = useLocation();
+  const { data: user } = useGetCurrentUser();
 
   const navItems = [
     { href: "/dashboard", label: "ໜ້າຫຼັກ", icon: LayoutDashboard },
     { href: "/trips", label: "ການເດີນທາງ", icon: Plane },
     { href: "/settings", label: "ຕັ້ງຄ່າ", icon: SettingsIcon },
+    ...(user?.role === "ADMIN"
+      ? [{ href: "/admin/categories", label: "Admin", icon: ShieldCheck }]
+      : []),
   ];
 
   return (
@@ -31,7 +36,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
             return (
               <Link key={item.href} href={item.href}>
                 <span
-                  data-testid={`nav-desktop-${item.href.replace("/", "")}`}
+                  data-testid={`nav-desktop-${item.href.replace(/\//g, "")}`}
                   className={`flex items-center gap-2 text-sm font-medium transition-colors hover:text-primary ${
                     isActive ? "text-primary" : "text-muted-foreground"
                   }`}
@@ -59,8 +64,8 @@ export default function AppLayout({ children }: AppLayoutProps) {
           return (
             <Link key={item.href} href={item.href}>
               <div
-                data-testid={`nav-mobile-${item.href.replace("/", "")}`}
-                className="flex flex-col items-center justify-center gap-1 min-w-[64px]"
+                data-testid={`nav-mobile-${item.href.replace(/\//g, "")}`}
+                className="flex flex-col items-center justify-center gap-1 min-w-[56px]"
               >
                 <div
                   className={`flex items-center justify-center p-1.5 rounded-full transition-colors ${
