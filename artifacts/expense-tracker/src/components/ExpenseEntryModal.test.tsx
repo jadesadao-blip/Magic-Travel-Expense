@@ -1,0 +1,188 @@
+/**
+ * Component tests for the receipt-scan retry flow in ExpenseEntryModal.
+ *
+ * These tests focus on the retry button that appears after an AI receipt scan
+ * fails. The data-layer hooks from `@workspace/api-client-react` are mocked so
+ * the suite runs offline with no real network calls:
+ *
+ *  - `useRequestUploadUrl` always resolves to a fake upload target
+ *  - `useScanReceipt` is a controllable mutation whose `isPending` flag is
+ *    driven by real React state so the "disabled while in flight" behaviour can
+ *    be observed exactly as the component sees it
+ *  - `useCreateExpense` is a no-op (saving is out of scope here)
+ *
+ * The global `fetch` (used for the PUT upload) is stubbed to succeed.
+ *
+ * Covered:
+ *  - The scan-failed notice and `button-retry-scan` appear when the scan throws
+ *  - Clicking retry with a successful response clears the notice and populates
+ *    the form fields from the scan result
+ *  - The retry button is disabled while the retry request is pending
+ */
+
+import React from "react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+// ---------------------------------------------------------------------------
+// Shared mock handles — hoisted so the vi.mock factory below can reference them.
+// ---------------------------------------------------------------------------
+const mocks = vi.hoisted(() => ({
+  scanFn: vi.fn(),
+  uploadFn: vi.fn(),
+  createFn: vi.fn(),
+}));
+
+vi.mock("@workspace/api-client-react", async () => {
+  const ReactMod = await import("react");
+  return {
+    // useScanReceipt mirrors a react-query mutation: mutateAsync flips a real
+    // isPending state so the component re-renders with the in-flight UI.
+    useScanReceipt: () => {
+      const [isPending, setIsPending] = ReactMod.useState(false);
+      return {
+        isPending,
+        mutateAsync: async (vars: unknown) => {
+          setIsPending(true);
+          try {
+            return await mocks.scanFn(vars);
+          } finally {
+            setIsPending(false);
+          }
+        },
+      };
+    },
+    useRequestUploadUrl: () => ({
+      isPending: false,
+      mutateAsync: (vars: unknown) => mocks.uploadFn(vars),
+    }),
+    useCreateExpense: () => ({
+      isPending: false,
+      mutate: mocks.createFn,
+    }),
+    getGetTripQueryKey: (id: number) => ["trip", id],
+    getGetTripTimelineQueryKey: (id: number) => ["trip-timeline", id],
+    getGetDashboardQueryKey: () => ["dashboard"],
+    getGetTripSummaryQueryKey: (id: number) => ["trip-summary", id],
+  };
+});
+
+vi.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+}));
+
+import ExpenseEntryModal from "./ExpenseEntryModal";
+import type { TripDetail } from "@workspace/api-client-react";
+
+const trip = {
+  id: 1,
+  name: "Test Trip",
+  startDate: "2026-01-01T00:00:00.000Z",
+  endDate: "2026-12-31T00:00:00.000Z",
+  baseCurrency: "THB",
+  exchangeRates: [{ currency: "THB", rate: 600 }],
+  categories: [{ id: 10, categoryName: "Food" }],
+} as unknown as TripDetail;
+
+function renderModal() {
+  return render(
+    <ExpenseEntryModal trip={trip} open={true} onOpenChange={() => {}} />,
+  );
+}
+
+/** Uploads a fake receipt file and waits for the upload+scan flow to settle. */
+async function uploadReceipt(user: ReturnType<typeof userEvent.setup>) {
+  const file = new File(["receipt"], "receipt.jpg", { type: "image/jpeg" });
+  const input = screen.getByTestId("input-receipt-file") as HTMLInputElement;
+  await user.upload(input, file);
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.uploadFn.mockResolvedValue({
+    uploadURL: "https://example.com/upload",
+    objectPath: "uploads/u1/receipt.jpg",
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ({ ok: true }) as Response),
+  );
+});
+
+describe("ExpenseEntryModal retry scan", () => {
+  it("shows the retry button in the scan-failed notice when scanning fails", async () => {
+    const user = userEvent.setup();
+    mocks.scanFn.mockRejectedValue(new Error("scan failed"));
+
+    renderModal();
+    await uploadReceipt(user);
+
+    const notice = await screen.findByTestId("scan-failed-notice");
+    expect(notice).toBeInTheDocument();
+    expect(
+      within(notice).getByTestId("button-retry-scan"),
+    ).toBeInTheDocument();
+  });
+
+  it("clears the notice and populates fields when a retry succeeds", async () => {
+    const user = userEvent.setup();
+    mocks.scanFn.mockRejectedValueOnce(new Error("scan failed"));
+
+    renderModal();
+    await uploadReceipt(user);
+
+    const retry = await screen.findByTestId("button-retry-scan");
+
+    // Next scan call succeeds with parsed receipt fields.
+    mocks.scanFn.mockResolvedValueOnce({
+      amount: 250,
+      currency: "thb",
+      date: "2026-06-01",
+      merchant: "Cafe Vientiane",
+    });
+
+    await user.click(retry);
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("scan-failed-notice")).not.toBeInTheDocument();
+    });
+
+    expect(screen.getByTestId("input-amount")).toHaveValue(250);
+    expect(screen.getByTestId("input-description")).toHaveValue("Cafe Vientiane");
+    expect(screen.getByTestId("input-date")).toHaveValue("2026-06-01");
+    expect(mocks.scanFn).toHaveBeenCalledTimes(2);
+  });
+
+  it("disables the retry button while the retry request is pending", async () => {
+    const user = userEvent.setup();
+    mocks.scanFn.mockRejectedValueOnce(new Error("scan failed"));
+
+    renderModal();
+    await uploadReceipt(user);
+
+    const retry = await screen.findByTestId("button-retry-scan");
+    expect(retry).not.toBeDisabled();
+
+    // Make the retry scan hang so we can observe the in-flight state.
+    let resolveScan: (value: unknown) => void = () => {};
+    mocks.scanFn.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveScan = resolve;
+        }),
+    );
+
+    await user.click(retry);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("button-retry-scan")).toBeDisabled();
+    });
+
+    resolveScan({ amount: null, currency: null, date: null });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("scan-failed-notice")).not.toBeInTheDocument();
+    });
+  });
+});
