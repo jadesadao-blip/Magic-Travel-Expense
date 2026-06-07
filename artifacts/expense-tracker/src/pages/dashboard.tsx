@@ -213,7 +213,7 @@ export default function Dashboard() {
         className="w-full h-12 rounded-xl bg-primary text-black font-bold text-sm flex items-center justify-center gap-2 hover:opacity-90 active:scale-[0.98] transition-all"
       >
         <Plus className="w-5 h-5 shrink-0" strokeWidth={2.5} />
-        ສ້າງແຜນເດີນທາງໃໝ່
+        ສ້າງແຜນໃໝ່
       </button>
       <CreateTripModal open={createOpen} onOpenChange={setCreateOpen} />
 
@@ -254,7 +254,7 @@ export default function Dashboard() {
             </div>
             <p className="font-semibold text-sm mb-1">ຍັງບໍ່ມີລາຍການ</p>
             <p className="text-xs text-muted-foreground">
-              ກົດ "ສ້າງແຜນເດີນທາງໃໝ່" ເພື່ອເລີ່ມຕົ້ນ
+              ກົດ "ສ້າງແຜນໃໝ່" ດ້ານເທິງ ເພື່ອເລີ່ມຕົ້ນ
             </p>
           </div>
         ) : (

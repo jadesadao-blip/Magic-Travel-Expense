@@ -110,7 +110,7 @@ export default function TripDetail() {
         onClick={() => setExpenseModalOpen(true)}
       >
         <Plus className="w-4 h-4" />
-        ບັນທຶກລາຍຈ່າຍປະຈຳວັນ
+        ບັນທຶກຈ່າຍ
       </Button>
 
       {/* Budget Overview */}

@@ -1,11 +1,10 @@
 import React, { useState } from "react";
 import { Link } from "wouter";
-import CreateTripModal from "@/components/CreateTripModal";
 import { useListTrips, getListTripsQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey } from "@workspace/api-client-react";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
-import { MapPin, Calendar, Plus, Plane, TrendingUp } from "lucide-react";
+import { MapPin, Calendar, Plane, TrendingUp } from "lucide-react";
 
 const formatMoney = (val: number) =>
   new Intl.NumberFormat("en-LA", {
@@ -46,14 +45,12 @@ export default function TripsList() {
     query: { queryKey: getListTripsQueryKey() },
   });
   const [tab, setTab] = useState<TripStatus>("all");
-  const [createOpen, setCreateOpen] = useState(false);
 
   if (isLoading) {
     return (
       <div className="space-y-4 pb-24">
         <div className="flex justify-between items-center">
           <Skeleton className="h-8 w-36" />
-          <Skeleton className="h-10 w-32 rounded-xl" />
         </div>
         <Skeleton className="h-10 w-full rounded-full" />
         {[1, 2, 3].map((i) => (
@@ -81,14 +78,6 @@ export default function TripsList() {
             {trips?.length ?? 0} ລາຍການທັງໝົດ
           </p>
         </div>
-        <button
-          data-testid="btn-create-trip"
-          onClick={() => setCreateOpen(true)}
-          className="flex items-center gap-2 bg-primary text-black px-4 py-2.5 rounded-xl font-bold text-sm hover:opacity-90 active:scale-[0.98] transition-all"
-        >
-          <Plus className="w-4 h-4" strokeWidth={2.5} />
-          ສ້າງໃໝ່
-        </button>
       </div>
 
       {/* Filter Tabs */}
@@ -120,15 +109,9 @@ export default function TripsList() {
             <Plane className="w-8 h-8 text-primary" />
           </div>
           <h3 className="text-base font-bold mb-1.5">ຍັງບໍ່ມີລາຍການ</h3>
-          <p className="text-sm text-muted-foreground mb-6 max-w-xs">
+          <p className="text-sm text-muted-foreground max-w-xs">
             ຍັງບໍ່ມີລາຍການໃນໝວດໝູ່ນີ້.
           </p>
-          <button
-            onClick={() => setCreateOpen(true)}
-            className="text-sm bg-primary text-black px-6 py-2.5 rounded-xl font-bold hover:opacity-90"
-          >
-            + ສ້າງລາຍການໃໝ່
-          </button>
         </div>
       ) : (
         <div className="space-y-4">
@@ -209,7 +192,6 @@ export default function TripsList() {
           })}
         </div>
       )}
-      <CreateTripModal open={createOpen} onOpenChange={setCreateOpen} />
     </div>
   );
 }

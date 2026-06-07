@@ -112,7 +112,7 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
             </button>
           )}
           <DialogTitle className="text-center text-base font-bold">
-            {step === "choice" && "ສ້າງລາຍການໃໝ່"}
+            {step === "choice" && "ສ້າງແຜນໃໝ່"}
             {step === "template" && "ເລືອກແມ່ແບບ"}
             {step === "upload" && "ອັບໂຫຼດໄຟລ໌"}
           </DialogTitle>
