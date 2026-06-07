@@ -70,6 +70,7 @@ const clerkAppearance = {
   },
 };
 
+
 const queryClient = new QueryClient();
 
 function ClerkQueryClientCacheInvalidator() {

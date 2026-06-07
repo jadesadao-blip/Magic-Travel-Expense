@@ -266,6 +266,32 @@ describe("DELETE /api/expenses/:expenseId", () => {
     expect(state.deleteCallCount).toBe(0);
   });
 
+  it("returns 403 when a MANAGER who is not the trip owner attempts deletion", async () => {
+    // MANAGER role grants canSeeAllTrips but canMutateTrip only checks ownerId
+    state.requestingUser = { id: 99, role: "MANAGER" };
+    // trip.ownerId = 1, requester id = 99 → canMutateTrip returns false
+
+    const res = await request(app).delete(DELETE_ROUTE);
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe("Forbidden");
+    // No deletions should have been executed
+    expect(state.deleteCallCount).toBe(0);
+  });
+
+  it("returns 403 when the trip record is missing after the expense is found", async () => {
+    // Expense exists but the trip it references has been deleted or is otherwise absent.
+    // The handler's `!trip` branch collapses with the canMutateTrip check → 403.
+    state.tripRow = null;
+
+    const res = await request(app).delete(DELETE_ROUTE);
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe("Forbidden");
+    // No deletions should have been executed
+    expect(state.deleteCallCount).toBe(0);
+  });
+
   // -------------------------------------------------------------------------
   // Not found
   // -------------------------------------------------------------------------
