@@ -607,6 +607,8 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
             <Text style={s.label}>ໝວດໝູ່</Text>
             <View style={{ gap: 6 }}>
               <Pressable
+                testID="category-chip-null"
+                accessibilityState={{ selected: categoryId === null }}
                 style={[s.catChip, categoryId === null && s.catChipActive]}
                 onPress={() => setCategoryId(null)}
               >
@@ -622,6 +624,8 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
               {trip.categories.map((cat) => (
                 <Pressable
                   key={cat.id}
+                  testID={`category-chip-${cat.id}`}
+                  accessibilityState={{ selected: categoryId === cat.id }}
                   style={[
                     s.catChip,
                     categoryId === cat.id && s.catChipActive,
