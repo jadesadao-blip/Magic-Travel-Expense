@@ -8,11 +8,13 @@ import {
 } from "@workspace/api-client-react";
 import type { Expense } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Animated,
   Platform,
   Pressable,
   RefreshControl,
@@ -25,6 +27,68 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/hooks/useColors";
 import { AddExpenseSheet } from "@/components/AddExpenseSheet";
+
+const HINT_KEY = "hint_longpress_expense_shown";
+const HINT_DURATION_MS = 4000;
+
+function LongPressHint({ colors }: { colors: ReturnType<typeof import("@/hooks/useColors").useColors> }) {
+  const opacity = useRef(new Animated.Value(0)).current;
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    AsyncStorage.getItem(HINT_KEY).then((val) => {
+      if (val) return;
+      setVisible(true);
+      Animated.timing(opacity, { toValue: 1, duration: 300, useNativeDriver: true }).start();
+      const timer = setTimeout(dismiss, HINT_DURATION_MS);
+      return () => clearTimeout(timer);
+    });
+  }, []);
+
+  function dismiss() {
+    Animated.timing(opacity, { toValue: 0, duration: 250, useNativeDriver: true }).start(() =>
+      setVisible(false)
+    );
+    AsyncStorage.setItem(HINT_KEY, "1");
+  }
+
+  if (!visible) return null;
+
+  return (
+    <Pressable onPress={dismiss}>
+      <Animated.View
+        style={{
+          opacity,
+          marginTop: 8,
+          marginBottom: 4,
+          marginHorizontal: 0,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 6,
+          backgroundColor: colors.accent,
+          borderRadius: colors.radius,
+          paddingHorizontal: 12,
+          paddingVertical: 8,
+          borderWidth: 1,
+          borderColor: colors.border,
+        }}
+      >
+        <Feather name="info" size={14} color={colors.mutedForeground} />
+        <Text
+          style={{
+            fontFamily: "NotoSansLao_400Regular",
+            fontSize: 12,
+            color: colors.mutedForeground,
+            flex: 1,
+          }}
+        >
+          ກົດຄ້າງໃສ່ລາຍຈ່າຍເພື່ອລຶບ
+        </Text>
+        <Feather name="x" size={13} color={colors.mutedForeground} />
+      </Animated.View>
+    </Pressable>
+  );
+}
 
 function formatLak(amount: number): string {
   return `₭ ${Math.round(amount).toLocaleString("en-US")}`;
@@ -337,24 +401,27 @@ export default function TripDetailScreen() {
               <Text style={s.emptyText}>ຍັງບໍ່ມີຄ່າໃຊ້ຈ່າຍ</Text>
             </View>
           ) : (
-            timeline.map((day) => (
-              <View key={day.dayNumber} style={s.dayBlock}>
-                <View style={s.dayHeader}>
-                  <View style={s.dayPill}>
-                    <Text style={s.dayNum}>ວັນທີ {day.dayNumber}</Text>
+            <>
+              <LongPressHint colors={colors} />
+              {timeline.map((day) => (
+                <View key={day.dayNumber} style={s.dayBlock}>
+                  <View style={s.dayHeader}>
+                    <View style={s.dayPill}>
+                      <Text style={s.dayNum}>ວັນທີ {day.dayNumber}</Text>
+                    </View>
+                    <Text style={s.dayDate}>{day.date}</Text>
+                    <Text style={s.dayTotal}>{formatLak(day.totalLak)}</Text>
                   </View>
-                  <Text style={s.dayDate}>{day.date}</Text>
-                  <Text style={s.dayTotal}>{formatLak(day.totalLak)}</Text>
+                  {day.expenses.map((exp) => (
+                    <ExpenseRow
+                      key={exp.id}
+                      expense={exp}
+                      onLongPress={() => handleDeletePress(exp)}
+                    />
+                  ))}
                 </View>
-                {day.expenses.map((exp) => (
-                  <ExpenseRow
-                    key={exp.id}
-                    expense={exp}
-                    onLongPress={() => handleDeletePress(exp)}
-                  />
-                ))}
-              </View>
-            ))
+              ))}
+            </>
           )}
         </View>
       </ScrollView>
