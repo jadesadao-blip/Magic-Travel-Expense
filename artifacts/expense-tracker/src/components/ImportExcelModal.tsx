@@ -272,17 +272,44 @@ export default function ImportExcelModal({ open, onOpenChange }: Props) {
             </div>
 
             <div className="space-y-1">
+              {(() => {
+                const uncertainCount = parsed.expenses.filter(e => e.uncertain).length;
+                if (uncertainCount === 0) return null;
+                return (
+                  <Alert className="border-yellow-400/60 bg-yellow-50 dark:bg-yellow-950/30 py-2.5">
+                    <AlertTriangle className="w-4 h-4 text-yellow-500" />
+                    <AlertDescription className="text-xs text-yellow-800 dark:text-yellow-300">
+                      <span className="font-semibold">{uncertainCount} ແຖວ</span> ຕ້ອງການກວດສອບດ້ວຍຕົນເອງ — ເບິ່ງ <AlertTriangle className="w-3 h-3 inline text-yellow-500 mx-0.5" /> ໃນລາຍການດ້ານລຸ່ມ
+                    </AlertDescription>
+                  </Alert>
+                );
+              })()}
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
                 ລາຍຈ່າຍ ({parsed.expenses.length})
               </p>
-              <div className="rounded-lg border divide-y text-sm max-h-52 overflow-y-auto">
+              <div className="rounded-lg border divide-y text-sm max-h-56 overflow-y-auto">
                 {parsed.expenses.length === 0 ? (
                   <p className="text-center text-muted-foreground text-xs py-4">ບໍ່ພົບລາຍຈ່າຍ</p>
                 ) : parsed.expenses.map((e, i) => (
-                  <div key={i} className="flex items-center gap-2 px-3 py-2">
+                  <div
+                    key={i}
+                    className={`flex items-center gap-2 px-3 py-2 ${e.uncertain ? "bg-yellow-50/60 dark:bg-yellow-950/20" : ""}`}
+                  >
+                    <div className="flex-shrink-0 w-5 flex items-center justify-center">
+                      {e.uncertain ? (
+                        <span title={e.uncertaintyReason ?? "ຕ້ອງການກວດສອບ"}>
+                          <AlertTriangle className="w-3.5 h-3.5 text-yellow-500" />
+                        </span>
+                      ) : null}
+                    </div>
                     <div className="flex-1 min-w-0">
                       <p className="truncate text-xs font-medium">{e.description}</p>
-                      <p className="text-[10px] text-muted-foreground">{e.expenseDate}</p>
+                      <p className="text-[10px] text-muted-foreground">
+                        {e.expenseDate}
+                        {e.uncertain && e.uncertaintyReason && (
+                          <span className="ml-1 text-yellow-600 dark:text-yellow-400">· {e.uncertaintyReason}</span>
+                        )}
+                      </p>
                     </div>
                     <div className="text-right flex-shrink-0 space-y-0.5">
                       <p className="font-num text-xs font-semibold">{fmt(e.amountPaid, e.currency)}</p>
@@ -371,6 +398,12 @@ export default function ImportExcelModal({ open, onOpenChange }: Props) {
                 <li>{parsed.expenses.length} ລາຍຈ່າຍ</li>
                 {parsed.expenses.filter(e => e.isNoBill).length > 0 && (
                   <li>{parsed.expenses.filter(e => e.isNoBill).length} ລາຍການ No Bill</li>
+                )}
+                {parsed.expenses.filter(e => e.uncertain).length > 0 && (
+                  <li className="text-yellow-600 dark:text-yellow-400 flex items-center gap-1">
+                    <AlertTriangle className="w-3 h-3 inline" />
+                    {parsed.expenses.filter(e => e.uncertain).length} ແຖວຕ້ອງການກວດສອບ — ແກ້ໄຂຫຼັງນຳເຂົ້າໄດ້
+                  </li>
                 )}
               </ul>
             </div>

@@ -26,6 +26,10 @@ export interface ParsedExpense {
   isNoBill: boolean;
   remark?: string;
   categoryHint?: string;
+  /** True when the parser could not confidently extract this row's data */
+  uncertain?: boolean;
+  /** Human-readable reason for the uncertainty flag */
+  uncertaintyReason?: string;
 }
 
 export interface ImportParseResult {
@@ -108,11 +112,16 @@ function buildDefaultExchangeRates(baseCurrency: string): ExchangeRate[] {
 /**
  * Find the header row that contains currency column names and return a map of
  * currency → column index. This is the key to correct currency detection.
+ * Also detects generic "Name / Amount / Currency" headers as a fallback for
+ * non-AIDC templates.
  */
 function findCurrencyColumns(rawRows: unknown[][]): {
   headerRowIdx: number;
   colIdx: Partial<Record<Currency, number>>;
   remarkColIdx: number;
+  nameColIdx: number;
+  amountColIdx: number;
+  genericCurrencyColIdx: number;
 } {
   for (let i = 0; i < rawRows.length; i++) {
     const row = rawRows[i].map(c => String(c ?? "").trim().toUpperCase());
@@ -126,10 +135,21 @@ function findCurrencyColumns(rawRows: unknown[][]): {
     }
     if (Object.keys(colIdx).length > 0) {
       const remarkColIdx = row.findIndex(c => /REMARK|ໝາຍເຫດ|NOTE/i.test(c));
-      return { headerRowIdx: i, colIdx, remarkColIdx };
+      const nameColIdx = row.findIndex(c => /^NAME$|^ຊື່$|^ລາຍການ$|^DESCRIPTION$/i.test(c));
+      const amountColIdx = row.findIndex(c => /^AMOUNT$|^ຈຳນວນ$|^ເງິນ$|^TOTAL$/i.test(c));
+      const genericCurrencyColIdx = row.findIndex(c => /^CURRENCY$|^ສະກຸນ$|^CCY$/i.test(c));
+      return { headerRowIdx: i, colIdx, remarkColIdx, nameColIdx, amountColIdx, genericCurrencyColIdx };
+    }
+    // Fallback: look for a row with Name/Amount/Currency generic headers
+    const nameColIdx = row.findIndex(c => /^NAME$|^ຊື່$|^DESCRIPTION$|^ລາຍການ$/i.test(c));
+    const amountColIdx = row.findIndex(c => /^AMOUNT$|^ຈຳນວນ$|^ເງິນ$|^TOTAL$/i.test(c));
+    const genericCurrencyColIdx = row.findIndex(c => /^CURRENCY$|^ສະກຸນ$|^CCY$/i.test(c));
+    if (nameColIdx !== -1 && amountColIdx !== -1) {
+      const remarkColIdx = row.findIndex(c => /REMARK|ໝາຍເຫດ|NOTE/i.test(c));
+      return { headerRowIdx: i, colIdx, remarkColIdx, nameColIdx, amountColIdx, genericCurrencyColIdx };
     }
   }
-  return { headerRowIdx: -1, colIdx: {}, remarkColIdx: -1 };
+  return { headerRowIdx: -1, colIdx: {}, remarkColIdx: -1, nameColIdx: -1, amountColIdx: -1, genericCurrencyColIdx: -1 };
 }
 
 /**
@@ -218,7 +238,7 @@ export async function parseExpenseExcel(file: File): Promise<ImportParseResult> 
     exchangeRates,
   };
 
-  const { headerRowIdx, colIdx, remarkColIdx } = findCurrencyColumns(rawRows);
+  const { headerRowIdx, colIdx, remarkColIdx, nameColIdx, amountColIdx, genericCurrencyColIdx } = findCurrencyColumns(rawRows);
 
   if (headerRowIdx === -1) {
     warnings.push("ບໍ່ພົບຄໍລຳສະກຸນເງິນ (LAK/CNY/USD) — ຈະໃຊ້ການຄາດເດົາ");
@@ -279,14 +299,45 @@ export async function parseExpenseExcel(file: File): Promise<ImportParseResult> 
     // ── Expense section: numbered rows after VI ──────────────────────────
     if (inExpenseSection) {
       const numMatch = firstCell.match(NUMBERED_ROW_RE) || secondCell.match(NUMBERED_ROW_RE);
-      if (!numMatch) continue;
+      if (!numMatch) {
+        // Fallback: handle generic Name/Amount/Currency header layout rows
+        if (nameColIdx >= 0 && amountColIdx >= 0) {
+          const nameVal = nameColIdx < row.length ? row[nameColIdx] : "";
+          const amtVal = amountColIdx < row.length ? row[amountColIdx] : "";
+          const curVal = genericCurrencyColIdx >= 0 && genericCurrencyColIdx < row.length
+            ? row[genericCurrencyColIdx].toUpperCase() : "";
+          const parsedAmt = parseFloat(amtVal.replace(/,/g, "").trim());
+          if (nameVal && !isNaN(parsedAmt) && parsedAmt > 0) {
+            const currency = (CURRENCIES.includes(curVal as Currency) ? curVal : baseCurrency) as Currency;
+            const exchangeRate = exchangeRates.find(e => e.currency === currency)?.rate ?? 1;
+            const remark = remarkColIdx >= 0 && remarkColIdx < row.length ? row[remarkColIdx] : "";
+            expenses.push({
+              description: nameVal,
+              expenseDate: startDate,
+              amountPaid: parsedAmt,
+              currency,
+              exchangeRate,
+              isNoBill: false,
+              remark: remark || undefined,
+              categoryHint: currentCategoryHint,
+              uncertain: true,
+              uncertaintyReason: "ໃຊ້ layout ສຳຮອງ (Name/Amount/Currency) — ກວດສອບ ວັນທີ ແລະ ໝວດ",
+            });
+          }
+        }
+        continue;
+      }
+
+      // Track which uncertainty reasons apply to this row
+      const uncertainReasons: string[] = [];
 
       // Description: first non-empty, non-numeric cell after the row number
       const descStartCol = firstCell.match(NUMBERED_ROW_RE) ? 1 : 2;
-      const descCell =
+      const rawDesc =
         row.slice(descStartCol).find(c => c && !/^\d+([,.]?\d+)?$/.test(c)) ||
-        firstCell.replace(NUMBERED_ROW_RE, "").trim() ||
-        "ລາຍຈ່າຍ";
+        firstCell.replace(NUMBERED_ROW_RE, "").trim();
+      const descCell = rawDesc || "ລາຍຈ່າຍ";
+      if (!rawDesc) uncertainReasons.push("ບໍ່ພົບລາຍລະອຽດ");
 
       // Amount + currency by column index (the core fix)
       const found = getAmountByCurrencyCol(row, colIdx);
@@ -294,21 +345,26 @@ export async function parseExpenseExcel(file: File): Promise<ImportParseResult> 
 
       const amountPaid = found?.amount ?? 0;
       const currency = found?.currency ?? baseCurrency;
+      if (!found) uncertainReasons.push("ບໍ່ພົບຈຳນວນເງິນຊັດເຈນ");
+      else if (amountPaid === 0) uncertainReasons.push("ຈຳນວນເງິນເປັນ 0");
 
       // Date: scan the row for a parseable date within the trip range
       let expenseDate = startDate;
+      let dateFound = false;
       for (const cell of row) {
         const d = parseDate(cell);
         if (d && d >= startDate && d <= endDate) {
           expenseDate = d;
+          dateFound = true;
           break;
         }
       }
-      if (!expenseDate) {
+      if (!dateFound) {
         expenseDayCounter++;
         const d = new Date(startDate);
         d.setDate(d.getDate() + expenseDayCounter - 1);
         expenseDate = d.toISOString().slice(0, 10);
+        uncertainReasons.push("ວັນທີຄາດເດົາຈາກລຳດັບ — ກວດສອບດ້ວຍຕົນເອງ");
       }
 
       const remark = remarkColIdx >= 0 && remarkColIdx < row.length ? row[remarkColIdx] : "";
@@ -317,6 +373,8 @@ export async function parseExpenseExcel(file: File): Promise<ImportParseResult> 
         const r = exchangeRates.find(e => e.currency === currency);
         return r?.rate ?? (currency === baseCurrency ? 1 : 1);
       })();
+
+      const isUncertain = uncertainReasons.length > 0;
 
       expenses.push({
         description: descCell,
@@ -327,6 +385,8 @@ export async function parseExpenseExcel(file: File): Promise<ImportParseResult> 
         isNoBill: isNoBillSheet,
         remark: remark || undefined,
         categoryHint: currentCategoryHint,
+        uncertain: isUncertain || undefined,
+        uncertaintyReason: isUncertain ? uncertainReasons.join("; ") : undefined,
       });
     }
   }

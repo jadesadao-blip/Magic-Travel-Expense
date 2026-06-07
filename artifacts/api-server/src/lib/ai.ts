@@ -60,12 +60,19 @@ export async function scanReceipt(objectPath: string): Promise<ReceiptScan> {
       ? contentType
       : "image/jpeg";
 
-  const prompt = `You are an OCR assistant for travel expense receipts. Read this receipt (an image or a PDF document) and extract:
-- amount: the final TOTAL amount paid as a plain number (no thousands separators, no currency symbol). Null if not found.
+  const prompt = `You are an OCR assistant for travel expense receipts. Your ONLY goal is to find the GRAND TOTAL amount paid.
+
+FOCUS ON: The grand total / total amount / amount due / ຍອດລວມ / ເງິນທັງໝົດ — typically the largest bolded number near the bottom of the receipt.
+IGNORE completely: store name, merchant address, individual line items, sub-totals, VAT breakdown, service charges, tips, discounts, tax lines. Do not let VAT or tax numbers confuse the total.
+
+Extract:
+- amount: the GRAND TOTAL as a plain number only (no commas, no dots as thousand separators, no currency symbols). If you see a tax-inclusive total, prefer that. Return null if no clear total is found.
 - date: the receipt date in strict YYYY-MM-DD format. Null if not found.
-- currency: the 3-letter ISO currency code (e.g. LAK, THB, USD, VND, CNY). Infer from symbols or text. Null if unclear.
+- currency: 3-letter ISO code inferred from symbols or text (₭/ກີບ=LAK, ฿=THB, $=USD, ¥/元=CNY, ₫=VND). Null if unclear.
 - merchant: the store or merchant name. Null if not found.
-Respond ONLY with a JSON object: {"amount": number|null, "date": "YYYY-MM-DD"|null, "currency": string|null, "merchant": string|null}.`;
+
+Respond ONLY with valid JSON — no markdown, no explanation:
+{"amount": number|null, "date": "YYYY-MM-DD"|null, "currency": string|null, "merchant": string|null}`;
 
   const response = await ai.models.generateContent({
     model: "gemini-2.5-flash",
