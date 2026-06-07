@@ -3,6 +3,8 @@ import {
   useUpdateExpense,
   useScanReceipt,
   useRequestUploadUrl,
+  useGetStorageObject,
+  getGetStorageObjectQueryKey,
   getGetTripTimelineQueryKey,
   getGetTripQueryKey,
   getGetTripSummaryQueryKey,
@@ -11,7 +13,7 @@ import type { TripDetail, Expense } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useQueryClient } from "@tanstack/react-query";
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -56,10 +58,35 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
   const { mutateAsync: updateExpense, isPending: isUpdating } = useUpdateExpense();
   const isSubmitting = isCreating || isUpdating;
 
+  const existingAttachment = expense?.attachments?.[0] ?? null;
+
   const [mode, setMode] = useState<Mode>(isEditMode ? "MANUAL" : "SELECT");
   const [scanning, setScanning] = useState(false);
   const [receiptUri, setReceiptUri] = useState<string | null>(null);
   const [objectPath, setObjectPath] = useState<string | null>(null);
+  const [attachmentRemoved, setAttachmentRemoved] = useState(false);
+  const [existingReceiptUri, setExistingReceiptUri] = useState<string | null>(null);
+
+  const existingObjectPath = existingAttachment?.fileUrl ?? "";
+  const { data: attachmentBlob } = useGetStorageObject(existingObjectPath, {
+    query: {
+      queryKey: getGetStorageObjectQueryKey(existingObjectPath),
+      enabled: !!existingAttachment && !attachmentRemoved && !objectPath,
+    },
+  });
+
+  useEffect(() => {
+    if (!attachmentBlob) {
+      setExistingReceiptUri(null);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => setExistingReceiptUri(reader.result as string);
+    reader.readAsDataURL(attachmentBlob);
+  }, [attachmentBlob]);
+
+  const displayReceiptUri = receiptUri ?? existingReceiptUri;
+  const hasReceipt = !!displayReceiptUri && !attachmentRemoved;
 
   const [description, setDescription] = useState(expense?.description ?? "");
   const [amount, setAmount] = useState(expense ? String(expense.amountPaid) : "");
@@ -81,6 +108,8 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
     setScanning(false);
     setReceiptUri(null);
     setObjectPath(null);
+    setAttachmentRemoved(false);
+    setExistingReceiptUri(null);
     setDescription("");
     setAmount("");
     setCurrency(trip.baseCurrency);
@@ -88,6 +117,37 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
     setCategoryId(null);
     setIsNoBill(false);
     setRemark("");
+  };
+
+  const replaceFromCamera = async () => {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert("ບໍ່ໄດ້ຮັບອານຸຍາດ", "ກະລຸນາອານຸຍາດໃຊ້ກ້ອງ");
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ["images"],
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets[0]) {
+      const asset = result.assets[0];
+      setReceiptUri(asset.uri);
+      setAttachmentRemoved(false);
+      await uploadAndScan(asset.uri, asset.mimeType ?? "image/jpeg");
+    }
+  };
+
+  const replaceFromGallery = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets[0]) {
+      const asset = result.assets[0];
+      setReceiptUri(asset.uri);
+      setAttachmentRemoved(false);
+      await uploadAndScan(asset.uri, asset.mimeType ?? "image/jpeg");
+    }
   };
 
   const handleClose = () => {
@@ -177,6 +237,14 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
 
     try {
       if (isEditMode && expense) {
+        const updatedAttachments = objectPath
+          ? [{ fileType: "image/jpeg", fileUrl: objectPath }]
+          : attachmentRemoved
+            ? []
+            : existingAttachment
+              ? [{ fileType: existingAttachment.fileType, fileUrl: existingAttachment.fileUrl }]
+              : undefined;
+
         await updateExpense({
           expenseId: expense.id,
           data: {
@@ -188,9 +256,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
             categoryId: categoryId ?? null,
             isNoBill,
             remark: remark.trim() || undefined,
-            attachments: objectPath
-              ? [{ fileType: "image/jpeg", fileUrl: objectPath }]
-              : undefined,
+            attachments: updatedAttachments,
           },
         });
       } else {
@@ -349,7 +415,14 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
                 </>
               )}
 
-              {mode === "MANUAL" && <FormFields />}
+              {mode === "MANUAL" && (
+                <>
+                  {isEditMode && (
+                    <ReceiptSection />
+                  )}
+                  <FormFields />
+                </>
+              )}
             </ScrollView>
           </KeyboardAvoidingView>
 
@@ -374,6 +447,86 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
       </Pressable>
     </Modal>
   );
+
+  function ReceiptSection() {
+    if (hasReceipt) {
+      return (
+        <View style={s.receiptSection}>
+          <Text style={s.label}>ໃບບິນ</Text>
+          <View style={s.receiptPreview}>
+            <Image
+              source={{ uri: displayReceiptUri! }}
+              style={s.receiptImage}
+              resizeMode="contain"
+            />
+            {scanning && (
+              <View style={s.scanOverlay}>
+                <ActivityIndicator color={colors.primary} size="large" />
+                <Text style={s.scanText}>ກຳລັງສະແກນ...</Text>
+              </View>
+            )}
+          </View>
+          {!scanning && (
+            <View style={s.receiptActions}>
+              <Pressable
+                style={({ pressed }) => [s.receiptActionBtn, pressed && { opacity: 0.7 }]}
+                onPress={replaceFromCamera}
+              >
+                <Feather name="camera" size={14} color={colors.foreground} />
+                <Text style={s.receiptActionText}>ຖ່າຍໃໝ່</Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [s.receiptActionBtn, pressed && { opacity: 0.7 }]}
+                onPress={replaceFromGallery}
+              >
+                <Feather name="image" size={14} color={colors.foreground} />
+                <Text style={s.receiptActionText}>ອັບໂຫຼດ</Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [
+                  s.receiptActionBtn,
+                  s.receiptRemoveBtn,
+                  pressed && { opacity: 0.7 },
+                ]}
+                onPress={() => {
+                  setAttachmentRemoved(true);
+                  setReceiptUri(null);
+                  setObjectPath(null);
+                }}
+              >
+                <Feather name="trash-2" size={14} color={colors.destructive} />
+                <Text style={[s.receiptActionText, { color: colors.destructive }]}>
+                  ລຶບ
+                </Text>
+              </Pressable>
+            </View>
+          )}
+        </View>
+      );
+    }
+
+    return (
+      <View style={s.receiptSection}>
+        <Text style={s.label}>ໃບບິນ</Text>
+        <View style={s.receiptActions}>
+          <Pressable
+            style={({ pressed }) => [s.receiptActionBtn, s.receiptAddBtn, pressed && { opacity: 0.7 }]}
+            onPress={replaceFromCamera}
+          >
+            <Feather name="camera" size={14} color={colors.foreground} />
+            <Text style={s.receiptActionText}>ຖ່າຍ</Text>
+          </Pressable>
+          <Pressable
+            style={({ pressed }) => [s.receiptActionBtn, s.receiptAddBtn, pressed && { opacity: 0.7 }]}
+            onPress={replaceFromGallery}
+          >
+            <Feather name="image" size={14} color={colors.foreground} />
+            <Text style={s.receiptActionText}>ອັບໂຫຼດ</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
 
   function FormFields() {
     return (
@@ -693,5 +846,30 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       color: colors.primaryForeground,
     },
     disabled: { opacity: 0.5 },
+    receiptSection: { gap: 8 },
+    receiptActions: { flexDirection: "row", gap: 8 },
+    receiptActionBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: colors.radius,
+      backgroundColor: colors.secondary,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    receiptAddBtn: {
+      flex: 1,
+      justifyContent: "center",
+    },
+    receiptRemoveBtn: {
+      borderColor: colors.destructive + "44",
+    },
+    receiptActionText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 13,
+      color: colors.foreground,
+    },
   });
 }
