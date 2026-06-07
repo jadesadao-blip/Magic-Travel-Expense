@@ -1,0 +1,434 @@
+/**
+ * Integration tests for the expense creation endpoint.
+ *
+ * Covers the complete "save expense" user journey:
+ *   POST /api/trips/:tripId/expenses
+ *
+ * What is verified:
+ *  - A valid body persists the expense and returns 201 with the correct shape
+ *  - A valid body with an attached receipt stores the objectPath (fileUrl) in
+ *    the attachments table and links it to the new expense
+ *  - A non-owner employee receives 403
+ *  - An unknown trip receives 404
+ *  - An invalid body receives 400
+ *  - isNoBill=true without a remark receives 400
+ *
+ * All DB interactions are stubbed — no real Postgres calls are made.
+ * The mock pattern mirrors storage-acl.test.ts: vi.hoisted() shared state +
+ * vi.mock() factories that close over it.
+ */
+
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import request from "supertest";
+
+// ---------------------------------------------------------------------------
+// Hoisted shared state — created BEFORE vi.mock() factories run
+// ---------------------------------------------------------------------------
+
+const state = vi.hoisted(() => ({
+  requestingUser: { id: 1, role: "EMPLOYEE" as string },
+
+  // Controls what loadTrip returns (null → 404)
+  tripRow: null as null | {
+    id: number;
+    ownerId: number;
+    startDate: string;
+    endDate: string;
+    tripName: string;
+    destination: string;
+    baseCurrency: string;
+    status: string;
+    exchangeRates: unknown[];
+    createdAt: string;
+  },
+
+  // Returned from the expense INSERT … RETURNING
+  expenseRow: null as null | Record<string, unknown>,
+
+  // Returned from the attachments INSERT … RETURNING (one row per attachment)
+  attachmentRows: [] as Record<string, unknown>[],
+
+  // Returned from the category name lookup (null → no category)
+  categoryName: null as string | null,
+
+  // Spy captures for insert calls
+  insertedExpenseValues: null as unknown,
+  insertedAttachmentValues: null as unknown,
+
+  // Call counters reset in beforeEach
+  selectCallCount: 0,
+  insertCallCount: 0,
+}));
+
+// ---------------------------------------------------------------------------
+// Module mocks
+// ---------------------------------------------------------------------------
+
+vi.mock("pino-http", () => ({
+  default: () => (req: any, _res: any, next: any) => {
+    req.log = {
+      error: vi.fn(),
+      warn: vi.fn(),
+      info: vi.fn(),
+      debug: vi.fn(),
+    };
+    next();
+  },
+}));
+
+vi.mock("../lib/logger", () => ({
+  logger: {
+    error: vi.fn(),
+    warn: vi.fn(),
+    info: vi.fn(),
+    debug: vi.fn(),
+  },
+}));
+
+vi.mock("@clerk/express", () => ({
+  clerkMiddleware: () => (_req: any, _res: any, next: any) => next(),
+  getAuth: () => ({ userId: "test_clerk_user" }),
+  clerkClient: {},
+}));
+
+vi.mock("../lib/auth", () => ({
+  requireAuth: (req: any, _res: any, next: any) => {
+    req.appUser = {
+      id: state.requestingUser.id,
+      role: state.requestingUser.role,
+      clerkUserId: "test_clerk_user",
+      fullName: "Test User",
+      email: null,
+    };
+    next();
+  },
+  canSeeAllTrips: (user: any) =>
+    user.role === "MANAGER" || user.role === "FINANCE",
+}));
+
+// Drizzle mock — handles the call sequence for POST /trips/:tripId/expenses:
+//
+//   select #1  → loadTrip (tripsTable)
+//   insert #1  → dailyExpensesTable INSERT … RETURNING
+//   insert #2  → attachmentsTable INSERT … RETURNING  (only when attachments sent)
+//   select #2  → categoryName (budgetCategoriesTable)  (only when categoryId set)
+//
+// Additional selects from attachmentsByExpenses are not triggered by POST.
+vi.mock("@workspace/db", () => ({
+  db: {
+    select: function (_fields?: unknown) {
+      return {
+        from: function (_table: unknown) {
+          return {
+            where: function () {
+              state.selectCallCount++;
+              if (state.selectCallCount === 1) {
+                // loadTrip
+                return Promise.resolve(
+                  state.tripRow ? [state.tripRow] : [],
+                );
+              }
+              if (state.selectCallCount === 2) {
+                // categoryName lookup
+                return Promise.resolve(
+                  state.categoryName ? [{ name: state.categoryName }] : [],
+                );
+              }
+              return Promise.resolve([]);
+            },
+          };
+        },
+      };
+    },
+
+    insert: function (_table: unknown) {
+      return {
+        values: function (values: unknown) {
+          state.insertCallCount++;
+          if (state.insertCallCount === 1) {
+            state.insertedExpenseValues = values;
+            return {
+              returning: () =>
+                Promise.resolve(state.expenseRow ? [state.expenseRow] : []),
+            };
+          }
+          if (state.insertCallCount === 2) {
+            state.insertedAttachmentValues = values;
+            return {
+              returning: () => Promise.resolve(state.attachmentRows),
+            };
+          }
+          return { returning: () => Promise.resolve([]) };
+        },
+      };
+    },
+  },
+
+  tripsTable: {},
+  budgetCategoriesTable: {},
+  dailyExpensesTable: {},
+  attachmentsTable: {},
+}));
+
+// ---------------------------------------------------------------------------
+// Import the Express app AFTER all mocks are in place
+// ---------------------------------------------------------------------------
+
+import app from "../app";
+
+// ---------------------------------------------------------------------------
+// Fixture helpers
+// ---------------------------------------------------------------------------
+
+function makeTripRow(ownerId = 1) {
+  return {
+    id: 10,
+    ownerId,
+    startDate: "2025-06-01",
+    endDate: "2025-06-10",
+    tripName: "Test Trip",
+    destination: "Bangkok",
+    baseCurrency: "LAK",
+    status: "ACTIVE",
+    exchangeRates: [],
+    createdAt: "2025-06-01T00:00:00Z",
+  };
+}
+
+function makeExpenseRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 42,
+    tripId: 10,
+    categoryId: null,
+    expenseDate: "2025-06-03",
+    description: "Team lunch",
+    amountPaid: 250,
+    currency: "THB",
+    exchangeRate: 160,
+    amountLak: 40000,
+    isNoBill: false,
+    remark: null,
+    createdAt: "2025-06-03T12:00:00Z",
+    ...overrides,
+  };
+}
+
+const BASE_ROUTE = "/api/trips/10/expenses";
+
+const VALID_BODY = {
+  expenseDate: "2025-06-03",
+  description: "Team lunch",
+  amountPaid: 250,
+  currency: "THB",
+  exchangeRate: 160,
+};
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("POST /api/trips/:tripId/expenses", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.selectCallCount = 0;
+    state.insertCallCount = 0;
+    state.requestingUser = { id: 1, role: "EMPLOYEE" };
+    state.tripRow = makeTripRow(1);
+    state.expenseRow = makeExpenseRow();
+    state.attachmentRows = [];
+    state.categoryName = null;
+    state.insertedExpenseValues = null;
+    state.insertedAttachmentValues = null;
+  });
+
+  // -------------------------------------------------------------------------
+  // Happy path — basic expense
+  // -------------------------------------------------------------------------
+
+  it("returns 201 with the created expense when the body is valid", async () => {
+    const res = await request(app).post(BASE_ROUTE).send(VALID_BODY);
+
+    expect(res.status).toBe(201);
+    expect(res.body.id).toBe(42);
+    expect(res.body.tripId).toBe(10);
+    expect(res.body.description).toBe("Team lunch");
+    expect(res.body.amountPaid).toBe(250);
+    expect(res.body.currency).toBe("THB");
+    expect(res.body.amountLak).toBe(40000);
+    expect(res.body.isNoBill).toBe(false);
+  });
+
+  it("computes the correct dayNumber relative to the trip start date", async () => {
+    // startDate = 2025-06-01, expenseDate = 2025-06-03 → day 3
+    const res = await request(app).post(BASE_ROUTE).send(VALID_BODY);
+
+    expect(res.status).toBe(201);
+    expect(res.body.dayNumber).toBe(3);
+  });
+
+  it("persists the expense values to the DB with computed amountLak", async () => {
+    await request(app)
+      .post(BASE_ROUTE)
+      .send({ ...VALID_BODY, amountPaid: 100, exchangeRate: 200 });
+
+    expect(state.insertedExpenseValues).toMatchObject({
+      tripId: 10,
+      description: "Team lunch",
+      amountPaid: 100,
+      exchangeRate: 200,
+      amountLak: 20000, // 100 × 200
+    });
+  });
+
+  it("returns an empty attachments array when no receipt is provided", async () => {
+    const res = await request(app).post(BASE_ROUTE).send(VALID_BODY);
+
+    expect(res.status).toBe(201);
+    expect(res.body.attachments).toEqual([]);
+    // attachments INSERT should NOT have been called
+    expect(state.insertCallCount).toBe(1);
+  });
+
+  it("includes the categoryName in the response when a category is set", async () => {
+    state.expenseRow = makeExpenseRow({ categoryId: 5 });
+    state.categoryName = "Accommodation";
+
+    const res = await request(app)
+      .post(BASE_ROUTE)
+      .send({ ...VALID_BODY, categoryId: 5 });
+
+    expect(res.status).toBe(201);
+    expect(res.body.categoryId).toBe(5);
+    expect(res.body.categoryName).toBe("Accommodation");
+  });
+
+  // -------------------------------------------------------------------------
+  // Happy path — expense with receipt attachment
+  // -------------------------------------------------------------------------
+
+  it("returns 201 and links the receipt objectPath in the attachments array", async () => {
+    const objectPath = "/objects/uploads/1/receipt-uuid-abc";
+
+    state.attachmentRows = [
+      {
+        id: 99,
+        expenseId: 42,
+        fileType: "image/jpeg",
+        fileUrl: objectPath,
+      },
+    ];
+
+    const res = await request(app)
+      .post(BASE_ROUTE)
+      .send({
+        ...VALID_BODY,
+        attachments: [{ fileType: "image/jpeg", fileUrl: objectPath }],
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.attachments).toHaveLength(1);
+    expect(res.body.attachments[0].fileUrl).toBe(objectPath);
+    expect(res.body.attachments[0].expenseId).toBe(42);
+  });
+
+  it("stores the correct objectPath and fileType in the attachments table", async () => {
+    const objectPath = "/objects/uploads/1/receipt-uuid-abc";
+
+    state.attachmentRows = [
+      { id: 99, expenseId: 42, fileType: "image/jpeg", fileUrl: objectPath },
+    ];
+
+    await request(app)
+      .post(BASE_ROUTE)
+      .send({
+        ...VALID_BODY,
+        attachments: [{ fileType: "image/jpeg", fileUrl: objectPath }],
+      });
+
+    // The attachments INSERT (insert #2) must carry the correct expenseId and fileUrl
+    expect(state.insertedAttachmentValues).toEqual([
+      {
+        expenseId: 42,
+        fileType: "image/jpeg",
+        fileUrl: objectPath,
+      },
+    ]);
+  });
+
+  // -------------------------------------------------------------------------
+  // Access control
+  // -------------------------------------------------------------------------
+
+  it("returns 403 when the requesting user does not own the trip", async () => {
+    state.requestingUser = { id: 2, role: "EMPLOYEE" };
+    // trip.ownerId = 1, requester id = 2 → not allowed
+
+    const res = await request(app).post(BASE_ROUTE).send(VALID_BODY);
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe("Forbidden");
+    // DB insert should never have been reached
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 404 when the trip does not exist", async () => {
+    state.tripRow = null;
+
+    const res = await request(app).post(BASE_ROUTE).send(VALID_BODY);
+
+    expect(res.status).toBe(404);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  // -------------------------------------------------------------------------
+  // Input validation
+  // -------------------------------------------------------------------------
+
+  it("returns 400 when the request body is missing required fields", async () => {
+    const res = await request(app)
+      .post(BASE_ROUTE)
+      .send({ description: "missing amount" });
+
+    expect(res.status).toBe(400);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 400 when tripId is not a number", async () => {
+    const res = await request(app)
+      .post("/api/trips/not-a-number/expenses")
+      .send(VALID_BODY);
+
+    expect(res.status).toBe(400);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 400 when isNoBill is true but remark is absent", async () => {
+    const res = await request(app)
+      .post(BASE_ROUTE)
+      .send({ ...VALID_BODY, isNoBill: true });
+
+    expect(res.status).toBe(400);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 400 when isNoBill is true but remark is blank", async () => {
+    const res = await request(app)
+      .post(BASE_ROUTE)
+      .send({ ...VALID_BODY, isNoBill: true, remark: "   " });
+
+    expect(res.status).toBe(400);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 201 when isNoBill is true and a non-empty remark is provided", async () => {
+    state.expenseRow = makeExpenseRow({ isNoBill: true, remark: "No receipt available" });
+
+    const res = await request(app)
+      .post(BASE_ROUTE)
+      .send({ ...VALID_BODY, isNoBill: true, remark: "No receipt available" });
+
+    expect(res.status).toBe(201);
+    expect(res.body.isNoBill).toBe(true);
+    expect(res.body.remark).toBe("No receipt available");
+  });
+});
