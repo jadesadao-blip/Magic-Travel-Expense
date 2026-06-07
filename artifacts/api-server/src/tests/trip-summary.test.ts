@@ -145,7 +145,9 @@ vi.mock("../lib/auth", () => ({
 // Drizzle mock — handles the full call sequence for GET /api/trips/:tripId/summary:
 //
 //   tripsTable:          from().innerJoin().where() → loadTripWithOwner
-//   budgetCategories:    from().where().orderBy()   → categories query
+//   budgetCategories:
+//     from().where().orderBy()                      → categories query
+//     from().innerJoin().where()                    → budgetByTrips (inside buildTimeline)
 //   dailyExpenses:
 //     from().where().groupBy() call 1               → spentByCategories
 //     from().where().groupBy() call 2               → spentByTrips
@@ -176,10 +178,23 @@ vi.mock("@workspace/db", () => ({
           }
 
           // ------------------------------------------------------------------
-          // budgetCategoriesTable — categories query: .where().orderBy()
+          // budgetCategoriesTable — two distinct call shapes:
+          //   categories query:  from().where().orderBy()
+          //   budgetByTrips:     from().innerJoin().where()  (inside buildTimeline)
           // ------------------------------------------------------------------
           if (table.__table === "budgetCategories") {
             return {
+              // budgetByTrips path: from().innerJoin(tripsTable).where()
+              // Returns an empty array; dailyBudget in the timeline is not
+              // asserted by summary tests so we don't need real data here.
+              innerJoin: function (_t: unknown, _on: unknown) {
+                return {
+                  where: function () {
+                    return Promise.resolve([]);
+                  },
+                };
+              },
+              // categories query path: from().where().orderBy()
               where: function () {
                 return {
                   orderBy: function () {
