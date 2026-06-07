@@ -95,6 +95,15 @@ export default function NewTripScreen() {
         contentContainerStyle={[s.scroll, { paddingBottom: bottomPad + 32 }]}
         keyboardShouldPersistTaps="handled"
       >
+        <View style={s.header}>
+          <View style={s.badge}>
+            <Text style={s.badgeText}>MT</Text>
+          </View>
+          <Text style={s.appName}>Magic Expense</Text>
+          <Text style={s.screenTitle}>ການເດີນທາງໃໝ່</Text>
+          <Text style={s.screenSubtitle}>ກະລຸນາໃສ່ລາຍລະອຽດການເດີນທາງ</Text>
+        </View>
+
         <View style={s.section}>
           <Text style={s.label}>ຊື່ການເດີນທາງ *</Text>
           <TextInput
@@ -219,6 +228,40 @@ export default function NewTripScreen() {
 function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>) {
   return StyleSheet.create({
     scroll: { padding: 20 },
+    header: { alignItems: "center", marginBottom: 32, marginTop: 8 },
+    badge: {
+      width: 64,
+      height: 64,
+      backgroundColor: colors.primary,
+      borderRadius: colors.radius,
+      alignItems: "center",
+      justifyContent: "center",
+      marginBottom: 16,
+    },
+    badgeText: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 24,
+      color: colors.primaryForeground,
+    },
+    appName: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 14,
+      color: colors.mutedForeground,
+      marginBottom: 8,
+    },
+    screenTitle: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 28,
+      color: colors.foreground,
+      marginBottom: 8,
+      textAlign: "center",
+    },
+    screenSubtitle: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 14,
+      color: colors.mutedForeground,
+      textAlign: "center",
+    },
     section: { marginBottom: 20 },
     row: { flexDirection: "row", gap: 12, marginBottom: 20 },
     label: {
