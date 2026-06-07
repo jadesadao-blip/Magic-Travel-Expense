@@ -1,0 +1,607 @@
+import React, { useMemo, useRef, useState } from "react";
+import {
+  useUpdateExpense,
+  useRequestUploadUrl,
+  useScanReceipt,
+  getGetTripQueryKey,
+  getGetTripTimelineQueryKey,
+  getGetDashboardQueryKey,
+  getGetTripSummaryQueryKey,
+  type TripDetail,
+  type Expense,
+  type AttachmentInput,
+} from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Spinner } from "@/components/ui/spinner";
+import { useToast } from "@/hooks/use-toast";
+import {
+  Camera,
+  Receipt,
+  CheckCircle2,
+  FileText,
+  AlertTriangle,
+  Save,
+  DollarSign,
+  Pencil,
+} from "lucide-react";
+
+interface Props {
+  trip: TripDetail;
+  expense: Expense | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
+function toDateInput(d: Date): string {
+  return d.toISOString().split("T")[0];
+}
+
+function clampDate(value: string, min: string, max: string): string {
+  if (value < min) return min;
+  if (value > max) return max;
+  return value;
+}
+
+export default function EditExpenseModal({ trip, expense, open, onOpenChange }: Props) {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const minDate = toDateInput(new Date(trip.startDate));
+  const maxDate = toDateInput(new Date(trip.endDate));
+
+  const currencyOptions = useMemo(() => {
+    const set = new Set<string>(["LAK", trip.baseCurrency]);
+    trip.exchangeRates?.forEach((r) => set.add(r.currency));
+    return Array.from(set);
+  }, [trip]);
+
+  function initialDateValue(exp: Expense | null) {
+    if (!exp) return clampDate(toDateInput(new Date()), minDate, maxDate);
+    const d = toDateInput(new Date(exp.expenseDate));
+    return clampDate(d, minDate, maxDate);
+  }
+
+  const [lastExpenseId, setLastExpenseId] = useState<number | null>(expense?.id ?? null);
+
+  const [mode, setMode] = useState<"scan" | "nobill">(expense?.isNoBill ? "nobill" : "scan");
+  const [categoryId, setCategoryId] = useState<string>(
+    expense?.categoryId != null ? String(expense.categoryId) : "",
+  );
+  const [description, setDescription] = useState(expense?.description ?? "");
+  const [budgetAmount, setBudgetAmount] = useState(
+    expense?.budgetAmount != null ? String(expense.budgetAmount) : "",
+  );
+  const [amountPaid, setAmountPaid] = useState(
+    expense?.amountPaid != null ? String(expense.amountPaid) : "",
+  );
+  const [currency, setCurrency] = useState(expense?.currency ?? "LAK");
+  const [exchangeRate, setExchangeRate] = useState(
+    expense?.exchangeRate != null ? String(expense.exchangeRate) : "1",
+  );
+  const [expenseDate, setExpenseDate] = useState(initialDateValue(expense));
+  const [remark, setRemark] = useState(expense?.remark ?? "");
+
+  const existingAttachment = expense?.attachments?.[0] ?? null;
+  const [newAttachment, setNewAttachment] = useState<AttachmentInput | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewIsPdf, setPreviewIsPdf] = useState(false);
+  const [fileName, setFileName] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [scanFailed, setScanFailed] = useState(false);
+
+  if (expense && expense.id !== lastExpenseId) {
+    setLastExpenseId(expense.id);
+    setMode(expense.isNoBill ? "nobill" : "scan");
+    setCategoryId(expense.categoryId != null ? String(expense.categoryId) : "");
+    setDescription(expense.description ?? "");
+    setBudgetAmount(expense.budgetAmount != null ? String(expense.budgetAmount) : "");
+    setAmountPaid(expense.amountPaid != null ? String(expense.amountPaid) : "");
+    setCurrency(expense.currency ?? "LAK");
+    setExchangeRate(expense.exchangeRate != null ? String(expense.exchangeRate) : "1");
+    setExpenseDate(initialDateValue(expense));
+    setRemark(expense.remark ?? "");
+    setNewAttachment(null);
+    setPreviewUrl(null);
+    setPreviewIsPdf(false);
+    setFileName("");
+    setScanFailed(false);
+  }
+
+  const requestUpload = useRequestUploadUrl();
+  const scanReceipt = useScanReceipt();
+
+  const updateExpense = useUpdateExpense({
+    mutation: {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: getGetTripQueryKey(trip.id) });
+        queryClient.invalidateQueries({ queryKey: getGetTripTimelineQueryKey(trip.id) });
+        queryClient.invalidateQueries({ queryKey: getGetTripSummaryQueryKey(trip.id) });
+        queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
+        toast({ title: "ບັນທຶກສຳເລັດ", description: "ແກ້ໄຂລາຍຈ່າຍແລ້ວ." });
+        onOpenChange(false);
+      },
+      onError: (err: unknown) => {
+        const msg =
+          (err as { data?: { error?: string } })?.data?.error || "ບໍ່ສາມາດບັນທຶກໄດ້.";
+        toast({ variant: "destructive", title: "ຜິດພາດ", description: msg });
+      },
+    },
+  });
+
+  function applyCurrency(cur: string) {
+    setCurrency(cur);
+    if (cur === "LAK") {
+      setExchangeRate("1");
+      return;
+    }
+    const found = trip.exchangeRates?.find((r) => r.currency === cur);
+    setExchangeRate(found ? String(found.rate) : "1");
+  }
+
+  async function handleFile(file: File) {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(URL.createObjectURL(file));
+    setPreviewIsPdf(file.type.toLowerCase().includes("pdf"));
+    setFileName(file.name);
+    setScanFailed(false);
+    setUploading(true);
+    try {
+      const uploadInfo = await requestUpload.mutateAsync({
+        data: { name: file.name, size: file.size, contentType: file.type },
+      });
+      const putRes = await fetch(uploadInfo.uploadURL, {
+        method: "PUT",
+        headers: { "Content-Type": file.type },
+        body: file,
+      });
+      if (!putRes.ok) throw new Error("upload failed");
+
+      setNewAttachment({ fileType: file.type, fileUrl: uploadInfo.objectPath });
+
+      try {
+        const scan = await scanReceipt.mutateAsync({
+          data: { objectPath: uploadInfo.objectPath },
+        });
+        if (scan.amount != null) setAmountPaid(String(scan.amount));
+        if (scan.currency) applyCurrency(scan.currency.toUpperCase());
+        if (scan.date) setExpenseDate(clampDate(scan.date, minDate, maxDate));
+        if (scan.merchant && !description) setDescription(scan.merchant);
+        toast({ title: "ສະແກນສຳເລັດ", description: "ກວດກາ ແລະ ແກ້ໄຂຂໍ້ມູນຕາມຕ້ອງການ." });
+      } catch {
+        setScanFailed(true);
+      }
+    } catch {
+      toast({
+        variant: "destructive",
+        title: "ອັບໂຫຼດບໍ່ສຳເລັດ",
+        description: "ບໍ່ສາມາດອັບໂຫຼດໄຟລ໌ໄດ້. ກະລຸນາລອງໃໝ່.",
+      });
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleRetryScan() {
+    const path = newAttachment?.fileUrl ?? existingAttachment?.fileUrl ?? null;
+    if (!path) return;
+    try {
+      const scan = await scanReceipt.mutateAsync({ data: { objectPath: path } });
+      if (scan.amount != null) setAmountPaid(String(scan.amount));
+      if (scan.currency) applyCurrency(scan.currency.toUpperCase());
+      if (scan.date) setExpenseDate(clampDate(scan.date, minDate, maxDate));
+      if (scan.merchant && !description) setDescription(scan.merchant);
+      setScanFailed(false);
+      toast({ title: "ສະແກນສຳເລັດ", description: "ກວດກາ ແລະ ແກ້ໄຂຂໍ້ມູນຕາມຕ້ອງການ." });
+    } catch {
+      setScanFailed(true);
+    }
+  }
+
+  const amountLak = useMemo(() => {
+    const paid = parseFloat(amountPaid) || 0;
+    const rate = parseFloat(exchangeRate) || 0;
+    return Math.round(paid * rate);
+  }, [amountPaid, exchangeRate]);
+
+  const remaining = useMemo(() => {
+    const budget = parseFloat(budgetAmount) || 0;
+    const actual = parseFloat(amountPaid) || 0;
+    return budget - actual;
+  }, [budgetAmount, amountPaid]);
+
+  const hasBudget = budgetAmount !== "" && parseFloat(budgetAmount) > 0;
+
+  const formatMoney = (val: number) =>
+    new Intl.NumberFormat("en-LA", { maximumFractionDigits: 0 }).format(val) + " ₭";
+
+  function handleSubmit() {
+    if (!expense) return;
+    if (!description.trim()) {
+      toast({ variant: "destructive", title: "ກະລຸນາປ້ອນລາຍລະອຽດ" });
+      return;
+    }
+    if (!amountPaid || parseFloat(amountPaid) <= 0) {
+      toast({ variant: "destructive", title: "ກະລຸນາປ້ອນຈຳນວນເງິນ" });
+      return;
+    }
+    if (mode === "nobill" && !remark.trim()) {
+      toast({
+        variant: "destructive",
+        title: "ກະລຸນາປ້ອນໝາຍເຫດ",
+        description: "ລາຍການບໍ່ມີບິນຕ້ອງມີໝາຍເຫດ.",
+      });
+      return;
+    }
+
+    const attachmentToSend: AttachmentInput | undefined = newAttachment
+      ? newAttachment
+      : existingAttachment
+        ? { fileType: existingAttachment.fileType, fileUrl: existingAttachment.fileUrl }
+        : undefined;
+
+    updateExpense.mutate({
+      expenseId: expense.id,
+      data: {
+        categoryId: categoryId ? Number(categoryId) : null,
+        expenseDate: new Date(expenseDate).toISOString(),
+        description: description.trim(),
+        amountPaid: parseFloat(amountPaid),
+        currency,
+        exchangeRate: parseFloat(exchangeRate) || 1,
+        budgetAmount: budgetAmount ? parseFloat(budgetAmount) : undefined,
+        isNoBill: mode === "nobill",
+        remark: remark.trim() || undefined,
+        attachments: attachmentToSend ? [attachmentToSend] : undefined,
+      },
+    });
+  }
+
+  const isBusy = uploading || updateExpense.isPending;
+
+  const hasExistingAttachment = existingAttachment != null && newAttachment == null;
+  const showingNewPreview = previewUrl != null;
+  const hasAnyAttachment = hasExistingAttachment || showingNewPreview;
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onOpenChange(false); }}>
+      <DialogContent className="expense-modal-glass max-w-lg max-h-[92dvh] overflow-y-auto p-0 border-white/10 shadow-[0_8px_32px_0_rgba(0,0,0,0.5)]">
+        <div className="relative overflow-hidden rounded-[inherit]">
+          <div className="pointer-events-none absolute -top-24 -right-24 w-64 h-64 rounded-full bg-[#E8FF00] opacity-[0.12] blur-[80px]" />
+
+          <div className="relative z-10 p-6 space-y-5">
+            <DialogHeader>
+              <div className="flex items-center gap-3 pb-4 border-b border-white/10">
+                <div className="p-2.5 bg-[#E8FF00]/10 rounded-xl text-[#E8FF00] shrink-0">
+                  <Pencil className="w-5 h-5" />
+                </div>
+                <div>
+                  <DialogTitle className="text-base font-bold leading-tight text-white">
+                    ແກ້ໄຂລາຍຈ່າຍ
+                  </DialogTitle>
+                  <p className="text-xs text-white/40 mt-0.5">ແກ້ໄຂລາຍລະອຽດຄ່າໃຊ້ຈ່າຍ</p>
+                </div>
+              </div>
+            </DialogHeader>
+
+            {/* Mode toggle */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setMode("scan")}
+                data-testid="tab-scan"
+                className={`flex items-center justify-center gap-2 py-2.5 rounded-xl border text-sm font-medium transition-all ${
+                  mode === "scan"
+                    ? "bg-[#E8FF00]/10 border-[#E8FF00]/40 text-[#E8FF00]"
+                    : "bg-white/5 border-white/10 text-white/60 hover:bg-white/10"
+                }`}
+              >
+                <Camera className="w-4 h-4" /> ມີບິນ
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("nobill")}
+                data-testid="tab-nobill"
+                className={`flex items-center justify-center gap-2 py-2.5 rounded-xl border text-sm font-medium transition-all ${
+                  mode === "nobill"
+                    ? "bg-[#E8FF00]/10 border-[#E8FF00]/40 text-[#E8FF00]"
+                    : "bg-white/5 border-white/10 text-white/60 hover:bg-white/10"
+                }`}
+              >
+                <Receipt className="w-4 h-4" /> ບໍ່ມີບິນ
+              </button>
+            </div>
+
+            {/* Attachment area */}
+            {mode === "scan" && (
+              <div>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*,application/pdf"
+                  className="hidden"
+                  data-testid="input-receipt-file"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) handleFile(f);
+                  }}
+                />
+
+                {showingNewPreview ? (
+                  <div className="relative">
+                    {previewIsPdf ? (
+                      <div className="w-full h-36 rounded-xl border border-white/10 bg-white/5 flex flex-col items-center justify-center gap-2 px-3">
+                        <FileText className="w-9 h-9 text-[#E8FF00]" />
+                        <span className="text-xs text-white/50 truncate max-w-full">{fileName || "ເອກະສານ PDF"}</span>
+                      </div>
+                    ) : (
+                      <img src={previewUrl!} alt="receipt" className="w-full h-36 object-cover rounded-xl border border-white/10" />
+                    )}
+                    {uploading && (
+                      <div className="absolute inset-0 bg-black/60 rounded-xl flex items-center justify-center text-white gap-2 text-sm">
+                        <Spinner className="w-5 h-5" /> ກຳລັງສະແກນ...
+                      </div>
+                    )}
+                    {!uploading && newAttachment && (
+                      <div className="absolute top-2 right-2 bg-[#E8FF00] text-black rounded-full p-0.5">
+                        <CheckCircle2 className="w-4 h-4" />
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={uploading}
+                      className="w-full mt-2 py-2 rounded-xl border border-white/10 bg-white/5 text-white/60 text-sm hover:bg-white/10 transition-all disabled:opacity-50"
+                    >
+                      ເລືອກໄຟລ໌ໃໝ່
+                    </button>
+                    {scanFailed && !uploading && (
+                      <div className="mt-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400" data-testid="scan-failed-notice">
+                        <div className="flex items-start gap-2">
+                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                          <span>ສະແກນໃບບິນບໍ່ສຳເລັດ — ກະລຸນາປ້ອນຂໍ້ມູນດ້ວຍຕົນເອງ.</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleRetryScan}
+                          disabled={scanReceipt.isPending}
+                          data-testid="button-retry-scan"
+                          className="mt-2 w-full py-1.5 rounded-lg border border-red-500/30 text-red-400 text-sm hover:bg-red-500/10 transition-all disabled:opacity-50"
+                        >
+                          {scanReceipt.isPending ? (
+                            <span className="flex items-center justify-center gap-1.5"><Spinner className="w-3.5 h-3.5" /> ກຳລັງສະແກນ...</span>
+                          ) : (
+                            "ສະແກນຄືນໃໝ່"
+                          )}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : hasExistingAttachment ? (
+                  <div className="relative">
+                    <div className="w-full h-20 rounded-xl border border-white/10 bg-white/5 flex items-center gap-3 px-4">
+                      <Receipt className="w-6 h-6 text-[#E8FF00] shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs text-white/60 truncate">ໃບບິນທີ່ແນບໄວ້</p>
+                        <p className="text-xs text-white/30 truncate">{existingAttachment!.fileUrl.split("/").pop()}</p>
+                      </div>
+                      <div className="bg-[#E8FF00] text-black rounded-full p-0.5">
+                        <CheckCircle2 className="w-4 h-4" />
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={uploading}
+                      className="w-full mt-2 py-2 rounded-xl border border-white/10 bg-white/5 text-white/60 text-sm hover:bg-white/10 transition-all disabled:opacity-50"
+                    >
+                      ແທນທີ່ໄຟລ໌ (ສະແກນໃໝ່)
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="w-full h-28 border-2 border-dashed border-white/15 rounded-xl flex flex-col items-center justify-center gap-2 text-white/40 hover:border-[#E8FF00]/40 hover:text-[#E8FF00]/60 transition-all"
+                  >
+                    <Camera className="w-7 h-7" />
+                    <span className="text-sm">ຖ່າຍຮູບ ຫຼື ເລືອກໄຟລ໌ (ຮູບ/PDF)</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Category */}
+            <div className="space-y-1.5">
+              <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">ໝວດໝູ່ຫຼັກ</Label>
+              <Select value={categoryId} onValueChange={setCategoryId}>
+                <SelectTrigger className="expense-modal-input" data-testid="select-category">
+                  <SelectValue placeholder="ເລືອກໝວດໝູ່ (ບໍ່ບັງຄັບ)" />
+                </SelectTrigger>
+                <SelectContent className="bg-[#111] border-white/10 text-white">
+                  {trip.categories?.map((c) => (
+                    <SelectItem key={c.id} value={String(c.id)} className="focus:bg-[#E8FF00]/10 focus:text-[#E8FF00]">
+                      {c.categoryName}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Description */}
+            <div className="space-y-1.5">
+              <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">ເນື້ອໃນ / ລາຍການ *</Label>
+              <Textarea
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="ຕົວຢ່າງ: ຄ່າເຮັດວີຊ່າ"
+                rows={2}
+                className="expense-modal-input resize-none"
+                data-testid="input-description"
+              />
+            </div>
+
+            {/* Currency + Budget + Actual */}
+            <div className="rounded-xl border border-white/5 bg-black/20 p-4 space-y-3">
+              <p className="text-xs text-white/40 uppercase tracking-wide font-medium">ສະກຸນເງິນ &amp; ມູນຄ່າ</p>
+              <div className="grid grid-cols-3 gap-3">
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-white/50">ສະກຸນເງິນ</Label>
+                  <Select value={currency} onValueChange={applyCurrency}>
+                    <SelectTrigger className="expense-modal-input text-[#E8FF00] font-bold text-center" data-testid="select-currency">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-[#111] border-white/10 text-white">
+                      {currencyOptions.map((c) => (
+                        <SelectItem key={c} value={c} className="focus:bg-[#E8FF00]/10 focus:text-[#E8FF00]">{c}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-white/50">ງົບປະມານ</Label>
+                  <div className="relative">
+                    <DollarSign className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-white/30" />
+                    <Input
+                      type="number"
+                      inputMode="decimal"
+                      value={budgetAmount}
+                      onChange={(e) => setBudgetAmount(e.target.value)}
+                      placeholder="0.00"
+                      className="expense-modal-input pl-7"
+                      data-testid="input-budget-amount"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-white/50">ຈ່າຍຕົວຈິງ *</Label>
+                  <div className="relative">
+                    <DollarSign className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-white/30" />
+                    <Input
+                      type="number"
+                      inputMode="decimal"
+                      value={amountPaid}
+                      onChange={(e) => setAmountPaid(e.target.value)}
+                      placeholder="0.00"
+                      className="expense-modal-input pl-7"
+                      data-testid="input-amount"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {currency !== "LAK" && (
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-white/50">ອັດຕາແລກປ່ຽນ (1 {currency} = ? ₭)</Label>
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    value={exchangeRate}
+                    onChange={(e) => setExchangeRate(e.target.value)}
+                    className="expense-modal-input"
+                    data-testid="input-rate"
+                  />
+                </div>
+              )}
+
+              <div className="flex justify-between items-center px-3 py-2 rounded-lg bg-white/5">
+                <span className="text-xs text-white/40">ລວມເປັນກີບ</span>
+                <span className="text-sm font-bold text-white" data-testid="text-amount-lak">
+                  {formatMoney(amountLak)}
+                </span>
+              </div>
+            </div>
+
+            {/* Remaining + Remark */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex flex-col justify-center px-4 py-3 rounded-xl border border-white/10 bg-white/5">
+                <span className="text-xs text-white/40 mb-1">ຍອດຍັງເຫຼືອ</span>
+                {hasBudget ? (
+                  <span
+                    className={`text-lg font-bold ${remaining >= 0 ? "text-green-400" : "text-red-400"}`}
+                    data-testid="text-remaining"
+                  >
+                    {remaining.toLocaleString()} {currency}
+                  </span>
+                ) : (
+                  <span className="text-sm text-white/25 italic">—</span>
+                )}
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-white/50">
+                  ໝາຍເຫດ {mode === "nobill" && <span className="text-red-400">*</span>}
+                </Label>
+                <Input
+                  value={remark}
+                  onChange={(e) => setRemark(e.target.value)}
+                  placeholder={mode === "nobill" ? "ເຫດຜົນ (ບັງຄັບ)" : "ໝາຍເຫດ..."}
+                  className="expense-modal-input"
+                  data-testid="input-remark"
+                />
+              </div>
+            </div>
+
+            {/* Date */}
+            <div className="space-y-1.5">
+              <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">ວັນທີ</Label>
+              <Input
+                type="date"
+                value={expenseDate}
+                min={minDate}
+                max={maxDate}
+                onChange={(e) => setExpenseDate(clampDate(e.target.value, minDate, maxDate))}
+                className="expense-modal-input"
+                data-testid="input-date"
+              />
+            </div>
+
+            <DialogFooter className="pt-2 border-t border-white/10">
+              <div className="flex gap-3 w-full">
+                {mode === "scan" && (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={isBusy}
+                    className="flex items-center justify-center gap-2 flex-1 bg-white/5 hover:bg-white/10 text-white border border-white/10 py-2.5 rounded-xl text-sm font-medium transition-all disabled:opacity-50"
+                  >
+                    <Camera className="w-4 h-4" /> {hasAnyAttachment ? "ແທນທີ່ໄຟລ໌" : "ສະແກນໃບບິນ"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleSubmit}
+                  disabled={isBusy}
+                  data-testid="button-save-expense"
+                  className="flex items-center justify-center gap-2 flex-1 bg-[#E8FF00] hover:bg-[#d4e800] text-black shadow-[0_0_15px_rgba(232,255,0,0.25)] py-2.5 rounded-xl text-sm font-bold transition-all hover:scale-[1.02] disabled:opacity-50 disabled:hover:scale-100"
+                >
+                  {updateExpense.isPending ? (
+                    <><Spinner className="w-4 h-4" /> ກຳລັງບັນທຶກ...</>
+                  ) : (
+                    <><Save className="w-4 h-4" /> ບັນທຶກການແກ້ໄຂ</>
+                  )}
+                </button>
+              </div>
+            </DialogFooter>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

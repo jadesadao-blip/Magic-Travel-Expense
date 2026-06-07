@@ -128,7 +128,7 @@ export async function parseExpenseExcel(file: File): Promise<ImportParseResult> 
   const buffer = await file.arrayBuffer();
   const wb = XLSX.read(buffer, { type: "array", cellDates: false, raw: false });
 
-  let sheetName = wb.SheetNames[0];
+  const sheetName = wb.SheetNames[0];
   const noBillSheet = wb.SheetNames.find(n => /no.?bill|ໃບຢັ້ງ/i.test(n));
   const isNoBillSheet = !!noBillSheet && noBillSheet === sheetName;
 

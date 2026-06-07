@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { categoryLabel } from "@/lib/utils";
 import ExpenseEntryModal from "@/components/ExpenseEntryModal";
-import ReassignCategoryModal from "@/components/ReassignCategoryModal";
+import EditExpenseModal from "@/components/EditExpenseModal";
 import type { Expense } from "@workspace/api-client-react";
 
 export default function TripDetail() {
@@ -185,7 +185,7 @@ export default function TripDetail() {
         open={expenseModalOpen}
         onOpenChange={setExpenseModalOpen}
       />
-      <ReassignCategoryModal
+      <EditExpenseModal
         trip={trip}
         expense={reassignExpense}
         open={reassignExpense !== null}
