@@ -270,7 +270,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
 
           <div className="relative z-10 p-6 space-y-5">
             {/* Header */}
-            <DialogHeader>
+            <DialogHeader className="text-left">
               <div className="flex items-center gap-3 pb-4 border-b border-white/10">
                 <div className="p-2.5 bg-[#E8FF00]/10 rounded-xl text-[#E8FF00] shrink-0">
                   <FileText className="w-5 h-5" />
@@ -293,7 +293,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                 className={`flex items-center justify-center gap-2 py-2.5 rounded-xl border text-sm font-medium transition-all ${
                   mode === "scan"
                     ? "bg-[#E8FF00]/10 border-[#E8FF00]/40 text-[#E8FF00]"
-                    : "bg-white/5 border-white/10 text-white/60 hover:bg-white/10"
+                    : "bg-white/5 border-white/10 text-white/60 hover:bg-[#E8FF00]/5 hover:border-[#E8FF00]/20 hover:text-[#E8FF00]/60"
                 }`}
               >
                 <Camera className="w-4 h-4" /> ສະແກນບິນ
@@ -305,7 +305,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                 className={`flex items-center justify-center gap-2 py-2.5 rounded-xl border text-sm font-medium transition-all ${
                   mode === "nobill"
                     ? "bg-[#E8FF00]/10 border-[#E8FF00]/40 text-[#E8FF00]"
-                    : "bg-white/5 border-white/10 text-white/60 hover:bg-white/10"
+                    : "bg-white/5 border-white/10 text-white/60 hover:bg-[#E8FF00]/5 hover:border-[#E8FF00]/20 hover:text-[#E8FF00]/60"
                 }`}
               >
                 <Receipt className="w-4 h-4" /> ບໍ່ມີບິນ
@@ -356,7 +356,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
                       disabled={uploading}
-                      className="w-full mt-2 py-2 rounded-xl border border-white/10 bg-white/5 text-white/60 text-sm hover:bg-white/10 transition-all disabled:opacity-50"
+                      className="w-full mt-2 py-2 rounded-xl border border-[#E8FF00]/30 bg-[#E8FF00]/5 text-[#E8FF00]/70 text-sm hover:bg-[#E8FF00]/10 transition-all disabled:opacity-50"
                     >
                       ເລືອກໄຟລ໌ໃໝ່
                     </button>
@@ -386,7 +386,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="w-full h-28 border-2 border-dashed border-white/15 rounded-xl flex flex-col items-center justify-center gap-2 text-white/40 hover:border-[#E8FF00]/40 hover:text-[#E8FF00]/60 transition-all"
+                    className="w-full h-28 border-2 border-dashed border-[#E8FF00]/25 rounded-xl flex flex-col items-center justify-center gap-2 text-[#E8FF00]/50 hover:border-[#E8FF00]/50 hover:bg-[#E8FF00]/5 hover:text-[#E8FF00]/70 transition-all"
                   >
                     <Camera className="w-7 h-7" />
                     <span className="text-sm">ຖ່າຍຮູບ ຫຼື ເລືອກໄຟລ໌ (ຮູບ/PDF)</span>
@@ -556,7 +556,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
                     disabled={isBusy}
-                    className="flex items-center justify-center gap-2 flex-1 bg-white/5 hover:bg-white/10 text-white border border-white/10 py-2.5 rounded-xl text-sm font-medium transition-all disabled:opacity-50"
+                    className="flex items-center justify-center gap-2 flex-1 bg-[#E8FF00]/5 hover:bg-[#E8FF00]/10 text-[#E8FF00] border border-[#E8FF00]/30 py-2.5 rounded-xl text-sm font-medium transition-all disabled:opacity-50"
                   >
                     <Camera className="w-4 h-4" /> ສະແກນໃບບິນ
                   </button>
