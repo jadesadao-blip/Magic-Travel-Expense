@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { useQueryClient } from "@tanstack/react-query";
 
-type UserData = NonNullable<ReturnType<typeof useGetCurrentUser>["data"]>;
+type UserData = CurrentUser;
 
 const DEFAULT_CURRENCIES = ["USD", "CNY", "VND"];
 

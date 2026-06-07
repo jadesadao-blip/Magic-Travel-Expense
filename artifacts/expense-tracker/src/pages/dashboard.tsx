@@ -1,16 +1,18 @@
-import React from "react";
+import React, { useState } from "react";
 import { useGetDashboard, getGetDashboardQueryKey } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { format } from "date-fns";
 import { Link } from "wouter";
-import { Wallet, CheckCircle2, Plane, Plus } from "lucide-react";
+import { Wallet, CheckCircle2, Plane, Plus, FileSpreadsheet } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
+import ImportExcelModal from "@/components/ImportExcelModal";
 
 export default function Dashboard() {
   const { data: summary, isLoading } = useGetDashboard({
     query: { queryKey: getGetDashboardQueryKey() }
   });
+  const [importOpen, setImportOpen] = useState(false);
 
   if (isLoading) {
     return (
@@ -56,15 +58,28 @@ export default function Dashboard() {
           <h1 className="text-2xl font-bold tracking-tight">ສະບາຍດີ, ຍິນດີຕ້ອນຮັບ</h1>
           <p className="text-sm text-muted-foreground mt-1">ພາບລວມຄ່າໃຊ້ຈ່າຍການເດີນທາງຂອງທ່ານ</p>
         </div>
-        <Link href="/trips/new">
+        <div className="flex items-center gap-2 shrink-0">
           <Button
-            data-testid="btn-new-trip"
-            className="flex items-center gap-2 shadow-md shrink-0"
+            variant="outline"
+            size="sm"
+            onClick={() => setImportOpen(true)}
+            className="flex items-center gap-1.5"
           >
-            <Plus className="w-4 h-4" />
-            ສ້າງແຜນການເດີນທາງໃນລະບົບ
+            <FileSpreadsheet className="w-4 h-4" />
+            ນຳເຂົ້າ Excel
           </Button>
-        </Link>
+          <Link href="/trips/new">
+            <Button
+              data-testid="btn-new-trip"
+              size="sm"
+              className="flex items-center gap-1.5 shadow-md"
+            >
+              <Plus className="w-4 h-4" />
+              ສ້າງແຜນການເດີນທາງ
+            </Button>
+          </Link>
+        </div>
+        <ImportExcelModal open={importOpen} onOpenChange={setImportOpen} />
       </div>
 
       <div className="grid grid-cols-2 gap-4">
