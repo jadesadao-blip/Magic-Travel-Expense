@@ -1,3 +1,9 @@
+/**
+ * DEV-ONLY — never import this file outside of src/dev/
+ *
+ * Floating badge that streams live Vitest output from the API server's
+ * SSE endpoint and lets developers re-run tests without leaving the browser.
+ */
 import React, { useEffect, useRef, useState } from "react";
 import { X, RefreshCw, ChevronDown, ChevronUp, FlaskConical } from "lucide-react";
 
@@ -26,7 +32,6 @@ export default function TestStatusWidget() {
   const outputRef = useRef<HTMLPreElement>(null);
   const esRef = useRef<EventSource | null>(null);
 
-  // Keep a persistent SSE connection — the server watcher outlives it.
   useEffect(() => {
     const connect = () => {
       const es = new EventSource(`${BASE}/api/test-results/stream`);
@@ -35,7 +40,6 @@ export default function TestStatusWidget() {
       es.addEventListener("update", (e: MessageEvent) => {
         const data = JSON.parse(e.data) as RunSnapshot;
         setSnapshot(data);
-        // Auto-scroll to bottom while output grows
         requestAnimationFrame(() => {
           if (outputRef.current) {
             outputRef.current.scrollTop = outputRef.current.scrollHeight;
@@ -44,7 +48,6 @@ export default function TestStatusWidget() {
       });
 
       es.onerror = () => {
-        // Browser will auto-reconnect EventSource; just reflect the gap
         setSnapshot((prev) => ({
           ...prev,
           state: prev.state === "idle" ? "idle" : prev.state,
@@ -106,7 +109,6 @@ export default function TestStatusWidget() {
       className="fixed bottom-20 md:bottom-8 left-4 md:left-8 z-50 flex flex-col items-start font-mono text-xs select-none"
       style={{ maxWidth: expanded ? "min(480px, calc(100vw - 2rem))" : undefined }}
     >
-      {/* ── Expanded output panel ───────────────────────────────────────── */}
       {expanded && (
         <div className="w-full mb-1 rounded-lg border border-zinc-700 bg-zinc-950 shadow-2xl overflow-hidden">
           <div className="flex items-center justify-between px-3 py-2 border-b border-zinc-800">
@@ -136,11 +138,9 @@ export default function TestStatusWidget() {
         </div>
       )}
 
-      {/* ── Badge pill ──────────────────────────────────────────────────── */}
       <div
         className={`flex items-center rounded-full border shadow-lg bg-zinc-900 overflow-hidden ${border}`}
       >
-        {/* Left section: toggle expand */}
         <button
           onClick={() => setExpanded((v) => !v)}
           data-testid="test-status-badge"
@@ -156,7 +156,6 @@ export default function TestStatusWidget() {
           )}
         </button>
 
-        {/* Re-run button */}
         <button
           onClick={triggerRerun}
           disabled={state === "running"}
@@ -168,7 +167,6 @@ export default function TestStatusWidget() {
           />
         </button>
 
-        {/* Dismiss */}
         <button
           onClick={() => setDismissed(true)}
           title="Dismiss"
