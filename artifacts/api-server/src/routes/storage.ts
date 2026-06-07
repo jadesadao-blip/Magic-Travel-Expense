@@ -1,6 +1,6 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { Readable } from "stream";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import {
   db,
   attachmentsTable,
@@ -76,6 +76,104 @@ router.post("/storage/uploads/request-url", requireAuth, async (req: Request, re
     res.status(500).json({ error: "Failed to generate upload URL" });
   }
 });
+
+const DEFAULT_ORPHANED_UPLOAD_TTL_HOURS = 24;
+
+/**
+ * How old (in hours) an unlinked upload must be before the cleanup pass will
+ * delete it. Configurable via ORPHANED_UPLOAD_TTL_HOURS; falls back to a 24h
+ * default for any unset/invalid/non-positive value. The window is intentionally
+ * far larger than the 15-minute signed-upload-URL lifetime so an in-progress
+ * upload is never reclaimed mid-flow.
+ */
+function getOrphanedUploadTtlHours(): number {
+  const raw = process.env.ORPHANED_UPLOAD_TTL_HOURS;
+  if (raw === undefined || raw === "") return DEFAULT_ORPHANED_UPLOAD_TTL_HOURS;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return DEFAULT_ORPHANED_UPLOAD_TTL_HOURS;
+  }
+  return parsed;
+}
+
+/**
+ * POST /storage/uploads/purge-orphans
+ *
+ * Admin-triggered cleanup pass that reclaims abandoned receipt uploads.
+ *
+ * When a client requests a presigned upload URL the object lands under its
+ * owner-scoped path (/objects/uploads/{userId}/...), but it is only "claimed"
+ * once POST /expenses/:expenseId/attachments links it via attachmentsTable.
+ * fileUrl. If the user abandons the flow the object lingers forever. This pass:
+ *
+ *   1. lists every object under the uploads/ prefix,
+ *   2. keeps only those older than the configured TTL (recent uploads — possibly
+ *      still being attached — are left untouched),
+ *   3. removes from that set any path still referenced by attachmentsTable, so a
+ *      linked receipt is NEVER deleted,
+ *   4. deletes whatever remains (truly orphaned objects).
+ *
+ * Restricted to privileged roles (MANAGER / FINANCE) via canSeeAllTrips.
+ */
+router.post(
+  "/storage/uploads/purge-orphans",
+  requireAuth,
+  async (req: Request, res: Response): Promise<void> => {
+    if (!canSeeAllTrips(req.appUser!)) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+
+    try {
+      const ttlHours = getOrphanedUploadTtlHours();
+      const cutoff = new Date(Date.now() - ttlHours * 60 * 60 * 1000);
+
+      const objects = await objectStorageService.listUploadObjects();
+      const aged = objects.filter((obj) => obj.createdAt <= cutoff);
+
+      if (aged.length === 0) {
+        res.json({ scanned: objects.length, aged: 0, purged: 0, ttlHours });
+        return;
+      }
+
+      // Cross-check the aged candidates against the attachments table; any path
+      // still referenced by a saved expense is linked and must be preserved.
+      const candidatePaths = aged.map((obj) => obj.objectPath);
+      const linkedRows = await db
+        .select({ fileUrl: attachmentsTable.fileUrl })
+        .from(attachmentsTable)
+        .where(inArray(attachmentsTable.fileUrl, candidatePaths));
+      const linkedPaths = new Set(linkedRows.map((row) => row.fileUrl));
+
+      const orphans = aged.filter((obj) => !linkedPaths.has(obj.objectPath));
+
+      let purged = 0;
+      for (const orphan of orphans) {
+        try {
+          await objectStorageService.deleteObjectEntity(orphan.objectPath);
+          purged++;
+        } catch (error) {
+          // Don't abort the whole pass for one bad object (e.g. already gone);
+          // log and keep reclaiming the rest.
+          req.log.error(
+            { err: error, objectPath: orphan.objectPath },
+            "Failed to delete orphaned upload",
+          );
+        }
+      }
+
+      res.json({
+        scanned: objects.length,
+        aged: aged.length,
+        purged,
+        ttlHours,
+      });
+    } catch (error) {
+      req.log.error({ err: error }, "Error purging orphaned uploads");
+      res.status(500).json({ error: "Failed to purge orphaned uploads" });
+    }
+  },
+);
 
 /**
  * GET /storage/public-objects/*

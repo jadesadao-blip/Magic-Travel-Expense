@@ -50,6 +50,15 @@ export function parseUploadOwnerId(objectPath: string): number | null {
   return Number.isInteger(id) ? id : null;
 }
 
+/**
+ * A stored upload object plus its storage creation time, as returned by
+ * `ObjectStorageService.listUploadObjects`.
+ */
+export interface UploadObjectInfo {
+  objectPath: string;
+  createdAt: Date;
+}
+
 export class ObjectStorageService {
   constructor() {}
 
@@ -168,6 +177,56 @@ export class ObjectStorageService {
       throw new ObjectNotFoundError();
     }
     return objectFile;
+  }
+
+  /**
+   * List every object stored under the owner-scoped uploads prefix
+   * (`<privateObjectDir>/uploads/...`), returning each one's normalized
+   * `/objects/uploads/...` path alongside its storage creation time.
+   *
+   * Used by the orphaned-upload cleanup pass to find candidates; the caller is
+   * responsible for cross-checking each path against attachmentsTable.fileUrl
+   * before deleting, so that objects already linked to an expense are spared.
+   */
+  async listUploadObjects(): Promise<Array<UploadObjectInfo>> {
+    let entityDir = this.getPrivateObjectDir();
+    if (entityDir.endsWith("/")) {
+      entityDir = entityDir.slice(0, -1);
+    }
+    const { bucketName, objectName: basePrefix } = parseObjectPath(entityDir);
+    const uploadsPrefix = `${basePrefix}/uploads/`;
+
+    const bucket = objectStorageClient.bucket(bucketName);
+    const [files] = await bucket.getFiles({ prefix: uploadsPrefix });
+
+    const results: Array<UploadObjectInfo> = [];
+    for (const file of files) {
+      const created = file.metadata?.timeCreated;
+      if (!created) {
+        // Without a creation timestamp we cannot judge the object's age, so we
+        // skip it rather than risk deleting something recent.
+        continue;
+      }
+      // file.name is `<basePrefix>/uploads/<ownerId>/<uuid>`; strip the private
+      // dir prefix and re-expose it as the public `/objects/...` entity path so
+      // it lines up with the fileUrl stored in attachmentsTable.
+      const entityId = file.name.slice(basePrefix.length + 1);
+      results.push({
+        objectPath: `/objects/${entityId}`,
+        createdAt: new Date(created as string),
+      });
+    }
+    return results;
+  }
+
+  /**
+   * Permanently delete a single stored object identified by its
+   * `/objects/...` entity path. Throws ObjectNotFoundError if it no longer
+   * exists.
+   */
+  async deleteObjectEntity(objectPath: string): Promise<void> {
+    const objectFile = await this.getObjectEntityFile(objectPath);
+    await objectFile.delete();
   }
 
   normalizeObjectEntityPath(rawPath: string): string {
