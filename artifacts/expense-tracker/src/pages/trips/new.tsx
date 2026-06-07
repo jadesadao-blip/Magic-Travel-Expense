@@ -26,7 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Trash2, ArrowLeft, Upload, Loader2, FileSpreadsheet } from "lucide-react";
+import { Plus, Trash2, ArrowLeft, Upload, Loader2, FileSpreadsheet, AlertTriangle } from "lucide-react";
 
 const CURRENCY_OPTIONS = ["USD", "CNY", "VND", "THB", "EUR", "JPY", "KRW", "SGD"];
 
@@ -73,9 +73,11 @@ export default function TripNew() {
   const requestUpload = useRequestUploadUrl();
   const parsePlan = useParsePlan();
   const [uploading, setUploading] = useState(false);
+  const [parseFailed, setParseFailed] = useState(false);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   async function handlePlanFile(file: File) {
+    setParseFailed(false);
     setUploading(true);
     try {
       const uploadInfo = await requestUpload.mutateAsync({
@@ -88,30 +90,34 @@ export default function TripNew() {
       });
       if (!putRes.ok) throw new Error("upload failed");
 
-      const result = await parsePlan.mutateAsync({
-        data: { objectPath: uploadInfo.objectPath, fileType: file.type },
-      });
+      try {
+        const result = await parsePlan.mutateAsync({
+          data: { objectPath: uploadInfo.objectPath, fileType: file.type },
+        });
 
-      if (result.categories?.length) {
-        setCategories(
-          result.categories.map((c) => ({
-            categoryName: c.categoryName,
-            allocatedAmount: c.allocatedAmount,
-          }))
-        );
+        if (result.categories?.length) {
+          setCategories(
+            result.categories.map((c) => ({
+              categoryName: c.categoryName,
+              allocatedAmount: c.allocatedAmount,
+            }))
+          );
+        }
+        if (result.suggestedName && !tripName) setTripName(result.suggestedName);
+        if (result.baseCurrency) setBaseCurrency(result.baseCurrency);
+
+        toast({
+          title: "ອ່ານແຜນສຳເລັດ",
+          description: `ພົບ ${result.categories?.length ?? 0} ໝວດໝູ່.`,
+        });
+      } catch {
+        setParseFailed(true);
       }
-      if (result.suggestedName && !tripName) setTripName(result.suggestedName);
-      if (result.baseCurrency) setBaseCurrency(result.baseCurrency);
-
-      toast({
-        title: "ອ່ານແຜນສຳເລັດ",
-        description: `ພົບ ${result.categories?.length ?? 0} ໝວດໝູ່.`,
-      });
     } catch {
       toast({
         variant: "destructive",
-        title: "ຜິດພາດ",
-        description: "ບໍ່ສາມາດອ່ານໄຟລ໌ໄດ້.",
+        title: "ອັບໂຫຼດບໍ່ສຳເລັດ",
+        description: "ບໍ່ສາມາດອັບໂຫຼດໄຟລ໌ໄດ້. ກະລຸນາລອງໃໝ່.",
       });
     } finally {
       setUploading(false);
@@ -235,6 +241,12 @@ export default function TripNew() {
                     </>
                   )}
                 </Button>
+                {parseFailed && !uploading && (
+                  <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive" data-testid="parse-failed-notice">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                    <span>ບໍ່ສາມາດອ່ານໄຟລ໌ໄດ້ — ກະລຸນາປ້ອນໝວດໝູ່ດ້ວຍຕົນເອງ.</span>
+                  </div>
+                )}
                 {categories.some((c) => c.categoryName.trim() !== "") && (
                   <div className="space-y-2 pt-2">
                     <div className="flex items-center gap-2 text-sm font-medium">

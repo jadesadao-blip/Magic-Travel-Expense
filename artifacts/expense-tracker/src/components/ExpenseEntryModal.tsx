@@ -32,7 +32,7 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/hooks/use-toast";
-import { Camera, Receipt, CheckCircle2, FileText } from "lucide-react";
+import { Camera, Receipt, CheckCircle2, FileText, AlertTriangle } from "lucide-react";
 
 type Mode = "scan" | "nobill";
 
@@ -81,6 +81,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
   const [previewIsPdf, setPreviewIsPdf] = useState(false);
   const [fileName, setFileName] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [scanFailed, setScanFailed] = useState(false);
 
   const requestUpload = useRequestUploadUrl();
   const scanReceipt = useScanReceipt();
@@ -118,6 +119,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
     setPreviewUrl(null);
     setPreviewIsPdf(false);
     setFileName("");
+    setScanFailed(false);
   }
 
   function resetAndClose() {
@@ -140,6 +142,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
     setPreviewUrl(URL.createObjectURL(file));
     setPreviewIsPdf(file.type.toLowerCase().includes("pdf"));
     setFileName(file.name);
+    setScanFailed(false);
     setUploading(true);
     try {
       const uploadInfo = await requestUpload.mutateAsync({
@@ -154,22 +157,26 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
 
       setAttachment({ fileType: file.type, fileUrl: uploadInfo.objectPath });
 
-      const scan = await scanReceipt.mutateAsync({
-        data: { objectPath: uploadInfo.objectPath },
-      });
-      if (scan.amount != null) setAmountPaid(String(scan.amount));
-      if (scan.currency) applyCurrency(scan.currency.toUpperCase());
-      if (scan.date) setExpenseDate(clampDate(scan.date, minDate, maxDate));
-      if (scan.merchant && !description) setDescription(scan.merchant);
-      toast({
-        title: "ສະແກນສຳເລັດ",
-        description: "ກວດກາ ແລະ ແກ້ໄຂຂໍ້ມູນຕາມຕ້ອງການ.",
-      });
+      try {
+        const scan = await scanReceipt.mutateAsync({
+          data: { objectPath: uploadInfo.objectPath },
+        });
+        if (scan.amount != null) setAmountPaid(String(scan.amount));
+        if (scan.currency) applyCurrency(scan.currency.toUpperCase());
+        if (scan.date) setExpenseDate(clampDate(scan.date, minDate, maxDate));
+        if (scan.merchant && !description) setDescription(scan.merchant);
+        toast({
+          title: "ສະແກນສຳເລັດ",
+          description: "ກວດກາ ແລະ ແກ້ໄຂຂໍ້ມູນຕາມຕ້ອງການ.",
+        });
+      } catch {
+        setScanFailed(true);
+      }
     } catch {
       toast({
         variant: "destructive",
-        title: "ສະແກນບໍ່ສຳເລັດ",
-        description: "ກະລຸນາປ້ອນຂໍ້ມູນເອງ.",
+        title: "ອັບໂຫຼດບໍ່ສຳເລັດ",
+        description: "ບໍ່ສາມາດອັບໂຫຼດໄຟລ໌ໄດ້. ກະລຸນາລອງໃໝ່.",
       });
     } finally {
       setUploading(false);
@@ -285,6 +292,12 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                   >
                     ເລືອກໄຟລ໌ໃໝ່
                   </Button>
+                  {scanFailed && !uploading && (
+                    <div className="mt-2 flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive" data-testid="scan-failed-notice">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                      <span>ສະແກນໃບບິນບໍ່ສຳເລັດ — ກະລຸນາປ້ອນຂໍ້ມູນດ້ວຍຕົນເອງ.</span>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <button

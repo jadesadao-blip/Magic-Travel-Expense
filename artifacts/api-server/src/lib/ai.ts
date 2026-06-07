@@ -7,7 +7,14 @@ const objectStorage = new ObjectStorageService();
 async function downloadObjectBuffer(
   objectPath: string,
 ): Promise<{ buffer: Buffer; contentType: string }> {
-  const file = await objectStorage.getObjectEntityFile(objectPath);
+  let file;
+  try {
+    file = await objectStorage.getObjectEntityFile(objectPath);
+  } catch (err) {
+    const storageErr = new Error("Object storage unavailable");
+    (storageErr as NodeJS.ErrnoException).cause = err;
+    throw storageErr;
+  }
   const [metadata] = await file.getMetadata();
   const [buffer] = await file.download();
   return {
