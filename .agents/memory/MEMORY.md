@@ -3,3 +3,4 @@
 - [Clerk sign-in bot protection](clerk-sign-in-bot-protection.md) — Turnstile silently blocks automated <SignIn> submit; test with testClerkAuth, not the Clerk UI; DOM auto-login works for real humans only.
 - [Clerk e2e auth](clerk-e2e-auth.md) — front-end password sign-in returns needs_client_trust in headless (testing token can't bypass); use backend sign-in ticket (strategy:"ticket") for Clerk-authed e2e.
 - [Playwright on NixOS](playwright-nixos.md) — chromium needs installSystemDependencies libs; run via logfile + --workers=1; ESM config uses import.meta.dirname not __dirname.
+- [Expo mobile workflow health check](expo-workflow-health-check.md) — kind="mobile" artifacts always fail restart_workflow; use configureWorkflow without waitForPort instead.

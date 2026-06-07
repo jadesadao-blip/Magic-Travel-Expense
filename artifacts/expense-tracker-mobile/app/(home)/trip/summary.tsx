@@ -1,0 +1,273 @@
+import { useGetTripSummary } from "@workspace/api-client-react";
+import { useLocalSearchParams } from "expo-router";
+import React from "react";
+import {
+  ActivityIndicator,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useColors } from "@/hooks/useColors";
+
+function formatAmount(amount: number): string {
+  return `${Math.round(amount).toLocaleString("en-US")}`;
+}
+
+export default function TripSummaryScreen() {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const { tripId } = useLocalSearchParams<{ tripId: string }>();
+
+  const { data: summary, isLoading } = useGetTripSummary(Number(tripId));
+
+  const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
+  const s = makeStyles(colors);
+
+  if (isLoading || !summary) {
+    return (
+      <View style={s.center}>
+        <ActivityIndicator color={colors.primary} />
+      </View>
+    );
+  }
+
+  const balanceColor =
+    summary.balanceType === "REFUND"
+      ? colors.success
+      : summary.balanceType === "REIMBURSE"
+      ? colors.warning
+      : colors.mutedForeground;
+
+  const balanceLabel =
+    summary.balanceType === "REFUND"
+      ? "ຄືນເງິນ"
+      : summary.balanceType === "REIMBURSE"
+      ? "ຂໍຄືນ"
+      : "ຕ່ຽງກັນ";
+
+  const currency = summary.baseCurrency;
+
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.background }}
+      contentContainerStyle={{
+        paddingHorizontal: 16,
+        paddingTop: 16,
+        paddingBottom: bottomPad + 40,
+        gap: 16,
+      }}
+    >
+      <View style={s.card}>
+        <Text style={s.sectionTitle}>ພາບລວມ</Text>
+        <View style={s.row}>
+          <Text style={s.rowLabel}>ງົບປະມານທັງໝົດ</Text>
+          <Text style={s.rowValue}>
+            {formatAmount(summary.totalBudget)} {currency}
+          </Text>
+        </View>
+        <View style={s.divider} />
+        <View style={s.row}>
+          <Text style={s.rowLabel}>ຈ່າຍທັງໝົດ</Text>
+          <Text style={s.rowValue}>
+            {formatAmount(summary.totalSpent)} {currency}
+          </Text>
+        </View>
+        <View style={s.divider} />
+        <View style={s.row}>
+          <Text style={s.rowLabel}>{balanceLabel}</Text>
+          <Text style={[s.rowValue, { color: balanceColor }]}>
+            {formatAmount(Math.abs(summary.balance))} {currency}
+          </Text>
+        </View>
+        <View style={[s.balanceBadge, { borderColor: balanceColor }]}>
+          <Text style={[s.balanceText, { color: balanceColor }]}>
+            {balanceLabel}
+          </Text>
+        </View>
+      </View>
+
+      {summary.categories.length > 0 && (
+        <View style={s.card}>
+          <Text style={s.sectionTitle}>ໝວດໝູ່ງົບ</Text>
+          {summary.categories.map((cat) => {
+            const pct =
+              cat.allocatedAmount > 0
+                ? Math.min(cat.spentAmount / cat.allocatedAmount, 1)
+                : 0;
+            const isOver = cat.spentAmount > cat.allocatedAmount;
+            const barColor = isOver
+              ? colors.destructive
+              : pct > 0.85
+              ? colors.warning
+              : colors.success;
+
+            return (
+              <View key={cat.id} style={{ marginBottom: 16 }}>
+                <View style={s.catHeader}>
+                  <Text style={s.catName}>{cat.categoryName}</Text>
+                  <Text style={s.catAmount}>
+                    {formatAmount(cat.spentAmount)} {currency}
+                  </Text>
+                </View>
+                <Text style={s.catBudget}>
+                  ງົບ: {formatAmount(cat.allocatedAmount)} {currency}
+                </Text>
+                <View style={s.progressBg}>
+                  <View
+                    style={[
+                      s.progressFill,
+                      {
+                        width: `${pct * 100}%` as `${number}%`,
+                        backgroundColor: barColor,
+                      },
+                    ]}
+                  />
+                </View>
+                {isOver && (
+                  <Text style={s.overText}>
+                    ເກີນງົບ {formatAmount(cat.spentAmount - cat.allocatedAmount)}{" "}
+                    {currency}
+                  </Text>
+                )}
+              </View>
+            );
+          })}
+        </View>
+      )}
+
+      {summary.days && summary.days.length > 0 && (
+        <View style={s.card}>
+          <Text style={s.sectionTitle}>ສະຫຼຸບຕາມວັນ</Text>
+          {summary.days.map((day) => (
+            <View key={day.dayNumber} style={s.dayRow}>
+              <Text style={s.dayLabel}>ວັນທີ {day.dayNumber}</Text>
+              <Text style={s.dayDate}>{day.date}</Text>
+              <Text style={s.dayAmount}>
+                ₭ {Math.round(day.totalLak).toLocaleString("en-US")}
+              </Text>
+            </View>
+          ))}
+        </View>
+      )}
+    </ScrollView>
+  );
+}
+
+function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>) {
+  return StyleSheet.create({
+    center: {
+      flex: 1,
+      backgroundColor: colors.background,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    card: {
+      backgroundColor: colors.card,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 16,
+    },
+    sectionTitle: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 15,
+      color: colors.foreground,
+      marginBottom: 16,
+    },
+    row: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      paddingVertical: 8,
+    },
+    rowLabel: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 14,
+      color: colors.mutedForeground,
+    },
+    rowValue: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 14,
+      color: colors.foreground,
+    },
+    divider: { height: 1, backgroundColor: colors.border },
+    balanceBadge: {
+      alignSelf: "flex-end",
+      marginTop: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 4,
+      borderRadius: 2,
+      borderWidth: 1,
+    },
+    balanceText: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 13,
+    },
+    catHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "flex-end",
+      marginBottom: 2,
+    },
+    catName: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 14,
+      color: colors.foreground,
+    },
+    catAmount: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 14,
+      color: colors.foreground,
+    },
+    catBudget: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      marginBottom: 6,
+    },
+    progressBg: {
+      height: 4,
+      backgroundColor: colors.border,
+      borderRadius: 2,
+      overflow: "hidden",
+    },
+    progressFill: {
+      height: 4,
+      borderRadius: 2,
+    },
+    overText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.destructive,
+      marginTop: 3,
+    },
+    dayRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingVertical: 8,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+      gap: 8,
+    },
+    dayLabel: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 13,
+      color: colors.mutedForeground,
+      width: 72,
+    },
+    dayDate: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      flex: 1,
+    },
+    dayAmount: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 13,
+      color: colors.foreground,
+    },
+  });
+}

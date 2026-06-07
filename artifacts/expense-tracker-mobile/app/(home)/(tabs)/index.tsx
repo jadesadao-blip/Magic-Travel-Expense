@@ -1,0 +1,341 @@
+import { useListTrips } from "@workspace/api-client-react";
+import type { Trip } from "@workspace/api-client-react";
+import { Feather } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import React, { useState } from "react";
+import {
+  ActivityIndicator,
+  FlatList,
+  Platform,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useColors } from "@/hooks/useColors";
+
+type TripStatus = "ALL" | "ACTIVE" | "SUBMITTED" | "CLEARED" | "DRAFT";
+
+const FILTERS: { label: string; value: TripStatus }[] = [
+  { label: "ທັງໝົດ", value: "ALL" },
+  { label: "ດຳເນີນການ", value: "ACTIVE" },
+  { label: "ສົ່ງແລ້ວ", value: "SUBMITTED" },
+  { label: "ສ່ຽງ", value: "CLEARED" },
+];
+
+function formatLak(amount: number): string {
+  return `₭ ${Math.round(amount).toLocaleString("en-US")}`;
+}
+
+function statusColor(
+  status: string,
+  colors: ReturnType<typeof import("@/hooks/useColors").useColors>
+): string {
+  switch (status) {
+    case "ACTIVE": return colors.primary;
+    case "SUBMITTED": return colors.warning;
+    case "CLEARED": return colors.success;
+    default: return colors.mutedForeground;
+  }
+}
+
+function statusLabel(status: string): string {
+  switch (status) {
+    case "DRAFT": return "ຮ່າງ";
+    case "ACTIVE": return "ດຳເນີນການ";
+    case "SUBMITTED": return "ສົ່ງແລ້ວ";
+    case "CLEARED": return "ສ່ຽງ";
+    default: return status;
+  }
+}
+
+function TripCard({ trip, onPress }: { trip: Trip; onPress: () => void }) {
+  const colors = useColors();
+  const s = cardStyles(colors);
+  const pct = trip.totalBudget > 0 ? Math.min(trip.totalSpent / trip.totalBudget, 1) : 0;
+  const isOver = trip.totalSpent > trip.totalBudget;
+
+  const barColor = isOver
+    ? colors.destructive
+    : pct > 0.85
+    ? colors.warning
+    : colors.success;
+
+  return (
+    <Pressable
+      style={({ pressed }) => [s.card, pressed && { opacity: 0.85 }]}
+      onPress={onPress}
+      testID={`trip-card-${trip.id}`}
+    >
+      <View style={s.header}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.tripName} numberOfLines={1}>{trip.tripName}</Text>
+          {trip.destination ? (
+            <Text style={s.destination} numberOfLines={1}>{trip.destination}</Text>
+          ) : null}
+        </View>
+        <View style={[s.statusBadge, { borderColor: statusColor(trip.status, colors) }]}>
+          <Text style={[s.statusText, { color: statusColor(trip.status, colors) }]}>
+            {statusLabel(trip.status)}
+          </Text>
+        </View>
+      </View>
+
+      <View style={s.amounts}>
+        <Text style={s.spent}>{formatLak(trip.totalSpent)}</Text>
+        <Text style={s.budget}>/ {formatLak(trip.totalBudget)}</Text>
+      </View>
+
+      <View style={s.progressBg}>
+        <View style={[s.progressFill, { width: `${pct * 100}%` as `${number}%`, backgroundColor: barColor }]} />
+      </View>
+
+      <View style={s.footer}>
+        <Text style={s.dates}>
+          {trip.startDate} → {trip.endDate}
+        </Text>
+        <Text style={s.currency}>{trip.baseCurrency}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
+export default function TripsScreen() {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const [filter, setFilter] = useState<TripStatus>("ALL");
+
+  const { data: trips, isLoading, refetch, isRefetching } = useListTrips();
+
+  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
+
+  const filtered =
+    filter === "ALL"
+      ? (trips ?? [])
+      : (trips ?? []).filter((t) => t.status === filter);
+
+  const s = makeStyles(colors);
+
+  return (
+    <View style={[s.container, { paddingTop: topPad }]}>
+      <View style={s.topBar}>
+        <Text style={s.title}>ການເດີນທາງ</Text>
+        <Pressable
+          style={({ pressed }) => [s.newBtn, pressed && { opacity: 0.8 }]}
+          onPress={() => router.push("/(home)/trip/new")}
+          testID="new-trip-btn"
+        >
+          <Feather name="plus" size={20} color={colors.primaryForeground} />
+        </Pressable>
+      </View>
+
+      <View style={s.filterBar}>
+        {FILTERS.map((f) => (
+          <Pressable
+            key={f.value}
+            style={[s.filterChip, filter === f.value && s.filterChipActive]}
+            onPress={() => setFilter(f.value)}
+          >
+            <Text
+              style={[
+                s.filterText,
+                filter === f.value && s.filterTextActive,
+              ]}
+            >
+              {f.label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {isLoading ? (
+        <View style={s.center}>
+          <ActivityIndicator color={colors.primary} />
+        </View>
+      ) : (
+        <FlatList
+          data={filtered}
+          keyExtractor={(item) => String(item.id)}
+          renderItem={({ item }) => (
+            <TripCard
+              trip={item}
+              onPress={() => router.push(`/(home)/trip/${item.id}` as never)}
+            />
+          )}
+          contentContainerStyle={{
+            paddingHorizontal: 16,
+            paddingTop: 12,
+            paddingBottom: bottomPad + 100,
+            gap: 10,
+          }}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefetching}
+              onRefresh={refetch}
+              tintColor={colors.primary}
+            />
+          }
+          scrollEnabled={!!filtered.length}
+          ListEmptyComponent={
+            <View style={s.emptyState}>
+              <Feather name="briefcase" size={40} color={colors.mutedForeground} />
+              <Text style={s.emptyTitle}>ຍັງບໍ່ມີການເດີນທາງ</Text>
+              <Text style={s.emptySubtitle}>ກົດ + ເພື່ອສ້າງການເດີນທາງໃໝ່</Text>
+            </View>
+          }
+        />
+      )}
+    </View>
+  );
+}
+
+function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    topBar: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 16,
+      paddingBottom: 12,
+    },
+    title: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 26,
+      color: colors.foreground,
+    },
+    newBtn: {
+      width: 40,
+      height: 40,
+      backgroundColor: colors.primary,
+      borderRadius: colors.radius,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    filterBar: {
+      flexDirection: "row",
+      paddingHorizontal: 16,
+      gap: 8,
+      marginBottom: 4,
+    },
+    filterChip: {
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 2,
+      backgroundColor: colors.secondary,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    filterChipActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    filterText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 12,
+      color: colors.mutedForeground,
+    },
+    filterTextActive: { color: colors.primaryForeground },
+    center: { flex: 1, alignItems: "center", justifyContent: "center" },
+    emptyState: {
+      paddingTop: 60,
+      alignItems: "center",
+      gap: 8,
+    },
+    emptyTitle: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 16,
+      color: colors.mutedForeground,
+      marginTop: 8,
+    },
+    emptySubtitle: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 13,
+      color: colors.mutedForeground,
+    },
+  });
+}
+
+function cardStyles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>) {
+  return StyleSheet.create({
+    card: {
+      backgroundColor: colors.card,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 14,
+    },
+    header: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 8,
+      marginBottom: 10,
+    },
+    tripName: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 15,
+      color: colors.foreground,
+    },
+    destination: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      marginTop: 2,
+    },
+    statusBadge: {
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 2,
+      borderWidth: 1,
+    },
+    statusText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 11,
+    },
+    amounts: {
+      flexDirection: "row",
+      alignItems: "baseline",
+      gap: 4,
+      marginBottom: 8,
+    },
+    spent: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 18,
+      color: colors.foreground,
+    },
+    budget: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 13,
+      color: colors.mutedForeground,
+    },
+    progressBg: {
+      height: 3,
+      backgroundColor: colors.border,
+      borderRadius: 2,
+      overflow: "hidden",
+      marginBottom: 8,
+    },
+    progressFill: {
+      height: 3,
+      borderRadius: 2,
+    },
+    footer: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+    },
+    dates: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+    },
+    currency: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 12,
+      color: colors.mutedForeground,
+    },
+  });
+}

@@ -1,0 +1,496 @@
+import {
+  useGetTrip,
+  useGetTripTimeline,
+} from "@workspace/api-client-react";
+import type { Expense } from "@workspace/api-client-react";
+import { Feather } from "@expo/vector-icons";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import React, { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useColors } from "@/hooks/useColors";
+import { AddExpenseSheet } from "@/components/AddExpenseSheet";
+
+function formatLak(amount: number): string {
+  return `₭ ${Math.round(amount).toLocaleString("en-US")}`;
+}
+
+function formatAmount(amount: number, currency: string): string {
+  if (currency === "LAK") return formatLak(amount);
+  return `${amount.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} ${currency}`;
+}
+
+function ExpenseRow({ expense }: { expense: Expense }) {
+  const colors = useColors();
+  const s = StyleSheet.create({
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      paddingVertical: 10,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    icon: {
+      width: 36,
+      height: 36,
+      borderRadius: colors.radius,
+      backgroundColor: expense.isNoBill ? colors.secondary : colors.accent,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    desc: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 14,
+      color: colors.foreground,
+      flex: 1,
+    },
+    sub: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
+      flex: 1,
+    },
+    amount: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 14,
+      color: colors.foreground,
+      textAlign: "right",
+    },
+    lak: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
+      textAlign: "right",
+    },
+  });
+
+  return (
+    <View style={s.row}>
+      <View style={s.icon}>
+        <Feather
+          name={expense.isNoBill ? "file-text" : "file"}
+          size={16}
+          color={expense.isNoBill ? colors.mutedForeground : colors.primary}
+        />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={s.desc} numberOfLines={1}>
+          {expense.description}
+        </Text>
+        {expense.remark ? (
+          <Text style={s.sub} numberOfLines={1}>
+            {expense.remark}
+          </Text>
+        ) : expense.categoryName ? (
+          <Text style={s.sub}>{expense.categoryName}</Text>
+        ) : null}
+      </View>
+      <View>
+        <Text style={s.amount}>
+          {formatAmount(expense.amountPaid, expense.currency)}
+        </Text>
+        {expense.currency !== "LAK" && (
+          <Text style={s.lak}>{formatLak(expense.amountLak)}</Text>
+        )}
+      </View>
+    </View>
+  );
+}
+
+export default function TripDetailScreen() {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const navigation = useNavigation();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const tripId = Number(id);
+
+  const [sheetVisible, setSheetVisible] = useState(false);
+
+  const {
+    data: trip,
+    isLoading: tripLoading,
+    refetch: refetchTrip,
+  } = useGetTrip(tripId);
+
+  const {
+    data: timeline,
+    isLoading: timelineLoading,
+    refetch: refetchTimeline,
+    isRefetching,
+  } = useGetTripTimeline(tripId);
+
+  useEffect(() => {
+    if (trip) {
+      navigation.setOptions({ title: trip.tripName });
+    }
+  }, [trip, navigation]);
+
+  const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
+  const s = makeStyles(colors);
+
+  const isLoading = tripLoading || timelineLoading;
+
+  if (isLoading) {
+    return (
+      <View style={s.center}>
+        <ActivityIndicator color={colors.primary} />
+      </View>
+    );
+  }
+
+  if (!trip) {
+    return (
+      <View style={s.center}>
+        <Text style={s.errorText}>ບໍ່ພົບຂໍ້ມູນ</Text>
+      </View>
+    );
+  }
+
+  const pct =
+    trip.totalBudget > 0
+      ? Math.min(trip.totalSpent / trip.totalBudget, 1)
+      : 0;
+  const isOver = trip.totalSpent > trip.totalBudget;
+  const barColor = isOver
+    ? colors.destructive
+    : pct > 0.85
+    ? colors.warning
+    : colors.success;
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: bottomPad + 100 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefetching}
+            onRefresh={() => {
+              refetchTrip();
+              refetchTimeline();
+            }}
+            tintColor={colors.primary}
+          />
+        }
+      >
+        <View style={s.overview}>
+          <View style={s.overviewRow}>
+            <View>
+              <Text style={s.overviewLabel}>ໃຊ້ຈ່າຍແລ້ວ</Text>
+              <Text style={s.overviewSpent}>{formatLak(trip.totalSpent)}</Text>
+            </View>
+            <View style={{ alignItems: "flex-end" }}>
+              <Text style={s.overviewLabel}>ງົບປະມານ</Text>
+              <Text style={s.overviewBudget}>
+                {formatLak(trip.totalBudget)}
+              </Text>
+            </View>
+          </View>
+          <View style={s.progressBg}>
+            <View
+              style={[
+                s.progressFill,
+                {
+                  width: `${pct * 100}%` as `${number}%`,
+                  backgroundColor: barColor,
+                },
+              ]}
+            />
+          </View>
+          <View style={s.overviewFooter}>
+            <Text style={s.overviewFooterText}>
+              {trip.startDate} → {trip.endDate}
+            </Text>
+            <Pressable
+              style={({ pressed }) => [
+                s.summaryBtn,
+                pressed && { opacity: 0.8 },
+              ]}
+              onPress={() =>
+                router.push({
+                  pathname: "/(home)/trip/summary",
+                  params: { tripId: tripId },
+                } as never)
+              }
+            >
+              <Text style={s.summaryBtnText}>ສະຫຼຸບ</Text>
+              <Feather name="arrow-right" size={14} color={colors.primary} />
+            </Pressable>
+          </View>
+        </View>
+
+        {trip.categories && trip.categories.length > 0 && (
+          <View style={{ paddingHorizontal: 16, marginBottom: 16 }}>
+            <Text style={s.sectionTitle}>ໝວດໝູ່ງົບ</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                {trip.categories.map((cat) => {
+                  const catPct =
+                    cat.allocatedAmount > 0
+                      ? Math.min(cat.spentAmount / cat.allocatedAmount, 1)
+                      : 0;
+                  const catOver = cat.spentAmount > cat.allocatedAmount;
+                  const catBar = catOver
+                    ? colors.destructive
+                    : catPct > 0.85
+                    ? colors.warning
+                    : colors.success;
+
+                  return (
+                    <View key={cat.id} style={s.catCard}>
+                      <Text style={s.catName} numberOfLines={1}>
+                        {cat.categoryName}
+                      </Text>
+                      <Text style={s.catSpent}>
+                        {Math.round(cat.spentAmount).toLocaleString("en-US")}
+                      </Text>
+                      <Text style={s.catBudget}>
+                        / {Math.round(cat.allocatedAmount).toLocaleString("en-US")}
+                      </Text>
+                      <View style={s.catBar}>
+                        <View
+                          style={[
+                            s.catBarFill,
+                            {
+                              width: `${catPct * 100}%` as `${number}%`,
+                              backgroundColor: catBar,
+                            },
+                          ]}
+                        />
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            </ScrollView>
+          </View>
+        )}
+
+        <View style={{ paddingHorizontal: 16 }}>
+          <Text style={s.sectionTitle}>ໄທມ໌ລາຍ</Text>
+          {!timeline || timeline.length === 0 ? (
+            <View style={s.emptyTimeline}>
+              <Feather name="calendar" size={32} color={colors.mutedForeground} />
+              <Text style={s.emptyText}>ຍັງບໍ່ມີຄ່າໃຊ້ຈ່າຍ</Text>
+            </View>
+          ) : (
+            timeline.map((day) => (
+              <View key={day.dayNumber} style={s.dayBlock}>
+                <View style={s.dayHeader}>
+                  <View style={s.dayPill}>
+                    <Text style={s.dayNum}>ວັນທີ {day.dayNumber}</Text>
+                  </View>
+                  <Text style={s.dayDate}>{day.date}</Text>
+                  <Text style={s.dayTotal}>{formatLak(day.totalLak)}</Text>
+                </View>
+                {day.expenses.map((exp) => (
+                  <ExpenseRow key={exp.id} expense={exp} />
+                ))}
+              </View>
+            ))
+          )}
+        </View>
+      </ScrollView>
+
+      {(trip.status === "ACTIVE" || trip.status === "DRAFT") && (
+        <Pressable
+          style={({ pressed }) => [s.fab, pressed && { opacity: 0.85 }]}
+          onPress={() => setSheetVisible(true)}
+          testID="add-expense-fab"
+        >
+          <Feather name="plus" size={24} color={colors.primaryForeground} />
+          <Text style={s.fabText}>ເພີ່ມຄ່າໃຊ້ຈ່າຍ</Text>
+        </Pressable>
+      )}
+
+      {sheetVisible && (
+        <AddExpenseSheet
+          visible={sheetVisible}
+          trip={trip}
+          onClose={() => setSheetVisible(false)}
+        />
+      )}
+    </View>
+  );
+}
+
+function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>) {
+  return StyleSheet.create({
+    center: {
+      flex: 1,
+      backgroundColor: colors.background,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    errorText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 14,
+      color: colors.mutedForeground,
+    },
+    overview: {
+      margin: 16,
+      backgroundColor: colors.card,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 16,
+    },
+    overviewRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      marginBottom: 12,
+    },
+    overviewLabel: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      marginBottom: 2,
+    },
+    overviewSpent: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 22,
+      color: colors.foreground,
+    },
+    overviewBudget: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 22,
+      color: colors.mutedForeground,
+    },
+    progressBg: {
+      height: 4,
+      backgroundColor: colors.border,
+      borderRadius: 2,
+      overflow: "hidden",
+      marginBottom: 10,
+    },
+    progressFill: { height: 4, borderRadius: 2 },
+    overviewFooter: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+    },
+    overviewFooterText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+    },
+    summaryBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
+    summaryBtnText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 13,
+      color: colors.primary,
+    },
+    sectionTitle: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 15,
+      color: colors.foreground,
+      marginBottom: 12,
+    },
+    catCard: {
+      width: 140,
+      backgroundColor: colors.card,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 12,
+    },
+    catName: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      marginBottom: 4,
+    },
+    catSpent: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 15,
+      color: colors.foreground,
+    },
+    catBudget: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
+      marginBottom: 8,
+    },
+    catBar: {
+      height: 3,
+      backgroundColor: colors.border,
+      borderRadius: 2,
+      overflow: "hidden",
+    },
+    catBarFill: { height: 3, borderRadius: 2 },
+    emptyTimeline: {
+      paddingVertical: 40,
+      alignItems: "center",
+      gap: 8,
+    },
+    emptyText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 14,
+      color: colors.mutedForeground,
+    },
+    dayBlock: { marginBottom: 16 },
+    dayHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      marginBottom: 8,
+    },
+    dayPill: {
+      backgroundColor: colors.accent,
+      borderRadius: 2,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+    },
+    dayNum: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 12,
+      color: colors.primary,
+    },
+    dayDate: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      flex: 1,
+    },
+    dayTotal: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 13,
+      color: colors.foreground,
+    },
+    fab: {
+      position: "absolute",
+      bottom: Platform.OS === "web" ? 34 + 84 + 16 : 84 + 16,
+      right: 20,
+      backgroundColor: colors.primary,
+      borderRadius: colors.radius,
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      gap: 8,
+      elevation: 4,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.3,
+      shadowRadius: 4,
+    },
+    fabText: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 14,
+      color: colors.primaryForeground,
+    },
+  });
+}

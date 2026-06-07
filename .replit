@@ -48,6 +48,10 @@ args = "api-tests"
 task = "workflow.run"
 args = "test-expense-tracker"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "Expo Metro Dev"
+
 [[workflows.workflow]]
 name = "Check Watch (api-server)"
 author = "agent"
@@ -135,6 +139,17 @@ args = "pnpm --filter @workspace/expense-tracker test"
 
 [workflows.workflow.metadata]
 isValidation = true
+
+[[workflows.workflow]]
+name = "Expo Metro Dev"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "pnpm --filter @workspace/expense-tracker-mobile run dev"
+
+[workflows.workflow.metadata]
+outputType = "console"
 
 [agent]
 stack = "PNPM_WORKSPACE"

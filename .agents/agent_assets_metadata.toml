@@ -1,0 +1,8 @@
+uploads = []
+outputs = []
+
+[[generated]]
+id = "Pf-wJL11iaEt_6OJ4aPB2"
+uri = "file://artifacts/expense-tracker-mobile/assets/images/icon.png"
+type = "image"
+title = "generated_image"
