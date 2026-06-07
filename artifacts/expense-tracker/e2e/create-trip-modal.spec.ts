@@ -57,3 +57,59 @@ test("selecting Manual in the modal navigates to /trips/new", async ({
   await page.waitForURL("**/trips/new", { timeout: 20_000 });
   await expect(page.getByPlaceholder("ເຊັ່ນ: ໄປວຽກຫຼວງພະບາງ")).toBeVisible();
 });
+
+test("selecting Template shows the template list step", async ({ page }) => {
+  await signInAs(page, EMPLOYEE_EMAIL);
+
+  await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+  await page.waitForURL("**/dashboard", { timeout: 20_000 });
+
+  await expect(page.getByTestId("btn-new-trip")).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId("btn-new-trip").click();
+
+  await expect(page.getByRole("dialog")).toBeVisible({ timeout: 10_000 });
+
+  // Click the Template ("ໃຊ້ແມ່ແບບ") card.
+  await page.getByRole("button", { name: /ໃຊ້ແມ່ແບບ/ }).click();
+
+  // The dialog title should update to the template step heading.
+  await expect(page.getByRole("dialog")).toContainText("ເລືອກແມ່ແບບ");
+
+  // The dialog must show either a template row or the empty-state message —
+  // either way the original choice cards must no longer be visible.
+  await expect(page.getByRole("button", { name: /ປ້ອນຂໍ້ມູນເອງ/ })).not.toBeVisible();
+  const hasTemplates = await page.locator('text=ເລືອກ →').count() > 0;
+  if (hasTemplates) {
+    await expect(page.locator('text=ເລືອກ →').first()).toBeVisible();
+  } else {
+    await expect(page.getByText("ຍັງບໍ່ມີແມ່ແບບ")).toBeVisible();
+  }
+});
+
+test("selecting Upload shows the upload step with a file picker button", async ({
+  page,
+}) => {
+  await signInAs(page, EMPLOYEE_EMAIL);
+
+  await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+  await page.waitForURL("**/dashboard", { timeout: 20_000 });
+
+  await expect(page.getByTestId("btn-new-trip")).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId("btn-new-trip").click();
+
+  await expect(page.getByRole("dialog")).toBeVisible({ timeout: 10_000 });
+
+  // Click the Upload ("ອັບໂຫຼດໄຟລ໌") card.
+  await page.getByRole("button", { name: /ອັບໂຫຼດໄຟລ໌/ }).click();
+
+  // The dialog title should update to the upload step heading.
+  await expect(page.getByRole("dialog")).toContainText("ອັບໂຫຼດໄຟລ໌");
+
+  // The file picker button ("ເລືອກໄຟລ໌") must be visible and enabled.
+  const filePickerBtn = page.getByRole("button", { name: /ເລືອກໄຟລ໌/ });
+  await expect(filePickerBtn).toBeVisible({ timeout: 5_000 });
+  await expect(filePickerBtn).toBeEnabled();
+
+  // The original choice cards must no longer be visible.
+  await expect(page.getByRole("button", { name: /ປ້ອນຂໍ້ມູນເອງ/ })).not.toBeVisible();
+});
