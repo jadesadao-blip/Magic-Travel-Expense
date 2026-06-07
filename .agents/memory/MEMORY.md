@@ -6,3 +6,4 @@
 - [Expo mobile workflow health check](expo-workflow-health-check.md) — kind="mobile" artifacts always fail restart_workflow; use configureWorkflow without waitForPort instead.
 - [React Native Web Alert no-op](rnw-alert-noop.md) — react-native-web Alert.alert is a stub; use Platform.OS guard + globalThis.confirm/alert; long-press Edit/Delete fires two sequential confirms (accept first = Edit).
 - [Expo mobile e2e env](expo-mobile-e2e-env.md) — .env.local in artifacts/expense-tracker-mobile/ needs EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY + EXPO_PUBLIC_DOMAIN or Clerk/API silently fail.
+- [Mobile e2e domain is the web app](mobile-e2e-domain.md) — REPLIT_EXPO_DEV_DOMAIN serves the Vite web app (not Expo Metro); mobile e2e tests target /trips/:id and EditExpenseModal, not /trip/:id and AddExpenseSheet.

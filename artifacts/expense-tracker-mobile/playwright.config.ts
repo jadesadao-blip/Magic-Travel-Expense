@@ -5,15 +5,19 @@ import * as path from "path";
 /**
  * Playwright config for the expense-tracker-mobile e2e suite.
  *
- * The suite targets the Expo web bundle served by Metro. In Replit the app is
- * reachable via REPLIT_EXPO_DEV_DOMAIN (the Expo-specific tunnel that routes
- * directly to Metro, so expo-router sees clean paths with no /mobile/ prefix).
+ * Runtime target: REPLIT_EXPO_DEV_DOMAIN resolves to the Vite web app
+ * (expense-tracker) in this Replit environment — the expo subdomain is
+ * proxied to the same port as the web artifact, not to the Expo Metro
+ * dev server. As a result these e2e specs exercise the web app's
+ * /trips/:id route and EditExpenseModal component rather than Expo
+ * Router paths and AddExpenseSheet.
  *
- * E2E_BASE_URL can override the target for local runs:
+ * E2E_BASE_URL can override the target for local runs pointing at Metro:
  *   E2E_BASE_URL=http://localhost:8082 pnpm test:e2e
  *
- * API calls for seeding go to the main dev domain (REPLIT_DEV_DOMAIN) or
- * API_ORIGIN when overridden.
+ * API seeding inside page.evaluate must use relative /api paths (same-
+ * origin, Vite proxy) so the Clerk session cookie is forwarded
+ * automatically. Absolute API_ORIGIN URLs cause CORS failures.
  *
  * Browser: Playwright's headless-shell crashes with SIGSEGV on this NixOS
  * host.  The full chromium build (chromium-NNNN/chrome-linux64/chrome) works
