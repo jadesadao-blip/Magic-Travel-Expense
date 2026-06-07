@@ -38,15 +38,15 @@ const FILTER_TABS: { label: string; value: TripStatus }[] = [
 function StatusBadge({ status }: { status: string }) {
   switch (status) {
     case "DRAFT":
-      return <Badge variant="secondary" className="text-[10px] px-2 py-0.5 font-medium">ຮ່າງ</Badge>;
+      return <Badge variant="secondary" className="text-[10px] px-2 py-0.5 font-medium shrink-0">ຮ່າງ</Badge>;
     case "ACTIVE":
-      return <Badge className="text-[10px] px-2 py-0.5 font-medium bg-success text-success-foreground hover:bg-success/90">ດຳເນີນການ</Badge>;
+      return <Badge className="text-[10px] px-2 py-0.5 font-medium bg-success text-success-foreground hover:bg-success/90 shrink-0">ດຳເນີນການ</Badge>;
     case "SUBMITTED":
-      return <Badge className="text-[10px] px-2 py-0.5 font-medium border border-warning/60 text-warning bg-warning/10">ລໍຖ້າກວດ</Badge>;
+      return <Badge className="text-[10px] px-2 py-0.5 font-medium border border-warning/60 text-warning bg-warning/10 shrink-0">ລໍຖ້າກວດ</Badge>;
     case "CLEARED":
-      return <Badge className="text-[10px] px-2 py-0.5 font-medium border border-primary/60 text-primary bg-primary/10">ສຳເລັດ</Badge>;
+      return <Badge className="text-[10px] px-2 py-0.5 font-medium border border-primary/60 text-primary bg-primary/10 shrink-0">ສຳເລັດ</Badge>;
     default:
-      return <Badge variant="secondary" className="text-[10px]">{status}</Badge>;
+      return <Badge variant="secondary" className="text-[10px] shrink-0">{status}</Badge>;
   }
 }
 
@@ -70,6 +70,7 @@ export default function Dashboard() {
   if (isLoading) {
     return (
       <div className="space-y-5 pb-24">
+        {/* Header skeleton */}
         <div className="flex items-center justify-between pt-1">
           <div className="flex items-center gap-3">
             <Skeleton className="w-12 h-12 rounded-full" />
@@ -80,16 +81,19 @@ export default function Dashboard() {
           </div>
           <Skeleton className="w-10 h-10 rounded-full" />
         </div>
-        <div className="flex gap-3 overflow-x-auto pb-1">
-          <Skeleton className="h-28 w-40 shrink-0 rounded-xl" />
-          <Skeleton className="h-28 w-40 shrink-0 rounded-xl" />
-          <Skeleton className="h-28 w-40 shrink-0 rounded-xl" />
+        {/* Summary cards skeleton — grid matches the real layout */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <Skeleton className="h-28 w-full rounded-xl" />
+          <Skeleton className="h-28 w-full rounded-xl" />
+          <Skeleton className="h-28 w-full rounded-xl" />
         </div>
-        <Skeleton className="h-14 w-full rounded-xl" />
+        <Skeleton className="h-12 w-full rounded-xl" />
         <Skeleton className="h-10 w-full rounded-lg" />
-        {[1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-36 w-full rounded-xl" />
-        ))}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {[1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-36 w-full rounded-xl" />
+          ))}
+        </div>
       </div>
     );
   }
@@ -123,30 +127,30 @@ export default function Dashboard() {
             <img
               src={avatarUrl}
               alt={user?.fullName}
-              className="w-12 h-12 rounded-full object-cover border border-border"
+              className="w-12 h-12 rounded-full object-cover border border-border shrink-0"
             />
           ) : (
-            <div className="w-12 h-12 rounded-full bg-primary/15 border border-primary/30 flex items-center justify-center">
+            <div className="w-12 h-12 rounded-full bg-primary/15 border border-primary/30 flex items-center justify-center shrink-0">
               <span className="text-sm font-bold text-primary">{initials}</span>
             </div>
           )}
-          <div>
-            <p className="text-[11px] text-muted-foreground leading-none mb-1">ສະບາຍດີ 👋</p>
-            <h2 className="text-base font-bold leading-none">{greeting}</h2>
+          <div className="min-w-0">
+            <p className="text-xs text-muted-foreground leading-none mb-1">ສະບາຍດີ 👋</p>
+            <h2 className="text-base font-bold leading-none truncate">{greeting}</h2>
             {subtitle && (
-              <p className="text-[11px] text-muted-foreground mt-0.5">{subtitle}</p>
+              <p className="text-xs text-muted-foreground mt-0.5 truncate">{subtitle}</p>
             )}
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             onClick={() => setImportOpen(true)}
             className="w-9 h-9 rounded-full flex items-center justify-center border border-border bg-card hover:bg-muted transition-colors"
           >
             <FileSpreadsheet className="w-4 h-4 text-muted-foreground" />
           </button>
-          <button className="w-9 h-9 rounded-full flex items-center justify-center border border-border bg-card hover:bg-muted transition-colors relative">
+          <button className="w-9 h-9 rounded-full flex items-center justify-center border border-border bg-card hover:bg-muted transition-colors">
             <Bell className="w-4 h-4 text-muted-foreground" />
           </button>
         </div>
@@ -154,48 +158,49 @@ export default function Dashboard() {
 
       <ImportExcelModal open={importOpen} onOpenChange={setImportOpen} />
 
-      {/* ── Summary Cards (horizontal scroll) ── */}
-      <div className="-mx-4 px-4 flex gap-3 overflow-x-auto pb-1 scrollbar-none">
+      {/* ── Summary Cards — responsive grid ── */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+
         {/* Card 1: Pending Clearance Balance */}
-        <div className="shrink-0 w-44 rounded-xl bg-primary p-4 flex flex-col gap-2">
-          <div className="flex items-center gap-1.5 mb-auto">
-            <Wallet className="w-4 h-4 text-black/70" />
-            <span className="text-[11px] font-semibold text-black/70 uppercase tracking-wide">
+        <div className="rounded-xl bg-primary p-5 flex flex-col gap-3">
+          <div className="flex items-center gap-2">
+            <Wallet className="w-4 h-4 text-black/70 shrink-0" />
+            <span className="text-xs font-semibold text-black/70 uppercase tracking-wide truncate">
               ລໍຖ້າສະສາງ
             </span>
           </div>
-          <div className="text-lg font-num font-black tabular-nums text-black leading-none truncate">
+          <div className="text-xl font-num font-bold tabular-nums text-black leading-none truncate">
             {formatMoney(pendingClearanceBalance)}
           </div>
-          <p className="text-[10px] text-black/60 leading-tight">ເງິນແຮທີ່ຍັງບໍ່ໄດ້ສະສາງ</p>
+          <p className="text-sm text-black/60 leading-tight">ເງິນແຮທີ່ຍັງບໍ່ໄດ້ສະສາງ</p>
         </div>
 
         {/* Card 2: Active Trips */}
-        <div className="shrink-0 w-40 rounded-xl bg-card border border-border p-4 flex flex-col gap-2">
-          <div className="flex items-center gap-1.5 mb-auto">
-            <Plane className="w-4 h-4 text-success" />
-            <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">
+        <div className="rounded-xl bg-card border border-border p-5 flex flex-col gap-3">
+          <div className="flex items-center gap-2">
+            <Plane className="w-4 h-4 text-success shrink-0" />
+            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide truncate">
               ກຳລັງເດີນທາງ
             </span>
           </div>
-          <div className="text-4xl font-num font-black tabular-nums text-foreground leading-none">
+          <div className="text-xl font-num font-bold tabular-nums text-foreground leading-none">
             {summary.activeTrips}
           </div>
-          <p className="text-[10px] text-muted-foreground leading-tight">ທຣິບທີ່ດຳເນີນຢູ່</p>
+          <p className="text-sm text-muted-foreground leading-tight">ທຣິບທີ່ດຳເນີນຢູ່</p>
         </div>
 
         {/* Card 3: Pending Approvals */}
-        <div className="shrink-0 w-40 rounded-xl bg-card border border-border p-4 flex flex-col gap-2">
-          <div className="flex items-center gap-1.5 mb-auto">
-            <Clock className="w-4 h-4 text-warning" />
-            <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">
+        <div className="rounded-xl bg-card border border-border p-5 flex flex-col gap-3">
+          <div className="flex items-center gap-2">
+            <Clock className="w-4 h-4 text-warning shrink-0" />
+            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide truncate">
               ລໍຖ້າອະນຸມັດ
             </span>
           </div>
-          <div className="text-4xl font-num font-black tabular-nums text-foreground leading-none">
+          <div className="text-xl font-num font-bold tabular-nums text-foreground leading-none">
             {pendingCount}
           </div>
-          <p className="text-[10px] text-muted-foreground leading-tight">ທຣິບລໍຖ້າກວດສອບ</p>
+          <p className="text-sm text-muted-foreground leading-tight">ທຣິບລໍຖ້າກວດສອບ</p>
         </div>
       </div>
 
@@ -203,22 +208,22 @@ export default function Dashboard() {
       <Link href="/trips/new">
         <button
           data-testid="btn-new-trip"
-          className="w-full h-14 rounded-xl bg-primary text-black font-bold text-base flex items-center justify-center gap-2.5 shadow-lg hover:opacity-90 active:scale-[0.98] transition-all"
+          className="w-full h-12 rounded-xl bg-primary text-black font-bold text-sm flex items-center justify-center gap-2 shadow-lg hover:opacity-90 active:scale-[0.98] transition-all"
         >
-          <Plus className="w-5 h-5" strokeWidth={2.5} />
+          <Plus className="w-5 h-5 shrink-0" strokeWidth={2.5} />
           ສ້າງແຜນເດີນທາງໃໝ່
         </button>
       </Link>
 
       {/* ── Trip List with Filter Tabs ── */}
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold tracking-tight flex items-center gap-1.5">
-            <TrendingUp className="w-4 h-4 text-primary" />
-            ລາຍການເດີນທາງ
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-bold tracking-tight flex items-center gap-1.5 min-w-0">
+            <TrendingUp className="w-4 h-4 text-primary shrink-0" />
+            <span className="truncate">ລາຍການເດີນທາງ</span>
           </h3>
           <Link href="/trips">
-            <span className="text-xs text-muted-foreground hover:text-primary transition-colors cursor-pointer">ຈັດການ →</span>
+            <span className="text-xs text-muted-foreground hover:text-primary transition-colors cursor-pointer shrink-0">ຈັດການ →</span>
           </Link>
         </div>
 
@@ -251,7 +256,7 @@ export default function Dashboard() {
             </p>
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {filteredTrips.map((trip) => {
               const spent = trip.totalSpent ?? 0;
               const budget = trip.totalBudget ?? 0;
@@ -260,20 +265,20 @@ export default function Dashboard() {
 
               return (
                 <Link key={trip.id} href={`/trips/${trip.id}`}>
-                  <div className="group rounded-xl bg-card border border-border overflow-hidden hover:border-primary/40 transition-all cursor-pointer active:scale-[0.99]">
+                  <div className="group rounded-xl bg-card border border-border overflow-hidden hover:border-primary/40 transition-all cursor-pointer active:scale-[0.99] h-full">
                     {/* Top color bar */}
                     <div
                       className={`h-1 w-full ${over ? "bg-destructive" : trip.status === "CLEARED" ? "bg-success" : "bg-primary"}`}
                       style={{ opacity: 0.7 }}
                     />
 
-                    <div className="p-4 space-y-3">
+                    <div className="p-5 space-y-3">
                       {/* Name + status */}
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <h3 className="font-bold text-sm truncate leading-tight">{trip.tripName}</h3>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <h3 className="font-bold text-sm text-foreground truncate leading-tight line-clamp-1">{trip.tripName}</h3>
                           {trip.destination && (
-                            <div className="flex items-center gap-1 mt-0.5 text-muted-foreground">
+                            <div className="flex items-center gap-1.5 mt-1 text-muted-foreground">
                               <MapPin className="w-3 h-3 shrink-0" />
                               <span className="text-xs truncate">{trip.destination}</span>
                             </div>
@@ -285,25 +290,24 @@ export default function Dashboard() {
                       {/* Dates */}
                       <div className="flex items-center gap-1.5 text-muted-foreground">
                         <Calendar className="w-3.5 h-3.5 shrink-0" />
-                        <span className="text-xs">
-                          {format(new Date(trip.startDate), "dd MMM")} →{" "}
-                          {format(new Date(trip.endDate), "dd MMM yyyy")}
+                        <span className="text-xs truncate">
+                          {format(new Date(trip.startDate), "dd MMM")} → {format(new Date(trip.endDate), "dd MMM yyyy")}
                         </span>
                       </div>
 
                       {/* Budget progress */}
                       <div className="space-y-1.5">
-                        <div className="flex justify-between items-baseline">
-                          <span className="text-[10px] text-muted-foreground uppercase tracking-wide">ໃຊ້ຈ່າຍ</span>
-                          <span className="text-[10px] text-muted-foreground uppercase tracking-wide">ງົບ</span>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs text-muted-foreground uppercase tracking-wide">ໃຊ້ຈ່າຍ</span>
+                          <span className="text-xs text-muted-foreground uppercase tracking-wide">ງົບ</span>
                         </div>
-                        <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
+                        <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
                           <div
                             className={`h-full rounded-full transition-all ${over ? "bg-destructive" : "bg-primary"}`}
                             style={{ width: `${pct}%` }}
                           />
                         </div>
-                        <div className="flex justify-between items-baseline">
+                        <div className="flex items-center justify-between gap-2">
                           <span className={`text-sm font-num font-bold tabular-nums ${over ? "text-destructive" : "text-foreground"}`}>
                             {formatMoney(spent)}
                           </span>
