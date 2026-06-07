@@ -145,7 +145,7 @@ export default function TripDetail() {
               
               <div className="space-y-2 pl-2 border-l-2 border-muted ml-2">
                 {day.expenses.map(exp => (
-                  <div key={exp.id} className="ml-4 p-3 bg-card rounded-xl shadow-sm border border-border/50 flex flex-col gap-2">
+                  <div key={exp.id} data-testid={`expense-row-${exp.id}`} className="ml-4 p-3 bg-card rounded-xl shadow-sm border border-border/50 flex flex-col gap-2">
                     <div className="flex justify-between items-start">
                       <div className="font-medium text-sm">{exp.description}</div>
                       <div className="font-num font-bold text-sm tabular-nums">{formatMoney(exp.amountLak)}</div>
@@ -157,7 +157,7 @@ export default function TripDetail() {
                       </div>
                       <div className="flex items-center gap-1">
                         {exp.isNoBill && <Badge variant="secondary" className="text-[10px] bg-warning/10 text-warning px-1.5 py-0 border-warning/20">ບໍ່ມີບິນ</Badge>}
-                        {exp.attachments && exp.attachments.length > 0 && <Receipt className="w-3 h-3 text-primary" />}
+                        {exp.attachments && exp.attachments.length > 0 && <Receipt data-testid={`receipt-indicator-${exp.id}`} className="w-3 h-3 text-primary" />}
                       </div>
                     </div>
                   </div>
