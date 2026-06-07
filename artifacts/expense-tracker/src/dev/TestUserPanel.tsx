@@ -1,12 +1,20 @@
 /**
  * DEV-ONLY — never import this file outside of src/dev/
  *
- * One-click dev login. Programmatic Clerk sign-in (`useSignIn`) is blocked
- * inside the Replit preview iframe (Clerk's `needs_client_trust`), so instead
- * we drive Clerk's own <SignIn> widget: fill its inputs and click its own
- * submit buttons. This goes through Clerk's supported client-trust flow.
+ * One-click dev login. Clerk's bot/CAPTCHA protection silently blocks
+ * programmatic password sign-in (`needs_client_trust`) and even real form
+ * submissions inside the Replit preview iframe, so neither
+ * `signIn.create({ identifier, password })` nor driving Clerk's <SignIn>
+ * widget reliably completes the login.
+ *
+ * Instead we redeem a server-issued sign-in token ("ticket"): the DEV-only
+ * `POST /api/dev/sign-in-ticket` endpoint mints one with Clerk's secret key,
+ * and `signIn.create({ strategy: "ticket", ticket })` completes the session in
+ * one click — no password, no CAPTCHA. Works from the landing page and the
+ * sign-in page alike, since it never touches Clerk's UI form.
  */
-import React, { useEffect, useRef, useState } from "react";
+import React, { useState } from "react";
+import { useSignIn } from "@clerk/clerk-react";
 import { useLocation } from "wouter";
 
 const TEST_USERS = [
@@ -36,8 +44,6 @@ const TEST_USERS = [
 
 type TestUser = (typeof TEST_USERS)[number];
 
-const DEV_HINT_KEY = "dev-login-hint";
-
 function CopyField({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false);
   const copy = () => {
@@ -62,130 +68,38 @@ function CopyField({ label, value }: { label: string; value: string }) {
 
 export default function TestUserPanel() {
   const [, setLocation] = useLocation();
+  const { isLoaded, signIn, setActive } = useSignIn();
   const [activeRole, setActiveRole] = useState<string | null>(null);
-  const [hint, setHint] = useState<TestUser | null>(null);
-  const timersRef = useRef<number[]>([]);
-  const observersRef = useRef<MutationObserver[]>([]);
+  const [failed, setFailed] = useState<TestUser | null>(null);
 
-  // Clean up any pending timers / DOM watchers if the panel unmounts mid-flow.
-  useEffect(() => {
-    const timers = timersRef.current;
-    const observers = observersRef.current;
-    return () => {
-      timers.forEach((id) => clearTimeout(id));
-      observers.forEach((o) => o.disconnect());
-      timers.length = 0;
-      observers.length = 0;
-    };
-  }, []);
-
-  const autoFill = React.useCallback((user: TestUser) => {
+  const login = async (user: TestUser) => {
+    if (!isLoaded || !signIn || activeRole) return;
     setActiveRole(user.role);
-    setHint(user);
+    setFailed(null);
 
-    const schedule = (fn: () => void, ms: number) => {
-      timersRef.current.push(window.setTimeout(fn, ms));
-    };
-
-    // Resolve a matching element now, or watch the DOM until it appears
-    // (Clerk's form may not be mounted yet, or fields may be disclosed later).
-    const waitFor = (
-      selector: string,
-      cb: (el: HTMLInputElement) => void,
-      timeout = 8000,
-    ) => {
-      const existing = document.querySelector<HTMLInputElement>(selector);
-      if (existing) {
-        cb(existing);
-        return;
-      }
-      const obs = new MutationObserver(() => {
-        const el = document.querySelector<HTMLInputElement>(selector);
-        if (el) {
-          obs.disconnect();
-          cb(el);
-        }
+    try {
+      // Same-origin relative path: the shared proxy routes /api/* to the
+      // api-server (this is how the generated API client reaches it too).
+      const res = await fetch("/api/dev/sign-in-ticket", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: user.role }),
       });
-      obs.observe(document.body, { childList: true, subtree: true });
-      observersRef.current.push(obs);
-      schedule(() => obs.disconnect(), timeout);
-    };
-
-    const nativeSetter = Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value",
-    )!.set!;
-
-    function fill(el: HTMLInputElement, val: string) {
-      nativeSetter.call(el, val);
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-      el.dispatchEvent(new Event("change", { bubbles: true }));
-      el.focus();
-    }
-
-    function clickSubmit() {
-      const btn =
-        document.querySelector<HTMLButtonElement>(
-          "button[data-localization-key='formButtonPrimary']",
-        ) ||
-        document.querySelector<HTMLButtonElement>("button.cl-formButtonPrimary") ||
-        document.querySelector<HTMLButtonElement>("form button[type='submit']") ||
-        Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find((b) =>
-          /continue|ສືບຕໍ່|ເຂົ້າສູ່ລະບົບ|sign\s*in/i.test(b.textContent || ""),
-        );
-      if (btn && !btn.disabled) {
-        btn.click();
-        return;
+      if (!res.ok) {
+        throw new Error(`ticket request failed: ${res.status}`);
       }
-      // Fallback: submit the form directly so Clerk's onSubmit handler fires.
-      document.querySelector<HTMLFormElement>("form")?.requestSubmit();
-    }
+      const { ticket } = (await res.json()) as { ticket: string };
 
-    function done() {
-      schedule(() => setActiveRole(null), 1500);
-    }
-
-    function fillPasswordAndSubmit(password: HTMLInputElement) {
-      fill(password, user.password);
-      schedule(clickSubmit, 250);
-      done();
-    }
-
-    // 1) Wait for the combined form to mount, then fill the identifier.
-    waitFor("input[name='identifier'], input[type='email']", (identifier) => {
-      fill(identifier, user.email);
-
-      const password = document.querySelector<HTMLInputElement>(
-        "input[type='password']",
-      );
-      if (password) {
-        // Combined form: password already in the DOM — fill it and submit.
-        fillPasswordAndSubmit(password);
-        return;
+      const attempt = await signIn.create({ strategy: "ticket", ticket });
+      if (attempt.status !== "complete" || !attempt.createdSessionId) {
+        throw new Error(`sign-in incomplete: ${attempt.status}`);
       }
-
-      // Two-step form: submit the identifier, then wait for the password step.
-      waitFor("input[type='password']", fillPasswordAndSubmit);
-      schedule(clickSubmit, 250);
-    });
-  }, []);
-
-  // When arriving on /sign-in from the landing page, run auto-fill on mount.
-  useEffect(() => {
-    const stored = sessionStorage.getItem(DEV_HINT_KEY);
-    if (!stored) return;
-    sessionStorage.removeItem(DEV_HINT_KEY);
-    const user = TEST_USERS.find((u) => u.role === stored) ?? null;
-    if (user) autoFill(user);
-  }, [autoFill]);
-
-  const selectRole = (user: TestUser) => {
-    if (window.location.pathname.includes("/sign-in")) {
-      autoFill(user);
-    } else {
-      // No Clerk form on the landing page — go to /sign-in, then auto-fill.
-      sessionStorage.setItem(DEV_HINT_KEY, user.role);
-      setLocation("/sign-in");
+      await setActive({ session: attempt.createdSessionId });
+      setLocation("/dashboard");
+    } catch (err) {
+      console.error("[dev] one-click login failed", err);
+      setActiveRole(null);
+      setFailed(user);
     }
   };
 
@@ -202,9 +116,10 @@ export default function TestUserPanel() {
         {TEST_USERS.map((u) => (
           <button
             key={u.role}
-            onClick={() => selectRole(u)}
+            onClick={() => login(u)}
+            disabled={!isLoaded || activeRole !== null}
             title={u.email}
-            className={`flex flex-col items-center gap-1 p-3 rounded border text-xs font-semibold transition-all active:scale-95 ${u.colorClass} ${activeRole === u.role ? "ring-1 ring-current opacity-80" : ""}`}
+            className={`flex flex-col items-center gap-1 p-3 rounded border text-xs font-semibold transition-all active:scale-95 disabled:opacity-60 ${u.colorClass} ${activeRole === u.role ? "ring-1 ring-current opacity-80" : ""}`}
           >
             {activeRole === u.role ? (
               <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
@@ -215,13 +130,13 @@ export default function TestUserPanel() {
           </button>
         ))}
       </div>
-      {hint && !activeRole && (
+      {failed && (
         <div className="mt-3 p-3 rounded border border-border bg-muted/30 text-[11px] space-y-1.5">
           <p className="text-muted-foreground text-center mb-1">
-            ຖ້າ auto-fill ບໍ່ສຳເລັດ, ໃຊ້ຂໍ້ມູນນີ້:
+            One-click login ບໍ່ສຳເລັດ — ໃຊ້ຂໍ້ມູນນີ້ login ດ້ວຍຕົນເອງ:
           </p>
-          <CopyField label="Email" value={hint.email} />
-          <CopyField label="Password" value={hint.password} />
+          <CopyField label="Email" value={failed.email} />
+          <CopyField label="Password" value={failed.password} />
         </div>
       )}
     </div>

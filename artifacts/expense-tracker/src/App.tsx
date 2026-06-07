@@ -209,9 +209,11 @@ function ClerkProviderWithRoutes() {
           </Switch>
           <Toaster />
           {DevTestStatusWidget && (
-            <React.Suspense fallback={null}>
-              <DevTestStatusWidget />
-            </React.Suspense>
+            <SignedIn>
+              <React.Suspense fallback={null}>
+                <DevTestStatusWidget />
+              </React.Suspense>
+            </SignedIn>
           )}
         </TooltipProvider>
       </QueryClientProvider>

@@ -1,28 +1,33 @@
 ---
-name: Clerk sign-in bot protection blocks automated UI login
-description: Why Clerk password sign-in via the <SignIn> UI can never be driven by Playwright/automation, and how to test/auto-login instead.
+name: Clerk bot protection blocks UI sign-in; use sign-in tokens for one-click/auto login
+description: Why Clerk's <SignIn> UI and password signIn.create() can't be automated, and the working alternative (server-minted sign-in token + ticket strategy).
 ---
 
-Clerk dev instances wrap the `<SignIn>` form in Cloudflare Turnstile bot
-protection. Any **automated browser** (Playwright, the testing skill's `runTest`)
-is detected and its submit is **silently blocked** — the form just sits there with
-fields filled, no error, no spinner, no visible CAPTCHA. This happens for BOTH
-real keystroke typing in the test AND DOM auto-fill — it is NOT a form-filling bug.
-It also fails at top-level (not just inside the Replit preview iframe).
+Clerk dev instances wrap sign-in in Cloudflare Turnstile bot protection.
 
-**Why:** Turnstile passes invisibly for genuine humans but flags automation. So a
-real developer clicking a button in a real browser completes login; a Playwright
-test on the same flow never can.
+**What does NOT work for programmatic / one-click login:**
+- Driving the `<SignIn>` widget (DOM auto-fill + clicking "Continue"): fields fill
+  but submit is silently blocked — no error, no spinner. Fails for Playwright AND,
+  per real-browser screenshots, even for a human inside the Replit preview iframe.
+- `useSignIn().signIn.create({ identifier, password })`: fails with
+  `needs_client_trust` in the preview. Same root cause (client trust / bot protection).
+
+**What DOES work — server-issued sign-in token ("ticket"):**
+- Backend (has CLERK_SECRET_KEY): `clerkClient.signInTokens.createSignInToken({ userId, expiresInSeconds })`.
+- Frontend: `signIn.create({ strategy: "ticket", ticket })` → `setActive({ session: createdSessionId })` → navigate.
+- The token is server-trusted, so it bypasses Turnstile/CAPTCHA entirely. Works in
+  the preview iframe AND under Playwright (an e2e `runTest` clicking the real button
+  reached /dashboard). No password, no UI form needed — callable from any page.
+
+**Why:** Turnstile gates the credential/UI flow, not server-minted tokens. Tickets are
+the supported impersonation/auto-login path.
 
 **How to apply:**
-- To verify auth-gated flows in tests, pass `testClerkAuth: true` to `runTest` and
-  use a `[Clerk Auth] Sign in as {firstName, lastName, email}` step (programmatic,
-  bypasses Clerk UI). Do NOT write test steps that type into / click Clerk's
-  sign-in/sign-up UI — they will always hang. (See testing skill `clerk-auth.md`.)
-- A DEV "one-click login" panel that fills email+password and clicks Clerk's
-  "Continue" works for real humans only; it cannot be e2e-validated through the
-  Clerk UI. Verify the DOM layer (both fields filled + Continue clicked) and trust
-  the human path. Don't keep chasing "submit didn't fire" as a code bug.
-- Earlier dead end: programmatic `useSignIn().signIn.create({identifier,password})`
-  fails with `needs_client_trust` in the preview — same root cause (client trust /
-  bot protection). Driving the real `<SignIn>` widget is the supported path.
+- For a DEV one-click login, expose a DEV-ONLY backend endpoint that mints a ticket
+  for a fixed role→email map (never an arbitrary email), then redeem it on the client.
+- Gate auth-bypass dev routes DEFAULT-OFF: require a positive `NODE_ENV === "development"`
+  (plus `REPLIT_DEPLOYMENT !== "1"`), not merely `!== "production"`, so an unset
+  NODE_ENV can't expose them. Add the same check inside the handler (defense in depth).
+- For testing other auth-gated flows generally, `runTest({ testClerkAuth: true })` with a
+  `[Clerk Auth] Sign in as {...}` step also works. Never write test steps that type into
+  Clerk's sign-in/sign-up UI — they hang.
