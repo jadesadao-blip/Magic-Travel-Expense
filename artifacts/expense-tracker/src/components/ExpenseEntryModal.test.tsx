@@ -371,6 +371,38 @@ describe("ExpenseEntryModal scan-to-save", () => {
     );
   });
 
+  it("keeps the LAK default when the scanner returns a null currency", async () => {
+    const user = userEvent.setup();
+    mocks.scanFn.mockResolvedValueOnce({
+      amount: 300,
+      currency: null,
+      date: "2026-06-02",
+      merchant: "Night Market",
+    });
+
+    renderModal();
+    await uploadReceipt(user);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("input-amount")).toHaveValue(300);
+    });
+
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    expect(mocks.createFn).toHaveBeenCalledTimes(1);
+    expect(mocks.createFn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tripId: 1,
+        data: expect.objectContaining({
+          description: "Night Market",
+          amountPaid: 300,
+          currency: "LAK",
+          exchangeRate: 1,
+        }),
+      }),
+    );
+  });
+
   it("saves the auto-filled expense with the attachment after a successful scan", async () => {
     const user = userEvent.setup();
     mocks.scanFn.mockResolvedValueOnce({
