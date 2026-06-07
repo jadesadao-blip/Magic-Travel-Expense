@@ -339,6 +339,38 @@ describe("ExpenseEntryModal save validation", () => {
 });
 
 describe("ExpenseEntryModal scan-to-save", () => {
+  it("uses exchangeRate 1 and uppercases the currency when the scanned currency is unknown to the trip", async () => {
+    const user = userEvent.setup();
+    mocks.scanFn.mockResolvedValueOnce({
+      amount: 150,
+      currency: "usd",
+      date: "2026-06-01",
+      merchant: "US Store",
+    });
+
+    renderModal();
+    await uploadReceipt(user);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("input-amount")).toHaveValue(150);
+    });
+
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    expect(mocks.createFn).toHaveBeenCalledTimes(1);
+    expect(mocks.createFn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tripId: 1,
+        data: expect.objectContaining({
+          description: "US Store",
+          amountPaid: 150,
+          currency: "USD",
+          exchangeRate: 1,
+        }),
+      }),
+    );
+  });
+
   it("saves the auto-filled expense with the attachment after a successful scan", async () => {
     const user = userEvent.setup();
     mocks.scanFn.mockResolvedValueOnce({
