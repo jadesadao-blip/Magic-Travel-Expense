@@ -29,6 +29,16 @@ const DAILY_BUDGET = 1_000_000;
 
 const DAY_AMOUNTS = [500_000, 900_000, 1_200_000] as const;
 
+// ── Category-level constants ──────────────────────────────────────────────────
+// Three categories each allocated 1,000,000 LAK, seeded with one expense each:
+//
+//   Cat 1 — 500,000  LAK  (50 %)  → good    → bg-primary,     remaining  500,000
+//   Cat 2 — 850,000  LAK  (85 %)  → warning → bg-warning,     remaining  150,000
+//   Cat 3 — 1,200,000 LAK (120 %) → over    → bg-destructive, remaining -200,000
+//
+const CAT_BUDGET = 1_000_000;
+const CAT_AMOUNTS = [500_000, 850_000, 1_200_000] as const;
+
 function toUtcDateOnly(daysFromToday: number): string {
   const d = new Date();
   d.setUTCDate(d.getUTCDate() + daysFromToday);
@@ -242,6 +252,215 @@ test(
       await expect(
         page.getByTestId("day-budget-bar-fill-3"),
       ).toHaveAttribute("style", /width: 100%/);
+    } finally {
+      await apiFetch(page, "DELETE", `/trips/${tripId}`);
+    }
+  },
+);
+
+// ── Category-level spending card tests ───────────────────────────────────────
+//
+// Helpers that create a trip with three explicit categories and seed one
+// expense per category so that each card lands in a distinct spend tier.
+
+async function createTripWithCategories(page: Page): Promise<number> {
+  const tripName = `Category Budget E2E ${Date.now()}`;
+  const res = await apiFetch<{ id: number }>(page, "POST", "/trips", {
+    tripName,
+    destination: "Vientiane",
+    startDate: toUtcIso(0),
+    endDate: toUtcIso(2),
+    baseCurrency: "LAK",
+    exchangeRates: [],
+    categories: [
+      { categoryName: "ໝວດ A", allocatedAmount: CAT_BUDGET },
+      { categoryName: "ໝວດ B", allocatedAmount: CAT_BUDGET },
+      { categoryName: "ໝວດ C", allocatedAmount: CAT_BUDGET },
+    ],
+  });
+  expect(res.status).toBe(201);
+  return res.json!.id;
+}
+
+async function getCategoryIds(
+  page: Page,
+  tripId: number,
+): Promise<number[]> {
+  const res = await apiFetch<{ categories: Array<{ id: number }> }>(
+    page,
+    "GET",
+    `/trips/${tripId}`,
+  );
+  expect(res.status).toBe(200);
+  return res.json!.categories.map((c) => c.id);
+}
+
+async function seedCategoryExpenses(
+  page: Page,
+  tripId: number,
+  categoryIds: number[],
+): Promise<void> {
+  for (let i = 0; i < 3; i++) {
+    const res = await apiFetch(page, "POST", `/trips/${tripId}/expenses`, {
+      expenseDate: toUtcDateOnly(i),
+      description: `Cat ${i + 1} expense`,
+      amountPaid: CAT_AMOUNTS[i],
+      currency: "LAK",
+      exchangeRate: 1,
+      categoryId: categoryIds[i],
+    });
+    expect(res.status).toBe(201);
+  }
+}
+
+test(
+  "category bar fill has correct color class for under-budget, warning, and over-budget categories",
+  async ({ page }) => {
+    await signInAs(page, EMPLOYEE_EMAIL);
+
+    const tripId = await createTripWithCategories(page);
+
+    try {
+      const categoryIds = await getCategoryIds(page, tripId);
+      await seedCategoryExpenses(page, tripId, categoryIds);
+
+      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+
+      await expect(page.getByTestId("cat-bar-fill-1")).toBeVisible({
+        timeout: 20_000,
+      });
+
+      // Cat 1: 500K / 1M = 50 % → good → bg-primary
+      await expect(page.getByTestId("cat-bar-fill-1")).toHaveClass(/bg-primary/);
+
+      // Cat 2: 850K / 1M = 85 % → warning → bg-warning
+      await expect(page.getByTestId("cat-bar-fill-2")).toHaveClass(/bg-warning/);
+
+      // Cat 3: 1.2M / 1M = 120 % → over → bg-destructive
+      await expect(page.getByTestId("cat-bar-fill-3")).toHaveClass(
+        /bg-destructive/,
+      );
+    } finally {
+      await apiFetch(page, "DELETE", `/trips/${tripId}`);
+    }
+  },
+);
+
+test(
+  "category remaining text shows the correct LAK value for each spend tier",
+  async ({ page }) => {
+    await signInAs(page, EMPLOYEE_EMAIL);
+
+    const tripId = await createTripWithCategories(page);
+
+    try {
+      const categoryIds = await getCategoryIds(page, tripId);
+      await seedCategoryExpenses(page, tripId, categoryIds);
+
+      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+
+      await expect(page.getByTestId("cat-bar-fill-1")).toBeVisible({
+        timeout: 20_000,
+      });
+
+      // Cat 1: 1M − 500K = 500,000 remaining
+      await expect(page.getByTestId("cat-remaining-1")).toContainText("500,000");
+
+      // Cat 2: 1M − 850K = 150,000 remaining
+      await expect(page.getByTestId("cat-remaining-2")).toContainText("150,000");
+
+      // Cat 3: 1M − 1.2M = −200,000 (absolute value displayed)
+      await expect(page.getByTestId("cat-remaining-3")).toContainText("200,000");
+    } finally {
+      await apiFetch(page, "DELETE", `/trips/${tripId}`);
+    }
+  },
+);
+
+test(
+  "category bar fill width is proportional to spend percentage and caps at 100 % when over budget",
+  async ({ page }) => {
+    await signInAs(page, EMPLOYEE_EMAIL);
+
+    const tripId = await createTripWithCategories(page);
+
+    try {
+      const categoryIds = await getCategoryIds(page, tripId);
+      await seedCategoryExpenses(page, tripId, categoryIds);
+
+      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+
+      await expect(page.getByTestId("cat-bar-fill-1")).toBeVisible({
+        timeout: 20_000,
+      });
+
+      // Cat 1: 500K / 1M = 50 %
+      await expect(page.getByTestId("cat-bar-fill-1")).toHaveAttribute(
+        "style",
+        /width: 50%/,
+      );
+
+      // Cat 2: 850K / 1M = 85 %
+      await expect(page.getByTestId("cat-bar-fill-2")).toHaveAttribute(
+        "style",
+        /width: 85%/,
+      );
+
+      // Cat 3: 1.2M / 1M = 120 %, capped at 100 %
+      await expect(page.getByTestId("cat-bar-fill-3")).toHaveAttribute(
+        "style",
+        /width: 100%/,
+      );
+    } finally {
+      await apiFetch(page, "DELETE", `/trips/${tripId}`);
+    }
+  },
+);
+
+test(
+  "all three category budget indicator types agree on the same seeded data in one pass",
+  async ({ page }) => {
+    test.setTimeout(120_000);
+
+    await signInAs(page, EMPLOYEE_EMAIL);
+
+    const tripId = await createTripWithCategories(page);
+
+    try {
+      const categoryIds = await getCategoryIds(page, tripId);
+      await seedCategoryExpenses(page, tripId, categoryIds);
+
+      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+
+      await expect(page.getByTestId("cat-bar-fill-1")).toBeVisible({
+        timeout: 20_000,
+      });
+
+      // ── Cat 1 — good (50 %) ──────────────────────────────────────────────
+      await expect(page.getByTestId("cat-bar-fill-1")).toHaveClass(/bg-primary/);
+      await expect(page.getByTestId("cat-remaining-1")).toContainText("500,000");
+      await expect(page.getByTestId("cat-bar-fill-1")).toHaveAttribute(
+        "style",
+        /width: 50%/,
+      );
+
+      // ── Cat 2 — warning (85 %) ───────────────────────────────────────────
+      await expect(page.getByTestId("cat-bar-fill-2")).toHaveClass(/bg-warning/);
+      await expect(page.getByTestId("cat-remaining-2")).toContainText("150,000");
+      await expect(page.getByTestId("cat-bar-fill-2")).toHaveAttribute(
+        "style",
+        /width: 85%/,
+      );
+
+      // ── Cat 3 — over budget (120 %) ──────────────────────────────────────
+      await expect(page.getByTestId("cat-bar-fill-3")).toHaveClass(
+        /bg-destructive/,
+      );
+      await expect(page.getByTestId("cat-remaining-3")).toContainText("200,000");
+      await expect(page.getByTestId("cat-bar-fill-3")).toHaveAttribute(
+        "style",
+        /width: 100%/,
+      );
     } finally {
       await apiFetch(page, "DELETE", `/trips/${tripId}`);
     }

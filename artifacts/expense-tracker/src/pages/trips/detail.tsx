@@ -170,10 +170,11 @@ export default function TripDetail() {
       <div>
         <h3 className="text-sm font-bold mb-3 px-1">ໝວດໝູ່ງົບປະມານ</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {trip.categories?.map(cat => {
+          {trip.categories?.map((cat, catIdx) => {
             const perc = cat.allocatedAmountLak ? (cat.spentAmount / cat.allocatedAmountLak) * 100 : 0;
             const isCatOver = cat.spentAmount > cat.allocatedAmountLak;
             const dotColor = categoryColorMap.get(cat.id);
+            const catN = catIdx + 1;
             return (
               <Card key={cat.id} className="text-sm">
                 <CardContent className="p-3">
@@ -193,10 +194,11 @@ export default function TripDetail() {
                     <div 
                       className={`h-full rounded-full ${isCatOver ? 'bg-destructive' : perc > 80 ? 'bg-warning' : 'bg-primary'}`} 
                       style={{ width: `${Math.min(perc, 100)}%` }}
+                      data-testid={`cat-bar-fill-${catN}`}
                     />
                   </div>
                   <div className="flex justify-between mt-1 text-[10px] text-muted-foreground">
-                    <span>ເຫຼືອ {formatMoney(cat.remaining)}</span>
+                    <span data-testid={`cat-remaining-${catN}`}>ເຫຼືອ {formatMoney(cat.remaining)}</span>
                     <span>ຈາກ {formatMoney(cat.allocatedAmountLak)}</span>
                   </div>
                 </CardContent>
