@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import {
   useUpdateExpense,
+  useDeleteExpense,
   useRequestUploadUrl,
   useScanReceipt,
   getGetTripQueryKey,
@@ -40,6 +41,7 @@ import {
   Save,
   DollarSign,
   Pencil,
+  Trash2,
 } from "lucide-react";
 
 interface Props {
@@ -125,6 +127,8 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange }: 
     setScanFailed(false);
   }
 
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
+
   const requestUpload = useRequestUploadUrl();
   const scanReceipt = useScanReceipt();
 
@@ -142,6 +146,25 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange }: 
         const msg =
           (err as { data?: { error?: string } })?.data?.error || "ບໍ່ສາມາດບັນທຶກໄດ້.";
         toast({ variant: "destructive", title: "ຜິດພາດ", description: msg });
+      },
+    },
+  });
+
+  const deleteExpense = useDeleteExpense({
+    mutation: {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: getGetTripQueryKey(trip.id) });
+        queryClient.invalidateQueries({ queryKey: getGetTripTimelineQueryKey(trip.id) });
+        queryClient.invalidateQueries({ queryKey: getGetTripSummaryQueryKey(trip.id) });
+        queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
+        toast({ title: "ລຶບສຳເລັດ", description: "ລາຍຈ່າຍຖືກລຶບແລ້ວ." });
+        onOpenChange(false);
+      },
+      onError: (err: unknown) => {
+        const msg =
+          (err as { data?: { error?: string } })?.data?.error || "ບໍ່ສາມາດລຶບໄດ້.";
+        toast({ variant: "destructive", title: "ຜິດພາດ", description: msg });
+        setDeleteConfirm(false);
       },
     },
   });
@@ -274,14 +297,14 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange }: 
     });
   }
 
-  const isBusy = uploading || updateExpense.isPending;
+  const isBusy = uploading || updateExpense.isPending || deleteExpense.isPending;
 
   const hasExistingAttachment = existingAttachment != null && newAttachment == null;
   const showingNewPreview = previewUrl != null;
   const hasAnyAttachment = hasExistingAttachment || showingNewPreview;
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) onOpenChange(false); }}>
+    <Dialog open={open} onOpenChange={(o) => { if (!o) { setDeleteConfirm(false); onOpenChange(false); } }}>
       <DialogContent className="expense-modal-glass max-w-lg max-h-[92dvh] overflow-y-auto p-0 border-white/10 shadow-[0_8px_32px_0_rgba(0,0,0,0.5)]">
         <div className="relative overflow-hidden rounded-[inherit]">
           <div className="pointer-events-none absolute -top-24 -right-24 w-64 h-64 rounded-full bg-[#E8FF00] opacity-[0.12] blur-[80px]" />
@@ -573,30 +596,69 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange }: 
             </div>
 
             <DialogFooter className="pt-2 border-t border-white/10">
-              <div className="flex gap-3 w-full">
-                {mode === "scan" && (
+              <div className="flex flex-col gap-2 w-full">
+                <div className="flex gap-3 w-full">
+                  {mode === "scan" && (
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={isBusy}
+                      className="flex items-center justify-center gap-2 flex-1 bg-white/5 hover:bg-white/10 text-white border border-white/10 py-2.5 rounded-xl text-sm font-medium transition-all disabled:opacity-50"
+                    >
+                      <Camera className="w-4 h-4" /> {hasAnyAttachment ? "ແທນທີ່ໄຟລ໌" : "ສະແກນໃບບິນ"}
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => fileInputRef.current?.click()}
+                    onClick={handleSubmit}
                     disabled={isBusy}
-                    className="flex items-center justify-center gap-2 flex-1 bg-white/5 hover:bg-white/10 text-white border border-white/10 py-2.5 rounded-xl text-sm font-medium transition-all disabled:opacity-50"
+                    data-testid="button-save-expense"
+                    className="flex items-center justify-center gap-2 flex-1 bg-[#E8FF00] hover:bg-[#d4e800] text-black shadow-[0_0_15px_rgba(232,255,0,0.25)] py-2.5 rounded-xl text-sm font-bold transition-all hover:scale-[1.02] disabled:opacity-50 disabled:hover:scale-100"
                   >
-                    <Camera className="w-4 h-4" /> {hasAnyAttachment ? "ແທນທີ່ໄຟລ໌" : "ສະແກນໃບບິນ"}
+                    {updateExpense.isPending ? (
+                      <><Spinner className="w-4 h-4" /> ກຳລັງບັນທຶກ...</>
+                    ) : (
+                      <><Save className="w-4 h-4" /> ບັນທຶກການແກ້ໄຂ</>
+                    )}
                   </button>
+                </div>
+
+                {!deleteConfirm ? (
+                  <button
+                    type="button"
+                    onClick={() => setDeleteConfirm(true)}
+                    disabled={isBusy}
+                    data-testid="button-delete-expense"
+                    className="flex items-center justify-center gap-2 w-full py-2 rounded-xl border border-red-500/30 text-red-400 text-sm font-medium hover:bg-red-500/10 transition-all disabled:opacity-50"
+                  >
+                    <Trash2 className="w-4 h-4" /> ລຶບລາຍຈ່າຍ
+                  </button>
+                ) : (
+                  <div className="flex gap-2 w-full">
+                    <button
+                      type="button"
+                      onClick={() => setDeleteConfirm(false)}
+                      disabled={deleteExpense.isPending}
+                      data-testid="button-delete-cancel"
+                      className="flex-1 py-2 rounded-xl border border-white/10 bg-white/5 text-white/60 text-sm font-medium hover:bg-white/10 transition-all disabled:opacity-50"
+                    >
+                      ຍົກເລີກ
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => expense && deleteExpense.mutate({ expenseId: expense.id })}
+                      disabled={deleteExpense.isPending}
+                      data-testid="button-delete-confirm"
+                      className="flex-1 flex items-center justify-center gap-2 py-2 rounded-xl bg-red-500 hover:bg-red-600 text-white text-sm font-bold transition-all disabled:opacity-50"
+                    >
+                      {deleteExpense.isPending ? (
+                        <><Spinner className="w-4 h-4" /> ກຳລັງລຶບ...</>
+                      ) : (
+                        <><Trash2 className="w-4 h-4" /> ຢືນຢັນລຶບ</>
+                      )}
+                    </button>
+                  </div>
                 )}
-                <button
-                  type="button"
-                  onClick={handleSubmit}
-                  disabled={isBusy}
-                  data-testid="button-save-expense"
-                  className="flex items-center justify-center gap-2 flex-1 bg-[#E8FF00] hover:bg-[#d4e800] text-black shadow-[0_0_15px_rgba(232,255,0,0.25)] py-2.5 rounded-xl text-sm font-bold transition-all hover:scale-[1.02] disabled:opacity-50 disabled:hover:scale-100"
-                >
-                  {updateExpense.isPending ? (
-                    <><Spinner className="w-4 h-4" /> ກຳລັງບັນທຶກ...</>
-                  ) : (
-                    <><Save className="w-4 h-4" /> ບັນທຶກການແກ້ໄຂ</>
-                  )}
-                </button>
               </div>
             </DialogFooter>
           </div>
