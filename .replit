@@ -64,6 +64,10 @@ args = "e2e-expense-tracker"
 task = "workflow.run"
 args = "check-expense-tracker-mobile"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "e2e-mobile-delete-expense"
+
 [[workflows.workflow]]
 name = "Check Watch (api-server)"
 author = "agent"
@@ -195,6 +199,18 @@ args = "pnpm --filter @workspace/expense-tracker-mobile run check"
 
 [workflows.workflow.metadata]
 isValidation = true
+
+[[workflows.workflow]]
+name = "e2e-mobile-delete-expense"
+author = "agent"
+
+[workflows.workflow.metadata]
+isValidation = true
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "E2E_BASE_URL=http://localhost:8082 pnpm --filter @workspace/expense-tracker-mobile test:e2e -- e2e/delete-expense.spec.ts --workers=1"
+
 
 [agent]
 stack = "PNPM_WORKSPACE"

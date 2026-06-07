@@ -263,9 +263,7 @@ export default function TripDetailScreen() {
           queryKey: getGetTripSummaryQueryKey(tripId),
         });
         if (Platform.OS === "web") {
-          (globalThis as unknown as { alert: (msg: string) => void }).alert(
-            "ບໍ່ສາມາດລຶບລາຍຈ່າຍໄດ້",
-          );
+          window.alert("ບໍ່ສາມາດລຶບລາຍຈ່າຍໄດ້");
         } else {
           Alert.alert("ຂໍ້ຜິດພາດ", "ບໍ່ສາມາດລຶບລາຍຈ່າຍໄດ້");
         }
@@ -275,9 +273,9 @@ export default function TripDetailScreen() {
 
   function handleDeletePress(expense: Expense) {
     if (Platform.OS === "web") {
-      const confirmed = (
-        globalThis as unknown as { confirm: (msg: string) => boolean }
-      ).confirm(`ທ່ານຕ້ອງການລຶບ "${expense.description}" ແທ້ບໍ?`);
+      const confirmed = window.confirm(
+        `ທ່ານຕ້ອງການລຶບ "${expense.description}" ແທ້ບໍ?`
+      );
       if (confirmed) {
         deleteExpense({ expenseId: expense.id });
       }
