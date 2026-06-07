@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ClerkProvider, SignIn, SignUp, SignedIn, SignedOut, useClerk, useSignIn } from "@clerk/clerk-react";
+import { ClerkProvider, SignIn, SignUp, SignedIn, SignedOut, useClerk } from "@clerk/clerk-react";
 import { shadcn } from "@clerk/themes";
 import { Switch, Route, useLocation, Router as WouterRouter, Redirect } from "wouter";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
@@ -77,27 +77,52 @@ const TEST_USERS = [
   },
 ] as const;
 
-function TestUserPanel() {
-  const { signIn, isLoaded } = useSignIn();
-  const { setActive } = useClerk();
-  const [loading, setLoading] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+const DEV_HINT_KEY = "dev-login-hint";
 
-  const loginAs = async (email: string, password: string, role: string) => {
-    if (!isLoaded || !signIn) return;
-    setLoading(role);
-    setError(null);
-    try {
-      const result = await signIn.create({ identifier: email, password });
-      if (result.status === "complete") {
-        await setActive({ session: result.createdSessionId });
-      }
-    } catch (err: unknown) {
-      const clerkErr = err as { errors?: { message: string }[] };
-      const msg = clerkErr.errors?.[0]?.message ?? "ເຂົ້າລະບົບລົ້ມເຫລວ — ລອງ run seed-test-users ກ່ອນ";
-      setError(msg);
-    } finally {
-      setLoading(null);
+type TestUser = (typeof TEST_USERS)[number];
+
+function CopyField({ label, value }: { label: string; value: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () => {
+    navigator.clipboard.writeText(value).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
+  };
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-muted-foreground w-16 shrink-0">{label}:</span>
+      <code className="flex-1 truncate text-foreground">{value}</code>
+      <button
+        onClick={copy}
+        className="shrink-0 px-1.5 py-0.5 rounded border border-border text-[10px] hover:bg-muted transition-colors"
+      >
+        {copied ? "✓" : "Copy"}
+      </button>
+    </div>
+  );
+}
+
+function TestUserPanel() {
+  const [, setLocation] = useLocation();
+  const [hint, setHint] = useState<TestUser | null>(null);
+
+  useEffect(() => {
+    const stored = sessionStorage.getItem(DEV_HINT_KEY);
+    if (stored) {
+      sessionStorage.removeItem(DEV_HINT_KEY);
+      const user = TEST_USERS.find((u) => u.role === stored) ?? null;
+      setHint(user);
+    }
+  }, []);
+
+  const selectRole = (user: TestUser) => {
+    const onSignIn = window.location.pathname.includes("/sign-in");
+    if (onSignIn) {
+      setHint(user);
+    } else {
+      sessionStorage.setItem(DEV_HINT_KEY, user.role);
+      setLocation("/sign-in");
     }
   };
 
@@ -114,22 +139,23 @@ function TestUserPanel() {
         {TEST_USERS.map((u) => (
           <button
             key={u.role}
-            onClick={() => loginAs(u.email, u.password, u.role)}
-            disabled={!!loading}
+            onClick={() => selectRole(u)}
             title={u.email}
-            className={`flex flex-col items-center gap-1 p-3 rounded border text-xs font-semibold transition-all disabled:opacity-50 ${u.colorClass}`}
+            className={`flex flex-col items-center gap-1 p-3 rounded border text-xs font-semibold transition-all active:scale-95 ${u.colorClass} ${hint?.role === u.role ? "ring-1 ring-current" : ""}`}
           >
-            {loading === u.role ? (
-              <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
-            ) : (
-              <span className="font-num font-extrabold tracking-tight">{u.role}</span>
-            )}
+            <span className="font-num font-extrabold tracking-tight">{u.role}</span>
             <span className="text-[10px] font-normal opacity-70">{u.label}</span>
           </button>
         ))}
       </div>
-      {error && (
-        <p className="text-destructive text-[11px] mt-2 text-center leading-tight">{error}</p>
+      {hint && (
+        <div className="mt-3 p-3 rounded border border-border bg-muted/30 text-[11px] space-y-1.5">
+          <p className="text-muted-foreground text-center mb-2">
+            ກອບກ໊ອບຂໍ້ມູນລຸ່ມນີ້ ແລ້ວໃສ່ໃນແບບຟອມ Clerk:
+          </p>
+          <CopyField label="Email" value={hint.email} />
+          <CopyField label="Password" value={hint.password} />
+        </div>
       )}
     </div>
   );
