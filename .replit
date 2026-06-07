@@ -134,12 +134,12 @@ isValidation = true
 name = "Expo Metro Dev"
 author = "agent"
 
+[workflows.workflow.metadata]
+outputType = "console"
+
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "pnpm --filter @workspace/expense-tracker-mobile run dev"
-
-[workflows.workflow.metadata]
-outputType = "console"
 
 [[workflows.workflow]]
 name = "Dev + Typecheck Watch (expense-tracker)"
