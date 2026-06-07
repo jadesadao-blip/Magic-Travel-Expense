@@ -1,0 +1,43 @@
+import {
+  pgTable,
+  serial,
+  text,
+  integer,
+  date,
+  jsonb,
+  timestamp,
+} from "drizzle-orm/pg-core";
+import { createInsertSchema } from "drizzle-zod";
+import { z } from "zod/v4";
+
+export type TripExchangeRate = { currency: string; rate: number };
+
+export const tripsTable = pgTable("trips", {
+  id: serial("id").primaryKey(),
+  ownerId: integer("owner_id").notNull(),
+  tripName: text("trip_name").notNull(),
+  destination: text("destination"),
+  startDate: date("start_date", { mode: "string" }).notNull(),
+  endDate: date("end_date", { mode: "string" }).notNull(),
+  baseCurrency: text("base_currency").notNull().default("LAK"),
+  status: text("status").notNull().default("DRAFT"),
+  exchangeRates: jsonb("exchange_rates")
+    .$type<TripExchangeRate[]>()
+    .notNull()
+    .default([]),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});
+
+export const insertTripSchema = createInsertSchema(tripsTable).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+export type InsertTrip = z.infer<typeof insertTripSchema>;
+export type Trip = typeof tripsTable.$inferSelect;

@@ -1,0 +1,382 @@
+import { Router, type IRouter } from "express";
+import { desc, eq, asc } from "drizzle-orm";
+import {
+  db,
+  tripsTable,
+  usersTable,
+  budgetCategoriesTable,
+  dailyExpensesTable,
+  type Trip,
+} from "@workspace/db";
+import {
+  CreateTripBody,
+  GetTripParams,
+  GetTripResponse,
+  UpdateTripParams,
+  UpdateTripBody,
+  UpdateTripResponse,
+  DeleteTripParams,
+  GetTripTimelineParams,
+  GetTripTimelineResponse,
+  GetTripSummaryParams,
+  GetTripSummaryResponse,
+  ListTripsResponse,
+} from "@workspace/api-zod";
+import { requireAuth, canSeeAllTrips } from "../lib/auth";
+import {
+  budgetByTrips,
+  spentByTrips,
+  spentByCategories,
+  serializeTrip,
+  serializeCategory,
+  serializeExpense,
+  attachmentsByExpenses,
+} from "../lib/tripData";
+
+const router: IRouter = Router();
+
+async function loadTripWithOwner(
+  tripId: number,
+): Promise<{ trip: Trip; ownerName: string } | null> {
+  const [row] = await db
+    .select({ trip: tripsTable, ownerName: usersTable.fullName })
+    .from(tripsTable)
+    .innerJoin(usersTable, eq(tripsTable.ownerId, usersTable.id))
+    .where(eq(tripsTable.id, tripId));
+  return row ?? null;
+}
+
+router.get("/trips", requireAuth, async (req, res): Promise<void> => {
+  const user = req.appUser!;
+  const seeAll = canSeeAllTrips(user);
+
+  const trips = await db
+    .select({ trip: tripsTable, ownerName: usersTable.fullName })
+    .from(tripsTable)
+    .innerJoin(usersTable, eq(tripsTable.ownerId, usersTable.id))
+    .where(seeAll ? undefined : eq(tripsTable.ownerId, user.id))
+    .orderBy(desc(tripsTable.createdAt));
+
+  const tripIds = trips.map((t) => t.trip.id);
+  const budgetMap = await budgetByTrips(tripIds);
+  const spentMap = await spentByTrips(tripIds);
+
+  res.json(
+    ListTripsResponse.parse(
+      trips.map(({ trip, ownerName }) =>
+        serializeTrip(
+          trip,
+          ownerName,
+          budgetMap.get(trip.id) ?? 0,
+          spentMap.get(trip.id) ?? 0,
+        ),
+      ),
+    ),
+  );
+});
+
+router.post("/trips", requireAuth, async (req, res): Promise<void> => {
+  const parsed = CreateTripBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const data = parsed.data;
+
+  const [trip] = await db
+    .insert(tripsTable)
+    .values({
+      ownerId: req.appUser!.id,
+      tripName: data.tripName,
+      destination: data.destination ?? null,
+      startDate: data.startDate,
+      endDate: data.endDate,
+      baseCurrency: data.baseCurrency ?? "LAK",
+      status: data.status ?? "DRAFT",
+      exchangeRates: data.exchangeRates ?? [],
+    })
+    .returning();
+
+  if (data.categories && data.categories.length > 0) {
+    await db.insert(budgetCategoriesTable).values(
+      data.categories.map((c) => ({
+        tripId: trip.id,
+        categoryName: c.categoryName,
+        allocatedAmount: c.allocatedAmount,
+      })),
+    );
+  }
+
+  const budgetMap = await budgetByTrips([trip.id]);
+  res
+    .status(201)
+    .json(
+      GetTripResponse.parse(
+        buildTripDetail(trip, req.appUser!.fullName, budgetMap.get(trip.id) ?? 0, 0, []),
+      ),
+    );
+});
+
+function buildTripDetail(
+  trip: Trip,
+  ownerName: string,
+  totalBudget: number,
+  totalSpent: number,
+  categories: ReturnType<typeof serializeCategory>[],
+) {
+  return { ...serializeTrip(trip, ownerName, totalBudget, totalSpent), categories };
+}
+
+router.get("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
+  const params = GetTripParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+  const row = await loadTripWithOwner(params.data.tripId);
+  if (!row) {
+    res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+    return;
+  }
+  const user = req.appUser!;
+  if (row.trip.ownerId !== user.id && !canSeeAllTrips(user)) {
+    res.status(403).json({ error: "Forbidden" });
+    return;
+  }
+
+  const categories = await db
+    .select()
+    .from(budgetCategoriesTable)
+    .where(eq(budgetCategoriesTable.tripId, row.trip.id))
+    .orderBy(asc(budgetCategoriesTable.id));
+  const spentMap = await spentByCategories(row.trip.id);
+
+  const serializedCategories = categories.map((c) =>
+    serializeCategory(c, spentMap.get(c.id) ?? 0),
+  );
+  const totalBudget = categories.reduce((s, c) => s + c.allocatedAmount, 0);
+  const tripSpent = await spentByTrips([row.trip.id]);
+
+  res.json(
+    GetTripResponse.parse(
+      buildTripDetail(
+        row.trip,
+        row.ownerName,
+        totalBudget,
+        tripSpent.get(row.trip.id) ?? 0,
+        serializedCategories,
+      ),
+    ),
+  );
+});
+
+router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
+  const params = UpdateTripParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+  const parsed = UpdateTripBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const row = await loadTripWithOwner(params.data.tripId);
+  if (!row) {
+    res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+    return;
+  }
+  const user = req.appUser!;
+  if (row.trip.ownerId !== user.id && !canSeeAllTrips(user)) {
+    res.status(403).json({ error: "Forbidden" });
+    return;
+  }
+
+  const [updated] = await db
+    .update(tripsTable)
+    .set(parsed.data)
+    .where(eq(tripsTable.id, params.data.tripId))
+    .returning();
+
+  const categories = await db
+    .select()
+    .from(budgetCategoriesTable)
+    .where(eq(budgetCategoriesTable.tripId, updated.id))
+    .orderBy(asc(budgetCategoriesTable.id));
+  const spentMap = await spentByCategories(updated.id);
+  const serializedCategories = categories.map((c) =>
+    serializeCategory(c, spentMap.get(c.id) ?? 0),
+  );
+  const totalBudget = categories.reduce((s, c) => s + c.allocatedAmount, 0);
+  const tripSpent = await spentByTrips([updated.id]);
+
+  res.json(
+    UpdateTripResponse.parse(
+      buildTripDetail(
+        updated,
+        row.ownerName,
+        totalBudget,
+        tripSpent.get(updated.id) ?? 0,
+        serializedCategories,
+      ),
+    ),
+  );
+});
+
+router.delete("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
+  const params = DeleteTripParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+  const row = await loadTripWithOwner(params.data.tripId);
+  if (!row) {
+    res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+    return;
+  }
+  const user = req.appUser!;
+  if (row.trip.ownerId !== user.id && !canSeeAllTrips(user)) {
+    res.status(403).json({ error: "Forbidden" });
+    return;
+  }
+
+  await db
+    .delete(dailyExpensesTable)
+    .where(eq(dailyExpensesTable.tripId, params.data.tripId));
+  await db
+    .delete(budgetCategoriesTable)
+    .where(eq(budgetCategoriesTable.tripId, params.data.tripId));
+  await db.delete(tripsTable).where(eq(tripsTable.id, params.data.tripId));
+
+  res.sendStatus(204);
+});
+
+router.get(
+  "/trips/:tripId/timeline",
+  requireAuth,
+  async (req, res): Promise<void> => {
+    const params = GetTripTimelineParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const row = await loadTripWithOwner(params.data.tripId);
+    if (!row) {
+      res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+      return;
+    }
+    const user = req.appUser!;
+    if (row.trip.ownerId !== user.id && !canSeeAllTrips(user)) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+
+    const days = await buildTimeline(row.trip);
+    res.json(GetTripTimelineResponse.parse(days));
+  },
+);
+
+async function buildTimeline(trip: Trip) {
+  const expenses = await db
+    .select({
+      expense: dailyExpensesTable,
+      categoryName: budgetCategoriesTable.categoryName,
+    })
+    .from(dailyExpensesTable)
+    .leftJoin(
+      budgetCategoriesTable,
+      eq(dailyExpensesTable.categoryId, budgetCategoriesTable.id),
+    )
+    .where(eq(dailyExpensesTable.tripId, trip.id))
+    .orderBy(asc(dailyExpensesTable.expenseDate), asc(dailyExpensesTable.id));
+
+  const attMap = await attachmentsByExpenses(
+    expenses.map((e) => e.expense.id),
+  );
+
+  const dayMap = new Map<
+    string,
+    { dayNumber: number; date: string; totalLak: number; expenses: ReturnType<typeof serializeExpense>[] }
+  >();
+
+  for (const { expense, categoryName } of expenses) {
+    const serialized = serializeExpense(
+      expense,
+      trip.startDate,
+      categoryName ?? null,
+      attMap.get(expense.id) ?? [],
+    );
+    const key = expense.expenseDate;
+    if (!dayMap.has(key)) {
+      dayMap.set(key, {
+        dayNumber: serialized.dayNumber,
+        date: expense.expenseDate,
+        totalLak: 0,
+        expenses: [],
+      });
+    }
+    const day = dayMap.get(key)!;
+    day.totalLak += expense.amountLak;
+    day.expenses.push(serialized);
+  }
+
+  return Array.from(dayMap.values()).sort((a, b) => a.dayNumber - b.dayNumber);
+}
+
+router.get(
+  "/trips/:tripId/summary",
+  requireAuth,
+  async (req, res): Promise<void> => {
+    const params = GetTripSummaryParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const row = await loadTripWithOwner(params.data.tripId);
+    if (!row) {
+      res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+      return;
+    }
+    const user = req.appUser!;
+    if (row.trip.ownerId !== user.id && !canSeeAllTrips(user)) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+
+    const categories = await db
+      .select()
+      .from(budgetCategoriesTable)
+      .where(eq(budgetCategoriesTable.tripId, row.trip.id))
+      .orderBy(asc(budgetCategoriesTable.id));
+    const spentMap = await spentByCategories(row.trip.id);
+    const serializedCategories = categories.map((c) =>
+      serializeCategory(c, spentMap.get(c.id) ?? 0),
+    );
+
+    const totalBudget = categories.reduce((s, c) => s + c.allocatedAmount, 0);
+    const tripSpent = await spentByTrips([row.trip.id]);
+    const totalSpent = tripSpent.get(row.trip.id) ?? 0;
+    const balance = totalBudget - totalSpent;
+    const balanceType =
+      balance > 0 ? "REFUND" : balance < 0 ? "REIMBURSE" : "BALANCED";
+
+    const days = await buildTimeline(row.trip);
+
+    res.json(
+      GetTripSummaryResponse.parse({
+        tripId: row.trip.id,
+        tripName: row.trip.tripName,
+        ownerName: row.ownerName,
+        baseCurrency: row.trip.baseCurrency,
+        totalBudget,
+        totalSpent,
+        balance: Math.abs(balance),
+        balanceType,
+        categories: serializedCategories,
+        days,
+      }),
+    );
+  },
+);
+
+export default router;

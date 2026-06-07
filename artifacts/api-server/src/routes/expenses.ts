@@ -1,0 +1,304 @@
+import { Router, type IRouter } from "express";
+import { eq, asc } from "drizzle-orm";
+import {
+  db,
+  tripsTable,
+  budgetCategoriesTable,
+  dailyExpensesTable,
+  attachmentsTable,
+  type User,
+  type Trip,
+} from "@workspace/db";
+import {
+  ListExpensesParams,
+  ListExpensesResponse,
+  CreateExpenseBody,
+  CreateExpenseParams,
+  UpdateExpenseBody,
+  UpdateExpenseParams,
+  UpdateExpenseResponse,
+  DeleteExpenseParams,
+} from "@workspace/api-zod";
+import { requireAuth, canSeeAllTrips } from "../lib/auth";
+import {
+  serializeExpense,
+  attachmentsByExpenses,
+  type AttachmentRow,
+} from "../lib/tripData";
+
+const router: IRouter = Router();
+
+function canAccessTrip(trip: Trip, user: User): boolean {
+  return trip.ownerId === user.id || canSeeAllTrips(user);
+}
+
+async function loadTrip(tripId: number): Promise<Trip | null> {
+  const [trip] = await db
+    .select()
+    .from(tripsTable)
+    .where(eq(tripsTable.id, tripId));
+  return trip ?? null;
+}
+
+async function categoryName(
+  categoryId: number | null,
+): Promise<string | null> {
+  if (categoryId == null) return null;
+  const [c] = await db
+    .select({ name: budgetCategoriesTable.categoryName })
+    .from(budgetCategoriesTable)
+    .where(eq(budgetCategoriesTable.id, categoryId));
+  return c?.name ?? null;
+}
+
+router.get(
+  "/trips/:tripId/expenses",
+  requireAuth,
+  async (req, res): Promise<void> => {
+    const params = ListExpensesParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const trip = await loadTrip(params.data.tripId);
+    if (!trip) {
+      res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+      return;
+    }
+    if (!canAccessTrip(trip, req.appUser!)) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+
+    const rows = await db
+      .select({
+        expense: dailyExpensesTable,
+        categoryName: budgetCategoriesTable.categoryName,
+      })
+      .from(dailyExpensesTable)
+      .leftJoin(
+        budgetCategoriesTable,
+        eq(dailyExpensesTable.categoryId, budgetCategoriesTable.id),
+      )
+      .where(eq(dailyExpensesTable.tripId, trip.id))
+      .orderBy(asc(dailyExpensesTable.expenseDate), asc(dailyExpensesTable.id));
+
+    const attMap = await attachmentsByExpenses(rows.map((r) => r.expense.id));
+
+    res.json(
+      ListExpensesResponse.parse(
+        rows.map(({ expense, categoryName: cName }) =>
+          serializeExpense(
+            expense,
+            trip.startDate,
+            cName ?? null,
+            attMap.get(expense.id) ?? [],
+          ),
+        ),
+      ),
+    );
+  },
+);
+
+router.post(
+  "/trips/:tripId/expenses",
+  requireAuth,
+  async (req, res): Promise<void> => {
+    const params = CreateExpenseParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const parsed = CreateExpenseBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.message });
+      return;
+    }
+    const data = parsed.data;
+    const trip = await loadTrip(params.data.tripId);
+    if (!trip) {
+      res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+      return;
+    }
+    if (!canAccessTrip(trip, req.appUser!)) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+    if (data.isNoBill && (!data.remark || data.remark.trim() === "")) {
+      res
+        .status(400)
+        .json({ error: "ກະລຸນາໃສ່ໝາຍເຫດສຳລັບລາຍການທີ່ບໍ່ມີໃບບິນ" });
+      return;
+    }
+
+    const amountLak = data.amountPaid * data.exchangeRate;
+
+    const [expense] = await db
+      .insert(dailyExpensesTable)
+      .values({
+        tripId: trip.id,
+        categoryId: data.categoryId ?? null,
+        expenseDate: data.expenseDate,
+        description: data.description,
+        amountPaid: data.amountPaid,
+        currency: data.currency,
+        exchangeRate: data.exchangeRate,
+        amountLak,
+        isNoBill: data.isNoBill ?? false,
+        remark: data.remark ?? null,
+      })
+      .returning();
+
+    let attachments: AttachmentRow[] = [];
+    if (data.attachments && data.attachments.length > 0) {
+      const inserted = await db
+        .insert(attachmentsTable)
+        .values(
+          data.attachments.map((a) => ({
+            expenseId: expense.id,
+            fileType: a.fileType,
+            fileUrl: a.fileUrl,
+          })),
+        )
+        .returning();
+      attachments = inserted.map((a) => ({
+        id: a.id,
+        expenseId: a.expenseId,
+        fileType: a.fileType,
+        fileUrl: a.fileUrl,
+      }));
+    }
+
+    const cName = await categoryName(expense.categoryId);
+    res
+      .status(201)
+      .json(serializeExpense(expense, trip.startDate, cName, attachments));
+  },
+);
+
+router.patch(
+  "/expenses/:expenseId",
+  requireAuth,
+  async (req, res): Promise<void> => {
+    const params = UpdateExpenseParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const parsed = UpdateExpenseBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.message });
+      return;
+    }
+    const data = parsed.data;
+
+    const [existing] = await db
+      .select()
+      .from(dailyExpensesTable)
+      .where(eq(dailyExpensesTable.id, params.data.expenseId));
+    if (!existing) {
+      res.status(404).json({ error: "ບໍ່ພົບລາຍຈ່າຍ" });
+      return;
+    }
+    const trip = await loadTrip(existing.tripId);
+    if (!trip || !canAccessTrip(trip, req.appUser!)) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+
+    const nextIsNoBill = data.isNoBill ?? existing.isNoBill;
+    const nextRemark =
+      data.remark !== undefined ? data.remark : existing.remark;
+    if (nextIsNoBill && (!nextRemark || nextRemark.trim() === "")) {
+      res
+        .status(400)
+        .json({ error: "ກະລຸນາໃສ່ໝາຍເຫດສຳລັບລາຍການທີ່ບໍ່ມີໃບບິນ" });
+      return;
+    }
+
+    const amountPaid = data.amountPaid ?? existing.amountPaid;
+    const exchangeRate = data.exchangeRate ?? existing.exchangeRate;
+    const amountLak = amountPaid * exchangeRate;
+
+    const [updated] = await db
+      .update(dailyExpensesTable)
+      .set({
+        categoryId:
+          data.categoryId !== undefined ? data.categoryId : existing.categoryId,
+        expenseDate: data.expenseDate ?? existing.expenseDate,
+        description: data.description ?? existing.description,
+        amountPaid,
+        currency: data.currency ?? existing.currency,
+        exchangeRate,
+        amountLak,
+        isNoBill: nextIsNoBill,
+        remark: nextRemark ?? null,
+      })
+      .where(eq(dailyExpensesTable.id, params.data.expenseId))
+      .returning();
+
+    if (data.attachments) {
+      await db
+        .delete(attachmentsTable)
+        .where(eq(attachmentsTable.expenseId, updated.id));
+      if (data.attachments.length > 0) {
+        await db.insert(attachmentsTable).values(
+          data.attachments.map((a) => ({
+            expenseId: updated.id,
+            fileType: a.fileType,
+            fileUrl: a.fileUrl,
+          })),
+        );
+      }
+    }
+
+    const attMap = await attachmentsByExpenses([updated.id]);
+    const cName = await categoryName(updated.categoryId);
+    res.json(
+      UpdateExpenseResponse.parse(
+        serializeExpense(
+          updated,
+          trip.startDate,
+          cName,
+          attMap.get(updated.id) ?? [],
+        ),
+      ),
+    );
+  },
+);
+
+router.delete(
+  "/expenses/:expenseId",
+  requireAuth,
+  async (req, res): Promise<void> => {
+    const params = DeleteExpenseParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const [existing] = await db
+      .select()
+      .from(dailyExpensesTable)
+      .where(eq(dailyExpensesTable.id, params.data.expenseId));
+    if (!existing) {
+      res.status(404).json({ error: "ບໍ່ພົບລາຍຈ່າຍ" });
+      return;
+    }
+    const trip = await loadTrip(existing.tripId);
+    if (!trip || !canAccessTrip(trip, req.appUser!)) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+
+    await db
+      .delete(attachmentsTable)
+      .where(eq(attachmentsTable.expenseId, params.data.expenseId));
+    await db
+      .delete(dailyExpensesTable)
+      .where(eq(dailyExpensesTable.id, params.data.expenseId));
+
+    res.sendStatus(204);
+  },
+);
+
+export default router;

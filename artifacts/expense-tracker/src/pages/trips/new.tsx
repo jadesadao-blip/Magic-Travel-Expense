@@ -1,0 +1,200 @@
+import React, { useState } from "react";
+import { useLocation } from "wouter";
+import { 
+  useCreateTrip, 
+  useListTemplates, 
+  getListTemplatesQueryKey,
+  getListTripsQueryKey,
+  getGetDashboardQueryKey,
+  CategoryInput,
+  ExchangeRate,
+  TripInputStatus
+} from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Plus, Trash2, ArrowLeft } from "lucide-react";
+
+export default function TripNew() {
+  const [, setLocation] = useLocation();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  
+  const { data: templates } = useListTemplates({
+    query: { queryKey: getListTemplatesQueryKey() }
+  });
+
+  const createMutation = useCreateTrip({
+    mutation: {
+      onSuccess: (data) => {
+        queryClient.invalidateQueries({ queryKey: getListTripsQueryKey() });
+        queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
+        toast({ title: "ສ້າງສໍາເລັດ", description: "ລາຍການເດີນທາງໃໝ່ຖືກສ້າງແລ້ວ." });
+        setLocation(`/trips/${data.id}`);
+      },
+      onError: () => {
+        toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດສ້າງໄດ້." });
+      }
+    }
+  });
+
+  const [tripName, setTripName] = useState("");
+  const [destination, setDestination] = useState("");
+  const [startDate, setStartDate] = useState(new Date().toISOString().split('T')[0]);
+  const [endDate, setEndDate] = useState(new Date().toISOString().split('T')[0]);
+  const [baseCurrency, setBaseCurrency] = useState("LAK");
+  
+  const [categories, setCategories] = useState<CategoryInput[]>([
+    { categoryName: "ຄ່າທີ່ພັກ", allocatedAmount: 0 },
+    { categoryName: "ຄ່າເດີນທາງ", allocatedAmount: 0 },
+    { categoryName: "ຄ່າອາຫານ", allocatedAmount: 0 }
+  ]);
+
+  const [exchangeRates, setExchangeRates] = useState<ExchangeRate[]>([
+    { currency: "USD", rate: 22000 },
+    { currency: "THB", rate: 650 }
+  ]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tripName) {
+      toast({ variant: "destructive", title: "ກະລຸນາປ້ອນຊື່ການເດີນທາງ" });
+      return;
+    }
+    
+    createMutation.mutate({
+      data: {
+        tripName,
+        destination,
+        startDate: new Date(startDate).toISOString(),
+        endDate: new Date(endDate).toISOString(),
+        baseCurrency,
+        status: 'ACTIVE' as TripInputStatus,
+        categories: categories.filter(c => c.categoryName.trim() !== ""),
+        exchangeRates
+      }
+    });
+  };
+
+  const applyTemplate = (templateId: string) => {
+    const t = templates?.find(x => x.id === templateId);
+    if (t) {
+      setCategories(t.categories.map(c => ({ categoryName: c.categoryName, allocatedAmount: c.allocatedAmount })));
+      setBaseCurrency(t.baseCurrency);
+      toast({ title: "ນໍາໃຊ້ແມ່ແບບແລ້ວ" });
+    }
+  };
+
+  return (
+    <div className="space-y-6 pb-20">
+      <div className="flex items-center gap-3">
+        <button onClick={() => setLocation("/trips")} className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-muted">
+          <ArrowLeft className="w-5 h-5" />
+        </button>
+        <div>
+          <h1 className="text-2xl font-bold">ສ້າງການເດີນທາງ</h1>
+        </div>
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-6">
+        <Card className="border-none shadow-sm">
+          <CardContent className="p-4 space-y-4">
+            <div className="space-y-2">
+              <Label>ຊື່ການເດີນທາງ *</Label>
+              <Input value={tripName} onChange={e => setTripName(e.target.value)} placeholder="ເຊັ່ນ: ໄປວຽກຫຼວງພະບາງ" required />
+            </div>
+            <div className="space-y-2">
+              <Label>ສະຖານທີ່ປາຍທາງ</Label>
+              <Input value={destination} onChange={e => setDestination(e.target.value)} placeholder="ເຊັ່ນ: ຫຼວງພະບາງ" />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>ວັນທີເລີ່ມ</Label>
+                <Input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} required />
+              </div>
+              <div className="space-y-2">
+                <Label>ວັນທີສິ້ນສຸດ</Label>
+                <Input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} required />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Tabs defaultValue="manual" className="w-full">
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="manual">ປ້ອນຂໍ້ມູນເອງ</TabsTrigger>
+            <TabsTrigger value="template">ເລືອກແມ່ແບບ</TabsTrigger>
+          </TabsList>
+          
+          <TabsContent value="template" className="mt-4">
+            <Card className="border-none shadow-sm">
+              <CardContent className="p-4 space-y-3">
+                <p className="text-sm text-muted-foreground mb-2">ເລືອກແມ່ແບບເພື່ອກໍານົດງົບປະມານອັດຕະໂນມັດ</p>
+                {templates?.map(t => (
+                  <div key={t.id} className="flex justify-between items-center p-3 border rounded-lg hover:bg-muted/50">
+                    <div>
+                      <h4 className="font-semibold text-sm">{t.name}</h4>
+                      <p className="text-xs text-muted-foreground">{t.categories.length} ໝວດໝູ່</p>
+                    </div>
+                    <Button type="button" variant="outline" size="sm" onClick={() => applyTemplate(t.id)}>
+                      ເລືອກ
+                    </Button>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </TabsContent>
+          
+          <TabsContent value="manual" className="mt-4 space-y-4">
+            <Card className="border-none shadow-sm">
+              <CardContent className="p-4 space-y-4">
+                <div className="flex justify-between items-center">
+                  <Label>ໝວດໝູ່ງົບປະມານ</Label>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setCategories([...categories, { categoryName: "", allocatedAmount: 0 }])}>
+                    <Plus className="w-4 h-4 mr-1" /> ເພີ່ມ
+                  </Button>
+                </div>
+                {categories.map((cat, idx) => (
+                  <div key={idx} className="flex gap-2 items-center">
+                    <Input 
+                      placeholder="ຊື່ໝວດໝູ່" 
+                      value={cat.categoryName} 
+                      onChange={e => {
+                        const newC = [...categories];
+                        newC[idx].categoryName = e.target.value;
+                        setCategories(newC);
+                      }} 
+                    />
+                    <Input 
+                      type="number" 
+                      placeholder="ງົບປະມານ" 
+                      value={cat.allocatedAmount || ''} 
+                      onChange={e => {
+                        const newC = [...categories];
+                        newC[idx].allocatedAmount = Number(e.target.value);
+                        setCategories(newC);
+                      }} 
+                    />
+                    <Button type="button" variant="ghost" size="icon" onClick={() => {
+                      setCategories(categories.filter((_, i) => i !== idx));
+                    }}>
+                      <Trash2 className="w-4 h-4 text-destructive" />
+                    </Button>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+
+        <Button type="submit" className="w-full h-12 text-base shadow-lg" disabled={createMutation.isPending}>
+          {createMutation.isPending ? "ກໍາລັງສ້າງ..." : "ບັນທຶກການເດີນທາງ"}
+        </Button>
+      </form>
+    </div>
+  );
+}

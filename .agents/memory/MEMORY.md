@@ -1,0 +1,1 @@
+- [Object storage routes default-open](object-storage-auth.md) — the object-storage scaffold ships storage routes with NO auth (ACL commented out); private uploads are public until you add requireAuth + ownership ACL.

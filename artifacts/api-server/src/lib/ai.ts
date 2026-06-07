@@ -1,0 +1,187 @@
+import * as XLSX from "xlsx";
+import { ai } from "@workspace/integrations-gemini-ai";
+import { ObjectStorageService } from "./objectStorage";
+
+const objectStorage = new ObjectStorageService();
+
+async function downloadObjectBuffer(
+  objectPath: string,
+): Promise<{ buffer: Buffer; contentType: string }> {
+  const file = await objectStorage.getObjectEntityFile(objectPath);
+  const [metadata] = await file.getMetadata();
+  const [buffer] = await file.download();
+  return {
+    buffer,
+    contentType: (metadata.contentType as string) || "application/octet-stream",
+  };
+}
+
+function extractJson(text: string): unknown {
+  const trimmed = text.trim();
+  const fenced = trimmed.replace(/^```(?:json)?\s*/i, "").replace(/```$/, "");
+  const candidate = fenced.trim();
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    const start = candidate.indexOf("{");
+    const end = candidate.lastIndexOf("}");
+    if (start !== -1 && end !== -1 && end > start) {
+      return JSON.parse(candidate.slice(start, end + 1));
+    }
+    const aStart = candidate.indexOf("[");
+    const aEnd = candidate.lastIndexOf("]");
+    if (aStart !== -1 && aEnd !== -1 && aEnd > aStart) {
+      return JSON.parse(candidate.slice(aStart, aEnd + 1));
+    }
+    throw new Error("Could not parse JSON from model response");
+  }
+}
+
+export type ReceiptScan = {
+  amount: number | null;
+  date: string | null;
+  currency: string | null;
+  merchant: string | null;
+};
+
+export async function scanReceipt(objectPath: string): Promise<ReceiptScan> {
+  const { buffer, contentType } = await downloadObjectBuffer(objectPath);
+  const mimeType = contentType.startsWith("image/") ? contentType : "image/jpeg";
+
+  const prompt = `You are an OCR assistant for travel expense receipts. Read this receipt image and extract:
+- amount: the final TOTAL amount paid as a plain number (no thousands separators, no currency symbol). Null if not found.
+- date: the receipt date in strict YYYY-MM-DD format. Null if not found.
+- currency: the 3-letter ISO currency code (e.g. LAK, THB, USD, VND, CNY). Infer from symbols or text. Null if unclear.
+- merchant: the store or merchant name. Null if not found.
+Respond ONLY with a JSON object: {"amount": number|null, "date": "YYYY-MM-DD"|null, "currency": string|null, "merchant": string|null}.`;
+
+  const response = await ai.models.generateContent({
+    model: "gemini-2.5-flash",
+    contents: [
+      {
+        role: "user",
+        parts: [
+          { text: prompt },
+          { inlineData: { mimeType, data: buffer.toString("base64") } },
+        ],
+      },
+    ],
+    config: { responseMimeType: "application/json", maxOutputTokens: 8192 },
+  });
+
+  const parsed = extractJson(response.text ?? "{}") as Record<string, unknown>;
+  const amount =
+    typeof parsed.amount === "number"
+      ? parsed.amount
+      : parsed.amount != null && !Number.isNaN(Number(parsed.amount))
+        ? Number(parsed.amount)
+        : null;
+  return {
+    amount,
+    date: typeof parsed.date === "string" ? parsed.date : null,
+    currency: typeof parsed.currency === "string" ? parsed.currency : null,
+    merchant: typeof parsed.merchant === "string" ? parsed.merchant : null,
+  };
+}
+
+export type ParsedPlan = {
+  suggestedName: string | null;
+  baseCurrency: string | null;
+  categories: { categoryName: string; allocatedAmount: number }[];
+};
+
+const PLAN_PROMPT = `You analyze a company travel budget plan. Extract the budget categories ("pockets") and their allocated amounts.
+Return ONLY JSON: {"suggestedName": string|null, "baseCurrency": string|null, "categories": [{"categoryName": string, "allocatedAmount": number}]}.
+Rules:
+- categoryName should be the Lao or original label of each budget line (e.g. ຄ່າທີ່ພັກ, ຄ່າເດີນທາງ, ຄ່າອາຫານ).
+- allocatedAmount is a plain number with no separators or currency symbols.
+- Ignore total/sum rows. Only include real budget line items.
+- baseCurrency is a 3-letter ISO code if determinable, else null.`;
+
+function normalizeCategories(raw: unknown): {
+  categoryName: string;
+  allocatedAmount: number;
+}[] {
+  if (!Array.isArray(raw)) return [];
+  const out: { categoryName: string; allocatedAmount: number }[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Record<string, unknown>;
+    const name =
+      typeof rec.categoryName === "string" ? rec.categoryName.trim() : "";
+    if (!name) continue;
+    const amount =
+      typeof rec.allocatedAmount === "number"
+        ? rec.allocatedAmount
+        : Number(rec.allocatedAmount);
+    out.push({
+      categoryName: name,
+      allocatedAmount: Number.isFinite(amount) ? amount : 0,
+    });
+  }
+  return out;
+}
+
+export async function parsePlan(
+  objectPath: string,
+  fileType: string,
+): Promise<ParsedPlan> {
+  const { buffer, contentType } = await downloadObjectBuffer(objectPath);
+  const isExcel =
+    fileType.toLowerCase().includes("excel") ||
+    fileType.toLowerCase().includes("xls") ||
+    fileType.toLowerCase().includes("sheet") ||
+    contentType.includes("spreadsheet") ||
+    contentType.includes("excel");
+
+  let response;
+  if (isExcel) {
+    const workbook = XLSX.read(buffer, { type: "buffer" });
+    const textParts: string[] = [];
+    for (const sheetName of workbook.SheetNames) {
+      const sheet = workbook.Sheets[sheetName];
+      textParts.push(`# Sheet: ${sheetName}\n${XLSX.utils.sheet_to_csv(sheet)}`);
+    }
+    const sheetText = textParts.join("\n\n").slice(0, 100000);
+    response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: [
+        {
+          role: "user",
+          parts: [
+            { text: `${PLAN_PROMPT}\n\nSpreadsheet content (CSV):\n${sheetText}` },
+          ],
+        },
+      ],
+      config: { responseMimeType: "application/json", maxOutputTokens: 8192 },
+    });
+  } else {
+    response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: [
+        {
+          role: "user",
+          parts: [
+            { text: PLAN_PROMPT },
+            {
+              inlineData: {
+                mimeType: "application/pdf",
+                data: buffer.toString("base64"),
+              },
+            },
+          ],
+        },
+      ],
+      config: { responseMimeType: "application/json", maxOutputTokens: 8192 },
+    });
+  }
+
+  const parsed = extractJson(response.text ?? "{}") as Record<string, unknown>;
+  return {
+    suggestedName:
+      typeof parsed.suggestedName === "string" ? parsed.suggestedName : null,
+    baseCurrency:
+      typeof parsed.baseCurrency === "string" ? parsed.baseCurrency : null,
+    categories: normalizeCategories(parsed.categories),
+  };
+}

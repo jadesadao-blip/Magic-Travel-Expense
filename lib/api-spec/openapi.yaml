@@ -10,6 +10,22 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: Users
+    description: Current user profile and role
+  - name: Templates
+    description: Trip budget templates
+  - name: Trips
+    description: Travel plans / trips
+  - name: Categories
+    description: Trip budget categories (pockets)
+  - name: Expenses
+    description: Daily expense records
+  - name: Dashboard
+    description: Aggregate dashboard data
+  - name: AI
+    description: AI-powered OCR and document parsing
+  - name: Storage
+    description: Object storage upload and serving endpoints.
 paths:
   /healthz:
     get:
@@ -24,7 +40,471 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /me:
+    get:
+      operationId: getCurrentUser
+      tags: [Users]
+      summary: Get the current authenticated user
+      description: Returns (and provisions on first access) the current user's profile and role.
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CurrentUser"
+    patch:
+      operationId: updateCurrentUser
+      tags: [Users]
+      summary: Update the current user's profile and role
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserUpdate"
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CurrentUser"
+
+  /templates:
+    get:
+      operationId: listTemplates
+      tags: [Templates]
+      summary: List trip budget templates
+      responses:
+        "200":
+          description: Templates
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TripTemplate"
+
+  /dashboard:
+    get:
+      operationId: getDashboard
+      tags: [Dashboard]
+      summary: Aggregate dashboard summary
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+
+  /trips:
+    get:
+      operationId: listTrips
+      tags: [Trips]
+      summary: List trips visible to the current user
+      description: Employees see only their own trips; managers and finance see all trips.
+      responses:
+        "200":
+          description: Trips
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Trip"
+    post:
+      operationId: createTrip
+      tags: [Trips]
+      summary: Create a new trip
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TripInput"
+      responses:
+        "201":
+          description: Created trip
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TripDetail"
+
+  /trips/{tripId}:
+    get:
+      operationId: getTrip
+      tags: [Trips]
+      summary: Get a trip with its budget categories
+      parameters:
+        - $ref: "#/components/parameters/TripId"
+      responses:
+        "200":
+          description: Trip detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TripDetail"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+    patch:
+      operationId: updateTrip
+      tags: [Trips]
+      summary: Update a trip
+      parameters:
+        - $ref: "#/components/parameters/TripId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TripUpdate"
+      responses:
+        "200":
+          description: Updated trip
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TripDetail"
+    delete:
+      operationId: deleteTrip
+      tags: [Trips]
+      summary: Delete a trip
+      parameters:
+        - $ref: "#/components/parameters/TripId"
+      responses:
+        "204":
+          description: Deleted
+
+  /trips/{tripId}/timeline:
+    get:
+      operationId: getTripTimeline
+      tags: [Trips]
+      summary: Get expenses grouped by day
+      parameters:
+        - $ref: "#/components/parameters/TripId"
+      responses:
+        "200":
+          description: Timeline days
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TimelineDay"
+
+  /trips/{tripId}/summary:
+    get:
+      operationId: getTripSummary
+      tags: [Trips]
+      summary: Get trip summary with refund/reimburse calculation
+      parameters:
+        - $ref: "#/components/parameters/TripId"
+      responses:
+        "200":
+          description: Trip summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TripSummary"
+
+  /trips/{tripId}/categories:
+    post:
+      operationId: createCategory
+      tags: [Categories]
+      summary: Add a budget category to a trip
+      parameters:
+        - $ref: "#/components/parameters/TripId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryInput"
+      responses:
+        "201":
+          description: Created category
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BudgetCategory"
+
+  /categories/{categoryId}:
+    patch:
+      operationId: updateCategory
+      tags: [Categories]
+      summary: Update a budget category
+      parameters:
+        - $ref: "#/components/parameters/CategoryId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryUpdate"
+      responses:
+        "200":
+          description: Updated category
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BudgetCategory"
+    delete:
+      operationId: deleteCategory
+      tags: [Categories]
+      summary: Delete a budget category
+      parameters:
+        - $ref: "#/components/parameters/CategoryId"
+      responses:
+        "204":
+          description: Deleted
+
+  /trips/{tripId}/expenses:
+    get:
+      operationId: listExpenses
+      tags: [Expenses]
+      summary: List all expenses for a trip
+      parameters:
+        - $ref: "#/components/parameters/TripId"
+      responses:
+        "200":
+          description: Expenses
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Expense"
+    post:
+      operationId: createExpense
+      tags: [Expenses]
+      summary: Record a new expense
+      parameters:
+        - $ref: "#/components/parameters/TripId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExpenseInput"
+      responses:
+        "201":
+          description: Created expense
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Expense"
+
+  /expenses/{expenseId}:
+    patch:
+      operationId: updateExpense
+      tags: [Expenses]
+      summary: Update an expense
+      parameters:
+        - $ref: "#/components/parameters/ExpenseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExpenseUpdate"
+      responses:
+        "200":
+          description: Updated expense
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Expense"
+    delete:
+      operationId: deleteExpense
+      tags: [Expenses]
+      summary: Delete an expense
+      parameters:
+        - $ref: "#/components/parameters/ExpenseId"
+      responses:
+        "204":
+          description: Deleted
+
+  /ai/scan-receipt:
+    post:
+      operationId: scanReceipt
+      tags: [AI]
+      summary: Extract total amount and date from a receipt image
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReceiptScanInput"
+      responses:
+        "200":
+          description: Extracted receipt data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceiptScanResult"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /ai/parse-plan:
+    post:
+      operationId: parsePlan
+      tags: [AI]
+      summary: Extract budget categories from an uploaded Excel or PDF plan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlanParseInput"
+      responses:
+        "200":
+          description: Parsed plan
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlanParseResult"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /storage/uploads/request-url:
+    post:
+      tags: [Storage]
+      operationId: requestUploadUrl
+      summary: Request a presigned URL for file upload
+      description: |
+        Returns a presigned GCS URL for direct upload. The client sends JSON
+        metadata here, then uploads the file directly to the returned URL.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadUrlRequest'
+      responses:
+        '200':
+          description: Presigned upload URL generated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadUrlResponse'
+        '400':
+          description: Missing or invalid required fields.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Failed to generate upload URL.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /storage/public-objects/{filePath}:
+    get:
+      tags: [Storage]
+      operationId: getPublicObject
+      summary: Serve a public asset from PUBLIC_OBJECT_SEARCH_PATHS
+      description: |
+        Unconditionally public — no authentication or ACL checks.
+        Searches PUBLIC_OBJECT_SEARCH_PATHS for the given file path.
+      parameters:
+        - name: filePath
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Relative file path within the public search paths.
+      responses:
+        '200':
+          description: Object content streamed with correct Content-Type.
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: File not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Failed to serve public object.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /storage/objects/{objectPath}:
+    get:
+      tags: [Storage]
+      operationId: getStorageObject
+      summary: Serve an object entity from PRIVATE_OBJECT_DIR
+      description: |
+        Serves object entities uploaded via presigned URLs. These can optionally
+        be protected with authentication or ACL checks based on the use case.
+      parameters:
+        - name: objectPath
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Object path within the private object dir (e.g. `uploads/some-uuid`).
+      responses:
+        '200':
+          description: Object content streamed with correct Content-Type.
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Object not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Failed to serve object.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
 components:
+  parameters:
+    TripId:
+      name: tripId
+      in: path
+      required: true
+      schema:
+        type: integer
+    CategoryId:
+      name: categoryId
+      in: path
+      required: true
+      schema:
+        type: integer
+    ExpenseId:
+      name: expenseId
+      in: path
+      required: true
+      schema:
+        type: integer
   schemas:
     HealthStatus:
       type: object
@@ -34,3 +514,531 @@ components:
       required:
         - status
 
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+
+    CurrentUser:
+      type: object
+      required: [id, clerkUserId, fullName, role]
+      properties:
+        id:
+          type: integer
+        clerkUserId:
+          type: string
+        employeeCode:
+          type: ["string", "null"]
+        fullName:
+          type: string
+        email:
+          type: ["string", "null"]
+        role:
+          type: string
+          enum: [EMPLOYEE, MANAGER, FINANCE]
+        department:
+          type: ["string", "null"]
+
+    UserUpdate:
+      type: object
+      properties:
+        fullName:
+          type: string
+          minLength: 1
+        employeeCode:
+          type: string
+        department:
+          type: string
+        role:
+          type: string
+          enum: [EMPLOYEE, MANAGER, FINANCE]
+
+    ExchangeRate:
+      type: object
+      required: [currency, rate]
+      properties:
+        currency:
+          type: string
+          minLength: 1
+        rate:
+          type: number
+
+    TripTemplate:
+      type: object
+      required: [id, name, baseCurrency, categories]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: ["string", "null"]
+        baseCurrency:
+          type: string
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/TemplateCategory"
+
+    TemplateCategory:
+      type: object
+      required: [categoryName, allocatedAmount]
+      properties:
+        categoryName:
+          type: string
+        allocatedAmount:
+          type: number
+
+    Trip:
+      type: object
+      required:
+        - id
+        - tripName
+        - startDate
+        - endDate
+        - baseCurrency
+        - status
+        - ownerId
+        - ownerName
+        - totalBudget
+        - totalSpent
+        - exchangeRates
+        - createdAt
+      properties:
+        id:
+          type: integer
+        tripName:
+          type: string
+        destination:
+          type: ["string", "null"]
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        baseCurrency:
+          type: string
+        status:
+          type: string
+          enum: [DRAFT, ACTIVE, SUBMITTED, CLEARED]
+        ownerId:
+          type: integer
+        ownerName:
+          type: string
+        totalBudget:
+          type: number
+        totalSpent:
+          type: number
+        exchangeRates:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExchangeRate"
+        createdAt:
+          type: string
+          format: date-time
+
+    TripDetail:
+      allOf:
+        - $ref: "#/components/schemas/Trip"
+        - type: object
+          required: [categories]
+          properties:
+            categories:
+              type: array
+              items:
+                $ref: "#/components/schemas/BudgetCategory"
+
+    TripInput:
+      type: object
+      required: [tripName, startDate, endDate]
+      properties:
+        tripName:
+          type: string
+          minLength: 1
+        destination:
+          type: string
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        baseCurrency:
+          type: string
+          default: LAK
+        status:
+          type: string
+          enum: [DRAFT, ACTIVE, SUBMITTED, CLEARED]
+        exchangeRates:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExchangeRate"
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/CategoryInput"
+
+    TripUpdate:
+      type: object
+      properties:
+        tripName:
+          type: string
+          minLength: 1
+        destination:
+          type: string
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        baseCurrency:
+          type: string
+        status:
+          type: string
+          enum: [DRAFT, ACTIVE, SUBMITTED, CLEARED]
+        exchangeRates:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExchangeRate"
+
+    BudgetCategory:
+      type: object
+      required:
+        - id
+        - tripId
+        - categoryName
+        - allocatedAmount
+        - spentAmount
+        - remaining
+      properties:
+        id:
+          type: integer
+        tripId:
+          type: integer
+        categoryName:
+          type: string
+        allocatedAmount:
+          type: number
+        spentAmount:
+          type: number
+        remaining:
+          type: number
+
+    CategoryInput:
+      type: object
+      required: [categoryName, allocatedAmount]
+      properties:
+        categoryName:
+          type: string
+          minLength: 1
+        allocatedAmount:
+          type: number
+
+    CategoryUpdate:
+      type: object
+      properties:
+        categoryName:
+          type: string
+          minLength: 1
+        allocatedAmount:
+          type: number
+
+    Attachment:
+      type: object
+      required: [id, expenseId, fileType, fileUrl]
+      properties:
+        id:
+          type: integer
+        expenseId:
+          type: integer
+        fileType:
+          type: string
+        fileUrl:
+          type: string
+
+    AttachmentInput:
+      type: object
+      required: [fileType, fileUrl]
+      properties:
+        fileType:
+          type: string
+        fileUrl:
+          type: string
+
+    Expense:
+      type: object
+      required:
+        - id
+        - tripId
+        - expenseDate
+        - dayNumber
+        - description
+        - amountPaid
+        - currency
+        - exchangeRate
+        - amountLak
+        - isNoBill
+        - attachments
+        - createdAt
+      properties:
+        id:
+          type: integer
+        tripId:
+          type: integer
+        categoryId:
+          type: ["integer", "null"]
+        categoryName:
+          type: ["string", "null"]
+        expenseDate:
+          type: string
+          format: date
+        dayNumber:
+          type: integer
+        description:
+          type: string
+        amountPaid:
+          type: number
+        currency:
+          type: string
+        exchangeRate:
+          type: number
+        amountLak:
+          type: number
+        isNoBill:
+          type: boolean
+        remark:
+          type: ["string", "null"]
+        attachments:
+          type: array
+          items:
+            $ref: "#/components/schemas/Attachment"
+        createdAt:
+          type: string
+          format: date-time
+
+    ExpenseInput:
+      type: object
+      required: [expenseDate, description, amountPaid, currency, exchangeRate]
+      properties:
+        categoryId:
+          type: ["integer", "null"]
+        expenseDate:
+          type: string
+          format: date
+        description:
+          type: string
+          minLength: 1
+        amountPaid:
+          type: number
+        currency:
+          type: string
+          minLength: 1
+        exchangeRate:
+          type: number
+        isNoBill:
+          type: boolean
+          default: false
+        remark:
+          type: string
+        attachments:
+          type: array
+          items:
+            $ref: "#/components/schemas/AttachmentInput"
+
+    ExpenseUpdate:
+      type: object
+      properties:
+        categoryId:
+          type: ["integer", "null"]
+        expenseDate:
+          type: string
+          format: date
+        description:
+          type: string
+          minLength: 1
+        amountPaid:
+          type: number
+        currency:
+          type: string
+          minLength: 1
+        exchangeRate:
+          type: number
+        isNoBill:
+          type: boolean
+        remark:
+          type: string
+        attachments:
+          type: array
+          items:
+            $ref: "#/components/schemas/AttachmentInput"
+
+    TimelineDay:
+      type: object
+      required: [dayNumber, date, totalLak, expenses]
+      properties:
+        dayNumber:
+          type: integer
+        date:
+          type: string
+          format: date
+        totalLak:
+          type: number
+        expenses:
+          type: array
+          items:
+            $ref: "#/components/schemas/Expense"
+
+    TripSummary:
+      type: object
+      required:
+        - tripId
+        - tripName
+        - ownerName
+        - baseCurrency
+        - totalBudget
+        - totalSpent
+        - balance
+        - balanceType
+        - categories
+        - days
+      properties:
+        tripId:
+          type: integer
+        tripName:
+          type: string
+        ownerName:
+          type: string
+        baseCurrency:
+          type: string
+        totalBudget:
+          type: number
+        totalSpent:
+          type: number
+        balance:
+          type: number
+        balanceType:
+          type: string
+          enum: [REFUND, REIMBURSE, BALANCED]
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/BudgetCategory"
+        days:
+          type: array
+          items:
+            $ref: "#/components/schemas/TimelineDay"
+
+    DashboardSummary:
+      type: object
+      required:
+        - totalTrips
+        - activeTrips
+        - totalBudget
+        - totalSpent
+        - recentTrips
+        - statusBreakdown
+      properties:
+        totalTrips:
+          type: integer
+        activeTrips:
+          type: integer
+        totalBudget:
+          type: number
+        totalSpent:
+          type: number
+        recentTrips:
+          type: array
+          items:
+            $ref: "#/components/schemas/Trip"
+        statusBreakdown:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatusCount"
+
+    StatusCount:
+      type: object
+      required: [status, count]
+      properties:
+        status:
+          type: string
+        count:
+          type: integer
+
+    ReceiptScanInput:
+      type: object
+      required: [objectPath]
+      properties:
+        objectPath:
+          type: string
+          minLength: 1
+
+    ReceiptScanResult:
+      type: object
+      required: [amount, date, currency]
+      properties:
+        amount:
+          type: ["number", "null"]
+        date:
+          type: ["string", "null"]
+        currency:
+          type: ["string", "null"]
+        merchant:
+          type: ["string", "null"]
+
+    PlanParseInput:
+      type: object
+      required: [objectPath, fileType]
+      properties:
+        objectPath:
+          type: string
+          minLength: 1
+        fileType:
+          type: string
+          minLength: 1
+
+    PlanParseResult:
+      type: object
+      required: [categories]
+      properties:
+        suggestedName:
+          type: ["string", "null"]
+        baseCurrency:
+          type: ["string", "null"]
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/TemplateCategory"
+
+    UploadUrlRequest:
+      type: object
+      required: [name, size, contentType]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: Original file name.
+        size:
+          type: integer
+          minimum: 1
+          description: File size in bytes.
+        contentType:
+          type: string
+          minLength: 1
+          description: MIME type of the file (e.g. `image/jpeg`).
+    UploadUrlResponse:
+      type: object
+      required: [uploadURL, objectPath]
+      properties:
+        uploadURL:
+          type: string
+          format: uri
+          description: Presigned GCS URL for PUT upload.
+        objectPath:
+          type: string
+          description: Normalized object path (e.g. `/objects/uploads/uuid`). Store this in your database.
+        metadata:
+          $ref: '#/components/schemas/UploadUrlRequest'
