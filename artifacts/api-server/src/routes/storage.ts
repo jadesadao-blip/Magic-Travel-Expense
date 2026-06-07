@@ -13,6 +13,7 @@ import {
 } from "@workspace/api-zod";
 import { ObjectStorageService, ObjectNotFoundError } from "../lib/objectStorage";
 import { requireAuth, canSeeAllTrips } from "../lib/auth";
+import type { Logger } from "pino";
 
 const router: IRouter = Router();
 const objectStorageService = new ObjectStorageService();
@@ -86,7 +87,7 @@ const DEFAULT_ORPHANED_UPLOAD_TTL_HOURS = 24;
  * far larger than the 15-minute signed-upload-URL lifetime so an in-progress
  * upload is never reclaimed mid-flow.
  */
-function getOrphanedUploadTtlHours(): number {
+export function getOrphanedUploadTtlHours(): number {
   const raw = process.env.ORPHANED_UPLOAD_TTL_HOURS;
   if (raw === undefined || raw === "") return DEFAULT_ORPHANED_UPLOAD_TTL_HOURS;
   const parsed = Number(raw);
@@ -94,6 +95,67 @@ function getOrphanedUploadTtlHours(): number {
     return DEFAULT_ORPHANED_UPLOAD_TTL_HOURS;
   }
   return parsed;
+}
+
+export interface PurgeOrphanedUploadsResult {
+  scanned: number;
+  aged: number;
+  purged: number;
+  ttlHours: number;
+}
+
+/**
+ * Core purge logic shared by the HTTP endpoint and the scheduled job.
+ *
+ * 1. Lists every object under the uploads/ prefix.
+ * 2. Keeps only those older than the configured TTL (recent uploads that may
+ *    still be in-progress are left untouched).
+ * 3. Cross-checks against attachmentsTable so a linked receipt is NEVER deleted.
+ * 4. Deletes whatever remains (truly orphaned objects).
+ *
+ * Errors deleting individual objects are logged and skipped so the pass
+ * continues reclaiming the rest.
+ */
+export async function purgeOrphanedUploads(
+  log: Logger,
+): Promise<PurgeOrphanedUploadsResult> {
+  const ttlHours = getOrphanedUploadTtlHours();
+  const cutoff = new Date(Date.now() - ttlHours * 60 * 60 * 1000);
+
+  const objects = await objectStorageService.listUploadObjects();
+  const aged = objects.filter((obj) => obj.createdAt <= cutoff);
+
+  if (aged.length === 0) {
+    return { scanned: objects.length, aged: 0, purged: 0, ttlHours };
+  }
+
+  // Cross-check the aged candidates against the attachments table; any path
+  // still referenced by a saved expense is linked and must be preserved.
+  const candidatePaths = aged.map((obj) => obj.objectPath);
+  const linkedRows = await db
+    .select({ fileUrl: attachmentsTable.fileUrl })
+    .from(attachmentsTable)
+    .where(inArray(attachmentsTable.fileUrl, candidatePaths));
+  const linkedPaths = new Set(linkedRows.map((row) => row.fileUrl));
+
+  const orphans = aged.filter((obj) => !linkedPaths.has(obj.objectPath));
+
+  let purged = 0;
+  for (const orphan of orphans) {
+    try {
+      await objectStorageService.deleteObjectEntity(orphan.objectPath);
+      purged++;
+    } catch (error) {
+      // Don't abort the whole pass for one bad object (e.g. already gone);
+      // log and keep reclaiming the rest.
+      log.error(
+        { err: error, objectPath: orphan.objectPath },
+        "Failed to delete orphaned upload",
+      );
+    }
+  }
+
+  return { scanned: objects.length, aged: aged.length, purged, ttlHours };
 }
 
 /**
@@ -104,14 +166,7 @@ function getOrphanedUploadTtlHours(): number {
  * When a client requests a presigned upload URL the object lands under its
  * owner-scoped path (/objects/uploads/{userId}/...), but it is only "claimed"
  * once POST /expenses/:expenseId/attachments links it via attachmentsTable.
- * fileUrl. If the user abandons the flow the object lingers forever. This pass:
- *
- *   1. lists every object under the uploads/ prefix,
- *   2. keeps only those older than the configured TTL (recent uploads — possibly
- *      still being attached — are left untouched),
- *   3. removes from that set any path still referenced by attachmentsTable, so a
- *      linked receipt is NEVER deleted,
- *   4. deletes whatever remains (truly orphaned objects).
+ * fileUrl. If the user abandons the flow the object lingers forever.
  *
  * Restricted to privileged roles (MANAGER / FINANCE) via canSeeAllTrips.
  */
@@ -125,49 +180,8 @@ router.post(
     }
 
     try {
-      const ttlHours = getOrphanedUploadTtlHours();
-      const cutoff = new Date(Date.now() - ttlHours * 60 * 60 * 1000);
-
-      const objects = await objectStorageService.listUploadObjects();
-      const aged = objects.filter((obj) => obj.createdAt <= cutoff);
-
-      if (aged.length === 0) {
-        res.json({ scanned: objects.length, aged: 0, purged: 0, ttlHours });
-        return;
-      }
-
-      // Cross-check the aged candidates against the attachments table; any path
-      // still referenced by a saved expense is linked and must be preserved.
-      const candidatePaths = aged.map((obj) => obj.objectPath);
-      const linkedRows = await db
-        .select({ fileUrl: attachmentsTable.fileUrl })
-        .from(attachmentsTable)
-        .where(inArray(attachmentsTable.fileUrl, candidatePaths));
-      const linkedPaths = new Set(linkedRows.map((row) => row.fileUrl));
-
-      const orphans = aged.filter((obj) => !linkedPaths.has(obj.objectPath));
-
-      let purged = 0;
-      for (const orphan of orphans) {
-        try {
-          await objectStorageService.deleteObjectEntity(orphan.objectPath);
-          purged++;
-        } catch (error) {
-          // Don't abort the whole pass for one bad object (e.g. already gone);
-          // log and keep reclaiming the rest.
-          req.log.error(
-            { err: error, objectPath: orphan.objectPath },
-            "Failed to delete orphaned upload",
-          );
-        }
-      }
-
-      res.json({
-        scanned: objects.length,
-        aged: aged.length,
-        purged,
-        ttlHours,
-      });
+      const result = await purgeOrphanedUploads(req.log);
+      res.json(result);
     } catch (error) {
       req.log.error({ err: error }, "Error purging orphaned uploads");
       res.status(500).json({ error: "Failed to purge orphaned uploads" });
