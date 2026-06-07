@@ -14,7 +14,7 @@ import {
   UpdateCategoryResponse,
   DeleteCategoryParams,
 } from "@workspace/api-zod";
-import { requireAuth, canSeeAllTrips } from "../lib/auth";
+import { requireAuth } from "../lib/auth";
 import { serializeCategory } from "../lib/tripData";
 import type { User } from "@workspace/db";
 
@@ -26,7 +26,7 @@ async function canMutateTrip(tripId: number, user: User): Promise<boolean> {
     .from(tripsTable)
     .where(eq(tripsTable.id, tripId));
   if (!trip) return false;
-  return trip.ownerId === user.id || canSeeAllTrips(user);
+  return trip.ownerId === user.id;
 }
 
 async function categorySpent(categoryId: number): Promise<number> {

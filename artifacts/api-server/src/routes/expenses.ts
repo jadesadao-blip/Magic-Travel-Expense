@@ -33,6 +33,10 @@ function canAccessTrip(trip: Trip, user: User): boolean {
   return trip.ownerId === user.id || canSeeAllTrips(user);
 }
 
+function canMutateTrip(trip: Trip, user: User): boolean {
+  return trip.ownerId === user.id;
+}
+
 async function loadTrip(tripId: number): Promise<Trip | null> {
   const [trip] = await db
     .select()
@@ -121,7 +125,7 @@ router.post(
       res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
       return;
     }
-    if (!canAccessTrip(trip, req.appUser!)) {
+    if (!canMutateTrip(trip, req.appUser!)) {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
@@ -202,7 +206,7 @@ router.patch(
       return;
     }
     const trip = await loadTrip(existing.tripId);
-    if (!trip || !canAccessTrip(trip, req.appUser!)) {
+    if (!trip || !canMutateTrip(trip, req.appUser!)) {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
@@ -289,7 +293,7 @@ router.delete(
       return;
     }
     const trip = await loadTrip(existing.tripId);
-    if (!trip || !canAccessTrip(trip, req.appUser!)) {
+    if (!trip || !canMutateTrip(trip, req.appUser!)) {
       res.status(403).json({ error: "Forbidden" });
       return;
     }

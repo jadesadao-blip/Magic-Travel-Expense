@@ -1,11 +1,12 @@
 import { Router, type IRouter } from "express";
-import { desc, eq, asc } from "drizzle-orm";
+import { desc, eq, asc, inArray } from "drizzle-orm";
 import {
   db,
   tripsTable,
   usersTable,
   budgetCategoriesTable,
   dailyExpensesTable,
+  attachmentsTable,
   type Trip,
 } from "@workspace/db";
 import {
@@ -196,7 +197,7 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
     return;
   }
   const user = req.appUser!;
-  if (row.trip.ownerId !== user.id && !canSeeAllTrips(user)) {
+  if (row.trip.ownerId !== user.id) {
     res.status(403).json({ error: "Forbidden" });
     return;
   }
@@ -259,11 +260,23 @@ router.delete("/trips/:tripId", requireAuth, async (req, res): Promise<void> => 
     return;
   }
   const user = req.appUser!;
-  if (row.trip.ownerId !== user.id && !canSeeAllTrips(user)) {
+  if (row.trip.ownerId !== user.id) {
     res.status(403).json({ error: "Forbidden" });
     return;
   }
 
+  const expenseIds = await db
+    .select({ id: dailyExpensesTable.id })
+    .from(dailyExpensesTable)
+    .where(eq(dailyExpensesTable.tripId, params.data.tripId));
+  if (expenseIds.length > 0) {
+    await db.delete(attachmentsTable).where(
+      inArray(
+        attachmentsTable.expenseId,
+        expenseIds.map((e) => e.id),
+      ),
+    );
+  }
   await db
     .delete(dailyExpensesTable)
     .where(eq(dailyExpensesTable.tripId, params.data.tripId));
