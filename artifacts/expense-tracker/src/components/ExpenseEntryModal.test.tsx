@@ -111,6 +111,29 @@ beforeEach(() => {
 });
 
 describe("ExpenseEntryModal retry scan", () => {
+  it("auto-fills the form when the first scan succeeds", async () => {
+    const user = userEvent.setup();
+    mocks.scanFn.mockResolvedValueOnce({
+      amount: 250,
+      currency: "thb",
+      date: "2026-06-01",
+      merchant: "Cafe Vientiane",
+    });
+
+    renderModal();
+    await uploadReceipt(user);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("input-amount")).toHaveValue(250);
+    });
+    expect(screen.getByTestId("input-description")).toHaveValue("Cafe Vientiane");
+    expect(screen.getByTestId("input-date")).toHaveValue("2026-06-01");
+    expect(screen.getByTestId("select-currency")).toHaveTextContent("THB");
+
+    expect(screen.queryByTestId("scan-failed-notice")).not.toBeInTheDocument();
+    expect(mocks.scanFn).toHaveBeenCalledTimes(1);
+  });
+
   it("shows the retry button in the scan-failed notice when scanning fails", async () => {
     const user = userEvent.setup();
     mocks.scanFn.mockRejectedValue(new Error("scan failed"));
