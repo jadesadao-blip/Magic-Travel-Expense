@@ -184,20 +184,31 @@ vi.mock("@workspace/db", () => ({
           // ------------------------------------------------------------------
           if (table.__table === "budgetCategories") {
             return {
-              // budgetByTrips path: from().innerJoin(tripsTable).where()
-              // Returns an empty array; dailyBudget in the timeline is not
-              // asserted by summary tests so we don't need real data here.
-              innerJoin: function (_t: unknown, _on: unknown) {
-                return {
-                  where: function () {
-                    return Promise.resolve([]);
-                  },
-                };
-              },
-              // categories query path: from().where().orderBy()
+              // Two callers hit this path after Fix-1:
+              //   budgetByTrips  → from().where()             (direct await, no orderBy)
+              //   categories query → from().where().orderBy()
+              //
+              // We return a thenable so budgetByTrips can await it directly (→ [])
+              // AND expose .orderBy() so the categories query chain resolves to
+              // state.categoryRows.  dailyBudget is not asserted by summary tests
+              // so returning [] for budgetByTrips is fine.
               where: function () {
                 return {
-                  orderBy: function () {
+                  // Direct await by budgetByTrips: resolve to empty array
+                  then(
+                    onFulfilled: (v: unknown[]) => unknown,
+                    onRejected?: (e: unknown) => unknown,
+                  ) {
+                    return Promise.resolve([]).then(onFulfilled, onRejected);
+                  },
+                  catch(onRejected: (e: unknown) => unknown) {
+                    return Promise.resolve([]).catch(onRejected);
+                  },
+                  finally(onFinally: () => void) {
+                    return Promise.resolve([]).finally(onFinally);
+                  },
+                  // Chained by the categories query: resolve to real category rows
+                  orderBy() {
                     return Promise.resolve(state.categoryRows);
                   },
                 };

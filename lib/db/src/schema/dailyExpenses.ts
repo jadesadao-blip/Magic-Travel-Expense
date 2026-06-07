@@ -7,31 +7,46 @@ import {
   boolean,
   date,
   timestamp,
+  index,
 } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
+import { tripsTable } from "./trips";
+import { budgetCategoriesTable } from "./budgetCategories";
 
-export const dailyExpensesTable = pgTable("daily_expenses", {
-  id: serial("id").primaryKey(),
-  tripId: integer("trip_id").notNull(),
-  categoryId: integer("category_id"),
-  expenseDate: date("expense_date", { mode: "string" }).notNull(),
-  description: text("description").notNull().default(""),
-  amountPaid: doublePrecision("amount_paid").notNull().default(0),
-  currency: text("currency").notNull().default("LAK"),
-  exchangeRate: doublePrecision("exchange_rate").notNull().default(1),
-  amountLak: doublePrecision("amount_lak").notNull().default(0),
-  budgetAmount: doublePrecision("budget_amount"),
-  isNoBill: boolean("is_no_bill").notNull().default(false),
-  remark: text("remark"),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .notNull()
-    .defaultNow()
-    .$onUpdate(() => new Date()),
-});
+export const dailyExpensesTable = pgTable(
+  "daily_expenses",
+  {
+    id: serial("id").primaryKey(),
+    tripId: integer("trip_id")
+      .notNull()
+      .references(() => tripsTable.id, { onDelete: "cascade" }),
+    categoryId: integer("category_id").references(
+      () => budgetCategoriesTable.id,
+      { onDelete: "set null" },
+    ),
+    expenseDate: date("expense_date", { mode: "string" }).notNull(),
+    description: text("description").notNull().default(""),
+    amountPaid: doublePrecision("amount_paid").notNull().default(0),
+    currency: text("currency").notNull().default("LAK"),
+    exchangeRate: doublePrecision("exchange_rate").notNull().default(1),
+    amountLak: doublePrecision("amount_lak").notNull().default(0),
+    budgetAmount: doublePrecision("budget_amount"),
+    isNoBill: boolean("is_no_bill").notNull().default(false),
+    remark: text("remark"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index("daily_expenses_trip_id_idx").on(table.tripId),
+    index("daily_expenses_expense_date_idx").on(table.expenseDate),
+  ],
+);
 
 export const insertDailyExpenseSchema = createInsertSchema(
   dailyExpensesTable,

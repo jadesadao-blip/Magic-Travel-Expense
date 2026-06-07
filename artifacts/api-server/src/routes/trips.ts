@@ -34,6 +34,7 @@ import {
   serializeCategory,
   serializeExpense,
   attachmentsByExpenses,
+  lakRate,
 } from "../lib/tripData";
 
 const router: IRouter = Router();
@@ -114,13 +115,17 @@ router.post("/trips", requireAuth, async (req, res): Promise<void> => {
 
   if (data.categories && data.categories.length > 0) {
     await db.insert(budgetCategoriesTable).values(
-      data.categories.map((c) => ({
-        tripId: trip.id,
-        categoryName: c.categoryName,
-        subItem: c.subItem ?? null,
-        allocatedAmount: c.allocatedAmount,
-        currency: c.currency ?? "LAK",
-      })),
+      data.categories.map((c) => {
+        const currency = c.currency ?? "LAK";
+        return {
+          tripId: trip.id,
+          categoryName: c.categoryName,
+          subItem: c.subItem ?? null,
+          allocatedAmount: c.allocatedAmount,
+          currency,
+          rateSnapshot: lakRate(currency, rates),
+        };
+      }),
     );
   }
 

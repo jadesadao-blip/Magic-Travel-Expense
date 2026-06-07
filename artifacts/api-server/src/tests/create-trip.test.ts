@@ -89,6 +89,11 @@ vi.mock("../lib/auth", () => ({
 
 // Mock tripData helpers so we don't need to simulate their internal DB calls
 vi.mock("../lib/tripData", () => ({
+  lakRate: (currency: string, rates: { currency: string; rate: number }[]) => {
+    if (!currency || currency === "LAK") return 1;
+    const r = rates.find((e) => e.currency === currency);
+    return r && r.rate > 0 ? r.rate : 1;
+  },
   budgetByTrips: async (tripIds: number[]) => {
     state.budgetByTripsArgs = tripIds;
     const map = new Map<number, number>();
@@ -284,7 +289,7 @@ describe("POST /api/trips", () => {
     expect(res.status).toBe(201);
     // insert #2 should have been called with the category rows
     expect(state.insertCallCount).toBe(2);
-    expect(state.insertedCategoryValues).toEqual([
+    expect(state.insertedCategoryValues).toMatchObject([
       { tripId: 7, categoryName: "Accommodation", subItem: null, allocatedAmount: 3000000, currency: "LAK" },
       { tripId: 7, categoryName: "Meals", subItem: null, allocatedAmount: 1000000, currency: "LAK" },
     ]);

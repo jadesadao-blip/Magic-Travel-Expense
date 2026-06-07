@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, asc } from "drizzle-orm";
+import { and, eq, asc } from "drizzle-orm";
 import {
   db,
   tripsTable,
@@ -29,6 +29,8 @@ import {
 
 const router: IRouter = Router();
 
+const LOCKED_STATUSES = ["SUBMITTED", "APPROVED", "CLEARED"];
+
 function canAccessTrip(trip: Trip, user: User): boolean {
   return trip.ownerId === user.id || canSeeAllTrips(user);
 }
@@ -54,6 +56,28 @@ async function categoryName(
     .from(budgetCategoriesTable)
     .where(eq(budgetCategoriesTable.id, categoryId));
   return c?.name ?? null;
+}
+
+/**
+ * Fix 2 — Cross-Trip CategoryId Injection Guard.
+ * Verifies the category exists AND belongs to the given trip.
+ * Returns true if valid (or categoryId is null/undefined).
+ */
+async function validateCategoryOwnership(
+  categoryId: number | null | undefined,
+  tripId: number,
+): Promise<boolean> {
+  if (categoryId == null) return true;
+  const [cat] = await db
+    .select({ tripId: budgetCategoriesTable.tripId })
+    .from(budgetCategoriesTable)
+    .where(
+      and(
+        eq(budgetCategoriesTable.id, categoryId),
+        eq(budgetCategoriesTable.tripId, tripId),
+      ),
+    );
+  return cat != null;
 }
 
 router.get(
@@ -129,6 +153,21 @@ router.post(
       res.status(403).json({ error: "Forbidden" });
       return;
     }
+
+    // Fix 4 — Status Mutation Lock
+    if (LOCKED_STATUSES.includes(trip.status)) {
+      res.status(403).json({
+        error: `ບໍ່ສາມາດເພີ່ມລາຍຈ່າຍໄດ້: ທຣິບຢູ່ໃນຂັ້ນຕອນ ${trip.status}`,
+      });
+      return;
+    }
+
+    // Fix 2 — Cross-Trip CategoryId Injection Guard
+    if (!(await validateCategoryOwnership(data.categoryId, trip.id))) {
+      res.status(400).json({ error: "categoryId ບໍ່ຖືກຕ້ອງ ຫຼື ບໍ່ຂຶ້ນກັບທຣິບນີ້" });
+      return;
+    }
+
     if (data.isNoBill && (!data.remark || data.remark.trim() === "")) {
       res
         .status(400)
@@ -210,6 +249,22 @@ router.patch(
     if (!trip || !canMutateTrip(trip, req.appUser!)) {
       res.status(403).json({ error: "Forbidden" });
       return;
+    }
+
+    // Fix 4 — Status Mutation Lock
+    if (LOCKED_STATUSES.includes(trip.status)) {
+      res.status(403).json({
+        error: `ບໍ່ສາມາດແກ້ໄຂໄດ້: ທຣິບຢູ່ໃນຂັ້ນຕອນ ${trip.status}`,
+      });
+      return;
+    }
+
+    // Fix 2 — Cross-Trip CategoryId Injection Guard (only when categoryId is being changed)
+    if (data.categoryId !== undefined) {
+      if (!(await validateCategoryOwnership(data.categoryId, trip.id))) {
+        res.status(400).json({ error: "categoryId ບໍ່ຖືກຕ້ອງ ຫຼື ບໍ່ຂຶ້ນກັບທຣິບນີ້" });
+        return;
+      }
     }
 
     const nextIsNoBill = data.isNoBill ?? existing.isNoBill;
@@ -297,6 +352,14 @@ router.delete(
     const trip = await loadTrip(existing.tripId);
     if (!trip || !canMutateTrip(trip, req.appUser!)) {
       res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+
+    // Fix 4 — Status Mutation Lock
+    if (LOCKED_STATUSES.includes(trip.status)) {
+      res.status(403).json({
+        error: `ບໍ່ສາມາດລຶບໄດ້: ທຣິບຢູ່ໃນຂັ້ນຕອນ ${trip.status}`,
+      });
       return;
     }
 

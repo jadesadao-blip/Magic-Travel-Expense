@@ -15,7 +15,7 @@ import {
   DeleteCategoryParams,
 } from "@workspace/api-zod";
 import { requireAuth } from "../lib/auth";
-import { serializeCategory } from "../lib/tripData";
+import { serializeCategory, lakRate } from "../lib/tripData";
 import type { User } from "@workspace/db";
 
 const router: IRouter = Router();
@@ -25,13 +25,14 @@ type TripMutationResult = "ok" | "not_found" | "forbidden";
 async function checkTripMutation(
   tripId: number,
   user: User,
-): Promise<TripMutationResult> {
+): Promise<{ result: TripMutationResult; exchangeRates?: { currency: string; rate: number }[] }> {
   const [trip] = await db
     .select()
     .from(tripsTable)
     .where(eq(tripsTable.id, tripId));
-  if (!trip) return "not_found";
-  return trip.ownerId === user.id ? "ok" : "forbidden";
+  if (!trip) return { result: "not_found" };
+  if (trip.ownerId !== user.id) return { result: "forbidden" };
+  return { result: "ok", exchangeRates: (trip.exchangeRates as { currency: string; rate: number }[]) ?? [] };
 }
 
 async function categorySpent(categoryId: number): Promise<number> {
@@ -56,15 +57,18 @@ router.post(
       res.status(400).json({ error: parsed.error.message });
       return;
     }
-    const tripCheck = await checkTripMutation(params.data.tripId, req.appUser!);
-    if (tripCheck === "not_found") {
+    const { result, exchangeRates } = await checkTripMutation(params.data.tripId, req.appUser!);
+    if (result === "not_found") {
       res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
       return;
     }
-    if (tripCheck === "forbidden") {
+    if (result === "forbidden") {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
+
+    const currency = parsed.data.currency ?? "LAK";
+    const rateSnapshot = lakRate(currency, exchangeRates ?? []);
 
     const [category] = await db
       .insert(budgetCategoriesTable)
@@ -73,15 +77,12 @@ router.post(
         categoryName: parsed.data.categoryName,
         subItem: parsed.data.subItem ?? null,
         allocatedAmount: parsed.data.allocatedAmount,
-        currency: parsed.data.currency ?? "LAK",
+        currency,
+        rateSnapshot,
       })
       .returning();
 
-    const [tripForRates] = await db
-      .select({ exchangeRates: tripsTable.exchangeRates })
-      .from(tripsTable)
-      .where(eq(tripsTable.id, params.data.tripId));
-    res.status(201).json(serializeCategory(category, 0, tripForRates?.exchangeRates ?? []));
+    res.status(201).json(serializeCategory(category, 0));
   },
 );
 
@@ -107,24 +108,23 @@ router.patch(
       res.status(404).json({ error: "ບໍ່ພົບໝວດງົບປະມານ" });
       return;
     }
-    const tripCheck = await checkTripMutation(existing.tripId, req.appUser!);
-    if (tripCheck !== "ok") {
+    const { result, exchangeRates } = await checkTripMutation(existing.tripId, req.appUser!);
+    if (result !== "ok") {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
 
+    const nextCurrency = parsed.data.currency ?? existing.currency;
+    const rateSnapshot = lakRate(nextCurrency, exchangeRates ?? []);
+
     const [updated] = await db
       .update(budgetCategoriesTable)
-      .set(parsed.data)
+      .set({ ...parsed.data, rateSnapshot })
       .where(eq(budgetCategoriesTable.id, params.data.categoryId))
       .returning();
 
     const spent = await categorySpent(updated.id);
-    const [tripForRates] = await db
-      .select({ exchangeRates: tripsTable.exchangeRates })
-      .from(tripsTable)
-      .where(eq(tripsTable.id, updated.tripId));
-    res.json(UpdateCategoryResponse.parse(serializeCategory(updated, spent, tripForRates?.exchangeRates ?? [])));
+    res.json(UpdateCategoryResponse.parse(serializeCategory(updated, spent)));
   },
 );
 
@@ -145,8 +145,8 @@ router.delete(
       res.status(404).json({ error: "ບໍ່ພົບໝວດງົບປະມານ" });
       return;
     }
-    const tripCheck = await checkTripMutation(existing.tripId, req.appUser!);
-    if (tripCheck !== "ok") {
+    const { result } = await checkTripMutation(existing.tripId, req.appUser!);
+    if (result !== "ok") {
       res.status(403).json({ error: "Forbidden" });
       return;
     }

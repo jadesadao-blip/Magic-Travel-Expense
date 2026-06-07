@@ -60,8 +60,9 @@ const state = vi.hoisted(() => ({
   // Rows returned from attachmentsByExpenses
   attachmentRows: [] as Record<string, unknown>[],
 
-  // Rows returned from budgetByTrips (budgetCategoriesTable ⋈ tripsTable).
-  // Each row must have: tripId, allocatedAmount, currency, exchangeRates.
+  // Rows returned from budgetByTrips (budgetCategoriesTable).
+  // Each row must have: tripId, allocatedAmount, rateSnapshot.
+  // rateSnapshot replaces the old exchangeRates join (Fix-1: frozen rate on row).
   // Defaults to [] so dailyBudget is 0 unless the test explicitly sets this.
   budgetCategoryRows: [] as Record<string, unknown>[],
 
@@ -115,6 +116,7 @@ vi.mock("drizzle-orm", async (importOriginal) => {
     eq: (..._args: unknown[]) => ({ __op: "eq" }),
     asc: (col: unknown) => ({ __order: "asc" as const, col }),
     desc: (col: unknown) => ({ __order: "desc" as const, col }),
+    inArray: (..._args: unknown[]) => ({ __op: "inArray" }),
   };
 });
 
@@ -137,7 +139,7 @@ vi.mock("../lib/auth", () => ({
 //
 //   select #1  → loadTripWithOwner uses from(tripsTable).innerJoin(usersTable).where()
 //   leftJoin   → expenses query uses from(dailyExpensesTable).leftJoin().where().orderBy()
-//   select #2a → budgetByTrips uses from(budgetCategoriesTable).innerJoin(tripsTable).where()
+//   select #2a → budgetByTrips uses from(budgetCategoriesTable).where()  [Fix-1: no innerJoin]
 //   select #2b → attachmentsByExpenses uses from(attachmentsTable).where()
 //
 // The `from()` mock differentiates query paths by inspecting the table object:
@@ -151,16 +153,12 @@ vi.mock("@workspace/db", () => ({
     select: function (_fields?: unknown) {
       return {
         from: function (_table: unknown) {
-          // budgetByTrips: from(budgetCategoriesTable).innerJoin(tripsTable).where()
+          // budgetByTrips: from(budgetCategoriesTable).where()  (Fix-1: no innerJoin needed)
           // Identified by the presence of a `categoryName` marker on the table object.
           if ((_table as Record<string, unknown>)?.categoryName !== undefined) {
             return {
-              innerJoin: function (_table2: unknown, _on: unknown) {
-                return {
-                  where: function () {
-                    return Promise.resolve([...state.budgetCategoryRows]);
-                  },
-                };
+              where: function () {
+                return Promise.resolve([...state.budgetCategoryRows]);
               },
             };
           }
@@ -493,7 +491,7 @@ describe("GET /api/trips/:tripId/timeline", () => {
       { expense: makeExpenseRow({ id: 20, expenseDate: "2025-06-03", amountLak: 30000 }), categoryName: null },
     ];
     state.budgetCategoryRows = [
-      { tripId: 10, allocatedAmount: "1000000", currency: "LAK", exchangeRates: [] },
+      { tripId: 10, allocatedAmount: "1000000", rateSnapshot: 1 },
     ];
 
     const res = await request(app).get(TIMELINE_ROUTE);

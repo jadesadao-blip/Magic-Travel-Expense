@@ -55,6 +55,10 @@ const state = vi.hoisted(() => ({
   insertedExpenseValues: null as unknown,
   insertedAttachmentValues: null as unknown,
 
+  // Set to true when the test sends a categoryId — causes an extra SELECT
+  // for validateCategoryOwnership (Fix-2) before the categoryName lookup.
+  hasCategoryId: false,
+
   // Call counters reset in beforeEach
   selectCallCount: 0,
   insertCallCount: 0,
@@ -128,13 +132,18 @@ vi.mock("@workspace/db", () => ({
                   state.tripRow ? [state.tripRow] : [],
                 );
               }
-              if (state.selectCallCount === 2) {
-                // categoryName lookup
-                return Promise.resolve(
-                  state.categoryName ? [{ name: state.categoryName }] : [],
-                );
+              // Fix-2: when the request includes a categoryId, validateCategoryOwnership
+              // fires an extra SELECT before the categoryName lookup. Detect this via
+              // state.hasCategoryId and respond with a valid ownership row so the
+              // handler proceeds; the next call is then the real categoryName lookup.
+              if (state.hasCategoryId && state.selectCallCount === 2) {
+                // validateCategoryOwnership — return a row to signal valid ownership
+                return Promise.resolve([{ tripId: 10 }]);
               }
-              return Promise.resolve([]);
+              // categoryName lookup
+              return Promise.resolve(
+                state.categoryName ? [{ name: state.categoryName }] : [],
+              );
             },
           };
         },
@@ -237,6 +246,7 @@ describe("POST /api/trips/:tripId/expenses", () => {
     state.expenseRow = makeExpenseRow();
     state.attachmentRows = [];
     state.categoryName = null;
+    state.hasCategoryId = false;
     state.insertedExpenseValues = null;
     state.insertedAttachmentValues = null;
   });
@@ -292,6 +302,7 @@ describe("POST /api/trips/:tripId/expenses", () => {
   it("includes the categoryName in the response when a category is set", async () => {
     state.expenseRow = makeExpenseRow({ categoryId: 5 });
     state.categoryName = "Accommodation";
+    state.hasCategoryId = true; // triggers validateCategoryOwnership SELECT (Fix-2)
 
     const res = await request(app)
       .post(BASE_ROUTE)

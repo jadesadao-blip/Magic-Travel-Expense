@@ -25,6 +25,11 @@ export function dayNumberFor(startDate: string, expenseDate: string): number {
   return diff >= 0 ? diff + 1 : 1;
 }
 
+/**
+ * Sum allocated budget per trip using the frozen rateSnapshot stored at
+ * category-creation time. This ensures historical accuracy even if trip
+ * exchange rates are later updated.
+ */
 export async function budgetByTrips(
   tripIds: number[],
 ): Promise<Map<number, number>> {
@@ -34,16 +39,12 @@ export async function budgetByTrips(
     .select({
       tripId: budgetCategoriesTable.tripId,
       allocatedAmount: budgetCategoriesTable.allocatedAmount,
-      currency: budgetCategoriesTable.currency,
-      exchangeRates: tripsTable.exchangeRates,
+      rateSnapshot: budgetCategoriesTable.rateSnapshot,
     })
     .from(budgetCategoriesTable)
-    .innerJoin(tripsTable, eq(budgetCategoriesTable.tripId, tripsTable.id))
     .where(inArray(budgetCategoriesTable.tripId, tripIds));
   for (const r of rows) {
-    const lak =
-      Number(r.allocatedAmount) *
-      lakRate(r.currency ?? "LAK", (r.exchangeRates as ExchangeRates) ?? []);
+    const lak = Number(r.allocatedAmount) * (r.rateSnapshot ?? 1);
     map.set(r.tripId, (map.get(r.tripId) ?? 0) + lak);
   }
   return map;
@@ -90,6 +91,10 @@ export type TopCategory = {
   over: boolean;
 };
 
+/**
+ * Uses rateSnapshot (frozen at category creation) so budget percentages
+ * are immune to mid-trip exchange rate changes.
+ */
 export async function topCategoryByTrips(
   tripIds: number[],
 ): Promise<Map<number, TopCategory>> {
@@ -102,11 +107,9 @@ export async function topCategoryByTrips(
       tripId: budgetCategoriesTable.tripId,
       categoryName: budgetCategoriesTable.categoryName,
       allocatedAmount: budgetCategoriesTable.allocatedAmount,
-      currency: budgetCategoriesTable.currency,
-      exchangeRates: tripsTable.exchangeRates,
+      rateSnapshot: budgetCategoriesTable.rateSnapshot,
     })
     .from(budgetCategoriesTable)
-    .innerJoin(tripsTable, eq(budgetCategoriesTable.tripId, tripsTable.id))
     .where(inArray(budgetCategoriesTable.tripId, tripIds));
 
   const expRows = await db
@@ -127,7 +130,7 @@ export async function topCategoryByTrips(
   }
 
   for (const cat of cats) {
-    const rate = lakRate(cat.currency ?? "LAK", (cat.exchangeRates as ExchangeRates) ?? []);
+    const rate = cat.rateSnapshot ?? 1;
     const allocatedLak = Number(cat.allocatedAmount) * rate;
     if (allocatedLak <= 0) continue;
     const spent = spentMap.get(`${cat.tripId}:${cat.id}`) ?? 0;
@@ -168,12 +171,17 @@ export function serializeTrip(
   };
 }
 
+/**
+ * Serializes a budget category. Uses the frozen rateSnapshot stored on the
+ * record — the optional exchangeRates argument is ignored (kept for backward
+ * compatibility with callers that haven't been updated yet).
+ */
 export function serializeCategory(
   category: BudgetCategory,
   spent: number,
-  exchangeRates: ExchangeRates = [],
+  _exchangeRates?: ExchangeRates,
 ) {
-  const rate = lakRate(category.currency ?? "LAK", exchangeRates);
+  const rate = category.rateSnapshot ?? 1;
   const allocatedAmountLak = category.allocatedAmount * rate;
   return {
     id: category.id,

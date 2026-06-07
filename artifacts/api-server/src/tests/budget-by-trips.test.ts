@@ -4,15 +4,19 @@
  * What is verified:
  *  - Empty tripIds array returns an empty map immediately (early-return path)
  *  - All-LAK categories accumulate correctly per trip
- *  - Non-LAK currencies are converted to LAK using the trip's exchange rates
+ *  - Non-LAK currencies convert to LAK using the frozen rateSnapshot stored on
+ *    the budget_categories row (not the live trip exchange rates)
  *  - Multiple trips are aggregated independently in the same call
  *
  * All DB interactions are stubbed — no real Postgres calls are made.
  * The mock pattern mirrors trip-summary.test.ts: vi.hoisted() shared
  * state + vi.mock() factories that close over it.
  *
- * DB call shape for budgetByTrips:
- *   db.select().from(budgetCategoriesTable).innerJoin(tripsTable, ...).where(...)
+ * DB call shape for budgetByTrips (post-Fix-1):
+ *   db.select({tripId,allocatedAmount,rateSnapshot})
+ *     .from(budgetCategoriesTable)
+ *     .where(inArray(...))
+ *   — no innerJoin needed; exchange rate is frozen on the row.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -25,8 +29,7 @@ const state = vi.hoisted(() => ({
   budgetRows: [] as Array<{
     tripId: number;
     allocatedAmount: number | string;
-    currency: string | null;
-    exchangeRates: unknown;
+    rateSnapshot: number | null | undefined;
   }>,
 }));
 
@@ -49,13 +52,9 @@ vi.mock("@workspace/db", () => ({
       return {
         from: function (_table: unknown) {
           return {
-            // budgetByTrips: from().innerJoin(tripsTable).where()
-            innerJoin: function (_t: unknown, _on: unknown) {
-              return {
-                where: function () {
-                  return Promise.resolve(state.budgetRows);
-                },
-              };
+            // budgetByTrips: from().where() — returns rows directly (no innerJoin)
+            where: function () {
+              return Promise.resolve(state.budgetRows);
             },
           };
         },
@@ -68,7 +67,7 @@ vi.mock("@workspace/db", () => ({
     __table: "budgetCategories",
     tripId: "tripId",
     allocatedAmount: "allocatedAmount",
-    currency: "currency",
+    rateSnapshot: "rateSnapshot",
   },
   dailyExpensesTable: { __table: "dailyExpenses" },
   attachmentsTable: { __table: "attachments" },
@@ -102,14 +101,14 @@ describe("budgetByTrips", () => {
   });
 
   // -------------------------------------------------------------------------
-  // All-LAK categories
+  // All-LAK categories (rateSnapshot = 1)
   // -------------------------------------------------------------------------
 
   it("aggregates multiple LAK categories for a single trip", async () => {
     state.budgetRows = [
-      { tripId: 1, allocatedAmount: 300000, currency: "LAK", exchangeRates: [] },
-      { tripId: 1, allocatedAmount: 150000, currency: "LAK", exchangeRates: [] },
-      { tripId: 1, allocatedAmount: 50000,  currency: null,  exchangeRates: [] },
+      { tripId: 1, allocatedAmount: 300000, rateSnapshot: 1 },
+      { tripId: 1, allocatedAmount: 150000, rateSnapshot: 1 },
+      { tripId: 1, allocatedAmount: 50000,  rateSnapshot: 1 },
     ];
 
     const result = await budgetByTrips([1]);
@@ -119,7 +118,7 @@ describe("budgetByTrips", () => {
 
   it("returns 1-to-1 LAK total when there is a single category", async () => {
     state.budgetRows = [
-      { tripId: 7, allocatedAmount: 1000000, currency: "LAK", exchangeRates: [] },
+      { tripId: 7, allocatedAmount: 1000000, rateSnapshot: 1 },
     ];
 
     const result = await budgetByTrips([7]);
@@ -128,18 +127,13 @@ describe("budgetByTrips", () => {
   });
 
   // -------------------------------------------------------------------------
-  // Currency conversion
+  // Currency conversion via frozen rateSnapshot
   // -------------------------------------------------------------------------
 
-  it("converts a foreign-currency category to LAK using the trip exchange rate", async () => {
-    // 200 THB × 160 LAK/THB = 32 000 LAK
+  it("converts a foreign-currency category to LAK using the frozen rateSnapshot", async () => {
+    // 200 THB × rateSnapshot 160 LAK/THB = 32 000 LAK
     state.budgetRows = [
-      {
-        tripId: 2,
-        allocatedAmount: 200,
-        currency: "THB",
-        exchangeRates: [{ currency: "THB", rate: 160 }],
-      },
+      { tripId: 2, allocatedAmount: 200, rateSnapshot: 160 },
     ];
 
     const result = await budgetByTrips([2]);
@@ -147,15 +141,10 @@ describe("budgetByTrips", () => {
     expect(result.get(2)).toBe(32000);
   });
 
-  it("falls back to rate=1 when currency is unknown (no matching exchange-rate entry)", async () => {
-    // Currency "XYZ" has no rate → treated as 1:1, so 500 XYZ = 500 LAK
+  it("falls back to rate=1 when rateSnapshot is null or undefined", async () => {
+    // rateSnapshot missing → treated as 1:1, so 500 = 500 LAK
     state.budgetRows = [
-      {
-        tripId: 3,
-        allocatedAmount: 500,
-        currency: "XYZ",
-        exchangeRates: [{ currency: "USD", rate: 20000 }],
-      },
+      { tripId: 3, allocatedAmount: 500, rateSnapshot: null },
     ];
 
     const result = await budgetByTrips([3]);
@@ -164,20 +153,10 @@ describe("budgetByTrips", () => {
   });
 
   it("mixes LAK and foreign-currency categories in a single trip", async () => {
-    // 100 000 LAK + 50 USD × 20 000 = 1 100 000 LAK
+    // 100 000 LAK (rate 1) + 50 USD (rate 20 000) = 1 100 000 LAK
     state.budgetRows = [
-      {
-        tripId: 4,
-        allocatedAmount: 100000,
-        currency: "LAK",
-        exchangeRates: [{ currency: "USD", rate: 20000 }],
-      },
-      {
-        tripId: 4,
-        allocatedAmount: 50,
-        currency: "USD",
-        exchangeRates: [{ currency: "USD", rate: 20000 }],
-      },
+      { tripId: 4, allocatedAmount: 100000, rateSnapshot: 1 },
+      { tripId: 4, allocatedAmount: 50,     rateSnapshot: 20000 },
     ];
 
     const result = await budgetByTrips([4]);
@@ -191,9 +170,9 @@ describe("budgetByTrips", () => {
 
   it("accumulates budgets independently for multiple trips", async () => {
     state.budgetRows = [
-      { tripId: 10, allocatedAmount: 200000, currency: "LAK", exchangeRates: [] },
-      { tripId: 10, allocatedAmount: 100000, currency: "LAK", exchangeRates: [] },
-      { tripId: 11, allocatedAmount: 500000, currency: "LAK", exchangeRates: [] },
+      { tripId: 10, allocatedAmount: 200000, rateSnapshot: 1 },
+      { tripId: 10, allocatedAmount: 100000, rateSnapshot: 1 },
+      { tripId: 11, allocatedAmount: 500000, rateSnapshot: 1 },
     ];
 
     const result = await budgetByTrips([10, 11]);
@@ -206,7 +185,7 @@ describe("budgetByTrips", () => {
   it("returns zero budget for a trip that has no categories even when others do", async () => {
     // tripId 20 has categories; tripId 21 has none (no rows come back for it)
     state.budgetRows = [
-      { tripId: 20, allocatedAmount: 400000, currency: "LAK", exchangeRates: [] },
+      { tripId: 20, allocatedAmount: 400000, rateSnapshot: 1 },
     ];
 
     const result = await budgetByTrips([20, 21]);
@@ -219,8 +198,8 @@ describe("budgetByTrips", () => {
   it("handles string allocatedAmount values by coercing via Number()", async () => {
     // DB drivers may return numeric columns as strings
     state.budgetRows = [
-      { tripId: 5, allocatedAmount: "250000", currency: "LAK", exchangeRates: [] },
-      { tripId: 5, allocatedAmount: "75000",  currency: "LAK", exchangeRates: [] },
+      { tripId: 5, allocatedAmount: "250000", rateSnapshot: 1 },
+      { tripId: 5, allocatedAmount: "75000",  rateSnapshot: 1 },
     ];
 
     const result = await budgetByTrips([5]);
