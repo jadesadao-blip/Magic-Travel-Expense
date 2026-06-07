@@ -1,0 +1,630 @@
+/**
+ * Integration tests for the trip summary endpoint.
+ *
+ * Covers the GET /api/trips/:tripId/summary handler:
+ *
+ * What is verified:
+ *  - Each category's spentAmount equals the sum of its expenses
+ *  - Each category's remaining = allocatedAmount − spentAmount
+ *  - totalBudget = sum of all category allocations
+ *  - totalSpent = sum of all expense amountLak values
+ *  - balanceType is "REFUND" when under budget, "REIMBURSE" when over, "BALANCED" when equal
+ *  - A category with no expenses shows spentAmount=0, remaining=allocatedAmount
+ *  - Expenses with a deleted category (categoryId set, no matching row in
+ *    budgetCategoriesTable) still count toward totalSpent but not any category's spent
+ *  - A non-owner EMPLOYEE receives 403; MANAGER and FINANCE may access
+ *  - An unknown tripId returns 404; a non-numeric tripId returns 400
+ *
+ * All DB interactions are stubbed — no real Postgres calls are made.
+ * The mock pattern mirrors trip-timeline.test.ts: vi.hoisted() shared
+ * state + vi.mock() factories that close over it.
+ *
+ * DB call sequence for GET /api/trips/:tripId/summary:
+ *   innerJoin  → loadTripWithOwner      (tripsTable ⋈ usersTable)
+ *   select #1  → categories             (budgetCategoriesTable, .where().orderBy())
+ *   select #2  → spentByCategories      (dailyExpensesTable, .where().groupBy())
+ *   select #3  → spentByTrips           (dailyExpensesTable, .where().groupBy())
+ *   leftJoin   → buildTimeline expenses (dailyExpensesTable ⋈ budgetCategoriesTable,
+ *                                        .where().orderBy())
+ *   select #4  → attachmentsByExpenses  (attachmentsTable, .where())
+ */
+
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import request from "supertest";
+
+// ---------------------------------------------------------------------------
+// Hoisted shared state — created BEFORE vi.mock() factories run
+// ---------------------------------------------------------------------------
+
+const state = vi.hoisted(() => ({
+  requestingUser: { id: 1, role: "EMPLOYEE" as string },
+
+  // What loadTripWithOwner returns (null → 404). Shape: { trip, ownerName }.
+  tripRow: null as null | {
+    trip: {
+      id: number;
+      ownerId: number;
+      startDate: string;
+      endDate: string;
+      tripName: string;
+      destination: string;
+      baseCurrency: string;
+      status: string;
+      exchangeRates: unknown[];
+      createdAt: string;
+    };
+    ownerName: string;
+  },
+
+  // Rows returned from the budgetCategoriesTable select
+  categoryRows: [] as Array<{
+    id: number;
+    tripId: number;
+    categoryName: string;
+    allocatedAmount: number;
+    createdAt: string;
+  }>,
+
+  // Rows returned from spentByCategories (dailyExpenses .where().groupBy() call 1)
+  spentByCategoryRows: [] as Array<{ categoryId: number | null; total: number }>,
+
+  // Rows returned from spentByTrips (dailyExpenses .where().groupBy() call 2)
+  spentByTripRows: [] as Array<{ tripId: number; total: number }>,
+
+  // Rows returned from buildTimeline expenses (dailyExpenses .leftJoin().where().orderBy())
+  expenseRows: [] as Array<{
+    expense: Record<string, unknown>;
+    categoryName: string | null;
+  }>,
+
+  // Rows returned from attachmentsByExpenses
+  attachmentRows: [] as Record<string, unknown>[],
+
+  // Counter for dailyExpenses from().where().groupBy() calls — used to route
+  // between spentByCategories (#1) and spentByTrips (#2).
+  groupByCallCount: 0,
+}));
+
+// ---------------------------------------------------------------------------
+// Module mocks
+// ---------------------------------------------------------------------------
+
+vi.mock("pino-http", () => ({
+  default: () => (req: any, _res: any, next: any) => {
+    req.log = {
+      error: vi.fn(),
+      warn: vi.fn(),
+      info: vi.fn(),
+      debug: vi.fn(),
+    };
+    next();
+  },
+}));
+
+vi.mock("../lib/logger", () => ({
+  logger: {
+    error: vi.fn(),
+    warn: vi.fn(),
+    info: vi.fn(),
+    debug: vi.fn(),
+  },
+}));
+
+vi.mock("@clerk/express", () => ({
+  clerkMiddleware: () => (_req: any, _res: any, next: any) => next(),
+  getAuth: () => ({ userId: "test_clerk_user" }),
+  clerkClient: {},
+}));
+
+vi.mock("drizzle-orm", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("drizzle-orm")>();
+  return {
+    ...actual,
+    eq: (..._args: unknown[]) => ({ __op: "eq" }),
+    asc: (col: unknown) => ({ __order: "asc" as const, col }),
+    desc: (col: unknown) => ({ __order: "desc" as const, col }),
+    inArray: (..._args: unknown[]) => ({ __op: "inArray" }),
+  };
+});
+
+vi.mock("../lib/auth", () => ({
+  requireAuth: (req: any, _res: any, next: any) => {
+    req.appUser = {
+      id: state.requestingUser.id,
+      role: state.requestingUser.role,
+      clerkUserId: "test_clerk_user",
+      fullName: "Test User",
+      email: null,
+    };
+    next();
+  },
+  canSeeAllTrips: (user: any) =>
+    user.role === "MANAGER" || user.role === "FINANCE",
+}));
+
+// Drizzle mock — handles the full call sequence for GET /api/trips/:tripId/summary:
+//
+//   tripsTable:          from().innerJoin().where() → loadTripWithOwner
+//   budgetCategories:    from().where().orderBy()   → categories query
+//   dailyExpenses:
+//     from().where().groupBy() call 1               → spentByCategories
+//     from().where().groupBy() call 2               → spentByTrips
+//     from().leftJoin().where().orderBy()           → buildTimeline expenses
+//   attachmentsTable:    from().where()             → attachmentsByExpenses
+//
+// Table identity is conveyed via __table markers on the stub objects below.
+vi.mock("@workspace/db", () => ({
+  db: {
+    select: function (_fields?: unknown) {
+      return {
+        from: function (table: any) {
+          // ------------------------------------------------------------------
+          // tripsTable — loadTripWithOwner
+          // ------------------------------------------------------------------
+          if (table.__table === "trips") {
+            return {
+              innerJoin: function (_t: unknown, _on: unknown) {
+                return {
+                  where: function () {
+                    return Promise.resolve(
+                      state.tripRow ? [state.tripRow] : [],
+                    );
+                  },
+                };
+              },
+            };
+          }
+
+          // ------------------------------------------------------------------
+          // budgetCategoriesTable — categories query: .where().orderBy()
+          // ------------------------------------------------------------------
+          if (table.__table === "budgetCategories") {
+            return {
+              where: function () {
+                return {
+                  orderBy: function () {
+                    return Promise.resolve(state.categoryRows);
+                  },
+                };
+              },
+            };
+          }
+
+          // ------------------------------------------------------------------
+          // dailyExpensesTable — three distinct call shapes
+          // ------------------------------------------------------------------
+          if (table.__table === "dailyExpenses") {
+            return {
+              // buildTimeline path: from().leftJoin().where().orderBy()
+              leftJoin: function (_t: unknown, _on: unknown) {
+                return {
+                  where: function () {
+                    return {
+                      orderBy: function () {
+                        return Promise.resolve([...state.expenseRows]);
+                      },
+                    };
+                  },
+                };
+              },
+
+              // spentByCategories / spentByTrips path: from().where().groupBy()
+              // Distinguished by groupByCallCount:
+              //   call 1 (groupByCallCount becomes 1) → spentByCategories rows
+              //   call 2 (groupByCallCount becomes 2) → spentByTrips rows
+              where: function () {
+                return {
+                  groupBy: function () {
+                    state.groupByCallCount++;
+                    if (state.groupByCallCount === 1) {
+                      return Promise.resolve(state.spentByCategoryRows);
+                    }
+                    return Promise.resolve(state.spentByTripRows);
+                  },
+                };
+              },
+            };
+          }
+
+          // ------------------------------------------------------------------
+          // attachmentsTable — attachmentsByExpenses: from().where()
+          // ------------------------------------------------------------------
+          return {
+            where: function () {
+              return Promise.resolve(state.attachmentRows);
+            },
+          };
+        },
+      };
+    },
+  },
+
+  tripsTable: { __table: "trips" },
+  usersTable: { __table: "users" },
+  budgetCategoriesTable: {
+    __table: "budgetCategories",
+    id: "id",
+    tripId: "tripId",
+    categoryName: "categoryName",
+    allocatedAmount: "allocatedAmount",
+  },
+  dailyExpensesTable: {
+    __table: "dailyExpenses",
+    id: "id",
+    tripId: "tripId",
+    categoryId: "categoryId",
+    expenseDate: "expenseDate",
+    amountLak: "amountLak",
+  },
+  attachmentsTable: { __table: "attachments" },
+}));
+
+// ---------------------------------------------------------------------------
+// Import the Express app AFTER all mocks are in place
+// ---------------------------------------------------------------------------
+
+import app from "../app";
+
+// ---------------------------------------------------------------------------
+// Fixture helpers
+// ---------------------------------------------------------------------------
+
+function makeTripRow(ownerId = 1) {
+  return {
+    trip: {
+      id: 10,
+      ownerId,
+      startDate: "2025-06-01",
+      endDate: "2025-06-10",
+      tripName: "Thailand Trip",
+      destination: "Bangkok",
+      baseCurrency: "LAK",
+      status: "ACTIVE",
+      exchangeRates: [],
+      createdAt: "2025-06-01T00:00:00Z",
+    },
+    ownerName: "Test User",
+  };
+}
+
+function makeCategoryRow(
+  id: number,
+  name: string,
+  allocatedAmount: number,
+): {
+  id: number;
+  tripId: number;
+  categoryName: string;
+  allocatedAmount: number;
+  createdAt: string;
+} {
+  return {
+    id,
+    tripId: 10,
+    categoryName: name,
+    allocatedAmount,
+    createdAt: "2025-06-01T00:00:00Z",
+  };
+}
+
+function makeExpenseRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 99,
+    tripId: 10,
+    categoryId: null,
+    expenseDate: "2025-06-03",
+    description: "Dinner",
+    amountPaid: 200,
+    currency: "THB",
+    exchangeRate: 160,
+    amountLak: 32000,
+    isNoBill: false,
+    remark: null,
+    createdAt: "2025-06-03T12:00:00Z",
+    ...overrides,
+  };
+}
+
+const SUMMARY_ROUTE = "/api/trips/10/summary";
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("GET /api/trips/:tripId/summary", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.groupByCallCount = 0;
+    state.requestingUser = { id: 1, role: "EMPLOYEE" };
+    state.tripRow = makeTripRow(1);
+    state.categoryRows = [];
+    state.spentByCategoryRows = [];
+    state.spentByTripRows = [];
+    state.expenseRows = [];
+    state.attachmentRows = [];
+  });
+
+  // -------------------------------------------------------------------------
+  // Category-level totals — the core of this task
+  // -------------------------------------------------------------------------
+
+  it("returns correct spentAmount and remaining per category when expenses exist", async () => {
+    state.categoryRows = [
+      makeCategoryRow(1, "Meals", 500000),
+      makeCategoryRow(2, "Transport", 200000),
+    ];
+    // Meals: 3 expenses totalling 180000; Transport: 1 expense of 50000
+    state.spentByCategoryRows = [
+      { categoryId: 1, total: 180000 },
+      { categoryId: 2, total: 50000 },
+    ];
+    state.spentByTripRows = [{ tripId: 10, total: 230000 }];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty("tripId", 10);
+    expect(res.body).toHaveProperty("tripName", "Thailand Trip");
+
+    const cats = res.body.categories;
+    expect(cats).toHaveLength(2);
+
+    const meals = cats.find((c: { categoryName: string }) => c.categoryName === "Meals");
+    expect(meals).toMatchObject({
+      id: 1,
+      allocatedAmount: 500000,
+      spentAmount: 180000,
+      remaining: 320000,
+    });
+
+    const transport = cats.find((c: { categoryName: string }) => c.categoryName === "Transport");
+    expect(transport).toMatchObject({
+      id: 2,
+      allocatedAmount: 200000,
+      spentAmount: 50000,
+      remaining: 150000,
+    });
+  });
+
+  it("shows spentAmount=0 and remaining=allocatedAmount for a category with no expenses", async () => {
+    state.categoryRows = [
+      makeCategoryRow(1, "Meals", 500000),
+      makeCategoryRow(2, "Entertainment", 100000),
+    ];
+    // Only Meals has any expenses; Entertainment has none
+    state.spentByCategoryRows = [
+      { categoryId: 1, total: 50000 },
+    ];
+    state.spentByTripRows = [{ tripId: 10, total: 50000 }];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+
+    const ent = res.body.categories.find(
+      (c: { categoryName: string }) => c.categoryName === "Entertainment",
+    );
+    expect(ent).toMatchObject({
+      allocatedAmount: 100000,
+      spentAmount: 0,
+      remaining: 100000,
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Trip-level totals and balanceType
+  // -------------------------------------------------------------------------
+
+  it("computes totalBudget as the sum of all category allocations", async () => {
+    state.categoryRows = [
+      makeCategoryRow(1, "Meals", 300000),
+      makeCategoryRow(2, "Transport", 150000),
+      makeCategoryRow(3, "Accommodation", 400000),
+    ];
+    state.spentByCategoryRows = [];
+    state.spentByTripRows = [{ tripId: 10, total: 0 }];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty("totalBudget", 850000);
+  });
+
+  it("returns balanceType REFUND and correct balance when totalSpent < totalBudget", async () => {
+    state.categoryRows = [makeCategoryRow(1, "Meals", 500000)];
+    state.spentByCategoryRows = [{ categoryId: 1, total: 300000 }];
+    state.spentByTripRows = [{ tripId: 10, total: 300000 }];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty("totalBudget", 500000);
+    expect(res.body).toHaveProperty("totalSpent", 300000);
+    expect(res.body).toHaveProperty("balance", 200000);
+    expect(res.body).toHaveProperty("balanceType", "REFUND");
+  });
+
+  it("returns balanceType REIMBURSE and correct balance when totalSpent > totalBudget", async () => {
+    state.categoryRows = [makeCategoryRow(1, "Meals", 100000)];
+    state.spentByCategoryRows = [{ categoryId: 1, total: 350000 }];
+    state.spentByTripRows = [{ tripId: 10, total: 350000 }];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty("totalBudget", 100000);
+    expect(res.body).toHaveProperty("totalSpent", 350000);
+    expect(res.body).toHaveProperty("balance", 250000);
+    expect(res.body).toHaveProperty("balanceType", "REIMBURSE");
+  });
+
+  it("returns balanceType BALANCED and balance=0 when totalSpent equals totalBudget", async () => {
+    state.categoryRows = [makeCategoryRow(1, "Meals", 200000)];
+    state.spentByCategoryRows = [{ categoryId: 1, total: 200000 }];
+    state.spentByTripRows = [{ tripId: 10, total: 200000 }];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty("totalBudget", 200000);
+    expect(res.body).toHaveProperty("totalSpent", 200000);
+    expect(res.body).toHaveProperty("balance", 0);
+    expect(res.body).toHaveProperty("balanceType", "BALANCED");
+  });
+
+  // -------------------------------------------------------------------------
+  // Expenses with deleted categories (orphan expenses)
+  // -------------------------------------------------------------------------
+  //
+  // spentByCategories groups by categoryId in the DB — if the category row
+  // no longer exists the expense still appears in the spent aggregation.
+  // The summary handler maps only the surviving category rows, so orphan
+  // spending does NOT appear in any category's spentAmount but IS included
+  // in totalSpent (computed via spentByTrips separately).
+
+  it("counts orphan expenses (deleted category) in totalSpent but not in any category spentAmount", async () => {
+    // One surviving category; the orphan expense belongs to category 99
+    // which has been deleted and no longer exists in categoryRows.
+    state.categoryRows = [makeCategoryRow(1, "Meals", 300000)];
+    state.spentByCategoryRows = [
+      { categoryId: 1, total: 80000 },
+      { categoryId: 99, total: 40000 }, // orphan — category 99 is gone
+    ];
+    state.spentByTripRows = [{ tripId: 10, total: 120000 }]; // 80000 + 40000
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+
+    // totalSpent includes the orphan expense
+    expect(res.body).toHaveProperty("totalSpent", 120000);
+
+    // The surviving category only reflects its own spending
+    const meals = res.body.categories.find(
+      (c: { categoryName: string }) => c.categoryName === "Meals",
+    );
+    expect(meals).toMatchObject({ spentAmount: 80000, remaining: 220000 });
+
+    // No phantom category row for the deleted one
+    expect(res.body.categories).toHaveLength(1);
+  });
+
+  // -------------------------------------------------------------------------
+  // Zero-expense trip
+  // -------------------------------------------------------------------------
+
+  it("returns totalSpent=0 and balanceType REFUND when the trip has categories but no expenses yet", async () => {
+    state.categoryRows = [
+      makeCategoryRow(1, "Meals", 200000),
+      makeCategoryRow(2, "Transport", 100000),
+    ];
+    state.spentByCategoryRows = [];
+    state.spentByTripRows = [];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty("totalBudget", 300000);
+    expect(res.body).toHaveProperty("totalSpent", 0);
+    // balance = |totalBudget − totalSpent| = 300000; under-budget → REFUND
+    expect(res.body).toHaveProperty("balance", 300000);
+    expect(res.body).toHaveProperty("balanceType", "REFUND");
+    for (const c of res.body.categories) {
+      expect(c.spentAmount).toBe(0);
+      expect(c.remaining).toBe(c.allocatedAmount);
+    }
+  });
+
+  it("returns balance=0 and balanceType BALANCED when both totalBudget and totalSpent are zero", async () => {
+    state.categoryRows = [];
+    state.spentByCategoryRows = [];
+    state.spentByTripRows = [];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty("totalBudget", 0);
+    expect(res.body).toHaveProperty("totalSpent", 0);
+    expect(res.body).toHaveProperty("balance", 0);
+    expect(res.body).toHaveProperty("balanceType", "BALANCED");
+  });
+
+  // -------------------------------------------------------------------------
+  // Timeline days are included in the response
+  // -------------------------------------------------------------------------
+
+  it("includes days array in the summary response", async () => {
+    state.categoryRows = [makeCategoryRow(1, "Meals", 200000)];
+    state.spentByCategoryRows = [{ categoryId: 1, total: 50000 }];
+    state.spentByTripRows = [{ tripId: 10, total: 50000 }];
+    state.expenseRows = [
+      {
+        expense: makeExpenseRow({ id: 1, expenseDate: "2025-06-01", amountLak: 50000, categoryId: 1 }),
+        categoryName: "Meals",
+      },
+    ];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body.days)).toBe(true);
+    expect(res.body.days).toHaveLength(1);
+    expect(res.body.days[0]).toHaveProperty("dayNumber", 1);
+    expect(res.body.days[0].expenses).toHaveLength(1);
+    expect(res.body.days[0].expenses[0]).toHaveProperty("categoryName", "Meals");
+  });
+
+  // -------------------------------------------------------------------------
+  // Access control
+  // -------------------------------------------------------------------------
+
+  it("returns 403 when a non-owner EMPLOYEE requests the summary", async () => {
+    state.requestingUser = { id: 99, role: "EMPLOYEE" };
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(403);
+    expect(res.body).toHaveProperty("error");
+  });
+
+  it("allows a MANAGER who does not own the trip to see the summary", async () => {
+    state.requestingUser = { id: 99, role: "MANAGER" };
+    state.categoryRows = [];
+    state.spentByTripRows = [];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty("tripId", 10);
+  });
+
+  it("allows a FINANCE user who does not own the trip to see the summary", async () => {
+    state.requestingUser = { id: 99, role: "FINANCE" };
+    state.categoryRows = [];
+    state.spentByTripRows = [];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty("tripId", 10);
+  });
+
+  // -------------------------------------------------------------------------
+  // Not found / validation
+  // -------------------------------------------------------------------------
+
+  it("returns 404 when the trip does not exist", async () => {
+    state.tripRow = null;
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(404);
+    expect(res.body).toHaveProperty("error");
+  });
+
+  it("returns 400 when tripId is not a number", async () => {
+    const res = await request(app).get("/api/trips/not-a-number/summary");
+
+    expect(res.status).toBe(400);
+  });
+});
