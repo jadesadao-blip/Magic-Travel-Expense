@@ -1,7 +1,6 @@
 import { eq, inArray, sql } from "drizzle-orm";
 import {
   db,
-  tripsTable,
   budgetCategoriesTable,
   dailyExpensesTable,
   attachmentsTable,
