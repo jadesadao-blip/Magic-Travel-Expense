@@ -274,6 +274,7 @@ export default function TripDetail() {
                     data-testid={`day-budget-bar-${day.dayNumber}`}
                   >
                     <div
+                      data-testid={`day-budget-bar-fill-${day.dayNumber}`}
                       className={`h-full rounded-full transition-all ${
                         status === "over" ? "bg-destructive" : status === "warning" ? "bg-amber-500" : "bg-emerald-500"
                       }`}

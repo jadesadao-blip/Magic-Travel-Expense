@@ -438,6 +438,11 @@ export default function TripDetailScreen() {
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
   const s = makeStyles(colors);
 
+  const categoryColorMap = useMemo(
+    () => (trip ? buildCategoryColorMap(trip) : new Map<number, string>()),
+    [trip],
+  );
+
   const isLoading = tripLoading || timelineLoading;
 
   if (isLoading) {
@@ -451,8 +456,6 @@ export default function TripDetailScreen() {
       </View>
     );
   }
-
-  const categoryColorMap = useMemo(() => buildCategoryColorMap(trip), [trip]);
 
   const pct =
     trip.totalBudget > 0
