@@ -109,11 +109,15 @@ const Carousel = React.forwardRef<
         return
       }
 
-      onSelect(api)
+      // Defer the initial scroll-state read so it runs after the effect body
+      // completes, avoiding a synchronous setState-in-effect that can cause
+      // cascading renders (react-hooks/set-state-in-effect).
+      const timer = setTimeout(() => onSelect(api), 0)
       api.on("reInit", onSelect)
       api.on("select", onSelect)
 
       return () => {
+        clearTimeout(timer)
         api?.off("select", onSelect)
       }
     }, [api, onSelect])

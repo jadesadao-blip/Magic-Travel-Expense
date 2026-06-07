@@ -22,14 +22,17 @@ const ROLE_DESCRIPTIONS: Record<string, string> = {
   FINANCE: "ເຫັນລາຍການເດີນທາງຂອງທຸກຄົນ.",
 };
 
-export default function Settings() {
-  const { data: user, isLoading } = useGetCurrentUser({
-    query: { queryKey: getGetCurrentUserQueryKey() }
-  });
+type UserData = NonNullable<ReturnType<typeof useGetCurrentUser>["data"]>;
+
+function ProfileForm({ user }: { user: UserData }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { signOut } = useClerk();
-  
+
+  // State is initialised directly from the loaded user prop — no useEffect sync needed.
+  const [fullName, setFullName] = React.useState(user.fullName ?? "");
+  const [department, setDepartment] = React.useState(user.department ?? "");
+
   const updateMutation = useUpdateCurrentUser({
     mutation: {
       onSuccess: (updatedUser) => {
@@ -48,32 +51,6 @@ export default function Settings() {
       }
     }
   });
-
-  const [fullName, setFullName] = React.useState("");
-  const [department, setDepartment] = React.useState("");
-
-  React.useEffect(() => {
-    if (user) {
-      setFullName(user.fullName);
-      setDepartment(user.department || "");
-    }
-  }, [user]);
-
-  const handleSaveProfile = () => {
-    updateMutation.mutate({ data: { fullName, department } });
-  };
-
-  if (isLoading) {
-    return (
-      <div className="space-y-6">
-        <Skeleton className="h-8 w-32" />
-        <Skeleton className="h-40 rounded-2xl" />
-        <Skeleton className="h-24 rounded-2xl" />
-      </div>
-    );
-  }
-
-  if (!user) return null;
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-10">
@@ -110,7 +87,7 @@ export default function Settings() {
             />
           </div>
           <Button 
-            onClick={handleSaveProfile} 
+            onClick={() => updateMutation.mutate({ data: { fullName, department } })}
             disabled={updateMutation.isPending || (!fullName.trim())}
             className="w-full mt-2"
           >
@@ -151,4 +128,24 @@ export default function Settings() {
       </div>
     </div>
   );
+}
+
+export default function Settings() {
+  const { data: user, isLoading } = useGetCurrentUser({
+    query: { queryKey: getGetCurrentUserQueryKey() }
+  });
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6">
+        <Skeleton className="h-8 w-32" />
+        <Skeleton className="h-40 rounded-2xl" />
+        <Skeleton className="h-24 rounded-2xl" />
+      </div>
+    );
+  }
+
+  if (!user) return null;
+
+  return <ProfileForm user={user} />;
 }

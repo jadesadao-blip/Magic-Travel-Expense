@@ -18,12 +18,8 @@ export default tseslint.config(
         "warn",
         { allowConstantExport: true },
       ],
-      // react-hooks v7 introduced very strict rules that flag common patterns
-      // (e.g. setState at the end of useEffect for initial state, Math.random in
-      // useMemo for stable random values). Downgrade to warn so they surface
-      // without blocking CI.
-      "react-hooks/set-state-in-effect": "warn",
-      "react-hooks/purity": "warn",
+      "react-hooks/set-state-in-effect": "error",
+      "react-hooks/purity": "error",
     },
   },
 );
