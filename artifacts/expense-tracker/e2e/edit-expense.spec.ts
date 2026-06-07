@@ -176,6 +176,100 @@ test("editing description, amount, and date is reflected in the timeline", async
   }
 });
 
+test("switching to no-bill mode and saving shows the ບໍ່ມີບິນ badge on the expense row", async ({
+  page,
+}) => {
+  await signInAs(page, EMPLOYEE_EMAIL);
+
+  const { tripId } = await createTrip(page);
+
+  try {
+    const expenseId = await createExpenseViaUi(
+      page,
+      tripId,
+      "No-bill mode expense",
+    );
+
+    // Navigate to the trip and open the edit modal.
+    await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+    await page.getByTestId(`expense-row-${expenseId}`).click();
+
+    await expect(page.getByText("ແກ້ໄຂລາຍຈ່າຍ")).toBeVisible();
+
+    // Switch to no-bill mode.
+    await page.getByTestId("tab-nobill").click();
+
+    // Fill in the required remark field.
+    await page.getByTestId("input-remark").fill("ຊື້ດ້ວຍເງິນສົດ ບໍ່ໄດ້ຮັບໃບບິນ");
+
+    const saveButton = page.getByTestId("button-save-expense");
+    await saveButton.click();
+
+    // Modal closes on success.
+    await expect(saveButton).toBeHidden({ timeout: 20_000 });
+
+    // The expense row now shows the ບໍ່ມີບິນ badge.
+    const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
+    await expect(expenseRow).toBeVisible({ timeout: 15_000 });
+    await expect(expenseRow.getByText("ບໍ່ມີບິນ")).toBeVisible();
+
+    // Confirm the API also reflects isNoBill = true.
+    const timeline = await apiFetch<
+      Array<{ expenses: Array<{ id: number; isNoBill: boolean }> }>
+    >(page, "GET", `/trips/${tripId}/timeline`);
+    expect(timeline.status).toBe(200);
+    const updated = timeline
+      .json!.flatMap((d) => d.expenses)
+      .find((e) => e.id === expenseId);
+    expect(updated, "updated expense in timeline").toBeTruthy();
+    expect(updated!.isNoBill).toBe(true);
+  } finally {
+    await apiFetch(page, "DELETE", `/trips/${tripId}`);
+  }
+});
+
+test("saving in no-bill mode without a remark shows a validation error toast", async ({
+  page,
+}) => {
+  await signInAs(page, EMPLOYEE_EMAIL);
+
+  const { tripId } = await createTrip(page);
+
+  try {
+    const expenseId = await createExpenseViaUi(
+      page,
+      tripId,
+      "No-remark validation expense",
+    );
+
+    // Navigate to the trip and open the edit modal.
+    await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+    await page.getByTestId(`expense-row-${expenseId}`).click();
+
+    await expect(page.getByText("ແກ້ໄຂລາຍຈ່າຍ")).toBeVisible();
+
+    // Switch to no-bill mode but leave the remark empty.
+    await page.getByTestId("tab-nobill").click();
+    await page.getByTestId("input-remark").fill("");
+
+    const saveButton = page.getByTestId("button-save-expense");
+    await saveButton.click();
+
+    // The modal must stay open (validation blocked the save).
+    await expect(saveButton).toBeVisible();
+
+    // A destructive toast with the remark-required message must appear.
+    await expect(page.getByText("ກະລຸນາປ້ອນໝາຍເຫດ").first()).toBeVisible({
+      timeout: 5_000,
+    });
+
+    // Dismiss the modal so cleanup can run.
+    await page.keyboard.press("Escape");
+  } finally {
+    await apiFetch(page, "DELETE", `/trips/${tripId}`);
+  }
+});
+
 test("category reassignment through the edit modal is persisted", async ({
   page,
 }) => {
