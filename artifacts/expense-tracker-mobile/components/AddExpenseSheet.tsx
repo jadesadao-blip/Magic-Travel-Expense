@@ -323,7 +323,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
             <Text style={s.sheetTitle}>
               {isEditMode ? "ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ" : "ເພີ່ມຄ່າໃຊ້ຈ່າຍ"}
             </Text>
-            <Pressable onPress={handleClose} style={s.closeBtn}>
+            <Pressable testID="close-expense-sheet" onPress={handleClose} style={s.closeBtn}>
               <Feather name="x" size={20} color={colors.mutedForeground} />
             </Pressable>
           </View>
@@ -575,6 +575,9 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
           {CURRENCIES.map((c) => (
             <Pressable
               key={c}
+              testID={`currency-chip-${c}`}
+              accessibilityState={{ selected: currency === c }}
+              aria-selected={currency === c}
               style={[s.currencyChip, currency === c && s.currencyChipActive]}
               onPress={() => setCurrency(c)}
             >
