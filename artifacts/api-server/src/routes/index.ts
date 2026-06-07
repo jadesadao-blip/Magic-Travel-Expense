@@ -8,6 +8,7 @@ import categoriesRouter from "./categories";
 import expensesRouter from "./expenses";
 import aiRouter from "./ai";
 import storageRouter from "./storage";
+import testsRouter from "./tests";
 
 const router: IRouter = Router();
 
@@ -20,5 +21,6 @@ router.use(categoriesRouter);
 router.use(expensesRouter);
 router.use(aiRouter);
 router.use(storageRouter);
+router.use(testsRouter);
 
 export default router;

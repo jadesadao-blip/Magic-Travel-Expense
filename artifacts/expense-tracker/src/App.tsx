@@ -5,6 +5,7 @@ import { Switch, Route, useLocation, Router as WouterRouter, Redirect } from "wo
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import TestStatusWidget from "@/components/TestStatusWidget";
 import { useGetCurrentUser, getGetCurrentUserQueryKey } from "@workspace/api-client-react";
 
 import AppLayout from "@/components/layout/AppLayout";
@@ -266,6 +267,7 @@ function ClerkProviderWithRoutes() {
             </Route>
           </Switch>
           <Toaster />
+          {import.meta.env.DEV && <TestStatusWidget />}
         </TooltipProvider>
       </QueryClientProvider>
     </ClerkProvider>

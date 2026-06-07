@@ -1,5 +1,7 @@
 import app from "./app";
 import { logger } from "./lib/logger";
+import path from "path";
+import { vitestWatcher } from "./lib/vitest-watcher";
 
 const rawPort = process.env["PORT"];
 
@@ -22,4 +24,12 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+
+  // Start the vitest watcher in development so the SSE endpoint has live data
+  if (process.env.NODE_ENV !== "production") {
+    const cwd = process.cwd();
+    const vitestBin = path.join(cwd, "node_modules", ".bin", "vitest");
+    vitestWatcher.init(vitestBin, cwd);
+    logger.info({ cwd }, "Vitest watcher started");
+  }
 });
