@@ -155,6 +155,15 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
     onClose();
   };
 
+  useEffect(() => {
+    if (Platform.OS !== "web" || !visible) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") handleClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  });
+
   const uploadAndScan = async (uri: string, mimeType: string) => {
     setScanning(true);
     try {

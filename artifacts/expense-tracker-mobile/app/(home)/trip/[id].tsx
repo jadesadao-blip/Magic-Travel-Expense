@@ -169,6 +169,7 @@ function ExpenseRow({
       onLongPress={isDeleting ? undefined : onLongPress}
       delayLongPress={400}
       disabled={isDeleting}
+      accessibilityState={{ disabled: isDeleting }}
       testID={testID}
     >
       <View style={s.icon}>
@@ -293,6 +294,7 @@ export default function TripDetailScreen() {
         `ທ່ານຕ້ອງການລຶບ "${expense.description}" ແທ້ບໍ?`
       );
       if (confirmed) {
+        setDeletingExpenseId(expense.id);
         deleteExpense({ expenseId: expense.id });
       }
       return;
@@ -341,16 +343,15 @@ export default function TripDetailScreen() {
       setAndroidSheet({ visible: true, expense });
     } else {
       if (Platform.OS === "web") {
-        const wantEdit = (
-          globalThis as unknown as { confirm: (msg: string) => boolean }
-        ).confirm(`${expense.description}\n\nແກ້ໄຂລາຍຈ່າຍນີ້?`);
-        if (wantEdit) {
-          setEditingExpense(expense);
-        } else {
-          const wantDelete = (
-            globalThis as unknown as { confirm: (msg: string) => boolean }
-          ).confirm(`${expense.description}\n\nລຶບລາຍຈ່າຍນີ້?`);
-          if (wantDelete) handleDeletePress(expense);
+        // On web, react-native-web Alert.alert is a no-op stub so we use
+        // window.confirm instead.  The first dialog is the action-sheet analog
+        // (OK = Delete, Cancel = dismiss without action).  If the user accepts,
+        // handleDeletePress shows a second confirm for final confirmation.
+        const wantDelete = window.confirm(
+          `${expense.description}\n\nລຶບລາຍຈ່າຍນີ້?`
+        );
+        if (wantDelete) {
+          handleDeletePress(expense);
         }
       } else {
         Alert.alert(
