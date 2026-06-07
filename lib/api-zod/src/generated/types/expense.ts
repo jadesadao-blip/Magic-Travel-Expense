@@ -21,6 +21,8 @@ export interface Expense {
   currency: string;
   exchangeRate: number;
   amountLak: number;
+  /** @nullable */
+  budgetAmount?: number | null;
   isNoBill: boolean;
   /** @nullable */
   remark?: string | null;

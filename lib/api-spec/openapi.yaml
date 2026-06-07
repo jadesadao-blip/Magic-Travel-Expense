@@ -808,6 +808,8 @@ components:
           type: number
         amountLak:
           type: number
+        budgetAmount:
+          type: ["number", "null"]
         isNoBill:
           type: boolean
         remark:
@@ -839,6 +841,8 @@ components:
           minLength: 1
         exchangeRate:
           type: number
+        budgetAmount:
+          type: number
         isNoBill:
           type: boolean
           default: false
@@ -866,6 +870,8 @@ components:
           type: string
           minLength: 1
         exchangeRate:
+          type: number
+        budgetAmount:
           type: number
         isNoBill:
           type: boolean

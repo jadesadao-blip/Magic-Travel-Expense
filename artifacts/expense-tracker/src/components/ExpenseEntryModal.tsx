@@ -20,9 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
   SelectContent,
@@ -32,7 +30,15 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/hooks/use-toast";
-import { Camera, Receipt, CheckCircle2, FileText, AlertTriangle } from "lucide-react";
+import {
+  Camera,
+  Receipt,
+  CheckCircle2,
+  FileText,
+  AlertTriangle,
+  Save,
+  DollarSign,
+} from "lucide-react";
 
 type Mode = "scan" | "nobill";
 
@@ -69,6 +75,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
   const [mode, setMode] = useState<Mode>("scan");
   const [categoryId, setCategoryId] = useState<string>("");
   const [description, setDescription] = useState("");
+  const [budgetAmount, setBudgetAmount] = useState("");
   const [amountPaid, setAmountPaid] = useState("");
   const [currency, setCurrency] = useState("LAK");
   const [exchangeRate, setExchangeRate] = useState("1");
@@ -109,6 +116,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
     setMode("scan");
     setCategoryId("");
     setDescription("");
+    setBudgetAmount("");
     setAmountPaid("");
     setCurrency("LAK");
     setExchangeRate("1");
@@ -189,6 +197,14 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
     return Math.round(paid * rate);
   }, [amountPaid, exchangeRate]);
 
+  const remaining = useMemo(() => {
+    const budget = parseFloat(budgetAmount) || 0;
+    const actual = parseFloat(amountPaid) || 0;
+    return budget - actual;
+  }, [budgetAmount, amountPaid]);
+
+  const hasBudget = budgetAmount !== "" && parseFloat(budgetAmount) > 0;
+
   const formatMoney = (val: number) =>
     new Intl.NumberFormat("en-LA", { maximumFractionDigits: 0 }).format(val) + " ₭";
 
@@ -215,6 +231,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
         amountPaid: parseFloat(amountPaid),
         currency,
         exchangeRate: parseFloat(exchangeRate) || 1,
+        budgetAmount: budgetAmount ? parseFloat(budgetAmount) : undefined,
         isNoBill: mode === "nobill",
         remark: remark.trim() || undefined,
         attachments: mode === "scan" && attachment ? [attachment] : undefined,
@@ -246,218 +263,321 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(true) : resetAndClose())}>
-      <DialogContent className="max-w-md max-h-[92dvh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>ເພີ່ມຄ່າໃຊ້ຈ່າຍ</DialogTitle>
-        </DialogHeader>
+      <DialogContent className="expense-modal-glass max-w-lg max-h-[92dvh] overflow-y-auto p-0 border-white/10 shadow-[0_8px_32px_0_rgba(0,0,0,0.5)]">
+        <div className="relative overflow-hidden rounded-[inherit]">
+          {/* Neon glow orb */}
+          <div className="pointer-events-none absolute -top-24 -right-24 w-64 h-64 rounded-full bg-[#E8FF00] opacity-[0.12] blur-[80px]" />
 
-        <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)} className="w-full">
-          <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="scan" data-testid="tab-scan">
-              <Camera className="w-4 h-4 mr-1.5" /> ສະແກນບິນ
-            </TabsTrigger>
-            <TabsTrigger value="nobill" data-testid="tab-nobill">
-              <Receipt className="w-4 h-4 mr-1.5" /> ບໍ່ມີບິນ
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-
-        <div className="space-y-4 mt-2">
-          {mode === "scan" && (
-            <div>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*,application/pdf"
-                className="hidden"
-                data-testid="input-receipt-file"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) handleFile(f);
-                }}
-              />
-              {previewUrl ? (
-                <div className="relative">
-                  {previewIsPdf ? (
-                    <div className="w-full h-40 rounded-xl border bg-muted flex flex-col items-center justify-center gap-2 px-3">
-                      <FileText className="w-10 h-10 text-primary" />
-                      <span className="text-xs text-muted-foreground truncate max-w-full">
-                        {fileName || "ເອກະສານ PDF"}
-                      </span>
-                    </div>
-                  ) : (
-                    <img
-                      src={previewUrl}
-                      alt="receipt"
-                      className="w-full h-40 object-cover rounded-xl border"
-                    />
-                  )}
-                  {uploading && (
-                    <div className="absolute inset-0 bg-black/40 rounded-xl flex items-center justify-center text-white gap-2 text-sm">
-                      <Spinner className="w-5 h-5" /> ກຳລັງສະແກນ...
-                    </div>
-                  )}
-                  {!uploading && attachment && (
-                    <div className="absolute top-2 right-2 bg-primary text-primary-foreground rounded-full p-1">
-                      <CheckCircle2 className="w-4 h-4" />
-                    </div>
-                  )}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="w-full mt-2"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={uploading}
-                  >
-                    ເລືອກໄຟລ໌ໃໝ່
-                  </Button>
-                  {scanFailed && !uploading && (
-                    <div className="mt-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive" data-testid="scan-failed-notice">
-                      <div className="flex items-start gap-2">
-                        <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
-                        <span>ສະແກນໃບບິນບໍ່ສຳເລັດ — ກະລຸນາປ້ອນຂໍ້ມູນດ້ວຍຕົນເອງ.</span>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="mt-2 w-full border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                        onClick={handleRetryScan}
-                        disabled={scanReceipt.isPending}
-                        data-testid="button-retry-scan"
-                      >
-                        {scanReceipt.isPending ? (
-                          <><Spinner className="w-3.5 h-3.5 mr-1.5" /> ກຳລັງສະແກນ...</>
-                        ) : (
-                          "ສະແກນຄືນໃໝ່"
-                        )}
-                      </Button>
-                    </div>
-                  )}
+          <div className="relative z-10 p-6 space-y-5">
+            {/* Header */}
+            <DialogHeader>
+              <div className="flex items-center gap-3 pb-4 border-b border-white/10">
+                <div className="p-2.5 bg-[#E8FF00]/10 rounded-xl text-[#E8FF00] shrink-0">
+                  <FileText className="w-5 h-5" />
                 </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="w-full h-32 border-2 border-dashed rounded-xl flex flex-col items-center justify-center gap-2 text-muted-foreground hover:bg-muted/50"
-                >
-                  <Camera className="w-7 h-7" />
-                  <span className="text-sm">ຖ່າຍຮູບ ຫຼື ເລືອກໄຟລ໌ (ຮູບ/PDF)</span>
-                </button>
-              )}
+                <div>
+                  <DialogTitle className="text-base font-bold leading-tight text-white">
+                    ຟອມບັນທຶກງົບປະມານ &amp; ສະສາງ
+                  </DialogTitle>
+                  <p className="text-xs text-white/40 mt-0.5">ອັບເດດລາຍຈ່າຍຕາມແຜນການເດີນທາງ</p>
+                </div>
+              </div>
+            </DialogHeader>
+
+            {/* Mode toggle */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setMode("scan")}
+                data-testid="tab-scan"
+                className={`flex items-center justify-center gap-2 py-2.5 rounded-xl border text-sm font-medium transition-all ${
+                  mode === "scan"
+                    ? "bg-[#E8FF00]/10 border-[#E8FF00]/40 text-[#E8FF00]"
+                    : "bg-white/5 border-white/10 text-white/60 hover:bg-white/10"
+                }`}
+              >
+                <Camera className="w-4 h-4" /> ສະແກນບິນ
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("nobill")}
+                data-testid="tab-nobill"
+                className={`flex items-center justify-center gap-2 py-2.5 rounded-xl border text-sm font-medium transition-all ${
+                  mode === "nobill"
+                    ? "bg-[#E8FF00]/10 border-[#E8FF00]/40 text-[#E8FF00]"
+                    : "bg-white/5 border-white/10 text-white/60 hover:bg-white/10"
+                }`}
+              >
+                <Receipt className="w-4 h-4" /> ບໍ່ມີບິນ
+              </button>
             </div>
-          )}
 
-          <div className="space-y-2">
-            <Label>ໝວດໝູ່</Label>
-            <Select value={categoryId} onValueChange={setCategoryId}>
-              <SelectTrigger data-testid="select-category">
-                <SelectValue placeholder="ເລືອກໝວດໝູ່ (ບໍ່ບັງຄັບ)" />
-              </SelectTrigger>
-              <SelectContent>
-                {trip.categories?.map((c) => (
-                  <SelectItem key={c.id} value={String(c.id)}>
-                    {c.categoryName}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+            {/* Receipt upload zone */}
+            {mode === "scan" && (
+              <div>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*,application/pdf"
+                  className="hidden"
+                  data-testid="input-receipt-file"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) handleFile(f);
+                  }}
+                />
+                {previewUrl ? (
+                  <div className="relative">
+                    {previewIsPdf ? (
+                      <div className="w-full h-36 rounded-xl border border-white/10 bg-white/5 flex flex-col items-center justify-center gap-2 px-3">
+                        <FileText className="w-9 h-9 text-[#E8FF00]" />
+                        <span className="text-xs text-white/50 truncate max-w-full">
+                          {fileName || "ເອກະສານ PDF"}
+                        </span>
+                      </div>
+                    ) : (
+                      <img
+                        src={previewUrl}
+                        alt="receipt"
+                        className="w-full h-36 object-cover rounded-xl border border-white/10"
+                      />
+                    )}
+                    {uploading && (
+                      <div className="absolute inset-0 bg-black/60 rounded-xl flex items-center justify-center text-white gap-2 text-sm">
+                        <Spinner className="w-5 h-5" /> ກຳລັງສະແກນ...
+                      </div>
+                    )}
+                    {!uploading && attachment && (
+                      <div className="absolute top-2 right-2 bg-[#E8FF00] text-black rounded-full p-0.5">
+                        <CheckCircle2 className="w-4 h-4" />
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={uploading}
+                      className="w-full mt-2 py-2 rounded-xl border border-white/10 bg-white/5 text-white/60 text-sm hover:bg-white/10 transition-all disabled:opacity-50"
+                    >
+                      ເລືອກໄຟລ໌ໃໝ່
+                    </button>
+                    {scanFailed && !uploading && (
+                      <div className="mt-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400" data-testid="scan-failed-notice">
+                        <div className="flex items-start gap-2">
+                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                          <span>ສະແກນໃບບິນບໍ່ສຳເລັດ — ກະລຸນາປ້ອນຂໍ້ມູນດ້ວຍຕົນເອງ.</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleRetryScan}
+                          disabled={scanReceipt.isPending}
+                          data-testid="button-retry-scan"
+                          className="mt-2 w-full py-1.5 rounded-lg border border-red-500/30 text-red-400 text-sm hover:bg-red-500/10 transition-all disabled:opacity-50"
+                        >
+                          {scanReceipt.isPending ? (
+                            <span className="flex items-center justify-center gap-1.5"><Spinner className="w-3.5 h-3.5" /> ກຳລັງສະແກນ...</span>
+                          ) : (
+                            "ສະແກນຄືນໃໝ່"
+                          )}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="w-full h-28 border-2 border-dashed border-white/15 rounded-xl flex flex-col items-center justify-center gap-2 text-white/40 hover:border-[#E8FF00]/40 hover:text-[#E8FF00]/60 transition-all"
+                  >
+                    <Camera className="w-7 h-7" />
+                    <span className="text-sm">ຖ່າຍຮູບ ຫຼື ເລືອກໄຟລ໌ (ຮູບ/PDF)</span>
+                  </button>
+                )}
+              </div>
+            )}
 
-          <div className="space-y-2">
-            <Label>ລາຍລະອຽດ *</Label>
-            <Input
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="ເຊັ່ນ: ຄ່າອາຫານທ່ຽງ"
-              data-testid="input-description"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-2">
-              <Label>ຈຳນວນເງິນ *</Label>
-              <Input
-                type="number"
-                inputMode="decimal"
-                value={amountPaid}
-                onChange={(e) => setAmountPaid(e.target.value)}
-                placeholder="0"
-                data-testid="input-amount"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>ສະກຸນເງິນ</Label>
-              <Select value={currency} onValueChange={applyCurrency}>
-                <SelectTrigger data-testid="select-currency">
-                  <SelectValue />
+            {/* Category */}
+            <div className="space-y-1.5">
+              <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">ໝວດໝູ່ຫຼັກ (Main Category)</Label>
+              <Select value={categoryId} onValueChange={setCategoryId}>
+                <SelectTrigger className="expense-modal-input" data-testid="select-category">
+                  <SelectValue placeholder="ເລືອກໝວດໝູ່ (ບໍ່ບັງຄັບ)" />
                 </SelectTrigger>
-                <SelectContent>
-                  {currencyOptions.map((c) => (
-                    <SelectItem key={c} value={c}>
-                      {c}
+                <SelectContent className="bg-[#111] border-white/10 text-white">
+                  {trip.categories?.map((c) => (
+                    <SelectItem key={c.id} value={String(c.id)} className="focus:bg-[#E8FF00]/10 focus:text-[#E8FF00]">
+                      {c.categoryName}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
-          </div>
 
-          {currency !== "LAK" && (
-            <div className="space-y-2">
-              <Label>ອັດຕາແລກປ່ຽນ (1 {currency} = ? ₭)</Label>
-              <Input
-                type="number"
-                inputMode="decimal"
-                value={exchangeRate}
-                onChange={(e) => setExchangeRate(e.target.value)}
-                data-testid="input-rate"
+            {/* Sub-item detail */}
+            <div className="space-y-1.5">
+              <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">ເນື້ອໃນ / ລາຍການຍ່ອຍ *</Label>
+              <Textarea
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="ຕົວຢ່າງ: ຄ່າເຮັດວີຊ່າ ໃຫ້ຫົວໜ້າ ແລະ ຄອບຄົວ"
+                rows={2}
+                className="expense-modal-input resize-none"
+                data-testid="input-description"
               />
             </div>
-          )}
 
-          <div className="bg-muted rounded-xl p-3 flex justify-between items-center">
-            <span className="text-sm text-muted-foreground">ລວມເປັນກີບ</span>
-            <span className="text-lg font-bold" data-testid="text-amount-lak">
-              {formatMoney(amountLak)}
-            </span>
-          </div>
+            {/* Currency + Budget + Actual — frosted inner panel */}
+            <div className="rounded-xl border border-white/5 bg-black/20 p-4 space-y-3">
+              <p className="text-xs text-white/40 uppercase tracking-wide font-medium">ສະກຸນເງິນ &amp; ມູນຄ່າ</p>
+              <div className="grid grid-cols-3 gap-3">
+                {/* Currency */}
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-white/50">ສະກຸນເງິນ</Label>
+                  <Select value={currency} onValueChange={applyCurrency}>
+                    <SelectTrigger className="expense-modal-input text-[#E8FF00] font-bold text-center" data-testid="select-currency">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-[#111] border-white/10 text-white">
+                      {currencyOptions.map((c) => (
+                        <SelectItem key={c} value={c} className="focus:bg-[#E8FF00]/10 focus:text-[#E8FF00]">
+                          {c}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                {/* Budget */}
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-white/50">ງົບປະມານ</Label>
+                  <div className="relative">
+                    <DollarSign className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-white/30" />
+                    <Input
+                      type="number"
+                      inputMode="decimal"
+                      value={budgetAmount}
+                      onChange={(e) => setBudgetAmount(e.target.value)}
+                      placeholder="0.00"
+                      className="expense-modal-input pl-7"
+                      data-testid="input-budget-amount"
+                    />
+                  </div>
+                </div>
+                {/* Actual */}
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-white/50">ຈ່າຍຕົວຈິງ *</Label>
+                  <div className="relative">
+                    <DollarSign className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-white/30" />
+                    <Input
+                      type="number"
+                      inputMode="decimal"
+                      value={amountPaid}
+                      onChange={(e) => setAmountPaid(e.target.value)}
+                      placeholder="0.00"
+                      className="expense-modal-input pl-7"
+                      data-testid="input-amount"
+                    />
+                  </div>
+                </div>
+              </div>
 
-          <div className="space-y-2">
-            <Label>ວັນທີ</Label>
-            <Input
-              type="date"
-              value={expenseDate}
-              min={minDate}
-              max={maxDate}
-              onChange={(e) => setExpenseDate(clampDate(e.target.value, minDate, maxDate))}
-              data-testid="input-date"
-            />
-          </div>
+              {/* Exchange rate row */}
+              {currency !== "LAK" && (
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-white/50">ອັດຕາແລກປ່ຽນ (1 {currency} = ? ₭)</Label>
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    value={exchangeRate}
+                    onChange={(e) => setExchangeRate(e.target.value)}
+                    className="expense-modal-input"
+                    data-testid="input-rate"
+                  />
+                </div>
+              )}
 
-          <div className="space-y-2">
-            <Label>ໝາຍເຫດ {mode === "nobill" && <span className="text-destructive">*</span>}</Label>
-            <Textarea
-              value={remark}
-              onChange={(e) => setRemark(e.target.value)}
-              placeholder={mode === "nobill" ? "ເຫດຜົນທີ່ບໍ່ມີບິນ (ບັງຄັບ)" : "ໝາຍເຫດເພີ່ມເຕີມ (ບໍ່ບັງຄັບ)"}
-              rows={2}
-              data-testid="input-remark"
-            />
+              {/* LAK equivalent */}
+              <div className="flex justify-between items-center px-3 py-2 rounded-lg bg-white/5">
+                <span className="text-xs text-white/40">ລວມເປັນກີບ</span>
+                <span className="text-sm font-bold text-white" data-testid="text-amount-lak">
+                  {formatMoney(amountLak)}
+                </span>
+              </div>
+            </div>
+
+            {/* Remaining + Remark row */}
+            <div className="grid grid-cols-2 gap-3">
+              {/* Remaining balance */}
+              <div className="flex flex-col justify-center px-4 py-3 rounded-xl border border-white/10 bg-white/5">
+                <span className="text-xs text-white/40 mb-1">ຍອດຍັງເຫຼືອ</span>
+                {hasBudget ? (
+                  <span
+                    className={`text-lg font-bold ${remaining >= 0 ? "text-green-400" : "text-red-400"}`}
+                    data-testid="text-remaining"
+                  >
+                    {remaining.toLocaleString()} {currency}
+                  </span>
+                ) : (
+                  <span className="text-sm text-white/25 italic">—</span>
+                )}
+              </div>
+              {/* Remark */}
+              <div className="space-y-1.5">
+                <Label className="text-xs text-white/50">
+                  ໝາຍເຫດ {mode === "nobill" && <span className="text-red-400">*</span>}
+                </Label>
+                <Input
+                  value={remark}
+                  onChange={(e) => setRemark(e.target.value)}
+                  placeholder={mode === "nobill" ? "ເຫດຜົນ (ບັງຄັບ)" : "ໝາຍເຫດ..."}
+                  className="expense-modal-input"
+                  data-testid="input-remark"
+                />
+              </div>
+            </div>
+
+            {/* Date */}
+            <div className="space-y-1.5">
+              <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">ວັນທີ</Label>
+              <Input
+                type="date"
+                value={expenseDate}
+                min={minDate}
+                max={maxDate}
+                onChange={(e) => setExpenseDate(clampDate(e.target.value, minDate, maxDate))}
+                className="expense-modal-input"
+                data-testid="input-date"
+              />
+            </div>
+
+            {/* Footer buttons */}
+            <DialogFooter className="pt-2 border-t border-white/10">
+              <div className="flex gap-3 w-full">
+                {mode === "scan" && (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={isBusy}
+                    className="flex items-center justify-center gap-2 flex-1 bg-white/5 hover:bg-white/10 text-white border border-white/10 py-2.5 rounded-xl text-sm font-medium transition-all disabled:opacity-50"
+                  >
+                    <Camera className="w-4 h-4" /> ສະແກນໃບບິນ
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleSubmit}
+                  disabled={isBusy}
+                  data-testid="button-save-expense"
+                  className="flex items-center justify-center gap-2 flex-1 bg-[#E8FF00] hover:bg-[#d4e800] text-black shadow-[0_0_15px_rgba(232,255,0,0.25)] py-2.5 rounded-xl text-sm font-bold transition-all hover:scale-[1.02] disabled:opacity-50 disabled:hover:scale-100"
+                >
+                  {createExpense.isPending ? (
+                    <><Spinner className="w-4 h-4" /> ກຳລັງບັນທຶກ...</>
+                  ) : (
+                    <><Save className="w-4 h-4" /> ບັນທຶກລາຍການ</>
+                  )}
+                </button>
+              </div>
+            </DialogFooter>
           </div>
         </div>
-
-        <DialogFooter>
-          <Button
-            className="w-full h-11"
-            onClick={handleSubmit}
-            disabled={isBusy}
-            data-testid="button-save-expense"
-          >
-            {createExpense.isPending ? "ກຳລັງບັນທຶກ..." : "ບັນທຶກ"}
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

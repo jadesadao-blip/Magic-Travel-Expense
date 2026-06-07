@@ -17,6 +17,7 @@ export interface ExpenseUpdate {
   /** @minLength 1 */
   currency?: string;
   exchangeRate?: number;
+  budgetAmount?: number;
   isNoBill?: boolean;
   remark?: string;
   attachments?: AttachmentInput[];

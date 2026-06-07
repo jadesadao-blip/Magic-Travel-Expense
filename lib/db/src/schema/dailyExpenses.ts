@@ -21,6 +21,7 @@ export const dailyExpensesTable = pgTable("daily_expenses", {
   currency: text("currency").notNull().default("LAK"),
   exchangeRate: doublePrecision("exchange_rate").notNull().default(1),
   amountLak: doublePrecision("amount_lak").notNull().default(0),
+  budgetAmount: doublePrecision("budget_amount"),
   isNoBill: boolean("is_no_bill").notNull().default(false),
   remark: text("remark"),
   createdAt: timestamp("created_at", { withTimezone: true })

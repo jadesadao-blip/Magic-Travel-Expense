@@ -291,6 +291,7 @@ export const GetTripTimelineResponseItem = zod.object({
   "currency": zod.string(),
   "exchangeRate": zod.number(),
   "amountLak": zod.number(),
+  "budgetAmount": zod.number().nullish(),
   "isNoBill": zod.boolean(),
   "remark": zod.string().nullish(),
   "attachments": zod.array(zod.object({
@@ -345,6 +346,7 @@ export const GetTripSummaryResponse = zod.object({
   "currency": zod.string(),
   "exchangeRate": zod.number(),
   "amountLak": zod.number(),
+  "budgetAmount": zod.number().nullish(),
   "isNoBill": zod.boolean(),
   "remark": zod.string().nullish(),
   "attachments": zod.array(zod.object({
@@ -427,6 +429,7 @@ export const ListExpensesResponseItem = zod.object({
   "currency": zod.string(),
   "exchangeRate": zod.number(),
   "amountLak": zod.number(),
+  "budgetAmount": zod.number().nullish(),
   "isNoBill": zod.boolean(),
   "remark": zod.string().nullish(),
   "attachments": zod.array(zod.object({
@@ -458,6 +461,7 @@ export const CreateExpenseBody = zod.object({
   "amountPaid": zod.number(),
   "currency": zod.string().min(1),
   "exchangeRate": zod.number(),
+  "budgetAmount": zod.number().optional(),
   "isNoBill": zod.boolean().default(createExpenseBodyIsNoBillDefault),
   "remark": zod.string().optional(),
   "attachments": zod.array(zod.object({
@@ -485,6 +489,7 @@ export const UpdateExpenseBody = zod.object({
   "amountPaid": zod.number().optional(),
   "currency": zod.string().min(1).optional(),
   "exchangeRate": zod.number().optional(),
+  "budgetAmount": zod.number().optional(),
   "isNoBill": zod.boolean().optional(),
   "remark": zod.string().optional(),
   "attachments": zod.array(zod.object({
@@ -505,6 +510,7 @@ export const UpdateExpenseResponse = zod.object({
   "currency": zod.string(),
   "exchangeRate": zod.number(),
   "amountLak": zod.number(),
+  "budgetAmount": zod.number().nullish(),
   "isNoBill": zod.boolean(),
   "remark": zod.string().nullish(),
   "attachments": zod.array(zod.object({

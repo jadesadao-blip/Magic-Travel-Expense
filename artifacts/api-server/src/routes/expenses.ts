@@ -149,6 +149,7 @@ router.post(
         currency: data.currency,
         exchangeRate: data.exchangeRate,
         amountLak,
+        budgetAmount: data.budgetAmount ?? null,
         isNoBill: data.isNoBill ?? false,
         remark: data.remark ?? null,
       })
@@ -239,6 +240,7 @@ router.patch(
         currency: data.currency ?? existing.currency,
         exchangeRate,
         amountLak,
+        budgetAmount: data.budgetAmount !== undefined ? data.budgetAmount : existing.budgetAmount,
         isNoBill: nextIsNoBill,
         remark: nextRemark ?? null,
       })

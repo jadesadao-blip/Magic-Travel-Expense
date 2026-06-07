@@ -130,6 +130,7 @@ export function serializeExpense(
     currency: expense.currency,
     exchangeRate: expense.exchangeRate,
     amountLak: expense.amountLak,
+    budgetAmount: expense.budgetAmount ?? null,
     isNoBill: expense.isNoBill,
     remark: expense.remark,
     attachments: attachments.map((a) => ({

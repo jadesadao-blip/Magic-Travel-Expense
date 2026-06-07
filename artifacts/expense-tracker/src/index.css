@@ -287,6 +287,30 @@
   }
 }
 
+/* ── Expense Entry Modal — glassmorphism dark theme ── */
+.expense-modal-glass {
+  background: rgba(10, 10, 10, 0.97) !important;
+  backdrop-filter: blur(24px) !important;
+  -webkit-backdrop-filter: blur(24px) !important;
+}
+
+.expense-modal-input {
+  background: rgba(0, 0, 0, 0.4) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #fff !important;
+}
+
+.expense-modal-input::placeholder {
+  color: rgba(255, 255, 255, 0.25) !important;
+}
+
+.expense-modal-input:focus,
+.expense-modal-input:focus-within {
+  border-color: #E8FF00 !important;
+  box-shadow: 0 0 0 1px #E8FF00 !important;
+  outline: none !important;
+}
+
 @media print {
   @page {
     size: A4;

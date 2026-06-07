@@ -197,6 +197,8 @@ export interface Expense {
   currency: string;
   exchangeRate: number;
   amountLak: number;
+  /** @nullable */
+  budgetAmount?: number | null;
   isNoBill: boolean;
   /** @nullable */
   remark?: string | null;
@@ -214,6 +216,7 @@ export interface ExpenseInput {
   /** @minLength 1 */
   currency: string;
   exchangeRate: number;
+  budgetAmount?: number;
   isNoBill?: boolean;
   remark?: string;
   attachments?: AttachmentInput[];
@@ -229,6 +232,7 @@ export interface ExpenseUpdate {
   /** @minLength 1 */
   currency?: string;
   exchangeRate?: number;
+  budgetAmount?: number;
   isNoBill?: boolean;
   remark?: string;
   attachments?: AttachmentInput[];
