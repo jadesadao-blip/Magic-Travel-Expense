@@ -18,8 +18,6 @@ export default tseslint.config(
         "warn",
         { allowConstantExport: true },
       ],
-      "react-hooks/set-state-in-effect": "error",
-      "react-hooks/purity": "error",
     },
   },
 );

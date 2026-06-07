@@ -10,7 +10,7 @@ import type { Expense } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActionSheetIOS,
   ActivityIndicator,
@@ -36,6 +36,13 @@ function LongPressHint({ colors }: { colors: ReturnType<typeof import("@/hooks/u
   const opacity = useRef(new Animated.Value(0)).current;
   const [visible, setVisible] = useState(false);
 
+  const dismiss = useCallback(() => {
+    Animated.timing(opacity, { toValue: 0, duration: 250, useNativeDriver: true }).start(() =>
+      setVisible(false)
+    );
+    AsyncStorage.setItem(HINT_KEY, "1");
+  }, [opacity]);
+
   useEffect(() => {
     AsyncStorage.getItem(HINT_KEY).then((val) => {
       if (val) return;
@@ -44,14 +51,7 @@ function LongPressHint({ colors }: { colors: ReturnType<typeof import("@/hooks/u
       const timer = setTimeout(dismiss, HINT_DURATION_MS);
       return () => clearTimeout(timer);
     });
-  }, []);
-
-  function dismiss() {
-    Animated.timing(opacity, { toValue: 0, duration: 250, useNativeDriver: true }).start(() =>
-      setVisible(false)
-    );
-    AsyncStorage.setItem(HINT_KEY, "1");
-  }
+  }, [dismiss, opacity]);
 
   if (!visible) return null;
 
