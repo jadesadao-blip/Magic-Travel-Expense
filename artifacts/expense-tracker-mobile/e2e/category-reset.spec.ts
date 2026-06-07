@@ -21,7 +21,7 @@ import { signInAs, getClerkToken } from "./session";
  *   → click expense A row → sheet opens in edit mode
  *      – assert named-category chip  : aria-selected="true"
  *      – assert ທົ່ວໄປ chip          : aria-selected="false"
- *   → dismiss sheet (Escape)
+ *   → dismiss sheet (close button)
  *   → click expense B row → sheet opens in edit mode
  *      – assert ທົ່ວໄປ chip          : aria-selected="true"   (reset worked)
  *      – assert named-category chip  : aria-selected="false"  (no stale state)
@@ -201,7 +201,7 @@ test(
     await expect(nullChip).toHaveAttribute("aria-selected", "false");
 
     // ── dismiss the sheet ─────────────────────────────────────────────────────
-    await page.keyboard.press("Escape");
+    await page.getByTestId("close-expense-sheet").click();
     await expect(sheet).toBeHidden({ timeout: 5_000 });
 
     // ── open expense B ────────────────────────────────────────────────────────
