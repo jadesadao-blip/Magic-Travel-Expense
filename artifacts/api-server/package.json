@@ -10,7 +10,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "typecheck:watch": "tsc -p tsconfig.json --noEmit --watch",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "dev:check": "concurrently --names \"TESTS,TYPES\" --prefix-colors \"cyan,magenta\" \"pnpm test:watch\" \"pnpm typecheck:watch\""
   },
   "dependencies": {
     "@clerk/express": "^1.7.42",
@@ -36,6 +37,7 @@
     "@types/express": "^5.0.6",
     "@types/node": "catalog:",
     "@types/supertest": "^7.2.0",
+    "concurrently": "^10.0.3",
     "esbuild": "0.27.3",
     "esbuild-plugin-pino": "^2.3.3",
     "pino-pretty": "^13.1.3",

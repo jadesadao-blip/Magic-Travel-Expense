@@ -22,11 +22,7 @@ args = "api-tests"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "Test Watch (api-server)"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "Typecheck Watch (api-server)"
+args = "Check Watch (api-server)"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
@@ -48,23 +44,12 @@ args = "pnpm --filter @workspace/api-server test"
 isValidation = true
 
 [[workflows.workflow]]
-name = "Test Watch (api-server)"
+name = "Check Watch (api-server)"
 author = "agent"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "pnpm --filter @workspace/api-server test:watch"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow]]
-name = "Typecheck Watch (api-server)"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/api-server run typecheck:watch"
+args = "pnpm --filter @workspace/api-server run dev:check"
 
 [workflows.workflow.metadata]
 outputType = "console"
