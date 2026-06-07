@@ -8,6 +8,7 @@ import categoriesRouter from "./categories";
 import expensesRouter from "./expenses";
 import aiRouter from "./ai";
 import storageRouter from "./storage";
+import attachmentsRouter from "./attachments";
 import testsRouter from "./tests";
 import devRouter, { devLoginEnabled } from "./dev";
 
@@ -20,6 +21,7 @@ router.use(dashboardRouter);
 router.use(tripsRouter);
 router.use(categoriesRouter);
 router.use(expensesRouter);
+router.use(attachmentsRouter);
 router.use(aiRouter);
 router.use(storageRouter);
 router.use(testsRouter);
