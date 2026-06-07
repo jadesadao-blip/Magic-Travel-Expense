@@ -8,6 +8,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useGetCurrentUser, getGetCurrentUserQueryKey } from "@workspace/api-client-react";
 
 import AppLayout from "@/components/layout/AppLayout";
+import GlobalAddExpense from "@/components/GlobalAddExpense";
 import Dashboard from "@/pages/dashboard";
 import Settings from "@/pages/settings";
 import TripsList from "@/pages/trips/list";
@@ -161,6 +162,7 @@ function ProtectedRoutes() {
           <Route component={NotFound} />
         </Switch>
       </AppLayout>
+      <GlobalAddExpense />
     </UserProvisioner>
   );
 }

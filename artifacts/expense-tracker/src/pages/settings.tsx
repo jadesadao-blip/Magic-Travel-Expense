@@ -140,7 +140,7 @@ export default function Settings() {
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <h2 className="text-lg font-bold truncate">{user.fullName}</h2>
-            <Badge variant={roleInfo.color as "default" | "secondary"} className="text-xs">
+            <Badge data-testid="text-user-role" variant={roleInfo.color as "default" | "secondary"} className="text-xs">
               {roleInfo.label}
             </Badge>
           </div>

@@ -138,7 +138,7 @@ test("a receipt can be uploaded to an expense and then deleted in the browser", 
     await page.getByTestId("fab-add-expense-global").click();
 
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByText("ເພີ່ມຄ່າໃຊ້ຈ່າຍ")).toBeVisible();
+    await expect(dialog.getByText("ຟອມບັນທຶກງົບປະມານ")).toBeVisible({ timeout: 15_000 });
 
     // Upload the receipt image through the hidden file input.
     await page.getByTestId("input-receipt-file").setInputFiles({
@@ -160,7 +160,7 @@ test("a receipt can be uploaded to an expense and then deleted in the browser", 
     await page.getByTestId("button-save-expense").click();
 
     // Modal closes on success.
-    await expect(dialog.getByText("ເພີ່ມຄ່າໃຊ້ຈ່າຍ")).toBeHidden({
+    await expect(dialog.getByText("ຟອມບັນທຶກງົບປະມານ")).toBeHidden({
       timeout: 20_000,
     });
 
@@ -203,6 +203,14 @@ test("a receipt can be uploaded to an expense and then deleted in the browser", 
     ).toHaveCount(0);
   } finally {
     // Clean up the trip (and its expenses/attachments) from the shared dev DB.
-    await apiFetch(page, "DELETE", `/trips/${tripId}`);
+    // Wrapped in try/catch: if the browser context was already closed by
+    // Playwright when a test failure is reported, the page.evaluate inside
+    // apiFetch would throw a "Target closed" error that would mask the real
+    // failure. We still want the cleanup to run when it can.
+    try {
+      await apiFetch(page, "DELETE", `/trips/${tripId}`);
+    } catch {
+      // context may already be closed — ignore cleanup error
+    }
   }
 });
