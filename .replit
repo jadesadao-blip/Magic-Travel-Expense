@@ -32,6 +32,10 @@ args = "Typecheck Watch (expense-tracker)"
 task = "workflow.run"
 args = "typecheck-expense-tracker"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "typecheck-api-server"
+
 [[workflows.workflow]]
 name = "api-tests"
 author = "agent"
@@ -72,6 +76,17 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "cd artifacts/expense-tracker && pnpm run typecheck"
+
+[workflows.workflow.metadata]
+isValidation = true
+
+[[workflows.workflow]]
+name = "typecheck-api-server"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "cd artifacts/api-server && pnpm run typecheck"
 
 [workflows.workflow.metadata]
 isValidation = true
