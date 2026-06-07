@@ -11,7 +11,8 @@
     "lint": "eslint app components hooks",
     "check": "tsc -p tsconfig.json --noEmit && eslint app components hooks",
     "test": "jest --passWithNoTests",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test --workers=1",
+    "test:e2e:delete": "E2E_BASE_URL=http://localhost:8082 playwright test e2e/delete-expense.spec.ts --workers=1"
   },
   "jest": {
     "preset": "jest-expo",
