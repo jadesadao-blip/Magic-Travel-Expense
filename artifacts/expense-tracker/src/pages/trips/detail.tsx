@@ -77,7 +77,7 @@ export default function TripDetail() {
       </Button>
 
       {/* Budget Overview */}
-      <Card className="bg-primary text-primary-foreground border-none">
+      <Card className="bg-primary text-primary-foreground border border-primary/80">
         <CardContent className="p-5">
           <div className="flex justify-between items-end mb-4">
             <div>

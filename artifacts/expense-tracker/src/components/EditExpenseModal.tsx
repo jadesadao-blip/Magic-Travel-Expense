@@ -305,7 +305,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange }: 
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) { setDeleteConfirm(false); onOpenChange(false); } }}>
-      <DialogContent className="expense-modal-glass max-w-lg max-h-[92dvh] overflow-y-auto p-0 border-white/10 shadow-[0_8px_32px_0_rgba(0,0,0,0.5)]">
+      <DialogContent className="max-w-lg max-h-[92dvh] overflow-y-auto p-0 border border-border bg-card">
         <div className="relative overflow-hidden rounded-[inherit]">
           <div className="pointer-events-none absolute -top-24 -right-24 w-64 h-64 rounded-full bg-[#E8FF00] opacity-[0.12] blur-[80px]" />
 

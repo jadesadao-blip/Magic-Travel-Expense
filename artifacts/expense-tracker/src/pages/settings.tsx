@@ -126,10 +126,10 @@ export default function Settings() {
             <img
               src={avatarUrl}
               alt={user.fullName}
-              className="w-20 h-20 rounded-full object-cover border-2 border-border shadow-sm"
+              className="w-20 h-20 rounded-full object-cover border-2 border-border"
             />
           ) : (
-            <div className="w-20 h-20 rounded-full bg-primary/10 border-2 border-border flex items-center justify-center shadow-sm">
+            <div className="w-20 h-20 rounded-full bg-primary/10 border-2 border-border flex items-center justify-center">
               <span className="text-xl font-bold text-primary">{initials}</span>
             </div>
           )}
@@ -156,7 +156,7 @@ export default function Settings() {
         </div>
       </div>
 
-      <div className="rounded-2xl border bg-card shadow-sm overflow-hidden">
+      <div className="rounded-2xl border border-card-border bg-card overflow-hidden">
         <div className="flex items-center justify-between px-4 py-3 border-b bg-muted/20">
           <span className="text-sm font-semibold">ຂໍ້ມູນໂປຣໄຟລ໌</span>
           {!editing ? (
@@ -234,7 +234,7 @@ export default function Settings() {
         </div>
       </div>
 
-      <div className="rounded-2xl border bg-card shadow-sm overflow-hidden">
+      <div className="rounded-2xl border border-card-border bg-card overflow-hidden">
         <div className="px-4 py-3 border-b bg-muted/20">
           <span className="text-sm font-semibold">ບັນຊີ</span>
         </div>
