@@ -81,7 +81,7 @@ export default function NewTripScreen() {
       });
       queryClient.invalidateQueries({ queryKey: getListTripsQueryKey() });
       router.replace(`/(home)/trip/${trip.id}` as never);
-    } catch (e) {
+    } catch (_e) {
       Alert.alert("ຂໍ້ຜິດພາດ", "ບໍ່ສາມາດສ້າງການເດີນທາງໄດ້");
     }
   };

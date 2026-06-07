@@ -8,9 +8,14 @@
     "build": "node scripts/build.js",
     "serve": "node server/serve.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint app components hooks",
+    "check": "tsc -p tsconfig.json --noEmit && eslint app components hooks",
     "test:e2e": "playwright test"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.4.1",
+    "typescript-eslint": "^8.60.1",
     "@playwright/test": "^1.60.0",
     "@babel/core": "^7.25.2",
     "@clerk/expo": "^3.3.1",
