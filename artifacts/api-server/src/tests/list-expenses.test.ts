@@ -306,6 +306,41 @@ describe("GET /api/trips/:tripId/expenses", () => {
   });
 
   // -------------------------------------------------------------------------
+  // Category edge cases (LEFT JOIN to budgetCategoriesTable)
+  // -------------------------------------------------------------------------
+
+  it("surfaces categoryName as null when the expense's category was deleted (categoryId set, join misses)", async () => {
+    // categoryId points at a category that no longer exists, so the LEFT JOIN
+    // yields categoryName: null even though categoryId is non-null.
+    state.expenseRows = [
+      { expense: makeExpenseRow({ id: 42, categoryId: 7 }), categoryName: null },
+    ];
+
+    const res = await request(app).get(LIST_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(1);
+    expect(res.body[0]).toHaveProperty("categoryId", 7);
+    expect(res.body[0]).toHaveProperty("categoryName", null);
+  });
+
+  it("surfaces both categoryId and a valid categoryName when the category exists", async () => {
+    state.expenseRows = [
+      {
+        expense: makeExpenseRow({ id: 42, categoryId: 7 }),
+        categoryName: "Meals",
+      },
+    ];
+
+    const res = await request(app).get(LIST_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(1);
+    expect(res.body[0]).toHaveProperty("categoryId", 7);
+    expect(res.body[0]).toHaveProperty("categoryName", "Meals");
+  });
+
+  // -------------------------------------------------------------------------
   // Access control
   // -------------------------------------------------------------------------
 
