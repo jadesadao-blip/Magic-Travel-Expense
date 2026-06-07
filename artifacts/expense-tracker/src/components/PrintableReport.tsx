@@ -83,15 +83,27 @@ export default function PrintableReport({ summary }: { summary: TripSummary }) {
                 </div>
                 {exp.remark && <div className="text-xs italic">ໝາຍເຫດ: {exp.remark}</div>}
                 {exp.attachments?.length > 0 && (
-                  <div className="flex gap-2 mt-1">
-                    {exp.attachments.map((a) => (
-                      <img
-                        key={a.id}
-                        src={storageUrl(a.fileUrl)}
-                        alt="receipt"
-                        className="h-24 w-auto border border-gray-400 object-contain"
-                      />
-                    ))}
+                  <div className="flex flex-wrap gap-2 mt-1">
+                    {exp.attachments.map((a) =>
+                      a.fileType?.toLowerCase().includes("pdf") ? (
+                        <div
+                          key={a.id}
+                          className="h-24 w-40 border border-gray-400 p-2 flex flex-col justify-center text-xs break-all"
+                        >
+                          <div className="font-semibold">ໃບບິນ PDF</div>
+                          <a href={storageUrl(a.fileUrl)} className="underline">
+                            {storageUrl(a.fileUrl)}
+                          </a>
+                        </div>
+                      ) : (
+                        <img
+                          key={a.id}
+                          src={storageUrl(a.fileUrl)}
+                          alt="receipt"
+                          className="h-24 w-auto border border-gray-400 object-contain"
+                        />
+                      ),
+                    )}
                   </div>
                 )}
               </div>

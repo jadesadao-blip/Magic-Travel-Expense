@@ -1,1 +1,1 @@
-- [Object storage authorization](object-storage-auth.md) — private objects need per-path authz at two stages: linked objects via attachment→expense→trip owner, fresh uploads via owner-scoped path; never feed client objectPath to storage behind only requireAuth.
+- [Object storage authorization](object-storage-auth.md) — private objects need per-path authz: linked via owner chain, fresh uploads via owner-scoped path; never trust client objectPath.
