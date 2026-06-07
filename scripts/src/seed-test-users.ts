@@ -1,0 +1,98 @@
+/**
+ * Seed test users for each role into Clerk + app DB.
+ * Run once: pnpm --filter @workspace/scripts run seed-test-users
+ *
+ * Creates:
+ *   magic.employee@example.com  — EMPLOYEE
+ *   magic.manager@example.com   — MANAGER
+ *   magic.finance@example.com   — FINANCE
+ * Password (all): Test@Magic123!
+ */
+
+import { createClerkClient } from "@clerk/backend";
+import { db, usersTable } from "@workspace/db";
+import { eq } from "drizzle-orm";
+
+const clerk = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY! });
+
+const TEST_PASSWORD = "Test@Magic123!";
+
+const TEST_USERS = [
+  {
+    email: "magic.employee@example.com",
+    firstName: "ທົດສອບ",
+    lastName: "ພະນັກງານ",
+    role: "EMPLOYEE" as const,
+  },
+  {
+    email: "magic.manager@example.com",
+    firstName: "ທົດສອບ",
+    lastName: "ຜູ້ຈັດການ",
+    role: "MANAGER" as const,
+  },
+  {
+    email: "magic.finance@example.com",
+    firstName: "ທົດສອບ",
+    lastName: "ການເງິນ",
+    role: "FINANCE" as const,
+  },
+];
+
+async function seedUser(def: (typeof TEST_USERS)[number]) {
+  let clerkUserId: string;
+
+  const list = await clerk.users.getUserList({
+    emailAddress: [def.email],
+  });
+
+  if (list.data.length > 0) {
+    clerkUserId = list.data[0].id;
+    console.log(`  ✓ Clerk user exists: ${def.email} (${clerkUserId})`);
+  } else {
+    const created = await clerk.users.createUser({
+      emailAddress: [def.email],
+      password: TEST_PASSWORD,
+      firstName: def.firstName,
+      lastName: def.lastName,
+      skipPasswordChecks: false,
+    });
+    clerkUserId = created.id;
+    console.log(`  ✓ Created Clerk user: ${def.email} (${clerkUserId})`);
+  }
+
+  const [existing] = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.clerkUserId, clerkUserId));
+
+  if (existing) {
+    await db
+      .update(usersTable)
+      .set({ role: def.role, fullName: `${def.firstName} ${def.lastName}`, email: def.email })
+      .where(eq(usersTable.clerkUserId, clerkUserId));
+    console.log(`  ✓ Updated DB role → ${def.role}`);
+  } else {
+    await db.insert(usersTable).values({
+      clerkUserId,
+      fullName: `${def.firstName} ${def.lastName}`,
+      email: def.email,
+      role: def.role,
+    });
+    console.log(`  ✓ Provisioned in DB with role ${def.role}`);
+  }
+}
+
+async function main() {
+  console.log("🌱 Seeding test users…\n");
+  for (const u of TEST_USERS) {
+    console.log(`→ ${u.email} [${u.role}]`);
+    await seedUser(u);
+  }
+  console.log(`\n🎉 Done! Password for all accounts: ${TEST_PASSWORD}`);
+  process.exit(0);
+}
+
+main().catch((err) => {
+  console.error("Seed failed:", err);
+  process.exit(1);
+});

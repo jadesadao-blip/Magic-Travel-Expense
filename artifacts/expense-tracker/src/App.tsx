@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from "react";
-import { ClerkProvider, SignIn, SignUp, SignedIn, SignedOut, useClerk } from "@clerk/clerk-react";
+import React, { useEffect, useRef, useState } from "react";
+import { ClerkProvider, SignIn, SignUp, SignedIn, SignedOut, useClerk, useSignIn } from "@clerk/clerk-react";
 import { shadcn } from "@clerk/themes";
 import { Switch, Route, useLocation, Router as WouterRouter, Redirect } from "wouter";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
@@ -35,14 +35,104 @@ const clerkAppearance = {
   theme: shadcn,
   cssLayerName: "clerk",
   variables: {
-    colorPrimary: "hsl(192, 72%, 21%)",
+    colorPrimary: "#E8FF00",
+    colorBackground: "#000000",
+    colorText: "#FFFFFF",
+    colorTextSecondary: "#A0A0A0",
+    colorInputBackground: "#1a1a1a",
+    colorInputText: "#FFFFFF",
+    colorNeutral: "#FFFFFF",
     fontFamily: "'Noto Sans Lao', 'Inter', sans-serif",
+    borderRadius: "4px",
   },
   elements: {
     rootBox: "w-full flex justify-center",
-    cardBox: "bg-white rounded-2xl w-[440px] max-w-full overflow-hidden shadow-lg",
+    cardBox: "!bg-[#121212] border border-[#292929] rounded w-[440px] max-w-full overflow-hidden shadow-lg",
   },
 };
+
+/* ── Test-user quick-login (DEV only) ─────────────────────────────────── */
+const TEST_USERS = [
+  {
+    email: "magic.employee@example.com",
+    password: "Test@Magic123!",
+    role: "EMPLOYEE",
+    label: "ພະນັກງານ",
+    colorClass: "border-muted-foreground/50 text-muted-foreground hover:border-muted-foreground",
+  },
+  {
+    email: "magic.manager@example.com",
+    password: "Test@Magic123!",
+    role: "MANAGER",
+    label: "ຜູ້ຈັດການ",
+    colorClass: "border-warning/60 text-warning hover:border-warning",
+  },
+  {
+    email: "magic.finance@example.com",
+    password: "Test@Magic123!",
+    role: "FINANCE",
+    label: "ການເງິນ",
+    colorClass: "border-success/60 text-success hover:border-success",
+  },
+] as const;
+
+function TestUserPanel() {
+  const { signIn, isLoaded } = useSignIn();
+  const { setActive } = useClerk();
+  const [loading, setLoading] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const loginAs = async (email: string, password: string, role: string) => {
+    if (!isLoaded || !signIn) return;
+    setLoading(role);
+    setError(null);
+    try {
+      const result = await signIn.create({ identifier: email, password });
+      if (result.status === "complete") {
+        await setActive({ session: result.createdSessionId });
+      }
+    } catch (err: unknown) {
+      const clerkErr = err as { errors?: { message: string }[] };
+      const msg = clerkErr.errors?.[0]?.message ?? "ເຂົ້າລະບົບລົ້ມເຫລວ — ລອງ run seed-test-users ກ່ອນ";
+      setError(msg);
+    } finally {
+      setLoading(null);
+    }
+  };
+
+  return (
+    <div className="w-full max-w-sm mt-6">
+      <div className="flex items-center gap-2 mb-3">
+        <div className="flex-1 h-px bg-border" />
+        <span className="text-[10px] font-bold tracking-widest text-muted-foreground uppercase px-2">
+          DEV · ທົດສອບ Role
+        </span>
+        <div className="flex-1 h-px bg-border" />
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        {TEST_USERS.map((u) => (
+          <button
+            key={u.role}
+            onClick={() => loginAs(u.email, u.password, u.role)}
+            disabled={!!loading}
+            title={u.email}
+            className={`flex flex-col items-center gap-1 p-3 rounded border text-xs font-semibold transition-all disabled:opacity-50 ${u.colorClass}`}
+          >
+            {loading === u.role ? (
+              <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+            ) : (
+              <span className="font-num font-extrabold tracking-tight">{u.role}</span>
+            )}
+            <span className="text-[10px] font-normal opacity-70">{u.label}</span>
+          </button>
+        ))}
+      </div>
+      {error && (
+        <p className="text-destructive text-[11px] mt-2 text-center leading-tight">{error}</p>
+      )}
+    </div>
+  );
+}
 
 const queryClient = new QueryClient();
 
@@ -80,16 +170,17 @@ function HomeRedirect() {
       </SignedIn>
       <SignedOut>
         <div className="min-h-screen flex flex-col items-center justify-center bg-background p-6 text-center">
-          <div className="w-16 h-16 bg-primary rounded-2xl mb-6 shadow-lg flex items-center justify-center">
-            <span className="text-white font-bold text-2xl">MT</span>
+          <div className="w-16 h-16 bg-primary rounded-sm mb-6 shadow-[0_0_24px_-2px_hsl(var(--primary)/0.6)] flex items-center justify-center">
+            <span className="text-primary-foreground font-black text-2xl font-num">MT</span>
           </div>
           <h1 className="text-3xl font-bold text-foreground mb-4">Magic Expense Tracker</h1>
           <p className="text-muted-foreground max-w-sm mb-8 leading-relaxed">
             ແອັບບັນທຶກຄ່າໃຊ້ຈ່າຍການເດີນທາງທີ່ໄວ້ໃຈໄດ້. ບັນທຶກທຸກລາຍຈ່າຍຢ່າງຊັດເຈນ ແລະ ງ່າຍດາຍ.
           </p>
-          <a href={`${basePath}/sign-in`} className="bg-primary text-primary-foreground hover:bg-primary/90 px-8 py-3 rounded-full font-medium shadow-md transition-all active:scale-95">
+          <a href={`${basePath}/sign-in`} className="bg-primary text-primary-foreground hover:bg-primary/90 px-8 py-3 rounded-full font-bold shadow-md transition-all active:scale-95">
             ເຂົ້າສູ່ລະບົບ (Sign In)
           </a>
+          <TestUserPanel />
         </div>
       </SignedOut>
     </>
@@ -98,8 +189,9 @@ function HomeRedirect() {
 
 function SignInPage() {
   return (
-    <div className="flex min-h-[100dvh] items-center justify-center bg-muted/30 px-4 py-8">
+    <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-background px-4 py-8 gap-0">
       <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} />
+      <TestUserPanel />
     </div>
   );
 }
