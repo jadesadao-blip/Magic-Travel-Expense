@@ -68,6 +68,14 @@ args = "check-expense-tracker-mobile"
 task = "workflow.run"
 args = "e2e-mobile-delete"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "e2e-mobile-edit-expense"
+
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "e2e-mobile-delete-expense"
+
 [[workflows.workflow]]
 name = "Check Watch (api-server)"
 author = "agent"
@@ -143,7 +151,8 @@ outputType = "console"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "pnpm --filter @workspace/expense-tracker-mobile run dev"
+args = "cd artifacts/expense-tracker-mobile && npx expo start --web --port 8082"
+waitForPort = 8082
 
 [[workflows.workflow]]
 name = "Dev + Typecheck Watch (expense-tracker)"
@@ -207,6 +216,25 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "cd artifacts/expense-tracker-mobile && pnpm exec playwright install chromium --with-deps && E2E_BASE_URL=http://localhost:8082 pnpm test:e2e"
+
+[workflows.workflow.metadata]
+isValidation = true
+
+[[workflows.workflow]]
+name = "e2e-mobile-edit-expense"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "E2E_BASE_URL=http://localhost:8082 pnpm --filter @workspace/expense-tracker-mobile test:e2e -- e2e/edit-expense.spec.ts --workers=1"
+
+[[workflows.workflow]]
+name = "e2e-mobile-delete-expense"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "E2E_BASE_URL=http://localhost:8082 pnpm --filter @workspace/expense-tracker-mobile test:e2e -- e2e/edit-expense.spec.ts --workers=1"
 
 [workflows.workflow.metadata]
 isValidation = true

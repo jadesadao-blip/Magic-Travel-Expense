@@ -542,6 +542,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
             onChangeText={setDescription}
             placeholder="ຄ່າໃຊ້ຈ່າຍ"
             placeholderTextColor={colors.mutedForeground}
+            testID="expense-description-input"
           />
         </View>
 
