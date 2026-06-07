@@ -207,7 +207,7 @@ function HomeRedirect() {
           <a href={`${basePath}/sign-in`} className="bg-primary text-primary-foreground hover:bg-primary/90 px-8 py-3 rounded-full font-bold shadow-md transition-all active:scale-95">
             ເຂົ້າສູ່ລະບົບ (Sign In)
           </a>
-          <TestUserPanel />
+          {import.meta.env.DEV && <TestUserPanel />}
         </div>
       </SignedOut>
     </>
@@ -218,7 +218,7 @@ function SignInPage() {
   return (
     <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-background px-4 py-8 gap-0">
       <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} />
-      <TestUserPanel />
+      {import.meta.env.DEV && <TestUserPanel />}
     </div>
   );
 }
