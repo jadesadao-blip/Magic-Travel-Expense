@@ -267,6 +267,37 @@ describe("POST /api/expenses/:expenseId/attachments", () => {
     expect(state.insertCallCount).toBe(0);
   });
 
+  it("returns 403 when fileUrl is scoped to a different user's upload path", async () => {
+    // Requester owns expense 42, but the object lives under another user's
+    // upload prefix (/objects/uploads/2/...). Linking it would leak read access
+    // to that other user's orphaned upload, so it must be rejected.
+    const res = await request(app)
+      .post("/api/expenses/42/attachments")
+      .send({
+        fileUrl: "/objects/uploads/2/some-receipt-uuid",
+        fileType: "image/jpeg",
+      });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe("Forbidden");
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 403 when fileUrl is not an owner-scoped upload path", async () => {
+    // A crafted/legacy path that doesn't match /objects/uploads/{userId}/ has
+    // no attributable owner and must be rejected.
+    const res = await request(app)
+      .post("/api/expenses/42/attachments")
+      .send({
+        fileUrl: "/objects/some-unscoped-path",
+        fileType: "image/jpeg",
+      });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe("Forbidden");
+    expect(state.insertCallCount).toBe(0);
+  });
+
   // -------------------------------------------------------------------------
   // Not found
   // -------------------------------------------------------------------------

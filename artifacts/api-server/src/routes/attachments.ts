@@ -7,6 +7,7 @@ import {
   attachmentsTable,
 } from "@workspace/db";
 import { requireAuth } from "../lib/auth";
+import { parseUploadOwnerId } from "../lib/objectStorage";
 
 const router: IRouter = Router();
 
@@ -61,6 +62,16 @@ router.post(
     }
 
     if (tripOwnerId !== req.appUser!.id) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+
+    // Reject objects that aren't scoped to this user's upload path
+    // (/objects/uploads/{userId}/...). This stops a user from linking another
+    // user's freshly-uploaded — but not-yet-attached — object to their own
+    // expense, which would otherwise grant them read access to it via the
+    // owner-chain check in GET /storage/objects/*.
+    if (parseUploadOwnerId(fileUrl) !== req.appUser!.id) {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
