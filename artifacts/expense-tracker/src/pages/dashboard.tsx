@@ -3,7 +3,7 @@ import { useUser } from "@clerk/clerk-react";
 import { useGetDashboard, getGetDashboardQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey, useListTrips, getListTripsQueryKey } from "@workspace/api-client-react";
 import { format } from "date-fns";
 import { Link } from "wouter";
-import { Bell, Plus, Plane, MapPin, Calendar, FileSpreadsheet, TrendingUp, Clock, Wallet, AlertTriangle } from "lucide-react";
+import { Bell, Plus, Plane, MapPin, Calendar, FileSpreadsheet, TrendingUp, Clock, Wallet, AlertTriangle, CheckCircle, Banknote } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import ImportExcelModal from "@/components/ImportExcelModal";
@@ -27,12 +27,13 @@ function getInitials(name: string) {
     .toUpperCase();
 }
 
-type TripStatus = "all" | "ACTIVE" | "SUBMITTED" | "CLEARED";
+type TripFilterStatus = "all" | "ACTIVE" | "SUBMITTED" | "APPROVED" | "CLEARED";
 
-const FILTER_TABS: { label: string; value: TripStatus }[] = [
+const FILTER_TABS: { label: string; value: TripFilterStatus }[] = [
   { label: "ທັງໝົດ", value: "all" },
   { label: "ກຳລັງເດີນທາງ", value: "ACTIVE" },
-  { label: "ລໍຖ້າສະສາງ", value: "SUBMITTED" },
+  { label: "ລໍຖ້າກວດ", value: "SUBMITTED" },
+  { label: "ອະນຸມັດແລ້ວ", value: "APPROVED" },
   { label: "ສຳເລັດ", value: "CLEARED" },
 ];
 
@@ -44,6 +45,8 @@ function StatusBadge({ status }: { status: string }) {
       return <Badge className="text-[10px] px-2 py-0.5 font-medium bg-success text-success-foreground hover:bg-success/90 shrink-0">ດຳເນີນການ</Badge>;
     case "SUBMITTED":
       return <Badge className="text-[10px] px-2 py-0.5 font-medium border border-warning/60 text-warning bg-warning/10 shrink-0">ລໍຖ້າກວດ</Badge>;
+    case "APPROVED":
+      return <Badge className="text-[10px] px-2 py-0.5 font-medium border border-blue-500/60 text-blue-500 bg-blue-500/10 shrink-0">ອະນຸມັດແລ້ວ</Badge>;
     case "CLEARED":
       return <Badge className="text-[10px] px-2 py-0.5 font-medium border border-primary/60 text-primary bg-primary/10 shrink-0">ສຳເລັດ</Badge>;
     default:
@@ -63,7 +66,7 @@ export default function Dashboard() {
   });
   const { user: clerkUser } = useUser();
 
-  const [tab, setTab] = useState<TripStatus>("all");
+  const [tab, setTab] = useState<TripFilterStatus>("all");
   const [importOpen, setImportOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
 
@@ -72,7 +75,6 @@ export default function Dashboard() {
   if (isLoading) {
     return (
       <div className="space-y-5 pb-24">
-        {/* Header skeleton */}
         <div className="flex items-center justify-between pt-1">
           <div className="flex items-center gap-3">
             <Skeleton className="w-12 h-12 rounded-full" />
@@ -83,7 +85,6 @@ export default function Dashboard() {
           </div>
           <Skeleton className="w-10 h-10 rounded-full" />
         </div>
-        {/* Summary cards skeleton — grid matches the real layout */}
         <div className="grid grid-cols-2 md:grid-cols-3 gap-2 md:gap-4">
           <Skeleton className="h-24 w-full rounded-xl" />
           <Skeleton className="h-24 w-full rounded-xl" />
@@ -105,12 +106,19 @@ export default function Dashboard() {
   const avatarUrl = clerkUser?.imageUrl;
   const initials = getInitials(user?.fullName || "U");
   const greeting = user?.fullName?.split(" ")[0] ?? "ທ່ານ";
-  const roleLabel = user?.role === "MANAGER" ? "ຜູ້ຈັດການ" : user?.role === "FINANCE" ? "ການເງິນ" : "ພະນັກງານ";
+  const roleLabel = user?.role === "MANAGER" ? "ຜູ້ຈັດການ" : user?.role === "FINANCE" ? "ການເງິນ" : user?.role === "ADMIN" ? "ຜູ້ດູແລ" : "ພະນັກງານ";
   const subtitle = [roleLabel, user?.department].filter(Boolean).join(" · ");
+
+  const isManager = user?.role === "MANAGER" || user?.role === "ADMIN";
+  const isFinance = user?.role === "FINANCE" || user?.role === "ADMIN";
+  const canApprove = isManager || isFinance;
 
   const pendingClearanceBalance = (trips ?? [])
     .filter((t) => t.status === "SUBMITTED")
     .reduce((sum, t) => sum + (t.totalBudget ?? 0), 0);
+
+  const pendingApprovalTrips = (trips ?? []).filter((t) => t.status === "SUBMITTED");
+  const pendingClearTrips = (trips ?? []).filter((t) => t.status === "APPROVED");
 
   const pendingCount =
     summary.statusBreakdown?.find((s) => s.status === "SUBMITTED")?.count ?? 0;
@@ -160,10 +168,8 @@ export default function Dashboard() {
 
       <ImportExcelModal open={importOpen} onOpenChange={setImportOpen} />
 
-      {/* ── Summary Cards — 2-col mobile / 3-col desktop ── */}
+      {/* ── Summary Cards ── */}
       <div className="grid grid-cols-2 md:grid-cols-3 gap-2 md:gap-4">
-
-        {/* Card 1: Pending Clearance Balance */}
         <div className="rounded-xl bg-primary p-3 md:p-5 flex flex-col gap-2 md:gap-3">
           <div className="flex items-center gap-1.5">
             <Wallet className="w-3 h-3 md:w-4 md:h-4 text-black/70 shrink-0" />
@@ -177,7 +183,6 @@ export default function Dashboard() {
           <p className="text-[10px] md:text-sm text-black/60 leading-tight truncate">ເງິນແຮທີ່ຍັງບໍ່ໄດ້ສະສາງ</p>
         </div>
 
-        {/* Card 2: Active Trips */}
         <div className="rounded-xl bg-card border border-border p-3 md:p-5 flex flex-col gap-2 md:gap-3">
           <div className="flex items-center gap-1.5">
             <Plane className="w-3 h-3 md:w-4 md:h-4 text-success shrink-0" />
@@ -191,7 +196,6 @@ export default function Dashboard() {
           <p className="text-[10px] md:text-sm text-muted-foreground leading-tight">ທຣິບທີ່ດຳເນີນຢູ່</p>
         </div>
 
-        {/* Card 3: Pending Approvals — full-width on mobile so the 3rd card isn't orphaned */}
         <div className="col-span-2 md:col-span-1 rounded-xl bg-card border border-border p-3 md:p-5 flex flex-col gap-2 md:gap-3">
           <div className="flex items-center gap-1.5">
             <Clock className="w-3 h-3 md:w-4 md:h-4 text-warning shrink-0" />
@@ -205,6 +209,66 @@ export default function Dashboard() {
           <p className="text-[10px] md:text-sm text-muted-foreground leading-tight">ທຣິບລໍຖ້າກວດສອບ</p>
         </div>
       </div>
+
+      {/* ── Approval Queue (Manager / Finance only) ── */}
+      {canApprove && pendingApprovalTrips.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <CheckCircle className="w-4 h-4 text-warning shrink-0" />
+            <h3 className="text-sm font-bold tracking-tight">ລໍຖ້າການອະນຸມັດ</h3>
+            <span className="text-[10px] font-semibold bg-warning/15 text-warning px-2 py-0.5 rounded-full">{pendingApprovalTrips.length}</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {pendingApprovalTrips.map((trip) => (
+              <Link key={trip.id} href={`/trips/${trip.id}`}>
+                <div className="rounded-xl bg-warning/5 border border-warning/30 p-4 hover:border-warning/60 transition-all cursor-pointer">
+                  <div className="flex items-start justify-between gap-2 mb-2">
+                    <div className="min-w-0">
+                      <p className="font-bold text-sm truncate">{trip.tripName}</p>
+                      <p className="text-xs text-muted-foreground truncate">{trip.ownerName}</p>
+                    </div>
+                    <StatusBadge status={trip.status} />
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span className="flex items-center gap-1"><Calendar className="w-3 h-3" />{format(new Date(trip.startDate), "dd MMM")} → {format(new Date(trip.endDate), "dd MMM yyyy")}</span>
+                    <span className="font-num font-bold text-foreground">{formatMoney(trip.totalBudget ?? 0)}</span>
+                  </div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ── Clearance Queue (Finance only) ── */}
+      {isFinance && pendingClearTrips.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Banknote className="w-4 h-4 text-blue-500 shrink-0" />
+            <h3 className="text-sm font-bold tracking-tight">ລໍຖ້າການສະສາງ</h3>
+            <span className="text-[10px] font-semibold bg-blue-500/15 text-blue-500 px-2 py-0.5 rounded-full">{pendingClearTrips.length}</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {pendingClearTrips.map((trip) => (
+              <Link key={trip.id} href={`/trips/${trip.id}`}>
+                <div className="rounded-xl bg-blue-500/5 border border-blue-500/30 p-4 hover:border-blue-500/60 transition-all cursor-pointer">
+                  <div className="flex items-start justify-between gap-2 mb-2">
+                    <div className="min-w-0">
+                      <p className="font-bold text-sm truncate">{trip.tripName}</p>
+                      <p className="text-xs text-muted-foreground truncate">{trip.ownerName}</p>
+                    </div>
+                    <StatusBadge status={trip.status} />
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span className="flex items-center gap-1"><Calendar className="w-3 h-3" />{format(new Date(trip.startDate), "dd MMM")} → {format(new Date(trip.endDate), "dd MMM yyyy")}</span>
+                    <span className="font-num font-bold text-foreground">{formatMoney(trip.totalBudget ?? 0)}</span>
+                  </div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* ── CTA Button ── */}
       <button
@@ -229,7 +293,6 @@ export default function Dashboard() {
           </Link>
         </div>
 
-        {/* Filter tabs */}
         <div className="flex gap-2 overflow-x-auto pb-0.5 scrollbar-none">
           {FILTER_TABS.map((t) => (
             <button
@@ -246,7 +309,6 @@ export default function Dashboard() {
           ))}
         </div>
 
-        {/* Trip Cards */}
         {filteredTrips.length === 0 ? (
           <div className="py-14 flex flex-col items-center justify-center text-center px-4 border border-dashed border-border rounded-xl bg-card/50">
             <div className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center mb-3">
@@ -268,14 +330,12 @@ export default function Dashboard() {
               return (
                 <Link key={trip.id} href={`/trips/${trip.id}`}>
                   <div className="group rounded-xl bg-card border border-border overflow-hidden hover:border-primary/40 transition-all cursor-pointer active:scale-[0.99] h-full">
-                    {/* Top color bar */}
                     <div
-                      className={`h-1 w-full ${over ? "bg-destructive" : trip.status === "CLEARED" ? "bg-success" : "bg-primary"}`}
+                      className={`h-1 w-full ${over ? "bg-destructive" : trip.status === "CLEARED" ? "bg-success" : trip.status === "APPROVED" ? "bg-blue-500" : "bg-primary"}`}
                       style={{ opacity: 0.7 }}
                     />
 
                     <div className="p-5 space-y-3">
-                      {/* Name + status */}
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0 flex-1">
                           <h3 className="font-bold text-sm text-foreground truncate leading-tight line-clamp-1">{trip.tripName}</h3>
@@ -289,7 +349,6 @@ export default function Dashboard() {
                         <StatusBadge status={trip.status} />
                       </div>
 
-                      {/* Dates */}
                       <div className="flex items-center gap-1.5 text-muted-foreground">
                         <Calendar className="w-3.5 h-3.5 shrink-0" />
                         <span className="text-xs truncate">
@@ -297,7 +356,6 @@ export default function Dashboard() {
                         </span>
                       </div>
 
-                      {/* Budget progress */}
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs text-muted-foreground uppercase tracking-wide">ໃຊ້ຈ່າຍ</span>
@@ -318,7 +376,6 @@ export default function Dashboard() {
                           </span>
                         </div>
 
-                        {/* Top category badge */}
                         {trip.topCategory && (
                           <div className={`flex items-center gap-1.5 px-2 py-1 rounded-lg w-fit max-w-full ${
                             trip.topCategory.over

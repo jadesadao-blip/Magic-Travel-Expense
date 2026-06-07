@@ -42,6 +42,7 @@ import type {
   Trip,
   TripDetail,
   TripInput,
+  TripStatusTransition,
   TripSummary,
   TripTemplate,
   TripUpdate,
@@ -740,6 +741,60 @@ export const useUpdateTrip = <TError = ErrorType<unknown>,
       > => {
       return useMutation(getUpdateTripMutationOptions(options));
     }
+
+export const getTransitionTripStatusUrl = (tripId: number) => `/api/trips/${tripId}/status`;
+
+/**
+ * @summary Transition a trip status (role-based)
+ */
+export const transitionTripStatus = async (
+  tripId: number,
+  tripStatusTransition: TripStatusTransition,
+  options?: RequestInit,
+): Promise<TripDetail> => {
+  return customFetch<TripDetail>(getTransitionTripStatusUrl(tripId), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(tripStatusTransition),
+  });
+};
+
+export const getTransitionTripStatusMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?: UseMutationOptions<Awaited<ReturnType<typeof transitionTripStatus>>, TError, {tripId: number; data: BodyType<TripStatusTransition>}, TContext>; request?: SecondParameter<typeof customFetch> }
+): UseMutationOptions<Awaited<ReturnType<typeof transitionTripStatus>>, TError, {tripId: number; data: BodyType<TripStatusTransition>}, TContext> => {
+  const mutationKey = ['transitionTripStatus'];
+  const { mutation: mutationOptions, request: requestOptions } = options ?
+    options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof transitionTripStatus>>, {tripId: number; data: BodyType<TripStatusTransition>}> = (props) => {
+    const { tripId, data } = props ?? {};
+    return transitionTripStatus(tripId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type TransitionTripStatusMutationResult = NonNullable<Awaited<ReturnType<typeof transitionTripStatus>>>;
+export type TransitionTripStatusMutationBody = BodyType<TripStatusTransition>;
+export type TransitionTripStatusMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Transition a trip status (role-based)
+ */
+export const useTransitionTripStatus = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?: UseMutationOptions<Awaited<ReturnType<typeof transitionTripStatus>>, TError, {tripId: number; data: BodyType<TripStatusTransition>}, TContext>; request?: SecondParameter<typeof customFetch> }
+): UseMutationResult<
+  Awaited<ReturnType<typeof transitionTripStatus>>,
+  TError,
+  {tripId: number; data: BodyType<TripStatusTransition>},
+  TContext
+> => {
+  return useMutation(getTransitionTripStatusMutationOptions(options));
+};
 
 export const getDeleteTripUrl = (tripId: number,) => {
 

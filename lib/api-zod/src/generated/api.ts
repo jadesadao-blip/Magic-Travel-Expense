@@ -90,7 +90,7 @@ export const GetDashboardResponse = zod.object({
   "startDate": zod.coerce.date(),
   "endDate": zod.coerce.date(),
   "baseCurrency": zod.string(),
-  "status": zod.enum(['DRAFT', 'ACTIVE', 'SUBMITTED', 'CLEARED']),
+  "status": zod.enum(['DRAFT', 'ACTIVE', 'SUBMITTED', 'APPROVED', 'CLEARED']),
   "ownerId": zod.number(),
   "ownerName": zod.string(),
   "totalBudget": zod.number(),
@@ -127,7 +127,7 @@ export const ListTripsResponseItem = zod.object({
   "startDate": zod.coerce.date(),
   "endDate": zod.coerce.date(),
   "baseCurrency": zod.string(),
-  "status": zod.enum(['DRAFT', 'ACTIVE', 'SUBMITTED', 'CLEARED']),
+  "status": zod.enum(['DRAFT', 'ACTIVE', 'SUBMITTED', 'APPROVED', 'CLEARED']),
   "ownerId": zod.number(),
   "ownerName": zod.string(),
   "totalBudget": zod.number(),
@@ -160,7 +160,7 @@ export const CreateTripBody = zod.object({
   "startDate": zod.coerce.date(),
   "endDate": zod.coerce.date(),
   "baseCurrency": zod.string().default(createTripBodyBaseCurrencyDefault),
-  "status": zod.enum(['DRAFT', 'ACTIVE', 'SUBMITTED', 'CLEARED']).optional(),
+  "status": zod.enum(['DRAFT', 'ACTIVE', 'SUBMITTED', 'APPROVED', 'CLEARED']).optional(),
   "exchangeRates": zod.array(zod.object({
   "currency": zod.string().min(1),
   "rate": zod.number()
@@ -191,7 +191,7 @@ export const GetTripResponse = zod.object({
   "startDate": zod.coerce.date(),
   "endDate": zod.coerce.date(),
   "baseCurrency": zod.string(),
-  "status": zod.enum(['DRAFT', 'ACTIVE', 'SUBMITTED', 'CLEARED']),
+  "status": zod.enum(['DRAFT', 'ACTIVE', 'SUBMITTED', 'APPROVED', 'CLEARED']),
   "ownerId": zod.number(),
   "ownerName": zod.string(),
   "totalBudget": zod.number(),
@@ -233,7 +233,7 @@ export const UpdateTripBody = zod.object({
   "startDate": zod.coerce.date().optional(),
   "endDate": zod.coerce.date().optional(),
   "baseCurrency": zod.string().optional(),
-  "status": zod.enum(['DRAFT', 'ACTIVE', 'SUBMITTED', 'CLEARED']).optional(),
+  "status": zod.enum(['DRAFT', 'ACTIVE', 'SUBMITTED', 'APPROVED', 'CLEARED']).optional(),
   "exchangeRates": zod.array(zod.object({
   "currency": zod.string().min(1),
   "rate": zod.number()
@@ -250,7 +250,7 @@ export const UpdateTripResponse = zod.object({
   "startDate": zod.coerce.date(),
   "endDate": zod.coerce.date(),
   "baseCurrency": zod.string(),
-  "status": zod.enum(['DRAFT', 'ACTIVE', 'SUBMITTED', 'CLEARED']),
+  "status": zod.enum(['DRAFT', 'ACTIVE', 'SUBMITTED', 'APPROVED', 'CLEARED']),
   "ownerId": zod.number(),
   "ownerName": zod.string(),
   "totalBudget": zod.number(),

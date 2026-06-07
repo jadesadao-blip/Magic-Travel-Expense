@@ -81,6 +81,7 @@ export const TripStatus = {
   DRAFT: 'DRAFT',
   ACTIVE: 'ACTIVE',
   SUBMITTED: 'SUBMITTED',
+  APPROVED: 'APPROVED',
   CLEARED: 'CLEARED',
 } as const;
 
@@ -131,6 +132,7 @@ export const TripInputStatus = {
   DRAFT: 'DRAFT',
   ACTIVE: 'ACTIVE',
   SUBMITTED: 'SUBMITTED',
+  APPROVED: 'APPROVED',
   CLEARED: 'CLEARED',
 } as const;
 
@@ -161,8 +163,14 @@ export const TripUpdateStatus = {
   DRAFT: 'DRAFT',
   ACTIVE: 'ACTIVE',
   SUBMITTED: 'SUBMITTED',
+  APPROVED: 'APPROVED',
   CLEARED: 'CLEARED',
 } as const;
+
+export interface TripStatusTransition {
+  status: TripStatus;
+  reason?: string;
+}
 
 export interface TripUpdate {
   /** @minLength 1 */

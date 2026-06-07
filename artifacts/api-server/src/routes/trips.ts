@@ -263,6 +263,73 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
   );
 });
 
+router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void> => {
+  const params = GetTripParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+  const { status, reason: _reason } = req.body as { status: string; reason?: string };
+  const validStatuses = ["DRAFT", "ACTIVE", "SUBMITTED", "APPROVED", "CLEARED"];
+  if (!status || !validStatuses.includes(status)) {
+    res.status(400).json({ error: "Invalid status" });
+    return;
+  }
+  const row = await loadTripWithOwner(params.data.tripId);
+  if (!row) {
+    res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+    return;
+  }
+  const user = req.appUser!;
+  const currentStatus = row.trip.status;
+  const isOwner = row.trip.ownerId === user.id;
+  const isManager = user.role === "MANAGER" || user.role === "ADMIN";
+  const isFinance = user.role === "FINANCE" || user.role === "ADMIN";
+
+  let allowed = false;
+  if (isOwner && currentStatus === "DRAFT" && status === "ACTIVE") allowed = true;
+  if (isOwner && currentStatus === "ACTIVE" && status === "SUBMITTED") allowed = true;
+  if (isManager && currentStatus === "SUBMITTED" && status === "APPROVED") allowed = true;
+  if (isManager && (currentStatus === "SUBMITTED" || currentStatus === "APPROVED") && status === "DRAFT") allowed = true;
+  if (isFinance && currentStatus === "APPROVED" && status === "CLEARED") allowed = true;
+
+  if (!allowed) {
+    res.status(403).json({ error: "ບໍ່ອະນຸຍາດການປ່ຽນສະຖານະນີ້" });
+    return;
+  }
+
+  const [updated] = await db
+    .update(tripsTable)
+    .set({ status })
+    .where(eq(tripsTable.id, params.data.tripId))
+    .returning();
+
+  const categories = await db
+    .select()
+    .from(budgetCategoriesTable)
+    .where(eq(budgetCategoriesTable.tripId, updated.id))
+    .orderBy(asc(budgetCategoriesTable.id));
+  const spentMap = await spentByCategories(updated.id);
+  const updatedRates = updated.exchangeRates ?? [];
+  const serializedCategories = categories.map((c) =>
+    serializeCategory(c, spentMap.get(c.id) ?? 0, updatedRates),
+  );
+  const totalBudget = serializedCategories.reduce((s, c) => s + c.allocatedAmountLak, 0);
+  const tripSpent = await spentByTrips([updated.id]);
+
+  res.json(
+    GetTripResponse.parse(
+      buildTripDetail(
+        updated,
+        row.ownerName,
+        totalBudget,
+        tripSpent.get(updated.id) ?? 0,
+        serializedCategories,
+      ),
+    ),
+  );
+});
+
 router.delete("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
   const params = DeleteTripParams.safeParse(req.params);
   if (!params.success) {
