@@ -82,6 +82,7 @@ async function createExpenseViaUi(
   page: Page,
   tripId: number,
   description: string,
+  amount = "100000",
 ): Promise<number> {
   await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
@@ -92,7 +93,7 @@ async function createExpenseViaUi(
   await expect(saveButton).toBeVisible();
 
   await page.getByTestId("input-description").fill(description);
-  await page.getByTestId("input-amount").fill("100000");
+  await page.getByTestId("input-amount").fill(amount);
 
   // Assign the expense to the first budget category.
   await page.getByTestId("select-category").click();
@@ -105,7 +106,7 @@ async function createExpenseViaUi(
 
   // Resolve the newly-created expense id from the timeline API.
   const timeline = await apiFetch<
-    Array<{ expenses: Array<{ id: number }> }>
+    Array<{ expenses: Array<{ id: number; expenseDate: string }> }>
   >(page, "GET", `/trips/${tripId}/timeline`);
   expect(timeline.status).toBe(200);
   const expenses = timeline.json!.flatMap((d) => d.expenses);
@@ -318,6 +319,127 @@ test("category reassignment through the edit modal is persisted", async ({
       .find((e) => e.id === expenseId);
     expect(updated, "updated expense found in timeline").toBeTruthy();
     expect(updated!.categoryName).toBe("ທ່ອງທ່ຽວ");
+  } finally {
+    await apiFetch(page, "DELETE", `/trips/${tripId}`);
+  }
+});
+
+test("edit modal pre-fills with the existing expense values before any edits", async ({
+  page,
+}) => {
+  await signInAs(page, EMPLOYEE_EMAIL);
+
+  const { tripId } = await createTrip(page);
+
+  // The description and amount used when creating the expense.
+  const originalDescription = `Pre-fill test ${Date.now()}`;
+  const originalAmount = "123000";
+
+  // Today as YYYY-MM-DD (UTC) — this is what the modal's date input will show
+  // because the create form defaults to today and the trip range includes today.
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  const todayStr = today.toISOString().split("T")[0];
+
+  try {
+    const expenseId = await createExpenseViaUi(
+      page,
+      tripId,
+      originalDescription,
+      originalAmount,
+    );
+
+    // Navigate to the trip detail page and open the edit modal.
+    await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+    await page.getByTestId(`expense-row-${expenseId}`).click();
+
+    await expect(page.getByText("ແກ້ໄຂລາຍຈ່າຍ")).toBeVisible();
+
+    const saveButton = page.getByTestId("button-save-expense");
+    await expect(saveButton).toBeVisible();
+
+    // Assert pre-filled values WITHOUT making any edits.
+    await expect(page.getByTestId("input-description")).toHaveValue(
+      originalDescription,
+    );
+    await expect(page.getByTestId("input-amount")).toHaveValue(originalAmount);
+    await expect(page.getByTestId("input-date")).toHaveValue(todayStr);
+  } finally {
+    await apiFetch(page, "DELETE", `/trips/${tripId}`);
+  }
+});
+
+test("edit modal resets its state correctly when switching between expense rows", async ({
+  page,
+}) => {
+  await signInAs(page, EMPLOYEE_EMAIL);
+
+  const { tripId } = await createTrip(page);
+
+  const descriptionA = `Reset-test A ${Date.now()}`;
+  const descriptionB = `Reset-test B ${Date.now()}`;
+  const amountA = "111000";
+  const amountB = "999000";
+
+  try {
+    // Create expense A first so it appears at index 0 in the timeline.
+    const expenseIdA = await createExpenseViaUi(
+      page,
+      tripId,
+      descriptionA,
+      amountA,
+    );
+
+    // Create expense B — it will appear at index 0 after creation because the
+    // timeline returns newest-first; resolve both ids from the API.
+    await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+    await page.getByTestId("btn-add-expense").click();
+    const saveButton = page.getByTestId("button-save-expense");
+    await expect(saveButton).toBeVisible();
+    await page.getByTestId("input-description").fill(descriptionB);
+    await page.getByTestId("input-amount").fill(amountB);
+    await page.getByTestId("select-category").click();
+    await page.getByRole("option").first().click();
+    await saveButton.click();
+    await expect(saveButton).toBeHidden({ timeout: 20_000 });
+
+    const timeline = await apiFetch<
+      Array<{ expenses: Array<{ id: number }> }>
+    >(page, "GET", `/trips/${tripId}/timeline`);
+    expect(timeline.status).toBe(200);
+    const allExpenses = timeline.json!.flatMap((d) => d.expenses);
+    const expenseIdB = allExpenses.find((e) => e.id !== expenseIdA)!.id;
+    expect(expenseIdB).toBeTruthy();
+
+    // Navigate back to the trip detail page so both rows are in the DOM.
+    await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+
+    // --- Open expense A ---
+    await page.getByTestId(`expense-row-${expenseIdA}`).click();
+    await expect(page.getByText("ແກ້ໄຂລາຍຈ່າຍ")).toBeVisible();
+    await expect(page.getByTestId("button-save-expense")).toBeVisible();
+
+    await expect(page.getByTestId("input-description")).toHaveValue(
+      descriptionA,
+    );
+    await expect(page.getByTestId("input-amount")).toHaveValue(amountA);
+
+    // Close the modal via the Escape key.
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("button-save-expense")).toBeHidden({
+      timeout: 10_000,
+    });
+
+    // --- Open expense B ---
+    await page.getByTestId(`expense-row-${expenseIdB}`).click();
+    await expect(page.getByText("ແກ້ໄຂລາຍຈ່າຍ")).toBeVisible();
+    await expect(page.getByTestId("button-save-expense")).toBeVisible();
+
+    // The modal must show expense B's values, not the stale values from expense A.
+    await expect(page.getByTestId("input-description")).toHaveValue(
+      descriptionB,
+    );
+    await expect(page.getByTestId("input-amount")).toHaveValue(amountB);
   } finally {
     await apiFetch(page, "DELETE", `/trips/${tripId}`);
   }

@@ -65,7 +65,6 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange }: 
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
-
   const minDate = toDateInput(new Date(trip.startDate));
   const maxDate = toDateInput(new Date(trip.endDate));
 
