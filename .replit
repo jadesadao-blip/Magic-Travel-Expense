@@ -89,12 +89,12 @@ isValidation = true
 name = "check-expense-tracker"
 author = "agent"
 
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/expense-tracker run check"
-
 [workflows.workflow.metadata]
 isValidation = true
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "pnpm --filter @workspace/expense-tracker check"
 
 [[workflows.workflow]]
 name = "api-tests"
