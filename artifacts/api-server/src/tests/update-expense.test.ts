@@ -1,0 +1,468 @@
+/**
+ * Integration tests for the expense update endpoint.
+ *
+ * Covers the PATCH /api/expenses/:expenseId handler:
+ *
+ * What is verified:
+ *  - A valid body updates the expense fields and returns 200 with the correct shape
+ *  - Providing a new attachments array replaces the old one (DELETE + re-INSERT path)
+ *  - Omitting attachments from the PATCH body leaves existing attachments untouched
+ *  - A non-owner employee receives 403
+ *  - An unknown expense receives 404
+ *  - An invalid expenseId param receives 400
+ *  - isNoBill=true without a remark (and existing remark is null) receives 400
+ *
+ * All DB interactions are stubbed — no real Postgres calls are made.
+ * The mock pattern mirrors create-expense.test.ts: vi.hoisted() shared state +
+ * vi.mock() factories that close over it.
+ *
+ * DB call sequence for PATCH /api/expenses/:expenseId:
+ *   select #1  → fetch existing expense (dailyExpensesTable)
+ *   select #2  → loadTrip (tripsTable)
+ *   update #1  → update expense … RETURNING
+ *   delete #1  → delete old attachments          (only when body.attachments provided)
+ *   insert #1  → insert new attachments          (only when body.attachments non-empty)
+ *   select #3  → attachmentsByExpenses (attachmentsTable)
+ *   select #4  → categoryName (budgetCategoriesTable) (only when categoryId non-null)
+ */
+
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import request from "supertest";
+
+// ---------------------------------------------------------------------------
+// Hoisted shared state — created BEFORE vi.mock() factories run
+// ---------------------------------------------------------------------------
+
+const state = vi.hoisted(() => ({
+  requestingUser: { id: 1, role: "EMPLOYEE" as string },
+
+  // What the first SELECT (existing expense) returns
+  existingExpenseRow: null as null | Record<string, unknown>,
+
+  // What loadTrip returns (null → 404 after expense is found)
+  tripRow: null as null | {
+    id: number;
+    ownerId: number;
+    startDate: string;
+    endDate: string;
+    tripName: string;
+    destination: string;
+    baseCurrency: string;
+    status: string;
+    exchangeRates: unknown[];
+    createdAt: string;
+  },
+
+  // Returned from the expense UPDATE … RETURNING
+  updatedExpenseRow: null as null | Record<string, unknown>,
+
+  // Returned from attachmentsByExpenses (select #3)
+  attachmentRowsAfterUpdate: [] as Record<string, unknown>[],
+
+  // Returned from the categoryName lookup (null → no category)
+  categoryName: null as string | null,
+
+  // Spy captures
+  insertedAttachmentValues: null as unknown,
+
+  // Call counters reset in beforeEach
+  selectCallCount: 0,
+  updateCallCount: 0,
+  deleteCallCount: 0,
+  insertCallCount: 0,
+}));
+
+// ---------------------------------------------------------------------------
+// Module mocks
+// ---------------------------------------------------------------------------
+
+vi.mock("pino-http", () => ({
+  default: () => (req: any, _res: any, next: any) => {
+    req.log = {
+      error: vi.fn(),
+      warn: vi.fn(),
+      info: vi.fn(),
+      debug: vi.fn(),
+    };
+    next();
+  },
+}));
+
+vi.mock("../lib/logger", () => ({
+  logger: {
+    error: vi.fn(),
+    warn: vi.fn(),
+    info: vi.fn(),
+    debug: vi.fn(),
+  },
+}));
+
+vi.mock("@clerk/express", () => ({
+  clerkMiddleware: () => (_req: any, _res: any, next: any) => next(),
+  getAuth: () => ({ userId: "test_clerk_user" }),
+  clerkClient: {},
+}));
+
+vi.mock("../lib/auth", () => ({
+  requireAuth: (req: any, _res: any, next: any) => {
+    req.appUser = {
+      id: state.requestingUser.id,
+      role: state.requestingUser.role,
+      clerkUserId: "test_clerk_user",
+      fullName: "Test User",
+      email: null,
+    };
+    next();
+  },
+  canSeeAllTrips: (user: any) =>
+    user.role === "MANAGER" || user.role === "FINANCE",
+}));
+
+// Drizzle mock — handles the call sequence for PATCH /api/expenses/:expenseId:
+//
+//   select #1  → fetch existing expense (dailyExpensesTable)
+//   select #2  → loadTrip (tripsTable)
+//   update #1  → update expense … RETURNING
+//   delete #1  → delete old attachments (if body.attachments provided)
+//   insert #1  → insert new attachments (if body.attachments non-empty)
+//   select #3  → attachmentsByExpenses (attachmentsTable)
+//   select #4  → categoryName (budgetCategoriesTable, only when categoryId non-null)
+vi.mock("@workspace/db", () => ({
+  db: {
+    select: function (_fields?: unknown) {
+      return {
+        from: function (_table: unknown) {
+          return {
+            where: function () {
+              state.selectCallCount++;
+              if (state.selectCallCount === 1) {
+                // Fetch existing expense
+                return Promise.resolve(
+                  state.existingExpenseRow ? [state.existingExpenseRow] : [],
+                );
+              }
+              if (state.selectCallCount === 2) {
+                // loadTrip
+                return Promise.resolve(
+                  state.tripRow ? [state.tripRow] : [],
+                );
+              }
+              if (state.selectCallCount === 3) {
+                // attachmentsByExpenses — returns attachment rows
+                return Promise.resolve(state.attachmentRowsAfterUpdate);
+              }
+              if (state.selectCallCount === 4) {
+                // categoryName lookup
+                return Promise.resolve(
+                  state.categoryName ? [{ name: state.categoryName }] : [],
+                );
+              }
+              return Promise.resolve([]);
+            },
+          };
+        },
+      };
+    },
+
+    update: function (_table: unknown) {
+      return {
+        set: function (_values: unknown) {
+          return {
+            where: function () {
+              return {
+                returning: function () {
+                  state.updateCallCount++;
+                  return Promise.resolve(
+                    state.updatedExpenseRow ? [state.updatedExpenseRow] : [],
+                  );
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+
+    delete: function (_table: unknown) {
+      return {
+        where: function () {
+          state.deleteCallCount++;
+          return Promise.resolve();
+        },
+      };
+    },
+
+    insert: function (_table: unknown) {
+      return {
+        // values() must be both awaitable (PATCH uses `await db.insert().values()`)
+        // and expose .returning() (for other routes). We satisfy both by attaching
+        // .returning() on the returned Promise.
+        values: function (values: unknown) {
+          state.insertCallCount++;
+          state.insertedAttachmentValues = values;
+          const p = Promise.resolve(undefined) as any;
+          p.returning = () => Promise.resolve([]);
+          return p;
+        },
+      };
+    },
+  },
+
+  tripsTable: {},
+  budgetCategoriesTable: {},
+  dailyExpensesTable: {},
+  attachmentsTable: {},
+}));
+
+// ---------------------------------------------------------------------------
+// Import the Express app AFTER all mocks are in place
+// ---------------------------------------------------------------------------
+
+import app from "../app";
+
+// ---------------------------------------------------------------------------
+// Fixture helpers
+// ---------------------------------------------------------------------------
+
+function makeTripRow(ownerId = 1) {
+  return {
+    id: 10,
+    ownerId,
+    startDate: "2025-06-01",
+    endDate: "2025-06-10",
+    tripName: "Test Trip",
+    destination: "Bangkok",
+    baseCurrency: "LAK",
+    status: "ACTIVE",
+    exchangeRates: [],
+    createdAt: "2025-06-01T00:00:00Z",
+  };
+}
+
+function makeExpenseRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 42,
+    tripId: 10,
+    categoryId: null,
+    expenseDate: "2025-06-03",
+    description: "Team lunch",
+    amountPaid: 250,
+    currency: "THB",
+    exchangeRate: 160,
+    amountLak: 40000,
+    isNoBill: false,
+    remark: null,
+    createdAt: "2025-06-03T12:00:00Z",
+    ...overrides,
+  };
+}
+
+const PATCH_ROUTE = "/api/expenses/42";
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("PATCH /api/expenses/:expenseId", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.selectCallCount = 0;
+    state.updateCallCount = 0;
+    state.deleteCallCount = 0;
+    state.insertCallCount = 0;
+    state.requestingUser = { id: 1, role: "EMPLOYEE" };
+    state.existingExpenseRow = makeExpenseRow();
+    state.tripRow = makeTripRow(1);
+    state.updatedExpenseRow = makeExpenseRow();
+    state.attachmentRowsAfterUpdate = [];
+    state.categoryName = null;
+    state.insertedAttachmentValues = null;
+  });
+
+  // -------------------------------------------------------------------------
+  // Happy path — field updates
+  // -------------------------------------------------------------------------
+
+  it("returns 200 with the updated expense when the body is valid", async () => {
+    state.updatedExpenseRow = makeExpenseRow({ description: "Updated lunch", amountPaid: 300, amountLak: 48000 });
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ description: "Updated lunch", amountPaid: 300 });
+
+    expect(res.status).toBe(200);
+    expect(res.body.id).toBe(42);
+    expect(res.body.tripId).toBe(10);
+    expect(res.body.description).toBe("Updated lunch");
+    expect(res.body.amountPaid).toBe(300);
+  });
+
+  it("returns the correct response shape including dayNumber and attachments", async () => {
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ description: "Team dinner" });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty("id");
+    expect(res.body).toHaveProperty("tripId");
+    expect(res.body).toHaveProperty("dayNumber");
+    expect(res.body).toHaveProperty("attachments");
+    expect(Array.isArray(res.body.attachments)).toBe(true);
+  });
+
+  it("persists the update to the DB exactly once", async () => {
+    await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ amountPaid: 500 });
+
+    expect(state.updateCallCount).toBe(1);
+  });
+
+  // -------------------------------------------------------------------------
+  // Attachment replacement — DELETE + re-INSERT path
+  // -------------------------------------------------------------------------
+
+  it("replaces existing attachments when a new attachments array is provided", async () => {
+    const objectPath = "/objects/uploads/1/new-receipt-uuid";
+
+    state.attachmentRowsAfterUpdate = [
+      { id: 77, expenseId: 42, fileType: "image/png", fileUrl: objectPath },
+    ];
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({
+        attachments: [{ fileType: "image/png", fileUrl: objectPath }],
+      });
+
+    expect(res.status).toBe(200);
+    // Old attachments were deleted
+    expect(state.deleteCallCount).toBe(1);
+    // New attachments were inserted
+    expect(state.insertCallCount).toBe(1);
+    expect(state.insertedAttachmentValues).toEqual([
+      { expenseId: 42, fileType: "image/png", fileUrl: objectPath },
+    ]);
+    // Response reflects the new attachment
+    expect(res.body.attachments).toHaveLength(1);
+    expect(res.body.attachments[0].fileUrl).toBe(objectPath);
+  });
+
+  it("deletes old attachments but skips the INSERT when an empty attachments array is provided", async () => {
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ attachments: [] });
+
+    expect(res.status).toBe(200);
+    // DELETE runs to clear the old ones
+    expect(state.deleteCallCount).toBe(1);
+    // INSERT should NOT run — nothing to insert
+    expect(state.insertCallCount).toBe(0);
+    expect(res.body.attachments).toEqual([]);
+  });
+
+  // -------------------------------------------------------------------------
+  // Omitting attachments — untouched path
+  // -------------------------------------------------------------------------
+
+  it("leaves existing attachments untouched when attachments is absent from the body", async () => {
+    const existingPath = "/objects/uploads/1/original-receipt";
+
+    state.attachmentRowsAfterUpdate = [
+      { id: 55, expenseId: 42, fileType: "image/jpeg", fileUrl: existingPath },
+    ];
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ description: "Renamed" });
+
+    expect(res.status).toBe(200);
+    // No DELETE or INSERT should have been triggered
+    expect(state.deleteCallCount).toBe(0);
+    expect(state.insertCallCount).toBe(0);
+    // The existing attachment is still reflected in the response
+    expect(res.body.attachments).toHaveLength(1);
+    expect(res.body.attachments[0].fileUrl).toBe(existingPath);
+  });
+
+  // -------------------------------------------------------------------------
+  // Access control
+  // -------------------------------------------------------------------------
+
+  it("returns 403 when the requesting user does not own the trip", async () => {
+    state.requestingUser = { id: 2, role: "EMPLOYEE" };
+    // trip.ownerId = 1, requester id = 2 → not allowed
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ description: "Attempted update" });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe("Forbidden");
+    // DB update should never have been reached
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  // -------------------------------------------------------------------------
+  // Not found
+  // -------------------------------------------------------------------------
+
+  it("returns 404 when the expense does not exist", async () => {
+    state.existingExpenseRow = null;
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ description: "Ghost update" });
+
+    expect(res.status).toBe(404);
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  // -------------------------------------------------------------------------
+  // Input validation
+  // -------------------------------------------------------------------------
+
+  it("returns 400 when the expenseId param is not a number", async () => {
+    const res = await request(app)
+      .patch("/api/expenses/not-a-number")
+      .send({ description: "Bad param" });
+
+    expect(res.status).toBe(400);
+    expect(state.selectCallCount).toBe(0);
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  it("returns 400 when isNoBill is set to true but no remark is provided and existing remark is null", async () => {
+    // existing expense has remark: null
+    state.existingExpenseRow = makeExpenseRow({ isNoBill: false, remark: null });
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ isNoBill: true });
+    // nextRemark falls back to existing.remark = null → validation fails
+
+    expect(res.status).toBe(400);
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  it("returns 400 when isNoBill is set to true but the provided remark is blank", async () => {
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ isNoBill: true, remark: "   " });
+
+    expect(res.status).toBe(400);
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  it("returns 200 when isNoBill is true and a valid remark is provided", async () => {
+    state.updatedExpenseRow = makeExpenseRow({ isNoBill: true, remark: "Lost the receipt" });
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ isNoBill: true, remark: "Lost the receipt" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.isNoBill).toBe(true);
+    expect(res.body.remark).toBe("Lost the receipt");
+  });
+});
