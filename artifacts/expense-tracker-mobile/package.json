@@ -7,9 +7,11 @@
     "dev": "sh scripts/start.sh",
     "build": "node scripts/build.js",
     "serve": "node server/serve.js",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.60.0",
     "@babel/core": "^7.25.2",
     "@clerk/expo": "^3.3.1",
     "@expo-google-fonts/inter": "^0.4.0",

@@ -443,6 +443,9 @@ importers:
       '@expo/vector-icons':
         specifier: ^15.0.3
         version: 15.1.1(expo-font@14.0.12(expo@54.0.35)(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.2.14)(react@19.1.0))(react@19.1.0))(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.2.14)(react@19.1.0))(react@19.1.0)
+      '@playwright/test':
+        specifier: ^1.60.0
+        version: 1.60.0
       '@react-native-async-storage/async-storage':
         specifier: 2.2.0
         version: 2.2.0(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.2.14)(react@19.1.0))
@@ -816,7 +819,7 @@ importers:
     dependencies:
       '@clerk/backend':
         specifier: ^1.33.1
-        version: 1.34.0
+        version: 1.34.0(react@19.1.0)
       '@workspace/db':
         specifier: workspace:*
         version: link:../lib/db
@@ -9711,10 +9714,10 @@ snapshots:
     dependencies:
       css-tree: 3.2.1
 
-  '@clerk/backend@1.34.0':
+  '@clerk/backend@1.34.0(react@19.1.0)':
     dependencies:
-      '@clerk/shared': 3.47.7
-      '@clerk/types': 4.101.25
+      '@clerk/shared': 3.47.7(react-dom@19.1.0(react@19.1.0))(react@19.1.0)
+      '@clerk/types': 4.101.25(react@19.1.0)
       cookie: 1.0.2
       snakecase-keys: 8.0.1
       tslib: 2.8.1
@@ -9821,15 +9824,6 @@ snapshots:
       react-dom: 19.1.0(react@19.1.0)
       tslib: 2.8.1
 
-  '@clerk/shared@3.47.7':
-    dependencies:
-      csstype: 3.1.3
-      dequal: 2.0.3
-      glob-to-regexp: 0.4.1
-      js-cookie: 3.0.7
-      std-env: 3.10.0
-      swr: 2.3.4(react@19.1.0)
-
   '@clerk/shared@3.47.7(react-dom@19.1.0(react@19.1.0))(react@19.1.0)':
     dependencies:
       csstype: 3.1.3
@@ -9856,13 +9850,6 @@ snapshots:
     dependencies:
       '@clerk/shared': 3.47.7(react-dom@19.1.0(react@19.1.0))(react@19.1.0)
       tslib: 2.8.1
-    transitivePeerDependencies:
-      - react
-      - react-dom
-
-  '@clerk/types@4.101.25':
-    dependencies:
-      '@clerk/shared': 3.47.7
     transitivePeerDependencies:
       - react
       - react-dom
@@ -15829,7 +15816,7 @@ snapshots:
   metro-source-map@0.83.3:
     dependencies:
       '@babel/traverse': 7.29.0
-      '@babel/traverse--for-generate-function-map': '@babel/traverse@7.29.0'
+      '@babel/traverse--for-generate-function-map': '@babel/traverse@7.29.7'
       '@babel/types': 7.29.0
       flow-enums-runtime: 0.0.6
       invariant: 2.2.4

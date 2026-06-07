@@ -106,10 +106,12 @@ function ExpenseRow({
   expense,
   onPress,
   onLongPress,
+  testID,
 }: {
   expense: Expense;
   onPress: () => void;
   onLongPress: () => void;
+  testID?: string;
 }) {
   const colors = useColors();
   const s = StyleSheet.create({
@@ -161,6 +163,7 @@ function ExpenseRow({
       onPress={onPress}
       onLongPress={onLongPress}
       delayLongPress={400}
+      testID={testID}
     >
       <View style={s.icon}>
         <Feather
@@ -422,6 +425,7 @@ export default function TripDetailScreen() {
                       expense={exp}
                       onPress={() => setEditingExpense(exp)}
                       onLongPress={() => handleDeletePress(exp)}
+                      testID={`expense-row-${exp.id}`}
                     />
                   ))}
                 </View>
