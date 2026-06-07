@@ -398,8 +398,9 @@ test("edit modal resets its state correctly when switching between expense rows"
     await expect(saveButton).toBeVisible();
     await page.getByTestId("input-description").fill(descriptionB);
     await page.getByTestId("input-amount").fill(amountB);
+    // Pick the *second* category so A and B have distinct categories.
     await page.getByTestId("select-category").click();
-    await page.getByRole("option").first().click();
+    await page.getByRole("option").nth(1).click();
     await saveButton.click();
     await expect(saveButton).toBeHidden({ timeout: 20_000 });
 
@@ -423,6 +424,8 @@ test("edit modal resets its state correctly when switching between expense rows"
       descriptionA,
     );
     await expect(page.getByTestId("input-amount")).toHaveValue(amountA);
+    // Expense A was created with the first category.
+    await expect(page.getByTestId("select-category")).toContainText("ອາຫານ");
 
     // Close the modal via the Escape key.
     await page.keyboard.press("Escape");
@@ -440,6 +443,8 @@ test("edit modal resets its state correctly when switching between expense rows"
       descriptionB,
     );
     await expect(page.getByTestId("input-amount")).toHaveValue(amountB);
+    // Expense B was created with the second category — must not show A's category.
+    await expect(page.getByTestId("select-category")).toContainText("ທ່ອງທ່ຽວ");
   } finally {
     await apiFetch(page, "DELETE", `/trips/${tripId}`);
   }
