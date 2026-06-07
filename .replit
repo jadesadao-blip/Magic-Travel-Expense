@@ -100,12 +100,12 @@ isValidation = true
 name = "api-tests"
 author = "agent"
 
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/api-server test:watch"
-
 [workflows.workflow.metadata]
 outputType = "console"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "while true; do pnpm --filter @workspace/api-server test:watch; echo \"[api-tests] watcher exited (code $?), restarting in 2s…\"; sleep 2; done"
 
 [[workflows.workflow]]
 name = "test-expense-tracker"
