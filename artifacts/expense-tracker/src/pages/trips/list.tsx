@@ -129,7 +129,7 @@ export default function TripsList() {
           </Link>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {filteredTrips.map((trip) => {
             const spent = trip.totalSpent ?? 0;
             const budget = trip.totalBudget ?? 0;
