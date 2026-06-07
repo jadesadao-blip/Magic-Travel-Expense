@@ -9,7 +9,6 @@ import {
 import type { Expense } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useActionSheet } from "@expo/react-native-action-sheet";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -29,6 +28,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/hooks/useColors";
 import { AddExpenseSheet } from "@/components/AddExpenseSheet";
+import { AndroidActionSheet } from "@/components/AndroidActionSheet";
 
 const HINT_KEY = "hint_longpress_expense_shown";
 const HINT_DURATION_MS = 4000;
@@ -219,11 +219,13 @@ export default function TripDetailScreen() {
   const tripId = Number(id);
   const queryClient = useQueryClient();
 
-  const { showActionSheetWithOptions } = useActionSheet();
-
   const [sheetVisible, setSheetVisible] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [deletingExpenseId, setDeletingExpenseId] = useState<number | null>(null);
+  const [androidSheet, setAndroidSheet] = useState<{
+    visible: boolean;
+    expense: Expense | null;
+  }>({ visible: false, expense: null });
 
   const {
     data: trip,
@@ -316,21 +318,7 @@ export default function TripDetailScreen() {
         }
       );
     } else if (Platform.OS === "android") {
-      showActionSheetWithOptions(
-        {
-          title: expense.description,
-          options: ["ແກ້ໄຂ", "ລຶບ", "ຍົກເລີກ"],
-          cancelButtonIndex: 2,
-          destructiveButtonIndex: 1,
-        },
-        (buttonIndex) => {
-          if (buttonIndex === 0) {
-            setEditingExpense(expense);
-          } else if (buttonIndex === 1) {
-            handleDeletePress(expense);
-          }
-        }
-      );
+      setAndroidSheet({ visible: true, expense });
     } else {
       Alert.alert(
         expense.description,
@@ -557,6 +545,24 @@ export default function TripDetailScreen() {
           onClose={() => setEditingExpense(null)}
         />
       )}
+
+      <AndroidActionSheet
+        visible={androidSheet.visible}
+        title={androidSheet.expense?.description}
+        options={["ແກ້ໄຂ", "ລຶບ", "ຍົກເລີກ"]}
+        cancelButtonIndex={2}
+        destructiveButtonIndex={1}
+        onPress={(index) => {
+          const expense = androidSheet.expense;
+          setAndroidSheet({ visible: false, expense: null });
+          if (!expense) return;
+          if (index === 0) {
+            setEditingExpense(expense);
+          } else if (index === 1) {
+            handleDeletePress(expense);
+          }
+        }}
+      />
 
     </View>
   );
