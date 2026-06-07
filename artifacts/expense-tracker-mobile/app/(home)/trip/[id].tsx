@@ -106,11 +106,13 @@ function ExpenseRow({
   expense,
   onPress,
   onLongPress,
+  isDeleting,
   testID,
 }: {
   expense: Expense;
   onPress: () => void;
   onLongPress: () => void;
+  isDeleting?: boolean;
   testID?: string;
 }) {
   const colors = useColors();
@@ -159,18 +161,23 @@ function ExpenseRow({
 
   return (
     <Pressable
-      style={({ pressed }) => [s.row, pressed && { opacity: 0.6 }]}
-      onPress={onPress}
-      onLongPress={onLongPress}
+      style={[s.row, isDeleting && { opacity: 0.5 }]}
+      onPress={isDeleting ? undefined : onPress}
+      onLongPress={isDeleting ? undefined : onLongPress}
       delayLongPress={400}
+      disabled={isDeleting}
       testID={testID}
     >
       <View style={s.icon}>
-        <Feather
-          name={expense.isNoBill ? "file-text" : "file"}
-          size={16}
-          color={expense.isNoBill ? colors.mutedForeground : colors.primary}
-        />
+        {isDeleting ? (
+          <ActivityIndicator size="small" color={colors.primary} />
+        ) : (
+          <Feather
+            name={expense.isNoBill ? "file-text" : "file"}
+            size={16}
+            color={expense.isNoBill ? colors.mutedForeground : colors.primary}
+          />
+        )}
       </View>
       <View style={{ flex: 1 }}>
         <Text style={s.desc} numberOfLines={1}>
@@ -207,6 +214,7 @@ export default function TripDetailScreen() {
 
   const [sheetVisible, setSheetVisible] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+  const [deletingExpenseId, setDeletingExpenseId] = useState<number | null>(null);
 
   const {
     data: trip,
@@ -224,6 +232,7 @@ export default function TripDetailScreen() {
   const { mutate: deleteExpense } = useDeleteExpense({
     mutation: {
       onSuccess: () => {
+        setDeletingExpenseId(null);
         queryClient.invalidateQueries({ queryKey: getGetTripQueryKey(tripId) });
         queryClient.invalidateQueries({
           queryKey: getGetTripTimelineQueryKey(tripId),
@@ -234,6 +243,7 @@ export default function TripDetailScreen() {
         Alert.alert("ສຳເລັດ", "ລຶບລາຍຈ່າຍແລ້ວ");
       },
       onError: () => {
+        setDeletingExpenseId(null);
         queryClient.invalidateQueries({ queryKey: getGetTripQueryKey(tripId) });
         queryClient.invalidateQueries({
           queryKey: getGetTripTimelineQueryKey(tripId),
@@ -255,7 +265,10 @@ export default function TripDetailScreen() {
         {
           text: "ລຶບ",
           style: "destructive",
-          onPress: () => deleteExpense({ expenseId: expense.id }),
+          onPress: () => {
+            setDeletingExpenseId(expense.id);
+            deleteExpense({ expenseId: expense.id });
+          },
         },
       ]
     );
@@ -448,6 +461,7 @@ export default function TripDetailScreen() {
                       expense={exp}
                       onPress={() => setEditingExpense(exp)}
                       onLongPress={() => handleLongPressMenu(exp)}
+                      isDeleting={deletingExpenseId === exp.id}
                       testID={`expense-row-${exp.id}`}
                     />
                   ))}
