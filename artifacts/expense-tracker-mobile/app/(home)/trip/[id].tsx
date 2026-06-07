@@ -1,6 +1,10 @@
 import {
   useGetTrip,
   useGetTripTimeline,
+  useDeleteExpense,
+  getGetTripQueryKey,
+  getGetTripTimelineQueryKey,
+  getGetTripSummaryQueryKey,
 } from "@workspace/api-client-react";
 import type { Expense } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
@@ -8,6 +12,7 @@ import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Platform,
   Pressable,
   RefreshControl,
@@ -17,6 +22,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/hooks/useColors";
 import { AddExpenseSheet } from "@/components/AddExpenseSheet";
 
@@ -32,7 +38,13 @@ function formatAmount(amount: number, currency: string): string {
   })} ${currency}`;
 }
 
-function ExpenseRow({ expense }: { expense: Expense }) {
+function ExpenseRow({
+  expense,
+  onLongPress,
+}: {
+  expense: Expense;
+  onLongPress: () => void;
+}) {
   const colors = useColors();
   const s = StyleSheet.create({
     row: {
@@ -78,7 +90,11 @@ function ExpenseRow({ expense }: { expense: Expense }) {
   });
 
   return (
-    <View style={s.row}>
+    <Pressable
+      style={({ pressed }) => [s.row, pressed && { opacity: 0.6 }]}
+      onLongPress={onLongPress}
+      delayLongPress={400}
+    >
       <View style={s.icon}>
         <Feather
           name={expense.isNoBill ? "file-text" : "file"}
@@ -106,7 +122,7 @@ function ExpenseRow({ expense }: { expense: Expense }) {
           <Text style={s.lak}>{formatLak(expense.amountLak)}</Text>
         )}
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -117,6 +133,7 @@ export default function TripDetailScreen() {
   const navigation = useNavigation();
   const { id } = useLocalSearchParams<{ id: string }>();
   const tripId = Number(id);
+  const queryClient = useQueryClient();
 
   const [sheetVisible, setSheetVisible] = useState(false);
 
@@ -132,6 +149,39 @@ export default function TripDetailScreen() {
     refetch: refetchTimeline,
     isRefetching,
   } = useGetTripTimeline(tripId);
+
+  const { mutate: deleteExpense } = useDeleteExpense({
+    mutation: {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: getGetTripQueryKey(tripId) });
+        queryClient.invalidateQueries({
+          queryKey: getGetTripTimelineQueryKey(tripId),
+        });
+        queryClient.invalidateQueries({
+          queryKey: getGetTripSummaryQueryKey(tripId),
+        });
+        Alert.alert("ສຳເລັດ", "ລຶບລາຍຈ່າຍແລ້ວ");
+      },
+      onError: () => {
+        Alert.alert("ຂໍ້ຜິດພາດ", "ບໍ່ສາມາດລຶບລາຍຈ່າຍໄດ້");
+      },
+    },
+  });
+
+  function handleDeletePress(expense: Expense) {
+    Alert.alert(
+      "ລຶບລາຍຈ່າຍ",
+      `ທ່ານຕ້ອງການລຶບ "${expense.description}" ແທ້ບໍ?`,
+      [
+        { text: "ຍົກເລີກ", style: "cancel" },
+        {
+          text: "ລຶບ",
+          style: "destructive",
+          onPress: () => deleteExpense({ expenseId: expense.id }),
+        },
+      ]
+    );
+  }
 
   useEffect(() => {
     if (trip) {
@@ -297,7 +347,11 @@ export default function TripDetailScreen() {
                   <Text style={s.dayTotal}>{formatLak(day.totalLak)}</Text>
                 </View>
                 {day.expenses.map((exp) => (
-                  <ExpenseRow key={exp.id} expense={exp} />
+                  <ExpenseRow
+                    key={exp.id}
+                    expense={exp}
+                    onLongPress={() => handleDeletePress(exp)}
+                  />
                 ))}
               </View>
             ))
