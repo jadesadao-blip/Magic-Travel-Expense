@@ -4,7 +4,7 @@ import { useListTrips, getListTripsQueryKey, useGetCurrentUser, getGetCurrentUse
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
-import { MapPin, Calendar, Plane, TrendingUp, AlertTriangle } from "lucide-react";
+import { MapPin, Calendar, Plane, AlertTriangle } from "lucide-react";
 
 const formatMoney = (val: number) =>
   new Intl.NumberFormat("en-LA", {
@@ -114,7 +114,7 @@ export default function TripsList() {
           </p>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filteredTrips.map((trip) => {
             const spent = trip.totalSpent ?? 0;
             const budget = trip.totalBudget ?? 0;
@@ -123,71 +123,62 @@ export default function TripsList() {
 
             return (
               <Link key={trip.id} href={`/trips/${trip.id}`} className="block">
-                <div className="group rounded-xl bg-card border border-border overflow-hidden hover:border-primary/40 transition-all cursor-pointer active:scale-[0.99]">
-                  {/* top accent bar */}
+                <div className="group rounded-xl bg-card border border-border overflow-hidden hover:border-primary/40 transition-all cursor-pointer active:scale-[0.99] h-full">
+                  {/* Top color bar — full width */}
                   <div
-                    className={`h-1 ${over ? "bg-destructive" : trip.status === "CLEARED" ? "bg-success" : "bg-primary"}`}
-                    style={{ width: `${Math.max(pct, 8)}%`, opacity: 0.8 }}
+                    className={`h-1 w-full ${over ? "bg-destructive" : trip.status === "CLEARED" ? "bg-success" : "bg-primary"}`}
+                    style={{ opacity: 0.7 }}
                   />
 
-                  <div className="p-4 space-y-3">
-                    {/* Row 1: name + status */}
+                  <div className="p-5 space-y-3">
+                    {/* Name + status */}
                     <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <h3 className="font-bold text-base truncate leading-tight">{trip.tripName}</h3>
-                        {user?.role !== "EMPLOYEE" && trip.ownerName && (
+                      <div className="min-w-0 flex-1">
+                        <h3 className="font-bold text-sm text-foreground truncate leading-tight line-clamp-1">{trip.tripName}</h3>
+                        {trip.destination ? (
+                          <div className="flex items-center gap-1.5 mt-1 text-muted-foreground">
+                            <MapPin className="w-3 h-3 shrink-0" />
+                            <span className="text-xs truncate">{trip.destination}</span>
+                          </div>
+                        ) : user?.role !== "EMPLOYEE" && trip.ownerName ? (
                           <p className="text-xs text-muted-foreground mt-0.5">ໂດຍ: {trip.ownerName}</p>
-                        )}
+                        ) : null}
                       </div>
                       <StatusBadge status={trip.status} />
                     </div>
 
-                    {/* Row 2: destination + dates */}
-                    <div className="flex flex-wrap gap-x-4 gap-y-1">
-                      {trip.destination && (
-                        <div className="flex items-center gap-1.5 text-muted-foreground">
-                          <MapPin className="w-3.5 h-3.5 shrink-0" />
-                          <span className="text-xs">{trip.destination}</span>
-                        </div>
-                      )}
-                      <div className="flex items-center gap-1.5 text-muted-foreground">
-                        <Calendar className="w-3.5 h-3.5 shrink-0" />
-                        <span className="text-xs">
-                          {format(new Date(trip.startDate), "dd/MM/yy")} – {format(new Date(trip.endDate), "dd/MM/yy")}
-                        </span>
-                      </div>
+                    {/* Dates */}
+                    <div className="flex items-center gap-1.5 text-muted-foreground">
+                      <Calendar className="w-3.5 h-3.5 shrink-0" />
+                      <span className="text-xs truncate">
+                        {format(new Date(trip.startDate), "dd MMM")} → {format(new Date(trip.endDate), "dd MMM yyyy")}
+                      </span>
                     </div>
 
-                    {/* Row 3: budget progress */}
-                    <div className="space-y-1.5 pt-1 border-t border-border/50">
-                      <div className="flex items-center gap-1.5 mb-1">
-                        <TrendingUp className="w-3 h-3 text-muted-foreground" />
-                        <span className="text-[10px] text-muted-foreground uppercase tracking-wide">ງົບປະມານ</span>
+                    {/* Budget progress */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs text-muted-foreground uppercase tracking-wide">ໃຊ້ຈ່າຍ</span>
+                        <span className="text-xs text-muted-foreground uppercase tracking-wide">ງົບ</span>
                       </div>
-                      <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
+                      <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
                         <div
-                          className={`h-full rounded-full transition-all ${over ? "bg-destructive" : trip.status === "CLEARED" ? "bg-success" : "bg-primary"}`}
+                          className={`h-full rounded-full transition-all ${over ? "bg-destructive" : "bg-primary"}`}
                           style={{ width: `${pct}%` }}
                         />
                       </div>
-                      <div className="flex justify-between items-baseline">
-                        <div>
-                          <span className="text-[10px] text-muted-foreground">ໃຊ້ຈ່າຍ </span>
-                          <span className={`text-sm font-num font-bold tabular-nums ${over ? "text-destructive" : "text-foreground"}`}>
-                            {formatMoney(spent)}
-                          </span>
-                        </div>
-                        <div className="text-right">
-                          <span className="text-[10px] text-muted-foreground">ງົບ </span>
-                          <span className="text-sm font-num font-semibold tabular-nums text-muted-foreground">
-                            {formatMoney(budget)}
-                          </span>
-                        </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`text-sm font-num font-bold tabular-nums ${over ? "text-destructive" : "text-foreground"}`}>
+                          {formatMoney(spent)}
+                        </span>
+                        <span className="text-xs font-num text-muted-foreground tabular-nums">
+                          {formatMoney(budget)}
+                        </span>
                       </div>
 
                       {/* Top category badge */}
                       {trip.topCategory && (
-                        <div className={`flex items-center gap-1.5 mt-1 px-2 py-1 rounded-lg w-fit max-w-full ${
+                        <div className={`flex items-center gap-1.5 px-2 py-1 rounded-lg w-fit max-w-full ${
                           trip.topCategory.over
                             ? "bg-destructive/10 text-destructive"
                             : trip.topCategory.pct >= 80
