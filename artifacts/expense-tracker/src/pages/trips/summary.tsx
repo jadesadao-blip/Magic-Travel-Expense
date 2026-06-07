@@ -46,7 +46,7 @@ export default function TripSummary() {
       </div>
 
       <Card className={`${summary.balanceType === 'REFUND' ? 'bg-success/10 border-success/20' : summary.balanceType === 'REIMBURSE' ? 'bg-warning/10 border-warning/20' : 'bg-muted'}`}>
-        <CardContent className="p-6 text-center">
+        <CardContent className="p-6">
           <p className="text-sm font-medium mb-2">{getBalanceTypeLao(summary.balanceType)}</p>
           <div className={`text-4xl font-num font-black tabular-nums mb-4 ${summary.balanceType === 'REFUND' ? 'text-success' : summary.balanceType === 'REIMBURSE' ? 'text-warning' : 'text-foreground'}`}>
             {formatMoney(Math.abs(summary.balance))}
