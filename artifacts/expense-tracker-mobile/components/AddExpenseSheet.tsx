@@ -551,6 +551,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
             onChangeText={setDescription}
             placeholder="ຄ່າໃຊ້ຈ່າຍ"
             placeholderTextColor={colors.mutedForeground}
+            selectionColor={colors.primary}
             testID="expense-description-input"
           />
         </View>
@@ -564,6 +565,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
               onChangeText={setAmount}
               placeholder="0.00"
               placeholderTextColor={colors.mutedForeground}
+              selectionColor={colors.primary}
               keyboardType="decimal-pad"
             />
           </View>
@@ -610,6 +612,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
             onChangeText={(t) => setExpenseDate(formatDateInput(t))}
             placeholder="YYYY-MM-DD"
             placeholderTextColor={colors.mutedForeground}
+            selectionColor={colors.primary}
             keyboardType="numeric"
             maxLength={10}
           />
@@ -671,6 +674,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
               onChangeText={setRemark}
               placeholder="ລະບຸເຫດຜົນທີ່ບໍ່ມີໃບບິນ"
               placeholderTextColor={colors.mutedForeground}
+              selectionColor={colors.primary}
               multiline
               numberOfLines={3}
             />
@@ -716,6 +720,7 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 18,
       color: colors.foreground,
+      textAlign: "left",
     },
     closeBtn: { padding: 4 },
     modeSelect: { flexDirection: "row", gap: 10 },
@@ -783,7 +788,7 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       backgroundColor: colors.input,
       borderRadius: colors.radius,
       borderWidth: 1,
-      borderColor: colors.border,
+      borderColor: "rgba(255,255,255,0.12)",
       paddingHorizontal: 12,
       color: colors.foreground,
       fontFamily: "NotoSansLao_400Regular",
@@ -799,7 +804,7 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       backgroundColor: colors.input,
       borderRadius: colors.radius,
       borderWidth: 1,
-      borderColor: colors.border,
+      borderColor: "rgba(255,255,255,0.12)",
       paddingHorizontal: 12,
       flexDirection: "row",
       alignItems: "center",
