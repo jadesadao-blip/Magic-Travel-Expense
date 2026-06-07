@@ -82,10 +82,10 @@ export default function Dashboard() {
           <Skeleton className="w-10 h-10 rounded-full" />
         </div>
         {/* Summary cards skeleton — grid matches the real layout */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <Skeleton className="h-28 w-full rounded-xl" />
-          <Skeleton className="h-28 w-full rounded-xl" />
-          <Skeleton className="h-28 w-full rounded-xl" />
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-2 md:gap-4">
+          <Skeleton className="h-24 w-full rounded-xl" />
+          <Skeleton className="h-24 w-full rounded-xl" />
+          <Skeleton className="h-24 w-full rounded-xl col-span-2 md:col-span-1" />
         </div>
         <Skeleton className="h-12 w-full rounded-xl" />
         <Skeleton className="h-10 w-full rounded-lg" />
@@ -158,49 +158,49 @@ export default function Dashboard() {
 
       <ImportExcelModal open={importOpen} onOpenChange={setImportOpen} />
 
-      {/* ── Summary Cards — responsive grid ── */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {/* ── Summary Cards — 2-col mobile / 3-col desktop ── */}
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-2 md:gap-4">
 
         {/* Card 1: Pending Clearance Balance */}
-        <div className="rounded-xl bg-primary p-5 flex flex-col gap-3">
-          <div className="flex items-center gap-2">
-            <Wallet className="w-4 h-4 text-black/70 shrink-0" />
-            <span className="text-xs font-semibold text-black/70 uppercase tracking-wide truncate">
+        <div className="rounded-xl bg-primary p-3 md:p-5 flex flex-col gap-2 md:gap-3">
+          <div className="flex items-center gap-1.5">
+            <Wallet className="w-3 h-3 md:w-4 md:h-4 text-black/70 shrink-0" />
+            <span className="text-[10px] md:text-xs font-semibold text-black/70 uppercase tracking-wide truncate">
               ລໍຖ້າສະສາງ
             </span>
           </div>
-          <div className="text-xl font-num font-bold tabular-nums text-black leading-none truncate">
+          <div className="text-sm md:text-xl font-num font-bold tabular-nums text-black leading-none truncate">
             {formatMoney(pendingClearanceBalance)}
           </div>
-          <p className="text-sm text-black/60 leading-tight">ເງິນແຮທີ່ຍັງບໍ່ໄດ້ສະສາງ</p>
+          <p className="text-[10px] md:text-sm text-black/60 leading-tight truncate">ເງິນແຮທີ່ຍັງບໍ່ໄດ້ສະສາງ</p>
         </div>
 
         {/* Card 2: Active Trips */}
-        <div className="rounded-xl bg-card border border-border p-5 flex flex-col gap-3">
-          <div className="flex items-center gap-2">
-            <Plane className="w-4 h-4 text-success shrink-0" />
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide truncate">
+        <div className="rounded-xl bg-card border border-border p-3 md:p-5 flex flex-col gap-2 md:gap-3">
+          <div className="flex items-center gap-1.5">
+            <Plane className="w-3 h-3 md:w-4 md:h-4 text-success shrink-0" />
+            <span className="text-[10px] md:text-xs font-semibold text-muted-foreground uppercase tracking-wide truncate">
               ກຳລັງເດີນທາງ
             </span>
           </div>
-          <div className="text-xl font-num font-bold tabular-nums text-foreground leading-none">
+          <div className="text-base md:text-xl font-num font-bold tabular-nums text-foreground leading-none">
             {summary.activeTrips}
           </div>
-          <p className="text-sm text-muted-foreground leading-tight">ທຣິບທີ່ດຳເນີນຢູ່</p>
+          <p className="text-[10px] md:text-sm text-muted-foreground leading-tight">ທຣິບທີ່ດຳເນີນຢູ່</p>
         </div>
 
-        {/* Card 3: Pending Approvals */}
-        <div className="rounded-xl bg-card border border-border p-5 flex flex-col gap-3">
-          <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-warning shrink-0" />
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide truncate">
+        {/* Card 3: Pending Approvals — full-width on mobile so the 3rd card isn't orphaned */}
+        <div className="col-span-2 md:col-span-1 rounded-xl bg-card border border-border p-3 md:p-5 flex flex-col gap-2 md:gap-3">
+          <div className="flex items-center gap-1.5">
+            <Clock className="w-3 h-3 md:w-4 md:h-4 text-warning shrink-0" />
+            <span className="text-[10px] md:text-xs font-semibold text-muted-foreground uppercase tracking-wide truncate">
               ລໍຖ້າອະນຸມັດ
             </span>
           </div>
-          <div className="text-xl font-num font-bold tabular-nums text-foreground leading-none">
+          <div className="text-base md:text-xl font-num font-bold tabular-nums text-foreground leading-none">
             {pendingCount}
           </div>
-          <p className="text-sm text-muted-foreground leading-tight">ທຣິບລໍຖ້າກວດສອບ</p>
+          <p className="text-[10px] md:text-sm text-muted-foreground leading-tight">ທຣິບລໍຖ້າກວດສອບ</p>
         </div>
       </div>
 
