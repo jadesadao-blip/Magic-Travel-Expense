@@ -22,10 +22,6 @@ args = "Check Watch (api-server)"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "Typecheck Watch (expense-tracker)"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
 args = "typecheck-expense-tracker"
 
 [[workflows.workflow.tasks]]
@@ -52,6 +48,10 @@ args = "test-expense-tracker"
 task = "workflow.run"
 args = "Expo Metro Dev"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "Dev + Typecheck Watch (expense-tracker)"
+
 [[workflows.workflow]]
 name = "Check Watch (api-server)"
 author = "agent"
@@ -59,17 +59,6 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "pnpm --filter @workspace/api-server run dev:check"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow]]
-name = "Typecheck Watch (expense-tracker)"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "cd artifacts/expense-tracker && pnpm run typecheck:watch"
 
 [workflows.workflow.metadata]
 outputType = "console"
@@ -147,6 +136,17 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "pnpm --filter @workspace/expense-tracker-mobile run dev"
+
+[workflows.workflow.metadata]
+outputType = "console"
+
+[[workflows.workflow]]
+name = "Dev + Typecheck Watch (expense-tracker)"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "pnpm --filter @workspace/expense-tracker run dev:check"
 
 [workflows.workflow.metadata]
 outputType = "console"
