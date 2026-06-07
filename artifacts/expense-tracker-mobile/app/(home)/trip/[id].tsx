@@ -104,9 +104,11 @@ function formatAmount(amount: number, currency: string): string {
 
 function ExpenseRow({
   expense,
+  onPress,
   onLongPress,
 }: {
   expense: Expense;
+  onPress: () => void;
   onLongPress: () => void;
 }) {
   const colors = useColors();
@@ -156,6 +158,7 @@ function ExpenseRow({
   return (
     <Pressable
       style={({ pressed }) => [s.row, pressed && { opacity: 0.6 }]}
+      onPress={onPress}
       onLongPress={onLongPress}
       delayLongPress={400}
     >
@@ -200,6 +203,7 @@ export default function TripDetailScreen() {
   const queryClient = useQueryClient();
 
   const [sheetVisible, setSheetVisible] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
 
   const {
     data: trip,
@@ -416,6 +420,7 @@ export default function TripDetailScreen() {
                     <ExpenseRow
                       key={exp.id}
                       expense={exp}
+                      onPress={() => setEditingExpense(exp)}
                       onLongPress={() => handleDeletePress(exp)}
                     />
                   ))}
@@ -442,6 +447,15 @@ export default function TripDetailScreen() {
           visible={sheetVisible}
           trip={trip}
           onClose={() => setSheetVisible(false)}
+        />
+      )}
+
+      {editingExpense && (
+        <AddExpenseSheet
+          visible={true}
+          trip={trip}
+          expense={editingExpense}
+          onClose={() => setEditingExpense(null)}
         />
       )}
     </View>

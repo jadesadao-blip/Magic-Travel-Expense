@@ -1,11 +1,13 @@
 import {
   useCreateExpense,
+  useUpdateExpense,
   useScanReceipt,
   useRequestUploadUrl,
   getGetTripTimelineQueryKey,
   getGetTripQueryKey,
+  getGetTripSummaryQueryKey,
 } from "@workspace/api-client-react";
-import type { TripDetail } from "@workspace/api-client-react";
+import type { TripDetail, Expense } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useQueryClient } from "@tanstack/react-query";
@@ -33,6 +35,7 @@ interface Props {
   visible: boolean;
   trip: TripDetail;
   onClose: () => void;
+  expense?: Expense;
 }
 
 const CURRENCIES = ["LAK", "USD", "THB", "EUR", "CNY", "KRW", "JPY", "VND", "SGD"];
@@ -41,27 +44,34 @@ function todayString() {
   return new Date().toISOString().split("T")[0];
 }
 
-export function AddExpenseSheet({ visible, trip, onClose }: Props) {
+export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
+  const isEditMode = expense != null;
 
   const { mutateAsync: requestUpload } = useRequestUploadUrl();
   const { mutateAsync: scanReceipt } = useScanReceipt();
-  const { mutateAsync: createExpense, isPending: isSubmitting } = useCreateExpense();
+  const { mutateAsync: createExpense, isPending: isCreating } = useCreateExpense();
+  const { mutateAsync: updateExpense, isPending: isUpdating } = useUpdateExpense();
+  const isSubmitting = isCreating || isUpdating;
 
-  const [mode, setMode] = useState<Mode>("SELECT");
+  const [mode, setMode] = useState<Mode>(isEditMode ? "MANUAL" : "SELECT");
   const [scanning, setScanning] = useState(false);
   const [receiptUri, setReceiptUri] = useState<string | null>(null);
   const [objectPath, setObjectPath] = useState<string | null>(null);
 
-  const [description, setDescription] = useState("");
-  const [amount, setAmount] = useState("");
-  const [currency, setCurrency] = useState(trip.baseCurrency);
-  const [expenseDate, setExpenseDate] = useState(todayString());
-  const [categoryId, setCategoryId] = useState<number | null>(null);
-  const [isNoBill, setIsNoBill] = useState(false);
-  const [remark, setRemark] = useState("");
+  const [description, setDescription] = useState(expense?.description ?? "");
+  const [amount, setAmount] = useState(expense ? String(expense.amountPaid) : "");
+  const [currency, setCurrency] = useState(expense?.currency ?? trip.baseCurrency);
+  const [expenseDate, setExpenseDate] = useState(
+    expense?.expenseDate ?? todayString()
+  );
+  const [categoryId, setCategoryId] = useState<number | null>(
+    expense?.categoryId ?? null
+  );
+  const [isNoBill, setIsNoBill] = useState(expense?.isNoBill ?? false);
+  const [remark, setRemark] = useState(expense?.remark ?? "");
 
   const s = makeStyles(colors);
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
@@ -81,7 +91,7 @@ export function AddExpenseSheet({ visible, trip, onClose }: Props) {
   };
 
   const handleClose = () => {
-    reset();
+    if (!isEditMode) reset();
     onClose();
   };
 
@@ -166,30 +176,59 @@ export function AddExpenseSheet({ visible, trip, onClose }: Props) {
     }
 
     try {
-      await createExpense({
-        tripId: trip.id,
-        data: {
-          description: description.trim(),
-          amountPaid: Number(amount),
-          currency,
-          exchangeRate: 1,
-          expenseDate,
-          categoryId: categoryId ?? null,
-          isNoBill,
-          remark: remark.trim() || undefined,
-          attachments: objectPath
-            ? [{ fileType: "image/jpeg", fileUrl: objectPath }]
-            : [],
-        },
-      });
+      if (isEditMode && expense) {
+        await updateExpense({
+          expenseId: expense.id,
+          data: {
+            description: description.trim(),
+            amountPaid: Number(amount),
+            currency,
+            exchangeRate: expense.exchangeRate,
+            expenseDate,
+            categoryId: categoryId ?? null,
+            isNoBill,
+            remark: remark.trim() || undefined,
+            attachments: objectPath
+              ? [{ fileType: "image/jpeg", fileUrl: objectPath }]
+              : undefined,
+          },
+        });
+      } else {
+        await createExpense({
+          tripId: trip.id,
+          data: {
+            description: description.trim(),
+            amountPaid: Number(amount),
+            currency,
+            exchangeRate: 1,
+            expenseDate,
+            categoryId: categoryId ?? null,
+            isNoBill,
+            remark: remark.trim() || undefined,
+            attachments: objectPath
+              ? [{ fileType: "image/jpeg", fileUrl: objectPath }]
+              : [],
+          },
+        });
+      }
 
       queryClient.invalidateQueries({
         queryKey: getGetTripTimelineQueryKey(trip.id),
       });
       queryClient.invalidateQueries({ queryKey: getGetTripQueryKey(trip.id) });
-      handleClose();
+      queryClient.invalidateQueries({
+        queryKey: getGetTripSummaryQueryKey(trip.id),
+      });
+
+      if (!isEditMode) reset();
+      onClose();
     } catch {
-      Alert.alert("ຂໍ້ຜິດພາດ", "ບໍ່ສາມາດບັນທຶກຄ່າໃຊ້ຈ່າຍໄດ້");
+      Alert.alert(
+        "ຂໍ້ຜິດພາດ",
+        isEditMode
+          ? "ບໍ່ສາມາດແກ້ໄຂຄ່າໃຊ້ຈ່າຍໄດ້"
+          : "ບໍ່ສາມາດບັນທຶກຄ່າໃຊ້ຈ່າຍໄດ້"
+      );
     }
   };
 
@@ -212,7 +251,9 @@ export function AddExpenseSheet({ visible, trip, onClose }: Props) {
           <View style={s.handle} />
 
           <View style={s.sheetHeader}>
-            <Text style={s.sheetTitle}>ເພີ່ມຄ່າໃຊ້ຈ່າຍ</Text>
+            <Text style={s.sheetTitle}>
+              {isEditMode ? "ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ" : "ເພີ່ມຄ່າໃຊ້ຈ່າຍ"}
+            </Text>
             <Pressable onPress={handleClose} style={s.closeBtn}>
               <Feather name="x" size={20} color={colors.mutedForeground} />
             </Pressable>
