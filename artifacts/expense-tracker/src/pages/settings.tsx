@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { useQueryClient } from "@tanstack/react-query";
 
-type UserData = CurrentUser;
+type UserData = NonNullable<ReturnType<typeof useGetCurrentUser>["data"]>;
 
 const DEFAULT_CURRENCIES = ["USD", "CNY", "VND"];
 
@@ -48,6 +48,7 @@ const ROLE_INFO = [
     ],
   },
 ];
+
 
 function ProfileTab({ user }: { user: UserData }) {
   const { toast } = useToast();

@@ -57,9 +57,20 @@ vi.mock("@workspace/api-client-react", async () => {
       isPending: false,
       mutateAsync: (vars: unknown) => mocks.uploadFn(vars),
     }),
-    useCreateExpense: () => ({
+    // Accepts mutation callbacks so the success path can be exercised in tests.
+    useCreateExpense: (opts?: {
+      mutation?: {
+        onSuccess?: () => void;
+        onError?: (e: unknown) => void;
+      };
+    }) => ({
       isPending: false,
-      mutate: mocks.createFn,
+      mutate: (vars: unknown) => {
+        Promise.resolve(mocks.createFn(vars)).then(
+          () => opts?.mutation?.onSuccess?.(),
+          (e: unknown) => opts?.mutation?.onError?.(e),
+        );
+      },
     }),
     getGetTripQueryKey: (id: number) => ["trip", id],
     getGetTripTimelineQueryKey: (id: number) => ["trip-timeline", id],
@@ -280,5 +291,49 @@ describe("ExpenseEntryModal save validation", () => {
     await user.click(screen.getByTestId("button-save-expense"));
 
     expect(mocks.createFn).toHaveBeenCalledTimes(1);
+  });
+
+  it("calls the create-expense mutation with the correct payload for a valid scan-mode expense", async () => {
+    const user = userEvent.setup();
+
+    renderModal();
+
+    // Leading/trailing spaces to verify description is trimmed.
+    await user.type(screen.getByTestId("input-description"), "  Lunch  ");
+    await user.type(screen.getByTestId("input-amount"), "100");
+
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    expect(mocks.createFn).toHaveBeenCalledTimes(1);
+    expect(mocks.createFn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tripId: 1,
+        data: expect.objectContaining({
+          description: "Lunch",
+          amountPaid: 100,
+          currency: "LAK",
+          exchangeRate: 1,
+          isNoBill: false,
+        }),
+      }),
+    );
+  });
+
+  it("calls onOpenChange(false) after a successful save", async () => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+
+    render(
+      <ExpenseEntryModal trip={trip} open={true} onOpenChange={onOpenChange} />,
+    );
+
+    await user.type(screen.getByTestId("input-description"), "Lunch");
+    await user.type(screen.getByTestId("input-amount"), "100");
+
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    await waitFor(() => {
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
   });
 });
