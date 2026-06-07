@@ -7,6 +7,10 @@
  *   magic.manager@example.com   — MANAGER
  *   magic.finance@example.com   — FINANCE
  * Password (all): Test@Magic123!
+ *
+ * Pass --reset to also reset the Clerk password on already-existing accounts,
+ * guaranteeing the known-good password regardless of prior manual changes.
+ * Alias: pnpm dev:seed:reset
  */
 
 import { createClerkClient } from "@clerk/backend";
@@ -16,6 +20,8 @@ import { eq } from "drizzle-orm";
 const clerk = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY! });
 
 const TEST_PASSWORD = "Test@Magic123!";
+
+const RESET = process.argv.includes("--reset");
 
 const TEST_USERS = [
   {
@@ -48,6 +54,11 @@ async function seedUser(def: (typeof TEST_USERS)[number]) {
   if (list.data.length > 0) {
     clerkUserId = list.data[0].id;
     console.log(`  ✓ Clerk user exists: ${def.email} (${clerkUserId})`);
+
+    if (RESET) {
+      await clerk.users.updateUser(clerkUserId, { password: TEST_PASSWORD });
+      console.log(`  ✓ Clerk password reset to known test password`);
+    }
   } else {
     const created = await clerk.users.createUser({
       emailAddress: [def.email],
@@ -83,11 +94,17 @@ async function seedUser(def: (typeof TEST_USERS)[number]) {
 }
 
 async function main() {
-  console.log("🌱 Seeding test users…\n");
+  if (RESET) {
+    console.log("🔄 Seeding test users (reset mode — passwords will be overwritten)…\n");
+  } else {
+    console.log("🌱 Seeding test users…\n");
+  }
+
   for (const u of TEST_USERS) {
     console.log(`→ ${u.email} [${u.role}]`);
     await seedUser(u);
   }
+
   console.log(`\n🎉 Done! Password for all accounts: ${TEST_PASSWORD}`);
   process.exit(0);
 }

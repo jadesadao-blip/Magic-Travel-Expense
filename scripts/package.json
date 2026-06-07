@@ -6,6 +6,7 @@
   "scripts": {
     "hello": "tsx ./src/hello.ts",
     "seed-test-users": "tsx ./src/seed-test-users.ts",
+    "seed-test-users:reset": "tsx ./src/seed-test-users.ts --reset",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
