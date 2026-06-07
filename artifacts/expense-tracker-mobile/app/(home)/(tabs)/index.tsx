@@ -2,9 +2,8 @@ import { useListTrips } from "@workspace/api-client-react";
 import type { Trip } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useState } from "react";
 import {
-  Animated,
   FlatList,
   Platform,
   Pressable,
@@ -13,6 +12,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { SkeletonBone } from "@/components/SkeletonBone";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 
@@ -53,41 +53,6 @@ function statusLabel(status: string): string {
 
 function TripCardSkeleton() {
   const colors = useColors();
-  const shimmer = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    const anim = Animated.loop(
-      Animated.sequence([
-        Animated.timing(shimmer, {
-          toValue: 1,
-          duration: 900,
-          useNativeDriver: true,
-        }),
-        Animated.timing(shimmer, {
-          toValue: 0,
-          duration: 900,
-          useNativeDriver: true,
-        }),
-      ])
-    );
-    anim.start();
-    return () => anim.stop();
-  }, [shimmer]);
-
-  const opacity = shimmer.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.35, 0.65],
-  });
-
-  const bone = (style: object) => (
-    <Animated.View
-      style={[
-        { backgroundColor: colors.secondary, borderRadius: 3 },
-        { opacity },
-        style,
-      ]}
-    />
-  );
 
   return (
     <View
@@ -101,22 +66,22 @@ function TripCardSkeleton() {
     >
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8, marginBottom: 10 }}>
         <View style={{ flex: 1, gap: 6 }}>
-          {bone({ height: 14, width: "55%" })}
-          {bone({ height: 11, width: "35%" })}
+          <SkeletonBone height={14} width="55%" />
+          <SkeletonBone height={11} width="35%" />
         </View>
-        {bone({ height: 22, width: 60, borderRadius: 3 })}
+        <SkeletonBone height={22} width={60} />
       </View>
 
       <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6, marginBottom: 10 }}>
-        {bone({ height: 20, width: 110 })}
-        {bone({ height: 13, width: 70 })}
+        <SkeletonBone height={20} width={110} />
+        <SkeletonBone height={13} width={70} />
       </View>
 
-      {bone({ height: 3, width: "100%", borderRadius: 2, marginBottom: 10 })}
+      <SkeletonBone height={3} width="100%" style={{ borderRadius: 2, marginBottom: 10 }} />
 
       <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-        {bone({ height: 11, width: "45%" })}
-        {bone({ height: 11, width: 30 })}
+        <SkeletonBone height={11} width="45%" />
+        <SkeletonBone height={11} width={30} />
       </View>
     </View>
   );
