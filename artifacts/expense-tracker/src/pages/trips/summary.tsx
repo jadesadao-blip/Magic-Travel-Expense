@@ -45,7 +45,7 @@ export default function TripSummary() {
         </div>
       </div>
 
-      <Card className={`border-none shadow-md ${summary.balanceType === 'REFUND' ? 'bg-success/10' : summary.balanceType === 'REIMBURSE' ? 'bg-warning/10' : 'bg-muted'}`}>
+      <Card className={`${summary.balanceType === 'REFUND' ? 'bg-success/10 border-success/20' : summary.balanceType === 'REIMBURSE' ? 'bg-warning/10 border-warning/20' : 'bg-muted'}`}>
         <CardContent className="p-6 text-center">
           <p className="text-sm font-medium mb-2">{getBalanceTypeLao(summary.balanceType)}</p>
           <div className={`text-4xl font-num font-black tabular-nums mb-4 ${summary.balanceType === 'REFUND' ? 'text-success' : summary.balanceType === 'REIMBURSE' ? 'text-warning' : 'text-foreground'}`}>
@@ -68,7 +68,7 @@ export default function TripSummary() {
       <div className="space-y-4">
         <h3 className="font-bold">ສະຫຼຸບຕາມໝວດໝູ່</h3>
         {summary.categories.map(cat => (
-          <div key={cat.id} className="flex justify-between items-center p-3 bg-card rounded-lg shadow-sm border border-border/50">
+          <div key={cat.id} className="flex justify-between items-center p-3 bg-card rounded-lg border border-border/50">
             <span className="font-medium text-sm">{cat.categoryName}</span>
             <span className="font-num font-bold text-sm tabular-nums">{formatMoney(cat.spentAmount)}</span>
           </div>

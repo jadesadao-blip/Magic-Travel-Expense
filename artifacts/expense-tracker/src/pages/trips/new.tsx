@@ -183,7 +183,7 @@ export default function TripNew() {
 
       <form onSubmit={handleSubmit} className="space-y-5">
         {/* Trip Info */}
-        <Card className="border-none shadow-sm">
+        <Card>
           <CardContent className="p-4 space-y-4">
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ຊື່ການເດີນທາງ *</Label>
@@ -216,7 +216,7 @@ export default function TripNew() {
         </Card>
 
         {/* Budget Lines */}
-        <Card className="border-none shadow-sm">
+        <Card>
           <CardContent className="p-4 space-y-3">
             <div className="flex justify-between items-center">
               <div>
@@ -307,7 +307,7 @@ export default function TripNew() {
         </Card>
 
         {/* Exchange Rates */}
-        <Card className="border-none shadow-sm">
+        <Card>
           <CardContent className="p-4 space-y-3">
             <div className="flex justify-between items-center">
               <div>
@@ -380,7 +380,7 @@ export default function TripNew() {
 
         <Button
           type="submit"
-          className="w-full h-12 text-base font-bold shadow-lg"
+          className="w-full h-12 text-base font-bold"
           disabled={createMutation.isPending}
         >
           {createMutation.isPending ? "ກຳລັງສ້າງ..." : "ບັນທຶກການເດີນທາງ"}

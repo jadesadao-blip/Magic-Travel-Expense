@@ -69,7 +69,7 @@ export default function TripDetail() {
       {/* Primary CTA */}
       <Button
         data-testid="btn-add-expense"
-        className="w-full flex items-center gap-2 shadow-md"
+        className="w-full flex items-center gap-2"
         onClick={() => setExpenseModalOpen(true)}
       >
         <Plus className="w-4 h-4" />
@@ -77,7 +77,7 @@ export default function TripDetail() {
       </Button>
 
       {/* Budget Overview */}
-      <Card className="bg-primary text-primary-foreground border-none shadow-md">
+      <Card className="bg-primary text-primary-foreground border-none">
         <CardContent className="p-5">
           <div className="flex justify-between items-end mb-4">
             <div>
@@ -112,7 +112,7 @@ export default function TripDetail() {
         const reserveRemaining = totalReserve - reserveSpent;
         const isOver = reserveRemaining < 0;
         return (
-          <Card className="border border-primary/30 shadow-sm bg-primary/5">
+          <Card className="border border-primary/30 bg-primary/5">
             <CardContent className="p-4 flex justify-between items-center">
               <div>
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-0.5">V. ເງິນແຮ — ຍອດຄົງເຫຼືອ</p>
@@ -137,7 +137,7 @@ export default function TripDetail() {
             const perc = cat.allocatedAmountLak ? (cat.spentAmount / cat.allocatedAmountLak) * 100 : 0;
             const isCatOver = cat.spentAmount > cat.allocatedAmountLak;
             return (
-              <Card key={cat.id} className="border-none shadow-sm text-sm">
+              <Card key={cat.id} className="text-sm">
                 <CardContent className="p-3">
                   <div className="flex justify-between items-center mb-1">
                     <span className="font-semibold text-xs leading-tight">{cat.categoryName}</span>
@@ -168,7 +168,7 @@ export default function TripDetail() {
         <h3 className="text-sm font-bold px-1 pt-2 border-t">ລາຍການຄ່າໃຊ້ຈ່າຍ</h3>
         
         {timeline?.length === 0 ? (
-          <div className="text-center py-10 text-muted-foreground text-sm">ຍັງບໍ່ມີຄ່າໃຊ້ຈ່າຍ. ກົດ "ບັນທຶກລາຍຈ່າຍ" ດ້ານເທິງ!</div>
+          <div className="py-10 text-muted-foreground text-sm">ຍັງບໍ່ມີຄ່າໃຊ້ຈ່າຍ. ກົດ "ບັນທຶກລາຍຈ່າຍ" ດ້ານເທິງ!</div>
         ) : (
           timeline?.map((day) => (
             <div key={day.dayNumber} className="space-y-3 relative">
@@ -185,7 +185,7 @@ export default function TripDetail() {
                     key={exp.id}
                     type="button"
                     onClick={() => setReassignExpense(exp)}
-                    className="w-full text-left ml-4 p-3 bg-card rounded-xl shadow-sm border border-border/50 flex flex-col gap-2 hover:bg-muted/50 transition-colors"
+                    className="w-full text-left ml-4 p-3 bg-card rounded-xl border border-border/50 flex flex-col gap-2 hover:bg-muted/50 transition-colors"
                     data-testid={`expense-row-${exp.id}`}
                   >
                     <div className="flex justify-between items-start">

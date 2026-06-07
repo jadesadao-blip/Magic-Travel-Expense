@@ -208,7 +208,7 @@ export default function Dashboard() {
       <Link href="/trips/new">
         <button
           data-testid="btn-new-trip"
-          className="w-full h-12 rounded-xl bg-primary text-black font-bold text-sm flex items-center justify-center gap-2 shadow-lg hover:opacity-90 active:scale-[0.98] transition-all"
+          className="w-full h-12 rounded-xl bg-primary text-black font-bold text-sm flex items-center justify-center gap-2 hover:opacity-90 active:scale-[0.98] transition-all"
         >
           <Plus className="w-5 h-5 shrink-0" strokeWidth={2.5} />
           ສ້າງແຜນເດີນທາງໃໝ່

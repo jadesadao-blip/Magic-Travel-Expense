@@ -84,7 +84,7 @@ export default function TripsList() {
         <button
           data-testid="btn-create-trip"
           onClick={() => setCreateOpen(true)}
-          className="flex items-center gap-2 bg-primary text-black px-4 py-2.5 rounded-xl font-bold text-sm shadow-sm hover:opacity-90 active:scale-[0.98] transition-all"
+          className="flex items-center gap-2 bg-primary text-black px-4 py-2.5 rounded-xl font-bold text-sm hover:opacity-90 active:scale-[0.98] transition-all"
         >
           <Plus className="w-4 h-4" strokeWidth={2.5} />
           ສ້າງໃໝ່
@@ -125,7 +125,7 @@ export default function TripsList() {
           </p>
           <button
             onClick={() => setCreateOpen(true)}
-            className="text-sm bg-primary text-black px-6 py-2.5 rounded-xl font-bold shadow-sm hover:opacity-90"
+            className="text-sm bg-primary text-black px-6 py-2.5 rounded-xl font-bold hover:opacity-90"
           >
             + ສ້າງລາຍການໃໝ່
           </button>
