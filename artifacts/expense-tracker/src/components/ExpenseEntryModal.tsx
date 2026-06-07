@@ -205,6 +205,18 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
 
   const hasBudget = budgetAmount !== "" && parseFloat(budgetAmount) > 0;
 
+  // Advance Cash (Category V) — balance display and warning
+  const advanceCash = useMemo(
+    () =>
+      (trip.categories ?? [])
+        .filter((c) => c.categoryName.startsWith("V."))
+        .reduce((s, c) => s + c.allocatedAmountLak, 0),
+    [trip.categories],
+  );
+  const currentAdvanceBalance = advanceCash - (trip.totalSpent ?? 0);
+  const exceedsAdvance =
+    advanceCash > 0 && amountLak > 0 && amountLak > currentAdvanceBalance;
+
   const formatMoney = (val: number) =>
     new Intl.NumberFormat("en-LA", { maximumFractionDigits: 0 }).format(val) + " ₭";
 
@@ -501,6 +513,39 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                   {formatMoney(amountLak)}
                 </span>
               </div>
+
+              {/* Advance Cash balance — only shown when trip has Category V */}
+              {advanceCash > 0 && (
+                <div
+                  className={`flex justify-between items-center px-3 py-2 rounded-lg border ${
+                    exceedsAdvance
+                      ? "bg-red-500/10 border-red-500/30"
+                      : "bg-white/5 border-white/5"
+                  }`}
+                  data-testid="advance-balance-row"
+                >
+                  <span className="text-xs text-white/40">ຍອດເງິນແຮຄົງເຫຼືອ</span>
+                  <span
+                    className={`text-sm font-bold tabular-nums ${
+                      exceedsAdvance ? "text-red-400" : "text-[#E8FF00]"
+                    }`}
+                    data-testid="text-advance-balance"
+                  >
+                    {formatMoney(currentAdvanceBalance)}
+                  </span>
+                </div>
+              )}
+
+              {/* Warning when this expense would exceed the remaining advance */}
+              {exceedsAdvance && (
+                <div
+                  className="flex items-start gap-2 px-3 py-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs"
+                  data-testid="advance-exceeded-warning"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <span>ລາຍຈ່າຍນີ້ເກີນຍອດເງິນແຮທີ່ຄົງເຫຼືອ — ຈຳເປັນຕ້ອງເບີກເງິນເພີ່ມ</span>
+                </div>
+              )}
             </div>
 
             {/* Remaining + Remark row */}

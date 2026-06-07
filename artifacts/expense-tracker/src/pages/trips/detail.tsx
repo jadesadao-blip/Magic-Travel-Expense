@@ -323,26 +323,52 @@ export default function TripDetail() {
         </CardContent>
       </Card>
 
-      {/* Reserve card */}
+      {/* Settlement Summary — shown whenever Category V (Advance Cash) exists */}
       {(() => {
         const reserveCats = (trip.categories ?? []).filter(c => c.categoryName.startsWith("V."));
         if (reserveCats.length === 0) return null;
-        const totalReserve = reserveCats.reduce((s, c) => s + c.allocatedAmountLak, 0);
-        const reserveSpent = reserveCats.reduce((s, c) => s + c.spentAmount, 0);
-        const reserveRemaining = totalReserve - reserveSpent;
-        const isOver = reserveRemaining < 0;
+        const totalAdvance = reserveCats.reduce((s, c) => s + c.allocatedAmountLak, 0);
+        const totalExpenses = trip.totalSpent;
+        const balance = totalAdvance - totalExpenses;
+        const isPositive = balance >= 0;
         return (
           <Card className="border border-primary/30 bg-primary/5">
-            <CardContent className="p-4 flex justify-between items-center">
-              <div>
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-0.5">V. ເງິນແຮ — ຍອດຄົງເຫຼືອ</p>
-                <p className={`text-xl font-num font-extrabold tabular-nums ${isOver ? 'text-destructive' : 'text-primary'}`}>
-                  {formatMoney(reserveRemaining)}
-                </p>
+            <CardContent className="p-4 space-y-3">
+              <p className="text-xs font-bold text-muted-foreground uppercase tracking-wide flex items-center gap-1.5">
+                <Banknote className="w-3.5 h-3.5" />
+                ສະຫຼຸບການສະສາງ (ເງິນແຮ)
+              </p>
+
+              {/* Three-column summary */}
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-lg bg-background/60 py-2 px-1 space-y-0.5">
+                  <p className="text-[10px] text-muted-foreground leading-tight">ເງິນແຮທັງໝົດ</p>
+                  <p className="text-sm font-num font-bold tabular-nums text-foreground">
+                    {formatMoney(totalAdvance)}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-background/60 py-2 px-1 space-y-0.5">
+                  <p className="text-[10px] text-muted-foreground leading-tight">ລາຍຈ່າຍທັງໝົດ</p>
+                  <p className="text-sm font-num font-bold tabular-nums text-foreground">
+                    {formatMoney(totalExpenses)}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-background/60 py-2 px-1 space-y-0.5">
+                  <p className="text-[10px] text-muted-foreground leading-tight">ຍອດດຸ່ນດ່ຽງ</p>
+                  <p className={`text-sm font-num font-bold tabular-nums ${isPositive ? 'text-primary' : 'text-destructive'}`}>
+                    {formatMoney(Math.abs(balance))}
+                  </p>
+                </div>
               </div>
-              <div className="text-right text-xs text-muted-foreground space-y-0.5">
-                <p>ວົງເງິນ: <span className="font-semibold text-foreground">{formatMoney(totalReserve)}</span></p>
-                <p>ໃຊ້ໄປ: <span className="font-semibold text-foreground">{formatMoney(reserveSpent)}</span></p>
+
+              {/* Settlement verdict */}
+              <div className={`rounded-lg px-3 py-2.5 text-center space-y-0.5 ${isPositive ? 'bg-primary/10 border border-primary/20' : 'bg-destructive/10 border border-destructive/20'}`}>
+                <p className={`text-xs font-bold uppercase tracking-widest ${isPositive ? 'text-primary' : 'text-destructive'}`}>
+                  {isPositive ? 'ເງິນຕ້ອງສົ່ງຄືນ' : 'ເງິນຕ້ອງເບີກເພີ່ມ'}
+                </p>
+                <p className={`text-xl font-num font-extrabold tabular-nums ${isPositive ? 'text-primary' : 'text-destructive'}`}>
+                  {formatMoney(Math.abs(balance))}
+                </p>
               </div>
             </CardContent>
           </Card>
