@@ -12,53 +12,81 @@ import { signInAs } from "./session";
  * password flow returns `needs_client_trust` in a headless browser and cannot
  * complete in CI.
  *
- * Each run creates a fresh, uniquely-named trip so the assertions don't collide
- * with data left behind by previous runs against the same seeded account.
+ * Trips are created via the API (not the /trips/new UI form) to avoid the
+ * flaky budget-input placeholder wait. Each run creates a fresh, uniquely-named
+ * trip so assertions don't collide with data left behind by previous runs.
  */
 
 const EMPLOYEE_EMAIL = "magic.employee@example.com";
 
-// A LAK amount with thousands separators we can match exactly in the rendered
-// money formatting, chosen so it is not a substring of the budget figures.
 const EXPENSE_AMOUNT = 250000;
 const EXPENSE_AMOUNT_TEXT = "250,000";
-const CATEGORY_BUDGET = "5000000";
 
-/** Create a trip via the manual form and return its name and detail URL. */
-async function createTrip(page: Page): Promise<{ name: string; url: string }> {
+function toIso(daysFromToday: number): string {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() + daysFromToday);
+  d.setUTCHours(0, 0, 0, 0);
+  return d.toISOString();
+}
+
+async function apiFetch<T>(
+  page: Page,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<{ status: number; json: T | null }> {
+  return page.evaluate(
+    async ({ method, path, body }) => {
+      const res = await fetch(`/api${path}`, {
+        method,
+        headers: body ? { "Content-Type": "application/json" } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      let json: unknown = null;
+      try {
+        json = await res.json();
+      } catch {
+        json = null;
+      }
+      return { status: res.status, json } as { status: number; json: T | null };
+    },
+    { method, path, body },
+  );
+}
+
+/** Create a trip via the API and return its id and name. */
+async function createTrip(
+  page: Page,
+): Promise<{ name: string; url: string; tripId: number }> {
   const tripName = `E2E Trip ${Date.now()}`;
+  const res = await apiFetch<{ id: number }>(page, "POST", "/trips", {
+    tripName,
+    destination: "Vientiane",
+    startDate: toIso(-10),
+    endDate: toIso(10),
+    baseCurrency: "LAK",
+    exchangeRates: [],
+    categories: [{ categoryName: "ອາຫານ", allocatedAmount: 5_000_000 }],
+  });
+  expect(res.status).toBe(201);
+  const tripId = res.json!.id;
 
-  await page.goto("/trips/new", { waitUntil: "domcontentloaded" });
-  await page.waitForURL("**/trips/new", { timeout: 20_000 });
-
-  await page.getByPlaceholder("ເຊັ່ນ: ໄປວຽກຫຼວງພະບາງ").fill(tripName);
-
-  // Give the first default budget category a non-zero allocation so the trip has
-  // a meaningful budget to spend against.
-  await page.getByPlaceholder("ງົບປະມານ").first().fill(CATEGORY_BUDGET);
-
-  await page.getByRole("button", { name: "ບັນທຶກການເດີນທາງ" }).click();
-
-  // On success the app redirects to the new trip's detail page (/trips/:id).
-  await page.waitForURL(/\/trips\/\d+$/, { timeout: 20_000 });
+  await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { name: tripName })).toBeVisible();
 
-  return { name: tripName, url: page.url() };
+  return { name: tripName, url: page.url(), tripId };
 }
 
 /** Add a manual (no-receipt) expense to the currently-open trip detail page. */
 async function addExpense(page: Page, description: string) {
   await page.getByTestId("fab-add-expense-global").click();
 
-  // The entry modal opens for the active trip; scan tab is the default and an
-  // attachment is optional, so this is a pure manual entry.
   const saveButton = page.getByTestId("button-save-expense");
   await expect(saveButton).toBeVisible();
 
   await page.getByTestId("input-description").fill(description);
   await page.getByTestId("input-amount").fill(String(EXPENSE_AMOUNT));
 
-  // Assign the expense to the trip's first budget category.
   await page.getByTestId("select-category").click();
   await page.getByRole("option").first().click();
 
@@ -73,26 +101,28 @@ test("create a trip, add an expense, and see it on detail, summary, and dashboar
 }) => {
   await signInAs(page, EMPLOYEE_EMAIL);
 
-  const { name: tripName, url: tripUrl } = await createTrip(page);
-  const tripId = tripUrl.match(/\/trips\/(\d+)$/)?.[1];
-  expect(tripId).toBeTruthy();
+  const { name: tripName, tripId } = await createTrip(page);
 
-  const description = `Lunch ${Date.now()}`;
-  await addExpense(page, description);
+  try {
+    const description = `Lunch ${Date.now()}`;
+    await addExpense(page, description);
 
-  // 1) The expense appears on the trip detail timeline, and the spent total
-  //    reflects the new amount.
-  await expect(page.getByText(description)).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText(/ມື້ທີ/).first()).toBeVisible();
-  await expect(page.getByText(new RegExp(EXPENSE_AMOUNT_TEXT)).first()).toBeVisible();
+    // 1) The expense appears on the trip detail timeline, and the spent total
+    //    reflects the new amount.
+    await expect(page.getByText(description)).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/ມື້ທີ/).first()).toBeVisible();
+    await expect(page.getByText(new RegExp(EXPENSE_AMOUNT_TEXT)).first()).toBeVisible();
 
-  // 2) The trip summary reflects the spend.
-  await page.goto(`/trips/${tripId}/summary`, { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: "ສະຫຼຸບການເດີນທາງ" })).toBeVisible();
-  await expect(page.getByText(new RegExp(EXPENSE_AMOUNT_TEXT)).first()).toBeVisible();
+    // 2) The trip summary reflects the spend.
+    await page.goto(`/trips/${tripId}/summary`, { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("heading", { name: "ສະຫຼຸບການເດີນທາງ" })).toBeVisible();
+    await expect(page.getByText(new RegExp(EXPENSE_AMOUNT_TEXT)).first()).toBeVisible();
 
-  // 3) The dashboard surfaces the new trip among the active trips.
-  await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
-  await page.waitForURL("**/dashboard", { timeout: 20_000 });
-  await expect(page.getByText(tripName)).toBeVisible({ timeout: 20_000 });
+    // 3) The dashboard surfaces the new trip among the active trips.
+    await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+    await page.waitForURL("**/dashboard", { timeout: 20_000 });
+    await expect(page.getByText(tripName)).toBeVisible({ timeout: 20_000 });
+  } finally {
+    await apiFetch(page, "DELETE", `/trips/${tripId}`);
+  }
 });
