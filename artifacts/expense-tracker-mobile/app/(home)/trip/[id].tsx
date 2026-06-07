@@ -274,6 +274,20 @@ export default function TripDetailScreen() {
   });
 
   function handleDeletePress(expense: Expense) {
+    // In Playwright/web test environments Alert.alert is a no-op stub
+    // (react-native-web ships an empty implementation). When the test sets
+    // globalThis.__testSkipDeleteConfirm we bypass the dialog and execute
+    // the delete directly so the full action-sheet → mutation chain can be
+    // exercised. This flag is never set in production builds.
+    if (
+      typeof globalThis !== "undefined" &&
+      (globalThis as unknown as Record<string, unknown>)
+        .__testSkipDeleteConfirm
+    ) {
+      setDeletingExpenseId(expense.id);
+      deleteExpense({ expenseId: expense.id });
+      return;
+    }
     if (Platform.OS === "web") {
       const confirmed = window.confirm(
         `ທ່ານຕ້ອງການລຶບ "${expense.description}" ແທ້ບໍ?`
@@ -301,7 +315,13 @@ export default function TripDetailScreen() {
   }
 
   function handleLongPressMenu(expense: Expense) {
-    if (Platform.OS === "ios") {
+    const effectivePlatform =
+      typeof globalThis !== "undefined" &&
+      (globalThis as unknown as Record<string, string>).__testPlatform
+        ? (globalThis as unknown as Record<string, string>).__testPlatform
+        : Platform.OS;
+
+    if (effectivePlatform === "ios") {
       ActionSheetIOS.showActionSheetWithOptions(
         {
           title: expense.description,
@@ -317,7 +337,7 @@ export default function TripDetailScreen() {
           }
         }
       );
-    } else if (Platform.OS === "android") {
+    } else if (effectivePlatform === "android") {
       setAndroidSheet({ visible: true, expense });
     } else {
       if (Platform.OS === "web") {

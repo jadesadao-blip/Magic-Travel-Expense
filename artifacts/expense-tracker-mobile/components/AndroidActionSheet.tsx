@@ -177,6 +177,8 @@ export function AndroidActionSheet({
             return (
               <Pressable
                 key={index}
+                accessibilityRole="button"
+                accessibilityLabel={option}
                 style={({ pressed }) => [
                   styles.option,
                   { borderTopColor: colors.border },
@@ -198,6 +200,8 @@ export function AndroidActionSheet({
 
           {cancelButtonIndex !== undefined && (
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={options[cancelButtonIndex]}
               style={({ pressed }) => [
                 styles.cancelOption,
                 { borderTopColor: colors.border },
