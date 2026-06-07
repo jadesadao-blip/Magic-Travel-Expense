@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ClerkProvider, SignIn, SignUp, SignedIn, SignedOut, useClerk } from "@clerk/clerk-react";
+import { ClerkProvider, SignIn, SignUp, SignedIn, SignedOut, useClerk, useSignIn } from "@clerk/clerk-react";
 import { shadcn } from "@clerk/themes";
 import { Switch, Route, useLocation, Router as WouterRouter, Redirect } from "wouter";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
@@ -77,112 +77,34 @@ const TEST_USERS = [
   },
 ] as const;
 
-const DEV_HINT_KEY = "dev-login-hint";
-
 type TestUser = (typeof TEST_USERS)[number];
 
-function CopyField({ label, value }: { label: string; value: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = () => {
-    navigator.clipboard.writeText(value).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
-  };
-  return (
-    <div className="flex items-center gap-2">
-      <span className="text-muted-foreground w-16 shrink-0">{label}:</span>
-      <code className="flex-1 truncate text-foreground">{value}</code>
-      <button
-        onClick={copy}
-        className="shrink-0 px-1.5 py-0.5 rounded border border-border text-[10px] hover:bg-muted transition-colors"
-      >
-        {copied ? "✓" : "Copy"}
-      </button>
-    </div>
-  );
-}
-
 function TestUserPanel() {
+  const { signIn, setActive, isLoaded } = useSignIn();
   const [, setLocation] = useLocation();
-  const [activeRole, setActiveRole] = useState<string | null>(null);
-  const [hint, setHint] = useState<TestUser | null>(null);
+  const [loadingRole, setLoadingRole] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  /** Fills Clerk's two-step sign-in form via DOM native-value-setter trick. */
-  const autoFill = React.useCallback((user: TestUser) => {
-    setActiveRole(user.role);
-    setHint(user);
-
-    const nativeSetter = Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value",
-    )!.set!;
-
-    function fill(el: HTMLInputElement, val: string) {
-      nativeSetter.call(el, val);
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-      el.dispatchEvent(new Event("change", { bubbles: true }));
-      el.focus();
-    }
-
-    function clickSubmit() {
-      const btn = document.querySelector<HTMLButtonElement>(
-        "form button[type='submit'], button[data-localization-key$='actionButton']",
-      );
-      btn?.click();
-    }
-
-    /** Returns true if the password step is already visible and was filled. */
-    function tryFillPassword(): boolean {
-      const pw = document.querySelector<HTMLInputElement>("input[type='password']");
-      if (!pw) return false;
-      fill(pw, user.password);
-      setTimeout(clickSubmit, 200);
-      setTimeout(() => setActiveRole(null), 800);
-      return true;
-    }
-
-    setTimeout(() => {
-      // Already on password step?
-      if (tryFillPassword()) return;
-
-      const identifier = document.querySelector<HTMLInputElement>(
-        "input[name='identifier'], input[type='email']",
-      );
-      if (!identifier) {
-        setActiveRole(null);
-        return;
-      }
-
-      // Step 1: fill identifier
-      fill(identifier, user.email);
-
-      // Watch for password field appearing after step 1 submits
-      const obs = new MutationObserver(() => {
-        if (tryFillPassword()) obs.disconnect();
+  const handleLogin = async (user: TestUser) => {
+    if (!isLoaded || loadingRole !== null) return;
+    setLoadingRole(user.role);
+    setError(null);
+    try {
+      const result = await signIn!.create({
+        identifier: user.email,
+        password: user.password,
       });
-      obs.observe(document.body, { childList: true, subtree: true });
-      setTimeout(() => { obs.disconnect(); setActiveRole(null); }, 7000);
-
-      // Submit step 1
-      setTimeout(clickSubmit, 200);
-    }, 300);
-  }, []);
-
-  useEffect(() => {
-    const stored = sessionStorage.getItem(DEV_HINT_KEY);
-    if (!stored) return;
-    sessionStorage.removeItem(DEV_HINT_KEY);
-    const user = TEST_USERS.find((u) => u.role === stored) ?? null;
-    if (user) setTimeout(() => autoFill(user), 600);
-  }, [autoFill]);
-
-  const selectRole = (user: TestUser) => {
-    if (window.location.pathname.includes("/sign-in")) {
-      autoFill(user);
-    } else {
-      sessionStorage.setItem(DEV_HINT_KEY, user.role);
-      setLocation("/sign-in");
+      if (result.status === "complete") {
+        await setActive!({ session: result.createdSessionId });
+        setLocation("/dashboard");
+      } else {
+        setError("Sign-in incomplete. Please try again.");
+      }
+    } catch (err: unknown) {
+      const clerkErr = err as { errors?: { longMessage?: string }[]; message?: string };
+      setError(clerkErr?.errors?.[0]?.longMessage ?? clerkErr?.message ?? "Sign-in failed.");
+    } finally {
+      setLoadingRole(null);
     }
   };
 
@@ -199,27 +121,20 @@ function TestUserPanel() {
         {TEST_USERS.map((u) => (
           <button
             key={u.role}
-            onClick={() => selectRole(u)}
+            onClick={() => handleLogin(u)}
+            disabled={!isLoaded || loadingRole !== null}
             title={u.email}
-            className={`flex flex-col items-center gap-1 p-3 rounded border text-xs font-semibold transition-all active:scale-95 ${u.colorClass} ${activeRole === u.role ? "ring-1 ring-current opacity-80" : ""}`}
+            className={`flex flex-col items-center gap-1 p-3 rounded border text-xs font-semibold transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed ${u.colorClass} ${loadingRole === u.role ? "ring-1 ring-current" : ""}`}
           >
-            {activeRole === u.role ? (
-              <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
-            ) : (
-              <span className="font-num font-extrabold tracking-tight">{u.role}</span>
-            )}
+            <span className="font-num font-extrabold tracking-tight">
+              {loadingRole === u.role ? "…" : u.role}
+            </span>
             <span className="text-[10px] font-normal opacity-70">{u.label}</span>
           </button>
         ))}
       </div>
-      {hint && !activeRole && (
-        <div className="mt-3 p-3 rounded border border-border bg-muted/30 text-[11px] space-y-1.5">
-          <p className="text-muted-foreground text-center mb-1">
-            ຖ້າ auto-fill ບໍ່ສຳເລັດ, ໃຊ້ຂໍ້ມູນນີ້:
-          </p>
-          <CopyField label="Email" value={hint.email} />
-          <CopyField label="Password" value={hint.password} />
-        </div>
+      {error && (
+        <p className="mt-3 text-[11px] text-destructive text-center">{error}</p>
       )}
     </div>
   );
