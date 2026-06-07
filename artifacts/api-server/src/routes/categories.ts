@@ -20,13 +20,18 @@ import type { User } from "@workspace/db";
 
 const router: IRouter = Router();
 
-async function canMutateTrip(tripId: number, user: User): Promise<boolean> {
+type TripMutationResult = "ok" | "not_found" | "forbidden";
+
+async function checkTripMutation(
+  tripId: number,
+  user: User,
+): Promise<TripMutationResult> {
   const [trip] = await db
     .select()
     .from(tripsTable)
     .where(eq(tripsTable.id, tripId));
-  if (!trip) return false;
-  return trip.ownerId === user.id;
+  if (!trip) return "not_found";
+  return trip.ownerId === user.id ? "ok" : "forbidden";
 }
 
 async function categorySpent(categoryId: number): Promise<number> {
@@ -51,8 +56,13 @@ router.post(
       res.status(400).json({ error: parsed.error.message });
       return;
     }
-    if (!(await canMutateTrip(params.data.tripId, req.appUser!))) {
+    const tripCheck = await checkTripMutation(params.data.tripId, req.appUser!);
+    if (tripCheck === "not_found") {
       res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+      return;
+    }
+    if (tripCheck === "forbidden") {
+      res.status(403).json({ error: "Forbidden" });
       return;
     }
 
@@ -91,7 +101,8 @@ router.patch(
       res.status(404).json({ error: "ບໍ່ພົບໝວດງົບປະມານ" });
       return;
     }
-    if (!(await canMutateTrip(existing.tripId, req.appUser!))) {
+    const tripCheck = await checkTripMutation(existing.tripId, req.appUser!);
+    if (tripCheck !== "ok") {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
@@ -124,7 +135,8 @@ router.delete(
       res.status(404).json({ error: "ບໍ່ພົບໝວດງົບປະມານ" });
       return;
     }
-    if (!(await canMutateTrip(existing.tripId, req.appUser!))) {
+    const tripCheck = await checkTripMutation(existing.tripId, req.appUser!);
+    if (tripCheck !== "ok") {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
