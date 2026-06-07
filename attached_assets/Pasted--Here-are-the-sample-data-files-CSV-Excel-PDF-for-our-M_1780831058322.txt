@@ -1,0 +1,28 @@
+"Here are the sample data files (CSV/Excel/PDF) for our Magic Expense Tracker system. Please analyze them carefully.
+
+CRITICAL DATA STRUCTURE RULE:
+These files are tricky because they combine both the Pre-trip Budget Plan AND the Post-trip Expense Clearance into the exact SAME sheet. You must write a parsing logic to differentiate them.
+
+Please follow these parsing instructions for your data mapping:
+
+1. Meta Data Extraction: The top rows (before the main table) contain trip metadata: Company Name, Project Name (ໂຄງການ), Task Description/Dates (ໜ້າວຽກ). Map these to the Trips table.
+
+2. Main Categories (Budget Pockets): Look for rows starting with Roman numerals (I, II, III, IV, V). These act as the planned budget categories.
+
+Crucial Note: "V. ເງິນແຮ" (Advance Cash) is the starting wallet/budget given to the employee.
+
+3. Actual Expenses (Clearance): Look for the section starting with "VI. ສະສາງເງິນແຮ" (Clearance/Reconciliation) or similar. The numbered items (1, 2, 3...) under this section are the ACTUAL DAILY EXPENSES. These items should NOT be treated as budgets. They must be mapped to the Expenses table and mathematically deducted from the "V. ເງິນແຮ" budget.
+
+4. Multi-Currency Columns: The tables have separate columns for LAK, CNY, USD, and VND under "Budget" and "Actual" headers. Your parser must detect which currency column has a value and save the expense with that specific currency.
+
+5. 'No Bill' Sheets: Files containing "No bill" (ໃບຢັ້ງຢືນການຈ່າຍເງິນທີ່ບໍ່ມີໃບບິນ) are manual expense entries where receipts were not available. Map these as actual expenses but flag them with is_no_bill = true and ensure the 'Remark' (ໝາຍເຫດ) column is saved as the reason.
+
+Task: Based on this structure, please design the data extraction logic (e.g., using SheetJS or PapaParse) that can automatically separate the 'Budget' rows from the 'Actual Expense' rows when a user uploads this type of template."
+
+ຮູ້ຈັກແຍກສ່ວນຫົວ: ມັນຈະຮູ້ວ່າ ແຖວເທິງສຸດແມ່ນຂໍ້ມູນທຣິບ (ໄປໃສ, ໂຄງການຫຍັງ, ວັນທີເທົ່າໃດ).
+ຮູ້ຈັກແຍກແຜນ (I ຫາ V): ມັນຈະຮູ້ວ່າ ແຖວທີ່ມີເລກໂຣມັນ I ຫາ V ແມ່ນ "ເງິນຕັ້ງຕົ້ນ" ໂດຍສະເພາະຂໍ້ V ແມ່ນເງິນແຮ.
+ຮູ້ຈັກແຍກລາຍຈ່າຍ (VI): ມັນຈະເຂົ້າໃຈທັນທີວ່າ ຖ້າເຫັນຂໍ້ VI (ສະສາງເງິນແຮ) ເມື່ອໃດ, ແຖວຍ່ອຍໆທາງກ້ອງນັ້ນຄື "ລາຍຈ່າຍຕົວຈິງ" ທີ່ຕ້ອງເອົາໄປລົບອອກຈາກເງິນແຮ.
+ຮູ້ຈັກເງິນຫຼາຍສະກຸນ: ມັນຈະຂຽນໂຄດໃຫ້ດຶງເອົາຕົວເລກຕາມຖັນ LAK, USD, CNY ໃຫ້ຖືກຕ້ອງ.
+ຮູ້ຈັກໃບບິນ No Bill: ມັນຈະຂຽນລະບົບຮອງຮັບການຕິກວ່າ "ບໍ່ມີໃບບິນ" ພ້ອມດຶງເອົາເຫດຜົນໃນຊ່ອງໝາຍເຫດມາໃສ່ຖານຂໍ້ມູນ.
+
+

@@ -33,6 +33,8 @@ export interface CurrentUser {
   role: CurrentUserRole;
   /** @nullable */
   department?: string | null;
+  /** @nullable */
+  defaultExchangeRates?: ExchangeRate[] | null;
 }
 
 export type UserUpdateRole = typeof UserUpdateRole[keyof typeof UserUpdateRole];
@@ -50,6 +52,8 @@ export interface UserUpdate {
   employeeCode?: string;
   department?: string;
   role?: UserUpdateRole;
+  /** @nullable */
+  defaultExchangeRates?: ExchangeRate[] | null;
 }
 
 export interface ExchangeRate {

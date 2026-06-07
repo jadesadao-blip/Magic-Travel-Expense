@@ -3,8 +3,9 @@ import { useGetDashboard, getGetDashboardQueryKey } from "@workspace/api-client-
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { format } from "date-fns";
 import { Link } from "wouter";
-import { Plus, Wallet, CheckCircle2, Plane } from "lucide-react";
+import { Wallet, CheckCircle2, Plane, Plus } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
 
 export default function Dashboard() {
   const { data: summary, isLoading } = useGetDashboard({
@@ -14,9 +15,12 @@ export default function Dashboard() {
   if (isLoading) {
     return (
       <div className="space-y-6">
-        <div className="space-y-2">
-          <Skeleton className="h-8 w-40" />
-          <Skeleton className="h-4 w-60" />
+        <div className="flex items-center justify-between">
+          <div className="space-y-2">
+            <Skeleton className="h-8 w-40" />
+            <Skeleton className="h-4 w-60" />
+          </div>
+          <Skeleton className="h-10 w-48 rounded-lg" />
         </div>
         <div className="grid grid-cols-2 gap-4">
           <Skeleton className="h-28 rounded-2xl" />
@@ -47,18 +51,19 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex items-center justify-between">
+      <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">ສະບາຍດີ, ຍິນດີຕ້ອນຮັບ</h1>
           <p className="text-sm text-muted-foreground mt-1">ພາບລວມຄ່າໃຊ້ຈ່າຍການເດີນທາງຂອງທ່ານ</p>
         </div>
         <Link href="/trips/new">
-          <button 
+          <Button
             data-testid="btn-new-trip"
-            className="w-10 h-10 bg-primary text-primary-foreground rounded-full flex items-center justify-center shadow-lg hover-elevate active-elevate"
+            className="flex items-center gap-2 shadow-md shrink-0"
           >
-            <Plus className="w-5 h-5" />
-          </button>
+            <Plus className="w-4 h-4" />
+            ສ້າງແຜນການເດີນທາງໃນລະບົບ
+          </Button>
         </Link>
       </div>
 
@@ -92,7 +97,9 @@ export default function Dashboard() {
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-semibold flex items-center justify-between">
               <span>ກໍາລັງດໍາເນີນ ({summary.activeTrips})</span>
-              <span className="text-xs font-normal text-muted-foreground hover:text-primary">ເບິ່ງທັງໝົດ</span>
+              <Link href="/trips">
+                <span className="text-xs font-normal text-muted-foreground hover:text-primary cursor-pointer">ເບິ່ງທັງໝົດ</span>
+              </Link>
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -126,19 +133,14 @@ export default function Dashboard() {
       )}
 
       {summary.recentTrips.length === 0 && (
-        <div className="py-12 flex flex-col items-center justify-center text-center px-4 border border-dashed rounded-2xl bg-muted/20">
-          <div className="w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center mb-3">
-            <Plane className="w-6 h-6" />
+        <div className="py-16 flex flex-col items-center justify-center text-center px-4 border border-dashed rounded-2xl bg-muted/20">
+          <div className="w-14 h-14 rounded-full bg-primary/10 text-primary flex items-center justify-center mb-4">
+            <Plane className="w-7 h-7" />
           </div>
-          <h3 className="font-semibold mb-1">ຍັງບໍ່ມີການເດີນທາງ</h3>
-          <p className="text-sm text-muted-foreground mb-4">
-            ເລີ່ມຕົ້ນບັນທຶກຄ່າໃຊ້ຈ່າຍໂດຍການສ້າງລາຍການໃໝ່.
+          <h3 className="font-semibold mb-1 text-lg">ຍັງບໍ່ມີການເດີນທາງ</h3>
+          <p className="text-sm text-muted-foreground">
+            ໃຊ້ປຸ່ມ "ສ້າງແຜນການເດີນທາງໃນລະບົບ" ຢູ່ຂ້າງເທິງເພື່ອເລີ່ມຕົ້ນ.
           </p>
-          <Link href="/trips/new">
-            <button className="text-sm bg-primary text-primary-foreground px-4 py-2 rounded-lg font-medium shadow-sm hover-elevate">
-              ສ້າງລາຍການໃໝ່
-            </button>
-          </Link>
         </div>
       )}
     </div>

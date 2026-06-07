@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { CurrentUserRole } from './currentUserRole';
+import type { ExchangeRate } from './exchangeRate';
 
 export interface CurrentUser {
   id: number;
@@ -18,4 +19,6 @@ export interface CurrentUser {
   role: CurrentUserRole;
   /** @nullable */
   department?: string | null;
+  /** @nullable */
+  defaultExchangeRates?: ExchangeRate[] | null;
 }

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { useRoute, useLocation, Link } from "wouter";
 import { 
   useGetTrip, getGetTripQueryKey,
@@ -7,14 +7,17 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
-import { ArrowLeft, Receipt } from "lucide-react";
+import { ArrowLeft, Receipt, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { categoryLabel } from "@/lib/utils";
+import ExpenseEntryModal from "@/components/ExpenseEntryModal";
 
 export default function TripDetail() {
   const [, params] = useRoute("/trips/:id");
   const tripId = Number(params?.id);
   const [, setLocation] = useLocation();
+  const [expenseModalOpen, setExpenseModalOpen] = useState(false);
 
   const { data: trip, isLoading: isLoadingTrip } = useGetTrip(tripId, {
     query: { enabled: !!tripId, queryKey: getGetTripQueryKey(tripId) }
@@ -59,6 +62,16 @@ export default function TripDetail() {
           <Badge variant="outline" className="cursor-pointer hover:bg-muted">ສະຫຼຸບ</Badge>
         </Link>
       </div>
+
+      {/* Primary CTA */}
+      <Button
+        data-testid="btn-add-expense"
+        className="w-full flex items-center gap-2 shadow-md"
+        onClick={() => setExpenseModalOpen(true)}
+      >
+        <Plus className="w-4 h-4" />
+        ບັນທຶກລາຍຈ່າຍປະຈຳວັນ
+      </Button>
 
       {/* Budget Overview */}
       <Card className="bg-primary text-primary-foreground border-none shadow-md">
@@ -121,7 +134,7 @@ export default function TripDetail() {
         <h3 className="text-sm font-bold px-1 pt-2 border-t">ລາຍການຄ່າໃຊ້ຈ່າຍ</h3>
         
         {timeline?.length === 0 ? (
-          <div className="text-center py-10 text-muted-foreground text-sm">ຍັງບໍ່ມີຄ່າໃຊ້ຈ່າຍ. ເພີ່ມໃໝ່ເລີຍ!</div>
+          <div className="text-center py-10 text-muted-foreground text-sm">ຍັງບໍ່ມີຄ່າໃຊ້ຈ່າຍ. ກົດ "ບັນທຶກລາຍຈ່າຍ" ດ້ານເທິງ!</div>
         ) : (
           timeline?.map((day) => (
             <div key={day.dayNumber} className="space-y-3 relative">
@@ -155,6 +168,11 @@ export default function TripDetail() {
         )}
       </div>
 
+      <ExpenseEntryModal
+        trip={trip}
+        open={expenseModalOpen}
+        onOpenChange={setExpenseModalOpen}
+      />
     </div>
   );
 }

@@ -16,7 +16,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render, waitFor, fireEvent } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { TripDetail } from "@workspace/api-client-react";
 
@@ -37,7 +37,7 @@ vi.mock("@workspace/api-client-react", () => ({
     mutateAsync: mockScanReceiptMutateAsync,
     isPending: false,
   }),
-  useCreateExpense: (_opts?: unknown) => ({
+  useCreateExpense: () => ({
     mutate: mockCreateExpenseMutate,
     isPending: false,
   }),

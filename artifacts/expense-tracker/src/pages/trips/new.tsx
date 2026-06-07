@@ -8,9 +8,11 @@ import {
   getListTemplatesQueryKey,
   getListTripsQueryKey,
   getGetDashboardQueryKey,
+  getGetCurrentUserQueryKey,
   CategoryInput,
   ExchangeRate,
-  TripInputStatus
+  TripInputStatus,
+  type CurrentUser
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
@@ -30,10 +32,19 @@ import { Plus, Trash2, ArrowLeft, Upload, Loader2, FileSpreadsheet, AlertTriangl
 
 const CURRENCY_OPTIONS = ["USD", "CNY", "VND", "THB", "EUR", "JPY", "KRW", "SGD"];
 
+const FALLBACK_RATES: ExchangeRate[] = [
+  { currency: "USD", rate: 22000 },
+  { currency: "THB", rate: 650 },
+];
+
 export default function TripNew() {
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+
+  // Read user defaults from React Query cache (pre-fetched by UserProvisioner at app startup).
+  // getQueryData is synchronous — no effect needed.
+  const cachedUser = queryClient.getQueryData<CurrentUser>(getGetCurrentUserQueryKey());
   
   const { data: templates } = useListTemplates({
     query: { queryKey: getListTemplatesQueryKey() }
@@ -65,10 +76,11 @@ export default function TripNew() {
     { categoryName: "ຄ່າອາຫານ", allocatedAmount: 0 }
   ]);
 
-  const [exchangeRates, setExchangeRates] = useState<ExchangeRate[]>([
-    { currency: "USD", rate: 22000 },
-    { currency: "THB", rate: 650 }
-  ]);
+  const [exchangeRates, setExchangeRates] = useState<ExchangeRate[]>(() => {
+    const saved = cachedUser?.defaultExchangeRates;
+    if (saved && saved.length > 0) return saved;
+    return FALLBACK_RATES;
+  });
 
   const requestUpload = useRequestUploadUrl();
   const parsePlan = useParsePlan();
@@ -243,7 +255,7 @@ export default function TripNew() {
                 </Button>
                 {parseFailed && !uploading && (
                   <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive" data-testid="parse-failed-notice">
-                    <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>ບໍ່ສາມາດອ່ານໄຟລ໌ໄດ້ — ກະລຸນາປ້ອນໝວດໝູ່ດ້ວຍຕົນເອງ.</span>
                   </div>
                 )}

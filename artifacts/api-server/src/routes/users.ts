@@ -19,6 +19,7 @@ function serializeUser(user: typeof usersTable.$inferSelect) {
     email: user.email,
     role: user.role,
     department: user.department,
+    defaultExchangeRates: user.defaultExchangeRates ?? null,
   };
 }
 

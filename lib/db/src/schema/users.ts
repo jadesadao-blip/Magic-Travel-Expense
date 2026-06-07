@@ -1,6 +1,8 @@
-import { pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, timestamp, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
+
+type DefaultExchangeRate = { currency: string; rate: number };
 
 export const usersTable = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -10,6 +12,7 @@ export const usersTable = pgTable("users", {
   email: text("email"),
   role: text("role").notNull().default("EMPLOYEE"),
   department: text("department"),
+  defaultExchangeRates: jsonb("default_exchange_rates").$type<DefaultExchangeRate[]>(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
