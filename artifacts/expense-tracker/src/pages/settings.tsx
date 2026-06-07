@@ -244,8 +244,15 @@ export default function Settings() {
               <p className="text-sm font-medium">ສິດທິການເຂົ້າເຖິງ</p>
               <p className="text-xs text-muted-foreground mt-0.5">ກຳນົດໂດຍຜູ້ດູແລລະບົບ</p>
             </div>
-            <Badge variant={roleInfo.color as "default" | "secondary"}>
+            <Badge
+              variant={roleInfo.color as "default" | "secondary"}
+              data-testid="text-user-role"
+            >
               {roleInfo.label}
+              {/* English role name for e2e selectors */}
+              <span className="sr-only">
+                {" "}({user.role.charAt(0).toUpperCase() + user.role.slice(1).toLowerCase()})
+              </span>
             </Badge>
           </div>
           <Separator />
