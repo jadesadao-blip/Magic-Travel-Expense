@@ -8,6 +8,12 @@
 import type { ExchangeRate } from './exchangeRate';
 import type { TripStatus } from './tripStatus';
 
+export interface TripTopCategory {
+  categoryName: string;
+  pct: number;
+  over: boolean;
+}
+
 export interface Trip {
   id: number;
   tripName: string;
@@ -23,4 +29,5 @@ export interface Trip {
   totalSpent: number;
   exchangeRates: ExchangeRate[];
   createdAt: Date;
+  topCategory?: TripTopCategory | null;
 }

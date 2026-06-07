@@ -84,6 +84,67 @@ export async function spentByCategories(
   return map;
 }
 
+export type TopCategory = {
+  categoryName: string;
+  pct: number;
+  over: boolean;
+};
+
+export async function topCategoryByTrips(
+  tripIds: number[],
+): Promise<Map<number, TopCategory>> {
+  const result = new Map<number, TopCategory>();
+  if (tripIds.length === 0) return result;
+
+  const cats = await db
+    .select({
+      id: budgetCategoriesTable.id,
+      tripId: budgetCategoriesTable.tripId,
+      categoryName: budgetCategoriesTable.categoryName,
+      allocatedAmount: budgetCategoriesTable.allocatedAmount,
+      currency: budgetCategoriesTable.currency,
+      exchangeRates: tripsTable.exchangeRates,
+    })
+    .from(budgetCategoriesTable)
+    .innerJoin(tripsTable, eq(budgetCategoriesTable.tripId, tripsTable.id))
+    .where(inArray(budgetCategoriesTable.tripId, tripIds));
+
+  const expRows = await db
+    .select({
+      tripId: dailyExpensesTable.tripId,
+      categoryId: dailyExpensesTable.categoryId,
+      total: sql<number>`coalesce(sum(${dailyExpensesTable.amountLak}), 0)`,
+    })
+    .from(dailyExpensesTable)
+    .where(inArray(dailyExpensesTable.tripId, tripIds))
+    .groupBy(dailyExpensesTable.tripId, dailyExpensesTable.categoryId);
+
+  const spentMap = new Map<string, number>();
+  for (const r of expRows) {
+    if (r.categoryId != null) {
+      spentMap.set(`${r.tripId}:${r.categoryId}`, Number(r.total));
+    }
+  }
+
+  for (const cat of cats) {
+    const rate = lakRate(cat.currency ?? "LAK", (cat.exchangeRates as ExchangeRates) ?? []);
+    const allocatedLak = Number(cat.allocatedAmount) * rate;
+    if (allocatedLak <= 0) continue;
+    const spent = spentMap.get(`${cat.tripId}:${cat.id}`) ?? 0;
+    const pct = (spent / allocatedLak) * 100;
+    const existing = result.get(cat.tripId);
+    if (!existing || pct > existing.pct) {
+      result.set(cat.tripId, {
+        categoryName: cat.categoryName,
+        pct: Math.round(pct),
+        over: spent > allocatedLak,
+      });
+    }
+  }
+
+  return result;
+}
+
 export function serializeTrip(
   trip: Trip,
   ownerName: string,

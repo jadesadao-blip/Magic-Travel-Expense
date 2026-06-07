@@ -4,7 +4,7 @@ import { useListTrips, getListTripsQueryKey, useGetCurrentUser, getGetCurrentUse
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
-import { MapPin, Calendar, Plane, TrendingUp } from "lucide-react";
+import { MapPin, Calendar, Plane, TrendingUp, AlertTriangle } from "lucide-react";
 
 const formatMoney = (val: number) =>
   new Intl.NumberFormat("en-LA", {
@@ -184,6 +184,21 @@ export default function TripsList() {
                           </span>
                         </div>
                       </div>
+
+                      {/* Top category badge */}
+                      {trip.topCategory && (
+                        <div className={`flex items-center gap-1.5 mt-1 px-2 py-1 rounded-lg w-fit max-w-full ${
+                          trip.topCategory.over
+                            ? "bg-destructive/10 text-destructive"
+                            : trip.topCategory.pct >= 80
+                            ? "bg-warning/10 text-warning"
+                            : "bg-primary/10 text-primary"
+                        }`}>
+                          {trip.topCategory.over && <AlertTriangle className="w-3 h-3 shrink-0" />}
+                          <span className="text-[10px] font-semibold truncate">{trip.topCategory.categoryName}</span>
+                          <span className="text-[10px] font-num font-bold tabular-nums shrink-0">{trip.topCategory.pct}%</span>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>

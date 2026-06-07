@@ -3,7 +3,7 @@ import { useUser } from "@clerk/clerk-react";
 import { useGetDashboard, getGetDashboardQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey, useListTrips, getListTripsQueryKey } from "@workspace/api-client-react";
 import { format } from "date-fns";
 import { Link } from "wouter";
-import { Bell, Plus, Plane, MapPin, Calendar, FileSpreadsheet, TrendingUp, Clock, Wallet } from "lucide-react";
+import { Bell, Plus, Plane, MapPin, Calendar, FileSpreadsheet, TrendingUp, Clock, Wallet, AlertTriangle } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import ImportExcelModal from "@/components/ImportExcelModal";
@@ -317,6 +317,21 @@ export default function Dashboard() {
                             {formatMoney(budget)}
                           </span>
                         </div>
+
+                        {/* Top category badge */}
+                        {trip.topCategory && (
+                          <div className={`flex items-center gap-1.5 px-2 py-1 rounded-lg w-fit max-w-full ${
+                            trip.topCategory.over
+                              ? "bg-destructive/10 text-destructive"
+                              : trip.topCategory.pct >= 80
+                              ? "bg-warning/10 text-warning"
+                              : "bg-primary/10 text-primary"
+                          }`}>
+                            {trip.topCategory.over && <AlertTriangle className="w-3 h-3 shrink-0" />}
+                            <span className="text-[10px] font-semibold truncate">{trip.topCategory.categoryName}</span>
+                            <span className="text-[10px] font-num font-bold tabular-nums shrink-0">{trip.topCategory.pct}%</span>
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>

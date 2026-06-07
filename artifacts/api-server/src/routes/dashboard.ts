@@ -3,7 +3,7 @@ import { desc, eq } from "drizzle-orm";
 import { db, tripsTable, usersTable } from "@workspace/db";
 import { GetDashboardResponse } from "@workspace/api-zod";
 import { requireAuth, canSeeAllTrips } from "../lib/auth";
-import { budgetByTrips, spentByTrips, serializeTrip } from "../lib/tripData";
+import { budgetByTrips, spentByTrips, topCategoryByTrips, serializeTrip } from "../lib/tripData";
 
 const router: IRouter = Router();
 
@@ -19,8 +19,11 @@ router.get("/dashboard", requireAuth, async (req, res): Promise<void> => {
     .orderBy(desc(tripsTable.createdAt));
 
   const tripIds = trips.map((t) => t.trip.id);
-  const budgetMap = await budgetByTrips(tripIds);
-  const spentMap = await spentByTrips(tripIds);
+  const [budgetMap, spentMap, topCatMap] = await Promise.all([
+    budgetByTrips(tripIds),
+    spentByTrips(tripIds),
+    topCategoryByTrips(tripIds),
+  ]);
 
   let totalBudget = 0;
   let totalSpent = 0;
@@ -34,14 +37,15 @@ router.get("/dashboard", requireAuth, async (req, res): Promise<void> => {
     statusCounts.set(trip.status, (statusCounts.get(trip.status) ?? 0) + 1);
   }
 
-  const recentTrips = trips.slice(0, 5).map(({ trip, ownerName }) =>
-    serializeTrip(
+  const recentTrips = trips.slice(0, 5).map(({ trip, ownerName }) => ({
+    ...serializeTrip(
       trip,
       ownerName,
       budgetMap.get(trip.id) ?? 0,
       spentMap.get(trip.id) ?? 0,
     ),
-  );
+    topCategory: topCatMap.get(trip.id) ?? null,
+  }));
 
   res.json(
     GetDashboardResponse.parse({

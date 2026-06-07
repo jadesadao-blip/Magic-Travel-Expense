@@ -29,6 +29,7 @@ import {
   budgetByTrips,
   spentByTrips,
   spentByCategories,
+  topCategoryByTrips,
   serializeTrip,
   serializeCategory,
   serializeExpense,
@@ -60,19 +61,23 @@ router.get("/trips", requireAuth, async (req, res): Promise<void> => {
     .orderBy(desc(tripsTable.createdAt));
 
   const tripIds = trips.map((t) => t.trip.id);
-  const budgetMap = await budgetByTrips(tripIds);
-  const spentMap = await spentByTrips(tripIds);
+  const [budgetMap, spentMap, topCatMap] = await Promise.all([
+    budgetByTrips(tripIds),
+    spentByTrips(tripIds),
+    topCategoryByTrips(tripIds),
+  ]);
 
   res.json(
     ListTripsResponse.parse(
-      trips.map(({ trip, ownerName }) =>
-        serializeTrip(
+      trips.map(({ trip, ownerName }) => ({
+        ...serializeTrip(
           trip,
           ownerName,
           budgetMap.get(trip.id) ?? 0,
           spentMap.get(trip.id) ?? 0,
         ),
-      ),
+        topCategory: topCatMap.get(trip.id) ?? null,
+      })),
     ),
   );
 });

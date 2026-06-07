@@ -99,7 +99,12 @@ export const GetDashboardResponse = zod.object({
   "currency": zod.string().min(1),
   "rate": zod.number()
 })),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "topCategory": zod.object({
+  "categoryName": zod.string(),
+  "pct": zod.number(),
+  "over": zod.boolean()
+}).nullish()
 })),
   "statusBreakdown": zod.array(zod.object({
   "status": zod.string(),
@@ -131,7 +136,12 @@ export const ListTripsResponseItem = zod.object({
   "currency": zod.string().min(1),
   "rate": zod.number()
 })),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "topCategory": zod.object({
+  "categoryName": zod.string(),
+  "pct": zod.number(),
+  "over": zod.boolean()
+}).nullish()
 })
 export const ListTripsResponse = zod.array(ListTripsResponseItem)
 
