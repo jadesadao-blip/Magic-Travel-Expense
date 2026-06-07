@@ -209,3 +209,76 @@ describe("ExpenseEntryModal retry scan", () => {
     });
   });
 });
+
+describe("ExpenseEntryModal save validation", () => {
+  it("does not call the create-expense mutation when the description is empty", async () => {
+    const user = userEvent.setup();
+
+    renderModal();
+
+    // Provide a valid amount but leave the description blank.
+    await user.type(screen.getByTestId("input-amount"), "100");
+
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    expect(mocks.createFn).not.toHaveBeenCalled();
+  });
+
+  it("does not call the create-expense mutation when the amount is missing", async () => {
+    const user = userEvent.setup();
+
+    renderModal();
+
+    // Provide a valid description but leave the amount blank.
+    await user.type(screen.getByTestId("input-description"), "Lunch");
+
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    expect(mocks.createFn).not.toHaveBeenCalled();
+  });
+
+  it("does not call the create-expense mutation for a zero amount", async () => {
+    const user = userEvent.setup();
+
+    renderModal();
+
+    await user.type(screen.getByTestId("input-description"), "Lunch");
+    await user.type(screen.getByTestId("input-amount"), "0");
+
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    expect(mocks.createFn).not.toHaveBeenCalled();
+  });
+
+  it("does not call the create-expense mutation in 'no bill' mode without a remark", async () => {
+    const user = userEvent.setup();
+
+    renderModal();
+
+    // Switch to the "no bill" tab, which makes the remark required.
+    await user.click(screen.getByTestId("tab-nobill"));
+
+    // Fill the otherwise-required fields but leave the remark blank.
+    await user.type(screen.getByTestId("input-description"), "Tip");
+    await user.type(screen.getByTestId("input-amount"), "50");
+
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    expect(mocks.createFn).not.toHaveBeenCalled();
+  });
+
+  it("calls the create-expense mutation in 'no bill' mode once a remark is provided", async () => {
+    const user = userEvent.setup();
+
+    renderModal();
+
+    await user.click(screen.getByTestId("tab-nobill"));
+    await user.type(screen.getByTestId("input-description"), "Tip");
+    await user.type(screen.getByTestId("input-amount"), "50");
+    await user.type(screen.getByTestId("input-remark"), "No receipt issued");
+
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    expect(mocks.createFn).toHaveBeenCalledTimes(1);
+  });
+});
