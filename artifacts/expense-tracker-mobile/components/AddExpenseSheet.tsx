@@ -16,7 +16,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import React, { useState, useEffect } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -28,6 +27,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { showAlert } from "@/utils/alert";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 
@@ -122,7 +122,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
   const replaceFromCamera = async () => {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert("ບໍ່ໄດ້ຮັບອານຸຍາດ", "ກະລຸນາອານຸຍາດໃຊ້ກ້ອງ");
+      showAlert("ບໍ່ໄດ້ຮັບອານຸຍາດ", "ກະລຸນາອານຸຍາດໃຊ້ກ້ອງ");
       return;
     }
     const result = await ImagePicker.launchCameraAsync({
@@ -184,7 +184,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
       if (scan.date) setExpenseDate(scan.date);
       if (scan.merchant) setDescription(scan.merchant);
     } catch {
-      Alert.alert("ສະແກນໃບບິນ", "ບໍ່ສາມາດສະແກນໄດ້ ກະລຸນາໃສ່ຂໍ້ມູນເອງ");
+      showAlert("ສະແກນໃບບິນ", "ບໍ່ສາມາດສະແກນໄດ້ ກະລຸນາໃສ່ຂໍ້ມູນເອງ");
     } finally {
       setScanning(false);
     }
@@ -193,7 +193,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
   const openCamera = async () => {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert("ບໍ່ໄດ້ຮັບອານຸຍາດ", "ກະລຸນາອານຸຍາດໃຊ້ກ້ອງ");
+      showAlert("ບໍ່ໄດ້ຮັບອານຸຍາດ", "ກະລຸນາອານຸຍາດໃຊ້ກ້ອງ");
       return;
     }
     const result = await ImagePicker.launchCameraAsync({
@@ -223,15 +223,15 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
 
   const handleSubmit = async () => {
     if (!description.trim()) {
-      Alert.alert("ຂໍ້ຜິດພາດ", "ກະລຸນາໃສ່ຄຳອະທິບາຍ");
+      showAlert("ຂໍ້ຜິດພາດ", "ກະລຸນາໃສ່ຄຳອະທິບາຍ");
       return;
     }
     if (!amount || isNaN(Number(amount))) {
-      Alert.alert("ຂໍ້ຜິດພາດ", "ກະລຸນາໃສ່ຈຳນວນທີ່ຖືກຕ້ອງ");
+      showAlert("ຂໍ້ຜິດພາດ", "ກະລຸນາໃສ່ຈຳນວນທີ່ຖືກຕ້ອງ");
       return;
     }
     if (isNoBill && !remark.trim()) {
-      Alert.alert("ຂໍ້ຜິດພາດ", "ກ້ອງໃຫ້ໃສ່ເຫດຜົນສຳລັບ 'ບໍ່ມີໃບບິນ'");
+      showAlert("ຂໍ້ຜິດພາດ", "ກ້ອງໃຫ້ໃສ່ເຫດຜົນສຳລັບ 'ບໍ່ມີໃບບິນ'");
       return;
     }
 
@@ -289,7 +289,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
       if (!isEditMode) reset();
       onClose();
     } catch {
-      Alert.alert(
+      showAlert(
         "ຂໍ້ຜິດພາດ",
         isEditMode
           ? "ບໍ່ສາມາດແກ້ໄຂຄ່າໃຊ້ຈ່າຍໄດ້"

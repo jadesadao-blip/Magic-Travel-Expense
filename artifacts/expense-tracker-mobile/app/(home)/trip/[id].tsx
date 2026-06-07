@@ -320,19 +320,33 @@ export default function TripDetailScreen() {
     } else if (Platform.OS === "android") {
       setAndroidSheet({ visible: true, expense });
     } else {
-      Alert.alert(
-        expense.description,
-        undefined,
-        [
-          { text: "ຍົກເລີກ", style: "cancel" },
-          { text: "ແກ້ໄຂ", onPress: () => setEditingExpense(expense) },
-          {
-            text: "ລຶບ",
-            style: "destructive",
-            onPress: () => handleDeletePress(expense),
-          },
-        ]
-      );
+      if (Platform.OS === "web") {
+        const wantEdit = (
+          globalThis as unknown as { confirm: (msg: string) => boolean }
+        ).confirm(`${expense.description}\n\nແກ້ໄຂລາຍຈ່າຍນີ້?`);
+        if (wantEdit) {
+          setEditingExpense(expense);
+        } else {
+          const wantDelete = (
+            globalThis as unknown as { confirm: (msg: string) => boolean }
+          ).confirm(`${expense.description}\n\nລຶບລາຍຈ່າຍນີ້?`);
+          if (wantDelete) handleDeletePress(expense);
+        }
+      } else {
+        Alert.alert(
+          expense.description,
+          undefined,
+          [
+            { text: "ຍົກເລີກ", style: "cancel" },
+            { text: "ແກ້ໄຂ", onPress: () => setEditingExpense(expense) },
+            {
+              text: "ລຶບ",
+              style: "destructive",
+              onPress: () => handleDeletePress(expense),
+            },
+          ]
+        );
+      }
     }
   }
 

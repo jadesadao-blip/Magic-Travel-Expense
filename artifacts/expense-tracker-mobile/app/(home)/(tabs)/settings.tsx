@@ -9,7 +9,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Platform,
   Pressable,
   ScrollView,
@@ -18,6 +17,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { showConfirm } from "@/utils/alert";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 
@@ -50,14 +50,10 @@ export default function SettingsScreen() {
   };
 
   const handleSignOut = () => {
-    Alert.alert("ອອກຈາກລະບົບ", "ທ່ານແນ່ໃຈບໍ່?", [
-      { text: "ຍົກເລີກ", style: "cancel" },
-      {
-        text: "ອອກ",
-        style: "destructive",
-        onPress: () => signOut(),
-      },
-    ]);
+    showConfirm("ອອກຈາກລະບົບ", "ທ່ານແນ່ໃຈບໍ່?", () => signOut(), {
+      confirmText: "ອອກ",
+      destructive: true,
+    });
   };
 
   const roleLabel = (role: string) => {

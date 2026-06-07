@@ -10,7 +10,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -20,6 +19,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { showAlert } from "@/utils/alert";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 
@@ -53,11 +53,11 @@ export default function NewTripScreen() {
 
   const handleCreate = async () => {
     if (!name.trim()) {
-      Alert.alert("ຂໍ້ຜິດພາດ", "ກະລຸນາໃສ່ຊື່ການເດີນທາງ");
+      showAlert("ຂໍ້ຜິດພາດ", "ກະລຸນາໃສ່ຊື່ການເດີນທາງ");
       return;
     }
     if (!startDate || !endDate) {
-      Alert.alert("ຂໍ້ຜິດພາດ", "ກະລຸນາໃສ່ວັນທີ");
+      showAlert("ຂໍ້ຜິດພາດ", "ກະລຸນາໃສ່ວັນທີ");
       return;
     }
     try {
@@ -82,7 +82,7 @@ export default function NewTripScreen() {
       queryClient.invalidateQueries({ queryKey: getListTripsQueryKey() });
       router.replace(`/(home)/trip/${trip.id}` as never);
     } catch (_e) {
-      Alert.alert("ຂໍ້ຜິດພາດ", "ບໍ່ສາມາດສ້າງການເດີນທາງໄດ້");
+      showAlert("ຂໍ້ຜິດພາດ", "ບໍ່ສາມາດສ້າງການເດີນທາງໄດ້");
     }
   };
 
