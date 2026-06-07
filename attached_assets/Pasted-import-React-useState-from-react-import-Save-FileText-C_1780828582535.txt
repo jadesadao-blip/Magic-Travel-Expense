@@ -1,0 +1,164 @@
+import React, { useState } from 'react';
+import { Save, FileText, Camera, DollarSign } from 'lucide-react';
+
+const MAIN_CATEGORIES = [
+  "I. ຄ່າປີ້ຍົນໄປ-ກັບ",
+  "II. ອັດຕາກິນຂອງພະນັກງານ",
+  "III. ຄ່າທີ່ພັກ ຂອງພະນັກງານ",
+  "IV. ຄ່າວີຊ່າ",
+  "V. ເງິນແຮ",
+  "VI. ສະສາງເງິນແຮ"
+];
+
+const CURRENCIES = ["LAK", "CNY", "USD", "VND"];
+
+export default function ModernExpenseForm() {
+  const [formData, setFormData] = useState({
+    mainCategory: "V. ເງິນແຮ",
+    subItem: "",
+    currency: "CNY",
+    budgetAmount: "",
+    actualAmount: "",
+    remark: ""
+  });
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+    setFormData({ ...formData, [e.target.name]: e.target.value });
+  };
+
+  const remaining = (Number(formData.budgetAmount) || 0) - (Number(formData.actualAmount) || 0);
+
+  return (
+    <div className="min-h-screen bg-[#0a0a0a] p-6 font-['Noto_Sans_Lao'] text-gray-100 flex items-center justify-center">
+      
+      {/* 🟢 Glassmorphism Card */}
+      <div className="w-full max-w-2xl bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl shadow-[0_8px_32px_0_rgba(0,0,0,0.3)] p-8 relative overflow-hidden">
+        
+        {/* ແສງສະທ້ອນຕົກແຕ່ງ (Neon Glow Effect) */}
+        <div className="absolute -top-20 -right-20 w-64 h-64 bg-[#E8FF00] opacity-20 blur-[100px] rounded-full pointer-events-none"></div>
+
+        <div className="flex items-center gap-3 mb-8 border-b border-white/10 pb-4">
+          <div className="p-3 bg-[#E8FF00]/10 text-[#E8FF00] rounded-xl">
+            <FileText size={24} />
+          </div>
+          <div>
+            <h2 className="text-2xl font-bold tracking-wide">ຟອມບັນທຶກງົບປະມານ & ສະສາງ</h2>
+            <p className="text-sm text-gray-400 mt-1">ອັບເດດລາຍຈ່າຍຕາມແຜນການເດີນທາງ</p>
+          </div>
+        </div>
+
+        <form className="space-y-6">
+          {/* Row 1: ໝວດໝູ່ຫຼັກ */}
+          <div>
+            <label className="block text-sm font-medium text-gray-300 mb-2">ໝວດໝູ່ຫຼັກ (Main Category)</label>
+            <div className="relative">
+              <select 
+                name="mainCategory"
+                value={formData.mainCategory}
+                onChange={handleChange}
+                className="w-full bg-black/40 border border-gray-700 text-white text-base rounded-xl px-4 py-3 appearance-none focus:outline-none focus:ring-2 focus:ring-[#E8FF00] focus:border-transparent transition-all"
+              >
+                {MAIN_CATEGORIES.map((cat, idx) => (
+                  <option key={idx} value={cat} className="bg-gray-900 text-white">{cat}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Row 2: ເນື້ອໃນລາຍການຍ່ອຍ */}
+          <div>
+            <label className="block text-sm font-medium text-gray-300 mb-2">ເນື້ອໃນ / ລາຍການຍ່ອຍ (Sub-item Detail)</label>
+            <textarea 
+              name="subItem"
+              value={formData.subItem}
+              onChange={handleChange}
+              placeholder="ຕົວຢ່າງ: ຄ່າເຮັດວີຊ່າ ໃຫ້ຫົວໜ້າ ແລະ ຄອບຄົວ ແບບທໍາມະດາ 11$*8ຄົນ"
+              rows={2}
+              className="w-full bg-black/40 border border-gray-700 text-white placeholder-gray-600 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-[#E8FF00] transition-all"
+            />
+          </div>
+
+          {/* Row 3: ສະກຸນເງິນ ແລະ ມູນຄ່າ */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-black/20 rounded-xl border border-white/5">
+            <div>
+              <label className="block text-xs font-medium text-gray-400 mb-2">ສະກຸນເງິນ (Currency)</label>
+              <select 
+                name="currency"
+                value={formData.currency}
+                onChange={handleChange}
+                className="w-full bg-black/60 border border-gray-700 text-[#E8FF00] font-bold text-center rounded-lg px-3 py-2 appearance-none focus:outline-none focus:ring-1 focus:ring-[#E8FF00]"
+              >
+                {CURRENCIES.map((cur) => (
+                  <option key={cur} value={cur} className="bg-gray-900">{cur}</option>
+                ))}
+              </select>
+            </div>
+            
+            <div>
+              <label className="block text-xs font-medium text-gray-400 mb-2">ງົບປະມານ (Budget)</label>
+              <div className="relative">
+                <span className="absolute left-3 top-2.5 text-gray-500"><DollarSign size={16} /></span>
+                <input 
+                  type="number" 
+                  name="budgetAmount"
+                  value={formData.budgetAmount}
+                  onChange={handleChange}
+                  placeholder="0.00"
+                  className="w-full bg-black/40 border border-gray-700 text-white rounded-lg pl-9 pr-3 py-2 focus:outline-none focus:ring-1 focus:ring-[#E8FF00]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-gray-400 mb-2">ຈ່າຍຕົວຈິງ (Actual Cost)</label>
+              <div className="relative">
+                <span className="absolute left-3 top-2.5 text-gray-500"><DollarSign size={16} /></span>
+                <input 
+                  type="number" 
+                  name="actualAmount"
+                  value={formData.actualAmount}
+                  onChange={handleChange}
+                  placeholder="0.00"
+                  className="w-full bg-black/40 border border-gray-700 text-white rounded-lg pl-9 pr-3 py-2 focus:outline-none focus:ring-1 focus:ring-[#E8FF00]"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Row 4: ຍອດເຫຼືອ ແລະ ໝາຍເຫດ */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+             <div className="flex flex-col justify-center px-4 py-3 bg-white/5 border border-white/10 rounded-xl">
+                <span className="text-xs text-gray-400 mb-1">ຍອດຍັງເຫຼືອ (Remaining)</span>
+                <span className={`text-xl font-bold ${remaining < 0 ? 'text-red-400' : 'text-green-400'}`}>
+                  {remaining.toLocaleString()} {formData.currency}
+                </span>
+             </div>
+             
+             <div>
+              <input 
+                type="text" 
+                name="remark"
+                value={formData.remark}
+                onChange={handleChange}
+                placeholder="ໝາຍເຫດ (Remark)..."
+                className="w-full h-full bg-black/40 border border-gray-700 text-white rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-[#E8FF00]"
+              />
+             </div>
+          </div>
+
+          {/* Action Buttons */}
+          <div className="flex gap-4 pt-4 mt-2 border-t border-white/10">
+            <button type="button" className="flex items-center justify-center gap-2 flex-1 bg-white/5 hover:bg-white/10 text-white border border-white/10 py-3 rounded-xl font-bold transition-all">
+              <Camera size={18} />
+              ສະແກນໃບບິນ
+            </button>
+            <button type="button" className="flex items-center justify-center gap-2 flex-1 bg-[#E8FF00] hover:bg-[#cce600] text-black shadow-[0_0_15px_rgba(232,255,0,0.3)] py-3 rounded-xl font-bold transition-all transform hover:scale-[1.02]">
+              <Save size={18} />
+              ບັນທຶກລາຍການ
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
