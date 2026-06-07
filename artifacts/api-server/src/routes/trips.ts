@@ -324,26 +324,38 @@ router.get(
 );
 
 async function buildTimeline(trip: Trip) {
-  const expenses = await db
-    .select({
-      expense: dailyExpensesTable,
-      categoryName: budgetCategoriesTable.categoryName,
-    })
-    .from(dailyExpensesTable)
-    .leftJoin(
-      budgetCategoriesTable,
-      eq(dailyExpensesTable.categoryId, budgetCategoriesTable.id),
-    )
-    .where(eq(dailyExpensesTable.tripId, trip.id))
-    .orderBy(asc(dailyExpensesTable.expenseDate), asc(dailyExpensesTable.id));
+  const [expenses, budgetMap] = await Promise.all([
+    db
+      .select({
+        expense: dailyExpensesTable,
+        categoryName: budgetCategoriesTable.categoryName,
+      })
+      .from(dailyExpensesTable)
+      .leftJoin(
+        budgetCategoriesTable,
+        eq(dailyExpensesTable.categoryId, budgetCategoriesTable.id),
+      )
+      .where(eq(dailyExpensesTable.tripId, trip.id))
+      .orderBy(asc(dailyExpensesTable.expenseDate), asc(dailyExpensesTable.id)),
+    budgetByTrips([trip.id]),
+  ]);
 
   const attMap = await attachmentsByExpenses(
     expenses.map((e) => e.expense.id),
   );
 
+  const startMs = new Date(`${trip.startDate}T00:00:00Z`).getTime();
+  const endMs = new Date(`${trip.endDate}T00:00:00Z`).getTime();
+  const tripDays = Math.max(
+    Math.floor((endMs - startMs) / (1000 * 60 * 60 * 24)) + 1,
+    1,
+  );
+  const totalBudget = budgetMap.get(trip.id) ?? 0;
+  const dailyBudget = totalBudget / tripDays;
+
   const dayMap = new Map<
     string,
-    { dayNumber: number; date: string; totalLak: number; expenses: ReturnType<typeof serializeExpense>[] }
+    { dayNumber: number; date: string; totalLak: number; dailyBudget: number; expenses: ReturnType<typeof serializeExpense>[] }
   >();
 
   for (const { expense, categoryName } of expenses) {
@@ -359,6 +371,7 @@ async function buildTimeline(trip: Trip) {
         dayNumber: serialized.dayNumber,
         date: expense.expenseDate,
         totalLak: 0,
+        dailyBudget,
         expenses: [],
       });
     }

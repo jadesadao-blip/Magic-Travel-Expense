@@ -6,7 +6,7 @@ import {
 } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { format, differenceInCalendarDays } from "date-fns";
+import { format } from "date-fns";
 import { ArrowLeft, Receipt, Plus, TrendingDown, TrendingUp, Minus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -59,20 +59,12 @@ export default function TripDetail() {
     return `${sign}${abs}₭`;
   };
 
-  const { dailyBudget, categoryColorMap } = useMemo(() => {
-    if (!trip) return { dailyBudget: 0, categoryColorMap: new Map<number, string>() };
-
-    const start = new Date(trip.startDate);
-    const end = new Date(trip.endDate);
-    const tripDays = Math.max(differenceInCalendarDays(end, start) + 1, 1);
-    const daily = (trip.totalBudget || 0) / tripDays;
-
+  const categoryColorMap = useMemo(() => {
     const colorMap = new Map<number, string>();
-    (trip.categories ?? []).forEach((cat, idx) => {
+    (trip?.categories ?? []).forEach((cat, idx) => {
       colorMap.set(cat.id, CATEGORY_DOT_COLORS[idx % CATEGORY_DOT_COLORS.length]);
     });
-
-    return { dailyBudget: daily, categoryColorMap: colorMap };
+    return colorMap;
   }, [trip]);
 
   if (isLoadingTrip || isLoadingTimeline) {
@@ -83,7 +75,7 @@ export default function TripDetail() {
 
   const isOverBudget = trip.totalSpent > trip.totalBudget;
 
-  function getDayStatus(totalLak: number) {
+  function getDayStatus(totalLak: number, dailyBudget: number) {
     if (dailyBudget <= 0) return "neutral";
     const perc = totalLak / dailyBudget;
     if (perc > 1) return "over";
@@ -222,8 +214,8 @@ export default function TripDetail() {
           <div className="py-10 text-muted-foreground text-sm">ຍັງບໍ່ມີຄ່າໃຊ້ຈ່າຍ. ກົດ "ບັນທຶກລາຍຈ່າຍ" ດ້ານເທິງ!</div>
         ) : (
           timeline?.map((day) => {
-            const status = getDayStatus(day.totalLak);
-            const remaining = dailyBudget - day.totalLak;
+            const status = getDayStatus(day.totalLak, day.dailyBudget);
+            const remaining = day.dailyBudget - day.totalLak;
             const statusConfig = {
               good: {
                 dot: "bg-emerald-500",
@@ -263,7 +255,7 @@ export default function TripDetail() {
                     <span className="text-muted-foreground">
                       ລວມ: <span className="font-semibold text-foreground">{formatMoney(day.totalLak)}</span>
                     </span>
-                    {dailyBudget > 0 && (
+                    {day.dailyBudget > 0 && (
                       <span
                         className={`flex items-center gap-0.5 font-semibold ${statusConfig.text}`}
                         data-testid={`day-remaining-${day.dayNumber}`}
@@ -276,7 +268,7 @@ export default function TripDetail() {
                 </div>
 
                 {/* Daily budget mini-bar */}
-                {dailyBudget > 0 && (
+                {day.dailyBudget > 0 && (
                   <div
                     className="h-1 w-full bg-muted rounded-full overflow-hidden ml-2"
                     data-testid={`day-budget-bar-${day.dayNumber}`}
@@ -285,7 +277,7 @@ export default function TripDetail() {
                       className={`h-full rounded-full transition-all ${
                         status === "over" ? "bg-destructive" : status === "warning" ? "bg-amber-500" : "bg-emerald-500"
                       }`}
-                      style={{ width: `${Math.min((day.totalLak / dailyBudget) * 100, 100)}%` }}
+                      style={{ width: `${Math.min((day.totalLak / day.dailyBudget) * 100, 100)}%` }}
                     />
                   </div>
                 )}

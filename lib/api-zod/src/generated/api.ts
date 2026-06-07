@@ -284,6 +284,7 @@ export const GetTripTimelineResponseItem = zod.object({
   "dayNumber": zod.number(),
   "date": zod.coerce.date(),
   "totalLak": zod.number(),
+  "dailyBudget": zod.number().describe('The per-day budget in LAK, derived from the trip\'s total category allocations divided by the number of planned trip days.'),
   "expenses": zod.array(zod.object({
   "id": zod.number(),
   "tripId": zod.number(),
@@ -342,6 +343,7 @@ export const GetTripSummaryResponse = zod.object({
   "dayNumber": zod.number(),
   "date": zod.coerce.date(),
   "totalLak": zod.number(),
+  "dailyBudget": zod.number().describe('The per-day budget in LAK, derived from the trip\'s total category allocations divided by the number of planned trip days.'),
   "expenses": zod.array(zod.object({
   "id": zod.number(),
   "tripId": zod.number(),

@@ -904,7 +904,7 @@ components:
 
     TimelineDay:
       type: object
-      required: [dayNumber, date, totalLak, expenses]
+      required: [dayNumber, date, totalLak, dailyBudget, expenses]
       properties:
         dayNumber:
           type: integer
@@ -913,6 +913,9 @@ components:
           format: date
         totalLak:
           type: number
+        dailyBudget:
+          type: number
+          description: The per-day budget in LAK, derived from the trip's total category allocations divided by the number of planned trip days.
         expenses:
           type: array
           items:

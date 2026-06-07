@@ -245,6 +245,8 @@ export interface TimelineDay {
   dayNumber: number;
   date: string;
   totalLak: number;
+  /** The per-day budget in LAK, derived from the trip's total category allocations divided by the number of planned trip days. */
+  dailyBudget: number;
   expenses: Expense[];
 }
 

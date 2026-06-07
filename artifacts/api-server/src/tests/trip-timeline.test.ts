@@ -60,6 +60,11 @@ const state = vi.hoisted(() => ({
   // Rows returned from attachmentsByExpenses
   attachmentRows: [] as Record<string, unknown>[],
 
+  // Rows returned from budgetByTrips (budgetCategoriesTable ⋈ tripsTable).
+  // Each row must have: tripId, allocatedAmount, currency, exchangeRates.
+  // Defaults to [] so dailyBudget is 0 unless the test explicitly sets this.
+  budgetCategoryRows: [] as Record<string, unknown>[],
+
   // When true the orderBy mock is a no-op (returns rows as-is) so we can test
   // the day-grouping sort in isolation from the ORDER BY contract.
   bypassSort: false,
@@ -130,19 +135,38 @@ vi.mock("../lib/auth", () => ({
 
 // Drizzle mock — handles the call sequence for GET /api/trips/:tripId/timeline:
 //
-//   select #1  → loadTripWithOwner uses from().innerJoin().where()
-//   leftJoin   → expenses query uses from().leftJoin().where().orderBy()
-//   select #2  → attachmentsByExpenses uses from().where()
+//   select #1  → loadTripWithOwner uses from(tripsTable).innerJoin(usersTable).where()
+//   leftJoin   → expenses query uses from(dailyExpensesTable).leftJoin().where().orderBy()
+//   select #2a → budgetByTrips uses from(budgetCategoriesTable).innerJoin(tripsTable).where()
+//   select #2b → attachmentsByExpenses uses from(attachmentsTable).where()
 //
-// loadTripWithOwner is the only innerJoin path; attachmentsByExpenses is the
-// only plain where() path; the left-join path serves buildTimeline's expenses.
+// The `from()` mock differentiates query paths by inspecting the table object:
+//   - budgetCategoriesTable has a `categoryName` marker → budgetByTrips path
+//   - others with innerJoin → loadTripWithOwner path
+//   - leftJoin path → buildTimeline expenses
+//   - plain where() path → attachmentsByExpenses
+
 vi.mock("@workspace/db", () => ({
   db: {
     select: function (_fields?: unknown) {
       return {
         from: function (_table: unknown) {
+          // budgetByTrips: from(budgetCategoriesTable).innerJoin(tripsTable).where()
+          // Identified by the presence of a `categoryName` marker on the table object.
+          if ((_table as Record<string, unknown>)?.categoryName !== undefined) {
+            return {
+              innerJoin: function (_table2: unknown, _on: unknown) {
+                return {
+                  where: function () {
+                    return Promise.resolve([...state.budgetCategoryRows]);
+                  },
+                };
+              },
+            };
+          }
+
           return {
-            // loadTripWithOwner: from().innerJoin().where()
+            // loadTripWithOwner: from(tripsTable).innerJoin(usersTable).where()
             innerJoin: function (_table2: unknown, _on: unknown) {
               return {
                 where: function () {
@@ -153,12 +177,12 @@ vi.mock("@workspace/db", () => ({
               };
             },
 
-            // attachmentsByExpenses: from().where()
+            // attachmentsByExpenses: from(attachmentsTable).where()
             where: function () {
               return Promise.resolve(state.attachmentRows);
             },
 
-            // buildTimeline expenses: from().leftJoin().where().orderBy()
+            // buildTimeline expenses: from(dailyExpensesTable).leftJoin().where().orderBy()
             leftJoin: function (_table2: unknown, _on: unknown) {
               return {
                 where: function () {
@@ -273,6 +297,7 @@ describe("GET /api/trips/:tripId/timeline", () => {
     state.tripRow = makeTripRow(1);
     state.expenseRows = [];
     state.attachmentRows = [];
+    state.budgetCategoryRows = [];
     state.bypassSort = false;
   });
 
@@ -442,6 +467,43 @@ describe("GET /api/trips/:tripId/timeline", () => {
 
     expect(res.status).toBe(200);
     expect(Array.isArray(res.body)).toBe(true);
+  });
+
+  // -------------------------------------------------------------------------
+  // dailyBudget — derived from category allocations / planned trip days
+  // -------------------------------------------------------------------------
+
+  it("includes dailyBudget=0 on each day when there are no budget categories", async () => {
+    state.expenseRows = [
+      { expense: makeExpenseRow({ id: 10, expenseDate: "2025-06-01", amountLak: 50000 }), categoryName: null },
+    ];
+    state.budgetCategoryRows = [];
+
+    const res = await request(app).get(TIMELINE_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(1);
+    expect(res.body[0]).toHaveProperty("dailyBudget", 0);
+  });
+
+  it("computes dailyBudget as totalBudgetLak divided by planned trip days", async () => {
+    // Trip: 2025-06-01 to 2025-06-10 = 10 days; budget: 1_000_000 LAK → 100_000/day
+    state.expenseRows = [
+      { expense: makeExpenseRow({ id: 10, expenseDate: "2025-06-01", amountLak: 50000 }), categoryName: null },
+      { expense: makeExpenseRow({ id: 20, expenseDate: "2025-06-03", amountLak: 30000 }), categoryName: null },
+    ];
+    state.budgetCategoryRows = [
+      { tripId: 10, allocatedAmount: "1000000", currency: "LAK", exchangeRates: [] },
+    ];
+
+    const res = await request(app).get(TIMELINE_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(2);
+    // All days share the same daily budget derived from total / trip-days.
+    for (const day of res.body) {
+      expect(day.dailyBudget).toBeCloseTo(100000, 0);
+    }
   });
 
   // -------------------------------------------------------------------------

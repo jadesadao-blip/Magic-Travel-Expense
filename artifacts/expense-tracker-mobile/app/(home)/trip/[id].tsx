@@ -56,22 +56,6 @@ function buildCategoryColorMap(trip: Pick<TripDetail, "categories">): Map<number
   return map;
 }
 
-function calcDailyBudget(trip: Pick<TripDetail, "startDate" | "endDate" | "totalBudget">): number {
-  const start = new Date(trip.startDate);
-  const end = new Date(trip.endDate);
-  const days = Math.max(Math.round((end.getTime() - start.getTime()) / 86400000) + 1, 1);
-  return (trip.totalBudget || 0) / days;
-}
-
-type DayStatus = "good" | "warning" | "over" | "none";
-
-function getDayStatus(totalLak: number, dailyBudget: number): DayStatus {
-  if (dailyBudget <= 0) return "none";
-  const ratio = totalLak / dailyBudget;
-  if (ratio > 1) return "over";
-  if (ratio > 0.8) return "warning";
-  return "good";
-}
 
 function formatLakCompact(amount: number): string {
   const abs = Math.abs(amount);
@@ -468,13 +452,7 @@ export default function TripDetailScreen() {
     );
   }
 
-  const { dailyBudget, categoryColorMap } = useMemo(() => {
-    if (!trip) return { dailyBudget: 0, categoryColorMap: new Map<number, string>() };
-    return {
-      dailyBudget: calcDailyBudget(trip),
-      categoryColorMap: buildCategoryColorMap(trip),
-    };
-  }, [trip]);
+  const categoryColorMap = useMemo(() => buildCategoryColorMap(trip), [trip]);
 
   const pct =
     trip.totalBudget > 0
@@ -486,13 +464,6 @@ export default function TripDetailScreen() {
     : pct > 0.85
     ? colors.warning
     : colors.success;
-
-  function statusColor(status: DayStatus): string {
-    if (status === "over") return colors.destructive;
-    if (status === "warning") return colors.warning;
-    if (status === "good") return colors.success;
-    return colors.mutedForeground;
-  }
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -626,17 +597,26 @@ export default function TripDetailScreen() {
             <>
               <LongPressHint colors={colors} />
               {timeline.map((day) => {
-                const status = getDayStatus(day.totalLak, dailyBudget);
-                const dotColor = statusColor(status);
-                const remaining = dailyBudget - day.totalLak;
-                const barPct = dailyBudget > 0 ? Math.min(day.totalLak / dailyBudget, 1) : 0;
+                const hasbudget = day.dailyBudget > 0;
+                const pctUsed = hasbudget
+                  ? Math.min(day.totalLak / day.dailyBudget, 1)
+                  : 0;
+                const dayOver = day.totalLak > day.dailyBudget && hasbudget;
+                const dayWarn = !dayOver && pctUsed > 0.8;
+                const budgetBarColor = dayOver
+                  ? colors.destructive
+                  : dayWarn
+                  ? colors.warning
+                  : colors.success;
+                const dotColor = budgetBarColor;
+                const remaining = day.dailyBudget - day.totalLak;
                 return (
                   <View key={day.dayNumber} style={s.dayBlock}>
                     <View style={s.dayHeader}>
                       <View style={s.dayPill}>
                         <Text style={s.dayNum}>ວັນທີ {day.dayNumber}</Text>
                       </View>
-                      {status !== "none" && (
+                      {hasbudget && (
                         <View
                           style={{
                             width: 8,
@@ -647,38 +627,28 @@ export default function TripDetailScreen() {
                         />
                       )}
                       <Text style={s.dayDate}>{day.date}</Text>
-                      <Text style={s.dayTotal}>{formatLak(day.totalLak)}</Text>
+                      <Text style={[s.dayTotal, dayOver && { color: colors.destructive }]}>
+                        {formatLak(day.totalLak)}
+                      </Text>
                     </View>
-                    {status !== "none" && (
-                      <View style={{ marginBottom: 6, gap: 4 }}>
-                        <Text
-                          style={{
-                            fontFamily: "NotoSansLao_400Regular",
-                            fontSize: 11,
-                            color: dotColor,
-                          }}
-                        >
+                    {hasbudget && (
+                      <View style={s.dayBudgetRow}>
+                        <View style={s.dayBudgetBar}>
+                          <View
+                            style={[
+                              s.dayBudgetBarFill,
+                              {
+                                width: `${pctUsed * 100}%` as `${number}%`,
+                                backgroundColor: budgetBarColor,
+                              },
+                            ]}
+                          />
+                        </View>
+                        <Text style={[s.dayBudgetLabel, dayOver && { color: colors.destructive }]}>
                           {remaining >= 0
                             ? `ເຫຼືອ ${formatLakCompact(remaining)}`
                             : `ເກີນ ${formatLakCompact(-remaining)}`}
                         </Text>
-                        <View
-                          style={{
-                            height: 3,
-                            backgroundColor: colors.border,
-                            borderRadius: 2,
-                            overflow: "hidden",
-                          }}
-                        >
-                          <View
-                            style={{
-                              height: 3,
-                              borderRadius: 2,
-                              width: `${barPct * 100}%` as `${number}%`,
-                              backgroundColor: dotColor,
-                            }}
-                          />
-                        </View>
                       </View>
                     )}
                     {day.expenses.map((exp) => (
@@ -932,6 +902,27 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 13,
       color: colors.foreground,
+    },
+    dayBudgetRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      marginBottom: 6,
+    },
+    dayBudgetBar: {
+      flex: 1,
+      height: 3,
+      backgroundColor: colors.border,
+      borderRadius: 2,
+      overflow: "hidden",
+    },
+    dayBudgetBarFill: { height: 3, borderRadius: 2 },
+    dayBudgetLabel: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
+      minWidth: 60,
+      textAlign: "right",
     },
     fab: {
       position: "absolute",
