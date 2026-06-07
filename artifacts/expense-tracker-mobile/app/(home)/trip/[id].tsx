@@ -234,6 +234,13 @@ export default function TripDetailScreen() {
         Alert.alert("ສຳເລັດ", "ລຶບລາຍຈ່າຍແລ້ວ");
       },
       onError: () => {
+        queryClient.invalidateQueries({ queryKey: getGetTripQueryKey(tripId) });
+        queryClient.invalidateQueries({
+          queryKey: getGetTripTimelineQueryKey(tripId),
+        });
+        queryClient.invalidateQueries({
+          queryKey: getGetTripSummaryQueryKey(tripId),
+        });
         Alert.alert("ຂໍ້ຜິດພາດ", "ບໍ່ສາມາດລຶບລາຍຈ່າຍໄດ້");
       },
     },
