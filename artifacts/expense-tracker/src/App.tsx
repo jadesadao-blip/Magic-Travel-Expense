@@ -105,21 +105,81 @@ function CopyField({ label, value }: { label: string; value: string }) {
 
 function TestUserPanel() {
   const [, setLocation] = useLocation();
+  const [activeRole, setActiveRole] = useState<string | null>(null);
   const [hint, setHint] = useState<TestUser | null>(null);
+
+  /** Fills Clerk's two-step sign-in form via DOM native-value-setter trick. */
+  const autoFill = React.useCallback((user: TestUser) => {
+    setActiveRole(user.role);
+    setHint(user);
+
+    const nativeSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!;
+
+    function fill(el: HTMLInputElement, val: string) {
+      nativeSetter.call(el, val);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+      el.focus();
+    }
+
+    function clickSubmit() {
+      const btn = document.querySelector<HTMLButtonElement>(
+        "form button[type='submit'], button[data-localization-key$='actionButton']",
+      );
+      btn?.click();
+    }
+
+    /** Returns true if the password step is already visible and was filled. */
+    function tryFillPassword(): boolean {
+      const pw = document.querySelector<HTMLInputElement>("input[type='password']");
+      if (!pw) return false;
+      fill(pw, user.password);
+      setTimeout(clickSubmit, 200);
+      setTimeout(() => setActiveRole(null), 800);
+      return true;
+    }
+
+    setTimeout(() => {
+      // Already on password step?
+      if (tryFillPassword()) return;
+
+      const identifier = document.querySelector<HTMLInputElement>(
+        "input[name='identifier'], input[type='email']",
+      );
+      if (!identifier) {
+        setActiveRole(null);
+        return;
+      }
+
+      // Step 1: fill identifier
+      fill(identifier, user.email);
+
+      // Watch for password field appearing after step 1 submits
+      const obs = new MutationObserver(() => {
+        if (tryFillPassword()) obs.disconnect();
+      });
+      obs.observe(document.body, { childList: true, subtree: true });
+      setTimeout(() => { obs.disconnect(); setActiveRole(null); }, 7000);
+
+      // Submit step 1
+      setTimeout(clickSubmit, 200);
+    }, 300);
+  }, []);
 
   useEffect(() => {
     const stored = sessionStorage.getItem(DEV_HINT_KEY);
-    if (stored) {
-      sessionStorage.removeItem(DEV_HINT_KEY);
-      const user = TEST_USERS.find((u) => u.role === stored) ?? null;
-      setHint(user);
-    }
-  }, []);
+    if (!stored) return;
+    sessionStorage.removeItem(DEV_HINT_KEY);
+    const user = TEST_USERS.find((u) => u.role === stored) ?? null;
+    if (user) setTimeout(() => autoFill(user), 600);
+  }, [autoFill]);
 
   const selectRole = (user: TestUser) => {
-    const onSignIn = window.location.pathname.includes("/sign-in");
-    if (onSignIn) {
-      setHint(user);
+    if (window.location.pathname.includes("/sign-in")) {
+      autoFill(user);
     } else {
       sessionStorage.setItem(DEV_HINT_KEY, user.role);
       setLocation("/sign-in");
@@ -141,17 +201,21 @@ function TestUserPanel() {
             key={u.role}
             onClick={() => selectRole(u)}
             title={u.email}
-            className={`flex flex-col items-center gap-1 p-3 rounded border text-xs font-semibold transition-all active:scale-95 ${u.colorClass} ${hint?.role === u.role ? "ring-1 ring-current" : ""}`}
+            className={`flex flex-col items-center gap-1 p-3 rounded border text-xs font-semibold transition-all active:scale-95 ${u.colorClass} ${activeRole === u.role ? "ring-1 ring-current opacity-80" : ""}`}
           >
-            <span className="font-num font-extrabold tracking-tight">{u.role}</span>
+            {activeRole === u.role ? (
+              <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+            ) : (
+              <span className="font-num font-extrabold tracking-tight">{u.role}</span>
+            )}
             <span className="text-[10px] font-normal opacity-70">{u.label}</span>
           </button>
         ))}
       </div>
-      {hint && (
+      {hint && !activeRole && (
         <div className="mt-3 p-3 rounded border border-border bg-muted/30 text-[11px] space-y-1.5">
-          <p className="text-muted-foreground text-center mb-2">
-            ກອບກ໊ອບຂໍ້ມູນລຸ່ມນີ້ ແລ້ວໃສ່ໃນແບບຟອມ Clerk:
+          <p className="text-muted-foreground text-center mb-1">
+            ຖ້າ auto-fill ບໍ່ສຳເລັດ, ໃຊ້ຂໍ້ມູນນີ້:
           </p>
           <CopyField label="Email" value={hint.email} />
           <CopyField label="Password" value={hint.password} />
