@@ -355,4 +355,14 @@ describe("GET /api/trips/:tripId/expenses", () => {
     expect(res.status).toBe(404);
     expect(res.body).toHaveProperty("error");
   });
-}); 
+
+  // -------------------------------------------------------------------------
+  // Input validation
+  // -------------------------------------------------------------------------
+
+  it("returns 400 when tripId is not a number", async () => {
+    const res = await request(app).get("/api/trips/not-a-number/expenses");
+
+    expect(res.status).toBe(400);
+  });
+});
