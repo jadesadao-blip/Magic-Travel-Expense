@@ -2,9 +2,9 @@ import { useListTrips } from "@workspace/api-client-react";
 import type { Trip } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
+  Animated,
   FlatList,
   Platform,
   Pressable,
@@ -49,6 +49,89 @@ function statusLabel(status: string): string {
     case "CLEARED": return "ສ່ຽງ";
     default: return status;
   }
+}
+
+function TripCardSkeleton() {
+  const colors = useColors();
+  const shimmer = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const anim = Animated.loop(
+      Animated.sequence([
+        Animated.timing(shimmer, {
+          toValue: 1,
+          duration: 900,
+          useNativeDriver: true,
+        }),
+        Animated.timing(shimmer, {
+          toValue: 0,
+          duration: 900,
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    anim.start();
+    return () => anim.stop();
+  }, [shimmer]);
+
+  const opacity = shimmer.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.35, 0.65],
+  });
+
+  const bone = (style: object) => (
+    <Animated.View
+      style={[
+        { backgroundColor: colors.secondary, borderRadius: 3 },
+        { opacity },
+        style,
+      ]}
+    />
+  );
+
+  return (
+    <View
+      style={{
+        backgroundColor: colors.card,
+        borderRadius: colors.radius,
+        borderWidth: 1,
+        borderColor: colors.border,
+        padding: 14,
+      }}
+    >
+      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8, marginBottom: 10 }}>
+        <View style={{ flex: 1, gap: 6 }}>
+          {bone({ height: 14, width: "55%" })}
+          {bone({ height: 11, width: "35%" })}
+        </View>
+        {bone({ height: 22, width: 60, borderRadius: 3 })}
+      </View>
+
+      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6, marginBottom: 10 }}>
+        {bone({ height: 20, width: 110 })}
+        {bone({ height: 13, width: 70 })}
+      </View>
+
+      {bone({ height: 3, width: "100%", borderRadius: 2, marginBottom: 10 })}
+
+      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+        {bone({ height: 11, width: "45%" })}
+        {bone({ height: 11, width: 30 })}
+      </View>
+    </View>
+  );
+}
+
+const SKELETON_COUNT = 4;
+
+function TripListSkeleton() {
+  return (
+    <View style={{ paddingHorizontal: 16, paddingTop: 12, gap: 10 }}>
+      {Array.from({ length: SKELETON_COUNT }).map((_, i) => (
+        <TripCardSkeleton key={i} />
+      ))}
+    </View>
+  );
 }
 
 function TripCard({ trip, onPress }: { trip: Trip; onPress: () => void }) {
@@ -153,9 +236,7 @@ export default function TripsScreen() {
       </View>
 
       {isLoading ? (
-        <View style={s.center}>
-          <ActivityIndicator color={colors.primary} />
-        </View>
+        <TripListSkeleton />
       ) : (
         <FlatList
           data={filtered}
@@ -240,7 +321,6 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       color: colors.mutedForeground,
     },
     filterTextActive: { color: colors.primaryForeground },
-    center: { flex: 1, alignItems: "center", justifyContent: "center" },
     emptyState: {
       paddingTop: 60,
       alignItems: "center",
