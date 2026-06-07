@@ -82,6 +82,12 @@ export const TripStatus = {
   CLEARED: 'CLEARED',
 } as const;
 
+export interface TripTopCategory {
+  categoryName: string;
+  pct: number;
+  over: boolean;
+}
+
 export interface Trip {
   id: number;
   tripName: string;
@@ -97,6 +103,7 @@ export interface Trip {
   totalSpent: number;
   exchangeRates: ExchangeRate[];
   createdAt: string;
+  topCategory?: TripTopCategory | null;
 }
 
 export interface BudgetCategory {
