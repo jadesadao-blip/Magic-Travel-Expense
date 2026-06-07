@@ -122,7 +122,7 @@ export default function TripsList() {
             const over = spent > budget;
 
             return (
-              <Link key={trip.id} href={`/trips/${trip.id}`}>
+              <Link key={trip.id} href={`/trips/${trip.id}`} className="block">
                 <div className="group rounded-xl bg-card border border-border overflow-hidden hover:border-primary/40 transition-all cursor-pointer active:scale-[0.99]">
                   {/* top accent bar */}
                   <div
