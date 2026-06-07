@@ -1,9 +1,31 @@
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type Request, type Response } from "express";
 import { ScanReceiptBody, ParsePlanBody } from "@workspace/api-zod";
 import { requireAuth } from "../lib/auth";
 import { scanReceipt, parsePlan } from "../lib/ai";
+import { parseUploadOwnerId } from "../lib/objectStorage";
 
 const router: IRouter = Router();
+
+/**
+ * The AI scan/parse routes read raw object contents by `objectPath`. These
+ * objects are freshly uploaded and not yet linked to any expense/trip, so the
+ * storage attachment ACL cannot apply. Instead we require that the path is an
+ * owner-scoped upload (`/objects/uploads/<ownerId>/...`) belonging to the
+ * caller, preventing any authenticated user from extracting another user's
+ * private file through the AI response. Returns true if access is allowed.
+ */
+function authorizeUploadAccess(
+  req: Request,
+  res: Response,
+  objectPath: string,
+): boolean {
+  const ownerId = parseUploadOwnerId(objectPath);
+  if (ownerId === null || ownerId !== req.appUser!.id) {
+    res.status(403).json({ error: "Forbidden" });
+    return false;
+  }
+  return true;
+}
 
 router.post(
   "/ai/scan-receipt",
@@ -14,6 +36,7 @@ router.post(
       res.status(400).json({ error: parsed.error.message });
       return;
     }
+    if (!authorizeUploadAccess(req, res, parsed.data.objectPath)) return;
     try {
       const result = await scanReceipt(parsed.data.objectPath);
       res.json(result);
@@ -30,6 +53,7 @@ router.post("/ai/parse-plan", requireAuth, async (req, res): Promise<void> => {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
+  if (!authorizeUploadAccess(req, res, parsed.data.objectPath)) return;
   try {
     const result = await parsePlan(parsed.data.objectPath, parsed.data.fileType);
     res.json(result);

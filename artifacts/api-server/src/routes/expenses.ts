@@ -20,6 +20,7 @@ import {
   DeleteExpenseParams,
 } from "@workspace/api-zod";
 import { requireAuth, canSeeAllTrips } from "../lib/auth";
+import { toDateOnly } from "../lib/dates";
 import {
   serializeExpense,
   attachmentsByExpenses,
@@ -138,7 +139,7 @@ router.post(
       .values({
         tripId: trip.id,
         categoryId: data.categoryId ?? null,
-        expenseDate: data.expenseDate,
+        expenseDate: toDateOnly(data.expenseDate),
         description: data.description,
         amountPaid: data.amountPaid,
         currency: data.currency,
@@ -225,7 +226,10 @@ router.patch(
       .set({
         categoryId:
           data.categoryId !== undefined ? data.categoryId : existing.categoryId,
-        expenseDate: data.expenseDate ?? existing.expenseDate,
+        expenseDate:
+          data.expenseDate !== undefined
+            ? toDateOnly(data.expenseDate)
+            : existing.expenseDate,
         description: data.description ?? existing.description,
         amountPaid,
         currency: data.currency ?? existing.currency,

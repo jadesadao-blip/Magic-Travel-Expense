@@ -1,15 +1,26 @@
 import React from "react";
-import { useGetCurrentUser, useUpdateCurrentUser, getGetCurrentUserQueryKey, UserUpdateRole } from "@workspace/api-client-react";
+import { useGetCurrentUser, useUpdateCurrentUser, getGetCurrentUserQueryKey } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useClerk } from "@clerk/clerk-react";
-import { LogOut, User, Building, ShieldCheck } from "lucide-react";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { LogOut, User, ShieldCheck } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { useQueryClient } from "@tanstack/react-query";
+
+const ROLE_LABELS: Record<string, string> = {
+  EMPLOYEE: "ພະນັກງານທົ່ວໄປ (Employee)",
+  MANAGER: "ຜູ້ຈັດການ (Manager)",
+  FINANCE: "ຝ່າຍການເງິນ (Finance)",
+};
+
+const ROLE_DESCRIPTIONS: Record<string, string> = {
+  EMPLOYEE: "ເຫັນສະເພາະລາຍການເດີນທາງຂອງຕົນເອງ.",
+  MANAGER: "ເຫັນລາຍການເດີນທາງຂອງທຸກຄົນ.",
+  FINANCE: "ເຫັນລາຍການເດີນທາງຂອງທຸກຄົນ.",
+};
 
 export default function Settings() {
   const { data: user, isLoading } = useGetCurrentUser({
@@ -37,10 +48,6 @@ export default function Settings() {
       }
     }
   });
-
-  const handleRoleChange = (value: UserUpdateRole) => {
-    updateMutation.mutate({ data: { role: value } });
-  };
 
   const [fullName, setFullName] = React.useState("");
   const [department, setDepartment] = React.useState("");
@@ -119,20 +126,16 @@ export default function Settings() {
             ສິດການເຂົ້າເຖິງ (Role)
           </CardTitle>
           <CardDescription>
-            ເລືອກສິດເພື່ອກຳນົດການເບິ່ງເຫັນຂໍ້ມູນ. ພະນັກງານເຫັນສະເພາະລາຍການຂອງຕົນເອງ.
+            ສິດການເຂົ້າເຖິງກຳນົດໂດຍຜູ້ດູແລລະບົບ ແລະ ບໍ່ສາມາດແກ້ໄຂເອງໄດ້.
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <Select value={user.role} onValueChange={(val) => handleRoleChange(val as UserUpdateRole)}>
-            <SelectTrigger>
-              <SelectValue placeholder="ເລືອກສິດການເຂົ້າເຖິງ" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="EMPLOYEE">ພະນັກງານທົ່ວໄປ (Employee)</SelectItem>
-              <SelectItem value="MANAGER">ຜູ້ຈັດການ (Manager)</SelectItem>
-              <SelectItem value="FINANCE">ຝ່າຍການເງິນ (Finance)</SelectItem>
-            </SelectContent>
-          </Select>
+          <div className="rounded-lg border p-4" data-testid="text-user-role">
+            <p className="font-semibold">{ROLE_LABELS[user.role] ?? user.role}</p>
+            <p className="text-sm text-muted-foreground mt-1">
+              {ROLE_DESCRIPTIONS[user.role] ?? ""}
+            </p>
+          </div>
         </CardContent>
       </Card>
 

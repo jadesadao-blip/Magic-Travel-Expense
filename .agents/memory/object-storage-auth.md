@@ -1,15 +1,40 @@
 ---
-name: object storage route auth
-description: The Replit object-storage scaffold leaves its HTTP routes unauthenticated by default; private uploads are world-readable until you add auth + ACL.
+name: Object storage authorization
+description: How private uploaded objects are authorized for access across storage GET and AI scan/parse routes
 ---
 
-# Object storage routes are default-open
+# Object storage authorization
 
-The object-storage blueprint scaffolds these routes with NO authentication:
-- `POST /storage/uploads/request-url` — mints presigned upload URLs to private storage.
-- `GET /storage/objects/*` — serves objects from PRIVATE_OBJECT_DIR; the ACL check is shipped **commented out** (it references replit-auth's `req.isAuthenticated()`/`req.user`, not Clerk).
-- `GET /storage/public-objects/*` — intentionally public; leave as-is.
+Private receipt/plan files live in object storage and are exposed two ways. Each
+read path needs its OWN authorization because they happen at different lifecycle
+stages.
 
-**Why:** Anyone who knows (or guesses) an object path could read private receipts, and any anonymous caller could mint upload URLs (cost/abuse). The commented-out example assumes replit-auth, so it silently does nothing in a Clerk app.
+## Two distinct ACL stages
 
-**How to apply:** When a project uses object storage for private user content, add `requireAuth` to both the upload and the object-serving routes. For per-object authorization, map the requested object path back to its owner — e.g. `attachment.fileUrl` (stored as `/objects/{id}`, matching the served path) → expense → trip → `ownerId` — and allow only the owner or a role with all-data visibility. Run the ACL check **before** fetching the object so non-owners get a uniform 403 and cannot enumerate which objects exist. The in-modal upload preview should use a local `URL.createObjectURL` blob (not the storage route), so adding the ACL does not break the scan/upload UX.
+1. **Linked objects** (already attached to a saved expense): `GET /storage/objects/*`
+   authorizes by walking `attachment.fileUrl -> expense -> trip.ownerId`
+   (`getObjectOwnerId` in `routes/storage.ts`). Non-owners get 403 unless the
+   user has an all-trips visibility role (`canSeeAllTrips`).
+
+2. **Fresh uploads** (just uploaded, NOT yet linked to any expense/trip): the
+   attachment→expense→trip walk returns null, so it cannot authorize them. The
+   AI routes (`POST /ai/scan-receipt`, `POST /ai/parse-plan`) read raw object
+   bytes by client-supplied `objectPath`, so they would otherwise let any
+   authenticated user extract another user's private file via the AI response.
+
+## Fix: owner-scoped upload paths
+Upload paths are minted as `/objects/uploads/<ownerId>/<uuid>`
+(`getObjectEntityUploadURL(ownerId)`). `parseUploadOwnerId(path)` extracts the
+ownerId segment; the AI routes require it equals the caller's id.
+
+**Why:** a fresh upload has no DB link to attribute ownership, and the path is
+the only owner signal available without adding an uploads-tracking table. A
+caller can only construct paths containing their own id segment, and a crafted
+path with their id + someone else's uuid points to a different (nonexistent)
+storage location, so it cannot reach a victim's object.
+
+**How to apply:** any NEW endpoint that reads object bytes by client-supplied
+`objectPath` must authorize before reading — use `parseUploadOwnerId` for
+fresh uploads, or `getObjectOwnerId` for objects already linked to an expense.
+Never pass a client `objectPath` straight to `getObjectEntityFile` behind only
+`requireAuth`.

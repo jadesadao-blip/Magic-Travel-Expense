@@ -23,6 +23,7 @@ import {
   ListTripsResponse,
 } from "@workspace/api-zod";
 import { requireAuth, canSeeAllTrips } from "../lib/auth";
+import { toDateOnly } from "../lib/dates";
 import {
   budgetByTrips,
   spentByTrips,
@@ -89,8 +90,8 @@ router.post("/trips", requireAuth, async (req, res): Promise<void> => {
       ownerId: req.appUser!.id,
       tripName: data.tripName,
       destination: data.destination ?? null,
-      startDate: data.startDate,
-      endDate: data.endDate,
+      startDate: toDateOnly(data.startDate),
+      endDate: toDateOnly(data.endDate),
       baseCurrency: data.baseCurrency ?? "LAK",
       status: data.status ?? "DRAFT",
       exchangeRates: data.exchangeRates ?? [],
@@ -192,9 +193,14 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
     return;
   }
 
+  const { startDate, endDate, ...restUpdate } = parsed.data;
   const [updated] = await db
     .update(tripsTable)
-    .set(parsed.data)
+    .set({
+      ...restUpdate,
+      ...(startDate !== undefined ? { startDate: toDateOnly(startDate) } : {}),
+      ...(endDate !== undefined ? { endDate: toDateOnly(endDate) } : {}),
+    })
     .where(eq(tripsTable.id, params.data.tripId))
     .returning();
 

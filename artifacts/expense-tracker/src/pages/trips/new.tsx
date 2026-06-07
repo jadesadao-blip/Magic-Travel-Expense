@@ -3,6 +3,8 @@ import { useLocation } from "wouter";
 import { 
   useCreateTrip, 
   useListTemplates, 
+  useRequestUploadUrl,
+  useParsePlan,
   getListTemplatesQueryKey,
   getListTripsQueryKey,
   getGetDashboardQueryKey,
@@ -17,7 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus, Trash2, ArrowLeft } from "lucide-react";
+import { Plus, Trash2, ArrowLeft, Upload, Loader2, FileSpreadsheet } from "lucide-react";
 
 export default function TripNew() {
   const [, setLocation] = useLocation();
@@ -58,6 +60,55 @@ export default function TripNew() {
     { currency: "USD", rate: 22000 },
     { currency: "THB", rate: 650 }
   ]);
+
+  const requestUpload = useRequestUploadUrl();
+  const parsePlan = useParsePlan();
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+
+  async function handlePlanFile(file: File) {
+    setUploading(true);
+    try {
+      const uploadInfo = await requestUpload.mutateAsync({
+        data: { name: file.name, size: file.size, contentType: file.type },
+      });
+      const putRes = await fetch(uploadInfo.uploadURL, {
+        method: "PUT",
+        headers: { "Content-Type": file.type },
+        body: file,
+      });
+      if (!putRes.ok) throw new Error("upload failed");
+
+      const result = await parsePlan.mutateAsync({
+        data: { objectPath: uploadInfo.objectPath, fileType: file.type },
+      });
+
+      if (result.categories?.length) {
+        setCategories(
+          result.categories.map((c) => ({
+            categoryName: c.categoryName,
+            allocatedAmount: c.allocatedAmount,
+          }))
+        );
+      }
+      if (result.suggestedName && !tripName) setTripName(result.suggestedName);
+      if (result.baseCurrency) setBaseCurrency(result.baseCurrency);
+
+      toast({
+        title: "ອ່ານແຜນສຳເລັດ",
+        description: `ພົບ ${result.categories?.length ?? 0} ໝວດໝູ່.`,
+      });
+    } catch {
+      toast({
+        variant: "destructive",
+        title: "ຜິດພາດ",
+        description: "ບໍ່ສາມາດອ່ານໄຟລ໌ໄດ້.",
+      });
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -125,11 +176,74 @@ export default function TripNew() {
         </Card>
 
         <Tabs defaultValue="manual" className="w-full">
-          <TabsList className="grid w-full grid-cols-2">
+          <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="manual">ປ້ອນຂໍ້ມູນເອງ</TabsTrigger>
             <TabsTrigger value="template">ເລືອກແມ່ແບບ</TabsTrigger>
+            <TabsTrigger value="upload">ອັບໂຫຼດແຜນ</TabsTrigger>
           </TabsList>
-          
+
+          <TabsContent value="upload" className="mt-4">
+            <Card className="border-none shadow-sm">
+              <CardContent className="p-4 space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  ອັບໂຫຼດໄຟລ໌ Excel ຫຼື PDF ເພື່ອດຶງໝວດໝູ່ງົບປະມານອັດຕະໂນມັດ.
+                </p>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".xlsx,.xls,.pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/pdf"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) handlePlanFile(f);
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full h-24 flex flex-col gap-2 border-dashed"
+                  disabled={uploading}
+                  onClick={() => fileInputRef.current?.click()}
+                  data-testid="button-upload-plan"
+                >
+                  {uploading ? (
+                    <>
+                      <Loader2 className="w-6 h-6 animate-spin" />
+                      <span>ກໍາລັງອ່ານໄຟລ໌...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="w-6 h-6" />
+                      <span>ເລືອກໄຟລ໌ Excel ຫຼື PDF</span>
+                    </>
+                  )}
+                </Button>
+                {categories.some((c) => c.categoryName.trim() !== "") && (
+                  <div className="space-y-2 pt-2">
+                    <div className="flex items-center gap-2 text-sm font-medium">
+                      <FileSpreadsheet className="w-4 h-4 text-primary" />
+                      ໝວດໝູ່ທີ່ດຶງໄດ້
+                    </div>
+                    {categories.map((c, idx) => (
+                      <div
+                        key={idx}
+                        className="flex justify-between items-center text-sm p-2 border rounded-lg"
+                      >
+                        <span>{c.categoryName}</span>
+                        <span className="text-muted-foreground">
+                          {c.allocatedAmount.toLocaleString()}
+                        </span>
+                      </div>
+                    ))}
+                    <p className="text-xs text-muted-foreground">
+                      ສາມາດປັບແກ້ໄດ້ໃນແທັບ "ປ້ອນຂໍ້ມູນເອງ".
+                    </p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
           <TabsContent value="template" className="mt-4">
             <Card className="border-none shadow-sm">
               <CardContent className="p-4 space-y-3">

@@ -37,6 +37,19 @@ export class ObjectNotFoundError extends Error {
   }
 }
 
+/**
+ * Extract the uploader's user id from an upload object path of the form
+ * `/objects/uploads/<ownerId>/<uuid>`. Returns null for any path that does not
+ * match this owner-scoped layout (e.g. legacy uploads or crafted paths),
+ * letting callers reject access for objects whose owner cannot be attributed.
+ */
+export function parseUploadOwnerId(objectPath: string): number | null {
+  const match = objectPath.match(/^\/objects\/uploads\/(\d+)\//);
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isInteger(id) ? id : null;
+}
+
 export class ObjectStorageService {
   constructor() {}
 
@@ -106,7 +119,7 @@ export class ObjectStorageService {
     return new Response(webStream, { headers });
   }
 
-  async getObjectEntityUploadURL(): Promise<string> {
+  async getObjectEntityUploadURL(ownerId: number): Promise<string> {
     const privateObjectDir = this.getPrivateObjectDir();
     if (!privateObjectDir) {
       throw new Error(
@@ -116,7 +129,10 @@ export class ObjectStorageService {
     }
 
     const objectId = randomUUID();
-    const fullPath = `${privateObjectDir}/uploads/${objectId}`;
+    // Scope uploads under the owner's id so freshly-uploaded objects (not yet
+    // linked to an expense/trip) remain attributable to their uploader for
+    // authorization in the AI scan/parse routes.
+    const fullPath = `${privateObjectDir}/uploads/${ownerId}/${objectId}`;
 
     const { bucketName, objectName } = parseObjectPath(fullPath);
 
@@ -262,6 +278,8 @@ async function signObjectURL({
     );
   }
 
-  const { signed_url: signedURL } = await response.json();
+  const { signed_url: signedURL } = (await response.json()) as {
+    signed_url: string;
+  };
   return signedURL;
 }

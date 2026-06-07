@@ -33,9 +33,15 @@ router.patch("/me", requireAuth, async (req, res): Promise<void> => {
     return;
   }
 
+  // `role` is privileged: roles are visibility scopes (EMPLOYEE sees own,
+  // MANAGER/FINANCE see all), so allowing self-assignment here would let any
+  // employee grant themselves all-trip visibility. Only profile fields are
+  // updatable through this self-service endpoint.
+  const { role: _ignoredRole, ...profileUpdates } = parsed.data;
+
   const [updated] = await db
     .update(usersTable)
-    .set(parsed.data)
+    .set(profileUpdates)
     .where(eq(usersTable.id, req.appUser!.id))
     .returning();
 

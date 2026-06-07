@@ -1,1 +1,1 @@
-- [Object storage routes default-open](object-storage-auth.md) — the object-storage scaffold ships storage routes with NO auth (ACL commented out); private uploads are public until you add requireAuth + ownership ACL.
+- [Object storage authorization](object-storage-auth.md) — private objects need per-path authz at two stages: linked objects via attachment→expense→trip owner, fresh uploads via owner-scoped path; never feed client objectPath to storage behind only requireAuth.
