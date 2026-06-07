@@ -9,7 +9,8 @@
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "typecheck:watch": "tsc -p tsconfig.json --noEmit --watch",
-    "lint": "eslint src"
+    "lint": "eslint src",
+    "check": "tsc -p tsconfig.json --noEmit && eslint src"
   },
   "devDependencies": {
     "@clerk/clerk-react": "^5.2.0",

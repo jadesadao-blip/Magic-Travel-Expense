@@ -38,6 +38,10 @@ args = "lint-expense-tracker"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
+args = "check-expense-tracker"
+
+[[workflows.workflow.tasks]]
+task = "workflow.run"
 args = "api-tests"
 
 [[workflows.workflow]]
@@ -91,6 +95,17 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "pnpm --filter @workspace/expense-tracker lint"
+
+[workflows.workflow.metadata]
+isValidation = true
+
+[[workflows.workflow]]
+name = "check-expense-tracker"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "pnpm --filter @workspace/expense-tracker run check"
 
 [workflows.workflow.metadata]
 isValidation = true
