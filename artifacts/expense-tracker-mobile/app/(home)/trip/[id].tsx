@@ -29,6 +29,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/hooks/useColors";
 import { AddExpenseSheet } from "@/components/AddExpenseSheet";
 import { AndroidActionSheet } from "@/components/AndroidActionSheet";
+import { TripDetailSkeleton } from "@/components/TripDetailSkeleton";
 
 const HINT_KEY = "hint_longpress_expense_shown";
 const HINT_DURATION_MS = 4000;
@@ -383,11 +384,7 @@ export default function TripDetailScreen() {
   const isLoading = tripLoading || timelineLoading;
 
   if (isLoading) {
-    return (
-      <View style={s.center}>
-        <ActivityIndicator color={colors.primary} />
-      </View>
-    );
+    return <TripDetailSkeleton />;
   }
 
   if (!trip) {
