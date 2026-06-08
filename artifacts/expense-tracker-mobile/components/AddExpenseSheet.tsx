@@ -99,6 +99,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
   );
   const [isNoBill, setIsNoBill] = useState(expense?.isNoBill ?? false);
   const [remark, setRemark] = useState(expense?.remark ?? "");
+  const [focusedField, setFocusedField] = useState<string | null>(null);
 
   const s = makeStyles(colors);
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
@@ -117,6 +118,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
     setCategoryId(null);
     setIsNoBill(false);
     setRemark("");
+    setFocusedField(null);
   };
 
   const replaceFromCamera = async () => {
@@ -546,12 +548,14 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
         <View>
           <Text style={s.label}>ຄຳອະທິບາຍ *</Text>
           <TextInput
-            style={s.input}
+            style={[s.input, focusedField === "description" && s.inputFocused]}
             value={description}
             onChangeText={setDescription}
             placeholder="ຄ່າໃຊ້ຈ່າຍ"
             placeholderTextColor={colors.mutedForeground}
             selectionColor={colors.primary}
+            onFocus={() => setFocusedField("description")}
+            onBlur={() => setFocusedField(null)}
             testID="expense-description-input"
           />
         </View>
@@ -560,12 +564,14 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
           <View style={{ flex: 2 }}>
             <Text style={s.label}>ຈຳນວນ *</Text>
             <TextInput
-              style={s.input}
+              style={[s.input, focusedField === "amount" && s.inputFocused]}
               value={amount}
               onChangeText={setAmount}
               placeholder="0.00"
               placeholderTextColor={colors.mutedForeground}
               selectionColor={colors.primary}
+              onFocus={() => setFocusedField("amount")}
+              onBlur={() => setFocusedField(null)}
               keyboardType="decimal-pad"
             />
           </View>
@@ -607,12 +613,14 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
         <View>
           <Text style={s.label}>ວັນທີ</Text>
           <TextInput
-            style={s.input}
+            style={[s.input, focusedField === "date" && s.inputFocused]}
             value={expenseDate}
             onChangeText={(t) => setExpenseDate(formatDateInput(t))}
             placeholder="YYYY-MM-DD"
             placeholderTextColor={colors.mutedForeground}
             selectionColor={colors.primary}
+            onFocus={() => setFocusedField("date")}
+            onBlur={() => setFocusedField(null)}
             keyboardType="numeric"
             maxLength={10}
           />
@@ -669,12 +677,14 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
           <View>
             <Text style={s.label}>ເຫດຜົນ (ບັງຄັບ) *</Text>
             <TextInput
-              style={[s.input, s.textArea]}
+              style={[s.input, s.textArea, focusedField === "remark" && s.inputFocused]}
               value={remark}
               onChangeText={setRemark}
               placeholder="ລະບຸເຫດຜົນທີ່ບໍ່ມີໃບບິນ"
               placeholderTextColor={colors.mutedForeground}
               selectionColor={colors.primary}
+              onFocus={() => setFocusedField("remark")}
+              onBlur={() => setFocusedField(null)}
               multiline
               numberOfLines={3}
             />
@@ -793,6 +803,9 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       color: colors.foreground,
       fontFamily: "NotoSansLao_400Regular",
       fontSize: 14,
+    },
+    inputFocused: {
+      borderColor: colors.primary,
     },
     textArea: {
       height: 80,
