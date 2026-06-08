@@ -57,6 +57,7 @@ const clerkAppearance = {
   cssLayerName: "clerk",
   variables: {
     colorPrimary: "#E8FF00",
+    colorTextOnPrimaryBackground: "#000000",
     colorBackground: "#000000",
     colorText: "#FFFFFF",
     colorTextSecondary: "#A0A0A0",
