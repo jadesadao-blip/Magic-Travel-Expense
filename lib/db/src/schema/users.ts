@@ -13,6 +13,9 @@ export const usersTable = pgTable("users", {
   role: text("role").notNull().default("EMPLOYEE"),
   department: text("department"),
   position: text("position"),
+  phone: text("phone"),
+  avatarUrl: text("avatar_url"),
+  languagePreference: text("language_preference").default("lo"),
   defaultExchangeRates: jsonb("default_exchange_rates").$type<DefaultExchangeRate[]>(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()

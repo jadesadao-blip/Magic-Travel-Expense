@@ -12,5 +12,8 @@ export interface UserUpdate {
   fullName?: string;
   employeeCode?: string;
   department?: string;
+  phone?: string;
+  avatarUrl?: string;
+  languagePreference?: string;
   role?: UserUpdateRole;
 }

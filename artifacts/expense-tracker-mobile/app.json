@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "Magic Expense Tracker (Mobile)",
-    "slug": "expense-tracker-mobile",
+    "name": "Magic Expense Tracker",
+    "slug": "magicexpensetracker",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "expense-tracker-mobile",
+    "scheme": "magicexpensetracker",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "splash": {
@@ -14,9 +14,12 @@
       "backgroundColor": "#000000"
     },
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "bundleIdentifier": "com.magicexpensetracker.app"
     },
-    "android": {},
+    "android": {
+      "package": "com.magicexpensetracker.app"
+    },
     "web": {
       "favicon": "./assets/images/icon.png"
     },

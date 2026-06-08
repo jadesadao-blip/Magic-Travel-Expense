@@ -34,6 +34,12 @@ export interface CurrentUser {
   role: CurrentUserRole;
   /** @nullable */
   department?: string | null;
+  /** @nullable */
+  phone?: string | null;
+  /** @nullable */
+  avatarUrl?: string | null;
+  /** @nullable */
+  languagePreference?: string | null;
 }
 
 export type UserUpdateRole = typeof UserUpdateRole[keyof typeof UserUpdateRole];
@@ -52,6 +58,9 @@ export interface UserUpdate {
   employeeCode?: string;
   department?: string;
   role?: UserUpdateRole;
+  phone?: string;
+  avatarUrl?: string;
+  languagePreference?: string;
 }
 
 export interface ExchangeRate {

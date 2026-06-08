@@ -18,4 +18,10 @@ export interface CurrentUser {
   role: CurrentUserRole;
   /** @nullable */
   department?: string | null;
+  /** @nullable */
+  phone?: string | null;
+  /** @nullable */
+  avatarUrl?: string | null;
+  /** @nullable */
+  languagePreference?: string | null;
 }

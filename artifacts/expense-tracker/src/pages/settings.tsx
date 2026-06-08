@@ -1,22 +1,61 @@
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { useUser } from "@clerk/clerk-react";
-import { useGetCurrentUser, useUpdateCurrentUser, getGetCurrentUserQueryKey, type CurrentUser } from "@workspace/api-client-react";
+import {
+  useGetCurrentUser,
+  useUpdateCurrentUser,
+  useRequestUploadUrl,
+  getGetCurrentUserQueryKey,
+  type CurrentUser,
+} from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useClerk } from "@clerk/clerk-react";
-import { LogOut, Pencil, X, Save, User, BadgeCheck } from "lucide-react";
+import {
+  LogOut,
+  Camera,
+  Save,
+  User,
+  BadgeCheck,
+  Eye,
+  EyeOff,
+  Lock,
+  Globe,
+  Shield,
+} from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useQueryClient } from "@tanstack/react-query";
 
 const ROLE_LABELS: Record<string, { label: string; color: string }> = {
   EMPLOYEE: { label: "ພະນັກງານ", color: "secondary" },
   MANAGER: { label: "ຜູ້ຈັດການ", color: "default" },
   FINANCE: { label: "ການເງິນ", color: "default" },
+  ADMIN: { label: "Admin", color: "default" },
 };
+
+const DEPARTMENTS = [
+  { value: "Admin", label: "Admin (ບໍລິຫານ)" },
+  { value: "Finance", label: "Finance (ການເງິນ)" },
+  { value: "Marketing", label: "Marketing (ການຕະຫຼາດ)" },
+  { value: "IT", label: "IT (ໄອທີ)" },
+  { value: "Operations", label: "Operations (ປະຕິບັດການ)" },
+  { value: "Other", label: "ອື່ນໆ" },
+];
+
+const LANGUAGES = [
+  { value: "lo", label: "ລາວ (Lao)" },
+  { value: "en", label: "English" },
+];
 
 function getInitials(name: string) {
   return name
@@ -27,29 +66,59 @@ function getInitials(name: string) {
     .toUpperCase();
 }
 
-function ProfileField({ label, value, editing, onChange, placeholder, readOnly }: {
+function SectionCard({
+  icon,
+  title,
+  children,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-2xl border border-border bg-card overflow-hidden">
+      <div className="flex items-center gap-2 px-4 py-3 border-b bg-muted/20">
+        <span className="text-muted-foreground">{icon}</span>
+        <span className="text-sm font-semibold">{title}</span>
+      </div>
+      <div className="p-4 space-y-4">{children}</div>
+    </div>
+  );
+}
+
+function PasswordInput({
+  label,
+  value,
+  onChange,
+  placeholder,
+}: {
   label: string;
   value: string;
-  editing: boolean;
-  onChange?: (v: string) => void;
+  onChange: (v: string) => void;
   placeholder?: string;
-  readOnly?: boolean;
 }) {
+  const [show, setShow] = useState(false);
   return (
     <div className="space-y-1.5">
       <Label className="text-xs text-muted-foreground">{label}</Label>
-      {editing && !readOnly ? (
+      <div className="relative">
         <Input
+          type={show ? "text" : "password"}
           value={value}
-          onChange={(e) => onChange?.(e.target.value)}
+          onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          className="h-9"
+          className="h-9 pr-9"
+          autoComplete="new-password"
         />
-      ) : (
-        <div className={`h-9 px-3 flex items-center rounded-md border text-sm ${readOnly ? "bg-muted/50 text-muted-foreground" : "bg-muted/30"}`}>
-          {value || <span className="text-muted-foreground/50 italic text-xs">{placeholder || "—"}</span>}
-        </div>
-      )}
+        <button
+          type="button"
+          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+          onClick={() => setShow((s) => !s)}
+          tabIndex={-1}
+        >
+          {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+        </button>
+      </div>
     </div>
   );
 }
@@ -62,34 +131,151 @@ export default function Settings() {
   const { signOut } = useClerk();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [editing, setEditing] = useState(false);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+
   const [fullName, setFullName] = useState("");
+  const [phone, setPhone] = useState("");
   const [department, setDepartment] = useState("");
+  const [profileSaving, setProfileSaving] = useState(false);
 
-  const updateMutation = useUpdateCurrentUser({
-    mutation: {
-      onSuccess: (updated) => {
-        queryClient.setQueryData(getGetCurrentUserQueryKey(), updated);
-        toast({ title: "ບັນທຶກສຳເລັດ", description: "ຂໍ້ມູນໂປຣໄຟລ໌ຖືກອັບເດດແລ້ວ." });
-        setEditing(false);
-      },
-      onError: () => {
-        toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດອັບເດດຂໍ້ມູນໄດ້." });
-      },
-    },
-  });
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordSaving, setPasswordSaving] = useState(false);
 
-  function startEditing(u: CurrentUser) {
-    setFullName(u.fullName ?? "");
-    setDepartment(u.department ?? "");
-    setEditing(true);
+  const [language, setLanguage] = useState("lo");
+  const [langSaving, setLangSaving] = useState(false);
+
+  const requestUpload = useRequestUploadUrl();
+  const updateMutation = useUpdateCurrentUser();
+
+  useEffect(() => {
+    if (user) {
+      setFullName(user.fullName ?? "");
+      setPhone(user.phone ?? "");
+      setDepartment(user.department ?? "");
+      setLanguage(user.languagePreference ?? "lo");
+    }
+  }, [user]);
+
+  const avatarSrc = avatarPreview
+    ? avatarPreview
+    : user?.avatarUrl
+    ? `/api/me/avatar`
+    : clerkUser?.imageUrl ?? null;
+
+  async function handleAvatarSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ກະລຸນາເລືອກໄຟລ໌ຮູບພາບ" });
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ຮູບພາບຕ້ອງມີຂະໜາດບໍ່ເກີນ 5MB" });
+      return;
+    }
+
+    const localPreview = URL.createObjectURL(file);
+    setAvatarPreview(localPreview);
+    setAvatarUploading(true);
+
+    try {
+      const { uploadURL, objectPath } = await requestUpload.mutateAsync({
+        data: { name: file.name, size: file.size, contentType: file.type },
+      });
+      await fetch(uploadURL, {
+        method: "PUT",
+        body: file,
+        headers: { "Content-Type": file.type },
+      });
+      const updated = await updateMutation.mutateAsync({
+        data: { avatarUrl: objectPath },
+      });
+      queryClient.setQueryData(getGetCurrentUserQueryKey(), updated);
+      toast({ title: "ອັບໂຫຼດສຳເລັດ", description: "ຮູບໂປຣໄຟລ໌ຖືກອັບເດດແລ້ວ" });
+    } catch {
+      setAvatarPreview(null);
+      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດອັບໂຫຼດຮູບໄດ້" });
+    } finally {
+      setAvatarUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
   }
 
-  function cancelEditing(u: CurrentUser) {
-    setFullName(u.fullName ?? "");
-    setDepartment(u.department ?? "");
-    setEditing(false);
+  async function saveProfile() {
+    if (!fullName.trim()) {
+      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ກະລຸນາໃສ່ຊື່" });
+      return;
+    }
+    setProfileSaving(true);
+    try {
+      const updated = await updateMutation.mutateAsync({
+        data: {
+          fullName: fullName.trim(),
+          phone: phone.trim(),
+          department: department,
+        },
+      });
+      queryClient.setQueryData(getGetCurrentUserQueryKey(), updated);
+      toast({ title: "ບັນທຶກສຳເລັດ", description: "ຂໍ້ມູນໂປຣໄຟລ໌ຖືກອັບເດດແລ້ວ" });
+    } catch {
+      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດບັນທຶກໄດ້" });
+    } finally {
+      setProfileSaving(false);
+    }
+  }
+
+  async function changePassword() {
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ກະລຸນາໃສ່ຂໍ້ມູນທຸກຊ່ອງ" });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ລະຫັດຜ່ານໃໝ່ບໍ່ຕົງກັນ" });
+      return;
+    }
+    if (newPassword.length < 8) {
+      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ລະຫັດຜ່ານຕ້ອງມີຢ່າງໜ້ອຍ 8 ຕົວ" });
+      return;
+    }
+    setPasswordSaving(true);
+    try {
+      await clerkUser?.updatePassword({
+        currentPassword,
+        newPassword,
+      });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      toast({ title: "ປ່ຽນລະຫັດຜ່ານສຳເລັດ" });
+    } catch (err: unknown) {
+      const msg =
+        (err as { errors?: Array<{ message?: string }> })?.errors?.[0]?.message ??
+        "ລະຫັດຜ່ານປັດຈຸບັນບໍ່ຖືກຕ້ອງ";
+      toast({ variant: "destructive", title: "ຜິດພາດ", description: msg });
+    } finally {
+      setPasswordSaving(false);
+    }
+  }
+
+  async function saveLanguage(val: string) {
+    setLanguage(val);
+    setLangSaving(true);
+    try {
+      const updated = await updateMutation.mutateAsync({
+        data: { languagePreference: val },
+      });
+      queryClient.setQueryData(getGetCurrentUserQueryKey(), updated);
+      toast({ title: "ບັນທຶກສຳເລັດ", description: "ການຕັ້ງຄ່າພາສາຖືກອັບເດດແລ້ວ" });
+    } catch {
+      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດບັນທຶກໄດ້" });
+    } finally {
+      setLangSaving(false);
+    }
   }
 
   if (isLoading) {
@@ -110,8 +296,8 @@ export default function Settings() {
   if (!user) return null;
 
   const roleInfo = ROLE_LABELS[user.role] ?? ROLE_LABELS["EMPLOYEE"];
-  const avatarUrl = clerkUser?.imageUrl;
   const initials = getInitials(user.fullName || "U");
+  const hasPasswordAuth = clerkUser?.passwordEnabled;
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-10 max-w-lg">
@@ -121,10 +307,17 @@ export default function Settings() {
       </div>
 
       <div className="flex items-center gap-4">
-        <div className="relative shrink-0">
-          {avatarUrl ? (
+        <div className="relative shrink-0 group">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={handleAvatarSelect}
+          />
+          {avatarSrc ? (
             <img
-              src={avatarUrl}
+              src={avatarSrc}
               alt={user.fullName}
               className="w-20 h-20 rounded-full object-cover border-2 border-border"
             />
@@ -133,14 +326,27 @@ export default function Settings() {
               <span className="text-xl font-bold text-primary">{initials}</span>
             </div>
           )}
-          <div className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-background border border-border flex items-center justify-center">
-            <User className="w-3 h-3 text-muted-foreground" />
-          </div>
+          <button
+            type="button"
+            className="absolute inset-0 rounded-full bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={avatarUploading}
+          >
+            {avatarUploading ? (
+              <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+            ) : (
+              <Camera className="w-5 h-5 text-white" />
+            )}
+          </button>
         </div>
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <h2 className="text-lg font-bold truncate">{user.fullName}</h2>
-            <Badge data-testid="text-user-role" variant={roleInfo.color as "default" | "secondary"} className="text-xs">
+            <Badge
+              data-testid="text-user-role"
+              variant={roleInfo.color as "default" | "secondary"}
+              className="text-xs"
+            >
               {roleInfo.label}
             </Badge>
           </div>
@@ -153,126 +359,182 @@ export default function Settings() {
               {user.department}
             </p>
           )}
+          <p className="text-xs text-muted-foreground/60 mt-1">ກົດທີ່ຮູບເພື່ອປ່ຽນ</p>
         </div>
       </div>
 
-      <div className="rounded-2xl border border-card-border bg-card overflow-hidden">
-        <div className="flex items-center justify-between px-4 py-3 border-b bg-muted/20">
-          <span className="text-sm font-semibold">ຂໍ້ມູນໂປຣໄຟລ໌</span>
-          {!editing ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-8 gap-1.5 text-xs"
-              onClick={() => startEditing(user)}
-            >
-              <Pencil className="w-3.5 h-3.5" />
-              ແກ້ໄຂ
-            </Button>
-          ) : (
-            <div className="flex gap-1.5">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-8 gap-1 text-xs"
-                onClick={() => cancelEditing(user)}
-                disabled={updateMutation.isPending}
-              >
-                <X className="w-3.5 h-3.5" />
-                ຍົກເລີກ
-              </Button>
-              <Button
-                size="sm"
-                className="h-8 gap-1 text-xs"
-                onClick={() =>
-                  updateMutation.mutate({
-                    data: {
-                      fullName: fullName.trim() || user.fullName,
-                      department: department.trim(),
-                    },
-                  })
-                }
-                disabled={updateMutation.isPending || !fullName.trim()}
-              >
-                <Save className="w-3.5 h-3.5" />
-                {updateMutation.isPending ? "ກຳລັງບັນທຶກ…" : "ບັນທຶກ"}
-              </Button>
-            </div>
-          )}
-        </div>
-
-        <div className="p-4 space-y-4">
-          <ProfileField
-            label="ຊື່ ແລະ ນາມສະກຸນ *"
-            value={editing ? fullName : (user.fullName ?? "")}
-            editing={editing}
-            onChange={setFullName}
+      <SectionCard icon={<User className="w-4 h-4" />} title="ຂໍ້ມູນໂປຣໄຟລ໌">
+        <div className="space-y-1.5">
+          <Label className="text-xs text-muted-foreground">ຊື່ ແລະ ນາມສະກຸນ *</Label>
+          <Input
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
             placeholder="ຊື່ເຕັມ"
+            className="h-9"
           />
+        </div>
 
-          <ProfileField
-            label="ລະຫັດພະນັກງານ"
-            value={user.employeeCode ?? ""}
-            editing={editing}
-            readOnly
-            placeholder="ກຳນົດໂດຍຜູ້ດູແລລະບົບ"
+        <div className="space-y-1.5">
+          <Label className="text-xs text-muted-foreground">ອີເມລ (ເບິ່ງໄດ້, ແກ້ໄຂບໍ່ໄດ້)</Label>
+          <div className="h-9 px-3 flex items-center rounded-md border text-sm bg-muted/50 text-muted-foreground">
+            {user.email || "—"}
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label className="text-xs text-muted-foreground">ເບີໂທລະສັບ</Label>
+          <Input
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="ເຊັ່ນ: +856 20 XXXX XXXX"
+            className="h-9"
+            type="tel"
           />
+        </div>
 
-          <ProfileField
-            label="ພະແນກ"
-            value={editing ? department : (user.department ?? "")}
-            editing={editing}
-            onChange={setDepartment}
-            placeholder="ເຊັ່ນ: ໄອທີ, ການຕະຫຼາດ"
-          />
+        <div className="space-y-1.5">
+          <Label className="text-xs text-muted-foreground">ພະແນກ</Label>
+          <Select value={department} onValueChange={setDepartment}>
+            <SelectTrigger className="h-9">
+              <SelectValue placeholder="ເລືອກພະແນກ" />
+            </SelectTrigger>
+            <SelectContent>
+              {DEPARTMENTS.map((d) => (
+                <SelectItem key={d.value} value={d.value}>
+                  {d.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
 
-          {!editing && (
-            <p className="text-xs text-muted-foreground pt-1">
-              ກົດ "ແກ້ໄຂ" ເພື່ອປ່ຽນແປງຂໍ້ມູນ
-            </p>
+        <div className="space-y-1.5">
+          <Label className="text-xs text-muted-foreground">ລະຫັດພະນັກງານ</Label>
+          <div className="h-9 px-3 flex items-center rounded-md border text-sm bg-muted/50 text-muted-foreground">
+            {user.employeeCode || <span className="italic text-xs">ກຳນົດໂດຍຜູ້ດູແລລະບົບ</span>}
+          </div>
+        </div>
+
+        <Button
+          className="w-full gap-2"
+          onClick={saveProfile}
+          disabled={profileSaving || !fullName.trim()}
+        >
+          {profileSaving ? (
+            <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+          ) : (
+            <Save className="w-4 h-4" />
           )}
-        </div>
-      </div>
+          {profileSaving ? "ກຳລັງບັນທຶກ…" : "ບັນທຶກຂໍ້ມູນ"}
+        </Button>
+      </SectionCard>
 
-      <div className="rounded-2xl border border-card-border bg-card overflow-hidden">
-        <div className="px-4 py-3 border-b bg-muted/20">
-          <span className="text-sm font-semibold">ບັນຊີ</span>
-        </div>
-        <div className="p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium">ສິດທິການເຂົ້າເຖິງ</p>
-              <p className="text-xs text-muted-foreground mt-0.5">ກຳນົດໂດຍຜູ້ດູແລລະບົບ</p>
-            </div>
-            <Badge
-              variant={roleInfo.color as "default" | "secondary"}
-              data-testid="text-user-role"
-            >
-              {roleInfo.label}
-              {/* English role name for e2e selectors */}
-              <span className="sr-only">
-                {" "}({user.role.charAt(0).toUpperCase() + user.role.slice(1).toLowerCase()})
-              </span>
-            </Badge>
-          </div>
-          <Separator />
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium">ອອກຈາກລະບົບ</p>
-              <p className="text-xs text-muted-foreground mt-0.5">ສິ້ນສຸດ session ປະຈຸບັນ</p>
-            </div>
+      <SectionCard icon={<Shield className="w-4 h-4" />} title="ຄວາມປອດໄພ">
+        {hasPasswordAuth ? (
+          <>
+            <PasswordInput
+              label="ລະຫັດຜ່ານປັດຈຸບັນ"
+              value={currentPassword}
+              onChange={setCurrentPassword}
+              placeholder="ລະຫັດຜ່ານປັດຈຸບັນ"
+            />
+            <PasswordInput
+              label="ລະຫັດຜ່ານໃໝ່"
+              value={newPassword}
+              onChange={setNewPassword}
+              placeholder="ຢ່າງໜ້ອຍ 8 ຕົວອັກສອນ"
+            />
+            <PasswordInput
+              label="ຢືນຢັນລະຫັດຜ່ານໃໝ່"
+              value={confirmPassword}
+              onChange={setConfirmPassword}
+              placeholder="ພິມລະຫັດຜ່ານໃໝ່ອີກຄັ້ງ"
+            />
             <Button
-              variant="destructive"
-              size="sm"
-              className="gap-1.5"
-              onClick={() => signOut()}
+              className="w-full gap-2"
+              variant="secondary"
+              onClick={changePassword}
+              disabled={passwordSaving || !currentPassword || !newPassword || !confirmPassword}
             >
-              <LogOut className="w-4 h-4" />
-              ອອກ
+              {passwordSaving ? (
+                <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+              ) : (
+                <Lock className="w-4 h-4" />
+              )}
+              {passwordSaving ? "ກຳລັງປ່ຽນ…" : "ປ່ຽນລະຫັດຜ່ານ"}
             </Button>
+          </>
+        ) : (
+          <div className="text-center py-2 space-y-1">
+            <p className="text-sm text-muted-foreground">
+              ບັນຊີຂອງທ່ານໃຊ້ການເຂົ້າສູ່ລະບົບຜ່ານ Google ຫຼື OAuth
+            </p>
+            <p className="text-xs text-muted-foreground/70">
+              ການປ່ຽນລະຫັດຜ່ານບໍ່ສາມາດໃຊ້ໄດ້ກັບບັນຊີປະເພດນີ້
+            </p>
           </div>
+        )}
+
+        <Separator />
+
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-sm font-medium">ສິດທິການເຂົ້າເຖິງ</p>
+            <p className="text-xs text-muted-foreground mt-0.5">ກຳນົດໂດຍຜູ້ດູແລລະບົບ</p>
+          </div>
+          <Badge
+            variant={roleInfo.color as "default" | "secondary"}
+          >
+            {roleInfo.label}
+            <span className="sr-only">
+              {" "}({user.role.charAt(0).toUpperCase() + user.role.slice(1).toLowerCase()})
+            </span>
+          </Badge>
         </div>
-      </div>
+
+        <Separator />
+
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-sm font-medium">ອອກຈາກລະບົບ</p>
+            <p className="text-xs text-muted-foreground mt-0.5">ສິ້ນສຸດ session ປັດຈຸບັນ</p>
+          </div>
+          <Button
+            variant="destructive"
+            size="sm"
+            className="gap-1.5"
+            onClick={() => signOut()}
+          >
+            <LogOut className="w-4 h-4" />
+            ອອກ
+          </Button>
+        </div>
+      </SectionCard>
+
+      <SectionCard icon={<Globe className="w-4 h-4" />} title="ການຕັ້ງຄ່າ">
+        <div className="space-y-1.5">
+          <Label className="text-xs text-muted-foreground">ພາສາ (Language)</Label>
+          <Select
+            value={language}
+            onValueChange={saveLanguage}
+            disabled={langSaving}
+          >
+            <SelectTrigger className="h-9">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {LANGUAGES.map((l) => (
+                <SelectItem key={l.value} value={l.value}>
+                  {l.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground/60">
+            ການຕັ້ງຄ່ານີ້ຈະຖືກບັນທຶກໂດຍອັດຕະໂນມັດ
+          </p>
+        </div>
+      </SectionCard>
     </div>
   );
 }
