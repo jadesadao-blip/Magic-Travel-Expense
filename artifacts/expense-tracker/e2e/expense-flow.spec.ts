@@ -23,6 +23,46 @@ const EMPLOYEE_EMAIL = "magic.employee@example.com";
 const EXPENSE_AMOUNT = 250000;
 const EXPENSE_AMOUNT_TEXT = "250,000";
 
+test("FAB from dashboard opens trip picker when multiple trips exist", async ({ page }) => {
+  await signInAs(page, EMPLOYEE_EMAIL);
+
+  const { tripId: tripId1 } = await createTrip(page, {
+    prefix: "E2E Picker A",
+    navigate: false,
+  });
+  const { tripId: tripId2 } = await createTrip(page, {
+    prefix: "E2E Picker B",
+    navigate: false,
+  });
+
+  try {
+    await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+    await page.waitForURL("**/dashboard", { timeout: 20_000 });
+
+    await page.getByTestId("fab-add-expense-global").click();
+
+    const pickerDialog = page.getByRole("dialog");
+    await expect(pickerDialog).toBeVisible({ timeout: 10_000 });
+    await expect(pickerDialog.getByTestId(`picker-trip-${tripId1}`)).toBeVisible();
+    await expect(pickerDialog.getByTestId(`picker-trip-${tripId2}`)).toBeVisible();
+
+    await pickerDialog.getByTestId(`picker-trip-${tripId1}`).click();
+
+    await expect(page.getByTestId("button-save-expense")).toBeVisible({ timeout: 10_000 });
+
+    const description = `Dashboard FAB ${Date.now()}`;
+    await page.getByTestId("input-description").fill(description);
+    await page.getByTestId("input-amount").fill(String(EXPENSE_AMOUNT));
+    await page.getByTestId("select-category").click();
+    await page.getByRole("option").first().click();
+    await page.getByTestId("button-save-expense").click();
+
+    await expect(page.getByTestId("button-save-expense")).toBeHidden({ timeout: 20_000 });
+  } finally {
+    await apiFetch(page, "DELETE", `/trips/${tripId1}`);
+    await apiFetch(page, "DELETE", `/trips/${tripId2}`);
+  }
+});
 
 test("create a trip, add an expense, and see it on detail, summary, and dashboard", async ({
   page,
