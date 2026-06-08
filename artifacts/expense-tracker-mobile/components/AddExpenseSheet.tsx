@@ -13,7 +13,7 @@ import type { TripDetail, Expense } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useQueryClient } from "@tanstack/react-query";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -51,6 +51,13 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const isEditMode = expense != null;
+
+  const defaultCategoryId = useMemo<number | null>(() => {
+    const vCat = trip.categories?.find((c) => c.categoryName.startsWith("V."));
+    if (vCat) return vCat.id;
+    if (trip.categories?.length) return trip.categories[0].id;
+    return null;
+  }, [trip.categories]);
 
   const { mutateAsync: requestUpload } = useRequestUploadUrl();
   const { mutateAsync: scanReceipt } = useScanReceipt();
@@ -95,7 +102,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
     expense?.expenseDate ?? todayString()
   );
   const [categoryId, setCategoryId] = useState<number | null>(
-    expense?.categoryId ?? null
+    isEditMode ? (expense?.categoryId ?? null) : defaultCategoryId
   );
   const [isNoBill, setIsNoBill] = useState(expense?.isNoBill ?? false);
   const [remark, setRemark] = useState(expense?.remark ?? "");
@@ -115,7 +122,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
     setAmount("");
     setCurrency(trip.baseCurrency);
     setExpenseDate(todayString());
-    setCategoryId(null);
+    setCategoryId(defaultCategoryId);
     setIsNoBill(false);
     setRemark("");
     setFocusedField(null);
@@ -673,23 +680,23 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
           </View>
         )}
 
-        {isNoBill && (
-          <View>
-            <Text style={s.label}>ເຫດຜົນ (ບັງຄັບ) *</Text>
-            <TextInput
-              style={[s.input, s.textArea, focusedField === "remark" && s.inputFocused]}
-              value={remark}
-              onChangeText={setRemark}
-              placeholder="ລະບຸເຫດຜົນທີ່ບໍ່ມີໃບບິນ"
-              placeholderTextColor={colors.mutedForeground}
-              selectionColor={colors.primary}
-              onFocus={() => setFocusedField("remark")}
-              onBlur={() => setFocusedField(null)}
-              multiline
-              numberOfLines={3}
-            />
-          </View>
-        )}
+        <View>
+          <Text style={s.label}>
+            {isNoBill ? "ເຫດຜົນ (ບັງຄັບ) *" : "ໝາຍເຫດ"}
+          </Text>
+          <TextInput
+            style={[s.input, s.textArea, focusedField === "remark" && s.inputFocused]}
+            value={remark}
+            onChangeText={setRemark}
+            placeholder={isNoBill ? "ລະບຸເຫດຜົນທີ່ບໍ່ມີໃບບິນ" : "ໝາຍເຫດເພີ່ມເຕີມ (ຖ້າມີ)"}
+            placeholderTextColor={colors.mutedForeground}
+            selectionColor={colors.primary}
+            onFocus={() => setFocusedField("remark")}
+            onBlur={() => setFocusedField(null)}
+            multiline
+            numberOfLines={3}
+          />
+        </View>
       </View>
     );
   }
