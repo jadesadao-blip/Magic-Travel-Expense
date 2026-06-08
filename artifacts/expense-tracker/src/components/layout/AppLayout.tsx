@@ -1,6 +1,6 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, Plane, Settings as SettingsIcon, ShieldCheck } from "lucide-react";
+import { LayoutDashboard, Plane, Settings as SettingsIcon, ShieldCheck, Users } from "lucide-react";
 import { useGetCurrentUser } from "@workspace/api-client-react";
 
 interface AppLayoutProps {
@@ -16,7 +16,10 @@ export default function AppLayout({ children }: AppLayoutProps) {
     { href: "/trips", label: "ການເດີນທາງ", icon: Plane },
     { href: "/settings", label: "ຕັ້ງຄ່າ", icon: SettingsIcon },
     ...(user?.role === "ADMIN"
-      ? [{ href: "/admin/categories", label: "Admin", icon: ShieldCheck }]
+      ? [
+          { href: "/admin/categories", label: "ໝວດໝູ່", icon: ShieldCheck },
+          { href: "/admin/users", label: "ຜູ້ໃຊ້", icon: Users },
+        ]
       : []),
   ];
 

@@ -1,5 +1,5 @@
-import { Router, type IRouter, type Request, type Response } from "express";
-import { eq } from "drizzle-orm";
+import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
+import { eq, asc } from "drizzle-orm";
 import { Readable } from "stream";
 import { db, usersTable } from "@workspace/db";
 import {
@@ -9,6 +9,16 @@ import {
 } from "@workspace/api-zod";
 import { requireAuth } from "../lib/auth";
 import { ObjectStorageService, ObjectNotFoundError, parseUploadOwnerId } from "../lib/objectStorage";
+
+function requireAdmin(req: Request, res: Response, next: NextFunction): void {
+  if (req.appUser?.role !== "ADMIN") {
+    res.status(403).json({ error: "Admin ເທົ່ານັ້ນ" });
+    return;
+  }
+  next();
+}
+
+const ALLOWED_ROLES = new Set(["EMPLOYEE", "MANAGER", "FINANCE"]);
 
 const router: IRouter = Router();
 const objectStorageService = new ObjectStorageService();
@@ -134,5 +144,57 @@ router.get("/me/avatar", requireAuth, async (req: Request, res: Response): Promi
     res.status(500).json({ error: "Failed to serve avatar" });
   }
 });
+
+router.get("/admin/users", requireAuth, requireAdmin, async (_req, res): Promise<void> => {
+  const users = await db
+    .select({
+      id: usersTable.id,
+      employeeCode: usersTable.employeeCode,
+      fullName: usersTable.fullName,
+      email: usersTable.email,
+      role: usersTable.role,
+      department: usersTable.department,
+      createdAt: usersTable.createdAt,
+    })
+    .from(usersTable)
+    .orderBy(asc(usersTable.id));
+  res.json(users);
+});
+
+router.patch(
+  "/admin/users/:userId/role",
+  requireAuth,
+  requireAdmin,
+  async (req: Request, res: Response): Promise<void> => {
+    const userId = Number(req.params.userId);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      res.status(400).json({ error: "Invalid userId" });
+      return;
+    }
+    const { role } = req.body as { role?: unknown };
+    if (typeof role !== "string" || !ALLOWED_ROLES.has(role)) {
+      res.status(400).json({ error: "role must be EMPLOYEE, MANAGER, or FINANCE" });
+      return;
+    }
+    const [updated] = await db
+      .update(usersTable)
+      .set({ role })
+      .where(eq(usersTable.id, userId))
+      .returning({
+        id: usersTable.id,
+        employeeCode: usersTable.employeeCode,
+        fullName: usersTable.fullName,
+        email: usersTable.email,
+        role: usersTable.role,
+        department: usersTable.department,
+        createdAt: usersTable.createdAt,
+      });
+    if (!updated) {
+      res.status(404).json({ error: "User not found" });
+      return;
+    }
+    res.json(updated);
+  },
+);
 
 export default router;

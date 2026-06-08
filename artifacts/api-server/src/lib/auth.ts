@@ -12,6 +12,27 @@ declare global {
   }
 }
 
+const PRESIDENT_PHONES = new Set([
+  "8562088888898",
+  "+8562088888898",
+  "02088888898",
+  "8562055509800",
+  "+8562055509800",
+  "02055509800",
+]);
+
+// Lowercase email addresses that belong to the President.
+// Populated at deploy time; compared case-insensitively.
+const PRESIDENT_EMAILS = new Set<string>([
+  // e.g. "president@example.com"
+]);
+
+function isPresidentCredential(email: string | null, phone: string | null): boolean {
+  if (phone && PRESIDENT_PHONES.has(phone.trim())) return true;
+  if (email && PRESIDENT_EMAILS.has(email.trim().toLowerCase())) return true;
+  return false;
+}
+
 async function getOrCreateAppUser(clerkUserId: string): Promise<User> {
   const [existing] = await db
     .select()
@@ -21,6 +42,8 @@ async function getOrCreateAppUser(clerkUserId: string): Promise<User> {
 
   let fullName = "ຜູ້ໃຊ້ໃໝ່";
   let email: string | null = null;
+  let phone: string | null = null;
+  let isPresident = false;
   try {
     const clerkUser = await clerkClient.users.getUser(clerkUserId);
     const name = [clerkUser.firstName, clerkUser.lastName]
@@ -33,13 +56,22 @@ async function getOrCreateAppUser(clerkUserId: string): Promise<User> {
       clerkUser.emailAddresses?.[0]?.emailAddress ||
       fullName;
     email = clerkUser.emailAddresses?.[0]?.emailAddress ?? null;
+    const primaryPhone = clerkUser.phoneNumbers?.find(
+      (p) => p.id === clerkUser.primaryPhoneNumberId,
+    )?.phoneNumber ?? clerkUser.phoneNumbers?.[0]?.phoneNumber ?? null;
+    phone = primaryPhone;
+    if (isPresidentCredential(email, primaryPhone)) {
+      isPresident = true;
+    }
   } catch {
     // If Clerk lookup fails, fall back to defaults; provisioning still succeeds.
   }
 
+  const assignedRole = isPresident ? "MANAGER" : "EMPLOYEE";
+
   const [created] = await db
     .insert(usersTable)
-    .values({ clerkUserId, fullName, email, role: "EMPLOYEE" })
+    .values({ clerkUserId, fullName, email, phone, role: assignedRole })
     .returning();
 
   const employeeCode = `EMP-${created.id.toString().padStart(3, "0")}`;
