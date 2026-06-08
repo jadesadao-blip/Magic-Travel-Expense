@@ -191,9 +191,13 @@ export default function Settings() {
         body: file,
         headers: { "Content-Type": file.type },
       });
-      const updated = await updateMutation.mutateAsync({
-        data: { avatarUrl: objectPath },
+      const finalizeRes = await fetch("/api/me/avatar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ objectPath }),
       });
+      if (!finalizeRes.ok) throw new Error("Avatar finalize failed");
+      const updated = await finalizeRes.json();
       queryClient.setQueryData(getGetCurrentUserQueryKey(), updated);
       toast({ title: "ອັບໂຫຼດສຳເລັດ", description: "ຮູບໂປຣໄຟລ໌ຖືກອັບເດດແລ້ວ" });
     } catch {

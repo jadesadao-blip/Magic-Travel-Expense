@@ -43,12 +43,13 @@ router.patch("/me", requireAuth, async (req: Request, res: Response): Promise<vo
 
   const { role: _ignoredRole, avatarUrl, ...rest } = parsed.data;
 
-  // If a new avatarUrl/objectPath is provided, validate the uploader owns it
+  // If a new avatarUrl/objectPath is provided, validate the uploader owns it.
+  // Reject both non-upload paths (uploadOwnerId === null) and paths owned by another user.
   let resolvedAvatarUrl: string | undefined = undefined;
   if (avatarUrl !== undefined) {
     const uploadOwnerId = parseUploadOwnerId(avatarUrl);
-    if (uploadOwnerId !== null && uploadOwnerId !== req.appUser!.id) {
-      res.status(403).json({ error: "Cannot use another user's upload" });
+    if (uploadOwnerId === null || uploadOwnerId !== req.appUser!.id) {
+      res.status(403).json({ error: "avatarUrl must be an owner-scoped upload path for the current user" });
       return;
     }
     resolvedAvatarUrl = avatarUrl;
@@ -62,6 +63,34 @@ router.patch("/me", requireAuth, async (req: Request, res: Response): Promise<vo
   const [updated] = await db
     .update(usersTable)
     .set(updateData)
+    .where(eq(usersTable.id, req.appUser!.id))
+    .returning();
+
+  res.json(UpdateCurrentUserResponse.parse(serializeUser(updated)));
+});
+
+/**
+ * POST /me/avatar
+ *
+ * Finalize an avatar upload: validate the objectPath is owned by the current
+ * user, persist it as the user's avatarUrl, and return the updated user.
+ */
+router.post("/me/avatar", requireAuth, async (req: Request, res: Response): Promise<void> => {
+  const { objectPath } = req.body ?? {};
+  if (typeof objectPath !== "string" || !objectPath) {
+    res.status(400).json({ error: "objectPath is required" });
+    return;
+  }
+
+  const uploadOwnerId = parseUploadOwnerId(objectPath);
+  if (uploadOwnerId === null || uploadOwnerId !== req.appUser!.id) {
+    res.status(403).json({ error: "objectPath must be an owner-scoped upload path for the current user" });
+    return;
+  }
+
+  const [updated] = await db
+    .update(usersTable)
+    .set({ avatarUrl: objectPath })
     .where(eq(usersTable.id, req.appUser!.id))
     .returning();
 
