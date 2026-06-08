@@ -2,6 +2,7 @@ import {
   useGetTrip,
   useGetTripTimeline,
   useDeleteExpense,
+  useTransitionTripStatus,
   getGetTripQueryKey,
   getGetTripTimelineQueryKey,
   getGetTripSummaryQueryKey,
@@ -322,6 +323,14 @@ export default function TripDetailScreen() {
     isRefetching,
   } = useGetTripTimeline(tripId);
 
+  const { mutate: transitionStatus, isPending: isTransitioning } = useTransitionTripStatus({
+    mutation: {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: getGetTripQueryKey(tripId) });
+      },
+    },
+  });
+
   const { mutate: deleteExpense } = useDeleteExpense({
     mutation: {
       onSuccess: () => {
@@ -564,6 +573,34 @@ export default function TripDetailScreen() {
             </Pressable>
           </View>
         </View>
+
+        {trip.status === "REJECTED" && (
+          <View style={s.rejectionBanner}>
+            <View style={s.rejectionHeader}>
+              <Feather name="alert-triangle" size={16} color={colors.destructive} />
+              <Text style={s.rejectionTitle}>ໃບຄຳຮ້ອງຖືກຕີກັບ — ຕ້ອງແກ້ໄຂ</Text>
+            </View>
+            {trip.rejectionNote ? (
+              <View style={s.rejectionNoteBox}>
+                <Text style={s.rejectionNoteLabel}>ຄຳເຫັນຈາກຜູ້ອະນຸມັດ</Text>
+                <Text style={s.rejectionNoteText}>{trip.rejectionNote}</Text>
+              </View>
+            ) : (
+              <Text style={s.rejectionHint}>
+                ກະລຸນາແກ້ໄຂລາຍການ ຫຼື ຂໍ້ມູນ ແລ້ວຍື່ນຂໍອະນຸມັດໃໝ່ອີກຄັ້ງ.
+              </Text>
+            )}
+            <Pressable
+              testID="btn-acknowledge-rejection"
+              style={({ pressed }) => [s.rejectionBtn, pressed && { opacity: 0.8 }, isTransitioning && { opacity: 0.6 }]}
+              onPress={() => transitionStatus({ tripId, data: { status: "ACTIVE" } })}
+              disabled={isTransitioning}
+            >
+              <Feather name="rotate-ccw" size={15} color={colors.primaryForeground} />
+              <Text style={s.rejectionBtnText}>ຮັບຊາບ ແລະ ໄປແກ້ໄຂ</Text>
+            </Pressable>
+          </View>
+        )}
 
         {trip.categories && trip.categories.length > 0 && (
           <View style={{ paddingHorizontal: 16, marginBottom: 16 }}>
@@ -969,6 +1006,68 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       gap: 8,
     },
     fabText: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 14,
+      color: colors.primaryForeground,
+    },
+    rejectionBanner: {
+      marginHorizontal: 16,
+      marginBottom: 16,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: colors.destructive + "66",
+      backgroundColor: colors.destructive + "0D",
+      padding: 14,
+      gap: 10,
+    },
+    rejectionHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    rejectionTitle: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 13,
+      color: colors.destructive,
+      flex: 1,
+    },
+    rejectionNoteBox: {
+      borderRadius: colors.radius,
+      backgroundColor: colors.destructive + "1A",
+      borderWidth: 1,
+      borderColor: colors.destructive + "40",
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      gap: 4,
+    },
+    rejectionNoteLabel: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 10,
+      color: colors.destructive,
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
+    },
+    rejectionNoteText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 13,
+      color: colors.foreground,
+      lineHeight: 18,
+    },
+    rejectionHint: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+    },
+    rejectionBtn: {
+      backgroundColor: colors.primary,
+      borderRadius: colors.radius,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      paddingVertical: 12,
+      gap: 8,
+    },
+    rejectionBtnText: {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 14,
       color: colors.primaryForeground,
