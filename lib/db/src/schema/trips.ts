@@ -6,6 +6,7 @@ import {
   date,
   jsonb,
   timestamp,
+  boolean,
 } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -25,6 +26,7 @@ export const tripsTable = pgTable("trips", {
     .$type<TripExchangeRate[]>()
     .notNull()
     .default([]),
+  planEdited: boolean("plan_edited").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

@@ -124,6 +124,7 @@ vi.mock("../lib/tripData", () => ({
     totalSpent,
     exchangeRates: trip.exchangeRates ?? [],
     createdAt: trip.createdAt,
+    planEdited: trip.planEdited ?? false,
   }),
   serializeCategory: (cat: any, spent: number) => ({
     id: cat.id,

@@ -209,7 +209,8 @@ export const GetTripResponse = zod.object({
   "currency": zod.string().min(1),
   "rate": zod.number()
 })),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "planEdited": zod.boolean().optional().default(false)
 }).and(zod.object({
   "categories": zod.array(zod.object({
   "id": zod.number(),
@@ -246,6 +247,12 @@ export const UpdateTripBody = zod.object({
   "exchangeRates": zod.array(zod.object({
   "currency": zod.string().min(1),
   "rate": zod.number()
+})).optional(),
+  "replaceCategories": zod.array(zod.object({
+  "categoryName": zod.string(),
+  "subItem": zod.string().optional(),
+  "allocatedAmount": zod.number(),
+  "currency": zod.string()
 })).optional()
 })
 
@@ -268,7 +275,8 @@ export const UpdateTripResponse = zod.object({
   "currency": zod.string().min(1),
   "rate": zod.number()
 })),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "planEdited": zod.boolean().optional().default(false)
 }).and(zod.object({
   "categories": zod.array(zod.object({
   "id": zod.number(),

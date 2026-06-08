@@ -2,10 +2,12 @@ import React, { useState, useEffect, useMemo } from "react";
 import { useLocation } from "wouter";
 import {
   useCreateTrip,
+  useUpdateTrip,
   useListMasterCategories,
   getListTripsQueryKey,
   getGetDashboardQueryKey,
   getGetCurrentUserQueryKey,
+  getGetTripQueryKey,
   ExchangeRate,
   TripInputStatus,
   type CurrentUser,
@@ -101,6 +103,22 @@ export default function TripNew() {
     },
   });
 
+  const updateMutation = useUpdateTrip({
+    mutation: {
+      onSuccess: (data) => {
+        queryClient.invalidateQueries({ queryKey: getListTripsQueryKey() });
+        queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
+        if (editTripId) queryClient.invalidateQueries({ queryKey: getGetTripQueryKey(editTripId) });
+        sessionStorage.removeItem(TRIP_PREFILL_KEY);
+        toast({ title: "ອັບເດດສຳເລັດ", description: "ແຜນການຖືກບັນທຶກແລ້ວ." });
+        setLocation(`/trips/${data.id}`);
+      },
+      onError: () => {
+        toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດອັບເດດໄດ້." });
+      },
+    },
+  });
+
   const [tripName, setTripName] = useState("");
   const [destType, setDestType] = useState<DestinationType>("domestic");
   const [selectedDest, setSelectedDest] = useState("");
@@ -115,6 +133,7 @@ export default function TripNew() {
   });
   const [prefillBanner, setPrefillBanner] = useState("");
   const [prefillApplied, setPrefillApplied] = useState(false);
+  const [editTripId, setEditTripId] = useState<number | null>(null);
 
   // Apply prefill from sessionStorage once master categories are loaded
   useEffect(() => {
@@ -166,6 +185,28 @@ export default function TripNew() {
       }
       if (data.source === "template") setPrefillBanner(`ໃຊ້ແມ່ແບບ: ${data.templateName}`);
       if (data.source === "upload") setPrefillBanner("ດຶງຂໍ້ມູນຈາກໄຟລ໌ສຳເລັດ");
+      if (data.source === "edit" && data.editTripId) {
+        setEditTripId(data.editTripId as number);
+        if (data.tripName) setTripName(data.tripName as string);
+        if (data.destination) {
+          const dest = data.destination as string;
+          setDestType(dest.startsWith("ແຂວງ") || dest === "ວຽງຈັນ" ? "domestic" : "international");
+          setSelectedDest(dest);
+        }
+        if (data.startDate) {
+          const s = data.startDate as string;
+          setStartDate(s.includes("T") ? s.split("T")[0] : s);
+        }
+        if (data.endDate) {
+          const en = data.endDate as string;
+          setEndDate(en.includes("T") ? en.split("T")[0] : en);
+        }
+        if (data.baseCurrency) setBaseCurrency(data.baseCurrency as string);
+        if (Array.isArray(data.exchangeRates) && data.exchangeRates.length > 0) {
+          setExchangeRates(data.exchangeRates as ExchangeRate[]);
+        }
+        setPrefillBanner("ໂໝດແກ້ໄຂ — ການປ່ຽນແປງຈະຖືກບັນທຶກໃສ່ແຜນເດີມ");
+      }
     } catch {
       // invalid sessionStorage JSON — ignore
     }
@@ -246,18 +287,33 @@ export default function TripNew() {
         })),
     );
 
-    createMutation.mutate({
-      data: {
-        tripName: tripName.trim(),
-        destination: selectedDest,
-        startDate: new Date(startDate).toISOString(),
-        endDate: new Date(endDate).toISOString(),
-        baseCurrency,
-        status: "ACTIVE" as TripInputStatus,
-        categories,
-        exchangeRates,
-      },
-    });
+    if (editTripId) {
+      updateMutation.mutate({
+        tripId: editTripId,
+        data: {
+          tripName: tripName.trim(),
+          destination: selectedDest,
+          startDate: new Date(startDate).toISOString(),
+          endDate: new Date(endDate).toISOString(),
+          baseCurrency,
+          exchangeRates,
+          replaceCategories: categories,
+        },
+      });
+    } else {
+      createMutation.mutate({
+        data: {
+          tripName: tripName.trim(),
+          destination: selectedDest,
+          startDate: new Date(startDate).toISOString(),
+          endDate: new Date(endDate).toISOString(),
+          baseCurrency,
+          status: "ACTIVE" as TripInputStatus,
+          categories,
+          exchangeRates,
+        },
+      });
+    }
   };
 
   return (
@@ -270,7 +326,7 @@ export default function TripNew() {
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
-        <h1 className="text-xl font-bold">ສ້າງແຜນການເດີນທາງ</h1>
+        <h1 className="text-xl font-bold">{editTripId ? "ແກ້ໄຂແຜນການເດີນທາງ" : "ສ້າງແຜນການເດີນທາງ"}</h1>
       </div>
 
       {prefillBanner && (
@@ -534,9 +590,11 @@ export default function TripNew() {
             type="submit"
             onClick={handleSubmit}
             className="w-full h-12 text-base font-bold"
-            disabled={createMutation.isPending}
+            disabled={createMutation.isPending || updateMutation.isPending}
           >
-            {createMutation.isPending ? "ກຳລັງສ້າງ..." : "ບັນທຶກການເດີນທາງ"}
+            {editTripId
+              ? updateMutation.isPending ? "ກຳລັງອັບເດດ..." : "ບັນທຶກການປ່ຽນແປງ"
+              : createMutation.isPending ? "ກຳລັງສ້າງ..." : "ບັນທຶກການເດີນທາງ"}
           </Button>
         </div>
       </div>

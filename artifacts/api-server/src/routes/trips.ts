@@ -228,16 +228,46 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
     return;
   }
 
-  const { startDate, endDate, ...restUpdate } = parsed.data;
+  const { startDate, endDate, replaceCategories, ...restUpdate } = parsed.data;
+
+  const existingSpentMap = await spentByTrips([params.data.tripId]);
+  const hasExpenses = (existingSpentMap.get(params.data.tripId) ?? 0) > 0;
+
   const [updated] = await db
     .update(tripsTable)
     .set({
       ...restUpdate,
       ...(startDate !== undefined ? { startDate: toDateOnly(startDate) } : {}),
       ...(endDate !== undefined ? { endDate: toDateOnly(endDate) } : {}),
+      ...(hasExpenses ? { planEdited: true } : {}),
     })
     .where(eq(tripsTable.id, params.data.tripId))
     .returning();
+
+  if (replaceCategories !== undefined) {
+    await db
+      .delete(budgetCategoriesTable)
+      .where(eq(budgetCategoriesTable.tripId, updated.id));
+    if (replaceCategories.length > 0) {
+      const rates = (updated.exchangeRates ?? []) as {
+        currency: string;
+        rate: number;
+      }[];
+      await db.insert(budgetCategoriesTable).values(
+        replaceCategories.map((c) => {
+          const currency = c.currency ?? "LAK";
+          return {
+            tripId: updated.id,
+            categoryName: c.categoryName,
+            subItem: c.subItem ?? null,
+            allocatedAmount: c.allocatedAmount,
+            currency,
+            rateSnapshot: lakRate(currency, rates),
+          };
+        }),
+      );
+    }
+  }
 
   const categories = await db
     .select()

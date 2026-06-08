@@ -167,6 +167,7 @@ export function serializeTrip(
     totalSpent,
     exchangeRates: trip.exchangeRates ?? [],
     createdAt: trip.createdAt,
+    planEdited: trip.planEdited ?? false,
   };
 }
 

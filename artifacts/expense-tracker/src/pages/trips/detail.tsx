@@ -6,47 +6,65 @@ import {
   useGetTripTimeline, getGetTripTimelineQueryKey,
   useGetCurrentUser, getGetCurrentUserQueryKey,
   useTransitionTripStatus,
+  useDeleteTrip,
   getListTripsQueryKey,
+  getGetDashboardQueryKey,
 } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { format } from "date-fns";
-import { ArrowLeft, Receipt, Plus, TrendingDown, TrendingUp, Minus, CheckCircle, XCircle, Banknote, SendHorizonal, Play } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { format } from "date-fns";
+import {
+  ArrowLeft, Receipt, Plus, TrendingDown, TrendingUp, Minus,
+  CheckCircle, XCircle, Banknote, SendHorizonal, Play,
+  MoreVertical, Pencil, Trash2, AlertTriangle, FileText,
+} from "lucide-react";
 import { categoryLabel } from "@/lib/utils";
 import ExpenseEntryModal from "@/components/ExpenseEntryModal";
 import EditExpenseModal from "@/components/EditExpenseModal";
-import type { Expense } from "@workspace/api-client-react";
+import { useToast } from "@/hooks/use-toast";
+import type { Expense, TripDetail } from "@workspace/api-client-react";
+
+const TRIP_PREFILL_KEY = "trip_prefill";
 
 const CATEGORY_DOT_COLORS = [
-  "bg-blue-500",
-  "bg-violet-500",
-  "bg-amber-500",
-  "bg-emerald-500",
-  "bg-rose-500",
-  "bg-cyan-500",
-  "bg-orange-500",
-  "bg-pink-500",
-  "bg-teal-500",
-  "bg-indigo-500",
+  "bg-blue-500", "bg-violet-500", "bg-amber-500", "bg-emerald-500",
+  "bg-rose-500", "bg-cyan-500", "bg-orange-500", "bg-pink-500",
+  "bg-teal-500", "bg-indigo-500",
 ];
 
 function StatusBadge({ status }: { status: string }) {
-  switch (status) {
-    case "DRAFT":
-      return <Badge variant="secondary" className="text-xs px-2 py-0.5 font-semibold shrink-0">ຮ່າງ</Badge>;
-    case "ACTIVE":
-      return <Badge className="text-xs px-2 py-0.5 font-semibold bg-success text-success-foreground hover:bg-success/90 shrink-0">ດຳເນີນການ</Badge>;
-    case "SUBMITTED":
-      return <Badge className="text-xs px-2 py-0.5 font-semibold border border-warning/60 text-warning bg-warning/10 shrink-0">ລໍຖ້າກວດ</Badge>;
-    case "APPROVED":
-      return <Badge className="text-xs px-2 py-0.5 font-semibold border border-blue-500/60 text-blue-500 bg-blue-500/10 shrink-0">ອະນຸມັດແລ້ວ</Badge>;
-    case "CLEARED":
-      return <Badge className="text-xs px-2 py-0.5 font-semibold border border-primary/60 text-primary bg-primary/10 shrink-0">ສຳເລັດ</Badge>;
-    default:
-      return <Badge variant="secondary" className="text-xs shrink-0">{status}</Badge>;
-  }
+  const configs: Record<string, { label: string; className: string }> = {
+    DRAFT:     { label: "ຮ່າງ",       className: "bg-muted/70 text-muted-foreground border-muted-foreground/30" },
+    ACTIVE:    { label: "ດຳເນີນການ",  className: "bg-emerald-500/15 text-emerald-500 border-emerald-500/40 dark:text-emerald-400" },
+    SUBMITTED: { label: "ລໍຖ້າກວດ",  className: "bg-amber-500/15 text-amber-600 border-amber-500/40 dark:text-amber-400" },
+    APPROVED:  { label: "ອະນຸມັດ",   className: "bg-blue-500/15 text-blue-600 border-blue-500/40 dark:text-blue-400" },
+    CLEARED:   { label: "ສຳເລັດ",    className: "bg-primary/15 text-primary border-primary/40" },
+  };
+  const cfg = configs[status] ?? { label: status, className: "bg-muted text-muted-foreground border-border" };
+  return (
+    <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold border tracking-wide shrink-0 ${cfg.className}`}>
+      {cfg.label}
+    </span>
+  );
 }
 
 export default function TripDetail() {
@@ -54,45 +72,46 @@ export default function TripDetail() {
   const tripId = Number(params?.id);
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
+  const { toast } = useToast();
+
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const [reassignExpense, setReassignExpense] = useState<Expense | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
 
   const { data: trip, isLoading: isLoadingTrip } = useGetTrip(tripId, {
-    query: { enabled: !!tripId, queryKey: getGetTripQueryKey(tripId) }
+    query: { enabled: !!tripId, queryKey: getGetTripQueryKey(tripId) },
   });
 
   const { data: timeline, isLoading: isLoadingTimeline } = useGetTripTimeline(tripId, {
-    query: { enabled: !!tripId, queryKey: getGetTripTimelineQueryKey(tripId) }
+    query: { enabled: !!tripId, queryKey: getGetTripTimelineQueryKey(tripId) },
   });
 
   const { data: currentUser } = useGetCurrentUser({
-    query: { queryKey: getGetCurrentUserQueryKey() }
+    query: { queryKey: getGetCurrentUserQueryKey() },
   });
 
   const transitionMutation = useTransitionTripStatus();
+  const deleteMutation = useDeleteTrip();
 
-  const formatMoney = (val: number) => {
-    return new Intl.NumberFormat('en-LA', {
-      style: 'currency',
-      currency: 'LAK',
-      maximumFractionDigits: 0
-    }).format(val).replace('LAK', '₭');
-  };
+  const formatMoney = (val: number) =>
+    new Intl.NumberFormat("en-LA", {
+      style: "currency", currency: "LAK", maximumFractionDigits: 0,
+    }).format(val).replace("LAK", "₭");
 
   const formatMoneyCompact = (val: number) => {
     const abs = Math.abs(val);
-    const sign = val < 0 ? '-' : '';
+    const sign = val < 0 ? "-" : "";
     if (abs >= 1_000_000) return `${sign}${(abs / 1_000_000).toFixed(1)}M₭`;
     if (abs >= 1_000) return `${sign}${(abs / 1_000).toFixed(0)}K₭`;
     return `${sign}${abs}₭`;
   };
 
   const categoryColorMap = useMemo(() => {
-    const colorMap = new Map<number, string>();
+    const m = new Map<number, string>();
     (trip?.categories ?? []).forEach((cat, idx) => {
-      colorMap.set(cat.id, CATEGORY_DOT_COLORS[idx % CATEGORY_DOT_COLORS.length]);
+      m.set(cat.id, CATEGORY_DOT_COLORS[idx % CATEGORY_DOT_COLORS.length]);
     });
-    return colorMap;
+    return m;
   }, [trip]);
 
   function transition(status: string) {
@@ -107,8 +126,62 @@ export default function TripDetail() {
     );
   }
 
+  function handleEditPlan() {
+    if (!trip) return;
+    const prefillData = {
+      source: "edit",
+      editTripId: trip.id,
+      tripName: trip.tripName,
+      destination: trip.destination,
+      startDate: trip.startDate,
+      endDate: trip.endDate,
+      baseCurrency: trip.baseCurrency,
+      exchangeRates: trip.exchangeRates,
+      categories: trip.categories.map((c) => ({
+        categoryName: c.categoryName,
+        subItem: c.subItem ?? "",
+        allocatedAmount: c.allocatedAmount,
+        currency: c.currency,
+      })),
+    };
+    sessionStorage.setItem(TRIP_PREFILL_KEY, JSON.stringify(prefillData));
+    setLocation("/trips/new");
+  }
+
+  function handleDeleteConfirmed() {
+    deleteMutation.mutate(
+      { tripId },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getListTripsQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
+          toast({ title: "ລຶບສຳເລັດ", description: "ແຜນການເດີນທາງຖືກລຶບແລ້ວ." });
+          setLocation("/trips");
+        },
+        onError: () => {
+          toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດລຶບໄດ້." });
+        },
+      },
+    );
+    setDeleteConfirm(false);
+  }
+
+  function getDayStatus(totalLak: number, dailyBudget: number) {
+    if (dailyBudget <= 0) return "neutral";
+    const perc = totalLak / dailyBudget;
+    if (perc > 1) return "over";
+    if (perc > 0.8) return "warning";
+    return "good";
+  }
+
   if (isLoadingTrip || isLoadingTimeline) {
-    return <div className="p-4 space-y-4"><Skeleton className="h-40 w-full" /><Skeleton className="h-60 w-full" /></div>;
+    return (
+      <div className="p-4 space-y-4">
+        <Skeleton className="h-16 w-full" />
+        <Skeleton className="h-40 w-full" />
+        <Skeleton className="h-60 w-full" />
+      </div>
+    );
   }
 
   if (!trip) {
@@ -134,55 +207,107 @@ export default function TripDetail() {
   const isManager = currentUser?.role === "MANAGER" || currentUser?.role === "ADMIN";
   const isFinance = currentUser?.role === "FINANCE" || currentUser?.role === "ADMIN";
   const isLocked = status === "SUBMITTED" || status === "APPROVED" || status === "CLEARED";
-  const isOverBudget = trip.totalSpent > trip.totalBudget;
+  const isOverBudget = trip.totalSpent > trip.totalBudget && trip.totalBudget > 0;
   const isPending = transitionMutation.isPending;
 
-  function getDayStatus(totalLak: number, dailyBudget: number) {
-    if (dailyBudget <= 0) return "neutral";
-    const perc = totalLak / dailyBudget;
-    if (perc > 1) return "over";
-    if (perc > 0.8) return "warning";
-    return "good";
-  }
+  const advanceCats = (trip.categories ?? []).filter((c) => c.categoryName.startsWith("V."));
+  const otherCats = (trip.categories ?? []).filter((c) => !c.categoryName.startsWith("V."));
+
+  const budgetPct = trip.totalBudget > 0
+    ? Math.min(Math.round((trip.totalSpent / trip.totalBudget) * 100), 100)
+    : 0;
 
   return (
-    <div className="space-y-6 pb-24">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <button onClick={() => setLocation("/trips")} className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-muted">
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <div>
-            <h1 className="text-xl font-bold truncate max-w-[200px]">{trip.tripName}</h1>
-            <p className="text-xs text-muted-foreground">
-              {format(new Date(trip.startDate), 'dd/MM/yyyy')} - {format(new Date(trip.endDate), 'dd/MM/yyyy')}
-            </p>
+    <div className="space-y-5 pb-24">
+
+      {/* ── Sticky Header ── */}
+      <div className="sticky top-0 z-20 bg-background/95 backdrop-blur-sm -mx-4 px-4 pt-3 pb-3 border-b border-border/20">
+        <div className="flex items-start justify-between gap-2">
+
+          {/* Left: back + name + badges */}
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            <button
+              onClick={() => setLocation("/trips")}
+              className="mt-0.5 w-8 h-8 rounded-full flex items-center justify-center hover:bg-muted shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-lg font-bold leading-tight" style={{ wordBreak: "break-word" }}>
+                  {trip.tripName}
+                </h1>
+                <StatusBadge status={status} />
+                {trip.planEdited && (
+                  <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold border bg-amber-500/15 text-amber-600 border-amber-500/40 dark:text-amber-400 shrink-0">
+                    <AlertTriangle className="w-2.5 h-2.5" />
+                    ແກ້ໄຂແຜນ
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {format(new Date(trip.startDate), "dd/MM/yyyy")}
+                {" – "}
+                {format(new Date(trip.endDate), "dd/MM/yyyy")}
+                {trip.destination ? ` · ${trip.destination}` : ""}
+              </p>
+            </div>
           </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <StatusBadge status={status} />
-          <Link href={`/trips/${tripId}/summary`}>
-            <Badge variant="outline" className="cursor-pointer hover:bg-muted">ສະຫຼຸບ</Badge>
-          </Link>
+
+          {/* Right: summary + actions */}
+          <div className="flex items-center gap-1 shrink-0 mt-0.5">
+            <Link href={`/trips/${tripId}/summary`}>
+              <Button variant="outline" size="sm" className="h-8 px-2.5 text-xs font-semibold gap-1">
+                <FileText className="w-3 h-3" />
+                ສະຫຼຸບ
+              </Button>
+            </Link>
+            {isOwner && !isLocked && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" className="h-8 w-8">
+                    <MoreVertical className="w-4 h-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-[140px]">
+                  <DropdownMenuItem onClick={handleEditPlan} className="gap-2">
+                    <Pencil className="w-3.5 h-3.5" />
+                    ແກ້ໄຂແຜນ
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    className="gap-2 text-destructive focus:text-destructive"
+                    onClick={() => setDeleteConfirm(true)}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    ລຶບແຜນ
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </div>
         </div>
       </div>
 
       {/* ── Status Action Bar ── */}
+
       {/* Employee: DRAFT → ACTIVE */}
       {isOwner && status === "DRAFT" && (
-        <Button
-          data-testid="btn-start-trip"
-          className="w-full flex items-center gap-2"
-          onClick={() => transition("ACTIVE")}
-          disabled={isPending}
-        >
-          <Play className="w-4 h-4" />
-          ເລີ່ມເດີນທາງ
-        </Button>
+        <div className="space-y-2">
+          <Button
+            data-testid="btn-start-trip"
+            className="w-full flex items-center gap-2"
+            onClick={() => transition("ACTIVE")}
+            disabled={isPending}
+          >
+            <Play className="w-4 h-4" />
+            ເລີ່ມເດີນທາງ
+          </Button>
+          <p className="text-xs text-muted-foreground text-center">ກົດ "ເລີ່ມເດີນທາງ" ເພື່ອເລີ່ມບັນທຶກຄ່າໃຊ້ຈ່າຍ</p>
+        </div>
       )}
 
-      {/* Employee: ACTIVE → SUBMITTED */}
+      {/* Employee: ACTIVE → add expenses + submit */}
       {isOwner && status === "ACTIVE" && (
         <div className="space-y-2">
           <Button
@@ -206,17 +331,14 @@ export default function TripDetail() {
         </div>
       )}
 
-      {/* Employee: DRAFT (no trip started yet - quick add) */}
-      {isOwner && status === "DRAFT" && (
-        <p className="text-xs text-muted-foreground text-center -mt-3">ກົດ "ເລີ່ມເດີນທາງ" ເພື່ອເລີ່ມບັນທຶກຄ່າໃຊ້ຈ່າຍ</p>
-      )}
-
-      {/* Manager: SUBMITTED → APPROVED or → DRAFT (reject) */}
+      {/* Manager: SUBMITTED → APPROVED or back to DRAFT */}
       {isManager && status === "SUBMITTED" && (
         <div className="rounded-xl border border-warning/30 bg-warning/5 p-4 space-y-3">
           <p className="text-xs font-semibold text-warning uppercase tracking-wide">ລໍຖ້າການອະນຸມັດຈາກທ່ານ</p>
           {trip.ownerName && (
-            <p className="text-xs text-muted-foreground">ຜູ້ຍື່ນ: <span className="font-semibold text-foreground">{trip.ownerName}</span></p>
+            <p className="text-xs text-muted-foreground">
+              ຜູ້ຍື່ນ: <span className="font-semibold text-foreground">{trip.ownerName}</span>
+            </p>
           )}
           <div className="flex gap-2">
             <Button
@@ -242,7 +364,7 @@ export default function TripDetail() {
         </div>
       )}
 
-      {/* Manager: can also reject from APPROVED state */}
+      {/* Manager: APPROVED → reject */}
       {isManager && status === "APPROVED" && (
         <div className="rounded-xl border border-blue-500/30 bg-blue-500/5 p-4 space-y-3">
           <p className="text-xs font-semibold text-blue-500 uppercase tracking-wide">ອະນຸມັດແລ້ວ — ລໍຖ້າການສະສາງ</p>
@@ -259,12 +381,14 @@ export default function TripDetail() {
         </div>
       )}
 
-      {/* Finance: APPROVED → CLEARED */}
+      {/* Finance only (not manager): APPROVED → CLEARED */}
       {isFinance && !isManager && status === "APPROVED" && (
         <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 space-y-3">
           <p className="text-xs font-semibold text-primary uppercase tracking-wide">ລໍຖ້າການສະສາງຈາກທ່ານ</p>
           {trip.ownerName && (
-            <p className="text-xs text-muted-foreground">ຜູ້ຍື່ນ: <span className="font-semibold text-foreground">{trip.ownerName}</span></p>
+            <p className="text-xs text-muted-foreground">
+              ຜູ້ຍື່ນ: <span className="font-semibold text-foreground">{trip.ownerName}</span>
+            </p>
           )}
           <Button
             data-testid="btn-clear-trip"
@@ -278,7 +402,7 @@ export default function TripDetail() {
         </div>
       )}
 
-      {/* Finance: APPROVED → CLEARED (also for ADMIN who is both manager and finance) */}
+      {/* Admin/ADMIN (both manager + finance): APPROVED → CLEARED or reject */}
       {isFinance && isManager && status === "APPROVED" && (
         <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 space-y-3">
           <p className="text-xs font-semibold text-primary uppercase tracking-wide">ອະນຸມັດແລ້ວ — ສໍາເລັດການສະສາງ</p>
@@ -290,7 +414,7 @@ export default function TripDetail() {
               disabled={isPending}
             >
               <Banknote className="w-4 h-4" />
-              ສະສາງສຳເລັດ
+              ສະສາງ
             </Button>
             <Button
               data-testid="btn-reject-approved-trip"
@@ -306,7 +430,7 @@ export default function TripDetail() {
         </div>
       )}
 
-      {/* Locked banner when SUBMITTED/APPROVED/CLEARED */}
+      {/* Locked banner */}
       {isLocked && isOwner && (
         <div className="rounded-xl border border-border bg-muted/30 p-3 text-center text-xs text-muted-foreground">
           {status === "SUBMITTED" && "ທຣິບນີ້ຢູ່ໃນຂັ້ນຕອນກວດສອບ — ບໍ່ສາມາດແກ້ໄຂໄດ້"}
@@ -315,153 +439,269 @@ export default function TripDetail() {
         </div>
       )}
 
-      {/* Budget Overview */}
+      {/* ── Budget Overview Card ── */}
       <Card className="bg-primary text-primary-foreground border border-primary/80">
-        <CardContent className="p-5">
-          <div className="flex justify-between items-end mb-4">
-            <div>
-              <div className="text-sm opacity-80 mb-1">ຈ່າຍໄປແລ້ວ</div>
-              <div className={`text-2xl font-num font-extrabold tabular-nums ${isOverBudget ? 'text-destructive-foreground bg-destructive px-2 rounded' : ''}`}>
-                {formatMoney(trip.totalSpent)}
-              </div>
-            </div>
-            <div className="text-right">
-              <div className="text-xs opacity-80 mb-1">ງົບປະມານ</div>
-              <div className="text-lg font-num font-bold tabular-nums">{formatMoney(trip.totalBudget)}</div>
-            </div>
+        <CardContent className="p-5 space-y-3">
+          <div className="flex justify-between items-center">
+            <span className="text-sm opacity-75 font-medium">ຈ່າຍໄປແລ້ວ</span>
+            <span className="text-sm opacity-75 font-medium">ງົບປະມານທັງໝົດ</span>
+          </div>
+          <div className="flex justify-between items-end">
+            <span
+              className={`text-2xl font-num font-extrabold tabular-nums leading-none ${
+                isOverBudget ? "text-destructive-foreground bg-destructive px-2 py-0.5 rounded-lg" : ""
+              }`}
+            >
+              {formatMoney(trip.totalSpent)}
+            </span>
+            <span className="text-lg font-num font-bold tabular-nums opacity-90">
+              {formatMoney(trip.totalBudget)}
+            </span>
           </div>
           <div className="w-full h-2 bg-primary-foreground/20 rounded-full overflow-hidden">
             <div
-              className={`h-full rounded-full ${isOverBudget ? 'bg-destructive-foreground' : 'bg-primary-foreground'}`}
-              style={{ width: `${Math.min((trip.totalSpent / (trip.totalBudget || 1)) * 100, 100)}%` }}
+              className={`h-full rounded-full transition-all duration-500 ${
+                isOverBudget ? "bg-destructive-foreground" : "bg-primary-foreground"
+              }`}
+              style={{ width: `${budgetPct}%` }}
             />
+          </div>
+          <div className="flex justify-between items-center">
+            <span className="text-[11px] opacity-60">
+              {trip.totalBudget > 0 ? `${budgetPct}% ຂອງງົບ` : "ຍັງບໍ່ມີງົບ"}
+            </span>
+            <span className={`text-[11px] font-semibold ${isOverBudget ? "text-destructive-foreground" : "opacity-75"}`}>
+              {isOverBudget
+                ? `ເກີນ ${formatMoney(trip.totalSpent - trip.totalBudget)}`
+                : `ເຫຼືອ ${formatMoney(trip.totalBudget - trip.totalSpent)}`}
+            </span>
           </div>
         </CardContent>
       </Card>
 
-      {/* Settlement Summary — shown whenever Category V (Advance Cash) exists */}
-      {(() => {
-        const reserveCats = (trip.categories ?? []).filter(c => c.categoryName.startsWith("V."));
-        if (reserveCats.length === 0) return null;
-        const totalAdvance = reserveCats.reduce((s, c) => s + c.allocatedAmountLak, 0);
-        const totalExpenses = trip.totalSpent;
-        const balance = totalAdvance - totalExpenses;
-        const isPositive = balance >= 0;
-        return (
-          <Card className="border border-primary/30 bg-primary/5">
-            <CardContent className="p-4 space-y-3">
-              <p className="text-xs font-bold text-muted-foreground uppercase tracking-wide flex items-center gap-1.5">
-                <Banknote className="w-3.5 h-3.5" />
-                ສະຫຼຸບການສະສາງ (ເງິນແຮ)
+      {/* ── Advance Cash Breakdown Card ── */}
+      {advanceCats.length > 0 && (
+        <Card className="border border-amber-500/25 bg-amber-500/5">
+          <CardContent className="p-4 space-y-4">
+
+            {/* Card header */}
+            <div className="flex items-center gap-2">
+              <Banknote className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <p className="text-xs font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider">
+                ເງິນແຮ (Advance Cash)
               </p>
+            </div>
 
-              {/* Three-column summary */}
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-lg bg-background/60 py-2 px-1 space-y-0.5">
-                  <p className="text-[10px] text-muted-foreground leading-tight">ເງິນແຮທັງໝົດ</p>
-                  <p className="text-sm font-num font-bold tabular-nums text-foreground">
-                    {formatMoney(totalAdvance)}
-                  </p>
-                </div>
-                <div className="rounded-lg bg-background/60 py-2 px-1 space-y-0.5">
-                  <p className="text-[10px] text-muted-foreground leading-tight">ລາຍຈ່າຍທັງໝົດ</p>
-                  <p className="text-sm font-num font-bold tabular-nums text-foreground">
-                    {formatMoney(totalExpenses)}
-                  </p>
-                </div>
-                <div className="rounded-lg bg-background/60 py-2 px-1 space-y-0.5">
-                  <p className="text-[10px] text-muted-foreground leading-tight">ຍອດດຸ່ນດ່ຽງ</p>
-                  <p className={`text-sm font-num font-bold tabular-nums ${isPositive ? 'text-primary' : 'text-destructive'}`}>
-                    {formatMoney(Math.abs(balance))}
-                  </p>
-                </div>
-              </div>
+            {/* Per-category rows */}
+            <div className="space-y-4">
+              {advanceCats.map((cat) => {
+                const catPct = cat.allocatedAmountLak > 0
+                  ? Math.min((cat.spentAmount / cat.allocatedAmountLak) * 100, 100)
+                  : 0;
+                const isCatOver = cat.spentAmount > cat.allocatedAmountLak;
+                const rateEntry = trip.exchangeRates.find((r) => r.currency === cat.currency);
 
-              {/* Settlement verdict */}
-              <div className={`rounded-lg px-3 py-2.5 text-center space-y-0.5 ${isPositive ? 'bg-primary/10 border border-primary/20' : 'bg-destructive/10 border border-destructive/20'}`}>
-                <p className={`text-xs font-bold uppercase tracking-widest ${isPositive ? 'text-primary' : 'text-destructive'}`}>
-                  {isPositive ? 'ເງິນຕ້ອງສົ່ງຄືນ' : 'ເງິນຕ້ອງເບີກເພີ່ມ'}
-                </p>
-                <p className={`text-xl font-num font-extrabold tabular-nums ${isPositive ? 'text-primary' : 'text-destructive'}`}>
-                  {formatMoney(Math.abs(balance))}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        );
-      })()}
-
-      {/* Categories */}
-      <div>
-        <h3 className="text-sm font-bold mb-3 px-1">ໝວດໝູ່ງົບປະມານ</h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {trip.categories?.map((cat, catIdx) => {
-            const perc = cat.allocatedAmountLak ? (cat.spentAmount / cat.allocatedAmountLak) * 100 : 0;
-            const isCatOver = cat.spentAmount > cat.allocatedAmountLak;
-            const dotColor = categoryColorMap.get(cat.id);
-            const catN = catIdx + 1;
-            return (
-              <Card key={cat.id} className="text-sm">
-                <CardContent className="p-3">
-                  <div className="flex justify-between items-center mb-1">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      {dotColor && (
-                        <span className={`inline-block w-2.5 h-2.5 rounded-full shrink-0 ${dotColor}`} />
-                      )}
-                      <span className="font-semibold text-xs leading-tight truncate">{cat.categoryName}</span>
+                return (
+                  <div key={cat.id} className="space-y-2">
+                    {/* Name + amounts — justify-between */}
+                    <div className="flex justify-between items-start gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold leading-tight truncate">{cat.categoryName}</p>
+                        {cat.subItem && (
+                          <p className="text-[10px] text-muted-foreground mt-0.5 truncate">{cat.subItem}</p>
+                        )}
+                        <p className="text-[11px] text-muted-foreground mt-0.5">
+                          {cat.allocatedAmount.toLocaleString()}{" "}{cat.currency}
+                          {rateEntry && cat.currency !== "LAK" && (
+                            <span className="opacity-55 ml-1">
+                              @ {rateEntry.rate.toLocaleString()} ₭/{cat.currency}
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className={`text-sm font-num font-bold tabular-nums leading-tight ${
+                          isCatOver ? "text-destructive" : "text-foreground"
+                        }`}>
+                          {formatMoney(cat.allocatedAmountLak)}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">
+                          ໃຊ້ {formatMoney(cat.spentAmount)}
+                        </p>
+                      </div>
                     </div>
-                    <span className={`font-num font-bold tabular-nums text-sm ${isCatOver ? 'text-destructive' : ''}`}>{formatMoney(cat.spentAmount)}</span>
-                  </div>
-                  {cat.subItem && (
-                    <p className="text-[10px] text-muted-foreground mb-1.5 truncate">{cat.subItem}</p>
-                  )}
-                  <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${isCatOver ? 'bg-destructive' : perc > 80 ? 'bg-warning' : 'bg-primary'}`}
-                      style={{ width: `${Math.min(perc, 100)}%` }}
-                      data-testid={`cat-bar-fill-${catN}`}
-                    />
-                  </div>
-                  <div className="flex justify-between mt-1 text-[10px] text-muted-foreground">
-                    <span data-testid={`cat-remaining-${catN}`}>ເຫຼືອ {formatMoney(cat.remaining)}</span>
-                    <span>ຈາກ {formatMoney(cat.allocatedAmountLak)}</span>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
-      </div>
 
-      {/* Timeline */}
+                    {/* Progress bar */}
+                    <div className="w-full h-2 bg-primary/15 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${
+                          isCatOver ? "bg-destructive" : catPct > 80 ? "bg-amber-500" : "bg-primary"
+                        }`}
+                        style={{ width: `${catPct}%` }}
+                      />
+                    </div>
+
+                    {/* Pct + remaining — justify-between */}
+                    <div className="flex justify-between items-center text-[10px] text-muted-foreground">
+                      <span>ໃຊ້ {Math.round(catPct)}%</span>
+                      <span className={isCatOver ? "text-destructive font-semibold" : ""}>
+                        {isCatOver ? `ເກີນ ${formatMoney(cat.spentAmount - cat.allocatedAmountLak)}` : `ເຫຼືອ ${formatMoney(cat.remaining)}`}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Exchange Rates applied */}
+            {trip.exchangeRates.length > 0 && (
+              <div className="border-t border-border/30 pt-3 space-y-1.5">
+                <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">
+                  ອັດຕາແລກປ່ຽນ
+                </p>
+                {trip.exchangeRates.map((r) => (
+                  <div key={r.currency} className="flex justify-between items-center">
+                    <span className="text-xs text-muted-foreground font-medium">{r.currency}</span>
+                    <span className="text-xs font-num font-semibold tabular-nums">
+                      {r.rate.toLocaleString()} ₭
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Settlement verdict */}
+            {(() => {
+              const totalAdvance = advanceCats.reduce((s, c) => s + c.allocatedAmountLak, 0);
+              const balance = totalAdvance - trip.totalSpent;
+              const isPositive = balance >= 0;
+              return (
+                <div className={`rounded-xl px-4 py-3 ${
+                  isPositive
+                    ? "bg-primary/10 border border-primary/25"
+                    : "bg-destructive/10 border border-destructive/25"
+                }`}>
+                  <div className="flex justify-between items-center">
+                    <p className={`text-[11px] font-bold uppercase tracking-wider ${
+                      isPositive ? "text-primary" : "text-destructive"
+                    }`}>
+                      {isPositive ? "ຕ້ອງສົ່ງຄືນ" : "ຕ້ອງເບີກເພີ່ມ"}
+                    </p>
+                    <p className={`text-lg font-num font-extrabold tabular-nums ${
+                      isPositive ? "text-primary" : "text-destructive"
+                    }`}>
+                      {formatMoney(Math.abs(balance))}
+                    </p>
+                  </div>
+                  <div className="flex justify-between items-center mt-1.5">
+                    <span className="text-[10px] text-muted-foreground">ທຶນ {formatMoney(totalAdvance)}</span>
+                    <span className="text-[10px] text-muted-foreground">ຈ່າຍ {formatMoney(trip.totalSpent)}</span>
+                  </div>
+                </div>
+              );
+            })()}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* ── Budget Categories ── */}
+      {trip.categories && trip.categories.length > 0 && (
+        <div>
+          <h3 className="text-sm font-bold mb-3 px-1">ໝວດໝູ່ງົບປະມານ</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {trip.categories.map((cat, catIdx) => {
+              const perc = cat.allocatedAmountLak > 0
+                ? (cat.spentAmount / cat.allocatedAmountLak) * 100
+                : 0;
+              const isCatOver = cat.spentAmount > cat.allocatedAmountLak;
+              const dotColor = categoryColorMap.get(cat.id);
+              const catN = catIdx + 1;
+              return (
+                <Card key={cat.id} className="text-sm">
+                  <CardContent className="p-3 space-y-2">
+                    {/* Name + spent — justify-between */}
+                    <div className="flex justify-between items-center gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        {dotColor && (
+                          <span className={`inline-block w-2.5 h-2.5 rounded-full shrink-0 ${dotColor}`} />
+                        )}
+                        <span className="font-semibold text-xs leading-tight truncate">{cat.categoryName}</span>
+                      </div>
+                      <span className={`font-num font-bold tabular-nums text-sm shrink-0 ${
+                        isCatOver ? "text-destructive" : ""
+                      }`}>
+                        {formatMoney(cat.spentAmount)}
+                      </span>
+                    </div>
+
+                    {cat.subItem && (
+                      <p className="text-[10px] text-muted-foreground truncate pl-4">{cat.subItem}</p>
+                    )}
+
+                    {/* Progress bar */}
+                    <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${
+                          isCatOver ? "bg-destructive" : perc > 80 ? "bg-warning" : "bg-primary"
+                        }`}
+                        style={{ width: `${Math.min(perc, 100)}%` }}
+                        data-testid={`cat-bar-fill-${catN}`}
+                      />
+                    </div>
+
+                    {/* Remaining + budget — justify-between */}
+                    <div className="flex justify-between items-center text-[10px] text-muted-foreground">
+                      <span data-testid={`cat-remaining-${catN}`}>
+                        ເຫຼືອ {formatMoney(cat.remaining)}
+                      </span>
+                      <span>
+                        {cat.allocatedAmount.toLocaleString()} {cat.currency}
+                        {" / "}
+                        {formatMoney(cat.allocatedAmountLak)}
+                      </span>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ── Timeline ── */}
       <div className="space-y-6">
         <h3 className="text-sm font-bold px-1 pt-2 border-t">ລາຍການຄ່າໃຊ້ຈ່າຍ</h3>
 
         {timeline?.length === 0 ? (
-          <div className="py-10 text-muted-foreground text-sm">
-            {isLocked ? "ບໍ່ມີລາຍການຄ່າໃຊ້ຈ່າຍ" : 'ຍັງບໍ່ມີຄ່າໃຊ້ຈ່າຍ. ກົດ "ບັນທຶກລາຍຈ່າຍ" ດ້ານເທິງ!'}
+          <div className="py-10 text-muted-foreground text-sm text-center">
+            {isLocked
+              ? "ບໍ່ມີລາຍການຄ່າໃຊ້ຈ່າຍ"
+              : 'ຍັງບໍ່ມີຄ່າໃຊ້ຈ່າຍ. ກົດ "ບັນທຶກລາຍຈ່າຍ" ດ້ານເທິງ!'}
           </div>
         ) : (
           timeline?.map((day) => {
             const dayStatus = getDayStatus(day.totalLak, day.dailyBudget);
             const remaining = day.dailyBudget - day.totalLak;
             const statusConfig = {
-              good: { dot: "bg-emerald-500", text: "text-emerald-600", icon: <TrendingDown className="w-3 h-3" /> },
-              warning: { dot: "bg-amber-500", text: "text-amber-600", icon: <Minus className="w-3 h-3" /> },
-              over: { dot: "bg-destructive", text: "text-destructive", icon: <TrendingUp className="w-3 h-3" /> },
+              good:    { dot: "bg-emerald-500", text: "text-emerald-600", icon: <TrendingDown className="w-3 h-3" /> },
+              warning: { dot: "bg-amber-500",   text: "text-amber-600",   icon: <Minus className="w-3 h-3" /> },
+              over:    { dot: "bg-destructive",  text: "text-destructive", icon: <TrendingUp className="w-3 h-3" /> },
               neutral: { dot: "bg-muted-foreground", text: "text-muted-foreground", icon: <Minus className="w-3 h-3" /> },
             }[dayStatus];
 
             return (
               <div key={day.dayNumber} className="space-y-3 relative">
-                <div className="flex justify-between items-center sticky top-0 bg-background/95 py-2 z-10 backdrop-blur">
+                {/* Day header — sticky */}
+                <div className="flex justify-between items-center sticky top-[68px] bg-background/95 py-2 z-10 backdrop-blur">
                   <div className="flex items-center gap-2">
                     <span
                       className={`inline-block w-2.5 h-2.5 rounded-full shrink-0 ${statusConfig.dot}`}
                       data-testid={`day-status-dot-${day.dayNumber}`}
                     />
                     <Badge variant="secondary" className="font-semibold">ມື້ທີ {day.dayNumber}</Badge>
-                    <span className="text-[10px] text-muted-foreground">{format(new Date(day.date), 'dd/MM/yyyy')}</span>
+                    <span className="text-[10px] text-muted-foreground">
+                      {format(new Date(day.date), "dd/MM/yyyy")}
+                    </span>
                   </div>
                   <div className="flex items-center gap-2 text-xs">
                     <span className="text-muted-foreground">
@@ -479,22 +719,31 @@ export default function TripDetail() {
                   </div>
                 </div>
 
+                {/* Day budget bar */}
                 {day.dailyBudget > 0 && (
-                  <div className="h-1 w-full bg-muted rounded-full overflow-hidden ml-2" data-testid={`day-budget-bar-${day.dayNumber}`}>
+                  <div
+                    className="h-1 w-full bg-muted rounded-full overflow-hidden ml-2"
+                    data-testid={`day-budget-bar-${day.dayNumber}`}
+                  >
                     <div
                       data-testid={`day-budget-bar-fill-${day.dayNumber}`}
                       className={`h-full rounded-full transition-all ${
-                        dayStatus === "over" ? "bg-destructive" : dayStatus === "warning" ? "bg-amber-500" : "bg-emerald-500"
+                        dayStatus === "over" ? "bg-destructive"
+                        : dayStatus === "warning" ? "bg-amber-500"
+                        : "bg-emerald-500"
                       }`}
                       style={{ width: `${Math.min((day.totalLak / day.dailyBudget) * 100, 100)}%` }}
                     />
                   </div>
                 )}
 
+                {/* Expense rows */}
                 <div className="space-y-2 pl-2 border-l-2 border-muted ml-2">
-                  {day.expenses.map(exp => {
+                  {day.expenses.map((exp) => {
                     const isDeletedCategory = exp.categoryId != null && !exp.categoryName;
-                    const catDotColor = exp.categoryId != null ? categoryColorMap.get(exp.categoryId) : undefined;
+                    const catDotColor = exp.categoryId != null
+                      ? categoryColorMap.get(exp.categoryId)
+                      : undefined;
                     return (
                       <button
                         key={exp.id}
@@ -506,20 +755,44 @@ export default function TripDetail() {
                         data-testid={`expense-row-${exp.id}`}
                       >
                         <div className="flex justify-between items-start">
-                          <div className="font-medium text-sm">{exp.description}</div>
-                          <div className="font-num font-bold text-sm tabular-nums">{formatMoney(exp.amountLak)}</div>
+                          <div className="font-medium text-sm pr-2">{exp.description}</div>
+                          <div className="font-num font-bold text-sm tabular-nums shrink-0">
+                            {formatMoney(exp.amountLak)}
+                          </div>
                         </div>
                         <div className="flex justify-between items-center text-xs">
                           <div className="text-muted-foreground flex items-center gap-2">
                             {catDotColor && (
-                              <span className={`inline-block w-2 h-2 rounded-full shrink-0 ${catDotColor}`} data-testid={`expense-cat-dot-${exp.id}`} />
+                              <span
+                                className={`inline-block w-2 h-2 rounded-full shrink-0 ${catDotColor}`}
+                                data-testid={`expense-cat-dot-${exp.id}`}
+                              />
                             )}
-                            <Badge variant={isDeletedCategory ? "destructive" : "outline"} className="text-[10px] px-1.5 py-0">{categoryLabel(exp.categoryId, exp.categoryName)}</Badge>
-                            {exp.amountPaid !== exp.amountLak && <span>{exp.amountPaid} {exp.currency}</span>}
+                            <Badge
+                              variant={isDeletedCategory ? "destructive" : "outline"}
+                              className="text-[10px] px-1.5 py-0"
+                            >
+                              {categoryLabel(exp.categoryId, exp.categoryName)}
+                            </Badge>
+                            {exp.amountPaid !== exp.amountLak && (
+                              <span>{exp.amountPaid} {exp.currency}</span>
+                            )}
                           </div>
                           <div className="flex items-center gap-1">
-                            {exp.isNoBill && <Badge variant="secondary" className="text-[10px] bg-warning/10 text-warning px-1.5 py-0 border-warning/20">ບໍ່ມີບິນ</Badge>}
-                            {exp.attachments && exp.attachments.length > 0 && <Receipt data-testid={`receipt-indicator-${exp.id}`} className="w-3 h-3 text-primary" />}
+                            {exp.isNoBill && (
+                              <Badge
+                                variant="secondary"
+                                className="text-[10px] bg-warning/10 text-warning px-1.5 py-0 border-warning/20"
+                              >
+                                ບໍ່ມີບິນ
+                              </Badge>
+                            )}
+                            {exp.attachments && exp.attachments.length > 0 && (
+                              <Receipt
+                                data-testid={`receipt-indicator-${exp.id}`}
+                                className="w-3 h-3 text-primary"
+                              />
+                            )}
                           </div>
                         </div>
                       </button>
@@ -532,6 +805,7 @@ export default function TripDetail() {
         )}
       </div>
 
+      {/* ── Modals ── */}
       {!isLocked && (
         <>
           <ExpenseEntryModal
@@ -549,6 +823,30 @@ export default function TripDetail() {
           />
         </>
       )}
+
+      {/* ── Delete Confirm Dialog ── */}
+      <AlertDialog open={deleteConfirm} onOpenChange={setDeleteConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>ລຶບແຜນການເດີນທາງ?</AlertDialogTitle>
+            <AlertDialogDescription>
+              ການລຶບນີ້ຈະລຶບ <span className="font-semibold text-foreground">{trip.tripName}</span>{" "}
+              ພ້ອມລາຍການທັງໝົດ ແລະ ຈະບໍ່ສາມາດກູ້ຄືນໄດ້.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>ຍົກເລີກ</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={handleDeleteConfirmed}
+              disabled={deleteMutation.isPending}
+            >
+              <Trash2 className="w-4 h-4 mr-1.5" />
+              ລຶບ
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

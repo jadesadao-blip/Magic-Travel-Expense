@@ -1,0 +1,52 @@
+Regarding the User Roles (EMPLOYEE, MANAGER, FINANCE), we have a strict organizational rule: There is exactly ONE President (who holds the 'MANAGER' role for approvals) and exactly ONE Finance Approver (who holds the 'FINANCE' role). Please enforce the following business logic across the app:
+
+1. Strict Default Role (No Self-Assignment):
+
+During the Sign-up and Onboarding flow, users MUST NOT be able to select their 'Role'.
+
+Every single new user must default to the EMPLOYEE role in the database.
+
+2. Admin Role Assignment Only:
+
+The MANAGER and FINANCE roles can ONLY be assigned by a Super Admin through the secure /admin User Directory dashboard (which we discussed earlier).
+
+Remove any UI elements in the regular user's Profile/Settings page that might allow them to change their own role.
+
+3. Global Approval Routing:
+
+Since there is only one Manager and one Finance person, the routing is global.
+
+When any employee clicks 'Submit for Approval', the trip status changes to SUBMITTED.
+
+The single user with the MANAGER role will see ALL SUBMITTED trips across the entire company in their dashboard to Approve/Reject.
+
+Similarly, the single user with the FINANCE role will see ALL APPROVED trips to clear them.
+
+Please ensure the Drizzle schema, Clerk auth metadata (if used for roles), and API endpoints respect this strict top-down role hierarchy.
+
+Please implement a hardcoded Role Assignment logic during the initial user creation or database sync process. We need to automatically elevate specific accounts to the 'MANAGER' (President) role based on their sign-up credentials.
+
+1. The President's Credentials (Hardcoded List):
+Please check incoming new users against these exact credentials:
+
+Email: Phoummasakphuetsapha@gmail.com (make the check case-insensitive)
+
+Phone 1: 8562088888898 (also check for +8562088888898 and 02088888898)
+
+Phone 2: 8562055509800 (also check for +8562055509800 and 02055509800)
+
+2. The Auto-Elevation Logic:
+
+When a new user signs up, verify if their primary email OR primary phone number matches ANY of the credentials in the list above.
+
+If YES: Automatically set their database role to MANAGER and bypass the 'PENDING' approval status (set them straight to APPROVED).
+
+If NO: Set their role to the default EMPLOYEE and status to PENDING.
+
+3. Manager Global Visibility (Reminder):
+
+Ensure that any user with the MANAGER role has global read access. When they go to their Dashboard or Approval tab, the API must fetch ALL trips from ALL users that have the status SUBMITTED.
+
+They must have the UI buttons and API permissions to execute the 'Approve' and 'Reject' actions on these trips.
+
+Please update the authentication webhook/creation logic and the trip fetching queries to enforce this rule.

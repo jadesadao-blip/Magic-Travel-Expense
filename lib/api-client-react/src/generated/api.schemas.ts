@@ -115,6 +115,7 @@ export interface Trip {
   totalSpent: number;
   exchangeRates: ExchangeRate[];
   createdAt: string;
+  planEdited: boolean;
   topCategory?: TripTopCategory | null;
 }
 
@@ -190,6 +191,7 @@ export interface TripUpdate {
   baseCurrency?: string;
   status?: TripUpdateStatus;
   exchangeRates?: ExchangeRate[];
+  replaceCategories?: CategoryInput[];
 }
 
 export interface CategoryUpdate {

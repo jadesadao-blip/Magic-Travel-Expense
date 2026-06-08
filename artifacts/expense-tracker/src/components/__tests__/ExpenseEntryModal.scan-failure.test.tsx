@@ -77,6 +77,7 @@ const MOCK_TRIP: TripDetail = {
   totalSpent: 0,
   exchangeRates: [],
   createdAt: "2026-01-01T00:00:00.000Z",
+  planEdited: false,
   categories: [],
 };
 
