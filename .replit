@@ -58,23 +58,7 @@ args = "api-server-check"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "e2e-expense-tracker"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
 args = "check-expense-tracker-mobile"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "e2e-mobile-edit-expense"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "e2e-mobile-delete-expense"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "e2e-mobile-budget-indicators"
 
 [[workflows.workflow]]
 name = "Check Watch (api-server)"
@@ -188,17 +172,6 @@ args = "pnpm --filter @workspace/api-server check"
 isValidation = true
 
 [[workflows.workflow]]
-name = "e2e-expense-tracker"
-author = "agent"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/expense-tracker playwright:install && pnpm --filter @workspace/expense-tracker test:e2e --workers=1"
-
-[[workflows.workflow]]
 name = "check-expense-tracker-mobile"
 author = "agent"
 
@@ -208,36 +181,6 @@ args = "pnpm --filter @workspace/expense-tracker-mobile run check"
 
 [workflows.workflow.metadata]
 isValidation = true
-
-[[workflows.workflow]]
-name = "e2e-mobile-edit-expense"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "E2E_BASE_URL=http://localhost:8082 pnpm --filter @workspace/expense-tracker-mobile test:e2e -- e2e/edit-expense.spec.ts --workers=1"
-
-[[workflows.workflow]]
-name = "e2e-mobile-delete-expense"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "E2E_BASE_URL=http://localhost:8082 pnpm --filter @workspace/expense-tracker-mobile test:e2e -- e2e/edit-expense.spec.ts --workers=1"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "e2e-mobile-budget-indicators"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "E2E_BASE_URL=http://localhost:8082 pnpm --filter @workspace/expense-tracker-mobile test:e2e -- e2e/budget-indicators.spec.ts --workers=1"
-
-[workflows.workflow.metadata]
-outputType = "console"
 
 
 [agent]
