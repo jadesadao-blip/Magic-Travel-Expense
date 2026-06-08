@@ -135,7 +135,7 @@ describe("ExpenseEntryModal retry scan", () => {
     await uploadReceipt(user);
 
     await waitFor(() => {
-      expect(screen.getByTestId("input-amount")).toHaveValue(250);
+      expect(screen.getByTestId("input-amount")).toHaveValue("250");
     });
     expect(screen.getByTestId("input-description")).toHaveValue("Cafe Vientiane");
     expect(screen.getByTestId("input-date")).toHaveValue("2026-06-01");
@@ -182,7 +182,7 @@ describe("ExpenseEntryModal retry scan", () => {
       expect(screen.queryByTestId("scan-failed-notice")).not.toBeInTheDocument();
     });
 
-    expect(screen.getByTestId("input-amount")).toHaveValue(250);
+    expect(screen.getByTestId("input-amount")).toHaveValue("250");
     expect(screen.getByTestId("input-description")).toHaveValue("Cafe Vientiane");
     expect(screen.getByTestId("input-date")).toHaveValue("2026-06-01");
     expect(mocks.scanFn).toHaveBeenCalledTimes(2);
@@ -352,7 +352,7 @@ describe("ExpenseEntryModal scan-to-save", () => {
     await uploadReceipt(user);
 
     await waitFor(() => {
-      expect(screen.getByTestId("input-amount")).toHaveValue(150);
+      expect(screen.getByTestId("input-amount")).toHaveValue("150");
     });
 
     await user.click(screen.getByTestId("button-save-expense"));
@@ -384,7 +384,7 @@ describe("ExpenseEntryModal scan-to-save", () => {
     await uploadReceipt(user);
 
     await waitFor(() => {
-      expect(screen.getByTestId("input-amount")).toHaveValue(300);
+      expect(screen.getByTestId("input-amount")).toHaveValue("300");
     });
 
     await user.click(screen.getByTestId("button-save-expense"));
@@ -417,7 +417,7 @@ describe("ExpenseEntryModal scan-to-save", () => {
 
     // Wait for the form to be populated by the scan result.
     await waitFor(() => {
-      expect(screen.getByTestId("input-amount")).toHaveValue(250);
+      expect(screen.getByTestId("input-amount")).toHaveValue("250");
     });
 
     await user.click(screen.getByTestId("button-save-expense"));
