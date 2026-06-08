@@ -3,10 +3,9 @@ import { useUser } from "@clerk/clerk-react";
 import { useGetDashboard, getGetDashboardQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey, useListTrips, getListTripsQueryKey } from "@workspace/api-client-react";
 import { format } from "date-fns";
 import { Link } from "wouter";
-import { Bell, Plus, Plane, MapPin, Calendar, FileSpreadsheet, TrendingUp, Clock, Wallet, AlertTriangle, CheckCircle, Banknote } from "lucide-react";
+import { Bell, Plus, Plane, MapPin, Calendar, TrendingUp, Clock, Wallet, AlertTriangle, CheckCircle, Banknote } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import ImportExcelModal from "@/components/ImportExcelModal";
 import CreateTripModal from "@/components/CreateTripModal";
 
 const formatMoney = (val: number) =>
@@ -66,7 +65,6 @@ export default function Dashboard() {
   const { user: clerkUser } = useUser();
 
   const [tab, setTab] = useState<TripFilterStatus>("all");
-  const [importOpen, setImportOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
 
   const isLoading = summaryLoading || tripsLoading;
@@ -153,19 +151,12 @@ export default function Dashboard() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <button
-            onClick={() => setImportOpen(true)}
-            className="w-9 h-9 rounded-full flex items-center justify-center border border-border bg-card hover:bg-muted transition-colors"
-          >
-            <FileSpreadsheet className="w-4 h-4 text-muted-foreground" />
-          </button>
           <button className="w-9 h-9 rounded-full flex items-center justify-center border border-border bg-card hover:bg-muted transition-colors">
             <Bell className="w-4 h-4 text-muted-foreground" />
           </button>
         </div>
       </div>
 
-      <ImportExcelModal open={importOpen} onOpenChange={setImportOpen} />
 
       {/* ── Summary Cards ── */}
       <div className="grid grid-cols-2 md:grid-cols-3 gap-2 md:gap-4">
