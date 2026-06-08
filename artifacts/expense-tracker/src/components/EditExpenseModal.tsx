@@ -55,6 +55,19 @@ function toDateInput(d: Date): string {
   return d.toISOString().split("T")[0];
 }
 
+function formatAmountDisplay(raw: string): string {
+  if (!raw) return "";
+  const dotIdx = raw.indexOf(".");
+  if (dotIdx === -1) {
+    const n = parseInt(raw, 10);
+    return isNaN(n) ? raw : n.toLocaleString("en");
+  }
+  const intPart = raw.slice(0, dotIdx);
+  const decPart = raw.slice(dotIdx);
+  const n = parseInt(intPart, 10);
+  return (isNaN(n) ? intPart : n.toLocaleString("en")) + decPart;
+}
+
 function clampDate(value: string, min: string, max: string): string {
   if (value < min) return min;
   if (value > max) return max;
@@ -503,11 +516,14 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange }: 
                   <div className="relative">
                     <DollarSign className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-white/30" />
                     <Input
-                      type="number"
+                      type="text"
                       inputMode="decimal"
-                      value={budgetAmount}
-                      onChange={(e) => setBudgetAmount(e.target.value)}
-                      placeholder="0.00"
+                      value={formatAmountDisplay(budgetAmount)}
+                      onChange={(e) => {
+                        const raw = e.target.value.replace(/,/g, "");
+                        if (raw === "" || /^\d*\.?\d*$/.test(raw)) setBudgetAmount(raw);
+                      }}
+                      placeholder="0"
                       className="expense-modal-input pl-7"
                       data-testid="input-budget-amount"
                     />
@@ -518,11 +534,14 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange }: 
                   <div className="relative">
                     <DollarSign className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-white/30" />
                     <Input
-                      type="number"
+                      type="text"
                       inputMode="decimal"
-                      value={amountPaid}
-                      onChange={(e) => setAmountPaid(e.target.value)}
-                      placeholder="0.00"
+                      value={formatAmountDisplay(amountPaid)}
+                      onChange={(e) => {
+                        const raw = e.target.value.replace(/,/g, "");
+                        if (raw === "" || /^\d*\.?\d*$/.test(raw)) setAmountPaid(raw);
+                      }}
+                      placeholder="0"
                       className="expense-modal-input pl-7"
                       data-testid="input-amount"
                     />
