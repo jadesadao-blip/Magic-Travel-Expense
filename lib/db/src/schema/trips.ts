@@ -27,6 +27,7 @@ export const tripsTable = pgTable("trips", {
     .notNull()
     .default([]),
   planEdited: boolean("plan_edited").notNull().default(false),
+  rejectionNote: text("rejection_note"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

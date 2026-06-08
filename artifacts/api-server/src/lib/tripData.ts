@@ -168,6 +168,7 @@ export function serializeTrip(
     exchangeRates: trip.exchangeRates ?? [],
     createdAt: trip.createdAt,
     planEdited: trip.planEdited ?? false,
+    rejectionNote: trip.rejectionNote ?? null,
   };
 }
 

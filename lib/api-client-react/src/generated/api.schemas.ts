@@ -117,6 +117,8 @@ export interface Trip {
   exchangeRates: ExchangeRate[];
   createdAt: string;
   planEdited: boolean;
+  /** @nullable */
+  rejectionNote?: string | null;
   topCategory?: TripTopCategory | null;
 }
 

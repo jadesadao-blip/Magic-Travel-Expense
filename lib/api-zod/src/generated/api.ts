@@ -210,7 +210,8 @@ export const GetTripResponse = zod.object({
   "rate": zod.number()
 })),
   "createdAt": zod.coerce.date(),
-  "planEdited": zod.boolean().optional().default(false)
+  "planEdited": zod.boolean().optional().default(false),
+  "rejectionNote": zod.string().nullish()
 }).and(zod.object({
   "categories": zod.array(zod.object({
   "id": zod.number(),
@@ -276,7 +277,8 @@ export const UpdateTripResponse = zod.object({
   "rate": zod.number()
 })),
   "createdAt": zod.coerce.date(),
-  "planEdited": zod.boolean().optional().default(false)
+  "planEdited": zod.boolean().optional().default(false),
+  "rejectionNote": zod.string().nullish()
 }).and(zod.object({
   "categories": zod.array(zod.object({
   "id": zod.number(),

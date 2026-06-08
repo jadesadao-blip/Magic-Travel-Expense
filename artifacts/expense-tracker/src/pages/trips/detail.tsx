@@ -31,6 +31,15 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
 import { format } from "date-fns";
 import {
   ArrowLeft, Receipt, TrendingDown, TrendingUp, Minus,
@@ -80,6 +89,8 @@ export default function TripDetail() {
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const [reassignExpense, setReassignExpense] = useState<Expense | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
+  const [rejectionNoteInput, setRejectionNoteInput] = useState("");
 
   const { data: trip, isLoading: isLoadingTrip } = useGetTrip(tripId, {
     query: { enabled: !!tripId, queryKey: getGetTripQueryKey(tripId) },
@@ -117,9 +128,9 @@ export default function TripDetail() {
     return m;
   }, [trip]);
 
-  function transition(status: string) {
+  function transition(status: string, reason?: string) {
     transitionMutation.mutate(
-      { tripId, data: { status: status as never } },
+      { tripId, data: { status: status as never, reason } },
       {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: getGetTripQueryKey(tripId) });
@@ -127,6 +138,16 @@ export default function TripDetail() {
         },
       },
     );
+  }
+
+  function openRejectDialog() {
+    setRejectionNoteInput("");
+    setRejectDialogOpen(true);
+  }
+
+  function confirmReject() {
+    setRejectDialogOpen(false);
+    transition("REJECTED", rejectionNoteInput.trim() || undefined);
   }
 
   function handleEditPlan() {
@@ -332,9 +353,16 @@ export default function TripDetail() {
             <AlertTriangle className="w-4 h-4 text-destructive shrink-0" />
             <p className="text-sm font-bold text-destructive">ໃບຄຳຮ້ອງຖືກຕີກັບ — ຕ້ອງແກ້ໄຂ</p>
           </div>
-          <p className="text-xs text-muted-foreground">
-            ກະລຸນາແກ້ໄຂລາຍການ ຫຼື ຂໍ້ມູນ ແລ້ວຍື່ນຂໍອະນຸມັດໃໝ່ອີກຄັ້ງ.
-          </p>
+          {trip.rejectionNote ? (
+            <div className="rounded-lg bg-destructive/10 border border-destructive/25 px-3 py-2">
+              <p className="text-[11px] font-semibold text-destructive uppercase tracking-wide mb-1">ຄຳເຫັນຈາກຜູ້ອະນຸມັດ</p>
+              <p className="text-sm text-foreground leading-snug">{trip.rejectionNote}</p>
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              ກະລຸນາແກ້ໄຂລາຍການ ຫຼື ຂໍ້ມູນ ແລ້ວຍື່ນຂໍອະນຸມັດໃໝ່ອີກຄັ້ງ.
+            </p>
+          )}
           <Button
             className="w-full flex items-center gap-2"
             onClick={() => transition("ACTIVE")}
@@ -369,7 +397,7 @@ export default function TripDetail() {
               data-testid="btn-reject-trip"
               variant="outline"
               className="flex-1 flex items-center justify-center gap-2 border-destructive/50 text-destructive hover:bg-destructive/10"
-              onClick={() => transition("REJECTED")}
+              onClick={openRejectDialog}
               disabled={isPending}
             >
               <XCircle className="w-4 h-4" />
@@ -387,7 +415,7 @@ export default function TripDetail() {
             data-testid="btn-reject-approved-trip"
             variant="outline"
             className="w-full flex items-center justify-center gap-2 border-destructive/50 text-destructive hover:bg-destructive/10"
-            onClick={() => transition("REJECTED")}
+            onClick={openRejectDialog}
             disabled={isPending}
           >
             <XCircle className="w-4 h-4" />
@@ -435,7 +463,7 @@ export default function TripDetail() {
               data-testid="btn-reject-approved-trip"
               variant="outline"
               className="flex-1 flex items-center justify-center gap-2 border-destructive/50 text-destructive hover:bg-destructive/10"
-              onClick={() => transition("REJECTED")}
+              onClick={openRejectDialog}
               disabled={isPending}
             >
               <XCircle className="w-4 h-4" />
@@ -889,6 +917,44 @@ export default function TripDetail() {
           />
         </>
       )}
+
+      {/* ── Rejection Note Dialog ── */}
+      <Dialog open={rejectDialogOpen} onOpenChange={setRejectDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>ຕີກັບ / ຍົກເລີກການອະນຸມັດ</DialogTitle>
+            <DialogDescription>
+              ສາມາດໃສ່ຄຳອະທິບາຍເພີ່ມເຕີມ ເພື່ອໃຫ້ຜູ້ຍື່ນຮູ້ວ່າຕ້ອງແກ້ໄຂຫຍັງ (ທາງເລືອກ)
+            </DialogDescription>
+          </DialogHeader>
+          <Textarea
+            data-testid="rejection-note-input"
+            placeholder="ເຊັ່ນ: ໃບບິນບໍ່ຄົບ, ຈຳນວນບໍ່ຖືກຕ້ອງ…"
+            className="min-h-[100px]"
+            value={rejectionNoteInput}
+            onChange={(e) => setRejectionNoteInput(e.target.value)}
+          />
+          <DialogFooter className="flex gap-2 sm:gap-2">
+            <Button
+              variant="outline"
+              className="flex-1"
+              onClick={() => setRejectDialogOpen(false)}
+            >
+              ຍົກເລີກ
+            </Button>
+            <Button
+              data-testid="btn-confirm-reject"
+              variant="destructive"
+              className="flex-1"
+              onClick={confirmReject}
+              disabled={isPending}
+            >
+              <XCircle className="w-4 h-4 mr-1.5" />
+              ຢືນຢັນຕີກັບ
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* ── Delete Confirm Dialog ── */}
       <AlertDialog open={deleteConfirm} onOpenChange={setDeleteConfirm}>

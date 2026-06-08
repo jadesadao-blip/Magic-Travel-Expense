@@ -315,7 +315,7 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
     res.status(400).json({ error: params.error.message });
     return;
   }
-  const { status, reason: _reason } = req.body as { status: string; reason?: string };
+  const { status, reason } = req.body as { status: string; reason?: string };
   const validStatuses = ["DRAFT", "ACTIVE", "SUBMITTED", "APPROVED", "CLEARED", "REJECTED"];
   if (!status || !validStatuses.includes(status)) {
     res.status(400).json({ error: "Invalid status" });
@@ -349,9 +349,14 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
     return;
   }
 
+  const noteUpdate =
+    status === "REJECTED"
+      ? { rejectionNote: reason ?? null }
+      : { rejectionNote: null };
+
   const [updated] = await db
     .update(tripsTable)
-    .set({ status })
+    .set({ status, ...noteUpdate })
     .where(eq(tripsTable.id, params.data.tripId))
     .returning();
 

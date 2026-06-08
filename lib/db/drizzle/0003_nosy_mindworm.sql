@@ -1,0 +1,1 @@
+ALTER TABLE "trips" ADD COLUMN "rejection_note" text;
