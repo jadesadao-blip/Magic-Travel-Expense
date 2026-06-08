@@ -11,6 +11,8 @@ import {
 import { BUDGET_CURRENCIES, type BudgetCurrency } from "@workspace/api-client-react";
 import { parseCurrencyInput, formatCurrencyBlur, emptySubItem } from "./currencyFormat";
 import type { SubItem, CategoryBlock } from "./tripTypes";
+import { useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 
 export type { SubItem, CategoryBlock };
 
@@ -31,6 +33,23 @@ export default function BudgetCategoryBlock({
   onChange,
   onRemove,
 }: Props) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: block.id });
+
+  const style: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+    zIndex: isDragging ? 10 : undefined,
+    position: "relative",
+  };
+
   const blockTotal = block.subItems.reduce((sum, item) => {
     const parsed = parseCurrencyInput(item.rawAmount);
     return sum + (isNaN(parsed) ? 0 : parsed);
@@ -70,10 +89,18 @@ export default function BudgetCategoryBlock({
   );
 
   return (
-    <div className="rounded-xl border border-border bg-card overflow-hidden">
+    <div ref={setNodeRef} style={style} className="rounded-xl border border-border bg-card overflow-hidden">
       {/* Block Header */}
       <div className="flex items-center gap-2 px-3 py-2.5 bg-muted/30 border-b border-border">
-        <GripVertical className="w-4 h-4 text-muted-foreground/40 shrink-0" />
+        <button
+          type="button"
+          className="cursor-grab active:cursor-grabbing touch-none shrink-0 rounded p-0.5 text-muted-foreground/50 hover:text-muted-foreground focus:outline-none"
+          aria-label="ລາກເພື່ອຈັດລຳດັບ"
+          {...attributes}
+          {...listeners}
+        >
+          <GripVertical className="w-4 h-4" />
+        </button>
         <div className="flex-1 min-w-0">
           <Select
             value={block.categoryName}

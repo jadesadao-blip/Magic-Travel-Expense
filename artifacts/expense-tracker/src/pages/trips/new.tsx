@@ -1,6 +1,21 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useLocation } from "wouter";
 import {
+  DndContext,
+  closestCenter,
+  PointerSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  verticalListSortingStrategy,
+  arrayMove,
+} from "@dnd-kit/sortable";
+import { restrictToVerticalAxis, restrictToWindowEdges } from "@dnd-kit/modifiers";
+import {
   useCreateTrip,
   useUpdateTrip,
   useListMasterCategories,
@@ -223,6 +238,22 @@ export default function TripNew() {
     }
     setPrefillApplied(true);
   }, [catsLoading, categoryNames, prefillApplied]);
+
+  // ── DnD sensors (mouse + touch) ───────────────────────────────────────
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
+  );
+
+  function handleDragEnd(event: DragEndEvent) {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    setBlocks((prev) => {
+      const oldIndex = prev.findIndex((b) => b.id === active.id);
+      const newIndex = prev.findIndex((b) => b.id === over.id);
+      return arrayMove(prev, oldIndex, newIndex);
+    });
+  }
 
   // ── Category blocks helpers ────────────────────────────────────────────
   const usedCategories = blocks.map((b) => b.categoryName);
@@ -496,17 +527,31 @@ export default function TripNew() {
             </button>
           )}
 
-          {blocks.map((block, idx) => (
-            <BudgetCategoryBlock
-              key={block.id}
-              block={block}
-              blockIndex={idx}
-              categoryNames={categoryNames}
-              usedCategories={usedCategories}
-              onChange={(updated) => updateBlock(idx, updated)}
-              onRemove={() => removeBlock(idx)}
-            />
-          ))}
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleDragEnd}
+            modifiers={[restrictToVerticalAxis, restrictToWindowEdges]}
+          >
+            <SortableContext
+              items={blocks.map((b) => b.id)}
+              strategy={verticalListSortingStrategy}
+            >
+              <div className="space-y-3">
+                {blocks.map((block, idx) => (
+                  <BudgetCategoryBlock
+                    key={block.id}
+                    block={block}
+                    blockIndex={idx}
+                    categoryNames={categoryNames}
+                    usedCategories={usedCategories}
+                    onChange={(updated) => updateBlock(idx, updated)}
+                    onRemove={() => removeBlock(idx)}
+                  />
+                ))}
+              </div>
+            </SortableContext>
+          </DndContext>
         </div>
 
         {/* ── Exchange Rates ────────────────────────────────────────── */}
