@@ -3,8 +3,10 @@ import { useLocation } from "wouter";
 import {
   useListTrips,
   useGetTrip,
+  useGetCurrentUser,
   getListTripsQueryKey,
   getGetTripQueryKey,
+  getGetCurrentUserQueryKey,
 } from "@workspace/api-client-react";
 import { Plus, Plane, Loader2 } from "lucide-react";
 import {
@@ -24,9 +26,14 @@ export default function GlobalAddExpense() {
   const [selectedTripId, setSelectedTripId] = useState<number | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
 
+  const { data: currentUser } = useGetCurrentUser({
+    query: { queryKey: getGetCurrentUserQueryKey(), retry: false },
+  });
   const { data: trips } = useListTrips({
     query: { queryKey: getListTripsQueryKey() },
   });
+  // Only trips the current user owns can receive new expenses
+  const ownTrips = trips?.filter((t) => t.ownerId === currentUser?.id);
 
   const { data: tripDetail } = useGetTrip(selectedTripId ?? 0, {
     query: {
@@ -49,17 +56,28 @@ export default function GlobalAddExpense() {
   function handleFabClick() {
     const detailMatch = location.match(/^\/trips\/(\d+)(\/.*)?$/);
     if (detailMatch) {
-      openForTrip(Number(detailMatch[1]));
+      const tripId = Number(detailMatch[1]);
+      // Verify the user owns this trip before opening the expense modal
+      const isOwned = ownTrips?.some((t) => t.id === tripId);
+      if (isOwned === false) {
+        toast({
+          variant: "destructive",
+          title: "ບໍ່ໄດ້ຮັບອະນຸຍາດ",
+          description: "ທ່ານສາມາດເພີ່ມຄ່າໃຊ້ຈ່າຍໄດ້ສະເພາະການເດີນທາງຂອງທ່ານເທົ່ານັ້ນ.",
+        });
+        return;
+      }
+      openForTrip(tripId);
       return;
     }
-    if (trips === undefined) {
+    if (ownTrips === undefined) {
       toast({
         title: "ກຳລັງໂຫຼດ...",
         description: "ກະລຸນາລໍຖ້າໃຫ້ໂຫຼດລາຍການເດີນທາງ.",
       });
       return;
     }
-    if (trips.length === 0) {
+    if (ownTrips.length === 0) {
       toast({
         title: "ຍັງບໍ່ມີການເດີນທາງ",
         description: "ກະລຸນາສ້າງການເດີນທາງກ່ອນເພີ່ມຄ່າໃຊ້ຈ່າຍ.",
@@ -67,8 +85,8 @@ export default function GlobalAddExpense() {
       setLocation("/trips/new");
       return;
     }
-    if (trips.length === 1) {
-      openForTrip(trips[0].id);
+    if (ownTrips.length === 1) {
+      openForTrip(ownTrips[0].id);
       return;
     }
     setPickerOpen(true);
@@ -93,7 +111,7 @@ export default function GlobalAddExpense() {
             <DialogTitle>ເລືອກການເດີນທາງ</DialogTitle>
           </DialogHeader>
           <div className="space-y-2 max-h-[60dvh] overflow-y-auto">
-            {trips?.map((t) => (
+            {ownTrips?.map((t) => (
               <button
                 key={t.id}
                 type="button"
