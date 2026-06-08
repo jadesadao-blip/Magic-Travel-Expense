@@ -28,7 +28,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Trash2, ArrowLeft } from "lucide-react";
+import { Plus, Trash2, ArrowLeft, MapPin, Globe } from "lucide-react";
+import BudgetCategoryBlock from "./BudgetCategoryBlock";
+import type { CategoryBlock, SubItem } from "./tripTypes";
+import { parseCurrencyInput, formatCurrencyDisplay, emptyBlock } from "./currencyFormat";
 
 const TRIP_PREFILL_KEY = "trip_prefill";
 
@@ -38,16 +41,40 @@ const FALLBACK_RATES: ExchangeRate[] = [
   { currency: "VND", rate: 1 },
 ];
 
-interface BudgetRow {
-  categoryName: string;
-  subItem: string;
-  allocatedAmount: number;
-  currency: BudgetCurrency;
-}
+const LAO_PROVINCES = [
+  "ນະຄອນຫຼວງວຽງຈັນ",
+  "ຜົ້ງສາລີ",
+  "ຫຼວງນ້ຳທາ",
+  "ອຸດົມໄຊ",
+  "ບໍ່ແກ້ວ",
+  "ຫຼວງພະບາງ",
+  "ໄຊຍະບູລີ",
+  "ຫົວພັນ",
+  "ໄຊສົມບູນ",
+  "ວຽງຈັນ (ແຂວງ)",
+  "ບໍລິຄຳໄຊ",
+  "ຄຳມ່ວນ",
+  "ສາວັນນະເຂດ",
+  "ສາລະວັນ",
+  "ເຊກອງ",
+  "ຈຳປາສັກ",
+  "ອັດຕາປື",
+  "ໄຊສົມບູນ (ເຂດ)",
+];
 
-function emptyRow(): BudgetRow {
-  return { categoryName: "", subItem: "", allocatedAmount: 0, currency: "LAK" };
-}
+const INTERNATIONAL_DESTINATIONS = [
+  "ໄທ (Thailand)",
+  "ຈີນ (China)",
+  "ຫວຽດນາມ (Vietnam)",
+  "ລັດເຊຍ (Russia)",
+  "ກຳປູເຈຍ (Cambodia)",
+  "ມຽນມາ (Myanmar)",
+  "ອັງກິດ (United Kingdom)",
+  "ສະຫະລັດອາລັບເອມິເລດ (UAE)",
+  "ຍີ່ປຸ່ນ (Japan)",
+];
+
+type DestinationType = "domestic" | "international";
 
 export default function TripNew() {
   const [, setLocation] = useLocation();
@@ -75,11 +102,12 @@ export default function TripNew() {
   });
 
   const [tripName, setTripName] = useState("");
-  const [destination, setDestination] = useState("");
+  const [destType, setDestType] = useState<DestinationType>("domestic");
+  const [selectedDest, setSelectedDest] = useState("");
   const [startDate, setStartDate] = useState(new Date().toISOString().split("T")[0]);
   const [endDate, setEndDate] = useState(new Date().toISOString().split("T")[0]);
   const [baseCurrency, setBaseCurrency] = useState("LAK");
-  const [rows, setRows] = useState<BudgetRow[]>([emptyRow()]);
+  const [blocks, setBlocks] = useState<CategoryBlock[]>([]);
   const [exchangeRates, setExchangeRates] = useState<ExchangeRate[]>(() => {
     const saved = (cachedUser as unknown as Record<string, unknown>)?.defaultExchangeRates;
     if (Array.isArray(saved) && saved.length > 0) return saved as ExchangeRate[];
@@ -88,25 +116,53 @@ export default function TripNew() {
   const [prefillBanner, setPrefillBanner] = useState("");
   const [prefillApplied, setPrefillApplied] = useState(false);
 
+  // Apply prefill from sessionStorage once master categories are loaded
   useEffect(() => {
     if (catsLoading || prefillApplied) return;
     const raw = sessionStorage.getItem(TRIP_PREFILL_KEY);
-    if (!raw) { setPrefillApplied(true); return; }
+    if (!raw) {
+      setPrefillApplied(true);
+      return;
+    }
     try {
       const data = JSON.parse(raw);
       if (data.suggestedName) setTripName(data.suggestedName);
       if (data.baseCurrency) setBaseCurrency(data.baseCurrency);
       if (Array.isArray(data.categories) && data.categories.length > 0) {
-        setRows(data.categories.map((c: Partial<BudgetRow>) => ({
-          categoryName: c.categoryName && categoryNames.includes(c.categoryName)
-            ? c.categoryName
-            : (categoryNames[0] ?? ""),
-          subItem: c.subItem ?? "",
-          allocatedAmount: c.allocatedAmount ?? 0,
-          currency: (BUDGET_CURRENCIES as readonly string[]).includes(c.currency ?? "")
-            ? c.currency as BudgetCurrency
-            : "LAK",
-        })));
+        // Group flat rows by categoryName → blocks
+        const grouped = new Map<string, SubItem[]>();
+        for (const c of data.categories as Array<{
+          categoryName?: string;
+          subItem?: string;
+          allocatedAmount?: number;
+          currency?: string;
+        }>) {
+          const name =
+            c.categoryName && categoryNames.includes(c.categoryName)
+              ? c.categoryName
+              : (categoryNames[0] ?? "");
+          if (!grouped.has(name)) grouped.set(name, []);
+          grouped.get(name)!.push({
+            id: crypto.randomUUID(),
+            description: c.subItem ?? "",
+            rawAmount:
+              c.allocatedAmount && c.allocatedAmount > 0
+                ? String(c.allocatedAmount)
+                : "",
+            currency: (BUDGET_CURRENCIES as readonly string[]).includes(
+              c.currency ?? "",
+            )
+              ? (c.currency as BudgetCurrency)
+              : "LAK",
+          });
+        }
+        setBlocks(
+          Array.from(grouped.entries()).map(([name, subItems]) => ({
+            id: crypto.randomUUID(),
+            categoryName: name,
+            subItems,
+          })),
+        );
       }
       if (data.source === "template") setPrefillBanner(`ໃຊ້ແມ່ແບບ: ${data.templateName}`);
       if (data.source === "upload") setPrefillBanner("ດຶງຂໍ້ມູນຈາກໄຟລ໌ສຳເລັດ");
@@ -116,22 +172,57 @@ export default function TripNew() {
     setPrefillApplied(true);
   }, [catsLoading, categoryNames, prefillApplied]);
 
-  function updateRow(idx: number, patch: Partial<BudgetRow>) {
-    setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
+  // ── Category blocks helpers ────────────────────────────────────────────
+  const usedCategories = blocks.map((b) => b.categoryName);
+  const availableToAdd = categoryNames.filter((n) => !usedCategories.includes(n));
+
+  function addBlock() {
+    const firstFree = availableToAdd[0] ?? "";
+    setBlocks((prev) => [...prev, emptyBlock(firstFree)]);
   }
 
-  function addRow() {
-    setRows((prev) => [...prev, { ...emptyRow(), categoryName: categoryNames[0] ?? "" }]);
+  function updateBlock(idx: number, updated: CategoryBlock) {
+    setBlocks((prev) => prev.map((b, i) => (i === idx ? updated : b)));
   }
 
-  function removeRow(idx: number) {
-    setRows((prev) => prev.filter((_, i) => i !== idx));
+  function removeBlock(idx: number) {
+    setBlocks((prev) => prev.filter((_, i) => i !== idx));
   }
 
+  // ── Pre-save summary computation ──────────────────────────────────────
+  const summary = useMemo(() => {
+    const perCurrency = new Map<string, number>();
+    let lakTotal = 0;
+
+    for (const block of blocks) {
+      for (const item of block.subItems) {
+        const amt = parseCurrencyInput(item.rawAmount);
+        if (!amt) continue;
+        perCurrency.set(item.currency, (perCurrency.get(item.currency) ?? 0) + amt);
+
+        if (item.currency === "LAK") {
+          lakTotal += amt;
+        } else {
+          const rate = exchangeRates.find((r) => r.currency === item.currency)?.rate ?? 0;
+          lakTotal += amt * rate;
+        }
+      }
+    }
+
+    return { perCurrency, lakTotal };
+  }, [blocks, exchangeRates]);
+
+  const hasBudget = summary.perCurrency.size > 0;
+
+  // ── Submission ────────────────────────────────────────────────────────
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!tripName.trim()) {
       toast({ variant: "destructive", title: "ກະລຸນາປ້ອນຊື່ການເດີນທາງ" });
+      return;
+    }
+    if (!selectedDest) {
+      toast({ variant: "destructive", title: "ກະລຸນາເລືອກສະຖານທີ່ປາຍທາງ" });
       return;
     }
     if (exchangeRates.some((r) => !r.currency || !(r.rate > 0))) {
@@ -143,29 +234,35 @@ export default function TripNew() {
       return;
     }
 
-    const validRows = rows.filter((r) => r.categoryName && (r.allocatedAmount > 0 || r.subItem.trim() !== ""));
+    // Flatten blocks → category rows
+    const categories = blocks.flatMap((block, bIdx) =>
+      block.subItems
+        .filter((item) => item.description.trim() || parseCurrencyInput(item.rawAmount) > 0)
+        .map((item, sIdx) => ({
+          categoryName: block.categoryName,
+          subItem: item.description.trim() || `${bIdx + 1}.${sIdx + 1}`,
+          allocatedAmount: parseCurrencyInput(item.rawAmount),
+          currency: item.currency,
+        })),
+    );
 
     createMutation.mutate({
       data: {
         tripName: tripName.trim(),
-        destination: destination.trim(),
+        destination: selectedDest,
         startDate: new Date(startDate).toISOString(),
         endDate: new Date(endDate).toISOString(),
         baseCurrency,
         status: "ACTIVE" as TripInputStatus,
-        categories: validRows.map((r) => ({
-          categoryName: r.categoryName,
-          subItem: r.subItem.trim() || undefined,
-          allocatedAmount: r.allocatedAmount,
-          currency: r.currency,
-        })),
+        categories,
         exchangeRates,
       },
     });
   };
 
   return (
-    <div className="space-y-5 pb-24 animate-in fade-in slide-in-from-bottom-4 duration-400">
+    <div className="space-y-4 pb-48 animate-in fade-in slide-in-from-bottom-4 duration-400">
+      {/* Header */}
       <div className="flex items-center gap-3">
         <button
           onClick={() => setLocation("/trips")}
@@ -173,22 +270,24 @@ export default function TripNew() {
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
-        <h1 className="text-xl font-bold">ສ້າງການເດີນທາງ</h1>
+        <h1 className="text-xl font-bold">ສ້າງແຜນການເດີນທາງ</h1>
       </div>
 
       {prefillBanner && (
         <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-primary/10 border border-primary/20 text-sm text-primary font-medium">
-          <span className="text-base">✓</span>
+          <span>✓</span>
           {prefillBanner}
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-5">
-        {/* Trip Info */}
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {/* ── Trip Info ─────────────────────────────────────────────── */}
         <Card>
           <CardContent className="p-4 space-y-4">
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ຊື່ການເດີນທາງ *</Label>
+              <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                ຊື່ການເດີນທາງ *
+              </Label>
               <Input
                 value={tripName}
                 onChange={(e) => setTripName(e.target.value)}
@@ -196,133 +295,141 @@ export default function TripNew() {
                 required
               />
             </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ສະຖານທີ່ປາຍທາງ</Label>
-              <Input
-                value={destination}
-                onChange={(e) => setDestination(e.target.value)}
-                placeholder="ເຊັ່ນ: ຫຼວງພະບາງ"
-              />
+
+            {/* Destination type toggle */}
+            <div className="space-y-2">
+              <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                ປາຍທາງ *
+              </Label>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => { setDestType("domestic"); setSelectedDest(""); }}
+                  className={`flex-1 flex items-center justify-center gap-2 h-10 rounded-xl border text-sm font-semibold transition-all ${
+                    destType === "domestic"
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "border-border text-muted-foreground hover:border-primary/40"
+                  }`}
+                >
+                  <MapPin className="w-4 h-4" />
+                  ພາຍໃນ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setDestType("international"); setSelectedDest(""); }}
+                  className={`flex-1 flex items-center justify-center gap-2 h-10 rounded-xl border text-sm font-semibold transition-all ${
+                    destType === "international"
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "border-border text-muted-foreground hover:border-primary/40"
+                  }`}
+                >
+                  <Globe className="w-4 h-4" />
+                  ຕ່າງປະເທດ
+                </button>
+              </div>
+
+              <Select value={selectedDest} onValueChange={setSelectedDest}>
+                <SelectTrigger className="h-10">
+                  <SelectValue
+                    placeholder={
+                      destType === "domestic" ? "ເລືອກແຂວງ..." : "ເລືອກປະເທດ..."
+                    }
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {(destType === "domestic" ? LAO_PROVINCES : INTERNATIONAL_DESTINATIONS).map(
+                    (place) => (
+                      <SelectItem key={place} value={place}>
+                        {place}
+                      </SelectItem>
+                    ),
+                  )}
+                </SelectContent>
+              </Select>
             </div>
+
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ວັນທີເລີ່ມ</Label>
-                <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
+                <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                  ວັນທີເລີ່ມ
+                </Label>
+                <Input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  required
+                />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ວັນທີສິ້ນສຸດ</Label>
-                <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required />
+                <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                  ວັນທີສິ້ນສຸດ
+                </Label>
+                <Input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  required
+                />
               </div>
             </div>
           </CardContent>
         </Card>
 
-        {/* Budget Lines */}
-        <Card>
-          <CardContent className="p-4 space-y-3">
-            <div className="flex justify-between items-center">
-              <div>
-                <p className="text-sm font-bold">ລາຍການງົບປະມານ</p>
-                <p className="text-xs text-muted-foreground mt-0.5">ໝວດໝູ່ + ລາຍລະອຽດ + ຈຳນວນເງິນ</p>
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={addRow}
-                className="shrink-0"
-                disabled={catsLoading || categoryNames.length === 0}
-              >
-                <Plus className="w-4 h-4 mr-1" />
-                ເພີ່ມ
-              </Button>
-            </div>
-
-            {catsLoading && (
-              <p className="text-xs text-muted-foreground text-center py-2">ກຳລັງໂຫຼດໝວດໝູ່...</p>
-            )}
-
-            {!catsLoading && categoryNames.length === 0 && (
-              <p className="text-xs text-amber-500 text-center py-2">
-                ຍັງບໍ່ມີໝວດໝູ່ — Admin ຕ້ອງເພີ່ມໝວດໝູ່ກ່ອນ
+        {/* ── Budget Category Blocks ────────────────────────────────── */}
+        <div className="space-y-3">
+          <div className="flex justify-between items-center">
+            <div>
+              <p className="text-sm font-bold">ລາຍການງົບປະມານ</p>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                ແຕ່ລະໝວດໝູ່ເປັນ Block — ເພີ່ມລາຍການຍ່ອຍພາຍໃນ
               </p>
-            )}
-
-            {rows.length === 0 && !catsLoading && (
-              <p className="text-xs text-muted-foreground text-center py-4">
-                ກົດ "ເພີ່ມ" ເພື່ອເພີ່ມລາຍການງົບ
-              </p>
-            )}
-
-            <div className="space-y-3">
-              {rows.map((row, idx) => (
-                <div key={idx} className="rounded-xl border border-border bg-card/50 p-3 space-y-2.5">
-                  <div className="flex items-center gap-2">
-                    <div className="flex-1 min-w-0">
-                      <Select
-                        value={row.categoryName}
-                        onValueChange={(v) => updateRow(idx, { categoryName: v })}
-                      >
-                        <SelectTrigger className="h-9 text-xs font-semibold">
-                          <SelectValue placeholder="ເລືອກໝວດໝູ່..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {categoryNames.map((cat) => (
-                            <SelectItem key={cat} value={cat} className="text-xs">
-                              {cat}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => removeRow(idx)}
-                      className="w-8 h-8 shrink-0 flex items-center justify-center rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  <Input
-                    placeholder="ລາຍລະອຽດ / ລາຍການຍ່ອຍ (ຖ້າມີ)"
-                    value={row.subItem}
-                    onChange={(e) => updateRow(idx, { subItem: e.target.value })}
-                    className="h-9 text-sm"
-                  />
-
-                  <div className="flex gap-2">
-                    <Input
-                      type="number"
-                      inputMode="numeric"
-                      placeholder="ຈຳນວນ"
-                      value={row.allocatedAmount || ""}
-                      onChange={(e) => updateRow(idx, { allocatedAmount: Number(e.target.value) })}
-                      className="h-9 text-sm flex-1"
-                    />
-                    <Select
-                      value={row.currency}
-                      onValueChange={(v) => updateRow(idx, { currency: v as BudgetCurrency })}
-                    >
-                      <SelectTrigger className="h-9 w-24 shrink-0 text-xs font-semibold">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {BUDGET_CURRENCIES.map((c) => (
-                          <SelectItem key={c} value={c} className="text-xs">
-                            {c}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-              ))}
             </div>
-          </CardContent>
-        </Card>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={addBlock}
+              disabled={catsLoading || availableToAdd.length === 0}
+              className="shrink-0"
+            >
+              <Plus className="w-4 h-4 mr-1" />
+              ເພີ່ມໝວດໝູ່
+            </Button>
+          </div>
 
-        {/* Exchange Rates */}
+          {catsLoading && (
+            <p className="text-xs text-muted-foreground text-center py-4">ກຳລັງໂຫຼດໝວດໝູ່...</p>
+          )}
+          {!catsLoading && categoryNames.length === 0 && (
+            <p className="text-xs text-amber-500 text-center py-4">
+              ຍັງບໍ່ມີໝວດໝູ່ — Admin ຕ້ອງເພີ່ມໝວດໝູ່ກ່ອນ
+            </p>
+          )}
+          {!catsLoading && categoryNames.length > 0 && blocks.length === 0 && (
+            <button
+              type="button"
+              onClick={addBlock}
+              className="w-full flex flex-col items-center justify-center gap-2 py-8 rounded-xl border-2 border-dashed border-border hover:border-primary/40 text-muted-foreground hover:text-primary transition-colors"
+            >
+              <Plus className="w-6 h-6" />
+              <span className="text-sm font-medium">ກົດເພື່ອເພີ່ມໝວດໝູ່ງົບ</span>
+            </button>
+          )}
+
+          {blocks.map((block, idx) => (
+            <BudgetCategoryBlock
+              key={block.id}
+              block={block}
+              blockIndex={idx}
+              categoryNames={categoryNames}
+              usedCategories={usedCategories}
+              onChange={(updated) => updateBlock(idx, updated)}
+              onRemove={() => removeBlock(idx)}
+            />
+          ))}
+        </div>
+
+        {/* ── Exchange Rates ────────────────────────────────────────── */}
         <Card>
           <CardContent className="p-4 space-y-3">
             <div className="flex justify-between items-center">
@@ -335,7 +442,9 @@ export default function TripNew() {
                 variant="ghost"
                 size="sm"
                 data-testid="button-add-rate"
-                onClick={() => setExchangeRates([...exchangeRates, { currency: "USD", rate: 0 }])}
+                onClick={() =>
+                  setExchangeRates([...exchangeRates, { currency: "USD", rate: 0 }])
+                }
                 className="shrink-0"
               >
                 <Plus className="w-4 h-4 mr-1" />
@@ -371,7 +480,6 @@ export default function TripNew() {
                   </SelectContent>
                 </Select>
                 <Input
-                  type="number"
                   inputMode="decimal"
                   placeholder="ອັດຕາ (ກີບ)"
                   value={rate.rate || ""}
@@ -381,6 +489,7 @@ export default function TripNew() {
                     next[idx] = { ...next[idx], rate: Number(e.target.value) };
                     setExchangeRates(next);
                   }}
+                  className="font-mono"
                 />
                 <button
                   type="button"
@@ -393,15 +502,44 @@ export default function TripNew() {
             ))}
           </CardContent>
         </Card>
-
-        <Button
-          type="submit"
-          className="w-full h-12 text-base font-bold"
-          disabled={createMutation.isPending}
-        >
-          {createMutation.isPending ? "ກຳລັງສ້າງ..." : "ບັນທຶກການເດີນທາງ"}
-        </Button>
       </form>
+
+      {/* ── Sticky Pre-save Summary Footer ───────────────────────────── */}
+      <div className="fixed bottom-0 left-0 right-0 z-20 border-t border-border bg-background/95 backdrop-blur-sm shadow-[0_-4px_20px_rgba(0,0,0,0.4)]">
+        <div className="max-w-2xl mx-auto px-4 py-3 space-y-2.5">
+          {hasBudget && (
+            <div className="space-y-1.5">
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                ສະຫຼຸບງົບຮ້ອງຂໍ
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {Array.from(summary.perCurrency.entries()).map(([currency, total]) => (
+                  <span
+                    key={currency}
+                    className="px-2.5 py-1 rounded-full bg-muted text-xs font-mono font-semibold text-foreground"
+                  >
+                    {currency} {formatCurrencyDisplay(total)}
+                  </span>
+                ))}
+                {summary.lakTotal > 0 && summary.perCurrency.size > 0 && (
+                  <span className="px-2.5 py-1 rounded-full bg-primary/15 border border-primary/30 text-xs font-mono font-semibold text-primary">
+                    ≈ ₭ {formatCurrencyDisplay(summary.lakTotal)}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
+          <Button
+            type="submit"
+            onClick={handleSubmit}
+            className="w-full h-12 text-base font-bold"
+            disabled={createMutation.isPending}
+          >
+            {createMutation.isPending ? "ກຳລັງສ້າງ..." : "ບັນທຶກການເດີນທາງ"}
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }

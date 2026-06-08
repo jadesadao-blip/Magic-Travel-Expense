@@ -1,0 +1,185 @@
+import { Trash2, Plus, GripVertical } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { BUDGET_CURRENCIES, type BudgetCurrency } from "@workspace/api-client-react";
+import { parseCurrencyInput, formatCurrencyBlur, emptySubItem } from "./currencyFormat";
+import type { SubItem, CategoryBlock } from "./tripTypes";
+
+export type { SubItem, CategoryBlock };
+
+interface Props {
+  block: CategoryBlock;
+  blockIndex: number;
+  categoryNames: string[];
+  usedCategories: string[];
+  onChange: (updated: CategoryBlock) => void;
+  onRemove: () => void;
+}
+
+export default function BudgetCategoryBlock({
+  block,
+  blockIndex,
+  categoryNames,
+  usedCategories,
+  onChange,
+  onRemove,
+}: Props) {
+  const blockTotal = block.subItems.reduce((sum, item) => {
+    const parsed = parseCurrencyInput(item.rawAmount);
+    return sum + (isNaN(parsed) ? 0 : parsed);
+  }, 0);
+
+  const currencies = block.subItems.map((i) => i.currency);
+  const allSameCurrency = currencies.every((c) => c === currencies[0]);
+  const totalDisplay =
+    allSameCurrency && block.subItems.length > 0
+      ? `${new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(blockTotal)} ${currencies[0]}`
+      : `${block.subItems.length} ລາຍການ`;
+
+  function updateSubItem(subIdx: number, patch: Partial<SubItem>) {
+    onChange({
+      ...block,
+      subItems: block.subItems.map((s, i) => (i === subIdx ? { ...s, ...patch } : s)),
+    });
+  }
+
+  function addSubItem() {
+    const lastCurrency = block.subItems[block.subItems.length - 1]?.currency ?? "LAK";
+    onChange({
+      ...block,
+      subItems: [...block.subItems, { ...emptySubItem(), currency: lastCurrency }],
+    });
+  }
+
+  function removeSubItem(subIdx: number) {
+    onChange({
+      ...block,
+      subItems: block.subItems.filter((_, i) => i !== subIdx),
+    });
+  }
+
+  const availableCategories = categoryNames.filter(
+    (name) => name === block.categoryName || !usedCategories.includes(name),
+  );
+
+  return (
+    <div className="rounded-xl border border-border bg-card overflow-hidden">
+      {/* Block Header */}
+      <div className="flex items-center gap-2 px-3 py-2.5 bg-muted/30 border-b border-border">
+        <GripVertical className="w-4 h-4 text-muted-foreground/40 shrink-0" />
+        <div className="flex-1 min-w-0">
+          <Select
+            value={block.categoryName}
+            onValueChange={(v) => onChange({ ...block, categoryName: v })}
+          >
+            <SelectTrigger className="h-8 text-xs font-bold border-none bg-transparent shadow-none px-0 focus:ring-0">
+              <SelectValue placeholder="ເລືອກໝວດໝູ່..." />
+            </SelectTrigger>
+            <SelectContent>
+              {availableCategories.map((cat) => (
+                <SelectItem key={cat} value={cat} className="text-xs">
+                  {cat}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {allSameCurrency && blockTotal > 0 && (
+          <span className="text-xs font-semibold text-primary shrink-0">{totalDisplay}</span>
+        )}
+        <button
+          type="button"
+          onClick={onRemove}
+          className="w-7 h-7 shrink-0 flex items-center justify-center rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
+          aria-label="ລຶບໝວດໝູ່"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {/* Sub-items */}
+      <div className="p-3 space-y-2">
+        {block.subItems.map((item, subIdx) => (
+          <div key={item.id} className="flex items-start gap-2">
+            <span className="text-xs text-muted-foreground font-mono pt-2.5 shrink-0 w-7 text-right">
+              {blockIndex + 1}.{subIdx + 1}
+            </span>
+            <div className="flex-1 space-y-1.5">
+              <Input
+                placeholder="ລາຍລະອຽດ / ລາຍການຍ່ອຍ (ຖ້າມີ)"
+                value={item.description}
+                onChange={(e) => updateSubItem(subIdx, { description: e.target.value })}
+                className="h-8 text-sm"
+              />
+              <div className="flex gap-2">
+                <Input
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  value={item.rawAmount}
+                  onChange={(e) => {
+                    const v = e.target.value.replace(/[^0-9.,]/g, "");
+                    updateSubItem(subIdx, { rawAmount: v });
+                  }}
+                  onBlur={(e) => {
+                    const formatted = formatCurrencyBlur(e.target.value);
+                    updateSubItem(subIdx, { rawAmount: formatted });
+                  }}
+                  onFocus={(e) => {
+                    const raw = e.target.value.replace(/,/g, "");
+                    updateSubItem(subIdx, {
+                      rawAmount: raw === "0.00" || raw === "0" ? "" : raw,
+                    });
+                  }}
+                  className="h-8 text-sm flex-1 font-mono"
+                />
+                <Select
+                  value={item.currency}
+                  onValueChange={(v) => updateSubItem(subIdx, { currency: v as BudgetCurrency })}
+                >
+                  <SelectTrigger className="h-8 w-[4.5rem] shrink-0 text-xs font-semibold">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {BUDGET_CURRENCIES.map((c) => (
+                      <SelectItem key={c} value={c} className="text-xs">
+                        {c}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            {block.subItems.length > 1 && (
+              <button
+                type="button"
+                onClick={() => removeSubItem(subIdx)}
+                className="mt-2 w-7 h-7 shrink-0 flex items-center justify-center rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
+                aria-label="ລຶບລາຍການ"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        ))}
+
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={addSubItem}
+          className="w-full h-7 text-xs text-muted-foreground hover:text-primary border border-dashed border-border hover:border-primary/40 mt-1"
+        >
+          <Plus className="w-3 h-3 mr-1" />
+          ເພີ່ມລາຍການຍ່ອຍ
+        </Button>
+      </div>
+    </div>
+  );
+}
