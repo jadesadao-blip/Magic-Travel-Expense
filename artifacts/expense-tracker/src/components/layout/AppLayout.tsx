@@ -1,7 +1,7 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, Plane, Settings as SettingsIcon, ShieldCheck, Users } from "lucide-react";
-import { useGetCurrentUser } from "@workspace/api-client-react";
+import { LayoutDashboard, Plane, Settings as SettingsIcon, ShieldCheck, Users, ClipboardCheck } from "lucide-react";
+import { useGetCurrentUser, useListTrips, getListTripsQueryKey } from "@workspace/api-client-react";
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -10,10 +10,21 @@ interface AppLayoutProps {
 export default function AppLayout({ children }: AppLayoutProps) {
   const [location] = useLocation();
   const { data: user } = useGetCurrentUser();
+  const isManager = user?.role === "MANAGER" || user?.role === "ADMIN";
+
+  const { data: trips } = useListTrips({
+    query: { queryKey: getListTripsQueryKey(), enabled: isManager },
+  });
+  const pendingApprovalCount = isManager
+    ? (trips ?? []).filter((t) => t.status === "SUBMITTED").length
+    : 0;
 
   const navItems = [
     { href: "/dashboard", label: "ໜ້າຫຼັກ", icon: LayoutDashboard },
     { href: "/trips", label: "ການເດີນທາງ", icon: Plane },
+    ...(isManager
+      ? [{ href: "/approvals", label: "ການອະນຸມັດ", icon: ClipboardCheck, badge: pendingApprovalCount }]
+      : []),
     { href: "/settings", label: "ຕັ້ງຄ່າ", icon: SettingsIcon },
     ...(user?.role === "ADMIN"
       ? [
@@ -40,12 +51,17 @@ export default function AppLayout({ children }: AppLayoutProps) {
               <Link key={item.href} href={item.href}>
                 <span
                   data-testid={`nav-desktop-${item.href.replace(/\//g, "")}`}
-                  className={`flex items-center gap-2 text-sm font-medium transition-colors hover:text-primary ${
+                  className={`relative flex items-center gap-2 text-sm font-medium transition-colors hover:text-primary ${
                     isActive ? "text-primary" : "text-muted-foreground"
                   }`}
                 >
                   <item.icon className="h-4 w-4" />
                   {item.label}
+                  {"badge" in item && (item.badge as number) > 0 && (
+                    <span className="absolute -top-2 -right-3 min-w-[18px] h-[18px] flex items-center justify-center rounded-full bg-warning text-[10px] font-bold text-black px-1 leading-none">
+                      {item.badge as number}
+                    </span>
+                  )}
                 </span>
               </Link>
             );
@@ -68,7 +84,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
             <Link key={item.href} href={item.href}>
               <div
                 data-testid={`nav-mobile-${item.href.replace(/\//g, "")}`}
-                className="flex flex-col items-center justify-center gap-1 min-w-[56px]"
+                className="relative flex flex-col items-center justify-center gap-1 min-w-[56px]"
               >
                 <div
                   className={`flex items-center justify-center p-1.5 rounded-full transition-colors ${
@@ -77,6 +93,11 @@ export default function AppLayout({ children }: AppLayoutProps) {
                 >
                   <item.icon className={`h-5 w-5 ${isActive ? "stroke-[2.5px]" : "stroke-2"}`} />
                 </div>
+                {"badge" in item && (item.badge as number) > 0 && (
+                  <span className="absolute top-0 right-1 min-w-[16px] h-4 flex items-center justify-center rounded-full bg-warning text-[9px] font-bold text-black px-1 leading-none">
+                    {item.badge as number}
+                  </span>
+                )}
                 <span className={`text-[10px] font-medium ${isActive ? "text-primary" : "text-muted-foreground"}`}>
                   {item.label}
                 </span>

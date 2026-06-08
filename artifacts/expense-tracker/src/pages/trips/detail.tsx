@@ -924,7 +924,7 @@ export default function TripDetail() {
           <DialogHeader>
             <DialogTitle>ຕີກັບ / ຍົກເລີກການອະນຸມັດ</DialogTitle>
             <DialogDescription>
-              ສາມາດໃສ່ຄຳອະທິບາຍເພີ່ມເຕີມ ເພື່ອໃຫ້ຜູ້ຍື່ນຮູ້ວ່າຕ້ອງແກ້ໄຂຫຍັງ (ທາງເລືອກ)
+              ກະລຸນາໃສ່ <span className="font-semibold text-foreground">ເຫດຜົນໃນການຕີກັບ</span> ເພື່ອໃຫ້ຜູ້ຍື່ນຮູ້ວ່າຕ້ອງແກ້ໄຂຫຍັງ (ຈຳເປັນ)
             </DialogDescription>
           </DialogHeader>
           <Textarea
@@ -947,7 +947,7 @@ export default function TripDetail() {
               variant="destructive"
               className="flex-1"
               onClick={confirmReject}
-              disabled={isPending}
+              disabled={isPending || rejectionNoteInput.trim() === ""}
             >
               <XCircle className="w-4 h-4 mr-1.5" />
               ຢືນຢັນຕີກັບ

@@ -1,0 +1,113 @@
+import React from "react";
+import { Link } from "wouter";
+import { useListTrips, getListTripsQueryKey } from "@workspace/api-client-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { format } from "date-fns";
+import { CheckCircle, MapPin, Calendar, User } from "lucide-react";
+
+const formatMoney = (val: number) =>
+  new Intl.NumberFormat("en-LA", {
+    style: "currency",
+    currency: "LAK",
+    maximumFractionDigits: 0,
+  })
+    .format(val)
+    .replace("LAK", "₭");
+
+export default function ApprovalsPage() {
+  const { data: trips, isLoading } = useListTrips({
+    query: { queryKey: getListTripsQueryKey() },
+  });
+
+  const submittedTrips = (trips ?? []).filter((t) => t.status === "SUBMITTED");
+
+  if (isLoading) {
+    return (
+      <div className="space-y-4 pb-24">
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-4 w-32" />
+        {[1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-28 w-full rounded-xl" />
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5 pb-24 animate-in fade-in slide-in-from-bottom-4 duration-500">
+
+      {/* Header */}
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">ການອະນຸມັດ</h1>
+        <p className="text-sm text-muted-foreground mt-0.5">
+          {submittedTrips.length} ລາຍການລໍຖ້າການອະນຸມັດ
+        </p>
+      </div>
+
+      {submittedTrips.length === 0 ? (
+        <div className="py-20 flex flex-col items-center justify-center text-center px-4 border border-dashed border-border rounded-xl bg-card/50">
+          <div className="w-16 h-16 rounded-full bg-success/10 flex items-center justify-center mb-4">
+            <CheckCircle className="w-8 h-8 text-success" />
+          </div>
+          <h3 className="text-base font-bold mb-1.5">ບໍ່ມີລາຍການລໍຖ້າ</h3>
+          <p className="text-sm text-muted-foreground max-w-xs">
+            ທຸກລາຍການຖືກດຳເນີນການແລ້ວ.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {submittedTrips.map((trip) => (
+            <Link key={trip.id} href={`/trips/${trip.id}`} className="block">
+              <div
+                data-testid={`approval-row-${trip.id}`}
+                className="rounded-xl bg-card border border-warning/30 hover:border-warning/60 transition-all cursor-pointer active:scale-[0.99] overflow-hidden"
+              >
+                <div className="h-1 w-full bg-warning/60" />
+                <div className="p-4 space-y-3">
+
+                  {/* Top row: name + amount */}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <h3 className="font-bold text-sm leading-tight truncate">{trip.tripName}</h3>
+                      {trip.ownerName && (
+                        <div className="flex items-center gap-1.5 mt-1 text-muted-foreground">
+                          <User className="w-3 h-3 shrink-0" />
+                          <span className="text-xs truncate">{trip.ownerName}</span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="text-sm font-num font-bold tabular-nums">{formatMoney(trip.totalBudget ?? 0)}</p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">ງົບທັງໝົດ</p>
+                    </div>
+                  </div>
+
+                  {/* Bottom row: destination + dates */}
+                  <div className="flex items-center gap-4 text-xs text-muted-foreground flex-wrap">
+                    {trip.destination && (
+                      <span className="flex items-center gap-1 truncate">
+                        <MapPin className="w-3 h-3 shrink-0" />
+                        {trip.destination}
+                      </span>
+                    )}
+                    <span className="flex items-center gap-1 shrink-0">
+                      <Calendar className="w-3 h-3 shrink-0" />
+                      {format(new Date(trip.startDate), "dd MMM")}
+                      {" → "}
+                      {format(new Date(trip.endDate), "dd MMM yyyy")}
+                    </span>
+                    {trip.createdAt && (
+                      <span className="text-[10px] text-muted-foreground shrink-0">
+                        ຍື່ນ: {format(new Date(trip.createdAt), "dd/MM/yyyy")}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -321,6 +321,10 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
     res.status(400).json({ error: "Invalid status" });
     return;
   }
+  if (status === "REJECTED" && (!reason || reason.trim() === "")) {
+    res.status(400).json({ error: "ຕ້ອງໃສ່ເຫດຜົນໃນການຕີກັບ" });
+    return;
+  }
   const row = await loadTripWithOwner(params.data.tripId);
   if (!row) {
     res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
