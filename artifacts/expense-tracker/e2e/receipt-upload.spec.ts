@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { getUserIdByEmail, createSignInTicket } from "./clerk-backend";
+import { openAddExpenseModal } from "./helpers";
 
 /**
  * E2E coverage for the user-facing receipt flow in the expense-tracker web app:
@@ -134,8 +135,10 @@ test("a receipt can be uploaded to an expense and then deleted in the browser", 
 
   try {
     // Open the trip and launch the add-expense modal via the global FAB.
+    // openAddExpenseModal uses fab-add-expense-global (always visible, regardless
+    // of trip status) — see helpers.ts for the full explanation.
     await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
-    await page.getByTestId("fab-add-expense-global").click();
+    await openAddExpenseModal(page);
 
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByText("ຟອມບັນທຶກງົບປະມານ")).toBeVisible({ timeout: 15_000 });

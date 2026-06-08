@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { signInAs } from "./session";
+import { addExpenseViaFab } from "./helpers";
 
 /**
  * E2E coverage for the core expense journey of the expense-tracker app:
@@ -77,24 +78,6 @@ async function createTrip(
   return { name: tripName, url: page.url(), tripId };
 }
 
-/** Add a manual (no-receipt) expense to the currently-open trip detail page. */
-async function addExpense(page: Page, description: string) {
-  await page.getByTestId("fab-add-expense-global").click();
-
-  const saveButton = page.getByTestId("button-save-expense");
-  await expect(saveButton).toBeVisible();
-
-  await page.getByTestId("input-description").fill(description);
-  await page.getByTestId("input-amount").fill(String(EXPENSE_AMOUNT));
-
-  await page.getByTestId("select-category").click();
-  await page.getByRole("option").first().click();
-
-  await saveButton.click();
-
-  // The modal closes once the create mutation succeeds.
-  await expect(saveButton).toBeHidden({ timeout: 20_000 });
-}
 
 test("create a trip, add an expense, and see it on detail, summary, and dashboard", async ({
   page,
@@ -105,7 +88,7 @@ test("create a trip, add an expense, and see it on detail, summary, and dashboar
 
   try {
     const description = `Lunch ${Date.now()}`;
-    await addExpense(page, description);
+    await addExpenseViaFab(page, description, String(EXPENSE_AMOUNT));
 
     // 1) The expense appears on the trip detail timeline, and the spent total
     //    reflects the new amount.

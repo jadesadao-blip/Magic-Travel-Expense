@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { signInAs } from "./session";
+import { addExpenseViaFab, openAddExpenseModal } from "./helpers";
 
 /**
  * E2E coverage for the expense editing flow via EditExpenseModal.
@@ -77,6 +78,10 @@ async function createTrip(
 /**
  * Create an expense via the trip detail page UI modal and return the new
  * expense's id (resolved from the timeline API after the modal closes).
+ *
+ * Uses `addExpenseViaFab` (from helpers.ts) to open the modal — that helper
+ * always clicks `fab-add-expense-global` which is present regardless of trip
+ * status, avoiding the DRAFT-trip timeout that `btn-add-expense` would cause.
  */
 async function createExpenseViaUi(
   page: Page,
@@ -86,24 +91,10 @@ async function createExpenseViaUi(
 ): Promise<number> {
   await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
-  // Open the add-expense modal via the global FAB (always visible regardless of
-  // trip status; btn-add-expense only renders when status === "ACTIVE").
-  await page.getByTestId("fab-add-expense-global").click();
-
-  const saveButton = page.getByTestId("button-save-expense");
-  await expect(saveButton).toBeVisible();
-
-  await page.getByTestId("input-description").fill(description);
-  await page.getByTestId("input-amount").fill(amount);
-
-  // Assign the expense to the first budget category.
-  await page.getByTestId("select-category").click();
-  await page.getByRole("option").first().click();
-
-  await saveButton.click();
-
-  // Wait for the modal to close (mutation succeeded and invalidation fired).
-  await expect(saveButton).toBeHidden({ timeout: 20_000 });
+  // addExpenseViaFab clicks the global FAB, fills the form, and waits for the
+  // modal to close — see helpers.ts for why the FAB is preferred over any
+  // status-gated button.
+  await addExpenseViaFab(page, description, amount);
 
   // Resolve the newly-created expense id from the timeline API.
   const timeline = await apiFetch<
@@ -393,17 +384,19 @@ test("edit modal resets its state correctly when switching between expense rows"
 
     // Create expense B — it will appear at index 0 after creation because the
     // timeline returns newest-first; resolve both ids from the API.
+    // openAddExpenseModal uses fab-add-expense-global so this works even when
+    // the trip is in DRAFT status — see helpers.ts for the full explanation.
     await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
-    await page.getByTestId("fab-add-expense-global").click();
-    const saveButton = page.getByTestId("button-save-expense");
-    await expect(saveButton).toBeVisible();
+    await openAddExpenseModal(page);
     await page.getByTestId("input-description").fill(descriptionB);
     await page.getByTestId("input-amount").fill(amountB);
     // Pick the *second* category so A and B have distinct categories.
     await page.getByTestId("select-category").click();
     await page.getByRole("option").nth(1).click();
-    await saveButton.click();
-    await expect(saveButton).toBeHidden({ timeout: 20_000 });
+    await page.getByTestId("button-save-expense").click();
+    await expect(page.getByTestId("button-save-expense")).toBeHidden({
+      timeout: 20_000,
+    });
 
     const timeline = await apiFetch<
       Array<{ expenses: Array<{ id: number }> }>

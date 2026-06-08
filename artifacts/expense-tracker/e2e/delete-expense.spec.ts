@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { signInAs } from "./session";
+import { addExpenseViaFab } from "./helpers";
 
 /**
  * E2E coverage for the delete-expense flow:
@@ -74,23 +75,6 @@ async function createTrip(
   return { name: tripName, url: page.url(), tripId };
 }
 
-async function addExpense(page: Page, description: string) {
-  await page.getByTestId("fab-add-expense-global").click();
-
-  const saveButton = page.getByTestId("button-save-expense");
-  await expect(saveButton).toBeVisible({ timeout: 15_000 });
-
-  await page.getByTestId("input-description").fill(description);
-  await page.getByTestId("input-amount").fill(String(EXPENSE_AMOUNT));
-
-  await page.getByTestId("select-category").click();
-  await page.getByRole("option").first().click();
-
-  await saveButton.click();
-
-  // Modal closes once the create mutation succeeds.
-  await expect(saveButton).toBeHidden({ timeout: 20_000 });
-}
 
 test("delete an expense removes it from the timeline and resets the budget total", async ({
   page,
@@ -103,7 +87,7 @@ test("delete an expense removes it from the timeline and resets the budget total
 
   try {
     const description = `Delete Me ${Date.now()}`;
-    await addExpense(page, description);
+    await addExpenseViaFab(page, description, String(EXPENSE_AMOUNT));
 
     // The expense appears on the timeline with the correct amount.
     await expect(page.getByText(description)).toBeVisible({ timeout: 20_000 });
