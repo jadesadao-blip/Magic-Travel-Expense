@@ -62,12 +62,16 @@ export default function TripsList() {
     );
   }
 
-  const filteredTrips = (trips ?? []).filter(
-    (t) => tab === "all" || t.status === tab
+  const allTrips = trips ?? [];
+  // "ທັງໝົດ" excludes CLEARED — those only show under their own tab
+  const filteredTrips = allTrips.filter(
+    (t) => tab === "all" ? t.status !== "CLEARED" : t.status === tab
   );
 
   const countFor = (s: TripStatus) =>
-    s === "all" ? (trips?.length ?? 0) : (trips ?? []).filter((t) => t.status === s).length;
+    s === "all"
+      ? allTrips.filter((t) => t.status !== "CLEARED").length
+      : allTrips.filter((t) => t.status === s).length;
 
   return (
     <div className="space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-24">
@@ -77,7 +81,7 @@ export default function TripsList() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">ການເດີນທາງ</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            {trips?.length ?? 0} ລາຍການທັງໝົດ
+            {allTrips.filter((t) => t.status !== "CLEARED").length} ລາຍການທັງໝົດ
           </p>
         </div>
       </div>
