@@ -14,7 +14,8 @@
     "check": "tsc -p tsconfig.json --noEmit && eslint src",
     "test": "vitest run",
     "test:watch": "vitest --watch",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "playwright:install": "playwright install chromium --with-deps"
   },
   "devDependencies": {
     "@clerk/clerk-react": "^5.2.0",

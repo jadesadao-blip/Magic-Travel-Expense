@@ -187,12 +187,12 @@ isValidation = true
 name = "e2e-expense-tracker"
 author = "agent"
 
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/expense-tracker test:e2e --workers=1"
-
 [workflows.workflow.metadata]
 outputType = "console"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "pnpm --filter @workspace/expense-tracker playwright:install && pnpm --filter @workspace/expense-tracker test:e2e --workers=1"
 
 [[workflows.workflow]]
 name = "check-expense-tracker-mobile"

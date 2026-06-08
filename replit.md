@@ -36,6 +36,26 @@ _Describe the high-level user-facing capabilities of this app once they exist._
 
 _Populate as you build — explicit user instructions worth remembering across sessions._
 
+## Running e2e tests
+
+The web app's Playwright suite lives in `artifacts/expense-tracker/e2e/`.
+
+```bash
+# 1. Install the Playwright Chromium browser (once per environment / after Playwright upgrades)
+pnpm --filter @workspace/expense-tracker playwright:install
+
+# 2. Run the suite (the dev server must already be running)
+pnpm --filter @workspace/expense-tracker test:e2e
+```
+
+The `e2e-expense-tracker` workflow runs both steps automatically.
+
+**NixOS note:** `playwright.config.ts` auto-detects the Nix-installed system Chromium
+(`chromium-browser` / `chromium`) and prefers it over Playwright's downloaded binary.
+On NixOS the downloaded binary is broken (missing shared libs), so the system one is
+used when available. `playwright:install` still runs so the binary is present as a
+fallback on non-NixOS environments (CI, local Mac/Linux, etc.).
+
 ## Gotchas
 
 _Populate as you build — sharp edges, "always run X before Y" rules._
