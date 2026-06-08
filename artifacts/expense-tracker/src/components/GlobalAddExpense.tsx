@@ -8,14 +8,16 @@ import {
   getGetTripQueryKey,
   getGetCurrentUserQueryKey,
 } from "@workspace/api-client-react";
-import { Plus, Plane, Loader2 } from "lucide-react";
+import { Plus, Plane, Loader2, MapPin } from "lucide-react";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
 } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import ExpenseEntryModal from "@/components/ExpenseEntryModal";
 
@@ -24,6 +26,7 @@ export default function GlobalAddExpense() {
   const { toast } = useToast();
 
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [noTripsDialogOpen, setNoTripsDialogOpen] = useState(false);
   const [selectedTripId, setSelectedTripId] = useState<number | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
 
@@ -79,11 +82,7 @@ export default function GlobalAddExpense() {
       return;
     }
     if (ownTrips.length === 0) {
-      toast({
-        title: "ຍັງບໍ່ມີການເດີນທາງ",
-        description: "ກະລຸນາສ້າງການເດີນທາງກ່ອນເພີ່ມຄ່າໃຊ້ຈ່າຍ.",
-      });
-      setLocation("/trips/new");
+      setNoTripsDialogOpen(true);
       return;
     }
     if (ownTrips.length === 1) {
@@ -105,6 +104,37 @@ export default function GlobalAddExpense() {
           <Plus className="w-6 h-6" />
         </button>
       </div>
+
+      <Dialog open={noTripsDialogOpen} onOpenChange={setNoTripsDialogOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <div className="flex items-center justify-center w-12 h-12 rounded-full bg-primary/10 text-primary mx-auto mb-2">
+              <MapPin className="w-6 h-6" />
+            </div>
+            <DialogTitle className="text-center">ສ້າງການເດີນທາງກ່ອນ</DialogTitle>
+            <DialogDescription className="text-center">
+              ທ່ານຈຳເປັນຕ້ອງສ້າງການເດີນທາງກ່ອນທີ່ຈະເພີ່ມຄ່າໃຊ້ຈ່າຍ.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-2 pt-2">
+            <Button
+              data-testid="no-trips-create-trip-cta"
+              onClick={() => {
+                setNoTripsDialogOpen(false);
+                setLocation("/trips/new");
+              }}
+            >
+              ສ້າງການເດີນທາງ
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => setNoTripsDialogOpen(false)}
+            >
+              ຍົກເລີກ
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
         <DialogContent className="max-w-sm">

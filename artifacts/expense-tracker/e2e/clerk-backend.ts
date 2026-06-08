@@ -63,3 +63,35 @@ export async function createSignInTicket(userId: string): Promise<string> {
   }
   return token;
 }
+
+/**
+ * Create a temporary Clerk user for e2e tests.
+ *
+ * The caller is responsible for calling `deleteTestUser(id)` in `afterAll`
+ * to clean up the account and avoid polluting the Clerk tenant.
+ */
+export async function createTestUser(opts: {
+  email: string;
+  firstName: string;
+  lastName: string;
+}): Promise<string> {
+  const user = await clerkFetch<{ id: string }>(`/users`, {
+    method: "POST",
+    body: JSON.stringify({
+      email_address: [opts.email],
+      first_name: opts.firstName,
+      last_name: opts.lastName,
+      skip_password_checks: true,
+      skip_password_requirement: true,
+    }),
+  });
+  if (!user.id) {
+    throw new Error(`Failed to create Clerk test user for ${opts.email}`);
+  }
+  return user.id;
+}
+
+/** Delete a Clerk user created by createTestUser. */
+export async function deleteTestUser(userId: string): Promise<void> {
+  await clerkFetch(`/users/${userId}`, { method: "DELETE" });
+}
