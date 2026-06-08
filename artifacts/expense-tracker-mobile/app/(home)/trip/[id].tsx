@@ -144,6 +144,7 @@ function ExpenseRow({
   isDeleting,
   categoryColor,
   testID,
+  dailyBudget,
 }: {
   expense: Expense;
   onPress: () => void;
@@ -151,8 +152,20 @@ function ExpenseRow({
   isDeleting?: boolean;
   categoryColor?: string;
   testID?: string;
+  dailyBudget?: number;
 }) {
   const colors = useColors();
+
+  const expensePct =
+    dailyBudget && dailyBudget > 0 ? expense.amountLak / dailyBudget : 0;
+  const isCritical = expensePct > 0.8;
+  const isHigh = !isCritical && expensePct > 0.5;
+  const impactColor = isCritical
+    ? colors.destructive
+    : isHigh
+    ? colors.warning
+    : undefined;
+
   const s = StyleSheet.create({
     row: {
       flexDirection: "row",
@@ -161,6 +174,16 @@ function ExpenseRow({
       paddingVertical: 10,
       borderBottomWidth: 1,
       borderBottomColor: colors.border,
+      ...(impactColor
+        ? {
+            backgroundColor: impactColor + "22",
+            borderLeftWidth: 3,
+            borderLeftColor: impactColor,
+            paddingLeft: 8,
+            marginHorizontal: -8,
+            paddingHorizontal: 8,
+          }
+        : {}),
     },
     icon: {
       width: 36,
@@ -668,6 +691,7 @@ export default function TripDetailScreen() {
                         isDeleting={deletingExpenseId === exp.id}
                         categoryColor={exp.categoryId != null ? categoryColorMap.get(exp.categoryId) : undefined}
                         testID={`expense-row-${exp.id}`}
+                        dailyBudget={hasbudget ? day.dailyBudget : undefined}
                       />
                     ))}
                   </View>
