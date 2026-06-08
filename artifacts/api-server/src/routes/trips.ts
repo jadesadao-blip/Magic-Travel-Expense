@@ -230,7 +230,18 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
 
   const { startDate, endDate, replaceCategories, ...restUpdate } = parsed.data;
 
-  const existingSpentMap = await spentByTrips([params.data.tripId]);
+  const isPlanMutation =
+    replaceCategories !== undefined ||
+    parsed.data.destination !== undefined ||
+    startDate !== undefined ||
+    endDate !== undefined ||
+    parsed.data.baseCurrency !== undefined ||
+    parsed.data.tripName !== undefined ||
+    parsed.data.exchangeRates !== undefined;
+
+  const existingSpentMap = isPlanMutation
+    ? await spentByTrips([params.data.tripId])
+    : new Map<number, number>();
   const hasExpenses = (existingSpentMap.get(params.data.tripId) ?? 0) > 0;
 
   const [updated] = await db
@@ -239,7 +250,7 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
       ...restUpdate,
       ...(startDate !== undefined ? { startDate: toDateOnly(startDate) } : {}),
       ...(endDate !== undefined ? { endDate: toDateOnly(endDate) } : {}),
-      ...(hasExpenses ? { planEdited: true } : {}),
+      ...(isPlanMutation && hasExpenses ? { planEdited: true } : {}),
     })
     .where(eq(tripsTable.id, params.data.tripId))
     .returning();

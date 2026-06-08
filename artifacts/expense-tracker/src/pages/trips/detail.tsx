@@ -211,7 +211,6 @@ export default function TripDetail() {
   const isPending = transitionMutation.isPending;
 
   const advanceCats = (trip.categories ?? []).filter((c) => c.categoryName.startsWith("V."));
-  const otherCats = (trip.categories ?? []).filter((c) => !c.categoryName.startsWith("V."));
 
   const budgetPct = trip.totalBudget > 0
     ? Math.min(Math.round((trip.totalSpent / trip.totalBudget) * 100), 100)
