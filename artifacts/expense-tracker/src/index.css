@@ -316,22 +316,30 @@
     size: A4;
     margin: 14mm;
   }
-  html, body {
-    background: #ffffff !important;
-  }
-  * {
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
-  header, nav, .print\:hidden {
-    display: none !important;
-  }
-  main, .app-main, #root, body {
+  /* Force white canvas on all container elements */
+  html, body, #root, main, .app-main {
+    background: white !important;
+    color: black !important;
     padding: 0 !important;
     margin: 0 !important;
     overflow: visible !important;
   }
+  /* Strip every dark-themed background so the dark colour-scheme doesn't
+     bleed into the printed page. Borders & text are unaffected. */
+  * {
+    background-color: transparent !important;
+    box-shadow: none !important;
+  }
+  header, nav, .print\:hidden {
+    display: none !important;
+  }
   .print-report {
     display: block !important;
+    background: white !important;
+  }
+  /* Only force exact colour reproduction for receipt images */
+  .print-report img {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 }

@@ -1,10 +1,17 @@
 import React from "react";
 import { useRoute, useLocation } from "wouter";
-import { useGetTripSummary, getGetTripSummaryQueryKey } from "@workspace/api-client-react";
+import {
+  useGetTripSummary,
+  getGetTripSummaryQueryKey,
+  useGetTrip,
+  getGetTripQueryKey,
+  useTransitionTripStatus,
+} from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, Download, Receipt } from "lucide-react";
+import { ArrowLeft, Download, Receipt, Send, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
 import PrintableReport from "@/components/PrintableReport";
 
 const STORAGE_PREFIX = `${import.meta.env.BASE_URL}api/storage`.replace(/\/{2,}/g, "/");
@@ -14,10 +21,17 @@ export default function TripSummary() {
   const [, params] = useRoute("/trips/:id/summary");
   const tripId = Number(params?.id);
   const [, setLocation] = useLocation();
+  const { toast } = useToast();
 
   const { data: summary, isLoading } = useGetTripSummary(tripId, {
     query: { enabled: !!tripId, queryKey: getGetTripSummaryQueryKey(tripId) }
   });
+
+  const { data: trip } = useGetTrip(tripId, {
+    query: { enabled: !!tripId, queryKey: getGetTripQueryKey(tripId) }
+  });
+
+  const submitMutation = useTransitionTripStatus();
 
   const formatMoney = (val: number) => {
     return new Intl.NumberFormat('en-LA', {
@@ -31,6 +45,17 @@ export default function TripSummary() {
     if (type === 'REFUND') return "ສົ່ງເງິນຄືນບໍລິສັດ";
     if (type === 'REIMBURSE') return "ບໍລິສັດຈ່າຍຄືນໃຫ້";
     return "ພໍດີ";
+  };
+
+  const handleSubmitForApproval = async () => {
+    if (!tripId) return;
+    try {
+      await submitMutation.mutateAsync({ tripId, data: { status: "SUBMITTED" } });
+      toast({ title: "ສົ່ງອະນຸມັດສຳເລັດ", description: "ການເດີນທາງຖືກສົ່ງເພື່ອອະນຸມັດແລ້ວ" });
+      setLocation(`/trips/${tripId}`);
+    } catch {
+      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດສົ່ງອະນຸມັດໄດ້ ກະລຸນາລອງໃໝ່" });
+    }
   };
 
   if (isLoading) return <div className="p-4"><Skeleton className="h-64 w-full" /></div>;
@@ -151,14 +176,30 @@ export default function TripSummary() {
         </div>
       )}
 
-      <Button
-        className="w-full h-12 mt-6 flex items-center gap-2 text-base"
-        onClick={() => window.print()}
-        data-testid="button-export-pdf"
-      >
-        <Download className="w-5 h-5" />
-        ອອກລາຍງານ PDF ເພື່ອອະນຸມັດ
-      </Button>
+      <div className="flex flex-col gap-3 mt-6">
+        {trip?.status === "ACTIVE" && (
+          <Button
+            className="w-full h-12 flex items-center gap-2 text-base"
+            onClick={handleSubmitForApproval}
+            disabled={submitMutation.isPending}
+            data-testid="button-submit-approval"
+          >
+            {submitMutation.isPending
+              ? <Loader2 className="w-5 h-5 animate-spin" />
+              : <Send className="w-5 h-5" />}
+            ສົ່ງອະນຸມັດ
+          </Button>
+        )}
+        <Button
+          variant="outline"
+          className="w-full h-12 flex items-center gap-2 text-base"
+          onClick={() => window.print()}
+          data-testid="button-export-pdf"
+        >
+          <Download className="w-5 h-5" />
+          ອອກລາຍງານ PDF
+        </Button>
+      </div>
     </div>
     <PrintableReport summary={summary} />
     </>
