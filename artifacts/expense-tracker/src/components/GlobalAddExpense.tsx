@@ -12,6 +12,7 @@ import { Plus, Plane, Loader2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -109,6 +110,7 @@ export default function GlobalAddExpense() {
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle>ເລືອກການເດີນທາງ</DialogTitle>
+            <DialogDescription className="sr-only">ເລືອກການເດີນທາງທີ່ຕ້ອງການບັນທຶກຄ່າໃຊ້ຈ່າຍ</DialogDescription>
           </DialogHeader>
           <div className="space-y-2 max-h-[60dvh] overflow-y-auto">
             {ownTrips?.map((t) => (

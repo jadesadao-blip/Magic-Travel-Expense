@@ -80,8 +80,16 @@ export default function Onboarding() {
       queryClient.setQueryData(getGetCurrentUserQueryKey(), updated);
       toast({ title: "ສຳເລັດ", description: "ຂໍ້ມູນໂປຣໄຟລ໌ຖືກບັນທຶກແລ້ວ" });
       setLocation("/dashboard");
-    } catch {
-      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດບັນທຶກໄດ້ ກະລຸນາລອງໃໝ່" });
+    } catch (err) {
+      console.error("[Onboarding] save failed:", err);
+      const isNetworkError = err instanceof TypeError && !("status" in (err as object));
+      toast({
+        variant: "destructive",
+        title: "ຜິດພາດ",
+        description: isNetworkError
+          ? "ການເຊື່ອມຕໍ່ລົ້ມເຫລວ — ກວດສອບ internet ແລ້ວ ລອງໃໝ່"
+          : "ບໍ່ສາມາດບັນທຶກໄດ້ ກະລຸນາລອງໃໝ່",
+      });
     } finally {
       setSaving(false);
     }

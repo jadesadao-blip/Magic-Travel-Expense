@@ -16,6 +16,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -332,6 +333,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange }: 
                   <DialogTitle className="text-base font-bold leading-tight text-white">
                     ແກ້ໄຂລາຍຈ່າຍ
                   </DialogTitle>
+                  <DialogDescription className="sr-only">ແກ້ໄຂລາຍລະອຽດຄ່າໃຊ້ຈ່າຍ</DialogDescription>
                   <p className="text-xs text-white/40 mt-0.5">ແກ້ໄຂລາຍລະອຽດຄ່າໃຊ້ຈ່າຍ</p>
                 </div>
               </div>

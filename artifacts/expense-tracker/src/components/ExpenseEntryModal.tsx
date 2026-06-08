@@ -14,6 +14,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -323,6 +324,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                   <DialogTitle className="text-base font-bold leading-tight text-white">
                     ຟອມບັນທຶກງົບປະມານ &amp; ສະສາງ
                   </DialogTitle>
+                  <DialogDescription className="sr-only">ອັບເດດລາຍຈ່າຍຕາມແຜນການເດີນທາງ</DialogDescription>
                   <p className="text-xs text-white/40 mt-0.5">ອັບເດດລາຍຈ່າຍຕາມແຜນການເດີນທາງ</p>
                 </div>
               </div>

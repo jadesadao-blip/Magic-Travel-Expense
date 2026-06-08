@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -116,6 +117,7 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
             {step === "template" && "ເລືອກແມ່ແບບ"}
             {step === "upload" && "ອັບໂຫຼດໄຟລ໌"}
           </DialogTitle>
+          <DialogDescription className="sr-only">ສ້າງແຜນການເດີນທາງໃໝ່</DialogDescription>
         </DialogHeader>
 
         <div className="px-5 pb-5 space-y-3">
