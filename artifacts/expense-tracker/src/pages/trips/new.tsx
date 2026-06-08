@@ -33,7 +33,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Plus, Trash2, ArrowLeft, MapPin, Globe } from "lucide-react";
 import BudgetCategoryBlock from "./BudgetCategoryBlock";
 import type { CategoryBlock, SubItem } from "./tripTypes";
-import { parseCurrencyInput, formatCurrencyDisplay, emptyBlock } from "./currencyFormat";
+import { parseCurrencyInput, formatCurrencyDisplay, formatCurrencyBlur, emptyBlock } from "./currencyFormat";
 
 const TRIP_PREFILL_KEY = "trip_prefill";
 
@@ -131,6 +131,14 @@ export default function TripNew() {
     if (Array.isArray(saved) && saved.length > 0) return saved as ExchangeRate[];
     return FALLBACK_RATES;
   });
+  const [rawRateStrings, setRawRateStrings] = useState<string[]>(() => {
+    const saved = (cachedUser as unknown as Record<string, unknown>)?.defaultExchangeRates;
+    const initial: ExchangeRate[] =
+      Array.isArray(saved) && (saved as ExchangeRate[]).length > 0
+        ? (saved as ExchangeRate[])
+        : FALLBACK_RATES;
+    return initial.map((r) => (r.rate > 0 ? formatCurrencyDisplay(r.rate) : ""));
+  });
   const [prefillBanner, setPrefillBanner] = useState("");
   const [prefillApplied, setPrefillApplied] = useState(false);
   const [editTripId, setEditTripId] = useState<number | null>(null);
@@ -190,7 +198,8 @@ export default function TripNew() {
         if (data.tripName) setTripName(data.tripName as string);
         if (data.destination) {
           const dest = data.destination as string;
-          setDestType(dest.startsWith("ແຂວງ") || dest === "ວຽງຈັນ" ? "domestic" : "international");
+          // Use deterministic list membership instead of string heuristics
+          setDestType(LAO_PROVINCES.includes(dest) ? "domestic" : "international");
           setSelectedDest(dest);
         }
         if (data.startDate) {
@@ -203,7 +212,9 @@ export default function TripNew() {
         }
         if (data.baseCurrency) setBaseCurrency(data.baseCurrency as string);
         if (Array.isArray(data.exchangeRates) && data.exchangeRates.length > 0) {
-          setExchangeRates(data.exchangeRates as ExchangeRate[]);
+          const rates = data.exchangeRates as ExchangeRate[];
+          setExchangeRates(rates);
+          setRawRateStrings(rates.map((r) => (r.rate > 0 ? formatCurrencyDisplay(r.rate) : "")));
         }
         setPrefillBanner("ໂໝດແກ້ໄຂ — ການປ່ຽນແປງຈະຖືກບັນທຶກໃສ່ແຜນເດີມ");
       }
@@ -273,6 +284,19 @@ export default function TripNew() {
         description: "ກະລຸນາໃສ່ອັດຕາທີ່ຫຼາຍກວ່າ 0 ຫຼື ລຶບແຖວທີ່ບໍ່ໃຊ້.",
       });
       return;
+    }
+    if (blocks.length > 0) {
+      const hasAnyAmount = blocks.some((block) =>
+        block.subItems.some((item) => parseCurrencyInput(item.rawAmount) > 0),
+      );
+      if (!hasAnyAmount) {
+        toast({
+          variant: "destructive",
+          title: "ກະລຸນາໃສ່ຈຳນວນງົບ",
+          description: "ຕ້ອງມີລາຍການຍ່ອຍຢ່າງໜ້ອຍ 1 ລາຍການທີ່ມີຈຳນວນເງິນ",
+        });
+        return;
+      }
     }
 
     // Flatten blocks → category rows
@@ -498,9 +522,10 @@ export default function TripNew() {
                 variant="ghost"
                 size="sm"
                 data-testid="button-add-rate"
-                onClick={() =>
-                  setExchangeRates([...exchangeRates, { currency: "USD", rate: 0 }])
-                }
+                onClick={() => {
+                  setExchangeRates([...exchangeRates, { currency: "USD", rate: 0 }]);
+                  setRawRateStrings([...rawRateStrings, ""]);
+                }}
                 className="shrink-0"
               >
                 <Plus className="w-4 h-4 mr-1" />
@@ -538,18 +563,37 @@ export default function TripNew() {
                 <Input
                   inputMode="decimal"
                   placeholder="ອັດຕາ (ກີບ)"
-                  value={rate.rate || ""}
+                  value={rawRateStrings[idx] ?? ""}
                   data-testid={`input-rate-value-${idx}`}
                   onChange={(e) => {
-                    const next = [...exchangeRates];
-                    next[idx] = { ...next[idx], rate: Number(e.target.value) };
-                    setExchangeRates(next);
+                    const raw = e.target.value;
+                    const nextRaw = [...rawRateStrings];
+                    nextRaw[idx] = raw;
+                    setRawRateStrings(nextRaw);
+                    const nextRates = [...exchangeRates];
+                    nextRates[idx] = { ...nextRates[idx], rate: parseCurrencyInput(raw) };
+                    setExchangeRates(nextRates);
+                  }}
+                  onFocus={(e) => {
+                    const stripped = e.target.value.replace(/,/g, "");
+                    const next = [...rawRateStrings];
+                    next[idx] = stripped;
+                    setRawRateStrings(next);
+                  }}
+                  onBlur={() => {
+                    const formatted = formatCurrencyBlur(rawRateStrings[idx] ?? "");
+                    const next = [...rawRateStrings];
+                    next[idx] = formatted;
+                    setRawRateStrings(next);
                   }}
                   className="font-mono"
                 />
                 <button
                   type="button"
-                  onClick={() => setExchangeRates(exchangeRates.filter((_, i) => i !== idx))}
+                  onClick={() => {
+                    setExchangeRates(exchangeRates.filter((_, i) => i !== idx));
+                    setRawRateStrings(rawRateStrings.filter((_, i) => i !== idx));
+                  }}
                   className="w-8 h-8 shrink-0 flex items-center justify-center rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
                 >
                   <Trash2 className="w-4 h-4" />
