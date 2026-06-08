@@ -58,6 +58,9 @@ const state = vi.hoisted(() => ({
 
   // Capture the values passed to db.update().set()
   updatedRoleValue: null as unknown,
+
+  // Rows returned by the admin-count check (select where role=ADMIN and id!=target)
+  adminCheckRows: [] as Record<string, unknown>[],
 }));
 
 // ---------------------------------------------------------------------------
@@ -128,7 +131,9 @@ vi.mock("@workspace/db", () => ({
               return Promise.resolve(state.userListRows);
             },
             where: function () {
-              return { orderBy: () => Promise.resolve([]) };
+              const p = Promise.resolve(state.adminCheckRows) as Promise<Record<string, unknown>[]> & { orderBy: () => Promise<never[]> };
+              p.orderBy = () => Promise.resolve([]);
+              return p;
             },
             innerJoin: function (_other: unknown, _on: unknown) {
               return {
@@ -304,6 +309,8 @@ describe("PATCH /api/admin/users/:userId/role", () => {
     };
     state.updatedUserRow = makeUserRow({ id: 5, role: "MANAGER" });
     state.updatedRoleValue = null;
+    // By default, there is one other admin (id=1, the requesting user) so demotions are allowed.
+    state.adminCheckRows = [makeUserRow({ id: 1, role: "ADMIN" })];
   });
 
   // -------------------------------------------------------------------------
@@ -408,6 +415,50 @@ describe("PATCH /api/admin/users/:userId/role", () => {
 
     expect(res.status).toBe(400);
     expect(state.updatedRoleValue).toBeNull();
+  });
+
+  // -------------------------------------------------------------------------
+  // Last-admin guard
+  // -------------------------------------------------------------------------
+
+  it("returns 409 when demoting the last admin would leave zero admins", async () => {
+    // No other admins remain after this demotion
+    state.adminCheckRows = [];
+    state.updatedUserRow = makeUserRow({ id: 5, role: "ADMIN" });
+
+    const res = await request(app)
+      .patch("/api/admin/users/5/role")
+      .send({ role: "EMPLOYEE" });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatch(/last admin/i);
+    expect(state.updatedRoleValue).toBeNull();
+  });
+
+  it("allows demoting an admin when at least one other admin remains", async () => {
+    // One other admin remains
+    state.adminCheckRows = [makeUserRow({ id: 1, role: "ADMIN" })];
+    state.updatedUserRow = makeUserRow({ id: 5, role: "EMPLOYEE" });
+
+    const res = await request(app)
+      .patch("/api/admin/users/5/role")
+      .send({ role: "EMPLOYEE" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.role).toBe("EMPLOYEE");
+  });
+
+  it("does not run the last-admin check when promoting a user to ADMIN", async () => {
+    // adminCheckRows is empty, but promoting to ADMIN should always be allowed
+    state.adminCheckRows = [];
+    state.updatedUserRow = makeUserRow({ id: 5, role: "ADMIN" });
+
+    const res = await request(app)
+      .patch("/api/admin/users/5/role")
+      .send({ role: "ADMIN" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.role).toBe("ADMIN");
   });
 
   // -------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
-import { eq, asc } from "drizzle-orm";
+import { eq, asc, and, ne } from "drizzle-orm";
 import { Readable } from "stream";
 import { db, usersTable } from "@workspace/db";
 import {
@@ -179,6 +179,16 @@ router.patch(
     if (typeof role !== "string" || !ALLOWED_ROLES.has(role)) {
       res.status(400).json({ error: "role must be EMPLOYEE, MANAGER, FINANCE, or ADMIN" });
       return;
+    }
+    if (role !== "ADMIN") {
+      const remainingAdmins = await db
+        .select({ id: usersTable.id })
+        .from(usersTable)
+        .where(and(eq(usersTable.role, "ADMIN"), ne(usersTable.id, userId)));
+      if (remainingAdmins.length === 0) {
+        res.status(409).json({ error: "Cannot demote the last admin" });
+        return;
+      }
     }
     const [updated] = await db
       .update(usersTable)
