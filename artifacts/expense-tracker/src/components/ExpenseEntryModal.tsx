@@ -595,29 +595,40 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
 
             {/* Footer buttons */}
             <DialogFooter className="pt-2 border-t border-white/10">
-              <div className="flex gap-3 w-full">
-                {mode === "scan" && (
+              <div className="flex flex-col gap-2 w-full">
+                <div className="flex gap-3 w-full">
+                  {mode === "scan" && (
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={isBusy}
+                      className="flex items-center justify-center gap-2 flex-1 bg-[#E8FF00]/5 hover:bg-[#E8FF00]/10 text-[#E8FF00] border border-[#E8FF00]/30 py-2.5 rounded-xl text-sm font-medium transition-all disabled:opacity-50"
+                    >
+                      <Camera className="w-4 h-4" /> ສະແກນໃບບິນ
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => fileInputRef.current?.click()}
+                    onClick={handleSubmit}
                     disabled={isBusy}
-                    className="flex items-center justify-center gap-2 flex-1 bg-[#E8FF00]/5 hover:bg-[#E8FF00]/10 text-[#E8FF00] border border-[#E8FF00]/30 py-2.5 rounded-xl text-sm font-medium transition-all disabled:opacity-50"
+                    data-testid="button-save-expense"
+                    className="flex items-center justify-center gap-2 flex-1 bg-[#E8FF00] hover:bg-[#d4e800] text-black shadow-[0_0_15px_rgba(232,255,0,0.25)] py-2.5 rounded-xl text-sm font-bold transition-all hover:scale-[1.02] disabled:opacity-50 disabled:hover:scale-100"
                   >
-                    <Camera className="w-4 h-4" /> ສະແກນໃບບິນ
+                    {createExpense.isPending ? (
+                      <><Spinner className="w-4 h-4" /> ກຳລັງບັນທຶກ...</>
+                    ) : (
+                      <><Save className="w-4 h-4" /> ບັນທຶກລາຍການ</>
+                    )}
                   </button>
-                )}
+                </div>
                 <button
                   type="button"
-                  onClick={handleSubmit}
+                  onClick={() => onOpenChange(false)}
                   disabled={isBusy}
-                  data-testid="button-save-expense"
-                  className="flex items-center justify-center gap-2 flex-1 bg-[#E8FF00] hover:bg-[#d4e800] text-black shadow-[0_0_15px_rgba(232,255,0,0.25)] py-2.5 rounded-xl text-sm font-bold transition-all hover:scale-[1.02] disabled:opacity-50 disabled:hover:scale-100"
+                  data-testid="button-cancel-expense"
+                  className="flex items-center justify-center w-full py-2.5 rounded-xl border border-white/10 bg-white/5 text-white/60 text-sm font-medium hover:bg-white/10 transition-all disabled:opacity-50"
                 >
-                  {createExpense.isPending ? (
-                    <><Spinner className="w-4 h-4" /> ກຳລັງບັນທຶກ...</>
-                  ) : (
-                    <><Save className="w-4 h-4" /> ບັນທຶກລາຍການ</>
-                  )}
+                  ຍົກເລີກ
                 </button>
               </div>
             </DialogFooter>

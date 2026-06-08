@@ -622,6 +622,17 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange }: 
                     )}
                   </button>
                 </div>
+                {!deleteConfirm && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenChange(false)}
+                    disabled={isBusy}
+                    data-testid="button-cancel-edit"
+                    className="flex items-center justify-center w-full py-2.5 rounded-xl border border-white/10 bg-white/5 text-white/60 text-sm font-medium hover:bg-white/10 transition-all disabled:opacity-50"
+                  >
+                    ຍົກເລີກ
+                  </button>
+                )}
 
                 {!deleteConfirm ? (
                   <button

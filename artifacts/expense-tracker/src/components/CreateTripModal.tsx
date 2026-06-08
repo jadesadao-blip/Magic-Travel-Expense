@@ -205,6 +205,16 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
               </Button>
             </div>
           )}
+
+          <Button
+            type="button"
+            variant="ghost"
+            className="w-full text-sm text-muted-foreground hover:text-foreground"
+            disabled={uploading}
+            onClick={close}
+          >
+            ຍົກເລີກ
+          </Button>
         </div>
       </DialogContent>
     </Dialog>
