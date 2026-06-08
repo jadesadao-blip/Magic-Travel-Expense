@@ -171,6 +171,10 @@ router.patch(
       res.status(400).json({ error: "Invalid userId" });
       return;
     }
+    if (userId === req.appUser!.id) {
+      res.status(403).json({ error: "You cannot change your own role" });
+      return;
+    }
     const { role } = req.body as { role?: unknown };
     if (typeof role !== "string" || !ALLOWED_ROLES.has(role)) {
       res.status(400).json({ error: "role must be EMPLOYEE, MANAGER, FINANCE, or ADMIN" });

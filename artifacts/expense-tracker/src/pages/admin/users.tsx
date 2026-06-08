@@ -159,6 +159,7 @@ export default function AdminUsers() {
               </div>
 
               {users.map((user) => {
+                const isSelf = user.id === currentUser?.id;
                 const pending = pendingRoles[user.id];
                 const isDirty = pending !== undefined && pending !== user.role;
                 const isSaving = mutation.isPending && mutation.variables?.userId === user.id;
@@ -175,23 +176,34 @@ export default function AdminUsers() {
                       {user.email ?? "—"}
                     </span>
 
-                    <select
-                      value={pending ?? user.role}
-                      onChange={(e) =>
-                        handleRoleChange(user.id, e.target.value as AssignableRole)
-                      }
-                      disabled={isSaving}
-                      className="text-sm bg-background border border-border rounded px-2 py-1 w-full md:w-auto focus:outline-none focus:ring-1 focus:ring-primary"
-                    >
-                      {ROLE_OPTIONS.map((r) => (
-                        <option key={r} value={r}>
-                          {ROLE_LABELS[r]}
-                        </option>
-                      ))}
-                    </select>
+                    {isSelf ? (
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-sm px-2 py-1 rounded border border-border bg-muted text-muted-foreground w-full md:w-auto">
+                          {ROLE_LABELS[user.role] ?? user.role}
+                        </span>
+                        <span className="text-[10px] text-muted-foreground leading-tight">
+                          ບໍ່ສາມາດປ່ຽນບົດບາດຕົນເອງ
+                        </span>
+                      </div>
+                    ) : (
+                      <select
+                        value={pending ?? user.role}
+                        onChange={(e) =>
+                          handleRoleChange(user.id, e.target.value as AssignableRole)
+                        }
+                        disabled={isSaving}
+                        className="text-sm bg-background border border-border rounded px-2 py-1 w-full md:w-auto focus:outline-none focus:ring-1 focus:ring-primary"
+                      >
+                        {ROLE_OPTIONS.map((r) => (
+                          <option key={r} value={r}>
+                            {ROLE_LABELS[r]}
+                          </option>
+                        ))}
+                      </select>
+                    )}
 
                     <div className="flex gap-2 items-center justify-end md:justify-start">
-                      {isDirty && (
+                      {!isSelf && isDirty && (
                         <>
                           <button
                             onClick={() => handleSave(user.id)}

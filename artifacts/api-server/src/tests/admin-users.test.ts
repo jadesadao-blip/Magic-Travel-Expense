@@ -344,6 +344,30 @@ describe("PATCH /api/admin/users/:userId/role", () => {
   });
 
   // -------------------------------------------------------------------------
+  // Self-demotion guard
+  // -------------------------------------------------------------------------
+
+  it("returns 403 when an admin tries to change their own role", async () => {
+    const res = await request(app)
+      .patch("/api/admin/users/1/role")
+      .send({ role: "EMPLOYEE" });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toMatch(/cannot change your own role/i);
+    expect(state.updatedRoleValue).toBeNull();
+  });
+
+  it("returns 403 even when the admin tries to re-assign ADMIN to themselves", async () => {
+    const res = await request(app)
+      .patch("/api/admin/users/1/role")
+      .send({ role: "ADMIN" });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toMatch(/cannot change your own role/i);
+    expect(state.updatedRoleValue).toBeNull();
+  });
+
+  // -------------------------------------------------------------------------
   // Input validation
   // -------------------------------------------------------------------------
 
