@@ -92,6 +92,7 @@ export const TripStatus = {
   SUBMITTED: 'SUBMITTED',
   APPROVED: 'APPROVED',
   CLEARED: 'CLEARED',
+  REJECTED: 'REJECTED',
 } as const;
 
 export interface TripTopCategory {
@@ -144,6 +145,7 @@ export const TripInputStatus = {
   SUBMITTED: 'SUBMITTED',
   APPROVED: 'APPROVED',
   CLEARED: 'CLEARED',
+  REJECTED: 'REJECTED',
 } as const;
 
 export interface CategoryInput {
@@ -175,6 +177,7 @@ export const TripUpdateStatus = {
   SUBMITTED: 'SUBMITTED',
   APPROVED: 'APPROVED',
   CLEARED: 'CLEARED',
+  REJECTED: 'REJECTED',
 } as const;
 
 export interface TripStatusTransition {
