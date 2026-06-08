@@ -113,3 +113,67 @@ test("selecting Upload shows the upload step with a file picker button", async (
   // The original choice cards must no longer be visible.
   await expect(page.getByRole("button", { name: /ປ້ອນຂໍ້ມູນເອງ/ })).not.toBeVisible();
 });
+
+test("back button from Template step restores the choice screen", async ({
+  page,
+}) => {
+  await signInAs(page, EMPLOYEE_EMAIL);
+
+  await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+  await page.waitForURL("**/dashboard", { timeout: 20_000 });
+
+  await expect(page.getByTestId("btn-new-trip")).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId("btn-new-trip").click();
+
+  await expect(page.getByRole("dialog")).toBeVisible({ timeout: 10_000 });
+
+  // Navigate to the Template step.
+  await page.getByRole("button", { name: /ໃຊ້ແມ່ແບບ/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("ເລືອກແມ່ແບບ");
+
+  // The back button sits top-left of the dialog (class includes "left-4"),
+  // which distinguishes it from the close button (class includes "right-3").
+  const backBtn = page.locator('[role="dialog"] button.left-4');
+  await expect(backBtn).toBeVisible({ timeout: 5_000 });
+  await backBtn.click();
+
+  // All three choice cards must be visible again.
+  await expect(page.getByRole("button", { name: /ອັບໂຫຼດໄຟລ໌/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /ໃຊ້ແມ່ແບບ/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /ປ້ອນຂໍ້ມູນເອງ/ })).toBeVisible();
+
+  // The dialog title should revert to the choice step heading.
+  await expect(page.getByRole("dialog")).toContainText("ສ້າງແຜນໃໝ່");
+});
+
+test("back button from Upload step restores the choice screen", async ({
+  page,
+}) => {
+  await signInAs(page, EMPLOYEE_EMAIL);
+
+  await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+  await page.waitForURL("**/dashboard", { timeout: 20_000 });
+
+  await expect(page.getByTestId("btn-new-trip")).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId("btn-new-trip").click();
+
+  await expect(page.getByRole("dialog")).toBeVisible({ timeout: 10_000 });
+
+  // Navigate to the Upload step.
+  await page.getByRole("button", { name: /ອັບໂຫຼດໄຟລ໌/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("ອັບໂຫຼດໄຟລ໌");
+
+  // The back button sits top-left of the dialog (class includes "left-4"),
+  // which distinguishes it from the close button (class includes "right-3").
+  const backBtn = page.locator('[role="dialog"] button.left-4');
+  await expect(backBtn).toBeVisible({ timeout: 5_000 });
+  await backBtn.click();
+
+  // All three choice cards must be visible again.
+  await expect(page.getByRole("button", { name: /ອັບໂຫຼດໄຟລ໌/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /ໃຊ້ແມ່ແບບ/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /ປ້ອນຂໍ້ມູນເອງ/ })).toBeVisible();
+
+  // The dialog title should revert to the choice step heading.
+  await expect(page.getByRole("dialog")).toContainText("ສ້າງແຜນໃໝ່");
+});
