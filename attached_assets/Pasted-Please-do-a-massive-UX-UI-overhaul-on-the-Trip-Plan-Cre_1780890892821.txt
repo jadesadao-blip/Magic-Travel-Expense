@@ -1,0 +1,35 @@
+Please do a massive UX/UI overhaul on the 'Trip Plan Creation' and 'Expense Entry' forms. The core principle must be extreme User Friendliness and clean data hierarchy. Implement these exact changes:
+
+1. Trip Plan Creation Form (ໜ້າສ້າງແຜນ):
+
+Destination Toggle: Add Radio buttons for 'Domestic' (ພາຍໃນ) and 'International' (ຕ່າງປະເທດ). If Domestic, show a dropdown of Laos provinces. If International, show a specific dropdown with: Thai, China, Vietnam, Russia, Cambodia, Myanmar, UK, UAE, Japan.
+
+Nested Categories (Block UI): Restructure the budget inputs. Each 'Main Category' (e.g., Flight, Accommodation) must be its own visual 'Card' or 'Block'. Inside this block, users can click a '+ Add Sub-item' button to dynamically add nested rows (e.g., 1.1, 1.2) specifically belonging to that parent block.
+
+Currency Formatting: Force all currency inputs to display with 2 decimal places and comma separators automatically (e.g., 5,000.00).
+
+Pre-Save Summary: Add a sticky footer at the bottom showing the exact total requested per currency, and an estimated grand total in LAK before they click 'Save'.
+
+2. Trip Details Page (ໜ້າລາຍລະອຽດ):
+
+Clean Layout: Align all text to the left and currency values strictly to the right using Flexbox. Fix the messy typography.
+
+Advance Cash Highlight: Create a distinct, visually highlighted card dedicated ONLY to 'Advance Cash Given' (amount and currency) so the user knows exactly what they are holding.
+
+Remove Duplicate Buttons: There are currently two 'Record Expense' buttons. Remove one. Keep only ONE highly visible Primary Button (or a Floating Action Button).
+
+3. Expense Entry Form (ໜ້າບັນທຶກຈ່າຍ):
+
+Category Default: The Category dropdown MUST default to 'Advance Cash' (ເງິນແຮ).
+
+OCR Auto-fill: When a user uploads a receipt, display a loading state, extract the Total Amount and Currency, and auto-fill the inputs. The user MUST be able to manually edit these fields after auto-fill.
+
+Simplify Fields: Remove the 'Budget' input from this form (it's confusing here). Remove duplicate balance fields; ONLY show a single 'Remaining Advance Cash' (ຍອດເງິນແຮຄົງເຫຼືອ) field.
+
+Add Remark: Add a 'Remark' (ໝາຍເຫດ) textarea field.
+
+4. Post-Expense Detail/Timeline:
+
+Design the expense timeline to look like a clean banking app statement. Show a thumbnail of the receipt, the exact deducted amount, and visually indicate that it was deducted from the Advance Cash.
+
+Make the UI pixel-perfect, highly organized, and strictly follow the Dark/Hyrox Yellow theme.
