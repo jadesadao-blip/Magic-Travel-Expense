@@ -211,4 +211,42 @@ router.patch(
   },
 );
 
+router.delete(
+  "/admin/users/:userId",
+  requireAuth,
+  requireAdmin,
+  async (req: Request, res: Response): Promise<void> => {
+    const userId = Number(req.params.userId);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      res.status(400).json({ error: "Invalid userId" });
+      return;
+    }
+    if (userId === req.appUser!.id) {
+      res.status(403).json({ error: "ທ່ານບໍ່ສາມາດລຶບບັນຊີຕົນເອງໄດ້" });
+      return;
+    }
+    const [target] = await db
+      .select({ id: usersTable.id, role: usersTable.role })
+      .from(usersTable)
+      .where(eq(usersTable.id, userId));
+    if (!target) {
+      res.status(404).json({ error: "ບໍ່ພົບຜູ້ໃຊ້" });
+      return;
+    }
+    // Prevent deleting last admin
+    if (target.role === "ADMIN") {
+      const remainingAdmins = await db
+        .select({ id: usersTable.id })
+        .from(usersTable)
+        .where(and(eq(usersTable.role, "ADMIN"), ne(usersTable.id, userId)));
+      if (remainingAdmins.length === 0) {
+        res.status(409).json({ error: "ບໍ່ສາມາດລຶບ Admin ຄົນສຸດທ້າຍໄດ້" });
+        return;
+      }
+    }
+    await db.delete(usersTable).where(eq(usersTable.id, userId));
+    res.sendStatus(204);
+  },
+);
+
 export default router;
