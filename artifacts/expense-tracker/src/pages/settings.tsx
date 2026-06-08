@@ -43,12 +43,18 @@ const ROLE_LABELS: Record<string, { label: string; color: string }> = {
 };
 
 const DEPARTMENTS = [
-  { value: "Admin", label: "Admin (ບໍລິຫານ)" },
-  { value: "Finance", label: "Finance (ການເງິນ)" },
-  { value: "Marketing", label: "Marketing (ການຕະຫຼາດ)" },
-  { value: "IT", label: "IT (ໄອທີ)" },
-  { value: "Operations", label: "Operations (ປະຕິບັດການ)" },
-  { value: "Other", label: "ອື່ນໆ" },
+  { value: "President Assistant", label: "President Assistant" },
+  { value: "Business Development", label: "Business Development" },
+  { value: "Construction 1", label: "Construction 1" },
+  { value: "HR and Administration", label: "HR and Administration" },
+  { value: "Corporate Affairs", label: "Corporate Affairs" },
+  { value: "Infrastructure & Digital Solutions", label: "Infrastructure & Digital Solutions" },
+  { value: "Finance", label: "Finance" },
+  { value: "Budgeting", label: "Budgeting" },
+  { value: "Accounting", label: "Accounting" },
+  { value: "Internal Audit", label: "Internal Audit" },
+  { value: "Legal", label: "Legal" },
+  { value: "Digital studio", label: "Digital studio" },
 ];
 
 const LANGUAGES = [
@@ -412,9 +418,9 @@ export default function Settings() {
         </div>
 
         <div className="space-y-1.5">
-          <Label className="text-xs text-muted-foreground">ລະຫັດພະນັກງານ</Label>
-          <div className="h-9 px-3 flex items-center rounded-md border text-sm bg-muted/50 text-muted-foreground">
-            {user.employeeCode || <span className="italic text-xs">ກຳນົດໂດຍຜູ້ດູແລລະບົບ</span>}
+          <Label className="text-xs text-muted-foreground">ລະຫັດພະນັກງານ (ສ້າງໂດຍລະບົບ)</Label>
+          <div className="h-9 px-3 flex items-center rounded-md border text-sm bg-muted/50 text-muted-foreground font-mono tracking-wide">
+            {user.employeeCode || <span className="italic text-xs font-sans tracking-normal">ຍັງບໍ່ໄດ້ສ້າງ</span>}
           </div>
         </div>
 

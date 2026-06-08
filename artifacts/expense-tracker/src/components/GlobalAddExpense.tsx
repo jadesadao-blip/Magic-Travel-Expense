@@ -35,8 +35,10 @@ export default function GlobalAddExpense() {
     },
   });
 
-  // Hide while creating a trip — exchange rates / categories are still being set.
+  // Hide while creating a trip, on onboarding, and on settings/profile pages.
   if (/^\/trips\/new$/.test(location)) return null;
+  if (/^\/onboarding$/.test(location)) return null;
+  if (/^\/settings$/.test(location)) return null;
 
   function openForTrip(tripId: number) {
     setSelectedTripId(tripId);

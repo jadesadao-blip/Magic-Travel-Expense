@@ -11,6 +11,7 @@ import AppLayout from "@/components/layout/AppLayout";
 import GlobalAddExpense from "@/components/GlobalAddExpense";
 import Dashboard from "@/pages/dashboard";
 import Settings from "@/pages/settings";
+import Onboarding from "@/pages/onboarding";
 import TripsList from "@/pages/trips/list";
 import TripNew from "@/pages/trips/new";
 import TripDetail from "@/pages/trips/detail";
@@ -100,6 +101,26 @@ function UserProvisioner({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function OnboardingGuard({ children }: { children: React.ReactNode }) {
+  const { data: user, isLoading } = useGetCurrentUser({
+    query: { queryKey: getGetCurrentUserQueryKey() },
+  });
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (user && !user.department) {
+    return <Redirect to="/onboarding" />;
+  }
+
+  return <>{children}</>;
+}
+
 function HomeRedirect() {
   return (
     <>
@@ -153,19 +174,26 @@ function SignUpPage() {
 function ProtectedRoutes() {
   return (
     <UserProvisioner>
-      <AppLayout>
-        <Switch>
-          <Route path="/dashboard" component={Dashboard} />
-          <Route path="/trips" component={TripsList} />
-          <Route path="/trips/new" component={TripNew} />
-          <Route path="/trips/:id" component={TripDetail} />
-          <Route path="/trips/:id/summary" component={TripSummary} />
-          <Route path="/settings" component={Settings} />
-          <Route path="/admin/categories" component={AdminCategories} />
-          <Route component={NotFound} />
-        </Switch>
-      </AppLayout>
-      <GlobalAddExpense />
+      <Switch>
+        <Route path="/onboarding" component={Onboarding} />
+        <Route>
+          <OnboardingGuard>
+            <AppLayout>
+              <Switch>
+                <Route path="/dashboard" component={Dashboard} />
+                <Route path="/trips" component={TripsList} />
+                <Route path="/trips/new" component={TripNew} />
+                <Route path="/trips/:id" component={TripDetail} />
+                <Route path="/trips/:id/summary" component={TripSummary} />
+                <Route path="/settings" component={Settings} />
+                <Route path="/admin/categories" component={AdminCategories} />
+                <Route component={NotFound} />
+              </Switch>
+            </AppLayout>
+            <GlobalAddExpense />
+          </OnboardingGuard>
+        </Route>
+      </Switch>
     </UserProvisioner>
   );
 }

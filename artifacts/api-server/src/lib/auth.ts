@@ -41,7 +41,14 @@ async function getOrCreateAppUser(clerkUserId: string): Promise<User> {
     .insert(usersTable)
     .values({ clerkUserId, fullName, email, role: "EMPLOYEE" })
     .returning();
-  return created;
+
+  const employeeCode = `EMP-${created.id.toString().padStart(3, "0")}`;
+  const [withCode] = await db
+    .update(usersTable)
+    .set({ employeeCode })
+    .where(eq(usersTable.id, created.id))
+    .returning();
+  return withCode;
 }
 
 export async function requireAuth(

@@ -24,12 +24,18 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 
 const DEPARTMENTS = [
-  { value: "Admin", label: "Admin (ບໍລິຫານ)" },
-  { value: "Finance", label: "Finance (ການເງິນ)" },
-  { value: "Marketing", label: "Marketing (ການຕະຫຼາດ)" },
-  { value: "IT", label: "IT (ໄອທີ)" },
-  { value: "Operations", label: "Operations (ປະຕິບັດການ)" },
-  { value: "Other", label: "ອື່ນໆ" },
+  { value: "President Assistant", label: "President Assistant" },
+  { value: "Business Development", label: "Business Development" },
+  { value: "Construction 1", label: "Construction 1" },
+  { value: "HR and Administration", label: "HR and Administration" },
+  { value: "Corporate Affairs", label: "Corporate Affairs" },
+  { value: "Infrastructure & Digital Solutions", label: "Infrastructure & Digital Solutions" },
+  { value: "Finance", label: "Finance" },
+  { value: "Budgeting", label: "Budgeting" },
+  { value: "Accounting", label: "Accounting" },
+  { value: "Internal Audit", label: "Internal Audit" },
+  { value: "Legal", label: "Legal" },
+  { value: "Digital studio", label: "Digital studio" },
 ];
 
 function DepartmentPicker({
