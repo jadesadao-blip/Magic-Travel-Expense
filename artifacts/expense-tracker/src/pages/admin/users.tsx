@@ -17,7 +17,7 @@ interface AdminUser {
   createdAt: string;
 }
 
-const ROLE_OPTIONS = ["EMPLOYEE", "MANAGER", "FINANCE"] as const;
+const ROLE_OPTIONS = ["EMPLOYEE", "MANAGER", "FINANCE", "ADMIN"] as const;
 type AssignableRole = (typeof ROLE_OPTIONS)[number];
 
 const ROLE_LABELS: Record<string, string> = {
@@ -162,8 +162,6 @@ export default function AdminUsers() {
                 const pending = pendingRoles[user.id];
                 const isDirty = pending !== undefined && pending !== user.role;
                 const isSaving = mutation.isPending && mutation.variables?.userId === user.id;
-                const isAdmin = user.role === "ADMIN";
-
                 return (
                   <div
                     key={user.id}
@@ -177,29 +175,23 @@ export default function AdminUsers() {
                       {user.email ?? "—"}
                     </span>
 
-                    {isAdmin ? (
-                      <span className="text-xs font-semibold text-primary bg-primary/10 rounded px-2 py-1 w-fit">
-                        {ROLE_LABELS["ADMIN"]}
-                      </span>
-                    ) : (
-                      <select
-                        value={pending ?? user.role}
-                        onChange={(e) =>
-                          handleRoleChange(user.id, e.target.value as AssignableRole)
-                        }
-                        disabled={isSaving}
-                        className="text-sm bg-background border border-border rounded px-2 py-1 w-full md:w-auto focus:outline-none focus:ring-1 focus:ring-primary"
-                      >
-                        {ROLE_OPTIONS.map((r) => (
-                          <option key={r} value={r}>
-                            {ROLE_LABELS[r]}
-                          </option>
-                        ))}
-                      </select>
-                    )}
+                    <select
+                      value={pending ?? user.role}
+                      onChange={(e) =>
+                        handleRoleChange(user.id, e.target.value as AssignableRole)
+                      }
+                      disabled={isSaving}
+                      className="text-sm bg-background border border-border rounded px-2 py-1 w-full md:w-auto focus:outline-none focus:ring-1 focus:ring-primary"
+                    >
+                      {ROLE_OPTIONS.map((r) => (
+                        <option key={r} value={r}>
+                          {ROLE_LABELS[r]}
+                        </option>
+                      ))}
+                    </select>
 
                     <div className="flex gap-2 items-center justify-end md:justify-start">
-                      {!isAdmin && isDirty && (
+                      {isDirty && (
                         <>
                           <button
                             onClick={() => handleSave(user.id)}

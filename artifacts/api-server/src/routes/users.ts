@@ -18,7 +18,7 @@ function requireAdmin(req: Request, res: Response, next: NextFunction): void {
   next();
 }
 
-const ALLOWED_ROLES = new Set(["EMPLOYEE", "MANAGER", "FINANCE"]);
+const ALLOWED_ROLES = new Set(["EMPLOYEE", "MANAGER", "FINANCE", "ADMIN"]);
 
 const router: IRouter = Router();
 const objectStorageService = new ObjectStorageService();
@@ -173,7 +173,7 @@ router.patch(
     }
     const { role } = req.body as { role?: unknown };
     if (typeof role !== "string" || !ALLOWED_ROLES.has(role)) {
-      res.status(400).json({ error: "role must be EMPLOYEE, MANAGER, or FINANCE" });
+      res.status(400).json({ error: "role must be EMPLOYEE, MANAGER, FINANCE, or ADMIN" });
       return;
     }
     const [updated] = await db

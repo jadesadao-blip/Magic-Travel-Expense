@@ -13,9 +13,10 @@
  *
  *   PATCH /api/admin/users/:userId/role
  *     - 403 for non-admin roles (EMPLOYEE, MANAGER, FINANCE)
- *     - 400 for an invalid role value (e.g. "ADMIN", "SUPERUSER")
+ *     - 400 for an invalid role value (e.g. "SUPERUSER")
  *     - 404 when the userId does not match any user
  *     - 200 with the updated user record for a valid ADMIN call
+ *     - 200 when promoting a user to ADMIN (only existing ADMINs can reach this endpoint)
  *
  * All DB interactions are stubbed — no real Postgres calls are made.
  * requireAuth is mocked so that:
@@ -346,14 +347,16 @@ describe("PATCH /api/admin/users/:userId/role", () => {
   // Input validation
   // -------------------------------------------------------------------------
 
-  it("returns 400 when role is 'ADMIN' (not an allowed assignment)", async () => {
+  it("returns 200 when promoting a user to ADMIN role", async () => {
+    state.updatedUserRow = makeUserRow({ id: 5, role: "ADMIN" });
+
     const res = await request(app)
       .patch("/api/admin/users/5/role")
       .send({ role: "ADMIN" });
 
-    expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/EMPLOYEE|MANAGER|FINANCE/);
-    expect(state.updatedRoleValue).toBeNull();
+    expect(res.status).toBe(200);
+    expect(res.body.role).toBe("ADMIN");
+    expect(state.updatedRoleValue).toEqual({ role: "ADMIN" });
   });
 
   it("returns 400 when role is an unrecognised string", async () => {
