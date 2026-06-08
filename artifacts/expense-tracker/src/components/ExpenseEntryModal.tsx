@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   useCreateExpense,
   useScanReceipt,
@@ -72,10 +72,16 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
     return Array.from(set);
   }, [trip]);
 
+  const defaultCategoryId = useMemo(() => {
+    const vCat = trip.categories?.find((c) => c.categoryName.startsWith("V."));
+    if (vCat) return String(vCat.id);
+    if (trip.categories?.length) return String(trip.categories[0].id);
+    return "";
+  }, [trip.categories]);
+
   const [mode, setMode] = useState<Mode>("scan");
-  const [categoryId, setCategoryId] = useState<string>("");
+  const [categoryId, setCategoryId] = useState<string>(defaultCategoryId);
   const [description, setDescription] = useState("");
-  const [budgetAmount, setBudgetAmount] = useState("");
   const [amountPaid, setAmountPaid] = useState("");
   const [currency, setCurrency] = useState("LAK");
   const [exchangeRate, setExchangeRate] = useState("1");
@@ -112,11 +118,14 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
     },
   });
 
+  useEffect(() => {
+    if (open) setCategoryId(defaultCategoryId);
+  }, [open, defaultCategoryId]);
+
   function resetForm() {
     setMode("scan");
-    setCategoryId("");
+    setCategoryId(defaultCategoryId);
     setDescription("");
-    setBudgetAmount("");
     setAmountPaid("");
     setCurrency("LAK");
     setExchangeRate("1");
@@ -197,14 +206,6 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
     return Math.round(paid * rate);
   }, [amountPaid, exchangeRate]);
 
-  const remaining = useMemo(() => {
-    const budget = parseFloat(budgetAmount) || 0;
-    const actual = parseFloat(amountPaid) || 0;
-    return budget - actual;
-  }, [budgetAmount, amountPaid]);
-
-  const hasBudget = budgetAmount !== "" && parseFloat(budgetAmount) > 0;
-
   // Advance Cash (Category V) — balance display and warning
   const advanceCash = useMemo(
     () =>
@@ -243,7 +244,6 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
         amountPaid: parseFloat(amountPaid),
         currency,
         exchangeRate: parseFloat(exchangeRate) || 1,
-        budgetAmount: budgetAmount ? parseFloat(budgetAmount) : undefined,
         isNoBill: mode === "nobill",
         remark: remark.trim() || undefined,
         attachments: mode === "scan" && attachment ? [attachment] : undefined,
@@ -277,6 +277,15 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
     <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(true) : resetAndClose())}>
       <DialogContent className="max-w-lg max-h-[92dvh] overflow-y-auto p-0 border border-border bg-card">
         <div className="relative overflow-hidden rounded-[inherit]">
+          {/* Full-modal OCR loading overlay */}
+          {uploading && (
+            <div className="absolute inset-0 z-50 rounded-[inherit] bg-black/75 backdrop-blur-sm flex flex-col items-center justify-center gap-4">
+              <Spinner className="w-9 h-9 text-[#E8FF00]" />
+              <p className="text-sm font-semibold text-white tracking-wide">ກຳລັງສະແກນ...</p>
+              <p className="text-xs text-white/40">ກະລຸນາລໍຖ້າ</p>
+            </div>
+          )}
+
           {/* Neon glow orb */}
           <div className="pointer-events-none absolute -top-24 -right-24 w-64 h-64 rounded-full bg-[#E8FF00] opacity-[0.12] blur-[80px]" />
 
@@ -440,7 +449,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
             {/* Currency + Budget + Actual — frosted inner panel */}
             <div className="rounded-xl border border-white/5 bg-black/20 p-4 space-y-3">
               <p className="text-xs text-white/40 uppercase tracking-wide font-medium">ສະກຸນເງິນ &amp; ມູນຄ່າ</p>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 {/* Currency */}
                 <div className="space-y-1.5">
                   <Label className="text-xs text-white/50">ສະກຸນເງິນ</Label>
@@ -457,23 +466,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                     </SelectContent>
                   </Select>
                 </div>
-                {/* Budget */}
-                <div className="space-y-1.5">
-                  <Label className="text-xs text-white/50">ງົບປະມານ</Label>
-                  <div className="relative">
-                    <DollarSign className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-white/30" />
-                    <Input
-                      type="number"
-                      inputMode="decimal"
-                      value={budgetAmount}
-                      onChange={(e) => setBudgetAmount(e.target.value)}
-                      placeholder="0.00"
-                      className="expense-modal-input pl-7"
-                      data-testid="input-budget-amount"
-                    />
-                  </div>
-                </div>
-                {/* Actual */}
+                {/* Actual paid */}
                 <div className="space-y-1.5">
                   <Label className="text-xs text-white/50">ຈ່າຍຕົວຈິງ *</Label>
                   <div className="relative">
@@ -548,37 +541,6 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
               )}
             </div>
 
-            {/* Remaining + Remark row */}
-            <div className="grid grid-cols-2 gap-3">
-              {/* Remaining balance */}
-              <div className="flex flex-col justify-center px-4 py-3 rounded-xl border border-white/10 bg-white/5">
-                <span className="text-xs text-white/40 mb-1">ຍອດຍັງເຫຼືອ</span>
-                {hasBudget ? (
-                  <span
-                    className={`text-lg font-bold ${remaining >= 0 ? "text-green-400" : "text-red-400"}`}
-                    data-testid="text-remaining"
-                  >
-                    {remaining.toLocaleString()} {currency}
-                  </span>
-                ) : (
-                  <span className="text-sm text-white/25 italic">—</span>
-                )}
-              </div>
-              {/* Remark */}
-              <div className="space-y-1.5">
-                <Label className="text-xs text-white/50">
-                  ໝາຍເຫດ {mode === "nobill" && <span className="text-red-400">*</span>}
-                </Label>
-                <Input
-                  value={remark}
-                  onChange={(e) => setRemark(e.target.value)}
-                  placeholder={mode === "nobill" ? "ເຫດຜົນ (ບັງຄັບ)" : "ໝາຍເຫດ..."}
-                  className="expense-modal-input"
-                  data-testid="input-remark"
-                />
-              </div>
-            </div>
-
             {/* Date */}
             <div className="space-y-1.5">
               <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">ວັນທີ</Label>
@@ -590,6 +552,20 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                 onChange={(e) => setExpenseDate(clampDate(e.target.value, minDate, maxDate))}
                 className="expense-modal-input"
                 data-testid="input-date"
+              />
+            </div>
+
+            {/* Remark */}
+            <div className="space-y-1.5">
+              <Label className="text-xs text-white/50">
+                ໝາຍເຫດ {mode === "nobill" && <span className="text-red-400">*</span>}
+              </Label>
+              <Input
+                value={remark}
+                onChange={(e) => setRemark(e.target.value)}
+                placeholder={mode === "nobill" ? "ເຫດຜົນ (ບັງຄັບ)" : "ໝາຍເຫດ (ບໍ່ບັງຄັບ)"}
+                className="expense-modal-input"
+                data-testid="input-remark"
               />
             </div>
 

@@ -33,7 +33,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { format } from "date-fns";
 import {
-  ArrowLeft, Receipt, Plus, TrendingDown, TrendingUp, Minus,
+  ArrowLeft, Receipt, TrendingDown, TrendingUp, Minus,
   CheckCircle, XCircle, Banknote, SendHorizonal, Play,
   MoreVertical, Pencil, Trash2, AlertTriangle, FileText, RotateCcw,
 } from "lucide-react";
@@ -307,17 +307,9 @@ export default function TripDetail() {
         </div>
       )}
 
-      {/* Employee: ACTIVE → add expenses + submit */}
+      {/* Employee: ACTIVE → submit */}
       {isOwner && status === "ACTIVE" && (
         <div className="space-y-2">
-          <Button
-            data-testid="btn-add-expense"
-            className="w-full flex items-center gap-2"
-            onClick={() => setExpenseModalOpen(true)}
-          >
-            <Plus className="w-4 h-4" />
-            ບັນທຶກລາຍຈ່າຍ
-          </Button>
           <Button
             data-testid="btn-submit-trip"
             variant="outline"
@@ -506,11 +498,23 @@ export default function TripDetail() {
           <CardContent className="p-4 space-y-4">
 
             {/* Card header */}
-            <div className="flex items-center gap-2">
-              <Banknote className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-              <p className="text-xs font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider">
-                ເງິນແຮ (Advance Cash)
-              </p>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Banknote className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <p className="text-xs font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider">
+                  ເງິນສົດທີ່ໄດ້ຮັບ
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-xl font-num font-extrabold tabular-nums text-amber-600 dark:text-amber-400 leading-tight">
+                  {formatMoney(advanceCats.reduce((s, c) => s + c.allocatedAmountLak, 0))}
+                </p>
+                {advanceCats.length === 1 && advanceCats[0].currency !== "LAK" && (
+                  <p className="text-[10px] text-muted-foreground">
+                    {advanceCats[0].allocatedAmount.toLocaleString()} {advanceCats[0].currency}
+                  </p>
+                )}
+              </div>
             </div>
 
             {/* Per-category rows */}
@@ -697,7 +701,7 @@ export default function TripDetail() {
           <div className="py-10 text-muted-foreground text-sm text-center">
             {isLocked
               ? "ບໍ່ມີລາຍການຄ່າໃຊ້ຈ່າຍ"
-              : 'ຍັງບໍ່ມີຄ່າໃຊ້ຈ່າຍ. ກົດ "ບັນທຶກລາຍຈ່າຍ" ດ້ານເທິງ!'}
+              : "ຍັງບໍ່ມີຄ່າໃຊ້ຈ່າຍ. ກົດປຸ່ມ + ດ້ານລຸ່ມຂວາເພື່ອເພີ່ມ!"}
           </div>
         ) : (
           timeline?.map((day) => {
@@ -758,62 +762,83 @@ export default function TripDetail() {
                   </div>
                 )}
 
-                {/* Expense rows */}
+                {/* Expense rows — banking-statement style */}
                 <div className="space-y-2 pl-2 border-l-2 border-muted ml-2">
                   {day.expenses.map((exp) => {
                     const isDeletedCategory = exp.categoryId != null && !exp.categoryName;
                     const catDotColor = exp.categoryId != null
                       ? categoryColorMap.get(exp.categoryId)
                       : undefined;
+                    const hasReceipt = exp.attachments && exp.attachments.length > 0;
+                    const amountColor =
+                      dayStatus === "over"
+                        ? "text-destructive"
+                        : dayStatus === "good"
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "";
                     return (
                       <button
                         key={exp.id}
                         type="button"
                         onClick={() => !isLocked && setReassignExpense(exp)}
-                        className={`w-full text-left ml-4 p-3 bg-card rounded-xl border border-border/50 flex flex-col gap-2 transition-colors ${
+                        className={`w-full text-left ml-4 p-3 bg-card rounded-xl border border-border/50 transition-colors ${
                           isLocked ? "cursor-default opacity-80" : "hover:bg-muted/50 cursor-pointer"
                         }`}
                         data-testid={`expense-row-${exp.id}`}
                       >
-                        <div className="flex justify-between items-start">
-                          <div className="font-medium text-sm pr-2">{exp.description}</div>
-                          <div className="font-num font-bold text-sm tabular-nums shrink-0">
-                            {formatMoney(exp.amountLak)}
+                        <div className="flex items-start gap-3">
+                          {/* Icon */}
+                          <div className={`shrink-0 w-8 h-8 rounded-lg flex items-center justify-center mt-0.5 ${
+                            hasReceipt
+                              ? "bg-primary/10 text-primary"
+                              : exp.isNoBill
+                                ? "bg-warning/10 text-warning"
+                                : "bg-muted text-muted-foreground"
+                          }`}>
+                            {hasReceipt
+                              ? <Receipt className="w-4 h-4" data-testid={`receipt-indicator-${exp.id}`} />
+                              : exp.isNoBill
+                                ? <FileText className="w-4 h-4" />
+                                : <Banknote className="w-4 h-4" />}
                           </div>
-                        </div>
-                        <div className="flex justify-between items-center text-xs">
-                          <div className="text-muted-foreground flex items-center gap-2">
-                            {catDotColor && (
-                              <span
-                                className={`inline-block w-2 h-2 rounded-full shrink-0 ${catDotColor}`}
-                                data-testid={`expense-cat-dot-${exp.id}`}
-                              />
-                            )}
-                            <Badge
-                              variant={isDeletedCategory ? "destructive" : "outline"}
-                              className="text-[10px] px-1.5 py-0"
-                            >
-                              {categoryLabel(exp.categoryId, exp.categoryName)}
-                            </Badge>
-                            {exp.amountPaid !== exp.amountLak && (
-                              <span>{exp.amountPaid} {exp.currency}</span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1">
-                            {exp.isNoBill && (
+
+                          {/* Content + amounts */}
+                          <div className="flex-1 min-w-0">
+                            <div className="flex justify-between items-start gap-2">
+                              <p className="font-medium text-sm leading-tight pr-1">{exp.description}</p>
+                              <div className="text-right shrink-0">
+                                {exp.currency !== "LAK" && (
+                                  <p className="text-[11px] text-muted-foreground tabular-nums">
+                                    {exp.amountPaid.toLocaleString()} {exp.currency}
+                                  </p>
+                                )}
+                                <p className={`font-num font-bold text-sm tabular-nums leading-tight ${amountColor}`}>
+                                  {formatMoney(exp.amountLak)}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                              {catDotColor && (
+                                <span
+                                  className={`inline-block w-2 h-2 rounded-full shrink-0 ${catDotColor}`}
+                                  data-testid={`expense-cat-dot-${exp.id}`}
+                                />
+                              )}
                               <Badge
-                                variant="secondary"
-                                className="text-[10px] bg-warning/10 text-warning px-1.5 py-0 border-warning/20"
+                                variant={isDeletedCategory ? "destructive" : "outline"}
+                                className="text-[10px] px-1.5 py-0"
                               >
-                                ບໍ່ມີບິນ
+                                {categoryLabel(exp.categoryId, exp.categoryName)}
                               </Badge>
-                            )}
-                            {exp.attachments && exp.attachments.length > 0 && (
-                              <Receipt
-                                data-testid={`receipt-indicator-${exp.id}`}
-                                className="w-3 h-3 text-primary"
-                              />
-                            )}
+                              {exp.isNoBill && (
+                                <Badge
+                                  variant="secondary"
+                                  className="text-[10px] bg-warning/10 text-warning px-1.5 py-0 border-warning/20"
+                                >
+                                  ບໍ່ມີບິນ
+                                </Badge>
+                              )}
+                            </div>
                           </div>
                         </div>
                       </button>
