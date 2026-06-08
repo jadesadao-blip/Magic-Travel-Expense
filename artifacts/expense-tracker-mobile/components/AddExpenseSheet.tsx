@@ -1,0 +1,920 @@
+import {
+  useCreateExpense,
+  useUpdateExpense,
+  useScanReceipt,
+  useRequestUploadUrl,
+  useGetStorageObject,
+  getGetStorageObjectQueryKey,
+  getGetTripTimelineQueryKey,
+  getGetTripQueryKey,
+  getGetTripSummaryQueryKey,
+} from "@workspace/api-client-react";
+import type { TripDetail, Expense } from "@workspace/api-client-react";
+import { Feather } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
+import { useQueryClient } from "@tanstack/react-query";
+import React, { useState, useEffect, useMemo } from "react";
+import {
+  ActivityIndicator,
+  Image,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { showAlert } from "@/utils/alert";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useColors } from "@/hooks/useColors";
+
+type Mode = "SELECT" | "SCAN" | "MANUAL";
+
+interface Props {
+  visible: boolean;
+  trip: TripDetail;
+  onClose: () => void;
+  expense?: Expense;
+}
+
+const CURRENCIES = ["LAK", "USD", "THB", "EUR", "CNY", "KRW", "JPY", "VND", "SGD"];
+
+function todayString() {
+  return new Date().toISOString().split("T")[0];
+}
+
+export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const queryClient = useQueryClient();
+  const isEditMode = expense != null;
+
+  const defaultCategoryId = useMemo<number | null>(() => {
+    const vCat = trip.categories?.find((c) => c.categoryName.startsWith("V."));
+    if (vCat) return vCat.id;
+    if (trip.categories?.length) return trip.categories[0].id;
+    return null;
+  }, [trip.categories]);
+
+  const { mutateAsync: requestUpload } = useRequestUploadUrl();
+  const { mutateAsync: scanReceipt } = useScanReceipt();
+  const { mutateAsync: createExpense, isPending: isCreating } = useCreateExpense();
+  const { mutateAsync: updateExpense, isPending: isUpdating } = useUpdateExpense();
+  const isSubmitting = isCreating || isUpdating;
+
+  const existingAttachment = expense?.attachments?.[0] ?? null;
+
+  const [mode, setMode] = useState<Mode>(isEditMode ? "MANUAL" : "SELECT");
+  const [scanning, setScanning] = useState(false);
+  const [receiptUri, setReceiptUri] = useState<string | null>(null);
+  const [objectPath, setObjectPath] = useState<string | null>(null);
+  const [attachmentRemoved, setAttachmentRemoved] = useState(false);
+  const [existingReceiptUri, setExistingReceiptUri] = useState<string | null>(null);
+
+  const existingObjectPath = existingAttachment?.fileUrl ?? "";
+  const { data: attachmentBlob } = useGetStorageObject(existingObjectPath, {
+    query: {
+      queryKey: getGetStorageObjectQueryKey(existingObjectPath),
+      enabled: !!existingAttachment && !attachmentRemoved && !objectPath,
+    },
+  });
+
+  useEffect(() => {
+    if (!attachmentBlob) {
+      setExistingReceiptUri(null);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => setExistingReceiptUri(reader.result as string);
+    reader.readAsDataURL(attachmentBlob);
+  }, [attachmentBlob]);
+
+  const displayReceiptUri = receiptUri ?? existingReceiptUri;
+  const hasReceipt = !!displayReceiptUri && !attachmentRemoved;
+
+  const [description, setDescription] = useState(expense?.description ?? "");
+  const [amount, setAmount] = useState(expense ? String(expense.amountPaid) : "");
+  const [currency, setCurrency] = useState(expense?.currency ?? trip.baseCurrency);
+  const [expenseDate, setExpenseDate] = useState(
+    expense?.expenseDate ?? todayString()
+  );
+  const [categoryId, setCategoryId] = useState<number | null>(
+    isEditMode ? (expense?.categoryId ?? null) : defaultCategoryId
+  );
+  const [isNoBill, setIsNoBill] = useState(expense?.isNoBill ?? false);
+  const [remark, setRemark] = useState(expense?.remark ?? "");
+  const [focusedField, setFocusedField] = useState<string | null>(null);
+
+  const s = makeStyles(colors);
+  const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
+
+  const reset = () => {
+    setMode("SELECT");
+    setScanning(false);
+    setReceiptUri(null);
+    setObjectPath(null);
+    setAttachmentRemoved(false);
+    setExistingReceiptUri(null);
+    setDescription("");
+    setAmount("");
+    setCurrency(trip.baseCurrency);
+    setExpenseDate(todayString());
+    setCategoryId(defaultCategoryId);
+    setIsNoBill(false);
+    setRemark("");
+    setFocusedField(null);
+  };
+
+  const replaceFromCamera = async () => {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      showAlert("ບໍ່ໄດ້ຮັບອານຸຍາດ", "ກະລຸນາອານຸຍາດໃຊ້ກ້ອງ");
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ["images"],
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets[0]) {
+      const asset = result.assets[0];
+      setReceiptUri(asset.uri);
+      setAttachmentRemoved(false);
+      await uploadAndScan(asset.uri, asset.mimeType ?? "image/jpeg");
+    }
+  };
+
+  const replaceFromGallery = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets[0]) {
+      const asset = result.assets[0];
+      setReceiptUri(asset.uri);
+      setAttachmentRemoved(false);
+      await uploadAndScan(asset.uri, asset.mimeType ?? "image/jpeg");
+    }
+  };
+
+  const handleClose = () => {
+    if (!isEditMode) reset();
+    onClose();
+  };
+
+  useEffect(() => {
+    if (Platform.OS !== "web" || !visible) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") handleClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  });
+
+  const uploadAndScan = async (uri: string, mimeType: string) => {
+    setScanning(true);
+    try {
+      const fileName = uri.split("/").pop() ?? "receipt.jpg";
+      const fileResp = await fetch(uri);
+      const blob = await fileResp.blob();
+
+      const { uploadURL, objectPath: path } = await requestUpload({
+        data: {
+          name: fileName,
+          size: blob.size,
+          contentType: mimeType,
+        },
+      });
+
+      await fetch(uploadURL, {
+        method: "PUT",
+        body: blob,
+        headers: { "Content-Type": mimeType },
+      });
+
+      setObjectPath(path);
+
+      const scan = await scanReceipt({ data: { objectPath: path } });
+      if (scan.amount != null) setAmount(String(scan.amount));
+      if (scan.currency) setCurrency(scan.currency);
+      if (scan.date) setExpenseDate(scan.date);
+      if (scan.merchant) setDescription(scan.merchant);
+    } catch {
+      showAlert("ສະແກນໃບບິນ", "ບໍ່ສາມາດສະແກນໄດ້ ກະລຸນາໃສ່ຂໍ້ມູນເອງ");
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const openCamera = async () => {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      showAlert("ບໍ່ໄດ້ຮັບອານຸຍາດ", "ກະລຸນາອານຸຍາດໃຊ້ກ້ອງ");
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ["images"],
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets[0]) {
+      const asset = result.assets[0];
+      setReceiptUri(asset.uri);
+      setMode("SCAN");
+      await uploadAndScan(asset.uri, asset.mimeType ?? "image/jpeg");
+    }
+  };
+
+  const openGallery = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets[0]) {
+      const asset = result.assets[0];
+      setReceiptUri(asset.uri);
+      setMode("SCAN");
+      await uploadAndScan(asset.uri, asset.mimeType ?? "image/jpeg");
+    }
+  };
+
+  const handleSubmit = async () => {
+    if (!description.trim()) {
+      showAlert("ຂໍ້ຜິດພາດ", "ກະລຸນາໃສ່ຄຳອະທິບາຍ");
+      return;
+    }
+    if (!amount || isNaN(Number(amount))) {
+      showAlert("ຂໍ້ຜິດພາດ", "ກະລຸນາໃສ່ຈຳນວນທີ່ຖືກຕ້ອງ");
+      return;
+    }
+    if (isNoBill && !remark.trim()) {
+      showAlert("ຂໍ້ຜິດພາດ", "ກ້ອງໃຫ້ໃສ່ເຫດຜົນສຳລັບ 'ບໍ່ມີໃບບິນ'");
+      return;
+    }
+
+    try {
+      if (isEditMode && expense) {
+        const updatedAttachments = objectPath
+          ? [{ fileType: "image/jpeg", fileUrl: objectPath }]
+          : attachmentRemoved
+            ? []
+            : existingAttachment
+              ? [{ fileType: existingAttachment.fileType, fileUrl: existingAttachment.fileUrl }]
+              : undefined;
+
+        await updateExpense({
+          expenseId: expense.id,
+          data: {
+            description: description.trim(),
+            amountPaid: Number(amount),
+            currency,
+            exchangeRate: expense.exchangeRate,
+            expenseDate,
+            categoryId: categoryId ?? null,
+            isNoBill,
+            remark: remark.trim() || undefined,
+            attachments: updatedAttachments,
+          },
+        });
+      } else {
+        await createExpense({
+          tripId: trip.id,
+          data: {
+            description: description.trim(),
+            amountPaid: Number(amount),
+            currency,
+            exchangeRate: 1,
+            expenseDate,
+            categoryId: categoryId ?? null,
+            isNoBill,
+            remark: remark.trim() || undefined,
+            attachments: objectPath
+              ? [{ fileType: "image/jpeg", fileUrl: objectPath }]
+              : [],
+          },
+        });
+      }
+
+      queryClient.invalidateQueries({
+        queryKey: getGetTripTimelineQueryKey(trip.id),
+      });
+      queryClient.invalidateQueries({ queryKey: getGetTripQueryKey(trip.id) });
+      queryClient.invalidateQueries({
+        queryKey: getGetTripSummaryQueryKey(trip.id),
+      });
+
+      if (!isEditMode) reset();
+      onClose();
+    } catch {
+      showAlert(
+        "ຂໍ້ຜິດພາດ",
+        isEditMode
+          ? "ບໍ່ສາມາດແກ້ໄຂຄ່າໃຊ້ຈ່າຍໄດ້"
+          : "ບໍ່ສາມາດບັນທຶກຄ່າໃຊ້ຈ່າຍໄດ້"
+      );
+    }
+  };
+
+  const formatDateInput = (text: string) => {
+    const clean = text.replace(/\D/g, "");
+    if (clean.length <= 4) return clean;
+    if (clean.length <= 6) return `${clean.slice(0, 4)}-${clean.slice(4)}`;
+    return `${clean.slice(0, 4)}-${clean.slice(4, 6)}-${clean.slice(6, 8)}`;
+  };
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={handleClose}
+    >
+      <Pressable style={s.overlay} onPress={handleClose}>
+        <Pressable
+          style={[s.sheet, { paddingBottom: bottomPad + 16 }]}
+          testID="add-expense-sheet"
+        >
+          <View style={s.handle} />
+
+          <View style={s.sheetHeader}>
+            <Text style={s.sheetTitle}>
+              {isEditMode ? "ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ" : "ເພີ່ມຄ່າໃຊ້ຈ່າຍ"}
+            </Text>
+            <Pressable testID="close-expense-sheet" onPress={handleClose} style={s.closeBtn}>
+              <Feather name="x" size={20} color={colors.mutedForeground} />
+            </Pressable>
+          </View>
+
+          <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            style={{ flex: 1 }}
+          >
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ gap: 16, paddingBottom: 16 }}
+            >
+              {mode === "SELECT" && (
+                <View style={s.modeSelect}>
+                  <Pressable
+                    style={({ pressed }) => [
+                      s.modeBtn,
+                      pressed && { opacity: 0.8 },
+                    ]}
+                    onPress={openCamera}
+                  >
+                    <Feather
+                      name="camera"
+                      size={28}
+                      color={colors.primaryForeground}
+                    />
+                    <Text style={s.modeBtnTitle}>ຖ່າຍໃບບິນ</Text>
+                    <Text style={s.modeBtnSub}>ໃຊ້ AI ສະແກນ</Text>
+                  </Pressable>
+
+                  <Pressable
+                    style={({ pressed }) => [
+                      s.modeBtn,
+                      s.modeBtnSecondary,
+                      pressed && { opacity: 0.8 },
+                    ]}
+                    onPress={openGallery}
+                  >
+                    <Feather name="image" size={28} color={colors.foreground} />
+                    <Text style={[s.modeBtnTitle, { color: colors.foreground }]}>
+                      ອັບໂຫຼດຮູບ
+                    </Text>
+                    <Text style={s.modeBtnSub}>ຈາກຄັງຮູບ</Text>
+                  </Pressable>
+
+                  <Pressable
+                    style={({ pressed }) => [
+                      s.modeBtn,
+                      s.modeNoBill,
+                      pressed && { opacity: 0.8 },
+                    ]}
+                    onPress={() => {
+                      setIsNoBill(true);
+                      setMode("MANUAL");
+                    }}
+                  >
+                    <Feather
+                      name="file-text"
+                      size={28}
+                      color={colors.foreground}
+                    />
+                    <Text style={[s.modeBtnTitle, { color: colors.foreground }]}>
+                      ບໍ່ມີໃບບິນ
+                    </Text>
+                    <Text style={s.modeBtnSub}>ໃສ່ຂໍ້ມູນເອງ</Text>
+                  </Pressable>
+                </View>
+              )}
+
+              {mode === "SCAN" && (
+                <>
+                  {receiptUri && (
+                    <View style={s.receiptPreview}>
+                      <Image
+                        source={{ uri: receiptUri }}
+                        style={s.receiptImage}
+                        resizeMode="contain"
+                      />
+                      {scanning && (
+                        <View style={s.scanOverlay}>
+                          <ActivityIndicator
+                            color={colors.primary}
+                            size="large"
+                          />
+                          <Text style={s.scanText}>ກຳລັງສະແກນ...</Text>
+                        </View>
+                      )}
+                    </View>
+                  )}
+                  {!scanning && <FormFields />}
+                </>
+              )}
+
+              {mode === "MANUAL" && (
+                <>
+                  {isEditMode && (
+                    <ReceiptSection />
+                  )}
+                  <FormFields />
+                </>
+              )}
+            </ScrollView>
+          </KeyboardAvoidingView>
+
+          {mode !== "SELECT" && !scanning && (
+            <Pressable
+              style={({ pressed }) => [
+                s.submitBtn,
+                isSubmitting && s.disabled,
+                pressed && { opacity: 0.85 },
+              ]}
+              onPress={handleSubmit}
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? (
+                <ActivityIndicator color={colors.primaryForeground} />
+              ) : (
+                <Text style={s.submitText}>ບັນທຶກ</Text>
+              )}
+            </Pressable>
+          )}
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+
+  function ReceiptSection() {
+    if (hasReceipt) {
+      return (
+        <View style={s.receiptSection}>
+          <Text style={s.label}>ໃບບິນ</Text>
+          <View style={s.receiptPreview}>
+            <Image
+              source={{ uri: displayReceiptUri! }}
+              style={s.receiptImage}
+              resizeMode="contain"
+            />
+            {scanning && (
+              <View style={s.scanOverlay}>
+                <ActivityIndicator color={colors.primary} size="large" />
+                <Text style={s.scanText}>ກຳລັງສະແກນ...</Text>
+              </View>
+            )}
+          </View>
+          {!scanning && (
+            <View style={s.receiptActions}>
+              <Pressable
+                style={({ pressed }) => [s.receiptActionBtn, pressed && { opacity: 0.7 }]}
+                onPress={replaceFromCamera}
+              >
+                <Feather name="camera" size={14} color={colors.foreground} />
+                <Text style={s.receiptActionText}>ຖ່າຍໃໝ່</Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [s.receiptActionBtn, pressed && { opacity: 0.7 }]}
+                onPress={replaceFromGallery}
+              >
+                <Feather name="image" size={14} color={colors.foreground} />
+                <Text style={s.receiptActionText}>ອັບໂຫຼດ</Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [
+                  s.receiptActionBtn,
+                  s.receiptRemoveBtn,
+                  pressed && { opacity: 0.7 },
+                ]}
+                onPress={() => {
+                  setAttachmentRemoved(true);
+                  setReceiptUri(null);
+                  setObjectPath(null);
+                }}
+              >
+                <Feather name="trash-2" size={14} color={colors.destructive} />
+                <Text style={[s.receiptActionText, { color: colors.destructive }]}>
+                  ລຶບ
+                </Text>
+              </Pressable>
+            </View>
+          )}
+        </View>
+      );
+    }
+
+    return (
+      <View style={s.receiptSection}>
+        <Text style={s.label}>ໃບບິນ</Text>
+        <View style={s.receiptActions}>
+          <Pressable
+            style={({ pressed }) => [s.receiptActionBtn, s.receiptAddBtn, pressed && { opacity: 0.7 }]}
+            onPress={replaceFromCamera}
+          >
+            <Feather name="camera" size={14} color={colors.foreground} />
+            <Text style={s.receiptActionText}>ຖ່າຍ</Text>
+          </Pressable>
+          <Pressable
+            style={({ pressed }) => [s.receiptActionBtn, s.receiptAddBtn, pressed && { opacity: 0.7 }]}
+            onPress={replaceFromGallery}
+          >
+            <Feather name="image" size={14} color={colors.foreground} />
+            <Text style={s.receiptActionText}>ອັບໂຫຼດ</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
+  function FormFields() {
+    return (
+      <View style={{ gap: 12 }}>
+        <View>
+          <Text style={s.label}>ຄຳອະທິບາຍ *</Text>
+          <TextInput
+            style={[s.input, focusedField === "description" && s.inputFocused]}
+            value={description}
+            onChangeText={setDescription}
+            placeholder="ຄ່າໃຊ້ຈ່າຍ"
+            placeholderTextColor={colors.mutedForeground}
+            selectionColor={colors.primary}
+            onFocus={() => setFocusedField("description")}
+            onBlur={() => setFocusedField(null)}
+            testID="expense-description-input"
+          />
+        </View>
+
+        <View style={{ flexDirection: "row", gap: 12 }}>
+          <View style={{ flex: 2 }}>
+            <Text style={s.label}>ຈຳນວນ *</Text>
+            <TextInput
+              style={[s.input, focusedField === "amount" && s.inputFocused]}
+              value={amount}
+              onChangeText={setAmount}
+              placeholder="0.00"
+              placeholderTextColor={colors.mutedForeground}
+              selectionColor={colors.primary}
+              onFocus={() => setFocusedField("amount")}
+              onBlur={() => setFocusedField(null)}
+              keyboardType="decimal-pad"
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.label}>ສະກຸນ</Text>
+            <View style={s.currencyPicker}>
+              <Text style={s.currencyPickerText}>{currency}</Text>
+              <Feather
+                name="chevron-down"
+                size={14}
+                color={colors.mutedForeground}
+              />
+            </View>
+          </View>
+        </View>
+
+        <View style={s.currencyRow}>
+          {CURRENCIES.map((c) => (
+            <Pressable
+              key={c}
+              testID={`currency-chip-${c}`}
+              accessibilityState={{ selected: currency === c }}
+              aria-selected={currency === c}
+              style={[s.currencyChip, currency === c && s.currencyChipActive]}
+              onPress={() => setCurrency(c)}
+            >
+              <Text
+                style={[
+                  s.currencyChipText,
+                  currency === c && s.currencyChipTextActive,
+                ]}
+              >
+                {c}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <View>
+          <Text style={s.label}>ວັນທີ</Text>
+          <TextInput
+            style={[s.input, focusedField === "date" && s.inputFocused]}
+            value={expenseDate}
+            onChangeText={(t) => setExpenseDate(formatDateInput(t))}
+            placeholder="YYYY-MM-DD"
+            placeholderTextColor={colors.mutedForeground}
+            selectionColor={colors.primary}
+            onFocus={() => setFocusedField("date")}
+            onBlur={() => setFocusedField(null)}
+            keyboardType="numeric"
+            maxLength={10}
+          />
+        </View>
+
+        {trip.categories && trip.categories.length > 0 && (
+          <View>
+            <Text style={s.label}>ໝວດໝູ່</Text>
+            <View style={{ gap: 6 }}>
+              <Pressable
+                testID="category-chip-null"
+                accessibilityState={{ selected: categoryId === null }}
+                style={[s.catChip, categoryId === null && s.catChipActive]}
+                onPress={() => setCategoryId(null)}
+              >
+                <Text
+                  style={[
+                    s.catChipText,
+                    categoryId === null && s.catChipTextActive,
+                  ]}
+                >
+                  ທົ່ວໄປ
+                </Text>
+              </Pressable>
+              {trip.categories.map((cat) => (
+                <Pressable
+                  key={cat.id}
+                  testID={`category-chip-${cat.id}`}
+                  accessibilityState={{ selected: categoryId === cat.id }}
+                  style={[
+                    s.catChip,
+                    categoryId === cat.id && s.catChipActive,
+                  ]}
+                  onPress={() => setCategoryId(cat.id)}
+                >
+                  <Text
+                    style={[
+                      s.catChipText,
+                      categoryId === cat.id && s.catChipTextActive,
+                    ]}
+                  >
+                    {cat.categoryName}
+                  </Text>
+                  <Text style={s.catBudget}>
+                    {Math.round(cat.allocatedAmount).toLocaleString("en-US")}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        )}
+
+        <View>
+          <Text style={s.label}>
+            {isNoBill ? "ເຫດຜົນ (ບັງຄັບ) *" : "ໝາຍເຫດ"}
+          </Text>
+          <TextInput
+            style={[s.input, s.textArea, focusedField === "remark" && s.inputFocused]}
+            value={remark}
+            onChangeText={setRemark}
+            placeholder={isNoBill ? "ລະບຸເຫດຜົນທີ່ບໍ່ມີໃບບິນ" : "ໝາຍເຫດເພີ່ມເຕີມ (ຖ້າມີ)"}
+            placeholderTextColor={colors.mutedForeground}
+            selectionColor={colors.primary}
+            onFocus={() => setFocusedField("remark")}
+            onBlur={() => setFocusedField(null)}
+            multiline
+            numberOfLines={3}
+          />
+        </View>
+      </View>
+    );
+  }
+}
+
+function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>) {
+  return StyleSheet.create({
+    overlay: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.6)",
+      justifyContent: "flex-end",
+    },
+    sheet: {
+      backgroundColor: colors.card,
+      borderTopLeftRadius: 16,
+      borderTopRightRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 20,
+      paddingTop: 12,
+      maxHeight: "90%",
+    },
+    handle: {
+      alignSelf: "center",
+      width: 36,
+      height: 4,
+      backgroundColor: colors.border,
+      borderRadius: 2,
+      marginBottom: 16,
+    },
+    sheetHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: 20,
+    },
+    sheetTitle: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 18,
+      color: colors.foreground,
+      textAlign: "left",
+    },
+    closeBtn: { padding: 4 },
+    modeSelect: { flexDirection: "row", gap: 10 },
+    modeBtn: {
+      flex: 1,
+      aspectRatio: 0.8,
+      backgroundColor: colors.primary,
+      borderRadius: colors.radius,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      padding: 12,
+    },
+    modeBtnSecondary: {
+      backgroundColor: colors.secondary,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    modeNoBill: {
+      backgroundColor: colors.secondary,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    modeBtnTitle: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 12,
+      color: colors.primaryForeground,
+      textAlign: "center",
+    },
+    modeBtnSub: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 10,
+      color: colors.mutedForeground,
+      textAlign: "center",
+    },
+    receiptPreview: {
+      height: 180,
+      backgroundColor: colors.input,
+      borderRadius: colors.radius,
+      overflow: "hidden",
+    },
+    receiptImage: { width: "100%", height: "100%" },
+    scanOverlay: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: "rgba(0,0,0,0.7)",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+    },
+    scanText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 14,
+      color: colors.primary,
+    },
+    label: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      marginBottom: 6,
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
+    },
+    input: {
+      height: 46,
+      backgroundColor: colors.input,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: "rgba(255,255,255,0.12)",
+      paddingHorizontal: 12,
+      color: colors.foreground,
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 14,
+    },
+    inputFocused: {
+      borderColor: colors.primary,
+    },
+    textArea: {
+      height: 80,
+      paddingTop: 10,
+      textAlignVertical: "top",
+    },
+    currencyPicker: {
+      height: 46,
+      backgroundColor: colors.input,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: "rgba(255,255,255,0.12)",
+      paddingHorizontal: 12,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    currencyPickerText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 14,
+      color: colors.foreground,
+    },
+    currencyRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+    currencyChip: {
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 2,
+      backgroundColor: colors.secondary,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    currencyChipActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    currencyChipText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 11,
+      color: colors.mutedForeground,
+    },
+    currencyChipTextActive: { color: colors.primaryForeground },
+    catChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: colors.radius,
+      backgroundColor: colors.secondary,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    catChipActive: { borderColor: colors.primary, backgroundColor: colors.primary + "1A" },
+    catChipText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 13,
+      color: colors.foreground,
+    },
+    catChipTextActive: { color: colors.primary },
+    catBudget: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+    },
+    submitBtn: {
+      height: 52,
+      backgroundColor: colors.primary,
+      borderRadius: colors.radius,
+      alignItems: "center",
+      justifyContent: "center",
+      marginTop: 8,
+    },
+    submitText: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 16,
+      color: colors.primaryForeground,
+    },
+    disabled: { opacity: 0.5 },
+    receiptSection: { gap: 8 },
+    receiptActions: { flexDirection: "row", gap: 8 },
+    receiptActionBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: colors.radius,
+      backgroundColor: colors.secondary,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    receiptAddBtn: {
+      flex: 1,
+      justifyContent: "center",
+    },
+    receiptRemoveBtn: {
+      borderColor: colors.destructive + "44",
+    },
+    receiptActionText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 13,
+      color: colors.foreground,
+    },
+  });
+}

@@ -1,0 +1,1111 @@
+import {
+  useGetTrip,
+  useGetTripTimeline,
+  useDeleteExpense,
+  useTransitionTripStatus,
+  getGetTripQueryKey,
+  getGetTripTimelineQueryKey,
+  getGetTripSummaryQueryKey,
+} from "@workspace/api-client-react";
+import type { Expense, TripDetail } from "@workspace/api-client-react";
+import { Feather } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActionSheetIOS,
+  ActivityIndicator,
+  Alert,
+  Animated,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useQueryClient } from "@tanstack/react-query";
+import { useColors } from "@/hooks/useColors";
+import { AddExpenseSheet } from "@/components/AddExpenseSheet";
+import { AndroidActionSheet } from "@/components/AndroidActionSheet";
+import { TripDetailSkeleton } from "@/components/TripDetailSkeleton";
+
+const HINT_KEY = "hint_longpress_expense_shown";
+const HINT_DURATION_MS = 4000;
+
+const CATEGORY_DOT_COLORS = [
+  "#3B82F6",
+  "#8B5CF6",
+  "#F59E0B",
+  "#10B981",
+  "#F43F5E",
+  "#06B6D4",
+  "#F97316",
+  "#EC4899",
+  "#14B8A6",
+  "#6366F1",
+];
+
+function buildCategoryColorMap(trip: Pick<TripDetail, "categories">): Map<number, string> {
+  const map = new Map<number, string>();
+  if (!trip.categories) return map;
+  trip.categories.forEach((cat, idx) => {
+    map.set(cat.id, CATEGORY_DOT_COLORS[idx % CATEGORY_DOT_COLORS.length]);
+  });
+  return map;
+}
+
+
+function formatLakCompact(amount: number): string {
+  const abs = Math.abs(amount);
+  const sign = amount < 0 ? "-" : "";
+  if (abs >= 1_000_000) return `${sign}₭${(abs / 1_000_000).toFixed(1)}M`;
+  if (abs >= 1_000) return `${sign}₭${Math.round(abs / 1_000)}K`;
+  return `${sign}₭${Math.round(abs).toLocaleString("en-US")}`;
+}
+
+
+function LongPressHint({ colors }: { colors: ReturnType<typeof import("@/hooks/useColors").useColors> }) {
+  const opacity = useRef(new Animated.Value(0)).current;
+  const [visible, setVisible] = useState(false);
+
+  const dismiss = useCallback(() => {
+    Animated.timing(opacity, { toValue: 0, duration: 250, useNativeDriver: true }).start(() =>
+      setVisible(false)
+    );
+    AsyncStorage.setItem(HINT_KEY, "1");
+  }, [opacity]);
+
+  useEffect(() => {
+    AsyncStorage.getItem(HINT_KEY).then((val) => {
+      if (val) return;
+      setVisible(true);
+      Animated.timing(opacity, { toValue: 1, duration: 300, useNativeDriver: true }).start();
+      const timer = setTimeout(dismiss, HINT_DURATION_MS);
+      return () => clearTimeout(timer);
+    });
+  }, [dismiss, opacity]);
+
+  if (!visible) return null;
+
+  return (
+    <Pressable onPress={dismiss}>
+      <Animated.View
+        style={{
+          opacity,
+          marginTop: 8,
+          marginBottom: 4,
+          marginHorizontal: 0,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 6,
+          backgroundColor: colors.accent,
+          borderRadius: colors.radius,
+          paddingHorizontal: 12,
+          paddingVertical: 8,
+          borderWidth: 1,
+          borderColor: colors.border,
+        }}
+      >
+        <Feather name="info" size={14} color={colors.mutedForeground} />
+        <Text
+          style={{
+            fontFamily: "NotoSansLao_400Regular",
+            fontSize: 12,
+            color: colors.mutedForeground,
+            flex: 1,
+          }}
+        >
+          ກົດຄ້າງໃສ່ລາຍຈ່າຍເພື່ອແກ້ໄຂ ຫຼື ລຶບ
+        </Text>
+        <Feather name="x" size={13} color={colors.mutedForeground} />
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+function formatLak(amount: number): string {
+  return `₭ ${Math.round(amount).toLocaleString("en-US")}`;
+}
+
+function formatAmount(amount: number, currency: string): string {
+  if (currency === "LAK") return formatLak(amount);
+  return `${amount.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} ${currency}`;
+}
+
+function ExpenseRow({
+  expense,
+  onPress,
+  onLongPress,
+  isDeleting,
+  categoryColor,
+  testID,
+  dailyBudget,
+}: {
+  expense: Expense;
+  onPress: () => void;
+  onLongPress: () => void;
+  isDeleting?: boolean;
+  categoryColor?: string;
+  testID?: string;
+  dailyBudget?: number;
+}) {
+  const colors = useColors();
+
+  const expensePct =
+    dailyBudget && dailyBudget > 0 ? expense.amountLak / dailyBudget : 0;
+  const isCritical = expensePct > 0.8;
+  const isHigh = !isCritical && expensePct > 0.5;
+  const impactColor = isCritical
+    ? colors.destructive
+    : isHigh
+    ? colors.warning
+    : undefined;
+
+  const s = StyleSheet.create({
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      paddingVertical: 10,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+      ...(impactColor
+        ? {
+            backgroundColor: impactColor + "22",
+            borderLeftWidth: 3,
+            borderLeftColor: impactColor,
+            paddingLeft: 8,
+            marginHorizontal: -8,
+            paddingHorizontal: 8,
+          }
+        : {}),
+    },
+    icon: {
+      width: 36,
+      height: 36,
+      borderRadius: colors.radius,
+      backgroundColor: expense.isNoBill ? colors.secondary : colors.accent,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    desc: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 14,
+      color: colors.foreground,
+      flex: 1,
+    },
+    sub: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
+      flex: 1,
+    },
+    amount: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 14,
+      color: colors.foreground,
+      textAlign: "right",
+    },
+    lak: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
+      textAlign: "right",
+    },
+  });
+
+  return (
+    <Pressable
+      style={[s.row, isDeleting && { opacity: 0.5 }]}
+      onPress={isDeleting ? undefined : onPress}
+      onLongPress={isDeleting ? undefined : onLongPress}
+      delayLongPress={400}
+      disabled={isDeleting}
+      accessibilityState={{ disabled: isDeleting }}
+      testID={testID}
+    >
+      <View style={s.icon}>
+        {isDeleting ? (
+          <ActivityIndicator
+            size="small"
+            color={colors.primary}
+            testID={`expense-row-spinner-${expense.id}`}
+          />
+        ) : (
+          <Feather
+            name={expense.isNoBill ? "file-text" : "file"}
+            size={16}
+            color={expense.isNoBill ? colors.mutedForeground : colors.primary}
+          />
+        )}
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={s.desc} numberOfLines={1}>
+          {expense.description}
+        </Text>
+        {expense.remark ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            {categoryColor && (
+              <View
+                style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: 3,
+                  backgroundColor: categoryColor,
+                }}
+              />
+            )}
+            <Text style={s.sub} numberOfLines={1}>
+              {expense.remark}
+            </Text>
+          </View>
+        ) : expense.categoryName ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            {categoryColor && (
+              <View
+                style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: 3,
+                  backgroundColor: categoryColor,
+                }}
+              />
+            )}
+            <Text style={s.sub}>{expense.categoryName}</Text>
+          </View>
+        ) : null}
+      </View>
+      <View>
+        <Text style={s.amount}>
+          {formatAmount(expense.amountPaid, expense.currency)}
+        </Text>
+        {expense.currency !== "LAK" && (
+          <Text style={s.lak}>{formatLak(expense.amountLak)}</Text>
+        )}
+      </View>
+    </Pressable>
+  );
+}
+
+export default function TripDetailScreen() {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const navigation = useNavigation();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const tripId = Number(id);
+  const queryClient = useQueryClient();
+
+  const [sheetVisible, setSheetVisible] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+  const [deletingExpenseId, setDeletingExpenseId] = useState<number | null>(null);
+  const [androidSheet, setAndroidSheet] = useState<{
+    visible: boolean;
+    expense: Expense | null;
+  }>({ visible: false, expense: null });
+
+  const {
+    data: trip,
+    isLoading: tripLoading,
+    refetch: refetchTrip,
+  } = useGetTrip(tripId);
+
+  const {
+    data: timeline,
+    isLoading: timelineLoading,
+    refetch: refetchTimeline,
+    isRefetching,
+  } = useGetTripTimeline(tripId);
+
+  const { mutate: transitionStatus, isPending: isTransitioning } = useTransitionTripStatus({
+    mutation: {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: getGetTripQueryKey(tripId) });
+      },
+    },
+  });
+
+  const { mutate: deleteExpense } = useDeleteExpense({
+    mutation: {
+      onSuccess: () => {
+        setDeletingExpenseId(null);
+        queryClient.invalidateQueries({ queryKey: getGetTripQueryKey(tripId) });
+        queryClient.invalidateQueries({
+          queryKey: getGetTripTimelineQueryKey(tripId),
+        });
+        queryClient.invalidateQueries({
+          queryKey: getGetTripSummaryQueryKey(tripId),
+        });
+        if (Platform.OS !== "web") {
+          Alert.alert("ສຳເລັດ", "ລຶບລາຍຈ່າຍແລ້ວ");
+        }
+      },
+      onError: () => {
+        setDeletingExpenseId(null);
+        queryClient.invalidateQueries({ queryKey: getGetTripQueryKey(tripId) });
+        queryClient.invalidateQueries({
+          queryKey: getGetTripTimelineQueryKey(tripId),
+        });
+        queryClient.invalidateQueries({
+          queryKey: getGetTripSummaryQueryKey(tripId),
+        });
+        if (Platform.OS === "web") {
+          window.alert("ບໍ່ສາມາດລຶບລາຍຈ່າຍໄດ້");
+        } else {
+          Alert.alert("ຂໍ້ຜິດພາດ", "ບໍ່ສາມາດລຶບລາຍຈ່າຍໄດ້");
+        }
+      },
+    },
+  });
+
+  function handleDeletePress(expense: Expense) {
+    // In Playwright/web test environments Alert.alert is a no-op stub
+    // (react-native-web ships an empty implementation). When the test sets
+    // globalThis.__testSkipDeleteConfirm we bypass the dialog and execute
+    // the delete directly so the full action-sheet → mutation chain can be
+    // exercised. This flag is never set in production builds.
+    if (
+      typeof globalThis !== "undefined" &&
+      (globalThis as unknown as Record<string, unknown>)
+        .__testSkipDeleteConfirm
+    ) {
+      setDeletingExpenseId(expense.id);
+      deleteExpense({ expenseId: expense.id });
+      return;
+    }
+    if (Platform.OS === "web") {
+      const confirmed = window.confirm(
+        `ທ່ານຕ້ອງການລຶບ "${expense.description}" ແທ້ບໍ?`
+      );
+      if (confirmed) {
+        setDeletingExpenseId(expense.id);
+        deleteExpense({ expenseId: expense.id });
+      }
+      return;
+    }
+    Alert.alert(
+      "ລຶບລາຍຈ່າຍ",
+      `ທ່ານຕ້ອງການລຶບ "${expense.description}" ແທ້ບໍ?`,
+      [
+        { text: "ຍົກເລີກ", style: "cancel" },
+        {
+          text: "ລຶບ",
+          style: "destructive",
+          onPress: () => {
+            setDeletingExpenseId(expense.id);
+            deleteExpense({ expenseId: expense.id });
+          },
+        },
+      ]
+    );
+  }
+
+  function handleLongPressMenu(expense: Expense) {
+    const effectivePlatform =
+      typeof globalThis !== "undefined" &&
+      (globalThis as unknown as Record<string, string>).__testPlatform
+        ? (globalThis as unknown as Record<string, string>).__testPlatform
+        : Platform.OS;
+
+    if (effectivePlatform === "ios") {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          title: expense.description,
+          options: ["ຍົກເລີກ", "ແກ້ໄຂ", "ລຶບ"],
+          cancelButtonIndex: 0,
+          destructiveButtonIndex: 2,
+        },
+        (buttonIndex) => {
+          if (buttonIndex === 1) {
+            setEditingExpense(expense);
+          } else if (buttonIndex === 2) {
+            handleDeletePress(expense);
+          }
+        }
+      );
+    } else if (effectivePlatform === "android") {
+      setAndroidSheet({ visible: true, expense });
+    } else {
+      if (Platform.OS === "web") {
+        // On web, react-native-web Alert.alert is a no-op stub so we use
+        // window.confirm instead.  The first dialog is the action-sheet analog
+        // (OK = Delete, Cancel = dismiss without action).  If the user accepts,
+        // handleDeletePress shows a second confirm for final confirmation.
+        const wantDelete = window.confirm(
+          `${expense.description}\n\nລຶບລາຍຈ່າຍນີ້?`
+        );
+        if (wantDelete) {
+          handleDeletePress(expense);
+        }
+      } else {
+        Alert.alert(
+          expense.description,
+          undefined,
+          [
+            { text: "ຍົກເລີກ", style: "cancel" },
+            { text: "ແກ້ໄຂ", onPress: () => setEditingExpense(expense) },
+            {
+              text: "ລຶບ",
+              style: "destructive",
+              onPress: () => handleDeletePress(expense),
+            },
+          ]
+        );
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (trip) {
+      navigation.setOptions({ title: trip.tripName });
+    }
+  }, [trip, navigation]);
+
+  const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
+  const s = makeStyles(colors);
+
+  const categoryColorMap = useMemo(
+    () => (trip ? buildCategoryColorMap(trip) : new Map<number, string>()),
+    [trip],
+  );
+
+  const isLoading = tripLoading || timelineLoading;
+
+  if (isLoading) {
+    return <TripDetailSkeleton />;
+  }
+
+  if (!trip) {
+    return (
+      <View style={s.center}>
+        <Text style={s.errorText}>ບໍ່ພົບຂໍ້ມູນ</Text>
+      </View>
+    );
+  }
+
+  const pct =
+    trip.totalBudget > 0
+      ? Math.min(trip.totalSpent / trip.totalBudget, 1)
+      : 0;
+  const isOver = trip.totalSpent > trip.totalBudget;
+  const barColor = isOver
+    ? colors.destructive
+    : pct > 0.85
+    ? colors.warning
+    : colors.success;
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: bottomPad + 100 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefetching}
+            onRefresh={() => {
+              refetchTrip();
+              refetchTimeline();
+            }}
+            tintColor={colors.primary}
+          />
+        }
+      >
+        <View style={s.brandedHeader}>
+          <View style={s.badge}>
+            <Text style={s.badgeText}>MT</Text>
+          </View>
+          <Text style={s.appName}>Magic Expense</Text>
+          <Text style={s.tripTitle}>{trip.tripName}</Text>
+          {trip.destination ? (
+            <Text style={s.tripSubtitle}>{trip.destination}</Text>
+          ) : (
+            <Text style={s.tripSubtitle}>{trip.startDate} → {trip.endDate}</Text>
+          )}
+        </View>
+
+        <View style={s.overview}>
+          <View style={s.overviewRow}>
+            <View>
+              <Text style={s.overviewLabel}>ໃຊ້ຈ່າຍແລ້ວ</Text>
+              <Text style={s.overviewSpent}>{formatLak(trip.totalSpent)}</Text>
+            </View>
+            <View style={{ alignItems: "flex-end" }}>
+              <Text style={s.overviewLabel}>ງົບປະມານ</Text>
+              <Text style={s.overviewBudget}>
+                {formatLak(trip.totalBudget)}
+              </Text>
+            </View>
+          </View>
+          <View style={s.progressBg}>
+            <View
+              style={[
+                s.progressFill,
+                {
+                  width: `${pct * 100}%` as `${number}%`,
+                  backgroundColor: barColor,
+                },
+              ]}
+            />
+          </View>
+          <View style={s.overviewFooter}>
+            <Text style={s.overviewFooterText}>
+              {trip.startDate} → {trip.endDate}
+            </Text>
+            <Pressable
+              style={({ pressed }) => [
+                s.summaryBtn,
+                pressed && { opacity: 0.8 },
+              ]}
+              onPress={() =>
+                router.push({
+                  pathname: "/(home)/trip/summary",
+                  params: { tripId: tripId },
+                } as never)
+              }
+            >
+              <Text style={s.summaryBtnText}>ສະຫຼຸບ</Text>
+              <Feather name="arrow-right" size={14} color={colors.primary} />
+            </Pressable>
+          </View>
+        </View>
+
+        {trip.status === "REJECTED" && (
+          <View style={s.rejectionBanner}>
+            <View style={s.rejectionHeader}>
+              <Feather name="alert-triangle" size={16} color={colors.destructive} />
+              <Text style={s.rejectionTitle}>ໃບຄຳຮ້ອງຖືກຕີກັບ — ຕ້ອງແກ້ໄຂ</Text>
+            </View>
+            {trip.rejectionNote ? (
+              <View style={s.rejectionNoteBox}>
+                <Text style={s.rejectionNoteLabel}>ຄຳເຫັນຈາກຜູ້ອະນຸມັດ</Text>
+                <Text style={s.rejectionNoteText}>{trip.rejectionNote}</Text>
+              </View>
+            ) : (
+              <Text style={s.rejectionHint}>
+                ກະລຸນາແກ້ໄຂລາຍການ ຫຼື ຂໍ້ມູນ ແລ້ວຍື່ນຂໍອະນຸມັດໃໝ່ອີກຄັ້ງ.
+              </Text>
+            )}
+            <Pressable
+              testID="btn-acknowledge-rejection"
+              style={({ pressed }) => [s.rejectionBtn, pressed && { opacity: 0.8 }, isTransitioning && { opacity: 0.6 }]}
+              onPress={() => transitionStatus({ tripId, data: { status: "ACTIVE" } })}
+              disabled={isTransitioning}
+            >
+              <Feather name="rotate-ccw" size={15} color={colors.primaryForeground} />
+              <Text style={s.rejectionBtnText}>ຮັບຊາບ ແລະ ໄປແກ້ໄຂ</Text>
+            </Pressable>
+          </View>
+        )}
+
+        {trip.categories && trip.categories.length > 0 && (
+          <View style={{ paddingHorizontal: 16, marginBottom: 16 }}>
+            <Text style={s.sectionTitle}>ໝວດໝູ່ງົບ</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                {trip.categories.map((cat) => {
+                  const catPct =
+                    cat.allocatedAmount > 0
+                      ? Math.min(cat.spentAmount / cat.allocatedAmount, 1)
+                      : 0;
+                  const catOver = cat.spentAmount > cat.allocatedAmount;
+                  const catBar = catOver
+                    ? colors.destructive
+                    : catPct > 0.85
+                    ? colors.warning
+                    : colors.success;
+
+                  return (
+                    <View key={cat.id} style={s.catCard}>
+                      <Text style={s.catName} numberOfLines={1}>
+                        {cat.categoryName}
+                      </Text>
+                      <Text style={s.catSpent}>
+                        {Math.round(cat.spentAmount).toLocaleString("en-US")}
+                      </Text>
+                      <Text style={s.catBudget}>
+                        / {Math.round(cat.allocatedAmount).toLocaleString("en-US")}
+                      </Text>
+                      <View style={s.catBar}>
+                        <View
+                          style={[
+                            s.catBarFill,
+                            {
+                              width: `${catPct * 100}%` as `${number}%`,
+                              backgroundColor: catBar,
+                            },
+                          ]}
+                        />
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            </ScrollView>
+          </View>
+        )}
+
+        <View style={{ paddingHorizontal: 16 }}>
+          <Text style={s.sectionTitle}>ໄທມ໌ລາຍ</Text>
+          {!timeline || timeline.length === 0 ? (
+            <View style={s.emptyTimeline}>
+              <Feather name="calendar" size={32} color={colors.mutedForeground} />
+              <Text style={s.emptyText}>ຍັງບໍ່ມີຄ່າໃຊ້ຈ່າຍ</Text>
+            </View>
+          ) : (
+            <>
+              <LongPressHint colors={colors} />
+              {timeline.map((day) => {
+                const hasbudget = day.dailyBudget > 0;
+                const pctUsed = hasbudget
+                  ? Math.min(day.totalLak / day.dailyBudget, 1)
+                  : 0;
+                const dayOver = day.totalLak > day.dailyBudget && hasbudget;
+                const dayWarn = !dayOver && pctUsed > 0.8;
+                const budgetBarColor = dayOver
+                  ? colors.destructive
+                  : dayWarn
+                  ? colors.warning
+                  : colors.success;
+                const dotColor = budgetBarColor;
+                const remaining = day.dailyBudget - day.totalLak;
+                return (
+                  <View key={day.dayNumber} style={s.dayBlock}>
+                    <View style={s.dayHeader}>
+                      <View style={s.dayPill}>
+                        <Text style={s.dayNum}>ວັນທີ {day.dayNumber}</Text>
+                      </View>
+                      {hasbudget && (
+                        <View
+                          testID={`budget-dot-day-${day.dayNumber}`}
+                          style={{
+                            width: 8,
+                            height: 8,
+                            borderRadius: 4,
+                            backgroundColor: dotColor,
+                          }}
+                        />
+                      )}
+                      <Text style={s.dayDate}>{day.date}</Text>
+                      <Text style={[s.dayTotal, dayOver && { color: colors.destructive }]}>
+                        {formatLak(day.totalLak)}
+                      </Text>
+                    </View>
+                    {hasbudget && (
+                      <View style={s.dayBudgetRow}>
+                        <View style={s.dayBudgetBar}>
+                          <View
+                            testID={`budget-bar-fill-day-${day.dayNumber}`}
+                            style={[
+                              s.dayBudgetBarFill,
+                              {
+                                width: `${pctUsed * 100}%` as `${number}%`,
+                                backgroundColor: budgetBarColor,
+                              },
+                            ]}
+                          />
+                        </View>
+                        <Text
+                          testID={`budget-label-day-${day.dayNumber}`}
+                          style={[s.dayBudgetLabel, dayOver && { color: colors.destructive }]}
+                        >
+                          {remaining >= 0
+                            ? `ເຫຼືອ ${formatLakCompact(remaining)}`
+                            : `ເກີນ ${formatLakCompact(-remaining)}`}
+                        </Text>
+                      </View>
+                    )}
+                    {day.expenses.map((exp) => (
+                      <ExpenseRow
+                        key={exp.id}
+                        expense={exp}
+                        onPress={() => setEditingExpense(exp)}
+                        onLongPress={() => handleLongPressMenu(exp)}
+                        isDeleting={deletingExpenseId === exp.id}
+                        categoryColor={exp.categoryId != null ? categoryColorMap.get(exp.categoryId) : undefined}
+                        testID={`expense-row-${exp.id}`}
+                        dailyBudget={hasbudget ? day.dailyBudget : undefined}
+                      />
+                    ))}
+                  </View>
+                );
+              })}
+            </>
+          )}
+        </View>
+      </ScrollView>
+
+      {(trip.status === "ACTIVE" || trip.status === "DRAFT") && (
+        <Pressable
+          style={({ pressed }) => [s.fab, pressed && { opacity: 0.85 }]}
+          onPress={() => setSheetVisible(true)}
+          testID="add-expense-fab"
+        >
+          <Feather name="plus" size={24} color={colors.primaryForeground} />
+          <Text style={s.fabText}>ເພີ່ມຄ່າໃຊ້ຈ່າຍ</Text>
+        </Pressable>
+      )}
+
+      {(trip.status === "ACTIVE" || trip.status === "DRAFT") && (
+        <Pressable
+          testID="btn-submit-trip"
+          style={({ pressed }) => [
+            s.submitFab,
+            pressed && { opacity: 0.85 },
+            isTransitioning && { opacity: 0.6 },
+          ]}
+          onPress={() => transitionStatus({ tripId, data: { status: "SUBMITTED" } })}
+          disabled={isTransitioning}
+        >
+          <Feather name="send" size={18} color={colors.warning} />
+          <Text style={s.submitFabText}>ສົ່ງຂໍອະນຸມັດ</Text>
+        </Pressable>
+      )}
+
+      {sheetVisible && (
+        <AddExpenseSheet
+          visible={sheetVisible}
+          trip={trip}
+          onClose={() => setSheetVisible(false)}
+        />
+      )}
+
+      {editingExpense && (
+        <AddExpenseSheet
+          visible={true}
+          trip={trip}
+          expense={editingExpense}
+          onClose={() => setEditingExpense(null)}
+        />
+      )}
+
+      <AndroidActionSheet
+        visible={androidSheet.visible}
+        title={androidSheet.expense?.description}
+        options={["ແກ້ໄຂ", "ລຶບ", "ຍົກເລີກ"]}
+        cancelButtonIndex={2}
+        destructiveButtonIndex={1}
+        onPress={(index) => {
+          const expense = androidSheet.expense;
+          setAndroidSheet({ visible: false, expense: null });
+          if (!expense) return;
+          if (index === 0) {
+            setEditingExpense(expense);
+          } else if (index === 1) {
+            handleDeletePress(expense);
+          }
+        }}
+      />
+
+    </View>
+  );
+}
+
+function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>) {
+  return StyleSheet.create({
+    center: {
+      flex: 1,
+      backgroundColor: colors.background,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    brandedHeader: {
+      alignItems: "center",
+      paddingHorizontal: 20,
+      paddingTop: 24,
+      paddingBottom: 8,
+      marginBottom: 8,
+    },
+    badge: {
+      width: 64,
+      height: 64,
+      backgroundColor: colors.primary,
+      borderRadius: colors.radius,
+      alignItems: "center",
+      justifyContent: "center",
+      marginBottom: 16,
+    },
+    badgeText: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 24,
+      color: colors.primaryForeground,
+    },
+    appName: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 14,
+      color: colors.mutedForeground,
+      marginBottom: 8,
+    },
+    tripTitle: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 26,
+      color: colors.foreground,
+      marginBottom: 6,
+      textAlign: "center",
+    },
+    tripSubtitle: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 14,
+      color: colors.mutedForeground,
+      textAlign: "center",
+    },
+    errorText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 14,
+      color: colors.mutedForeground,
+    },
+    overview: {
+      margin: 16,
+      backgroundColor: colors.card,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 16,
+    },
+    overviewRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      marginBottom: 12,
+    },
+    overviewLabel: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      marginBottom: 2,
+    },
+    overviewSpent: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 22,
+      color: colors.primary,
+    },
+    overviewBudget: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 22,
+      color: colors.mutedForeground,
+    },
+    progressBg: {
+      height: 4,
+      backgroundColor: colors.border,
+      borderRadius: 2,
+      overflow: "hidden",
+      marginBottom: 10,
+    },
+    progressFill: { height: 4, borderRadius: 2 },
+    overviewFooter: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+    },
+    overviewFooterText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+    },
+    summaryBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
+    summaryBtnText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 13,
+      color: colors.primary,
+    },
+    sectionTitle: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 15,
+      color: colors.foreground,
+      marginBottom: 12,
+    },
+    catCard: {
+      width: 140,
+      backgroundColor: colors.card,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 12,
+    },
+    catName: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      marginBottom: 4,
+    },
+    catSpent: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 15,
+      color: colors.foreground,
+    },
+    catBudget: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
+      marginBottom: 8,
+    },
+    catBar: {
+      height: 3,
+      backgroundColor: colors.border,
+      borderRadius: 2,
+      overflow: "hidden",
+    },
+    catBarFill: { height: 3, borderRadius: 2 },
+    emptyTimeline: {
+      paddingVertical: 40,
+      alignItems: "center",
+      gap: 8,
+    },
+    emptyText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 14,
+      color: colors.mutedForeground,
+    },
+    dayBlock: { marginBottom: 16 },
+    dayHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      marginBottom: 8,
+    },
+    dayPill: {
+      backgroundColor: colors.accent,
+      borderRadius: 2,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+    },
+    dayNum: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 12,
+      color: colors.primary,
+    },
+    dayDate: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      flex: 1,
+    },
+    dayTotal: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 13,
+      color: colors.foreground,
+    },
+    dayBudgetRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      marginBottom: 6,
+    },
+    dayBudgetBar: {
+      flex: 1,
+      height: 3,
+      backgroundColor: colors.border,
+      borderRadius: 2,
+      overflow: "hidden",
+    },
+    dayBudgetBarFill: { height: 3, borderRadius: 2 },
+    dayBudgetLabel: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
+      minWidth: 60,
+      textAlign: "right",
+    },
+    fab: {
+      position: "absolute",
+      bottom: Platform.OS === "web" ? 34 + 84 + 16 : 84 + 16,
+      right: 20,
+      backgroundColor: colors.primary,
+      borderRadius: colors.radius,
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      gap: 8,
+    },
+    fabText: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 14,
+      color: colors.primaryForeground,
+    },
+    submitFab: {
+      position: "absolute",
+      bottom: Platform.OS === "web" ? 34 + 84 + 16 + 62 : 84 + 16 + 62,
+      right: 20,
+      backgroundColor: colors.card,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: colors.warning + "80",
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      gap: 8,
+    },
+    submitFabText: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 14,
+      color: colors.warning,
+    },
+    rejectionBanner: {
+      marginHorizontal: 16,
+      marginBottom: 16,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: colors.destructive + "66",
+      backgroundColor: colors.destructive + "0D",
+      padding: 14,
+      gap: 10,
+    },
+    rejectionHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    rejectionTitle: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 13,
+      color: colors.destructive,
+      flex: 1,
+    },
+    rejectionNoteBox: {
+      borderRadius: colors.radius,
+      backgroundColor: colors.destructive + "1A",
+      borderWidth: 1,
+      borderColor: colors.destructive + "40",
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      gap: 4,
+    },
+    rejectionNoteLabel: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 10,
+      color: colors.destructive,
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
+    },
+    rejectionNoteText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 13,
+      color: colors.foreground,
+      lineHeight: 18,
+    },
+    rejectionHint: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+    },
+    rejectionBtn: {
+      backgroundColor: colors.primary,
+      borderRadius: colors.radius,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      paddingVertical: 12,
+      gap: 8,
+    },
+    rejectionBtnText: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 14,
+      color: colors.primaryForeground,
+    },
+  });
+}
