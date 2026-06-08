@@ -12,6 +12,11 @@ declare global {
   }
 }
 
+// Email addresses that are automatically granted ADMIN role on first sign-up.
+const BOOTSTRAP_ADMIN_EMAILS = new Set<string>([
+  "jadesada.o@aidctech.com.la",
+]);
+
 const PRESIDENT_PHONES = new Set([
   "8562088888898",
   "+8562088888898",
@@ -67,7 +72,9 @@ async function getOrCreateAppUser(clerkUserId: string): Promise<User> {
     // If Clerk lookup fails, fall back to defaults; provisioning still succeeds.
   }
 
-  const assignedRole = isPresident ? "MANAGER" : "EMPLOYEE";
+  const isBootstrapAdmin =
+    email !== null && BOOTSTRAP_ADMIN_EMAILS.has(email.trim().toLowerCase());
+  const assignedRole = isBootstrapAdmin ? "ADMIN" : isPresident ? "MANAGER" : "EMPLOYEE";
 
   const [created] = await db
     .insert(usersTable)
