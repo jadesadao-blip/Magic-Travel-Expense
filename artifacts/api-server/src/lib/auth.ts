@@ -79,7 +79,17 @@ async function getOrCreateAppUser(clerkUserId: string): Promise<User> {
   const [created] = await db
     .insert(usersTable)
     .values({ clerkUserId, fullName, email, phone, role: assignedRole })
+    .onConflictDoNothing()
     .returning();
+
+  if (!created) {
+    // Concurrent request already inserted this user — fetch the existing row.
+    const [existing] = await db
+      .select()
+      .from(usersTable)
+      .where(eq(usersTable.clerkUserId, clerkUserId));
+    return existing;
+  }
 
   const employeeCode = `EMP-${created.id.toString().padStart(3, "0")}`;
   const [withCode] = await db
