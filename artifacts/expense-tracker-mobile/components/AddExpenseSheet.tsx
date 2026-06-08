@@ -858,7 +858,7 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       borderWidth: 1,
       borderColor: colors.border,
     },
-    catChipActive: { borderColor: colors.primary },
+    catChipActive: { borderColor: colors.primary, backgroundColor: colors.primary + "1A" },
     catChipText: {
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 13,
