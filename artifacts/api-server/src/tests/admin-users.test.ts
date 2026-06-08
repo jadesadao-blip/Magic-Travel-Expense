@@ -317,6 +317,18 @@ describe("PATCH /api/admin/users/:userId/role", () => {
   // Access control
   // -------------------------------------------------------------------------
 
+  it("returns 401 when the request is unauthenticated", async () => {
+    state.authenticated = false;
+
+    const res = await request(app)
+      .patch("/api/admin/users/5/role")
+      .send({ role: "MANAGER" });
+
+    expect(res.status).toBe(401);
+    expect(res.body.error).toBe("Unauthorized");
+    expect(state.updatedRoleValue).toBeNull();
+  });
+
   it("returns 403 for an authenticated EMPLOYEE", async () => {
     state.requestingUser = { ...state.requestingUser, role: "EMPLOYEE" };
 
