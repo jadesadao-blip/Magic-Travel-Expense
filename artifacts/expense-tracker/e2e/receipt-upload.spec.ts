@@ -1,5 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
-import { getUserIdByEmail, createSignInTicket } from "./clerk-backend";
+import { test, expect } from "@playwright/test";
+import { signInAs } from "./session";
 import { apiFetch, toIso, openAddExpenseModal } from "./helpers";
 
 /**
@@ -34,29 +34,6 @@ const PNG_1X1 = Buffer.from(
   "base64",
 );
 
-/** Exchange a backend sign-in ticket for an active session (see dev-login.spec). */
-async function signInWithTicket(page: Page, ticket: string): Promise<void> {
-  await page.goto("/sign-in", { waitUntil: "domcontentloaded" });
-  await page.waitForFunction(
-    () => (window as unknown as { Clerk?: { loaded?: boolean } }).Clerk?.loaded === true,
-    undefined,
-    { timeout: 20_000 },
-  );
-  const status = await page.evaluate(async (t) => {
-    const Clerk = (window as unknown as {
-      Clerk: {
-        client: { signIn: { create: (o: unknown) => Promise<{ status: string; createdSessionId: string }> } };
-        setActive: (o: unknown) => Promise<void>;
-      };
-    }).Clerk;
-    const res = await Clerk.client.signIn.create({ strategy: "ticket", ticket: t });
-    if (res.status === "complete") {
-      await Clerk.setActive({ session: res.createdSessionId });
-    }
-    return res.status;
-  }, ticket);
-  expect(status).toBe("complete");
-}
 
 test("a receipt can be uploaded to an expense and then deleted in the browser", async ({
   page,
@@ -70,9 +47,7 @@ test("a receipt can be uploaded to an expense and then deleted in the browser", 
     test.skip(true, "DEV quick-login panel not rendered — non-dev build.");
   }
 
-  const userId = await getUserIdByEmail(EMPLOYEE_EMAIL);
-  const ticket = await createSignInTicket(userId);
-  await signInWithTicket(page, ticket);
+  await signInAs(page, EMPLOYEE_EMAIL);
 
   // Stub the AI scan so the test never calls the real Gemini service. The
   // attachment is set before/independently of the scan, so this is purely to
