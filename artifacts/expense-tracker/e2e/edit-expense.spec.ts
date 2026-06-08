@@ -86,8 +86,9 @@ async function createExpenseViaUi(
 ): Promise<number> {
   await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
-  // Open the add-expense modal via the primary CTA on the trip detail page.
-  await page.getByTestId("btn-add-expense").click();
+  // Open the add-expense modal via the global FAB (always visible regardless of
+  // trip status; btn-add-expense only renders when status === "ACTIVE").
+  await page.getByTestId("fab-add-expense-global").click();
 
   const saveButton = page.getByTestId("button-save-expense");
   await expect(saveButton).toBeVisible();
@@ -393,7 +394,7 @@ test("edit modal resets its state correctly when switching between expense rows"
     // Create expense B — it will appear at index 0 after creation because the
     // timeline returns newest-first; resolve both ids from the API.
     await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
-    await page.getByTestId("btn-add-expense").click();
+    await page.getByTestId("fab-add-expense-global").click();
     const saveButton = page.getByTestId("button-save-expense");
     await expect(saveButton).toBeVisible();
     await page.getByTestId("input-description").fill(descriptionB);

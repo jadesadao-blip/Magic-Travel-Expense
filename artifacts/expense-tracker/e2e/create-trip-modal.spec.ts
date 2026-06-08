@@ -30,7 +30,7 @@ test("dashboard CTA opens the creation choice modal with all three options", asy
 
   // The modal should open and show the three choice cards.
   await expect(page.getByRole("dialog")).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByText("ສ້າງລາຍການໃໝ່")).toBeVisible();
+  await expect(page.getByRole("dialog").getByText("ສ້າງແຜນໃໝ່")).toBeVisible();
 
   await expect(page.getByRole("button", { name: /ອັບໂຫຼດໄຟລ໌/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /ໃຊ້ແມ່ແບບ/ })).toBeVisible();
