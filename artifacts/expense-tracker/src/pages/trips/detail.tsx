@@ -35,7 +35,7 @@ import { format } from "date-fns";
 import {
   ArrowLeft, Receipt, Plus, TrendingDown, TrendingUp, Minus,
   CheckCircle, XCircle, Banknote, SendHorizonal, Play,
-  MoreVertical, Pencil, Trash2, AlertTriangle, FileText,
+  MoreVertical, Pencil, Trash2, AlertTriangle, FileText, RotateCcw,
 } from "lucide-react";
 import { categoryLabel } from "@/lib/utils";
 import ExpenseEntryModal from "@/components/ExpenseEntryModal";
@@ -53,11 +53,12 @@ const CATEGORY_DOT_COLORS = [
 
 function StatusBadge({ status }: { status: string }) {
   const configs: Record<string, { label: string; className: string }> = {
-    DRAFT:     { label: "ຮ່າງ",       className: "bg-muted/70 text-muted-foreground border-muted-foreground/30" },
-    ACTIVE:    { label: "ດຳເນີນການ",  className: "bg-emerald-500/15 text-emerald-500 border-emerald-500/40 dark:text-emerald-400" },
-    SUBMITTED: { label: "ລໍຖ້າກວດ",  className: "bg-amber-500/15 text-amber-600 border-amber-500/40 dark:text-amber-400" },
-    APPROVED:  { label: "ອະນຸມັດ",   className: "bg-blue-500/15 text-blue-600 border-blue-500/40 dark:text-blue-400" },
-    CLEARED:   { label: "ສຳເລັດ",    className: "bg-primary/15 text-primary border-primary/40" },
+    DRAFT:     { label: "ຮ່າງ",           className: "bg-muted/70 text-muted-foreground border-muted-foreground/30" },
+    ACTIVE:    { label: "ກຳລັງເດີນທາງ",   className: "bg-blue-500/15 text-blue-600 border-blue-500/40 dark:text-blue-400" },
+    SUBMITTED: { label: "ລໍຖ້າອະນຸມັດ",   className: "bg-orange-500/15 text-orange-600 border-orange-500/40 dark:text-orange-400" },
+    APPROVED:  { label: "ລໍຖ້າສະສາງ",    className: "bg-yellow-400/15 text-yellow-600 border-yellow-400/50 dark:text-yellow-400" },
+    CLEARED:   { label: "ສະສາງສຳເລັດ",   className: "bg-emerald-500/15 text-emerald-600 border-emerald-500/40 dark:text-emerald-400" },
+    REJECTED:  { label: "ຕ້ອງແກ້ໄຂ",     className: "bg-destructive/15 text-destructive border-destructive/40" },
   };
   const cfg = configs[status] ?? { label: status, className: "bg-muted text-muted-foreground border-border" };
   return (
@@ -330,7 +331,28 @@ export default function TripDetail() {
         </div>
       )}
 
-      {/* Manager: SUBMITTED → APPROVED or back to DRAFT */}
+      {/* Owner: REJECTED — red warning banner + acknowledge to resubmit */}
+      {isOwner && status === "REJECTED" && (
+        <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 space-y-3">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-destructive shrink-0" />
+            <p className="text-sm font-bold text-destructive">ໃບຄຳຮ້ອງຖືກຕີກັບ — ຕ້ອງແກ້ໄຂ</p>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            ກະລຸນາແກ້ໄຂລາຍການ ຫຼື ຂໍ້ມູນ ແລ້ວຍື່ນຂໍອະນຸມັດໃໝ່ອີກຄັ້ງ.
+          </p>
+          <Button
+            className="w-full flex items-center gap-2"
+            onClick={() => transition("ACTIVE")}
+            disabled={isPending}
+          >
+            <RotateCcw className="w-4 h-4" />
+            ຮັບຊາບ ແລະ ໄປແກ້ໄຂ
+          </Button>
+        </div>
+      )}
+
+      {/* Manager: SUBMITTED → APPROVED or REJECTED */}
       {isManager && status === "SUBMITTED" && (
         <div className="rounded-xl border border-warning/30 bg-warning/5 p-4 space-y-3">
           <p className="text-xs font-semibold text-warning uppercase tracking-wide">ລໍຖ້າການອະນຸມັດຈາກທ່ານ</p>
@@ -353,7 +375,7 @@ export default function TripDetail() {
               data-testid="btn-reject-trip"
               variant="outline"
               className="flex-1 flex items-center justify-center gap-2 border-destructive/50 text-destructive hover:bg-destructive/10"
-              onClick={() => transition("DRAFT")}
+              onClick={() => transition("REJECTED")}
               disabled={isPending}
             >
               <XCircle className="w-4 h-4" />
@@ -371,7 +393,7 @@ export default function TripDetail() {
             data-testid="btn-reject-approved-trip"
             variant="outline"
             className="w-full flex items-center justify-center gap-2 border-destructive/50 text-destructive hover:bg-destructive/10"
-            onClick={() => transition("DRAFT")}
+            onClick={() => transition("REJECTED")}
             disabled={isPending}
           >
             <XCircle className="w-4 h-4" />
@@ -419,7 +441,7 @@ export default function TripDetail() {
               data-testid="btn-reject-approved-trip"
               variant="outline"
               className="flex-1 flex items-center justify-center gap-2 border-destructive/50 text-destructive hover:bg-destructive/10"
-              onClick={() => transition("DRAFT")}
+              onClick={() => transition("REJECTED")}
               disabled={isPending}
             >
               <XCircle className="w-4 h-4" />

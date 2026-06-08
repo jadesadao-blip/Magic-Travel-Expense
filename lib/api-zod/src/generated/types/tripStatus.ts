@@ -13,5 +13,7 @@ export const TripStatus = {
   DRAFT: 'DRAFT',
   ACTIVE: 'ACTIVE',
   SUBMITTED: 'SUBMITTED',
+  APPROVED: 'APPROVED',
   CLEARED: 'CLEARED',
+  REJECTED: 'REJECTED',
 } as const;

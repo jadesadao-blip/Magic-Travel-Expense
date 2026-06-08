@@ -15,28 +15,30 @@ const formatMoney = (val: number) =>
     .format(val)
     .replace("LAK", "₭");
 
-type TripStatus = "all" | "ACTIVE" | "SUBMITTED" | "CLEARED" | "DRAFT";
+type TripStatus = "all" | "DRAFT" | "ACTIVE" | "SUBMITTED" | "APPROVED" | "CLEARED" | "REJECTED";
 
 const FILTER_TABS: { label: string; value: TripStatus }[] = [
   { label: "ທັງໝົດ", value: "all" },
   { label: "ກຳລັງເດີນທາງ", value: "ACTIVE" },
-  { label: "ລໍຖ້າກວດ", value: "SUBMITTED" },
-  { label: "ສຳເລັດ", value: "CLEARED" },
+  { label: "ລໍຖ້າອະນຸມັດ", value: "SUBMITTED" },
+  { label: "ສະສາງສຳເລັດ", value: "CLEARED" },
+  { label: "ຕ້ອງແກ້ໄຂ", value: "REJECTED" },
 ];
 
 function StatusBadge({ status }: { status: string }) {
-  switch (status) {
-    case "DRAFT":
-      return <Badge variant="secondary" className="text-[10px] px-2 py-0.5 font-medium">ຮ່າງ</Badge>;
-    case "ACTIVE":
-      return <Badge className="text-[10px] px-2 py-0.5 font-medium bg-success text-success-foreground hover:bg-success/90">ດຳເນີນການ</Badge>;
-    case "SUBMITTED":
-      return <Badge className="text-[10px] px-2 py-0.5 font-medium border border-warning/60 text-warning bg-warning/10">ລໍຖ້າກວດ</Badge>;
-    case "CLEARED":
-      return <Badge className="text-[10px] px-2 py-0.5 font-medium border border-primary/60 text-primary bg-primary/10">ສຳເລັດ</Badge>;
-    default:
-      return <Badge variant="secondary" className="text-[10px]">{status}</Badge>;
+  const CONFIGS: Record<string, { label: string; cls: string }> = {
+    DRAFT:     { label: "ຮ່າງ",           cls: "bg-muted/70 text-muted-foreground border-muted-foreground/30" },
+    ACTIVE:    { label: "ກຳລັງເດີນທາງ",   cls: "bg-blue-500/10 text-blue-600 border-blue-500/40" },
+    SUBMITTED: { label: "ລໍຖ້າອະນຸມັດ",   cls: "bg-orange-500/10 text-orange-600 border-orange-500/40" },
+    APPROVED:  { label: "ລໍຖ້າສະສາງ",    cls: "bg-yellow-400/10 text-yellow-600 border-yellow-400/50" },
+    CLEARED:   { label: "ສະສາງສຳເລັດ",   cls: "bg-emerald-500/10 text-emerald-600 border-emerald-500/40" },
+    REJECTED:  { label: "ຕ້ອງແກ້ໄຂ",     cls: "bg-destructive/10 text-destructive border-destructive/40" },
+  };
+  const cfg = CONFIGS[status];
+  if (cfg) {
+    return <Badge className={`text-[10px] px-2 py-0.5 font-medium border ${cfg.cls}`}>{cfg.label}</Badge>;
   }
+  return <Badge variant="secondary" className="text-[10px]">{status}</Badge>;
 }
 
 export default function TripsList() {

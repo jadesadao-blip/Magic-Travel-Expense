@@ -316,7 +316,7 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
     return;
   }
   const { status, reason: _reason } = req.body as { status: string; reason?: string };
-  const validStatuses = ["DRAFT", "ACTIVE", "SUBMITTED", "APPROVED", "CLEARED"];
+  const validStatuses = ["DRAFT", "ACTIVE", "SUBMITTED", "APPROVED", "CLEARED", "REJECTED"];
   if (!status || !validStatuses.includes(status)) {
     res.status(400).json({ error: "Invalid status" });
     return;
@@ -336,8 +336,13 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
   if (isOwner && currentStatus === "DRAFT" && status === "ACTIVE") allowed = true;
   if (isOwner && currentStatus === "ACTIVE" && status === "SUBMITTED") allowed = true;
   if (isManager && currentStatus === "SUBMITTED" && status === "APPROVED") allowed = true;
+  // Manager/Admin can reject (SUBMITTED or APPROVED → REJECTED)
+  if (isManager && (currentStatus === "SUBMITTED" || currentStatus === "APPROVED") && status === "REJECTED") allowed = true;
+  // Legacy: allow manager to reset to DRAFT (kept for backward compat / admin use)
   if (isManager && (currentStatus === "SUBMITTED" || currentStatus === "APPROVED") && status === "DRAFT") allowed = true;
   if (isFinance && currentStatus === "APPROVED" && status === "CLEARED") allowed = true;
+  // Owner acknowledges rejection and returns to ACTIVE to fix and resubmit
+  if (isOwner && currentStatus === "REJECTED" && status === "ACTIVE") allowed = true;
 
   if (!allowed) {
     res.status(403).json({ error: "ບໍ່ອະນຸຍາດການປ່ຽນສະຖານະນີ້" });

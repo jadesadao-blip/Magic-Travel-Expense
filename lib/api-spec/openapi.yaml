@@ -623,7 +623,7 @@ components:
           type: string
         status:
           type: string
-          enum: [DRAFT, ACTIVE, SUBMITTED, CLEARED]
+          enum: [DRAFT, ACTIVE, SUBMITTED, APPROVED, CLEARED, REJECTED]
         ownerId:
           type: integer
         ownerName:
@@ -671,7 +671,7 @@ components:
           default: LAK
         status:
           type: string
-          enum: [DRAFT, ACTIVE, SUBMITTED, CLEARED]
+          enum: [DRAFT, ACTIVE, SUBMITTED, APPROVED, CLEARED, REJECTED]
         exchangeRates:
           type: array
           items:
@@ -699,7 +699,7 @@ components:
           type: string
         status:
           type: string
-          enum: [DRAFT, ACTIVE, SUBMITTED, CLEARED]
+          enum: [DRAFT, ACTIVE, SUBMITTED, APPROVED, CLEARED, REJECTED]
         exchangeRates:
           type: array
           items:

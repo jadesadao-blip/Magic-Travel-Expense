@@ -16,13 +16,14 @@ import { SkeletonBone } from "@/components/SkeletonBone";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 
-type TripStatus = "ALL" | "ACTIVE" | "SUBMITTED" | "CLEARED" | "DRAFT";
+type TripStatus = "ALL" | "DRAFT" | "ACTIVE" | "SUBMITTED" | "APPROVED" | "CLEARED" | "REJECTED";
 
 const FILTERS: { label: string; value: TripStatus }[] = [
   { label: "ທັງໝົດ", value: "ALL" },
-  { label: "ດຳເນີນການ", value: "ACTIVE" },
-  { label: "ສົ່ງແລ້ວ", value: "SUBMITTED" },
-  { label: "ສ່ຽງ", value: "CLEARED" },
+  { label: "ກຳລັງເດີນທາງ", value: "ACTIVE" },
+  { label: "ລໍຖ້າອະນຸມັດ", value: "SUBMITTED" },
+  { label: "ສະສາງສຳເລັດ", value: "CLEARED" },
+  { label: "ຕ້ອງແກ້ໄຂ", value: "REJECTED" },
 ];
 
 function formatLak(amount: number): string {
@@ -34,20 +35,24 @@ function statusColor(
   colors: ReturnType<typeof import("@/hooks/useColors").useColors>
 ): string {
   switch (status) {
-    case "ACTIVE": return colors.primary;
+    case "ACTIVE":    return "#3b82f6";
     case "SUBMITTED": return colors.warning;
-    case "CLEARED": return colors.success;
-    default: return colors.mutedForeground;
+    case "APPROVED":  return "#ca8a04";
+    case "CLEARED":   return colors.success;
+    case "REJECTED":  return colors.destructive ?? "#ef4444";
+    default:          return colors.mutedForeground;
   }
 }
 
 function statusLabel(status: string): string {
   switch (status) {
-    case "DRAFT": return "ຮ່າງ";
-    case "ACTIVE": return "ດຳເນີນການ";
-    case "SUBMITTED": return "ສົ່ງແລ້ວ";
-    case "CLEARED": return "ສ່ຽງ";
-    default: return status;
+    case "DRAFT":     return "ຮ່າງ";
+    case "ACTIVE":    return "ກຳລັງເດີນທາງ";
+    case "SUBMITTED": return "ລໍຖ້າອະນຸມັດ";
+    case "APPROVED":  return "ລໍຖ້າສະສາງ";
+    case "CLEARED":   return "ສະສາງສຳເລັດ";
+    case "REJECTED":  return "ຕ້ອງແກ້ໄຂ";
+    default:          return status;
   }
 }
 
