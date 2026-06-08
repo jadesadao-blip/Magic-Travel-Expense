@@ -5,7 +5,6 @@ import {
   useUpdateCurrentUser,
   useRequestUploadUrl,
   getGetCurrentUserQueryKey,
-  type CurrentUser,
 } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
 import { Skeleton } from "@/components/ui/skeleton";

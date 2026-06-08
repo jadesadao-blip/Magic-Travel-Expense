@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useLocation } from "wouter";
 import {
   useCreateTrip,
@@ -57,7 +57,7 @@ export default function TripNew() {
   const cachedUser = queryClient.getQueryData<CurrentUser>(getGetCurrentUserQueryKey());
 
   const { data: masterCats, isLoading: catsLoading } = useListMasterCategories();
-  const categoryNames = masterCats?.map((c) => c.name) ?? [];
+  const categoryNames = useMemo(() => masterCats?.map((c) => c.name) ?? [], [masterCats]);
 
   const createMutation = useCreateTrip({
     mutation: {
