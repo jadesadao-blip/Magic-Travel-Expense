@@ -77,7 +77,25 @@ const clerkAppearance = {
 };
 
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      // Never retry 4xx errors — they won't self-resolve and cause infinite
+      // loading spinners while TanStack Query keeps the query in "pending" state.
+      retry: (failureCount, error) => {
+        const status =
+          error != null &&
+          typeof error === "object" &&
+          "status" in error &&
+          typeof (error as { status: unknown }).status === "number"
+            ? (error as { status: number }).status
+            : null;
+        if (status !== null && status >= 400 && status < 500) return false;
+        return failureCount < 2;
+      },
+    },
+  },
+});
 
 function ClerkQueryClientCacheInvalidator() {
   const { addListener } = useClerk();
@@ -105,7 +123,7 @@ function UserProvisioner({ children }: { children: React.ReactNode }) {
 
 function OnboardingGuard({ children }: { children: React.ReactNode }) {
   const { data: user, isLoading } = useGetCurrentUser({
-    query: { queryKey: getGetCurrentUserQueryKey() },
+    query: { queryKey: getGetCurrentUserQueryKey(), retry: false },
   });
 
   if (isLoading) {
