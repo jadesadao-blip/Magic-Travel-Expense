@@ -621,6 +621,7 @@ export default function TripDetailScreen() {
                       </View>
                       {hasbudget && (
                         <View
+                          testID={`budget-dot-day-${day.dayNumber}`}
                           style={{
                             width: 8,
                             height: 8,
@@ -638,6 +639,7 @@ export default function TripDetailScreen() {
                       <View style={s.dayBudgetRow}>
                         <View style={s.dayBudgetBar}>
                           <View
+                            testID={`budget-bar-fill-day-${day.dayNumber}`}
                             style={[
                               s.dayBudgetBarFill,
                               {
@@ -647,7 +649,10 @@ export default function TripDetailScreen() {
                             ]}
                           />
                         </View>
-                        <Text style={[s.dayBudgetLabel, dayOver && { color: colors.destructive }]}>
+                        <Text
+                          testID={`budget-label-day-${day.dayNumber}`}
+                          style={[s.dayBudgetLabel, dayOver && { color: colors.destructive }]}
+                        >
                           {remaining >= 0
                             ? `ເຫຼືອ ${formatLakCompact(remaining)}`
                             : `ເກີນ ${formatLakCompact(-remaining)}`}
