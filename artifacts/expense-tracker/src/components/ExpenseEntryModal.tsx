@@ -188,6 +188,11 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
         });
       } catch {
         setScanFailed(true);
+        toast({
+          variant: "destructive",
+          title: "ສະແກນບໍ່ສຳເລັດ",
+          description: "ກວດກາໃບບິນບໍ່ໄດ້ — ກະລຸນາປ້ອນຂໍ້ມູນດ້ວຍຕົນເອງ.",
+        });
       }
     } catch {
       toast({
@@ -268,6 +273,11 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
       });
     } catch {
       setScanFailed(true);
+      toast({
+        variant: "destructive",
+        title: "ສະແກນບໍ່ສຳເລັດ",
+        description: "ກວດກາໃບບິນບໍ່ໄດ້ — ກະລຸນາປ້ອນຂໍ້ມູນດ້ວຍຕົນເອງ.",
+      });
     }
   }
 
@@ -560,11 +570,12 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
               <Label className="text-xs text-white/50">
                 ໝາຍເຫດ {mode === "nobill" && <span className="text-red-400">*</span>}
               </Label>
-              <Input
+              <Textarea
                 value={remark}
                 onChange={(e) => setRemark(e.target.value)}
                 placeholder={mode === "nobill" ? "ເຫດຜົນ (ບັງຄັບ)" : "ໝາຍເຫດ (ບໍ່ບັງຄັບ)"}
-                className="expense-modal-input"
+                rows={2}
+                className="expense-modal-input resize-none"
                 data-testid="input-remark"
               />
             </div>

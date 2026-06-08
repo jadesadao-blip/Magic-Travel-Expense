@@ -44,6 +44,8 @@ import { useToast } from "@/hooks/use-toast";
 import type { Expense, TripDetail } from "@workspace/api-client-react";
 
 const TRIP_PREFILL_KEY = "trip_prefill";
+const STORAGE_PREFIX = `${import.meta.env.BASE_URL}api/storage`.replace(/\/{2,}/g, "/");
+function storageUrl(fileUrl: string) { return `${STORAGE_PREFIX}${fileUrl}`; }
 
 const CATEGORY_DOT_COLORS = [
   "bg-blue-500", "bg-violet-500", "bg-amber-500", "bg-emerald-500",
@@ -770,6 +772,8 @@ export default function TripDetail() {
                       ? categoryColorMap.get(exp.categoryId)
                       : undefined;
                     const hasReceipt = exp.attachments && exp.attachments.length > 0;
+                    const firstAttachment = hasReceipt ? exp.attachments[0] : null;
+                    const isImageReceipt = firstAttachment?.fileType?.startsWith("image/");
                     const amountColor =
                       dayStatus === "over"
                         ? "text-destructive"
@@ -787,20 +791,36 @@ export default function TripDetail() {
                         data-testid={`expense-row-${exp.id}`}
                       >
                         <div className="flex items-start gap-3">
-                          {/* Icon */}
-                          <div className={`shrink-0 w-8 h-8 rounded-lg flex items-center justify-center mt-0.5 ${
-                            hasReceipt
-                              ? "bg-primary/10 text-primary"
-                              : exp.isNoBill
-                                ? "bg-warning/10 text-warning"
-                                : "bg-muted text-muted-foreground"
-                          }`}>
-                            {hasReceipt
-                              ? <Receipt className="w-4 h-4" data-testid={`receipt-indicator-${exp.id}`} />
-                              : exp.isNoBill
-                                ? <FileText className="w-4 h-4" />
-                                : <Banknote className="w-4 h-4" />}
-                          </div>
+                          {/* Thumbnail or icon */}
+                          {isImageReceipt ? (
+                            <div className="shrink-0 w-8 h-8 rounded-lg overflow-hidden mt-0.5 bg-primary/10 relative">
+                              {/* Icon shown underneath; image covers it on success */}
+                              <div className="absolute inset-0 flex items-center justify-center text-primary">
+                                <Receipt className="w-4 h-4" />
+                              </div>
+                              <img
+                                data-testid={`receipt-indicator-${exp.id}`}
+                                src={storageUrl(firstAttachment!.fileUrl)}
+                                alt="ໃບບິນ"
+                                className="relative w-full h-full object-cover"
+                                onError={(e) => { (e.currentTarget as HTMLImageElement).style.opacity = "0"; }}
+                              />
+                            </div>
+                          ) : (
+                            <div className={`shrink-0 w-8 h-8 rounded-lg flex items-center justify-center mt-0.5 ${
+                              hasReceipt
+                                ? "bg-primary/10 text-primary"
+                                : exp.isNoBill
+                                  ? "bg-warning/10 text-warning"
+                                  : "bg-muted text-muted-foreground"
+                            }`}>
+                              {hasReceipt
+                                ? <Receipt className="w-4 h-4" data-testid={`receipt-indicator-${exp.id}`} />
+                                : exp.isNoBill
+                                  ? <FileText className="w-4 h-4" />
+                                  : <Banknote className="w-4 h-4" />}
+                            </div>
+                          )}
 
                           {/* Content + amounts */}
                           <div className="flex-1 min-w-0">
