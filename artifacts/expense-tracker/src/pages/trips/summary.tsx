@@ -13,9 +13,7 @@ import { ArrowLeft, Download, Receipt, Send, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import PrintableReport from "@/components/PrintableReport";
-
-const STORAGE_PREFIX = `${import.meta.env.BASE_URL}api/storage`.replace(/\/{2,}/g, "/");
-function storageUrl(fileUrl: string) { return `${STORAGE_PREFIX}${fileUrl}`; }
+import { storageUrl } from "@/lib/storage";
 
 export default function TripSummary() {
   const [, params] = useRoute("/trips/:id/summary");

@@ -47,14 +47,13 @@ import {
   MoreVertical, Pencil, Trash2, AlertTriangle, FileText, RotateCcw,
 } from "lucide-react";
 import { categoryLabel } from "@/lib/utils";
+import { storageUrl } from "@/lib/storage";
 import ExpenseEntryModal from "@/components/ExpenseEntryModal";
 import EditExpenseModal from "@/components/EditExpenseModal";
 import { useToast } from "@/hooks/use-toast";
 import type { Expense, TripDetail } from "@workspace/api-client-react";
 
 const TRIP_PREFILL_KEY = "trip_prefill";
-const STORAGE_PREFIX = `${import.meta.env.BASE_URL}api/storage`.replace(/\/{2,}/g, "/");
-function storageUrl(fileUrl: string) { return `${STORAGE_PREFIX}${fileUrl}`; }
 
 const CATEGORY_DOT_COLORS = [
   "bg-blue-500", "bg-violet-500", "bg-amber-500", "bg-emerald-500",
