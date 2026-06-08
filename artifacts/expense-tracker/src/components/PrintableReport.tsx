@@ -1,5 +1,6 @@
 import React from "react";
 import { format } from "date-fns";
+import { Receipt } from "lucide-react";
 import type { TripSummary } from "@workspace/api-client-react";
 import { categoryLabel } from "@/lib/utils";
 
@@ -84,25 +85,23 @@ export default function PrintableReport({ summary }: { summary: TripSummary }) {
                 </div>
                 {exp.remark && <div className="text-xs italic">ໝາຍເຫດ: {exp.remark}</div>}
                 {exp.attachments?.length > 0 && (
-                  <div className="flex flex-wrap gap-2 mt-1">
+                  <div className="flex flex-wrap gap-1 mt-1">
                     {exp.attachments.map((a) =>
-                      a.fileType?.toLowerCase().includes("pdf") ? (
-                        <div
-                          key={a.id}
-                          className="h-24 w-40 border border-gray-400 p-2 flex flex-col justify-center text-xs break-all"
-                        >
-                          <div className="font-semibold">ໃບບິນ PDF</div>
-                          <a href={storageUrl(a.fileUrl)} className="underline">
-                            {storageUrl(a.fileUrl)}
-                          </a>
+                      a.fileType?.startsWith("image/") ? (
+                        <div key={a.id} className="w-8 h-8 border border-gray-400 overflow-hidden shrink-0">
+                          <img
+                            src={storageUrl(a.fileUrl)}
+                            alt="ໃບບິນ"
+                            className="w-full h-full object-cover"
+                          />
                         </div>
                       ) : (
-                        <img
+                        <div
                           key={a.id}
-                          src={storageUrl(a.fileUrl)}
-                          alt="receipt"
-                          className="h-24 w-auto border border-gray-400 object-contain"
-                        />
+                          className="w-8 h-8 border border-gray-400 flex items-center justify-center shrink-0"
+                        >
+                          <Receipt className="w-4 h-4 text-gray-500" />
+                        </div>
                       ),
                     )}
                   </div>
