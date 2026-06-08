@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { signInAs } from "./session";
-import { addExpenseViaFab, openAddExpenseModal } from "./helpers";
+import { apiFetch, toIso, createTrip, addExpenseViaFab, openAddExpenseModal } from "./helpers";
 
 /**
  * E2E coverage for the expense editing flow via EditExpenseModal.
@@ -21,59 +21,10 @@ import { addExpenseViaFab, openAddExpenseModal } from "./helpers";
 
 const EMPLOYEE_EMAIL = "magic.employee@example.com";
 
-function toIso(daysFromToday: number): string {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() + daysFromToday);
-  d.setUTCHours(0, 0, 0, 0);
-  return d.toISOString();
-}
-
-/** Make an authenticated same-origin API call from inside the signed-in page. */
-async function apiFetch<T>(
-  page: Page,
-  method: string,
-  path: string,
-  body?: unknown,
-): Promise<{ status: number; json: T | null }> {
-  return page.evaluate(
-    async ({ method, path, body }) => {
-      const res = await fetch(`/api${path}`, {
-        method,
-        headers: body ? { "Content-Type": "application/json" } : undefined,
-        body: body ? JSON.stringify(body) : undefined,
-      });
-      let json: unknown = null;
-      try {
-        json = await res.json();
-      } catch {
-        json = null;
-      }
-      return { status: res.status, json } as { status: number; json: T | null };
-    },
-    { method, path, body },
-  );
-}
-
-/** Create a trip via the API and return its id and name. */
-async function createTrip(
-  page: Page,
-): Promise<{ tripId: number; tripName: string }> {
-  const tripName = `Edit E2E Trip ${Date.now()}`;
-  const res = await apiFetch<{ id: number }>(page, "POST", "/trips", {
-    tripName,
-    destination: "Vientiane",
-    startDate: toIso(-10),
-    endDate: toIso(10),
-    baseCurrency: "LAK",
-    exchangeRates: [],
-    categories: [
-      { categoryName: "ອາຫານ", allocatedAmount: 2_000_000 },
-      { categoryName: "ທ່ອງທ່ຽວ", allocatedAmount: 1_000_000 },
-    ],
-  });
-  expect(res.status).toBe(201);
-  return { tripId: res.json!.id, tripName };
-}
+const EDIT_TRIP_CATEGORIES = [
+  { categoryName: "ອາຫານ", allocatedAmount: 2_000_000 },
+  { categoryName: "ທ່ອງທ່ຽວ", allocatedAmount: 1_000_000 },
+];
 
 /**
  * Create an expense via the trip detail page UI modal and return the new
@@ -111,7 +62,11 @@ test("editing description, amount, and date is reflected in the timeline", async
 }) => {
   await signInAs(page, EMPLOYEE_EMAIL);
 
-  const { tripId } = await createTrip(page);
+  const { tripId } = await createTrip(page, {
+    prefix: "Edit E2E Trip",
+    categories: EDIT_TRIP_CATEGORIES,
+    navigate: false,
+  });
 
   try {
     const expenseId = await createExpenseViaUi(
@@ -174,7 +129,11 @@ test("switching to no-bill mode and saving shows the ບໍ່ມີບິນ ba
 }) => {
   await signInAs(page, EMPLOYEE_EMAIL);
 
-  const { tripId } = await createTrip(page);
+  const { tripId } = await createTrip(page, {
+    prefix: "Edit E2E Trip",
+    categories: EDIT_TRIP_CATEGORIES,
+    navigate: false,
+  });
 
   try {
     const expenseId = await createExpenseViaUi(
@@ -226,7 +185,11 @@ test("saving in no-bill mode without a remark shows a validation error toast", a
 }) => {
   await signInAs(page, EMPLOYEE_EMAIL);
 
-  const { tripId } = await createTrip(page);
+  const { tripId } = await createTrip(page, {
+    prefix: "Edit E2E Trip",
+    categories: EDIT_TRIP_CATEGORIES,
+    navigate: false,
+  });
 
   try {
     const expenseId = await createExpenseViaUi(
@@ -268,7 +231,11 @@ test("category reassignment through the edit modal is persisted", async ({
 }) => {
   await signInAs(page, EMPLOYEE_EMAIL);
 
-  const { tripId } = await createTrip(page);
+  const { tripId } = await createTrip(page, {
+    prefix: "Edit E2E Trip",
+    categories: EDIT_TRIP_CATEGORIES,
+    navigate: false,
+  });
 
   try {
     // Create an expense assigned to the first category ("ອາຫານ").
@@ -321,7 +288,11 @@ test("edit modal pre-fills with the existing expense values before any edits", a
 }) => {
   await signInAs(page, EMPLOYEE_EMAIL);
 
-  const { tripId } = await createTrip(page);
+  const { tripId } = await createTrip(page, {
+    prefix: "Edit E2E Trip",
+    categories: EDIT_TRIP_CATEGORIES,
+    navigate: false,
+  });
 
   // The description and amount used when creating the expense.
   const originalDescription = `Pre-fill test ${Date.now()}`;
@@ -366,7 +337,11 @@ test("edit modal resets its state correctly when switching between expense rows"
 }) => {
   await signInAs(page, EMPLOYEE_EMAIL);
 
-  const { tripId } = await createTrip(page);
+  const { tripId } = await createTrip(page, {
+    prefix: "Edit E2E Trip",
+    categories: EDIT_TRIP_CATEGORIES,
+    navigate: false,
+  });
 
   const descriptionA = `Reset-test A ${Date.now()}`;
   const descriptionB = `Reset-test B ${Date.now()}`;

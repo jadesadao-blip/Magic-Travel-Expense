@@ -1,6 +1,6 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 import { signInAs } from "./session";
-import { addExpenseViaFab } from "./helpers";
+import { apiFetch, createTrip, addExpenseViaFab } from "./helpers";
 
 /**
  * E2E coverage for the core expense journey of the expense-tracker app:
@@ -23,68 +23,13 @@ const EMPLOYEE_EMAIL = "magic.employee@example.com";
 const EXPENSE_AMOUNT = 250000;
 const EXPENSE_AMOUNT_TEXT = "250,000";
 
-function toIso(daysFromToday: number): string {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() + daysFromToday);
-  d.setUTCHours(0, 0, 0, 0);
-  return d.toISOString();
-}
-
-async function apiFetch<T>(
-  page: Page,
-  method: string,
-  path: string,
-  body?: unknown,
-): Promise<{ status: number; json: T | null }> {
-  return page.evaluate(
-    async ({ method, path, body }) => {
-      const res = await fetch(`/api${path}`, {
-        method,
-        headers: body ? { "Content-Type": "application/json" } : undefined,
-        body: body ? JSON.stringify(body) : undefined,
-      });
-      let json: unknown = null;
-      try {
-        json = await res.json();
-      } catch {
-        json = null;
-      }
-      return { status: res.status, json } as { status: number; json: T | null };
-    },
-    { method, path, body },
-  );
-}
-
-/** Create a trip via the API and return its id and name. */
-async function createTrip(
-  page: Page,
-): Promise<{ name: string; url: string; tripId: number }> {
-  const tripName = `E2E Trip ${Date.now()}`;
-  const res = await apiFetch<{ id: number }>(page, "POST", "/trips", {
-    tripName,
-    destination: "Vientiane",
-    startDate: toIso(-10),
-    endDate: toIso(10),
-    baseCurrency: "LAK",
-    exchangeRates: [],
-    categories: [{ categoryName: "ອາຫານ", allocatedAmount: 5_000_000 }],
-  });
-  expect(res.status).toBe(201);
-  const tripId = res.json!.id;
-
-  await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: tripName })).toBeVisible();
-
-  return { name: tripName, url: page.url(), tripId };
-}
-
 
 test("create a trip, add an expense, and see it on detail, summary, and dashboard", async ({
   page,
 }) => {
   await signInAs(page, EMPLOYEE_EMAIL);
 
-  const { name: tripName, tripId } = await createTrip(page);
+  const { tripName, tripId } = await createTrip(page);
 
   try {
     const description = `Lunch ${Date.now()}`;

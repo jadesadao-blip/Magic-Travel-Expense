@@ -1,6 +1,96 @@
 import { expect, type Page } from "@playwright/test";
 
 /**
+ * Returns an ISO-8601 UTC date string offset from today by `daysFromToday`.
+ * Shared by all e2e specs that need to build trip date ranges or expense dates.
+ */
+export function toIso(daysFromToday: number): string {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() + daysFromToday);
+  d.setUTCHours(0, 0, 0, 0);
+  return d.toISOString();
+}
+
+/**
+ * Make an authenticated same-origin API call from inside the signed-in page.
+ *
+ * Runs via `page.evaluate` so the request inherits the browser session's
+ * cookies/headers — this is the correct way to call the API as the logged-in
+ * user in Playwright tests without having to manage auth tokens separately.
+ */
+export async function apiFetch<T>(
+  page: Page,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<{ status: number; json: T | null }> {
+  return page.evaluate(
+    async ({ method, path, body }) => {
+      const res = await fetch(`/api${path}`, {
+        method,
+        headers: body ? { "Content-Type": "application/json" } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      let json: unknown = null;
+      try {
+        json = await res.json();
+      } catch {
+        json = null;
+      }
+      return { status: res.status, json } as { status: number; json: T | null };
+    },
+    { method, path, body },
+  );
+}
+
+/**
+ * Create a trip via the API and return its id, name, and current page URL.
+ *
+ * Options:
+ *   - `prefix`     Trip name prefix (default `"E2E Trip"`). Timestamp is
+ *                  appended so each run produces a unique name.
+ *   - `categories` Budget categories to create (default: one ອາຫານ category
+ *                  with 5 000 000 LAK).
+ *   - `navigate`   When `true` (default) the function navigates `page` to the
+ *                  new trip's detail page and waits for its heading to appear.
+ *                  Set to `false` when the caller manages navigation itself.
+ */
+export async function createTrip(
+  page: Page,
+  options: {
+    prefix?: string;
+    categories?: Array<{ categoryName: string; allocatedAmount: number }>;
+    navigate?: boolean;
+  } = {},
+): Promise<{ tripId: number; tripName: string; url: string }> {
+  const {
+    prefix = "E2E Trip",
+    categories = [{ categoryName: "ອາຫານ", allocatedAmount: 5_000_000 }],
+    navigate = true,
+  } = options;
+
+  const tripName = `${prefix} ${Date.now()}`;
+  const res = await apiFetch<{ id: number }>(page, "POST", "/trips", {
+    tripName,
+    destination: "Vientiane",
+    startDate: toIso(-10),
+    endDate: toIso(10),
+    baseCurrency: "LAK",
+    exchangeRates: [],
+    categories,
+  });
+  expect(res.status).toBe(201);
+  const tripId = res.json!.id;
+
+  if (navigate) {
+    await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("heading", { name: tripName })).toBeVisible();
+  }
+
+  return { tripId, tripName, url: page.url() };
+}
+
+/**
  * Opens the add-expense modal by clicking the global FAB (`fab-add-expense-global`).
  *
  * WHY THIS HELPER EXISTS

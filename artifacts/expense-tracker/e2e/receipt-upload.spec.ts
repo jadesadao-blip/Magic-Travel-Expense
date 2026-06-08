@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { getUserIdByEmail, createSignInTicket } from "./clerk-backend";
-import { openAddExpenseModal } from "./helpers";
+import { apiFetch, toIso, openAddExpenseModal } from "./helpers";
 
 /**
  * E2E coverage for the user-facing receipt flow in the expense-tracker web app:
@@ -34,13 +34,6 @@ const PNG_1X1 = Buffer.from(
   "base64",
 );
 
-function toIso(daysFromToday: number): string {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() + daysFromToday);
-  d.setUTCHours(0, 0, 0, 0);
-  return d.toISOString();
-}
-
 /** Exchange a backend sign-in ticket for an active session (see dev-login.spec). */
 async function signInWithTicket(page: Page, ticket: string): Promise<void> {
   await page.goto("/sign-in", { waitUntil: "domcontentloaded" });
@@ -63,32 +56,6 @@ async function signInWithTicket(page: Page, ticket: string): Promise<void> {
     return res.status;
   }, ticket);
   expect(status).toBe("complete");
-}
-
-/** Make an authenticated same-origin API call from inside the signed-in page. */
-async function apiFetch<T>(
-  page: Page,
-  method: string,
-  path: string,
-  body?: unknown,
-): Promise<{ status: number; json: T | null }> {
-  return page.evaluate(
-    async ({ method, path, body }) => {
-      const res = await fetch(`/api${path}`, {
-        method,
-        headers: body ? { "Content-Type": "application/json" } : undefined,
-        body: body ? JSON.stringify(body) : undefined,
-      });
-      let json: unknown = null;
-      try {
-        json = await res.json();
-      } catch {
-        json = null;
-      }
-      return { status: res.status, json } as { status: number; json: T | null };
-    },
-    { method, path, body },
-  );
 }
 
 test("a receipt can be uploaded to an expense and then deleted in the browser", async ({
