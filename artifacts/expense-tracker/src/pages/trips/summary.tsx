@@ -125,12 +125,15 @@ export default function TripSummary() {
                         />
                       </div>
                     ) : (
-                      <div className={`shrink-0 w-8 h-8 rounded-lg flex items-center justify-center mt-0.5 ${
-                        firstAttachment
-                          ? "bg-primary/10 text-primary"
-                          : "bg-muted text-muted-foreground"
-                      }`}>
-                        <Receipt className="w-4 h-4" data-testid={firstAttachment ? `summary-receipt-thumbnail-${exp.id}` : undefined} />
+                      <div
+                        className={`shrink-0 w-8 h-8 rounded-lg flex items-center justify-center mt-0.5 ${
+                          firstAttachment
+                            ? "bg-primary/10 text-primary"
+                            : "bg-muted text-muted-foreground"
+                        }`}
+                        data-testid={firstAttachment ? `summary-receipt-thumbnail-${exp.id}` : `summary-receipt-fallback-${exp.id}`}
+                      >
+                        <Receipt className="w-4 h-4" />
                       </div>
                     )}
                     <div className="flex-1 min-w-0">
