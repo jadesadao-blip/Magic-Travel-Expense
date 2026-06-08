@@ -3,9 +3,12 @@ import { useRoute, useLocation } from "wouter";
 import { useGetTripSummary, getGetTripSummaryQueryKey } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, Download } from "lucide-react";
+import { ArrowLeft, Download, Receipt } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import PrintableReport from "@/components/PrintableReport";
+
+const STORAGE_PREFIX = `${import.meta.env.BASE_URL}api/storage`.replace(/\/{2,}/g, "/");
+function storageUrl(fileUrl: string) { return `${STORAGE_PREFIX}${fileUrl}`; }
 
 export default function TripSummary() {
   const [, params] = useRoute("/trips/:id/summary");
@@ -90,6 +93,60 @@ export default function TripSummary() {
           </div>
         ))}
       </div>
+
+      {summary.days.length > 0 && (
+        <div className="space-y-4">
+          <h3 className="font-bold">ລາຍລະອຽດຄ່າໃຊ້ຈ່າຍ</h3>
+          {summary.days.map(day => (
+            <div key={day.dayNumber} className="space-y-2">
+              <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wide px-1">
+                ມື້ທີ {day.dayNumber} — {formatMoney(day.totalLak)}
+              </div>
+              {day.expenses.map(exp => {
+                const firstAttachment = exp.attachments && exp.attachments.length > 0 ? exp.attachments[0] : null;
+                const isImageReceipt = firstAttachment?.fileType?.startsWith("image/");
+                return (
+                  <div
+                    key={exp.id}
+                    className="flex items-start gap-3 p-3 bg-card rounded-xl border border-border/50"
+                    data-testid={`summary-expense-row-${exp.id}`}
+                  >
+                    {isImageReceipt ? (
+                      <div className="shrink-0 w-8 h-8 rounded-lg overflow-hidden mt-0.5 bg-primary/10 relative">
+                        <div className="absolute inset-0 flex items-center justify-center text-primary">
+                          <Receipt className="w-4 h-4" />
+                        </div>
+                        <img
+                          data-testid={`summary-receipt-thumbnail-${exp.id}`}
+                          src={storageUrl(firstAttachment!.fileUrl)}
+                          alt="ໃບບິນ"
+                          className="relative w-full h-full object-cover"
+                          onError={(e) => { (e.currentTarget as HTMLImageElement).style.opacity = "0"; }}
+                        />
+                      </div>
+                    ) : (
+                      <div className={`shrink-0 w-8 h-8 rounded-lg flex items-center justify-center mt-0.5 ${
+                        firstAttachment
+                          ? "bg-primary/10 text-primary"
+                          : "bg-muted text-muted-foreground"
+                      }`}>
+                        <Receipt className="w-4 h-4" data-testid={firstAttachment ? `summary-receipt-thumbnail-${exp.id}` : undefined} />
+                      </div>
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-medium truncate">{exp.description}</div>
+                      <div className="text-xs text-muted-foreground">{exp.categoryName ?? "—"}</div>
+                    </div>
+                    <div className="font-num font-bold text-sm tabular-nums whitespace-nowrap shrink-0">
+                      {formatMoney(exp.amountLak)}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      )}
 
       <Button
         className="w-full h-12 mt-6 flex items-center gap-2 text-base"
