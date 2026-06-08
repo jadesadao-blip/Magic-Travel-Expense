@@ -151,8 +151,11 @@ export default function BudgetCategoryBlock({
                   placeholder="0.00"
                   value={item.rawAmount}
                   onChange={(e) => {
-                    const v = e.target.value.replace(/[^0-9.,]/g, "");
-                    updateSubItem(subIdx, { rawAmount: v });
+                    const v = e.target.value.replace(/[^0-9.]/g, "");
+                    const parts = v.split(".");
+                    const intFormatted = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+                    const formatted = parts.length > 1 ? `${intFormatted}.${parts[1]}` : intFormatted;
+                    updateSubItem(subIdx, { rawAmount: formatted });
                   }}
                   onBlur={(e) => {
                     const formatted = formatCurrencyBlur(e.target.value);
