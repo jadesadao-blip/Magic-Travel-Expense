@@ -592,7 +592,16 @@ export default function TripDetail() {
               const perc = cat.allocatedAmountLak > 0
                 ? Math.min((cat.spentAmount / cat.allocatedAmountLak) * 100, 100)
                 : 0;
-              const isCatOver = cat.spentAmount > cat.allocatedAmountLak;
+              const rawPct = cat.allocatedAmountLak > 0
+                ? (cat.spentAmount / cat.allocatedAmountLak) * 100
+                : 0;
+              const isCatOver = rawPct > 100;
+              const isCatWarn = rawPct >= 80 && !isCatOver;
+              const barFillClass = isCatOver
+                ? "bg-destructive"
+                : isCatWarn
+                ? "bg-warning"
+                : "bg-primary";
               const barColor = CATEGORY_BAR_COLORS[catIdx % CATEGORY_BAR_COLORS.length];
               const isAC = isAdvanceCash(cat.categoryName);
               const catN = catIdx + 1;
@@ -627,11 +636,8 @@ export default function TripDetail() {
                     {/* Progress bar */}
                     <div className="w-full h-2 bg-muted/60 rounded-full overflow-hidden">
                       <div
-                        className="h-full rounded-full transition-all duration-300"
-                        style={{
-                          width: `${perc}%`,
-                          backgroundColor: isCatOver ? "#EF4444" : barColor,
-                        }}
+                        className={`h-full rounded-full transition-all duration-300 ${barFillClass}`}
+                        style={{ width: `${perc}%` }}
                         data-testid={`cat-bar-fill-${catN}`}
                       />
                     </div>
