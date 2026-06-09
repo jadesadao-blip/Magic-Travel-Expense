@@ -57,7 +57,7 @@ export default function Onboarding() {
   }, [user]);
 
   useEffect(() => {
-    if (!isLoading && user?.department) {
+    if (!isLoading && user?.department && user.fullName && user.fullName !== PLACEHOLDER_NAME) {
       setLocation("/dashboard");
     }
   }, [user, isLoading, setLocation]);

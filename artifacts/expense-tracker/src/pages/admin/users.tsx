@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useGetCurrentUser } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, ShieldAlert, Users, Trash2 } from "lucide-react";
+import { ArrowLeft, ShieldAlert, Users, Trash2, CheckCircle2, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -28,6 +28,7 @@ interface AdminUser {
   fullName: string;
   email: string | null;
   role: string;
+  status: string | null;
   department: string | null;
   createdAt: string;
   employeeLevelId: number | null;
@@ -85,6 +86,19 @@ async function patchUserLevel(userId: number, employeeLevelId: number | null): P
   return res.json();
 }
 
+async function patchUserStatus(userId: number, status: "PENDING" | "ACTIVE"): Promise<AdminUser> {
+  const res = await fetch(`/api/admin/users/${userId}/status`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status }),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
 async function deleteUser(userId: number): Promise<void> {
   const res = await fetch(`/api/admin/users/${userId}`, { method: "DELETE" });
   if (!res.ok) {
@@ -118,6 +132,20 @@ export default function AdminUsers() {
   const [pendingRoles, setPendingRoles] = useState<PendingRole>({});
   const [pendingLevels, setPendingLevels] = useState<PendingLevel>({});
   const [confirmDelete, setConfirmDelete] = useState<AdminUser | null>(null);
+
+  const statusMutation = useMutation({
+    mutationFn: ({ userId, status }: { userId: number; status: "PENDING" | "ACTIVE" }) =>
+      patchUserStatus(userId, status),
+    onSuccess: (updated) => {
+      queryClient.setQueryData<AdminUser[]>(["/api/admin/users"], (prev) =>
+        prev?.map((u) => (u.id === updated.id ? { ...u, status: updated.status } : u)) ?? prev,
+      );
+      toast({ title: updated.status === "ACTIVE" ? "ອະນຸມັດສຳເລັດ" : "ຍ້ອນກັບ PENDING ສຳເລັດ" });
+    },
+    onError: (err: Error) => {
+      toast({ variant: "destructive", title: "ຜິດພາດ", description: err.message });
+    },
+  });
 
   const roleMutation = useMutation({
     mutationFn: ({ userId, role }: { userId: number; role: AssignableRole }) =>
@@ -284,7 +312,8 @@ export default function AdminUsers() {
                   const isLevelSaving = levelMutation.isPending && levelMutation.variables?.userId === user.id;
 
                   const isDeleting = deleteMutation.isPending && deleteMutation.variables === user.id;
-                  const isBusy = isRoleSaving || isLevelSaving || isDeleting;
+                  const isStatusSaving = statusMutation.isPending && statusMutation.variables?.userId === user.id;
+                  const isBusy = isRoleSaving || isLevelSaving || isDeleting || isStatusSaving;
 
                   const levelSelectValue = hasPendingLevel
                     ? String(pendingLevel ?? "")
@@ -298,7 +327,21 @@ export default function AdminUsers() {
                       <span className="text-xs font-mono text-muted-foreground w-16 shrink-0 truncate pt-1">
                         {user.employeeCode ?? `#${user.id}`}
                       </span>
-                      <span className="text-sm font-medium truncate pt-1">{user.fullName}</span>
+                      <div className="flex flex-col gap-0.5 min-w-0 pt-1">
+                        <span className="text-sm font-medium truncate">{user.fullName}</span>
+                        {(!user.status || user.status === "PENDING") && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-500">
+                            <Clock className="w-3 h-3" />
+                            PENDING
+                          </span>
+                        )}
+                        {user.status === "ACTIVE" && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-500">
+                            <CheckCircle2 className="w-3 h-3" />
+                            ACTIVE
+                          </span>
+                        )}
+                      </div>
                       <span className="text-xs text-muted-foreground truncate pt-1">
                         {user.email ?? "—"}
                       </span>
@@ -386,6 +429,21 @@ export default function AdminUsers() {
 
                       {/* Actions */}
                       <div className="flex gap-2 items-center justify-end pt-1">
+                        {!isSelf && (!user.status || user.status === "PENDING") && (
+                          <button
+                            onClick={() => statusMutation.mutate({ userId: user.id, status: "ACTIVE" })}
+                            disabled={isBusy}
+                            className="flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-600 font-semibold hover:bg-emerald-500/25 transition-colors disabled:opacity-40"
+                            title="ອະນຸມັດຜູ້ໃຊ້"
+                          >
+                            {isStatusSaving ? (
+                              <span className="w-3 h-3 border border-current border-t-transparent rounded-full animate-spin" />
+                            ) : (
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                            )}
+                            ອະນຸມັດ
+                          </button>
+                        )}
                         {!isSelf && (
                           <button
                             onClick={() => setConfirmDelete(user)}

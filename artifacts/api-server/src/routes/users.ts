@@ -31,6 +31,7 @@ function serializeUser(user: typeof usersTable.$inferSelect) {
     fullName: user.fullName,
     email: user.email,
     role: user.role,
+    status: user.status as "PENDING" | "ACTIVE",
     department: user.department,
     position: user.position,
     phone: user.phone ?? null,
@@ -153,6 +154,7 @@ router.get("/admin/users", requireAuth, requireAdmin, async (_req, res): Promise
       fullName: usersTable.fullName,
       email: usersTable.email,
       role: usersTable.role,
+      status: usersTable.status,
       department: usersTable.department,
       createdAt: usersTable.createdAt,
       employeeLevelId: usersTable.employeeLevelId,
@@ -163,6 +165,44 @@ router.get("/admin/users", requireAuth, requireAdmin, async (_req, res): Promise
     .orderBy(asc(usersTable.id));
   res.json(users);
 });
+
+router.patch(
+  "/admin/users/:userId/status",
+  requireAuth,
+  requireAdmin,
+  async (req: Request, res: Response): Promise<void> => {
+    const userId = Number(req.params.userId);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      res.status(400).json({ error: "Invalid userId" });
+      return;
+    }
+    const { status } = req.body as { status?: unknown };
+    if (status !== "PENDING" && status !== "ACTIVE") {
+      res.status(400).json({ error: "status must be PENDING or ACTIVE" });
+      return;
+    }
+    const [updated] = await db
+      .update(usersTable)
+      .set({ status })
+      .where(eq(usersTable.id, userId))
+      .returning({
+        id: usersTable.id,
+        employeeCode: usersTable.employeeCode,
+        fullName: usersTable.fullName,
+        email: usersTable.email,
+        role: usersTable.role,
+        status: usersTable.status,
+        department: usersTable.department,
+        createdAt: usersTable.createdAt,
+        employeeLevelId: usersTable.employeeLevelId,
+      });
+    if (!updated) {
+      res.status(404).json({ error: "User not found" });
+      return;
+    }
+    res.json(updated);
+  },
+);
 
 router.patch(
   "/admin/users/:userId/level",

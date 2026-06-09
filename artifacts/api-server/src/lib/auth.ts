@@ -75,10 +75,11 @@ async function getOrCreateAppUser(clerkUserId: string): Promise<User> {
   const isBootstrapAdmin =
     email !== null && BOOTSTRAP_ADMIN_EMAILS.has(email.trim().toLowerCase());
   const assignedRole = isBootstrapAdmin ? "ADMIN" : isPresident ? "MANAGER" : "EMPLOYEE";
+  const assignedStatus = isBootstrapAdmin ? "ACTIVE" : "PENDING";
 
   const [created] = await db
     .insert(usersTable)
-    .values({ clerkUserId, fullName, email, phone, role: assignedRole })
+    .values({ clerkUserId, fullName, email, phone, role: assignedRole, status: assignedStatus })
     .onConflictDoNothing()
     .returning();
 

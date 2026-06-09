@@ -16,6 +16,7 @@ export const usersTable = pgTable("users", {
   position: text("position"),
   phone: text("phone"),
   avatarUrl: text("avatar_url"),
+  status: text("status").notNull().default("ACTIVE"),
   languagePreference: text("language_preference").default("lo"),
   defaultExchangeRates: jsonb("default_exchange_rates").$type<DefaultExchangeRate[]>(),
   employeeLevelId: integer("employee_level_id").references(() => employeeLevelsTable.id),

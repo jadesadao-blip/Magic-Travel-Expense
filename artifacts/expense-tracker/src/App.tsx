@@ -123,6 +123,76 @@ function UserProvisioner({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+const ONBOARDING_PLACEHOLDER = "ຜູ້ໃຊ້ໃໝ່";
+
+function needsOnboarding(user: { fullName: string; department?: string | null }): boolean {
+  return !user.department || !user.fullName || user.fullName === ONBOARDING_PLACEHOLDER;
+}
+
+function PendingApprovalScreen() {
+  const { data: user, refetch, isFetching } = useGetCurrentUser({
+    query: { queryKey: getGetCurrentUserQueryKey(), retry: false },
+  });
+  const { signOut } = useClerk();
+  const [, setLocation] = useLocation();
+
+  return (
+    <div className="min-h-screen bg-background flex flex-col items-center justify-center px-4 py-10">
+      <div className="w-full max-w-md space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+        <div className="flex flex-col items-center gap-4">
+          <div className="w-16 h-16 bg-primary rounded-sm shadow-[0_0_24px_-2px_hsl(var(--primary)/0.6)] flex items-center justify-center">
+            <span className="text-primary-foreground font-black text-2xl">MT</span>
+          </div>
+          <div className="text-center space-y-1">
+            <h1 className="text-2xl font-bold tracking-tight">ລໍຖ້າການອະນຸມັດ</h1>
+            <p className="text-sm text-muted-foreground">
+              ໂປຣໄຟລ໌ຂອງທ່ານຖືກບັນທຶກແລ້ວ — ກຳລັງລໍຖ້າ Admin ອະນຸມັດ
+            </p>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-border bg-card p-6 space-y-4">
+          <div className="flex items-start gap-3">
+            <div className="w-8 h-8 rounded-full bg-amber-500/15 flex items-center justify-center shrink-0 mt-0.5">
+              <span className="text-amber-500 text-sm font-bold">!</span>
+            </div>
+            <div className="space-y-1">
+              <p className="text-sm font-semibold">ບັນຊີຂອງທ່ານຢູ່ໃນສະຖານະ PENDING</p>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                ຊື່: <span className="font-medium text-foreground">{user?.fullName}</span>
+                <br />
+                ພະແນກ: <span className="font-medium text-foreground">{user?.department ?? "—"}</span>
+              </p>
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground border-t border-border pt-3">
+            ເມື່ອ Admin ອະນຸມັດແລ້ວ ກົດ "ກວດສອບສະຖານະ" ຫຼື ໂຫຼດໜ້າໃໝ່ ເພື່ອເຂົ້າໃຊ້ງານ
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <button
+            onClick={() => refetch()}
+            disabled={isFetching}
+            className="w-full h-11 rounded-xl bg-primary text-primary-foreground font-bold text-base flex items-center justify-center gap-2 hover:bg-primary/90 active:scale-95 transition-all disabled:opacity-50"
+          >
+            {isFetching ? (
+              <span className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+            ) : null}
+            ກວດສອບສະຖານະ
+          </button>
+          <button
+            onClick={() => signOut(() => setLocation("/sign-in"))}
+            className="w-full h-10 rounded-xl border border-border text-sm text-muted-foreground hover:bg-muted transition-colors"
+          >
+            ອອກຈາກລະບົບ
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function OnboardingGuard({ children }: { children: React.ReactNode }) {
   const { data: user, isLoading } = useGetCurrentUser({
     query: { queryKey: getGetCurrentUserQueryKey(), retry: false },
@@ -136,8 +206,12 @@ function OnboardingGuard({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (user && !user.department) {
+  if (user && needsOnboarding(user)) {
     return <Redirect to="/onboarding" />;
+  }
+
+  if (user && user.status === "PENDING") {
+    return <PendingApprovalScreen />;
   }
 
   return <>{children}</>;

@@ -23,6 +23,13 @@ export const CurrentUserRole = {
   ADMIN: 'ADMIN',
 } as const;
 
+export type CurrentUserStatus = typeof CurrentUserStatus[keyof typeof CurrentUserStatus];
+
+export const CurrentUserStatus = {
+  PENDING: 'PENDING',
+  ACTIVE: 'ACTIVE',
+} as const;
+
 export interface CurrentUser {
   id: number;
   clerkUserId: string;
@@ -32,6 +39,7 @@ export interface CurrentUser {
   /** @nullable */
   email?: string | null;
   role: CurrentUserRole;
+  status: CurrentUserStatus;
   /** @nullable */
   department?: string | null;
   /** @nullable */
