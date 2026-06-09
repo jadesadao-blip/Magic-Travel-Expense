@@ -28,7 +28,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
       ? [{ href: "/approvals", label: "ການອະນຸມັດ", icon: ClipboardCheck, badge: pendingApprovalCount }]
       : []),
     ...(canSeeAdvancesLedger
-      ? [{ href: "/advances", label: "ທະບຽນເງິນແຮ", icon: Wallet }]
+      ? [{ href: "/advances", label: "ລາຍການຜູ້ເບີກເງິນ", icon: Wallet }]
       : []),
     { href: "/settings", label: "ຕັ້ງຄ່າ", icon: SettingsIcon },
     ...(user?.role === "ADMIN"

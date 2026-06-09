@@ -152,7 +152,7 @@ export default function AdvancesPage() {
           <ArrowLeft className="w-5 h-5" />
         </button>
         <div>
-          <h1 className="text-xl font-bold">ທະບຽນເງິນແຮ</h1>
+          <h1 className="text-xl font-bold">ລາຍການຜູ້ເບີກເງິນ</h1>
           <p className="text-xs text-muted-foreground">ຕິດຕາມເງິນສົດຂອງບໍລິສັດທີ່ຢູ່ກັບພະນັກງານ</p>
         </div>
       </div>
