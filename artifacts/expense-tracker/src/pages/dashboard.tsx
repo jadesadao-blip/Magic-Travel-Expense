@@ -1,12 +1,17 @@
 import React, { useState } from "react";
 import { useUser } from "@clerk/clerk-react";
+import { useQuery } from "@tanstack/react-query";
 import { useGetDashboard, getGetDashboardQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey, useListTrips, getListTripsQueryKey } from "@workspace/api-client-react";
 import { format } from "date-fns";
 import { Link } from "wouter";
-import { Bell, Plus, Plane, MapPin, Calendar, TrendingUp, Clock, Wallet, AlertTriangle, CheckCircle, Banknote, BarChart3, ChevronRight } from "lucide-react";
+import { Bell, Plus, Plane, MapPin, Calendar, TrendingUp, Clock, Wallet, AlertTriangle, CheckCircle, Banknote, BarChart3, ChevronRight, Crown, Users } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import CreateTripModal from "@/components/CreateTripModal";
+import {
+  BarChart, Bar, XAxis, Tooltip as ReTooltip, ResponsiveContainer,
+  PieChart, Pie, Cell,
+} from "recharts";
 
 const formatMoney = (val: number) =>
   new Intl.NumberFormat("en-LA", {
@@ -26,35 +31,40 @@ function getInitials(name: string) {
     .toUpperCase();
 }
 
-const YTD_COLORS = ["#E5FF00", "#3B82F6", "#8B5CF6", "#6B7280"];
+const CHART_COLORS = [
+  "#E5FF00", "#3B82F6", "#8B5CF6", "#10B981",
+  "#F59E0B", "#EF4444", "#06B6D4", "#F97316",
+];
 
-function DonutChart({ segments }: { segments: { pct: number; color: string }[] }) {
-  const r = 36;
-  const cx = 50;
-  const cy = 50;
-  const circ = 2 * Math.PI * r;
-  let acc = 0;
+const MONTHS_SHORT = ["ມ.ກ","ກ.ພ","ມ.ນ","ມ.ສ","ພ.ພ","ມ.ຖ","ກ.ລ","ສ.ຫ","ກ.ຍ","ຕ.ລ","ພ.ຈ","ທ.ວ"];
+
+type PersonalAnalytics = {
+  ytdTotal: number;
+  monthly: { month: number; total: number }[];
+  categories: { categoryName: string; total: number; pct: number }[];
+};
+
+type CompanyAnalytics = {
+  companyTotal: number;
+  topTravelers: { userId: number; fullName: string; total: number }[];
+  categories: { categoryName: string; total: number; pct: number }[];
+};
+
+function ChartTooltip({ active, payload, label }: {
+  active?: boolean;
+  payload?: Array<{ value: number; color?: string }>;
+  label?: string;
+}) {
+  if (!active || !payload?.length) return null;
   return (
-    <svg viewBox="0 0 100 100" className="w-full h-full">
-      {segments.map((seg, i) => {
-        const dash = (seg.pct / 100) * circ;
-        const offset = -(acc / 100) * circ;
-        acc += seg.pct;
-        return (
-          <circle
-            key={i}
-            cx={cx} cy={cy} r={r}
-            fill="none"
-            stroke={seg.color}
-            strokeWidth="16"
-            strokeDasharray={`${dash} ${circ}`}
-            strokeDashoffset={offset}
-            transform={`rotate(-90 ${cx} ${cy})`}
-          />
-        );
-      })}
-      <circle cx={cx} cy={cy} r="24" fill="hsl(var(--background))" />
-    </svg>
+    <div className="bg-card border border-border rounded-lg px-3 py-2 text-xs shadow-xl">
+      {label !== undefined && <p className="text-muted-foreground mb-1">{label}</p>}
+      {payload.map((p, i) => (
+        <p key={i} className="font-num font-bold" style={{ color: p.color ?? "#E5FF00" }}>
+          {new Intl.NumberFormat("en-LA", { style: "currency", currency: "LAK", maximumFractionDigits: 0 }).format(p.value).replace("LAK", "₭")}
+        </p>
+      ))}
+    </div>
   );
 }
 
@@ -95,6 +105,21 @@ export default function Dashboard() {
     query: { queryKey: getListTripsQueryKey() },
   });
   const { user: clerkUser } = useUser();
+
+  const isExec = user?.role === "MANAGER" || user?.role === "ADMIN";
+
+  const { data: personalAnalytics } = useQuery<PersonalAnalytics>({
+    queryKey: ["/api/analytics/personal"],
+    queryFn: () => fetch("/api/analytics/personal").then((r) => r.json()),
+    staleTime: 3 * 60 * 1000,
+  });
+
+  const { data: companyAnalytics } = useQuery<CompanyAnalytics>({
+    queryKey: ["/api/analytics/company"],
+    queryFn: () => fetch("/api/analytics/company").then((r) => r.json()),
+    enabled: isExec,
+    staleTime: 3 * 60 * 1000,
+  });
 
   const [tab, setTab] = useState<TripFilterStatus>("all");
   const [createOpen, setCreateOpen] = useState(false);
@@ -158,38 +183,7 @@ export default function Dashboard() {
 
   // ── Action Center ─────────────────────────────────────────────────────────
   const rejectedTrips = (trips ?? []).filter((t) => t.status === "REJECTED");
-
-  // ── YTD Analytics ─────────────────────────────────────────────────────────
   const currentYear = new Date().getFullYear();
-  const ytdTrips = (trips ?? []).filter(
-    (t) => new Date(t.startDate).getFullYear() === currentYear,
-  );
-  const ytdTotal = ytdTrips.reduce((s, t) => s + (t.totalSpent ?? 0), 0);
-
-  // Attribute each trip's full spend to its dominant category
-  const catAmtMap = new Map<string, number>();
-  for (const t of ytdTrips) {
-    const spent = t.totalSpent ?? 0;
-    if (spent <= 0) continue;
-    const key = t.topCategory?.categoryName ?? "ອື່ນໆ";
-    catAmtMap.set(key, (catAmtMap.get(key) ?? 0) + spent);
-  }
-  const sortedCats = [...catAmtMap.entries()]
-    .sort((a, b) => b[1] - a[1]);
-  const top3 = sortedCats.slice(0, 3);
-  const othersAmt = sortedCats.slice(3).reduce((s, [, v]) => s + v, 0);
-
-  const donutSegments = [
-    ...top3.map(([name, amt], i) => ({
-      name,
-      amt,
-      pct: ytdTotal > 0 ? (amt / ytdTotal) * 100 : 0,
-      color: YTD_COLORS[i],
-    })),
-    ...(othersAmt > 0
-      ? [{ name: "ອື່ນໆ", amt: othersAmt, pct: ytdTotal > 0 ? (othersAmt / ytdTotal) * 100 : 0, color: YTD_COLORS[3] }]
-      : []),
-  ];
 
   return (
     <div className="space-y-5 pb-24 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -370,68 +364,213 @@ export default function Dashboard() {
       </button>
       <CreateTripModal open={createOpen} onOpenChange={setCreateOpen} />
 
-      {/* ── Spending Insights (YTD) ── */}
-      {ytdTrips.length > 0 && (
-        <div className="rounded-xl bg-card border border-border p-4 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <BarChart3 className="w-4 h-4 text-primary shrink-0" />
-              <h3 className="text-sm font-bold tracking-tight">ສະຖິຕິການໃຊ້ຈ່າຍ</h3>
-              <span className="text-[10px] font-semibold bg-primary/10 text-primary px-2 py-0.5 rounded-full">YTD {currentYear}</span>
-            </div>
-            <span className="text-xs font-num font-bold tabular-nums text-foreground">{formatMoney(ytdTotal)}</span>
+      {/* ══════════════════════════════════════════════════════════════
+           COMPANY-WIDE ANALYTICS  (MANAGER / ADMIN only)
+      ══════════════════════════════════════════════════════════════ */}
+      {isExec && (
+        <div className="space-y-3">
+          {/* Section header */}
+          <div className="flex items-center gap-2">
+            <Crown className="w-4 h-4 text-primary shrink-0" />
+            <h3 className="text-sm font-bold tracking-tight">ສະຖິຕິລວມບໍລິສັດ</h3>
+            <span className="text-[10px] font-semibold bg-primary/10 text-primary px-2 py-0.5 rounded-full">YTD {currentYear}</span>
+            {companyAnalytics && (
+              <span className="ml-auto text-xs font-num font-bold text-foreground tabular-nums">
+                {formatMoney(companyAnalytics.companyTotal)}
+              </span>
+            )}
           </div>
 
-          {donutSegments.length > 0 ? (
-            <div className="flex items-center gap-4">
-              {/* Donut Chart */}
-              <div className="w-24 h-24 shrink-0">
-                <DonutChart segments={donutSegments} />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {/* ── Top 5 Travelers ── */}
+            <div className="rounded-xl bg-card border border-border p-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <Users className="w-3.5 h-3.5 text-primary shrink-0" />
+                <p className="text-xs font-bold tracking-tight">ພະນັກງານທີ່ເດີນທາງຫຼາຍທີ່ສຸດ</p>
               </div>
-
-              {/* Legend + stacked bar */}
-              <div className="flex-1 min-w-0 space-y-3">
-                {/* Horizontal stacked bar */}
-                <div className="flex h-2 w-full rounded-full overflow-hidden gap-px">
-                  {donutSegments.map((seg, i) => (
-                    <div
-                      key={i}
-                      className="h-full rounded-sm transition-all"
-                      style={{ width: `${seg.pct}%`, backgroundColor: seg.color }}
-                    />
-                  ))}
+              {!companyAnalytics ? (
+                <div className="space-y-3">
+                  {[1,2,3,4,5].map(i => <Skeleton key={i} className="h-8 w-full rounded-lg" />)}
                 </div>
-
-                {/* Category legend rows */}
-                <div className="space-y-2">
-                  {donutSegments.map((seg, i) => (
-                    <div key={i} className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className="w-2 h-2 rounded-full shrink-0"
-                          style={{ backgroundColor: seg.color }}
-                        />
-                        <span className="text-xs text-muted-foreground truncate">{seg.name}</span>
+              ) : companyAnalytics.topTravelers.length === 0 ? (
+                <p className="text-xs text-muted-foreground text-center py-4">ຍັງບໍ່ມີຂໍ້ມູນ</p>
+              ) : (
+                <div className="space-y-3">
+                  {companyAnalytics.topTravelers.map((t, i) => {
+                    const maxTotal = companyAnalytics.topTravelers[0]?.total ?? 1;
+                    const pct = maxTotal > 0 ? (t.total / maxTotal) * 100 : 0;
+                    return (
+                      <div key={t.userId} className="flex items-center gap-2.5">
+                        <span className="w-4 text-[10px] font-bold text-muted-foreground shrink-0 text-right">
+                          {i + 1}
+                        </span>
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-xs font-semibold truncate">{t.fullName}</span>
+                            <span className="text-[10px] font-num font-bold text-primary tabular-nums shrink-0">
+                              {formatMoney(t.total)}
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
+                            <div
+                              className="h-full rounded-full transition-all"
+                              style={{ width: `${pct}%`, backgroundColor: CHART_COLORS[i] }}
+                            />
+                          </div>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-[10px] font-num text-muted-foreground">{Math.round(seg.pct)}%</span>
-                        <span className="text-xs font-num font-bold tabular-nums text-foreground">{formatMoney(seg.amt)}</span>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
-              </div>
+              )}
             </div>
-          ) : (
-            <p className="text-xs text-muted-foreground text-center py-3">ຍັງບໍ່ມີຂໍ້ມູນການໃຊ້ຈ່າຍ</p>
-          )}
 
-          <div className="pt-1 border-t border-border/50 flex items-center justify-between text-[10px] text-muted-foreground">
-            <span>{ytdTrips.length} ທຣິບ ໃນປີ {currentYear}</span>
-            <span>ອ້າງອີງຈາກໝວດໝູ່ທີ່ໃຊ້ຈ່າຍສູງສຸດຂອງແຕ່ລະທຣິບ</span>
+            {/* ── Global Spend by Category ── */}
+            <div className="rounded-xl bg-card border border-border p-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <BarChart3 className="w-3.5 h-3.5 text-primary shrink-0" />
+                <p className="text-xs font-bold tracking-tight">ລາຍຈ່າຍລວມແຍກຕາມໝວດ</p>
+              </div>
+              {!companyAnalytics ? (
+                <Skeleton className="h-44 w-full rounded-lg" />
+              ) : companyAnalytics.categories.length === 0 ? (
+                <p className="text-xs text-muted-foreground text-center py-4">ຍັງບໍ່ມີຂໍ້ມູນ</p>
+              ) : (
+                <div className="flex items-center gap-3">
+                  <div className="w-[120px] h-[120px] shrink-0">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={companyAnalytics.categories}
+                          cx="50%" cy="50%"
+                          innerRadius={34} outerRadius={55}
+                          paddingAngle={2}
+                          dataKey="total"
+                          isAnimationActive={false}
+                        >
+                          {companyAnalytics.categories.map((_, i) => (
+                            <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} stroke="transparent" />
+                          ))}
+                        </Pie>
+                        <ReTooltip content={<ChartTooltip />} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    {companyAnalytics.categories.slice(0, 6).map((cat, i) => (
+                      <div key={cat.categoryName} className="flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: CHART_COLORS[i % CHART_COLORS.length] }} />
+                        <span className="text-[10px] text-muted-foreground truncate flex-1">{cat.categoryName}</span>
+                        <span className="text-[10px] font-num font-bold tabular-nums shrink-0">{cat.pct}%</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
+
+      {/* ══════════════════════════════════════════════════════════════
+           PERSONAL ANALYTICS  (all users)
+      ══════════════════════════════════════════════════════════════ */}
+      <div className="space-y-3">
+        <div className="flex items-center gap-2">
+          <BarChart3 className="w-4 h-4 text-primary shrink-0" />
+          <h3 className="text-sm font-bold tracking-tight">ສະຖິຕິສ່ວນຕົວ</h3>
+          <span className="text-[10px] font-semibold bg-primary/10 text-primary px-2 py-0.5 rounded-full">YTD {currentYear}</span>
+          {personalAnalytics && (
+            <span className="ml-auto text-xs font-num font-bold text-foreground tabular-nums">
+              {formatMoney(personalAnalytics.ytdTotal)}
+            </span>
+          )}
+        </div>
+
+        {/* Monthly Trend Bar Chart */}
+        <div className="rounded-xl bg-card border border-border p-4 space-y-2">
+          <p className="text-xs font-semibold text-muted-foreground">ລາຍຈ່າຍລາຍເດືອນ</p>
+          {!personalAnalytics ? (
+            <Skeleton className="h-28 w-full rounded-lg" />
+          ) : personalAnalytics.monthly.every((m) => m.total === 0) ? (
+            <p className="text-xs text-muted-foreground text-center py-6">ຍັງບໍ່ມີລາຍຈ່າຍໃນປີນີ້</p>
+          ) : (
+            <ResponsiveContainer width="100%" height={110}>
+              <BarChart
+                data={personalAnalytics.monthly.map((m) => ({
+                  ...m,
+                  label: MONTHS_SHORT[m.month - 1],
+                }))}
+                margin={{ top: 4, right: 4, left: 0, bottom: 0 }}
+                barSize={14}
+              >
+                <XAxis
+                  dataKey="label"
+                  tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 9 }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <ReTooltip
+                  cursor={{ fill: "hsl(var(--muted)/0.4)" }}
+                  content={<ChartTooltip />}
+                />
+                <Bar dataKey="total" fill="#E5FF00" radius={[3, 3, 0, 0]} isAnimationActive={false}>
+                  {personalAnalytics.monthly.map((m, i) => (
+                    <Cell
+                      key={i}
+                      fill={m.total === Math.max(...personalAnalytics.monthly.map(x => x.total)) && m.total > 0
+                        ? "#E5FF00"
+                        : "hsl(var(--primary)/0.35)"}
+                    />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          )}
+        </div>
+
+        {/* Category Donut + Legend */}
+        {personalAnalytics && personalAnalytics.categories.length > 0 && (
+          <div className="rounded-xl bg-card border border-border p-4 space-y-3">
+            <p className="text-xs font-semibold text-muted-foreground">ການໃຊ້ຈ່າຍແຍກຕາມໝວດ</p>
+            <div className="flex items-center gap-4">
+              <div className="w-[110px] h-[110px] shrink-0">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={personalAnalytics.categories}
+                      cx="50%" cy="50%"
+                      innerRadius={30} outerRadius={50}
+                      paddingAngle={2}
+                      dataKey="total"
+                      isAnimationActive={false}
+                    >
+                      {personalAnalytics.categories.map((_, i) => (
+                        <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} stroke="transparent" />
+                      ))}
+                    </Pie>
+                    <ReTooltip content={<ChartTooltip />} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="flex-1 min-w-0 space-y-2">
+                {personalAnalytics.categories.map((cat, i) => (
+                  <div key={cat.categoryName} className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: CHART_COLORS[i % CHART_COLORS.length] }} />
+                      <span className="text-xs text-muted-foreground truncate">{cat.categoryName}</span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[10px] font-num text-muted-foreground">{cat.pct}%</span>
+                      <span className="text-xs font-num font-bold tabular-nums text-foreground">{formatMoney(cat.total)}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* ── Trip List with Filter Tabs ── */}
       <div className="space-y-4">
