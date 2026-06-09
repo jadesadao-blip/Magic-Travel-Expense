@@ -339,6 +339,7 @@ describe("PATCH /api/me", () => {
       languagePreference: null,
       defaultExchangeRates: null,
       createdAt: "2025-01-01T00:00:00Z",
+      status: "ACTIVE",
     };
     state.updatedUserRow = makeUserRow();
   });
@@ -431,6 +432,7 @@ describe("POST /api/me/avatar", () => {
       languagePreference: null,
       defaultExchangeRates: null,
       createdAt: "2025-01-01T00:00:00Z",
+      status: "ACTIVE",
     };
     state.updatedUserRow = makeUserRow({ avatarUrl: VALID_OWNER_PATH });
   });
@@ -513,6 +515,7 @@ describe("GET /api/me/avatar", () => {
       languagePreference: null,
       defaultExchangeRates: null,
       createdAt: "2025-01-01T00:00:00Z",
+      status: "ACTIVE",
     };
     state.getObjectEntityFileThrows = null;
     state.downloadObjectResponse = null;
