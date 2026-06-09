@@ -3,7 +3,7 @@ import { useUser } from "@clerk/clerk-react";
 import { useGetDashboard, getGetDashboardQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey, useListTrips, getListTripsQueryKey } from "@workspace/api-client-react";
 import { format } from "date-fns";
 import { Link } from "wouter";
-import { Bell, Plus, Plane, MapPin, Calendar, TrendingUp, Clock, Wallet, AlertTriangle, CheckCircle, Banknote } from "lucide-react";
+import { Bell, Plus, Plane, MapPin, Calendar, TrendingUp, Clock, Wallet, AlertTriangle, CheckCircle, Banknote, BarChart3, ChevronRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import CreateTripModal from "@/components/CreateTripModal";
@@ -24,6 +24,38 @@ function getInitials(name: string) {
     .slice(0, 2)
     .join("")
     .toUpperCase();
+}
+
+const YTD_COLORS = ["#E5FF00", "#3B82F6", "#8B5CF6", "#6B7280"];
+
+function DonutChart({ segments }: { segments: { pct: number; color: string }[] }) {
+  const r = 36;
+  const cx = 50;
+  const cy = 50;
+  const circ = 2 * Math.PI * r;
+  let acc = 0;
+  return (
+    <svg viewBox="0 0 100 100" className="w-full h-full">
+      {segments.map((seg, i) => {
+        const dash = (seg.pct / 100) * circ;
+        const offset = -(acc / 100) * circ;
+        acc += seg.pct;
+        return (
+          <circle
+            key={i}
+            cx={cx} cy={cy} r={r}
+            fill="none"
+            stroke={seg.color}
+            strokeWidth="16"
+            strokeDasharray={`${dash} ${circ}`}
+            strokeDashoffset={offset}
+            transform={`rotate(-90 ${cx} ${cy})`}
+          />
+        );
+      })}
+      <circle cx={cx} cy={cy} r="24" fill="hsl(var(--background))" />
+    </svg>
+  );
 }
 
 type TripFilterStatus = "all" | "ACTIVE" | "SUBMITTED" | "APPROVED" | "CLEARED";
@@ -124,6 +156,41 @@ export default function Dashboard() {
     (t) => tab === "all" || t.status === tab
   );
 
+  // ── Action Center ─────────────────────────────────────────────────────────
+  const rejectedTrips = (trips ?? []).filter((t) => t.status === "REJECTED");
+
+  // ── YTD Analytics ─────────────────────────────────────────────────────────
+  const currentYear = new Date().getFullYear();
+  const ytdTrips = (trips ?? []).filter(
+    (t) => new Date(t.startDate).getFullYear() === currentYear,
+  );
+  const ytdTotal = ytdTrips.reduce((s, t) => s + (t.totalSpent ?? 0), 0);
+
+  // Attribute each trip's full spend to its dominant category
+  const catAmtMap = new Map<string, number>();
+  for (const t of ytdTrips) {
+    const spent = t.totalSpent ?? 0;
+    if (spent <= 0) continue;
+    const key = t.topCategory?.categoryName ?? "ອື່ນໆ";
+    catAmtMap.set(key, (catAmtMap.get(key) ?? 0) + spent);
+  }
+  const sortedCats = [...catAmtMap.entries()]
+    .sort((a, b) => b[1] - a[1]);
+  const top3 = sortedCats.slice(0, 3);
+  const othersAmt = sortedCats.slice(3).reduce((s, [, v]) => s + v, 0);
+
+  const donutSegments = [
+    ...top3.map(([name, amt], i) => ({
+      name,
+      amt,
+      pct: ytdTotal > 0 ? (amt / ytdTotal) * 100 : 0,
+      color: YTD_COLORS[i],
+    })),
+    ...(othersAmt > 0
+      ? [{ name: "ອື່ນໆ", amt: othersAmt, pct: ytdTotal > 0 ? (othersAmt / ytdTotal) * 100 : 0, color: YTD_COLORS[3] }]
+      : []),
+  ];
+
   return (
     <div className="space-y-5 pb-24 animate-in fade-in slide-in-from-bottom-4 duration-500">
 
@@ -200,6 +267,38 @@ export default function Dashboard() {
         </div>
       </div>
 
+      {/* ── Action Center: Rejected Trips ── */}
+      {rejectedTrips.length > 0 && (
+        <div className="rounded-xl border border-red-500/50 bg-red-500/8 p-4 flex items-start gap-3">
+          <div className="w-8 h-8 rounded-full bg-red-500/15 flex items-center justify-center shrink-0 mt-0.5">
+            <AlertTriangle className="w-4 h-4 text-red-400" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-bold text-red-400 leading-tight">
+              ຕ້ອງດຳເນີນການ: ມີ {rejectedTrips.length} ທຣິບ{rejectedTrips.length > 1 ? "" : ""} ທີ່ຕ້ອງແກ້ໄຂ
+            </p>
+            <p className="text-xs text-muted-foreground mt-0.5 mb-3">
+              ກະລຸນາກວດສອບ ແລະ ແກ້ໄຂຂໍ້ມູນທີ່ຖືກປະຕິເສດ
+            </p>
+            <div className="space-y-2">
+              {rejectedTrips.map((trip) => (
+                <Link key={trip.id} href={`/trips/${trip.id}`}>
+                  <div className="flex items-center justify-between gap-2 rounded-lg bg-red-500/8 border border-red-500/25 px-3 py-2 hover:border-red-500/50 transition-all cursor-pointer">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-semibold text-foreground truncate">{trip.tripName}</p>
+                      {trip.destination && (
+                        <p className="text-[10px] text-muted-foreground truncate">{trip.destination}</p>
+                      )}
+                    </div>
+                    <ChevronRight className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ── Approval Queue (Manager / Finance only) ── */}
       {canApprove && pendingApprovalTrips.length > 0 && (
         <div className="space-y-3">
@@ -270,6 +369,69 @@ export default function Dashboard() {
         ສ້າງແຜນໃໝ່
       </button>
       <CreateTripModal open={createOpen} onOpenChange={setCreateOpen} />
+
+      {/* ── Spending Insights (YTD) ── */}
+      {ytdTrips.length > 0 && (
+        <div className="rounded-xl bg-card border border-border p-4 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <BarChart3 className="w-4 h-4 text-primary shrink-0" />
+              <h3 className="text-sm font-bold tracking-tight">ສະຖິຕິການໃຊ້ຈ່າຍ</h3>
+              <span className="text-[10px] font-semibold bg-primary/10 text-primary px-2 py-0.5 rounded-full">YTD {currentYear}</span>
+            </div>
+            <span className="text-xs font-num font-bold tabular-nums text-foreground">{formatMoney(ytdTotal)}</span>
+          </div>
+
+          {donutSegments.length > 0 ? (
+            <div className="flex items-center gap-4">
+              {/* Donut Chart */}
+              <div className="w-24 h-24 shrink-0">
+                <DonutChart segments={donutSegments} />
+              </div>
+
+              {/* Legend + stacked bar */}
+              <div className="flex-1 min-w-0 space-y-3">
+                {/* Horizontal stacked bar */}
+                <div className="flex h-2 w-full rounded-full overflow-hidden gap-px">
+                  {donutSegments.map((seg, i) => (
+                    <div
+                      key={i}
+                      className="h-full rounded-sm transition-all"
+                      style={{ width: `${seg.pct}%`, backgroundColor: seg.color }}
+                    />
+                  ))}
+                </div>
+
+                {/* Category legend rows */}
+                <div className="space-y-2">
+                  {donutSegments.map((seg, i) => (
+                    <div key={i} className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: seg.color }}
+                        />
+                        <span className="text-xs text-muted-foreground truncate">{seg.name}</span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-[10px] font-num text-muted-foreground">{Math.round(seg.pct)}%</span>
+                        <span className="text-xs font-num font-bold tabular-nums text-foreground">{formatMoney(seg.amt)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground text-center py-3">ຍັງບໍ່ມີຂໍ້ມູນການໃຊ້ຈ່າຍ</p>
+          )}
+
+          <div className="pt-1 border-t border-border/50 flex items-center justify-between text-[10px] text-muted-foreground">
+            <span>{ytdTrips.length} ທຣິບ ໃນປີ {currentYear}</span>
+            <span>ອ້າງອີງຈາກໝວດໝູ່ທີ່ໃຊ້ຈ່າຍສູງສຸດຂອງແຕ່ລະທຣິບ</span>
+          </div>
+        </div>
+      )}
 
       {/* ── Trip List with Filter Tabs ── */}
       <div className="space-y-4">
