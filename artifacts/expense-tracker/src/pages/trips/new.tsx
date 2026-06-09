@@ -312,6 +312,11 @@ export default function TripNew() {
   }, [catsLoading, categoryNames, prefillApplied]);
 
   // ── Auto-calc: re-populate Per Diem / Accommodation blocks when participants or dates change ──
+  const availableCurrencies = useMemo(
+    () => ["LAK", ...exchangeRates.map((r) => r.currency)],
+    [exchangeRates],
+  );
+
   const autoCalcKey = JSON.stringify({
     startDate,
     endDate,
@@ -663,6 +668,7 @@ export default function TripNew() {
                     blockIndex={idx}
                     categoryNames={categoryNames}
                     usedCategories={usedCategories}
+                    availableCurrencies={availableCurrencies}
                     onChange={(updated) => updateBlock(idx, updated)}
                     onRemove={() => removeBlock(idx)}
                   />

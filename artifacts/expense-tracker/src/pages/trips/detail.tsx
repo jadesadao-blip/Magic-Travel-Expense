@@ -155,9 +155,11 @@ export default function TripDetail() {
   const formatMoneyCompact = (val: number) => {
     const abs = Math.abs(val);
     const sign = val < 0 ? "-" : "";
+    if (abs >= 1_000_000_000_000) return `${sign}${(abs / 1_000_000_000_000).toFixed(1)}T₭`;
+    if (abs >= 1_000_000_000) return `${sign}${(abs / 1_000_000_000).toFixed(1)}B₭`;
     if (abs >= 1_000_000) return `${sign}${(abs / 1_000_000).toFixed(1)}M₭`;
     if (abs >= 1_000) return `${sign}${(abs / 1_000).toFixed(0)}K₭`;
-    return `${sign}${abs}₭`;
+    return `${sign}${abs.toFixed(0)}₭`;
   };
 
   const categoryColorMap = useMemo(() => {
@@ -277,6 +279,38 @@ export default function TripDetail() {
   const advanceCats = (trip.categories ?? []).filter((c) => isAdvanceCash(c.categoryName));
   const totalAdvance = advanceCats.reduce((s, c) => s + c.allocatedAmountLak, 0);
   const netBalance = totalAdvance - trip.totalSpent;
+
+  // Trip context computations
+  const tripDays = (() => {
+    try {
+      const s = new Date(trip.startDate.includes("T") ? trip.startDate : trip.startDate + "T00:00:00");
+      const e = new Date(trip.endDate.includes("T") ? trip.endDate : trip.endDate + "T00:00:00");
+      return Math.max(1, Math.round((e.getTime() - s.getTime()) / 86400000));
+    } catch { return 1; }
+  })();
+
+  const participantNames = (() => {
+    const perDiem = (trip.categories ?? [])
+      .filter((c) => c.categoryName === "ອັດຕາກິນຂອງພະນັກງານ")
+      .map((c) => c.subItem)
+      .filter(Boolean) as string[];
+    if (perDiem.length > 0) return perDiem.map((s) => s.replace(/\s*\([^)]+\)\s*$/, "").trim());
+    return (trip.categories ?? [])
+      .filter((c) => c.categoryName === "ຄ່າທີ່ພັກ")
+      .map((c) => c.subItem)
+      .filter(Boolean) as string[];
+  })();
+
+  const advanceByCurrency: { currency: string; amount: number; amountLak: number }[] = (() => {
+    const m = new Map<string, { amount: number; amountLak: number }>();
+    advanceCats.forEach((c) => {
+      const prev = m.get(c.currency) ?? { amount: 0, amountLak: 0 };
+      m.set(c.currency, { amount: prev.amount + c.allocatedAmount, amountLak: prev.amountLak + c.allocatedAmountLak });
+    });
+    return Array.from(m.entries()).map(([currency, v]) => ({ currency, ...v }));
+  })();
+
+  const tripExchangeRates = (trip as unknown as { exchangeRates?: { currency: string; rate: number }[] }).exchangeRates ?? [];
 
   const budgetPct = trip.totalBudget > 0
     ? Math.min(Math.round((trip.totalSpent / trip.totalBudget) * 100), 100)
@@ -531,8 +565,8 @@ export default function TripDetail() {
           <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
             <Receipt className="w-3.5 h-3.5 text-primary" />
           </div>
-          <div>
-            <p className={`text-[15px] font-num font-extrabold tabular-nums leading-tight ${isOverBudget ? "text-destructive" : "text-foreground"}`}>
+          <div className="min-w-0">
+            <p className={`text-[15px] font-num font-extrabold tabular-nums leading-tight truncate ${isOverBudget ? "text-destructive" : "text-foreground"}`}>
               {formatMoneyCompact(trip.totalSpent)}
             </p>
             <p className="text-[10px] text-muted-foreground mt-0.5 font-medium">ຈ່າຍໄປແລ້ວ</p>
@@ -555,8 +589,8 @@ export default function TripDetail() {
           <div className="w-7 h-7 rounded-lg bg-amber-500/15 flex items-center justify-center shrink-0">
             <Banknote className="w-3.5 h-3.5 text-amber-500" />
           </div>
-          <div>
-            <p className="text-[15px] font-num font-extrabold tabular-nums text-amber-500 leading-tight">
+          <div className="min-w-0">
+            <p className="text-[15px] font-num font-extrabold tabular-nums text-amber-500 leading-tight truncate">
               {formatMoneyCompact(totalAdvance)}
             </p>
             <p className="text-[10px] text-muted-foreground mt-0.5 font-medium">ເງິນແຮທັງໝົດ</p>
@@ -571,8 +605,8 @@ export default function TripDetail() {
               ? <TrendingDown className="w-3.5 h-3.5 text-emerald-500" />
               : <TrendingUp className="w-3.5 h-3.5 text-destructive" />}
           </div>
-          <div>
-            <p className={`text-[15px] font-num font-extrabold tabular-nums leading-tight ${netBalance >= 0 ? "text-emerald-500" : "text-destructive"}`}>
+          <div className="min-w-0">
+            <p className={`text-[15px] font-num font-extrabold tabular-nums leading-tight truncate ${netBalance >= 0 ? "text-emerald-500" : "text-destructive"}`}>
               {formatMoneyCompact(Math.abs(netBalance))}
             </p>
             <p className="text-[10px] text-muted-foreground mt-0.5 font-medium">ຍອດດຸ່ນດ່ຽງ</p>
@@ -582,6 +616,91 @@ export default function TripDetail() {
           </p>
         </div>
       </div>
+
+      {/* ── Trip Context ── */}
+      <div className="rounded-xl border border-border/50 bg-card p-4 space-y-3">
+        <h3 className="text-sm font-bold">ຂໍ້ມູນການເດີນທາງ</h3>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-semibold mb-1">ໄລຍະເວລາ</p>
+            <p className="text-sm font-bold">
+              {tripDays} <span className="text-xs font-normal text-muted-foreground">ວັນ</span>
+            </p>
+          </div>
+          {participantNames.length > 0 && (
+            <div>
+              <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-semibold mb-1">ຜູ້ເດີນທາງ</p>
+              <p className="text-sm font-bold">
+                {participantNames.length} <span className="text-xs font-normal text-muted-foreground">ຄົນ</span>
+              </p>
+            </div>
+          )}
+        </div>
+        {participantNames.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {participantNames.map((name, i) => (
+              <span
+                key={i}
+                className="text-[11px] px-2.5 py-1 rounded-full bg-primary/10 text-primary border border-primary/20 font-semibold"
+              >
+                {name}
+              </span>
+            ))}
+          </div>
+        )}
+        {tripExchangeRates.length > 0 && (
+          <div>
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-semibold mb-1.5">ອັດຕາແລກປ່ຽນ</p>
+            <div className="flex flex-wrap gap-1.5">
+              {tripExchangeRates.map((r) => (
+                <span
+                  key={r.currency}
+                  className="text-[11px] px-2.5 py-1 rounded-full bg-muted font-mono font-semibold"
+                >
+                  1 {r.currency} = ₭{r.rate.toLocaleString()}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* ── Advance Cash by Currency ── */}
+      {advanceByCurrency.length > 0 && (
+        <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-4 space-y-3">
+          <h3 className="text-sm font-bold text-amber-500">ສະຫຼຸບເງິນແຮຕາມສະກຸນ</h3>
+          <div className="space-y-2.5">
+            {advanceByCurrency.map(({ currency, amount, amountLak }) => {
+              const pct = totalAdvance > 0 ? Math.min((amountLak / totalAdvance) * 100, 100) : 0;
+              return (
+                <div key={currency} className="space-y-1">
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs font-bold text-amber-500">{currency}</span>
+                    <span className="text-xs font-mono font-semibold tabular-nums text-foreground">
+                      {new Intl.NumberFormat("en-US", {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      }).format(amount)}{" "}
+                      <span className="text-muted-foreground text-[10px]">{currency}</span>
+                    </span>
+                  </div>
+                  <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-amber-500 rounded-full transition-all duration-300"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                  {currency !== "LAK" && amountLak > 0 && (
+                    <p className="text-[10px] text-muted-foreground text-right">
+                      ≈ {formatMoneyCompact(amountLak)}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* ── Spend by Category ── */}
       {trip.categories && trip.categories.length > 0 && (

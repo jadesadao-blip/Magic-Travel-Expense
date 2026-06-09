@@ -8,7 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { BUDGET_CURRENCIES, type BudgetCurrency } from "@workspace/api-client-react";
+import { type BudgetCurrency } from "@workspace/api-client-react";
 import { parseCurrencyInput, formatCurrencyBlur, emptySubItem } from "./currencyFormat";
 import type { SubItem, CategoryBlock } from "./tripTypes";
 import { useSortable } from "@dnd-kit/sortable";
@@ -35,6 +35,7 @@ interface Props {
   blockIndex: number;
   categoryNames: string[];
   usedCategories: string[];
+  availableCurrencies: string[];
   onChange: (updated: CategoryBlock) => void;
   onRemove: () => void;
 }
@@ -44,6 +45,7 @@ export default function BudgetCategoryBlock({
   blockIndex,
   categoryNames,
   usedCategories,
+  availableCurrencies,
   onChange,
   onRemove,
 }: Props) {
@@ -255,7 +257,7 @@ export default function BudgetCategoryBlock({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {BUDGET_CURRENCIES.map((c) => (
+                      {availableCurrencies.map((c) => (
                         <SelectItem key={c} value={c} className="text-xs">
                           {c}
                         </SelectItem>
