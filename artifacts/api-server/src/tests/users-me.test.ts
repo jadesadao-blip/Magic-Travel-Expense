@@ -61,6 +61,7 @@ const state = vi.hoisted(() => ({
     languagePreference: null as string | null,
     defaultExchangeRates: null as unknown,
     createdAt: "2025-01-01T00:00:00Z",
+    status: "ACTIVE" as string,
   },
 
   // Row returned by PATCH /me and POST /me/avatar db.update().set().where().returning()
@@ -240,6 +241,7 @@ function makeUserRow(overrides: Record<string, unknown> = {}) {
     languagePreference: null,
     defaultExchangeRates: null,
     createdAt: "2025-01-01T00:00:00Z",
+    status: "ACTIVE",
     ...overrides,
   };
 }
@@ -275,6 +277,7 @@ describe("GET /api/me", () => {
       languagePreference: null,
       defaultExchangeRates: null,
       createdAt: "2025-01-01T00:00:00Z",
+      status: "ACTIVE",
     };
   });
 
