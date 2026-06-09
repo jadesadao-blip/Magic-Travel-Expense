@@ -14,6 +14,12 @@ import type { SubItem, CategoryBlock } from "./tripTypes";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 
+const ROMAN = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV","XVI","XVII","XVIII","XIX","XX"];
+function toRoman(n: number) { return ROMAN[n - 1] ?? String(n); }
+function stripRomanPrefix(name: string) {
+  return name.replace(/^\s*(I{1,3}|IV|VI{0,3}|IX|X{0,3})\s*[.)]\s*/i, "").trim();
+}
+
 export type { SubItem, CategoryBlock };
 
 interface Props {
@@ -101,18 +107,24 @@ export default function BudgetCategoryBlock({
         >
           <GripVertical className="w-4 h-4" />
         </button>
-        <div className="flex-1 min-w-0">
+        <div className="flex-1 min-w-0 flex items-center gap-1.5 overflow-hidden">
+          <span className="font-bold text-sm shrink-0 text-foreground">{toRoman(blockIndex + 1)}.</span>
           <Select
             value={block.categoryName}
             onValueChange={(v) => onChange({ ...block, categoryName: v })}
           >
-            <SelectTrigger className="h-8 text-xs font-bold border-none bg-transparent shadow-none px-0 focus:ring-0">
-              <SelectValue placeholder="ເລືອກໝວດໝູ່..." />
+            <SelectTrigger className="h-8 text-xs font-bold border-none bg-transparent shadow-none px-0 focus:ring-0 min-w-0">
+              <SelectValue placeholder="ເລືອກໝວດໝູ່...">
+                {block.categoryName
+                  ? <span className="font-bold text-sm">{stripRomanPrefix(block.categoryName)}</span>
+                  : <span className="text-muted-foreground font-normal">ເລືອກໝວດໝູ່...</span>
+                }
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               {availableCategories.map((cat) => (
                 <SelectItem key={cat} value={cat} className="text-xs">
-                  {cat}
+                  {stripRomanPrefix(cat)}
                 </SelectItem>
               ))}
             </SelectContent>

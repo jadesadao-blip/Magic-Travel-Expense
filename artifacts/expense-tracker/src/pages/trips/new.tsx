@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useLocation } from "wouter";
+import { format, parseISO } from "date-fns";
 import {
   DndContext,
   closestCenter,
@@ -45,7 +46,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Trash2, ArrowLeft, MapPin, Globe } from "lucide-react";
+import { Plus, Trash2, ArrowLeft, MapPin, Globe, ChevronDown } from "lucide-react";
 import BudgetCategoryBlock from "./BudgetCategoryBlock";
 import type { CategoryBlock, SubItem } from "./tripTypes";
 import { parseCurrencyInput, formatCurrencyDisplay, formatCurrencyBlur, emptyBlock } from "./currencyFormat";
@@ -460,28 +461,16 @@ export default function TripNew() {
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                  ວັນທີເລີ່ມ
-                </Label>
-                <Input
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                  ວັນທີສິ້ນສຸດ
-                </Label>
-                <Input
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  required
-                />
-              </div>
+              <DateField
+                label="ວັນທີເລີ່ມ"
+                value={startDate}
+                onChange={setStartDate}
+              />
+              <DateField
+                label="ວັນທີສິ້ນສຸດ"
+                value={endDate}
+                onChange={setEndDate}
+              />
             </div>
           </CardContent>
         </Card>
@@ -686,6 +675,53 @@ export default function TripNew() {
               : createMutation.isPending ? "ກຳລັງສ້າງ..." : "ບັນທຶກການເດີນທາງ"}
           </Button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function DateField({ label, value, onChange }: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const displayDate = value
+    ? format(parseISO(value.includes("T") ? value : value + "T00:00:00"), "dd/MM/yyyy")
+    : "";
+
+  function openPicker() {
+    try { (inputRef.current as HTMLInputElement & { showPicker?: () => void })?.showPicker?.(); }
+    catch { inputRef.current?.focus(); }
+  }
+
+  return (
+    <div className="space-y-1.5">
+      <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+        {label}
+      </Label>
+      <div className="relative">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={openPicker}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") openPicker(); }}
+          className="h-10 px-3 flex items-center justify-between rounded-md border border-input bg-background text-sm cursor-pointer select-none"
+        >
+          <span className={displayDate ? "text-foreground" : "text-muted-foreground"}>
+            {displayDate || "DD/MM/YYYY"}
+          </span>
+          <ChevronDown className="w-4 h-4 text-muted-foreground" />
+        </div>
+        <input
+          ref={inputRef}
+          type="date"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+          tabIndex={-1}
+          aria-hidden="true"
+        />
       </div>
     </div>
   );
