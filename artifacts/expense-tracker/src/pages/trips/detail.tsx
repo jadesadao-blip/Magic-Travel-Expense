@@ -61,6 +61,12 @@ const CATEGORY_DOT_COLORS = [
   "bg-teal-500", "bg-indigo-500",
 ];
 
+const CATEGORY_BAR_COLORS = [
+  "#3B82F6", "#8B5CF6", "#F59E0B", "#10B981",
+  "#EF4444", "#06B6D4", "#F97316", "#EC4899",
+  "#14B8A6", "#6366F1",
+];
+
 interface SubCat { id: number; name: string; isActive: boolean; }
 
 function isAdvanceCash(name: string | null | undefined): boolean {
@@ -519,65 +525,96 @@ export default function TripDetail() {
       )}
 
       {/* ── 3 Summary Cards ── */}
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-3 gap-2.5">
         {/* Card 1: Total Spent */}
-        <div className="rounded-xl border border-border/60 bg-card p-3 space-y-0.5">
-          <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-semibold truncate">ຈ່າຍໄປ</p>
-          <p className={`text-base font-num font-extrabold tabular-nums leading-tight ${isOverBudget ? "text-destructive" : ""}`}>
-            {formatMoneyCompact(trip.totalSpent)}
-          </p>
-          <p className="text-[10px] text-muted-foreground">
-            {trip.totalBudget > 0 ? `${budgetPct}% ຂອງງົບ` : "ຍັງບໍ່ມີງົບ"}
-          </p>
+        <div className="rounded-xl border border-border/60 bg-card p-3.5 flex flex-col gap-2">
+          <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+            <Receipt className="w-3.5 h-3.5 text-primary" />
+          </div>
+          <div>
+            <p className={`text-[15px] font-num font-extrabold tabular-nums leading-tight ${isOverBudget ? "text-destructive" : "text-foreground"}`}>
+              {formatMoneyCompact(trip.totalSpent)}
+            </p>
+            <p className="text-[10px] text-muted-foreground mt-0.5 font-medium">ຈ່າຍໄປແລ້ວ</p>
+          </div>
+          <div>
+            <div className="w-full h-1 bg-muted rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full ${isOverBudget ? "bg-destructive" : "bg-primary"}`}
+                style={{ width: `${budgetPct}%` }}
+              />
+            </div>
+            <p className="text-[10px] text-muted-foreground mt-1">
+              {trip.totalBudget > 0 ? `${budgetPct}% ຂອງງົບ` : "ຍັງບໍ່ມີງົບ"}
+            </p>
+          </div>
         </div>
 
-        {/* Card 2: Advance Cash */}
-        <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 space-y-0.5">
-          <p className="text-[10px] text-amber-600 dark:text-amber-400 uppercase tracking-wide font-semibold truncate">ເງິນແຮ</p>
-          <p className="text-base font-num font-extrabold tabular-nums text-amber-600 dark:text-amber-400 leading-tight">
-            {formatMoneyCompact(totalAdvance)}
-          </p>
-          <p className="text-[10px] text-muted-foreground">ທຶນທີ່ໄດ້ຮັບ</p>
+        {/* Card 2: Total Advances */}
+        <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3.5 flex flex-col gap-2">
+          <div className="w-7 h-7 rounded-lg bg-amber-500/15 flex items-center justify-center shrink-0">
+            <Banknote className="w-3.5 h-3.5 text-amber-500" />
+          </div>
+          <div>
+            <p className="text-[15px] font-num font-extrabold tabular-nums text-amber-500 leading-tight">
+              {formatMoneyCompact(totalAdvance)}
+            </p>
+            <p className="text-[10px] text-muted-foreground mt-0.5 font-medium">ເງິນແຮທັງໝົດ</p>
+          </div>
+          <p className="text-[10px] text-amber-500/70 font-semibold">ທຶນທີ່ໄດ້ຮັບ</p>
         </div>
 
         {/* Card 3: Net Balance */}
-        <div className={`rounded-xl border p-3 space-y-0.5 ${netBalance >= 0 ? "border-emerald-500/25 bg-emerald-500/5" : "border-destructive/25 bg-destructive/5"}`}>
-          <p className={`text-[10px] uppercase tracking-wide font-semibold truncate ${netBalance >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-destructive"}`}>
-            {netBalance >= 0 ? "ສົ່ງຄືນ" : "ຕ້ອງການ"}
+        <div className={`rounded-xl border p-3.5 flex flex-col gap-2 ${netBalance >= 0 ? "border-emerald-500/25 bg-emerald-500/5" : "border-destructive/25 bg-destructive/5"}`}>
+          <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${netBalance >= 0 ? "bg-emerald-500/15" : "bg-destructive/15"}`}>
+            {netBalance >= 0
+              ? <TrendingDown className="w-3.5 h-3.5 text-emerald-500" />
+              : <TrendingUp className="w-3.5 h-3.5 text-destructive" />}
+          </div>
+          <div>
+            <p className={`text-[15px] font-num font-extrabold tabular-nums leading-tight ${netBalance >= 0 ? "text-emerald-500" : "text-destructive"}`}>
+              {formatMoneyCompact(Math.abs(netBalance))}
+            </p>
+            <p className="text-[10px] text-muted-foreground mt-0.5 font-medium">ຍອດດຸ່ນດ່ຽງ</p>
+          </div>
+          <p className={`text-[10px] font-semibold ${netBalance >= 0 ? "text-emerald-500" : "text-destructive"}`}>
+            {netBalance >= 0 ? "ຕ້ອງສົ່ງຄືນ" : "ຕ້ອງການເພີ່ມ"}
           </p>
-          <p className={`text-base font-num font-extrabold tabular-nums leading-tight ${netBalance >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-destructive"}`}>
-            {formatMoneyCompact(Math.abs(netBalance))}
-          </p>
-          <p className="text-[10px] text-muted-foreground">ດຸ່ນດ່ຽງ</p>
         </div>
       </div>
 
       {/* ── Spend by Category ── */}
       {trip.categories && trip.categories.length > 0 && (
-        <div className="space-y-2">
-          <h3 className="text-sm font-bold px-1">ສະຫຼຸບໝວດໝູ່ງົບ</h3>
-          <div className="space-y-2">
+        <div className="space-y-3">
+          <h3 className="text-sm font-bold px-0.5">ສະຫຼຸບໝວດໝູ່</h3>
+          <div className="rounded-xl border border-border/50 bg-card overflow-hidden divide-y divide-border/30">
             {trip.categories.map((cat, catIdx) => {
               const perc = cat.allocatedAmountLak > 0
-                ? (cat.spentAmount / cat.allocatedAmountLak) * 100
+                ? Math.min((cat.spentAmount / cat.allocatedAmountLak) * 100, 100)
                 : 0;
               const isCatOver = cat.spentAmount > cat.allocatedAmountLak;
-              const dotColor = categoryColorMap.get(cat.id);
+              const barColor = CATEGORY_BAR_COLORS[catIdx % CATEGORY_BAR_COLORS.length];
               const isAC = isAdvanceCash(cat.categoryName);
               const catN = catIdx + 1;
               return (
                 <div key={cat.id}>
                   <div
-                    className={`rounded-xl border bg-card p-3 space-y-2 ${isAC ? "border-amber-500/25 cursor-pointer active:bg-muted/30" : "border-border/50"}`}
+                    className={`px-4 py-3 space-y-2.5 ${isAC ? "cursor-pointer active:bg-muted/20" : ""}`}
                     onClick={() => isAC && setAdvanceCashExpanded((e) => !e)}
                   >
                     {/* Name row */}
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                        {dotColor && <span className={`inline-block w-2.5 h-2.5 rounded-full shrink-0 ${dotColor}`} />}
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <span
+                          className="inline-block w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: barColor }}
+                        />
                         <span className="font-semibold text-xs truncate">{cat.categoryName}</span>
+                        {cat.subItem && (
+                          <span className="text-[10px] text-muted-foreground truncate">· {cat.subItem}</span>
+                        )}
                         {isAC && (
-                          <span className="shrink-0 text-amber-500">
+                          <span className="shrink-0 text-amber-500 ml-auto">
                             {advanceCashExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                           </span>
                         )}
@@ -587,15 +624,14 @@ export default function TripDetail() {
                       </span>
                     </div>
 
-                    {cat.subItem && (
-                      <p className="text-[10px] text-muted-foreground truncate pl-4">{cat.subItem}</p>
-                    )}
-
                     {/* Progress bar */}
-                    <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
+                    <div className="w-full h-2 bg-muted/60 rounded-full overflow-hidden">
                       <div
-                        className={`h-full rounded-full transition-all ${isCatOver ? "bg-destructive" : perc > 80 ? "bg-warning" : isAC ? "bg-amber-500" : "bg-primary"}`}
-                        style={{ width: `${Math.min(perc, 100)}%` }}
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{
+                          width: `${perc}%`,
+                          backgroundColor: isCatOver ? "#EF4444" : barColor,
+                        }}
                         data-testid={`cat-bar-fill-${catN}`}
                       />
                     </div>
@@ -607,13 +643,13 @@ export default function TripDetail() {
                           ? <span className="text-destructive font-semibold">ເກີນ {formatMoney(cat.spentAmount - cat.allocatedAmountLak)}</span>
                           : `ເຫຼືອ ${formatMoney(cat.remaining)}`}
                       </span>
-                      <span>{cat.allocatedAmount.toLocaleString()} {cat.currency} / {formatMoney(cat.allocatedAmountLak)}</span>
+                      <span className="tabular-nums">{cat.allocatedAmount.toLocaleString()} {cat.currency}</span>
                     </div>
                   </div>
 
                   {/* Advance Cash expandable sub-category breakdown */}
                   {isAC && advanceCashExpanded && (
-                    <div className="mt-1 ml-3 border-l-2 border-amber-500/20 pl-3 space-y-0.5 pb-1">
+                    <div className="mx-4 mb-3 rounded-lg bg-muted/20 border border-amber-500/15 px-3 py-1.5 space-y-0.5">
                       {advanceCashSubCats.filter((sc) => sc.isActive).map((sc) => {
                         const spent = subCatSpending.get(sc.id) ?? 0;
                         return (
@@ -650,186 +686,189 @@ export default function TripDetail() {
       )}
 
       {/* ── Timeline ── */}
-      <div className="space-y-6">
-        <h3 className="text-sm font-bold px-1 pt-2 border-t">ລາຍການຄ່າໃຊ້ຈ່າຍ</h3>
+      <div className="space-y-5">
+        <div className="flex items-center gap-3 pt-1 border-t border-border/40">
+          <h3 className="text-sm font-bold">ລາຍການຄ່າໃຊ້ຈ່າຍ</h3>
+        </div>
 
         {timeline?.length === 0 ? (
-          <div className="py-10 text-muted-foreground text-sm text-center">
+          <div className="rounded-xl border border-border/40 bg-card py-12 text-muted-foreground text-sm text-center">
             {isLocked
               ? "ບໍ່ມີລາຍການຄ່າໃຊ້ຈ່າຍ"
-              : "ຍັງບໍ່ມີຄ່າໃຊ້ຈ່າຍ. ກົດປຸ່ມ + ດ້ານລຸ່ມຂວາເພື່ອເພີ່ມ!"}
+              : "ຍັງບໍ່ມີຄ່າໃຊ້ຈ່າຍ — ກົດ + ດ້ານລຸ່ມຂວາ"}
           </div>
         ) : (
-          timeline?.map((day) => {
-            const dayStatus = getDayStatus(day.totalLak, day.dailyBudget);
-            const remaining = day.dailyBudget - day.totalLak;
-            const statusConfig = {
-              good:    { dot: "bg-emerald-500", text: "text-emerald-600", icon: <TrendingDown className="w-3 h-3" /> },
-              warning: { dot: "bg-amber-500",   text: "text-amber-600",   icon: <Minus className="w-3 h-3" /> },
-              over:    { dot: "bg-destructive",  text: "text-destructive", icon: <TrendingUp className="w-3 h-3" /> },
-              neutral: { dot: "bg-muted-foreground", text: "text-muted-foreground", icon: <Minus className="w-3 h-3" /> },
-            }[dayStatus];
+          <div className="space-y-6">
+            {timeline?.map((day) => {
+              const dayStatus = getDayStatus(day.totalLak, day.dailyBudget);
+              const remaining = day.dailyBudget - day.totalLak;
+              const statusConfig = {
+                good:    { dot: "bg-emerald-500", text: "text-emerald-500", icon: <TrendingDown className="w-3 h-3" /> },
+                warning: { dot: "bg-amber-500",   text: "text-amber-500",   icon: <Minus className="w-3 h-3" /> },
+                over:    { dot: "bg-destructive",  text: "text-destructive", icon: <TrendingUp className="w-3 h-3" /> },
+                neutral: { dot: "bg-muted-foreground", text: "text-muted-foreground", icon: <Minus className="w-3 h-3" /> },
+              }[dayStatus];
 
-            return (
-              <div key={day.dayNumber} className="space-y-3 relative">
-                {/* Day header — sticky */}
-                <div className="flex justify-between items-center sticky top-[68px] bg-background/95 py-2 z-10 backdrop-blur">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`inline-block w-2.5 h-2.5 rounded-full shrink-0 ${statusConfig.dot}`}
-                      data-testid={`day-status-dot-${day.dayNumber}`}
-                    />
-                    <Badge variant="secondary" className="font-semibold">ມື້ທີ {day.dayNumber}</Badge>
-                    <span className="text-[10px] text-muted-foreground">
-                      {format(new Date(day.date), "dd/MM/yyyy")}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="text-muted-foreground">
-                      ລວມ: <span className="font-semibold text-foreground">{formatMoney(day.totalLak)}</span>
-                    </span>
-                    {day.dailyBudget > 0 && (
+              return (
+                <div key={day.dayNumber} className="space-y-2.5">
+                  {/* Day header — sticky */}
+                  <div className="flex justify-between items-center sticky top-[68px] bg-background/95 py-2 z-10 backdrop-blur-sm border-b border-border/20">
+                    <div className="flex items-center gap-2">
                       <span
-                        className={`flex items-center gap-0.5 font-semibold ${statusConfig.text}`}
-                        data-testid={`day-remaining-${day.dayNumber}`}
-                      >
-                        {statusConfig.icon}
-                        {formatMoneyCompact(Math.abs(remaining))}
+                        className={`inline-block w-2 h-2 rounded-full shrink-0 ${statusConfig.dot}`}
+                        data-testid={`day-status-dot-${day.dayNumber}`}
+                      />
+                      <Badge variant="secondary" className="font-bold text-xs">ມື້ທີ {day.dayNumber}</Badge>
+                      <span className="text-[10px] text-muted-foreground">
+                        {format(new Date(day.date), "dd/MM/yyyy")}
                       </span>
-                    )}
+                    </div>
+                    <div className="flex items-center gap-2 text-xs">
+                      <span className="font-num font-semibold tabular-nums text-foreground">
+                        {formatMoney(day.totalLak)}
+                      </span>
+                      {day.dailyBudget > 0 && (
+                        <span
+                          className={`flex items-center gap-0.5 font-semibold tabular-nums ${statusConfig.text}`}
+                          data-testid={`day-remaining-${day.dayNumber}`}
+                        >
+                          {statusConfig.icon}
+                          {formatMoneyCompact(Math.abs(remaining))}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                </div>
 
-                {/* Day budget bar */}
-                {day.dailyBudget > 0 && (
-                  <div
-                    className="h-1 w-full bg-muted rounded-full overflow-hidden ml-2"
-                    data-testid={`day-budget-bar-${day.dayNumber}`}
-                  >
+                  {/* Day budget bar */}
+                  {day.dailyBudget > 0 && (
                     <div
-                      data-testid={`day-budget-bar-fill-${day.dayNumber}`}
-                      className={`h-full rounded-full transition-all ${
-                        dayStatus === "over" ? "bg-destructive"
-                        : dayStatus === "warning" ? "bg-amber-500"
-                        : "bg-emerald-500"
-                      }`}
-                      style={{ width: `${Math.min((day.totalLak / day.dailyBudget) * 100, 100)}%` }}
-                    />
-                  </div>
-                )}
-
-                {/* Expense rows — banking-statement style */}
-                <div className="space-y-2 pl-2 border-l-2 border-muted ml-2">
-                  {day.expenses.map((exp) => {
-                    const isDeletedCategory = exp.categoryId != null && !exp.categoryName;
-                    const catDotColor = exp.categoryId != null
-                      ? categoryColorMap.get(exp.categoryId)
-                      : undefined;
-                    const hasReceipt = exp.attachments && exp.attachments.length > 0;
-                    const firstAttachment = hasReceipt ? exp.attachments[0] : null;
-                    const isImageReceipt = firstAttachment?.fileType?.startsWith("image/");
-                    const amountColor =
-                      dayStatus === "over"
-                        ? "text-destructive"
-                        : dayStatus === "good"
-                          ? "text-emerald-600 dark:text-emerald-400"
-                          : "";
-                    return (
-                      <button
-                        key={exp.id}
-                        type="button"
-                        onClick={() => !isLocked && setReassignExpense(exp)}
-                        className={`w-full text-left ml-4 p-3 bg-card rounded-xl border border-border/50 transition-colors ${
-                          isLocked ? "cursor-default opacity-80" : "hover:bg-muted/50 cursor-pointer"
+                      className="h-1 w-full bg-muted rounded-full overflow-hidden"
+                      data-testid={`day-budget-bar-${day.dayNumber}`}
+                    >
+                      <div
+                        data-testid={`day-budget-bar-fill-${day.dayNumber}`}
+                        className={`h-full rounded-full transition-all ${
+                          dayStatus === "over" ? "bg-destructive"
+                          : dayStatus === "warning" ? "bg-amber-500"
+                          : "bg-emerald-500"
                         }`}
-                        data-testid={`expense-row-${exp.id}`}
-                      >
-                        <div className="flex items-start gap-3">
-                          {/* Thumbnail or icon */}
-                          {isImageReceipt ? (
-                            <div className="shrink-0 w-8 h-8 rounded-lg overflow-hidden mt-0.5 bg-primary/10 relative">
-                              {/* Icon shown underneath; image covers it on success */}
-                              <div className="absolute inset-0 flex items-center justify-center text-primary">
-                                <Receipt className="w-4 h-4" />
-                              </div>
-                              <img
-                                data-testid={`receipt-indicator-${exp.id}`}
-                                src={storageUrl(firstAttachment!.fileUrl)}
-                                alt="ໃບບິນ"
-                                className="relative w-full h-full object-cover"
-                                onError={(e) => { (e.currentTarget as HTMLImageElement).style.opacity = "0"; }}
-                              />
-                            </div>
-                          ) : (
-                            <div className={`shrink-0 w-8 h-8 rounded-lg flex items-center justify-center mt-0.5 ${
-                              hasReceipt
-                                ? "bg-primary/10 text-primary"
-                                : exp.isNoBill
-                                  ? "bg-warning/10 text-warning"
-                                  : "bg-muted text-muted-foreground"
-                            }`}>
-                              {hasReceipt
-                                ? <Receipt className="w-4 h-4" data-testid={`receipt-indicator-${exp.id}`} />
-                                : exp.isNoBill
-                                  ? <FileText className="w-4 h-4" />
-                                  : <Banknote className="w-4 h-4" />}
-                            </div>
-                          )}
+                        style={{ width: `${Math.min((day.totalLak / day.dailyBudget) * 100, 100)}%` }}
+                      />
+                    </div>
+                  )}
 
-                          {/* Content + amounts */}
-                          <div className="flex-1 min-w-0">
-                            <div className="flex justify-between items-start gap-2">
-                              <p className="font-medium text-sm leading-tight pr-1">{exp.description}</p>
-                              <div className="text-right shrink-0">
-                                {exp.currency !== "LAK" && (
-                                  <p className="text-[11px] text-muted-foreground tabular-nums">
-                                    {exp.amountPaid.toLocaleString()} {exp.currency}
-                                  </p>
-                                )}
-                                <p className={`font-num font-bold text-sm tabular-nums leading-tight ${amountColor}`}>
-                                  {formatMoney(exp.amountLak)}
-                                </p>
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                              {catDotColor && (
-                                <span
-                                  className={`inline-block w-2 h-2 rounded-full shrink-0 ${catDotColor}`}
-                                  data-testid={`expense-cat-dot-${exp.id}`}
+                  {/* Expense rows */}
+                  <div className="space-y-2">
+                    {day.expenses.map((exp) => {
+                      const isDeletedCategory = exp.categoryId != null && !exp.categoryName;
+                      const catDotColor = exp.categoryId != null
+                        ? categoryColorMap.get(exp.categoryId)
+                        : undefined;
+                      const hasReceipt = exp.attachments && exp.attachments.length > 0;
+                      const firstAttachment = hasReceipt ? exp.attachments[0] : null;
+                      const isImageReceipt = firstAttachment?.fileType?.startsWith("image/");
+                      const amountColor =
+                        dayStatus === "over"
+                          ? "text-destructive"
+                          : dayStatus === "good"
+                            ? "text-emerald-500"
+                            : "";
+                      return (
+                        <button
+                          key={exp.id}
+                          type="button"
+                          onClick={() => !isLocked && setReassignExpense(exp)}
+                          className={`w-full text-left p-3.5 bg-card rounded-xl border border-border/40 transition-colors ${
+                            isLocked ? "cursor-default opacity-80" : "hover:border-border hover:bg-muted/30 cursor-pointer active:scale-[0.99]"
+                          }`}
+                          data-testid={`expense-row-${exp.id}`}
+                        >
+                          <div className="flex items-start gap-3">
+                            {/* Thumbnail or icon */}
+                            {isImageReceipt ? (
+                              <div className="shrink-0 w-9 h-9 rounded-lg overflow-hidden mt-0.5 bg-primary/10 relative">
+                                <div className="absolute inset-0 flex items-center justify-center text-primary">
+                                  <Receipt className="w-4 h-4" />
+                                </div>
+                                <img
+                                  data-testid={`receipt-indicator-${exp.id}`}
+                                  src={storageUrl(firstAttachment!.fileUrl)}
+                                  alt="ໃບບິນ"
+                                  className="relative w-full h-full object-cover"
+                                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.opacity = "0"; }}
                                 />
-                              )}
-                              <Badge
-                                variant={isDeletedCategory ? "destructive" : "outline"}
-                                className="text-[10px] px-1.5 py-0"
-                              >
-                                {categoryLabel(exp.categoryId, exp.categoryName)}
-                              </Badge>
-                              {exp.isNoBill && (
+                              </div>
+                            ) : (
+                              <div className={`shrink-0 w-9 h-9 rounded-lg flex items-center justify-center mt-0.5 ${
+                                hasReceipt
+                                  ? "bg-primary/10 text-primary"
+                                  : exp.isNoBill
+                                    ? "bg-warning/10 text-warning"
+                                    : "bg-muted text-muted-foreground"
+                              }`}>
+                                {hasReceipt
+                                  ? <Receipt className="w-4 h-4" data-testid={`receipt-indicator-${exp.id}`} />
+                                  : exp.isNoBill
+                                    ? <FileText className="w-4 h-4" />
+                                    : <Banknote className="w-4 h-4" />}
+                              </div>
+                            )}
+
+                            {/* Content + amounts */}
+                            <div className="flex-1 min-w-0">
+                              <div className="flex justify-between items-start gap-2">
+                                <p className="font-medium text-sm leading-snug pr-1">{exp.description}</p>
+                                <div className="text-right shrink-0">
+                                  {exp.currency !== "LAK" && (
+                                    <p className="text-[11px] text-muted-foreground tabular-nums">
+                                      {exp.amountPaid.toLocaleString()} {exp.currency}
+                                    </p>
+                                  )}
+                                  <p className={`font-num font-bold text-sm tabular-nums leading-tight ${amountColor}`}>
+                                    {formatMoney(exp.amountLak)}
+                                  </p>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                                {catDotColor && (
+                                  <span
+                                    className={`inline-block w-2 h-2 rounded-full shrink-0 ${catDotColor}`}
+                                    data-testid={`expense-cat-dot-${exp.id}`}
+                                  />
+                                )}
                                 <Badge
-                                  variant="secondary"
-                                  className="text-[10px] bg-warning/10 text-warning px-1.5 py-0 border-warning/20"
+                                  variant={isDeletedCategory ? "destructive" : "outline"}
+                                  className="text-[10px] px-1.5 py-0"
                                 >
-                                  ບໍ່ມີບິນ
+                                  {categoryLabel(exp.categoryId, exp.categoryName)}
                                 </Badge>
-                              )}
-                              {exp.advanceCashSubCategoryId != null && subCatMap.get(exp.advanceCashSubCategoryId) && (
-                                <Badge
-                                  variant="outline"
-                                  className="text-[10px] px-1.5 py-0 border-amber-500/30 text-amber-600 dark:text-amber-400"
-                                >
-                                  {subCatMap.get(exp.advanceCashSubCategoryId)}
-                                </Badge>
-                              )}
+                                {exp.isNoBill && (
+                                  <Badge
+                                    variant="secondary"
+                                    className="text-[10px] bg-warning/10 text-warning px-1.5 py-0 border-warning/20"
+                                  >
+                                    ບໍ່ມີບິນ
+                                  </Badge>
+                                )}
+                                {exp.advanceCashSubCategoryId != null && subCatMap.get(exp.advanceCashSubCategoryId) && (
+                                  <Badge
+                                    variant="outline"
+                                    className="text-[10px] px-1.5 py-0 border-amber-500/30 text-amber-500"
+                                  >
+                                    {subCatMap.get(exp.advanceCashSubCategoryId)}
+                                  </Badge>
+                                )}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      </button>
-                    );
-                  })}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            );
-          })
+              );
+            })}
+          </div>
         )}
       </div>
 
