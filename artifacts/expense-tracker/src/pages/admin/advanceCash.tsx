@@ -1,0 +1,339 @@
+import React, { useState } from "react";
+import { useLocation } from "wouter";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useGetCurrentUser } from "@workspace/api-client-react";
+import { Card, CardContent } from "@/components/ui/card";
+import { useToast } from "@/hooks/use-toast";
+import { ArrowLeft, ShieldAlert, Tag, Plus, Pencil, Check, X, ToggleLeft, ToggleRight } from "lucide-react";
+
+interface SubCategory {
+  id: number;
+  name: string;
+  isActive: boolean;
+}
+
+const QK = "/api/advance-cash-sub-categories/all";
+
+async function fetchAll(): Promise<SubCategory[]> {
+  const res = await fetch(QK);
+  if (!res.ok) {
+    const d = await res.json().catch(() => ({}));
+    throw new Error((d as { error?: string }).error ?? `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+async function apiPost(name: string): Promise<SubCategory> {
+  const res = await fetch("/api/advance-cash-sub-categories", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  if (!res.ok) {
+    const d = await res.json().catch(() => ({}));
+    throw new Error((d as { error?: string }).error ?? `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+async function apiPut(id: number, name: string): Promise<SubCategory> {
+  const res = await fetch(`/api/advance-cash-sub-categories/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  if (!res.ok) {
+    const d = await res.json().catch(() => ({}));
+    throw new Error((d as { error?: string }).error ?? `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+async function apiToggle(id: number): Promise<SubCategory> {
+  const res = await fetch(`/api/advance-cash-sub-categories/${id}/toggle`, {
+    method: "PATCH",
+  });
+  if (!res.ok) {
+    const d = await res.json().catch(() => ({}));
+    throw new Error((d as { error?: string }).error ?? `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+export default function AdminAdvanceCash() {
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  const { data: currentUser, isLoading: userLoading } = useGetCurrentUser();
+
+  const { data: items, isLoading } = useQuery<SubCategory[]>({
+    queryKey: [QK],
+    queryFn: fetchAll,
+    enabled: currentUser?.role === "ADMIN",
+  });
+
+  const [editId, setEditId] = useState<number | null>(null);
+  const [editValue, setEditValue] = useState("");
+  const [showAdd, setShowAdd] = useState(false);
+  const [addValue, setAddValue] = useState("");
+
+  const createMutation = useMutation({
+    mutationFn: (name: string) => apiPost(name),
+    onSuccess: (created) => {
+      queryClient.setQueryData<SubCategory[]>([QK], (prev) => [...(prev ?? []), created]);
+      setShowAdd(false);
+      setAddValue("");
+      toast({ title: "ເພີ່ມໝວດຍ່ອຍສຳເລັດ" });
+    },
+    onError: (err: Error) => {
+      toast({ variant: "destructive", title: "ເພີ່ມບໍ່ສຳເລັດ", description: err.message });
+    },
+  });
+
+  const editMutation = useMutation({
+    mutationFn: ({ id, name }: { id: number; name: string }) => apiPut(id, name),
+    onSuccess: (updated) => {
+      queryClient.setQueryData<SubCategory[]>([QK], (prev) =>
+        prev?.map((r) => (r.id === updated.id ? updated : r)) ?? prev,
+      );
+      setEditId(null);
+      setEditValue("");
+      toast({ title: "ແກ້ໄຂສຳເລັດ" });
+    },
+    onError: (err: Error) => {
+      toast({ variant: "destructive", title: "ແກ້ໄຂບໍ່ສຳເລັດ", description: err.message });
+    },
+  });
+
+  const toggleMutation = useMutation({
+    mutationFn: (id: number) => apiToggle(id),
+    onSuccess: (updated) => {
+      queryClient.setQueryData<SubCategory[]>([QK], (prev) =>
+        prev?.map((r) => (r.id === updated.id ? updated : r)) ?? prev,
+      );
+      toast({
+        title: updated.isActive ? "ເປີດໃຊ້ງານແລ້ວ" : "ປິດໃຊ້ງານແລ້ວ",
+      });
+    },
+    onError: (err: Error) => {
+      toast({ variant: "destructive", title: "ການດຳເນີນງານລົ້ມເຫຼວ", description: err.message });
+    },
+  });
+
+  const startEdit = (item: SubCategory) => {
+    setEditId(item.id);
+    setEditValue(item.name);
+    setShowAdd(false);
+  };
+
+  const cancelEdit = () => {
+    setEditId(null);
+    setEditValue("");
+  };
+
+  const submitEdit = (id: number) => {
+    const trimmed = editValue.trim();
+    if (!trimmed) return;
+    editMutation.mutate({ id, name: trimmed });
+  };
+
+  const submitAdd = () => {
+    const trimmed = addValue.trim();
+    if (!trimmed) return;
+    createMutation.mutate(trimmed);
+  };
+
+  if (userLoading) {
+    return (
+      <div className="flex items-center justify-center py-24">
+        <p className="text-sm text-muted-foreground">ກຳລັງໂຫຼດ...</p>
+      </div>
+    );
+  }
+
+  if (!currentUser || currentUser.role !== "ADMIN") {
+    return (
+      <div className="flex flex-col items-center justify-center py-24 gap-4 text-center">
+        <ShieldAlert className="w-12 h-12 text-muted-foreground" />
+        <p className="text-base font-semibold">ບໍ່ມີສິດເຂົ້າເຖິງ</p>
+        <p className="text-sm text-muted-foreground">ໜ້ານີ້ສຳລັບ Admin ເທົ່ານັ້ນ</p>
+        <button
+          onClick={() => setLocation("/dashboard")}
+          className="text-sm px-4 py-2 rounded border border-border hover:bg-muted"
+        >
+          ກັບຄືນ
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5 pb-20 animate-in fade-in slide-in-from-bottom-4 duration-400">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setLocation("/dashboard")}
+            className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-muted"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div>
+            <h1 className="text-xl font-bold">ໝວດຍ່ອຍເງິນແຮ</h1>
+            <p className="text-xs text-muted-foreground">
+              ຈັດການໝວດຍ່ອຍຂອງ "ເງິນແຮ" — ໃຊ້ເວລາບັນທຶກລາຍຈ່າຍ
+            </p>
+          </div>
+        </div>
+        <button
+          onClick={() => {
+            setShowAdd(true);
+            setAddValue("");
+            setEditId(null);
+          }}
+          className="flex items-center gap-1.5 text-sm px-3 py-2 rounded-lg bg-primary text-primary-foreground font-semibold hover:bg-primary/90"
+        >
+          <Plus className="w-4 h-4" />
+          ເພີ່ມໃໝ່
+        </button>
+      </div>
+
+      <Card>
+        <CardContent className="p-4">
+          {isLoading && (
+            <p className="text-sm text-muted-foreground py-6 text-center">ກຳລັງໂຫຼດ...</p>
+          )}
+
+          {!isLoading && (
+            <div className="space-y-2">
+              {showAdd && (
+                <div className="flex items-center gap-2 p-3 rounded-xl border-2 border-primary/40 bg-primary/5">
+                  <Tag className="w-4 h-4 text-muted-foreground shrink-0" />
+                  <input
+                    autoFocus
+                    type="text"
+                    value={addValue}
+                    onChange={(e) => setAddValue(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") submitAdd();
+                      if (e.key === "Escape") { setShowAdd(false); setAddValue(""); }
+                    }}
+                    placeholder="ຊື່ໝວດຍ່ອຍ..."
+                    maxLength={120}
+                    className="flex-1 text-sm bg-transparent border-none outline-none placeholder:text-muted-foreground/50"
+                  />
+                  <button
+                    onClick={submitAdd}
+                    disabled={!addValue.trim() || createMutation.isPending}
+                    className="p-1.5 rounded-lg bg-primary text-primary-foreground disabled:opacity-40 hover:bg-primary/90"
+                  >
+                    <Check className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => { setShowAdd(false); setAddValue(""); }}
+                    className="p-1.5 rounded-lg border border-border hover:bg-muted text-muted-foreground"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+
+              {(!items || items.length === 0) && !showAdd && (
+                <div className="flex flex-col items-center gap-3 py-10">
+                  <Tag className="w-10 h-10 text-muted-foreground" />
+                  <p className="text-sm text-muted-foreground">ຍັງບໍ່ມີໝວດຍ່ອຍ</p>
+                </div>
+              )}
+
+              {items?.map((item) => {
+                const isEditing = editId === item.id;
+                const saving = editMutation.isPending && editMutation.variables?.id === item.id;
+                const toggling = toggleMutation.isPending && toggleMutation.variables === item.id;
+
+                return (
+                  <div
+                    key={item.id}
+                    className={`flex items-center gap-3 p-3 rounded-xl border transition-colors ${
+                      item.isActive
+                        ? "border-border bg-card/50"
+                        : "border-border/40 bg-muted/30 opacity-60"
+                    }`}
+                  >
+                    <Tag className="w-4 h-4 text-muted-foreground shrink-0" />
+
+                    {isEditing ? (
+                      <input
+                        autoFocus
+                        type="text"
+                        value={editValue}
+                        onChange={(e) => setEditValue(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") submitEdit(item.id);
+                          if (e.key === "Escape") cancelEdit();
+                        }}
+                        maxLength={120}
+                        className="flex-1 text-sm bg-background border border-primary/40 rounded px-2 py-1 outline-none focus:ring-1 focus:ring-primary"
+                      />
+                    ) : (
+                      <span className="flex-1 text-sm font-medium">{item.name}</span>
+                    )}
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      {isEditing ? (
+                        <>
+                          <button
+                            onClick={() => submitEdit(item.id)}
+                            disabled={!editValue.trim() || saving}
+                            className="p-1.5 rounded-lg bg-primary text-primary-foreground disabled:opacity-40 hover:bg-primary/90"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={cancelEdit}
+                            className="p-1.5 rounded-lg border border-border hover:bg-muted text-muted-foreground"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            onClick={() => startEdit(item)}
+                            className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground"
+                            title="ແກ້ໄຂຊື່"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => toggleMutation.mutate(item.id)}
+                            disabled={toggling}
+                            className={`p-1.5 rounded-lg transition-colors disabled:opacity-40 ${
+                              item.isActive
+                                ? "text-primary hover:bg-primary/10"
+                                : "text-muted-foreground hover:bg-muted"
+                            }`}
+                            title={item.isActive ? "ປິດໃຊ້ງານ" : "ເປີດໃຊ້ງານ"}
+                          >
+                            {item.isActive ? (
+                              <ToggleRight className="w-5 h-5" />
+                            ) : (
+                              <ToggleLeft className="w-5 h-5" />
+                            )}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <p className="text-xs text-muted-foreground text-center px-4">
+        ໝວດທີ່ປິດໃຊ້ງານ ຈະບໍ່ສະແດງໃນການເລືອກລາຍຈ່າຍ ແຕ່ຂໍ້ມູນເກົ່າຍັງຄົງຢູ່
+      </p>
+    </div>
+  );
+}

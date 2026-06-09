@@ -13,6 +13,7 @@ import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { tripsTable } from "./trips";
 import { budgetCategoriesTable } from "./budgetCategories";
+import { advanceCashSubCategoriesTable } from "./advanceCashSubCategories";
 
 export const dailyExpensesTable = pgTable(
   "daily_expenses",
@@ -32,6 +33,10 @@ export const dailyExpensesTable = pgTable(
     exchangeRate: doublePrecision("exchange_rate").notNull().default(1),
     amountLak: doublePrecision("amount_lak").notNull().default(0),
     budgetAmount: doublePrecision("budget_amount"),
+    advanceCashSubCategoryId: integer("advance_cash_sub_category_id").references(
+      () => advanceCashSubCategoriesTable.id,
+      { onDelete: "set null" },
+    ),
     isNoBill: boolean("is_no_bill").notNull().default(false),
     remark: text("remark"),
     createdAt: timestamp("created_at", { withTimezone: true })
