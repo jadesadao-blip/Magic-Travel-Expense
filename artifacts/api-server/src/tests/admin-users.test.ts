@@ -142,6 +142,18 @@ vi.mock("@workspace/db", () => ({
                 },
               };
             },
+            leftJoin: function (_other: unknown, _on: unknown) {
+              return {
+                orderBy: function () {
+                  return Promise.resolve(state.userListRows);
+                },
+                where: function () {
+                  return Promise.resolve(
+                    state.updatedUserRow ? [state.updatedUserRow] : [],
+                  );
+                },
+              };
+            },
           };
         },
       };
@@ -175,6 +187,7 @@ vi.mock("@workspace/db", () => ({
   dailyExpensesTable: {},
   attachmentsTable: {},
   usersTable: {},
+  employeeLevelsTable: {},
 }));
 
 // ---------------------------------------------------------------------------

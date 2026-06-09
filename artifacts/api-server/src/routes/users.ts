@@ -1,7 +1,7 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import { eq, asc, and, ne } from "drizzle-orm";
 import { Readable } from "stream";
-import { db, usersTable } from "@workspace/db";
+import { db, usersTable, employeeLevelsTable } from "@workspace/db";
 import {
   GetCurrentUserResponse,
   UpdateCurrentUserBody,
@@ -155,11 +155,70 @@ router.get("/admin/users", requireAuth, requireAdmin, async (_req, res): Promise
       role: usersTable.role,
       department: usersTable.department,
       createdAt: usersTable.createdAt,
+      employeeLevelId: usersTable.employeeLevelId,
+      levelName: employeeLevelsTable.levelName,
     })
     .from(usersTable)
+    .leftJoin(employeeLevelsTable, eq(usersTable.employeeLevelId, employeeLevelsTable.id))
     .orderBy(asc(usersTable.id));
   res.json(users);
 });
+
+router.patch(
+  "/admin/users/:userId/level",
+  requireAuth,
+  requireAdmin,
+  async (req: Request, res: Response): Promise<void> => {
+    const userId = Number(req.params.userId);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      res.status(400).json({ error: "Invalid userId" });
+      return;
+    }
+    const { employeeLevelId } = req.body as { employeeLevelId?: unknown };
+    const levelId =
+      employeeLevelId === null || employeeLevelId === undefined
+        ? null
+        : Number(employeeLevelId);
+    if (levelId !== null && (!Number.isInteger(levelId) || levelId <= 0)) {
+      res.status(400).json({ error: "employeeLevelId must be a positive integer or null" });
+      return;
+    }
+    const [updated] = await db
+      .update(usersTable)
+      .set({ employeeLevelId: levelId })
+      .where(eq(usersTable.id, userId))
+      .returning({
+        id: usersTable.id,
+        employeeCode: usersTable.employeeCode,
+        fullName: usersTable.fullName,
+        email: usersTable.email,
+        role: usersTable.role,
+        department: usersTable.department,
+        createdAt: usersTable.createdAt,
+        employeeLevelId: usersTable.employeeLevelId,
+      });
+    if (!updated) {
+      res.status(404).json({ error: "User not found" });
+      return;
+    }
+    const [withLevel] = await db
+      .select({
+        id: usersTable.id,
+        employeeCode: usersTable.employeeCode,
+        fullName: usersTable.fullName,
+        email: usersTable.email,
+        role: usersTable.role,
+        department: usersTable.department,
+        createdAt: usersTable.createdAt,
+        employeeLevelId: usersTable.employeeLevelId,
+        levelName: employeeLevelsTable.levelName,
+      })
+      .from(usersTable)
+      .leftJoin(employeeLevelsTable, eq(usersTable.employeeLevelId, employeeLevelsTable.id))
+      .where(eq(usersTable.id, userId));
+    res.json(withLevel ?? updated);
+  },
+);
 
 router.patch(
   "/admin/users/:userId/role",

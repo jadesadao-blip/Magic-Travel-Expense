@@ -17,6 +17,11 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
+interface EmployeeLevel {
+  id: number;
+  levelName: string;
+}
+
 interface AdminUser {
   id: number;
   employeeCode: string | null;
@@ -25,6 +30,8 @@ interface AdminUser {
   role: string;
   department: string | null;
   createdAt: string;
+  employeeLevelId: number | null;
+  levelName: string | null;
 }
 
 const ROLE_OPTIONS = ["EMPLOYEE", "MANAGER", "FINANCE", "ADMIN"] as const;
@@ -46,11 +53,30 @@ async function fetchAdminUsers(): Promise<AdminUser[]> {
   return res.json();
 }
 
+async function fetchLevels(): Promise<EmployeeLevel[]> {
+  const res = await fetch("/api/employee-levels");
+  if (!res.ok) return [];
+  return res.json();
+}
+
 async function patchUserRole(userId: number, role: AssignableRole): Promise<AdminUser> {
   const res = await fetch(`/api/admin/users/${userId}/role`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ role }),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+async function patchUserLevel(userId: number, employeeLevelId: number | null): Promise<AdminUser> {
+  const res = await fetch(`/api/admin/users/${userId}/level`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ employeeLevelId }),
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
@@ -67,6 +93,9 @@ async function deleteUser(userId: number): Promise<void> {
   }
 }
 
+type PendingRole = Record<number, AssignableRole>;
+type PendingLevel = Record<number, number | null>;
+
 export default function AdminUsers() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
@@ -80,7 +109,14 @@ export default function AdminUsers() {
     enabled: currentUser?.role === "ADMIN",
   });
 
-  const [pendingRoles, setPendingRoles] = useState<Record<number, AssignableRole>>({});
+  const { data: levels } = useQuery<EmployeeLevel[]>({
+    queryKey: ["/api/employee-levels"],
+    queryFn: fetchLevels,
+    enabled: currentUser?.role === "ADMIN",
+  });
+
+  const [pendingRoles, setPendingRoles] = useState<PendingRole>({});
+  const [pendingLevels, setPendingLevels] = useState<PendingLevel>({});
   const [confirmDelete, setConfirmDelete] = useState<AdminUser | null>(null);
 
   const roleMutation = useMutation({
@@ -88,7 +124,7 @@ export default function AdminUsers() {
       patchUserRole(userId, role),
     onSuccess: (updated) => {
       queryClient.setQueryData<AdminUser[]>(["/api/admin/users"], (prev) =>
-        prev?.map((u) => (u.id === updated.id ? updated : u)) ?? prev,
+        prev?.map((u) => (u.id === updated.id ? { ...u, role: updated.role } : u)) ?? prev,
       );
       setPendingRoles((prev) => {
         const next = { ...prev };
@@ -96,6 +132,29 @@ export default function AdminUsers() {
         return next;
       });
       toast({ title: "ອັບເດດບົດບາດສຳເລັດ" });
+    },
+    onError: (err: Error) => {
+      toast({ variant: "destructive", title: "ຜິດພາດ", description: err.message });
+    },
+  });
+
+  const levelMutation = useMutation({
+    mutationFn: ({ userId, employeeLevelId }: { userId: number; employeeLevelId: number | null }) =>
+      patchUserLevel(userId, employeeLevelId),
+    onSuccess: (updated) => {
+      queryClient.setQueryData<AdminUser[]>(["/api/admin/users"], (prev) =>
+        prev?.map((u) =>
+          u.id === updated.id
+            ? { ...u, employeeLevelId: updated.employeeLevelId, levelName: updated.levelName }
+            : u,
+        ) ?? prev,
+      );
+      setPendingLevels((prev) => {
+        const next = { ...prev };
+        delete next[updated.id];
+        return next;
+      });
+      toast({ title: "ອັບເດດລະດັບສຳເລັດ" });
     },
     onError: (err: Error) => {
       toast({ variant: "destructive", title: "ຜິດພາດ", description: err.message });
@@ -121,14 +180,32 @@ export default function AdminUsers() {
     setPendingRoles((prev) => ({ ...prev, [userId]: role }));
   };
 
-  const handleSave = (userId: number) => {
+  const handleRoleSave = (userId: number) => {
     const role = pendingRoles[userId];
     if (!role) return;
     roleMutation.mutate({ userId, role });
   };
 
-  const handleCancel = (userId: number) => {
+  const handleRoleCancel = (userId: number) => {
     setPendingRoles((prev) => {
+      const next = { ...prev };
+      delete next[userId];
+      return next;
+    });
+  };
+
+  const handleLevelChange = (userId: number, val: string) => {
+    const levelId = val === "" ? null : Number(val);
+    setPendingLevels((prev) => ({ ...prev, [userId]: levelId }));
+  };
+
+  const handleLevelSave = (userId: number) => {
+    const levelId = pendingLevels[userId];
+    levelMutation.mutate({ userId, employeeLevelId: levelId ?? null });
+  };
+
+  const handleLevelCancel = (userId: number) => {
+    setPendingLevels((prev) => {
       const next = { ...prev };
       delete next[userId];
       return next;
@@ -166,7 +243,7 @@ export default function AdminUsers() {
           </button>
           <div>
             <h1 className="text-xl font-bold">ລາຍຊື່ຜູ້ໃຊ້</h1>
-            <p className="text-xs text-muted-foreground">ຈັດການບົດບາດຜູ້ໃຊ້ງານໃນລະບົບ</p>
+            <p className="text-xs text-muted-foreground">ຈັດການບົດບາດ ແລະ ລະດັບພະນັກງານ</p>
           </div>
         </div>
 
@@ -185,82 +262,134 @@ export default function AdminUsers() {
 
             {!isLoading && users && users.length > 0 && (
               <div className="space-y-2">
-                <div className="hidden md:grid md:grid-cols-[auto_1fr_1fr_160px_auto] gap-3 px-3 pb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide border-b border-border">
+                <div className="hidden md:grid md:grid-cols-[auto_1fr_1fr_150px_150px_auto] gap-3 px-3 pb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide border-b border-border">
                   <span className="w-16">ລະຫັດ</span>
                   <span>ຊື່</span>
                   <span>ອີເມວ</span>
                   <span>ບົດບາດ</span>
+                  <span>ລະດັບ</span>
                   <span></span>
                 </div>
 
                 {users.map((user) => {
                   const isSelf = user.id === currentUser?.id;
-                  const pending = pendingRoles[user.id];
-                  const isDirty = pending !== undefined && pending !== user.role;
-                  const isSaving = roleMutation.isPending && roleMutation.variables?.userId === user.id;
+                  const pendingRole = pendingRoles[user.id];
+                  const isRoleDirty = pendingRole !== undefined && pendingRole !== user.role;
+                  const isRoleSaving = roleMutation.isPending && roleMutation.variables?.userId === user.id;
+
+                  const hasPendingLevel = user.id in pendingLevels;
+                  const pendingLevel = pendingLevels[user.id];
+                  const isLevelDirty =
+                    hasPendingLevel && pendingLevel !== (user.employeeLevelId ?? null);
+                  const isLevelSaving = levelMutation.isPending && levelMutation.variables?.userId === user.id;
+
                   const isDeleting = deleteMutation.isPending && deleteMutation.variables === user.id;
+                  const isBusy = isRoleSaving || isLevelSaving || isDeleting;
+
+                  const levelSelectValue = hasPendingLevel
+                    ? String(pendingLevel ?? "")
+                    : String(user.employeeLevelId ?? "");
+
                   return (
                     <div
                       key={user.id}
-                      className="grid grid-cols-1 md:grid-cols-[auto_1fr_1fr_160px_auto] gap-2 md:gap-3 items-center p-3 rounded-xl border border-border bg-card/50"
+                      className="grid grid-cols-1 md:grid-cols-[auto_1fr_1fr_150px_150px_auto] gap-2 md:gap-3 items-start p-3 rounded-xl border border-border bg-card/50"
                     >
-                      <span className="text-xs font-mono text-muted-foreground w-16 shrink-0 truncate">
+                      <span className="text-xs font-mono text-muted-foreground w-16 shrink-0 truncate pt-1">
                         {user.employeeCode ?? `#${user.id}`}
                       </span>
-                      <span className="text-sm font-medium truncate">{user.fullName}</span>
-                      <span className="text-xs text-muted-foreground truncate">
+                      <span className="text-sm font-medium truncate pt-1">{user.fullName}</span>
+                      <span className="text-xs text-muted-foreground truncate pt-1">
                         {user.email ?? "—"}
                       </span>
 
-                      {isSelf ? (
-                        <div className="flex flex-col gap-0.5">
-                          <span className="text-sm px-2 py-1 rounded border border-border bg-muted text-muted-foreground w-full md:w-auto">
+                      {/* Role column */}
+                      <div className="flex flex-col gap-1">
+                        <label className="text-[10px] text-muted-foreground md:hidden">ບົດບາດ</label>
+                        {isSelf ? (
+                          <span className="text-sm px-2 py-1 rounded border border-border bg-muted text-muted-foreground">
                             {ROLE_LABELS[user.role] ?? user.role}
                           </span>
-                          <span className="text-[10px] text-muted-foreground leading-tight">
-                            ບໍ່ສາມາດປ່ຽນບົດບາດຕົນເອງ
-                          </span>
-                        </div>
-                      ) : (
+                        ) : (
+                          <>
+                            <select
+                              value={pendingRole ?? user.role}
+                              onChange={(e) =>
+                                handleRoleChange(user.id, e.target.value as AssignableRole)
+                              }
+                              disabled={isBusy}
+                              className="text-sm bg-background border border-border rounded px-2 py-1 w-full focus:outline-none focus:ring-1 focus:ring-primary"
+                            >
+                              {ROLE_OPTIONS.map((r) => (
+                                <option key={r} value={r}>
+                                  {ROLE_LABELS[r]}
+                                </option>
+                              ))}
+                            </select>
+                            {isRoleDirty && (
+                              <div className="flex gap-1">
+                                <button
+                                  onClick={() => handleRoleSave(user.id)}
+                                  disabled={isRoleSaving}
+                                  className="text-xs px-2 py-0.5 rounded bg-primary text-primary-foreground font-semibold hover:bg-primary/90 disabled:opacity-50"
+                                >
+                                  {isRoleSaving ? "..." : "ບັນທຶກ"}
+                                </button>
+                                <button
+                                  onClick={() => handleRoleCancel(user.id)}
+                                  disabled={isRoleSaving}
+                                  className="text-xs px-2 py-0.5 rounded border border-border hover:bg-muted text-muted-foreground"
+                                >
+                                  ຍົກເລີກ
+                                </button>
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
+
+                      {/* Level column */}
+                      <div className="flex flex-col gap-1">
+                        <label className="text-[10px] text-muted-foreground md:hidden">ລະດັບ</label>
                         <select
-                          value={pending ?? user.role}
-                          onChange={(e) =>
-                            handleRoleChange(user.id, e.target.value as AssignableRole)
-                          }
-                          disabled={isSaving || isDeleting}
-                          className="text-sm bg-background border border-border rounded px-2 py-1 w-full md:w-auto focus:outline-none focus:ring-1 focus:ring-primary"
+                          value={levelSelectValue}
+                          onChange={(e) => handleLevelChange(user.id, e.target.value)}
+                          disabled={isBusy}
+                          className="text-sm bg-background border border-border rounded px-2 py-1 w-full focus:outline-none focus:ring-1 focus:ring-primary"
                         >
-                          {ROLE_OPTIONS.map((r) => (
-                            <option key={r} value={r}>
-                              {ROLE_LABELS[r]}
+                          <option value="">— ບໍ່ມີ —</option>
+                          {(levels ?? []).map((lv) => (
+                            <option key={lv.id} value={String(lv.id)}>
+                              {lv.levelName}
                             </option>
                           ))}
                         </select>
-                      )}
-
-                      <div className="flex gap-2 items-center justify-end">
-                        {!isSelf && isDirty && (
-                          <>
+                        {isLevelDirty && (
+                          <div className="flex gap-1">
                             <button
-                              onClick={() => handleSave(user.id)}
-                              disabled={isSaving}
-                              className="text-xs px-3 py-1 rounded bg-primary text-primary-foreground font-semibold hover:bg-primary/90 disabled:opacity-50"
+                              onClick={() => handleLevelSave(user.id)}
+                              disabled={isLevelSaving}
+                              className="text-xs px-2 py-0.5 rounded bg-primary text-primary-foreground font-semibold hover:bg-primary/90 disabled:opacity-50"
                             >
-                              {isSaving ? "..." : "ບັນທຶກ"}
+                              {isLevelSaving ? "..." : "ບັນທຶກ"}
                             </button>
                             <button
-                              onClick={() => handleCancel(user.id)}
-                              disabled={isSaving}
-                              className="text-xs px-2 py-1 rounded border border-border hover:bg-muted text-muted-foreground"
+                              onClick={() => handleLevelCancel(user.id)}
+                              disabled={isLevelSaving}
+                              className="text-xs px-2 py-0.5 rounded border border-border hover:bg-muted text-muted-foreground"
                             >
                               ຍົກເລີກ
                             </button>
-                          </>
+                          </div>
                         )}
+                      </div>
+
+                      {/* Actions */}
+                      <div className="flex gap-2 items-center justify-end pt-1">
                         {!isSelf && (
                           <button
                             onClick={() => setConfirmDelete(user)}
-                            disabled={isDeleting || isSaving}
+                            disabled={isBusy}
                             className="w-8 h-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-40"
                             title="ລຶບຜູ້ໃຊ້"
                           >

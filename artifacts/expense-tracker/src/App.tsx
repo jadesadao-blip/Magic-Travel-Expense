@@ -19,6 +19,7 @@ import TripSummary from "@/pages/trips/summary";
 import NotFound from "@/pages/not-found";
 import AdminCategories from "@/pages/admin/categories";
 import AdminUsers from "@/pages/admin/users";
+import AdminLevels from "@/pages/admin/levels";
 import ApprovalsPage from "@/pages/approvals";
 
 // ---------------------------------------------------------------------------
@@ -209,6 +210,7 @@ function ProtectedRoutes() {
                 <Route path="/approvals" component={ApprovalsPage} />
                 <Route path="/admin/categories" component={AdminCategories} />
                 <Route path="/admin/users" component={AdminUsers} />
+                <Route path="/admin/levels" component={AdminLevels} />
                 <Route component={NotFound} />
               </Switch>
             </AppLayout>
