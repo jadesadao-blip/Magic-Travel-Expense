@@ -1,6 +1,6 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, Plane, Settings as SettingsIcon, ShieldCheck, Users, ClipboardCheck, Layers, Tag } from "lucide-react";
+import { LayoutDashboard, Plane, Settings as SettingsIcon, ShieldCheck, Users, ClipboardCheck, Layers, Tag, Wallet } from "lucide-react";
 import { useGetCurrentUser, useListTrips, getListTripsQueryKey } from "@workspace/api-client-react";
 
 interface AppLayoutProps {
@@ -11,6 +11,8 @@ export default function AppLayout({ children }: AppLayoutProps) {
   const [location] = useLocation();
   const { data: user } = useGetCurrentUser();
   const isManager = user?.role === "MANAGER" || user?.role === "ADMIN";
+  const canSeeAdvancesLedger =
+    user?.role === "MANAGER" || user?.role === "FINANCE" || user?.role === "ADMIN";
 
   const { data: trips } = useListTrips({
     query: { queryKey: getListTripsQueryKey(), enabled: isManager },
@@ -24,6 +26,9 @@ export default function AppLayout({ children }: AppLayoutProps) {
     { href: "/trips", label: "ການເດີນທາງ", icon: Plane },
     ...(isManager
       ? [{ href: "/approvals", label: "ການອະນຸມັດ", icon: ClipboardCheck, badge: pendingApprovalCount }]
+      : []),
+    ...(canSeeAdvancesLedger
+      ? [{ href: "/advances", label: "ທະບຽນເງິນແຮ", icon: Wallet }]
       : []),
     { href: "/settings", label: "ຕັ້ງຄ່າ", icon: SettingsIcon },
     ...(user?.role === "ADMIN"

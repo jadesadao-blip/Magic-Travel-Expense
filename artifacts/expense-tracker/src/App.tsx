@@ -22,6 +22,7 @@ import AdminUsers from "@/pages/admin/users";
 import AdminLevels from "@/pages/admin/levels";
 import AdminAdvanceCash from "@/pages/admin/advanceCash";
 import ApprovalsPage from "@/pages/approvals";
+import AdvancesPage from "@/pages/advances";
 
 // ---------------------------------------------------------------------------
 // Dev-only components
@@ -283,6 +284,7 @@ function ProtectedRoutes() {
                 <Route path="/trips/:id/summary" component={TripSummary} />
                 <Route path="/settings" component={Settings} />
                 <Route path="/approvals" component={ApprovalsPage} />
+                <Route path="/advances" component={AdvancesPage} />
                 <Route path="/admin/categories" component={AdminCategories} />
                 <Route path="/admin/users" component={AdminUsers} />
                 <Route path="/admin/levels" component={AdminLevels} />
