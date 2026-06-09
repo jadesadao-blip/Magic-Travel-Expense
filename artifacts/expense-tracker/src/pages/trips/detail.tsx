@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { useRoute, useLocation, Link } from "wouter";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, useQuery } from "@tanstack/react-query";
 import {
   useGetTrip, getGetTripQueryKey,
   useGetTripTimeline, getGetTripTimelineQueryKey,
@@ -45,6 +45,7 @@ import {
   ArrowLeft, Receipt, TrendingDown, TrendingUp, Minus,
   CheckCircle, XCircle, Banknote, SendHorizonal, Play,
   MoreVertical, Pencil, Trash2, AlertTriangle, FileText, RotateCcw,
+  ChevronDown, ChevronUp,
 } from "lucide-react";
 import { categoryLabel } from "@/lib/utils";
 import { storageUrl } from "@/lib/storage";
@@ -60,6 +61,13 @@ const CATEGORY_DOT_COLORS = [
   "bg-rose-500", "bg-cyan-500", "bg-orange-500", "bg-pink-500",
   "bg-teal-500", "bg-indigo-500",
 ];
+
+interface SubCat { id: number; name: string; isActive: boolean; }
+
+function isAdvanceCash(name: string | null | undefined): boolean {
+  if (!name) return false;
+  return name === "ເງິນແຮ" || name.startsWith("V.");
+}
 
 function StatusBadge({ status }: { status: string }) {
   const configs: Record<string, { label: string; className: string }> = {
@@ -90,6 +98,16 @@ export default function TripDetail() {
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
   const [rejectionNoteInput, setRejectionNoteInput] = useState("");
+  const [advanceCashExpanded, setAdvanceCashExpanded] = useState(false);
+
+  const { data: advanceCashSubCats = [] } = useQuery<SubCat[]>({
+    queryKey: ["advance-cash-sub-categories"],
+    queryFn: async () => {
+      const res = await fetch("/api/advance-cash-sub-categories");
+      if (!res.ok) return [];
+      return res.json();
+    },
+  });
 
   const { data: trip, isLoading: isLoadingTrip } = useGetTrip(tripId, {
     query: { enabled: !!tripId, queryKey: getGetTripQueryKey(tripId) },
@@ -233,7 +251,24 @@ export default function TripDetail() {
   const isOverBudget = trip.totalSpent > trip.totalBudget && trip.totalBudget > 0;
   const isPending = transitionMutation.isPending;
 
-  const advanceCats = (trip.categories ?? []).filter((c) => c.categoryName.startsWith("V."));
+  const advanceCats = (trip.categories ?? []).filter((c) => isAdvanceCash(c.categoryName));
+  const totalAdvance = advanceCats.reduce((s, c) => s + c.allocatedAmountLak, 0);
+  const netBalance = totalAdvance - trip.totalSpent;
+
+  const subCatMap = useMemo(() => new Map(advanceCashSubCats.map((s) => [s.id, s.name])), [advanceCashSubCats]);
+
+  const subCatSpending = useMemo(() => {
+    const m = new Map<number, number>();
+    (timeline ?? []).forEach((day) => {
+      day.expenses.forEach((exp) => {
+        const cat = trip.categories?.find((c) => c.id === exp.categoryId);
+        if (isAdvanceCash(cat?.categoryName) && exp.advanceCashSubCategoryId) {
+          m.set(exp.advanceCashSubCategoryId, (m.get(exp.advanceCashSubCategoryId) ?? 0) + exp.amountLak);
+        }
+      });
+    });
+    return m;
+  }, [timeline, trip.categories]);
 
   const budgetPct = trip.totalBudget > 0
     ? Math.min(Math.round((trip.totalSpent / trip.totalBudget) * 100), 100)
@@ -481,209 +516,71 @@ export default function TripDetail() {
         </div>
       )}
 
-      {/* ── Budget Overview Card ── */}
-      <Card className="bg-primary text-primary-foreground border border-primary/80">
-        <CardContent className="p-5 space-y-3">
-          <div className="flex justify-between items-center">
-            <span className="text-sm opacity-75 font-medium">ຈ່າຍໄປແລ້ວ</span>
-            <span className="text-sm opacity-75 font-medium">ງົບປະມານທັງໝົດ</span>
-          </div>
-          <div className="flex justify-between items-end">
-            <span
-              className={`text-2xl font-num font-extrabold tabular-nums leading-none ${
-                isOverBudget ? "text-destructive-foreground bg-destructive px-2 py-0.5 rounded-lg" : ""
-              }`}
-            >
-              {formatMoney(trip.totalSpent)}
-            </span>
-            <span className="text-lg font-num font-bold tabular-nums opacity-90">
-              {formatMoney(trip.totalBudget)}
-            </span>
-          </div>
-          <div className="w-full h-2 bg-primary-foreground/20 rounded-full overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all duration-500 ${
-                isOverBudget ? "bg-destructive-foreground" : "bg-primary-foreground"
-              }`}
-              style={{ width: `${budgetPct}%` }}
-            />
-          </div>
-          <div className="flex justify-between items-center">
-            <span className="text-[11px] opacity-60">
-              {trip.totalBudget > 0 ? `${budgetPct}% ຂອງງົບ` : "ຍັງບໍ່ມີງົບ"}
-            </span>
-            <span className={`text-[11px] font-semibold ${isOverBudget ? "text-destructive-foreground" : "opacity-75"}`}>
-              {isOverBudget
-                ? `ເກີນ ${formatMoney(trip.totalSpent - trip.totalBudget)}`
-                : `ເຫຼືອ ${formatMoney(trip.totalBudget - trip.totalSpent)}`}
-            </span>
-          </div>
-        </CardContent>
-      </Card>
+      {/* ── 3 Summary Cards ── */}
+      <div className="grid grid-cols-3 gap-2">
+        {/* Card 1: Total Spent */}
+        <div className="rounded-xl border border-border/60 bg-card p-3 space-y-0.5">
+          <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-semibold truncate">ຈ່າຍໄປ</p>
+          <p className={`text-base font-num font-extrabold tabular-nums leading-tight ${isOverBudget ? "text-destructive" : ""}`}>
+            {formatMoneyCompact(trip.totalSpent)}
+          </p>
+          <p className="text-[10px] text-muted-foreground">
+            {trip.totalBudget > 0 ? `${budgetPct}% ຂອງງົບ` : "ຍັງບໍ່ມີງົບ"}
+          </p>
+        </div>
 
-      {/* ── Advance Cash Breakdown Card ── */}
-      {advanceCats.length > 0 && (
-        <Card className="border border-amber-500/25 bg-amber-500/5">
-          <CardContent className="p-4 space-y-4">
+        {/* Card 2: Advance Cash */}
+        <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 space-y-0.5">
+          <p className="text-[10px] text-amber-600 dark:text-amber-400 uppercase tracking-wide font-semibold truncate">ເງິນແຮ</p>
+          <p className="text-base font-num font-extrabold tabular-nums text-amber-600 dark:text-amber-400 leading-tight">
+            {formatMoneyCompact(totalAdvance)}
+          </p>
+          <p className="text-[10px] text-muted-foreground">ທຶນທີ່ໄດ້ຮັບ</p>
+        </div>
 
-            {/* Card header */}
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Banknote className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                <p className="text-xs font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider">
-                  ເງິນສົດທີ່ໄດ້ຮັບ
-                </p>
-              </div>
-              <div className="text-right">
-                <p className="text-xl font-num font-extrabold tabular-nums text-amber-600 dark:text-amber-400 leading-tight">
-                  {formatMoney(advanceCats.reduce((s, c) => s + c.allocatedAmountLak, 0))}
-                </p>
-                {advanceCats.length === 1 && advanceCats[0].currency !== "LAK" && (
-                  <p className="text-[10px] text-muted-foreground">
-                    {advanceCats[0].allocatedAmount.toLocaleString()} {advanceCats[0].currency}
-                  </p>
-                )}
-              </div>
-            </div>
+        {/* Card 3: Net Balance */}
+        <div className={`rounded-xl border p-3 space-y-0.5 ${netBalance >= 0 ? "border-emerald-500/25 bg-emerald-500/5" : "border-destructive/25 bg-destructive/5"}`}>
+          <p className={`text-[10px] uppercase tracking-wide font-semibold truncate ${netBalance >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-destructive"}`}>
+            {netBalance >= 0 ? "ສົ່ງຄືນ" : "ຕ້ອງການ"}
+          </p>
+          <p className={`text-base font-num font-extrabold tabular-nums leading-tight ${netBalance >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-destructive"}`}>
+            {formatMoneyCompact(Math.abs(netBalance))}
+          </p>
+          <p className="text-[10px] text-muted-foreground">ດຸ່ນດ່ຽງ</p>
+        </div>
+      </div>
 
-            {/* Per-category rows */}
-            <div className="space-y-4">
-              {advanceCats.map((cat) => {
-                const catPct = cat.allocatedAmountLak > 0
-                  ? Math.min((cat.spentAmount / cat.allocatedAmountLak) * 100, 100)
-                  : 0;
-                const isCatOver = cat.spentAmount > cat.allocatedAmountLak;
-                const rateEntry = trip.exchangeRates.find((r) => r.currency === cat.currency);
-
-                return (
-                  <div key={cat.id} className="space-y-2">
-                    {/* Name + amounts — justify-between */}
-                    <div className="flex justify-between items-start gap-2">
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold leading-tight truncate">{cat.categoryName}</p>
-                        {cat.subItem && (
-                          <p className="text-[10px] text-muted-foreground mt-0.5 truncate">{cat.subItem}</p>
-                        )}
-                        <p className="text-[11px] text-muted-foreground mt-0.5">
-                          {cat.allocatedAmount.toLocaleString()}{" "}{cat.currency}
-                          {rateEntry && cat.currency !== "LAK" && (
-                            <span className="opacity-55 ml-1">
-                              @ {rateEntry.rate.toLocaleString()} ₭/{cat.currency}
-                            </span>
-                          )}
-                        </p>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <p className={`text-sm font-num font-bold tabular-nums leading-tight ${
-                          isCatOver ? "text-destructive" : "text-foreground"
-                        }`}>
-                          {formatMoney(cat.allocatedAmountLak)}
-                        </p>
-                        <p className="text-[11px] text-muted-foreground mt-0.5">
-                          ໃຊ້ {formatMoney(cat.spentAmount)}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Progress bar */}
-                    <div className="w-full h-2 bg-primary/15 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all duration-500 ${
-                          isCatOver ? "bg-destructive" : catPct > 80 ? "bg-amber-500" : "bg-primary"
-                        }`}
-                        style={{ width: `${catPct}%` }}
-                      />
-                    </div>
-
-                    {/* Pct + remaining — justify-between */}
-                    <div className="flex justify-between items-center text-[10px] text-muted-foreground">
-                      <span>ໃຊ້ {Math.round(catPct)}%</span>
-                      <span className={isCatOver ? "text-destructive font-semibold" : ""}>
-                        {isCatOver ? `ເກີນ ${formatMoney(cat.spentAmount - cat.allocatedAmountLak)}` : `ເຫຼືອ ${formatMoney(cat.remaining)}`}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Exchange Rates applied */}
-            {trip.exchangeRates.length > 0 && (
-              <div className="border-t border-border/30 pt-3 space-y-1.5">
-                <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">
-                  ອັດຕາແລກປ່ຽນ
-                </p>
-                {trip.exchangeRates.map((r) => (
-                  <div key={r.currency} className="flex justify-between items-center">
-                    <span className="text-xs text-muted-foreground font-medium">{r.currency}</span>
-                    <span className="text-xs font-num font-semibold tabular-nums">
-                      {r.rate.toLocaleString()} ₭
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Settlement verdict */}
-            {(() => {
-              const totalAdvance = advanceCats.reduce((s, c) => s + c.allocatedAmountLak, 0);
-              const balance = totalAdvance - trip.totalSpent;
-              const isPositive = balance >= 0;
-              return (
-                <div className={`rounded-xl px-4 py-3 ${
-                  isPositive
-                    ? "bg-primary/10 border border-primary/25"
-                    : "bg-destructive/10 border border-destructive/25"
-                }`}>
-                  <div className="flex justify-between items-center">
-                    <p className={`text-[11px] font-bold uppercase tracking-wider ${
-                      isPositive ? "text-primary" : "text-destructive"
-                    }`}>
-                      {isPositive ? "ຕ້ອງສົ່ງຄືນ" : "ຕ້ອງເບີກເພີ່ມ"}
-                    </p>
-                    <p className={`text-lg font-num font-extrabold tabular-nums ${
-                      isPositive ? "text-primary" : "text-destructive"
-                    }`}>
-                      {formatMoney(Math.abs(balance))}
-                    </p>
-                  </div>
-                  <div className="flex justify-between items-center mt-1.5">
-                    <span className="text-[10px] text-muted-foreground">ທຶນ {formatMoney(totalAdvance)}</span>
-                    <span className="text-[10px] text-muted-foreground">ຈ່າຍ {formatMoney(trip.totalSpent)}</span>
-                  </div>
-                </div>
-              );
-            })()}
-          </CardContent>
-        </Card>
-      )}
-
-      {/* ── Budget Categories ── */}
+      {/* ── Spend by Category ── */}
       {trip.categories && trip.categories.length > 0 && (
-        <div>
-          <h3 className="text-sm font-bold mb-3 px-1">ໝວດໝູ່ງົບປະມານ</h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="space-y-2">
+          <h3 className="text-sm font-bold px-1">ສະຫຼຸບໝວດໝູ່ງົບ</h3>
+          <div className="space-y-2">
             {trip.categories.map((cat, catIdx) => {
               const perc = cat.allocatedAmountLak > 0
                 ? (cat.spentAmount / cat.allocatedAmountLak) * 100
                 : 0;
               const isCatOver = cat.spentAmount > cat.allocatedAmountLak;
               const dotColor = categoryColorMap.get(cat.id);
+              const isAC = isAdvanceCash(cat.categoryName);
               const catN = catIdx + 1;
               return (
-                <Card key={cat.id} className="text-sm">
-                  <CardContent className="p-3 space-y-2">
-                    {/* Name + spent — justify-between */}
-                    <div className="flex justify-between items-center gap-2">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        {dotColor && (
-                          <span className={`inline-block w-2.5 h-2.5 rounded-full shrink-0 ${dotColor}`} />
+                <div key={cat.id}>
+                  <div
+                    className={`rounded-xl border bg-card p-3 space-y-2 ${isAC ? "border-amber-500/25 cursor-pointer active:bg-muted/30" : "border-border/50"}`}
+                    onClick={() => isAC && setAdvanceCashExpanded((e) => !e)}
+                  >
+                    {/* Name row */}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                        {dotColor && <span className={`inline-block w-2.5 h-2.5 rounded-full shrink-0 ${dotColor}`} />}
+                        <span className="font-semibold text-xs truncate">{cat.categoryName}</span>
+                        {isAC && (
+                          <span className="shrink-0 text-amber-500">
+                            {advanceCashExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                          </span>
                         )}
-                        <span className="font-semibold text-xs leading-tight truncate">{cat.categoryName}</span>
                       </div>
-                      <span className={`font-num font-bold tabular-nums text-sm shrink-0 ${
-                        isCatOver ? "text-destructive" : ""
-                      }`}>
+                      <span className={`font-num font-bold tabular-nums text-sm shrink-0 ${isCatOver ? "text-destructive" : ""}`}>
                         {formatMoney(cat.spentAmount)}
                       </span>
                     </div>
@@ -695,27 +592,55 @@ export default function TripDetail() {
                     {/* Progress bar */}
                     <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
                       <div
-                        className={`h-full rounded-full ${
-                          isCatOver ? "bg-destructive" : perc > 80 ? "bg-warning" : "bg-primary"
-                        }`}
+                        className={`h-full rounded-full transition-all ${isCatOver ? "bg-destructive" : perc > 80 ? "bg-warning" : isAC ? "bg-amber-500" : "bg-primary"}`}
                         style={{ width: `${Math.min(perc, 100)}%` }}
                         data-testid={`cat-bar-fill-${catN}`}
                       />
                     </div>
 
-                    {/* Remaining + budget — justify-between */}
+                    {/* Stats row */}
                     <div className="flex justify-between items-center text-[10px] text-muted-foreground">
                       <span data-testid={`cat-remaining-${catN}`}>
-                        ເຫຼືອ {formatMoney(cat.remaining)}
+                        {isCatOver
+                          ? <span className="text-destructive font-semibold">ເກີນ {formatMoney(cat.spentAmount - cat.allocatedAmountLak)}</span>
+                          : `ເຫຼືອ ${formatMoney(cat.remaining)}`}
                       </span>
-                      <span>
-                        {cat.allocatedAmount.toLocaleString()} {cat.currency}
-                        {" / "}
-                        {formatMoney(cat.allocatedAmountLak)}
-                      </span>
+                      <span>{cat.allocatedAmount.toLocaleString()} {cat.currency} / {formatMoney(cat.allocatedAmountLak)}</span>
                     </div>
-                  </CardContent>
-                </Card>
+                  </div>
+
+                  {/* Advance Cash expandable sub-category breakdown */}
+                  {isAC && advanceCashExpanded && (
+                    <div className="mt-1 ml-3 border-l-2 border-amber-500/20 pl-3 space-y-0.5 pb-1">
+                      {advanceCashSubCats.filter((sc) => sc.isActive).map((sc) => {
+                        const spent = subCatSpending.get(sc.id) ?? 0;
+                        return (
+                          <div key={sc.id} className="flex justify-between items-center py-1">
+                            <span className="text-xs text-muted-foreground">{sc.name}</span>
+                            <span className="text-xs font-num font-semibold tabular-nums">
+                              {spent > 0 ? formatMoney(spent) : <span className="text-muted-foreground/40">—</span>}
+                            </span>
+                          </div>
+                        );
+                      })}
+                      {(() => {
+                        const uncategorized = (timeline ?? [])
+                          .flatMap((d) => d.expenses)
+                          .filter((e) => {
+                            const c2 = trip.categories?.find((c) => c.id === e.categoryId);
+                            return isAdvanceCash(c2?.categoryName) && !e.advanceCashSubCategoryId;
+                          })
+                          .reduce((s, e) => s + e.amountLak, 0);
+                        return uncategorized > 0 ? (
+                          <div className="flex justify-between items-center py-1">
+                            <span className="text-xs text-muted-foreground italic">ບໍ່ລະບຸໝວດໝູ່</span>
+                            <span className="text-xs font-num font-semibold tabular-nums">{formatMoney(uncategorized)}</span>
+                          </div>
+                        ) : null;
+                      })()}
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>
@@ -883,6 +808,14 @@ export default function TripDetail() {
                                   className="text-[10px] bg-warning/10 text-warning px-1.5 py-0 border-warning/20"
                                 >
                                   ບໍ່ມີບິນ
+                                </Badge>
+                              )}
+                              {exp.advanceCashSubCategoryId != null && subCatMap.get(exp.advanceCashSubCategoryId) && (
+                                <Badge
+                                  variant="outline"
+                                  className="text-[10px] px-1.5 py-0 border-amber-500/30 text-amber-600 dark:text-amber-400"
+                                >
+                                  {subCatMap.get(exp.advanceCashSubCategoryId)}
                                 </Badge>
                               )}
                             </div>

@@ -10,7 +10,7 @@ import {
   type TripDetail,
   type AttachmentInput,
 } from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, useQuery } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
@@ -42,6 +42,13 @@ import {
 } from "lucide-react";
 
 type Mode = "scan" | "nobill";
+
+interface SubCat { id: number; name: string; isActive: boolean; }
+
+function isAdvanceCash(name: string | null | undefined): boolean {
+  if (!name) return false;
+  return name === "ເງິນແຮ" || name.startsWith("V.");
+}
 
 interface Props {
   trip: TripDetail;
@@ -87,7 +94,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
   }, [trip]);
 
   const defaultCategoryId = useMemo(() => {
-    const vCat = trip.categories?.find((c) => c.categoryName.startsWith("V."));
+    const vCat = trip.categories?.find((c) => isAdvanceCash(c.categoryName));
     if (vCat) return String(vCat.id);
     if (trip.categories?.length) return String(trip.categories[0].id);
     return "";
@@ -95,6 +102,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
 
   const [mode, setMode] = useState<Mode>("scan");
   const [categoryId, setCategoryId] = useState<string>(defaultCategoryId);
+  const [advanceCashSubCategoryId, setAdvanceCashSubCategoryId] = useState<number | null>(null);
   const [description, setDescription] = useState("");
   const [amountPaid, setAmountPaid] = useState("");
   const [currency, setCurrency] = useState("LAK");
@@ -109,6 +117,16 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
   const [fileName, setFileName] = useState("");
   const [uploading, setUploading] = useState(false);
   const [scanFailed, setScanFailed] = useState(false);
+
+  const { data: advanceCashSubCats = [] } = useQuery<SubCat[]>({
+    queryKey: ["advance-cash-sub-categories"],
+    queryFn: async () => {
+      const res = await fetch("/api/advance-cash-sub-categories");
+      if (!res.ok) return [];
+      return res.json();
+    },
+    staleTime: 5 * 60 * 1000,
+  });
 
   const requestUpload = useRequestUploadUrl();
   const scanReceipt = useScanReceipt();
@@ -139,6 +157,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
   function resetForm() {
     setMode("scan");
     setCategoryId(defaultCategoryId);
+    setAdvanceCashSubCategoryId(null);
     setDescription("");
     setAmountPaid("");
     setCurrency("LAK");
@@ -225,14 +244,17 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
     return Math.round(paid * rate);
   }, [amountPaid, exchangeRate]);
 
-  // Advance Cash (Category V) — balance display and warning
+  // Advance Cash categories — balance display and warning
   const advanceCash = useMemo(
     () =>
       (trip.categories ?? [])
-        .filter((c) => c.categoryName.startsWith("V."))
+        .filter((c) => isAdvanceCash(c.categoryName))
         .reduce((s, c) => s + c.allocatedAmountLak, 0),
     [trip.categories],
   );
+
+  const selectedCategory = trip.categories?.find((c) => String(c.id) === categoryId);
+  const isAdvanceCashSelected = isAdvanceCash(selectedCategory?.categoryName);
   const currentAdvanceBalance = advanceCash - (trip.totalSpent ?? 0);
   const exceedsAdvance =
     advanceCash > 0 && amountLak > 0 && amountLak > currentAdvanceBalance;
@@ -253,11 +275,16 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
       toast({ variant: "destructive", title: "ກະລຸນາປ້ອນໝາຍເຫດ", description: "ລາຍການບໍ່ມີບິນຕ້ອງມີໝາຍເຫດ." });
       return;
     }
+    if (isAdvanceCashSelected && !advanceCashSubCategoryId) {
+      toast({ variant: "destructive", title: "ກະລຸນາເລືອກໝວດໝູ່ຍ່ອຍ", description: "ລາຍຈ່າຍເງິນແຮຕ້ອງລະບຸໝວດໝູ່ຍ່ອຍ." });
+      return;
+    }
 
     createExpense.mutate({
       tripId: trip.id,
       data: {
         categoryId: categoryId ? Number(categoryId) : null,
+        advanceCashSubCategoryId: isAdvanceCashSelected ? (advanceCashSubCategoryId ?? null) : null,
         expenseDate: new Date(expenseDate).toISOString(),
         description: description.trim(),
         amountPaid: parseFloat(amountPaid),
@@ -444,7 +471,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
             {/* Category */}
             <div className="space-y-1.5">
               <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">ໝວດໝູ່ຫຼັກ (Main Category)</Label>
-              <Select value={categoryId} onValueChange={setCategoryId}>
+              <Select value={categoryId} onValueChange={(v) => { setCategoryId(v); setAdvanceCashSubCategoryId(null); }}>
                 <SelectTrigger className="expense-modal-input" data-testid="select-category">
                   <SelectValue placeholder="ເລືອກໝວດໝູ່ (ບໍ່ບັງຄັບ)" />
                 </SelectTrigger>
@@ -457,6 +484,30 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                 </SelectContent>
               </Select>
             </div>
+
+            {/* Advance Cash Sub-Category */}
+            {isAdvanceCashSelected && (
+              <div className="space-y-1.5">
+                <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">
+                  ໝວດໝູ່ຍ່ອຍ (ເງິນແຮ) <span className="text-red-400">*</span>
+                </Label>
+                <Select
+                  value={advanceCashSubCategoryId ? String(advanceCashSubCategoryId) : ""}
+                  onValueChange={(v) => setAdvanceCashSubCategoryId(v ? Number(v) : null)}
+                >
+                  <SelectTrigger className="expense-modal-input" data-testid="select-advance-sub-category">
+                    <SelectValue placeholder="ເລືອກໝວດໝູ່ຍ່ອຍ..." />
+                  </SelectTrigger>
+                  <SelectContent className="bg-[#111] border-white/10 text-white">
+                    {advanceCashSubCats.filter((s) => s.isActive).map((s) => (
+                      <SelectItem key={s.id} value={String(s.id)} className="focus:bg-[#E8FF00]/10 focus:text-[#E8FF00]">
+                        {s.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
 
             {/* Sub-item detail */}
             <div className="space-y-1.5">

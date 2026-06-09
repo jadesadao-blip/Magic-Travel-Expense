@@ -226,6 +226,8 @@ export interface Expense {
   categoryId?: number | null;
   /** @nullable */
   categoryName?: string | null;
+  /** @nullable */
+  advanceCashSubCategoryId?: number | null;
   expenseDate: string;
   dayNumber: number;
   description: string;
@@ -245,6 +247,8 @@ export interface Expense {
 export interface ExpenseInput {
   /** @nullable */
   categoryId?: number | null;
+  /** @nullable */
+  advanceCashSubCategoryId?: number | null;
   expenseDate: string;
   /** @minLength 1 */
   description: string;
@@ -261,6 +265,8 @@ export interface ExpenseInput {
 export interface ExpenseUpdate {
   /** @nullable */
   categoryId?: number | null;
+  /** @nullable */
+  advanceCashSubCategoryId?: number | null;
   expenseDate?: string;
   /** @minLength 1 */
   description?: string;

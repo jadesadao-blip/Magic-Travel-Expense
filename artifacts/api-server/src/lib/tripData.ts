@@ -223,6 +223,7 @@ export function serializeExpense(
     exchangeRate: expense.exchangeRate,
     amountLak: expense.amountLak,
     budgetAmount: expense.budgetAmount ?? null,
+    advanceCashSubCategoryId: expense.advanceCashSubCategoryId ?? null,
     isNoBill: expense.isNoBill,
     remark: expense.remark,
     attachments: attachments.map((a) => ({

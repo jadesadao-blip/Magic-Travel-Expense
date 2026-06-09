@@ -502,6 +502,7 @@ export const createExpenseBodyIsNoBillDefault = false;
 
 export const CreateExpenseBody = zod.object({
   "categoryId": zod.number().nullish(),
+  "advanceCashSubCategoryId": zod.number().int().nullable().optional(),
   "expenseDate": zod.coerce.date(),
   "description": zod.string().min(1),
   "amountPaid": zod.number(),
@@ -530,6 +531,7 @@ export const UpdateExpenseParams = zod.object({
 
 export const UpdateExpenseBody = zod.object({
   "categoryId": zod.number().nullish(),
+  "advanceCashSubCategoryId": zod.number().int().nullable().optional(),
   "expenseDate": zod.coerce.date().optional(),
   "description": zod.string().min(1).optional(),
   "amountPaid": zod.number().optional(),
@@ -549,6 +551,7 @@ export const UpdateExpenseResponse = zod.object({
   "tripId": zod.number(),
   "categoryId": zod.number().nullish(),
   "categoryName": zod.string().nullish(),
+  "advanceCashSubCategoryId": zod.number().nullish(),
   "expenseDate": zod.coerce.date(),
   "dayNumber": zod.number(),
   "description": zod.string(),

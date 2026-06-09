@@ -12,7 +12,7 @@ import {
   type Expense,
   type AttachmentInput,
 } from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, useQuery } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
@@ -44,6 +44,13 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react";
+
+interface SubCat { id: number; name: string; isActive: boolean; }
+
+function isAdvanceCash(name: string | null | undefined): boolean {
+  if (!name) return false;
+  return name === "ເງິນແຮ" || name.startsWith("V.");
+}
 
 interface Props {
   trip: TripDetail;
@@ -101,6 +108,19 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange }: 
   const [categoryId, setCategoryId] = useState<string>(
     expense?.categoryId != null ? String(expense.categoryId) : "",
   );
+  const [advanceCashSubCategoryId, setAdvanceCashSubCategoryId] = useState<number | null>(
+    expense?.advanceCashSubCategoryId ?? null,
+  );
+
+  const { data: advanceCashSubCats = [] } = useQuery<SubCat[]>({
+    queryKey: ["advance-cash-sub-categories"],
+    queryFn: async () => {
+      const res = await fetch("/api/advance-cash-sub-categories");
+      if (!res.ok) return [];
+      return res.json();
+    },
+    staleTime: 5 * 60 * 1000,
+  });
   const [description, setDescription] = useState(expense?.description ?? "");
   const [budgetAmount, setBudgetAmount] = useState(
     expense?.budgetAmount != null ? String(expense.budgetAmount) : "",
@@ -127,6 +147,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange }: 
     setLastExpenseId(expense.id);
     setMode(expense.isNoBill ? "nobill" : "scan");
     setCategoryId(expense.categoryId != null ? String(expense.categoryId) : "");
+    setAdvanceCashSubCategoryId(expense.advanceCashSubCategoryId ?? null);
     setDescription(expense.description ?? "");
     setBudgetAmount(expense.budgetAmount != null ? String(expense.budgetAmount) : "");
     setAmountPaid(expense.amountPaid != null ? String(expense.amountPaid) : "");
@@ -294,10 +315,19 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange }: 
         ? { fileType: existingAttachment.fileType, fileUrl: existingAttachment.fileUrl }
         : undefined;
 
+    const selectedCat = trip.categories?.find((c) => String(c.id) === categoryId);
+    const isAC = isAdvanceCash(selectedCat?.categoryName);
+
+    if (isAC && !advanceCashSubCategoryId) {
+      toast({ variant: "destructive", title: "ກະລຸນາເລືອກໝວດໝູ່ຍ່ອຍ", description: "ລາຍຈ່າຍເງິນແຮຕ້ອງລະບຸໝວດໝູ່ຍ່ອຍ." });
+      return;
+    }
+
     updateExpense.mutate({
       expenseId: expense.id,
       data: {
         categoryId: categoryId ? Number(categoryId) : null,
+        advanceCashSubCategoryId: isAC ? (advanceCashSubCategoryId ?? null) : null,
         expenseDate: new Date(expenseDate).toISOString(),
         description: description.trim(),
         amountPaid: parseFloat(amountPaid),
@@ -469,7 +499,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange }: 
             {/* Category */}
             <div className="space-y-1.5">
               <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">ໝວດໝູ່ຫຼັກ</Label>
-              <Select value={categoryId} onValueChange={setCategoryId}>
+              <Select value={categoryId} onValueChange={(v) => { setCategoryId(v); setAdvanceCashSubCategoryId(null); }}>
                 <SelectTrigger className="expense-modal-input" data-testid="select-category">
                   <SelectValue placeholder="ເລືອກໝວດໝູ່ (ບໍ່ບັງຄັບ)" />
                 </SelectTrigger>
@@ -482,6 +512,30 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange }: 
                 </SelectContent>
               </Select>
             </div>
+
+            {/* Advance Cash Sub-Category */}
+            {isAdvanceCash(trip.categories?.find((c) => String(c.id) === categoryId)?.categoryName) && (
+              <div className="space-y-1.5">
+                <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">
+                  ໝວດໝູ່ຍ່ອຍ (ເງິນແຮ) <span className="text-red-400">*</span>
+                </Label>
+                <Select
+                  value={advanceCashSubCategoryId ? String(advanceCashSubCategoryId) : ""}
+                  onValueChange={(v) => setAdvanceCashSubCategoryId(v ? Number(v) : null)}
+                >
+                  <SelectTrigger className="expense-modal-input" data-testid="select-advance-sub-category">
+                    <SelectValue placeholder="ເລືອກໝວດໝູ່ຍ່ອຍ..." />
+                  </SelectTrigger>
+                  <SelectContent className="bg-[#111] border-white/10 text-white">
+                    {advanceCashSubCats.filter((s) => s.isActive).map((s) => (
+                      <SelectItem key={s.id} value={String(s.id)} className="focus:bg-[#E8FF00]/10 focus:text-[#E8FF00]">
+                        {s.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
 
             {/* Description */}
             <div className="space-y-1.5">

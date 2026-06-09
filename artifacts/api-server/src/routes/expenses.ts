@@ -182,6 +182,7 @@ router.post(
       .values({
         tripId: trip.id,
         categoryId: data.categoryId ?? null,
+        advanceCashSubCategoryId: data.advanceCashSubCategoryId ?? null,
         expenseDate: toDateOnly(data.expenseDate),
         description: data.description,
         amountPaid: data.amountPaid,
@@ -286,6 +287,10 @@ router.patch(
       .set({
         categoryId:
           data.categoryId !== undefined ? data.categoryId : existing.categoryId,
+        advanceCashSubCategoryId:
+          data.advanceCashSubCategoryId !== undefined
+            ? data.advanceCashSubCategoryId
+            : existing.advanceCashSubCategoryId,
         expenseDate:
           data.expenseDate !== undefined
             ? toDateOnly(data.expenseDate)
