@@ -94,7 +94,7 @@ function getAutoSubItems(
       return {
         id: stableId,
         description: desc,
-        rawAmount: existing?.rawAmount ?? (amount > 0 ? formatCurrencyDisplay(amount) : ""),
+        rawAmount: existing?.rawAmount ?? formatCurrencyDisplay(amount),
         currency: "LAK" as const,
         autoCalc: false,
         managerException: true,
@@ -103,7 +103,7 @@ function getAutoSubItems(
     return {
       id: stableId,
       description: desc,
-      rawAmount: amount > 0 ? formatCurrencyDisplay(amount) : "",
+      rawAmount: formatCurrencyDisplay(amount),
       currency: "LAK" as const,
       autoCalc: true,
       managerException: false,

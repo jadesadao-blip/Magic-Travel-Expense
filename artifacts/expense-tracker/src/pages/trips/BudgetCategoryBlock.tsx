@@ -14,6 +14,14 @@ import type { SubItem, CategoryBlock } from "./tripTypes";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 
+const DESCRIPTION_SUGGESTIONS = [
+  "ຄ່າອາຫານ (Meals)",
+  "ຄ່າເດີນທາງ (Transport)",
+  "ຄ່າຮັບຮອງ (VIP)",
+  "ຄ່າລົງທະບຽນ (Registration)",
+  "ຄ່າທິບ (Tips)",
+];
+
 const ROMAN = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV","XVI","XVII","XVIII","XIX","XX"];
 function toRoman(n: number) { return ROMAN[n - 1] ?? String(n); }
 function stripRomanPrefix(name: string) {
@@ -152,6 +160,15 @@ export default function BudgetCategoryBlock({
 
       {/* Sub-items */}
       <div className="p-3 space-y-2">
+        {/* Datalist for description suggestions (non-auto-managed blocks only) */}
+        {!blockIsAutoManaged && (
+          <datalist id={`desc-suggestions-${block.id}`}>
+            {DESCRIPTION_SUGGESTIONS.map((s) => (
+              <option key={s} value={s} />
+            ))}
+          </datalist>
+        )}
+
         {block.subItems.map((item, subIdx) => {
           const isLocked = item.autoCalc === true && !item.managerException;
           const isManagerEditable = item.managerException === true;
@@ -172,6 +189,9 @@ export default function BudgetCategoryBlock({
                     placeholder="ລາຍລະອຽດ / ລາຍການຍ່ອຍ (ຖ້າມີ)"
                     value={item.description}
                     readOnly={isLocked || isManagerEditable}
+                    list={!isLocked && !isManagerEditable && !blockIsAutoManaged
+                      ? `desc-suggestions-${block.id}`
+                      : undefined}
                     onChange={(e) =>
                       !isLocked && !isManagerEditable
                         ? updateSubItem(subIdx, { description: e.target.value })
