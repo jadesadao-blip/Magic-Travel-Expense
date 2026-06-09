@@ -81,6 +81,7 @@ vi.mock("@workspace/api-client-react", async () => {
 
 vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  useQuery: () => ({ data: [], isLoading: false }),
 }));
 
 import ExpenseEntryModal from "./ExpenseEntryModal";

@@ -10,7 +10,6 @@ import {
   getListTripsQueryKey,
   getGetDashboardQueryKey,
 } from "@workspace/api-client-react";
-import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -109,6 +108,11 @@ export default function TripDetail() {
     },
   });
 
+  const subCatMap = useMemo(
+    () => new Map(advanceCashSubCats.map((s) => [s.id, s.name])),
+    [advanceCashSubCats],
+  );
+
   const { data: trip, isLoading: isLoadingTrip } = useGetTrip(tripId, {
     query: { enabled: !!tripId, queryKey: getGetTripQueryKey(tripId) },
   });
@@ -116,6 +120,19 @@ export default function TripDetail() {
   const { data: timeline, isLoading: isLoadingTimeline } = useGetTripTimeline(tripId, {
     query: { enabled: !!tripId, queryKey: getGetTripTimelineQueryKey(tripId) },
   });
+
+  const subCatSpending = useMemo(() => {
+    const m = new Map<number, number>();
+    (timeline ?? []).forEach((day) => {
+      day.expenses.forEach((exp) => {
+        const cat = (trip?.categories ?? []).find((c) => c.id === exp.categoryId);
+        if (isAdvanceCash(cat?.categoryName) && exp.advanceCashSubCategoryId) {
+          m.set(exp.advanceCashSubCategoryId, (m.get(exp.advanceCashSubCategoryId) ?? 0) + exp.amountLak);
+        }
+      });
+    });
+    return m;
+  }, [timeline, trip?.categories]);
 
   const { data: currentUser } = useGetCurrentUser({
     query: { queryKey: getGetCurrentUserQueryKey() },
@@ -254,21 +271,6 @@ export default function TripDetail() {
   const advanceCats = (trip.categories ?? []).filter((c) => isAdvanceCash(c.categoryName));
   const totalAdvance = advanceCats.reduce((s, c) => s + c.allocatedAmountLak, 0);
   const netBalance = totalAdvance - trip.totalSpent;
-
-  const subCatMap = useMemo(() => new Map(advanceCashSubCats.map((s) => [s.id, s.name])), [advanceCashSubCats]);
-
-  const subCatSpending = useMemo(() => {
-    const m = new Map<number, number>();
-    (timeline ?? []).forEach((day) => {
-      day.expenses.forEach((exp) => {
-        const cat = trip.categories?.find((c) => c.id === exp.categoryId);
-        if (isAdvanceCash(cat?.categoryName) && exp.advanceCashSubCategoryId) {
-          m.set(exp.advanceCashSubCategoryId, (m.get(exp.advanceCashSubCategoryId) ?? 0) + exp.amountLak);
-        }
-      });
-    });
-    return m;
-  }, [timeline, trip.categories]);
 
   const budgetPct = trip.totalBudget > 0
     ? Math.min(Math.round((trip.totalSpent / trip.totalBudget) * 100), 100)
