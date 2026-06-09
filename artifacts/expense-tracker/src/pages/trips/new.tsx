@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useLocation } from "wouter";
-import { format, parseISO } from "date-fns";
+import { format, parseISO, differenceInCalendarDays } from "date-fns";
 import {
   DndContext,
   closestCenter,
@@ -33,7 +33,7 @@ import {
   EXCHANGE_RATE_CURRENCIES,
   type BudgetCurrency,
 } from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -48,8 +48,68 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { Plus, Trash2, ArrowLeft, MapPin, Globe, ChevronDown } from "lucide-react";
 import BudgetCategoryBlock from "./BudgetCategoryBlock";
-import type { CategoryBlock, SubItem } from "./tripTypes";
+import ParticipantSelector from "./ParticipantSelector";
+import type { CategoryBlock, SubItem, Participant, EmployeeOption } from "./tripTypes";
 import { parseCurrencyInput, formatCurrencyDisplay, formatCurrencyBlur, emptyBlock } from "./currencyFormat";
+
+const PER_DIEM_CATEGORY = "ອັດຕາກິນຂອງພະນັກງານ";
+const ACCOMMODATION_CATEGORY = "ຄ່າທີ່ພັກ";
+
+function isAutoCalcCategory(name: string): boolean {
+  return name === PER_DIEM_CATEGORY || name === ACCOMMODATION_CATEGORY;
+}
+
+function computeTripDays(startDate: string, endDate: string): number {
+  try {
+    const s = parseISO(startDate.includes("T") ? startDate : startDate + "T00:00:00");
+    const e = parseISO(endDate.includes("T") ? endDate : endDate + "T00:00:00");
+    return Math.max(1, differenceInCalendarDays(e, s));
+  } catch {
+    return 1;
+  }
+}
+
+function getAutoSubItems(
+  categoryName: string,
+  participants: Participant[],
+  tripDays: number,
+  existingSubItems?: SubItem[],
+): SubItem[] {
+  if (participants.length === 0) return [];
+  const isPerDiem = categoryName === PER_DIEM_CATEGORY;
+  const isAccom = categoryName === ACCOMMODATION_CATEGORY;
+  if (!isPerDiem && !isAccom) return [];
+
+  return participants.map((p) => {
+    const stableId = `${p.id}-auto`;
+    const rate = isPerDiem ? p.perDiemRate : p.accommodationRate;
+    const factor = isAccom && p.roomType === "shared" ? 0.5 : 1;
+    const amount = tripDays * rate * factor;
+    const isManagerAccom = isAccom && p.role === "MANAGER";
+    const roomLabel = isAccom ? (p.roomType === "shared" ? " (ຫ້ອງລວມ)" : " (ຫ້ອງດ່ຽວ)") : "";
+    const desc = (p.userName || "—") + roomLabel;
+
+    if (isManagerAccom) {
+      const existing = existingSubItems?.find((s) => s.id === stableId);
+      return {
+        id: stableId,
+        description: desc,
+        rawAmount: existing?.rawAmount ?? (amount > 0 ? formatCurrencyDisplay(amount) : ""),
+        currency: "LAK" as const,
+        autoCalc: false,
+        managerException: true,
+      };
+    }
+    return {
+      id: stableId,
+      description: desc,
+      rawAmount: amount > 0 ? formatCurrencyDisplay(amount) : "",
+      currency: "LAK" as const,
+      autoCalc: true,
+      managerException: false,
+    };
+  });
+}
 
 const TRIP_PREFILL_KEY = "trip_prefill";
 
@@ -142,6 +202,17 @@ export default function TripNew() {
   const [endDate, setEndDate] = useState(new Date().toISOString().split("T")[0]);
   const [baseCurrency, setBaseCurrency] = useState("LAK");
   const [blocks, setBlocks] = useState<CategoryBlock[]>([]);
+  const [participants, setParticipants] = useState<Participant[]>([]);
+
+  const { data: employeeList = [], isLoading: empLoading } = useQuery<EmployeeOption[]>({
+    queryKey: ["/api/users/list"],
+    queryFn: async () => {
+      const res = await fetch("/api/users/list");
+      if (!res.ok) return [];
+      return res.json() as Promise<EmployeeOption[]>;
+    },
+  });
+
   const [exchangeRates, setExchangeRates] = useState<ExchangeRate[]>(() => {
     const saved = (cachedUser as unknown as Record<string, unknown>)?.defaultExchangeRates;
     if (Array.isArray(saved) && saved.length > 0) return saved as ExchangeRate[];
@@ -240,6 +311,34 @@ export default function TripNew() {
     setPrefillApplied(true);
   }, [catsLoading, categoryNames, prefillApplied]);
 
+  // ── Auto-calc: re-populate Per Diem / Accommodation blocks when participants or dates change ──
+  const autoCalcKey = JSON.stringify({
+    startDate,
+    endDate,
+    pts: participants.map((p) => ({
+      id: p.id,
+      userId: p.userId,
+      perDiemRate: p.perDiemRate,
+      accommodationRate: p.accommodationRate,
+      roomType: p.roomType,
+      role: p.role,
+    })),
+  });
+  const prevAutoCalcKeyRef = useRef("");
+
+  useEffect(() => {
+    if (autoCalcKey === prevAutoCalcKeyRef.current) return;
+    prevAutoCalcKeyRef.current = autoCalcKey;
+    const tripDays = computeTripDays(startDate, endDate);
+    setBlocks((prev) =>
+      prev.map((block) => {
+        if (!isAutoCalcCategory(block.categoryName) || participants.length === 0) return block;
+        const newSubItems = getAutoSubItems(block.categoryName, participants, tripDays, block.subItems);
+        return { ...block, subItems: newSubItems };
+      }),
+    );
+  }, [autoCalcKey]);
+
   // ── DnD sensors (mouse + touch) ───────────────────────────────────────
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -262,10 +361,32 @@ export default function TripNew() {
 
   function addBlock() {
     const firstFree = availableToAdd[0] ?? "";
-    setBlocks((prev) => [...prev, emptyBlock(firstFree)]);
+    if (isAutoCalcCategory(firstFree) && participants.length > 0) {
+      const tripDays = computeTripDays(startDate, endDate);
+      const autoSubItems = getAutoSubItems(firstFree, participants, tripDays);
+      setBlocks((prev) => [
+        ...prev,
+        { id: crypto.randomUUID(), categoryName: firstFree, subItems: autoSubItems },
+      ]);
+    } else {
+      setBlocks((prev) => [...prev, emptyBlock(firstFree)]);
+    }
   }
 
   function updateBlock(idx: number, updated: CategoryBlock) {
+    const old = blocks[idx];
+    if (
+      updated.categoryName !== old?.categoryName &&
+      isAutoCalcCategory(updated.categoryName) &&
+      participants.length > 0
+    ) {
+      const tripDays = computeTripDays(startDate, endDate);
+      const autoSubItems = getAutoSubItems(updated.categoryName, participants, tripDays);
+      setBlocks((prev) =>
+        prev.map((b, i) => (i === idx ? { ...updated, subItems: autoSubItems } : b)),
+      );
+      return;
+    }
     setBlocks((prev) => prev.map((b, i) => (i === idx ? updated : b)));
   }
 
@@ -474,6 +595,14 @@ export default function TripNew() {
             </div>
           </CardContent>
         </Card>
+
+        {/* ── Participants ──────────────────────────────────────────── */}
+        <ParticipantSelector
+          participants={participants}
+          onChange={setParticipants}
+          employees={employeeList}
+          isLoading={empLoading}
+        />
 
         {/* ── Budget Category Blocks ────────────────────────────────── */}
         <div className="space-y-3">

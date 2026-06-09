@@ -1,4 +1,4 @@
-import { Trash2, Plus, GripVertical } from "lucide-react";
+import { Trash2, Plus, GripVertical, Lock, PencilLine } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -68,6 +68,8 @@ export default function BudgetCategoryBlock({
       ? `${new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(blockTotal)} ${currencies[0]}`
       : `${block.subItems.length} ລາຍການ`;
 
+  const blockIsAutoManaged = block.subItems.some((s) => s.autoCalc || s.managerException);
+
   function updateSubItem(subIdx: number, patch: Partial<SubItem>) {
     onChange({
       ...block,
@@ -130,6 +132,11 @@ export default function BudgetCategoryBlock({
             </SelectContent>
           </Select>
         </div>
+        {blockIsAutoManaged && (
+          <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary border border-primary/20 font-semibold shrink-0">
+            AUTO
+          </span>
+        )}
         {allSameCurrency && blockTotal > 0 && (
           <span className="text-xs font-semibold text-primary shrink-0">{totalDisplay}</span>
         )}
@@ -145,82 +152,124 @@ export default function BudgetCategoryBlock({
 
       {/* Sub-items */}
       <div className="p-3 space-y-2">
-        {block.subItems.map((item, subIdx) => (
-          <div key={item.id} className="flex items-start gap-2">
-            <span className="text-xs text-muted-foreground font-mono pt-2.5 shrink-0 w-7 text-right">
-              {blockIndex + 1}.{subIdx + 1}
-            </span>
-            <div className="flex-1 space-y-1.5">
-              <Input
-                placeholder="ລາຍລະອຽດ / ລາຍການຍ່ອຍ (ຖ້າມີ)"
-                value={item.description}
-                onChange={(e) => updateSubItem(subIdx, { description: e.target.value })}
-                className="h-8 text-sm"
-              />
-              <div className="flex gap-2">
-                <Input
-                  inputMode="decimal"
-                  placeholder="0.00"
-                  value={item.rawAmount}
-                  onChange={(e) => {
-                    const v = e.target.value.replace(/[^0-9.]/g, "");
-                    const parts = v.split(".");
-                    const intFormatted = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-                    const formatted = parts.length > 1 ? `${intFormatted}.${parts[1]}` : intFormatted;
-                    updateSubItem(subIdx, { rawAmount: formatted });
-                  }}
-                  onBlur={(e) => {
-                    const formatted = formatCurrencyBlur(e.target.value);
-                    updateSubItem(subIdx, { rawAmount: formatted });
-                  }}
-                  onFocus={(e) => {
-                    const raw = e.target.value.replace(/,/g, "");
-                    updateSubItem(subIdx, {
-                      rawAmount: raw === "0.00" || raw === "0" ? "" : raw,
-                    });
-                  }}
-                  className="h-8 text-sm flex-1 font-mono"
-                />
-                <Select
-                  value={item.currency}
-                  onValueChange={(v) => updateSubItem(subIdx, { currency: v as BudgetCurrency })}
-                >
-                  <SelectTrigger className="h-8 w-[4.5rem] shrink-0 text-xs font-semibold">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {BUDGET_CURRENCIES.map((c) => (
-                      <SelectItem key={c} value={c} className="text-xs">
-                        {c}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            {block.subItems.length > 1 && (
-              <button
-                type="button"
-                onClick={() => removeSubItem(subIdx)}
-                className="mt-2 w-7 h-7 shrink-0 flex items-center justify-center rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
-                aria-label="ລຶບລາຍການ"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-        ))}
+        {block.subItems.map((item, subIdx) => {
+          const isLocked = item.autoCalc === true && !item.managerException;
+          const isManagerEditable = item.managerException === true;
 
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={addSubItem}
-          className="w-full h-7 text-xs text-muted-foreground hover:text-primary border border-dashed border-border hover:border-primary/40 mt-1"
-        >
-          <Plus className="w-3 h-3 mr-1" />
-          ເພີ່ມລາຍການຍ່ອຍ
-        </Button>
+          return (
+            <div
+              key={item.id}
+              className={`flex items-start gap-2 rounded-lg p-1.5 -mx-1.5 ${
+                isManagerEditable ? "bg-amber-500/5 border border-amber-500/20" : ""
+              } ${isLocked ? "bg-muted/30" : ""}`}
+            >
+              <span className="text-xs text-muted-foreground font-mono pt-2.5 shrink-0 w-7 text-right">
+                {blockIndex + 1}.{subIdx + 1}
+              </span>
+              <div className="flex-1 space-y-1.5">
+                <div className="flex items-center gap-1.5">
+                  <Input
+                    placeholder="ລາຍລະອຽດ / ລາຍການຍ່ອຍ (ຖ້າມີ)"
+                    value={item.description}
+                    readOnly={isLocked || isManagerEditable}
+                    onChange={(e) =>
+                      !isLocked && !isManagerEditable
+                        ? updateSubItem(subIdx, { description: e.target.value })
+                        : undefined
+                    }
+                    className={`h-8 text-sm ${isLocked || isManagerEditable ? "bg-muted/50 cursor-default select-none" : ""}`}
+                  />
+                  {isManagerEditable && (
+                    <span
+                      title="ຜູ້ຈັດການ — ສາມາດແກ້ໄຂຈຳນວນໄດ້"
+                      className="shrink-0 flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 border border-amber-500/30 font-semibold whitespace-nowrap"
+                    >
+                      <PencilLine className="w-2.5 h-2.5" />
+                      ຂໍ້ຍົກເວັ້ນ
+                    </span>
+                  )}
+                  {isLocked && (
+                    <Lock className="w-3 h-3 shrink-0 text-muted-foreground/60" />
+                  )}
+                </div>
+                <div className="flex gap-2">
+                  <Input
+                    inputMode="decimal"
+                    placeholder="0.00"
+                    value={item.rawAmount}
+                    readOnly={isLocked}
+                    onChange={(e) => {
+                      if (isLocked) return;
+                      const v = e.target.value.replace(/[^0-9.]/g, "");
+                      const parts = v.split(".");
+                      const intFormatted = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+                      const formatted = parts.length > 1 ? `${intFormatted}.${parts[1]}` : intFormatted;
+                      updateSubItem(subIdx, { rawAmount: formatted });
+                    }}
+                    onBlur={(e) => {
+                      if (isLocked) return;
+                      const formatted = formatCurrencyBlur(e.target.value);
+                      updateSubItem(subIdx, { rawAmount: formatted });
+                    }}
+                    onFocus={(e) => {
+                      if (isLocked) return;
+                      const raw = e.target.value.replace(/,/g, "");
+                      updateSubItem(subIdx, {
+                        rawAmount: raw === "0.00" || raw === "0" ? "" : raw,
+                      });
+                    }}
+                    className={`h-8 text-sm flex-1 font-mono ${
+                      isLocked ? "bg-muted/50 cursor-default text-muted-foreground" : ""
+                    } ${isManagerEditable ? "border-amber-500/40 focus-visible:ring-amber-500/30" : ""}`}
+                  />
+                  <Select
+                    value={item.currency}
+                    disabled={isLocked}
+                    onValueChange={(v) =>
+                      !isLocked ? updateSubItem(subIdx, { currency: v as BudgetCurrency }) : undefined
+                    }
+                  >
+                    <SelectTrigger
+                      className={`h-8 w-[4.5rem] shrink-0 text-xs font-semibold ${isLocked ? "opacity-60" : ""}`}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {BUDGET_CURRENCIES.map((c) => (
+                        <SelectItem key={c} value={c} className="text-xs">
+                          {c}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              {!isLocked && !isManagerEditable && block.subItems.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => removeSubItem(subIdx)}
+                  className="mt-2 w-7 h-7 shrink-0 flex items-center justify-center rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
+                  aria-label="ລຶບລາຍການ"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          );
+        })}
+
+        {!blockIsAutoManaged && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={addSubItem}
+            className="w-full h-7 text-xs text-muted-foreground hover:text-primary border border-dashed border-border hover:border-primary/40 mt-1"
+          >
+            <Plus className="w-3 h-3 mr-1" />
+            ເພີ່ມລາຍການຍ່ອຍ
+          </Button>
+        )}
       </div>
     </div>
   );

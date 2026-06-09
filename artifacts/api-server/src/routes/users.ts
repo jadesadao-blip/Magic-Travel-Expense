@@ -308,4 +308,26 @@ router.delete(
   },
 );
 
+router.get("/users/list", requireAuth, async (_req, res): Promise<void> => {
+  const rows = await db
+    .select({
+      id: usersTable.id,
+      fullName: usersTable.fullName,
+      employeeCode: usersTable.employeeCode,
+      role: usersTable.role,
+      perDiemRate: employeeLevelsTable.perDiemRate,
+      accommodationRate: employeeLevelsTable.accommodationRate,
+    })
+    .from(usersTable)
+    .leftJoin(employeeLevelsTable, eq(usersTable.employeeLevelId, employeeLevelsTable.id))
+    .orderBy(asc(usersTable.fullName));
+  res.json(
+    rows.map((u) => ({
+      ...u,
+      perDiemRate: u.perDiemRate ?? 0,
+      accommodationRate: u.accommodationRate ?? 0,
+    })),
+  );
+});
+
 export default router;

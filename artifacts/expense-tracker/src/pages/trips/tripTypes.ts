@@ -5,10 +5,31 @@ export interface SubItem {
   description: string;
   rawAmount: string;
   currency: BudgetCurrency;
+  autoCalc?: boolean;
+  managerException?: boolean;
 }
 
 export interface CategoryBlock {
   id: string;
   categoryName: string;
   subItems: SubItem[];
+}
+
+export interface Participant {
+  id: string;
+  userId: number | null;
+  userName: string;
+  role: string;
+  perDiemRate: number;
+  accommodationRate: number;
+  roomType: "single" | "shared";
+}
+
+export interface EmployeeOption {
+  id: number;
+  fullName: string;
+  employeeCode: string | null;
+  role: string;
+  perDiemRate: number;
+  accommodationRate: number;
 }
