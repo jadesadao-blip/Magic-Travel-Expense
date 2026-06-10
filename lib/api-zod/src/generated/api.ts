@@ -169,7 +169,8 @@ export const TripParticipantSchema = zod.object({
   "userId": zod.number().nullable(),
   "userName": zod.string(),
   "role": zod.string(),
-  "accommodationRate": zod.number()
+  "accommodationRate": zod.number(),
+  "levelNumber": zod.number().nullable().optional()
 });
 
 export const CreateTripBody = zod.object({

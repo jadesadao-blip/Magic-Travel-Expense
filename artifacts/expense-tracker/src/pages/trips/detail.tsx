@@ -62,10 +62,18 @@ const CATEGORY_DOT_COLORS = [
 ];
 
 const CATEGORY_BAR_COLORS = [
-  "#3B82F6", "#8B5CF6", "#F59E0B", "#10B981",
-  "#EF4444", "#06B6D4", "#F97316", "#EC4899",
-  "#14B8A6", "#6366F1",
+  "#22D3EE", "#A78BFA", "#FB923C", "#4ADE80",
+  "#F472B6", "#60A5FA", "#FBBF24", "#34D399",
+  "#E879F9", "#38BDF8",
 ];
+
+function getCurrencySymbol(currency: string): string {
+  const map: Record<string, string> = {
+    LAK: "₭", USD: "$", THB: "฿", EUR: "€", CNY: "¥",
+    SGD: "S$", KRW: "₩", JPY: "¥", VND: "₫", MYR: "RM", GBP: "£",
+  };
+  return map[currency] ?? currency;
+}
 
 interface SubCat { id: number; name: string; isActive: boolean; }
 
@@ -621,34 +629,23 @@ export default function TripDetail() {
       {/* ── Trip Context ── */}
       <div className="rounded-xl border border-border/50 bg-card p-4 space-y-3">
         <h3 className="text-sm font-bold">ຂໍ້ມູນການເດີນທາງ</h3>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="flex items-center gap-4">
           <div>
-            <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-semibold mb-1">ໄລຍະເວລາ</p>
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-semibold mb-0.5">ໄລຍະເວລາ</p>
             <p className="text-sm font-bold">
               {tripDays} <span className="text-xs font-normal text-muted-foreground">ວັນ</span>
             </p>
           </div>
-          {participantNames.length > 0 && (
+          {(trip.participants && trip.participants.length > 0 ? trip.participants.length : participantNames.length) > 0 && (
             <div>
-              <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-semibold mb-1">ຜູ້ເດີນທາງ</p>
+              <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-semibold mb-0.5">ຜູ້ເດີນທາງ</p>
               <p className="text-sm font-bold">
-                {participantNames.length} <span className="text-xs font-normal text-muted-foreground">ຄົນ</span>
+                {trip.participants && trip.participants.length > 0 ? trip.participants.length : participantNames.length}{" "}
+                <span className="text-xs font-normal text-muted-foreground">ທ່ານ</span>
               </p>
             </div>
           )}
         </div>
-        {participantNames.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {participantNames.map((name, i) => (
-              <span
-                key={i}
-                className="text-[11px] px-2.5 py-1 rounded-full bg-primary/10 text-primary border border-primary/20 font-semibold"
-              >
-                {name}
-              </span>
-            ))}
-          </div>
-        )}
         {tripExchangeRates.length > 0 && (
           <div>
             <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-semibold mb-1.5">ອັດຕາແລກປ່ຽນ</p>
@@ -666,48 +663,105 @@ export default function TripDetail() {
         )}
       </div>
 
+      {/* ── Travelers Summary ── */}
+      {(() => {
+        const fromParticipants = trip.participants && trip.participants.length > 0
+          ? (trip.participants as Array<{ userId: number | null; userName: string; role: string; accommodationRate: number; levelNumber?: number | null }>)
+          : null;
+        const travelers = fromParticipants
+          ? fromParticipants.map((p) => ({ name: p.userName, level: p.levelNumber ?? null }))
+          : participantNames.map((n) => ({ name: n, level: null }));
+        if (travelers.length === 0) return null;
+        return (
+          <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold">ສະຫຼຸບຜູ້ເດີນທາງ</h3>
+              <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-primary/15 text-primary border border-primary/30">
+                {travelers.length} ທ່ານ
+              </span>
+            </div>
+            <div className="space-y-2">
+              {travelers.map((t, i) => (
+                <div key={i} className="flex items-center justify-between gap-2 py-1.5 border-b border-border/20 last:border-0">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-7 h-7 rounded-full bg-primary/15 flex items-center justify-center shrink-0 text-primary text-[11px] font-bold">
+                      {t.name.charAt(0).toUpperCase()}
+                    </div>
+                    <span className="text-sm font-medium truncate">{t.name}</span>
+                  </div>
+                  {t.level != null ? (
+                    <span
+                      className="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full border"
+                      style={{
+                        color: CATEGORY_BAR_COLORS[(t.level - 1) % CATEGORY_BAR_COLORS.length],
+                        borderColor: CATEGORY_BAR_COLORS[(t.level - 1) % CATEGORY_BAR_COLORS.length] + "50",
+                        backgroundColor: CATEGORY_BAR_COLORS[(t.level - 1) % CATEGORY_BAR_COLORS.length] + "15",
+                      }}
+                    >
+                      Level {t.level}
+                    </span>
+                  ) : (
+                    <span className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border/40">
+                      ພະນັກງານ
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+
       {/* ── Advance Cash by Currency ── */}
       {advanceByCurrency.length > 0 && (
         <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-4 space-y-3">
-          <h3 className="text-sm font-bold text-amber-500">ສະຫຼຸບເງິນແຮຕາມສະກຸນ</h3>
-          <div className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-amber-500">ສະຫຼຸບເງິນແຮຕາມສະກຸນ</h3>
+            <span className="text-[10px] font-semibold text-amber-500/70 uppercase tracking-wide">ເງິນສົດທີ່ຕ້ອງກຽມ</span>
+          </div>
+          <div className="grid gap-2.5" style={{ gridTemplateColumns: advanceByCurrency.length === 1 ? "1fr" : "repeat(auto-fill, minmax(140px, 1fr))" }}>
             {advanceByCurrency.map(({ currency, amount, amountLak }) => {
-              const pct = totalAdvance > 0 ? Math.min((amountLak / totalAdvance) * 100, 100) : 0;
+              const sym = getCurrencySymbol(currency);
+              const formatted = currency === "LAK"
+                ? new Intl.NumberFormat("lo-LA").format(Math.round(amount))
+                : new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
               return (
-                <div key={currency} className="space-y-1">
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs font-bold text-amber-500">{currency}</span>
-                    <span className="text-xs font-mono font-semibold tabular-nums text-foreground">
-                      {new Intl.NumberFormat("en-US", {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      }).format(amount)}{" "}
-                      <span className="text-muted-foreground text-[10px]">{currency}</span>
-                    </span>
+                <div key={currency} className="rounded-lg border border-amber-500/30 bg-amber-500/8 p-3 space-y-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-bold text-amber-500/70 uppercase tracking-widest">{currency}</span>
                   </div>
-                  <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-amber-500 rounded-full transition-all duration-300"
-                      style={{ width: `${pct}%` }}
-                    />
+                  <div className="flex items-baseline gap-1">
+                    <span className="text-lg font-num font-extrabold tabular-nums text-amber-400 leading-tight">
+                      {sym !== currency ? sym : ""}{formatted}
+                    </span>
+                    {sym === currency && <span className="text-xs text-amber-500/60">{currency}</span>}
                   </div>
                   {currency !== "LAK" && amountLak > 0 && (
-                    <p className="text-[10px] text-muted-foreground text-right">
-                      ≈ {formatMoneyCompact(amountLak)}
-                    </p>
+                    <p className="text-[10px] text-amber-500/60 font-mono">≈ {formatMoneyCompact(amountLak)}</p>
                   )}
                 </div>
               );
             })}
           </div>
+          {advanceByCurrency.length > 1 && (
+            <div className="pt-1 border-t border-amber-500/15">
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-amber-500/70 font-semibold">ລວມທຽບ LAK</span>
+                <span className="font-num font-bold text-amber-400 tabular-nums">{formatMoneyCompact(totalAdvance)}</span>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
       {/* ── Spend by Category ── */}
       {trip.categories && trip.categories.length > 0 && (
         <div className="space-y-3">
-          <h3 className="text-sm font-bold px-0.5">ສະຫຼຸບໝວດໝູ່</h3>
-          <div className="rounded-xl border border-border/50 bg-card overflow-hidden divide-y divide-border/30">
+          <div className="flex items-center justify-between px-0.5">
+            <h3 className="text-sm font-bold">ສະຫຼຸບລາຍຈ່າຍຕາມໝວດໝູ່</h3>
+            <span className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">ງົບ / ຈ່າຍ</span>
+          </div>
+          <div className="rounded-xl border border-border/50 bg-card overflow-hidden divide-y divide-border/20">
             {trip.categories.map((cat, catIdx) => {
               const perc = cat.allocatedAmountLak > 0
                 ? Math.min((cat.spentAmount / cat.allocatedAmountLak) * 100, 100)
@@ -717,59 +771,69 @@ export default function TripDetail() {
                 : 0;
               const isCatOver = rawPct > 100;
               const isCatWarn = rawPct >= 80 && !isCatOver;
-              const barFillClass = isCatOver
-                ? "bg-destructive"
+              const neonColor = isCatOver
+                ? "#EF4444"
                 : isCatWarn
-                ? "bg-warning"
-                : "bg-primary";
-              const barColor = CATEGORY_BAR_COLORS[catIdx % CATEGORY_BAR_COLORS.length];
+                ? "#F59E0B"
+                : CATEGORY_BAR_COLORS[catIdx % CATEGORY_BAR_COLORS.length];
               const isAC = isAdvanceCash(cat.categoryName);
               const catN = catIdx + 1;
               return (
                 <div key={cat.id}>
                   <div
-                    className={`px-4 py-3 space-y-2.5 ${isAC ? "cursor-pointer active:bg-muted/20" : ""}`}
+                    className={`px-4 py-3.5 space-y-2.5 ${isAC ? "cursor-pointer active:bg-muted/10" : ""}`}
                     onClick={() => isAC && setAdvanceCashExpanded((e) => !e)}
                   >
                     {/* Name row */}
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <span
                           className="inline-block w-2.5 h-2.5 rounded-full shrink-0"
-                          style={{ backgroundColor: barColor }}
+                          style={{ backgroundColor: neonColor, boxShadow: `0 0 6px ${neonColor}80` }}
                         />
-                        <span className="font-semibold text-xs truncate">{cat.categoryName}</span>
+                        <span className="font-semibold text-[13px] truncate">{cat.categoryName}</span>
                         {cat.subItem && (
                           <span className="text-[10px] text-muted-foreground truncate">· {cat.subItem}</span>
                         )}
                         {isAC && (
-                          <span className="shrink-0 text-amber-500 ml-auto">
+                          <span className="shrink-0 ml-auto" style={{ color: neonColor }}>
                             {advanceCashExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                           </span>
                         )}
                       </div>
-                      <span className={`font-num font-bold tabular-nums text-sm shrink-0 ${isCatOver ? "text-destructive" : ""}`}>
-                        {formatMoney(cat.spentAmount)}
-                      </span>
+                      <div className="text-right shrink-0">
+                        <span
+                          className="font-num font-bold tabular-nums text-sm"
+                          style={{ color: isCatOver ? "#EF4444" : neonColor }}
+                        >
+                          {formatMoney(cat.spentAmount)}
+                        </span>
+                      </div>
                     </div>
 
-                    {/* Progress bar */}
-                    <div className="w-full h-2 bg-muted/60 rounded-full overflow-hidden">
+                    {/* Progress bar — neon fill with glow */}
+                    <div className="w-full h-2.5 bg-muted/40 rounded-full overflow-hidden">
                       <div
-                        className={`h-full rounded-full transition-all duration-300 ${barFillClass}`}
-                        style={{ width: `${perc}%` }}
+                        className="h-full rounded-full transition-all duration-500"
+                        style={{
+                          width: `${perc}%`,
+                          backgroundColor: neonColor,
+                          boxShadow: perc > 0 ? `0 0 8px ${neonColor}60` : "none",
+                        }}
                         data-testid={`cat-bar-fill-${catN}`}
                       />
                     </div>
 
                     {/* Stats row */}
-                    <div className="flex justify-between items-center text-[10px] text-muted-foreground">
-                      <span data-testid={`cat-remaining-${catN}`}>
+                    <div className="flex justify-between items-center">
+                      <span className="text-[10px]" data-testid={`cat-remaining-${catN}`}>
                         {isCatOver
-                          ? <span className="text-destructive font-semibold">ເກີນ {formatMoney(cat.spentAmount - cat.allocatedAmountLak)}</span>
-                          : `ເຫຼືອ ${formatMoney(cat.remaining)}`}
+                          ? <span className="text-destructive font-semibold">▲ ເກີນ {formatMoney(cat.spentAmount - cat.allocatedAmountLak)}</span>
+                          : <span className="text-muted-foreground">ເຫຼືອ {formatMoney(cat.remaining)}</span>}
                       </span>
-                      <span className="tabular-nums">{cat.allocatedAmount.toLocaleString()} {cat.currency}</span>
+                      <span className="text-[10px] text-muted-foreground/70 tabular-nums font-mono">
+                        {Math.round(rawPct)}% · {cat.allocatedAmount.toLocaleString()} {cat.currency}
+                      </span>
                     </div>
                   </div>
 

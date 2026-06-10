@@ -169,7 +169,7 @@ export function serializeTrip(
     createdAt: trip.createdAt,
     planEdited: trip.planEdited ?? false,
     rejectionNote: trip.rejectionNote ?? null,
-    participants: (trip.participants as { userId: number | null; userName: string; role: string; accommodationRate: number }[] | null) ?? undefined,
+    participants: (trip.participants as { userId: number | null; userName: string; role: string; accommodationRate: number; levelNumber?: number | null }[] | null) ?? undefined,
   };
 }
 
