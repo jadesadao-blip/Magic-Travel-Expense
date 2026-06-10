@@ -867,9 +867,19 @@ function DateField({ label, value, onChange }: {
   value: string;
   onChange: (v: string) => void;
 }) {
+  const inputRef = React.useRef<HTMLInputElement>(null);
+
   const displayDate = value
     ? format(parseISO(value.includes("T") ? value : value + "T00:00:00"), "dd/MM/yyyy")
     : "";
+
+  function openPicker() {
+    try {
+      inputRef.current?.showPicker();
+    } catch {
+      inputRef.current?.click();
+    }
+  }
 
   return (
     <div className="space-y-1.5">
@@ -877,19 +887,22 @@ function DateField({ label, value, onChange }: {
         {label}
       </Label>
       <div className="relative">
-        <div
-          className="h-10 px-3 flex items-center justify-between rounded-md border border-input bg-background text-sm pointer-events-none select-none"
+        <button
+          type="button"
+          onClick={openPicker}
+          className="w-full h-10 px-3 flex items-center justify-between rounded-md border border-input bg-background text-sm hover:border-primary/50 transition-colors cursor-pointer"
         >
           <span className={displayDate ? "text-foreground" : "text-muted-foreground"}>
             {displayDate || "DD/MM/YYYY"}
           </span>
           <ChevronDown className="w-4 h-4 text-muted-foreground" />
-        </div>
+        </button>
         <input
+          ref={inputRef}
           type="date"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+          className="absolute inset-0 opacity-0 w-0 h-0 pointer-events-none"
         />
       </div>
     </div>
