@@ -835,15 +835,9 @@ function DateField({ label, value, onChange }: {
   value: string;
   onChange: (v: string) => void;
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
   const displayDate = value
     ? format(parseISO(value.includes("T") ? value : value + "T00:00:00"), "dd/MM/yyyy")
     : "";
-
-  function openPicker() {
-    try { (inputRef.current as HTMLInputElement & { showPicker?: () => void })?.showPicker?.(); }
-    catch { inputRef.current?.focus(); }
-  }
 
   return (
     <div className="space-y-1.5">
@@ -852,11 +846,7 @@ function DateField({ label, value, onChange }: {
       </Label>
       <div className="relative">
         <div
-          role="button"
-          tabIndex={0}
-          onClick={openPicker}
-          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") openPicker(); }}
-          className="h-10 px-3 flex items-center justify-between rounded-md border border-input bg-background text-sm cursor-pointer select-none"
+          className="h-10 px-3 flex items-center justify-between rounded-md border border-input bg-background text-sm pointer-events-none select-none"
         >
           <span className={displayDate ? "text-foreground" : "text-muted-foreground"}>
             {displayDate || "DD/MM/YYYY"}
@@ -864,13 +854,10 @@ function DateField({ label, value, onChange }: {
           <ChevronDown className="w-4 h-4 text-muted-foreground" />
         </div>
         <input
-          ref={inputRef}
           type="date"
           value={value}
           onChange={(e) => onChange(e.target.value)}
           className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
-          tabIndex={-1}
-          aria-hidden="true"
         />
       </div>
     </div>
