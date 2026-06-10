@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { desc, eq, asc, inArray, and, gte, lte, ilike, or, count } from "drizzle-orm";
+import { desc, eq, asc, inArray, and, gte, lte, ilike, or, count, sql } from "drizzle-orm";
 import {
   db,
   tripsTable,
@@ -11,6 +11,7 @@ import {
   tripStatusHistoryTable,
   tripTemplatesTable,
   tripSettlementsTable,
+  advanceCashRecordsTable,
   type Trip,
   type User,
 } from "@workspace/db";
@@ -559,8 +560,12 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
   if (status === "CLEARED") {
     const spentMap = await spentByTrips([updated.id]);
     const actualTotalLak = spentMap.get(updated.id) ?? 0;
-    const rates = (updated.exchangeRates ?? []) as { currency: string; rate: number }[];
-    const advanceAmountLak = (updated.advanceAmount ?? 0) * lakRate(updated.baseCurrency, rates);
+    // Sum amount_lak directly from advance_cash_records — already in LAK, no rate conversion needed.
+    const [advanceRow] = await db
+      .select({ total: sql<number>`coalesce(sum(${advanceCashRecordsTable.amountLak}), 0)` })
+      .from(advanceCashRecordsTable)
+      .where(eq(advanceCashRecordsTable.tripId, updated.id));
+    const advanceAmountLak = Number(advanceRow?.total ?? 0);
     const settlementAmount = actualTotalLak - advanceAmountLak;
     const settlementFormula = `actualTotalLak(${actualTotalLak}) - advanceAmountLak(${advanceAmountLak})`;
     const resolvedPaymentMethod = paymentMethod?.trim() || "OTHER";
@@ -823,15 +828,44 @@ router.get(
 
     const days = await buildTimeline(row.trip);
 
-    // Load settlement record if present
-    const [settlementRow] = await db
-      .select()
-      .from(tripSettlementsTable)
-      .where(eq(tripSettlementsTable.tripId, row.trip.id))
-      .limit(1);
+    // Load settlement record and advance cash records in parallel
+    const [[settlementRow], advanceCashRows] = await Promise.all([
+      db
+        .select()
+        .from(tripSettlementsTable)
+        .where(eq(tripSettlementsTable.tripId, row.trip.id))
+        .limit(1),
+      db
+        .select({
+          record: advanceCashRecordsTable,
+          givenByName: usersTable.fullName,
+        })
+        .from(advanceCashRecordsTable)
+        .leftJoin(usersTable, eq(advanceCashRecordsTable.givenById, usersTable.id))
+        .where(eq(advanceCashRecordsTable.tripId, row.trip.id))
+        .orderBy(asc(advanceCashRecordsTable.givenAt)),
+    ]);
 
-    const rates = (row.trip.exchangeRates ?? []) as { currency: string; rate: number }[];
-    const advanceAmountLak = (row.trip.advanceAmount ?? 0) * lakRate(row.trip.baseCurrency, rates);
+    const advanceCashRecords = advanceCashRows.map(({ record, givenByName }) => ({
+      id: record.id,
+      tripId: record.tripId,
+      amount: record.amount,
+      currency: record.currency,
+      exchangeRate: record.exchangeRate,
+      amountLak: record.amountLak,
+      givenById: record.givenById ?? null,
+      givenByName: givenByName ?? null,
+      givenAt: record.givenAt,
+      note: record.note ?? null,
+      createdAt: record.createdAt,
+    }));
+
+    const totalAdvanceLak = advanceCashRecords.reduce((s, r) => s + r.amountLak, 0);
+    const remainingAdvanceLak = totalAdvanceLak - totalSpent;
+
+    // advance_cash_records.amount_lak is already in LAK; totalAdvanceLak is the
+    // authoritative total — no further lakRate conversion needed.
+    const advanceAmountLak = totalAdvanceLak;
     const settlementAmount = totalSpent - advanceAmountLak;
     const settlementDirection =
       settlementAmount > 0 ? "REIMBURSE" : settlementAmount < 0 ? "RETURN" : "SETTLED";
@@ -857,6 +891,10 @@ router.get(
         settlementAmount,
         settlementDirection,
         settlement: settlementRow ?? null,
+        advanceCashRecords,
+        totalAdvanceLak,
+        totalSpentLak: totalSpent,
+        remainingAdvanceLak,
         categories: serializedCategories,
         days,
         budgetSummary,

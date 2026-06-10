@@ -12,3 +12,4 @@ export * from "./overseasAllowances";
 export * from "./exchangeLogs";
 export * from "./notifications";
 export * from "./tripSettlements";
+export * from "./advanceCashRecords";
