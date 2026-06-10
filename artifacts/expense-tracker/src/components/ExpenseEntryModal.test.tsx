@@ -223,17 +223,17 @@ describe("ExpenseEntryModal retry scan", () => {
 });
 
 describe("ExpenseEntryModal save validation", () => {
-  it("does not call the create-expense mutation when the description is empty", async () => {
+  it("calls the create-expense mutation even when description is empty (description is optional)", async () => {
     const user = userEvent.setup();
 
     renderModal();
 
-    // Provide a valid amount but leave the description blank.
+    // Provide a valid amount but leave the description blank — should still submit.
     await user.type(screen.getByTestId("input-amount"), "100");
 
     await user.click(screen.getByTestId("button-save-expense"));
 
-    expect(mocks.createFn).not.toHaveBeenCalled();
+    expect(mocks.createFn).toHaveBeenCalledTimes(1);
   });
 
   it("does not call the create-expense mutation when the amount is missing", async () => {
