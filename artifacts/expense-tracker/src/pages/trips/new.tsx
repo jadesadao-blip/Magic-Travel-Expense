@@ -167,7 +167,6 @@ function computeRoomSubItemAmount(
   participants: Participant[],
   tripDays: number,
   destType: DestinationType,
-  destination: string,
 ): { rawAmount: string; currency: "LAK" | "USD" } {
   const isOverseas = destType === "international";
   const currency = isOverseas ? "USD" as const : "LAK" as const;
@@ -453,7 +452,7 @@ export default function TripNew() {
             ...block,
             subItems: block.subItems.map(room => {
               const { rawAmount, currency } = computeRoomSubItemAmount(
-                room, participants, tripDays, destType, selectedDest,
+                room, participants, tripDays, destType,
               );
               return { ...room, rawAmount, currency };
             }),
