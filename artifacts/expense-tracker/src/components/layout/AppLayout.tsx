@@ -10,9 +10,9 @@ interface AppLayoutProps {
 export default function AppLayout({ children }: AppLayoutProps) {
   const [location] = useLocation();
   const { data: user } = useGetCurrentUser();
-  const isManager = user?.role === "MANAGER" || user?.role === "ADMIN";
+  const isManager = user?.role === "PRESIDENT" || user?.role === "ADMIN";
   const canSeeAdvancesLedger =
-    user?.role === "MANAGER" || user?.role === "FINANCE" || user?.role === "ADMIN";
+    user?.role === "PRESIDENT" || user?.role === "FINANCE" || user?.role === "ADMIN";
 
   const { data: trips } = useListTrips({
     query: { queryKey: getListTripsQueryKey(), enabled: isManager },

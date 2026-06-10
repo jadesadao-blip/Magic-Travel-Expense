@@ -104,7 +104,7 @@ vi.mock("../lib/auth", () => ({
     next();
   },
   canSeeAllTrips: (user: any) =>
-    user.role === "MANAGER" || user.role === "FINANCE",
+    user.role === "PRESIDENT" || user.role === "FINANCE",
 }));
 
 // Distinct sentinel objects so the delete mock can identify which table is
@@ -268,7 +268,7 @@ describe("DELETE /api/expenses/:expenseId", () => {
 
   it("returns 403 when a MANAGER who is not the trip owner attempts deletion", async () => {
     // MANAGER role grants canSeeAllTrips but canMutateTrip only checks ownerId
-    state.requestingUser = { id: 99, role: "MANAGER" };
+    state.requestingUser = { id: 99, role: "PRESIDENT" };
     // trip.ownerId = 1, requester id = 99 → canMutateTrip returns false
 
     const res = await request(app).delete(DELETE_ROUTE);

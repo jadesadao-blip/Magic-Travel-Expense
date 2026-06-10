@@ -25,7 +25,7 @@ import request from "supertest";
 // ---------------------------------------------------------------------------
 
 const state = vi.hoisted(() => ({
-  requestingUser: { id: 1, role: "MANAGER" as string },
+  requestingUser: { id: 1, role: "PRESIDENT" as string },
 
   // Objects returned by listUploadObjects()
   uploadObjects: [] as Array<{ objectPath: string; createdAt: Date }>,
@@ -89,7 +89,7 @@ vi.mock("../lib/auth", () => ({
     next();
   },
   canSeeAllTrips: (user: any) =>
-    user.role === "MANAGER" || user.role === "FINANCE",
+    user.role === "PRESIDENT" || user.role === "FINANCE",
 }));
 
 // The purge route runs a single attachments query:
@@ -177,7 +177,7 @@ describe("POST /api/storage/uploads/purge-orphans", () => {
     vi.clearAllMocks();
     delete process.env.ORPHANED_UPLOAD_TTL_HOURS;
 
-    state.requestingUser = { id: 1, role: "MANAGER" };
+    state.requestingUser = { id: 1, role: "PRESIDENT" };
     state.uploadObjects = [];
     state.linkedFileUrls = [];
     state.queriedPaths = null;

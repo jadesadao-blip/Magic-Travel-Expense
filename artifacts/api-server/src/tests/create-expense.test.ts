@@ -107,7 +107,7 @@ vi.mock("../lib/auth", () => ({
     next();
   },
   canSeeAllTrips: (user: any) =>
-    user.role === "MANAGER" || user.role === "FINANCE",
+    user.role === "PRESIDENT" || user.role === "FINANCE",
 }));
 
 // Drizzle mock — handles the call sequence for POST /trips/:tripId/expenses:

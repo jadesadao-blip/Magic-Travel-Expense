@@ -29,7 +29,7 @@ const TEST_USERS = [
   {
     email: "magic.manager@example.com",
     password: "Test@Magic123!",
-    role: "MANAGER",
+    role: "PRESIDENT",
     label: "ປະທານ",
     colorClass: "border-warning/60 text-warning hover:border-warning",
   },

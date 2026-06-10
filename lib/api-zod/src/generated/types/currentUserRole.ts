@@ -11,7 +11,7 @@ export type CurrentUserRole = typeof CurrentUserRole[keyof typeof CurrentUserRol
 
 export const CurrentUserRole = {
   EMPLOYEE: 'EMPLOYEE',
-  MANAGER: 'MANAGER',
+  PRESIDENT: 'PRESIDENT',
   FINANCE: 'FINANCE',
   ADMIN: 'ADMIN',
   SUPER_ADMIN: 'SUPER_ADMIN',

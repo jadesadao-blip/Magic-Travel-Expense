@@ -20,8 +20,8 @@ function requireAdmin(req: Request, res: Response, next: NextFunction): void {
   next();
 }
 
-const ALLOWED_ROLES = new Set(["EMPLOYEE", "MANAGER", "FINANCE", "ADMIN"]);
-const SUPER_ADMIN_ASSIGNABLE_ROLES = new Set(["EMPLOYEE", "MANAGER", "FINANCE", "ADMIN", "SUPER_ADMIN"]);
+const ALLOWED_ROLES = new Set(["EMPLOYEE", "PRESIDENT", "FINANCE", "ADMIN"]);
+const SUPER_ADMIN_ASSIGNABLE_ROLES = new Set(["EMPLOYEE", "PRESIDENT", "FINANCE", "ADMIN", "SUPER_ADMIN"]);
 
 const router: IRouter = Router();
 const objectStorageService = new ObjectStorageService();

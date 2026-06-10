@@ -64,7 +64,7 @@ test.describe("production gating", () => {
     await page.waitForLoadState("networkidle");
 
     await expect(page.getByText(/DEV ·/)).toHaveCount(0);
-    for (const role of ["EMPLOYEE", "MANAGER", "FINANCE"]) {
+    for (const role of ["EMPLOYEE", "PRESIDENT", "FINANCE"]) {
       await expect(page.getByRole("button", { name: role })).toHaveCount(0);
     }
   });

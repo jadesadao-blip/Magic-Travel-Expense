@@ -105,7 +105,7 @@ vi.mock("../lib/auth", () => ({
     next();
   },
   canSeeAllTrips: (user: any) =>
-    user.role === "MANAGER" || user.role === "FINANCE",
+    user.role === "PRESIDENT" || user.role === "FINANCE",
 }));
 
 vi.mock("../lib/tripData", () => ({
@@ -257,7 +257,7 @@ describe("GET /api/admin/users", () => {
   });
 
   it("returns 403 for an authenticated MANAGER", async () => {
-    state.requestingUser = { ...state.requestingUser, role: "MANAGER" };
+    state.requestingUser = { ...state.requestingUser, role: "PRESIDENT" };
 
     const res = await request(app).get("/api/admin/users");
 
@@ -320,7 +320,7 @@ describe("PATCH /api/admin/users/:userId/role", () => {
       defaultExchangeRates: null,
       createdAt: "2025-01-01T00:00:00Z",
     };
-    state.updatedUserRow = makeUserRow({ id: 5, role: "MANAGER" });
+    state.updatedUserRow = makeUserRow({ id: 5, role: "PRESIDENT" });
     state.updatedRoleValue = null;
     // By default, there is one other admin (id=1, the requesting user) so demotions are allowed.
     state.adminCheckRows = [makeUserRow({ id: 1, role: "ADMIN" })];
@@ -335,7 +335,7 @@ describe("PATCH /api/admin/users/:userId/role", () => {
 
     const res = await request(app)
       .patch("/api/admin/users/5/role")
-      .send({ role: "MANAGER" });
+      .send({ role: "PRESIDENT" });
 
     expect(res.status).toBe(401);
     expect(res.body.error).toBe("Unauthorized");
@@ -347,14 +347,14 @@ describe("PATCH /api/admin/users/:userId/role", () => {
 
     const res = await request(app)
       .patch("/api/admin/users/5/role")
-      .send({ role: "MANAGER" });
+      .send({ role: "PRESIDENT" });
 
     expect(res.status).toBe(403);
     expect(state.updatedRoleValue).toBeNull();
   });
 
   it("returns 403 for an authenticated MANAGER", async () => {
-    state.requestingUser = { ...state.requestingUser, role: "MANAGER" };
+    state.requestingUser = { ...state.requestingUser, role: "PRESIDENT" };
 
     const res = await request(app)
       .patch("/api/admin/users/5/role")
@@ -436,7 +436,7 @@ describe("PATCH /api/admin/users/:userId/role", () => {
   it("returns 400 when userId is not a valid integer", async () => {
     const res = await request(app)
       .patch("/api/admin/users/not-a-number/role")
-      .send({ role: "MANAGER" });
+      .send({ role: "PRESIDENT" });
 
     expect(res.status).toBe(400);
     expect(state.updatedRoleValue).toBeNull();
@@ -495,7 +495,7 @@ describe("PATCH /api/admin/users/:userId/role", () => {
 
     const res = await request(app)
       .patch("/api/admin/users/9999/role")
-      .send({ role: "MANAGER" });
+      .send({ role: "PRESIDENT" });
 
     expect(res.status).toBe(404);
     expect(res.body.error).toMatch(/not found/i);
@@ -506,15 +506,15 @@ describe("PATCH /api/admin/users/:userId/role", () => {
   // -------------------------------------------------------------------------
 
   it("returns 200 with the updated user record for a valid ADMIN call", async () => {
-    state.updatedUserRow = makeUserRow({ id: 5, role: "MANAGER" });
+    state.updatedUserRow = makeUserRow({ id: 5, role: "PRESIDENT" });
 
     const res = await request(app)
       .patch("/api/admin/users/5/role")
-      .send({ role: "MANAGER" });
+      .send({ role: "PRESIDENT" });
 
     expect(res.status).toBe(200);
     expect(res.body.id).toBe(5);
-    expect(res.body.role).toBe("MANAGER");
+    expect(res.body.role).toBe("PRESIDENT");
   });
 
   it("passes the correct role to the DB update", async () => {

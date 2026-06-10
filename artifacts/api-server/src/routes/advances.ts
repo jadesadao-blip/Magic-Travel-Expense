@@ -7,7 +7,7 @@ const router: IRouter = Router();
 
 function requireManagerOrFinance(req: Request, res: Response, next: NextFunction): void {
   const role = req.appUser?.role;
-  if (role !== "MANAGER" && role !== "FINANCE" && role !== "ADMIN") {
+  if (role !== "PRESIDENT" && role !== "FINANCE" && role !== "ADMIN") {
     res.status(403).json({ error: "ຕ້ອງການສິດ Manager ຫຼື Finance" });
     return;
   }

@@ -271,7 +271,7 @@ export default function TripDetail() {
   const status = trip.status;
   const isOwner = trip.ownerId === currentUser?.id;
   const isSuperAdmin = currentUser?.role === "SUPER_ADMIN";
-  const isManager = currentUser?.role === "MANAGER" || currentUser?.role === "ADMIN" || isSuperAdmin;
+  const isManager = currentUser?.role === "PRESIDENT" || currentUser?.role === "ADMIN" || isSuperAdmin;
   const isFinance = currentUser?.role === "FINANCE" || currentUser?.role === "ADMIN" || isSuperAdmin;
   const isLocked = status === "SUBMITTED" || status === "APPROVED" || status === "CLEARED";
   const isOverBudget = trip.totalSpent > trip.totalBudget && trip.totalBudget > 0;

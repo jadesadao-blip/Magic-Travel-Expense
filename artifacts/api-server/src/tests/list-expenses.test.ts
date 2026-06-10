@@ -118,7 +118,7 @@ vi.mock("../lib/auth", () => ({
     next();
   },
   canSeeAllTrips: (user: any) =>
-    user.role === "MANAGER" || user.role === "FINANCE",
+    user.role === "PRESIDENT" || user.role === "FINANCE",
 }));
 
 // Drizzle mock — handles the call sequence for GET /api/trips/:tripId/expenses:
@@ -441,7 +441,7 @@ describe("GET /api/trips/:tripId/expenses", () => {
   });
 
   it("allows a MANAGER who does not own the trip to see the list", async () => {
-    state.requestingUser = { id: 99, role: "MANAGER" };
+    state.requestingUser = { id: 99, role: "PRESIDENT" };
     state.expenseRows = [
       { expense: makeExpenseRow(), categoryName: null },
     ];

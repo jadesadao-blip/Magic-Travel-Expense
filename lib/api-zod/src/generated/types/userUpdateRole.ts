@@ -11,6 +11,6 @@ export type UserUpdateRole = typeof UserUpdateRole[keyof typeof UserUpdateRole];
 
 export const UserUpdateRole = {
   EMPLOYEE: 'EMPLOYEE',
-  MANAGER: 'MANAGER',
+  PRESIDENT: 'PRESIDENT',
   FINANCE: 'FINANCE',
 } as const;

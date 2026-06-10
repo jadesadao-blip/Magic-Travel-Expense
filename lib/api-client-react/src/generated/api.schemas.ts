@@ -18,7 +18,7 @@ export type CurrentUserRole = typeof CurrentUserRole[keyof typeof CurrentUserRol
 
 export const CurrentUserRole = {
   EMPLOYEE: 'EMPLOYEE',
-  MANAGER: 'MANAGER',
+  PRESIDENT: 'PRESIDENT',
   FINANCE: 'FINANCE',
   ADMIN: 'ADMIN',
   SUPER_ADMIN: 'SUPER_ADMIN',
@@ -56,7 +56,7 @@ export type UserUpdateRole = typeof UserUpdateRole[keyof typeof UserUpdateRole];
 
 export const UserUpdateRole = {
   EMPLOYEE: 'EMPLOYEE',
-  MANAGER: 'MANAGER',
+  PRESIDENT: 'PRESIDENT',
   FINANCE: 'FINANCE',
   ADMIN: 'ADMIN',
 } as const;

@@ -24,7 +24,7 @@ import { getUserIdByEmail, createSignInTicket } from "./clerk-backend";
 
 const TEST_USERS = [
   { role: "EMPLOYEE", email: "magic.employee@example.com", label: "ພະນັກງານ" },
-  { role: "MANAGER", email: "magic.manager@example.com", label: "ປະທານ" },
+  { role: "PRESIDENT", email: "magic.manager@example.com", label: "ປະທານ" },
   { role: "FINANCE", email: "magic.finance@example.com", label: "ການເງິນ" },
 ] as const;
 

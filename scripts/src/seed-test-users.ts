@@ -34,7 +34,7 @@ const TEST_USERS = [
     email: "magic.manager@example.com",
     firstName: "ທົດສອບ",
     lastName: "ປະທານ",
-    role: "MANAGER" as const,
+    role: "PRESIDENT" as const,
   },
   {
     email: "magic.finance@example.com",

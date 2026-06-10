@@ -537,7 +537,7 @@ components:
           type: ["string", "null"]
         role:
           type: string
-          enum: [EMPLOYEE, MANAGER, FINANCE]
+          enum: [EMPLOYEE, PRESIDENT, FINANCE]
         department:
           type: ["string", "null"]
 
@@ -553,7 +553,7 @@ components:
           type: string
         role:
           type: string
-          enum: [EMPLOYEE, MANAGER, FINANCE]
+          enum: [EMPLOYEE, PRESIDENT, FINANCE]
 
     ExchangeRate:
       type: object

@@ -335,7 +335,7 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
   const user = req.appUser!;
   const currentStatus = row.trip.status;
   const isOwner = row.trip.ownerId === user.id;
-  const isManager = user.role === "MANAGER" || user.role === "ADMIN" || user.role === "SUPER_ADMIN";
+  const isManager = user.role === "PRESIDENT" || user.role === "ADMIN" || user.role === "SUPER_ADMIN";
   const isFinance = user.role === "FINANCE" || user.role === "ADMIN" || user.role === "SUPER_ADMIN";
 
   let allowed = false;

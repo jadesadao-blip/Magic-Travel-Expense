@@ -106,7 +106,7 @@ export default function Dashboard() {
   });
   const { user: clerkUser } = useUser();
 
-  const isExec = user?.role === "MANAGER" || user?.role === "ADMIN";
+  const isExec = user?.role === "PRESIDENT" || user?.role === "ADMIN";
 
   const { data: personalAnalytics } = useQuery<PersonalAnalytics>({
     queryKey: ["/api/analytics/personal"],
@@ -160,10 +160,10 @@ export default function Dashboard() {
   const avatarUrl = clerkUser?.imageUrl;
   const initials = getInitials(user?.fullName || "U");
   const greeting = user?.fullName?.split(" ")[0] ?? "ທ່ານ";
-  const roleLabel = user?.role === "MANAGER" ? "ປະທານ" : user?.role === "FINANCE" ? "ການເງິນ" : user?.role === "ADMIN" ? "ຜູ້ດູແລ" : "ພະນັກງານ";
+  const roleLabel = user?.role === "PRESIDENT" ? "ປະທານ" : user?.role === "FINANCE" ? "ການເງິນ" : user?.role === "ADMIN" ? "ຜູ້ດູແລ" : "ພະນັກງານ";
   const subtitle = [roleLabel, user?.department].filter(Boolean).join(" · ");
 
-  const isManager = user?.role === "MANAGER" || user?.role === "ADMIN";
+  const isManager = user?.role === "PRESIDENT" || user?.role === "ADMIN";
   const isFinance = user?.role === "FINANCE" || user?.role === "ADMIN";
   const canApprove = isManager || isFinance;
 

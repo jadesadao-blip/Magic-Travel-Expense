@@ -102,7 +102,7 @@ vi.mock("../lib/auth", () => ({
   // canSeeAllTrips is NOT imported by attachments.ts; exported here to avoid
   // any undefined-import errors from other mocked modules.
   canSeeAllTrips: (user: any) =>
-    user.role === "MANAGER" || user.role === "FINANCE",
+    user.role === "PRESIDENT" || user.role === "FINANCE",
 }));
 
 // Drizzle mock — handles the DB call sequences for both endpoints.
@@ -255,7 +255,7 @@ describe("POST /api/expenses/:expenseId/attachments", () => {
   });
 
   it("returns 403 when a MANAGER tries to upload (mutation is owner-only)", async () => {
-    state.requestingUser = { id: 99, role: "MANAGER" };
+    state.requestingUser = { id: 99, role: "PRESIDENT" };
     // trip.ownerId = 1, MANAGER id = 99 → not the owner → forbidden
 
     const res = await request(app)
@@ -393,7 +393,7 @@ describe("DELETE /api/expenses/:expenseId/attachments/:attachmentId", () => {
   });
 
   it("returns 403 when a MANAGER tries to delete (mutation is owner-only)", async () => {
-    state.requestingUser = { id: 99, role: "MANAGER" };
+    state.requestingUser = { id: 99, role: "PRESIDENT" };
     // trip.ownerId = 1, MANAGER id = 99 → not the owner → forbidden
 
     const res = await request(app).delete(

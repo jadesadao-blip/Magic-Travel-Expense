@@ -73,7 +73,7 @@ vi.mock("../lib/auth", () => ({
     next();
   },
   canSeeAllTrips: (user: any) =>
-    user.role === "MANAGER" || user.role === "FINANCE",
+    user.role === "PRESIDENT" || user.role === "FINANCE",
 }));
 
 // Mock Drizzle DB — the storage route calls db.select().from().where() three
@@ -208,7 +208,7 @@ describe("GET /api/storage/objects/* — receipt image ACL", () => {
   });
 
   it("returns 200 for a MANAGER regardless of trip ownership", async () => {
-    state.requestingUser = { id: 99, role: "MANAGER" };
+    state.requestingUser = { id: 99, role: "PRESIDENT" };
     state.tripOwnerId = 1;
 
     const res = await request(app).get(OBJECT_ROUTE);

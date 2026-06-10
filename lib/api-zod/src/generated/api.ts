@@ -27,7 +27,7 @@ export const GetCurrentUserResponse = zod.object({
   "employeeCode": zod.string().nullish(),
   "fullName": zod.string(),
   "email": zod.string().nullish(),
-  "role": zod.enum(['EMPLOYEE', 'MANAGER', 'FINANCE', 'ADMIN']),
+  "role": zod.enum(['EMPLOYEE', 'PRESIDENT', 'FINANCE', 'ADMIN']),
   "status": zod.enum(['PENDING', 'ACTIVE']),
   "department": zod.string().nullish(),
   "phone": zod.string().nullish(),
@@ -49,7 +49,7 @@ export const UpdateCurrentUserBody = zod.object({
   "phone": zod.string().optional(),
   "avatarUrl": zod.string().optional(),
   "languagePreference": zod.string().optional(),
-  "role": zod.enum(['EMPLOYEE', 'MANAGER', 'FINANCE']).optional()
+  "role": zod.enum(['EMPLOYEE', 'PRESIDENT', 'FINANCE']).optional()
 })
 
 export const UpdateCurrentUserResponse = zod.object({
@@ -58,7 +58,7 @@ export const UpdateCurrentUserResponse = zod.object({
   "employeeCode": zod.string().nullish(),
   "fullName": zod.string(),
   "email": zod.string().nullish(),
-  "role": zod.enum(['EMPLOYEE', 'MANAGER', 'FINANCE', 'ADMIN']),
+  "role": zod.enum(['EMPLOYEE', 'PRESIDENT', 'FINANCE', 'ADMIN']),
   "status": zod.enum(['PENDING', 'ACTIVE']),
   "department": zod.string().nullish(),
   "phone": zod.string().nullish(),

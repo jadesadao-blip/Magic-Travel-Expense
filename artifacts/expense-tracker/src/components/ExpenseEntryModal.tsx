@@ -291,7 +291,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
         (p) => (occ.userId != null && p.userId === occ.userId) || p.userName === occ.userName,
       );
       if (!participant) return [];
-      if (participant.role === "MANAGER") return [];
+      if (participant.role === "PRESIDENT") return [];
       if (participant.accommodationRate <= 0) return [];
       if (costPerPersonLak <= participant.accommodationRate) return [];
       return [{
@@ -623,7 +623,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                           const selected = roomOccupants.some(
                             (o) => (p.userId != null && o.userId === p.userId) || o.userName === p.userName,
                           );
-                          const isManager = p.role === "MANAGER";
+                          const isManager = p.role === "PRESIDENT";
                           return (
                             <button
                               key={p.userId ?? p.userName}

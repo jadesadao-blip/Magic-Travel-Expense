@@ -45,11 +45,11 @@ interface AdminUser {
   levelName: string | null;
 }
 
-type AssignableRole = "EMPLOYEE" | "MANAGER" | "FINANCE" | "ADMIN" | "SUPER_ADMIN";
+type AssignableRole = "EMPLOYEE" | "PRESIDENT" | "FINANCE" | "ADMIN" | "SUPER_ADMIN";
 
 const ROLE_LABELS: Record<string, string> = {
   EMPLOYEE: "ພະນັກງານ",
-  MANAGER: "ປະທານ",
+  PRESIDENT: "ປະທານ",
   FINANCE: "ການເງິນ",
   ADMIN: "Admin",
   SUPER_ADMIN: "Super Admin",
@@ -311,8 +311,8 @@ export default function AdminUsers() {
   }
 
   const roleOptions: AssignableRole[] = isSuperAdmin
-    ? ["EMPLOYEE", "MANAGER", "FINANCE", "ADMIN", "SUPER_ADMIN"]
-    : ["EMPLOYEE", "MANAGER", "FINANCE", "ADMIN"];
+    ? ["EMPLOYEE", "PRESIDENT", "FINANCE", "ADMIN", "SUPER_ADMIN"]
+    : ["EMPLOYEE", "PRESIDENT", "FINANCE", "ADMIN"];
 
   return (
     <>

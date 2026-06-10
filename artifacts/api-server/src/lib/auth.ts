@@ -91,7 +91,7 @@ async function getOrCreateAppUser(clerkUserId: string): Promise<User> {
 
   const isBootstrapAdmin =
     email !== null && BOOTSTRAP_ADMIN_EMAILS.has(email.trim().toLowerCase());
-  const assignedRole = isBootstrapAdmin ? "ADMIN" : isPresident ? "MANAGER" : "EMPLOYEE";
+  const assignedRole = isBootstrapAdmin ? "ADMIN" : isPresident ? "PRESIDENT" : "EMPLOYEE";
   const assignedStatus = isBootstrapAdmin ? "ACTIVE" : "PENDING";
 
   const [created] = await db
@@ -143,5 +143,5 @@ export function isSuperAdmin(user: User): boolean {
 }
 
 export function canSeeAllTrips(user: User): boolean {
-  return user.role === "MANAGER" || user.role === "FINANCE" || user.role === "ADMIN" || user.role === "SUPER_ADMIN";
+  return user.role === "PRESIDENT" || user.role === "FINANCE" || user.role === "ADMIN" || user.role === "SUPER_ADMIN";
 }

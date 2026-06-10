@@ -103,7 +103,7 @@ export default function AdvancesPage() {
   const { data: currentUser, isLoading: userLoading } = useGetCurrentUser();
 
   const canAccess =
-    currentUser?.role === "MANAGER" ||
+    currentUser?.role === "PRESIDENT" ||
     currentUser?.role === "FINANCE" ||
     currentUser?.role === "ADMIN";
 
