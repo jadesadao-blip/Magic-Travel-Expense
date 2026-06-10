@@ -1,4 +1,5 @@
 import React from "react";
+import { useLocation } from "wouter";
 import { Plus, Minus, AlertTriangle } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import type { Participant, EmployeeOption } from "./tripTypes";
@@ -8,6 +9,7 @@ interface Props {
   onChange: (updated: Participant[]) => void;
   employees: EmployeeOption[];
   isLoading: boolean;
+  isAdmin?: boolean;
 }
 
 function emptyParticipant(): Participant {
@@ -22,7 +24,8 @@ function emptyParticipant(): Participant {
   };
 }
 
-export default function ParticipantSelector({ participants, onChange, employees, isLoading }: Props) {
+export default function ParticipantSelector({ participants, onChange, employees, isLoading, isAdmin }: Props) {
+  const [, setLocation] = useLocation();
   function setCount(n: number) {
     const count = Math.max(0, Math.min(20, n));
     if (count > participants.length) {
@@ -112,9 +115,20 @@ export default function ParticipantSelector({ participants, onChange, employees,
                         ))}
                       </select>
                       {noLevel && (
-                        <span title="ພະນັກງານຍັງບໍ່ມີລະດັບ — ອັດຕາຈະເປັນ 0">
-                          <AlertTriangle className="w-4 h-4 text-warning shrink-0" />
-                        </span>
+                        isAdmin ? (
+                          <button
+                            type="button"
+                            title="ພະນັກງານຍັງບໍ່ມີລະດັບ — ກົດເພື່ອໄປຕັ້ງລະດັບ"
+                            onClick={() => setLocation("/admin/users")}
+                            className="shrink-0 hover:opacity-70 transition-opacity"
+                          >
+                            <AlertTriangle className="w-4 h-4 text-warning" />
+                          </button>
+                        ) : (
+                          <span title="ພະນັກງານຍັງບໍ່ມີລະດັບ — ອັດຕາຈະເປັນ 0">
+                            <AlertTriangle className="w-4 h-4 text-warning shrink-0" />
+                          </span>
+                        )
                       )}
                     </div>
                     {p.userId !== null && (

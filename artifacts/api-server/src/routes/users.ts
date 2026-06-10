@@ -355,11 +355,13 @@ router.get("/users/list", requireAuth, async (_req, res): Promise<void> => {
       fullName: usersTable.fullName,
       employeeCode: usersTable.employeeCode,
       role: usersTable.role,
+      status: usersTable.status,
       perDiemRate: employeeLevelsTable.perDiemRate,
       accommodationRate: employeeLevelsTable.accommodationRate,
     })
     .from(usersTable)
     .leftJoin(employeeLevelsTable, eq(usersTable.employeeLevelId, employeeLevelsTable.id))
+    .where(eq(usersTable.status, "ACTIVE"))
     .orderBy(asc(usersTable.fullName));
   res.json(
     rows.map((u) => ({

@@ -20,6 +20,7 @@ import {
   useCreateTrip,
   useUpdateTrip,
   useListMasterCategories,
+  useGetCurrentUser,
   getListTripsQueryKey,
   getGetDashboardQueryKey,
   getGetCurrentUserQueryKey,
@@ -203,6 +204,9 @@ export default function TripNew() {
   const [baseCurrency, setBaseCurrency] = useState("LAK");
   const [blocks, setBlocks] = useState<CategoryBlock[]>([]);
   const [participants, setParticipants] = useState<Participant[]>([]);
+
+  const { data: currentUser } = useGetCurrentUser();
+  const isAdmin = currentUser?.role === "ADMIN";
 
   const { data: employeeList = [], isLoading: empLoading } = useQuery<EmployeeOption[]>({
     queryKey: ["/api/users/list"],
@@ -607,6 +611,7 @@ export default function TripNew() {
           onChange={setParticipants}
           employees={employeeList}
           isLoading={empLoading}
+          isAdmin={isAdmin}
         />
 
         {/* ── Budget Category Blocks ────────────────────────────────── */}
