@@ -201,8 +201,8 @@ export const createTripBodyBaseCurrencyDefault = `LAK`;
 export const createTripBodyCategoriesItemCurrencyDefault = `LAK`;
 
 export const CreateTripBody = zod.object({
-  "tripName": zod.string().min(1),
-  "destination": zod.string().optional(),
+  "tripName": zod.string().trim().max(200).transform(s => s.replace(/\s+/g, " ")).pipe(zod.string().min(1)),
+  "destination": zod.string().trim().max(200).transform(s => s.replace(/\s+/g, " ")).optional(),
   "startDate": zod.coerce.date(),
   "endDate": zod.coerce.date(),
   "baseCurrency": zod.string().default(createTripBodyBaseCurrencyDefault),
@@ -296,8 +296,8 @@ export const UpdateTripParams = zod.object({
 export const updateTripBodyReplaceCategoriesItemCurrencyDefault = `LAK`;
 
 export const UpdateTripBody = zod.object({
-  "tripName": zod.string().min(1).optional(),
-  "destination": zod.string().optional(),
+  "tripName": zod.string().trim().max(200).transform(s => s.replace(/\s+/g, " ")).pipe(zod.string().min(1)).optional(),
+  "destination": zod.string().trim().max(200).transform(s => s.replace(/\s+/g, " ")).optional(),
   "startDate": zod.coerce.date().optional(),
   "endDate": zod.coerce.date().optional(),
   "baseCurrency": zod.string().optional(),
@@ -456,7 +456,7 @@ export const TransitionTripStatusParams = zod.object({
 
 export const TransitionTripStatusBody = zod.object({
   "status": zod.enum(['DRAFT', 'ACTIVE', 'SUBMITTED', 'APPROVED', 'CLEARED', 'REJECTED']),
-  "reason": zod.string().optional()
+  "reason": zod.string().trim().max(1000).transform(s => s.replace(/\s+/g, " ")).optional()
 })
 
 
@@ -668,7 +668,7 @@ export const CreateExchangeLogBody = zod.object({
   "toAmount": zod.number().min(createExchangeLogBodyToAmountMin),
   "exchangeRate": zod.number().min(createExchangeLogBodyExchangeRateMin),
   "receiptUrl": zod.string().nullish(),
-  "notes": zod.string().nullish()
+  "notes": zod.string().trim().max(500).transform(s => s.replace(/\s+/g, " ")).nullish()
 })
 
 
@@ -791,14 +791,14 @@ export const createExpenseBodyIsNoBillDefault = false;
 export const CreateExpenseBody = zod.object({
   "categoryId": zod.number().nullish(),
   "expenseDate": zod.coerce.date(),
-  "description": zod.string().min(1),
+  "description": zod.string().trim().max(1000).transform(s => s.replace(/\s+/g, " ")).pipe(zod.string().min(1)),
   "amountPaid": zod.number(),
   "currency": zod.string().min(1),
   "exchangeRate": zod.number(),
   "budgetAmount": zod.number().optional(),
   "advanceCashSubCategoryId": zod.number().nullish(),
   "isNoBill": zod.boolean().default(createExpenseBodyIsNoBillDefault),
-  "remark": zod.string().optional(),
+  "remark": zod.string().trim().max(500).transform(s => s.replace(/\s+/g, " ")).optional(),
   "roomType": zod.union([zod.literal('single'),zod.literal('shared'),zod.literal(null)]).nullish(),
   "roomOccupants": zod.array(zod.object({
   "userId": zod.number().nullish(),
@@ -825,14 +825,14 @@ export const UpdateExpenseParams = zod.object({
 export const UpdateExpenseBody = zod.object({
   "categoryId": zod.number().nullish(),
   "expenseDate": zod.coerce.date().optional(),
-  "description": zod.string().min(1).optional(),
+  "description": zod.string().trim().max(1000).transform(s => s.replace(/\s+/g, " ")).pipe(zod.string().min(1)).optional(),
   "amountPaid": zod.number().optional(),
   "currency": zod.string().min(1).optional(),
   "exchangeRate": zod.number().optional(),
   "budgetAmount": zod.number().optional(),
   "advanceCashSubCategoryId": zod.number().nullish(),
   "isNoBill": zod.boolean().optional(),
-  "remark": zod.string().optional(),
+  "remark": zod.string().trim().max(500).transform(s => s.replace(/\s+/g, " ")).optional(),
   "roomType": zod.union([zod.literal('single'),zod.literal('shared'),zod.literal(null)]).nullish(),
   "roomOccupants": zod.array(zod.object({
   "userId": zod.number().nullish(),

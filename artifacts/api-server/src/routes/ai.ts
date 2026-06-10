@@ -3,6 +3,7 @@ import { ScanReceiptBody, ParsePlanBody } from "@workspace/api-zod";
 import { requireAuth } from "../lib/auth";
 import { scanReceipt, parsePlan } from "../lib/ai";
 import { parseUploadOwnerId } from "../lib/objectStorage";
+import { aiGlobalLimiter, aiScanLimiter, aiParseLimiter } from "../lib/rateLimiters";
 
 const router: IRouter = Router();
 
@@ -30,6 +31,8 @@ function authorizeUploadAccess(
 router.post(
   "/ai/scan-receipt",
   requireAuth,
+  aiGlobalLimiter,
+  aiScanLimiter,
   async (req, res): Promise<void> => {
     const parsed = ScanReceiptBody.safeParse(req.body);
     if (!parsed.success) {
@@ -47,7 +50,7 @@ router.post(
   },
 );
 
-router.post("/ai/parse-plan", requireAuth, async (req, res): Promise<void> => {
+router.post("/ai/parse-plan", requireAuth, aiGlobalLimiter, aiParseLimiter, async (req, res): Promise<void> => {
   const parsed = ParsePlanBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });

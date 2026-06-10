@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import { authUserLimiter } from "../lib/rateLimiters";
 import healthRouter from "./health";
 import usersRouter from "./users";
 import employeeLevelsRouter from "./employeeLevels";
@@ -20,6 +21,8 @@ import notificationsRouter from "./notifications";
 import devRouter, { devLoginEnabled } from "./dev";
 
 const router: IRouter = Router();
+
+router.use(authUserLimiter);
 
 router.use(healthRouter);
 router.use(usersRouter);

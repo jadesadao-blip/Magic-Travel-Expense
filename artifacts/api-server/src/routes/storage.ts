@@ -51,6 +51,17 @@ async function getObjectOwnerId(objectPath: string): Promise<number | null> {
  * The client sends JSON metadata (name, size, contentType) — NOT the file.
  * Then uploads the file directly to the returned presigned URL.
  */
+const ALLOWED_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/heic",
+  "application/pdf",
+]);
+
+const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB
+const MAX_FILE_NAME_LENGTH = 255;
+
 router.post("/storage/uploads/request-url", requireAuth, async (req: Request, res: Response) => {
   const parsed = RequestUploadUrlBody.safeParse(req.body);
   if (!parsed.success) {
@@ -58,8 +69,33 @@ router.post("/storage/uploads/request-url", requireAuth, async (req: Request, re
     return;
   }
 
+  const { name, size, contentType } = parsed.data;
+
+  if (!ALLOWED_MIME_TYPES.has(contentType)) {
+    res.status(400).json({
+      error: "INVALID_CONTENT_TYPE",
+      message: `File type '${contentType}' is not allowed. Accepted types: JPEG, PNG, WebP, HEIC, PDF.`,
+    });
+    return;
+  }
+
+  if (name.length > MAX_FILE_NAME_LENGTH) {
+    res.status(400).json({
+      error: "FILE_NAME_TOO_LONG",
+      message: `File name must be ${MAX_FILE_NAME_LENGTH} characters or fewer.`,
+    });
+    return;
+  }
+
+  if (size > MAX_FILE_SIZE_BYTES) {
+    res.status(400).json({
+      error: "FILE_TOO_LARGE",
+      message: `File size must not exceed 20 MB. Received: ${(size / 1024 / 1024).toFixed(1)} MB.`,
+    });
+    return;
+  }
+
   try {
-    const { name, size, contentType } = parsed.data;
 
     const uploadURL = await objectStorageService.getObjectEntityUploadURL(
       req.appUser!.id,

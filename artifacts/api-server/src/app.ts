@@ -8,6 +8,7 @@ import {
 } from "./middlewares/clerkProxyMiddleware";
 import router from "./routes";
 import { logger } from "./lib/logger";
+import { ipLimiter } from "./lib/rateLimiters";
 
 const app: Express = express();
 
@@ -38,6 +39,8 @@ app.use(express.json({ limit: "25mb" }));
 app.use(express.urlencoded({ extended: true, limit: "25mb" }));
 
 app.use(clerkMiddleware());
+
+app.use(ipLimiter);
 
 app.use("/api", router);
 
