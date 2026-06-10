@@ -1,5 +1,5 @@
 import React from "react";
-import { format } from "date-fns";
+import { differenceInCalendarDays, format } from "date-fns";
 import { Receipt } from "lucide-react";
 import type { TripSummary } from "@workspace/api-client-react";
 import { categoryLabel } from "@/lib/utils";
@@ -10,8 +10,18 @@ function storageUrl(fileUrl: string): string {
   return `${STORAGE_PREFIX}${fileUrl}`;
 }
 
-const formatMoney = (val: number) =>
-  new Intl.NumberFormat("en-LA", { maximumFractionDigits: 0 }).format(val) + " ₭";
+const fmtNum = (val: number) =>
+  new Intl.NumberFormat("en-LA", { maximumFractionDigits: 0 }).format(val);
+
+const fmtMoney = (val: number) => fmtNum(val) + " ₭";
+
+function getCurrencySymbol(c: string): string {
+  const m: Record<string, string> = {
+    LAK: "₭", USD: "$", THB: "฿", EUR: "€", CNY: "¥",
+    SGD: "S$", KRW: "₩", JPY: "¥", VND: "₫", MYR: "RM", GBP: "£",
+  };
+  return m[c] ?? c;
+}
 
 function balanceLabel(type: string): string {
   if (type === "REFUND") return "ສົ່ງເງິນຄືນບໍລິສັດ";
@@ -19,103 +29,255 @@ function balanceLabel(type: string): string {
   return "ພໍດີ";
 }
 
-export default function PrintableReport({ summary }: { summary: TripSummary }) {
+type ParticipantWithLevel = {
+  userId?: number | null;
+  userName: string;
+  role: string;
+  accommodationRate: number;
+  levelNumber?: number | null;
+};
+
+type TripProp = {
+  destination?: string | null;
+  startDate?: string | Date;
+  endDate?: string | Date;
+  participants?: ParticipantWithLevel[];
+  exchangeRates?: { currency: string; rate: number }[];
+} | null;
+
+export default function PrintableReport({
+  summary,
+  trip,
+}: {
+  summary: TripSummary;
+  trip?: TripProp;
+}) {
+  const startDate = trip?.startDate ? new Date(trip.startDate) : null;
+  const endDate = trip?.endDate ? new Date(trip.endDate) : null;
+  const totalDays =
+    startDate && endDate
+      ? differenceInCalendarDays(endDate, startDate) + 1
+      : null;
+  const participants = (trip?.participants ?? []) as ParticipantWithLevel[];
+  const exchangeRates = trip?.exchangeRates ?? [];
+
+  const grandBudget = summary.categories.reduce((s, c) => s + c.allocatedAmountLak, 0);
+  const grandSpent = summary.categories.reduce((s, c) => s + c.spentAmount, 0);
+  const grandRemaining = summary.categories.reduce((s, c) => s + c.remaining, 0);
+
+  const printDate = format(new Date(), "dd/MM/yyyy HH:mm");
+
   return (
-    <div className="print-report hidden print:block text-black">
-      <div className="mb-6 border-b-2 border-black pb-3">
-        <h1 className="text-2xl font-bold">ລາຍງານຄ່າໃຊ້ຈ່າຍການເດີນທາງ</h1>
-        <p className="text-lg font-semibold mt-1">{summary.tripName}</p>
-        <p className="text-sm">ຜູ້ເດີນທາງ: {summary.ownerName}</p>
+    <div
+      className="print-report hidden print:block"
+      style={{ fontFamily: "'Noto Sans Lao', 'Phetsarath OT', sans-serif", fontSize: "11pt", color: "#111", background: "#fff" }}
+    >
+      {/* ── Document Header ── */}
+      <div style={{ borderBottom: "2.5px solid #111", paddingBottom: "12px", marginBottom: "16px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+          <div>
+            <div style={{ fontSize: "8pt", color: "#555", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: "4px" }}>
+              Magic Expense Tracker
+            </div>
+            <h1 style={{ fontSize: "16pt", fontWeight: 700, margin: 0, lineHeight: 1.2 }}>
+              ເອກະສານຂໍອະນຸມັດການເດີນທາງ
+            </h1>
+            <div style={{ fontSize: "10pt", color: "#444", marginTop: "2px" }}>
+              Trip Approval Request
+            </div>
+          </div>
+          <div style={{ textAlign: "right", fontSize: "8pt", color: "#666" }}>
+            <div style={{ fontWeight: 600, fontSize: "10pt", color: "#111" }}>{summary.tripName}</div>
+            <div style={{ marginTop: "4px" }}>ວັນທີ່ພິມ: {printDate}</div>
+            <div>ຜູ້ສ້າງ: {summary.ownerName}</div>
+          </div>
+        </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-4 mb-6">
-        <div className="border border-black p-3">
-          <div className="text-xs">ງົບປະມານລວມ</div>
-          <div className="text-lg font-bold">{formatMoney(summary.totalBudget)}</div>
-        </div>
-        <div className="border border-black p-3">
-          <div className="text-xs">ຈ່າຍໄປແລ້ວ</div>
-          <div className="text-lg font-bold">{formatMoney(summary.totalSpent)}</div>
-        </div>
-        <div className="border border-black p-3">
-          <div className="text-xs">{balanceLabel(summary.balanceType)}</div>
-          <div className="text-lg font-bold">{formatMoney(Math.abs(summary.balance))}</div>
-        </div>
-      </div>
-
-      <h2 className="text-lg font-bold mb-2">ສະຫຼຸບຕາມໝວດໝູ່</h2>
-      <table className="w-full border-collapse mb-6 text-sm">
-        <thead>
-          <tr>
-            <th className="border border-black p-2 text-left">ໝວດໝູ່</th>
-            <th className="border border-black p-2 text-right">ງົບປະມານ</th>
-            <th className="border border-black p-2 text-right">ໃຊ້ໄປ</th>
-            <th className="border border-black p-2 text-right">ຄົງເຫຼືອ</th>
-          </tr>
-        </thead>
+      {/* ── Trip Context ── */}
+      <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: "16px", fontSize: "10pt" }}>
         <tbody>
-          {summary.categories.map((c) => (
-            <tr key={c.id}>
-              <td className="border border-black p-2">{c.categoryName}</td>
-              <td className="border border-black p-2 text-right">{formatMoney(c.allocatedAmount)}</td>
-              <td className="border border-black p-2 text-right">{formatMoney(c.spentAmount)}</td>
-              <td className="border border-black p-2 text-right">{formatMoney(c.remaining)}</td>
+          {trip?.destination && (
+            <tr>
+              <td style={{ width: "120px", padding: "3px 8px 3px 0", color: "#555", fontWeight: 600, verticalAlign: "top" }}>ຈຸດໝາຍ</td>
+              <td style={{ padding: "3px 0", verticalAlign: "top" }}>{trip.destination}</td>
             </tr>
-          ))}
+          )}
+          {startDate && endDate && (
+            <tr>
+              <td style={{ padding: "3px 8px 3px 0", color: "#555", fontWeight: 600, verticalAlign: "top" }}>ວັນທີ</td>
+              <td style={{ padding: "3px 0", verticalAlign: "top" }}>
+                {format(startDate, "dd/MM/yyyy")} – {format(endDate, "dd/MM/yyyy")}
+                {totalDays != null && ` (${totalDays} ມື້)`}
+              </td>
+            </tr>
+          )}
+          {participants.length > 0 && (
+            <tr>
+              <td style={{ padding: "3px 8px 3px 0", color: "#555", fontWeight: 600, verticalAlign: "top" }}>ຜູ້ເດີນທາງ</td>
+              <td style={{ padding: "3px 0", verticalAlign: "top" }}>
+                {participants.map((p, i) => (
+                  <span key={i}>
+                    {p.userName}
+                    {p.levelNumber != null && (
+                      <span style={{ marginLeft: "4px", fontSize: "8pt", background: "#eee", borderRadius: "3px", padding: "1px 5px", fontWeight: 700 }}>
+                        P{p.levelNumber}
+                      </span>
+                    )}
+                    {i < participants.length - 1 && ", "}
+                  </span>
+                ))}
+              </td>
+            </tr>
+          )}
+          {exchangeRates.length > 0 && (
+            <tr>
+              <td style={{ padding: "3px 8px 3px 0", color: "#555", fontWeight: 600, verticalAlign: "top" }}>ອັດຕາແລກປ່ຽນ</td>
+              <td style={{ padding: "3px 0", verticalAlign: "top" }}>
+                {exchangeRates.map((r, i) => (
+                  <span key={r.currency}>
+                    {r.currency}: {getCurrencySymbol(r.currency)}1 = ₭{fmtNum(r.rate)}
+                    {i < exchangeRates.length - 1 && " · "}
+                  </span>
+                ))}
+              </td>
+            </tr>
+          )}
         </tbody>
       </table>
 
-      <h2 className="text-lg font-bold mb-2">ລາຍລະອຽດຄ່າໃຊ້ຈ່າຍ</h2>
-      {summary.days.map((day) => (
-        <div key={day.dayNumber} className="mb-4 break-inside-avoid">
-          <div className="font-bold border-b border-black pb-1 mb-2">
-            ມື້ທີ {day.dayNumber} — {format(new Date(day.date), "dd/MM/yyyy")} (ລວມ {formatMoney(day.totalLak)})
-          </div>
-          {day.expenses.map((exp) => (
-            <div key={exp.id} className="flex justify-between gap-4 py-2 border-b border-dashed border-gray-400 break-inside-avoid">
-              <div className="flex-1">
-                <div className="font-medium">
-                  {exp.description}
-                  {exp.isNoBill && <span className="ml-2 text-xs">[ບໍ່ມີບິນ]</span>}
-                </div>
-                <div className="text-xs">
-                  {categoryLabel(exp.categoryId, exp.categoryName)} • 
-                  {exp.amountPaid} {exp.currency}
-                  {exp.currency !== "LAK" ? ` (ອັດຕາ ${exp.exchangeRate})` : ""}
-                </div>
-                {exp.remark && <div className="text-xs italic">ໝາຍເຫດ: {exp.remark}</div>}
-                {exp.attachments?.length > 0 && (
-                  <div className="flex flex-wrap gap-1 mt-1">
-                    {exp.attachments.map((a) =>
-                      a.fileType?.startsWith("image/") ? (
-                        <div key={a.id} className="w-8 h-8 border border-gray-400 overflow-hidden shrink-0">
-                          <img
-                            src={storageUrl(a.fileUrl)}
-                            alt="ໃບບິນ"
-                            className="w-full h-full object-cover"
-                          />
-                        </div>
-                      ) : (
-                        <div
-                          key={a.id}
-                          className="w-8 h-8 border border-gray-400 flex items-center justify-center shrink-0"
-                        >
-                          <Receipt className="w-4 h-4 text-gray-500" />
-                        </div>
-                      ),
+      {/* ── Balance Summary Cards ── */}
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px", marginBottom: "20px" }}>
+        <div style={{ border: "1px solid #ccc", borderRadius: "4px", padding: "10px 12px" }}>
+          <div style={{ fontSize: "8pt", color: "#666", marginBottom: "4px" }}>ງົບປະມານລວມ (Total Budget)</div>
+          <div style={{ fontSize: "13pt", fontWeight: 700 }}>{fmtMoney(summary.totalBudget)}</div>
+        </div>
+        <div style={{ border: "1px solid #ccc", borderRadius: "4px", padding: "10px 12px" }}>
+          <div style={{ fontSize: "8pt", color: "#666", marginBottom: "4px" }}>ໃຊ້ຈ່າຍລວມ (Total Spent)</div>
+          <div style={{ fontSize: "13pt", fontWeight: 700 }}>{fmtMoney(summary.totalSpent)}</div>
+        </div>
+        <div style={{ border: "1px solid #333", borderRadius: "4px", padding: "10px 12px", background: "#f9f9f9" }}>
+          <div style={{ fontSize: "8pt", color: "#666", marginBottom: "4px" }}>{balanceLabel(summary.balanceType)}</div>
+          <div style={{ fontSize: "13pt", fontWeight: 700 }}>{fmtMoney(Math.abs(summary.balance))}</div>
+        </div>
+      </div>
+
+      {/* ── Category Table ── */}
+      <h2 style={{ fontSize: "12pt", fontWeight: 700, margin: "0 0 6px 0", borderBottom: "1px solid #ccc", paddingBottom: "4px" }}>
+        ສະຫຼຸບຕາມໝວດໝູ່ (Budget by Category)
+      </h2>
+      <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: "20px", fontSize: "10pt" }}>
+        <thead>
+          <tr style={{ background: "#f0f0f0" }}>
+            <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "left", fontWeight: 700 }}>ໝວດໝູ່</th>
+            <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right", fontWeight: 700 }}>ງົບປະມານ (₭)</th>
+            <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right", fontWeight: 700 }}>ໃຊ້ໄປ (₭)</th>
+            <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right", fontWeight: 700 }}>ຄົງເຫຼືອ (₭)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {summary.categories.map((c, i) => (
+            <tr key={c.id} style={{ background: i % 2 === 0 ? "#fff" : "#fafafa" }}>
+              <td style={{ border: "1px solid #ccc", padding: "5px 10px" }}>{c.categoryName}</td>
+              <td style={{ border: "1px solid #ccc", padding: "5px 10px", textAlign: "right" }}>{fmtMoney(c.allocatedAmountLak)}</td>
+              <td style={{ border: "1px solid #ccc", padding: "5px 10px", textAlign: "right" }}>{fmtMoney(c.spentAmount)}</td>
+              <td style={{ border: "1px solid #ccc", padding: "5px 10px", textAlign: "right" }}>{fmtMoney(c.remaining)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr style={{ background: "#e8e8e8", fontWeight: 700 }}>
+            <td style={{ border: "1px solid #bbb", padding: "6px 10px" }}>ລວມທັງໝົດ (Grand Total)</td>
+            <td style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right" }}>{fmtMoney(grandBudget)}</td>
+            <td style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right" }}>{fmtMoney(grandSpent)}</td>
+            <td style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right" }}>{fmtMoney(grandRemaining)}</td>
+          </tr>
+        </tfoot>
+      </table>
+
+      {/* ── Expense Detail by Day ── */}
+      {summary.days.length > 0 && (
+        <>
+          <h2 style={{ fontSize: "12pt", fontWeight: 700, margin: "0 0 6px 0", borderBottom: "1px solid #ccc", paddingBottom: "4px" }}>
+            ລາຍລະອຽດຄ່າໃຊ້ຈ່າຍ (Expense Detail)
+          </h2>
+          {summary.days.map((day) => (
+            <div key={day.dayNumber} style={{ marginBottom: "14px", pageBreakInside: "avoid" }}>
+              <div style={{ fontWeight: 700, fontSize: "10pt", borderBottom: "1px solid #ddd", paddingBottom: "3px", marginBottom: "4px", color: "#333" }}>
+                ມື້ທີ {day.dayNumber} — {format(new Date(day.date), "dd/MM/yyyy")} &nbsp;·&nbsp; ລວມ {fmtMoney(day.totalLak)}
+              </div>
+              {day.expenses.map((exp) => (
+                <div
+                  key={exp.id}
+                  style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "8px", padding: "4px 0", borderBottom: "1px dashed #e0e0e0", pageBreakInside: "avoid" }}
+                >
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontWeight: 500 }}>
+                      {exp.description || "—"}
+                      {exp.isNoBill && <span style={{ marginLeft: "6px", fontSize: "8pt", color: "#888" }}>[ບໍ່ມີບິນ]</span>}
+                    </div>
+                    <div style={{ fontSize: "9pt", color: "#666" }}>
+                      {categoryLabel(exp.categoryId, exp.categoryName)} · {exp.amountPaid} {exp.currency}
+                      {exp.currency !== "LAK" && ` (ອັດຕາ ${exp.exchangeRate})`}
+                    </div>
+                    {exp.remark && (
+                      <div style={{ fontSize: "9pt", fontStyle: "italic", color: "#777" }}>
+                        ໝາຍເຫດ: {exp.remark}
+                      </div>
+                    )}
+                    {exp.attachments?.length > 0 && (
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", marginTop: "4px" }}>
+                        {exp.attachments.map((a) =>
+                          a.fileType?.startsWith("image/") ? (
+                            <div key={a.id} style={{ width: "32px", height: "32px", border: "1px solid #ccc", overflow: "hidden", flexShrink: 0 }}>
+                              <img
+                                src={storageUrl(a.fileUrl)}
+                                alt="ໃບບິນ"
+                                style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                              />
+                            </div>
+                          ) : (
+                            <div
+                              key={a.id}
+                              style={{ width: "32px", height: "32px", border: "1px solid #ccc", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}
+                            >
+                              <Receipt style={{ width: "16px", height: "16px", color: "#999" }} />
+                            </div>
+                          ),
+                        )}
+                      </div>
                     )}
                   </div>
-                )}
-              </div>
-              <div className="font-bold whitespace-nowrap">{formatMoney(exp.amountLak)}</div>
+                  <div style={{ fontWeight: 700, whiteSpace: "nowrap", fontSize: "10pt" }}>{fmtMoney(exp.amountLak)}</div>
+                </div>
+              ))}
             </div>
           ))}
-        </div>
-      ))}
+        </>
+      )}
 
-      <div className="mt-10 grid grid-cols-2 gap-12 text-sm">
-        <div className="border-t border-black pt-1 text-center">ລາຍເຊັນຜູ້ເດີນທາງ</div>
-        <div className="border-t border-black pt-1 text-center">ລາຍເຊັນຜູ້ອະນຸມັດ</div>
+      {/* ── Signature Block ── */}
+      <div style={{ marginTop: "40px", paddingTop: "16px", borderTop: "1px solid #ccc" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "24px", fontSize: "10pt" }}>
+          <div style={{ textAlign: "center" }}>
+            <div style={{ borderTop: "1.5px solid #111", paddingTop: "6px", marginTop: "48px" }}>
+              <div style={{ fontWeight: 600 }}>ຜູ້ສະເໜີ</div>
+              <div style={{ fontSize: "8pt", color: "#666" }}>Requested By</div>
+            </div>
+          </div>
+          <div style={{ textAlign: "center" }}>
+            <div style={{ borderTop: "1.5px solid #111", paddingTop: "6px", marginTop: "48px" }}>
+              <div style={{ fontWeight: 600 }}>ກວດກາໂດຍ</div>
+              <div style={{ fontSize: "8pt", color: "#666" }}>Checked By</div>
+            </div>
+          </div>
+          <div style={{ textAlign: "center" }}>
+            <div style={{ borderTop: "1.5px solid #111", paddingTop: "6px", marginTop: "48px" }}>
+              <div style={{ fontWeight: 600 }}>ອະນຸມັດໂດຍ</div>
+              <div style={{ fontSize: "8pt", color: "#666" }}>Approved By</div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );
