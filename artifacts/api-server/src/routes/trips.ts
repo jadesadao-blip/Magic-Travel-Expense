@@ -7,6 +7,7 @@ import {
   budgetCategoriesTable,
   dailyExpensesTable,
   attachmentsTable,
+  exchangeLogsTable,
   type Trip,
 } from "@workspace/db";
 import {
@@ -22,6 +23,11 @@ import {
   GetTripSummaryParams,
   GetTripSummaryResponse,
   ListTripsResponse,
+  ListExchangeLogsParams,
+  ListExchangeLogsResponse,
+  CreateExchangeLogParams,
+  CreateExchangeLogBody,
+  DeleteExchangeLogParams,
 } from "@workspace/api-zod";
 import { requireAuth, canSeeAllTrips, isSuperAdmin } from "../lib/auth";
 import { toDateOnly } from "../lib/dates";
@@ -232,7 +238,7 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
   const { startDate, endDate, replaceCategories, participants: newParticipants, ...restUpdate } = parsed.data;
 
   const isPlanMutation =
-    replaceCategories !== undefined ||
+    replaceCategories != null ||
     parsed.data.destination !== undefined ||
     startDate !== undefined ||
     endDate !== undefined ||
@@ -257,7 +263,7 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
     .where(eq(tripsTable.id, params.data.tripId))
     .returning();
 
-  if (replaceCategories !== undefined) {
+  if (replaceCategories != null) {
     await db
       .delete(budgetCategoriesTable)
       .where(eq(budgetCategoriesTable.tripId, updated.id));
@@ -576,6 +582,84 @@ router.get(
         days,
       }),
     );
+  },
+);
+
+// ── Exchange Log Routes ──────────────────────────────────────────────────────
+
+router.get(
+  "/trips/:tripId/exchange-logs",
+  requireAuth,
+  async (req, res): Promise<void> => {
+    const params = ListExchangeLogsParams.safeParse(req.params);
+    if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
+    const row = await loadTripWithOwner(params.data.tripId);
+    if (!row) { res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" }); return; }
+    const user = req.appUser!;
+    if (row.trip.ownerId !== user.id && !canSeeAllTrips(user)) {
+      res.status(403).json({ error: "Forbidden" }); return;
+    }
+    const logs = await db
+      .select()
+      .from(exchangeLogsTable)
+      .where(eq(exchangeLogsTable.tripId, params.data.tripId))
+      .orderBy(asc(exchangeLogsTable.exchangeDate), asc(exchangeLogsTable.id));
+    res.json(ListExchangeLogsResponse.parse(logs));
+  },
+);
+
+router.post(
+  "/trips/:tripId/exchange-logs",
+  requireAuth,
+  async (req, res): Promise<void> => {
+    const params = CreateExchangeLogParams.safeParse(req.params);
+    if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
+    const body = CreateExchangeLogBody.safeParse(req.body);
+    if (!body.success) { res.status(400).json({ error: body.error.message }); return; }
+    const row = await loadTripWithOwner(params.data.tripId);
+    if (!row) { res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" }); return; }
+    const user = req.appUser!;
+    if (row.trip.ownerId !== user.id && !canSeeAllTrips(user)) {
+      res.status(403).json({ error: "Forbidden" }); return;
+    }
+    const rawDate = body.data.exchangeDate;
+    const exchangeDateStr = rawDate instanceof Date
+      ? rawDate.toISOString().split("T")[0]
+      : String(rawDate).split("T")[0];
+    const [created] = await db
+      .insert(exchangeLogsTable)
+      .values({
+        tripId: params.data.tripId,
+        exchangeDate: exchangeDateStr,
+        fromCurrency: body.data.fromCurrency,
+        fromAmount: body.data.fromAmount,
+        toCurrency: body.data.toCurrency,
+        toAmount: body.data.toAmount,
+        exchangeRate: body.data.exchangeRate,
+        receiptUrl: body.data.receiptUrl ?? null,
+        notes: body.data.notes ?? null,
+      })
+      .returning();
+    res.status(201).json(created);
+  },
+);
+
+router.delete(
+  "/trips/:tripId/exchange-logs/:logId",
+  requireAuth,
+  async (req, res): Promise<void> => {
+    const params = DeleteExchangeLogParams.safeParse(req.params);
+    if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
+    const row = await loadTripWithOwner(params.data.tripId);
+    if (!row) { res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" }); return; }
+    const user = req.appUser!;
+    if (row.trip.ownerId !== user.id && !canSeeAllTrips(user)) {
+      res.status(403).json({ error: "Forbidden" }); return;
+    }
+    await db
+      .delete(exchangeLogsTable)
+      .where(eq(exchangeLogsTable.id, params.data.logId));
+    res.status(204).send();
   },
 );
 

@@ -50,6 +50,7 @@ import { categoryLabel } from "@/lib/utils";
 import { storageUrl } from "@/lib/storage";
 import ExpenseEntryModal from "@/components/ExpenseEntryModal";
 import EditExpenseModal from "@/components/EditExpenseModal";
+import ExchangeLogCard from "@/components/ExchangeLogCard";
 import { useToast } from "@/hooks/use-toast";
 import type { Expense, TripDetail } from "@workspace/api-client-react";
 
@@ -771,6 +772,11 @@ export default function TripDetail() {
             </div>
           )}
         </div>
+      )}
+
+      {/* ── Exchange Log ── */}
+      {advanceCats.length > 0 && (
+        <ExchangeLogCard tripId={tripId} isLocked={isLocked} />
       )}
 
       {/* ── Spend by Category ── */}

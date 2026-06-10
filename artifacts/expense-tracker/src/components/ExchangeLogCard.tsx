@@ -1,0 +1,481 @@
+import React, { useState, useRef, useEffect } from "react";
+import { format } from "date-fns";
+import {
+  ArrowRight, Plus, Trash2, Receipt, Loader2, RefreshCcw, ImageIcon,
+} from "lucide-react";
+import {
+  useListExchangeLogs,
+  getListExchangeLogsQueryKey,
+  useCreateExchangeLog,
+  useDeleteExchangeLog,
+  useRequestUploadUrl,
+} from "@workspace/api-client-react";
+import type { ExchangeLog } from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+} from "@/components/ui/dialog";
+import { storageUrl } from "@/lib/storage";
+import { useToast } from "@/hooks/use-toast";
+
+const CURRENCIES = ["LAK", "USD", "THB", "VND", "CNY", "EUR", "SGD", "JPY", "KRW", "MYR", "GBP"];
+
+const LAO_MONTHS = [
+  "ມັງກອນ", "ກຸມພາ", "ມີນາ", "ເມສາ",
+  "ພຶດສະພາ", "ມິຖຸນາ", "ກໍລະກົດ", "ສິງຫາ",
+  "ກັນຍາ", "ຕຸລາ", "ພະຈິກ", "ທັນວາ",
+];
+
+function getCurrencySymbol(c: string): string {
+  const m: Record<string, string> = {
+    LAK: "₭", USD: "$", THB: "฿", EUR: "€", CNY: "¥",
+    SGD: "S$", KRW: "₩", JPY: "¥", VND: "₫", MYR: "RM", GBP: "£",
+  };
+  return m[c] ?? c;
+}
+
+function fmtAmt(val: number, currency: string): string {
+  const decimals = ["LAK", "VND", "KRW", "JPY"].includes(currency) ? 0 : 2;
+  return new Intl.NumberFormat("en-US", { maximumFractionDigits: decimals, minimumFractionDigits: 0 }).format(val);
+}
+
+function DateSelectFields({
+  value, onChange,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const years = Array.from({ length: 8 }, (_, i) => currentYear - 1 + i);
+
+  const [day, setDay] = useState(() => value ? String(parseInt(value.split("-")[2])) : String(now.getDate()));
+  const [month, setMonth] = useState(() => value ? String(parseInt(value.split("-")[1])) : String(now.getMonth() + 1));
+  const [year, setYear] = useState(() => value ? value.split("-")[0] : String(currentYear));
+
+  useEffect(() => {
+    const d = day.padStart(2, "0");
+    const m = month.padStart(2, "0");
+    onChange(`${year}-${m}-${d}`);
+  }, [day, month, year]);
+
+  return (
+    <div className="flex gap-2">
+      <select
+        value={day}
+        onChange={(e) => setDay(e.target.value)}
+        className="flex-1 rounded-lg border border-border bg-background px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+      >
+        {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+          <option key={d} value={String(d)}>{d}</option>
+        ))}
+      </select>
+      <select
+        value={month}
+        onChange={(e) => setMonth(e.target.value)}
+        className="flex-[2] rounded-lg border border-border bg-background px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+      >
+        {LAO_MONTHS.map((name, i) => (
+          <option key={i + 1} value={String(i + 1)}>{name}</option>
+        ))}
+      </select>
+      <select
+        value={year}
+        onChange={(e) => setYear(e.target.value)}
+        className="flex-1 rounded-lg border border-border bg-background px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+      >
+        {years.map((y) => <option key={y} value={String(y)}>{y}</option>)}
+      </select>
+    </div>
+  );
+}
+
+function ReceiptThumb({ url, label }: { url: string; label: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+        title={label}
+      >
+        <Receipt className="w-3 h-3" />
+        <span>ໃບບິນ</span>
+      </button>
+      {open && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          onClick={() => setOpen(false)}
+        >
+          <img
+            src={storageUrl(url)}
+            alt="ໃບບິນການແລກເງິນ"
+            className="max-w-full max-h-full rounded-lg object-contain"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
+    </>
+  );
+}
+
+interface AddExchangeFormProps {
+  tripId: number;
+  onSave: () => void;
+  onCancel: () => void;
+}
+
+function AddExchangeForm({ tripId, onSave, onCancel }: AddExchangeFormProps) {
+  const { toast } = useToast();
+  const today = new Date();
+  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+
+  const [exchangeDate, setExchangeDate] = useState(todayStr);
+  const [fromCurrency, setFromCurrency] = useState("USD");
+  const [fromAmount, setFromAmount] = useState("");
+  const [toCurrency, setToCurrency] = useState("VND");
+  const [toAmount, setToAmount] = useState("");
+  const [notes, setNotes] = useState("");
+  const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const fromNum = parseFloat(fromAmount) || 0;
+  const toNum = parseFloat(toAmount) || 0;
+  const exchangeRate = fromNum > 0 && toNum > 0 ? toNum / fromNum : 0;
+
+  const createMutation = useCreateExchangeLog();
+  const requestUpload = useRequestUploadUrl();
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    try {
+      const { uploadURL, objectPath } = await requestUpload.mutateAsync({
+        data: { name: file.name, size: file.size, contentType: file.type },
+      });
+      await fetch(uploadURL, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
+      setReceiptUrl(objectPath);
+      toast({ title: "ອັບໂຫຼດສຳເລັດ" });
+    } catch {
+      toast({ variant: "destructive", title: "ອັບໂຫຼດລົ້ມເຫລວ" });
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleSave = async () => {
+    if (!fromAmount || !toAmount || fromNum <= 0 || toNum <= 0) {
+      toast({ variant: "destructive", title: "ກະລຸນາໃສ່ຈໍານວນ" });
+      return;
+    }
+    if (fromCurrency === toCurrency) {
+      toast({ variant: "destructive", title: "ສະກຸນຕ້ອງຕ່າງກັນ" });
+      return;
+    }
+    try {
+      await createMutation.mutateAsync({
+        tripId,
+        data: {
+          exchangeDate,
+          fromCurrency,
+          fromAmount: fromNum,
+          toCurrency,
+          toAmount: toNum,
+          exchangeRate,
+          receiptUrl: receiptUrl ?? null,
+          notes: notes.trim() || null,
+        },
+      });
+      onSave();
+    } catch {
+      toast({ variant: "destructive", title: "ບັນທຶກລົ້ມເຫລວ" });
+    }
+  };
+
+  return (
+    <div className="space-y-4 py-1">
+      <div>
+        <label className="block text-xs font-semibold text-muted-foreground mb-1.5">ວັນທີ່ແລກ</label>
+        <DateSelectFields value={exchangeDate} onChange={setExchangeDate} />
+      </div>
+
+      <div className="grid grid-cols-[1fr_auto_1fr] gap-2 items-end">
+        <div>
+          <label className="block text-xs font-semibold text-muted-foreground mb-1.5">ສະກຸນທີ່ຈ່າຍ</label>
+          <select
+            value={fromCurrency}
+            onChange={(e) => setFromCurrency(e.target.value)}
+            className="w-full rounded-lg border border-border bg-background px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+          >
+            {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </div>
+        <div className="flex items-center justify-center pb-2">
+          <ArrowRight className="w-4 h-4 text-muted-foreground" />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-muted-foreground mb-1.5">ສະກຸນທີ່ໄດ້ຮັບ</label>
+          <select
+            value={toCurrency}
+            onChange={(e) => setToCurrency(e.target.value)}
+            className="w-full rounded-lg border border-border bg-background px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+          >
+            {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
+            ຈໍານວນ ({fromCurrency})
+          </label>
+          <input
+            type="number"
+            min="0"
+            step="any"
+            value={fromAmount}
+            onChange={(e) => setFromAmount(e.target.value)}
+            placeholder="0"
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
+            ໄດ້ຮັບ ({toCurrency})
+          </label>
+          <input
+            type="number"
+            min="0"
+            step="any"
+            value={toAmount}
+            onChange={(e) => setToAmount(e.target.value)}
+            placeholder="0"
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+          />
+        </div>
+      </div>
+
+      {exchangeRate > 0 && (
+        <div className="flex items-center gap-2 rounded-lg bg-primary/8 border border-primary/20 px-3 py-2">
+          <RefreshCcw className="w-3.5 h-3.5 text-primary shrink-0" />
+          <span className="text-xs text-primary font-semibold">
+            ອັດຕາ: 1 {fromCurrency} = {fmtAmt(exchangeRate, toCurrency)} {toCurrency}
+          </span>
+        </div>
+      )}
+
+      <div>
+        <label className="block text-xs font-semibold text-muted-foreground mb-1.5">ໝາຍເຫດ (ທາງເລືອກ)</label>
+        <input
+          type="text"
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          placeholder="ຮ້ານແລກເງິນ, ທີ່ຕັ້ງ..."
+          className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+        />
+      </div>
+
+      <div>
+        <label className="block text-xs font-semibold text-muted-foreground mb-1.5">ໃບບິນ / ສະລິບ</label>
+        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
+        {receiptUrl ? (
+          <div className="flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2">
+            <ImageIcon className="w-4 h-4 text-primary shrink-0" />
+            <span className="text-xs text-primary flex-1 truncate">ອັບໂຫຼດສຳເລັດ</span>
+            <button
+              type="button"
+              onClick={() => setReceiptUrl(null)}
+              className="text-xs text-muted-foreground hover:text-destructive"
+            >
+              ລຶບ
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            disabled={uploading}
+            className="w-full flex items-center justify-center gap-2 rounded-lg border border-dashed border-border/60 bg-muted/20 py-3 text-sm text-muted-foreground hover:border-primary/40 hover:text-foreground transition-colors disabled:opacity-50"
+          >
+            {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImageIcon className="w-4 h-4" />}
+            {uploading ? "ກຳລັງອັບໂຫຼດ..." : "ແຕ່ງຮູບໃບສະລິບ"}
+          </button>
+        )}
+      </div>
+
+      <DialogFooter className="gap-2 pt-2">
+        <Button variant="ghost" onClick={onCancel} disabled={createMutation.isPending}>
+          ຍົກເລີກ
+        </Button>
+        <Button onClick={handleSave} disabled={createMutation.isPending || uploading}>
+          {createMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : null}
+          ບັນທຶກ
+        </Button>
+      </DialogFooter>
+    </div>
+  );
+}
+
+interface ExchangeLogEntryProps {
+  log: ExchangeLog;
+  tripId: number;
+  isLocked: boolean;
+  onDeleted: () => void;
+}
+
+function ExchangeLogEntry({ log, tripId, isLocked, onDeleted }: ExchangeLogEntryProps) {
+  const { toast } = useToast();
+  const deleteMutation = useDeleteExchangeLog();
+  const [confirming, setConfirming] = useState(false);
+
+  const handleDelete = async () => {
+    if (!confirming) { setConfirming(true); return; }
+    try {
+      await deleteMutation.mutateAsync({ tripId, logId: log.id });
+      onDeleted();
+    } catch {
+      toast({ variant: "destructive", title: "ລຶບລົ້ມເຫລວ" });
+    }
+    setConfirming(false);
+  };
+
+  const fromSym = getCurrencySymbol(log.fromCurrency);
+  const toSym = getCurrencySymbol(log.toCurrency);
+
+  return (
+    <div className="flex items-center gap-3 py-2.5 px-3 hover:bg-muted/10 rounded-lg group">
+      <div className="w-16 shrink-0">
+        <span className="text-[11px] text-muted-foreground font-mono tabular-nums">
+          {format(new Date(log.exchangeDate + "T00:00:00"), "dd/MM")}
+        </span>
+      </div>
+
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className="font-num font-bold tabular-nums text-sm text-amber-400">
+            {fromSym}{fmtAmt(log.fromAmount, log.fromCurrency)}
+          </span>
+          <span className="text-[10px] font-bold text-muted-foreground/60">{log.fromCurrency}</span>
+          <ArrowRight className="w-3 h-3 text-muted-foreground/60 shrink-0" />
+          <span className="font-num font-bold tabular-nums text-sm text-emerald-400">
+            {toSym}{fmtAmt(log.toAmount, log.toCurrency)}
+          </span>
+          <span className="text-[10px] font-bold text-muted-foreground/60">{log.toCurrency}</span>
+        </div>
+        <div className="flex items-center gap-3 mt-0.5">
+          <span className="text-[10px] text-muted-foreground/60 font-mono">
+            ອັດຕາ {fmtAmt(log.exchangeRate, log.toCurrency)} {log.toCurrency}/{log.fromCurrency}
+          </span>
+          {log.notes && (
+            <span className="text-[10px] text-muted-foreground/50 truncate max-w-[120px]">· {log.notes}</span>
+          )}
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2 shrink-0">
+        {log.receiptUrl && <ReceiptThumb url={log.receiptUrl} label="ໃບສະລິບ" />}
+        {!isLocked && (
+          <button
+            type="button"
+            onClick={handleDelete}
+            disabled={deleteMutation.isPending}
+            className={`p-1.5 rounded-lg transition-colors ${
+              confirming
+                ? "bg-destructive/20 text-destructive"
+                : "text-muted-foreground/40 hover:text-destructive hover:bg-destructive/10"
+            }`}
+            title={confirming ? "ຄລິກອີກຄັ້ງເພື່ອຢືນຢັນ" : "ລຶບ"}
+          >
+            {deleteMutation.isPending
+              ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              : <Trash2 className="w-3.5 h-3.5" />}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+interface ExchangeLogCardProps {
+  tripId: number;
+  isLocked: boolean;
+}
+
+export default function ExchangeLogCard({ tripId, isLocked }: ExchangeLogCardProps) {
+  const queryClient = useQueryClient();
+  const [dialogOpen, setDialogOpen] = useState(false);
+
+  const { data: logs = [], isLoading } = useListExchangeLogs(tripId, {
+    query: { enabled: !!tripId, queryKey: getListExchangeLogsQueryKey(tripId) },
+  });
+
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: getListExchangeLogsQueryKey(tripId) });
+  };
+
+  return (
+    <>
+      <div className="rounded-xl border border-border/50 bg-card overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-border/30">
+          <div>
+            <h3 className="text-sm font-bold">ປະຫວັດແລກປ່ຽນເງິນສົດ</h3>
+            <p className="text-[10px] text-muted-foreground mt-0.5">Advance Cash Exchange Log</p>
+          </div>
+          {!isLocked && (
+            <button
+              type="button"
+              onClick={() => setDialogOpen(true)}
+              className="flex items-center gap-1.5 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary px-2.5 py-1.5 text-xs font-semibold transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              ເພີ່ມການແລກ
+            </button>
+          )}
+        </div>
+
+        {isLoading ? (
+          <div className="px-4 py-6 text-center text-sm text-muted-foreground">ກຳລັງໂຫຼດ...</div>
+        ) : logs.length === 0 ? (
+          <div className="px-4 py-6 text-center">
+            <p className="text-sm text-muted-foreground">
+              {isLocked ? "ບໍ່ມີການແລກປ່ຽນເງິນ" : "ຍັງບໍ່ມີ — ກົດ «ເພີ່ມການແລກ» ເພື່ອບັນທຶກ"}
+            </p>
+          </div>
+        ) : (
+          <div className="divide-y divide-border/20">
+            {logs.map((log) => (
+              <ExchangeLogEntry
+                key={log.id}
+                log={log}
+                tripId={tripId}
+                isLocked={isLocked}
+                onDeleted={invalidate}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>ເພີ່ມການແລກປ່ຽນເງິນ</DialogTitle>
+          </DialogHeader>
+          <AddExchangeForm
+            tripId={tripId}
+            onSave={() => {
+              setDialogOpen(false);
+              invalidate();
+            }}
+            onCancel={() => setDialogOpen(false)}
+          />
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

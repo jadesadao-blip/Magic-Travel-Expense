@@ -21,18 +21,26 @@ export const HealthCheckResponse = zod.object({
  * Returns (and provisions on first access) the current user's profile and role.
  * @summary Get the current authenticated user
  */
+
+
+
 export const GetCurrentUserResponse = zod.object({
   "id": zod.number(),
   "clerkUserId": zod.string(),
   "employeeCode": zod.string().nullish(),
   "fullName": zod.string(),
   "email": zod.string().nullish(),
-  "role": zod.enum(['EMPLOYEE', 'PRESIDENT', 'FINANCE', 'ADMIN']),
-  "status": zod.enum(['PENDING', 'ACTIVE', 'DEACTIVATED']),
+  "role": zod.enum(['EMPLOYEE', 'PRESIDENT', 'FINANCE', 'ADMIN', 'SUPER_ADMIN']),
+  "status": zod.string().nullish(),
   "department": zod.string().nullish(),
+  "position": zod.string().nullish(),
   "phone": zod.string().nullish(),
   "avatarUrl": zod.string().nullish(),
-  "languagePreference": zod.string().nullish()
+  "languagePreference": zod.string().nullish(),
+  "defaultExchangeRates": zod.array(zod.object({
+  "currency": zod.string().min(1),
+  "rate": zod.number()
+})).nullish()
 })
 
 
@@ -46,11 +54,15 @@ export const UpdateCurrentUserBody = zod.object({
   "fullName": zod.string().min(1).optional(),
   "employeeCode": zod.string().optional(),
   "department": zod.string().optional(),
+  "position": zod.string().optional(),
   "phone": zod.string().optional(),
   "avatarUrl": zod.string().optional(),
   "languagePreference": zod.string().optional(),
-  "role": zod.enum(['EMPLOYEE', 'PRESIDENT', 'FINANCE']).optional()
+  "role": zod.enum(['EMPLOYEE', 'PRESIDENT', 'FINANCE', 'ADMIN', 'SUPER_ADMIN']).optional()
 })
+
+
+
 
 export const UpdateCurrentUserResponse = zod.object({
   "id": zod.number(),
@@ -58,12 +70,17 @@ export const UpdateCurrentUserResponse = zod.object({
   "employeeCode": zod.string().nullish(),
   "fullName": zod.string(),
   "email": zod.string().nullish(),
-  "role": zod.enum(['EMPLOYEE', 'PRESIDENT', 'FINANCE', 'ADMIN']),
-  "status": zod.enum(['PENDING', 'ACTIVE', 'DEACTIVATED']),
+  "role": zod.enum(['EMPLOYEE', 'PRESIDENT', 'FINANCE', 'ADMIN', 'SUPER_ADMIN']),
+  "status": zod.string().nullish(),
   "department": zod.string().nullish(),
+  "position": zod.string().nullish(),
   "phone": zod.string().nullish(),
   "avatarUrl": zod.string().nullish(),
-  "languagePreference": zod.string().nullish()
+  "languagePreference": zod.string().nullish(),
+  "defaultExchangeRates": zod.array(zod.object({
+  "currency": zod.string().min(1),
+  "rate": zod.number()
+})).nullish()
 })
 
 
@@ -111,11 +128,20 @@ export const GetDashboardResponse = zod.object({
   "rate": zod.number()
 })),
   "createdAt": zod.coerce.date(),
+  "planEdited": zod.boolean().optional(),
+  "rejectionNote": zod.string().nullish(),
   "topCategory": zod.object({
   "categoryName": zod.string(),
   "pct": zod.number(),
   "over": zod.boolean()
-}).nullish()
+}).nullish(),
+  "participants": zod.array(zod.object({
+  "userId": zod.number().nullish(),
+  "userName": zod.string(),
+  "role": zod.string(),
+  "accommodationRate": zod.number(),
+  "levelNumber": zod.number().nullish()
+})).optional()
 })),
   "statusBreakdown": zod.array(zod.object({
   "status": zod.string(),
@@ -148,11 +174,20 @@ export const ListTripsResponseItem = zod.object({
   "rate": zod.number()
 })),
   "createdAt": zod.coerce.date(),
+  "planEdited": zod.boolean().optional(),
+  "rejectionNote": zod.string().nullish(),
   "topCategory": zod.object({
   "categoryName": zod.string(),
   "pct": zod.number(),
   "over": zod.boolean()
-}).nullish()
+}).nullish(),
+  "participants": zod.array(zod.object({
+  "userId": zod.number().nullish(),
+  "userName": zod.string(),
+  "role": zod.string(),
+  "accommodationRate": zod.number(),
+  "levelNumber": zod.number().nullish()
+})).optional()
 })
 export const ListTripsResponse = zod.array(ListTripsResponseItem)
 
@@ -164,14 +199,6 @@ export const ListTripsResponse = zod.array(ListTripsResponseItem)
 export const createTripBodyBaseCurrencyDefault = `LAK`;
 
 export const createTripBodyCategoriesItemCurrencyDefault = `LAK`;
-
-export const TripParticipantSchema = zod.object({
-  "userId": zod.number().nullable(),
-  "userName": zod.string(),
-  "role": zod.string(),
-  "accommodationRate": zod.number(),
-  "levelNumber": zod.number().nullable().optional()
-});
 
 export const CreateTripBody = zod.object({
   "tripName": zod.string().min(1),
@@ -190,7 +217,13 @@ export const CreateTripBody = zod.object({
   "allocatedAmount": zod.number(),
   "currency": zod.string().default(createTripBodyCategoriesItemCurrencyDefault)
 })).optional(),
-  "participants": zod.array(TripParticipantSchema).optional()
+  "participants": zod.array(zod.object({
+  "userId": zod.number().nullish(),
+  "userName": zod.string(),
+  "role": zod.string(),
+  "accommodationRate": zod.number(),
+  "levelNumber": zod.number().nullish()
+})).optional()
 })
 
 
@@ -221,9 +254,20 @@ export const GetTripResponse = zod.object({
   "rate": zod.number()
 })),
   "createdAt": zod.coerce.date(),
-  "planEdited": zod.boolean().optional().default(false),
+  "planEdited": zod.boolean().optional(),
   "rejectionNote": zod.string().nullish(),
-  "participants": zod.array(TripParticipantSchema).optional()
+  "topCategory": zod.object({
+  "categoryName": zod.string(),
+  "pct": zod.number(),
+  "over": zod.boolean()
+}).nullish(),
+  "participants": zod.array(zod.object({
+  "userId": zod.number().nullish(),
+  "userName": zod.string(),
+  "role": zod.string(),
+  "accommodationRate": zod.number(),
+  "levelNumber": zod.number().nullish()
+})).optional()
 }).and(zod.object({
   "categories": zod.array(zod.object({
   "id": zod.number(),
@@ -249,6 +293,7 @@ export const UpdateTripParams = zod.object({
 
 
 
+export const updateTripBodyReplaceCategoriesItemCurrencyDefault = `LAK`;
 
 export const UpdateTripBody = zod.object({
   "tripName": zod.string().min(1).optional(),
@@ -262,12 +307,18 @@ export const UpdateTripBody = zod.object({
   "rate": zod.number()
 })).optional(),
   "replaceCategories": zod.array(zod.object({
-  "categoryName": zod.string(),
-  "subItem": zod.string().optional(),
+  "categoryName": zod.string().min(1),
+  "subItem": zod.string().nullish(),
   "allocatedAmount": zod.number(),
-  "currency": zod.string()
-})).optional(),
-  "participants": zod.array(TripParticipantSchema).optional()
+  "currency": zod.string().default(updateTripBodyReplaceCategoriesItemCurrencyDefault)
+})).nullish(),
+  "participants": zod.array(zod.object({
+  "userId": zod.number().nullish(),
+  "userName": zod.string(),
+  "role": zod.string(),
+  "accommodationRate": zod.number(),
+  "levelNumber": zod.number().nullish()
+})).optional()
 })
 
 
@@ -290,8 +341,20 @@ export const UpdateTripResponse = zod.object({
   "rate": zod.number()
 })),
   "createdAt": zod.coerce.date(),
-  "planEdited": zod.boolean().optional().default(false),
-  "rejectionNote": zod.string().nullish()
+  "planEdited": zod.boolean().optional(),
+  "rejectionNote": zod.string().nullish(),
+  "topCategory": zod.object({
+  "categoryName": zod.string(),
+  "pct": zod.number(),
+  "over": zod.boolean()
+}).nullish(),
+  "participants": zod.array(zod.object({
+  "userId": zod.number().nullish(),
+  "userName": zod.string(),
+  "role": zod.string(),
+  "accommodationRate": zod.number(),
+  "levelNumber": zod.number().nullish()
+})).optional()
 }).and(zod.object({
   "categories": zod.array(zod.object({
   "id": zod.number(),
@@ -313,6 +376,136 @@ export const UpdateTripResponse = zod.object({
 export const DeleteTripParams = zod.object({
   "tripId": zod.coerce.number()
 })
+
+
+/**
+ * @summary List active master categories
+ */
+export const ListMasterCategoriesResponseItem = zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "displayOrder": zod.number(),
+  "suggestionsMode": zod.string().nullish(),
+  "subItemSuggestions": zod.array(zod.string()).nullish()
+})
+export const ListMasterCategoriesResponse = zod.array(ListMasterCategoriesResponseItem)
+
+
+/**
+ * @summary Create a master category (admin only)
+ */
+export const CreateMasterCategoryBody = zod.object({
+  "name": zod.string(),
+  "displayOrder": zod.number().optional()
+})
+
+
+/**
+ * @summary List all master categories including inactive (admin only)
+ */
+export const ListMasterCategoriesAdminResponseItem = zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "displayOrder": zod.number(),
+  "isActive": zod.boolean(),
+  "suggestionsMode": zod.string().nullish(),
+  "subItemSuggestions": zod.array(zod.string()).nullish()
+})
+export const ListMasterCategoriesAdminResponse = zod.array(ListMasterCategoriesAdminResponseItem)
+
+
+/**
+ * @summary Update a master category (admin only)
+ */
+export const UpdateMasterCategoryParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const UpdateMasterCategoryBody = zod.object({
+  "name": zod.string().optional(),
+  "displayOrder": zod.number().optional(),
+  "isActive": zod.boolean().optional(),
+  "suggestionsMode": zod.string().nullish(),
+  "subItemSuggestions": zod.array(zod.string()).nullish()
+})
+
+export const UpdateMasterCategoryResponse = zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "displayOrder": zod.number(),
+  "isActive": zod.boolean(),
+  "suggestionsMode": zod.string().nullish(),
+  "subItemSuggestions": zod.array(zod.string()).nullish()
+})
+
+
+/**
+ * @summary Soft-delete a master category (admin only)
+ */
+export const DeleteMasterCategoryParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+
+/**
+ * @summary Transition a trip to a new status
+ */
+export const TransitionTripStatusParams = zod.object({
+  "tripId": zod.coerce.number()
+})
+
+export const TransitionTripStatusBody = zod.object({
+  "status": zod.enum(['DRAFT', 'ACTIVE', 'SUBMITTED', 'APPROVED', 'CLEARED', 'REJECTED']),
+  "reason": zod.string().optional()
+})
+
+
+
+
+export const TransitionTripStatusResponse = zod.object({
+  "id": zod.number(),
+  "tripName": zod.string(),
+  "destination": zod.string().nullish(),
+  "startDate": zod.coerce.date(),
+  "endDate": zod.coerce.date(),
+  "baseCurrency": zod.string(),
+  "status": zod.enum(['DRAFT', 'ACTIVE', 'SUBMITTED', 'APPROVED', 'CLEARED', 'REJECTED']),
+  "ownerId": zod.number(),
+  "ownerName": zod.string(),
+  "totalBudget": zod.number(),
+  "totalSpent": zod.number(),
+  "exchangeRates": zod.array(zod.object({
+  "currency": zod.string().min(1),
+  "rate": zod.number()
+})),
+  "createdAt": zod.coerce.date(),
+  "planEdited": zod.boolean().optional(),
+  "rejectionNote": zod.string().nullish(),
+  "topCategory": zod.object({
+  "categoryName": zod.string(),
+  "pct": zod.number(),
+  "over": zod.boolean()
+}).nullish(),
+  "participants": zod.array(zod.object({
+  "userId": zod.number().nullish(),
+  "userName": zod.string(),
+  "role": zod.string(),
+  "accommodationRate": zod.number(),
+  "levelNumber": zod.number().nullish()
+})).optional()
+}).and(zod.object({
+  "categories": zod.array(zod.object({
+  "id": zod.number(),
+  "tripId": zod.number(),
+  "categoryName": zod.string(),
+  "subItem": zod.string().nullish(),
+  "currency": zod.string(),
+  "allocatedAmount": zod.number(),
+  "allocatedAmountLak": zod.number(),
+  "spentAmount": zod.number(),
+  "remaining": zod.number()
+}))
+}))
 
 
 /**
@@ -340,8 +533,14 @@ export const GetTripTimelineResponseItem = zod.object({
   "exchangeRate": zod.number(),
   "amountLak": zod.number(),
   "budgetAmount": zod.number().nullish(),
+  "advanceCashSubCategoryId": zod.number().nullish(),
   "isNoBill": zod.boolean(),
   "remark": zod.string().nullish(),
+  "roomType": zod.union([zod.literal('single'),zod.literal('shared'),zod.literal(null)]).nullish(),
+  "roomOccupants": zod.array(zod.object({
+  "userId": zod.number().nullish(),
+  "userName": zod.string()
+})).nullish(),
   "attachments": zod.array(zod.object({
   "id": zod.number(),
   "expenseId": zod.number(),
@@ -399,8 +598,14 @@ export const GetTripSummaryResponse = zod.object({
   "exchangeRate": zod.number(),
   "amountLak": zod.number(),
   "budgetAmount": zod.number().nullish(),
+  "advanceCashSubCategoryId": zod.number().nullish(),
   "isNoBill": zod.boolean(),
   "remark": zod.string().nullish(),
+  "roomType": zod.union([zod.literal('single'),zod.literal('shared'),zod.literal(null)]).nullish(),
+  "roomOccupants": zod.array(zod.object({
+  "userId": zod.number().nullish(),
+  "userName": zod.string()
+})).nullish(),
   "attachments": zod.array(zod.object({
   "id": zod.number(),
   "expenseId": zod.number(),
@@ -410,6 +615,67 @@ export const GetTripSummaryResponse = zod.object({
   "createdAt": zod.coerce.date()
 }))
 }))
+})
+
+
+/**
+ * @summary List currency exchange log entries for a trip
+ */
+export const ListExchangeLogsParams = zod.object({
+  "tripId": zod.coerce.number()
+})
+
+export const ListExchangeLogsResponseItem = zod.object({
+  "id": zod.number(),
+  "tripId": zod.number(),
+  "exchangeDate": zod.coerce.date(),
+  "fromCurrency": zod.string(),
+  "fromAmount": zod.number(),
+  "toCurrency": zod.string(),
+  "toAmount": zod.number(),
+  "exchangeRate": zod.number(),
+  "receiptUrl": zod.string().nullish(),
+  "notes": zod.string().nullish(),
+  "createdAt": zod.coerce.date()
+})
+export const ListExchangeLogsResponse = zod.array(ListExchangeLogsResponseItem)
+
+
+/**
+ * @summary Record a currency exchange event for a trip
+ */
+export const CreateExchangeLogParams = zod.object({
+  "tripId": zod.coerce.number()
+})
+
+
+export const createExchangeLogBodyFromAmountMin = 0;
+
+
+export const createExchangeLogBodyToAmountMin = 0;
+
+export const createExchangeLogBodyExchangeRateMin = 0;
+
+
+
+export const CreateExchangeLogBody = zod.object({
+  "exchangeDate": zod.coerce.date(),
+  "fromCurrency": zod.string().min(1),
+  "fromAmount": zod.number().min(createExchangeLogBodyFromAmountMin),
+  "toCurrency": zod.string().min(1),
+  "toAmount": zod.number().min(createExchangeLogBodyToAmountMin),
+  "exchangeRate": zod.number().min(createExchangeLogBodyExchangeRateMin),
+  "receiptUrl": zod.string().nullish(),
+  "notes": zod.string().nullish()
+})
+
+
+/**
+ * @summary Delete a currency exchange log entry
+ */
+export const DeleteExchangeLogParams = zod.object({
+  "tripId": zod.coerce.number(),
+  "logId": zod.coerce.number()
 })
 
 
@@ -469,11 +735,6 @@ export const DeleteCategoryParams = zod.object({
 })
 
 
-export const RoomOccupantSchema = zod.object({
-  "userId": zod.number().nullable(),
-  "userName": zod.string()
-});
-
 /**
  * @summary List all expenses for a trip
  */
@@ -494,10 +755,14 @@ export const ListExpensesResponseItem = zod.object({
   "exchangeRate": zod.number(),
   "amountLak": zod.number(),
   "budgetAmount": zod.number().nullish(),
+  "advanceCashSubCategoryId": zod.number().nullish(),
   "isNoBill": zod.boolean(),
   "remark": zod.string().nullish(),
-  "roomType": zod.string().nullish(),
-  "roomOccupants": zod.array(RoomOccupantSchema).nullish(),
+  "roomType": zod.union([zod.literal('single'),zod.literal('shared'),zod.literal(null)]).nullish(),
+  "roomOccupants": zod.array(zod.object({
+  "userId": zod.number().nullish(),
+  "userName": zod.string()
+})).nullish(),
   "attachments": zod.array(zod.object({
   "id": zod.number(),
   "expenseId": zod.number(),
@@ -522,21 +787,24 @@ export const createExpenseBodyIsNoBillDefault = false;
 
 export const CreateExpenseBody = zod.object({
   "categoryId": zod.number().nullish(),
-  "advanceCashSubCategoryId": zod.number().int().nullable().optional(),
   "expenseDate": zod.coerce.date(),
   "description": zod.string().min(1),
   "amountPaid": zod.number(),
   "currency": zod.string().min(1),
   "exchangeRate": zod.number(),
   "budgetAmount": zod.number().optional(),
+  "advanceCashSubCategoryId": zod.number().nullish(),
   "isNoBill": zod.boolean().default(createExpenseBodyIsNoBillDefault),
   "remark": zod.string().optional(),
+  "roomType": zod.union([zod.literal('single'),zod.literal('shared'),zod.literal(null)]).nullish(),
+  "roomOccupants": zod.array(zod.object({
+  "userId": zod.number().nullish(),
+  "userName": zod.string()
+})).nullish(),
   "attachments": zod.array(zod.object({
   "fileType": zod.string(),
   "fileUrl": zod.string()
-})).optional(),
-  "roomType": zod.enum(["single", "shared"]).optional(),
-  "roomOccupants": zod.array(RoomOccupantSchema).optional()
+})).optional()
 })
 
 
@@ -553,21 +821,24 @@ export const UpdateExpenseParams = zod.object({
 
 export const UpdateExpenseBody = zod.object({
   "categoryId": zod.number().nullish(),
-  "advanceCashSubCategoryId": zod.number().int().nullable().optional(),
   "expenseDate": zod.coerce.date().optional(),
   "description": zod.string().min(1).optional(),
   "amountPaid": zod.number().optional(),
   "currency": zod.string().min(1).optional(),
   "exchangeRate": zod.number().optional(),
   "budgetAmount": zod.number().optional(),
+  "advanceCashSubCategoryId": zod.number().nullish(),
   "isNoBill": zod.boolean().optional(),
   "remark": zod.string().optional(),
+  "roomType": zod.union([zod.literal('single'),zod.literal('shared'),zod.literal(null)]).nullish(),
+  "roomOccupants": zod.array(zod.object({
+  "userId": zod.number().nullish(),
+  "userName": zod.string()
+})).nullish(),
   "attachments": zod.array(zod.object({
   "fileType": zod.string(),
   "fileUrl": zod.string()
-})).optional(),
-  "roomType": zod.enum(["single", "shared"]).nullable().optional(),
-  "roomOccupants": zod.array(RoomOccupantSchema).nullable().optional()
+})).optional()
 })
 
 export const UpdateExpenseResponse = zod.object({
@@ -575,7 +846,6 @@ export const UpdateExpenseResponse = zod.object({
   "tripId": zod.number(),
   "categoryId": zod.number().nullish(),
   "categoryName": zod.string().nullish(),
-  "advanceCashSubCategoryId": zod.number().nullish(),
   "expenseDate": zod.coerce.date(),
   "dayNumber": zod.number(),
   "description": zod.string(),
@@ -584,10 +854,14 @@ export const UpdateExpenseResponse = zod.object({
   "exchangeRate": zod.number(),
   "amountLak": zod.number(),
   "budgetAmount": zod.number().nullish(),
+  "advanceCashSubCategoryId": zod.number().nullish(),
   "isNoBill": zod.boolean(),
   "remark": zod.string().nullish(),
-  "roomType": zod.string().nullish(),
-  "roomOccupants": zod.array(RoomOccupantSchema).nullish(),
+  "roomType": zod.union([zod.literal('single'),zod.literal('shared'),zod.literal(null)]).nullish(),
+  "roomOccupants": zod.array(zod.object({
+  "userId": zod.number().nullish(),
+  "userName": zod.string()
+})).nullish(),
   "attachments": zod.array(zod.object({
   "id": zod.number(),
   "expenseId": zod.number(),

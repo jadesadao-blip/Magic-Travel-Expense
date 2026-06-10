@@ -182,6 +182,146 @@ paths:
         "204":
           description: Deleted
 
+  /master-categories:
+    get:
+      operationId: listMasterCategories
+      tags: [Categories]
+      summary: List active master categories
+      responses:
+        "200":
+          description: Master categories
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MasterCategory"
+    post:
+      operationId: createMasterCategory
+      tags: [Categories]
+      summary: Create a master category (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                displayOrder:
+                  type: integer
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MasterCategoryAdmin"
+
+  /master-categories/all:
+    get:
+      operationId: listMasterCategoriesAdmin
+      tags: [Categories]
+      summary: List all master categories including inactive (admin only)
+      responses:
+        "200":
+          description: All master categories
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MasterCategoryAdmin"
+
+  /master-categories/{id}:
+    patch:
+      operationId: updateMasterCategory
+      tags: [Categories]
+      summary: Update a master category (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                displayOrder:
+                  type: integer
+                isActive:
+                  type: boolean
+                suggestionsMode:
+                  type: string
+                  nullable: true
+                subItemSuggestions:
+                  type: array
+                  nullable: true
+                  items:
+                    type: string
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MasterCategoryAdmin"
+    delete:
+      operationId: deleteMasterCategory
+      tags: [Categories]
+      summary: Soft-delete a master category (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /trips/{tripId}/status:
+    post:
+      operationId: transitionTripStatus
+      tags: [Trips]
+      summary: Transition a trip to a new status
+      parameters:
+        - $ref: "#/components/parameters/TripId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [DRAFT, ACTIVE, SUBMITTED, APPROVED, CLEARED, REJECTED]
+                reason:
+                  type: string
+      responses:
+        "200":
+          description: Updated trip
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TripDetail"
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
   /trips/{tripId}/timeline:
     get:
       operationId: getTripTimeline
@@ -213,6 +353,54 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TripSummary"
+
+  /trips/{tripId}/exchange-logs:
+    get:
+      operationId: listExchangeLogs
+      tags: [Trips]
+      summary: List currency exchange log entries for a trip
+      parameters:
+        - $ref: "#/components/parameters/TripId"
+      responses:
+        "200":
+          description: Exchange log entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ExchangeLog"
+    post:
+      operationId: createExchangeLog
+      tags: [Trips]
+      summary: Record a currency exchange event for a trip
+      parameters:
+        - $ref: "#/components/parameters/TripId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExchangeLogInput"
+      responses:
+        "201":
+          description: Created exchange log entry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExchangeLog"
+
+  /trips/{tripId}/exchange-logs/{logId}:
+    delete:
+      operationId: deleteExchangeLog
+      tags: [Trips]
+      summary: Delete a currency exchange log entry
+      parameters:
+        - $ref: "#/components/parameters/TripId"
+        - $ref: "#/components/parameters/ExchangeLogId"
+      responses:
+        "204":
+          description: Deleted
 
   /trips/{tripId}/categories:
     post:
@@ -505,6 +693,12 @@ components:
       required: true
       schema:
         type: integer
+    ExchangeLogId:
+      name: logId
+      in: path
+      required: true
+      schema:
+        type: integer
   schemas:
     HealthStatus:
       type: object
@@ -537,9 +731,23 @@ components:
           type: ["string", "null"]
         role:
           type: string
-          enum: [EMPLOYEE, PRESIDENT, FINANCE]
+          enum: [EMPLOYEE, PRESIDENT, FINANCE, ADMIN, SUPER_ADMIN]
+        status:
+          type: ["string", "null"]
         department:
           type: ["string", "null"]
+        position:
+          type: ["string", "null"]
+        phone:
+          type: ["string", "null"]
+        avatarUrl:
+          type: ["string", "null"]
+        languagePreference:
+          type: ["string", "null"]
+        defaultExchangeRates:
+          type: ["array", "null"]
+          items:
+            $ref: "#/components/schemas/ExchangeRate"
 
     UserUpdate:
       type: object
@@ -551,9 +759,17 @@ components:
           type: string
         department:
           type: string
+        position:
+          type: string
+        phone:
+          type: string
+        avatarUrl:
+          type: string
+        languagePreference:
+          type: string
         role:
           type: string
-          enum: [EMPLOYEE, PRESIDENT, FINANCE]
+          enum: [EMPLOYEE, PRESIDENT, FINANCE, ADMIN, SUPER_ADMIN]
 
     ExchangeRate:
       type: object
@@ -639,6 +855,25 @@ components:
         createdAt:
           type: string
           format: date-time
+        planEdited:
+          type: boolean
+        rejectionNote:
+          type: ["string", "null"]
+        topCategory:
+          nullable: true
+          type: object
+          required: [categoryName, pct, over]
+          properties:
+            categoryName:
+              type: string
+            pct:
+              type: number
+            over:
+              type: boolean
+        participants:
+          type: array
+          items:
+            $ref: "#/components/schemas/TripParticipant"
 
     TripDetail:
       allOf:
@@ -680,6 +915,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CategoryInput"
+        participants:
+          type: array
+          items:
+            $ref: "#/components/schemas/TripParticipant"
 
     TripUpdate:
       type: object
@@ -704,6 +943,15 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ExchangeRate"
+        replaceCategories:
+          type: array
+          nullable: true
+          items:
+            $ref: "#/components/schemas/CategoryInput"
+        participants:
+          type: array
+          items:
+            $ref: "#/components/schemas/TripParticipant"
 
     BudgetCategory:
       type: object
@@ -830,10 +1078,26 @@ components:
           type: number
         budgetAmount:
           type: ["number", "null"]
+        advanceCashSubCategoryId:
+          type: ["integer", "null"]
         isNoBill:
           type: boolean
         remark:
           type: ["string", "null"]
+        roomType:
+          type: ["string", "null"]
+          enum: [single, shared, null]
+        roomOccupants:
+          type: array
+          nullable: true
+          items:
+            type: object
+            required: [userName]
+            properties:
+              userId:
+                type: ["integer", "null"]
+              userName:
+                type: string
         attachments:
           type: array
           items:
@@ -863,11 +1127,27 @@ components:
           type: number
         budgetAmount:
           type: number
+        advanceCashSubCategoryId:
+          type: ["integer", "null"]
         isNoBill:
           type: boolean
           default: false
         remark:
           type: string
+        roomType:
+          type: ["string", "null"]
+          enum: [single, shared, null]
+        roomOccupants:
+          type: array
+          nullable: true
+          items:
+            type: object
+            required: [userName]
+            properties:
+              userId:
+                type: ["integer", "null"]
+              userName:
+                type: string
         attachments:
           type: array
           items:
@@ -893,10 +1173,26 @@ components:
           type: number
         budgetAmount:
           type: number
+        advanceCashSubCategoryId:
+          type: ["integer", "null"]
         isNoBill:
           type: boolean
         remark:
           type: string
+        roomType:
+          type: ["string", "null"]
+          enum: [single, shared, null]
+        roomOccupants:
+          type: array
+          nullable: true
+          items:
+            type: object
+            required: [userName]
+            properties:
+              userId:
+                type: ["integer", "null"]
+              userName:
+                type: string
         attachments:
           type: array
           items:
@@ -1071,3 +1367,131 @@ components:
           description: Normalized object path (e.g. `/objects/uploads/uuid`). Store this in your database.
         metadata:
           $ref: '#/components/schemas/UploadUrlRequest'
+
+    ExchangeLog:
+      type: object
+      required:
+        - id
+        - tripId
+        - exchangeDate
+        - fromCurrency
+        - fromAmount
+        - toCurrency
+        - toAmount
+        - exchangeRate
+        - createdAt
+      properties:
+        id:
+          type: integer
+        tripId:
+          type: integer
+        exchangeDate:
+          type: string
+          format: date
+        fromCurrency:
+          type: string
+        fromAmount:
+          type: number
+        toCurrency:
+          type: string
+        toAmount:
+          type: number
+        exchangeRate:
+          type: number
+        receiptUrl:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    ExchangeLogInput:
+      type: object
+      required:
+        - exchangeDate
+        - fromCurrency
+        - fromAmount
+        - toCurrency
+        - toAmount
+        - exchangeRate
+      properties:
+        exchangeDate:
+          type: string
+          format: date
+        fromCurrency:
+          type: string
+          minLength: 1
+        fromAmount:
+          type: number
+          minimum: 0
+        toCurrency:
+          type: string
+          minLength: 1
+        toAmount:
+          type: number
+          minimum: 0
+        exchangeRate:
+          type: number
+          minimum: 0
+        receiptUrl:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+
+    MasterCategory:
+      type: object
+      required: [id, name, displayOrder]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        displayOrder:
+          type: integer
+        suggestionsMode:
+          type: ["string", "null"]
+        subItemSuggestions:
+          type: array
+          nullable: true
+          items:
+            type: string
+
+    MasterCategoryAdmin:
+      type: object
+      required: [id, name, displayOrder, isActive]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        displayOrder:
+          type: integer
+        isActive:
+          type: boolean
+        suggestionsMode:
+          type: ["string", "null"]
+        subItemSuggestions:
+          type: array
+          nullable: true
+          items:
+            type: string
+
+    TripParticipant:
+      type: object
+      required: [userName, role, accommodationRate]
+      properties:
+        userId:
+          type: ["integer", "null"]
+        userName:
+          type: string
+        role:
+          type: string
+        accommodationRate:
+          type: number
+        levelNumber:
+          type: ["integer", "null"]

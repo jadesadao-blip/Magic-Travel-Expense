@@ -24,12 +24,11 @@ export const CurrentUserRole = {
   SUPER_ADMIN: 'SUPER_ADMIN',
 } as const;
 
-export type CurrentUserStatus = typeof CurrentUserStatus[keyof typeof CurrentUserStatus];
-
-export const CurrentUserStatus = {
-  PENDING: 'PENDING',
-  ACTIVE: 'ACTIVE',
-} as const;
+export interface ExchangeRate {
+  /** @minLength 1 */
+  currency: string;
+  rate: number;
+}
 
 export interface CurrentUser {
   id: number;
@@ -40,15 +39,20 @@ export interface CurrentUser {
   /** @nullable */
   email?: string | null;
   role: CurrentUserRole;
-  status: CurrentUserStatus;
+  /** @nullable */
+  status?: string | null;
   /** @nullable */
   department?: string | null;
+  /** @nullable */
+  position?: string | null;
   /** @nullable */
   phone?: string | null;
   /** @nullable */
   avatarUrl?: string | null;
   /** @nullable */
   languagePreference?: string | null;
+  /** @nullable */
+  defaultExchangeRates?: ExchangeRate[] | null;
 }
 
 export type UserUpdateRole = typeof UserUpdateRole[keyof typeof UserUpdateRole];
@@ -59,6 +63,7 @@ export const UserUpdateRole = {
   PRESIDENT: 'PRESIDENT',
   FINANCE: 'FINANCE',
   ADMIN: 'ADMIN',
+  SUPER_ADMIN: 'SUPER_ADMIN',
 } as const;
 
 export interface UserUpdate {
@@ -66,16 +71,11 @@ export interface UserUpdate {
   fullName?: string;
   employeeCode?: string;
   department?: string;
-  role?: UserUpdateRole;
+  position?: string;
   phone?: string;
   avatarUrl?: string;
   languagePreference?: string;
-}
-
-export interface ExchangeRate {
-  /** @minLength 1 */
-  currency: string;
-  rate: number;
+  role?: UserUpdateRole;
 }
 
 export interface TemplateCategory {
@@ -104,10 +104,20 @@ export const TripStatus = {
   REJECTED: 'REJECTED',
 } as const;
 
-export interface TripTopCategory {
+export type TripTopCategory = {
   categoryName: string;
   pct: number;
   over: boolean;
+} | null;
+
+export interface TripParticipant {
+  /** @nullable */
+  userId?: number | null;
+  userName: string;
+  role: string;
+  accommodationRate: number;
+  /** @nullable */
+  levelNumber?: number | null;
 }
 
 export interface Trip {
@@ -125,10 +135,11 @@ export interface Trip {
   totalSpent: number;
   exchangeRates: ExchangeRate[];
   createdAt: string;
-  planEdited: boolean;
+  planEdited?: boolean;
   /** @nullable */
   rejectionNote?: string | null;
-  topCategory?: TripTopCategory | null;
+  topCategory?: TripTopCategory;
+  participants?: TripParticipant[];
 }
 
 export interface BudgetCategory {
@@ -145,7 +156,6 @@ export interface BudgetCategory {
 
 export type TripDetail = Trip & {
   categories: BudgetCategory[];
-  participants?: TripParticipant[];
 };
 
 export type TripInputStatus = typeof TripInputStatus[keyof typeof TripInputStatus];
@@ -193,11 +203,6 @@ export const TripUpdateStatus = {
   REJECTED: 'REJECTED',
 } as const;
 
-export interface TripStatusTransition {
-  status: TripStatus;
-  reason?: string;
-}
-
 export interface TripUpdate {
   /** @minLength 1 */
   tripName?: string;
@@ -207,7 +212,8 @@ export interface TripUpdate {
   baseCurrency?: string;
   status?: TripUpdateStatus;
   exchangeRates?: ExchangeRate[];
-  replaceCategories?: CategoryInput[];
+  replaceCategories?: CategoryInput[] | null;
+  participants?: TripParticipant[];
 }
 
 export interface CategoryUpdate {
@@ -216,20 +222,6 @@ export interface CategoryUpdate {
   subItem?: string | null;
   allocatedAmount?: number;
   currency?: string;
-}
-
-export interface RoomOccupant {
-  /** @nullable */
-  userId?: number | null;
-  userName: string;
-}
-
-export interface TripParticipant {
-  /** @nullable */
-  userId?: number | null;
-  userName: string;
-  role: string;
-  accommodationRate: number;
 }
 
 export interface Attachment {
@@ -244,6 +236,23 @@ export interface AttachmentInput {
   fileUrl: string;
 }
 
+/**
+ * @nullable
+ */
+export type ExpenseRoomType = typeof ExpenseRoomType[keyof typeof ExpenseRoomType] | null;
+
+
+export const ExpenseRoomType = {
+  single: 'single',
+  shared: 'shared',
+} as const;
+
+export type ExpenseRoomOccupantsItem = {
+  /** @nullable */
+  userId?: number | null;
+  userName: string;
+};
+
 export interface Expense {
   id: number;
   tripId: number;
@@ -251,8 +260,6 @@ export interface Expense {
   categoryId?: number | null;
   /** @nullable */
   categoryName?: string | null;
-  /** @nullable */
-  advanceCashSubCategoryId?: number | null;
   expenseDate: string;
   dayNumber: number;
   description: string;
@@ -262,22 +269,38 @@ export interface Expense {
   amountLak: number;
   /** @nullable */
   budgetAmount?: number | null;
+  /** @nullable */
+  advanceCashSubCategoryId?: number | null;
   isNoBill: boolean;
   /** @nullable */
   remark?: string | null;
   /** @nullable */
-  roomType?: string | null;
-  /** @nullable */
-  roomOccupants?: RoomOccupant[] | null;
+  roomType?: ExpenseRoomType;
+  roomOccupants?: ExpenseRoomOccupantsItem[] | null;
   attachments: Attachment[];
   createdAt: string;
 }
 
+/**
+ * @nullable
+ */
+export type ExpenseInputRoomType = typeof ExpenseInputRoomType[keyof typeof ExpenseInputRoomType] | null;
+
+
+export const ExpenseInputRoomType = {
+  single: 'single',
+  shared: 'shared',
+} as const;
+
+export type ExpenseInputRoomOccupantsItem = {
+  /** @nullable */
+  userId?: number | null;
+  userName: string;
+};
+
 export interface ExpenseInput {
   /** @nullable */
   categoryId?: number | null;
-  /** @nullable */
-  advanceCashSubCategoryId?: number | null;
   expenseDate: string;
   /** @minLength 1 */
   description: string;
@@ -286,18 +309,36 @@ export interface ExpenseInput {
   currency: string;
   exchangeRate: number;
   budgetAmount?: number;
+  /** @nullable */
+  advanceCashSubCategoryId?: number | null;
   isNoBill?: boolean;
   remark?: string;
+  /** @nullable */
+  roomType?: ExpenseInputRoomType;
+  roomOccupants?: ExpenseInputRoomOccupantsItem[] | null;
   attachments?: AttachmentInput[];
-  roomType?: string;
-  roomOccupants?: RoomOccupant[];
 }
+
+/**
+ * @nullable
+ */
+export type ExpenseUpdateRoomType = typeof ExpenseUpdateRoomType[keyof typeof ExpenseUpdateRoomType] | null;
+
+
+export const ExpenseUpdateRoomType = {
+  single: 'single',
+  shared: 'shared',
+} as const;
+
+export type ExpenseUpdateRoomOccupantsItem = {
+  /** @nullable */
+  userId?: number | null;
+  userName: string;
+};
 
 export interface ExpenseUpdate {
   /** @nullable */
   categoryId?: number | null;
-  /** @nullable */
-  advanceCashSubCategoryId?: number | null;
   expenseDate?: string;
   /** @minLength 1 */
   description?: string;
@@ -306,11 +347,14 @@ export interface ExpenseUpdate {
   currency?: string;
   exchangeRate?: number;
   budgetAmount?: number;
+  /** @nullable */
+  advanceCashSubCategoryId?: number | null;
   isNoBill?: boolean;
   remark?: string;
+  /** @nullable */
+  roomType?: ExpenseUpdateRoomType;
+  roomOccupants?: ExpenseUpdateRoomOccupantsItem[] | null;
   attachments?: AttachmentInput[];
-  roomType?: string | null;
-  roomOccupants?: RoomOccupant[] | null;
 }
 
 export interface TimelineDay {
@@ -415,12 +459,43 @@ export interface UploadUrlResponse {
   metadata?: UploadUrlRequest;
 }
 
+export interface ExchangeLog {
+  id: number;
+  tripId: number;
+  exchangeDate: string;
+  fromCurrency: string;
+  fromAmount: number;
+  toCurrency: string;
+  toAmount: number;
+  exchangeRate: number;
+  receiptUrl?: string | null;
+  notes?: string | null;
+  createdAt: string;
+}
+
+export interface ExchangeLogInput {
+  exchangeDate: string;
+  /** @minLength 1 */
+  fromCurrency: string;
+  /** @minimum 0 */
+  fromAmount: number;
+  /** @minLength 1 */
+  toCurrency: string;
+  /** @minimum 0 */
+  toAmount: number;
+  /** @minimum 0 */
+  exchangeRate: number;
+  receiptUrl?: string | null;
+  notes?: string | null;
+}
+
 export interface MasterCategory {
   id: number;
   name: string;
   displayOrder: number;
-  suggestionsMode: string;
-  subItemSuggestions: string[];
+  /** @nullable */
+  suggestionsMode?: string | null;
+  subItemSuggestions?: string[] | null;
 }
 
 export interface MasterCategoryAdmin {
@@ -428,22 +503,38 @@ export interface MasterCategoryAdmin {
   name: string;
   displayOrder: number;
   isActive: boolean;
-  suggestionsMode: string;
-  subItemSuggestions: string[];
+  /** @nullable */
+  suggestionsMode?: string | null;
+  subItemSuggestions?: string[] | null;
 }
 
-export interface MasterCategoryInput {
-  /** @minLength 1 */
+export type CreateMasterCategoryBody = {
   name: string;
   displayOrder?: number;
-}
+};
 
-export interface MasterCategoryUpdate {
-  /** @minLength 1 */
+export type UpdateMasterCategoryBody = {
   name?: string;
   displayOrder?: number;
   isActive?: boolean;
-  suggestionsMode?: string;
-  subItemSuggestions?: string[];
-}
+  suggestionsMode?: string | null;
+  subItemSuggestions?: string[] | null;
+};
+
+export type TransitionTripStatusBodyStatus = typeof TransitionTripStatusBodyStatus[keyof typeof TransitionTripStatusBodyStatus];
+
+
+export const TransitionTripStatusBodyStatus = {
+  DRAFT: 'DRAFT',
+  ACTIVE: 'ACTIVE',
+  SUBMITTED: 'SUBMITTED',
+  APPROVED: 'APPROVED',
+  CLEARED: 'CLEARED',
+  REJECTED: 'REJECTED',
+} as const;
+
+export type TransitionTripStatusBody = {
+  status: TransitionTripStatusBodyStatus;
+  reason?: string;
+};
 

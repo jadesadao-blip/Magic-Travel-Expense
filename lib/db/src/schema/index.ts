@@ -8,3 +8,4 @@ export * from "./dailyExpenses";
 export * from "./attachments";
 export * from "./tripTemplates";
 export * from "./overseasAllowances";
+export * from "./exchangeLogs";

@@ -23,29 +23,31 @@ import type {
   BudgetCategory,
   CategoryInput,
   CategoryUpdate,
+  CreateMasterCategoryBody,
   CurrentUser,
   DashboardSummary,
   ErrorEnvelope,
+  ExchangeLog,
+  ExchangeLogInput,
   Expense,
   ExpenseInput,
   ExpenseUpdate,
   HealthStatus,
   MasterCategory,
   MasterCategoryAdmin,
-  MasterCategoryInput,
-  MasterCategoryUpdate,
   PlanParseInput,
   PlanParseResult,
   ReceiptScanInput,
   ReceiptScanResult,
   TimelineDay,
+  TransitionTripStatusBody,
   Trip,
   TripDetail,
   TripInput,
-  TripStatusTransition,
   TripSummary,
   TripTemplate,
   TripUpdate,
+  UpdateMasterCategoryBody,
   UploadUrlRequest,
   UploadUrlResponse,
   UserUpdate
@@ -742,60 +744,6 @@ export const useUpdateTrip = <TError = ErrorType<unknown>,
       return useMutation(getUpdateTripMutationOptions(options));
     }
 
-export const getTransitionTripStatusUrl = (tripId: number) => `/api/trips/${tripId}/status`;
-
-/**
- * @summary Transition a trip status (role-based)
- */
-export const transitionTripStatus = async (
-  tripId: number,
-  tripStatusTransition: TripStatusTransition,
-  options?: RequestInit,
-): Promise<TripDetail> => {
-  return customFetch<TripDetail>(getTransitionTripStatusUrl(tripId), {
-    ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(tripStatusTransition),
-  });
-};
-
-export const getTransitionTripStatusMutationOptions = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?: UseMutationOptions<Awaited<ReturnType<typeof transitionTripStatus>>, TError, {tripId: number; data: BodyType<TripStatusTransition>}, TContext>; request?: SecondParameter<typeof customFetch> }
-): UseMutationOptions<Awaited<ReturnType<typeof transitionTripStatus>>, TError, {tripId: number; data: BodyType<TripStatusTransition>}, TContext> => {
-  const mutationKey = ['transitionTripStatus'];
-  const { mutation: mutationOptions, request: requestOptions } = options ?
-    options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : { ...options, mutation: { ...options.mutation, mutationKey } }
-    : { mutation: { mutationKey }, request: undefined };
-
-  const mutationFn: MutationFunction<Awaited<ReturnType<typeof transitionTripStatus>>, {tripId: number; data: BodyType<TripStatusTransition>}> = (props) => {
-    const { tripId, data } = props ?? {};
-    return transitionTripStatus(tripId, data, requestOptions);
-  };
-
-  return { mutationFn, ...mutationOptions };
-};
-
-export type TransitionTripStatusMutationResult = NonNullable<Awaited<ReturnType<typeof transitionTripStatus>>>;
-export type TransitionTripStatusMutationBody = BodyType<TripStatusTransition>;
-export type TransitionTripStatusMutationError = ErrorType<unknown>;
-
-/**
- * @summary Transition a trip status (role-based)
- */
-export const useTransitionTripStatus = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?: UseMutationOptions<Awaited<ReturnType<typeof transitionTripStatus>>, TError, {tripId: number; data: BodyType<TripStatusTransition>}, TContext>; request?: SecondParameter<typeof customFetch> }
-): UseMutationResult<
-  Awaited<ReturnType<typeof transitionTripStatus>>,
-  TError,
-  {tripId: number; data: BodyType<TripStatusTransition>},
-  TContext
-> => {
-  return useMutation(getTransitionTripStatusMutationOptions(options));
-};
-
 export const getDeleteTripUrl = (tripId: number,) => {
 
 
@@ -864,6 +812,445 @@ export const useDeleteTrip = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getDeleteTripMutationOptions(options));
+    }
+
+export const getListMasterCategoriesUrl = () => {
+
+
+
+
+  return `/api/master-categories`
+}
+
+/**
+ * @summary List active master categories
+ */
+export const listMasterCategories = async ( options?: RequestInit): Promise<MasterCategory[]> => {
+
+  return customFetch<MasterCategory[]>(getListMasterCategoriesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListMasterCategoriesQueryKey = () => {
+    return [
+    `/api/master-categories`
+    ] as const;
+    }
+
+
+export const getListMasterCategoriesQueryOptions = <TData = Awaited<ReturnType<typeof listMasterCategories>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listMasterCategories>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListMasterCategoriesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMasterCategories>>> = ({ signal }) => listMasterCategories({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMasterCategories>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListMasterCategoriesQueryResult = NonNullable<Awaited<ReturnType<typeof listMasterCategories>>>
+export type ListMasterCategoriesQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List active master categories
+ */
+
+export function useListMasterCategories<TData = Awaited<ReturnType<typeof listMasterCategories>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listMasterCategories>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListMasterCategoriesQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getCreateMasterCategoryUrl = () => {
+
+
+
+
+  return `/api/master-categories`
+}
+
+/**
+ * @summary Create a master category (admin only)
+ */
+export const createMasterCategory = async (createMasterCategoryBody: CreateMasterCategoryBody, options?: RequestInit): Promise<MasterCategoryAdmin> => {
+
+  return customFetch<MasterCategoryAdmin>(getCreateMasterCategoryUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      createMasterCategoryBody,)
+  }
+);}
+
+
+
+
+export const getCreateMasterCategoryMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createMasterCategory>>, TError,{data: BodyType<CreateMasterCategoryBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createMasterCategory>>, TError,{data: BodyType<CreateMasterCategoryBody>}, TContext> => {
+
+const mutationKey = ['createMasterCategory'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createMasterCategory>>, {data: BodyType<CreateMasterCategoryBody>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createMasterCategory(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateMasterCategoryMutationResult = NonNullable<Awaited<ReturnType<typeof createMasterCategory>>>
+    export type CreateMasterCategoryMutationBody = BodyType<CreateMasterCategoryBody>
+    export type CreateMasterCategoryMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Create a master category (admin only)
+ */
+export const useCreateMasterCategory = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createMasterCategory>>, TError,{data: BodyType<CreateMasterCategoryBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createMasterCategory>>,
+        TError,
+        {data: BodyType<CreateMasterCategoryBody>},
+        TContext
+      > => {
+      return useMutation(getCreateMasterCategoryMutationOptions(options));
+    }
+
+export const getListMasterCategoriesAdminUrl = () => {
+
+
+
+
+  return `/api/master-categories/all`
+}
+
+/**
+ * @summary List all master categories including inactive (admin only)
+ */
+export const listMasterCategoriesAdmin = async ( options?: RequestInit): Promise<MasterCategoryAdmin[]> => {
+
+  return customFetch<MasterCategoryAdmin[]>(getListMasterCategoriesAdminUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListMasterCategoriesAdminQueryKey = () => {
+    return [
+    `/api/master-categories/all`
+    ] as const;
+    }
+
+
+export const getListMasterCategoriesAdminQueryOptions = <TData = Awaited<ReturnType<typeof listMasterCategoriesAdmin>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listMasterCategoriesAdmin>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListMasterCategoriesAdminQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMasterCategoriesAdmin>>> = ({ signal }) => listMasterCategoriesAdmin({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMasterCategoriesAdmin>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListMasterCategoriesAdminQueryResult = NonNullable<Awaited<ReturnType<typeof listMasterCategoriesAdmin>>>
+export type ListMasterCategoriesAdminQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List all master categories including inactive (admin only)
+ */
+
+export function useListMasterCategoriesAdmin<TData = Awaited<ReturnType<typeof listMasterCategoriesAdmin>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listMasterCategoriesAdmin>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListMasterCategoriesAdminQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getUpdateMasterCategoryUrl = (id: number,) => {
+
+
+
+
+  return `/api/master-categories/${id}`
+}
+
+/**
+ * @summary Update a master category (admin only)
+ */
+export const updateMasterCategory = async (id: number,
+    updateMasterCategoryBody: UpdateMasterCategoryBody, options?: RequestInit): Promise<MasterCategoryAdmin> => {
+
+  return customFetch<MasterCategoryAdmin>(getUpdateMasterCategoryUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      updateMasterCategoryBody,)
+  }
+);}
+
+
+
+
+export const getUpdateMasterCategoryMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMasterCategory>>, TError,{id: number;data: BodyType<UpdateMasterCategoryBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateMasterCategory>>, TError,{id: number;data: BodyType<UpdateMasterCategoryBody>}, TContext> => {
+
+const mutationKey = ['updateMasterCategory'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateMasterCategory>>, {id: number;data: BodyType<UpdateMasterCategoryBody>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateMasterCategory(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateMasterCategoryMutationResult = NonNullable<Awaited<ReturnType<typeof updateMasterCategory>>>
+    export type UpdateMasterCategoryMutationBody = BodyType<UpdateMasterCategoryBody>
+    export type UpdateMasterCategoryMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Update a master category (admin only)
+ */
+export const useUpdateMasterCategory = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMasterCategory>>, TError,{id: number;data: BodyType<UpdateMasterCategoryBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateMasterCategory>>,
+        TError,
+        {id: number;data: BodyType<UpdateMasterCategoryBody>},
+        TContext
+      > => {
+      return useMutation(getUpdateMasterCategoryMutationOptions(options));
+    }
+
+export const getDeleteMasterCategoryUrl = (id: number,) => {
+
+
+
+
+  return `/api/master-categories/${id}`
+}
+
+/**
+ * @summary Soft-delete a master category (admin only)
+ */
+export const deleteMasterCategory = async (id: number, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getDeleteMasterCategoryUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+export const getDeleteMasterCategoryMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteMasterCategory>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteMasterCategory>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['deleteMasterCategory'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteMasterCategory>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteMasterCategory(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteMasterCategoryMutationResult = NonNullable<Awaited<ReturnType<typeof deleteMasterCategory>>>
+
+    export type DeleteMasterCategoryMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Soft-delete a master category (admin only)
+ */
+export const useDeleteMasterCategory = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteMasterCategory>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteMasterCategory>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getDeleteMasterCategoryMutationOptions(options));
+    }
+
+export const getTransitionTripStatusUrl = (tripId: number,) => {
+
+
+
+
+  return `/api/trips/${tripId}/status`
+}
+
+/**
+ * @summary Transition a trip to a new status
+ */
+export const transitionTripStatus = async (tripId: number,
+    transitionTripStatusBody: TransitionTripStatusBody, options?: RequestInit): Promise<TripDetail> => {
+
+  return customFetch<TripDetail>(getTransitionTripStatusUrl(tripId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      transitionTripStatusBody,)
+  }
+);}
+
+
+
+
+export const getTransitionTripStatusMutationOptions = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof transitionTripStatus>>, TError,{tripId: number;data: BodyType<TransitionTripStatusBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof transitionTripStatus>>, TError,{tripId: number;data: BodyType<TransitionTripStatusBody>}, TContext> => {
+
+const mutationKey = ['transitionTripStatus'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof transitionTripStatus>>, {tripId: number;data: BodyType<TransitionTripStatusBody>}> = (props) => {
+          const {tripId,data} = props ?? {};
+
+          return  transitionTripStatus(tripId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type TransitionTripStatusMutationResult = NonNullable<Awaited<ReturnType<typeof transitionTripStatus>>>
+    export type TransitionTripStatusMutationBody = BodyType<TransitionTripStatusBody>
+    export type TransitionTripStatusMutationError = ErrorType<ErrorEnvelope>
+
+    /**
+ * @summary Transition a trip to a new status
+ */
+export const useTransitionTripStatus = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof transitionTripStatus>>, TError,{tripId: number;data: BodyType<TransitionTripStatusBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof transitionTripStatus>>,
+        TError,
+        {tripId: number;data: BodyType<TransitionTripStatusBody>},
+        TContext
+      > => {
+      return useMutation(getTransitionTripStatusMutationOptions(options));
     }
 
 export const getGetTripTimelineUrl = (tripId: number,) => {
@@ -1019,6 +1406,227 @@ export function useGetTripSummary<TData = Awaited<ReturnType<typeof getTripSumma
 
 
 
+
+export const getListExchangeLogsUrl = (tripId: number,) => {
+
+
+
+
+  return `/api/trips/${tripId}/exchange-logs`
+}
+
+/**
+ * @summary List currency exchange log entries for a trip
+ */
+export const listExchangeLogs = async (tripId: number, options?: RequestInit): Promise<ExchangeLog[]> => {
+
+  return customFetch<ExchangeLog[]>(getListExchangeLogsUrl(tripId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListExchangeLogsQueryKey = (tripId: number,) => {
+    return [
+    `/api/trips/${tripId}/exchange-logs`
+    ] as const;
+    }
+
+
+export const getListExchangeLogsQueryOptions = <TData = Awaited<ReturnType<typeof listExchangeLogs>>, TError = ErrorType<unknown>>(tripId: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listExchangeLogs>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListExchangeLogsQueryKey(tripId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listExchangeLogs>>> = ({ signal }) => listExchangeLogs(tripId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: !!(tripId), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listExchangeLogs>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListExchangeLogsQueryResult = NonNullable<Awaited<ReturnType<typeof listExchangeLogs>>>
+export type ListExchangeLogsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List currency exchange log entries for a trip
+ */
+
+export function useListExchangeLogs<TData = Awaited<ReturnType<typeof listExchangeLogs>>, TError = ErrorType<unknown>>(
+ tripId: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listExchangeLogs>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListExchangeLogsQueryOptions(tripId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getCreateExchangeLogUrl = (tripId: number,) => {
+
+
+
+
+  return `/api/trips/${tripId}/exchange-logs`
+}
+
+/**
+ * @summary Record a currency exchange event for a trip
+ */
+export const createExchangeLog = async (tripId: number,
+    exchangeLogInput: ExchangeLogInput, options?: RequestInit): Promise<ExchangeLog> => {
+
+  return customFetch<ExchangeLog>(getCreateExchangeLogUrl(tripId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      exchangeLogInput,)
+  }
+);}
+
+
+
+
+export const getCreateExchangeLogMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createExchangeLog>>, TError,{tripId: number;data: BodyType<ExchangeLogInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createExchangeLog>>, TError,{tripId: number;data: BodyType<ExchangeLogInput>}, TContext> => {
+
+const mutationKey = ['createExchangeLog'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createExchangeLog>>, {tripId: number;data: BodyType<ExchangeLogInput>}> = (props) => {
+          const {tripId,data} = props ?? {};
+
+          return  createExchangeLog(tripId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateExchangeLogMutationResult = NonNullable<Awaited<ReturnType<typeof createExchangeLog>>>
+    export type CreateExchangeLogMutationBody = BodyType<ExchangeLogInput>
+    export type CreateExchangeLogMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Record a currency exchange event for a trip
+ */
+export const useCreateExchangeLog = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createExchangeLog>>, TError,{tripId: number;data: BodyType<ExchangeLogInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createExchangeLog>>,
+        TError,
+        {tripId: number;data: BodyType<ExchangeLogInput>},
+        TContext
+      > => {
+      return useMutation(getCreateExchangeLogMutationOptions(options));
+    }
+
+export const getDeleteExchangeLogUrl = (tripId: number,
+    logId: number,) => {
+
+
+
+
+  return `/api/trips/${tripId}/exchange-logs/${logId}`
+}
+
+/**
+ * @summary Delete a currency exchange log entry
+ */
+export const deleteExchangeLog = async (tripId: number,
+    logId: number, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getDeleteExchangeLogUrl(tripId,logId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+export const getDeleteExchangeLogMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteExchangeLog>>, TError,{tripId: number;logId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteExchangeLog>>, TError,{tripId: number;logId: number}, TContext> => {
+
+const mutationKey = ['deleteExchangeLog'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteExchangeLog>>, {tripId: number;logId: number}> = (props) => {
+          const {tripId,logId} = props ?? {};
+
+          return  deleteExchangeLog(tripId,logId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteExchangeLogMutationResult = NonNullable<Awaited<ReturnType<typeof deleteExchangeLog>>>
+
+    export type DeleteExchangeLogMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Delete a currency exchange log entry
+ */
+export const useDeleteExchangeLog = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteExchangeLog>>, TError,{tripId: number;logId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteExchangeLog>>,
+        TError,
+        {tripId: number;logId: number},
+        TContext
+      > => {
+      return useMutation(getDeleteExchangeLogMutationOptions(options));
+    }
 
 export const getCreateCategoryUrl = (tripId: number,) => {
 
@@ -1894,163 +2502,6 @@ export function useGetStorageObject<TData = Awaited<ReturnType<typeof getStorage
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
-
-// ============================================================
-// Master Categories
-// ============================================================
-
-export const getListMasterCategoriesUrl = () => `/api/master-categories`;
-
-export const listMasterCategories = async (options?: RequestInit): Promise<MasterCategory[]> => {
-  return customFetch<MasterCategory[]>(getListMasterCategoriesUrl(), { ...options, method: 'GET' });
-};
-
-export const getListMasterCategoriesQueryKey = () => [`/api/master-categories`] as const;
-
-export const getListMasterCategoriesQueryOptions = <TData = Awaited<ReturnType<typeof listMasterCategories>>, TError = ErrorType<unknown>>(
-  options?: { query?: UseQueryOptions<Awaited<ReturnType<typeof listMasterCategories>>, TError, TData>, request?: SecondParameter<typeof customFetch> }
-) => {
-  const { query: queryOptions, request: requestOptions } = options ?? {};
-  const queryKey = queryOptions?.queryKey ?? getListMasterCategoriesQueryKey();
-  const queryFn: QueryFunction<Awaited<ReturnType<typeof listMasterCategories>>> = ({ signal }) =>
-    listMasterCategories({ signal, ...requestOptions });
-  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<Awaited<ReturnType<typeof listMasterCategories>>, TError, TData> & { queryKey: QueryKey };
-};
-
-export type ListMasterCategoriesQueryResult = NonNullable<Awaited<ReturnType<typeof listMasterCategories>>>;
-export type ListMasterCategoriesQueryError = ErrorType<unknown>;
-
-export function useListMasterCategories<TData = Awaited<ReturnType<typeof listMasterCategories>>, TError = ErrorType<unknown>>(
-  options?: { query?: UseQueryOptions<Awaited<ReturnType<typeof listMasterCategories>>, TError, TData>, request?: SecondParameter<typeof customFetch> }
-): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
-  const queryOptions = getListMasterCategoriesQueryOptions(options);
-  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & { queryKey: QueryKey };
-  return { ...query, queryKey: queryOptions.queryKey };
-}
-
-export const getListMasterCategoriesAdminUrl = () => `/api/master-categories/all`;
-
-export const listMasterCategoriesAdmin = async (options?: RequestInit): Promise<MasterCategoryAdmin[]> => {
-  return customFetch<MasterCategoryAdmin[]>(getListMasterCategoriesAdminUrl(), { ...options, method: 'GET' });
-};
-
-export const getListMasterCategoriesAdminQueryKey = () => [`/api/master-categories/all`] as const;
-
-export const getListMasterCategoriesAdminQueryOptions = <TData = Awaited<ReturnType<typeof listMasterCategoriesAdmin>>, TError = ErrorType<unknown>>(
-  options?: { query?: UseQueryOptions<Awaited<ReturnType<typeof listMasterCategoriesAdmin>>, TError, TData>, request?: SecondParameter<typeof customFetch> }
-) => {
-  const { query: queryOptions, request: requestOptions } = options ?? {};
-  const queryKey = queryOptions?.queryKey ?? getListMasterCategoriesAdminQueryKey();
-  const queryFn: QueryFunction<Awaited<ReturnType<typeof listMasterCategoriesAdmin>>> = ({ signal }) =>
-    listMasterCategoriesAdmin({ signal, ...requestOptions });
-  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<Awaited<ReturnType<typeof listMasterCategoriesAdmin>>, TError, TData> & { queryKey: QueryKey };
-};
-
-export type ListMasterCategoriesAdminQueryResult = NonNullable<Awaited<ReturnType<typeof listMasterCategoriesAdmin>>>;
-export type ListMasterCategoriesAdminQueryError = ErrorType<unknown>;
-
-export function useListMasterCategoriesAdmin<TData = Awaited<ReturnType<typeof listMasterCategoriesAdmin>>, TError = ErrorType<unknown>>(
-  options?: { query?: UseQueryOptions<Awaited<ReturnType<typeof listMasterCategoriesAdmin>>, TError, TData>, request?: SecondParameter<typeof customFetch> }
-): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
-  const queryOptions = getListMasterCategoriesAdminQueryOptions(options);
-  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & { queryKey: QueryKey };
-  return { ...query, queryKey: queryOptions.queryKey };
-}
-
-export const createMasterCategory = async (masterCategoryInput: MasterCategoryInput, options?: RequestInit): Promise<MasterCategory> => {
-  return customFetch<MasterCategory>(getListMasterCategoriesUrl(), {
-    ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(masterCategoryInput),
-  });
-};
-
-export const getCreateMasterCategoryMutationOptions = <TError = ErrorType<unknown>, TContext = unknown>(
-  options?: { mutation?: UseMutationOptions<Awaited<ReturnType<typeof createMasterCategory>>, TError, { data: BodyType<MasterCategoryInput> }, TContext>, request?: SecondParameter<typeof customFetch> }
-): UseMutationOptions<Awaited<ReturnType<typeof createMasterCategory>>, TError, { data: BodyType<MasterCategoryInput> }, TContext> => {
-  const mutationKey = ['createMasterCategory'];
-  const { mutation: mutationOptions, request: requestOptions } = options ?
-    options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options : { ...options, mutation: { ...options.mutation, mutationKey } }
-    : { mutation: { mutationKey }, request: undefined };
-  const mutationFn: MutationFunction<Awaited<ReturnType<typeof createMasterCategory>>, { data: BodyType<MasterCategoryInput> }> = (props) => {
-    const { data } = props ?? {};
-    return createMasterCategory(data, requestOptions);
-  };
-  return { mutationFn, ...mutationOptions };
-};
-
-export type CreateMasterCategoryMutationResult = NonNullable<Awaited<ReturnType<typeof createMasterCategory>>>;
-export type CreateMasterCategoryMutationBody = BodyType<MasterCategoryInput>;
-export type CreateMasterCategoryMutationError = ErrorType<unknown>;
-
-export const useCreateMasterCategory = <TError = ErrorType<unknown>, TContext = unknown>(
-  options?: { mutation?: UseMutationOptions<Awaited<ReturnType<typeof createMasterCategory>>, TError, { data: BodyType<MasterCategoryInput> }, TContext>, request?: SecondParameter<typeof customFetch> }
-): UseMutationResult<Awaited<ReturnType<typeof createMasterCategory>>, TError, { data: BodyType<MasterCategoryInput> }, TContext> => {
-  return useMutation(getCreateMasterCategoryMutationOptions(options));
-};
-
-export const updateMasterCategory = async ({ id, data }: { id: number; data: MasterCategoryUpdate }, options?: RequestInit): Promise<MasterCategoryAdmin> => {
-  return customFetch<MasterCategoryAdmin>(`/api/master-categories/${id}`, {
-    ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(data),
-  });
-};
-
-export const getUpdateMasterCategoryMutationOptions = <TError = ErrorType<unknown>, TContext = unknown>(
-  options?: { mutation?: UseMutationOptions<Awaited<ReturnType<typeof updateMasterCategory>>, TError, { id: number; data: BodyType<MasterCategoryUpdate> }, TContext>, request?: SecondParameter<typeof customFetch> }
-): UseMutationOptions<Awaited<ReturnType<typeof updateMasterCategory>>, TError, { id: number; data: BodyType<MasterCategoryUpdate> }, TContext> => {
-  const mutationKey = ['updateMasterCategory'];
-  const { mutation: mutationOptions, request: requestOptions } = options ?
-    options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options : { ...options, mutation: { ...options.mutation, mutationKey } }
-    : { mutation: { mutationKey }, request: undefined };
-  const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateMasterCategory>>, { id: number; data: BodyType<MasterCategoryUpdate> }> = (props) => {
-    const { id, data } = props ?? {};
-    return updateMasterCategory({ id, data }, requestOptions);
-  };
-  return { mutationFn, ...mutationOptions };
-};
-
-export type UpdateMasterCategoryMutationResult = NonNullable<Awaited<ReturnType<typeof updateMasterCategory>>>;
-export type UpdateMasterCategoryMutationError = ErrorType<unknown>;
-
-export const useUpdateMasterCategory = <TError = ErrorType<unknown>, TContext = unknown>(
-  options?: { mutation?: UseMutationOptions<Awaited<ReturnType<typeof updateMasterCategory>>, TError, { id: number; data: BodyType<MasterCategoryUpdate> }, TContext>, request?: SecondParameter<typeof customFetch> }
-): UseMutationResult<Awaited<ReturnType<typeof updateMasterCategory>>, TError, { id: number; data: BodyType<MasterCategoryUpdate> }, TContext> => {
-  return useMutation(getUpdateMasterCategoryMutationOptions(options));
-};
-
-export const deleteMasterCategory = async ({ id }: { id: number }, options?: RequestInit): Promise<void> => {
-  return customFetch<void>(`/api/master-categories/${id}`, { ...options, method: 'DELETE' });
-};
-
-export const getDeleteMasterCategoryMutationOptions = <TError = ErrorType<unknown>, TContext = unknown>(
-  options?: { mutation?: UseMutationOptions<Awaited<ReturnType<typeof deleteMasterCategory>>, TError, { id: number }, TContext>, request?: SecondParameter<typeof customFetch> }
-): UseMutationOptions<Awaited<ReturnType<typeof deleteMasterCategory>>, TError, { id: number }, TContext> => {
-  const mutationKey = ['deleteMasterCategory'];
-  const { mutation: mutationOptions, request: requestOptions } = options ?
-    options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options : { ...options, mutation: { ...options.mutation, mutationKey } }
-    : { mutation: { mutationKey }, request: undefined };
-  const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteMasterCategory>>, { id: number }> = (props) => {
-    const { id } = props ?? {};
-    return deleteMasterCategory({ id }, requestOptions);
-  };
-  return { mutationFn, ...mutationOptions };
-};
-
-export type DeleteMasterCategoryMutationResult = NonNullable<Awaited<ReturnType<typeof deleteMasterCategory>>>;
-export type DeleteMasterCategoryMutationError = ErrorType<unknown>;
-
-export const useDeleteMasterCategory = <TError = ErrorType<unknown>, TContext = unknown>(
-  options?: { mutation?: UseMutationOptions<Awaited<ReturnType<typeof deleteMasterCategory>>, TError, { id: number }, TContext>, request?: SecondParameter<typeof customFetch> }
-): UseMutationResult<Awaited<ReturnType<typeof deleteMasterCategory>>, TError, { id: number }, TContext> => {
-  return useMutation(getDeleteMasterCategoryMutationOptions(options));
-};
 
 
 
