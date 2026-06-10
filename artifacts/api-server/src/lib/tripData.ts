@@ -8,6 +8,7 @@ import {
   type DailyExpense,
   type BudgetCategory,
 } from "@workspace/db";
+import { isExpenseDateOutsideRange } from "./dateValidation";
 
 type ExchangeRates = { currency: string; rate: number }[];
 
@@ -208,6 +209,7 @@ export type AttachmentRow = {
 export function serializeExpense(
   expense: DailyExpense,
   startDate: string,
+  endDate: string,
   categoryName: string | null,
   attachments: AttachmentRow[],
 ) {
@@ -236,6 +238,7 @@ export function serializeExpense(
       fileType: a.fileType,
       fileUrl: a.fileUrl,
     })),
+    isOutsideTripRange: isExpenseDateOutsideRange(expense.expenseDate, startDate, endDate),
     createdAt: expense.createdAt,
   };
 }

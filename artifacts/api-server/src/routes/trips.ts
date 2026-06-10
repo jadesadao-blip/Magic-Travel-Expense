@@ -692,6 +692,7 @@ async function buildTimeline(trip: Trip) {
     const serialized = serializeExpense(
       expense,
       trip.startDate,
+      trip.endDate,
       categoryName ?? null,
       attMap.get(expense.id) ?? [],
     );

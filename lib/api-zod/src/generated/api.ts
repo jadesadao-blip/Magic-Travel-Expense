@@ -879,6 +879,7 @@ export const ListExpensesResponseItem = zod.object({
   "fileType": zod.string(),
   "fileUrl": zod.string()
 })),
+  "isOutsideTripRange": zod.boolean(),
   "createdAt": zod.coerce.date()
 })
 export const ListExpensesResponse = zod.array(ListExpensesResponseItem)
@@ -979,6 +980,7 @@ export const UpdateExpenseResponse = zod.object({
   "fileType": zod.string(),
   "fileUrl": zod.string()
 })),
+  "isOutsideTripRange": zod.boolean(),
   "createdAt": zod.coerce.date()
 })
 

@@ -26,6 +26,7 @@ import {
   attachmentsByExpenses,
   type AttachmentRow,
 } from "../lib/tripData";
+import { validateExpenseDate } from "../lib/dateValidation";
 
 const router: IRouter = Router();
 
@@ -126,6 +127,7 @@ router.get(
           serializeExpense(
             expense,
             trip.startDate,
+            trip.endDate,
             cName ?? null,
             attMap.get(expense.id) ?? [],
           ),
@@ -171,6 +173,13 @@ router.post(
     // Fix 2 — Cross-Trip CategoryId Injection Guard
     if (!(await validateCategoryOwnership(data.categoryId, trip.id))) {
       res.status(400).json({ error: "categoryId ບໍ່ຖືກຕ້ອງ ຫຼື ບໍ່ຂຶ້ນກັບທຣິບນີ້" });
+      return;
+    }
+
+    const expenseDateStr = toDateOnly(data.expenseDate);
+    const dateValidation = validateExpenseDate(expenseDateStr, trip.startDate, trip.endDate);
+    if (!dateValidation.valid) {
+      res.status(400).json({ error: dateValidation.error });
       return;
     }
 
@@ -225,9 +234,12 @@ router.post(
     }
 
     const cName = await categoryName(expense.categoryId);
-    res
-      .status(201)
-      .json(serializeExpense(expense, trip.startDate, cName, attachments));
+    const serialized = serializeExpense(expense, trip.startDate, trip.endDate, cName, attachments);
+    const responseBody: typeof serialized & { warning?: { code: string } } = serialized;
+    if (dateValidation.outsideRange) {
+      responseBody.warning = { code: "DATE_OUTSIDE_TRIP_RANGE" };
+    }
+    res.status(201).json(responseBody);
   },
 );
 
@@ -275,6 +287,17 @@ router.patch(
         res.status(400).json({ error: "categoryId ບໍ່ຖືກຕ້ອງ ຫຼື ບໍ່ຂຶ້ນກັບທຣິບນີ້" });
         return;
       }
+    }
+
+    let patchDateValidation: { valid: true; outsideRange: boolean } | null = null;
+    if (data.expenseDate !== undefined) {
+      const patchDateStr = toDateOnly(data.expenseDate);
+      const result = validateExpenseDate(patchDateStr, trip.startDate, trip.endDate);
+      if (!result.valid) {
+        res.status(400).json({ error: result.error });
+        return;
+      }
+      patchDateValidation = result;
     }
 
     const nextIsNoBill = data.isNoBill ?? existing.isNoBill;
@@ -337,16 +360,19 @@ router.patch(
 
     const attMap = await attachmentsByExpenses([updated.id]);
     const cName = await categoryName(updated.categoryId);
-    res.json(
-      UpdateExpenseResponse.parse(
-        serializeExpense(
-          updated,
-          trip.startDate,
-          cName,
-          attMap.get(updated.id) ?? [],
-        ),
-      ),
+    const patchSerialized = serializeExpense(
+      updated,
+      trip.startDate,
+      trip.endDate,
+      cName,
+      attMap.get(updated.id) ?? [],
     );
+    const patchParsed = UpdateExpenseResponse.parse(patchSerialized);
+    if (patchDateValidation?.outsideRange) {
+      res.json({ ...patchParsed, warning: { code: "DATE_OUTSIDE_TRIP_RANGE" } });
+    } else {
+      res.json(patchParsed);
+    }
   },
 );
 
