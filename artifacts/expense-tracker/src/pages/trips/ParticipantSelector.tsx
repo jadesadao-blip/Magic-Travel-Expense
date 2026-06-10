@@ -20,7 +20,7 @@ function emptyParticipant(): Participant {
     role: "",
     perDiemRate: 0,
     accommodationRate: 0,
-    roomType: "single",
+    levelNumber: null,
   };
 }
 
@@ -43,7 +43,7 @@ export default function ParticipantSelector({ participants, onChange, employees,
     const empId = rawValue === "" ? null : Number(rawValue);
     const emp = employees.find((e) => e.id === empId);
     if (!emp) {
-      updateParticipant(idx, { userId: null, userName: "", role: "", perDiemRate: 0, accommodationRate: 0 });
+      updateParticipant(idx, { userId: null, userName: "", role: "", perDiemRate: 0, accommodationRate: 0, levelNumber: null });
       return;
     }
     updateParticipant(idx, {
@@ -52,6 +52,7 @@ export default function ParticipantSelector({ participants, onChange, employees,
       role: emp.role,
       perDiemRate: emp.perDiemRate,
       accommodationRate: emp.accommodationRate,
+      levelNumber: emp.levelNumber,
     });
   }
 
@@ -99,7 +100,7 @@ export default function ParticipantSelector({ participants, onChange, employees,
                   <span className="text-xs text-muted-foreground font-mono pt-2.5 shrink-0 w-5 text-right">
                     {idx + 1}.
                   </span>
-                  <div className="flex-1 space-y-1.5">
+                  <div className="flex-1 space-y-1">
                     <div className="flex items-center gap-1.5">
                       <select
                         value={p.userId !== null ? String(p.userId) : ""}
@@ -132,30 +133,12 @@ export default function ParticipantSelector({ participants, onChange, employees,
                       )}
                     </div>
                     {p.userId !== null && (
-                      <div className="flex gap-1.5 items-center">
-                        <span className="text-[10px] text-muted-foreground shrink-0">ຫ້ອງ:</span>
-                        <button
-                          type="button"
-                          onClick={() => updateParticipant(idx, { roomType: "single" })}
-                          className={`text-xs px-2.5 py-1 rounded-full border transition-all ${
-                            p.roomType === "single"
-                              ? "bg-primary text-primary-foreground border-primary"
-                              : "border-border text-muted-foreground hover:border-primary/40"
-                          }`}
-                        >
-                          ຫ້ອງດ່ຽວ
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => updateParticipant(idx, { roomType: "shared" })}
-                          className={`text-xs px-2.5 py-1 rounded-full border transition-all ${
-                            p.roomType === "shared"
-                              ? "bg-primary text-primary-foreground border-primary"
-                              : "border-border text-muted-foreground hover:border-primary/40"
-                          }`}
-                        >
-                          ຫ້ອງລວມ
-                        </button>
+                      <div className="flex gap-2 items-center flex-wrap">
+                        {p.levelNumber !== null && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary border border-primary/20 font-semibold">
+                            ລະດັບ {p.levelNumber}
+                          </span>
+                        )}
                         {p.role === "MANAGER" && (
                           <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 font-semibold border border-amber-500/30">
                             ຜູ້ຈັດການ
@@ -163,8 +146,7 @@ export default function ParticipantSelector({ participants, onChange, employees,
                         )}
                         {p.perDiemRate > 0 && (
                           <span className="text-[10px] text-muted-foreground ml-auto">
-                            ກິນ {p.perDiemRate.toLocaleString()} / ທີ່ພັກ{" "}
-                            {(p.roomType === "shared" ? p.accommodationRate * 0.5 : p.accommodationRate).toLocaleString()} ₭/ວັນ
+                            ກິນ {p.perDiemRate.toLocaleString()} / ທີ່ພັກ {p.accommodationRate.toLocaleString()} ₭/ວັນ
                           </span>
                         )}
                       </div>

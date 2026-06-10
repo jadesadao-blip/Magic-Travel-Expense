@@ -1,0 +1,31 @@
+We need to implement a complex Corporate Allowance Matrix and advanced UI logic for the Trip Creation Budget form. Please strictly implement the following:
+
+1. The Overseas Allowance Matrix (Data Structure):
+Please create a constant or database seed for this exact matrix. Levels are: 1 (Assistant/Driver), 2-3 (Officer), 4-5 (Manager), 6 (Director), 7 (VP), 8 (President).
+Example Data Structure to implement:
+
+JavaScript
+const OVERSEAS_ALLOWANCE = {
+  "Thailand": { meal: { "1": 50, "2-3": 60, "4-5": 70, "6": 80, "7": 90, "8": 110 }, hotel: { "1": 60, "2-3": 70, "4-5": 80, "6": 100, "7": 120, "8": 150 } },
+  "Vietnam": { meal: { "1": 50, "2-3": 60, "4-5": 70, "6": 80, "7": 90, "8": 100 }, hotel: { "1": 60, "2-3": 70, "4-5": 80, "6": 100, "7": 120, "8": 150 } },
+  // Please extrapolate the rest of the standard Asian/European rates based on standard corporate tiers, or allow the Super Admin to input them in the settings.
+}
+2. Auto-Currency for Overseas:
+If the trip.destinationType is 'Overseas' (ຕ່າງປະເທດ), every auto-generated budget sub-item MUST default its currency dropdown to USD. The user can still manually change it.
+
+3. The 'Level 8 President' 70% Meal Rule:
+In the auto-calculation logic for 'ອັດຕາກິນຂອງພະນັກງານ' (Per Diem/Meals):
+Check the selected participants. If participants.some(p => p.level === 8) is TRUE, then the auto-calculated Meal Allowance for ALL other staff (Levels 1-7) must be multiplied by 0.7 (70%). The President (Level 8) keeps their 100% rate.
+
+4. The 'Shared Room' Pairing UI (CRITICAL FIX):
+Currently, shared rooms just list individual people. This is wrong. Please redesign the 'ຄ່າທີ່ພັກ' (Accommodation) block:
+
+Instead of auto-generating 1 row per person, add a button: + ເພີ່ມຫ້ອງ (Add Room).
+
+For each Room row, provide a toggle: 'Single (ຫ້ອງດ່ຽວ)' or 'Shared (ຫ້ອງລວມ)'.
+
+If 'Shared', display TWO Participant Dropdowns so the user can literally pair 'Mr. A' and 'Mr. B' into 'Room 1'.
+
+Math: Calculate the budget for that specific room by taking the highest hotel allowance between the paired employees.
+
+Please apply these strict mathematical rules and the Room Pairing UI refactor.

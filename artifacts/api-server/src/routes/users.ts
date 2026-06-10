@@ -356,6 +356,7 @@ router.get("/users/list", requireAuth, async (_req, res): Promise<void> => {
       employeeCode: usersTable.employeeCode,
       role: usersTable.role,
       status: usersTable.status,
+      levelNumber: employeeLevelsTable.levelNumber,
       perDiemRate: employeeLevelsTable.perDiemRate,
       accommodationRate: employeeLevelsTable.accommodationRate,
     })
@@ -366,6 +367,7 @@ router.get("/users/list", requireAuth, async (_req, res): Promise<void> => {
   res.json(
     rows.map((u) => ({
       ...u,
+      levelNumber: u.levelNumber ?? null,
       perDiemRate: u.perDiemRate ?? 0,
       accommodationRate: u.accommodationRate ?? 0,
     })),

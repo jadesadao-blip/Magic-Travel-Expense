@@ -52,6 +52,7 @@ import BudgetCategoryBlock from "./BudgetCategoryBlock";
 import ParticipantSelector from "./ParticipantSelector";
 import type { CategoryBlock, SubItem, Participant, EmployeeOption } from "./tripTypes";
 import { parseCurrencyInput, formatCurrencyDisplay, formatCurrencyBlur, emptyBlock } from "./currencyFormat";
+import { getOverseasRates } from "./allowanceMatrix";
 
 const PER_DIEM_CATEGORY = "ອັດຕາກິນຂອງພະນັກງານ";
 const ACCOMMODATION_CATEGORY = "ຄ່າທີ່ພັກ";
@@ -61,12 +62,10 @@ const VISA_CATEGORY = "ຄ່າວີຊາ";
 function isPersonAutoCategory(name: string): boolean {
   return (
     name === PER_DIEM_CATEGORY ||
-    name === ACCOMMODATION_CATEGORY ||
     name === FLIGHT_TICKET_CATEGORY ||
     name === VISA_CATEGORY
   );
 }
-
 
 function computeTripDays(startDate: string, endDate: string): number {
   try {
@@ -82,15 +81,19 @@ function getAutoSubItems(
   categoryName: string,
   participants: Participant[],
   tripDays: number,
+  destType: DestinationType,
+  destination: string,
   existingSubItems?: SubItem[],
 ): SubItem[] {
   if (participants.length === 0) return [];
   const isPerDiem = categoryName === PER_DIEM_CATEGORY;
-  const isAccom = categoryName === ACCOMMODATION_CATEGORY;
   const isFlightOrVisa =
     categoryName === FLIGHT_TICKET_CATEGORY || categoryName === VISA_CATEGORY;
 
-  if (!isPerDiem && !isAccom && !isFlightOrVisa) return [];
+  if (!isPerDiem && !isFlightOrVisa) return [];
+
+  const isOverseas = destType === "international";
+  const defaultCurrency = isOverseas ? "USD" as const : "LAK" as const;
 
   if (isFlightOrVisa) {
     return participants.map((p) => {
@@ -100,7 +103,7 @@ function getAutoSubItems(
         id: stableId,
         description: p.userName || "—",
         rawAmount: existing?.rawAmount ?? "",
-        currency: "LAK" as const,
+        currency: defaultCurrency,
         autoCalc: false,
         managerException: false,
         autoPopulated: true,
@@ -108,35 +111,72 @@ function getAutoSubItems(
     });
   }
 
+  // Per-diem: check President 70% rule
+  const hasPresident = participants.some(p => (p.levelNumber ?? 0) === 8);
+
   return participants.map((p) => {
     const stableId = `${p.id}-auto`;
-    const rate = isPerDiem ? p.perDiemRate : p.accommodationRate;
-    const factor = isAccom && p.roomType === "shared" ? 0.5 : 1;
-    const amount = tripDays * rate * factor;
-    const isManagerAccom = isAccom && p.role === "MANAGER";
-    const roomLabel = isAccom ? (p.roomType === "shared" ? " (ຫ້ອງລວມ)" : " (ຫ້ອງດ່ຽວ)") : "";
-    const desc = (p.userName || "—") + roomLabel;
+    const isPresident = (p.levelNumber ?? 0) === 8;
 
-    if (isManagerAccom) {
-      const existing = existingSubItems?.find((s) => s.id === stableId);
-      return {
-        id: stableId,
-        description: desc,
-        rawAmount: existing?.rawAmount ?? formatCurrencyDisplay(amount),
-        currency: "LAK" as const,
-        autoCalc: false,
-        managerException: true,
-      };
+    let dailyRate: number;
+    if (isOverseas) {
+      const overseasRates = getOverseasRates(destination, p.levelNumber ?? 0);
+      dailyRate = overseasRates ? overseasRates.meal : p.perDiemRate;
+    } else {
+      dailyRate = p.perDiemRate;
     }
+
+    // President rule: all non-presidents get 70% when a president is in the group
+    if (hasPresident && !isPresident) {
+      dailyRate = dailyRate * 0.7;
+    }
+
+    const amount = tripDays * dailyRate;
+    const presidentLabel = hasPresident && !isPresident ? " (70%)" : "";
+    const desc = (p.userName || "—") + presidentLabel;
+
     return {
       id: stableId,
       description: desc,
-      rawAmount: formatCurrencyDisplay(amount),
-      currency: "LAK" as const,
+      rawAmount: amount > 0 ? formatCurrencyDisplay(amount) : "",
+      currency: defaultCurrency,
       autoCalc: true,
       managerException: false,
     };
   });
+}
+
+function computeRoomSubItemAmount(
+  room: SubItem,
+  participants: Participant[],
+  tripDays: number,
+  destType: DestinationType,
+  destination: string,
+): { rawAmount: string; currency: "LAK" | "USD" } {
+  const isOverseas = destType === "international";
+  const currency = isOverseas ? "USD" as const : "LAK" as const;
+  const occupants = (room.roomOccupantIds ?? [])
+    .filter(id => id !== "")
+    .map(id => participants.find(p => p.id === id))
+    .filter((p): p is Participant => p !== undefined);
+
+  if (occupants.length === 0) return { rawAmount: room.rawAmount || "", currency };
+
+  let maxRate = 0;
+  if (isOverseas) {
+    const rates = occupants.map(p => {
+      const r = getOverseasRates(destination, p.levelNumber ?? 0);
+      return r ? r.hotel : 0;
+    });
+    maxRate = Math.max(0, ...rates);
+  } else {
+    maxRate = Math.max(0, ...occupants.map(p => p.accommodationRate));
+  }
+
+  return {
+    rawAmount: maxRate > 0 ? formatCurrencyDisplay(tripDays * maxRate) : "",
+    currency,
+  };
 }
 
 const TRIP_PREFILL_KEY = "trip_prefill";
@@ -351,12 +391,14 @@ export default function TripNew() {
   const autoCalcKey = JSON.stringify({
     startDate,
     endDate,
+    destType,
+    destination: selectedDest,
     pts: participants.map((p) => ({
       id: p.id,
       userId: p.userId,
+      levelNumber: p.levelNumber,
       perDiemRate: p.perDiemRate,
       accommodationRate: p.accommodationRate,
-      roomType: p.roomType,
       role: p.role,
     })),
   });
@@ -368,8 +410,20 @@ export default function TripNew() {
     const tripDays = computeTripDays(startDate, endDate);
     setBlocks((prev) =>
       prev.map((block) => {
+        // Accommodation: recompute room amounts when participants/dates/dest change
+        if (block.categoryName === ACCOMMODATION_CATEGORY) {
+          return {
+            ...block,
+            subItems: block.subItems.map(room => {
+              const { rawAmount, currency } = computeRoomSubItemAmount(
+                room, participants, tripDays, destType, selectedDest,
+              );
+              return { ...room, rawAmount, currency };
+            }),
+          };
+        }
         if (!isPersonAutoCategory(block.categoryName) || participants.length === 0) return block;
-        const newSubItems = getAutoSubItems(block.categoryName, participants, tripDays, block.subItems);
+        const newSubItems = getAutoSubItems(block.categoryName, participants, tripDays, destType, selectedDest, block.subItems);
         return { ...block, subItems: newSubItems };
       }),
     );
@@ -397,9 +451,15 @@ export default function TripNew() {
 
   function addBlock() {
     const firstFree = availableToAdd[0] ?? "";
-    if (isPersonAutoCategory(firstFree) && participants.length > 0) {
+    if (firstFree === ACCOMMODATION_CATEGORY) {
+      // Accommodation always starts empty — user adds rooms manually
+      setBlocks((prev) => [
+        ...prev,
+        { id: crypto.randomUUID(), categoryName: firstFree, subItems: [] },
+      ]);
+    } else if (isPersonAutoCategory(firstFree) && participants.length > 0) {
       const tripDays = computeTripDays(startDate, endDate);
-      const autoSubItems = getAutoSubItems(firstFree, participants, tripDays);
+      const autoSubItems = getAutoSubItems(firstFree, participants, tripDays, destType, selectedDest);
       setBlocks((prev) => [
         ...prev,
         { id: crypto.randomUUID(), categoryName: firstFree, subItems: autoSubItems },
@@ -411,17 +471,22 @@ export default function TripNew() {
 
   function updateBlock(idx: number, updated: CategoryBlock) {
     const old = blocks[idx];
-    if (
-      updated.categoryName !== old?.categoryName &&
-      isPersonAutoCategory(updated.categoryName) &&
-      participants.length > 0
-    ) {
-      const tripDays = computeTripDays(startDate, endDate);
-      const autoSubItems = getAutoSubItems(updated.categoryName, participants, tripDays);
-      setBlocks((prev) =>
-        prev.map((b, i) => (i === idx ? { ...updated, subItems: autoSubItems } : b)),
-      );
-      return;
+    if (updated.categoryName !== old?.categoryName) {
+      if (updated.categoryName === ACCOMMODATION_CATEGORY) {
+        // Switching to accommodation: clear sub-items so user starts with room pairing
+        setBlocks((prev) =>
+          prev.map((b, i) => (i === idx ? { ...updated, subItems: [] } : b)),
+        );
+        return;
+      }
+      if (isPersonAutoCategory(updated.categoryName) && participants.length > 0) {
+        const tripDays = computeTripDays(startDate, endDate);
+        const autoSubItems = getAutoSubItems(updated.categoryName, participants, tripDays, destType, selectedDest);
+        setBlocks((prev) =>
+          prev.map((b, i) => (i === idx ? { ...updated, subItems: autoSubItems } : b)),
+        );
+        return;
+      }
     }
     setBlocks((prev) => prev.map((b, i) => (i === idx ? updated : b)));
   }
@@ -715,6 +780,16 @@ export default function TripNew() {
                     availableCurrencies={availableCurrencies}
                     descriptionSuggestions={descriptionSuggestions}
                     personAutoMode={isPersonAutoCategory(block.categoryName)}
+                    accommodationProps={
+                      block.categoryName === ACCOMMODATION_CATEGORY
+                        ? {
+                            participants,
+                            tripDays: computeTripDays(startDate, endDate),
+                            isOverseas: destType === "international",
+                            destination: selectedDest,
+                          }
+                        : undefined
+                    }
                     onChange={(updated) => updateBlock(idx, updated)}
                     onRemove={() => removeBlock(idx)}
                   />

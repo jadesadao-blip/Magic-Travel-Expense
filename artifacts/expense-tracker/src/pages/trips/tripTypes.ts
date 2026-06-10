@@ -8,6 +8,8 @@ export interface SubItem {
   autoCalc?: boolean;
   managerException?: boolean;
   autoPopulated?: boolean;
+  roomType?: "single" | "shared";
+  roomOccupantIds?: string[];
 }
 
 export interface CategoryBlock {
@@ -23,7 +25,7 @@ export interface Participant {
   role: string;
   perDiemRate: number;
   accommodationRate: number;
-  roomType: "single" | "shared";
+  levelNumber: number | null;
 }
 
 export interface EmployeeOption {
@@ -33,4 +35,5 @@ export interface EmployeeOption {
   role: string;
   perDiemRate: number;
   accommodationRate: number;
+  levelNumber: number | null;
 }
