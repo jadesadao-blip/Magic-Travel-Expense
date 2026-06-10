@@ -54,6 +54,20 @@ import type { CategoryBlock, SubItem, Participant, EmployeeOption } from "./trip
 import { parseCurrencyInput, formatCurrencyDisplay, formatCurrencyBlur, emptyBlock } from "./currencyFormat";
 import { getOverseasRates } from "./allowanceMatrix";
 
+type OverseasAllowanceRow = { id: number; country: string; level: number; mealRate: number };
+
+function getOverseasMealRateFromDb(
+  dbRows: OverseasAllowanceRow[],
+  destination: string,
+  levelNumber: number,
+): number | null {
+  const row = dbRows.find(r => r.country === destination && r.level === levelNumber);
+  if (row) return Number(row.mealRate);
+  // Fallback to hardcoded matrix (covers Russia/UK/UAE and any other missing country)
+  const rates = getOverseasRates(destination, levelNumber);
+  return rates ? rates.meal : null;
+}
+
 const PER_DIEM_CATEGORY = "ອັດຕາກິນຂອງພະນັກງານ";
 const ACCOMMODATION_CATEGORY = "ຄ່າທີ່ພັກ";
 const FLIGHT_TICKET_CATEGORY = "ຄ່າປີ້ຍົນໄປ-ກັບ";
@@ -83,6 +97,7 @@ function getAutoSubItems(
   tripDays: number,
   destType: DestinationType,
   destination: string,
+  overseasDbRows: OverseasAllowanceRow[],
   existingSubItems?: SubItem[],
 ): SubItem[] {
   if (participants.length === 0) return [];
@@ -120,8 +135,8 @@ function getAutoSubItems(
 
     let dailyRate: number;
     if (isOverseas) {
-      const overseasRates = getOverseasRates(destination, p.levelNumber ?? 0);
-      dailyRate = overseasRates ? overseasRates.meal : p.perDiemRate;
+      const dbMeal = getOverseasMealRateFromDb(overseasDbRows, destination, p.levelNumber ?? 0);
+      dailyRate = dbMeal !== null ? dbMeal : p.perDiemRate;
     } else {
       dailyRate = p.perDiemRate;
     }
@@ -156,6 +171,10 @@ function computeRoomSubItemAmount(
 ): { rawAmount: string; currency: "LAK" | "USD" } {
   const isOverseas = destType === "international";
   const currency = isOverseas ? "USD" as const : "LAK" as const;
+
+  // Overseas hotel is manual input — never auto-calc
+  if (isOverseas) return { rawAmount: room.rawAmount || "", currency };
+
   const occupants = (room.roomOccupantIds ?? [])
     .filter(id => id !== "")
     .map(id => participants.find(p => p.id === id))
@@ -163,13 +182,7 @@ function computeRoomSubItemAmount(
 
   if (occupants.length === 0) return { rawAmount: room.rawAmount || "", currency };
 
-  const maxRate = isOverseas
-    ? Math.max(0, ...occupants.map(p => {
-        const r = getOverseasRates(destination, p.levelNumber ?? 0);
-        return r ? r.hotel : 0;
-      }))
-    : Math.max(0, ...occupants.map(p => p.accommodationRate));
-
+  const maxRate = Math.max(0, ...occupants.map(p => p.accommodationRate));
   return {
     rawAmount: maxRate > 0 ? formatCurrencyDisplay(tripDays * maxRate) : "",
     currency,
@@ -206,15 +219,22 @@ const LAO_PROVINCES = [
 ];
 
 const INTERNATIONAL_DESTINATIONS = [
-  "ໄທ (Thailand)",
-  "ຈີນ (China)",
-  "ຫວຽດນາມ (Vietnam)",
-  "ລັດເຊຍ (Russia)",
   "ກຳປູເຈຍ (Cambodia)",
+  "ໄທ (Thailand)",
+  "ຫວຽດນາມ (Vietnam)",
   "ມຽນມາ (Myanmar)",
+  "ຈີນ/ຮົງກົງ (China/HK)",
+  "ມາເລເຊຍ/ອິນໂດ (Malaysia/Indonesia)",
+  "ສິງກະໂປ (Singapore)",
+  "ອິນເດຍ (India)",
+  "ຍີ່ປຸ່ນ (Japan)",
+  "ເກົາຫຼີໃຕ້ (South Korea)",
+  "ອາເມລິກາ (America)",
+  "ອົດສະຕຣາລີ/NZ (Australia/NZ)",
+  "ຢູໂລບ (Europe)",
+  "ລັດເຊຍ (Russia)",
   "ອັງກິດ (United Kingdom)",
   "ສະຫະລັດອາລັບເອມິເລດ (UAE)",
-  "ຍີ່ປຸ່ນ (Japan)",
 ];
 
 type DestinationType = "domestic" | "international";
@@ -288,6 +308,16 @@ export default function TripNew() {
       if (!res.ok) return [];
       return res.json();
     },
+  });
+
+  const { data: overseasAllowances = [] } = useQuery<OverseasAllowanceRow[]>({
+    queryKey: ["overseas-allowances"],
+    queryFn: async () => {
+      const res = await fetch("/api/overseas-allowances");
+      if (!res.ok) return [];
+      return res.json();
+    },
+    staleTime: 5 * 60 * 1000,
   });
 
   const [exchangeRates, setExchangeRates] = useState<ExchangeRate[]>(() => {
@@ -399,6 +429,7 @@ export default function TripNew() {
     endDate,
     destType,
     destination: selectedDest,
+    overseasLoaded: overseasAllowances.length > 0,
     pts: participants.map((p) => ({
       id: p.id,
       userId: p.userId,
@@ -429,7 +460,7 @@ export default function TripNew() {
           };
         }
         if (!isPersonAutoCategory(block.categoryName) || participants.length === 0) return block;
-        const newSubItems = getAutoSubItems(block.categoryName, participants, tripDays, destType, selectedDest, block.subItems);
+        const newSubItems = getAutoSubItems(block.categoryName, participants, tripDays, destType, selectedDest, overseasAllowances, block.subItems);
         return { ...block, subItems: newSubItems };
       }),
     );
@@ -466,7 +497,7 @@ export default function TripNew() {
       ]);
     } else if (isPersonAutoCategory(firstFree) && participants.length > 0) {
       const tripDays = computeTripDays(startDate, endDate);
-      const autoSubItems = getAutoSubItems(firstFree, participants, tripDays, destType, selectedDest);
+      const autoSubItems = getAutoSubItems(firstFree, participants, tripDays, destType, selectedDest, overseasAllowances);
       setBlocks((prev) => [
         ...prev,
         { id: crypto.randomUUID(), categoryName: firstFree, subItems: autoSubItems },
@@ -487,7 +518,7 @@ export default function TripNew() {
       }
       if (isPersonAutoCategory(updated.categoryName) && participants.length > 0) {
         const tripDays = computeTripDays(startDate, endDate);
-        const autoSubItems = getAutoSubItems(updated.categoryName, participants, tripDays, destType, selectedDest);
+        const autoSubItems = getAutoSubItems(updated.categoryName, participants, tripDays, destType, selectedDest, overseasAllowances);
         setBlocks((prev) =>
           prev.map((b, i) => (i === idx ? { ...updated, subItems: autoSubItems } : b)),
         );
