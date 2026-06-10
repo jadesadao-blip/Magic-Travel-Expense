@@ -8,6 +8,7 @@
     "seed-test-users": "tsx ./src/seed-test-users.ts",
     "seed-test-users:reset": "tsx ./src/seed-test-users.ts --reset",
     "seed-company-users": "tsx ./src/seed-company-users.ts",
+    "seed-advance-cash-sub-categories": "tsx ./src/seed-advance-cash-sub-categories.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
