@@ -990,7 +990,7 @@ function DateField({ label, value, onChange }: {
           type="date"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="absolute inset-0 opacity-0 w-0 h-0 pointer-events-none"
+          className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
         />
       </div>
     </div>
