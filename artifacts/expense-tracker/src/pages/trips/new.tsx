@@ -55,8 +55,19 @@ import { parseCurrencyInput, formatCurrencyDisplay, formatCurrencyBlur, emptyBlo
 
 const PER_DIEM_CATEGORY = "ອັດຕາກິນຂອງພະນັກງານ";
 const ACCOMMODATION_CATEGORY = "ຄ່າທີ່ພັກ";
+const FLIGHT_TICKET_CATEGORY = "ຄ່າປີ້ຍົນໄປ-ກັບ";
+const VISA_CATEGORY = "ຄ່າວີຊາ";
 
-function isAutoCalcCategory(name: string): boolean {
+function isPersonAutoCategory(name: string): boolean {
+  return (
+    name === PER_DIEM_CATEGORY ||
+    name === ACCOMMODATION_CATEGORY ||
+    name === FLIGHT_TICKET_CATEGORY ||
+    name === VISA_CATEGORY
+  );
+}
+
+function isAutoCalcAmountCategory(name: string): boolean {
   return name === PER_DIEM_CATEGORY || name === ACCOMMODATION_CATEGORY;
 }
 
@@ -79,7 +90,26 @@ function getAutoSubItems(
   if (participants.length === 0) return [];
   const isPerDiem = categoryName === PER_DIEM_CATEGORY;
   const isAccom = categoryName === ACCOMMODATION_CATEGORY;
-  if (!isPerDiem && !isAccom) return [];
+  const isFlightOrVisa =
+    categoryName === FLIGHT_TICKET_CATEGORY || categoryName === VISA_CATEGORY;
+
+  if (!isPerDiem && !isAccom && !isFlightOrVisa) return [];
+
+  if (isFlightOrVisa) {
+    return participants.map((p) => {
+      const stableId = `${p.id}-auto`;
+      const existing = existingSubItems?.find((s) => s.id === stableId);
+      return {
+        id: stableId,
+        description: p.userName || "—",
+        rawAmount: existing?.rawAmount ?? "",
+        currency: "LAK" as const,
+        autoCalc: false,
+        managerException: false,
+        autoPopulated: true,
+      };
+    });
+  }
 
   return participants.map((p) => {
     const stableId = `${p.id}-auto`;
@@ -341,7 +371,7 @@ export default function TripNew() {
     const tripDays = computeTripDays(startDate, endDate);
     setBlocks((prev) =>
       prev.map((block) => {
-        if (!isAutoCalcCategory(block.categoryName) || participants.length === 0) return block;
+        if (!isPersonAutoCategory(block.categoryName) || participants.length === 0) return block;
         const newSubItems = getAutoSubItems(block.categoryName, participants, tripDays, block.subItems);
         return { ...block, subItems: newSubItems };
       }),
@@ -370,7 +400,7 @@ export default function TripNew() {
 
   function addBlock() {
     const firstFree = availableToAdd[0] ?? "";
-    if (isAutoCalcCategory(firstFree) && participants.length > 0) {
+    if (isPersonAutoCategory(firstFree) && participants.length > 0) {
       const tripDays = computeTripDays(startDate, endDate);
       const autoSubItems = getAutoSubItems(firstFree, participants, tripDays);
       setBlocks((prev) => [
@@ -386,7 +416,7 @@ export default function TripNew() {
     const old = blocks[idx];
     if (
       updated.categoryName !== old?.categoryName &&
-      isAutoCalcCategory(updated.categoryName) &&
+      isPersonAutoCategory(updated.categoryName) &&
       participants.length > 0
     ) {
       const tripDays = computeTripDays(startDate, endDate);
@@ -675,11 +705,9 @@ export default function TripNew() {
                 {blocks.map((block, idx) => {
                   const catData = masterCats?.find((c) => c.name === block.categoryName);
                   const descriptionSuggestions =
-                    catData?.suggestionsMode === "person"
-                      ? participants
-                          .filter((p) => p.userId !== null && p.userName.length > 0)
-                          .map((p) => p.userName)
-                      : (catData?.subItemSuggestions ?? []);
+                    catData?.suggestionsMode === "text"
+                      ? (catData?.subItemSuggestions ?? [])
+                      : [];
                   return (
                   <BudgetCategoryBlock
                     key={block.id}
@@ -689,6 +717,7 @@ export default function TripNew() {
                     usedCategories={usedCategories}
                     availableCurrencies={availableCurrencies}
                     descriptionSuggestions={descriptionSuggestions}
+                    personAutoMode={isPersonAutoCategory(block.categoryName)}
                     onChange={(updated) => updateBlock(idx, updated)}
                     onRemove={() => removeBlock(idx)}
                   />

@@ -7,6 +7,7 @@ export interface SubItem {
   currency: BudgetCurrency;
   autoCalc?: boolean;
   managerException?: boolean;
+  autoPopulated?: boolean;
 }
 
 export interface CategoryBlock {

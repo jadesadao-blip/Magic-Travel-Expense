@@ -30,6 +30,7 @@ interface Props {
   usedCategories: string[];
   availableCurrencies: string[];
   descriptionSuggestions: string[];
+  personAutoMode?: boolean;
   onChange: (updated: CategoryBlock) => void;
   onRemove: () => void;
 }
@@ -41,6 +42,7 @@ export default function BudgetCategoryBlock({
   usedCategories,
   availableCurrencies,
   descriptionSuggestions,
+  personAutoMode = false,
   onChange,
   onRemove,
 }: Props) {
@@ -73,7 +75,9 @@ export default function BudgetCategoryBlock({
       ? `${new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(blockTotal)} ${currencies[0]}`
       : `${block.subItems.length} ລາຍການ`;
 
-  const blockIsAutoManaged = block.subItems.some((s) => s.autoCalc || s.managerException);
+  const blockIsAutoManaged = block.subItems.some(
+    (s) => s.autoCalc || s.managerException || s.autoPopulated,
+  );
 
   function updateSubItem(subIdx: number, patch: Partial<SubItem>) {
     onChange({
@@ -169,6 +173,9 @@ export default function BudgetCategoryBlock({
         {block.subItems.map((item, subIdx) => {
           const isLocked = item.autoCalc === true && !item.managerException;
           const isManagerEditable = item.managerException === true;
+          const isAutoPopulated = item.autoPopulated === true;
+          const descReadOnly = isLocked || isManagerEditable || isAutoPopulated;
+          const amountReadOnly = isLocked;
 
           return (
             <div
@@ -185,16 +192,16 @@ export default function BudgetCategoryBlock({
                   <Input
                     placeholder="ລາຍລະອຽດ / ລາຍການຍ່ອຍ (ຖ້າມີ)"
                     value={item.description}
-                    readOnly={isLocked || isManagerEditable}
-                    list={!isLocked && !isManagerEditable && !blockIsAutoManaged
+                    readOnly={descReadOnly}
+                    list={!descReadOnly && !blockIsAutoManaged
                       ? `desc-suggestions-${block.id}`
                       : undefined}
                     onChange={(e) =>
-                      !isLocked && !isManagerEditable
+                      !descReadOnly
                         ? updateSubItem(subIdx, { description: e.target.value })
                         : undefined
                     }
-                    className={`h-8 text-sm ${isLocked || isManagerEditable ? "bg-muted/50 cursor-default select-none" : ""}`}
+                    className={`h-8 text-sm ${descReadOnly ? "bg-muted/50 cursor-default select-none" : ""}`}
                   />
                   {isManagerEditable && (
                     <span
@@ -214,9 +221,9 @@ export default function BudgetCategoryBlock({
                     inputMode="decimal"
                     placeholder="0.00"
                     value={item.rawAmount}
-                    readOnly={isLocked}
+                    readOnly={amountReadOnly}
                     onChange={(e) => {
-                      if (isLocked) return;
+                      if (amountReadOnly) return;
                       const v = e.target.value.replace(/[^0-9.]/g, "");
                       const parts = v.split(".");
                       const intFormatted = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
@@ -224,30 +231,30 @@ export default function BudgetCategoryBlock({
                       updateSubItem(subIdx, { rawAmount: formatted });
                     }}
                     onBlur={(e) => {
-                      if (isLocked) return;
+                      if (amountReadOnly) return;
                       const formatted = formatCurrencyBlur(e.target.value);
                       updateSubItem(subIdx, { rawAmount: formatted });
                     }}
                     onFocus={(e) => {
-                      if (isLocked) return;
+                      if (amountReadOnly) return;
                       const raw = e.target.value.replace(/,/g, "");
                       updateSubItem(subIdx, {
                         rawAmount: raw === "0.00" || raw === "0" ? "" : raw,
                       });
                     }}
                     className={`h-8 text-sm flex-1 font-mono ${
-                      isLocked ? "bg-muted/50 cursor-default text-muted-foreground" : ""
+                      amountReadOnly ? "bg-muted/50 cursor-default text-muted-foreground" : ""
                     } ${isManagerEditable ? "border-amber-500/40 focus-visible:ring-amber-500/30" : ""}`}
                   />
                   <Select
                     value={item.currency}
-                    disabled={isLocked}
+                    disabled={amountReadOnly}
                     onValueChange={(v) =>
-                      !isLocked ? updateSubItem(subIdx, { currency: v as BudgetCurrency }) : undefined
+                      !amountReadOnly ? updateSubItem(subIdx, { currency: v as BudgetCurrency }) : undefined
                     }
                   >
                     <SelectTrigger
-                      className={`h-8 w-[4.5rem] shrink-0 text-xs font-semibold ${isLocked ? "opacity-60" : ""}`}
+                      className={`h-8 w-[4.5rem] shrink-0 text-xs font-semibold ${amountReadOnly ? "opacity-60" : ""}`}
                     >
                       <SelectValue />
                     </SelectTrigger>
@@ -261,7 +268,10 @@ export default function BudgetCategoryBlock({
                   </Select>
                 </div>
               </div>
-              {!isLocked && !isManagerEditable && block.subItems.length > 1 && (
+              {(personAutoMode
+                ? block.subItems.length > 0
+                : !isLocked && !isManagerEditable && !isAutoPopulated && block.subItems.length > 1
+              ) && (
                 <button
                   type="button"
                   onClick={() => removeSubItem(subIdx)}
