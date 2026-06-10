@@ -492,6 +492,94 @@ router.get("/users/levels", requireAuth, async (_req, res): Promise<void> => {
   res.json(rows);
 });
 
+router.get(
+  "/admin/users/:userId/subordinates",
+  requireAuth,
+  requireAdmin,
+  async (req: Request, res: Response): Promise<void> => {
+    const userId = Number(req.params.userId);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      res.status(400).json({ error: "Invalid userId" });
+      return;
+    }
+    const subordinates = await db
+      .select({
+        id: usersTable.id,
+        employeeCode: usersTable.employeeCode,
+        fullName: usersTable.fullName,
+        email: usersTable.email,
+        role: usersTable.role,
+        status: usersTable.status,
+        department: usersTable.department,
+        createdAt: usersTable.createdAt,
+        employeeLevelId: usersTable.employeeLevelId,
+        managerId: usersTable.managerId,
+      })
+      .from(usersTable)
+      .where(eq(usersTable.managerId, userId))
+      .orderBy(asc(usersTable.fullName));
+    res.json(subordinates);
+  },
+);
+
+const MANAGER_ELIGIBLE_ROLES = new Set(["MANAGER", "PRESIDENT", "SUPER_ADMIN"]);
+
+router.patch(
+  "/admin/users/:userId/manager",
+  requireAuth,
+  requireAdmin,
+  async (req: Request, res: Response): Promise<void> => {
+    const userId = Number(req.params.userId);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      res.status(400).json({ error: "Invalid userId" });
+      return;
+    }
+    const { managerId } = req.body as { managerId?: unknown };
+    const resolvedManagerId =
+      managerId === null || managerId === undefined ? null : Number(managerId);
+    if (resolvedManagerId !== null && (!Number.isInteger(resolvedManagerId) || resolvedManagerId <= 0)) {
+      res.status(400).json({ error: "managerId must be a positive integer or null" });
+      return;
+    }
+    // Validate that the target manager has an eligible role
+    if (resolvedManagerId !== null) {
+      const [managerRow] = await db
+        .select({ id: usersTable.id, role: usersTable.role })
+        .from(usersTable)
+        .where(eq(usersTable.id, resolvedManagerId));
+      if (!managerRow) {
+        res.status(404).json({ error: "Manager user not found" });
+        return;
+      }
+      if (!MANAGER_ELIGIBLE_ROLES.has(managerRow.role)) {
+        res.status(400).json({ error: "managerId must refer to a user with role MANAGER, PRESIDENT, or SUPER_ADMIN" });
+        return;
+      }
+    }
+    const [updated] = await db
+      .update(usersTable)
+      .set({ managerId: resolvedManagerId })
+      .where(eq(usersTable.id, userId))
+      .returning({
+        id: usersTable.id,
+        employeeCode: usersTable.employeeCode,
+        fullName: usersTable.fullName,
+        email: usersTable.email,
+        role: usersTable.role,
+        status: usersTable.status,
+        department: usersTable.department,
+        createdAt: usersTable.createdAt,
+        employeeLevelId: usersTable.employeeLevelId,
+        managerId: usersTable.managerId,
+      });
+    if (!updated) {
+      res.status(404).json({ error: "User not found" });
+      return;
+    }
+    res.json(updated);
+  },
+);
+
 router.get("/users/list", requireAuth, async (_req, res): Promise<void> => {
   const rows = await db
     .select({

@@ -11,6 +11,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
+import { usersTable } from "./users";
 
 export type TripExchangeRate = { currency: string; rate: number };
 export type TripParticipant = {
@@ -36,6 +37,7 @@ export const tripsTable = pgTable(
       .notNull()
       .default([]),
     participants: jsonb("participants").$type<TripParticipant[]>(),
+    approverId: integer("approver_id").references(() => usersTable.id, { onDelete: "set null" }),
     planEdited: boolean("plan_edited").notNull().default(false),
     rejectionNote: text("rejection_note"),
     createdAt: timestamp("created_at", { withTimezone: true })

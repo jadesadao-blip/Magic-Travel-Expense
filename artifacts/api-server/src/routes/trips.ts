@@ -473,12 +473,18 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
   const isManager = user.role === "PRESIDENT" || user.role === "ADMIN" || user.role === "SUPER_ADMIN";
   const isFinance = user.role === "FINANCE" || user.role === "ADMIN" || user.role === "SUPER_ADMIN";
 
+  // For APPROVE/REJECT: if a specific approver is assigned, only they (or SUPER_ADMIN) can act
+  const assignedApproverId = row.trip.approverId ?? null;
+  const isAssignedApprover =
+    assignedApproverId != null ? user.id === assignedApproverId : isManager;
+
   let allowed = false;
   if (isOwner && currentStatus === "DRAFT" && status === "ACTIVE") allowed = true;
   if (isOwner && currentStatus === "ACTIVE" && status === "SUBMITTED") allowed = true;
-  if (isManager && currentStatus === "SUBMITTED" && status === "APPROVED") allowed = true;
-  // Manager/Admin can reject (SUBMITTED or APPROVED → REJECTED)
-  if (isManager && (currentStatus === "SUBMITTED" || currentStatus === "APPROVED") && status === "REJECTED") allowed = true;
+  // Only the assigned approver (or SUPER_ADMIN) can approve
+  if (isAssignedApprover && currentStatus === "SUBMITTED" && status === "APPROVED") allowed = true;
+  // Only the assigned approver (or SUPER_ADMIN) can reject
+  if (isAssignedApprover && (currentStatus === "SUBMITTED" || currentStatus === "APPROVED") && status === "REJECTED") allowed = true;
   // Legacy: allow manager to reset to DRAFT (kept for backward compat / admin use)
   if (isManager && (currentStatus === "SUBMITTED" || currentStatus === "APPROVED") && status === "DRAFT") allowed = true;
   if (isFinance && currentStatus === "APPROVED" && status === "CLEARED") allowed = true;
@@ -492,14 +498,38 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
     return;
   }
 
+  // When transitioning to SUBMITTED, resolve the approver for this trip
+  let resolvedApproverId: number | null | undefined = undefined;
+  if (status === "SUBMITTED") {
+    const [ownerRow] = await db
+      .select({ managerId: usersTable.managerId })
+      .from(usersTable)
+      .where(eq(usersTable.id, row.trip.ownerId));
+    const ownersManagerId = ownerRow?.managerId ?? null;
+    if (ownersManagerId != null) {
+      resolvedApproverId = ownersManagerId;
+    } else {
+      // Fallback: any active MANAGER or PRESIDENT
+      const [fallback] = await db
+        .select({ id: usersTable.id })
+        .from(usersTable)
+        .where(and(inArray(usersTable.role, ["PRESIDENT", "MANAGER"]), eq(usersTable.status, "ACTIVE")))
+        .limit(1);
+      resolvedApproverId = fallback?.id ?? null;
+    }
+  }
+
   const noteUpdate =
     status === "REJECTED"
       ? { rejectionNote: reason ?? null }
       : { rejectionNote: null };
 
+  const approverUpdate =
+    resolvedApproverId !== undefined ? { approverId: resolvedApproverId } : {};
+
   const [updated] = await db
     .update(tripsTable)
-    .set({ status, ...noteUpdate })
+    .set({ status, ...noteUpdate, ...approverUpdate })
     .where(eq(tripsTable.id, params.data.tripId))
     .returning();
 
@@ -516,11 +546,8 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
   const tripName = updated.tripName ?? `Trip #${updated.id}`;
   try {
     if (status === "SUBMITTED" || (currentStatus === "REJECTED" && status === "ACTIVE")) {
-      // Notify all MANAGER/PRESIDENT users
-      const managers = await db
-        .select({ id: usersTable.id })
-        .from(usersTable)
-        .where(inArray(usersTable.role, ["PRESIDENT", "ADMIN", "SUPER_ADMIN"]));
+      // Notify only the assigned approver (set during SUBMITTED transition)
+      const notifApproverId = updated.approverId;
       const notifType = status === "SUBMITTED" ? "TRIP_SUBMITTED" : "TRIP_RESUBMITTED";
       const notifTitle =
         status === "SUBMITTED" ? "ການເດີນທາງຖືກສົ່ງສໍາລັບການອະນຸມັດ" : "ການເດີນທາງຖືກສົ່ງຄືນ";
@@ -528,11 +555,9 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
         status === "SUBMITTED"
           ? `${user.fullName} ໄດ້ສົ່ງ "${tripName}" ສໍາລັບການອະນຸມັດ`
           : `${user.fullName} ໄດ້ສົ່ງ "${tripName}" ຄືນຫຼັງຈາກການແກ້ໄຂ`;
-      await Promise.all(
-        managers
-          .filter((m) => m.id !== user.id)
-          .map((m) => createNotification(m.id, updated.id, notifType, notifTitle, notifMessage)),
-      );
+      if (notifApproverId != null && notifApproverId !== user.id) {
+        await createNotification(notifApproverId, updated.id, notifType, notifTitle, notifMessage);
+      }
     } else if (status === "APPROVED" || status === "REJECTED" || status === "CLEARED") {
       // Notify the trip owner
       const ownerId = updated.ownerId;

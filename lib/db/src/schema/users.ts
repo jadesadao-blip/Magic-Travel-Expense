@@ -1,4 +1,5 @@
 import { pgTable, serial, text, timestamp, jsonb, integer } from "drizzle-orm/pg-core";
+import { type AnyPgColumn } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { employeeLevelsTable } from "./employeeLevels";
@@ -20,6 +21,7 @@ export const usersTable = pgTable("users", {
   languagePreference: text("language_preference").default("lo"),
   defaultExchangeRates: jsonb("default_exchange_rates").$type<DefaultExchangeRate[]>(),
   employeeLevelId: integer("employee_level_id").references(() => employeeLevelsTable.id),
+  managerId: integer("manager_id").references((): AnyPgColumn => usersTable.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
