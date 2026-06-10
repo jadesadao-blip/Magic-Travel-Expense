@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useLocation } from "wouter";
 import { format, parseISO, differenceInCalendarDays } from "date-fns";
 import {
@@ -417,54 +417,82 @@ export default function TripNew() {
     setPrefillApplied(true);
   }, [catsLoading, categoryNames, prefillApplied]);
 
+  // ── Restore participants for edit mode once employee list is loaded ──────
+  useEffect(() => {
+    if (!prefillApplied || empLoading || participants.length > 0) return;
+    const raw = sessionStorage.getItem(TRIP_PREFILL_KEY);
+    if (!raw) return;
+    try {
+      const data = JSON.parse(raw);
+      if (data.source !== "edit" || !Array.isArray(data.participants) || data.participants.length === 0) return;
+      const restored: Participant[] = (
+        data.participants as Array<{
+          userId: number | null;
+          userName: string;
+          role: string;
+          accommodationRate: number;
+          levelNumber: number | null;
+        }>
+      ).map((p) => {
+        const emp = employeeList.find((e) => e.id === p.userId);
+        return {
+          id: crypto.randomUUID(),
+          userId: p.userId,
+          userName: p.userName,
+          role: emp?.role ?? p.role,
+          perDiemRate: emp?.perDiemRate ?? 0,
+          accommodationRate: emp?.accommodationRate ?? p.accommodationRate,
+          levelNumber: emp?.levelNumber ?? p.levelNumber,
+          isExternalGuest: p.userId === null,
+        };
+      });
+      if (restored.length > 0) setParticipants(restored);
+    } catch {
+      // ignore
+    }
+  }, [prefillApplied, empLoading, employeeList, participants.length]);
+
   // ── Auto-calc: re-populate Per Diem / Accommodation blocks when participants or dates change ──
   const availableCurrencies = useMemo(
     () => ["LAK", ...exchangeRates.map((r) => r.currency)],
     [exchangeRates],
   );
 
-  const autoCalcKey = JSON.stringify({
-    startDate,
-    endDate,
-    destType,
-    destination: selectedDest,
-    overseasLoaded: overseasAllowances.length > 0,
-    pts: participants.map((p) => ({
-      id: p.id,
-      userId: p.userId,
-      levelNumber: p.levelNumber,
-      perDiemRate: p.perDiemRate,
-      accommodationRate: p.accommodationRate,
-      role: p.role,
-    })),
-  });
-  const prevAutoCalcKeyRef = useRef("");
-
   useEffect(() => {
-    if (autoCalcKey === prevAutoCalcKeyRef.current) return;
-    prevAutoCalcKeyRef.current = autoCalcKey;
     const tripDays = computeTripDays(startDate, endDate);
-    setBlocks((prev) =>
-      prev.map((block) => {
+    setBlocks((prev) => {
+      const next = prev.map((block) => {
         // Accommodation: recompute room amounts when participants/dates/dest change
         if (block.categoryName === ACCOMMODATION_CATEGORY) {
-          return {
-            ...block,
-            subItems: block.subItems.map(room => {
-              const { rawAmount, currency } = computeRoomSubItemAmount(
-                room, participants, tripDays, destType,
-              );
-              return { ...room, rawAmount, currency };
-            }),
-          };
+          const newRooms = block.subItems.map((room) => {
+            const { rawAmount, currency } = computeRoomSubItemAmount(
+              room, participants, tripDays, destType,
+            );
+            if (rawAmount === room.rawAmount && currency === room.currency) return room;
+            return { ...room, rawAmount, currency };
+          });
+          const changed = newRooms.some((r, i) => r !== block.subItems[i]);
+          return changed ? { ...block, subItems: newRooms } : block;
         }
         if (!isPersonAutoCategory(block.categoryName) || participants.length === 0) return block;
-        const newSubItems = getAutoSubItems(block.categoryName, participants, tripDays, destType, selectedDest, overseasAllowances, block.subItems);
-        return { ...block, subItems: newSubItems };
-      }),
-    );
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoCalcKey]);
+        const newSubItems = getAutoSubItems(
+          block.categoryName, participants, tripDays, destType, selectedDest, overseasAllowances, block.subItems,
+        );
+        // Only replace if something actually changed to avoid re-render loops
+        const subsChanged =
+          newSubItems.length !== block.subItems.length ||
+          newSubItems.some(
+            (s, i) =>
+              s.id !== block.subItems[i]?.id ||
+              s.description !== block.subItems[i]?.description ||
+              s.rawAmount !== block.subItems[i]?.rawAmount,
+          );
+        return subsChanged ? { ...block, subItems: newSubItems } : block;
+      });
+      // Bail out if nothing changed — prevents React re-render loop
+      return next.some((b, i) => b !== prev[i]) ? next : prev;
+    });
+  }, [participants, startDate, endDate, destType, selectedDest, overseasAllowances]);
 
   // ── DnD sensors (mouse + touch) ───────────────────────────────────────
   const sensors = useSensors(

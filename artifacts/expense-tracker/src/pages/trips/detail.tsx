@@ -217,6 +217,21 @@ export default function TripDetail() {
         allocatedAmount: c.allocatedAmount,
         currency: c.currency,
       })),
+      participants: (
+        trip.participants as Array<{
+          userId: number | null;
+          userName: string;
+          role: string;
+          accommodationRate: number;
+          levelNumber?: number | null;
+        }> | undefined ?? []
+      ).map((p) => ({
+        userId: p.userId ?? null,
+        userName: p.userName,
+        role: p.role,
+        accommodationRate: p.accommodationRate,
+        levelNumber: p.levelNumber ?? null,
+      })),
     };
     sessionStorage.setItem(TRIP_PREFILL_KEY, JSON.stringify(prefillData));
     setLocation("/trips/new");

@@ -110,7 +110,11 @@ export default function Dashboard() {
 
   const { data: personalAnalytics } = useQuery<PersonalAnalytics>({
     queryKey: ["/api/analytics/personal"],
-    queryFn: () => fetch("/api/analytics/personal").then((r) => r.json()),
+    queryFn: () =>
+      fetch("/api/analytics/personal").then((r) => {
+        if (!r.ok) throw new Error("analytics fetch failed");
+        return r.json();
+      }),
     staleTime: 3 * 60 * 1000,
   });
 
