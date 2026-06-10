@@ -26,6 +26,14 @@ export interface Participant {
   perDiemRate: number;
   accommodationRate: number;
   levelNumber: number | null;
+  isExternalGuest?: boolean;
+}
+
+export interface EmployeeLevel {
+  levelNumber: number;
+  levelName: string;
+  perDiemRate: number;
+  accommodationRate: number;
 }
 
 export interface EmployeeOption {

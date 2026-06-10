@@ -280,6 +280,15 @@ export default function TripNew() {
     },
   });
 
+  const { data: employeeLevels = [] } = useQuery<import("./tripTypes").EmployeeLevel[]>({
+    queryKey: ["/api/users/levels"],
+    queryFn: async () => {
+      const res = await fetch("/api/users/levels");
+      if (!res.ok) return [];
+      return res.json();
+    },
+  });
+
   const [exchangeRates, setExchangeRates] = useState<ExchangeRate[]>(() => {
     const saved = (cachedUser as unknown as Record<string, unknown>)?.defaultExchangeRates;
     if (Array.isArray(saved) && saved.length > 0) return saved as ExchangeRate[];
@@ -705,6 +714,7 @@ export default function TripNew() {
           participants={participants}
           onChange={setParticipants}
           employees={employeeList}
+          levels={employeeLevels}
           isLoading={empLoading}
           isAdmin={isAdmin}
         />

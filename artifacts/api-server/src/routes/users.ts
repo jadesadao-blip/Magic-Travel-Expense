@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
-import { eq, asc, and, ne } from "drizzle-orm";
+import { eq, asc, and, ne, gt } from "drizzle-orm";
 import { Readable } from "stream";
 import { db, usersTable, employeeLevelsTable } from "@workspace/db";
 import {
@@ -347,6 +347,20 @@ router.delete(
     res.sendStatus(204);
   },
 );
+
+router.get("/users/levels", requireAuth, async (_req, res): Promise<void> => {
+  const rows = await db
+    .select({
+      levelNumber: employeeLevelsTable.levelNumber,
+      levelName: employeeLevelsTable.levelName,
+      perDiemRate: employeeLevelsTable.perDiemRate,
+      accommodationRate: employeeLevelsTable.accommodationRate,
+    })
+    .from(employeeLevelsTable)
+    .where(gt(employeeLevelsTable.levelNumber, 0))
+    .orderBy(asc(employeeLevelsTable.levelNumber));
+  res.json(rows);
+});
 
 router.get("/users/list", requireAuth, async (_req, res): Promise<void> => {
   const rows = await db
