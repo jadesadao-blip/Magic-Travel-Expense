@@ -1,0 +1,69 @@
+We need to implement a robust database-driven Corporate Allowance Matrix for both Overseas and Domestic (Local) travel based on Employee Levels. Please implement the following backend schemas, seed scripts, and Super Admin UI:
+
+1. Database Schema (schema.ts):
+Create two new tables:
+
+DomesticAllowances: fields id, level (integer 1-8), jobTitle (text), mealRate (numeric - LAK), hotelRate (numeric - LAK).
+
+OverseasAllowances: fields id, country (text), level (integer 1-8), mealRate (numeric - USD). (Note: Hotel rates for overseas are manual input, so no need to store overseas hotel rates per the user's specific request).
+
+2. Seed Script (CRITICAL FOR REPUBLISHING):
+Create or update a seed script (db/seed.ts or similar) that automatically populates these tables when the app deploys/republishes. Use this exact data:
+
+Domestic Data (LAK):
+
+Lvl 8 (The President): Meal 600000, Hotel 1080000
+
+Lvl 7 (Vice-President): Meal 550000, Hotel 850000
+
+Lvl 6 (Director): Meal 450000, Hotel 750000
+
+Lvl 5 (Head of Dept): Meal 400000, Hotel 600000
+
+Lvl 4 (Manager): Meal 350000, Hotel 600000
+
+Lvl 3 (Senior Officer): Meal 300000, Hotel 500000
+
+Lvl 2 (Junior Officer): Meal 250000, Hotel 450000
+
+Lvl 1 (Assistant/Driver/Maid): Meal 200000, Hotel 450000
+
+Overseas Data (USD - Meals Only):
+
+Cambodia: Lvl 1: 50, Lvl 2-3: 60, Lvl 4-5: 70, Lvl 6: 80, Lvl 7: 90, Lvl 8: 100
+
+Thailand: Lvl 1: 50, Lvl 2-3: 60, Lvl 4-5: 70, Lvl 6: 80, Lvl 7: 90, Lvl 8: 110
+
+Vietnam: Lvl 1: 50, Lvl 2-3: 60, Lvl 4-5: 70, Lvl 6: 80, Lvl 7: 90, Lvl 8: 100
+
+Myanmar: Lvl 1: 50, Lvl 2-3: 60, Lvl 4-5: 70, Lvl 6: 80, Lvl 7: 90, Lvl 8: 110
+
+China/Hong Kong: Lvl 1: 60, Lvl 2-3: 70, Lvl 4-5: 80, Lvl 6: 90, Lvl 7: 100, Lvl 8: 120
+
+Malaysia/Indonesia: Lvl 1: 60, Lvl 2-3: 70, Lvl 4-5: 80, Lvl 6: 90, Lvl 7: 100, Lvl 8: 120
+
+Singapore: Lvl 1: 60, Lvl 2-3: 70, Lvl 4-5: 80, Lvl 6: 90, Lvl 7: 100, Lvl 8: 120
+
+India: Lvl 1: 50, Lvl 2-3: 60, Lvl 4-5: 70, Lvl 6: 80, Lvl 7: 90, Lvl 8: 100
+
+Japan: Lvl 1: 70, Lvl 2-3: 90, Lvl 4-5: 100, Lvl 6: 110, Lvl 7: 120, Lvl 8: 150
+
+South Korea: Lvl 1: 60, Lvl 2-3: 70, Lvl 4-5: 80, Lvl 6: 90, Lvl 7: 100, Lvl 8: 120
+
+America: Lvl 1: 70, Lvl 2-3: 80, Lvl 4-5: 100, Lvl 6: 110, Lvl 7: 120, Lvl 8: 150
+
+Australia/NZ: Lvl 1: 70, Lvl 2-3: 80, Lvl 4-5: 100, Lvl 6: 110, Lvl 7: 120, Lvl 8: 150
+
+Europe: Lvl 1: 70, Lvl 2-3: 80, Lvl 4-5: 100, Lvl 6: 110, Lvl 7: 120, Lvl 8: 150
+
+3. Super Admin Management UI:
+
+In the /admin dashboard, create a new tab 'Allowance Settings' (ຕັ້ງຄ່າອັດຕາເບີກຈ່າຍ).
+
+Provide a clean UI for Super Admins to view, edit, and update the values in both the DomesticAllowances and OverseasAllowances tables.
+
+4. Connect to Trip Creation Auto-Calculation:
+
+Update the form logic to fetch these database rates instead of hardcoded values when calculating 'ອັດຕາກິນ' and 'ຄ່າທີ່ພັກ'. Remember: For Overseas, hotel is manual input, only auto-calculate meals based on the country selected.
+
+Please execute the database schema creation, seeding, and Admin UI implementation

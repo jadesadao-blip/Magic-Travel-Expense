@@ -380,7 +380,11 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(true) : resetAndClose())}>
-      <DialogContent className="max-w-lg max-h-[92dvh] overflow-y-auto p-0 border border-border bg-card">
+      <DialogContent
+        className="max-w-lg max-h-[92dvh] overflow-y-auto p-0 border border-border bg-card"
+        onPointerDownOutside={(e) => e.preventDefault()}
+        onInteractOutside={(e) => e.preventDefault()}
+      >
         <div className="relative overflow-hidden rounded-[inherit]">
           {/* Full-modal OCR loading overlay */}
           {uploading && (

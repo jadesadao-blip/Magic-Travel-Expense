@@ -300,6 +300,16 @@
   color: #fff !important;
 }
 
+/* Make the native date-picker calendar icon visible on dark backgrounds */
+.expense-modal-input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+  opacity: 0.6;
+  cursor: pointer;
+}
+.expense-modal-input[type="date"]::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+}
+
 .expense-modal-input::placeholder {
   color: rgba(255, 255, 255, 0.25) !important;
 }
