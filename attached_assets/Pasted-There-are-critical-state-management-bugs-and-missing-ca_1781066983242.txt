@@ -1,0 +1,33 @@
+There are critical state management bugs and missing calculation logic in the Trip Budget form. Please implement the following fixes immediately:
+
+1. State Bug Fix: Reset Sub-items on Category Change:
+When the user changes the Main Category of a block (e.g., changing it from 'ຄ່າວີຊາ' to 'ເງິນແຮ'), the subItems array is NOT resetting. It incorrectly keeps the auto-generated employee names.
+Fix: In the onChange handler for the Main Category select, you MUST wipe/reset the subItems array for that block to empty if the new category is not a person-based category.
+
+2. Missing Datalist for Advance Cash:
+The 'ເງິນແຮ' and 'ສະສາງເງິນແຮ' sub-item descriptions are still just plain text inputs.
+Fix: You MUST wrap or attach an HTML <datalist> to these description inputs. Provide these options: 'ຄ່າອາຫານ (Meals)', 'ຄ່າເດີນທາງ (Transport)', 'ຄ່າຮັບຮອງ (VIP)', 'ຄ່າລົງທະບຽນ (Registration)', 'ຄ່າທິບ (Tips)', 'ຄ່າອື່ນໆ (Others)'.
+
+3. The Exact Overseas Matrix & Auto-USD:
+Inject this specific allowance matrix into the calculation logic. If trip.destinationType === 'Overseas', auto-generated items MUST default to USD.
+
+JavaScript
+const OVERSEAS_RATES = {
+  "Cambodia": { meal: {"1": 50, "4": 70, "8": 100}, hotel: {"1": 60, "4": 80, "8": 150} },
+  "Thailand": { meal: {"1": 50, "4": 70, "8": 110}, hotel: {"1": 60, "4": 80, "8": 150} },
+  "Vietnam": { meal: {"1": 50, "4": 70, "8": 100}, hotel: {"1": 60, "4": 80, "8": 150} },
+  "Myanmar": { meal: {"1": 50, "4": 70, "8": 110}, hotel: {"1": 60, "4": 80, "8": 150} },
+  "China/HK": { meal: {"1": 60, "4": 80, "8": 120}, hotel: {"1": 70, "4": 90, "8": 150} },
+  "Singapore": { meal: {"1": 60, "4": 80, "8": 120}, hotel: {"1": 100, "4": 150, "8": 250} }
+  // Map standard default values for other countries based on Level 1-8 logic. Level 4-5 is middle, Level 8 is President.
+};
+4. The President's 70% Meal Rule & UI Note (CRITICAL):
+When calculating 'ອັດຕາກິນຂອງພະນັກງານ' (Meals) for Overseas trips:
+
+If participants.some(p => p.level === 8) is TRUE.
+
+Multiply the auto-calculated USD meal amount for everyone else (Levels 1-7) by 0.7.
+
+UI Requirement: If this 70% rule is applied, you MUST display a small informative text label directly below or next to the sub-item row that says: "(ຫັກ 70% ຍ້ອນມີປະທານຮ່ວມເດີນທາງ)" so the user knows why the amount was reduced.
+
+Please apply these logic and UI fixes exactly as described.

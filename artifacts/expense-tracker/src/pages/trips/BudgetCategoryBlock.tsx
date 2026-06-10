@@ -490,6 +490,11 @@ export default function BudgetCategoryBlock({
                       </SelectContent>
                     </Select>
                   </div>
+                  {item.reducedByPresident && (
+                    <p className="text-[10px] text-amber-600 font-medium mt-0.5">
+                      (ຫັກ 70% ຍ້ອນມີປະທານຮ່ວມເດີນທາງ)
+                    </p>
+                  )}
                 </div>
                 {(personAutoMode
                   ? block.subItems.length > 0

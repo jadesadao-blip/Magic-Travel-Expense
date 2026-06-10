@@ -10,6 +10,7 @@ export interface SubItem {
   autoPopulated?: boolean;
   roomType?: "single" | "shared";
   roomOccupantIds?: string[];
+  reducedByPresident?: boolean;
 }
 
 export interface CategoryBlock {

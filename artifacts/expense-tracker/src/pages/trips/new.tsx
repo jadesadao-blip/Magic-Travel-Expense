@@ -132,8 +132,8 @@ function getAutoSubItems(
     }
 
     const amount = tripDays * dailyRate;
-    const presidentLabel = hasPresident && !isPresident ? " (70%)" : "";
-    const desc = (p.userName || "—") + presidentLabel;
+    const isReduced = hasPresident && !isPresident;
+    const desc = (p.userName || "—");
 
     return {
       id: stableId,
@@ -142,6 +142,7 @@ function getAutoSubItems(
       currency: defaultCurrency,
       autoCalc: true,
       managerException: false,
+      reducedByPresident: isReduced || undefined,
     };
   });
 }
@@ -479,7 +480,6 @@ export default function TripNew() {
     const old = blocks[idx];
     if (updated.categoryName !== old?.categoryName) {
       if (updated.categoryName === ACCOMMODATION_CATEGORY) {
-        // Switching to accommodation: clear sub-items so user starts with room pairing
         setBlocks((prev) =>
           prev.map((b, i) => (i === idx ? { ...updated, subItems: [] } : b)),
         );
@@ -493,6 +493,11 @@ export default function TripNew() {
         );
         return;
       }
+      // Any other category change: always wipe sub-items so stale auto-rows don't persist
+      setBlocks((prev) =>
+        prev.map((b, i) => (i === idx ? { ...updated, subItems: [] } : b)),
+      );
+      return;
     }
     setBlocks((prev) => prev.map((b, i) => (i === idx ? updated : b)));
   }
