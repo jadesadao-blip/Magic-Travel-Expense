@@ -1020,6 +1020,9 @@ function DateField({ label, value, onChange }: {
           type="date"
           value={value}
           onChange={(e) => onChange(e.target.value)}
+          onClick={(e) => {
+            try { (e.currentTarget as HTMLInputElement).showPicker(); } catch { /* unsupported */ }
+          }}
           className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
         />
       </div>
