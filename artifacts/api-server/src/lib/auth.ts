@@ -45,6 +45,7 @@ async function getOrCreateAppUser(clerkUserId: string): Promise<User> {
     .where(eq(usersTable.clerkUserId, clerkUserId));
   if (existing) return existing;
 
+  // Fetch Clerk profile early so we can attempt email-based provisioning link
   let fullName = "ຜູ້ໃຊ້ໃໝ່";
   let email: string | null = null;
   let phone: string | null = null;
@@ -72,6 +73,22 @@ async function getOrCreateAppUser(clerkUserId: string): Promise<User> {
     // If Clerk lookup fails, fall back to defaults; provisioning still succeeds.
   }
 
+  // Link a pre-provisioned user by email (clerkUserId starts with __provisioned_)
+  if (email) {
+    const [provisioned] = await db
+      .select()
+      .from(usersTable)
+      .where(eq(usersTable.email, email));
+    if (provisioned && provisioned.clerkUserId.startsWith("__provisioned_")) {
+      const [linked] = await db
+        .update(usersTable)
+        .set({ clerkUserId, fullName, phone })
+        .where(eq(usersTable.id, provisioned.id))
+        .returning();
+      return linked;
+    }
+  }
+
   const isBootstrapAdmin =
     email !== null && BOOTSTRAP_ADMIN_EMAILS.has(email.trim().toLowerCase());
   const assignedRole = isBootstrapAdmin ? "ADMIN" : isPresident ? "MANAGER" : "EMPLOYEE";
@@ -85,11 +102,11 @@ async function getOrCreateAppUser(clerkUserId: string): Promise<User> {
 
   if (!created) {
     // Concurrent request already inserted this user — fetch the existing row.
-    const [existing] = await db
+    const [refetched] = await db
       .select()
       .from(usersTable)
       .where(eq(usersTable.clerkUserId, clerkUserId));
-    return existing;
+    return refetched;
   }
 
   const employeeCode = `EMP-${created.id.toString().padStart(3, "0")}`;
@@ -121,6 +138,10 @@ export async function requireAuth(
   }
 }
 
+export function isSuperAdmin(user: User): boolean {
+  return user.role === "SUPER_ADMIN";
+}
+
 export function canSeeAllTrips(user: User): boolean {
-  return user.role === "MANAGER" || user.role === "FINANCE" || user.role === "ADMIN";
+  return user.role === "MANAGER" || user.role === "FINANCE" || user.role === "ADMIN" || user.role === "SUPER_ADMIN";
 }

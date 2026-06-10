@@ -23,7 +23,7 @@ import {
   GetTripSummaryResponse,
   ListTripsResponse,
 } from "@workspace/api-zod";
-import { requireAuth, canSeeAllTrips } from "../lib/auth";
+import { requireAuth, canSeeAllTrips, isSuperAdmin } from "../lib/auth";
 import { toDateOnly } from "../lib/dates";
 import {
   budgetByTrips,
@@ -214,7 +214,7 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
     return;
   }
   const user = req.appUser!;
-  if (row.trip.ownerId !== user.id) {
+  if (row.trip.ownerId !== user.id && !isSuperAdmin(user)) {
     res.status(403).json({ error: "Forbidden" });
     return;
   }
@@ -335,8 +335,8 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
   const user = req.appUser!;
   const currentStatus = row.trip.status;
   const isOwner = row.trip.ownerId === user.id;
-  const isManager = user.role === "MANAGER" || user.role === "ADMIN";
-  const isFinance = user.role === "FINANCE" || user.role === "ADMIN";
+  const isManager = user.role === "MANAGER" || user.role === "ADMIN" || user.role === "SUPER_ADMIN";
+  const isFinance = user.role === "FINANCE" || user.role === "ADMIN" || user.role === "SUPER_ADMIN";
 
   let allowed = false;
   if (isOwner && currentStatus === "DRAFT" && status === "ACTIVE") allowed = true;
@@ -349,6 +349,8 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
   if (isFinance && currentStatus === "APPROVED" && status === "CLEARED") allowed = true;
   // Owner acknowledges rejection and returns to ACTIVE to fix and resubmit
   if (isOwner && currentStatus === "REJECTED" && status === "ACTIVE") allowed = true;
+  // SUPER_ADMIN can force any transition
+  if (isSuperAdmin(user)) allowed = true;
 
   if (!allowed) {
     res.status(403).json({ error: "ບໍ່ອະນຸຍາດການປ່ຽນສະຖານະນີ້" });
@@ -404,7 +406,7 @@ router.delete("/trips/:tripId", requireAuth, async (req, res): Promise<void> => 
     return;
   }
   const user = req.appUser!;
-  if (row.trip.ownerId !== user.id) {
+  if (row.trip.ownerId !== user.id && !isSuperAdmin(user)) {
     res.status(403).json({ error: "Forbidden" });
     return;
   }

@@ -21,6 +21,7 @@ export const CurrentUserRole = {
   MANAGER: 'MANAGER',
   FINANCE: 'FINANCE',
   ADMIN: 'ADMIN',
+  SUPER_ADMIN: 'SUPER_ADMIN',
 } as const;
 
 export type CurrentUserStatus = typeof CurrentUserStatus[keyof typeof CurrentUserStatus];

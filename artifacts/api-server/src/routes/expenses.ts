@@ -19,7 +19,7 @@ import {
   UpdateExpenseResponse,
   DeleteExpenseParams,
 } from "@workspace/api-zod";
-import { requireAuth, canSeeAllTrips } from "../lib/auth";
+import { requireAuth, canSeeAllTrips, isSuperAdmin } from "../lib/auth";
 import { toDateOnly } from "../lib/dates";
 import {
   serializeExpense,
@@ -36,7 +36,7 @@ function canAccessTrip(trip: Trip, user: User): boolean {
 }
 
 function canMutateTrip(trip: Trip, user: User): boolean {
-  return trip.ownerId === user.id;
+  return trip.ownerId === user.id || isSuperAdmin(user);
 }
 
 async function loadTrip(tripId: number): Promise<Trip | null> {
@@ -154,8 +154,8 @@ router.post(
       return;
     }
 
-    // Fix 4 — Status Mutation Lock
-    if (LOCKED_STATUSES.includes(trip.status)) {
+    // Fix 4 — Status Mutation Lock (bypassed for SUPER_ADMIN)
+    if (LOCKED_STATUSES.includes(trip.status) && !isSuperAdmin(req.appUser!)) {
       res.status(403).json({
         error: `ບໍ່ສາມາດເພີ່ມລາຍຈ່າຍໄດ້: ທຣິບຢູ່ໃນຂັ້ນຕອນ ${trip.status}`,
       });
@@ -254,8 +254,8 @@ router.patch(
       return;
     }
 
-    // Fix 4 — Status Mutation Lock
-    if (LOCKED_STATUSES.includes(trip.status)) {
+    // Fix 4 — Status Mutation Lock (bypassed for SUPER_ADMIN)
+    if (LOCKED_STATUSES.includes(trip.status) && !isSuperAdmin(req.appUser!)) {
       res.status(403).json({
         error: `ບໍ່ສາມາດແກ້ໄຂໄດ້: ທຣິບຢູ່ໃນຂັ້ນຕອນ ${trip.status}`,
       });
@@ -366,8 +366,8 @@ router.delete(
       return;
     }
 
-    // Fix 4 — Status Mutation Lock
-    if (LOCKED_STATUSES.includes(trip.status)) {
+    // Fix 4 — Status Mutation Lock (bypassed for SUPER_ADMIN)
+    if (LOCKED_STATUSES.includes(trip.status) && !isSuperAdmin(req.appUser!)) {
       res.status(403).json({
         error: `ບໍ່ສາມາດລຶບໄດ້: ທຣິບຢູ່ໃນຂັ້ນຕອນ ${trip.status}`,
       });

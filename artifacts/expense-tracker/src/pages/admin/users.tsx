@@ -4,7 +4,10 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useGetCurrentUser } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, ShieldAlert, Users, Trash2, CheckCircle2, Clock } from "lucide-react";
+import {
+  ArrowLeft, ShieldAlert, Users, Trash2, CheckCircle2, Clock,
+  UserPlus, X, ShieldCheck, BanIcon,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -16,6 +19,13 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
 
 interface EmployeeLevel {
   id: number;
@@ -35,14 +45,16 @@ interface AdminUser {
   levelName: string | null;
 }
 
-const ROLE_OPTIONS = ["EMPLOYEE", "MANAGER", "FINANCE", "ADMIN"] as const;
-type AssignableRole = (typeof ROLE_OPTIONS)[number];
+const BASE_ROLE_OPTIONS = ["EMPLOYEE", "MANAGER", "FINANCE", "ADMIN"] as const;
+type BaseRole = (typeof BASE_ROLE_OPTIONS)[number];
+type AssignableRole = BaseRole | "SUPER_ADMIN";
 
 const ROLE_LABELS: Record<string, string> = {
   EMPLOYEE: "ພະນັກງານ",
   MANAGER: "ປະທານ",
   FINANCE: "ການເງິນ",
   ADMIN: "Admin",
+  SUPER_ADMIN: "Super Admin",
 };
 
 async function fetchAdminUsers(): Promise<AdminUser[]> {
@@ -99,7 +111,7 @@ async function patchUserStatus(userId: number, status: "PENDING" | "ACTIVE"): Pr
   return res.json();
 }
 
-async function deleteUser(userId: number): Promise<void> {
+async function deactivateUser(userId: number): Promise<void> {
   const res = await fetch(`/api/admin/users/${userId}`, { method: "DELETE" });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
@@ -107,8 +119,28 @@ async function deleteUser(userId: number): Promise<void> {
   }
 }
 
+async function createUser(body: {
+  fullName: string;
+  email: string;
+  role: AssignableRole;
+  employeeLevelId: number | null;
+}): Promise<AdminUser> {
+  const res = await fetch("/api/admin/users", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
 type PendingRole = Record<number, AssignableRole>;
 type PendingLevel = Record<number, number | null>;
+
+const EMPTY_CREATE = { fullName: "", email: "", role: "EMPLOYEE" as AssignableRole, employeeLevelId: null as number | null };
 
 export default function AdminUsers() {
   const [, setLocation] = useLocation();
@@ -116,22 +148,26 @@ export default function AdminUsers() {
   const queryClient = useQueryClient();
 
   const { data: currentUser, isLoading: userLoading } = useGetCurrentUser();
+  const isAdmin = currentUser?.role === "ADMIN" || currentUser?.role === "SUPER_ADMIN";
+  const isSuperAdmin = currentUser?.role === "SUPER_ADMIN";
 
   const { data: users, isLoading } = useQuery<AdminUser[]>({
     queryKey: ["/api/admin/users"],
     queryFn: fetchAdminUsers,
-    enabled: currentUser?.role === "ADMIN",
+    enabled: isAdmin,
   });
 
   const { data: levels } = useQuery<EmployeeLevel[]>({
     queryKey: ["/api/employee-levels"],
     queryFn: fetchLevels,
-    enabled: currentUser?.role === "ADMIN",
+    enabled: isAdmin,
   });
 
   const [pendingRoles, setPendingRoles] = useState<PendingRole>({});
   const [pendingLevels, setPendingLevels] = useState<PendingLevel>({});
-  const [confirmDelete, setConfirmDelete] = useState<AdminUser | null>(null);
+  const [confirmDeactivate, setConfirmDeactivate] = useState<AdminUser | null>(null);
+  const [showCreate, setShowCreate] = useState(false);
+  const [createForm, setCreateForm] = useState(EMPTY_CREATE);
 
   const statusMutation = useMutation({
     mutationFn: ({ userId, status }: { userId: number; status: "PENDING" | "ACTIVE" }) =>
@@ -189,18 +225,35 @@ export default function AdminUsers() {
     },
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: (userId: number) => deleteUser(userId),
+  const deactivateMutation = useMutation({
+    mutationFn: (userId: number) => deactivateUser(userId),
     onSuccess: (_data, userId) => {
       queryClient.setQueryData<AdminUser[]>(["/api/admin/users"], (prev) =>
-        prev?.filter((u) => u.id !== userId) ?? prev,
+        isSuperAdmin
+          ? prev?.map((u) => (u.id === userId ? { ...u, status: "DEACTIVATED" } : u)) ?? prev
+          : prev?.filter((u) => u.id !== userId) ?? prev,
       );
-      toast({ title: "ລຶບບັນຊີຜູ້ໃຊ້ສຳເລັດ" });
-      setConfirmDelete(null);
+      toast({ title: "ປິດໃຊ້ງານບັນຊີສຳເລັດ" });
+      setConfirmDeactivate(null);
     },
     onError: (err: Error) => {
-      toast({ variant: "destructive", title: "ລຶບບໍ່ສຳເລັດ", description: err.message });
-      setConfirmDelete(null);
+      toast({ variant: "destructive", title: "ບໍ່ສຳເລັດ", description: err.message });
+      setConfirmDeactivate(null);
+    },
+  });
+
+  const createMutation = useMutation({
+    mutationFn: createUser,
+    onSuccess: (newUser) => {
+      queryClient.setQueryData<AdminUser[]>(["/api/admin/users"], (prev) =>
+        [...(prev ?? []), newUser],
+      );
+      toast({ title: "ສ້າງບັນຊີຜູ້ໃຊ້ສຳເລັດ" });
+      setShowCreate(false);
+      setCreateForm(EMPTY_CREATE);
+    },
+    onError: (err: Error) => {
+      toast({ variant: "destructive", title: "ສ້າງບໍ່ສຳເລັດ", description: err.message });
     },
   });
 
@@ -248,7 +301,7 @@ export default function AdminUsers() {
     );
   }
 
-  if (!currentUser || currentUser.role !== "ADMIN") {
+  if (!currentUser || !isAdmin) {
     return (
       <div className="flex flex-col items-center justify-center py-24 gap-4 text-center">
         <ShieldAlert className="w-12 h-12 text-muted-foreground" />
@@ -259,20 +312,44 @@ export default function AdminUsers() {
     );
   }
 
+  const roleOptions: AssignableRole[] = isSuperAdmin
+    ? ["EMPLOYEE", "MANAGER", "FINANCE", "ADMIN", "SUPER_ADMIN"]
+    : ["EMPLOYEE", "MANAGER", "FINANCE", "ADMIN"];
+
   return (
     <>
       <div className="space-y-5 pb-20 animate-in fade-in slide-in-from-bottom-4 duration-400">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => setLocation("/dashboard")}
-            className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-muted"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <div>
-            <h1 className="text-xl font-bold">ລາຍຊື່ຜູ້ໃຊ້</h1>
-            <p className="text-xs text-muted-foreground">ຈັດການບົດບາດ ແລະ ລະດັບພະນັກງານ</p>
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setLocation("/dashboard")}
+              className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-muted"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <div>
+              <h1 className="text-xl font-bold flex items-center gap-2">
+                ລາຍຊື່ຜູ້ໃຊ້
+                {isSuperAdmin && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 border border-amber-500/30">
+                    <ShieldCheck className="w-3 h-3" />
+                    GOD MODE
+                  </span>
+                )}
+              </h1>
+              <p className="text-xs text-muted-foreground">ຈັດການບົດບາດ ແລະ ລະດັບພະນັກງານ</p>
+            </div>
           </div>
+          {isSuperAdmin && (
+            <Button
+              size="sm"
+              className="gap-1.5 shrink-0"
+              onClick={() => setShowCreate(true)}
+            >
+              <UserPlus className="w-4 h-4" />
+              ສ້າງຜູ້ໃຊ້
+            </Button>
+          )}
         </div>
 
         <Card>
@@ -301,6 +378,7 @@ export default function AdminUsers() {
 
                 {users.map((user) => {
                   const isSelf = user.id === currentUser?.id;
+                  const isDeactivated = user.status === "DEACTIVATED";
                   const pendingRole = pendingRoles[user.id];
                   const isRoleDirty = pendingRole !== undefined && pendingRole !== user.role;
                   const isRoleSaving = roleMutation.isPending && roleMutation.variables?.userId === user.id;
@@ -311,9 +389,9 @@ export default function AdminUsers() {
                     hasPendingLevel && pendingLevel !== (user.employeeLevelId ?? null);
                   const isLevelSaving = levelMutation.isPending && levelMutation.variables?.userId === user.id;
 
-                  const isDeleting = deleteMutation.isPending && deleteMutation.variables === user.id;
+                  const isDeactivating = deactivateMutation.isPending && deactivateMutation.variables === user.id;
                   const isStatusSaving = statusMutation.isPending && statusMutation.variables?.userId === user.id;
-                  const isBusy = isRoleSaving || isLevelSaving || isDeleting || isStatusSaving;
+                  const isBusy = isRoleSaving || isLevelSaving || isDeactivating || isStatusSaving;
 
                   const levelSelectValue = hasPendingLevel
                     ? String(pendingLevel ?? "")
@@ -322,20 +400,26 @@ export default function AdminUsers() {
                   return (
                     <div
                       key={user.id}
-                      className="grid grid-cols-1 md:grid-cols-[auto_1fr_1fr_150px_150px_auto] gap-2 md:gap-3 items-start p-3 rounded-xl border border-border bg-card/50"
+                      className={`grid grid-cols-1 md:grid-cols-[auto_1fr_1fr_150px_150px_auto] gap-2 md:gap-3 items-start p-3 rounded-xl border bg-card/50 ${isDeactivated ? "opacity-50 border-border/50" : "border-border"}`}
                     >
                       <span className="text-xs font-mono text-muted-foreground w-16 shrink-0 truncate pt-1">
                         {user.employeeCode ?? `#${user.id}`}
                       </span>
                       <div className="flex flex-col gap-0.5 min-w-0 pt-1">
                         <span className="text-sm font-medium truncate">{user.fullName}</span>
-                        {(!user.status || user.status === "PENDING") && (
+                        {isDeactivated && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-muted-foreground">
+                            <BanIcon className="w-3 h-3" />
+                            DEACTIVATED
+                          </span>
+                        )}
+                        {!isDeactivated && (!user.status || user.status === "PENDING") && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-500">
                             <Clock className="w-3 h-3" />
                             PENDING
                           </span>
                         )}
-                        {user.status === "ACTIVE" && (
+                        {!isDeactivated && user.status === "ACTIVE" && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-500">
                             <CheckCircle2 className="w-3 h-3" />
                             ACTIVE
@@ -349,7 +433,7 @@ export default function AdminUsers() {
                       {/* Role column */}
                       <div className="flex flex-col gap-1">
                         <label className="text-[10px] text-muted-foreground md:hidden">ບົດບາດ</label>
-                        {isSelf ? (
+                        {isSelf || isDeactivated ? (
                           <span className="text-sm px-2 py-1 rounded border border-border bg-muted text-muted-foreground">
                             {ROLE_LABELS[user.role] ?? user.role}
                           </span>
@@ -363,7 +447,7 @@ export default function AdminUsers() {
                               disabled={isBusy}
                               className="text-sm bg-background border border-border rounded px-2 py-1 w-full focus:outline-none focus:ring-1 focus:ring-primary"
                             >
-                              {ROLE_OPTIONS.map((r) => (
+                              {roleOptions.map((r) => (
                                 <option key={r} value={r}>
                                   {ROLE_LABELS[r]}
                                 </option>
@@ -397,8 +481,8 @@ export default function AdminUsers() {
                         <select
                           value={levelSelectValue}
                           onChange={(e) => handleLevelChange(user.id, e.target.value)}
-                          disabled={isBusy}
-                          className="text-sm bg-background border border-border rounded px-2 py-1 w-full focus:outline-none focus:ring-1 focus:ring-primary"
+                          disabled={isBusy || isDeactivated}
+                          className="text-sm bg-background border border-border rounded px-2 py-1 w-full focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
                         >
                           <option value="">— ບໍ່ມີ —</option>
                           {(levels ?? []).map((lv) => (
@@ -429,7 +513,7 @@ export default function AdminUsers() {
 
                       {/* Actions */}
                       <div className="flex gap-2 items-center justify-end pt-1">
-                        {!isSelf && (!user.status || user.status === "PENDING") && (
+                        {!isSelf && !isDeactivated && (!user.status || user.status === "PENDING") && (
                           <button
                             onClick={() => statusMutation.mutate({ userId: user.id, status: "ACTIVE" })}
                             disabled={isBusy}
@@ -444,14 +528,14 @@ export default function AdminUsers() {
                             ອະນຸມັດ
                           </button>
                         )}
-                        {!isSelf && (
+                        {!isSelf && !isDeactivated && (
                           <button
-                            onClick={() => setConfirmDelete(user)}
+                            onClick={() => setConfirmDeactivate(user)}
                             disabled={isBusy}
                             className="w-8 h-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-40"
-                            title="ລຶບຜູ້ໃຊ້"
+                            title="ປິດໃຊ້ງານຜູ້ໃຊ້"
                           >
-                            {isDeleting ? (
+                            {isDeactivating ? (
                               <span className="text-xs">...</span>
                             ) : (
                               <Trash2 className="w-4 h-4" />
@@ -468,28 +552,109 @@ export default function AdminUsers() {
         </Card>
       </div>
 
-      <AlertDialog open={confirmDelete !== null} onOpenChange={(open) => { if (!open) setConfirmDelete(null); }}>
+      {/* Deactivate confirmation dialog */}
+      <AlertDialog open={confirmDeactivate !== null} onOpenChange={(open) => { if (!open) setConfirmDeactivate(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>ຢືນຢັນການລຶບຜູ້ໃຊ້</AlertDialogTitle>
+            <AlertDialogTitle>ຢືນຢັນການປິດໃຊ້ງານ</AlertDialogTitle>
             <AlertDialogDescription>
-              ທ່ານຕ້ອງການລຶບບັນຊີ{" "}
-              <span className="font-semibold text-foreground">{confirmDelete?.fullName}</span>{" "}
-              ອອກຈາກລະບົບບໍ? ການດຳເນີນການນີ້ບໍ່ສາມາດຍ້ອນກັບໄດ້.
+              ທ່ານຕ້ອງການປິດໃຊ້ງານບັນຊີ{" "}
+              <span className="font-semibold text-foreground">{confirmDeactivate?.fullName}</span>{" "}
+              ບໍ? ຂໍ້ມູນການເດີນທາງຈະຖືກເກັບໄວ້ ແຕ່ຜູ້ໃຊ້ຈະບໍ່ສາມາດເຂົ້າລະບົບໄດ້.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleteMutation.isPending}>ຍົກເລີກ</AlertDialogCancel>
+            <AlertDialogCancel disabled={deactivateMutation.isPending}>ຍົກເລີກ</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => confirmDelete && deleteMutation.mutate(confirmDelete.id)}
-              disabled={deleteMutation.isPending}
+              onClick={() => confirmDeactivate && deactivateMutation.mutate(confirmDeactivate.id)}
+              disabled={deactivateMutation.isPending}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              {deleteMutation.isPending ? "ກຳລັງລຶບ..." : "ລຶບ"}
+              {deactivateMutation.isPending ? "ກຳລັງດຳເນີນການ..." : "ປິດໃຊ້ງານ"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Create user dialog (SUPER_ADMIN only) */}
+      <Dialog open={showCreate} onOpenChange={(open) => { if (!open) { setShowCreate(false); setCreateForm(EMPTY_CREATE); } }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <UserPlus className="w-4 h-4" />
+              ສ້າງຜູ້ໃຊ້ໃໝ່
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ຊື່ເຕັມ *</label>
+              <input
+                type="text"
+                value={createForm.fullName}
+                onChange={(e) => setCreateForm((f) => ({ ...f, fullName: e.target.value }))}
+                className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
+                placeholder="ຊື່ ແລະ ນາມສະກຸນ"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ອີເມວ *</label>
+              <input
+                type="email"
+                value={createForm.email}
+                onChange={(e) => setCreateForm((f) => ({ ...f, email: e.target.value }))}
+                className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
+                placeholder="user@example.com"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ບົດບາດ *</label>
+              <select
+                value={createForm.role}
+                onChange={(e) => setCreateForm((f) => ({ ...f, role: e.target.value as AssignableRole }))}
+                className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
+              >
+                {roleOptions.map((r) => (
+                  <option key={r} value={r}>{ROLE_LABELS[r]}</option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ລະດັບ</label>
+              <select
+                value={createForm.employeeLevelId == null ? "" : String(createForm.employeeLevelId)}
+                onChange={(e) => setCreateForm((f) => ({ ...f, employeeLevelId: e.target.value === "" ? null : Number(e.target.value) }))}
+                className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
+              >
+                <option value="">— ບໍ່ມີ —</option>
+                {(levels ?? []).map((lv) => (
+                  <option key={lv.id} value={String(lv.id)}>{lv.levelName}</option>
+                ))}
+              </select>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              ຜູ້ໃຊ້ຈະຖືກ link ກັບ account Clerk ໂດຍອັດຕະໂນມັດເມື່ອ sign in ດ້ວຍ email ນີ້ຄັ້ງທຳອິດ.
+            </p>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => { setShowCreate(false); setCreateForm(EMPTY_CREATE); }}
+              disabled={createMutation.isPending}
+            >
+              <X className="w-3.5 h-3.5 mr-1" />
+              ຍົກເລີກ
+            </Button>
+            <Button
+              size="sm"
+              disabled={createMutation.isPending || !createForm.fullName.trim() || !createForm.email.trim()}
+              onClick={() => createMutation.mutate(createForm)}
+            >
+              {createMutation.isPending ? "ກຳລັງສ້າງ..." : "ສ້າງຜູ້ໃຊ້"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

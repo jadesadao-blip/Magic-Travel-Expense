@@ -1,5 +1,6 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
-import { eq, asc, and, ne, gt } from "drizzle-orm";
+import { eq, asc, and, ne, gt, notInArray } from "drizzle-orm";
+import { randomUUID } from "crypto";
 import { Readable } from "stream";
 import { db, usersTable, employeeLevelsTable } from "@workspace/db";
 import {
@@ -11,7 +12,8 @@ import { requireAuth } from "../lib/auth";
 import { ObjectStorageService, ObjectNotFoundError, parseUploadOwnerId } from "../lib/objectStorage";
 
 function requireAdmin(req: Request, res: Response, next: NextFunction): void {
-  if (req.appUser?.role !== "ADMIN") {
+  const role = req.appUser?.role;
+  if (role !== "ADMIN" && role !== "SUPER_ADMIN") {
     res.status(403).json({ error: "Admin ເທົ່ານັ້ນ" });
     return;
   }
@@ -19,6 +21,7 @@ function requireAdmin(req: Request, res: Response, next: NextFunction): void {
 }
 
 const ALLOWED_ROLES = new Set(["EMPLOYEE", "MANAGER", "FINANCE", "ADMIN"]);
+const SUPER_ADMIN_ASSIGNABLE_ROLES = new Set(["EMPLOYEE", "MANAGER", "FINANCE", "ADMIN", "SUPER_ADMIN"]);
 
 const router: IRouter = Router();
 const objectStorageService = new ObjectStorageService();
@@ -146,8 +149,9 @@ router.get("/me/avatar", requireAuth, async (req: Request, res: Response): Promi
   }
 });
 
-router.get("/admin/users", requireAuth, requireAdmin, async (_req, res): Promise<void> => {
-  const users = await db
+router.get("/admin/users", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const isSA = req.appUser!.role === "SUPER_ADMIN";
+  const query = db
     .select({
       id: usersTable.id,
       employeeCode: usersTable.employeeCode,
@@ -163,7 +167,122 @@ router.get("/admin/users", requireAuth, requireAdmin, async (_req, res): Promise
     .from(usersTable)
     .leftJoin(employeeLevelsTable, eq(usersTable.employeeLevelId, employeeLevelsTable.id))
     .orderBy(asc(usersTable.id));
+  // Regular admins cannot see deactivated users; super admins see all
+  const users = isSA
+    ? await query
+    : await db
+        .select({
+          id: usersTable.id,
+          employeeCode: usersTable.employeeCode,
+          fullName: usersTable.fullName,
+          email: usersTable.email,
+          role: usersTable.role,
+          status: usersTable.status,
+          department: usersTable.department,
+          createdAt: usersTable.createdAt,
+          employeeLevelId: usersTable.employeeLevelId,
+          levelName: employeeLevelsTable.levelName,
+        })
+        .from(usersTable)
+        .leftJoin(employeeLevelsTable, eq(usersTable.employeeLevelId, employeeLevelsTable.id))
+        .where(notInArray(usersTable.status, ["DEACTIVATED"]))
+        .orderBy(asc(usersTable.id));
   res.json(users);
+});
+
+router.post("/admin/users", requireAuth, requireAdmin, async (req: Request, res: Response): Promise<void> => {
+  if (req.appUser!.role !== "SUPER_ADMIN") {
+    res.status(403).json({ error: "Super Admin ເທົ່ານັ້ນ" });
+    return;
+  }
+  const { fullName, email, role, employeeLevelId } = req.body as {
+    fullName?: unknown;
+    email?: unknown;
+    role?: unknown;
+    employeeLevelId?: unknown;
+  };
+  if (typeof fullName !== "string" || fullName.trim() === "") {
+    res.status(400).json({ error: "fullName is required" });
+    return;
+  }
+  if (typeof email !== "string" || email.trim() === "") {
+    res.status(400).json({ error: "email is required" });
+    return;
+  }
+  if (typeof role !== "string" || !SUPER_ADMIN_ASSIGNABLE_ROLES.has(role)) {
+    res.status(400).json({ error: "role must be EMPLOYEE, MANAGER, FINANCE, ADMIN, or SUPER_ADMIN" });
+    return;
+  }
+  const levelId = employeeLevelId == null ? null : Number(employeeLevelId);
+  if (levelId !== null && (!Number.isInteger(levelId) || levelId <= 0)) {
+    res.status(400).json({ error: "employeeLevelId must be a positive integer or null" });
+    return;
+  }
+  // Check for duplicate email
+  const [existing] = await db
+    .select({ id: usersTable.id })
+    .from(usersTable)
+    .where(eq(usersTable.email, email.trim().toLowerCase()));
+  if (existing) {
+    res.status(409).json({ error: "ອີເມວນີ້ມີຢູ່ໃນລະບົບແລ້ວ" });
+    return;
+  }
+  const provisionalClerkId = `__provisioned_${randomUUID()}`;
+  const [created] = await db
+    .insert(usersTable)
+    .values({
+      clerkUserId: provisionalClerkId,
+      fullName: fullName.trim(),
+      email: email.trim().toLowerCase(),
+      role,
+      status: "ACTIVE",
+      employeeLevelId: levelId,
+    })
+    .returning({
+      id: usersTable.id,
+      employeeCode: usersTable.employeeCode,
+      fullName: usersTable.fullName,
+      email: usersTable.email,
+      role: usersTable.role,
+      status: usersTable.status,
+      department: usersTable.department,
+      createdAt: usersTable.createdAt,
+      employeeLevelId: usersTable.employeeLevelId,
+    });
+  const employeeCode = `EMP-${created.id.toString().padStart(3, "0")}`;
+  const [withCode] = await db
+    .update(usersTable)
+    .set({ employeeCode })
+    .where(eq(usersTable.id, created.id))
+    .returning({
+      id: usersTable.id,
+      employeeCode: usersTable.employeeCode,
+      fullName: usersTable.fullName,
+      email: usersTable.email,
+      role: usersTable.role,
+      status: usersTable.status,
+      department: usersTable.department,
+      createdAt: usersTable.createdAt,
+      employeeLevelId: usersTable.employeeLevelId,
+    });
+  // Fetch with levelName
+  const [withLevel] = await db
+    .select({
+      id: usersTable.id,
+      employeeCode: usersTable.employeeCode,
+      fullName: usersTable.fullName,
+      email: usersTable.email,
+      role: usersTable.role,
+      status: usersTable.status,
+      department: usersTable.department,
+      createdAt: usersTable.createdAt,
+      employeeLevelId: usersTable.employeeLevelId,
+      levelName: employeeLevelsTable.levelName,
+    })
+    .from(usersTable)
+    .leftJoin(employeeLevelsTable, eq(usersTable.employeeLevelId, employeeLevelsTable.id))
+    .where(eq(usersTable.id, withCode.id));
+  res.status(201).json(withLevel);
 });
 
 router.patch(
@@ -275,16 +394,22 @@ router.patch(
       return;
     }
     const { role } = req.body as { role?: unknown };
-    if (typeof role !== "string" || !ALLOWED_ROLES.has(role)) {
-      res.status(400).json({ error: "role must be EMPLOYEE, MANAGER, FINANCE, or ADMIN" });
+    const isSA = req.appUser!.role === "SUPER_ADMIN";
+    const allowedSet = isSA ? SUPER_ADMIN_ASSIGNABLE_ROLES : ALLOWED_ROLES;
+    if (typeof role !== "string" || !allowedSet.has(role)) {
+      res.status(400).json({ error: isSA ? "role must be EMPLOYEE, MANAGER, FINANCE, ADMIN, or SUPER_ADMIN" : "role must be EMPLOYEE, MANAGER, FINANCE, or ADMIN" });
       return;
     }
-    if (role !== "ADMIN") {
+    if (role !== "ADMIN" && role !== "SUPER_ADMIN") {
       const remainingAdmins = await db
         .select({ id: usersTable.id })
         .from(usersTable)
         .where(and(eq(usersTable.role, "ADMIN"), ne(usersTable.id, userId)));
-      if (remainingAdmins.length === 0) {
+      const remainingSuperAdmins = await db
+        .select({ id: usersTable.id })
+        .from(usersTable)
+        .where(and(eq(usersTable.role, "SUPER_ADMIN"), ne(usersTable.id, userId)));
+      if (remainingAdmins.length === 0 && remainingSuperAdmins.length === 0) {
         res.status(409).json({ error: "Cannot demote the last admin" });
         return;
       }
@@ -332,18 +457,23 @@ router.delete(
       res.status(404).json({ error: "ບໍ່ພົບຜູ້ໃຊ້" });
       return;
     }
-    // Prevent deleting last admin
-    if (target.role === "ADMIN") {
+    // Prevent deactivating the last admin/super-admin
+    if (target.role === "ADMIN" || target.role === "SUPER_ADMIN") {
       const remainingAdmins = await db
         .select({ id: usersTable.id })
         .from(usersTable)
         .where(and(eq(usersTable.role, "ADMIN"), ne(usersTable.id, userId)));
-      if (remainingAdmins.length === 0) {
-        res.status(409).json({ error: "ບໍ່ສາມາດລຶບ Admin ຄົນສຸດທ້າຍໄດ້" });
+      const remainingSuperAdmins = await db
+        .select({ id: usersTable.id })
+        .from(usersTable)
+        .where(and(eq(usersTable.role, "SUPER_ADMIN"), ne(usersTable.id, userId)));
+      if (remainingAdmins.length === 0 && remainingSuperAdmins.length === 0) {
+        res.status(409).json({ error: "ບໍ່ສາມາດປິດໃຊ້ງານ Admin ຄົນສຸດທ້າຍໄດ້" });
         return;
       }
     }
-    await db.delete(usersTable).where(eq(usersTable.id, userId));
+    // Soft-delete: set status to DEACTIVATED (preserves historical data)
+    await db.update(usersTable).set({ status: "DEACTIVATED" }).where(eq(usersTable.id, userId));
     res.sendStatus(204);
   },
 );

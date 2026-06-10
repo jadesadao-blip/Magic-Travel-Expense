@@ -14,4 +14,5 @@ export const CurrentUserRole = {
   MANAGER: 'MANAGER',
   FINANCE: 'FINANCE',
   ADMIN: 'ADMIN',
+  SUPER_ADMIN: 'SUPER_ADMIN',
 } as const;

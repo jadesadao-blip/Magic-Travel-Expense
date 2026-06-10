@@ -270,8 +270,9 @@ export default function TripDetail() {
 
   const status = trip.status;
   const isOwner = trip.ownerId === currentUser?.id;
-  const isManager = currentUser?.role === "MANAGER" || currentUser?.role === "ADMIN";
-  const isFinance = currentUser?.role === "FINANCE" || currentUser?.role === "ADMIN";
+  const isSuperAdmin = currentUser?.role === "SUPER_ADMIN";
+  const isManager = currentUser?.role === "MANAGER" || currentUser?.role === "ADMIN" || isSuperAdmin;
+  const isFinance = currentUser?.role === "FINANCE" || currentUser?.role === "ADMIN" || isSuperAdmin;
   const isLocked = status === "SUBMITTED" || status === "APPROVED" || status === "CLEARED";
   const isOverBudget = trip.totalSpent > trip.totalBudget && trip.totalBudget > 0;
   const isPending = transitionMutation.isPending;
@@ -361,7 +362,7 @@ export default function TripDetail() {
                 ສະຫຼຸບ
               </Button>
             </Link>
-            {isOwner && !isLocked && (
+            {(isOwner || isSuperAdmin) && (!isLocked || isSuperAdmin) && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="icon" className="h-8 w-8">
