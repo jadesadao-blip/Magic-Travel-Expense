@@ -11,3 +11,4 @@ export * from "./tripTemplates";
 export * from "./overseasAllowances";
 export * from "./exchangeLogs";
 export * from "./notifications";
+export * from "./tripSettlements";

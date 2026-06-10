@@ -8,6 +8,7 @@ import {
   timestamp,
   boolean,
   index,
+  doublePrecision,
 } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -38,6 +39,7 @@ export const tripsTable = pgTable(
       .default([]),
     participants: jsonb("participants").$type<TripParticipant[]>(),
     approverId: integer("approver_id").references(() => usersTable.id, { onDelete: "set null" }),
+    advanceAmount: doublePrecision("advance_amount").notNull().default(0),
     planEdited: boolean("plan_edited").notNull().default(false),
     rejectionNote: text("rejection_note"),
     createdAt: timestamp("created_at", { withTimezone: true })

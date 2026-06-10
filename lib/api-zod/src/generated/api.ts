@@ -668,6 +668,21 @@ export const GetTripSummaryParams = zod.object({
   "tripId": zod.coerce.number()
 })
 
+export const TripSettlementRecord = zod.object({
+  "id": zod.number(),
+  "tripId": zod.number(),
+  "actualTotalLak": zod.number(),
+  "advanceAmountLak": zod.number(),
+  "settlementAmount": zod.number(),
+  "settlementFormula": zod.string().nullish(),
+  "paymentMethod": zod.string(),
+  "bankReference": zod.string().nullish(),
+  "paymentNote": zod.string().nullish(),
+  "settledById": zod.number().nullish(),
+  "settledAt": zod.coerce.date().nullish(),
+  "createdAt": zod.coerce.date()
+})
+
 export const GetTripSummaryResponse = zod.object({
   "tripId": zod.number(),
   "tripName": zod.string(),
@@ -677,6 +692,10 @@ export const GetTripSummaryResponse = zod.object({
   "totalSpent": zod.number(),
   "balance": zod.number(),
   "balanceType": zod.enum(['REFUND', 'REIMBURSE', 'BALANCED']),
+  "advanceAmountLak": zod.number().optional(),
+  "settlementAmount": zod.number().optional(),
+  "settlementDirection": zod.enum(['REIMBURSE', 'RETURN', 'SETTLED']).optional(),
+  "settlement": TripSettlementRecord.nullish(),
   "categories": zod.array(zod.object({
   "id": zod.number(),
   "tripId": zod.number(),
@@ -725,6 +744,16 @@ export const GetTripSummaryResponse = zod.object({
 }))
 }))
 })
+
+
+/**
+ * @summary Get the settlement record for a trip
+ */
+export const GetTripSettlementParams = zod.object({
+  "tripId": zod.coerce.number()
+})
+
+export const GetTripSettlementResponse = TripSettlementRecord
 
 
 /**

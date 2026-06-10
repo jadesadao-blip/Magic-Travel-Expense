@@ -10,6 +10,7 @@ import {
   exchangeLogsTable,
   tripStatusHistoryTable,
   tripTemplatesTable,
+  tripSettlementsTable,
   type Trip,
   type User,
 } from "@workspace/db";
@@ -25,6 +26,8 @@ import {
   GetTripTimelineResponse,
   GetTripSummaryParams,
   GetTripSummaryResponse,
+  GetTripSettlementParams,
+  GetTripSettlementResponse,
   ListExchangeLogsParams,
   ListExchangeLogsResponse,
   CreateExchangeLogParams,
@@ -452,7 +455,13 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
     res.status(400).json({ error: params.error.message });
     return;
   }
-  const { status, reason } = req.body as { status: string; reason?: string };
+  const { status, reason, paymentMethod, bankReference, paymentNote } = req.body as {
+    status: string;
+    reason?: string;
+    paymentMethod?: string;
+    bankReference?: string;
+    paymentNote?: string;
+  };
   const validStatuses = ["DRAFT", "ACTIVE", "SUBMITTED", "APPROVED", "CLEARED", "REJECTED"];
   if (!status || !validStatuses.includes(status)) {
     res.status(400).json({ error: "Invalid status" });
@@ -541,6 +550,34 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
     changedByName: user.fullName,
     note: status === "REJECTED" ? (reason ?? null) : null,
   });
+
+  // When transitioning to CLEARED, create (or replace) a settlement record
+  if (status === "CLEARED") {
+    const spentMap = await spentByTrips([updated.id]);
+    const actualTotalLak = spentMap.get(updated.id) ?? 0;
+    const rates = (updated.exchangeRates ?? []) as { currency: string; rate: number }[];
+    const advanceAmountLak = (updated.advanceAmount ?? 0) * lakRate(updated.baseCurrency, rates);
+    const settlementAmount = actualTotalLak - advanceAmountLak;
+    const settlementFormula = `actualTotalLak(${actualTotalLak}) - advanceAmountLak(${advanceAmountLak})`;
+    const resolvedPaymentMethod = paymentMethod?.trim() || "OTHER";
+
+    await db
+      .delete(tripSettlementsTable)
+      .where(eq(tripSettlementsTable.tripId, updated.id));
+
+    await db.insert(tripSettlementsTable).values({
+      tripId: updated.id,
+      actualTotalLak,
+      advanceAmountLak,
+      settlementAmount,
+      settlementFormula,
+      paymentMethod: resolvedPaymentMethod,
+      bankReference: bankReference?.trim() || null,
+      paymentNote: paymentNote?.trim() || null,
+      settledById: user.id,
+      settledAt: new Date(),
+    });
+  }
 
   // Emit notifications based on the transition
   const tripName = updated.tripName ?? `Trip #${updated.id}`;
@@ -782,6 +819,19 @@ router.get(
 
     const days = await buildTimeline(row.trip);
 
+    // Load settlement record if present
+    const [settlementRow] = await db
+      .select()
+      .from(tripSettlementsTable)
+      .where(eq(tripSettlementsTable.tripId, row.trip.id))
+      .limit(1);
+
+    const rates = (row.trip.exchangeRates ?? []) as { currency: string; rate: number }[];
+    const advanceAmountLak = (row.trip.advanceAmount ?? 0) * lakRate(row.trip.baseCurrency, rates);
+    const settlementAmount = totalSpent - advanceAmountLak;
+    const settlementDirection =
+      settlementAmount > 0 ? "REIMBURSE" : settlementAmount < 0 ? "RETURN" : "SETTLED";
+
     res.json(
       GetTripSummaryResponse.parse({
         tripId: row.trip.id,
@@ -792,10 +842,56 @@ router.get(
         totalSpent,
         balance: Math.abs(balance),
         balanceType,
+        advanceAmountLak,
+        settlementAmount,
+        settlementDirection,
+        settlement: settlementRow ?? null,
         categories: serializedCategories,
         days,
       }),
     );
+  },
+);
+
+// ── Trip Settlement ──────────────────────────────────────────────────────────
+
+router.get(
+  "/trips/:tripId/settlement",
+  requireAuth,
+  async (req, res): Promise<void> => {
+    const params = GetTripSettlementParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const row = await loadTripWithOwner(params.data.tripId);
+    if (!row) {
+      res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+      return;
+    }
+    const user = req.appUser!;
+    const isOwner = row.trip.ownerId === user.id;
+    const isFinanceOrAbove =
+      user.role === "FINANCE" ||
+      user.role === "ADMIN" ||
+      user.role === "SUPER_ADMIN";
+    if (!isOwner && !isFinanceOrAbove) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+
+    const [settlement] = await db
+      .select()
+      .from(tripSettlementsTable)
+      .where(eq(tripSettlementsTable.tripId, params.data.tripId))
+      .limit(1);
+
+    if (!settlement) {
+      res.status(404).json({ error: "ບໍ່ພົບຂໍ້ມູນການຊໍາລະ" });
+      return;
+    }
+
+    res.json(GetTripSettlementResponse.parse(settlement));
   },
 );
 
