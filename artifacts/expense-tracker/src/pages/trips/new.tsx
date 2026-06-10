@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useLocation } from "wouter";
-import { format, parseISO, differenceInCalendarDays } from "date-fns";
+import { parseISO, differenceInCalendarDays } from "date-fns";
 import {
   DndContext,
   closestCenter,
@@ -47,7 +47,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Trash2, ArrowLeft, MapPin, Globe, ChevronDown } from "lucide-react";
+import { Plus, Trash2, ArrowLeft, MapPin, Globe } from "lucide-react";
 import BudgetCategoryBlock from "./BudgetCategoryBlock";
 import ParticipantSelector from "./ParticipantSelector";
 import type { CategoryBlock, SubItem, Participant, EmployeeOption } from "./tripTypes";
