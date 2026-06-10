@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useGetCurrentUser } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, ShieldAlert, Layers } from "lucide-react";
+import { ArrowLeft, ShieldAlert, Layers, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 interface EmployeeLevel {
@@ -16,6 +16,19 @@ interface EmployeeLevel {
 
 async function fetchLevels(): Promise<EmployeeLevel[]> {
   const res = await fetch("/api/employee-levels");
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+async function postLevel(levelName: string, perDiemRate: number, accommodationRate: number): Promise<EmployeeLevel> {
+  const res = await fetch("/api/employee-levels", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ levelName, perDiemRate, accommodationRate }),
+  });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
@@ -36,7 +49,23 @@ async function putLevel(id: number, perDiemRate: number, accommodationRate: numb
   return res.json();
 }
 
+async function deleteLevel(id: number): Promise<void> {
+  const res = await fetch(`/api/employee-levels/${id}`, { method: "DELETE" });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+  }
+}
+
 type DraftRates = Record<number, { perDiem: string; accommodation: string }>;
+
+interface NewLevelDraft {
+  levelName: string;
+  perDiem: string;
+  accommodation: string;
+}
+
+const EMPTY_NEW: NewLevelDraft = { levelName: "", perDiem: "", accommodation: "" };
 
 export default function AdminLevels() {
   const [, setLocation] = useLocation();
@@ -52,6 +81,25 @@ export default function AdminLevels() {
   });
 
   const [drafts, setDrafts] = useState<DraftRates>({});
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newDraft, setNewDraft] = useState<NewLevelDraft>(EMPTY_NEW);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+
+  const createMutation = useMutation({
+    mutationFn: ({ levelName, perDiemRate, accommodationRate }: { levelName: string; perDiemRate: number; accommodationRate: number }) =>
+      postLevel(levelName, perDiemRate, accommodationRate),
+    onSuccess: (created) => {
+      queryClient.setQueryData<EmployeeLevel[]>(["/api/employee-levels"], (prev) =>
+        prev ? [...prev, created] : [created],
+      );
+      setShowAddForm(false);
+      setNewDraft(EMPTY_NEW);
+      toast({ title: `ສ້າງ ${created.levelName} ສຳເລັດ` });
+    },
+    onError: (err: Error) => {
+      toast({ variant: "destructive", title: "ສ້າງບໍ່ສຳເລັດ", description: err.message });
+    },
+  });
 
   const saveMutation = useMutation({
     mutationFn: ({ id, perDiemRate, accommodationRate }: { id: number; perDiemRate: number; accommodationRate: number }) =>
@@ -69,6 +117,21 @@ export default function AdminLevels() {
     },
     onError: (err: Error) => {
       toast({ variant: "destructive", title: "ບັນທຶກບໍ່ສຳເລັດ", description: err.message });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => deleteLevel(id),
+    onSuccess: (_, id) => {
+      queryClient.setQueryData<EmployeeLevel[]>(["/api/employee-levels"], (prev) =>
+        prev?.filter((l) => l.id !== id) ?? prev,
+      );
+      setDeletingId(null);
+      toast({ title: "ລຶບລະດັບສຳເລັດ" });
+    },
+    onError: (err: Error) => {
+      setDeletingId(null);
+      toast({ variant: "destructive", title: "ລຶບບໍ່ສຳເລັດ", description: err.message });
     },
   });
 
@@ -115,6 +178,20 @@ export default function AdminLevels() {
     });
   };
 
+  const handleCreate = () => {
+    const perDiemRate = parseFloat(newDraft.perDiem);
+    const accommodationRate = parseFloat(newDraft.accommodation);
+    if (!newDraft.levelName.trim()) {
+      toast({ variant: "destructive", title: "ກາລຸນາໃສ່ຊື່ລະດັບ" });
+      return;
+    }
+    if (isNaN(perDiemRate) || isNaN(accommodationRate) || perDiemRate < 0 || accommodationRate < 0) {
+      toast({ variant: "destructive", title: "ກາລຸນາໃສ່ຕົວເລກທີ່ຖືກຕ້ອງ" });
+      return;
+    }
+    createMutation.mutate({ levelName: newDraft.levelName.trim(), perDiemRate, accommodationRate });
+  };
+
   if (userLoading) {
     return (
       <div className="flex items-center justify-center py-24">
@@ -136,29 +213,95 @@ export default function AdminLevels() {
 
   return (
     <div className="space-y-5 pb-20 animate-in fade-in slide-in-from-bottom-4 duration-400">
-      <div className="flex items-center gap-3">
-        <button
-          onClick={() => setLocation("/dashboard")}
-          className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-muted"
-        >
-          <ArrowLeft className="w-5 h-5" />
-        </button>
-        <div>
-          <h1 className="text-xl font-bold">ອັດຕາລະດັບພະນັກງານ</h1>
-          <p className="text-xs text-muted-foreground">ຕັ້ງອັດຕາຄ່າກິນ ແລະ ຄ່າທີ່ພັກຕໍ່ລະດັບ (LAK)</p>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setLocation("/dashboard")}
+            className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-muted"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div>
+            <h1 className="text-xl font-bold">ອັດຕາລະດັບພະນັກງານ</h1>
+            <p className="text-xs text-muted-foreground">ຕັ້ງອັດຕາຄ່າກິນ ແລະ ຄ່າທີ່ພັກຕໍ່ລະດັບ (LAK)</p>
+          </div>
         </div>
+        <Button
+          size="sm"
+          className="shrink-0 gap-1.5"
+          onClick={() => { setShowAddForm(true); setNewDraft(EMPTY_NEW); }}
+        >
+          <Plus className="w-4 h-4" />
+          ເພີ່ມລະດັບ
+        </Button>
       </div>
 
       <Card>
-        <CardContent className="p-4">
+        <CardContent className="p-4 space-y-3">
           {isLoading && (
             <p className="text-sm text-muted-foreground py-6 text-center">ກຳລັງໂຫຼດ...</p>
           )}
 
-          {!isLoading && (!levels || levels.length === 0) && (
+          {/* ── Add-level inline form ── */}
+          {showAddForm && (
+            <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_1fr_auto] gap-2 md:gap-3 items-end p-3 rounded-xl border-2 border-primary/40 bg-primary/5">
+              <div className="flex flex-col gap-0.5">
+                <label className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">ຊື່ລະດັບ</label>
+                <input
+                  type="text"
+                  placeholder="ເຊັ່ນ: L1, Level A…"
+                  value={newDraft.levelName}
+                  onChange={(e) => setNewDraft((d) => ({ ...d, levelName: e.target.value }))}
+                  className="text-sm bg-background border border-border rounded px-3 py-1.5 w-full focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <label className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">ຄ່າກິນ/ວັນ (LAK)</label>
+                <input
+                  type="number"
+                  min={0}
+                  step={1000}
+                  placeholder="0"
+                  value={newDraft.perDiem}
+                  onChange={(e) => setNewDraft((d) => ({ ...d, perDiem: e.target.value }))}
+                  className="text-sm bg-background border border-border rounded px-3 py-1.5 w-full focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <label className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">ຄ່າທີ່ພັກ/ວັນ (LAK)</label>
+                <input
+                  type="number"
+                  min={0}
+                  step={1000}
+                  placeholder="0"
+                  value={newDraft.accommodation}
+                  onChange={(e) => setNewDraft((d) => ({ ...d, accommodation: e.target.value }))}
+                  className="text-sm bg-background border border-border rounded px-3 py-1.5 w-full focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+              </div>
+              <div className="flex gap-2 items-center justify-end md:pb-0">
+                <button
+                  onClick={handleCreate}
+                  disabled={createMutation.isPending}
+                  className="text-xs px-3 py-1.5 rounded bg-primary text-primary-foreground font-semibold hover:bg-primary/90 disabled:opacity-50"
+                >
+                  {createMutation.isPending ? "..." : "ສ້າງ"}
+                </button>
+                <button
+                  onClick={() => { setShowAddForm(false); setNewDraft(EMPTY_NEW); }}
+                  disabled={createMutation.isPending}
+                  className="text-xs px-2 py-1.5 rounded border border-border hover:bg-muted text-muted-foreground"
+                >
+                  ຍົກເລີກ
+                </button>
+              </div>
+            </div>
+          )}
+
+          {!isLoading && (!levels || levels.length === 0) && !showAddForm && (
             <div className="flex flex-col items-center gap-3 py-10">
               <Layers className="w-10 h-10 text-muted-foreground" />
-              <p className="text-sm text-muted-foreground">ຍັງບໍ່ມີລະດັບ</p>
+              <p className="text-sm text-muted-foreground">ຍັງບໍ່ມີລະດັບ — ກົດ "ເພີ່ມລະດັບ" ດ້ານເທິງ</p>
             </div>
           )}
 
@@ -173,6 +316,8 @@ export default function AdminLevels() {
 
               {levels.map((level) => {
                 const saving = saveMutation.isPending && saveMutation.variables?.id === level.id;
+                const deleting = deleteMutation.isPending && deletingId === level.id;
+                const confirmingDelete = deletingId === level.id && !deleteMutation.isPending;
                 const dirty = isDirty(level);
                 return (
                   <div
@@ -189,7 +334,7 @@ export default function AdminLevels() {
                         step={1000}
                         value={getPerDiem(level)}
                         onChange={(e) => handleChange(level.id, "perDiem", e.target.value)}
-                        disabled={saving}
+                        disabled={saving || deleting}
                         className="text-sm bg-background border border-border rounded px-3 py-1.5 w-full focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
                       />
                     </div>
@@ -202,7 +347,7 @@ export default function AdminLevels() {
                         step={1000}
                         value={getAccommodation(level)}
                         onChange={(e) => handleChange(level.id, "accommodation", e.target.value)}
-                        disabled={saving}
+                        disabled={saving || deleting}
                         className="text-sm bg-background border border-border rounded px-3 py-1.5 w-full focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
                       />
                     </div>
@@ -226,8 +371,32 @@ export default function AdminLevels() {
                           </button>
                         </>
                       )}
-                      {!dirty && (
-                        <span className="text-xs text-muted-foreground/50 select-none w-[80px] text-right">—</span>
+                      {!dirty && confirmingDelete && (
+                        <>
+                          <span className="text-xs text-destructive font-semibold">ລຶບ?</span>
+                          <button
+                            onClick={() => deleteMutation.mutate(level.id)}
+                            className="text-xs px-2 py-1.5 rounded bg-destructive text-destructive-foreground font-semibold hover:bg-destructive/90"
+                          >
+                            ຢືນຢັນ
+                          </button>
+                          <button
+                            onClick={() => setDeletingId(null)}
+                            className="text-xs px-2 py-1.5 rounded border border-border hover:bg-muted text-muted-foreground"
+                          >
+                            ຍົກເລີກ
+                          </button>
+                        </>
+                      )}
+                      {!dirty && !confirmingDelete && (
+                        <button
+                          onClick={() => setDeletingId(level.id)}
+                          disabled={deleting}
+                          className="w-7 h-7 flex items-center justify-center rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors disabled:opacity-50"
+                          title="ລຶບລະດັບ"
+                        >
+                          {deleting ? "..." : <Trash2 className="w-3.5 h-3.5" />}
+                        </button>
                       )}
                     </div>
                   </div>

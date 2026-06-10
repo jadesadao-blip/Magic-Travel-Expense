@@ -21,6 +21,57 @@ router.get("/employee-levels", requireAuth, async (_req, res): Promise<void> => 
   res.json(levels);
 });
 
+router.post(
+  "/employee-levels",
+  requireAuth,
+  requireAdmin,
+  async (req: Request, res: Response): Promise<void> => {
+    const { levelName, perDiemRate, accommodationRate } = req.body as {
+      levelName?: unknown;
+      perDiemRate?: unknown;
+      accommodationRate?: unknown;
+    };
+    if (
+      typeof levelName !== "string" ||
+      levelName.trim() === "" ||
+      typeof perDiemRate !== "number" ||
+      typeof accommodationRate !== "number" ||
+      perDiemRate < 0 ||
+      accommodationRate < 0
+    ) {
+      res.status(400).json({ error: "levelName (string), perDiemRate and accommodationRate (non-negative numbers) are required" });
+      return;
+    }
+    const [created] = await db
+      .insert(employeeLevelsTable)
+      .values({ levelName: levelName.trim(), perDiemRate, accommodationRate })
+      .returning();
+    res.status(201).json(created);
+  },
+);
+
+router.delete(
+  "/employee-levels/:id",
+  requireAuth,
+  requireAdmin,
+  async (req: Request, res: Response): Promise<void> => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid id" });
+      return;
+    }
+    const [deleted] = await db
+      .delete(employeeLevelsTable)
+      .where(eq(employeeLevelsTable.id, id))
+      .returning();
+    if (!deleted) {
+      res.status(404).json({ error: "Level not found" });
+      return;
+    }
+    res.json(deleted);
+  },
+);
+
 router.put(
   "/employee-levels/:id",
   requireAuth,
