@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { ClerkProvider, SignIn, SignUp, SignedIn, SignedOut, useClerk } from "@clerk/clerk-react";
+import { ClerkProvider, SignIn, SignUp, SignedIn, SignedOut, ClerkLoading, ClerkLoaded, useClerk } from "@clerk/clerk-react";
 import { shadcn } from "@clerk/themes";
 import { Switch, Route, useLocation, Router as WouterRouter, Redirect } from "wouter";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
@@ -335,12 +335,19 @@ function ClerkProviderWithRoutes() {
             <Route path="/sign-in/*?" component={SignInPage} />
             <Route path="/sign-up/*?" component={SignUpPage} />
             <Route path="*">
-              <SignedIn>
-                <ProtectedRoutes />
-              </SignedIn>
-              <SignedOut>
-                <Redirect to="/sign-in" />
-              </SignedOut>
+              <ClerkLoading>
+                <div className="flex min-h-screen items-center justify-center bg-background">
+                  <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+                </div>
+              </ClerkLoading>
+              <ClerkLoaded>
+                <SignedIn>
+                  <ProtectedRoutes />
+                </SignedIn>
+                <SignedOut>
+                  <Redirect to="/sign-in" />
+                </SignedOut>
+              </ClerkLoaded>
             </Route>
           </Switch>
           <Toaster />
