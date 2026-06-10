@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { desc, eq, asc, inArray } from "drizzle-orm";
+import { desc, eq, asc, inArray, and } from "drizzle-orm";
 import {
   db,
   tripsTable,
@@ -755,9 +755,11 @@ router.delete(
     if (row.trip.ownerId !== user.id && !canSeeAllTrips(user)) {
       res.status(403).json({ error: "Forbidden" }); return;
     }
-    await db
+    const [deleted] = await db
       .delete(exchangeLogsTable)
-      .where(eq(exchangeLogsTable.id, params.data.logId));
+      .where(and(eq(exchangeLogsTable.id, params.data.logId), eq(exchangeLogsTable.tripId, params.data.tripId)))
+      .returning({ id: exchangeLogsTable.id });
+    if (!deleted) { res.status(404).json({ error: "ບໍ່ພົບລາຍການ" }); return; }
     res.status(204).send();
   },
 );

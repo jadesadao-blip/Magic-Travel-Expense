@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
-import { eq, asc } from "drizzle-orm";
+import { eq, asc, and } from "drizzle-orm";
 import { db, overseasAllowancesTable, employeeLevelsTable } from "@workspace/db";
 import { requireAuth, isSuperAdmin } from "../lib/auth";
 
@@ -13,16 +13,114 @@ function requireSuperAdmin(req: Request, res: Response, next: NextFunction): voi
   next();
 }
 
-// ── Overseas allowances (meals only, USD) ─────────────────────────────────────
+function requireAdminOrSuperAdmin(req: Request, res: Response, next: NextFunction): void {
+  const role = req.appUser?.role;
+  if (role !== "ADMIN" && role !== "SUPER_ADMIN") {
+    res.status(403).json({ error: "Admin ເທົ່ານັ້ນ" });
+    return;
+  }
+  next();
+}
 
-router.get("/overseas-allowances", requireAuth, async (_req, res): Promise<void> => {
+// ── Handlers for overseas allowances ─────────────────────────────────────────
+
+async function listOverseasAllowances(req: Request, res: Response): Promise<void> {
+  const { country, level } = req.query as { country?: string; level?: string };
+
+  const conditions = [];
+  if (country && country.trim().length > 0) {
+    conditions.push(eq(overseasAllowancesTable.country, country.trim()));
+  }
+  if (level !== undefined) {
+    const lvl = Number(level);
+    if (!Number.isInteger(lvl) || lvl <= 0) {
+      res.status(400).json({ error: "level must be a positive integer" });
+      return;
+    }
+    conditions.push(eq(overseasAllowancesTable.level, lvl));
+  }
+
   const rows = await db
     .select()
     .from(overseasAllowancesTable)
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(asc(overseasAllowancesTable.country), asc(overseasAllowancesTable.level));
   res.json(rows);
-});
+}
 
+async function createOverseasAllowance(req: Request, res: Response): Promise<void> {
+  const { country, level, mealRate } = req.body as {
+    country?: unknown;
+    level?: unknown;
+    mealRate?: unknown;
+  };
+  if (
+    typeof country !== "string" ||
+    country.trim().length === 0 ||
+    typeof level !== "number" ||
+    !Number.isInteger(level) ||
+    level <= 0 ||
+    typeof mealRate !== "number" ||
+    mealRate < 0
+  ) {
+    res.status(400).json({ error: "country (string), level (positive integer) and mealRate (non-negative number) are required" });
+    return;
+  }
+  const [created] = await db
+    .insert(overseasAllowancesTable)
+    .values({ country: country.trim(), level, mealRate })
+    .returning();
+  res.status(201).json(created);
+}
+
+async function patchOverseasAllowance(req: Request, res: Response): Promise<void> {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  const { mealRate } = req.body as { mealRate?: unknown };
+  if (typeof mealRate !== "number" || mealRate < 0) {
+    res.status(400).json({ error: "mealRate must be a non-negative number" });
+    return;
+  }
+  const [updated] = await db
+    .update(overseasAllowancesTable)
+    .set({ mealRate })
+    .where(eq(overseasAllowancesTable.id, id))
+    .returning();
+  if (!updated) {
+    res.status(404).json({ error: "ບໍ່ພົບຂໍ້ມູນ" });
+    return;
+  }
+  res.json(updated);
+}
+
+async function deleteOverseasAllowance(req: Request, res: Response): Promise<void> {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  const [deleted] = await db
+    .delete(overseasAllowancesTable)
+    .where(eq(overseasAllowancesTable.id, id))
+    .returning({ id: overseasAllowancesTable.id });
+  if (!deleted) {
+    res.status(404).json({ error: "ບໍ່ພົບຂໍ້ມູນ" });
+    return;
+  }
+  res.sendStatus(204);
+}
+
+// ── Legacy overseas allowance paths (/overseas-allowances) ───────────────────
+
+router.get("/overseas-allowances", requireAuth, listOverseasAllowances);
+router.post("/overseas-allowances", requireAuth, requireAdminOrSuperAdmin, createOverseasAllowance);
+router.patch("/overseas-allowances/:id", requireAuth, requireAdminOrSuperAdmin, patchOverseasAllowance);
+router.delete("/overseas-allowances/:id", requireAuth, requireAdminOrSuperAdmin, deleteOverseasAllowance);
+
+// Keep legacy PUT for backward compatibility (SUPER_ADMIN only)
 router.put(
   "/overseas-allowances/:id",
   requireAuth,
@@ -46,6 +144,13 @@ router.put(
     res.json(updated);
   },
 );
+
+// ── Admin master-data paths (/admin/master-data/overseas-allowances) ──────────
+
+router.get("/admin/master-data/overseas-allowances", requireAuth, requireAdminOrSuperAdmin, listOverseasAllowances);
+router.post("/admin/master-data/overseas-allowances", requireAuth, requireAdminOrSuperAdmin, createOverseasAllowance);
+router.patch("/admin/master-data/overseas-allowances/:id", requireAuth, requireAdminOrSuperAdmin, patchOverseasAllowance);
+router.delete("/admin/master-data/overseas-allowances/:id", requireAuth, requireAdminOrSuperAdmin, deleteOverseasAllowance);
 
 // ── Domestic allowances (via employee_levels) ─────────────────────────────────
 // Super-admin alias so the allowances page can read/write domestic rates
