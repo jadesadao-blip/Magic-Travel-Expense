@@ -878,6 +878,9 @@ export default function TripNew() {
           levels={employeeLevels}
           isLoading={empLoading}
           isAdmin={isAdmin}
+          destType={destType}
+          destination={selectedDest}
+          overseasAllowances={overseasAllowances}
         />
 
         {/* ── Budget Category Blocks ────────────────────────────────── */}

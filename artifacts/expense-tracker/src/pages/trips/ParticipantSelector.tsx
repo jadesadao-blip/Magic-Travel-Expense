@@ -3,6 +3,15 @@ import { useLocation } from "wouter";
 import { Plus, Minus, AlertTriangle } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import type { Participant, EmployeeOption, EmployeeLevel } from "./tripTypes";
+import { getOverseasRates } from "./allowanceMatrix";
+
+type OverseasAllowanceRow = { id: number; country: string; level: number; mealRate: number };
+
+function getOverseasMeal(rows: OverseasAllowanceRow[], dest: string, level: number): number | null {
+  const row = rows.find(r => r.country === dest && r.level === level);
+  if (row) return Number(row.mealRate);
+  return getOverseasRates(dest, level)?.meal ?? null;
+}
 
 interface Props {
   participants: Participant[];
@@ -11,6 +20,9 @@ interface Props {
   levels: EmployeeLevel[];
   isLoading: boolean;
   isAdmin?: boolean;
+  destType?: "domestic" | "international";
+  destination?: string;
+  overseasAllowances?: OverseasAllowanceRow[];
 }
 
 function emptyParticipant(): Participant {
@@ -35,11 +47,14 @@ interface RowProps {
   levels: EmployeeLevel[];
   isLoading: boolean;
   isAdmin: boolean;
+  destType: "domestic" | "international";
+  destination: string;
+  overseasAllowances: OverseasAllowanceRow[];
   onNavigate: () => void;
   onUpdate: (patch: Partial<Participant>) => void;
 }
 
-function ParticipantRow({ idx, p, employees, levels, isLoading, isAdmin, onNavigate, onUpdate }: RowProps) {
+function ParticipantRow({ idx, p, employees, levels, isLoading, isAdmin, destType, destination, overseasAllowances, onNavigate, onUpdate }: RowProps) {
   const [guestName, setGuestName] = useState(p.isExternalGuest ? p.userName : "");
 
   const selectValue = p.isExternalGuest
@@ -181,18 +196,31 @@ function ParticipantRow({ idx, p, employees, levels, isLoading, isAdmin, onNavig
               ປະທານ
             </span>
           )}
-          {p.perDiemRate > 0 && (
-            <span className="text-[10px] text-muted-foreground ml-auto">
-              ກິນ {p.perDiemRate.toLocaleString()} / ທີ່ພັກ {p.accommodationRate.toLocaleString()} ₭/ວັນ
-            </span>
-          )}
+          {(() => {
+            if (destType === "international" && p.levelNumber !== null) {
+              const meal = getOverseasMeal(overseasAllowances, destination, p.levelNumber);
+              const hotel = getOverseasRates(destination, p.levelNumber)?.hotel ?? null;
+              if (meal !== null) {
+                return (
+                  <span className="text-[10px] text-sky-400 ml-auto">
+                    ກິນ {meal.toLocaleString()}{hotel !== null ? ` / ທີ່ພັກ ${hotel.toLocaleString()}` : ""} USD/ວັນ
+                  </span>
+                );
+              }
+            }
+            return p.perDiemRate > 0 ? (
+              <span className="text-[10px] text-muted-foreground ml-auto">
+                ກິນ {p.perDiemRate.toLocaleString()} / ທີ່ພັກ {p.accommodationRate.toLocaleString()} ₭/ວັນ
+              </span>
+            ) : null;
+          })()}
         </div>
       )}
     </div>
   );
 }
 
-export default function ParticipantSelector({ participants, onChange, employees, levels, isLoading, isAdmin }: Props) {
+export default function ParticipantSelector({ participants, onChange, employees, levels, isLoading, isAdmin, destType = "domestic", destination = "", overseasAllowances = [] }: Props) {
   const [, setLocation] = useLocation();
 
   function setCount(n: number) {
@@ -254,6 +282,9 @@ export default function ParticipantSelector({ participants, onChange, employees,
                 levels={levels}
                 isLoading={isLoading}
                 isAdmin={isAdmin ?? false}
+                destType={destType}
+                destination={destination}
+                overseasAllowances={overseasAllowances}
                 onNavigate={() => setLocation("/admin/users")}
                 onUpdate={patch => updateParticipant(idx, patch)}
               />
