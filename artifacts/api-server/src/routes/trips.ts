@@ -31,6 +31,7 @@ import {
   DeleteExchangeLogParams,
 } from "@workspace/api-zod";
 import { requireAuth, canSeeAllTrips, isSuperAdmin } from "../lib/auth";
+import { createNotification } from "../lib/notifications";
 import { toDateOnly } from "../lib/dates";
 import {
   budgetByTrips,
@@ -383,6 +384,56 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
     changedByName: user.fullName,
     note: status === "REJECTED" ? (reason ?? null) : null,
   });
+
+  // Emit notifications based on the transition
+  const tripName = updated.tripName ?? `Trip #${updated.id}`;
+  try {
+    if (status === "SUBMITTED" || (currentStatus === "REJECTED" && status === "ACTIVE")) {
+      // Notify all MANAGER/PRESIDENT users
+      const managers = await db
+        .select({ id: usersTable.id })
+        .from(usersTable)
+        .where(inArray(usersTable.role, ["PRESIDENT", "ADMIN", "SUPER_ADMIN"]));
+      const notifType = status === "SUBMITTED" ? "TRIP_SUBMITTED" : "TRIP_RESUBMITTED";
+      const notifTitle =
+        status === "SUBMITTED" ? "ການເດີນທາງຖືກສົ່ງສໍາລັບການອະນຸມັດ" : "ການເດີນທາງຖືກສົ່ງຄືນ";
+      const notifMessage =
+        status === "SUBMITTED"
+          ? `${user.fullName} ໄດ້ສົ່ງ "${tripName}" ສໍາລັບການອະນຸມັດ`
+          : `${user.fullName} ໄດ້ສົ່ງ "${tripName}" ຄືນຫຼັງຈາກການແກ້ໄຂ`;
+      await Promise.all(
+        managers
+          .filter((m) => m.id !== user.id)
+          .map((m) => createNotification(m.id, updated.id, notifType, notifTitle, notifMessage)),
+      );
+    } else if (status === "APPROVED" || status === "REJECTED" || status === "CLEARED") {
+      // Notify the trip owner
+      const ownerId = updated.ownerId;
+      if (ownerId && ownerId !== user.id) {
+        const notifType =
+          status === "APPROVED"
+            ? "TRIP_APPROVED"
+            : status === "REJECTED"
+              ? "TRIP_REJECTED"
+              : "TRIP_CLEARED";
+        const notifTitle =
+          status === "APPROVED"
+            ? "ການເດີນທາງໄດ້ຮັບການອະນຸມັດ"
+            : status === "REJECTED"
+              ? "ການເດີນທາງຖືກປະຕິເສດ"
+              : "ການເດີນທາງໄດ້ຮັບການຈ່າຍເງິນ";
+        const notifMessage =
+          status === "APPROVED"
+            ? `"${tripName}" ໄດ້ຮັບການອະນຸມັດໂດຍ ${user.fullName}`
+            : status === "REJECTED"
+              ? `"${tripName}" ຖືກປະຕິເສດໂດຍ ${user.fullName}${reason ? `: ${reason}` : ""}`
+              : `"${tripName}" ໄດ້ຮັບການຈ່າຍເງິນໂດຍ ${user.fullName}`;
+        await createNotification(ownerId, updated.id, notifType, notifTitle, notifMessage);
+      }
+    }
+  } catch (err) {
+    req.log.error({ err }, "Failed to create notification(s) for status transition");
+  }
 
   const categories = await db
     .select()
