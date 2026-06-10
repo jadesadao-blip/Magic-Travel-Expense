@@ -1,0 +1,461 @@
+You are working on the Magic Travel Expense Manager — a business travel expense tracking system built with React + Vite (frontend), Express + Node.js (backend), PostgreSQL with Drizzle ORM, Clerk for authentication, and Google Cloud Storage.
+
+Please implement ALL 7 medium-priority improvements below. These are quality and UX improvements that should be in place before production launch. Follow the existing code patterns, Drizzle ORM style, and Zod validation already used in the project.
+
+These items assume the Critical fixes (C1–C6) and High fixes (H1–H8) have already been applied.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[M1] SOFT DELETE FOR TRIPS AND EXPENSES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Background:
+- Currently DELETE /trips/:id and DELETE /expenses/:id perform hard deletes
+- Financial systems require data to be recoverable; hard delete risks permanent data loss
+- Soft delete keeps records in the database but hides them from normal queries
+
+1. Add columns to trips table:
+   deleted_at      timestamp DEFAULT NULL
+   deleted_by_id   integer → users.id (ON DELETE SET NULL, nullable)
+
+2. Add columns to daily_expenses table:
+   deleted_at      timestamp DEFAULT NULL
+   deleted_by_id   integer → users.id (ON DELETE SET NULL, nullable)
+
+3. Update ALL existing queries on trips and daily_expenses:
+   - Add WHERE deleted_at IS NULL to every SELECT query for these tables
+   - This includes: GET /trips, GET /trips/:id, GET /trips/:id/expenses,
+     GET /trips/:id/summary, GET /trips/:id/timeline, GET /dashboard,
+     GET /analytics/personal, GET /analytics/company
+   - Do NOT filter deleted records in admin endpoints (admin should see everything)
+
+4. Modify DELETE /trips/:id:
+   Old behavior: DELETE FROM trips WHERE id = :id
+   New behavior:
+   - UPDATE trips SET deleted_at = now(), deleted_by_id = currentUserId WHERE id = :id
+   - Also soft-delete all related daily_expenses:
+     UPDATE daily_expenses SET deleted_at = now(), deleted_by_id = currentUserId
+     WHERE trip_id = :id AND deleted_at IS NULL
+   - Return 200 with { message: "Trip deleted successfully" }
+   - Authorization: trip owner can soft-delete only when status is DRAFT or ACTIVE
+                    ADMIN/SUPER_ADMIN can soft-delete any trip at any status
+
+5. Modify DELETE /expenses/:id:
+   Old behavior: DELETE FROM daily_expenses WHERE id = :id
+   New behavior:
+   - UPDATE daily_expenses SET deleted_at = now(), deleted_by_id = currentUserId WHERE id = :id
+   - Authorization: expense owner can delete only when trip status is DRAFT or ACTIVE
+
+6. Add restore endpoints (ADMIN+ only):
+
+   POST /admin/trips/:id/restore
+        -- sets trips.deleted_at = NULL, deleted_by_id = NULL
+        -- restores all soft-deleted daily_expenses for that trip as well
+        -- return 404 if trip is not soft-deleted
+
+   POST /admin/expenses/:id/restore
+        -- sets daily_expenses.deleted_at = NULL, deleted_by_id = NULL
+        -- return 404 if expense is not soft-deleted
+
+7. Add admin view endpoints:
+
+   GET /admin/trips/deleted
+       -- returns all soft-deleted trips (deleted_at IS NOT NULL)
+       -- supports ?from=&to= date filters on deleted_at
+       -- response includes: id, trip_name, owner name, deleted_at, deleted_by name
+
+   GET /admin/expenses/deleted
+       -- returns all soft-deleted expenses
+       -- supports ?tripId= filter
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[M2] EXPENSE DATE VALIDATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Background:
+- daily_expenses.expense_date has no validation against trip start_date and end_date
+- Employees could accidentally record expenses on wrong dates (before trip or after trip)
+- We want to warn but not block (some expenses like airport fees may occur day before/after)
+
+Policy (implement exactly as described):
+  - If expense_date is WITHIN trip range (start_date ≤ expense_date ≤ end_date): accept normally
+  - If expense_date is 1 day BEFORE start_date or 1 day AFTER end_date: accept with a WARNING
+    (travel day expenses — airport, first/last night hotel check-in)
+  - If expense_date is MORE THAN 1 day outside trip range: REJECT with error
+  - The ±1 day grace period cannot be changed by users; it is a system constant
+
+1. Update POST /trips/:id/expenses validation:
+   - Add Zod validation: expense_date must be a valid date string
+   - After Zod, apply range check:
+
+   const tripStart = new Date(trip.start_date)
+   const tripEnd   = new Date(trip.end_date)
+   const expDate   = new Date(body.expense_date)
+   const oneDayMs  = 86400000
+
+   const daysBeforeStart = (tripStart - expDate) / oneDayMs  // positive = before trip
+   const daysAfterEnd    = (expDate - tripEnd)   / oneDayMs  // positive = after trip
+
+   if (daysBeforeStart > 1 || daysAfterEnd > 1) {
+     return 400: { error: 'DATE_OUT_OF_RANGE',
+                   message: `Expense date must be within trip period (${trip.start_date} to ${trip.end_date}) or at most 1 day outside` }
+   }
+
+   const isOutsideRange = daysBeforeStart > 0 || daysAfterEnd > 0
+   // Proceed with insert; if isOutsideRange, add warning to response
+
+   - Response when date is in ±1 day grace zone:
+     201 Created with body:
+     { data: , warning: { code: 'DATE_OUTSIDE_TRIP_RANGE',
+       message: 'Expense date is outside the trip period. This is allowed for travel day expenses.' } }
+
+   - Response when date is within normal range:
+     201 Created with body: { data:  }  (no warning field)
+
+2. Apply the same validation to PATCH /expenses/:id when expense_date is updated
+
+3. Add a helper field to GET /trips/:id/expenses response:
+   Each expense object gets: isOutsideTripRange: boolean
+   (true when expense_date is outside start_date–end_date but within ±1 day grace)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[M3] BUDGET OVERAGE ALERT & TRACKING
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Background:
+- budget_categories.allocated_amount sets a budget per category per trip
+- There is no check when actual spending in a category exceeds the budget
+- Both employees and managers need to see overage clearly
+
+Policy (implement exactly):
+  - Soft warning: allow adding expense even when it causes overage
+  - Never block expense creation due to budget overage
+  - Clearly flag overage in API responses and summary
+
+1. No schema changes needed for budget_categories or daily_expenses
+
+2. Update POST /trips/:id/expenses response:
+   After creating the expense, calculate whether this expense causes overage:
+   - totalActualForCategory = SUM of amount_lak of all expenses in same category_id
+   - allocatedAmount = budget_categories.allocated_amount × rate_snapshot (convert to LAK)
+   - If totalActualForCategory > allocatedAmount:
+     Add to response:
+     { data: ,
+       budgetWarning: {
+         code: 'BUDGET_EXCEEDED',
+         categoryId: number,
+         categoryName: string,
+         allocatedLak: number,
+         actualLak: number,
+         overageAmountLak: number,    -- actual - allocated
+         overagePercent: number       -- Math.round((actual/allocated - 1) * 100)
+       }
+     }
+
+3. Update GET /trips/:id/summary response — add overBudgetCategories:
+   {
+     budgetSummary: {
+       totalAllocatedLak: number,
+       totalActualLak: number,
+       totalVarianceLak: number,          -- allocated - actual (negative = over budget)
+       overBudgetCount: number,           -- number of categories over budget
+       overBudgetCategories: [
+         {
+           categoryId: number,
+           categoryName: string,
+           allocatedLak: number,
+           actualLak: number,
+           overageAmountLak: number,
+           overagePercent: number,
+           isOver: boolean
+         }
+       ]
+     }
+   }
+   Include ALL categories in the array (not just over-budget ones).
+   Sort by overagePercent DESC so most-over categories appear first.
+
+4. Update GET /trips response (the list endpoint):
+   Add a computed field to each trip in the list:
+   hasOverBudget: boolean
+   -- true if any budget_category for this trip has actual > allocated
+   -- calculate with a subquery or aggregation (do NOT do N+1 queries)
+   -- this allows the frontend to show a warning badge on trip cards
+
+5. Update GET /dashboard response:
+   Add: tripsWithOverBudget: number (count of ACTIVE/SUBMITTED/APPROVED trips where hasOverBudget = true)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[M4] TRIP TEMPLATE FULL CRUD API
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Background:
+- trip_templates table already exists:
+  (id, name, description, base_currency, categories JSONB [{categoryName, allocatedAmount}], created_at)
+- No API endpoints were ever defined for this table
+- Templates let employees quickly create trips with pre-filled budget categories
+
+1. Add API endpoints for trip templates:
+
+   GET /trip-templates
+       -- returns all active templates
+       -- no auth role restriction (all authenticated users can browse templates)
+       -- response: TripTemplate[]
+
+   GET /trip-templates/:id
+       -- returns single template detail including full categories array
+       -- response: TripTemplate (with categories expanded)
+
+   POST /trip-templates
+        -- creates a new template
+        -- body: {
+             name: string (required, max 100 chars),
+             description?: string,
+             baseCurrency?: string (default 'LAK'),
+             categories: [{ categoryName: string, allocatedAmount: number }]  (min 1 item)
+           }
+        -- accessible to: ADMIN, SUPER_ADMIN only
+        -- validate: categoryName must not be empty, allocatedAmount must be > 0
+
+   PATCH /trip-templates/:id
+         -- updates template fields
+         -- body: partial of POST body (all fields optional)
+         -- accessible to: ADMIN, SUPER_ADMIN only
+         -- when categories is provided, REPLACE the entire categories array (not merge)
+
+   DELETE /trip-templates/:id
+          -- hard delete (templates have no FK constraints from other tables)
+          -- accessible to: ADMIN, SUPER_ADMIN only
+
+2. Update POST /trips to support creating from a template:
+   -- add optional field to request body: templateId?: number
+   -- if templateId is provided:
+      * fetch template from trip_templates
+      * pre-populate budget_categories with template.categories data
+      * convert allocatedAmount using trip.exchange_rates if currencies differ
+      * set trips.plan_edited = false initially
+   -- if user later manually edits categories, set trips.plan_edited = true (existing behavior)
+   -- if templateId not provided, behavior is unchanged
+
+3. Add a "save current trip as template" endpoint:
+
+   POST /trips/:id/save-as-template
+        -- body: { templateName: string, description?: string }
+        -- creates a new trip_template from the current trip's budget_categories
+        -- accessible to: ADMIN, SUPER_ADMIN only
+        -- trip must have at least one budget_category
+        -- response: { templateId: number, templateName: string }
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[M5] NO-BILL EXPENSE WORKFLOW
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Background:
+- daily_expenses.is_no_bill boolean exists but has no defined workflow
+- "No-bill" means the expense is legitimate but the employee has no receipt
+- Currently: no remark requirement, no approval differentiation, no reporting
+
+Policy to implement:
+  - is_no_bill = true expenses REQUIRE a remark (cannot be blank)
+  - There is NO separate approval step for no-bill; standard trip approval covers them
+  - Finance and Manager can see a clear summary of no-bill expenses in the trip
+  - There is a company-configurable cap: max no-bill amount per trip (default: no cap)
+
+1. Add column to trips table:
+   no_bill_limit_lak    double DEFAULT NULL
+   -- NULL means no cap enforced for this trip
+   -- Set by ADMIN at trip creation or PATCH; employees cannot change it
+
+2. Update POST /trips/:id/expenses validation for is_no_bill:
+   - If is_no_bill = true AND (remark is null OR remark.trim() = ''):
+     return 400: { error: 'NO_BILL_REMARK_REQUIRED',
+                   message: 'A remark is required for expenses without a receipt' }
+
+   - If is_no_bill = true AND trip.no_bill_limit_lak IS NOT NULL:
+     Calculate currentNoBillTotal = SUM of amount_lak of existing no-bill expenses in this trip
+     newTotal = currentNoBillTotal + body.amount_lak
+     If newTotal > trip.no_bill_limit_lak:
+       return 400: { error: 'NO_BILL_LIMIT_EXCEEDED',
+                     message: `No-bill total would exceed the limit of ${trip.no_bill_limit_lak} LAK`,
+                     currentTotalLak: currentNoBillTotal,
+                     limitLak: trip.no_bill_limit_lak,
+                     thisExpenseLak: body.amount_lak }
+
+3. Apply same validation to PATCH /expenses/:id when is_no_bill or remark changes
+
+4. Update GET /trips/:id/summary response — add noBillSummary:
+   {
+     noBillSummary: {
+       count: number,               -- total number of no-bill expenses
+       totalAmountLak: number,      -- sum of amount_lak of all is_no_bill = true expenses
+       limitLak: number | null,     -- trip.no_bill_limit_lak
+       isOverLimit: boolean,        -- totalAmountLak > limitLak (false if limitLak is null)
+       expenses: [                  -- list of no-bill expenses (for manager review)
+         { id, expenseDate, description, amountLak, categoryName, remark, recordedBy }
+       ]
+     }
+   }
+
+5. Update GET /trips response list:
+   Add: noBillCount: number
+   -- count of is_no_bill = true expenses in the trip
+   -- allows manager to see at-a-glance how many no-bill items need attention
+
+6. Update GET /trips/:id/expenses response:
+   - Sort no-bill expenses to top of the list by default (or add ?noBillFirst=true param)
+   - Clearly flag: isNoBill: true field is already present; ensure it's always included
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[M6] RATE LIMITING & INPUT SECURITY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Background:
+- POST /ai/scan-receipt and POST /ai/parse-plan call Gemini API (costs money per call)
+- File upload endpoints accept any file type/size without validation
+- No rate limiting exists anywhere in the application
+
+1. Install package:
+   npm install express-rate-limit
+
+2. Apply rate limiting to AI endpoints:
+
+   POST /ai/scan-receipt:
+   - Rate limit: 20 requests per user per hour
+   - Key: Clerk userId (from auth middleware)
+   - Response when limit exceeded: 429 Too Many Requests
+     { error: 'RATE_LIMIT_EXCEEDED',
+       message: 'Receipt scan limit reached. Maximum 20 scans per hour.',
+       retryAfterSeconds:  }
+
+   POST /ai/parse-plan:
+   - Rate limit: 10 requests per user per hour
+   - Same response format as above with message: 'Budget plan parse limit reached. Maximum 10 parses per hour.'
+
+   POST /ai/* (general AI endpoint limit):
+   - Global fallback: 50 requests per user per hour across all AI endpoints
+
+3. Add file upload validation to POST /storage/uploads/request-url:
+   Validate request body BEFORE issuing presigned URL:
+   - contentType must be one of:
+     image/jpeg, image/png, image/webp, image/heic, application/pdf
+     Return 400 if not in allowed list: { error: 'INVALID_FILE_TYPE', allowedTypes: [...] }
+   - fileName must not be empty and must be ≤ 255 characters
+   - Add fileSize field to request body (optional but recommended):
+     If provided: validate fileSize ≤ 20971520 (20 MB)
+     Return 400 if too large: { error: 'FILE_TOO_LARGE', maxSizeBytes: 20971520 }
+
+4. Add general API rate limiting for all authenticated routes:
+   - 300 requests per user per minute (generous limit for normal usage)
+   - 1000 requests per IP per minute (prevent unauthenticated abuse)
+   - Response: 429 with { error: 'TOO_MANY_REQUESTS', retryAfterSeconds: number }
+
+5. Add input sanitization for text fields:
+   For all POST/PATCH endpoints that accept text input (trip_name, description, remark, notes):
+   - Trim leading/trailing whitespace before saving
+   - Replace multiple consecutive spaces with single space
+   - Enforce max length limits via Zod:
+     trip_name:   max 200 characters
+     description: max 1000 characters
+     remark:      max 500 characters
+     notes:       max 500 characters
+     rejection_note: max 1000 characters
+   These should be added to the Zod schemas for the relevant endpoints.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[M7] GCS FILE CLEANUP (ORPHANED FILES)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Background:
+- When DELETE /expenses/:id/attachments/:aid is called, the DB record is removed
+  but the actual file in Google Cloud Storage is never deleted
+- Over time, GCS will accumulate orphaned files that waste storage and cost money
+- Two scenarios produce orphaned files:
+  1. Explicit attachment delete: DELETE /expenses/:id/attachments/:aid
+  2. Soft-delete of expense from [M1]: expense is soft-deleted but attachments stay in GCS
+
+1. Immediate GCS delete on attachment removal:
+
+   Modify DELETE /expenses/:id/attachments/:aid:
+   - BEFORE deleting the DB record, fetch attachments.file_url
+   - Call the GCS delete API to delete the object at that path
+   - If GCS delete fails: LOG the error but continue (do NOT fail the request)
+     The DB record must still be removed even if GCS delete fails
+     Log format: { level: 'error', event: 'GCS_DELETE_FAILED', fileUrl, expenseId, error: err.message }
+   - Then delete the DB record in attachments table
+   - Response: 200 { message: 'Attachment deleted' }
+
+2. Add a GCS orphan cleanup scheduled job:
+
+   Create a new file: src/jobs/cleanupOrphanedFiles.ts (or .js)
+
+   Function: cleanupOrphanedFiles()
+   Logic:
+   a. List all objects in the GCS bucket under the 'receipts/' prefix
+      (use GCS listFiles API with prefix filter)
+   b. Extract all file_url values from the attachments table (SELECT file_url FROM attachments)
+   c. Compare the two sets: find GCS objects that have NO matching DB record
+   d. For each orphaned GCS object:
+      - Check the object's creation time (GCS metadata: timeCreated)
+      - ONLY delete if timeCreated is MORE THAN 48 hours ago
+        (48-hour grace period to avoid deleting files that are being uploaded right now)
+      - Delete the GCS object
+      - Log: { level: 'info', event: 'ORPHAN_DELETED', objectPath, ageHours }
+   e. Return summary: { scanned: number, orphansFound: number, deleted: number, skipped: number }
+
+3. Add an admin endpoint to trigger cleanup manually:
+
+   POST /admin/storage/cleanup-orphans
+        -- accessible to: SUPER_ADMIN only
+        -- runs cleanupOrphanedFiles() and returns the summary
+        -- response: { message: 'Cleanup complete', summary: { scanned, orphansFound, deleted, skipped } }
+        -- this endpoint has its own rate limit: max 1 call per hour per user
+
+4. Optional: Add a GCS lifecycle rule via the existing GCS client setup:
+   Set a lifecycle rule on the bucket to automatically delete objects
+   with the prefix 'temp/' that are older than 7 days.
+   (Temporary upload files that were never linked to an expense record)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+IMPLEMENTATION NOTES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Run Drizzle migrations after ALL schema changes:
+   npx drizzle-kit generate
+   npx drizzle-kit migrate
+
+   New/modified tables in this batch:
+   - trips           : + deleted_at, deleted_by_id, per_diem_enabled, no_bill_limit_lak
+   - daily_expenses  : + deleted_at, deleted_by_id
+   - (no new tables required — all changes are additive columns)
+
+2. Priority order if implementing incrementally:
+   M6 (security — no schema change, just middleware) →
+   M2 (validation — no schema change, just logic) →
+   M3 (budget overage — no schema change, logic + query updates) →
+   M4 (templates — no schema change, just missing endpoints) →
+   M5 (no-bill workflow — small schema change to trips) →
+   M7 (GCS cleanup — no schema change, add job + endpoint) →
+   M1 (soft delete — schema change + update all queries, most impactful)
+
+3. Dependency on previous fixes:
+   - M1 soft delete restore endpoint should also restore per_diem_records (from H1)
+   - M3 budget overage check should include per_diem amounts (from H1) in totalActualLak
+   - M5 no-bill summary in GET /trips/:id/summary must fit alongside settlement data (from C4)
+   - M7 GCS cleanup should handle orphaned files from BOTH explicit delete AND M1 soft-delete
+
+4. M1 is the highest-risk change (modifies all SELECT queries):
+   - After implementing soft delete, run a full regression test on:
+     GET /trips, GET /trips/:id, GET /trips/:id/expenses, GET /dashboard,
+     GET /analytics/personal, GET /analytics/company
+   - Verify deleted records do NOT appear in any of the above
+   - Verify deleted records DO appear in GET /admin/trips/deleted
+
+5. All new endpoints must:
+   - Validate input with Zod schemas
+   - Require valid Clerk JWT session (existing auth middleware)
+   - Return errors in the same format as existing API responses
+   - Use the existing database connection/pool
+
+6. No existing API contracts should break. All changes are:
+   - Additive columns with DEFAULT values (no breaking schema change)
+   - Extended response objects (new fields added, existing fields unchanged)
+   - New query parameters are all optional with documented defaults

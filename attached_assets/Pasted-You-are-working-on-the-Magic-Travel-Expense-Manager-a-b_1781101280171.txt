@@ -1,0 +1,281 @@
+You are working on the Magic Travel Expense Manager — a business travel expense tracking system built with React + Vite (frontend), Express + Node.js (backend), PostgreSQL with Drizzle ORM, Clerk for authentication, and Google Cloud Storage.
+
+Please implement ALL 6 critical fixes below in a single pass. These are missing features that make the system incomplete. Follow the existing code patterns, naming conventions, and Drizzle ORM style already in the project.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[C1] NOTIFICATION SYSTEM
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Add new table to schema (Drizzle):
+
+  notifications:
+    id              serial PRIMARY KEY
+    user_id         integer NOT NULL → users.id (ON DELETE CASCADE)
+    trip_id         integer → trips.id (ON DELETE CASCADE, nullable)
+    type            text NOT NULL
+                    -- values: 'TRIP_SUBMITTED' | 'TRIP_APPROVED' | 'TRIP_REJECTED'
+                    --         | 'TRIP_CLEARED' | 'TRIP_RESUBMITTED'
+    title           text NOT NULL
+    message         text NOT NULL
+    is_read         boolean DEFAULT false
+    created_at      timestamp DEFAULT now()
+
+  Add index: notifications_user_id_idx on (user_id)
+  Add index: notifications_user_id_is_read_idx on (user_id, is_read)
+
+2. Create a shared helper function: createNotification(userId, tripId, type, title, message)
+   Call it inside the POST /trips/:id/status handler whenever status changes:
+
+   DRAFT → ACTIVE        : no notification needed
+   ACTIVE → SUBMITTED    : notify all users with role MANAGER or PRESIDENT
+   SUBMITTED → APPROVED  : notify trip owner
+   SUBMITTED → REJECTED  : notify trip owner (include rejection_note in message)
+   APPROVED → CLEARED    : notify trip owner
+   REJECTED → SUBMITTED  : notify all MANAGER/PRESIDENT (resubmission)
+
+3. Add API endpoints (auth required, Clerk middleware):
+
+   GET  /notifications
+        -- returns notifications for current user, ordered by created_at DESC
+        -- query params: ?is_read=false (optional filter), ?limit=20&page=1
+        -- response: { data: Notification[], unreadCount: number }
+
+   PATCH /notifications/:id/read
+        -- marks single notification as read (must belong to current user)
+
+   PATCH /notifications/read-all
+        -- marks all notifications of current user as read
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[C2] MANAGER ASSIGNMENT & APPROVAL ROUTING
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Add column to users table:
+   manager_id    integer → users.id (ON DELETE SET NULL, nullable)
+   -- This is the direct approver for this user's trips
+
+2. Add column to trips table:
+   approver_id   integer → users.id (ON DELETE SET NULL, nullable)
+   -- Set automatically when trip is submitted
+
+3. Business logic for POST /trips/:id/status when transitioning to SUBMITTED:
+   - Look up trip owner's manager_id from users table
+   - Set trips.approver_id = owner's manager_id
+   - If owner has no manager_id assigned, fall back: assign to any active MANAGER/PRESIDENT
+   - Notification [C1] should be sent only to trips.approver_id (not all managers)
+
+4. Authorization for APPROVE/REJECT action:
+   - Only the user whose id === trips.approver_id may approve or reject
+   - EXCEPTION: users with role SUPER_ADMIN may approve any trip
+   - Return 403 if a different manager tries to act on a trip not assigned to them
+
+5. Add admin endpoints:
+   GET  /admin/users/:id/subordinates
+        -- returns list of users where manager_id = :id
+
+   PATCH /admin/users/:id/manager
+        -- body: { managerId: number | null }
+        -- sets manager_id for a user (ADMIN+ only)
+        -- validate: managerId must be a user with role MANAGER, PRESIDENT, or SUPER_ADMIN
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[C3] AUDIT LOG — TRIP STATUS HISTORY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Add new table to schema (Drizzle):
+
+  trip_status_history:
+    id              serial PRIMARY KEY
+    trip_id         integer NOT NULL → trips.id (ON DELETE CASCADE)
+    from_status     text NOT NULL    -- previous status (or 'NEW' if first)
+    to_status       text NOT NULL    -- new status
+    changed_by_id   integer NOT NULL → users.id
+    changed_by_name text NOT NULL    -- snapshot of name at time of change
+    note            text             -- rejection reason or any remark
+    created_at      timestamp DEFAULT now()
+
+  Add index: trip_status_history_trip_id_idx on (trip_id)
+
+2. Inside POST /trips/:id/status handler:
+   - After updating trips.status, INSERT one row into trip_status_history
+   - Use current authenticated user as changed_by_id
+   - Copy trips.rejection_note into the note column when status = REJECTED
+
+3. Add API endpoint:
+   GET /trips/:id/history
+        -- returns all status history rows for a trip, ordered by created_at ASC
+        -- accessible to: trip owner, MANAGER+, FINANCE, ADMIN+
+        -- response: TripStatusHistory[]
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[C4] SETTLEMENT RECORDS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Add column to trips table:
+   advance_amount  double DEFAULT 0
+   -- Amount of cash advance given to employee before the trip (in trip base_currency)
+
+2. Add new table to schema (Drizzle):
+
+  trip_settlements:
+    id                  serial PRIMARY KEY
+    trip_id             integer NOT NULL UNIQUE → trips.id (ON DELETE CASCADE)
+    actual_total_lak    double NOT NULL   -- sum of all daily_expenses.amount_lak
+    advance_amount_lak  double NOT NULL   -- advance_amount converted to LAK
+    settlement_amount   double NOT NULL
+    -- POSITIVE = amount company must REIMBURSE to employee
+    -- NEGATIVE = amount employee must RETURN to company
+    settlement_formula  text NOT NULL
+    -- store formula used: 'actual_total_lak - advance_amount_lak'
+    payment_method      text             -- 'BANK_TRANSFER' | 'CASH' | 'OTHER'
+    bank_reference      text             -- bank transfer reference number
+    payment_note        text
+    settled_by_id       integer → users.id
+    settled_at          timestamp
+    created_at          timestamp DEFAULT now()
+
+3. Modify POST /trips/:id/status when transitioning to CLEARED:
+   - Require body: { status: "CLEARED", paymentMethod: string, bankReference?: string, paymentNote?: string }
+   - Automatically calculate:
+       actual_total_lak = SUM of all daily_expenses.amount_lak for this trip
+       advance_lak      = trip.advance_amount × LAK_rate (if base_currency ≠ LAK, convert; if LAK, use directly)
+       settlement_amount = actual_total_lak - advance_lak
+   - INSERT row into trip_settlements
+   - SET settled_by_id = current user id, settled_at = now()
+
+4. Update GET /trips/:id/summary response to include:
+   {
+     totalActualLak: number,
+     totalBudgetedLak: number,
+     advanceAmountLak: number,
+     settlementAmount: number,     -- positive = reimburse, negative = employee returns
+     settlementDirection: 'REIMBURSE' | 'RETURN' | 'SETTLED',
+     settlement: TripSettlement | null   -- full settlement record if CLEARED
+   }
+
+5. Add API endpoint:
+   GET /trips/:id/settlement
+        -- returns settlement record for a trip
+        -- accessible to: trip owner, FINANCE, ADMIN+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[C5] ADVANCE CASH RECORDS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Add new table to schema (Drizzle):
+
+  advance_cash_records:
+    id           serial PRIMARY KEY
+    trip_id      integer NOT NULL → trips.id (ON DELETE CASCADE)
+    amount       double NOT NULL      -- amount given
+    currency     text NOT NULL        -- currency of the advance
+    amount_lak   double NOT NULL      -- converted to LAK at time of record
+    exchange_rate double NOT NULL     -- rate used for conversion
+    given_by_id  integer → users.id  -- who gave the advance (Finance/Admin)
+    given_at     timestamp DEFAULT now()
+    note         text
+    created_at   timestamp DEFAULT now()
+
+  Add index: advance_cash_records_trip_id_idx on (trip_id)
+
+2. Add API endpoints (trip must be ACTIVE or APPROVED):
+
+   GET  /trips/:id/advance-cash
+        -- returns all advance records for trip + summary:
+        -- { records: AdvanceCashRecord[], totalAdvanceLak: number }
+        -- accessible to: trip owner, MANAGER+, FINANCE, ADMIN+
+
+   POST /trips/:id/advance-cash
+        -- body: { amount, currency, exchangeRate, givenAt?, note? }
+        -- auto-calculates amount_lak = amount × exchangeRate
+        -- accessible to: FINANCE, ADMIN+
+        -- also updates trips.advance_amount to = SUM of all advance_cash_records.amount_lak
+
+   DELETE /trips/:id/advance-cash/:advanceId
+        -- accessible to: FINANCE, ADMIN+
+        -- recalculate and update trips.advance_amount after deletion
+
+3. In GET /trips/:id/summary, add to response:
+   {
+     advanceCashRecords: AdvanceCashRecord[],
+     totalAdvanceLak: number,
+     totalSpentLak: number,
+     remainingAdvanceLak: number   -- totalAdvanceLak - totalSpentLak
+   }
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[C6] MASTER DATA MANAGEMENT API
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Add full CRUD endpoints for all master data tables.
+All endpoints require role: ADMIN or SUPER_ADMIN.
+Use prefix /admin/master-data/...
+
+--- Employee Levels ---
+GET    /admin/master-data/employee-levels
+POST   /admin/master-data/employee-levels
+       body: { levelName, levelNumber, perDiemRate, accommodationRate }
+PATCH  /admin/master-data/employee-levels/:id
+       body: partial of above fields
+DELETE /admin/master-data/employee-levels/:id
+       -- block delete if any users.employee_level_id references this id (return 409)
+
+--- Expense Master Categories ---
+GET    /admin/master-data/categories
+POST   /admin/master-data/categories
+       body: { name, displayOrder, suggestionsMode, subItemSuggestions, isActive }
+PATCH  /admin/master-data/categories/:id
+DELETE /admin/master-data/categories/:id
+       -- soft-delete only: set is_active = false (never hard delete, trips may reference it)
+
+--- Advance Cash Sub-Categories ---
+GET    /admin/master-data/advance-cash-categories
+POST   /admin/master-data/advance-cash-categories
+       body: { name, isActive }
+PATCH  /admin/master-data/advance-cash-categories/:id
+DELETE /admin/master-data/advance-cash-categories/:id
+       -- soft-delete only: set is_active = false
+
+--- Overseas Allowances ---
+GET    /admin/master-data/overseas-allowances
+       -- query params: ?country=Thailand&level=3
+POST   /admin/master-data/overseas-allowances
+       body: { country, level, mealRate }
+PATCH  /admin/master-data/overseas-allowances/:id
+       body: { mealRate }
+DELETE /admin/master-data/overseas-allowances/:id
+       -- hard delete allowed (no FK references)
+
+--- Exchange Log endpoints (missing from original spec) ---
+GET    /trips/:id/exchange-logs
+       -- returns all exchange records for this trip
+POST   /trips/:id/exchange-logs
+       body: { exchangeDate, fromCurrency, fromAmount, toCurrency, toAmount, exchangeRate, receiptUrl?, notes? }
+DELETE /trips/:id/exchange-logs/:logId
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+IMPLEMENTATION NOTES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Run Drizzle migrations after all schema changes:
+   npx drizzle-kit generate
+   npx drizzle-kit migrate
+
+2. Update OpenAPI YAML spec (if exists) to document all new endpoints
+
+3. For all new tables, add TypeScript types/interfaces matching the Drizzle schema
+
+4. All new endpoints must:
+   - Validate input with Zod
+   - Require valid Clerk session (existing auth middleware)
+   - Return consistent error format matching existing API pattern
+   - Use existing database connection/pool from the project
+
+5. Do NOT break any existing endpoints. All changes are additive except:
+   - POST /trips/:id/status (CLEARED) now requires paymentMethod in body
+     → make it backward-compatible: if paymentMethod not provided, use 'OTHER'
+   - POST /trips/:id/status (SUBMITTED) now sets approver_id automatically
+     → this is transparent to the client (no body change required)
+
+6. Priority order if implementing incrementally:
+   C3 → C1 → C2 → C4 → C5 → C6

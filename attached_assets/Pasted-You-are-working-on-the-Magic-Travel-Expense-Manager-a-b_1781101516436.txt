@@ -1,0 +1,447 @@
+You are working on the Magic Travel Expense Manager — a business travel expense tracking system built with React + Vite (frontend), Express + Node.js (backend), PostgreSQL with Drizzle ORM, Clerk for authentication, and Google Cloud Storage.
+
+Please implement ALL 8 high-priority improvements below. These are features that should exist before production launch. Follow the existing code style, Drizzle ORM patterns, and Zod validation already used in the project.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[H1] PER DIEM AUTO-CALCULATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Background:
+- employee_levels table has per_diem_rate (LAK/day) and accommodation_rate (LAK/night)
+- trips.participants JSONB stores [{ userId, userName, role, accommodationRate }]
+- Per diem must be calculated per participant per day of the trip
+
+Rules:
+- Domestic trip  → use employee_levels.per_diem_rate for the participant's level
+- Overseas trip  → if destination country exists in overseas_allowances for that level,
+                   use overseas_allowances.meal_rate instead
+- A "day" = each calendar day from start_date to end_date (inclusive)
+- Per diem is separate from accommodation; do not combine them
+
+1. Add column to trips table:
+   per_diem_enabled   boolean DEFAULT true
+   -- allows disabling per diem for specific trips (e.g. conference with catering provided)
+
+2. Add new table to schema (Drizzle):
+
+   per_diem_records:
+     id                serial PRIMARY KEY
+     trip_id           integer NOT NULL → trips.id (ON DELETE CASCADE)
+     user_id           integer NOT NULL → users.id
+     user_name         text NOT NULL        -- snapshot
+     expense_date      date NOT NULL        -- the day this per diem applies to
+     rate_used         double NOT NULL      -- LAK per diem rate for that day
+     rate_source       text NOT NULL        -- 'EMPLOYEE_LEVEL' | 'OVERSEAS_ALLOWANCE'
+     amount_lak        double NOT NULL      -- same as rate_used (one day = one rate)
+     is_half_day       boolean DEFAULT false
+     created_at        timestamp DEFAULT now()
+
+   UNIQUE constraint on (trip_id, user_id, expense_date)
+   Add index: per_diem_records_trip_id_idx on (trip_id)
+
+3. Add API endpoints:
+
+   GET /trips/:id/per-diem
+       -- returns all per_diem_records for the trip grouped by user
+       -- response: { records: PerDiemRecord[], totalByUser: { userId, userName, totalLak }[], grandTotalLak: number }
+       -- accessible to: trip owner, MANAGER+, FINANCE, ADMIN+
+
+   POST /trips/:id/per-diem/generate
+       -- auto-generates per_diem_records for ALL participants for ALL days of the trip
+       -- uses per_diem_enabled flag; returns 400 if per_diem_enabled = false
+       -- idempotent: skip days already having a record (no duplicates)
+       -- calculates rate using overseas_allowances if trip destination matches a country record,
+          otherwise falls back to employee_levels.per_diem_rate
+       -- accessible to: trip owner (only when trip is DRAFT or ACTIVE)
+
+   PATCH /per-diem/:recordId
+       -- allows manual override: { isHalfDay, rateUsed }
+       -- recalculates amount_lak = isHalfDay ? rateUsed * 0.5 : rateUsed
+       -- accessible to: trip owner (only when trip is DRAFT or ACTIVE)
+
+   DELETE /per-diem/:recordId
+       -- accessible to: trip owner (only when trip is DRAFT or ACTIVE)
+
+4. Update GET /trips/:id/summary to include:
+   {
+     perDiemSummary: {
+       enabled: boolean,
+       totalLak: number,
+       byUser: { userId, userName, days, totalLak }[]
+     }
+   }
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[H2] SHARED ROOM COST SPLIT LOGIC
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Background:
+- daily_expenses has room_type and room_occupants JSONB: [{ userId, userName }]
+- The total room cost is stored as a single expense record
+- Multiple people can share a room; split logic was not defined
+
+Decision to implement:
+  Split method = PROPORTIONAL by accommodationRate of each occupant.
+  If occupant has no accommodationRate set (not in participants), fall back to equal split.
+
+1. Add columns to daily_expenses table:
+   split_method         text DEFAULT 'PROPORTIONAL'
+                        -- 'PROPORTIONAL' | 'EQUAL' | 'CUSTOM'
+   split_details        jsonb
+                        -- stores calculated split per occupant:
+                        -- [{ userId, userName, allocatedRate, allocatedAmountLak }]
+
+2. When POST /trips/:id/expenses is called and room_occupants is provided:
+   - Automatically calculate split_details:
+       PROPORTIONAL: split total amount_lak proportionally by each occupant's accommodationRate
+                     (fetch from trips.participants JSONB)
+       EQUAL:        split amount_lak / count(room_occupants) evenly
+       CUSTOM:       client provides split_details directly in request body
+   - Store the result in split_details JSONB
+   - Do the same on PATCH /expenses/:id if room_occupants changes
+
+3. Update GET /trips/:id/expenses response:
+   - Include split_details in each expense that has room_occupants
+   - Add a helper field: myAllocatedAmountLak (amount allocated to the requesting user)
+     populated when the requesting user appears in room_occupants
+
+4. Update GET /trips/:id/summary:
+   - For accommodation category, show breakdown per participant:
+     accommodationByUser: [{ userId, userName, totalAllocatedLak }]
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[H3] PARTICIPANT MANAGEMENT API
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Background:
+- trips.participants is a JSONB array: [{ userId, userName, role, accommodationRate }]
+- Currently participants can only be set during trip creation (POST /trips)
+- No dedicated endpoint to add or remove participants after creation
+
+1. Add API endpoints (accessible to trip owner only; trip must be DRAFT or ACTIVE):
+
+   GET /trips/:id/participants
+       -- returns the current participants array + user details from users table
+       -- response: { participants: ParticipantDetail[] }
+       -- ParticipantDetail: { userId, userName, role, accommodationRate, employeeLevel, department }
+
+   POST /trips/:id/participants
+        -- adds a participant to the trip
+        -- body: { userId: number, role?: string }
+        -- validate: userId must exist in users table
+        -- auto-fetch: accommodationRate from users.employee_level_id → employee_levels.accommodation_rate
+        -- prevent duplicate: return 409 if userId already in participants
+        -- update trips.participants JSONB array
+
+   PATCH /trips/:id/participants/:userId
+         -- updates a specific participant's data
+         -- body: { role?, accommodationRate? }
+         -- update the matching entry inside trips.participants JSONB
+
+   DELETE /trips/:id/participants/:userId
+          -- removes a participant
+          -- prevent removing trip owner (return 400 with message)
+          -- update trips.participants JSONB array
+
+2. Validation rules:
+   - Cannot add/remove/edit participants when trip status is SUBMITTED, APPROVED, or CLEARED
+   - Return 400 with message: "Cannot modify participants after trip is submitted"
+   - Trip owner (trips.owner_id) is always included and cannot be removed
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[H4] EXCHANGE LOG CRUD API
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Background:
+- exchange_logs table already exists in schema:
+  (id, trip_id, exchange_date, from_currency, from_amount, to_currency, to_amount, exchange_rate, receipt_url, notes, created_at)
+- No API endpoints were defined for this table in the original spec
+
+1. Add API endpoints:
+
+   GET /trips/:id/exchange-logs
+       -- returns all exchange records for trip, ordered by exchange_date DESC
+       -- response: { logs: ExchangeLog[], summary: { byCurrency: { currency, totalReceived }[] } }
+       -- accessible to: trip owner, MANAGER+, FINANCE, ADMIN+
+
+   POST /trips/:id/exchange-logs
+        -- body: { exchangeDate, fromCurrency, fromAmount, toCurrency, toAmount, exchangeRate, receiptUrl?, notes? }
+        -- validate: fromAmount > 0, toAmount > 0, exchangeRate > 0
+        -- validate: fromCurrency ≠ toCurrency
+        -- validate: trip must be ACTIVE (cannot log exchange on DRAFT or closed trips)
+        -- auto-verify: toAmount should approximately equal fromAmount × exchangeRate (±2% tolerance)
+           if mismatch > 2%, return 400 with message explaining the discrepancy
+        -- accessible to: trip owner
+
+   PATCH /trips/:id/exchange-logs/:logId
+         -- body: partial of above fields (except trip_id)
+         -- accessible to: trip owner
+         -- trip must be ACTIVE or DRAFT
+
+   DELETE /trips/:id/exchange-logs/:logId
+          -- accessible to: trip owner
+          -- trip must be ACTIVE or DRAFT
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[H5] EXPORT REPORT (PDF & EXCEL)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Background:
+- Finance team needs to export trip expense reports for accounting and filing
+- No export endpoint exists in the current spec
+
+Implementation approach:
+- Use server-side generation to ensure consistent formatting
+- For PDF: use the 'pdf-lib' or '@react-pdf/renderer' library (pick whichever is simpler to add)
+- For Excel: use the 'exceljs' library
+
+1. Add API endpoints:
+
+   GET /trips/:id/export/pdf
+       -- generates and streams a PDF report for the trip
+       -- Content-Type: application/pdf
+       -- Content-Disposition: attachment; filename="trip-{tripId}-report.pdf"
+       -- accessible to: trip owner, MANAGER+, FINANCE, ADMIN+
+
+       PDF content must include:
+       Section 1 — Trip Summary:
+         Trip name, destination, dates, status, owner name, department
+         Approved by (approver name), Cleared by (finance name + date) if applicable
+
+       Section 2 — Budget vs Actual Table:
+         Category | Budgeted (LAK) | Actual (LAK) | Variance | %Used
+         Subtotal row + Grand Total row
+
+       Section 3 — Expense Timeline:
+         Date | Description | Category | Amount | Currency | Exchange Rate | Amount (LAK)
+         Grouped by date, subtotal per date
+
+       Section 4 — Advance & Settlement:
+         Total Advance Given (LAK) | Total Spent (LAK) | Settlement Amount
+         Settlement Direction: REIMBURSE / RETURN
+
+       Section 5 — Status History:
+         Date | Action | By | Note
+
+   GET /trips/:id/export/excel
+       -- generates and streams an Excel workbook
+       -- Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+       -- Content-Disposition: attachment; filename="trip-{tripId}-expenses.xlsx"
+       -- accessible to: same as PDF
+
+       Excel workbook must have 3 sheets:
+
+       Sheet 1 "Summary":
+         Trip details header block (name, destination, dates, status)
+         Budget vs Actual table (same as PDF section 2)
+         Settlement block (advance, total spent, settlement amount)
+
+       Sheet 2 "Expenses":
+         Columns: Date | Description | Category | Sub-Item | Amount Paid |
+                  Currency | Exchange Rate | Amount (LAK) | Recorded By | Has Receipt
+         One row per daily_expense record, sorted by expense_date ASC
+         Freeze first row (header), auto-fit column widths
+
+       Sheet 3 "Exchange Logs":
+         Columns: Date | From Currency | From Amount | To Currency | To Amount | Rate | Notes
+         One row per exchange_log record
+
+2. No new tables needed — use existing data from trips, daily_expenses, budget_categories,
+   exchange_logs, trip_status_history, trip_settlements
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[H6] FILTERING, SEARCH & PAGINATION ON GET /trips
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Background:
+- GET /trips currently returns all trips with no filtering or pagination
+- As data grows, this becomes a performance problem especially for MANAGER role
+
+1. Update GET /trips to support query parameters:
+
+   ?status=SUBMITTED
+         -- filter by trip status (single value or comma-separated: ?status=SUBMITTED,APPROVED)
+   ?from=2025-01-01&to=2025-12-31
+         -- filter trips where start_date falls within this range
+   ?department=Finance
+         -- filter by trip owner's department (MANAGER+ only; ignored for EMPLOYEE role)
+   ?ownerId=42
+         -- filter by owner (MANAGER+ only)
+   ?q=Bangkok
+         -- full-text search in trip_name and destination (case-insensitive ILIKE)
+   ?page=1&limit=20
+         -- pagination (default: page=1, limit=20, max limit=100)
+   ?sortBy=created_at&sortOrder=desc
+         -- sorting (allowed fields: created_at, start_date, end_date, trip_name)
+         -- default: sortBy=created_at, sortOrder=desc
+
+2. Response format must change to:
+   {
+     data: Trip[],
+     pagination: {
+       page: number,
+       limit: number,
+       total: number,         -- total matching records
+       totalPages: number,
+       hasNext: boolean,
+       hasPrev: boolean
+     },
+     filters: {               -- echo back active filters for client reference
+       status?: string[],
+       from?: string,
+       to?: string,
+       department?: string,
+       q?: string
+     }
+   }
+
+3. Role-based data scoping (unchanged from current behavior):
+   - EMPLOYEE role: always filtered to own trips only (owner_id = currentUserId)
+                   department filter is ignored for this role
+   - MANAGER, PRESIDENT, FINANCE, ADMIN, SUPER_ADMIN: can see all trips,
+                   department filter applies when provided
+
+4. Add database index to improve query performance:
+   CREATE INDEX trips_owner_id_status_idx ON trips (owner_id, status);
+   CREATE INDEX trips_start_date_idx ON trips (start_date);
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[H7] ASYNC AI JOB PROCESSING
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Background:
+- POST /ai/parse-plan (parse Excel/PDF budget) can take 15–30 seconds for large files
+- Synchronous HTTP will hit timeout; must become async
+- POST /ai/scan-receipt (OCR single receipt) is fast (~2–5s); keep it synchronous
+
+1. Add new table to schema (Drizzle):
+
+   ai_jobs:
+     id           serial PRIMARY KEY
+     type         text NOT NULL    -- 'PARSE_PLAN' | 'SCAN_RECEIPT'
+     trip_id      integer → trips.id (ON DELETE CASCADE, nullable)
+     requested_by integer NOT NULL → users.id
+     status       text NOT NULL DEFAULT 'PENDING'
+                  -- 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED'
+     input_url    text NOT NULL    -- GCS file URL to process
+     result       jsonb            -- parsed output stored here on success
+     error_msg    text             -- error details on failure
+     started_at   timestamp
+     completed_at timestamp
+     created_at   timestamp DEFAULT now()
+
+   Add index: ai_jobs_requested_by_idx on (requested_by)
+   Add index: ai_jobs_status_idx on (status)
+
+2. Modify POST /ai/parse-plan to be ASYNC:
+
+   New behavior:
+   - Validate request body: { fileUrl, tripId? }
+   - INSERT row into ai_jobs with status='PENDING'
+   - Return IMMEDIATELY with 202 Accepted:
+     { jobId: number, status: 'PENDING', message: 'Processing started' }
+   - Process the Gemini API call in the background (use setImmediate or a simple
+     in-process async queue — no need for a separate worker process)
+   - On success: UPDATE ai_jobs SET status='COMPLETED', result=, completed_at=now()
+   - On failure: UPDATE ai_jobs SET status='FAILED', error_msg=, completed_at=now()
+   - If tripId was provided and status=COMPLETED: auto-create budget_categories from result
+
+3. Add polling endpoint:
+
+   GET /ai/jobs/:jobId
+       -- returns current status of an AI job
+       -- response:
+         { id, type, status, result, errorMsg, createdAt, startedAt, completedAt }
+       -- accessible to: job requester only (requested_by = currentUser)
+       -- client should poll every 3 seconds until status is COMPLETED or FAILED
+
+4. Keep POST /ai/scan-receipt SYNCHRONOUS (it's fast enough):
+   - No changes needed to scan-receipt
+   - Add file size validation: reject files > 10MB with 400 error
+   - Add content-type validation: accept only image/jpeg, image/png, image/webp, application/pdf
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[H8] OVERSEAS ALLOWANCES — ADD ACCOMMODATION & TRANSPORT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Background:
+- overseas_allowances table currently has: id, country, level, meal_rate
+- Accommodation and transport rates for overseas travel are missing
+- UNIQUE constraint exists on (country, level) — keep it
+
+1. Add columns to overseas_allowances table (all nullable, default 0):
+   accommodation_rate   double DEFAULT 0
+   -- max accommodation allowance per night (LAK) for this country/level combination
+   transport_rate       double DEFAULT 0
+   -- daily local transport allowance (LAK) for this country/level combination
+   notes                text
+   -- optional notes (e.g. "rate includes airport transfer")
+
+2. Update the overseas_allowances seeding/migration:
+   - Do NOT drop existing data
+   - ADD the new columns using ALTER TABLE
+
+3. Update overseas allowance logic in [H1] per diem generation:
+   - When creating per_diem_records for an overseas trip:
+     * meal per diem → overseas_allowances.meal_rate
+     * accommodation hint → overseas_allowances.accommodation_rate
+       (store in per_diem_records as a separate field or return alongside per diem in the summary)
+   - Add field to per_diem_records table:
+     accommodation_rate_hint   double
+     transport_rate_hint       double
+     -- These are reference values shown to the user; actual accommodation expense
+        is still recorded separately in daily_expenses
+
+4. Update Admin CRUD endpoint from [C6]:
+   PATCH /admin/master-data/overseas-allowances/:id
+         -- now accepts: { mealRate?, accommodationRate?, transportRate?, notes? }
+
+   POST /admin/master-data/overseas-allowances
+        -- now accepts: { country, level, mealRate, accommodationRate?, transportRate?, notes? }
+
+5. Add a helper endpoint:
+   GET /overseas-allowances/lookup?country=Thailand&level=3
+       -- returns the allowance record for a specific country+level combination
+       -- returns 404 if not found (client should fall back to employee_levels rates)
+       -- accessible to: all authenticated users
+       -- used by frontend when creating a trip to display overseas allowance info
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+IMPLEMENTATION NOTES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Run Drizzle migrations after ALL schema changes:
+   npx drizzle-kit generate
+   npx drizzle-kit migrate
+
+2. These 8 items depend on the 6 Critical fixes (C1–C6) already being applied.
+   Specifically:
+   - H1 per diem generation should trigger a C1 notification when complete
+   - H5 export should include C3 status history and C4 settlement data
+   - H8 overseas allowances lookup is used by H1 per diem calculation
+   - H6 pagination affects all list endpoints (apply same pattern to GET /notifications from C1)
+
+3. Priority order if implementing incrementally:
+   H6 (no schema change, immediate impact) →
+   H4 (no schema change, just adds endpoints) →
+   H3 (no schema change, just modifies JSONB) →
+   H8 (small schema change) →
+   H2 (schema + logic) →
+   H7 (schema + async) →
+   H1 (schema + business rules) →
+   H5 (no schema, add dependencies last)
+
+4. For H5 export, install required packages:
+   npm install exceljs pdf-lib
+   (or use @react-pdf/renderer on frontend if server-side PDF is too complex)
+
+5. All new endpoints must:
+   - Validate input with Zod schemas
+   - Require valid Clerk JWT session (existing auth middleware)
+   - Return errors in the same format as existing API responses
+   - Be documented in the OpenAPI YAML spec if one exists in the project
+
+6. No existing endpoints should break. All changes are either:
+   - Additive (new endpoints, new tables)
+   - Backward-compatible (new optional columns with defaults, extended response fields)
+   - Non-breaking response extensions (adding fields to existing responses)
