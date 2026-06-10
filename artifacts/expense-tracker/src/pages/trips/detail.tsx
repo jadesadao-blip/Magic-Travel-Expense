@@ -44,7 +44,7 @@ import {
   ArrowLeft, Receipt, TrendingDown, TrendingUp, Minus,
   CheckCircle, XCircle, Banknote, SendHorizonal, Play,
   MoreVertical, Pencil, Trash2, AlertTriangle, FileText, RotateCcw,
-  ChevronDown, ChevronUp,
+  ChevronDown, ChevronUp, Clock, ArrowRight,
 } from "lucide-react";
 import { categoryLabel } from "@/lib/utils";
 import { storageUrl } from "@/lib/storage";
@@ -77,6 +77,17 @@ function getCurrencySymbol(currency: string): string {
 }
 
 interface SubCat { id: number; name: string; isActive: boolean; }
+
+interface TripStatusHistoryItem {
+  id: number;
+  tripId: number;
+  fromStatus: string;
+  toStatus: string;
+  changedById: number;
+  changedByName: string;
+  note: string | null;
+  createdAt: string;
+}
 
 function isAdvanceCash(name: string | null | undefined): boolean {
   if (!name) return false;
@@ -160,6 +171,16 @@ export default function TripDetail() {
   const transitionMutation = useTransitionTripStatus();
   const deleteMutation = useDeleteTrip();
 
+  const { data: statusHistory = [] } = useQuery<TripStatusHistoryItem[]>({
+    queryKey: ["trip-status-history", tripId],
+    enabled: !!tripId,
+    queryFn: async () => {
+      const res = await fetch(`/api/trips/${tripId}/history`);
+      if (!res.ok) throw new Error(`history: ${res.status}`);
+      return res.json();
+    },
+  });
+
   const formatMoney = (val: number) =>
     new Intl.NumberFormat("en-LA", {
       style: "currency", currency: "LAK", maximumFractionDigits: 0,
@@ -190,6 +211,7 @@ export default function TripDetail() {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: getGetTripQueryKey(tripId) });
           queryClient.invalidateQueries({ queryKey: getListTripsQueryKey() });
+          queryClient.invalidateQueries({ queryKey: ["trip-status-history", tripId] });
         },
       },
     );
@@ -1107,6 +1129,63 @@ export default function TripDetail() {
           </div>
         )}
       </div>
+
+      {/* ── Status History ── */}
+      {(isOwner || isManager || isFinance) && statusHistory.length > 0 && (
+        <div className="rounded-xl border border-border/50 bg-card p-4 space-y-3">
+          <div className="flex items-center gap-2">
+            <Clock className="w-4 h-4 text-muted-foreground shrink-0" />
+            <h3 className="text-sm font-bold">ປະຫວັດສະຖານະ</h3>
+          </div>
+          <div className="space-y-0 divide-y divide-border/20">
+            {statusHistory.map((item) => {
+              const statusLabels: Record<string, string> = {
+                DRAFT:     "ຮ່າງ",
+                ACTIVE:    "ກຳລັງເດີນທາງ",
+                SUBMITTED: "ລໍຖ້າອະນຸມັດ",
+                APPROVED:  "ລໍຖ້າສະສາງ",
+                CLEARED:   "ສະສາງສຳເລັດ",
+                REJECTED:  "ຕ້ອງແກ້ໄຂ",
+              };
+              const statusColors: Record<string, string> = {
+                DRAFT:     "text-muted-foreground",
+                ACTIVE:    "text-blue-500",
+                SUBMITTED: "text-orange-500",
+                APPROVED:  "text-yellow-500",
+                CLEARED:   "text-emerald-500",
+                REJECTED:  "text-destructive",
+              };
+              const fromLabel = statusLabels[item.fromStatus] ?? item.fromStatus;
+              const toLabel   = statusLabels[item.toStatus]   ?? item.toStatus;
+              const fromColor = statusColors[item.fromStatus] ?? "text-muted-foreground";
+              const toColor   = statusColors[item.toStatus]   ?? "text-muted-foreground";
+              const formattedDate = (() => {
+                try { return format(new Date(item.createdAt), "dd/MM/yyyy HH:mm"); }
+                catch { return item.createdAt; }
+              })();
+              return (
+                <div key={item.id} className="py-3 first:pt-0 last:pb-0 space-y-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className={`text-xs font-semibold ${fromColor}`}>{fromLabel}</span>
+                    <ArrowRight className="w-3 h-3 text-muted-foreground/50 shrink-0" />
+                    <span className={`text-xs font-bold ${toColor}`}>{toLabel}</span>
+                  </div>
+                  <div className="flex items-center gap-2 text-[11px] text-muted-foreground flex-wrap">
+                    <span className="font-medium text-foreground/70">{item.changedByName}</span>
+                    <span>·</span>
+                    <span>{formattedDate}</span>
+                  </div>
+                  {item.note && (
+                    <div className="rounded-lg bg-destructive/8 border border-destructive/20 px-3 py-2 mt-1">
+                      <p className="text-[11px] text-muted-foreground leading-snug">{item.note}</p>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* ── Modals ── */}
       {(!isLocked || isSuperAdmin) && (
