@@ -294,27 +294,30 @@ export default function TripNew() {
 
   const { data: employeeList = [], isLoading: empLoading } = useQuery<EmployeeOption[]>({
     queryKey: ["/api/users/list"],
+    enabled: !!currentUser,
     queryFn: async () => {
       const res = await fetch("/api/users/list");
-      if (!res.ok) return [];
+      if (!res.ok) throw new Error(`/api/users/list: ${res.status}`);
       return res.json() as Promise<EmployeeOption[]>;
     },
   });
 
   const { data: employeeLevels = [] } = useQuery<import("./tripTypes").EmployeeLevel[]>({
     queryKey: ["/api/users/levels"],
+    enabled: !!currentUser,
     queryFn: async () => {
       const res = await fetch("/api/users/levels");
-      if (!res.ok) return [];
+      if (!res.ok) throw new Error(`/api/users/levels: ${res.status}`);
       return res.json();
     },
   });
 
   const { data: overseasAllowances = [] } = useQuery<OverseasAllowanceRow[]>({
     queryKey: ["overseas-allowances"],
+    enabled: !!currentUser,
     queryFn: async () => {
       const res = await fetch("/api/overseas-allowances");
-      if (!res.ok) return [];
+      if (!res.ok) throw new Error(`/api/overseas-allowances: ${res.status}`);
       return res.json();
     },
     staleTime: 5 * 60 * 1000,
