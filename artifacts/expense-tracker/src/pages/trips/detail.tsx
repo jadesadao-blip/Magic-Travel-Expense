@@ -113,11 +113,15 @@ export default function TripDetail() {
   const [rejectionNoteInput, setRejectionNoteInput] = useState("");
   const [advanceCashExpanded, setAdvanceCashExpanded] = useState(false);
 
+  const { data: currentUserForSubCats } = useGetCurrentUser({
+    query: { queryKey: getGetCurrentUserQueryKey() },
+  });
   const { data: advanceCashSubCats = [] } = useQuery<SubCat[]>({
     queryKey: ["advance-cash-sub-categories"],
+    enabled: !!currentUserForSubCats,
     queryFn: async () => {
       const res = await fetch("/api/advance-cash-sub-categories");
-      if (!res.ok) return [];
+      if (!res.ok) throw new Error(`advance-cash-sub-categories: ${res.status}`);
       return res.json();
     },
   });

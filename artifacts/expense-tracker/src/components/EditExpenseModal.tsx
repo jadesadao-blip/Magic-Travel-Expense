@@ -4,6 +4,7 @@ import {
   useDeleteExpense,
   useRequestUploadUrl,
   useScanReceipt,
+  useGetCurrentUser,
   getGetTripQueryKey,
   getGetTripTimelineQueryKey,
   getGetDashboardQueryKey,
@@ -122,11 +123,13 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange }: 
     expense?.advanceCashSubCategoryId ?? null,
   );
 
+  const { data: currentUser } = useGetCurrentUser();
   const { data: advanceCashSubCats = [] } = useQuery<SubCat[]>({
     queryKey: ["advance-cash-sub-categories"],
+    enabled: !!currentUser,
     queryFn: async () => {
       const res = await fetch("/api/advance-cash-sub-categories");
-      if (!res.ok) return [];
+      if (!res.ok) throw new Error(`advance-cash-sub-categories: ${res.status}`);
       return res.json();
     },
     staleTime: 5 * 60 * 1000,
