@@ -169,6 +169,7 @@ export function serializeTrip(
     createdAt: trip.createdAt,
     planEdited: trip.planEdited ?? false,
     rejectionNote: trip.rejectionNote ?? null,
+    participants: (trip.participants as { userId: number | null; userName: string; role: string; accommodationRate: number }[] | null) ?? undefined,
   };
 }
 
@@ -226,6 +227,8 @@ export function serializeExpense(
     advanceCashSubCategoryId: expense.advanceCashSubCategoryId ?? null,
     isNoBill: expense.isNoBill,
     remark: expense.remark,
+    roomType: expense.roomType ?? null,
+    roomOccupants: (expense.roomOccupants as { userId: number | null; userName: string }[] | null) ?? null,
     attachments: attachments.map((a) => ({
       id: a.id,
       expenseId: a.expenseId,

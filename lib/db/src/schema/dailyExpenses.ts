@@ -8,7 +8,9 @@ import {
   date,
   timestamp,
   index,
+  jsonb,
 } from "drizzle-orm/pg-core";
+
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { tripsTable } from "./trips";
@@ -37,6 +39,8 @@ export const dailyExpensesTable = pgTable(
       () => advanceCashSubCategoriesTable.id,
       { onDelete: "set null" },
     ),
+    roomType: text("room_type"),
+    roomOccupants: jsonb("room_occupants").$type<{ userId: number | null; userName: string }[]>(),
     isNoBill: boolean("is_no_bill").notNull().default(false),
     remark: text("remark"),
     createdAt: timestamp("created_at", { withTimezone: true })

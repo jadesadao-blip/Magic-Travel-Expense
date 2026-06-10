@@ -165,6 +165,13 @@ export const createTripBodyBaseCurrencyDefault = `LAK`;
 
 export const createTripBodyCategoriesItemCurrencyDefault = `LAK`;
 
+export const TripParticipantSchema = zod.object({
+  "userId": zod.number().nullable(),
+  "userName": zod.string(),
+  "role": zod.string(),
+  "accommodationRate": zod.number()
+});
+
 export const CreateTripBody = zod.object({
   "tripName": zod.string().min(1),
   "destination": zod.string().optional(),
@@ -181,7 +188,8 @@ export const CreateTripBody = zod.object({
   "subItem": zod.string().nullish(),
   "allocatedAmount": zod.number(),
   "currency": zod.string().default(createTripBodyCategoriesItemCurrencyDefault)
-})).optional()
+})).optional(),
+  "participants": zod.array(TripParticipantSchema).optional()
 })
 
 
@@ -213,7 +221,8 @@ export const GetTripResponse = zod.object({
 })),
   "createdAt": zod.coerce.date(),
   "planEdited": zod.boolean().optional().default(false),
-  "rejectionNote": zod.string().nullish()
+  "rejectionNote": zod.string().nullish(),
+  "participants": zod.array(TripParticipantSchema).optional()
 }).and(zod.object({
   "categories": zod.array(zod.object({
   "id": zod.number(),
@@ -256,7 +265,8 @@ export const UpdateTripBody = zod.object({
   "subItem": zod.string().optional(),
   "allocatedAmount": zod.number(),
   "currency": zod.string()
-})).optional()
+})).optional(),
+  "participants": zod.array(TripParticipantSchema).optional()
 })
 
 
@@ -458,6 +468,11 @@ export const DeleteCategoryParams = zod.object({
 })
 
 
+export const RoomOccupantSchema = zod.object({
+  "userId": zod.number().nullable(),
+  "userName": zod.string()
+});
+
 /**
  * @summary List all expenses for a trip
  */
@@ -480,6 +495,8 @@ export const ListExpensesResponseItem = zod.object({
   "budgetAmount": zod.number().nullish(),
   "isNoBill": zod.boolean(),
   "remark": zod.string().nullish(),
+  "roomType": zod.string().nullish(),
+  "roomOccupants": zod.array(RoomOccupantSchema).nullish(),
   "attachments": zod.array(zod.object({
   "id": zod.number(),
   "expenseId": zod.number(),
@@ -516,7 +533,9 @@ export const CreateExpenseBody = zod.object({
   "attachments": zod.array(zod.object({
   "fileType": zod.string(),
   "fileUrl": zod.string()
-})).optional()
+})).optional(),
+  "roomType": zod.enum(["single", "shared"]).optional(),
+  "roomOccupants": zod.array(RoomOccupantSchema).optional()
 })
 
 
@@ -545,7 +564,9 @@ export const UpdateExpenseBody = zod.object({
   "attachments": zod.array(zod.object({
   "fileType": zod.string(),
   "fileUrl": zod.string()
-})).optional()
+})).optional(),
+  "roomType": zod.enum(["single", "shared"]).nullable().optional(),
+  "roomOccupants": zod.array(RoomOccupantSchema).nullable().optional()
 })
 
 export const UpdateExpenseResponse = zod.object({
@@ -564,6 +585,8 @@ export const UpdateExpenseResponse = zod.object({
   "budgetAmount": zod.number().nullish(),
   "isNoBill": zod.boolean(),
   "remark": zod.string().nullish(),
+  "roomType": zod.string().nullish(),
+  "roomOccupants": zod.array(RoomOccupantSchema).nullish(),
   "attachments": zod.array(zod.object({
   "id": zod.number(),
   "expenseId": zod.number(),

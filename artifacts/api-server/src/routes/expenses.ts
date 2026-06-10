@@ -192,6 +192,8 @@ router.post(
         budgetAmount: data.budgetAmount ?? null,
         isNoBill: data.isNoBill ?? false,
         remark: data.remark ?? null,
+        roomType: data.roomType ?? null,
+        roomOccupants: data.roomOccupants ? (data.roomOccupants as unknown as typeof dailyExpensesTable.$inferInsert["roomOccupants"]) : null,
       })
       .returning();
 
@@ -303,6 +305,10 @@ router.patch(
         budgetAmount: data.budgetAmount !== undefined ? data.budgetAmount : existing.budgetAmount,
         isNoBill: nextIsNoBill,
         remark: nextRemark ?? null,
+        roomType: data.roomType !== undefined ? (data.roomType ?? null) : existing.roomType,
+        roomOccupants: data.roomOccupants !== undefined
+          ? (data.roomOccupants as unknown as typeof dailyExpensesTable.$inferInsert["roomOccupants"] ?? null)
+          : existing.roomOccupants,
       })
       .where(eq(dailyExpensesTable.id, params.data.expenseId))
       .returning();

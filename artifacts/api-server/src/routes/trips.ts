@@ -110,6 +110,7 @@ router.post("/trips", requireAuth, async (req, res): Promise<void> => {
       baseCurrency: data.baseCurrency ?? "LAK",
       status: data.status ?? "DRAFT",
       exchangeRates: rates,
+      participants: data.participants ? (data.participants as unknown as typeof tripsTable.$inferInsert["participants"]) : null,
     })
     .returning();
 
@@ -228,7 +229,7 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
     return;
   }
 
-  const { startDate, endDate, replaceCategories, ...restUpdate } = parsed.data;
+  const { startDate, endDate, replaceCategories, participants: newParticipants, ...restUpdate } = parsed.data;
 
   const isPlanMutation =
     replaceCategories !== undefined ||
@@ -251,6 +252,7 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
       ...(startDate !== undefined ? { startDate: toDateOnly(startDate) } : {}),
       ...(endDate !== undefined ? { endDate: toDateOnly(endDate) } : {}),
       ...(isPlanMutation && hasExpenses ? { planEdited: true } : {}),
+      ...(newParticipants !== undefined ? { participants: newParticipants as unknown as typeof tripsTable.$inferInsert["participants"] } : {}),
     })
     .where(eq(tripsTable.id, params.data.tripId))
     .returning();

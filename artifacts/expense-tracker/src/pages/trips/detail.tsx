@@ -983,6 +983,22 @@ export default function TripDetail() {
                                     {subCatMap.get(exp.advanceCashSubCategoryId)}
                                   </Badge>
                                 )}
+                                {exp.roomType === "shared" && exp.roomOccupants && exp.roomOccupants.length > 0 && (
+                                  <Badge
+                                    variant="outline"
+                                    className="text-[10px] px-1.5 py-0 border-blue-500/30 text-blue-400"
+                                  >
+                                    ຫ້ອງລວມ: {exp.roomOccupants.length} ຄົນ
+                                  </Badge>
+                                )}
+                                {exp.roomType === "single" && (
+                                  <Badge
+                                    variant="outline"
+                                    className="text-[10px] px-1.5 py-0 border-purple-500/30 text-purple-400"
+                                  >
+                                    ຫ້ອງດ່ຽວ
+                                  </Badge>
+                                )}
                               </div>
                             </div>
                           </div>

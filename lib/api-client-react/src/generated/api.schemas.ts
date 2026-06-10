@@ -144,6 +144,7 @@ export interface BudgetCategory {
 
 export type TripDetail = Trip & {
   categories: BudgetCategory[];
+  participants?: TripParticipant[];
 };
 
 export type TripInputStatus = typeof TripInputStatus[keyof typeof TripInputStatus];
@@ -176,6 +177,7 @@ export interface TripInput {
   status?: TripInputStatus;
   exchangeRates?: ExchangeRate[];
   categories?: CategoryInput[];
+  participants?: TripParticipant[];
 }
 
 export type TripUpdateStatus = typeof TripUpdateStatus[keyof typeof TripUpdateStatus];
@@ -215,6 +217,20 @@ export interface CategoryUpdate {
   currency?: string;
 }
 
+export interface RoomOccupant {
+  /** @nullable */
+  userId?: number | null;
+  userName: string;
+}
+
+export interface TripParticipant {
+  /** @nullable */
+  userId?: number | null;
+  userName: string;
+  role: string;
+  accommodationRate: number;
+}
+
 export interface Attachment {
   id: number;
   expenseId: number;
@@ -248,6 +264,10 @@ export interface Expense {
   isNoBill: boolean;
   /** @nullable */
   remark?: string | null;
+  /** @nullable */
+  roomType?: string | null;
+  /** @nullable */
+  roomOccupants?: RoomOccupant[] | null;
   attachments: Attachment[];
   createdAt: string;
 }
@@ -268,6 +288,8 @@ export interface ExpenseInput {
   isNoBill?: boolean;
   remark?: string;
   attachments?: AttachmentInput[];
+  roomType?: string;
+  roomOccupants?: RoomOccupant[];
 }
 
 export interface ExpenseUpdate {
@@ -286,6 +308,8 @@ export interface ExpenseUpdate {
   isNoBill?: boolean;
   remark?: string;
   attachments?: AttachmentInput[];
+  roomType?: string | null;
+  roomOccupants?: RoomOccupant[] | null;
 }
 
 export interface TimelineDay {

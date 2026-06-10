@@ -12,6 +12,12 @@ import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
 export type TripExchangeRate = { currency: string; rate: number };
+export type TripParticipant = {
+  userId: number | null;
+  userName: string;
+  role: string;
+  accommodationRate: number;
+};
 
 export const tripsTable = pgTable("trips", {
   id: serial("id").primaryKey(),
@@ -26,6 +32,7 @@ export const tripsTable = pgTable("trips", {
     .$type<TripExchangeRate[]>()
     .notNull()
     .default([]),
+  participants: jsonb("participants").$type<TripParticipant[]>(),
   planEdited: boolean("plan_edited").notNull().default(false),
   rejectionNote: text("rejection_note"),
   createdAt: timestamp("created_at", { withTimezone: true })

@@ -497,6 +497,12 @@ export default function TripNew() {
           status: "ACTIVE" as TripInputStatus,
           categories,
           exchangeRates,
+          participants: participants.map((p) => ({
+            userId: p.userId ?? null,
+            userName: p.userName,
+            role: p.role,
+            accommodationRate: p.accommodationRate,
+          })),
         },
       });
     }

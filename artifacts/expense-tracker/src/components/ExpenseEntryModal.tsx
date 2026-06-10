@@ -39,6 +39,10 @@ import {
   AlertTriangle,
   Save,
   DollarSign,
+  BedDouble,
+  Users,
+  Check,
+  ChevronDown,
 } from "lucide-react";
 
 type Mode = "scan" | "nobill";
@@ -49,6 +53,12 @@ function isAdvanceCash(name: string | null | undefined): boolean {
   if (!name) return false;
   return name === "ເງິນແຮ" || name.startsWith("V.");
 }
+
+function isAccommodation(name: string | null | undefined): boolean {
+  return name === "ຄ່າທີ່ພັກ";
+}
+
+type RoomOccupant = { userId: number | null; userName: string };
 
 interface Props {
   trip: TripDetail;
@@ -117,6 +127,9 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
   const [fileName, setFileName] = useState("");
   const [uploading, setUploading] = useState(false);
   const [scanFailed, setScanFailed] = useState(false);
+  const [roomType, setRoomType] = useState<"single" | "shared">("single");
+  const [roomOccupants, setRoomOccupants] = useState<RoomOccupant[]>([]);
+  const [occupantsOpen, setOccupantsOpen] = useState(false);
 
   const { data: advanceCashSubCats = [] } = useQuery<SubCat[]>({
     queryKey: ["advance-cash-sub-categories"],
@@ -170,6 +183,9 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
     setPreviewIsPdf(false);
     setFileName("");
     setScanFailed(false);
+    setRoomType("single");
+    setRoomOccupants([]);
+    setOccupantsOpen(false);
   }
 
   function resetAndClose() {
@@ -255,12 +271,44 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
 
   const selectedCategory = trip.categories?.find((c) => String(c.id) === categoryId);
   const isAdvanceCashSelected = isAdvanceCash(selectedCategory?.categoryName);
+  const isAccommodationSelected = isAccommodation(selectedCategory?.categoryName);
   const currentAdvanceBalance = advanceCash - (trip.totalSpent ?? 0);
   const exceedsAdvance =
     advanceCash > 0 && amountLak > 0 && amountLak > currentAdvanceBalance;
 
   const formatMoney = (val: number) =>
     new Intl.NumberFormat("en-LA", { maximumFractionDigits: 0 }).format(val) + " ₭";
+
+  const costPerPersonLak = useMemo(() => {
+    if (!isAccommodationSelected || roomOccupants.length === 0 || amountLak <= 0) return null;
+    return Math.round(amountLak / roomOccupants.length);
+  }, [isAccommodationSelected, roomOccupants.length, amountLak]);
+
+  const occupantWarnings = useMemo(() => {
+    if (!costPerPersonLak || !trip.participants?.length) return [];
+    return roomOccupants.flatMap((occ) => {
+      const participant = trip.participants!.find(
+        (p) => (occ.userId != null && p.userId === occ.userId) || p.userName === occ.userName,
+      );
+      if (!participant) return [];
+      if (participant.role === "MANAGER") return [];
+      if (participant.accommodationRate <= 0) return [];
+      if (costPerPersonLak <= participant.accommodationRate) return [];
+      return [{
+        userName: occ.userName,
+        over: costPerPersonLak - participant.accommodationRate,
+        rate: participant.accommodationRate,
+      }];
+    });
+  }, [costPerPersonLak, roomOccupants, trip.participants]);
+
+  function toggleOccupant(p: { userId: number | null; userName: string }) {
+    setRoomOccupants((prev) => {
+      const exists = prev.some((o) => (p.userId != null && o.userId === p.userId) || o.userName === p.userName);
+      if (exists) return prev.filter((o) => !((p.userId != null && o.userId === p.userId) || o.userName === p.userName));
+      return [...prev, { userId: p.userId ?? null, userName: p.userName }];
+    });
+  }
 
   function handleSubmit() {
     if (!description.trim()) {
@@ -279,6 +327,10 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
       toast({ variant: "destructive", title: "ກະລຸນາເລືອກໝວດໝູ່ຍ່ອຍ", description: "ລາຍຈ່າຍເງິນແຮຕ້ອງລະບຸໝວດໝູ່ຍ່ອຍ." });
       return;
     }
+    if (isAccommodationSelected && roomOccupants.length === 0) {
+      toast({ variant: "destructive", title: "ກະລຸນາເລືອກຜູ້ພັກ", description: "ກະລຸນາລະບຸວ່າໃຜພັກຢູ່ຫ້ອງນີ້." });
+      return;
+    }
 
     createExpense.mutate({
       tripId: trip.id,
@@ -293,6 +345,8 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
         isNoBill: mode === "nobill",
         remark: remark.trim() || undefined,
         attachments: mode === "scan" && attachment ? [attachment] : undefined,
+        roomType: isAccommodationSelected ? roomType : undefined,
+        roomOccupants: isAccommodationSelected && roomOccupants.length > 0 ? roomOccupants : undefined,
       },
     });
   }
@@ -471,7 +525,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
             {/* Category */}
             <div className="space-y-1.5">
               <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">ໝວດໝູ່ຫຼັກ (Main Category)</Label>
-              <Select value={categoryId} onValueChange={(v) => { setCategoryId(v); setAdvanceCashSubCategoryId(null); }}>
+              <Select value={categoryId} onValueChange={(v) => { setCategoryId(v); setAdvanceCashSubCategoryId(null); setRoomOccupants([]); setOccupantsOpen(false); }}>
                 <SelectTrigger className="expense-modal-input" data-testid="select-category">
                   <SelectValue placeholder="ເລືອກໝວດໝູ່ (ບໍ່ບັງຄັບ)" />
                 </SelectTrigger>
@@ -506,6 +560,116 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+            )}
+
+            {/* Accommodation fields */}
+            {isAccommodationSelected && (
+              <div className="rounded-xl border border-[#E8FF00]/15 bg-[#E8FF00]/5 p-4 space-y-4">
+                <div className="flex items-center gap-2">
+                  <BedDouble className="w-4 h-4 text-[#E8FF00]" />
+                  <p className="text-xs text-[#E8FF00] uppercase tracking-wide font-medium">ລາຍລະອຽດຫ້ອງພັກ</p>
+                </div>
+
+                {/* Room type toggle */}
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-white/50">ປະເພດຫ້ອງ</Label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(["single", "shared"] as const).map((rt) => (
+                      <button
+                        key={rt}
+                        type="button"
+                        onClick={() => setRoomType(rt)}
+                        data-testid={`room-type-${rt}`}
+                        className={`flex items-center justify-center gap-2 py-2 rounded-xl border text-sm font-medium transition-all ${
+                          roomType === rt
+                            ? "bg-[#E8FF00]/15 border-[#E8FF00]/50 text-[#E8FF00]"
+                            : "bg-white/5 border-white/10 text-white/50 hover:border-white/20"
+                        }`}
+                      >
+                        <BedDouble className="w-3.5 h-3.5" />
+                        {rt === "single" ? "ຫ້ອງດ່ຽວ" : "ຫ້ອງລວມ"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Occupant multi-select */}
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-white/50 flex items-center gap-1.5">
+                    <Users className="w-3 h-3" /> ຜູ້ພັກຢູ່ຫ້ອງນີ້ <span className="text-red-400">*</span>
+                  </Label>
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setOccupantsOpen((o) => !o)}
+                      data-testid="occupants-trigger"
+                      className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl border border-white/15 bg-white/5 text-sm text-left text-white/80 hover:border-white/25 transition-all"
+                    >
+                      <span className={roomOccupants.length === 0 ? "text-white/30" : ""}>
+                        {roomOccupants.length === 0
+                          ? "ເລືອກຜູ້ທີ່ພັກ..."
+                          : roomOccupants.map((o) => o.userName).join(", ")}
+                      </span>
+                      <ChevronDown className={`w-4 h-4 text-white/40 transition-transform ${occupantsOpen ? "rotate-180" : ""}`} />
+                    </button>
+                    {occupantsOpen && (trip.participants ?? []).length > 0 && (
+                      <div className="absolute top-full mt-1 left-0 right-0 z-50 rounded-xl border border-white/10 bg-[#111] shadow-xl overflow-hidden">
+                        {(trip.participants ?? []).map((p) => {
+                          const selected = roomOccupants.some(
+                            (o) => (p.userId != null && o.userId === p.userId) || o.userName === p.userName,
+                          );
+                          const isManager = p.role === "MANAGER";
+                          return (
+                            <button
+                              key={p.userId ?? p.userName}
+                              type="button"
+                              onClick={() => toggleOccupant({ userId: p.userId ?? null, userName: p.userName })}
+                              className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-left hover:bg-white/5 transition-colors"
+                            >
+                              <div className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${selected ? "bg-[#E8FF00] border-[#E8FF00]" : "border-white/20"}`}>
+                                {selected && <Check className="w-2.5 h-2.5 text-black" />}
+                              </div>
+                              <span className="flex-1 text-white/80">{p.userName}</span>
+                              {isManager && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30">President</span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {occupantsOpen && (trip.participants ?? []).length === 0 && (
+                      <div className="absolute top-full mt-1 left-0 right-0 z-50 rounded-xl border border-white/10 bg-[#111] px-3 py-3 text-xs text-white/30">
+                        ບໍ່ມີຂໍ້ມູນຜູ້ເດີນທາງ — ກະລຸນາສ້າງແຜນການໃໝ່ພ້ອມຜູ້ເດີນທາງ
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Cost per person */}
+                {costPerPersonLak != null && (
+                  <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-white/5 border border-white/10">
+                    <span className="text-xs text-white/50">ຄ່າພັກຕໍ່ຄົນ</span>
+                    <span className="text-sm font-bold text-[#E8FF00]" data-testid="cost-per-person">
+                      {formatMoney(costPerPersonLak)}
+                    </span>
+                  </div>
+                )}
+
+                {/* Budget warnings */}
+                {occupantWarnings.length > 0 && (
+                  <div className="space-y-1.5">
+                    {occupantWarnings.map((w) => (
+                      <div key={w.userName} className="flex items-start gap-2 px-3 py-2 rounded-lg border border-amber-500/30 bg-amber-500/10 text-xs text-amber-400">
+                        <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                        <span>
+                          <span className="font-medium">{w.userName}</span>: ເກີນງົບ +{formatMoney(w.over)} (ງົບ {formatMoney(w.rate)}/ຄືນ)
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 

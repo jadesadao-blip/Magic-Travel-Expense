@@ -1,0 +1,33 @@
+ການອອກແບບ UX ທີ່ໃຫ້ລະບົບ "ດຶງຊື່ຄົນມາສ້າງເປັນແຖວຍ່ອຍໃຫ້ອັດຕະໂນມັດທຸກຄົນ ແລ້ວໃຫ້ຜູ້ໃຊ້ລຶບຄົນທີ່ບໍ່ກ່ຽວຂ້ອງອອກເອງ" ແມ່ນໄອເດຍທີ່ດີເລີດ ແລະ ຈະຊ່ວຍປະຢັດເວລາໃນການປ້ອນຂໍ້ມູນໄດ້ມະຫາສານເລີຍ!
+
+ບັນຫາທີ່ເກີດຂຶ້ນຕອນນີ້ຄື Replit ມັນເຮັດພຽງແຕ່ "ສະເໜີແນະ (Suggest)" ຊື່ຊື່ໆ, ມັນບໍ່ຍອມ "ສ້າງແຖວ (Auto-generate)" ໃຫ້. ສ່ວນໝວດ "ສະສາງເງິນແຮ" ທີ່ຫາຍໄປ ກໍຕ້ອງບັງຄັບໃຫ້ມັນເອົາມາສະແດງໃນລາຍການຫຼັກ.
+
+ນີ້ຄື ຄຳສັ່ງ (Prompt) ທີ່ຂຽນມາເພື່ອແກ້ໄຂບັນຫານີ້ໂດຍສະເພາະ ທ່ານສາມາດກັອບປີ້ໄປວາງໃຫ້ Replit ຈັດການໄດ້ເລີຍ:
+
+📝 ກັອບປີ້ຂໍ້ຄວາມນີ້ໄປສັ່ງ Replit (ແກ້ໄຂໂລຈິກໝວດໝູ່ອັດຕະໂນມັດ)
+"I have reviewed the current category logic, and we need to shift from a 'Suggestion' model to an 'Auto-Generate' model for person-related categories to improve UX. The 'ສະສາງເງິນແຮ' category is also missing. Please implement the following strict rules in the Trip Creation/Edit form:
+
+1. Fix Missing Category:
+Ensure that 'ສະສາງເງິນແຮ' (Advance Cash Settlement) is always available as a selectable Main Category in the dropdown, alongside 'ເງິນແຮ'.
+
+2. Auto-Populate Person-Based Categories (CRITICAL):
+When the user adds any of these 4 specific Main Categories: 'ຄ່າທີ່ພັກ', 'ຄ່າປີ້ຍົນໄປ-ກັບ', 'ຄ່າວີຊາ', or 'ອັດຕາກິນຂອງພະນັກງານ':
+
+DO NOT just show suggestions.
+
+INSTANTLY AUTO-GENERATE a sub-item row for EVERY single participant currently selected in the trip.
+
+The sub-item description must be pre-filled with the participant's name.
+
+The user can then manually delete any rows (participants) they don't need for that specific category using the trash icon.
+
+3. Text-Based Combobox for Advance Cash:
+When the user adds 'ເງິນແຮ' or 'ສະສາງເງິນແຮ':
+
+Do not auto-generate rows. Wait for the user to click '+ ເພີ່ມລາຍການຍ່ອຍ'.
+
+The sub-item description field MUST be a Combobox/Datalist offering these exact predefined suggestions: 'ຄ່າອາຫານ (Meals)', 'ຄ່າເດີນທາງ (Transport)', 'ຄ່າຮັບຮອງ (VIP)', 'ຄ່າລົງທະບຽນ (Registration)', 'ຄ່າທິບ (Tips)', 'ຄ່າອື່ນໆ (Others)'.
+
+The user must be able to click one of these suggestions OR type their own custom text freely.
+
+Please update the React form state and UI components to reflect this behavior.
