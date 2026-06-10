@@ -9,7 +9,9 @@ import {
   attachmentsTable,
   exchangeLogsTable,
   tripStatusHistoryTable,
+  tripTemplatesTable,
   type Trip,
+  type User,
 } from "@workspace/db";
 import {
   CreateTripBody,
@@ -28,6 +30,9 @@ import {
   CreateExchangeLogParams,
   CreateExchangeLogBody,
   DeleteExchangeLogParams,
+  SaveAsTemplateParams,
+  SaveAsTemplateBody,
+  SaveAsTemplateResponse,
 } from "@workspace/api-zod";
 import { requireAuth, canSeeAllTrips, isSuperAdmin } from "../lib/auth";
 import { createNotification } from "../lib/notifications";
@@ -45,6 +50,10 @@ import {
 } from "../lib/tripData";
 
 const router: IRouter = Router();
+
+function isAdmin(user: User): boolean {
+  return user.role === "ADMIN" || user.role === "SUPER_ADMIN";
+}
 
 async function loadTripWithOwner(
   tripId: number,
@@ -186,6 +195,20 @@ router.post("/trips", requireAuth, async (req, res): Promise<void> => {
     return;
   }
 
+  // Validate templateId before inserting the trip to avoid orphan rows.
+  // Always fetch+validate when provided; explicit categories take precedence for insertion.
+  let templateRows: (typeof tripTemplatesTable.$inferSelect)[] = [];
+  if (data.templateId != null) {
+    templateRows = await db
+      .select()
+      .from(tripTemplatesTable)
+      .where(eq(tripTemplatesTable.id, data.templateId));
+    if (templateRows.length === 0) {
+      res.status(400).json({ error: "Template not found" });
+      return;
+    }
+  }
+
   const [trip] = await db
     .insert(tripsTable)
     .values({
@@ -215,6 +238,31 @@ router.post("/trips", requireAuth, async (req, res): Promise<void> => {
         };
       }),
     );
+  } else if (templateRows.length > 0) {
+    const template = templateRows[0];
+    const templateCategories = (template.categories ?? []) as { categoryName: string; allocatedAmount: number }[];
+    if (templateCategories.length > 0) {
+      const tripBase = data.baseCurrency ?? "LAK";
+      const templateBase = template.baseCurrency;
+      await db.insert(budgetCategoriesTable).values(
+        templateCategories.map((c) => {
+          let convertedAmount = c.allocatedAmount;
+          if (templateBase !== tripBase) {
+            const amountInLak = c.allocatedAmount * lakRate(templateBase, rates);
+            const tripBaseRate = lakRate(tripBase, rates);
+            convertedAmount = tripBaseRate > 0 ? amountInLak / tripBaseRate : amountInLak;
+          }
+          return {
+            tripId: trip.id,
+            categoryName: c.categoryName,
+            subItem: null,
+            allocatedAmount: convertedAmount,
+            currency: tripBase,
+            rateSnapshot: lakRate(tripBase, rates),
+          };
+        }),
+      );
+    }
   }
 
   const budgetMap = await budgetByTrips([trip.id]);
@@ -840,6 +888,72 @@ router.delete(
       .returning({ id: exchangeLogsTable.id });
     if (!deleted) { res.status(404).json({ error: "ບໍ່ພົບລາຍການ" }); return; }
     res.status(204).send();
+  },
+);
+
+router.post(
+  "/trips/:tripId/save-as-template",
+  requireAuth,
+  async (req, res): Promise<void> => {
+    const user = req.appUser!;
+    if (!isAdmin(user)) {
+      res.status(403).json({ error: "Forbidden: ADMIN or SUPER_ADMIN required" });
+      return;
+    }
+
+    const params = SaveAsTemplateParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+
+    const body = SaveAsTemplateBody.safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ error: body.error.message });
+      return;
+    }
+
+    const row = await loadTripWithOwner(params.data.tripId);
+    if (!row) {
+      res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+      return;
+    }
+
+    const categories = await db
+      .select()
+      .from(budgetCategoriesTable)
+      .where(eq(budgetCategoriesTable.tripId, params.data.tripId))
+      .orderBy(asc(budgetCategoriesTable.id));
+
+    if (categories.length === 0) {
+      res.status(400).json({ error: "Trip must have at least one budget category to save as template" });
+      return;
+    }
+
+    const templateCategories = categories.map((c) => ({
+      categoryName: c.categoryName,
+      allocatedAmount: c.allocatedAmount,
+    }));
+
+    const [created] = await db
+      .insert(tripTemplatesTable)
+      .values({
+        name: body.data.name,
+        description: body.data.description ?? null,
+        baseCurrency: body.data.baseCurrency ?? row.trip.baseCurrency,
+        categories: templateCategories,
+      })
+      .returning();
+
+    res.status(201).json(
+      SaveAsTemplateResponse.parse({
+        id: String(created.id),
+        name: created.name,
+        description: created.description,
+        baseCurrency: created.baseCurrency,
+        categories: (created.categories ?? []) as { categoryName: string; allocatedAmount: number }[],
+      }),
+    );
   },
 );
 

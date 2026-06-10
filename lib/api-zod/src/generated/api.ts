@@ -101,6 +101,112 @@ export const ListTemplatesResponse = zod.array(ListTemplatesResponseItem)
 
 
 /**
+ * @summary Get a single trip template by id
+ */
+export const GetTemplateParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const GetTemplateResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "description": zod.string().nullish(),
+  "baseCurrency": zod.string(),
+  "categories": zod.array(zod.object({
+  "categoryName": zod.string(),
+  "allocatedAmount": zod.number()
+}))
+})
+
+
+/**
+ * @summary Create a trip template (ADMIN+)
+ */
+export const CreateTemplateBody = zod.object({
+  "name": zod.string().min(1).max(100),
+  "description": zod.string().optional(),
+  "baseCurrency": zod.string().optional(),
+  "categories": zod.array(zod.object({
+  "categoryName": zod.string().min(1),
+  "allocatedAmount": zod.number()
+})).min(1)
+})
+
+export const CreateTemplateResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "description": zod.string().nullish(),
+  "baseCurrency": zod.string(),
+  "categories": zod.array(zod.object({
+  "categoryName": zod.string(),
+  "allocatedAmount": zod.number()
+}))
+})
+
+
+/**
+ * @summary Update a trip template (ADMIN+)
+ */
+export const UpdateTemplateParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const UpdateTemplateBody = zod.object({
+  "name": zod.string().min(1).max(100).optional(),
+  "description": zod.string().nullish(),
+  "baseCurrency": zod.string().optional(),
+  "categories": zod.array(zod.object({
+  "categoryName": zod.string().min(1),
+  "allocatedAmount": zod.number()
+})).min(1).optional()
+})
+
+export const UpdateTemplateResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "description": zod.string().nullish(),
+  "baseCurrency": zod.string(),
+  "categories": zod.array(zod.object({
+  "categoryName": zod.string(),
+  "allocatedAmount": zod.number()
+}))
+})
+
+
+/**
+ * @summary Delete a trip template (ADMIN+)
+ */
+export const DeleteTemplateParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+
+/**
+ * @summary Save a trip's budget categories as a new template (ADMIN+)
+ */
+export const SaveAsTemplateParams = zod.object({
+  "tripId": zod.coerce.number()
+})
+
+export const SaveAsTemplateBody = zod.object({
+  "name": zod.string().min(1).max(100),
+  "description": zod.string().optional(),
+  "baseCurrency": zod.string().optional()
+})
+
+export const SaveAsTemplateResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "description": zod.string().nullish(),
+  "baseCurrency": zod.string(),
+  "categories": zod.array(zod.object({
+  "categoryName": zod.string(),
+  "allocatedAmount": zod.number()
+}))
+})
+
+
+/**
  * @summary Aggregate dashboard summary
  */
 
@@ -223,7 +329,8 @@ export const CreateTripBody = zod.object({
   "role": zod.string(),
   "accommodationRate": zod.number(),
   "levelNumber": zod.number().nullish()
-})).optional()
+})).optional(),
+  "templateId": zod.number().optional()
 })
 
 
