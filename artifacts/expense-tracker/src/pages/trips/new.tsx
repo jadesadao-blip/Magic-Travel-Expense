@@ -714,6 +714,100 @@ export default function TripNew() {
           </CardContent>
         </Card>
 
+        {/* ── Exchange Rates ────────────────────────────────────────── */}
+        <Card>
+          <CardContent className="p-4 space-y-3">
+            <div className="flex justify-between items-center">
+              <div>
+                <p className="text-sm font-bold">ອັດຕາແລກປ່ຽນ</p>
+                <p className="text-xs text-muted-foreground mt-0.5">1 ໜ່ວຍ = ເທົ່າໃດກີບ (₭)</p>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                data-testid="button-add-rate"
+                onClick={() => {
+                  setExchangeRates([...exchangeRates, { currency: "USD", rate: 0 }]);
+                  setRawRateStrings([...rawRateStrings, ""]);
+                }}
+                className="shrink-0"
+              >
+                <Plus className="w-4 h-4 mr-1" />
+                ເພີ່ມ
+              </Button>
+            </div>
+
+            {exchangeRates.length === 0 && (
+              <p className="text-xs text-muted-foreground">
+                ບໍ່ມີອັດຕາແລກປ່ຽນ. ກົດ "ເພີ່ມ" ເພື່ອຮອງຮັບສະກຸນເງິນຕ່າງປະເທດ.
+              </p>
+            )}
+
+            {exchangeRates.map((rate, idx) => (
+              <div key={idx} className="flex gap-2 items-center">
+                <Select
+                  value={rate.currency}
+                  onValueChange={(v) => {
+                    const next = [...exchangeRates];
+                    next[idx] = { ...next[idx], currency: v };
+                    setExchangeRates(next);
+                  }}
+                >
+                  <SelectTrigger className="w-24" data-testid={`select-rate-currency-${idx}`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {EXCHANGE_RATE_CURRENCIES.map((c) => (
+                      <SelectItem key={c} value={c}>
+                        {c}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Input
+                  inputMode="decimal"
+                  placeholder="ອັດຕາ (ກີບ)"
+                  value={rawRateStrings[idx] ?? ""}
+                  data-testid={`input-rate-value-${idx}`}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    const nextRaw = [...rawRateStrings];
+                    nextRaw[idx] = raw;
+                    setRawRateStrings(nextRaw);
+                    const nextRates = [...exchangeRates];
+                    nextRates[idx] = { ...nextRates[idx], rate: parseCurrencyInput(raw) };
+                    setExchangeRates(nextRates);
+                  }}
+                  onFocus={(e) => {
+                    const stripped = e.target.value.replace(/,/g, "");
+                    const next = [...rawRateStrings];
+                    next[idx] = stripped;
+                    setRawRateStrings(next);
+                  }}
+                  onBlur={() => {
+                    const formatted = formatCurrencyBlur(rawRateStrings[idx] ?? "");
+                    const next = [...rawRateStrings];
+                    next[idx] = formatted;
+                    setRawRateStrings(next);
+                  }}
+                  className="font-mono"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExchangeRates(exchangeRates.filter((_, i) => i !== idx));
+                    setRawRateStrings(rawRateStrings.filter((_, i) => i !== idx));
+                  }}
+                  className="w-8 h-8 shrink-0 flex items-center justify-center rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
         {/* ── Participants ──────────────────────────────────────────── */}
         <ParticipantSelector
           participants={participants}
@@ -812,99 +906,6 @@ export default function TripNew() {
           </DndContext>
         </div>
 
-        {/* ── Exchange Rates ────────────────────────────────────────── */}
-        <Card>
-          <CardContent className="p-4 space-y-3">
-            <div className="flex justify-between items-center">
-              <div>
-                <p className="text-sm font-bold">ອັດຕາແລກປ່ຽນ</p>
-                <p className="text-xs text-muted-foreground mt-0.5">1 ໜ່ວຍ = ເທົ່າໃດກີບ (₭)</p>
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                data-testid="button-add-rate"
-                onClick={() => {
-                  setExchangeRates([...exchangeRates, { currency: "USD", rate: 0 }]);
-                  setRawRateStrings([...rawRateStrings, ""]);
-                }}
-                className="shrink-0"
-              >
-                <Plus className="w-4 h-4 mr-1" />
-                ເພີ່ມ
-              </Button>
-            </div>
-
-            {exchangeRates.length === 0 && (
-              <p className="text-xs text-muted-foreground">
-                ບໍ່ມີອັດຕາແລກປ່ຽນ. ກົດ "ເພີ່ມ" ເພື່ອຮອງຮັບສະກຸນເງິນຕ່າງປະເທດ.
-              </p>
-            )}
-
-            {exchangeRates.map((rate, idx) => (
-              <div key={idx} className="flex gap-2 items-center">
-                <Select
-                  value={rate.currency}
-                  onValueChange={(v) => {
-                    const next = [...exchangeRates];
-                    next[idx] = { ...next[idx], currency: v };
-                    setExchangeRates(next);
-                  }}
-                >
-                  <SelectTrigger className="w-24" data-testid={`select-rate-currency-${idx}`}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {EXCHANGE_RATE_CURRENCIES.map((c) => (
-                      <SelectItem key={c} value={c}>
-                        {c}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Input
-                  inputMode="decimal"
-                  placeholder="ອັດຕາ (ກີບ)"
-                  value={rawRateStrings[idx] ?? ""}
-                  data-testid={`input-rate-value-${idx}`}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    const nextRaw = [...rawRateStrings];
-                    nextRaw[idx] = raw;
-                    setRawRateStrings(nextRaw);
-                    const nextRates = [...exchangeRates];
-                    nextRates[idx] = { ...nextRates[idx], rate: parseCurrencyInput(raw) };
-                    setExchangeRates(nextRates);
-                  }}
-                  onFocus={(e) => {
-                    const stripped = e.target.value.replace(/,/g, "");
-                    const next = [...rawRateStrings];
-                    next[idx] = stripped;
-                    setRawRateStrings(next);
-                  }}
-                  onBlur={() => {
-                    const formatted = formatCurrencyBlur(rawRateStrings[idx] ?? "");
-                    const next = [...rawRateStrings];
-                    next[idx] = formatted;
-                    setRawRateStrings(next);
-                  }}
-                  className="font-mono"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setExchangeRates(exchangeRates.filter((_, i) => i !== idx));
-                    setRawRateStrings(rawRateStrings.filter((_, i) => i !== idx));
-                  }}
-                  className="w-8 h-8 shrink-0 flex items-center justify-center rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
       </form>
 
       {/* ── Sticky Pre-save Summary Footer ───────────────────────────── */}
