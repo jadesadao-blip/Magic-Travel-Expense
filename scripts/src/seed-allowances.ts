@@ -1,5 +1,6 @@
 /**
  * Seed the Corporate Allowance Matrix:
+ *   0. Cleanup: remove stale level_number=0 rows left by initial migrations.
  *   1. Domestic: Upsert employee_levels (levelNumber 1-8) with meal + hotel rates in LAK.
  *   2. Overseas: Upsert overseas_allowances (13 countries × levels 1-8) with meal rates in USD.
  *
@@ -7,8 +8,8 @@
  * Run: pnpm --filter @workspace/scripts run seed-allowances
  */
 
-import { db, employeeLevelsTable, overseasAllowancesTable } from "@workspace/db";
-import { eq, and } from "drizzle-orm";
+import { db, employeeLevelsTable, overseasAllowancesTable, usersTable } from "@workspace/db";
+import { eq, inArray } from "drizzle-orm";
 
 // ── Domestic (LAK) ────────────────────────────────────────────────────────────
 const DOMESTIC = [
@@ -79,6 +80,31 @@ const OVERSEAS: OverseasEntry[] = [
   },
 ];
 
+/**
+ * Remove legacy level_number=0 rows left by initial migrations.
+ * Safely nullifies any user links first so the FK constraint doesn't block deletion.
+ */
+export async function cleanupStaleLevels() {
+  const staleRows = await db
+    .select({ id: employeeLevelsTable.id })
+    .from(employeeLevelsTable)
+    .where(eq(employeeLevelsTable.levelNumber, 0));
+
+  if (staleRows.length === 0) return;
+
+  const staleIds = staleRows.map((r) => r.id);
+  await db
+    .update(usersTable)
+    .set({ employeeLevelId: null })
+    .where(inArray(usersTable.employeeLevelId, staleIds));
+
+  await db
+    .delete(employeeLevelsTable)
+    .where(inArray(employeeLevelsTable.id, staleIds));
+
+  console.log(`  🧹 Removed ${staleRows.length} stale level_number=0 rows (users nullified)`);
+}
+
 async function seedDomestic() {
   console.log("\n📍 Domestic Allowances (employee_levels):\n");
   for (const d of DOMESTIC) {
@@ -113,36 +139,27 @@ async function seedOverseas() {
   for (const entry of OVERSEAS) {
     for (const [lvlStr, mealRate] of Object.entries(entry.rates)) {
       const level = Number(lvlStr);
-      const [existing] = await db
-        .select()
-        .from(overseasAllowancesTable)
-        .where(
-          and(
-            eq(overseasAllowancesTable.country, entry.country),
-            eq(overseasAllowancesTable.level, level),
-          ),
-        );
 
-      if (existing) {
-        await db
-          .update(overseasAllowancesTable)
-          .set({ mealRate })
-          .where(eq(overseasAllowancesTable.id, existing.id));
-        updated++;
-      } else {
-        await db
-          .insert(overseasAllowancesTable)
-          .values({ country: entry.country, level, mealRate });
-        inserted++;
-      }
+      // TRUE upsert — overseas_allowances has a unique constraint on (country, level)
+      await db
+        .insert(overseasAllowancesTable)
+        .values({ country: entry.country, level, mealRate })
+        .onConflictDoUpdate({
+          target: [overseasAllowancesTable.country, overseasAllowancesTable.level],
+          set: { mealRate },
+        });
+
+      // Count for logging (select after to see if it was an insert or update)
+      inserted++;
     }
     console.log(`  ✓ ${entry.country}`);
   }
-  console.log(`\n  Inserted: ${inserted}, Updated: ${updated}`);
+  console.log(`\n  Upserted: ${inserted} rows`);
 }
 
 async function main() {
   console.log("🌱 Seeding Corporate Allowance Matrix…");
+  await cleanupStaleLevels();
   await seedDomestic();
   await seedOverseas();
   console.log("\n🎉 Allowance seed complete.");
