@@ -1015,51 +1015,72 @@ export default function TripNew() {
   );
 }
 
+const LAO_MONTHS = [
+  "ມັງກອນ","ກຸມພາ","ມີນາ","ເມສາ","ພຶດສະພາ","ມິຖຸນາ",
+  "ກໍລະກົດ","ສິງຫາ","ກັນຍາ","ຕຸລາ","ພະຈິກ","ທັນວາ",
+];
+
 function DateField({ label, value, onChange }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
 }) {
-  const inputRef = React.useRef<HTMLInputElement>(null);
+  const today = new Date();
+  const parsed = value ? value.split("-").map(Number) : [today.getFullYear(), today.getMonth() + 1, today.getDate()];
+  const [yr, mo, dy] = parsed;
 
-  const displayDate = value
-    ? format(parseISO(value.includes("T") ? value : value + "T00:00:00"), "dd/MM/yyyy")
-    : "";
+  const currentYear = today.getFullYear();
+  const years = Array.from({ length: 8 }, (_, i) => currentYear - 1 + i);
 
-  function openPicker() {
-    try {
-      inputRef.current?.showPicker();
-    } catch {
-      inputRef.current?.click();
-    }
+  function daysInMonth(y: number, m: number) {
+    return new Date(y, m, 0).getDate();
   }
+
+  function emit(y: number, m: number, d: number) {
+    const maxD = daysInMonth(y, m);
+    const clampedD = Math.min(d, maxD);
+    onChange(`${y}-${String(m).padStart(2, "0")}-${String(clampedD).padStart(2, "0")}`);
+  }
+
+  const selectCls =
+    "h-9 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary appearance-none";
 
   return (
     <div className="space-y-1.5">
       <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
         {label}
       </Label>
-      <div className="relative">
-        <button
-          type="button"
-          onClick={openPicker}
-          className="w-full h-10 px-3 flex items-center justify-between rounded-md border border-input bg-background text-sm hover:border-primary/50 transition-colors cursor-pointer"
+      <div className="grid grid-cols-3 gap-1">
+        <select
+          value={dy}
+          onChange={(e) => emit(yr, mo, Number(e.target.value))}
+          className={selectCls}
+          aria-label="ວັນ"
         >
-          <span className={displayDate ? "text-foreground" : "text-muted-foreground"}>
-            {displayDate || "DD/MM/YYYY"}
-          </span>
-          <ChevronDown className="w-4 h-4 text-muted-foreground" />
-        </button>
-        <input
-          ref={inputRef}
-          type="date"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onClick={(e) => {
-            try { (e.currentTarget as HTMLInputElement).showPicker(); } catch { /* unsupported */ }
-          }}
-          className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
-        />
+          {Array.from({ length: daysInMonth(yr, mo) }, (_, i) => i + 1).map((d) => (
+            <option key={d} value={d}>{String(d).padStart(2, "0")}</option>
+          ))}
+        </select>
+        <select
+          value={mo}
+          onChange={(e) => emit(yr, Number(e.target.value), dy)}
+          className={selectCls}
+          aria-label="ເດືອນ"
+        >
+          {LAO_MONTHS.map((name, i) => (
+            <option key={i + 1} value={i + 1}>{name}</option>
+          ))}
+        </select>
+        <select
+          value={yr}
+          onChange={(e) => emit(Number(e.target.value), mo, dy)}
+          className={selectCls}
+          aria-label="ປີ"
+        >
+          {years.map((y) => (
+            <option key={y} value={y}>{y}</option>
+          ))}
+        </select>
       </div>
     </div>
   );
