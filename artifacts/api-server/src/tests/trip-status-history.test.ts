@@ -143,10 +143,18 @@ vi.mock("../lib/tripData", () => ({
 // SELECT call routing:
 //   - Any select that chains through .innerJoin() → loadTripWithOwner (select #1)
 //   - Any select that chains .from().where().orderBy() directly → state.secondSelectResult
+//   - Any select that chains .from().where() directly (no orderBy) → [] (e.g. usersTable managerId)
+//   - Any select that chains .from().where().limit(1) → [] (fallback approver lookup)
 //
-// This covers both:
+// This covers:
 //   GET  /history  → select #1 loadTripWithOwner, then select #2 history rows
-//   POST /status   → select #1 loadTripWithOwner, update, insert, then select #2 categories
+//   POST /status   → select #1 loadTripWithOwner, (SUBMITTED: usersTable selects), update,
+//                    insert history, (CLEARED: delete + insert settlement)
+//
+// INSERT routing:
+//   - tripSettlementsTable inserts are no-ops (not counted/recorded); only
+//     tripStatusHistoryTable inserts are tracked in state.insertCallCount /
+//     state.insertedHistoryValues.
 // ---------------------------------------------------------------------------
 
 vi.mock("@workspace/db", () => ({
@@ -166,12 +174,31 @@ vi.mock("@workspace/db", () => ({
                 },
               };
             },
-            // Path used by history select + categories select
+            // Path used by history select, categories select, and direct usersTable selects.
+            // Returns a thenable (so direct await works) that also exposes .orderBy() and .limit().
             where: function () {
               return {
+                // Direct await (e.g. usersTable managerId / status lookup) → []
+                then(
+                  onFulfilled: (v: unknown[]) => unknown,
+                  onRejected?: (e: unknown) => unknown,
+                ) {
+                  return Promise.resolve([]).then(onFulfilled, onRejected);
+                },
+                catch(onRejected: (e: unknown) => unknown) {
+                  return Promise.resolve([]).catch(onRejected);
+                },
+                finally(onFinally: () => void) {
+                  return Promise.resolve([]).finally(onFinally);
+                },
+                // Chained by history / categories queries
                 orderBy: function () {
                   state.selectCallCount++;
                   return Promise.resolve(state.secondSelectResult);
+                },
+                // Chained by fallback approver lookup (.where().limit(1))
+                limit: function () {
+                  return Promise.resolve([]);
                 },
               };
             },
@@ -199,11 +226,23 @@ vi.mock("@workspace/db", () => ({
       };
     },
 
-    insert: function (_table: unknown) {
+    // Only count/record inserts for non-settlement tables (i.e. tripStatusHistoryTable).
+    insert: function (table: any) {
       return {
         values: function (values: unknown) {
-          state.insertCallCount++;
-          state.insertedHistoryValues = values as Record<string, unknown>;
+          if (table.__table !== "tripSettlements") {
+            state.insertCallCount++;
+            state.insertedHistoryValues = values as Record<string, unknown>;
+          }
+          return Promise.resolve([]);
+        },
+      };
+    },
+
+    // Used by CLEARED path to delete the previous settlement record before re-inserting.
+    delete: function (_table: unknown) {
+      return {
+        where: function () {
           return Promise.resolve([]);
         },
       };
@@ -217,6 +256,7 @@ vi.mock("@workspace/db", () => ({
   attachmentsTable: {},
   exchangeLogsTable: {},
   tripStatusHistoryTable: {},
+  tripSettlementsTable: { __table: "tripSettlements" },
 }));
 
 // ---------------------------------------------------------------------------

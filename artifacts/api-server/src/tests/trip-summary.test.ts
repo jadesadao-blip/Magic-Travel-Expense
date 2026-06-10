@@ -144,15 +144,16 @@ vi.mock("../lib/auth", () => ({
 
 // Drizzle mock — handles the full call sequence for GET /api/trips/:tripId/summary:
 //
-//   tripsTable:          from().innerJoin().where() → loadTripWithOwner
+//   tripsTable:            from().innerJoin().where() → loadTripWithOwner
 //   budgetCategories:
-//     from().where().orderBy()                      → categories query
-//     from().innerJoin().where()                    → budgetByTrips (inside buildTimeline)
+//     from().where().orderBy()                        → categories query
+//     from().innerJoin().where()                      → budgetByTrips (inside buildTimeline)
 //   dailyExpenses:
-//     from().where().groupBy() call 1               → spentByCategories
-//     from().where().groupBy() call 2               → spentByTrips
-//     from().leftJoin().where().orderBy()           → buildTimeline expenses
-//   attachmentsTable:    from().where()             → attachmentsByExpenses
+//     from().where().groupBy() call 1                 → spentByCategories
+//     from().where().groupBy() call 2                 → spentByTrips
+//     from().leftJoin().where().orderBy()             → buildTimeline expenses
+//   attachmentsTable:      from().where()             → attachmentsByExpenses
+//   tripSettlementsTable:  from().where().limit(1)    → settlement record lookup
 //
 // Table identity is conveyed via __table markers on the stub objects below.
 vi.mock("@workspace/db", () => ({
@@ -253,6 +254,21 @@ vi.mock("@workspace/db", () => ({
           }
 
           // ------------------------------------------------------------------
+          // tripSettlementsTable — settlement record lookup: from().where().limit(1)
+          // ------------------------------------------------------------------
+          if (table.__table === "tripSettlements") {
+            return {
+              where: function () {
+                return {
+                  limit: function () {
+                    return Promise.resolve([]);
+                  },
+                };
+              },
+            };
+          }
+
+          // ------------------------------------------------------------------
           // attachmentsTable — attachmentsByExpenses: from().where()
           // ------------------------------------------------------------------
           return {
@@ -283,6 +299,7 @@ vi.mock("@workspace/db", () => ({
     amountLak: "amountLak",
   },
   attachmentsTable: { __table: "attachments" },
+  tripSettlementsTable: { __table: "tripSettlements" },
 }));
 
 // ---------------------------------------------------------------------------

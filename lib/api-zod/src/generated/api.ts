@@ -217,6 +217,7 @@ export const GetDashboardResponse = zod.object({
   "activeTrips": zod.number(),
   "totalBudget": zod.number(),
   "totalSpent": zod.number(),
+  "tripsWithOverBudget": zod.number(),
   "recentTrips": zod.array(zod.object({
   "id": zod.number(),
   "tripName": zod.string(),
@@ -241,6 +242,7 @@ export const GetDashboardResponse = zod.object({
   "pct": zod.number(),
   "over": zod.boolean()
 }).nullish(),
+  "hasOverBudget": zod.boolean(),
   "participants": zod.array(zod.object({
   "userId": zod.number().nullish(),
   "userName": zod.string(),
@@ -287,6 +289,7 @@ export const ListTripsResponseItem = zod.object({
   "pct": zod.number(),
   "over": zod.boolean()
 }).nullish(),
+  "hasOverBudget": zod.boolean(),
   "participants": zod.array(zod.object({
   "userId": zod.number().nullish(),
   "userName": zod.string(),
@@ -707,6 +710,19 @@ export const GetTripSummaryResponse = zod.object({
   "spentAmount": zod.number(),
   "remaining": zod.number()
 })),
+  "budgetSummary": zod.object({
+  "totalAllocatedLak": zod.number(),
+  "totalActualLak": zod.number(),
+  "totalVarianceLak": zod.number(),
+  "overBudgetCount": zod.number(),
+  "overBudgetCategories": zod.array(zod.object({
+  "categoryName": zod.string(),
+  "allocatedLak": zod.number(),
+  "actualLak": zod.number(),
+  "overageAmountLak": zod.number(),
+  "overagePercent": zod.number()
+}))
+}).optional(),
   "days": zod.array(zod.object({
   "dayNumber": zod.number(),
   "date": zod.coerce.date(),

@@ -45,12 +45,14 @@ import {
   spentByTrips,
   spentByCategories,
   topCategoryByTrips,
+  hasOverBudgetByTrips,
   serializeTrip,
   serializeCategory,
   serializeExpense,
   attachmentsByExpenses,
   lakRate,
 } from "../lib/tripData";
+import { computeBudgetSummary } from "../lib/budgetOverage";
 
 const router: IRouter = Router();
 
@@ -152,10 +154,11 @@ router.get("/trips", requireAuth, async (req, res): Promise<void> => {
 
   const total = countRows[0]?.total ?? 0;
   const tripIds = trips.map((t) => t.trip.id);
-  const [budgetMap, spentMap, topCatMap] = await Promise.all([
+  const [budgetMap, spentMap, topCatMap, overBudgetMap] = await Promise.all([
     budgetByTrips(tripIds),
     spentByTrips(tripIds),
     topCategoryByTrips(tripIds),
+    hasOverBudgetByTrips(tripIds),
   ]);
 
   const totalPages = Math.max(1, Math.ceil(total / limit));
@@ -163,6 +166,7 @@ router.get("/trips", requireAuth, async (req, res): Promise<void> => {
     data: trips.map(({ trip, ownerName }) => ({
       ...serializeTrip(trip, ownerName, budgetMap.get(trip.id) ?? 0, spentMap.get(trip.id) ?? 0),
       topCategory: topCatMap.get(trip.id) ?? null,
+      hasOverBudget: overBudgetMap.get(trip.id) ?? false,
     })),
     pagination: {
       page,
@@ -832,6 +836,13 @@ router.get(
     const settlementDirection =
       settlementAmount > 0 ? "REIMBURSE" : settlementAmount < 0 ? "RETURN" : "SETTLED";
 
+    const budgetSummaryInputs = serializedCategories.map((c) => ({
+      categoryName: c.categoryName,
+      allocatedLak: c.allocatedAmountLak,
+      actualLak: c.spentAmount,
+    }));
+    const budgetSummary = computeBudgetSummary(budgetSummaryInputs);
+
     res.json(
       GetTripSummaryResponse.parse({
         tripId: row.trip.id,
@@ -848,6 +859,7 @@ router.get(
         settlement: settlementRow ?? null,
         categories: serializedCategories,
         days,
+        budgetSummary,
       }),
     );
   },

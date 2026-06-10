@@ -24,8 +24,10 @@ import { toDateOnly } from "../lib/dates";
 import {
   serializeExpense,
   attachmentsByExpenses,
+  spentByCategories,
   type AttachmentRow,
 } from "../lib/tripData";
+import { computeBudgetWarning } from "../lib/budgetOverage";
 import { validateExpenseDate } from "../lib/dateValidation";
 
 const router: IRouter = Router();
@@ -235,10 +237,39 @@ router.post(
 
     const cName = await categoryName(expense.categoryId);
     const serialized = serializeExpense(expense, trip.startDate, trip.endDate, cName, attachments);
-    const responseBody: typeof serialized & { warning?: { code: string } } = serialized;
+
+    type ResponseBody = typeof serialized & {
+      warning?: { code: string };
+      budgetWarning?: import("../lib/budgetOverage").BudgetWarning;
+    };
+    const responseBody: ResponseBody = serialized;
+
     if (dateValidation.outsideRange) {
       responseBody.warning = { code: "DATE_OUTSIDE_TRIP_RANGE" };
     }
+
+    if (expense.categoryId != null) {
+      const catSpentMap = await spentByCategories(trip.id);
+      const [cat] = await db
+        .select({
+          categoryName: budgetCategoriesTable.categoryName,
+          allocatedAmount: budgetCategoriesTable.allocatedAmount,
+          rateSnapshot: budgetCategoriesTable.rateSnapshot,
+        })
+        .from(budgetCategoriesTable)
+        .where(eq(budgetCategoriesTable.id, expense.categoryId));
+      if (cat) {
+        const allocatedLak = Number(cat.allocatedAmount) * (cat.rateSnapshot ?? 1);
+        const actualLak = catSpentMap.get(expense.categoryId) ?? 0;
+        const warning = computeBudgetWarning({
+          categoryName: cat.categoryName,
+          allocatedLak,
+          actualLak,
+        });
+        if (warning) responseBody.budgetWarning = warning;
+      }
+    }
+
     res.status(201).json(responseBody);
   },
 );

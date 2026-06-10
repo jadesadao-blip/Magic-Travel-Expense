@@ -116,7 +116,10 @@ vi.mock("../lib/auth", () => ({
 //   select #1  → loadTrip (tripsTable)
 //   insert #1  → dailyExpensesTable INSERT … RETURNING
 //   insert #2  → attachmentsTable INSERT … RETURNING  (only when attachments sent)
-//   select #2  → categoryName (budgetCategoriesTable)  (only when categoryId set)
+//   select #2  → validateCategoryOwnership (budgetCategoriesTable)  (only when categoryId set)
+//   select #3  → categoryName (budgetCategoriesTable)  (only when categoryId set)
+//   select #4  → spentByCategories (.groupBy) — budget warning check  (only when categoryId set)
+//   select #5  → budget category row (allocatedAmount/rateSnapshot) (only when categoryId set)
 //
 // Additional selects from attachmentsByExpenses are not triggered by POST.
 vi.mock("@workspace/db", () => ({
@@ -127,24 +130,35 @@ vi.mock("@workspace/db", () => ({
           return {
             where: function () {
               state.selectCallCount++;
+              // Resolve the data for this call so it can be used by both
+              // direct awaiting and .groupBy() chaining.
+              let result: unknown[];
               if (state.selectCallCount === 1) {
                 // loadTrip
-                return Promise.resolve(
-                  state.tripRow ? [state.tripRow] : [],
-                );
-              }
-              // Fix-2: when the request includes a categoryId, validateCategoryOwnership
-              // fires an extra SELECT before the categoryName lookup. Detect this via
-              // state.hasCategoryId and respond with a valid ownership row so the
-              // handler proceeds; the next call is then the real categoryName lookup.
-              if (state.hasCategoryId && state.selectCallCount === 2) {
+                result = state.tripRow ? [state.tripRow] : [];
+              } else if (state.hasCategoryId && state.selectCallCount === 2) {
                 // validateCategoryOwnership — return a row to signal valid ownership
-                return Promise.resolve([{ tripId: 10 }]);
+                result = [{ tripId: 10 }];
+              } else if (state.hasCategoryId && state.selectCallCount === 3) {
+                // categoryName lookup
+                result = state.categoryName ? [{ name: state.categoryName }] : [];
+              } else if (state.hasCategoryId && state.selectCallCount === 4) {
+                // spentByCategories — no existing spend in tests
+                result = [];
+              } else if (state.hasCategoryId && state.selectCallCount === 5) {
+                // budget category allocation lookup
+                result = state.categoryName
+                  ? [{ categoryName: state.categoryName, allocatedAmount: 500000, rateSnapshot: 1 }]
+                  : [];
+              } else {
+                // categoryName lookup (no-categoryId path)
+                result = state.categoryName ? [{ name: state.categoryName }] : [];
               }
-              // categoryName lookup
-              return Promise.resolve(
-                state.categoryName ? [{ name: state.categoryName }] : [],
-              );
+              // Return a thenable that also supports .groupBy() for drizzle aggregation chains
+              const p = Promise.resolve(result);
+              return Object.assign(p, {
+                groupBy: () => Promise.resolve(result),
+              });
             },
           };
         },

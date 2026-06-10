@@ -243,6 +243,60 @@ export function serializeExpense(
   };
 }
 
+/**
+ * For each trip, returns true if any budget category has actualLak > allocatedLak.
+ * Uses a single pair of queries (no N+1).
+ */
+export async function hasOverBudgetByTrips(
+  tripIds: number[],
+): Promise<Map<number, boolean>> {
+  const result = new Map<number, boolean>();
+  if (tripIds.length === 0) return result;
+
+  const cats = await db
+    .select({
+      id: budgetCategoriesTable.id,
+      tripId: budgetCategoriesTable.tripId,
+      allocatedAmount: budgetCategoriesTable.allocatedAmount,
+      rateSnapshot: budgetCategoriesTable.rateSnapshot,
+    })
+    .from(budgetCategoriesTable)
+    .where(inArray(budgetCategoriesTable.tripId, tripIds));
+
+  const expRows = await db
+    .select({
+      tripId: dailyExpensesTable.tripId,
+      categoryId: dailyExpensesTable.categoryId,
+      total: sql<number>`coalesce(sum(${dailyExpensesTable.amountLak}), 0)`,
+    })
+    .from(dailyExpensesTable)
+    .where(inArray(dailyExpensesTable.tripId, tripIds))
+    .groupBy(dailyExpensesTable.tripId, dailyExpensesTable.categoryId);
+
+  const spentMap = new Map<string, number>();
+  for (const r of expRows) {
+    if (r.categoryId != null) {
+      spentMap.set(`${r.tripId}:${r.categoryId}`, Number(r.total));
+    }
+  }
+
+  for (const cat of cats) {
+    const allocatedLak = Number(cat.allocatedAmount) * (cat.rateSnapshot ?? 1);
+    const actualLak = spentMap.get(`${cat.tripId}:${cat.id}`) ?? 0;
+    if (actualLak > allocatedLak) {
+      result.set(cat.tripId, true);
+    } else if (!result.has(cat.tripId)) {
+      result.set(cat.tripId, false);
+    }
+  }
+
+  for (const id of tripIds) {
+    if (!result.has(id)) result.set(id, false);
+  }
+
+  return result;
+}
+
 export async function attachmentsByExpenses(
   expenseIds: number[],
 ): Promise<Map<number, AttachmentRow[]>> {
