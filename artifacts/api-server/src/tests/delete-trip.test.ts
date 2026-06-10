@@ -97,6 +97,7 @@ vi.mock("../lib/auth", () => ({
   },
   canSeeAllTrips: (user: any) =>
     user.role === "PRESIDENT" || user.role === "FINANCE",
+  isSuperAdmin: (user: any) => user.role === "SUPER_ADMIN",
 }));
 
 // Distinct sentinel objects so the delete mock can identify which table is

@@ -94,6 +94,7 @@ vi.mock("../lib/auth", () => ({
   },
   canSeeAllTrips: (user: any) =>
     user.role === "PRESIDENT" || user.role === "FINANCE",
+  isSuperAdmin: (user: any) => user.role === "SUPER_ADMIN",
 }));
 
 // Mock tripData helpers so we don't need to simulate their internal DB calls.

@@ -106,6 +106,7 @@ vi.mock("../lib/auth", () => ({
   },
   canSeeAllTrips: (user: any) =>
     user.role === "PRESIDENT" || user.role === "FINANCE",
+  isSuperAdmin: (user: any) => user.role === "SUPER_ADMIN",
 }));
 
 vi.mock("../lib/tripData", () => ({
@@ -148,9 +149,10 @@ vi.mock("@workspace/db", () => ({
                   return Promise.resolve(state.userListRows);
                 },
                 where: function () {
-                  return Promise.resolve(
-                    state.updatedUserRow ? [state.updatedUserRow] : [],
-                  );
+                  // non-SUPER_ADMIN path chains .leftJoin().where().orderBy()
+                  const p = Promise.resolve(state.userListRows) as Promise<Record<string, unknown>[]> & { orderBy: () => Promise<Record<string, unknown>[]> };
+                  p.orderBy = () => Promise.resolve(state.userListRows);
+                  return p;
                 },
               };
             },

@@ -116,6 +116,7 @@ vi.mock("../lib/auth", () => ({
   },
   canSeeAllTrips: (user: any) =>
     user.role === "PRESIDENT" || user.role === "FINANCE",
+  isSuperAdmin: (user: any) => user.role === "SUPER_ADMIN",
 }));
 
 // Drizzle mock — handles the call sequence for PATCH /api/expenses/:expenseId:
