@@ -1,6 +1,7 @@
 export * from "./employeeLevels";
 export * from "./users";
 export * from "./trips";
+export * from "./tripStatusHistory";
 export * from "./budgetCategories";
 export * from "./masterCategories";
 export * from "./advanceCashSubCategories";

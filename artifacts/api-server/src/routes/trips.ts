@@ -8,6 +8,7 @@ import {
   dailyExpensesTable,
   attachmentsTable,
   exchangeLogsTable,
+  tripStatusHistoryTable,
   type Trip,
 } from "@workspace/db";
 import {
@@ -374,6 +375,15 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
     .where(eq(tripsTable.id, params.data.tripId))
     .returning();
 
+  await db.insert(tripStatusHistoryTable).values({
+    tripId: updated.id,
+    fromStatus: currentStatus,
+    toStatus: status,
+    changedById: user.id,
+    changedByName: user.fullName,
+    note: status === "REJECTED" ? (reason ?? null) : null,
+  });
+
   const categories = await db
     .select()
     .from(budgetCategoriesTable)
@@ -582,6 +592,44 @@ router.get(
         days,
       }),
     );
+  },
+);
+
+// ── Trip Status History ──────────────────────────────────────────────────────
+
+router.get(
+  "/trips/:tripId/history",
+  requireAuth,
+  async (req, res): Promise<void> => {
+    const params = GetTripParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const row = await loadTripWithOwner(params.data.tripId);
+    if (!row) {
+      res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+      return;
+    }
+    const user = req.appUser!;
+    const isOwner = row.trip.ownerId === user.id;
+    const canView =
+      isOwner ||
+      user.role === "MANAGER" ||
+      user.role === "PRESIDENT" ||
+      user.role === "FINANCE" ||
+      user.role === "ADMIN" ||
+      user.role === "SUPER_ADMIN";
+    if (!canView) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+    const history = await db
+      .select()
+      .from(tripStatusHistoryTable)
+      .where(eq(tripStatusHistoryTable.tripId, params.data.tripId))
+      .orderBy(asc(tripStatusHistoryTable.createdAt));
+    res.json(history);
   },
 );
 
