@@ -34,7 +34,7 @@ function serializeUser(user: typeof usersTable.$inferSelect) {
     fullName: user.fullName,
     email: user.email,
     role: user.role,
-    status: user.status as "PENDING" | "ACTIVE",
+    status: user.status as "PENDING" | "ACTIVE" | "DEACTIVATED",
     department: user.department,
     position: user.position,
     phone: user.phone ?? null,
