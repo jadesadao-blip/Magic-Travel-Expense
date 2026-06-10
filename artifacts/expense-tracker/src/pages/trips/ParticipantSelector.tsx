@@ -189,7 +189,10 @@ function ParticipantRow({ idx, p, employees, levels, isLoading, isAdmin, onNavig
 
           {/* Dropdown */}
           {isOpen && (
-            <div className="absolute z-50 left-0 right-0 top-full mt-0.5 bg-popover border border-border rounded shadow-lg max-h-52 overflow-y-auto">
+            <div
+              className="absolute z-50 left-0 right-0 top-full mt-0.5 bg-popover border border-border rounded shadow-lg max-h-52 overflow-y-auto"
+              onMouseDown={e => e.preventDefault()}
+            >
               {filtered.length === 0 && inputValue.trim().length > 0 ? (
                 <div className="px-3 py-2.5 text-xs text-muted-foreground flex items-center gap-2">
                   <UserPlus className="w-3.5 h-3.5 shrink-0" />
@@ -202,8 +205,7 @@ function ParticipantRow({ idx, p, employees, levels, isLoading, isAdmin, onNavig
                   <button
                     key={emp.id}
                     type="button"
-                    tabIndex={0}
-                    onMouseDown={e => { e.preventDefault(); selectEmployee(emp); }}
+                    onClick={() => selectEmployee(emp)}
                     className="w-full text-left px-3 py-2 text-sm hover:bg-muted transition-colors flex items-center justify-between gap-2"
                   >
                     <span className="truncate">
