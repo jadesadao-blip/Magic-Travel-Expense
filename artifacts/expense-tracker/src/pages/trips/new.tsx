@@ -162,16 +162,12 @@ function computeRoomSubItemAmount(
 
   if (occupants.length === 0) return { rawAmount: room.rawAmount || "", currency };
 
-  let maxRate = 0;
-  if (isOverseas) {
-    const rates = occupants.map(p => {
-      const r = getOverseasRates(destination, p.levelNumber ?? 0);
-      return r ? r.hotel : 0;
-    });
-    maxRate = Math.max(0, ...rates);
-  } else {
-    maxRate = Math.max(0, ...occupants.map(p => p.accommodationRate));
-  }
+  const maxRate = isOverseas
+    ? Math.max(0, ...occupants.map(p => {
+        const r = getOverseasRates(destination, p.levelNumber ?? 0);
+        return r ? r.hotel : 0;
+      }))
+    : Math.max(0, ...occupants.map(p => p.accommodationRate));
 
   return {
     rawAmount: maxRate > 0 ? formatCurrencyDisplay(tripDays * maxRate) : "",
@@ -427,6 +423,7 @@ export default function TripNew() {
         return { ...block, subItems: newSubItems };
       }),
     );
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoCalcKey]);
 
   // ── DnD sensors (mouse + touch) ───────────────────────────────────────

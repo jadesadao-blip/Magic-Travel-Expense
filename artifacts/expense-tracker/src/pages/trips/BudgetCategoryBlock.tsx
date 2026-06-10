@@ -52,16 +52,12 @@ function computeRoomAmount(room: SubItem, props: AccommodationProps): string {
 
   if (occupants.length === 0) return "";
 
-  let maxRate = 0;
-  if (props.isOverseas) {
-    const rates = occupants.map(p => {
-      const r = getOverseasRates(props.destination, p.levelNumber ?? 0);
-      return r ? r.hotel : 0;
-    });
-    maxRate = Math.max(0, ...rates);
-  } else {
-    maxRate = Math.max(0, ...occupants.map(p => p.accommodationRate));
-  }
+  const maxRate = props.isOverseas
+    ? Math.max(0, ...occupants.map(p => {
+        const r = getOverseasRates(props.destination, p.levelNumber ?? 0);
+        return r ? r.hotel : 0;
+      }))
+    : Math.max(0, ...occupants.map(p => p.accommodationRate));
 
   return maxRate > 0 ? formatCurrencyDisplay(props.tripDays * maxRate) : "";
 }
