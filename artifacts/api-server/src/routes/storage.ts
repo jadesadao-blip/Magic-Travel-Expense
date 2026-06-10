@@ -12,7 +12,8 @@ import {
   RequestUploadUrlResponse,
 } from "@workspace/api-zod";
 import { ObjectStorageService, ObjectNotFoundError } from "../lib/objectStorage";
-import { requireAuth, canSeeAllTrips } from "../lib/auth";
+import { requireAuth, canSeeAllTrips, isSuperAdmin } from "../lib/auth";
+import { cleanupOrphanedFiles } from "../jobs/cleanupOrphanedFiles";
 import type { Logger } from "pino";
 
 const router: IRouter = Router();
@@ -157,6 +158,56 @@ export async function purgeOrphanedUploads(
 
   return { scanned: objects.length, aged: aged.length, purged, ttlHours };
 }
+
+/**
+ * In-memory rate limit for the admin cleanup endpoint: one call per user per hour.
+ * Map value is the Unix timestamp (ms) of the most recent allowed call.
+ */
+const adminCleanupLastCall = new Map<number, number>();
+
+/**
+ * Returns true and records the call if the user is within the allowed rate
+ * (1/hr). Returns false without updating the map if they are rate-limited.
+ */
+function checkAdminCleanupRateLimit(userId: number): boolean {
+  const last = adminCleanupLastCall.get(userId);
+  const now = Date.now();
+  if (last !== undefined && now - last < 60 * 60 * 1000) {
+    return false;
+  }
+  adminCleanupLastCall.set(userId, now);
+  return true;
+}
+
+/**
+ * POST /admin/storage/cleanup-orphans
+ *
+ * SUPER_ADMIN–only, rate-limited to 1 call/hr per user.
+ * Triggers the orphaned-file cleanup job and returns the scan summary.
+ */
+router.post(
+  "/admin/storage/cleanup-orphans",
+  requireAuth,
+  async (req: Request, res: Response): Promise<void> => {
+    if (!isSuperAdmin(req.appUser!)) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+
+    if (!checkAdminCleanupRateLimit(req.appUser!.id)) {
+      res.status(429).json({ error: "Rate limit exceeded — try again in 1 hour" });
+      return;
+    }
+
+    try {
+      const result = await cleanupOrphanedFiles(req.log);
+      res.json(result);
+    } catch (error) {
+      req.log.error({ err: error }, "Error running orphaned-file cleanup");
+      res.status(500).json({ error: "Failed to run cleanup" });
+    }
+  },
+);
 
 /**
  * POST /storage/uploads/purge-orphans

@@ -2,7 +2,7 @@ import app from "./app";
 import { logger } from "./lib/logger";
 import path from "path";
 import { vitestWatcher } from "./lib/vitest-watcher";
-import { startOrphanPurgeScheduler } from "./lib/orphanPurgeScheduler";
+import { startOrphanPurgeScheduler, startCleanupOrphanedFilesScheduler } from "./lib/orphanPurgeScheduler";
 import { runStartupSeed } from "./lib/startupSeed";
 
 const rawPort = process.env["PORT"];
@@ -32,6 +32,9 @@ app.listen(port, (err) => {
 
   // Start the recurring orphaned-upload cleanup job.
   startOrphanPurgeScheduler();
+
+  // Start the nightly orphaned-file sweep (48-hour grace period).
+  startCleanupOrphanedFilesScheduler();
 
   // Start the vitest watcher in development so the SSE endpoint has live data
   if (process.env.NODE_ENV !== "production") {

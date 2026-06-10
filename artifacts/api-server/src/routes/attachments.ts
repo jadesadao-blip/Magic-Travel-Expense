@@ -7,7 +7,9 @@ import {
   attachmentsTable,
 } from "@workspace/db";
 import { requireAuth } from "../lib/auth";
-import { parseUploadOwnerId } from "../lib/objectStorage";
+import { parseUploadOwnerId, ObjectStorageService } from "../lib/objectStorage";
+
+const objectStorageService = new ObjectStorageService();
 
 const router: IRouter = Router();
 
@@ -122,7 +124,7 @@ router.delete(
     // Scope the lookup to BOTH attachmentId AND expenseId — prevents one user
     // from deleting another expense's attachments by guessing attachment IDs.
     const [existing] = await db
-      .select({ id: attachmentsTable.id })
+      .select({ id: attachmentsTable.id, fileUrl: attachmentsTable.fileUrl })
       .from(attachmentsTable)
       .where(
         and(
@@ -134,6 +136,16 @@ router.delete(
     if (!existing) {
       res.status(404).json({ error: "Attachment not found" });
       return;
+    }
+
+    // Best-effort GCS deletion — log failures but never block the DB delete.
+    try {
+      await objectStorageService.deleteObjectEntity(existing.fileUrl);
+    } catch (error) {
+      req.log.error(
+        { level: "error", event: "GCS_DELETE_FAILED", fileUrl: existing.fileUrl, expenseId, error },
+        "Failed to delete GCS object for attachment; proceeding with DB delete",
+      );
     }
 
     await db
