@@ -15,6 +15,11 @@ const fmtNum = (val: number) =>
 
 const fmtMoney = (val: number) => fmtNum(val) + " ₭";
 
+const fmtOrig = (val: number, currency: string, sym: string) => {
+  const decimals = ["LAK", "VND", "KRW", "JPY"].includes(currency) ? 0 : 2;
+  return sym + new Intl.NumberFormat("en-US", { maximumFractionDigits: decimals, minimumFractionDigits: 0 }).format(val);
+};
+
 function getCurrencySymbol(c: string): string {
   const m: Record<string, string> = {
     LAK: "₭", USD: "$", THB: "฿", EUR: "€", CNY: "¥",
@@ -176,14 +181,25 @@ export default function PrintableReport({
           </tr>
         </thead>
         <tbody>
-          {summary.categories.map((c, i) => (
-            <tr key={c.id} style={{ background: i % 2 === 0 ? "#fff" : "#fafafa" }}>
-              <td style={{ border: "1px solid #ccc", padding: "5px 10px" }}>{c.categoryName}</td>
-              <td style={{ border: "1px solid #ccc", padding: "5px 10px", textAlign: "right" }}>{fmtMoney(c.allocatedAmountLak)}</td>
-              <td style={{ border: "1px solid #ccc", padding: "5px 10px", textAlign: "right" }}>{fmtMoney(c.spentAmount)}</td>
-              <td style={{ border: "1px solid #ccc", padding: "5px 10px", textAlign: "right" }}>{fmtMoney(c.remaining)}</td>
-            </tr>
-          ))}
+          {summary.categories.map((c, i) => {
+            const sym = getCurrencySymbol(c.currency);
+            const hasFx = c.currency !== "LAK";
+            return (
+              <tr key={c.id} style={{ background: i % 2 === 0 ? "#fff" : "#fafafa" }}>
+                <td style={{ border: "1px solid #ccc", padding: "5px 10px" }}>{c.categoryName}</td>
+                <td style={{ border: "1px solid #ccc", padding: "5px 10px", textAlign: "right" }}>
+                  {hasFx ? (
+                    <>
+                      <div style={{ fontWeight: 700 }}>{fmtOrig(c.allocatedAmount, c.currency, sym)}</div>
+                      <div style={{ fontSize: "8pt", color: "#777" }}>= {fmtMoney(c.allocatedAmountLak)}</div>
+                    </>
+                  ) : fmtMoney(c.allocatedAmountLak)}
+                </td>
+                <td style={{ border: "1px solid #ccc", padding: "5px 10px", textAlign: "right" }}>{fmtMoney(c.spentAmount)}</td>
+                <td style={{ border: "1px solid #ccc", padding: "5px 10px", textAlign: "right" }}>{fmtMoney(c.remaining)}</td>
+              </tr>
+            );
+          })}
         </tbody>
         <tfoot>
           <tr style={{ background: "#e8e8e8", fontWeight: 700 }}>
@@ -248,7 +264,18 @@ export default function PrintableReport({
                       </div>
                     )}
                   </div>
-                  <div style={{ fontWeight: 700, whiteSpace: "nowrap", fontSize: "10pt" }}>{fmtMoney(exp.amountLak)}</div>
+                  <div style={{ textAlign: "right", whiteSpace: "nowrap", flexShrink: 0 }}>
+                    {exp.currency !== "LAK" ? (
+                      <>
+                        <div style={{ fontWeight: 700, fontSize: "10pt" }}>
+                          {fmtOrig(exp.amountPaid, exp.currency, getCurrencySymbol(exp.currency))}
+                        </div>
+                        <div style={{ fontSize: "8pt", color: "#777" }}>= {fmtMoney(exp.amountLak)}</div>
+                      </>
+                    ) : (
+                      <div style={{ fontWeight: 700, fontSize: "10pt" }}>{fmtMoney(exp.amountLak)}</div>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>

@@ -63,6 +63,12 @@ export default function TripSummary() {
     return new Intl.NumberFormat("en-LA", { maximumFractionDigits: 0 }).format(val) + " ₭";
   };
 
+  const fmtOrig = (val: number, currency: string) => {
+    const sym = getCurrencySymbol(currency);
+    const decimals = ["LAK", "VND", "KRW", "JPY"].includes(currency) ? 0 : 2;
+    return sym + new Intl.NumberFormat("en-US", { maximumFractionDigits: decimals, minimumFractionDigits: 0 }).format(val);
+  };
+
   const getBalanceTypeLao = (type: string) => {
     if (type === "REFUND") return "ສົ່ງເງິນຄືນບໍລິສັດ";
     if (type === "REIMBURSE") return "ບໍລິສັດຈ່າຍຄືນໃຫ້";
@@ -236,7 +242,14 @@ export default function TripSummary() {
                 {summary.categories.map((cat, i) => (
                   <tr key={cat.id} className={`border-b border-border/30 ${i % 2 === 0 ? "" : "bg-muted/10"}`}>
                     <td className="px-3 py-2.5 font-medium">{cat.categoryName}</td>
-                    <td className="px-3 py-2.5 text-right font-num tabular-nums text-muted-foreground">{formatMoney(cat.allocatedAmountLak)}</td>
+                    <td className="px-3 py-2.5 text-right font-num tabular-nums text-muted-foreground">
+                      {cat.currency !== "LAK" ? (
+                        <div>
+                          <div className="font-bold text-foreground">{fmtOrig(cat.allocatedAmount, cat.currency)}</div>
+                          <div className="text-xs text-muted-foreground/70">= {formatMoney(cat.allocatedAmountLak)}</div>
+                        </div>
+                      ) : formatMoney(cat.allocatedAmountLak)}
+                    </td>
                     <td className="px-3 py-2.5 text-right font-num tabular-nums">{formatMoney(cat.spentAmount)}</td>
                     <td className={`px-3 py-2.5 text-right font-num font-bold tabular-nums ${cat.remaining < 0 ? "text-destructive" : "text-success"}`}>
                       {formatMoney(cat.remaining)}
@@ -305,8 +318,13 @@ export default function TripSummary() {
                         <div className="text-sm font-medium truncate">{exp.description || "—"}</div>
                         <div className="text-xs text-muted-foreground">{exp.categoryName ?? "—"}</div>
                       </div>
-                      <div className="font-num font-bold text-sm tabular-nums whitespace-nowrap shrink-0">
-                        {formatMoney(exp.amountLak)}
+                      <div className="font-num font-bold text-sm tabular-nums whitespace-nowrap shrink-0 text-right">
+                        {exp.currency !== "LAK" ? (
+                          <>
+                            <div>{fmtOrig(exp.amountPaid, exp.currency)}</div>
+                            <div className="text-xs font-normal text-muted-foreground">= {formatMoney(exp.amountLak)}</div>
+                          </>
+                        ) : formatMoney(exp.amountLak)}
                       </div>
                     </div>
                   );
