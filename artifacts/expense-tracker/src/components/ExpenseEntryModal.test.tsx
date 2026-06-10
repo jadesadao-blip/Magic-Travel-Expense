@@ -72,6 +72,7 @@ vi.mock("@workspace/api-client-react", async () => {
         );
       },
     }),
+    useGetCurrentUser: () => ({ data: { id: 1, role: "EMPLOYEE" } }),
     getGetTripQueryKey: (id: number) => ["trip", id],
     getGetTripTimelineQueryKey: (id: number) => ["trip-timeline", id],
     getGetDashboardQueryKey: () => ["dashboard"],

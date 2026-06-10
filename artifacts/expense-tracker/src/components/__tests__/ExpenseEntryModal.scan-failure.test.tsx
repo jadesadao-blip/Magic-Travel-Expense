@@ -41,6 +41,7 @@ vi.mock("@workspace/api-client-react", () => ({
     mutate: mockCreateExpenseMutate,
     isPending: false,
   }),
+  useGetCurrentUser: () => ({ data: { id: 1, role: "EMPLOYEE" } }),
   getGetTripQueryKey: (id: number) => ["/api/trips", id],
   getGetTripTimelineQueryKey: (id: number) => ["/api/trips", id, "timeline"],
   getGetDashboardQueryKey: () => ["/api/dashboard"],
