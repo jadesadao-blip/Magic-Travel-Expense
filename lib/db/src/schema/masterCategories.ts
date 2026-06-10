@@ -5,6 +5,7 @@ import {
   integer,
   boolean,
   timestamp,
+  jsonb,
 } from "drizzle-orm/pg-core";
 
 export const masterCategoriesTable = pgTable("master_categories", {
@@ -12,6 +13,11 @@ export const masterCategoriesTable = pgTable("master_categories", {
   name: text("name").notNull(),
   displayOrder: integer("display_order").notNull().default(0),
   isActive: boolean("is_active").notNull().default(true),
+  suggestionsMode: text("suggestions_mode").notNull().default("text"),
+  subItemSuggestions: jsonb("sub_item_suggestions")
+    .$type<string[]>()
+    .notNull()
+    .default([]),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

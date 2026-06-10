@@ -23,6 +23,8 @@ router.get(
         id: masterCategoriesTable.id,
         name: masterCategoriesTable.name,
         displayOrder: masterCategoriesTable.displayOrder,
+        suggestionsMode: masterCategoriesTable.suggestionsMode,
+        subItemSuggestions: masterCategoriesTable.subItemSuggestions,
       })
       .from(masterCategoriesTable)
       .where(eq(masterCategoriesTable.isActive, true))
@@ -52,6 +54,8 @@ router.get(
         name: c.name,
         displayOrder: c.displayOrder,
         isActive: c.isActive,
+        suggestionsMode: c.suggestionsMode,
+        subItemSuggestions: c.subItemSuggestions,
       })),
     );
   },
@@ -75,6 +79,8 @@ router.post(
         id: masterCategoriesTable.id,
         name: masterCategoriesTable.name,
         displayOrder: masterCategoriesTable.displayOrder,
+        suggestionsMode: masterCategoriesTable.suggestionsMode,
+        subItemSuggestions: masterCategoriesTable.subItemSuggestions,
       });
     res.status(201).json(created);
   },
@@ -90,11 +96,25 @@ router.patch(
       res.status(400).json({ error: "Invalid id" });
       return;
     }
-    const body = req.body as { name?: unknown; displayOrder?: unknown; isActive?: unknown };
+    const body = req.body as {
+      name?: unknown;
+      displayOrder?: unknown;
+      isActive?: unknown;
+      suggestionsMode?: unknown;
+      subItemSuggestions?: unknown;
+    };
     const patch: Record<string, unknown> = { updatedAt: new Date() };
     if (typeof body.name === "string" && body.name.trim().length > 0) patch.name = body.name.trim();
     if (typeof body.displayOrder === "number" && Number.isInteger(body.displayOrder)) patch.displayOrder = body.displayOrder;
     if (typeof body.isActive === "boolean") patch.isActive = body.isActive;
+    if (typeof body.suggestionsMode === "string" && (body.suggestionsMode === "text" || body.suggestionsMode === "person")) {
+      patch.suggestionsMode = body.suggestionsMode;
+    }
+    if (Array.isArray(body.subItemSuggestions)) {
+      patch.subItemSuggestions = (body.subItemSuggestions as unknown[])
+        .filter((s): s is string => typeof s === "string" && s.trim().length > 0)
+        .map((s) => s.trim());
+    }
     const [updated] = await db
       .update(masterCategoriesTable)
       .set(patch)
@@ -104,6 +124,8 @@ router.patch(
         name: masterCategoriesTable.name,
         displayOrder: masterCategoriesTable.displayOrder,
         isActive: masterCategoriesTable.isActive,
+        suggestionsMode: masterCategoriesTable.suggestionsMode,
+        subItemSuggestions: masterCategoriesTable.subItemSuggestions,
       });
     if (!updated) {
       res.status(404).json({ error: "ບໍ່ພົບໝວດໝູ່" });

@@ -666,7 +666,15 @@ export default function TripNew() {
               strategy={verticalListSortingStrategy}
             >
               <div className="space-y-3">
-                {blocks.map((block, idx) => (
+                {blocks.map((block, idx) => {
+                  const catData = masterCats?.find((c) => c.name === block.categoryName);
+                  const descriptionSuggestions =
+                    catData?.suggestionsMode === "person"
+                      ? participants
+                          .filter((p) => p.userId !== null && p.userName.length > 0)
+                          .map((p) => p.userName)
+                      : (catData?.subItemSuggestions ?? []);
+                  return (
                   <BudgetCategoryBlock
                     key={block.id}
                     block={block}
@@ -674,10 +682,12 @@ export default function TripNew() {
                     categoryNames={categoryNames}
                     usedCategories={usedCategories}
                     availableCurrencies={availableCurrencies}
+                    descriptionSuggestions={descriptionSuggestions}
                     onChange={(updated) => updateBlock(idx, updated)}
                     onRemove={() => removeBlock(idx)}
                   />
-                ))}
+                  );
+                })}
               </div>
             </SortableContext>
           </DndContext>

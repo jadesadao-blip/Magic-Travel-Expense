@@ -15,7 +15,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Pencil, Check, X, Trash2, ArrowLeft, ShieldAlert } from "lucide-react";
+import { Plus, Pencil, Check, X, Trash2, ArrowLeft, ShieldAlert, Users, AlignLeft } from "lucide-react";
 
 export default function AdminCategories() {
   const [, setLocation] = useLocation();
@@ -43,9 +43,12 @@ export default function AdminCategories() {
 
   const [newName, setNewName] = useState("");
   const [newOrder, setNewOrder] = useState("0");
+
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editName, setEditName] = useState("");
   const [editOrder, setEditOrder] = useState("0");
+  const [editMode, setEditMode] = useState<"text" | "person">("text");
+  const [editSuggestions, setEditSuggestions] = useState("");
 
   if (userLoading) {
     return (
@@ -82,12 +85,26 @@ export default function AdminCategories() {
     setEditingId(cat.id);
     setEditName(cat.name);
     setEditOrder(String(cat.displayOrder));
+    setEditMode((cat.suggestionsMode as "text" | "person") ?? "text");
+    setEditSuggestions((cat.subItemSuggestions ?? []).join("\n"));
   };
 
   const handleUpdate = async (id: number) => {
     if (!editName.trim()) return;
+    const suggestions = editSuggestions
+      .split("\n")
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
     try {
-      await updateMut.mutateAsync({ id, data: { name: editName.trim(), displayOrder: Number(editOrder) || 0 } });
+      await updateMut.mutateAsync({
+        id,
+        data: {
+          name: editName.trim(),
+          displayOrder: Number(editOrder) || 0,
+          suggestionsMode: editMode,
+          subItemSuggestions: editMode === "text" ? suggestions : [],
+        },
+      });
       setEditingId(null);
       toast({ title: "ແກ້ໄຂສຳເລັດ" });
     } catch {
@@ -128,7 +145,7 @@ export default function AdminCategories() {
         </button>
         <div>
           <h1 className="text-xl font-bold">ຈັດການໝວດໝູ່ຫຼັກ</h1>
-          <p className="text-xs text-muted-foreground">ໝວດໝູ່ທີ່ອະນຸຍາດໃນລະບົບ</p>
+          <p className="text-xs text-muted-foreground">ໝວດໝູ່ ແລະ ລາຍການ Suggestion ສຳລັບແຕ່ລະໝວດໝູ່</p>
         </div>
       </div>
 
@@ -167,7 +184,7 @@ export default function AdminCategories() {
         <CardContent className="p-4 space-y-2">
           <div className="flex items-center justify-between mb-3">
             <p className="text-sm font-bold">ໝວດໝູ່ທີ່ໃຊ້ງານ ({active.length})</p>
-            <p className="text-xs text-muted-foreground">ລຳດັບ · ຊື່ · ຈັດການ</p>
+            <p className="text-xs text-muted-foreground">ກົດ ✏ ເພື່ອຕັ້ງ Suggestion</p>
           </div>
 
           {isLoading && <p className="text-sm text-muted-foreground py-4 text-center">ກຳລັງໂຫຼດ...</p>}
@@ -179,43 +196,116 @@ export default function AdminCategories() {
           )}
 
           {active.map((cat) => (
-            <div key={cat.id} className="flex items-center gap-2 p-3 rounded-xl border border-border bg-card/50">
+            <div key={cat.id} className="rounded-xl border border-border bg-card/50 overflow-hidden">
               {editingId === cat.id ? (
-                <>
-                  <span className="text-xs text-muted-foreground w-4 shrink-0">#</span>
-                  <Input
-                    value={editName}
-                    onChange={(e) => setEditName(e.target.value)}
-                    className="flex-1 h-8 text-sm"
-                    onKeyDown={(e) => e.key === "Enter" && handleUpdate(cat.id)}
-                    autoFocus
-                  />
-                  <Input
-                    type="number"
-                    value={editOrder}
-                    onChange={(e) => setEditOrder(e.target.value)}
-                    className="w-16 h-8 text-sm shrink-0"
-                  />
-                  <button
-                    onClick={() => handleUpdate(cat.id)}
-                    disabled={updateMut.isPending}
-                    className="w-7 h-7 flex items-center justify-center rounded text-green-500 hover:bg-green-500/10 shrink-0"
-                  >
-                    <Check className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={() => setEditingId(null)}
-                    className="w-7 h-7 flex items-center justify-center rounded text-muted-foreground hover:bg-muted shrink-0"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </>
+                <div className="p-3 space-y-3">
+                  {/* Row 1: name + order + actions */}
+                  <div className="flex items-center gap-2">
+                    <Input
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      className="flex-1 h-8 text-sm"
+                      onKeyDown={(e) => e.key === "Enter" && handleUpdate(cat.id)}
+                      autoFocus
+                    />
+                    <Input
+                      type="number"
+                      value={editOrder}
+                      onChange={(e) => setEditOrder(e.target.value)}
+                      className="w-16 h-8 text-sm shrink-0"
+                    />
+                    <button
+                      onClick={() => handleUpdate(cat.id)}
+                      disabled={updateMut.isPending}
+                      className="w-7 h-7 flex items-center justify-center rounded text-green-500 hover:bg-green-500/10 shrink-0"
+                    >
+                      <Check className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => setEditingId(null)}
+                      className="w-7 h-7 flex items-center justify-center rounded text-muted-foreground hover:bg-muted shrink-0"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Row 2: suggestions mode */}
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                      Suggestion ລາຍການຍ່ອຍ
+                    </p>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditMode("person")}
+                        className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full border font-medium transition-all ${
+                          editMode === "person"
+                            ? "bg-primary text-primary-foreground border-primary"
+                            : "border-border text-muted-foreground hover:border-primary/40"
+                        }`}
+                      >
+                        <Users className="w-3 h-3" />
+                        ຊື່ຜູ້ເດີນທາງ
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditMode("text")}
+                        className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full border font-medium transition-all ${
+                          editMode === "text"
+                            ? "bg-primary text-primary-foreground border-primary"
+                            : "border-border text-muted-foreground hover:border-primary/40"
+                        }`}
+                      >
+                        <AlignLeft className="w-3 h-3" />
+                        ລາຍການກຳໜົດເອງ
+                      </button>
+                    </div>
+
+                    {editMode === "person" && (
+                      <p className="text-xs text-muted-foreground bg-muted/40 rounded-lg px-3 py-2">
+                        ✓ Suggestion ຈະດຶງຊື່ຜູ້ເດີນທາງທີ່ເລືອກໃນ Trip ອັດຕໂນມັດ
+                      </p>
+                    )}
+
+                    {editMode === "text" && (
+                      <div className="space-y-1">
+                        <p className="text-[10px] text-muted-foreground">
+                          ໃສ່ລາຍການ 1 ຕໍ່ 1 ແຖວ (ກົດ Enter ຂຶ້ນແຖວໃໝ່)
+                        </p>
+                        <textarea
+                          value={editSuggestions}
+                          onChange={(e) => setEditSuggestions(e.target.value)}
+                          rows={5}
+                          placeholder={"ຄ່າອາຫານ (Meals)\nຄ່າເດີນທາງ (Transport)\nຄ່າຮັບຮອງ (VIP)\nຄ່າອື່ນໆ (Others)"}
+                          className="w-full text-xs bg-background border border-border rounded px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary resize-none"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
               ) : (
-                <>
+                <div className="flex items-center gap-2 p-3">
                   <span className="text-xs text-muted-foreground w-6 shrink-0 text-center font-mono">
                     {cat.displayOrder}
                   </span>
-                  <span className="flex-1 text-sm font-medium min-w-0 truncate">{cat.name}</span>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium truncate">{cat.name}</p>
+                    <div className="flex items-center gap-1 mt-0.5">
+                      {cat.suggestionsMode === "person" ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] text-primary font-semibold">
+                          <Users className="w-2.5 h-2.5" />
+                          ຊື່ຜູ້ເດີນທາງ
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
+                          <AlignLeft className="w-2.5 h-2.5" />
+                          {(cat.subItemSuggestions ?? []).length > 0
+                            ? `${(cat.subItemSuggestions ?? []).length} ລາຍການ`
+                            : "ບໍ່ມີ Suggestion"}
+                        </span>
+                      )}
+                    </div>
+                  </div>
                   <button
                     onClick={() => handleToggle(cat)}
                     disabled={updateMut.isPending}
@@ -236,7 +326,7 @@ export default function AdminCategories() {
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
-                </>
+                </div>
               )}
             </div>
           ))}

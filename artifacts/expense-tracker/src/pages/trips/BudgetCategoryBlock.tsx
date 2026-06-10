@@ -14,13 +14,6 @@ import type { SubItem, CategoryBlock } from "./tripTypes";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 
-const DESCRIPTION_SUGGESTIONS = [
-  "ຄ່າອາຫານ (Meals)",
-  "ຄ່າເດີນທາງ (Transport)",
-  "ຄ່າຮັບຮອງ (VIP)",
-  "ຄ່າລົງທະບຽນ (Registration)",
-  "ຄ່າທິບ (Tips)",
-];
 
 const ROMAN = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV","XVI","XVII","XVIII","XIX","XX"];
 function toRoman(n: number) { return ROMAN[n - 1] ?? String(n); }
@@ -36,6 +29,7 @@ interface Props {
   categoryNames: string[];
   usedCategories: string[];
   availableCurrencies: string[];
+  descriptionSuggestions: string[];
   onChange: (updated: CategoryBlock) => void;
   onRemove: () => void;
 }
@@ -46,6 +40,7 @@ export default function BudgetCategoryBlock({
   categoryNames,
   usedCategories,
   availableCurrencies,
+  descriptionSuggestions,
   onChange,
   onRemove,
 }: Props) {
@@ -163,9 +158,9 @@ export default function BudgetCategoryBlock({
       {/* Sub-items */}
       <div className="p-3 space-y-2">
         {/* Datalist for description suggestions (non-auto-managed blocks only) */}
-        {!blockIsAutoManaged && (
+        {!blockIsAutoManaged && descriptionSuggestions.length > 0 && (
           <datalist id={`desc-suggestions-${block.id}`}>
-            {DESCRIPTION_SUGGESTIONS.map((s) => (
+            {descriptionSuggestions.map((s) => (
               <option key={s} value={s} />
             ))}
           </datalist>

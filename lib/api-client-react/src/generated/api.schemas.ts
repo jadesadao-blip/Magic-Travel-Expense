@@ -394,6 +394,8 @@ export interface MasterCategory {
   id: number;
   name: string;
   displayOrder: number;
+  suggestionsMode: string;
+  subItemSuggestions: string[];
 }
 
 export interface MasterCategoryAdmin {
@@ -401,6 +403,8 @@ export interface MasterCategoryAdmin {
   name: string;
   displayOrder: number;
   isActive: boolean;
+  suggestionsMode: string;
+  subItemSuggestions: string[];
 }
 
 export interface MasterCategoryInput {
@@ -414,5 +418,7 @@ export interface MasterCategoryUpdate {
   name?: string;
   displayOrder?: number;
   isActive?: boolean;
+  suggestionsMode?: string;
+  subItemSuggestions?: string[];
 }
 
