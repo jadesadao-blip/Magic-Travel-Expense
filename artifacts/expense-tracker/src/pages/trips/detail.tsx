@@ -1015,7 +1015,7 @@ export default function TripDetail() {
       </div>
 
       {/* ── Modals ── */}
-      {!isLocked && (
+      {(!isLocked || isSuperAdmin) && (
         <>
           <ExpenseEntryModal
             trip={trip}

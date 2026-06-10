@@ -35,8 +35,11 @@ export default function GlobalAddExpense() {
   const { data: trips } = useListTrips({
     query: { queryKey: getListTripsQueryKey() },
   });
-  // Only trips the current user owns can receive new expenses
-  const ownTrips = trips?.filter((t) => t.ownerId === currentUser?.id);
+  const isSuperAdmin = currentUser?.role === "SUPER_ADMIN";
+  // SUPER_ADMIN can add expenses to any trip; others only to their own
+  const ownTrips = isSuperAdmin
+    ? trips
+    : trips?.filter((t) => t.ownerId === currentUser?.id);
 
   const { data: tripDetail } = useGetTrip(selectedTripId ?? 0, {
     query: {
