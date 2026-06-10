@@ -45,9 +45,7 @@ interface AdminUser {
   levelName: string | null;
 }
 
-const BASE_ROLE_OPTIONS = ["EMPLOYEE", "MANAGER", "FINANCE", "ADMIN"] as const;
-type BaseRole = (typeof BASE_ROLE_OPTIONS)[number];
-type AssignableRole = BaseRole | "SUPER_ADMIN";
+type AssignableRole = "EMPLOYEE" | "MANAGER" | "FINANCE" | "ADMIN" | "SUPER_ADMIN";
 
 const ROLE_LABELS: Record<string, string> = {
   EMPLOYEE: "ພະນັກງານ",
