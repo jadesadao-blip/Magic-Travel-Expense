@@ -7,6 +7,7 @@ import {
   jsonb,
   timestamp,
   boolean,
+  index,
 } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -19,30 +20,37 @@ export type TripParticipant = {
   accommodationRate: number;
 };
 
-export const tripsTable = pgTable("trips", {
-  id: serial("id").primaryKey(),
-  ownerId: integer("owner_id").notNull(),
-  tripName: text("trip_name").notNull(),
-  destination: text("destination"),
-  startDate: date("start_date", { mode: "string" }).notNull(),
-  endDate: date("end_date", { mode: "string" }).notNull(),
-  baseCurrency: text("base_currency").notNull().default("LAK"),
-  status: text("status").notNull().default("DRAFT"),
-  exchangeRates: jsonb("exchange_rates")
-    .$type<TripExchangeRate[]>()
-    .notNull()
-    .default([]),
-  participants: jsonb("participants").$type<TripParticipant[]>(),
-  planEdited: boolean("plan_edited").notNull().default(false),
-  rejectionNote: text("rejection_note"),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .notNull()
-    .defaultNow()
-    .$onUpdate(() => new Date()),
-});
+export const tripsTable = pgTable(
+  "trips",
+  {
+    id: serial("id").primaryKey(),
+    ownerId: integer("owner_id").notNull(),
+    tripName: text("trip_name").notNull(),
+    destination: text("destination"),
+    startDate: date("start_date", { mode: "string" }).notNull(),
+    endDate: date("end_date", { mode: "string" }).notNull(),
+    baseCurrency: text("base_currency").notNull().default("LAK"),
+    status: text("status").notNull().default("DRAFT"),
+    exchangeRates: jsonb("exchange_rates")
+      .$type<TripExchangeRate[]>()
+      .notNull()
+      .default([]),
+    participants: jsonb("participants").$type<TripParticipant[]>(),
+    planEdited: boolean("plan_edited").notNull().default(false),
+    rejectionNote: text("rejection_note"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index("trips_owner_id_status_idx").on(table.ownerId, table.status),
+    index("trips_start_date_idx").on(table.startDate),
+  ],
+);
 
 export const insertTripSchema = createInsertSchema(tripsTable).omit({
   id: true,

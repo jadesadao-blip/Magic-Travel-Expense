@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { desc, eq, asc, inArray, and } from "drizzle-orm";
+import { desc, eq, asc, inArray, and, gte, lte, ilike, or, count } from "drizzle-orm";
 import {
   db,
   tripsTable,
@@ -23,7 +23,6 @@ import {
   GetTripTimelineResponse,
   GetTripSummaryParams,
   GetTripSummaryResponse,
-  ListTripsResponse,
   ListExchangeLogsParams,
   ListExchangeLogsResponse,
   CreateExchangeLogParams,
@@ -58,17 +57,88 @@ async function loadTripWithOwner(
   return row ?? null;
 }
 
+// ── List-trips query param helpers ─────────────────────────────────────────
+
+const VALID_TRIP_STATUSES = ["DRAFT", "ACTIVE", "SUBMITTED", "APPROVED", "CLEARED", "REJECTED"];
+const VALID_SORT_FIELDS = ["created_at", "start_date", "end_date", "trip_name"];
+
+function parseListTripsQuery(q: Record<string, string | undefined>) {
+  const page = Math.max(1, parseInt(String(q.page ?? "1")) || 1);
+  const rawLimit = parseInt(String(q.limit ?? "20")) || 20;
+  const limit = Math.min(100, Math.max(1, rawLimit));
+  const statusRaw = q.status ? q.status.split(",").map((s) => s.trim()).filter(Boolean) : null;
+  if (statusRaw && !statusRaw.every((s) => VALID_TRIP_STATUSES.includes(s))) {
+    return { error: "Invalid status filter value" } as const;
+  }
+  const sortByRaw = q.sortBy ?? "";
+  const sortBy = VALID_SORT_FIELDS.includes(sortByRaw) ? sortByRaw : "created_at";
+  const sortOrder: "asc" | "desc" = q.sortOrder === "asc" ? "asc" : "desc";
+  return {
+    page,
+    limit,
+    statusFilter: statusRaw,
+    from: q.from ?? null,
+    to: q.to ?? null,
+    department: q.department ?? null,
+    ownerId: q.ownerId ? parseInt(q.ownerId) || null : null,
+    searchQ: q.q ?? null,
+    sortBy,
+    sortOrder,
+  };
+}
+
 router.get("/trips", requireAuth, async (req, res): Promise<void> => {
   const user = req.appUser!;
-  const seeAll = canSeeAllTrips(user);
+  const parsed = parseListTripsQuery(req.query as Record<string, string | undefined>);
+  if ("error" in parsed) {
+    res.status(400).json({ error: parsed.error });
+    return;
+  }
 
-  const trips = await db
-    .select({ trip: tripsTable, ownerName: usersTable.fullName })
-    .from(tripsTable)
-    .innerJoin(usersTable, eq(tripsTable.ownerId, usersTable.id))
-    .where(seeAll ? undefined : eq(tripsTable.ownerId, user.id))
-    .orderBy(desc(tripsTable.createdAt));
+  const { page, limit, statusFilter, from, to, department, ownerId, searchQ, sortBy, sortOrder } = parsed;
+  const canSeeAll = canSeeAllTrips(user) || user.role === "MANAGER";
+  const offset = (page - 1) * limit;
 
+  const conditions = [];
+  if (!canSeeAll) conditions.push(eq(tripsTable.ownerId, user.id));
+  if (statusFilter && statusFilter.length > 0) conditions.push(inArray(tripsTable.status, statusFilter));
+  if (from) conditions.push(gte(tripsTable.startDate, from));
+  if (to) conditions.push(lte(tripsTable.startDate, to));
+  if (canSeeAll && department) conditions.push(eq(usersTable.department, department));
+  if (canSeeAll && ownerId) conditions.push(eq(tripsTable.ownerId, ownerId));
+  if (searchQ) {
+    const pattern = `%${searchQ}%`;
+    conditions.push(or(ilike(tripsTable.tripName, pattern), ilike(tripsTable.destination, pattern))!);
+  }
+
+  const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+  const sortColumnMap: Record<string, typeof tripsTable.createdAt | typeof tripsTable.startDate | typeof tripsTable.endDate | typeof tripsTable.tripName> = {
+    created_at: tripsTable.createdAt,
+    start_date: tripsTable.startDate,
+    end_date: tripsTable.endDate,
+    trip_name: tripsTable.tripName,
+  };
+  const sortColumn = sortColumnMap[sortBy] ?? tripsTable.createdAt;
+  const orderExpr = sortOrder === "asc" ? asc(sortColumn) : desc(sortColumn);
+
+  const [trips, countRows] = await Promise.all([
+    db
+      .select({ trip: tripsTable, ownerName: usersTable.fullName })
+      .from(tripsTable)
+      .innerJoin(usersTable, eq(tripsTable.ownerId, usersTable.id))
+      .where(whereClause)
+      .orderBy(orderExpr)
+      .limit(limit)
+      .offset(offset),
+    db
+      .select({ total: count() })
+      .from(tripsTable)
+      .innerJoin(usersTable, eq(tripsTable.ownerId, usersTable.id))
+      .where(whereClause),
+  ]);
+
+  const total = countRows[0]?.total ?? 0;
   const tripIds = trips.map((t) => t.trip.id);
   const [budgetMap, spentMap, topCatMap] = await Promise.all([
     budgetByTrips(tripIds),
@@ -76,19 +146,28 @@ router.get("/trips", requireAuth, async (req, res): Promise<void> => {
     topCategoryByTrips(tripIds),
   ]);
 
-  res.json(
-    ListTripsResponse.parse(
-      trips.map(({ trip, ownerName }) => ({
-        ...serializeTrip(
-          trip,
-          ownerName,
-          budgetMap.get(trip.id) ?? 0,
-          spentMap.get(trip.id) ?? 0,
-        ),
-        topCategory: topCatMap.get(trip.id) ?? null,
-      })),
-    ),
-  );
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  res.json({
+    data: trips.map(({ trip, ownerName }) => ({
+      ...serializeTrip(trip, ownerName, budgetMap.get(trip.id) ?? 0, spentMap.get(trip.id) ?? 0),
+      topCategory: topCatMap.get(trip.id) ?? null,
+    })),
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages,
+      hasNext: page < totalPages,
+      hasPrev: page > 1,
+    },
+    filters: {
+      ...(statusFilter ? { status: statusFilter } : {}),
+      ...(from ? { from } : {}),
+      ...(to ? { to } : {}),
+      ...(department && canSeeAll ? { department } : {}),
+      ...(searchQ ? { q: searchQ } : {}),
+    },
+  });
 });
 
 router.post("/trips", requireAuth, async (req, res): Promise<void> => {
