@@ -859,6 +859,10 @@ components:
           type: boolean
         rejectionNote:
           type: ["string", "null"]
+        noBillLimitLak:
+          type: ["number", "null"]
+        noBillCount:
+          type: integer
         topCategory:
           nullable: true
           type: object
@@ -919,6 +923,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TripParticipant"
+        noBillLimitLak:
+          type: ["number", "null"]
 
     TripUpdate:
       type: object
@@ -952,6 +958,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TripParticipant"
+        noBillLimitLak:
+          type: ["number", "null"]
 
     BudgetCategory:
       type: object
@@ -1219,6 +1227,41 @@ components:
           items:
             $ref: "#/components/schemas/Expense"
 
+    NoBillSummaryExpense:
+      type: object
+      required: [id, description, amountLak, expenseDate, remark, recordedBy]
+      properties:
+        id:
+          type: integer
+        description:
+          type: string
+        amountLak:
+          type: number
+        expenseDate:
+          type: string
+          format: date
+        remark:
+          type: ["string", "null"]
+        recordedBy:
+          type: ["string", "null"]
+
+    NoBillSummary:
+      type: object
+      required: [count, totalAmountLak, isOverLimit, expenses]
+      properties:
+        count:
+          type: integer
+        totalAmountLak:
+          type: number
+        limitLak:
+          type: ["number", "null"]
+        isOverLimit:
+          type: boolean
+        expenses:
+          type: array
+          items:
+            $ref: "#/components/schemas/NoBillSummaryExpense"
+
     TripSummary:
       type: object
       required:
@@ -1250,6 +1293,74 @@ components:
         balanceType:
           type: string
           enum: [REFUND, REIMBURSE, BALANCED]
+        advanceAmountLak:
+          type: number
+        settlementAmount:
+          type: number
+        settlementDirection:
+          type: string
+          enum: [REIMBURSE, RETURN, SETTLED]
+        settlement:
+          nullable: true
+          type: object
+          required: [id, tripId, actualTotalLak, advanceAmountLak, settlementAmount, paymentMethod, createdAt]
+          properties:
+            id:
+              type: integer
+            tripId:
+              type: integer
+            actualTotalLak:
+              type: number
+            advanceAmountLak:
+              type: number
+            settlementAmount:
+              type: number
+            settlementFormula:
+              type: ["string", "null"]
+            paymentMethod:
+              type: string
+            bankReference:
+              type: ["string", "null"]
+            paymentNote:
+              type: ["string", "null"]
+            settledById:
+              type: ["integer", "null"]
+            settledAt:
+              type: ["string", "null"]
+              format: date-time
+            createdAt:
+              type: string
+              format: date-time
+        noBillSummary:
+          $ref: "#/components/schemas/NoBillSummary"
+        budgetSummary:
+          type: object
+          required: [totalAllocatedLak, totalActualLak, totalVarianceLak, overBudgetCount, overBudgetCategories]
+          properties:
+            totalAllocatedLak:
+              type: number
+            totalActualLak:
+              type: number
+            totalVarianceLak:
+              type: number
+            overBudgetCount:
+              type: integer
+            overBudgetCategories:
+              type: array
+              items:
+                type: object
+                required: [categoryName, allocatedLak, actualLak, overageAmountLak, overagePercent]
+                properties:
+                  categoryName:
+                    type: string
+                  allocatedLak:
+                    type: number
+                  actualLak:
+                    type: number
+                  overageAmountLak:
+                    type: number
+                  overagePercent:
+                    type: number
         categories:
           type: array
           items:

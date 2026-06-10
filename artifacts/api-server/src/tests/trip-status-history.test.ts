@@ -257,6 +257,7 @@ vi.mock("@workspace/db", () => ({
   exchangeLogsTable: {},
   tripStatusHistoryTable: {},
   tripSettlementsTable: { __table: "tripSettlements" },
+  advanceCashRecordsTable: { amountLak: "amountLak", tripId: "tripId", givenById: "givenById", givenAt: "givenAt" },
 }));
 
 // ---------------------------------------------------------------------------

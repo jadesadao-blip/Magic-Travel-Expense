@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, eq, asc } from "drizzle-orm";
+import { and, eq, asc, sql, ne } from "drizzle-orm";
 import {
   db,
   tripsTable,
@@ -194,6 +194,23 @@ router.post(
 
     const amountLak = data.amountPaid * data.exchangeRate;
 
+    if (data.isNoBill && trip.noBillLimitLak != null) {
+      const [agg] = await db
+        .select({ total: sql<number>`coalesce(sum(${dailyExpensesTable.amountLak}), 0)` })
+        .from(dailyExpensesTable)
+        .where(and(eq(dailyExpensesTable.tripId, trip.id), eq(dailyExpensesTable.isNoBill, true)));
+      const currentTotalLak = Number(agg?.total ?? 0);
+      if (currentTotalLak + amountLak > trip.noBillLimitLak) {
+        res.status(400).json({
+          error: "NO_BILL_LIMIT_EXCEEDED",
+          currentTotalLak,
+          limitLak: trip.noBillLimitLak,
+          thisExpenseLak: amountLak,
+        });
+        return;
+      }
+    }
+
     const [expense] = await db
       .insert(dailyExpensesTable)
       .values({
@@ -344,6 +361,27 @@ router.patch(
     const amountPaid = data.amountPaid ?? existing.amountPaid;
     const exchangeRate = data.exchangeRate ?? existing.exchangeRate;
     const amountLak = amountPaid * exchangeRate;
+
+    if (nextIsNoBill && trip.noBillLimitLak != null) {
+      const [agg] = await db
+        .select({ total: sql<number>`coalesce(sum(${dailyExpensesTable.amountLak}), 0)` })
+        .from(dailyExpensesTable)
+        .where(and(
+          eq(dailyExpensesTable.tripId, trip.id),
+          eq(dailyExpensesTable.isNoBill, true),
+          ne(dailyExpensesTable.id, existing.id),
+        ));
+      const currentTotalLak = Number(agg?.total ?? 0);
+      if (currentTotalLak + amountLak > trip.noBillLimitLak) {
+        res.status(400).json({
+          error: "NO_BILL_LIMIT_EXCEEDED",
+          currentTotalLak,
+          limitLak: trip.noBillLimitLak,
+          thisExpenseLak: amountLak,
+        });
+        return;
+      }
+    }
 
     const [updated] = await db
       .update(dailyExpensesTable)

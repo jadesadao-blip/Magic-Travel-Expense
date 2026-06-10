@@ -138,6 +138,9 @@ export interface Trip {
   planEdited?: boolean;
   /** @nullable */
   rejectionNote?: string | null;
+  /** @nullable */
+  noBillLimitLak?: number | null;
+  noBillCount?: number;
   topCategory?: TripTopCategory;
   participants?: TripParticipant[];
 }
@@ -189,6 +192,8 @@ export interface TripInput {
   exchangeRates?: ExchangeRate[];
   categories?: CategoryInput[];
   participants?: TripParticipant[];
+  /** @nullable */
+  noBillLimitLak?: number | null;
 }
 
 export type TripUpdateStatus = typeof TripUpdateStatus[keyof typeof TripUpdateStatus];
@@ -214,6 +219,8 @@ export interface TripUpdate {
   exchangeRates?: ExchangeRate[];
   replaceCategories?: CategoryInput[] | null;
   participants?: TripParticipant[];
+  /** @nullable */
+  noBillLimitLak?: number | null;
 }
 
 export interface CategoryUpdate {
@@ -368,6 +375,26 @@ export interface TimelineDay {
   expenses: Expense[];
 }
 
+export interface NoBillSummaryExpense {
+  id: number;
+  description: string;
+  amountLak: number;
+  expenseDate: string;
+  /** @nullable */
+  remark: string | null;
+  /** @nullable */
+  recordedBy: string | null;
+}
+
+export interface NoBillSummary {
+  count: number;
+  totalAmountLak: number;
+  /** @nullable */
+  limitLak?: number | null;
+  isOverLimit: boolean;
+  expenses: NoBillSummaryExpense[];
+}
+
 export type TripSummaryBalanceType = typeof TripSummaryBalanceType[keyof typeof TripSummaryBalanceType];
 
 
@@ -376,6 +403,51 @@ export const TripSummaryBalanceType = {
   REIMBURSE: 'REIMBURSE',
   BALANCED: 'BALANCED',
 } as const;
+
+export type TripSummarySettlementDirection = typeof TripSummarySettlementDirection[keyof typeof TripSummarySettlementDirection];
+
+
+export const TripSummarySettlementDirection = {
+  REIMBURSE: 'REIMBURSE',
+  RETURN: 'RETURN',
+  SETTLED: 'SETTLED',
+} as const;
+
+export type TripSummarySettlement = {
+  id: number;
+  tripId: number;
+  actualTotalLak: number;
+  advanceAmountLak: number;
+  settlementAmount: number;
+  /** @nullable */
+  settlementFormula?: string | null;
+  paymentMethod: string;
+  /** @nullable */
+  bankReference?: string | null;
+  /** @nullable */
+  paymentNote?: string | null;
+  /** @nullable */
+  settledById?: number | null;
+  /** @nullable */
+  settledAt?: string | null;
+  createdAt: string;
+} | null;
+
+export type TripSummaryBudgetSummaryOverBudgetCategoriesItem = {
+  categoryName: string;
+  allocatedLak: number;
+  actualLak: number;
+  overageAmountLak: number;
+  overagePercent: number;
+};
+
+export type TripSummaryBudgetSummary = {
+  totalAllocatedLak: number;
+  totalActualLak: number;
+  totalVarianceLak: number;
+  overBudgetCount: number;
+  overBudgetCategories: TripSummaryBudgetSummaryOverBudgetCategoriesItem[];
+};
 
 export interface TripSummary {
   tripId: number;
@@ -386,6 +458,12 @@ export interface TripSummary {
   totalSpent: number;
   balance: number;
   balanceType: TripSummaryBalanceType;
+  advanceAmountLak?: number;
+  settlementAmount?: number;
+  settlementDirection?: TripSummarySettlementDirection;
+  settlement?: TripSummarySettlement;
+  noBillSummary?: NoBillSummary;
+  budgetSummary?: TripSummaryBudgetSummary;
   categories: BudgetCategory[];
   days: TimelineDay[];
 }

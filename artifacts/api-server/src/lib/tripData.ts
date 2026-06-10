@@ -1,4 +1,4 @@
-import { eq, inArray, sql } from "drizzle-orm";
+import { eq, inArray, sql, and } from "drizzle-orm";
 import {
   db,
   budgetCategoriesTable,
@@ -153,6 +153,7 @@ export function serializeTrip(
   ownerName: string,
   totalBudget: number,
   totalSpent: number,
+  noBillCount?: number,
 ) {
   return {
     id: trip.id,
@@ -170,8 +171,27 @@ export function serializeTrip(
     createdAt: trip.createdAt,
     planEdited: trip.planEdited ?? false,
     rejectionNote: trip.rejectionNote ?? null,
+    noBillLimitLak: trip.noBillLimitLak ?? null,
+    noBillCount: noBillCount ?? 0,
     participants: (trip.participants as { userId: number | null; userName: string; role: string; accommodationRate: number; levelNumber?: number | null }[] | null) ?? undefined,
   };
+}
+
+export async function noBillCountByTrips(
+  tripIds: number[],
+): Promise<Map<number, number>> {
+  const map = new Map<number, number>();
+  if (tripIds.length === 0) return map;
+  const rows = await db
+    .select({
+      tripId: dailyExpensesTable.tripId,
+      cnt: sql<number>`cast(count(*) as integer)`,
+    })
+    .from(dailyExpensesTable)
+    .where(and(inArray(dailyExpensesTable.tripId, tripIds), eq(dailyExpensesTable.isNoBill, true)))
+    .groupBy(dailyExpensesTable.tripId);
+  for (const r of rows) map.set(r.tripId, Number(r.cnt));
+  return map;
 }
 
 /**

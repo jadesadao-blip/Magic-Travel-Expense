@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import * as zod from 'zod';
+import { TripSettlementRecord } from '../manual';
 
 
 /**
@@ -101,112 +102,6 @@ export const ListTemplatesResponse = zod.array(ListTemplatesResponseItem)
 
 
 /**
- * @summary Get a single trip template by id
- */
-export const GetTemplateParams = zod.object({
-  "id": zod.coerce.number()
-})
-
-export const GetTemplateResponse = zod.object({
-  "id": zod.string(),
-  "name": zod.string(),
-  "description": zod.string().nullish(),
-  "baseCurrency": zod.string(),
-  "categories": zod.array(zod.object({
-  "categoryName": zod.string(),
-  "allocatedAmount": zod.number()
-}))
-})
-
-
-/**
- * @summary Create a trip template (ADMIN+)
- */
-export const CreateTemplateBody = zod.object({
-  "name": zod.string().min(1).max(100),
-  "description": zod.string().optional(),
-  "baseCurrency": zod.string().optional(),
-  "categories": zod.array(zod.object({
-  "categoryName": zod.string().min(1),
-  "allocatedAmount": zod.number()
-})).min(1)
-})
-
-export const CreateTemplateResponse = zod.object({
-  "id": zod.string(),
-  "name": zod.string(),
-  "description": zod.string().nullish(),
-  "baseCurrency": zod.string(),
-  "categories": zod.array(zod.object({
-  "categoryName": zod.string(),
-  "allocatedAmount": zod.number()
-}))
-})
-
-
-/**
- * @summary Update a trip template (ADMIN+)
- */
-export const UpdateTemplateParams = zod.object({
-  "id": zod.coerce.number()
-})
-
-export const UpdateTemplateBody = zod.object({
-  "name": zod.string().min(1).max(100).optional(),
-  "description": zod.string().nullish(),
-  "baseCurrency": zod.string().optional(),
-  "categories": zod.array(zod.object({
-  "categoryName": zod.string().min(1),
-  "allocatedAmount": zod.number()
-})).min(1).optional()
-})
-
-export const UpdateTemplateResponse = zod.object({
-  "id": zod.string(),
-  "name": zod.string(),
-  "description": zod.string().nullish(),
-  "baseCurrency": zod.string(),
-  "categories": zod.array(zod.object({
-  "categoryName": zod.string(),
-  "allocatedAmount": zod.number()
-}))
-})
-
-
-/**
- * @summary Delete a trip template (ADMIN+)
- */
-export const DeleteTemplateParams = zod.object({
-  "id": zod.coerce.number()
-})
-
-
-/**
- * @summary Save a trip's budget categories as a new template (ADMIN+)
- */
-export const SaveAsTemplateParams = zod.object({
-  "tripId": zod.coerce.number()
-})
-
-export const SaveAsTemplateBody = zod.object({
-  "name": zod.string().min(1).max(100),
-  "description": zod.string().optional(),
-  "baseCurrency": zod.string().optional()
-})
-
-export const SaveAsTemplateResponse = zod.object({
-  "id": zod.string(),
-  "name": zod.string(),
-  "description": zod.string().nullish(),
-  "baseCurrency": zod.string(),
-  "categories": zod.array(zod.object({
-  "categoryName": zod.string(),
-  "allocatedAmount": zod.number()
-}))
-})
-
-
-/**
  * @summary Aggregate dashboard summary
  */
 
@@ -217,7 +112,6 @@ export const GetDashboardResponse = zod.object({
   "activeTrips": zod.number(),
   "totalBudget": zod.number(),
   "totalSpent": zod.number(),
-  "tripsWithOverBudget": zod.number(),
   "recentTrips": zod.array(zod.object({
   "id": zod.number(),
   "tripName": zod.string(),
@@ -237,12 +131,13 @@ export const GetDashboardResponse = zod.object({
   "createdAt": zod.coerce.date(),
   "planEdited": zod.boolean().optional(),
   "rejectionNote": zod.string().nullish(),
+  "noBillLimitLak": zod.number().nullish(),
+  "noBillCount": zod.number().optional(),
   "topCategory": zod.object({
   "categoryName": zod.string(),
   "pct": zod.number(),
   "over": zod.boolean()
 }).nullish(),
-  "hasOverBudget": zod.boolean(),
   "participants": zod.array(zod.object({
   "userId": zod.number().nullish(),
   "userName": zod.string(),
@@ -284,12 +179,13 @@ export const ListTripsResponseItem = zod.object({
   "createdAt": zod.coerce.date(),
   "planEdited": zod.boolean().optional(),
   "rejectionNote": zod.string().nullish(),
+  "noBillLimitLak": zod.number().nullish(),
+  "noBillCount": zod.number().optional(),
   "topCategory": zod.object({
   "categoryName": zod.string(),
   "pct": zod.number(),
   "over": zod.boolean()
 }).nullish(),
-  "hasOverBudget": zod.boolean(),
   "participants": zod.array(zod.object({
   "userId": zod.number().nullish(),
   "userName": zod.string(),
@@ -310,8 +206,8 @@ export const createTripBodyBaseCurrencyDefault = `LAK`;
 export const createTripBodyCategoriesItemCurrencyDefault = `LAK`;
 
 export const CreateTripBody = zod.object({
-  "tripName": zod.string().trim().max(200).transform(s => s.replace(/\s+/g, " ")).pipe(zod.string().min(1)),
-  "destination": zod.string().trim().max(200).transform(s => s.replace(/\s+/g, " ")).optional(),
+  "tripName": zod.string().min(1),
+  "destination": zod.string().optional(),
   "startDate": zod.coerce.date(),
   "endDate": zod.coerce.date(),
   "baseCurrency": zod.string().default(createTripBodyBaseCurrencyDefault),
@@ -333,7 +229,7 @@ export const CreateTripBody = zod.object({
   "accommodationRate": zod.number(),
   "levelNumber": zod.number().nullish()
 })).optional(),
-  "templateId": zod.number().optional()
+  "noBillLimitLak": zod.number().nullish()
 })
 
 
@@ -366,6 +262,8 @@ export const GetTripResponse = zod.object({
   "createdAt": zod.coerce.date(),
   "planEdited": zod.boolean().optional(),
   "rejectionNote": zod.string().nullish(),
+  "noBillLimitLak": zod.number().nullish(),
+  "noBillCount": zod.number().optional(),
   "topCategory": zod.object({
   "categoryName": zod.string(),
   "pct": zod.number(),
@@ -406,8 +304,8 @@ export const UpdateTripParams = zod.object({
 export const updateTripBodyReplaceCategoriesItemCurrencyDefault = `LAK`;
 
 export const UpdateTripBody = zod.object({
-  "tripName": zod.string().trim().max(200).transform(s => s.replace(/\s+/g, " ")).pipe(zod.string().min(1)).optional(),
-  "destination": zod.string().trim().max(200).transform(s => s.replace(/\s+/g, " ")).optional(),
+  "tripName": zod.string().min(1).optional(),
+  "destination": zod.string().optional(),
   "startDate": zod.coerce.date().optional(),
   "endDate": zod.coerce.date().optional(),
   "baseCurrency": zod.string().optional(),
@@ -428,7 +326,8 @@ export const UpdateTripBody = zod.object({
   "role": zod.string(),
   "accommodationRate": zod.number(),
   "levelNumber": zod.number().nullish()
-})).optional()
+})).optional(),
+  "noBillLimitLak": zod.number().nullish()
 })
 
 
@@ -453,6 +352,8 @@ export const UpdateTripResponse = zod.object({
   "createdAt": zod.coerce.date(),
   "planEdited": zod.boolean().optional(),
   "rejectionNote": zod.string().nullish(),
+  "noBillLimitLak": zod.number().nullish(),
+  "noBillCount": zod.number().optional(),
   "topCategory": zod.object({
   "categoryName": zod.string(),
   "pct": zod.number(),
@@ -566,7 +467,7 @@ export const TransitionTripStatusParams = zod.object({
 
 export const TransitionTripStatusBody = zod.object({
   "status": zod.enum(['DRAFT', 'ACTIVE', 'SUBMITTED', 'APPROVED', 'CLEARED', 'REJECTED']),
-  "reason": zod.string().trim().max(1000).transform(s => s.replace(/\s+/g, " ")).optional()
+  "reason": zod.string().optional()
 })
 
 
@@ -591,6 +492,8 @@ export const TransitionTripStatusResponse = zod.object({
   "createdAt": zod.coerce.date(),
   "planEdited": zod.boolean().optional(),
   "rejectionNote": zod.string().nullish(),
+  "noBillLimitLak": zod.number().nullish(),
+  "noBillCount": zod.number().optional(),
   "topCategory": zod.object({
   "categoryName": zod.string(),
   "pct": zod.number(),
@@ -671,21 +574,6 @@ export const GetTripSummaryParams = zod.object({
   "tripId": zod.coerce.number()
 })
 
-export const TripSettlementRecord = zod.object({
-  "id": zod.number(),
-  "tripId": zod.number(),
-  "actualTotalLak": zod.number(),
-  "advanceAmountLak": zod.number(),
-  "settlementAmount": zod.number(),
-  "settlementFormula": zod.string().nullish(),
-  "paymentMethod": zod.string(),
-  "bankReference": zod.string().nullish(),
-  "paymentNote": zod.string().nullish(),
-  "settledById": zod.number().nullish(),
-  "settledAt": zod.coerce.date().nullish(),
-  "createdAt": zod.coerce.date()
-})
-
 export const GetTripSummaryResponse = zod.object({
   "tripId": zod.number(),
   "tripName": zod.string(),
@@ -715,17 +603,20 @@ export const GetTripSummaryResponse = zod.object({
   "totalAdvanceLak": zod.number().optional(),
   "totalSpentLak": zod.number().optional(),
   "remainingAdvanceLak": zod.number().optional(),
-  "categories": zod.array(zod.object({
+  "noBillSummary": zod.object({
+  "count": zod.number(),
+  "totalAmountLak": zod.number(),
+  "limitLak": zod.number().nullish(),
+  "isOverLimit": zod.boolean(),
+  "expenses": zod.array(zod.object({
   "id": zod.number(),
-  "tripId": zod.number(),
-  "categoryName": zod.string(),
-  "subItem": zod.string().nullish(),
-  "currency": zod.string(),
-  "allocatedAmount": zod.number(),
-  "allocatedAmountLak": zod.number(),
-  "spentAmount": zod.number(),
-  "remaining": zod.number()
-})),
+  "description": zod.string(),
+  "amountLak": zod.number(),
+  "expenseDate": zod.coerce.date(),
+  "remark": zod.string().nullable(),
+  "recordedBy": zod.string().nullable()
+}))
+}).optional(),
   "budgetSummary": zod.object({
   "totalAllocatedLak": zod.number(),
   "totalActualLak": zod.number(),
@@ -739,6 +630,17 @@ export const GetTripSummaryResponse = zod.object({
   "overagePercent": zod.number()
 }))
 }).optional(),
+  "categories": zod.array(zod.object({
+  "id": zod.number(),
+  "tripId": zod.number(),
+  "categoryName": zod.string(),
+  "subItem": zod.string().nullish(),
+  "currency": zod.string(),
+  "allocatedAmount": zod.number(),
+  "allocatedAmountLak": zod.number(),
+  "spentAmount": zod.number(),
+  "remaining": zod.number()
+})),
   "days": zod.array(zod.object({
   "dayNumber": zod.number(),
   "date": zod.coerce.date(),
@@ -776,16 +678,6 @@ export const GetTripSummaryResponse = zod.object({
 }))
 }))
 })
-
-
-/**
- * @summary Get the settlement record for a trip
- */
-export const GetTripSettlementParams = zod.object({
-  "tripId": zod.coerce.number()
-})
-
-export const GetTripSettlementResponse = TripSettlementRecord
 
 
 /**
@@ -836,7 +728,7 @@ export const CreateExchangeLogBody = zod.object({
   "toAmount": zod.number().min(createExchangeLogBodyToAmountMin),
   "exchangeRate": zod.number().min(createExchangeLogBodyExchangeRateMin),
   "receiptUrl": zod.string().nullish(),
-  "notes": zod.string().trim().max(500).transform(s => s.replace(/\s+/g, " ")).nullish()
+  "notes": zod.string().nullish()
 })
 
 
@@ -940,7 +832,6 @@ export const ListExpensesResponseItem = zod.object({
   "fileType": zod.string(),
   "fileUrl": zod.string()
 })),
-  "isOutsideTripRange": zod.boolean(),
   "createdAt": zod.coerce.date()
 })
 export const ListExpensesResponse = zod.array(ListExpensesResponseItem)
@@ -960,14 +851,14 @@ export const createExpenseBodyIsNoBillDefault = false;
 export const CreateExpenseBody = zod.object({
   "categoryId": zod.number().nullish(),
   "expenseDate": zod.coerce.date(),
-  "description": zod.string().trim().max(1000).transform(s => s.replace(/\s+/g, " ")).pipe(zod.string().min(1)),
+  "description": zod.string().min(1),
   "amountPaid": zod.number(),
   "currency": zod.string().min(1),
   "exchangeRate": zod.number(),
   "budgetAmount": zod.number().optional(),
   "advanceCashSubCategoryId": zod.number().nullish(),
   "isNoBill": zod.boolean().default(createExpenseBodyIsNoBillDefault),
-  "remark": zod.string().trim().max(500).transform(s => s.replace(/\s+/g, " ")).optional(),
+  "remark": zod.string().optional(),
   "roomType": zod.union([zod.literal('single'),zod.literal('shared'),zod.literal(null)]).nullish(),
   "roomOccupants": zod.array(zod.object({
   "userId": zod.number().nullish(),
@@ -994,14 +885,14 @@ export const UpdateExpenseParams = zod.object({
 export const UpdateExpenseBody = zod.object({
   "categoryId": zod.number().nullish(),
   "expenseDate": zod.coerce.date().optional(),
-  "description": zod.string().trim().max(1000).transform(s => s.replace(/\s+/g, " ")).pipe(zod.string().min(1)).optional(),
+  "description": zod.string().min(1).optional(),
   "amountPaid": zod.number().optional(),
   "currency": zod.string().min(1).optional(),
   "exchangeRate": zod.number().optional(),
   "budgetAmount": zod.number().optional(),
   "advanceCashSubCategoryId": zod.number().nullish(),
   "isNoBill": zod.boolean().optional(),
-  "remark": zod.string().trim().max(500).transform(s => s.replace(/\s+/g, " ")).optional(),
+  "remark": zod.string().optional(),
   "roomType": zod.union([zod.literal('single'),zod.literal('shared'),zod.literal(null)]).nullish(),
   "roomOccupants": zod.array(zod.object({
   "userId": zod.number().nullish(),
@@ -1041,7 +932,6 @@ export const UpdateExpenseResponse = zod.object({
   "fileType": zod.string(),
   "fileUrl": zod.string()
 })),
-  "isOutsideTripRange": zod.boolean(),
   "createdAt": zod.coerce.date()
 })
 

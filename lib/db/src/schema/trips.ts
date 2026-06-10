@@ -40,6 +40,7 @@ export const tripsTable = pgTable(
     participants: jsonb("participants").$type<TripParticipant[]>(),
     approverId: integer("approver_id").references(() => usersTable.id, { onDelete: "set null" }),
     advanceAmount: doublePrecision("advance_amount").notNull().default(0),
+    noBillLimitLak: doublePrecision("no_bill_limit_lak"),
     planEdited: boolean("plan_edited").notNull().default(false),
     rejectionNote: text("rejection_note"),
     createdAt: timestamp("created_at", { withTimezone: true })

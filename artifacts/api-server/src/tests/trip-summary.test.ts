@@ -52,6 +52,7 @@ const state = vi.hoisted(() => ({
       status: string;
       exchangeRates: unknown[];
       createdAt: string;
+      noBillLimitLak?: number | null;
     };
     ownerName: string;
   },
@@ -79,6 +80,12 @@ const state = vi.hoisted(() => ({
 
   // Rows returned from attachmentsByExpenses
   attachmentRows: [] as Record<string, unknown>[],
+
+  // Rows returned from noBillExpenses query (dailyExpenses .where().orderBy())
+  noBillExpenseRows: [] as Record<string, unknown>[],
+
+  // Rows returned from advanceCashRecords query (advanceCashRecordsTable .leftJoin().where().orderBy())
+  advanceCashRecordRows: [] as Array<{ record: Record<string, unknown>; givenByName: string | null }>,
 
   // Counter for dailyExpenses from().where().groupBy() calls — used to route
   // between spentByCategories (#1) and spentByTrips (#2).
@@ -121,6 +128,8 @@ vi.mock("drizzle-orm", async (importOriginal) => {
   return {
     ...actual,
     eq: (..._args: unknown[]) => ({ __op: "eq" }),
+    and: (..._args: unknown[]) => ({ __op: "and" }),
+    ne: (..._args: unknown[]) => ({ __op: "ne" }),
     asc: (col: unknown) => ({ __order: "asc" as const, col }),
     desc: (col: unknown) => ({ __order: "desc" as const, col }),
     inArray: (..._args: unknown[]) => ({ __op: "inArray" }),
@@ -218,7 +227,7 @@ vi.mock("@workspace/db", () => ({
           }
 
           // ------------------------------------------------------------------
-          // dailyExpensesTable — three distinct call shapes
+          // dailyExpensesTable — four distinct call shapes
           // ------------------------------------------------------------------
           if (table.__table === "dailyExpenses") {
             return {
@@ -236,9 +245,8 @@ vi.mock("@workspace/db", () => ({
               },
 
               // spentByCategories / spentByTrips path: from().where().groupBy()
-              // Distinguished by groupByCallCount:
-              //   call 1 (groupByCallCount becomes 1) → spentByCategories rows
-              //   call 2 (groupByCallCount becomes 2) → spentByTrips rows
+              // noBillExpenses path: from().where().orderBy()
+              // Distinguished by groupByCallCount for groupBy, and orderBy for no-bill.
               where: function () {
                 return {
                   groupBy: function () {
@@ -248,12 +256,33 @@ vi.mock("@workspace/db", () => ({
                     }
                     return Promise.resolve(state.spentByTripRows);
                   },
+                  orderBy: function () {
+                    return Promise.resolve([...state.noBillExpenseRows]);
+                  },
                 };
               },
             };
           }
 
           // ------------------------------------------------------------------
+          // advanceCashRecordsTable — from().leftJoin().where().orderBy()
+          // ------------------------------------------------------------------
+          if (table.__table === "advanceCashRecords") {
+            return {
+              leftJoin: function (_t: unknown, _on: unknown) {
+                return {
+                  where: function () {
+                    return {
+                      orderBy: function () {
+                        return Promise.resolve([...state.advanceCashRecordRows]);
+                      },
+                    };
+                  },
+                };
+              },
+            };
+          }
+
           // tripSettlementsTable — settlement record lookup: from().where().limit(1)
           // ------------------------------------------------------------------
           if (table.__table === "tripSettlements") {
@@ -297,9 +326,12 @@ vi.mock("@workspace/db", () => ({
     categoryId: "categoryId",
     expenseDate: "expenseDate",
     amountLak: "amountLak",
+    isNoBill: "isNoBill",
+    remark: "remark",
   },
   attachmentsTable: { __table: "attachments" },
   tripSettlementsTable: { __table: "tripSettlements" },
+  advanceCashRecordsTable: { __table: "advanceCashRecords", amountLak: "amountLak", tripId: "tripId", givenById: "givenById", givenAt: "givenAt" },
 }));
 
 // ---------------------------------------------------------------------------
@@ -385,6 +417,8 @@ describe("GET /api/trips/:tripId/summary", () => {
     state.spentByTripRows = [];
     state.expenseRows = [];
     state.attachmentRows = [];
+    state.noBillExpenseRows = [];
+    state.advanceCashRecordRows = [];
   });
 
   // -------------------------------------------------------------------------

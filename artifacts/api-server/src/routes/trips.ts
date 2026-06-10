@@ -47,6 +47,7 @@ import {
   spentByCategories,
   topCategoryByTrips,
   hasOverBudgetByTrips,
+  noBillCountByTrips,
   serializeTrip,
   serializeCategory,
   serializeExpense,
@@ -155,17 +156,18 @@ router.get("/trips", requireAuth, async (req, res): Promise<void> => {
 
   const total = countRows[0]?.total ?? 0;
   const tripIds = trips.map((t) => t.trip.id);
-  const [budgetMap, spentMap, topCatMap, overBudgetMap] = await Promise.all([
+  const [budgetMap, spentMap, topCatMap, overBudgetMap, noBillCountMap] = await Promise.all([
     budgetByTrips(tripIds),
     spentByTrips(tripIds),
     topCategoryByTrips(tripIds),
     hasOverBudgetByTrips(tripIds),
+    noBillCountByTrips(tripIds),
   ]);
 
   const totalPages = Math.max(1, Math.ceil(total / limit));
   res.json({
     data: trips.map(({ trip, ownerName }) => ({
-      ...serializeTrip(trip, ownerName, budgetMap.get(trip.id) ?? 0, spentMap.get(trip.id) ?? 0),
+      ...serializeTrip(trip, ownerName, budgetMap.get(trip.id) ?? 0, spentMap.get(trip.id) ?? 0, noBillCountMap.get(trip.id) ?? 0),
       topCategory: topCatMap.get(trip.id) ?? null,
       hasOverBudget: overBudgetMap.get(trip.id) ?? false,
     })),
@@ -217,6 +219,7 @@ router.post("/trips", requireAuth, async (req, res): Promise<void> => {
     }
   }
 
+  const canSetNoBillLimit = isAdmin(req.appUser!);
   const [trip] = await db
     .insert(tripsTable)
     .values({
@@ -229,6 +232,7 @@ router.post("/trips", requireAuth, async (req, res): Promise<void> => {
       status: data.status ?? "DRAFT",
       exchangeRates: rates,
       participants: data.participants ? (data.participants as unknown as typeof tripsTable.$inferInsert["participants"]) : null,
+      ...(canSetNoBillLimit && data.noBillLimitLak !== undefined ? { noBillLimitLak: data.noBillLimitLak ?? null } : {}),
     })
     .returning();
 
@@ -372,7 +376,8 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
     return;
   }
 
-  const { startDate, endDate, replaceCategories, participants: newParticipants, ...restUpdate } = parsed.data;
+  const { startDate, endDate, replaceCategories, participants: newParticipants, noBillLimitLak: noBillLimitLakInput, ...restUpdate } = parsed.data;
+  const canSetLimit = isAdmin(user);
 
   const isPlanMutation =
     replaceCategories != null ||
@@ -396,6 +401,7 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
       ...(endDate !== undefined ? { endDate: toDateOnly(endDate) } : {}),
       ...(isPlanMutation && hasExpenses ? { planEdited: true } : {}),
       ...(newParticipants !== undefined ? { participants: newParticipants as unknown as typeof tripsTable.$inferInsert["participants"] } : {}),
+      ...(canSetLimit && noBillLimitLakInput !== undefined ? { noBillLimitLak: noBillLimitLakInput ?? null } : {}),
     })
     .where(eq(tripsTable.id, params.data.tripId))
     .returning();
@@ -877,6 +883,30 @@ router.get(
     }));
     const budgetSummary = computeBudgetSummary(budgetSummaryInputs);
 
+    // Build noBillSummary
+    const noBillExpenses = await db
+      .select()
+      .from(dailyExpensesTable)
+      .where(and(eq(dailyExpensesTable.tripId, row.trip.id), eq(dailyExpensesTable.isNoBill, true)))
+      .orderBy(asc(dailyExpensesTable.expenseDate), asc(dailyExpensesTable.id));
+
+    const noBillTotalLak = noBillExpenses.reduce((s, e) => s + e.amountLak, 0);
+    const limitLak = row.trip.noBillLimitLak ?? null;
+    const noBillSummary = {
+      count: noBillExpenses.length,
+      totalAmountLak: noBillTotalLak,
+      limitLak,
+      isOverLimit: limitLak != null ? noBillTotalLak > limitLak : false,
+      expenses: noBillExpenses.map((e) => ({
+        id: e.id,
+        description: e.description,
+        amountLak: e.amountLak,
+        expenseDate: e.expenseDate,
+        remark: e.remark ?? null,
+        recordedBy: e.recordedBy ?? null,
+      })),
+    };
+
     res.json(
       GetTripSummaryResponse.parse({
         tripId: row.trip.id,
@@ -898,6 +928,7 @@ router.get(
         categories: serializedCategories,
         days,
         budgetSummary,
+        noBillSummary,
       }),
     );
   },
