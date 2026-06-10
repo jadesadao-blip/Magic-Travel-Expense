@@ -275,6 +275,8 @@ export interface Expense {
   /** @nullable */
   remark?: string | null;
   /** @nullable */
+  recordedBy?: string | null;
+  /** @nullable */
   roomType?: ExpenseRoomType;
   roomOccupants?: ExpenseRoomOccupantsItem[] | null;
   attachments: Attachment[];

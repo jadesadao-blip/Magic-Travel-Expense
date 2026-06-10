@@ -43,6 +43,7 @@ export const dailyExpensesTable = pgTable(
     roomOccupants: jsonb("room_occupants").$type<{ userId: number | null; userName: string }[]>(),
     isNoBill: boolean("is_no_bill").notNull().default(false),
     remark: text("remark"),
+    recordedBy: text("recorded_by"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

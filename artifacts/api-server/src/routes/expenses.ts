@@ -31,12 +31,18 @@ const router: IRouter = Router();
 
 const LOCKED_STATUSES = ["SUBMITTED", "APPROVED", "CLEARED"];
 
+function isParticipant(trip: Trip, user: User): boolean {
+  if (!trip.participants) return false;
+  return (trip.participants as { userId: number | null; userName: string; role: string; accommodationRate: number }[])
+    .some((p) => p.userId !== null && p.userId === user.id);
+}
+
 function canAccessTrip(trip: Trip, user: User): boolean {
-  return trip.ownerId === user.id || canSeeAllTrips(user);
+  return trip.ownerId === user.id || canSeeAllTrips(user) || isParticipant(trip, user);
 }
 
 function canMutateTrip(trip: Trip, user: User): boolean {
-  return trip.ownerId === user.id || isSuperAdmin(user);
+  return trip.ownerId === user.id || isSuperAdmin(user) || isParticipant(trip, user);
 }
 
 async function loadTrip(tripId: number): Promise<Trip | null> {
@@ -194,6 +200,7 @@ router.post(
         remark: data.remark ?? null,
         roomType: data.roomType ?? null,
         roomOccupants: data.roomOccupants ? (data.roomOccupants as unknown as typeof dailyExpensesTable.$inferInsert["roomOccupants"]) : null,
+        recordedBy: req.appUser!.fullName,
       })
       .returning();
 

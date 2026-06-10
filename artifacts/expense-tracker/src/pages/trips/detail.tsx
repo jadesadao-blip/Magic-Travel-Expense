@@ -1089,6 +1089,11 @@ export default function TripDetail() {
                                     ຫ້ອງດ່ຽວ
                                   </Badge>
                                 )}
+                                {exp.recordedBy && (
+                                  <span className="text-[10px] text-muted-foreground/70">
+                                    ບັນທຶກໂດຍ: {exp.recordedBy}
+                                  </span>
+                                )}
                               </div>
                             </div>
                           </div>

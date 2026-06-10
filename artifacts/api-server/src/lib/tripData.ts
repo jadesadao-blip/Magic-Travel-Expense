@@ -227,6 +227,7 @@ export function serializeExpense(
     advanceCashSubCategoryId: expense.advanceCashSubCategoryId ?? null,
     isNoBill: expense.isNoBill,
     remark: expense.remark,
+    recordedBy: expense.recordedBy ?? null,
     roomType: expense.roomType ?? null,
     roomOccupants: (expense.roomOccupants as { userId: number | null; userName: string }[] | null) ?? null,
     attachments: attachments.map((a) => ({

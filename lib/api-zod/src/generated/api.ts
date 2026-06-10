@@ -536,6 +536,7 @@ export const GetTripTimelineResponseItem = zod.object({
   "advanceCashSubCategoryId": zod.number().nullish(),
   "isNoBill": zod.boolean(),
   "remark": zod.string().nullish(),
+  "recordedBy": zod.string().nullish(),
   "roomType": zod.union([zod.literal('single'),zod.literal('shared'),zod.literal(null)]).nullish(),
   "roomOccupants": zod.array(zod.object({
   "userId": zod.number().nullish(),
@@ -601,6 +602,7 @@ export const GetTripSummaryResponse = zod.object({
   "advanceCashSubCategoryId": zod.number().nullish(),
   "isNoBill": zod.boolean(),
   "remark": zod.string().nullish(),
+  "recordedBy": zod.string().nullish(),
   "roomType": zod.union([zod.literal('single'),zod.literal('shared'),zod.literal(null)]).nullish(),
   "roomOccupants": zod.array(zod.object({
   "userId": zod.number().nullish(),
@@ -758,6 +760,7 @@ export const ListExpensesResponseItem = zod.object({
   "advanceCashSubCategoryId": zod.number().nullish(),
   "isNoBill": zod.boolean(),
   "remark": zod.string().nullish(),
+  "recordedBy": zod.string().nullish(),
   "roomType": zod.union([zod.literal('single'),zod.literal('shared'),zod.literal(null)]).nullish(),
   "roomOccupants": zod.array(zod.object({
   "userId": zod.number().nullish(),
@@ -857,6 +860,7 @@ export const UpdateExpenseResponse = zod.object({
   "advanceCashSubCategoryId": zod.number().nullish(),
   "isNoBill": zod.boolean(),
   "remark": zod.string().nullish(),
+  "recordedBy": zod.string().nullish(),
   "roomType": zod.union([zod.literal('single'),zod.literal('shared'),zod.literal(null)]).nullish(),
   "roomOccupants": zod.array(zod.object({
   "userId": zod.number().nullish(),

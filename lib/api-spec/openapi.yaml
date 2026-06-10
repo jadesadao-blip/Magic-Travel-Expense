@@ -1084,6 +1084,8 @@ components:
           type: boolean
         remark:
           type: ["string", "null"]
+        recordedBy:
+          type: ["string", "null"]
         roomType:
           type: ["string", "null"]
           enum: [single, shared, null]
