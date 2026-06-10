@@ -67,9 +67,6 @@ function isPersonAutoCategory(name: string): boolean {
   );
 }
 
-function isAutoCalcAmountCategory(name: string): boolean {
-  return name === PER_DIEM_CATEGORY || name === ACCOMMODATION_CATEGORY;
-}
 
 function computeTripDays(startDate: string, endDate: string): number {
   try {
