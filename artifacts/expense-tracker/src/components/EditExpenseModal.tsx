@@ -107,6 +107,16 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange }: 
     return Array.from(set);
   }, [trip]);
 
+  const displayCategories = useMemo(() => {
+    if (!trip.categories) return [];
+    const seen = new Set<string>();
+    return trip.categories.filter((c) => {
+      if (seen.has(c.categoryName)) return false;
+      seen.add(c.categoryName);
+      return true;
+    });
+  }, [trip.categories]);
+
   function initialDateValue(exp: Expense | null) {
     if (!exp) return clampDate(toDateInput(new Date()), minDate, maxDate);
     const d = toDateInput(new Date(exp.expenseDate));
@@ -578,7 +588,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange }: 
                   <SelectValue placeholder="ເລືອກໝວດໝູ່ (ບໍ່ບັງຄັບ)" />
                 </SelectTrigger>
                 <SelectContent className="bg-[#111] border-white/10 text-white">
-                  {trip.categories?.map((c) => (
+                  {displayCategories.map((c) => (
                     <SelectItem key={c.id} value={String(c.id)} className="focus:bg-[#E8FF00]/10 focus:text-[#E8FF00]">
                       {c.categoryName}
                     </SelectItem>

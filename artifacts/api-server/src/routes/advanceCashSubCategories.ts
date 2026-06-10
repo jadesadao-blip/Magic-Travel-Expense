@@ -19,7 +19,11 @@ router.get(
   requireAuth,
   async (_req, res): Promise<void> => {
     const rows = await db
-      .select({ id: advanceCashSubCategoriesTable.id, name: advanceCashSubCategoriesTable.name })
+      .select({
+        id: advanceCashSubCategoriesTable.id,
+        name: advanceCashSubCategoriesTable.name,
+        isActive: advanceCashSubCategoriesTable.isActive,
+      })
       .from(advanceCashSubCategoriesTable)
       .where(eq(advanceCashSubCategoriesTable.isActive, true))
       .orderBy(asc(advanceCashSubCategoriesTable.id));

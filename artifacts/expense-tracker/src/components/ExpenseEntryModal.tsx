@@ -112,12 +112,22 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
     return Array.from(set);
   }, [trip]);
 
-  const defaultCategoryId = useMemo(() => {
-    const vCat = trip.categories?.find((c) => isAdvanceCash(c.categoryName));
-    if (vCat) return String(vCat.id);
-    if (trip.categories?.length) return String(trip.categories[0].id);
-    return "";
+  const displayCategories = useMemo(() => {
+    if (!trip.categories) return [];
+    const seen = new Set<string>();
+    return trip.categories.filter((c) => {
+      if (seen.has(c.categoryName)) return false;
+      seen.add(c.categoryName);
+      return true;
+    });
   }, [trip.categories]);
+
+  const defaultCategoryId = useMemo(() => {
+    const vCat = displayCategories.find((c) => isAdvanceCash(c.categoryName));
+    if (vCat) return String(vCat.id);
+    if (displayCategories.length) return String(displayCategories[0].id);
+    return "";
+  }, [displayCategories]);
 
   const [mode, setMode] = useState<Mode>("scan");
   const [categoryId, setCategoryId] = useState<string>(defaultCategoryId);
@@ -545,7 +555,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                   <SelectValue placeholder="ເລືອກໝວດໝູ່ (ບໍ່ບັງຄັບ)" />
                 </SelectTrigger>
                 <SelectContent className="bg-[#111] border-white/10 text-white">
-                  {trip.categories?.map((c) => (
+                  {displayCategories.map((c) => (
                     <SelectItem key={c.id} value={String(c.id)} className="focus:bg-[#E8FF00]/10 focus:text-[#E8FF00]">
                       {c.categoryName}
                     </SelectItem>
