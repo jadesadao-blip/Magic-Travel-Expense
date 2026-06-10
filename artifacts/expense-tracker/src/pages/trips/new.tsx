@@ -72,16 +72,12 @@ const PER_DIEM_CATEGORY = "ອັດຕາກິນຂອງພະນັກງ�
 const ACCOMMODATION_CATEGORY = "ຄ່າທີ່ພັກ";
 const FLIGHT_TICKET_CATEGORY = "ຄ່າປີ້ຍົນໄປ-ກັບ";
 const VISA_CATEGORY = "ຄ່າວີຊາ";
-const ADVANCE_CASH_CATEGORY = "ເງິນແຮ";
-const ADVANCE_SETTLE_CATEGORY = "ສະສາງເງິນແຮ";
 
 function isPersonAutoCategory(name: string): boolean {
   return (
     name === PER_DIEM_CATEGORY ||
     name === FLIGHT_TICKET_CATEGORY ||
-    name === VISA_CATEGORY ||
-    name === ADVANCE_CASH_CATEGORY ||
-    name === ADVANCE_SETTLE_CATEGORY
+    name === VISA_CATEGORY
   );
 }
 
@@ -108,9 +104,7 @@ function getAutoSubItems(
   const isPerDiem = categoryName === PER_DIEM_CATEGORY;
   const isFlightOrVisa =
     categoryName === FLIGHT_TICKET_CATEGORY ||
-    categoryName === VISA_CATEGORY ||
-    categoryName === ADVANCE_CASH_CATEGORY ||
-    categoryName === ADVANCE_SETTLE_CATEGORY;
+    categoryName === VISA_CATEGORY;
 
   if (!isPerDiem && !isFlightOrVisa) return [];
 
