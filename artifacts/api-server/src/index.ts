@@ -3,6 +3,7 @@ import { logger } from "./lib/logger";
 import path from "path";
 import { vitestWatcher } from "./lib/vitest-watcher";
 import { startOrphanPurgeScheduler } from "./lib/orphanPurgeScheduler";
+import { runStartupSeed } from "./lib/startupSeed";
 
 const rawPort = process.env["PORT"];
 
@@ -25,6 +26,9 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+
+  // Seed reference data on every boot (idempotent — safe to re-run).
+  void runStartupSeed();
 
   // Start the recurring orphaned-upload cleanup job.
   startOrphanPurgeScheduler();
