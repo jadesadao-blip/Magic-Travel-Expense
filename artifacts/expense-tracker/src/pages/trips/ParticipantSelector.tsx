@@ -234,7 +234,7 @@ function ParticipantRow({ idx, p, employees, levels, isLoading, isAdmin, onNavig
             )}
             {p.role === "MANAGER" && (
               <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 font-semibold border border-amber-500/30">
-                ຜູ້ຈັດການ
+                ປະທານ
               </span>
             )}
             {p.perDiemRate > 0 && (

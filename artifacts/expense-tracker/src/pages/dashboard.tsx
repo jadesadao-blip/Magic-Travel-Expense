@@ -160,7 +160,7 @@ export default function Dashboard() {
   const avatarUrl = clerkUser?.imageUrl;
   const initials = getInitials(user?.fullName || "U");
   const greeting = user?.fullName?.split(" ")[0] ?? "ທ່ານ";
-  const roleLabel = user?.role === "MANAGER" ? "ຜູ້ຈັດການ" : user?.role === "FINANCE" ? "ການເງິນ" : user?.role === "ADMIN" ? "ຜູ້ດູແລ" : "ພະນັກງານ";
+  const roleLabel = user?.role === "MANAGER" ? "ປະທານ" : user?.role === "FINANCE" ? "ການເງິນ" : user?.role === "ADMIN" ? "ຜູ້ດູແລ" : "ພະນັກງານ";
   const subtitle = [roleLabel, user?.department].filter(Boolean).join(" · ");
 
   const isManager = user?.role === "MANAGER" || user?.role === "ADMIN";

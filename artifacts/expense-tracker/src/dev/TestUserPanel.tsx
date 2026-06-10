@@ -30,7 +30,7 @@ const TEST_USERS = [
     email: "magic.manager@example.com",
     password: "Test@Magic123!",
     role: "MANAGER",
-    label: "ຜູ້ຈັດການ",
+    label: "ປະທານ",
     colorClass: "border-warning/60 text-warning hover:border-warning",
   },
   {

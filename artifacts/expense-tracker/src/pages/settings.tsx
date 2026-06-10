@@ -37,7 +37,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 const ROLE_LABELS: Record<string, { label: string; color: string }> = {
   EMPLOYEE: { label: "ພະນັກງານ", color: "secondary" },
-  MANAGER: { label: "ຜູ້ຈັດການ", color: "default" },
+  MANAGER: { label: "ປະທານ", color: "default" },
   FINANCE: { label: "ການເງິນ", color: "default" },
   ADMIN: { label: "Admin", color: "default" },
 };

@@ -195,7 +195,7 @@ export default function SettingsScreen() {
   const roleLabel = (role: string) => {
     switch (role) {
       case "EMPLOYEE": return "ພະນັກງານ";
-      case "MANAGER": return "ຜູ້ຈັດການ";
+      case "MANAGER": return "ປະທານ";
       case "FINANCE": return "ການເງິນ";
       default: return role;
     }

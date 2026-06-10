@@ -435,7 +435,7 @@ export default function BudgetCategoryBlock({
                     />
                     {isManagerEditable && (
                       <span
-                        title="ຜູ້ຈັດການ — ສາມາດແກ້ໄຂຈຳນວນໄດ້"
+                        title="ປະທານ — ສາມາດແກ້ໄຂຈຳນວນໄດ້"
                         className="shrink-0 flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 border border-amber-500/30 font-semibold whitespace-nowrap"
                       >
                         <PencilLine className="w-2.5 h-2.5" />

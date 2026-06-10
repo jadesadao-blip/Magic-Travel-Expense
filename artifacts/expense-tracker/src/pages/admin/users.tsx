@@ -40,7 +40,7 @@ type AssignableRole = (typeof ROLE_OPTIONS)[number];
 
 const ROLE_LABELS: Record<string, string> = {
   EMPLOYEE: "ພະນັກງານ",
-  MANAGER: "ຜູ້ຈັດການ",
+  MANAGER: "ປະທານ",
   FINANCE: "ການເງິນ",
   ADMIN: "Admin",
 };

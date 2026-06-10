@@ -33,7 +33,7 @@ const TEST_USERS = [
   {
     email: "magic.manager@example.com",
     firstName: "ທົດສອບ",
-    lastName: "ຜູ້ຈັດການ",
+    lastName: "ປະທານ",
     role: "MANAGER" as const,
   },
   {
