@@ -97,6 +97,10 @@ const queryClient = new QueryClient({
         if (status !== null && status >= 400 && status < 500) return false;
         return failureCount < 2;
       },
+      // Disable refetch on window focus — in Replit's iframe preview the focus
+      // event fires very frequently, causing hundreds of requests per minute
+      // whenever queries are in an error state (e.g. while Clerk refreshes tokens).
+      refetchOnWindowFocus: false,
     },
   },
 });
