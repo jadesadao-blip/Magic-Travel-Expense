@@ -1,0 +1,597 @@
+/**
+ * Integration tests for the trip status history endpoint and status-change handler.
+ *
+ * Covers:
+ *   GET  /api/trips/:tripId/history  — access control + ordered history rows
+ *   POST /api/trips/:tripId/status   — audit row insertion + rejection note capture
+ *
+ * What is verified:
+ *   GET /history
+ *     - EMPLOYEE non-owner receives 403
+ *     - Owner receives 200 with history rows
+ *     - MANAGER receives 200
+ *     - FINANCE receives 200
+ *     - Rows are returned in ascending (oldest → newest) order
+ *     - Unknown trip returns 404
+ *
+ *   POST /status
+ *     - A history row is inserted for every successful status transition
+ *     - The inserted row captures fromStatus, toStatus, changedById, changedByName
+ *     - Rejection notes are stored in the `note` column
+ *     - Non-rejection transitions store null in the `note` column
+ *     - REJECTED transition without a reason returns 400 (no insert)
+ *     - Forbidden transition returns 403 (no insert)
+ *
+ * All DB interactions are stubbed — no real Postgres calls are made.
+ */
+
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import request from "supertest";
+
+// ---------------------------------------------------------------------------
+// Hoisted shared state — created BEFORE vi.mock() factories run
+// ---------------------------------------------------------------------------
+
+const state = vi.hoisted(() => ({
+  requestingUser: {
+    id: 1,
+    role: "EMPLOYEE" as string,
+    clerkUserId: "test_clerk_user",
+    fullName: "Test User",
+    email: null as string | null,
+  },
+
+  // Returned from loadTripWithOwner (null → 404)
+  tripWithOwner: null as null | {
+    trip: Record<string, unknown>;
+    ownerName: string;
+  },
+
+  // Returned from the second non-innerJoin select (history or categories)
+  secondSelectResult: [] as Record<string, unknown>[],
+
+  // Returned from the tripsTable UPDATE … RETURNING
+  updatedTripRow: null as null | Record<string, unknown>,
+
+  // Captures what was passed to db.insert(tripStatusHistoryTable).values(...)
+  insertedHistoryValues: null as Record<string, unknown> | null,
+
+  // Call counters reset in beforeEach
+  selectCallCount: 0,
+  updateCallCount: 0,
+  insertCallCount: 0,
+}));
+
+// ---------------------------------------------------------------------------
+// Module mocks
+// ---------------------------------------------------------------------------
+
+vi.mock("pino-http", () => ({
+  default: () => (req: any, _res: any, next: any) => {
+    req.log = { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
+    next();
+  },
+}));
+
+vi.mock("../lib/logger", () => ({
+  logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
+}));
+
+vi.mock("@clerk/express", () => ({
+  clerkMiddleware: () => (_req: any, _res: any, next: any) => next(),
+  getAuth: () => ({ userId: "test_clerk_user" }),
+  clerkClient: {},
+}));
+
+vi.mock("../lib/auth", () => ({
+  requireAuth: (req: any, _res: any, next: any) => {
+    req.appUser = { ...state.requestingUser };
+    next();
+  },
+  canSeeAllTrips: (user: any) =>
+    ["MANAGER", "PRESIDENT", "FINANCE", "ADMIN", "SUPER_ADMIN"].includes(user.role),
+  isSuperAdmin: (user: any) => user.role === "SUPER_ADMIN",
+}));
+
+vi.mock("../lib/tripData", () => ({
+  budgetByTrips: async (tripIds: number[]) => {
+    const m = new Map<number, number>();
+    for (const id of tripIds) m.set(id, 0);
+    return m;
+  },
+  spentByTrips: async (tripIds: number[]) => {
+    const m = new Map<number, number>();
+    for (const id of tripIds) m.set(id, 0);
+    return m;
+  },
+  spentByCategories: async () => new Map<number, number>(),
+  serializeTrip: (trip: any, ownerName: string, totalBudget: number, totalSpent: number) => ({
+    id: trip.id,
+    tripName: trip.tripName,
+    destination: trip.destination,
+    startDate: trip.startDate,
+    endDate: trip.endDate,
+    baseCurrency: trip.baseCurrency,
+    status: trip.status,
+    ownerId: trip.ownerId,
+    ownerName,
+    totalBudget,
+    totalSpent,
+    exchangeRates: trip.exchangeRates ?? [],
+    createdAt: trip.createdAt,
+    planEdited: trip.planEdited ?? false,
+  }),
+  serializeCategory: (cat: any, spent: number) => ({
+    id: cat.id,
+    tripId: cat.tripId,
+    categoryName: cat.categoryName,
+    subItem: cat.subItem ?? null,
+    currency: cat.currency ?? "LAK",
+    allocatedAmount: cat.allocatedAmount,
+    allocatedAmountLak: cat.allocatedAmount,
+    spentAmount: spent,
+    remaining: cat.allocatedAmount - spent,
+  }),
+  serializeExpense: vi.fn(),
+  attachmentsByExpenses: async () => new Map(),
+  lakRate: () => 1,
+}));
+
+// ---------------------------------------------------------------------------
+// DB mock
+//
+// SELECT call routing:
+//   - Any select that chains through .innerJoin() → loadTripWithOwner (select #1)
+//   - Any select that chains .from().where().orderBy() directly → state.secondSelectResult
+//
+// This covers both:
+//   GET  /history  → select #1 loadTripWithOwner, then select #2 history rows
+//   POST /status   → select #1 loadTripWithOwner, update, insert, then select #2 categories
+// ---------------------------------------------------------------------------
+
+vi.mock("@workspace/db", () => ({
+  db: {
+    select: function (_fields?: unknown) {
+      return {
+        from: function (_table: unknown) {
+          return {
+            // Path used by loadTripWithOwner
+            innerJoin: function (_other: unknown, _on: unknown) {
+              return {
+                where: function () {
+                  state.selectCallCount++;
+                  return Promise.resolve(
+                    state.tripWithOwner ? [state.tripWithOwner] : [],
+                  );
+                },
+              };
+            },
+            // Path used by history select + categories select
+            where: function () {
+              return {
+                orderBy: function () {
+                  state.selectCallCount++;
+                  return Promise.resolve(state.secondSelectResult);
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+
+    update: function (_table: unknown) {
+      return {
+        set: function (_values: unknown) {
+          return {
+            where: function () {
+              return {
+                returning: function () {
+                  state.updateCallCount++;
+                  return Promise.resolve(
+                    state.updatedTripRow ? [state.updatedTripRow] : [],
+                  );
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+
+    insert: function (_table: unknown) {
+      return {
+        values: function (values: unknown) {
+          state.insertCallCount++;
+          state.insertedHistoryValues = values as Record<string, unknown>;
+          return Promise.resolve([]);
+        },
+      };
+    },
+  },
+
+  tripsTable: {},
+  usersTable: {},
+  budgetCategoriesTable: {},
+  dailyExpensesTable: {},
+  attachmentsTable: {},
+  exchangeLogsTable: {},
+  tripStatusHistoryTable: {},
+}));
+
+// ---------------------------------------------------------------------------
+// Import the Express app AFTER all mocks are in place
+// ---------------------------------------------------------------------------
+
+import app from "../app";
+
+// ---------------------------------------------------------------------------
+// Fixture helpers
+// ---------------------------------------------------------------------------
+
+function makeTripRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 42,
+    ownerId: 1,
+    tripName: "Test Trip",
+    destination: "Vientiane",
+    startDate: "2025-10-01",
+    endDate: "2025-10-05",
+    baseCurrency: "LAK",
+    status: "ACTIVE",
+    exchangeRates: [],
+    rejectionNote: null,
+    createdAt: "2025-09-01T00:00:00Z",
+    planEdited: false,
+    participants: null,
+    ...overrides,
+  };
+}
+
+function makeHistoryRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 1,
+    tripId: 42,
+    fromStatus: "DRAFT",
+    toStatus: "ACTIVE",
+    changedById: 1,
+    changedByName: "Test User",
+    note: null,
+    createdAt: "2025-09-01T10:00:00Z",
+    ...overrides,
+  };
+}
+
+const HISTORY_ROUTE = "/api/trips/42/history";
+const STATUS_ROUTE = "/api/trips/42/status";
+
+// ---------------------------------------------------------------------------
+// Tests: GET /api/trips/:tripId/history
+// ---------------------------------------------------------------------------
+
+describe("GET /api/trips/:tripId/history", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.selectCallCount = 0;
+    state.updateCallCount = 0;
+    state.insertCallCount = 0;
+    state.tripWithOwner = { trip: makeTripRow(), ownerName: "Test User" };
+    state.secondSelectResult = [];
+    state.updatedTripRow = null;
+    state.insertedHistoryValues = null;
+    state.requestingUser = {
+      id: 1,
+      role: "EMPLOYEE",
+      clerkUserId: "test_clerk_user",
+      fullName: "Test User",
+      email: null,
+    };
+  });
+
+  // -------------------------------------------------------------------------
+  // Access control
+  // -------------------------------------------------------------------------
+
+  it("returns 403 when an EMPLOYEE non-owner requests the history", async () => {
+    state.requestingUser = { ...state.requestingUser, id: 99, role: "EMPLOYEE" };
+
+    const res = await request(app).get(HISTORY_ROUTE);
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe("Forbidden");
+  });
+
+  it("returns 200 for the trip owner (EMPLOYEE role)", async () => {
+    // user id 1 matches ownerId 1
+    const res = await request(app).get(HISTORY_ROUTE);
+
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 200 for a MANAGER who is not the owner", async () => {
+    state.requestingUser = { ...state.requestingUser, id: 99, role: "MANAGER" };
+
+    const res = await request(app).get(HISTORY_ROUTE);
+
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 200 for a FINANCE user who is not the owner", async () => {
+    state.requestingUser = { ...state.requestingUser, id: 99, role: "FINANCE" };
+
+    const res = await request(app).get(HISTORY_ROUTE);
+
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 200 for a PRESIDENT user who is not the owner", async () => {
+    state.requestingUser = { ...state.requestingUser, id: 99, role: "PRESIDENT" };
+
+    const res = await request(app).get(HISTORY_ROUTE);
+
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 404 when the trip does not exist", async () => {
+    state.tripWithOwner = null;
+
+    const res = await request(app).get(HISTORY_ROUTE);
+
+    expect(res.status).toBe(404);
+  });
+
+  // -------------------------------------------------------------------------
+  // Response shape and ordering
+  // -------------------------------------------------------------------------
+
+  it("returns an empty array when there is no history", async () => {
+    state.secondSelectResult = [];
+
+    const res = await request(app).get(HISTORY_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([]);
+  });
+
+  it("returns all history rows when they exist", async () => {
+    state.secondSelectResult = [
+      makeHistoryRow({ id: 1, fromStatus: "DRAFT", toStatus: "ACTIVE", createdAt: "2025-09-01T10:00:00Z" }),
+      makeHistoryRow({ id: 2, fromStatus: "ACTIVE", toStatus: "SUBMITTED", createdAt: "2025-09-02T09:00:00Z" }),
+      makeHistoryRow({ id: 3, fromStatus: "SUBMITTED", toStatus: "APPROVED", createdAt: "2025-09-03T08:00:00Z" }),
+    ];
+
+    const res = await request(app).get(HISTORY_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(3);
+  });
+
+  it("returns rows in oldest-first order (as stored — the DB mock preserves insertion order)", async () => {
+    const older = makeHistoryRow({ id: 1, toStatus: "ACTIVE", createdAt: "2025-09-01T08:00:00Z" });
+    const newer = makeHistoryRow({ id: 2, toStatus: "SUBMITTED", createdAt: "2025-09-02T09:00:00Z" });
+    state.secondSelectResult = [older, newer];
+
+    const res = await request(app).get(HISTORY_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body[0].toStatus).toBe("ACTIVE");
+    expect(res.body[1].toStatus).toBe("SUBMITTED");
+  });
+
+  it("includes the note field in each history row", async () => {
+    state.secondSelectResult = [
+      makeHistoryRow({ toStatus: "REJECTED", note: "Missing receipts" }),
+    ];
+
+    const res = await request(app).get(HISTORY_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body[0].note).toBe("Missing receipts");
+  });
+
+  it("returns 400 when tripId is not a number", async () => {
+    const res = await request(app).get("/api/trips/not-a-number/history");
+
+    expect(res.status).toBe(400);
+    expect(state.selectCallCount).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tests: POST /api/trips/:tripId/status — audit row insertion
+// ---------------------------------------------------------------------------
+
+describe("POST /api/trips/:tripId/status — audit row insertion", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.selectCallCount = 0;
+    state.updateCallCount = 0;
+    state.insertCallCount = 0;
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "ACTIVE", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    state.secondSelectResult = [];
+    state.updatedTripRow = makeTripRow({ status: "SUBMITTED" });
+    state.insertedHistoryValues = null;
+    state.requestingUser = {
+      id: 1,
+      role: "EMPLOYEE",
+      clerkUserId: "test_clerk_user",
+      fullName: "Test User",
+      email: null,
+    };
+  });
+
+  // -------------------------------------------------------------------------
+  // History row is written on every successful transition
+  // -------------------------------------------------------------------------
+
+  it("inserts a history row when the owner submits the trip", async () => {
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "SUBMITTED" });
+
+    expect(res.status).toBe(200);
+    expect(state.insertCallCount).toBe(1);
+    expect(state.insertedHistoryValues).toMatchObject({
+      tripId: 42,
+      fromStatus: "ACTIVE",
+      toStatus: "SUBMITTED",
+      changedById: 1,
+      changedByName: "Test User",
+    });
+  });
+
+  it("inserts a history row when a PRESIDENT approves the trip", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      id: 5,
+      role: "PRESIDENT",
+      fullName: "President User",
+    };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "SUBMITTED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    state.updatedTripRow = makeTripRow({ status: "APPROVED" });
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "APPROVED" });
+
+    expect(res.status).toBe(200);
+    expect(state.insertCallCount).toBe(1);
+    expect(state.insertedHistoryValues).toMatchObject({
+      tripId: 42,
+      fromStatus: "SUBMITTED",
+      toStatus: "APPROVED",
+      changedById: 5,
+      changedByName: "President User",
+    });
+  });
+
+  it("inserts a history row when a FINANCE user clears the trip", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      id: 7,
+      role: "FINANCE",
+      fullName: "Finance User",
+    };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "APPROVED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    state.updatedTripRow = makeTripRow({ status: "CLEARED" });
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "CLEARED" });
+
+    expect(res.status).toBe(200);
+    expect(state.insertCallCount).toBe(1);
+    expect(state.insertedHistoryValues).toMatchObject({
+      tripId: 42,
+      fromStatus: "APPROVED",
+      toStatus: "CLEARED",
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Rejection note is captured in the `note` column
+  // -------------------------------------------------------------------------
+
+  it("stores the rejection reason in the note column when a PRESIDENT rejects", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      id: 5,
+      role: "PRESIDENT",
+      fullName: "President User",
+    };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "SUBMITTED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    state.updatedTripRow = makeTripRow({ status: "REJECTED", rejectionNote: "Budget exceeded" });
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "REJECTED", reason: "Budget exceeded" });
+
+    expect(res.status).toBe(200);
+    expect(state.insertCallCount).toBe(1);
+    expect(state.insertedHistoryValues).toMatchObject({
+      toStatus: "REJECTED",
+      note: "Budget exceeded",
+    });
+  });
+
+  it("stores null in the note column for non-rejection transitions", async () => {
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "SUBMITTED" });
+
+    expect(res.status).toBe(200);
+    expect(state.insertCallCount).toBe(1);
+    expect(state.insertedHistoryValues!.note).toBeNull();
+  });
+
+  // -------------------------------------------------------------------------
+  // No insert on error paths
+  // -------------------------------------------------------------------------
+
+  it("returns 400 and does not insert a history row when REJECTED has no reason", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      id: 5,
+      role: "PRESIDENT",
+    };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "SUBMITTED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "REJECTED" });
+
+    expect(res.status).toBe(400);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 403 and does not insert a history row when the transition is not allowed", async () => {
+    // EMPLOYEE non-owner cannot approve
+    state.requestingUser = { ...state.requestingUser, id: 99, role: "EMPLOYEE" };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "SUBMITTED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "APPROVED" });
+
+    expect(res.status).toBe(403);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 404 and does not insert a history row when the trip is not found", async () => {
+    state.tripWithOwner = null;
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "SUBMITTED" });
+
+    expect(res.status).toBe(404);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 400 and does not insert when the status value is invalid", async () => {
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "LIMBO" });
+
+    expect(res.status).toBe(400);
+    expect(state.insertCallCount).toBe(0);
+  });
+});
