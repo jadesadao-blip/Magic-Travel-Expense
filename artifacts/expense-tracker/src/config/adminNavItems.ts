@@ -11,6 +11,7 @@ import {
   LayoutTemplate,
   DollarSign,
   Settings,
+  ClipboardList,
   type LucideIcon,
 } from "lucide-react";
 
@@ -44,6 +45,7 @@ export const adminNavGroups: NavGroup[] = [
     items: [
       { label: "Batch Export",      icon: Download,        href: "/batch-export",          roles: ["ADMIN", "SUPER_ADMIN"] },
       { label: "ສໍ່ຈ່ອກ Excel",     icon: FileSpreadsheet, href: "/finance/export",        roles: ["ADMIN", "SUPER_ADMIN"] },
+      { label: "Audit Trail",       icon: ClipboardList,   href: "/admin/audit-trail",     roles: ["ADMIN", "SUPER_ADMIN"] },
     ],
   },
   {
