@@ -84,6 +84,10 @@ const state = vi.hoisted(() => ({
   updateCallCount: 0,
   updateOrder: [] as string[],
 
+  // Captures the WHERE argument passed to the dailyExpensesTable UPDATE during
+  // trip restore, so tests can verify cascade-only filtering logic.
+  capturedExpenseUpdateWhere: null as unknown,
+
   // innerJoin call counter — reset in beforeEach
   innerJoinCallCount: 0,
 }));
@@ -262,12 +266,13 @@ vi.mock("@workspace/db", () => ({
       return {
         set: function () {
           return {
-            where: function () {
+            where: function (condition: unknown) {
               state.updateCallCount++;
               if (table === TABLES.tripsTable) {
                 state.updateOrder.push("tripsTable");
               } else if (table === TABLES.dailyExpensesTable) {
                 state.updateOrder.push("dailyExpensesTable");
+                state.capturedExpenseUpdateWhere = condition;
               } else {
                 state.updateOrder.push("unknownTable");
               }
@@ -385,6 +390,7 @@ function resetState(role = "EMPLOYEE", userId = 1) {
   vi.clearAllMocks();
   state.updateCallCount = 0;
   state.updateOrder = [];
+  state.capturedExpenseUpdateWhere = null;
   state.innerJoinCallCount = 0;
   state.listMode = false;
   state.requestingUser = { id: userId, role };
@@ -563,6 +569,25 @@ describe("POST /api/admin/trips/:tripId/restore", () => {
     state.requestingUser = { id: 1, role: "SUPER_ADMIN" };
     const res = await request(app).post("/api/admin/trips/7/restore");
     expect(res.status).toBe(200);
+  });
+
+  it("only restores expenses cascade-deleted with the trip, not independently deleted ones", async () => {
+    // Trip was deleted at T2; an expense deleted at T1 (before the trip) must
+    // NOT be un-deleted by the restore — the WHERE clause must scope by the
+    // trip's specific deletedAt timestamp, not a blanket isNotNull check.
+    const tripDeletedAt = "2025-08-01T00:00:00Z";
+    state.deletedTripRow = { ...makeDeletedTripRow(7), deletedAt: tripDeletedAt };
+
+    const res = await request(app).post("/api/admin/trips/7/restore");
+    expect(res.status).toBe(200);
+
+    // The WHERE arg captured by the dailyExpensesTable update mock must include
+    // the trip's deletedAt value — proving the endpoint uses eq(..., trip.deletedAt)
+    // rather than isNotNull(...).
+    const capturedWhere = state.capturedExpenseUpdateWhere;
+    expect(capturedWhere).not.toBeNull();
+    const serialized = JSON.stringify(capturedWhere);
+    expect(serialized).toContain(tripDeletedAt);
   });
 });
 

@@ -103,7 +103,7 @@ router.post(
       .where(
         and(
           eq(dailyExpensesTable.tripId, tripId),
-          isNotNull(dailyExpensesTable.deletedAt),
+          eq(dailyExpensesTable.deletedAt, trip.deletedAt!),
         ),
       );
 
