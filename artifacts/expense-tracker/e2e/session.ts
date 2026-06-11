@@ -41,3 +41,28 @@ export async function signInAs(page: Page, email: string) {
   const ticket = await createSignInTicket(userId);
   await signInWithTicket(page, ticket);
 }
+
+/**
+ * Sign out the currently active Clerk session, if any.
+ * Safe to call when no session is active (no-op in that case).
+ */
+export async function signOut(page: Page) {
+  await page.goto("/sign-in", { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(
+    () => (window as unknown as { Clerk?: { loaded?: boolean } }).Clerk?.loaded === true,
+    undefined,
+    { timeout: 20_000 },
+  );
+  await page.evaluate(async () => {
+    const Clerk = (window as unknown as {
+      Clerk: { signOut?: () => Promise<void> };
+    }).Clerk;
+    if (Clerk?.signOut) {
+      try {
+        await Clerk.signOut();
+      } catch {
+        // Already signed out — ignore.
+      }
+    }
+  });
+}

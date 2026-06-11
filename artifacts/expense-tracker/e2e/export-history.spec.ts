@@ -1,27 +1,24 @@
 import { test, expect, type Page } from "@playwright/test";
-import { signInAs } from "./session";
+import { signInAs, signOut } from "./session";
 
 /**
- * E2E coverage for the export history re-run flow on /finance/export.
+ * E2E coverage for the export history panel on /finance/export.
  *
- * Verifies that clicking the re-run button on a history entry populates
- * the filter fields (from date, to date, and status badges) on the export
- * form so the user can repeat an earlier download with the same parameters.
+ * Covers two areas:
  *
- * Auth uses the backend-ticket path (signInAs → magic.finance@example.com)
- * to bypass Clerk's `needs_client_trust` guard in headless automation.
+ * 1. Re-run flow — clicking the RotateCcw button on a history entry restores
+ *    its filters (from date, to date, status badges) in the export form.
  *
- * Strategy:
- *  1. Sign in as the Finance user.
- *  2. Trigger GET /api/export/excel with known filters from the browser context
- *     so an export_logs row is created as a side effect.
- *  3. Navigate to /finance/export — the page fetches history on mount.
- *  4. Click the re-run (RotateCcw) button on the most-recent history entry.
- *  5. Assert that the from/to inputs and the status badge reflect the filters
- *     stored in that log entry.
+ * 2. Admin user filter — an admin-only search input above the history list
+ *    lets admins narrow entries by the exporting user's name; Finance users
+ *    do not see the input at all.
+ *
+ * Auth uses the backend-ticket path (signInAs) to bypass Clerk's
+ * `needs_client_trust` guard in headless automation.
  */
 
 const FINANCE_EMAIL = "magic.finance@example.com";
+const ADMIN_EMAIL = "magic.admin@example.com";
 
 /** Calls GET /api/export/excel from the browser context (inheriting cookies/auth). */
 async function triggerExportDownload(
@@ -37,6 +34,10 @@ async function triggerExportDownload(
     }
   }, opts);
 }
+
+// ---------------------------------------------------------------------------
+// Re-run flow
+// ---------------------------------------------------------------------------
 
 test("re-run button populates from/to dates and status from a history entry", async ({
   page,
@@ -110,4 +111,123 @@ test("re-run with multiple statuses populates all of them", async ({ page }) => 
   const submittedBadge = page.getByRole("button", { name: "ສົ່ງລາຍງານ" }); // SUBMITTED
   await expect(activeBadge).toHaveClass(/bg-primary/);
   await expect(submittedBadge).toHaveClass(/bg-primary/);
+});
+
+// ---------------------------------------------------------------------------
+// Admin user filter
+// ---------------------------------------------------------------------------
+
+test("admin sees the history user filter input", async ({ page }) => {
+  await signInAs(page, ADMIN_EMAIL);
+
+  // Ensure at least one history entry exists so the card is not empty.
+  await triggerExportDownload(page, { from: "2025-01-01", to: "2025-12-31", status: "APPROVED" });
+
+  await page.goto("/finance/export", { waitUntil: "domcontentloaded" });
+
+  // The card itself must be visible first.
+  await expect(page.getByTestId("export-history-card")).toBeVisible({ timeout: 15_000 });
+
+  // The user-filter input is admin-only.
+  await expect(page.getByTestId("history-user-filter")).toBeVisible({ timeout: 10_000 });
+});
+
+test("finance user does not see the history user filter input", async ({ page }) => {
+  await signInAs(page, FINANCE_EMAIL);
+
+  // Ensure at least one history entry exists.
+  await triggerExportDownload(page, { from: "2025-01-01", to: "2025-12-31", status: "APPROVED" });
+
+  await page.goto("/finance/export", { waitUntil: "domcontentloaded" });
+
+  // Wait until the history card is rendered and the history list has settled
+  // (either showing items or the empty-state message).
+  const historyCard = page.getByTestId("export-history-card");
+  await expect(historyCard).toBeVisible({ timeout: 15_000 });
+
+  // Confirm history items are present so we know the list has loaded,
+  // not just that the card mounted before data arrived.
+  await expect(
+    historyCard.getByTestId("export-history-item").first(),
+  ).toBeVisible({ timeout: 10_000 });
+
+  // Finance role must NOT see the user-filter input.
+  await expect(page.getByTestId("history-user-filter")).not.toBeVisible();
+});
+
+test("admin filter input narrows history rows by display name", async ({ page }) => {
+  // Seed an export log from the Finance user ("ທົດສອບ ການເງິນ") so the admin's
+  // history contains an entry from a different account.
+  await signInAs(page, FINANCE_EMAIL);
+  await triggerExportDownload(page, { from: "2025-02-01", to: "2025-02-28", status: "CLEARED" });
+
+  // Sign out before switching accounts — Clerk throws if you call signIn.create
+  // while a session is already active.
+  await signOut(page);
+
+  // Sign in as admin ("ທົດສອບ ຜູ້ດູແລ") and seed a second log from this account.
+  await signInAs(page, ADMIN_EMAIL);
+  await triggerExportDownload(page, { from: "2025-04-01", to: "2025-04-30", status: "ACTIVE" });
+
+  await page.goto("/finance/export", { waitUntil: "domcontentloaded" });
+
+  const historyCard = page.getByTestId("export-history-card");
+  const allItems = historyCard.getByTestId("export-history-item");
+
+  // Wait for at least 2 items so the filter has something to exclude.
+  await expect(allItems.first()).toBeVisible({ timeout: 15_000 });
+  const totalCount = await allItems.count();
+  expect(totalCount).toBeGreaterThanOrEqual(2);
+
+  const filterInput = page.getByTestId("history-user-filter");
+
+  // --- Filter to admin only ---
+  // "ຜູ້ດູແລ" is unique to the admin display name ("ທົດສອບ ຜູ້ດູແລ") and does
+  // not appear in the finance display name ("ທົດສອບ ການເງິນ (EMP-007)").
+  await filterInput.fill("ຜູ້ດູແລ");
+
+  // At least one admin row must remain visible.
+  await expect(allItems.first()).toBeVisible({ timeout: 5_000 });
+  const filteredCount = await allItems.count();
+
+  // The filter must have hidden at least one row (finance user's entry).
+  expect(filteredCount).toBeLessThan(totalCount);
+  expect(filteredCount).toBeGreaterThan(0);
+
+  // Confirm every visible row actually contains the admin name substring.
+  for (let i = 0; i < filteredCount; i++) {
+    const nameEl = allItems.nth(i).locator("p.flex.items-center");
+    const nameText = await nameEl.textContent();
+    expect(nameText ?? "").toContain("ຜູ້ດູແລ");
+  }
+
+  // Confirm the finance user's name is completely absent from the visible rows.
+  await expect(historyCard.getByText("ການເງິນ")).not.toBeVisible();
+});
+
+test("clearing the admin filter restores all history rows", async ({ page }) => {
+  await signInAs(page, ADMIN_EMAIL);
+
+  // Ensure history has at least one entry.
+  await triggerExportDownload(page, { from: "2025-05-01", to: "2025-05-31", status: "DRAFT" });
+
+  await page.goto("/finance/export", { waitUntil: "domcontentloaded" });
+
+  const historyCard = page.getByTestId("export-history-card");
+  const allItems = historyCard.getByTestId("export-history-item");
+  await expect(allItems.first()).toBeVisible({ timeout: 15_000 });
+  const totalCount = await allItems.count();
+
+  const filterInput = page.getByTestId("history-user-filter");
+
+  // Type a string that matches nothing so no rows are shown.
+  await filterInput.fill("ZZZNOTANAME999");
+  await expect(historyCard.getByTestId("export-history-item")).toHaveCount(0);
+  // The "no results" message should appear.
+  await expect(historyCard.getByText("ບໍ່ພົບລາຍການທີ່ກົງກັບການຄົ້ນຫາ")).toBeVisible();
+
+  // Clear the filter — all rows should come back.
+  await filterInput.clear();
+  await expect(allItems).toHaveCount(totalCount);
+  await expect(historyCard.getByText("ບໍ່ພົບລາຍການທີ່ກົງກັບການຄົ້ນຫາ")).not.toBeVisible();
 });
