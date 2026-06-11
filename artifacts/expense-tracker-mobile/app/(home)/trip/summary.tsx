@@ -335,7 +335,11 @@ export default function TripSummaryScreen() {
               acc[rec.currency].amountLak += rec.amountLak;
               return acc;
             }, {});
-            const entries = Object.entries(groups);
+            const entries = Object.entries(groups).sort(([a], [b]) => {
+              if (a === "LAK") return 1;
+              if (b === "LAK") return -1;
+              return a.localeCompare(b);
+            });
             return (
               <>
                 <View style={s.divider} />
