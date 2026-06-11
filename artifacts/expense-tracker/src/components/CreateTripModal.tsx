@@ -16,7 +16,7 @@ import {
   useListTemplates,
   getListTemplatesQueryKey,
 } from "@workspace/api-client-react";
-import type { AiJobStatus, PlanParseResult, TemplateCategory } from "@workspace/api-client-react";
+import type { AiJobStatus, TemplateCategory } from "@workspace/api-client-react";
 import { FileSpreadsheet, LayoutTemplate, PenLine, Loader2, AlertTriangle, ChevronLeft, CheckCircle2 } from "lucide-react";
 
 const TRIP_PREFILL_KEY = "trip_prefill";

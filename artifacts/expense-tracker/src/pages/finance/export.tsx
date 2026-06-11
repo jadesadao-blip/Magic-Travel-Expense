@@ -138,8 +138,6 @@ export default function FinanceExportPage() {
     );
   }
 
-  const filtersChanged = true;
-
   return (
     <div className="space-y-5 pb-20 animate-in fade-in slide-in-from-bottom-4 duration-400 max-w-xl">
       <div className="flex items-center gap-3">
