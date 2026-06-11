@@ -23,11 +23,18 @@ export default function AdminCompanySettings() {
   });
 
   const [prefix, setPrefix] = useState("");
+  const [companyName, setCompanyName] = useState("");
+  const [companyAddress, setCompanyAddress] = useState("");
+  const [companyPhone, setCompanyPhone] = useState("");
+  const [companyFax, setCompanyFax] = useState("");
 
   React.useEffect(() => {
-    if (settings?.trip_code_prefix !== undefined) {
-      setPrefix(settings.trip_code_prefix);
-    }
+    if (!settings) return;
+    if (settings.trip_code_prefix !== undefined) setPrefix(settings.trip_code_prefix);
+    if (settings.company_name !== undefined) setCompanyName(settings.company_name);
+    if (settings.company_address !== undefined) setCompanyAddress(settings.company_address);
+    if (settings.company_phone !== undefined) setCompanyPhone(settings.company_phone);
+    if (settings.company_fax !== undefined) setCompanyFax(settings.company_fax);
   }, [settings]);
 
   const mutation = useMutation({
@@ -70,7 +77,13 @@ export default function AdminCompanySettings() {
       toast({ variant: "destructive", title: "ກະລຸນາປ້ອນຄຳໜ້າ" });
       return;
     }
-    mutation.mutate({ trip_code_prefix: trimmed });
+    mutation.mutate({
+      trip_code_prefix: trimmed,
+      company_name: companyName.trim(),
+      company_address: companyAddress.trim(),
+      company_phone: companyPhone.trim(),
+      company_fax: companyFax.trim(),
+    });
   }
 
   const previewCode = `${prefix.trim().toUpperCase().slice(0, 8) || "AIDC"}-VN-26-001`;
@@ -107,6 +120,60 @@ export default function AdminCompanySettings() {
           <p className="text-xs text-muted-foreground">
             ຕົວຢ່າງລະຫັດ: <span className="font-mono font-semibold text-foreground">{previewCode}</span>
           </p>
+        </div>
+
+        <div className="border-t border-border pt-5 space-y-1">
+          <h2 className="text-base font-semibold mb-1">ຂໍ້ມູນບໍລິສັດ (Company Info)</h2>
+          <p className="text-sm text-muted-foreground">ຂໍ້ມູນນີ້ຈະສະແດງຢູ່ຫົວເອກະສານ ບົດລາຍງານ (PDF / Excel)</p>
+        </div>
+
+        <div className="space-y-2">
+          <label className="text-sm font-medium" htmlFor="company-name-input">ຊື່ບໍລິສັດ</label>
+          <input
+            id="company-name-input"
+            type="text"
+            value={companyName}
+            onChange={(e) => setCompanyName(e.target.value)}
+            placeholder="ບໍລິສັດ ເອເຊຍລົງທືນ, ພັດທະນາ ແລະ ກໍ່ສ້າງ ຈໍາກັດຜູ້ດຽວ"
+            className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40 transition-colors"
+          />
+        </div>
+
+        <div className="space-y-2">
+          <label className="text-sm font-medium" htmlFor="company-address-input">ທີ່ຢູ່</label>
+          <textarea
+            id="company-address-input"
+            value={companyAddress}
+            onChange={(e) => setCompanyAddress(e.target.value)}
+            placeholder="ຕຶກ NNN ຊັ້ນ 5 ບ້ານໂພນສີນວນ ເມືອງສີສັດຕະນາກ ນະຄອນຫຼວງ"
+            rows={2}
+            className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40 transition-colors resize-none"
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-2">
+            <label className="text-sm font-medium" htmlFor="company-phone-input">ໂທລະສັບ</label>
+            <input
+              id="company-phone-input"
+              type="text"
+              value={companyPhone}
+              onChange={(e) => setCompanyPhone(e.target.value)}
+              placeholder="021 410 051"
+              className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40 transition-colors"
+            />
+          </div>
+          <div className="space-y-2">
+            <label className="text-sm font-medium" htmlFor="company-fax-input">ແຟັກ (Fax)</label>
+            <input
+              id="company-fax-input"
+              type="text"
+              value={companyFax}
+              onChange={(e) => setCompanyFax(e.target.value)}
+              placeholder="021 410 050"
+              className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40 transition-colors"
+            />
+          </div>
         </div>
 
         <Button

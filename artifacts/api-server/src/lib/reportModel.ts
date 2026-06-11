@@ -1,0 +1,391 @@
+import {
+  db,
+  tripsTable,
+  usersTable,
+  budgetCategoriesTable,
+  dailyExpensesTable,
+  advanceCashRecordsTable,
+  employeeLevelsTable,
+  overseasAllowancesTable,
+  type Trip,
+} from "@workspace/db";
+import { eq, asc, and, isNull, inArray } from "drizzle-orm";
+import { getCountryCode, getDestinationCurrency } from "../constants/destinations";
+import { calculatePerDiem, type Gender } from "./perDiem";
+import { getCompanyInfo, type CompanyInfo } from "./companySettings";
+
+export interface EnrichedParticipant {
+  userId: number | null;
+  fullName: string;
+  role: string;
+  levelNumber: number;
+  levelName: string;
+  gender: Gender;
+  mealRateUsd: number;
+  accommodationRateNative: number;
+  accommodationCurrency: "USD" | "LAK";
+  accommodationPerNightLak: number;
+  perDiemTotal: number;
+  perDiemMultiplier: number;
+  perDiemCurrency: "USD" | "LAK";
+  perDiemFormula: string;
+}
+
+export interface SectionCategoryRow {
+  categoryName: string;
+  subItem: string | null;
+  budgetLak: number;
+  actualLak: number;
+}
+
+export interface SectionGroup {
+  index: number; // 1..6, 0 = other
+  roman: string;
+  title: string;
+  rows: SectionCategoryRow[];
+  budgetLak: number;
+  actualLak: number;
+}
+
+export interface LedgerRow {
+  date: string;
+  description: string;
+  amountLak: number;
+  runningBalanceLak: number;
+}
+
+export interface ExpenseRow {
+  date: string;
+  description: string;
+  categoryName: string | null;
+  amountPaid: number;
+  currency: string;
+  amountLak: number;
+  isNoBill: boolean;
+  remark: string | null;
+}
+
+export interface AdvanceByCurrency {
+  currency: string;
+  amount: number;
+  amountLak: number;
+}
+
+export interface CurrencyConverter {
+  rateOf: (currency: string) => number;
+  toLak: (amount: number, currency: string) => number;
+  fromLak: (amountLak: number, currency: string) => number;
+}
+
+export interface TripReportModel {
+  trip: Trip;
+  ownerName: string;
+  company: CompanyInfo;
+  projectCode: string;
+  destination: string;
+  fcy: string;
+  days: number;
+  isOverseas: boolean;
+  tripHasPresident: boolean;
+  convert: CurrencyConverter;
+  participants: EnrichedParticipant[];
+  sections: SectionGroup[];
+  advancesByCurrency: AdvanceByCurrency[];
+  ledger: LedgerRow[];
+  expenses: ExpenseRow[];
+  noBillExpenses: ExpenseRow[];
+  totals: {
+    budgetLak: number;
+    actualLak: number;
+    remainingLak: number;
+    advanceLak: number;
+  };
+}
+
+const SECTION_META: Record<number, { roman: string; title: string }> = {
+  1: { roman: "I", title: "ຄ່າປີ້ຍົນໄປ-ກັບ" },
+  2: { roman: "II", title: "ອັດຕາກິນຂອງພະນັກງານ" },
+  3: { roman: "III", title: "ຄ່າທີ່ພັກ ຂອງພະນັກງານ" },
+  4: { roman: "IV", title: "ຄ່າວີຊ່າ" },
+  5: { roman: "V", title: "ເງິນແຮ" },
+  6: { roman: "VI", title: "ສະສາງເງິນແຮ" },
+  0: { roman: "", title: "ອື່ນໆ" },
+};
+
+export function sectionIndexOf(name: string): number {
+  const n = (name ?? "").trim();
+  if (/^VI[.\s]/.test(n) || n.includes("ສະສາງ")) return 6;
+  if (/^V[.\s]/.test(n) || n.includes("ເງິນແຮ")) return 5;
+  if (/^IV[.\s]/.test(n) || n.includes("ວີຊ່າ")) return 4;
+  if (/^III[.\s]/.test(n) || n.includes("ທີ່ພັກ")) return 3;
+  if (/^II[.\s]/.test(n) || n.includes("ອັດຕາກິນ")) return 2;
+  if (/^I[.\s]/.test(n) || n.includes("ປີ້ຍົນ")) return 1;
+  return 0;
+}
+
+function inclusiveDays(startDate: string, endDate: string): number {
+  const start = new Date(`${startDate}T00:00:00Z`).getTime();
+  const end = new Date(`${endDate}T00:00:00Z`).getTime();
+  const diff = Math.floor((end - start) / (1000 * 60 * 60 * 24));
+  return diff >= 0 ? diff + 1 : 1;
+}
+
+function makeConverter(rates: { currency: string; rate: number }[]): CurrencyConverter {
+  const rateOf = (currency: string): number => {
+    if (!currency || currency === "LAK") return 1;
+    const r = rates.find((e) => e.currency === currency);
+    return r && r.rate > 0 ? r.rate : 1;
+  };
+  return {
+    rateOf,
+    toLak: (amount, currency) => amount * rateOf(currency),
+    fromLak: (amountLak, currency) => amountLak / rateOf(currency),
+  };
+}
+
+/**
+ * Builds the full data model used by both the Excel and PDF trip exports so the
+ * two generators stay in sync. Loads the trip, participants (enriched with
+ * level/gender/per-diem), budget categories grouped into AIDC sections I–VI,
+ * actual expenses, advances per currency, and a running cash-clearing ledger.
+ */
+export async function buildTripReportModel(tripId: number): Promise<TripReportModel> {
+  const [tripRow] = await db
+    .select({ trip: tripsTable, ownerName: usersTable.fullName })
+    .from(tripsTable)
+    .innerJoin(usersTable, eq(tripsTable.ownerId, usersTable.id))
+    .where(eq(tripsTable.id, tripId));
+  if (!tripRow) throw new Error("Trip not found");
+  const { trip, ownerName } = tripRow;
+
+  const [categories, expenseRows, advanceRows] = await Promise.all([
+    db
+      .select()
+      .from(budgetCategoriesTable)
+      .where(eq(budgetCategoriesTable.tripId, tripId))
+      .orderBy(asc(budgetCategoriesTable.id)),
+    db
+      .select({ exp: dailyExpensesTable, catName: budgetCategoriesTable.categoryName })
+      .from(dailyExpensesTable)
+      .leftJoin(budgetCategoriesTable, eq(dailyExpensesTable.categoryId, budgetCategoriesTable.id))
+      .where(and(eq(dailyExpensesTable.tripId, tripId), isNull(dailyExpensesTable.deletedAt)))
+      .orderBy(asc(dailyExpensesTable.expenseDate), asc(dailyExpensesTable.id)),
+    db
+      .select()
+      .from(advanceCashRecordsTable)
+      .where(eq(advanceCashRecordsTable.tripId, tripId))
+      .orderBy(asc(advanceCashRecordsTable.givenAt)),
+  ]);
+
+  const convert = makeConverter(trip.exchangeRates ?? []);
+  const destination = trip.destination ?? "";
+  const fcy = getDestinationCurrency(destination);
+  const days = inclusiveDays(trip.startDate, trip.endDate);
+  const company = await getCompanyInfo();
+
+  // ── Participants (enriched) ────────────────────────────────────────────────
+  const rawParticipants = (trip.participants ?? []) as {
+    userId: number | null;
+    userName: string;
+    role: string;
+    accommodationRate: number;
+  }[];
+  const userIds = rawParticipants
+    .map((p) => p.userId)
+    .filter((id): id is number => id != null);
+  const countryCode = destination ? getCountryCode(destination) : null;
+
+  const [userRows, overseasRows] = await Promise.all([
+    userIds.length > 0
+      ? db
+          .select({
+            id: usersTable.id,
+            fullName: usersTable.fullName,
+            employeeLevelId: usersTable.employeeLevelId,
+            gender: usersTable.gender,
+          })
+          .from(usersTable)
+          .where(inArray(usersTable.id, userIds))
+      : Promise.resolve([]),
+    countryCode
+      ? db
+          .select()
+          .from(overseasAllowancesTable)
+          .where(eq(overseasAllowancesTable.countryCode, countryCode))
+      : Promise.resolve([]),
+  ]);
+
+  const levelIds = userRows
+    .map((u) => u.employeeLevelId)
+    .filter((id): id is number => id != null);
+  const levelRows =
+    levelIds.length > 0
+      ? await db
+          .select()
+          .from(employeeLevelsTable)
+          .where(inArray(employeeLevelsTable.id, levelIds))
+      : [];
+
+  const userMap = new Map(userRows.map((u) => [u.id, u]));
+  const levelMap = new Map(levelRows.map((l) => [l.id, l]));
+  const overseasByLevel = new Map(overseasRows.map((o) => [o.level, o]));
+  const isOverseas = overseasRows.length > 0;
+  const tripHasPresident = levelRows.some((l) => l.levelNumber === 8);
+
+  const participants: EnrichedParticipant[] = rawParticipants.map((p) => {
+    const user = p.userId != null ? userMap.get(p.userId) : null;
+    const level = user?.employeeLevelId != null ? levelMap.get(user.employeeLevelId) : null;
+    const levelNumber = level?.levelNumber ?? 0;
+    const gender = ((user?.gender ?? "UNSPECIFIED") || "UNSPECIFIED") as Gender;
+    const overseas = levelNumber > 0 ? overseasByLevel.get(levelNumber) : undefined;
+    const mealRateUsd = overseas?.mealRate ?? 0;
+    // Accommodation rate is USD when sourced from the overseas allowance table,
+    // but LAK when it falls back to the participant's level rate (domestic).
+    // Track the native value + its currency so conversion to LAK is correct in
+    // both cases (previously a LAK rate was wrongly multiplied by the USD rate).
+    const usedOverseasAccom = overseas != null;
+    const accommodationCurrency: "USD" | "LAK" = usedOverseasAccom ? "USD" : "LAK";
+    const accommodationRateNative = usedOverseasAccom
+      ? overseas.accommodationRate
+      : (p.accommodationRate ?? 0);
+    const accommodationPerNightLak = usedOverseasAccom
+      ? accommodationRateNative * convert.rateOf("USD")
+      : accommodationRateNative;
+
+    const pd = calculatePerDiem({
+      tripType: isOverseas ? "overseas" : "domestic",
+      employeeLevel: levelNumber,
+      gender,
+      tripHasPresident,
+      numberOfDays: days,
+      mealRateUsd,
+      mealRateLak: level?.perDiemRate ?? 0,
+    });
+
+    const rateStr =
+      pd.currency === "USD" ? `${pd.dailyRate}$` : `${Math.round(pd.dailyRate).toLocaleString()}₭`;
+    const multStr = pd.multiplier !== 1 ? `*${Math.round(pd.multiplier * 100)}%` : "";
+    const totalStr =
+      pd.currency === "USD"
+        ? `${pd.totalAmount.toFixed(2)}$`
+        : `${Math.round(pd.totalAmount).toLocaleString()}₭`;
+    const adjustedRate = pd.dailyRate * pd.multiplier;
+    const adjustedStr =
+      pd.multiplier !== 1
+        ? pd.currency === "USD"
+          ? `=${adjustedRate.toFixed(2)}$`
+          : `=${Math.round(adjustedRate).toLocaleString()}₭`
+        : "";
+    const perDiemFormula = `ອັດຕາກິນ ${rateStr}${multStr}${adjustedStr}*${days}ມື້=${totalStr}`;
+
+    return {
+      userId: p.userId,
+      fullName: user?.fullName ?? p.userName,
+      role: p.role,
+      levelNumber,
+      levelName: level?.levelName ?? "",
+      gender,
+      mealRateUsd,
+      accommodationRateNative,
+      accommodationCurrency,
+      accommodationPerNightLak,
+      perDiemTotal: pd.totalAmount,
+      perDiemMultiplier: pd.multiplier,
+      perDiemCurrency: pd.currency,
+      perDiemFormula,
+    };
+  });
+
+  // ── Actual spend per category ──────────────────────────────────────────────
+  const actualByCategory = new Map<number, number>();
+  for (const { exp } of expenseRows) {
+    if (exp.categoryId != null) {
+      actualByCategory.set(exp.categoryId, (actualByCategory.get(exp.categoryId) ?? 0) + exp.amountLak);
+    }
+  }
+
+  // ── Sections (group budget categories I–VI) ────────────────────────────────
+  const sectionMap = new Map<number, SectionGroup>();
+  for (const cat of categories) {
+    const idx = sectionIndexOf(cat.categoryName);
+    const meta = SECTION_META[idx] ?? SECTION_META[0];
+    if (!sectionMap.has(idx)) {
+      sectionMap.set(idx, { index: idx, roman: meta.roman, title: meta.title, rows: [], budgetLak: 0, actualLak: 0 });
+    }
+    const group = sectionMap.get(idx)!;
+    const budgetLak = cat.allocatedAmount * (cat.rateSnapshot ?? 1);
+    const actualLak = actualByCategory.get(cat.id) ?? 0;
+    group.rows.push({ categoryName: cat.categoryName, subItem: cat.subItem ?? null, budgetLak, actualLak });
+    group.budgetLak += budgetLak;
+    group.actualLak += actualLak;
+  }
+  const sections = Array.from(sectionMap.values()).sort((a, b) => {
+    const ai = a.index === 0 ? 99 : a.index;
+    const bi = b.index === 0 ? 99 : b.index;
+    return ai - bi;
+  });
+
+  // ── Advances per currency ──────────────────────────────────────────────────
+  const advMap = new Map<string, AdvanceByCurrency>();
+  for (const a of advanceRows) {
+    const cur = a.currency || "LAK";
+    if (!advMap.has(cur)) advMap.set(cur, { currency: cur, amount: 0, amountLak: 0 });
+    const e = advMap.get(cur)!;
+    e.amount += a.amount;
+    e.amountLak += a.amountLak;
+  }
+  const advancesByCurrency = Array.from(advMap.values());
+  const advanceLak = advancesByCurrency.reduce((s, a) => s + a.amountLak, 0);
+
+  // ── Expenses + no-bill + running ledger ────────────────────────────────────
+  const expenses: ExpenseRow[] = expenseRows.map(({ exp, catName }) => ({
+    date: typeof exp.expenseDate === "string" ? exp.expenseDate : String(exp.expenseDate),
+    description: exp.description,
+    categoryName: catName ?? null,
+    amountPaid: exp.amountPaid,
+    currency: exp.currency,
+    amountLak: exp.amountLak,
+    isNoBill: exp.isNoBill,
+    remark: exp.remark ?? null,
+  }));
+  const noBillExpenses = expenses.filter((e) => e.isNoBill);
+
+  let running = advanceLak;
+  const ledger: LedgerRow[] = expenses.map((e) => {
+    running -= e.amountLak;
+    return {
+      date: e.date,
+      description: e.description,
+      amountLak: e.amountLak,
+      runningBalanceLak: running,
+    };
+  });
+
+  const budgetLak = sections.reduce((s, g) => s + g.budgetLak, 0);
+  const actualLak = expenses.reduce((s, e) => s + e.amountLak, 0);
+
+  return {
+    trip,
+    ownerName,
+    company,
+    projectCode: trip.projectCode ?? "",
+    destination,
+    fcy,
+    days,
+    isOverseas,
+    tripHasPresident,
+    convert,
+    participants,
+    sections,
+    advancesByCurrency,
+    ledger,
+    expenses,
+    noBillExpenses,
+    totals: {
+      budgetLak,
+      actualLak,
+      remainingLak: budgetLak - actualLak,
+      advanceLak,
+    },
+  };
+}

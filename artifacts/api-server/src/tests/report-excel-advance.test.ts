@@ -1,170 +1,54 @@
 /**
- * Unit tests for buildTripExcel — advance cash rows in the Summary sheet.
+ * Unit tests for buildTripExcel — the redesigned AIDC plan / certificate export.
  *
- * What is covered:
- *  - "Total Advance (LAK)" row appears in the Summary sheet with the correct value.
- *  - "Advance Remaining (LAK)" row appears in the Summary sheet with the correct value.
- *  - When advance records are absent both values are 0.
- *  - Negative remaining (overspent) is stored correctly as a negative number.
- *  - buildTripExcel completes without throwing when advance records are present.
+ * The single-trip export was redesigned to produce two Lao sheets:
+ *   1. "ແຜນງົບ & ສະສາງ" — the I–VI budget-vs-actual plan + running cash ledger.
+ *   2. "ໃບຢັ້ງຢືນ (ບໍ່ມີໃບບິນ)" — the no-bill payment certificate.
  *
- * The ExcelJS output is parsed back from the Buffer so we verify the actual cell
- * values that would appear when a user opens the file — not just the function's
- * internal arithmetic.
+ * Rather than re-querying the database, buildTripExcel now consumes the shared
+ * TripReportModel from ../lib/reportModel. These tests mock that model so they
+ * exercise the rendering layer deterministically:
+ *   - Both expected worksheets are present.
+ *   - Section V renders advance rows (currency + LAK) when there is no V budget.
+ *   - Remaining (budget − actual) is computed per row.
+ *   - The total row sums the LAK budget column.
+ *   - No-bill expenses surface in the certificate sheet with the correct total.
  *
- * All DB interactions are stubbed; no real Postgres connection is needed.
+ * @workspace/db is mocked only to keep module import side-effect free — the DB
+ * is never actually queried because the model is mocked.
  */
 
-import type { DbMockModule } from "./helpers/dbMock";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import ExcelJS from "exceljs";
+import type { TripReportModel } from "../lib/reportModel";
 
 // ---------------------------------------------------------------------------
-// Hoisted shared state
+// Hoisted shared state — the model returned by the mocked buildTripReportModel
 // ---------------------------------------------------------------------------
 
 const state = vi.hoisted(() => ({
-  advanceRows: [] as Array<{
-    rec: {
-      amountLak: number;
-      amount: number;
-      currency: string;
-      givenAt: string;
-      note?: string | null;
-    };
-    givenByName: string | null;
-  }>,
-  expenses: [] as Array<{
-    exp: {
-      amountLak: number;
-      amountPaid: number;
-      currency: string;
-      exchangeRate: number;
-      description: string | null;
-      expenseDate: string;
-      isNoBill: boolean;
-      budgetAmount: number | null;
-      roomType: string | null;
-      recordedBy: string | null;
-      remark: string | null;
-    };
-    catName: string | null;
-  }>,
+  model: null as unknown,
 }));
 
 // ---------------------------------------------------------------------------
-// Mock: @workspace/db
+// Mock: ../lib/reportModel
+// ---------------------------------------------------------------------------
+
+vi.mock("../lib/reportModel", () => ({
+  buildTripReportModel: vi.fn(async () => state.model),
+}));
+
+// ---------------------------------------------------------------------------
+// Mock: @workspace/db — import side-effect guard only (never queried here)
 // ---------------------------------------------------------------------------
 
 vi.mock("@workspace/db", () => ({
-  db: {
-    select: (_fields?: unknown) => ({
-      from: (table: any) => {
-        if (table.__table === "trips") {
-          return {
-            innerJoin: () => ({
-              where: () =>
-                Promise.resolve([
-                  {
-                    trip: {
-                      id: 1,
-                      ownerId: 1,
-                      tripName: "Advance Excel Trip",
-                      destination: "Luang Prabang",
-                      startDate: "2026-02-01",
-                      endDate: "2026-02-07",
-                      baseCurrency: "LAK",
-                      status: "ACTIVE",
-                      projectCode: "TEST",
-                    },
-                    ownerName: "Bob",
-                  },
-                ]),
-            }),
-          };
-        }
-        if (table.__table === "budgetCategories") {
-          return {
-            where: () => ({ orderBy: () => Promise.resolve([]) }),
-          };
-        }
-        if (table.__table === "dailyExpenses") {
-          return {
-            leftJoin: () => ({
-              where: () => ({
-                orderBy: () => Promise.resolve([...state.expenses]),
-              }),
-            }),
-            where: () => ({ orderBy: () => Promise.resolve([]) }),
-          };
-        }
-        if (table.__table === "exchangeLogs") {
-          return { where: () => ({ orderBy: () => Promise.resolve([]) }) };
-        }
-        if (table.__table === "tripSettlements") {
-          return { where: () => ({ limit: () => Promise.resolve([]) }) };
-        }
-        if (table.__table === "advanceCashRecords") {
-          return {
-            leftJoin: () => ({
-              where: () => ({
-                orderBy: () => Promise.resolve([...state.advanceRows]),
-              }),
-            }),
-          };
-        }
-        return { where: () => Promise.resolve([]) };
-      },
-    }),
-  },
-  tripsTable: { __table: "trips" },
-  usersTable: { __table: "users" },
-  budgetCategoriesTable: { __table: "budgetCategories" },
-  dailyExpensesTable: { __table: "dailyExpenses" },
-  exchangeLogsTable: { __table: "exchangeLogs" },
-  tripSettlementsTable: { __table: "tripSettlements" },
-  advanceCashRecordsTable: { __table: "advanceCashRecords" },
-  attachmentsTable: { __name: "attachmentsTable" },
-  employeeLevelsTable: { __name: "employeeLevelsTable" },
-  masterCategoriesTable: { __name: "masterCategoriesTable" },
-  advanceCashSubCategoriesTable: { __name: "advanceCashSubCategoriesTable" },
-  overseasAllowancesTable: { __name: "overseasAllowancesTable" },
-  perDiemRecordsTable: { __name: "perDiemRecordsTable" },
-  tripStatusHistoryTable: { __name: "tripStatusHistoryTable" },
-  tripCollaboratorsTable: { __name: "tripCollaboratorsTable" },
-  tripTemplatesTable: { __name: "tripTemplatesTable" },
-  tripCodeSequencesTable: { __name: "tripCodeSequencesTable" },
-  exchangeRateCacheTable: { __name: "exchangeRateCacheTable" },
-  exportLogsTable: { __name: "exportLogsTable" },
-  notificationsTable: { __name: "notificationsTable" },
-  aiJobsTable: { __name: "aiJobsTable" },
-  companySettingsTable: { __name: "companySettingsTable" },
-} satisfies DbMockModule));
-
-// ---------------------------------------------------------------------------
-// Mock: drizzle-orm operators
-// ---------------------------------------------------------------------------
-
-vi.mock("drizzle-orm", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("drizzle-orm")>();
-  return {
-    ...actual,
-    eq: (..._args: unknown[]) => ({ __op: "eq" }),
-    and: (..._args: unknown[]) => ({ __op: "and" }),
-    asc: (col: unknown) => ({ __order: "asc", col }),
-    isNull: (..._args: unknown[]) => ({ __op: "isNull" }),
-    inArray: (..._args: unknown[]) => ({ __op: "inArray" }),
-    gte: (..._args: unknown[]) => ({ __op: "gte" }),
-    lte: (..._args: unknown[]) => ({ __op: "lte" }),
-  };
-});
-
-// ---------------------------------------------------------------------------
-// Mock: ../lib/tripData
-// ---------------------------------------------------------------------------
-
-vi.mock("../lib/tripData", () => ({
-  spentByCategories: async () => new Map<number, number>(),
+  db: {},
+  tripsTable: {},
+  usersTable: {},
+  budgetCategoriesTable: {},
+  dailyExpensesTable: {},
+  advanceCashRecordsTable: {},
 }));
 
 // ---------------------------------------------------------------------------
@@ -174,146 +58,190 @@ vi.mock("../lib/tripData", () => ({
 import { buildTripExcel } from "../lib/reportExcel";
 
 // ---------------------------------------------------------------------------
-// Helper — parse Excel buffer and get the Summary sheet cell map
+// Helpers
 // ---------------------------------------------------------------------------
 
-async function parseSummarySheet(
+const PLAN_SHEET = "ແຜນງົບ & ສະສາງ";
+const CERT_SHEET = "ໃບຢັ້ງຢືນ (ບໍ່ມີໃບບິນ)";
+
+function makeConverter() {
+  const rateOf = (currency: string): number =>
+    currency === "USD" ? 20_000 : currency === "VND" ? 1.5 : 1;
+  return {
+    rateOf,
+    toLak: (amount: number, currency: string) => amount * rateOf(currency),
+    fromLak: (amountLak: number, currency: string) => amountLak / rateOf(currency),
+  };
+}
+
+function makeModel(over: Partial<TripReportModel> = {}): TripReportModel {
+  const base = {
+    trip: {
+      id: 1,
+      tripName: "Advance Excel Trip",
+      destination: "Vietnam",
+      startDate: "2026-02-01",
+      endDate: "2026-02-07",
+      baseCurrency: "LAK",
+      status: "ACTIVE",
+      projectCode: "TEST-VN-26-001",
+      exchangeRates: [],
+    },
+    ownerName: "Bob",
+    company: {
+      companyName: "Test Co",
+      companyAddress: "Test Address",
+      companyPhone: "021 000 000",
+      companyFax: "021 000 001",
+    },
+    projectCode: "TEST-VN-26-001",
+    destination: "Vietnam",
+    fcy: "VND",
+    days: 7,
+    isOverseas: true,
+    tripHasPresident: false,
+    convert: makeConverter(),
+    participants: [],
+    sections: [],
+    advancesByCurrency: [],
+    ledger: [],
+    expenses: [],
+    noBillExpenses: [],
+    totals: { budgetLak: 0, actualLak: 0, remainingLak: 0, advanceLak: 0 },
+    ...over,
+  };
+  return base as unknown as TripReportModel;
+}
+
+async function loadWorkbook(
   buf: Awaited<ReturnType<typeof buildTripExcel>>,
-): Promise<Map<string, ExcelJS.CellValue>> {
+): Promise<ExcelJS.Workbook> {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buf as unknown as ArrayBuffer);
-  const ws = wb.getWorksheet("Summary");
-  if (!ws) throw new Error("Summary worksheet not found");
+  return wb;
+}
 
-  const cells = new Map<string, ExcelJS.CellValue>();
+/** Find the first row in a sheet whose column-2 text contains `needle`. */
+function findRowByContent(ws: ExcelJS.Worksheet, needle: string): ExcelJS.Row | null {
+  let found: ExcelJS.Row | null = null;
   ws.eachRow((row) => {
-    const label = row.getCell(1).value;
-    const value = row.getCell(2).value;
-    if (label) cells.set(String(label), value);
+    if (found) return;
+    const c2 = row.getCell(2).value;
+    if (c2 != null && String(c2).includes(needle)) found = row;
   });
-  return cells;
+  return found;
 }
 
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
 
-describe("buildTripExcel — advance cash rows in Summary sheet", () => {
+describe("buildTripExcel — AIDC plan / certificate sheets", () => {
   beforeEach(() => {
-    state.advanceRows = [];
-    state.expenses = [];
+    state.model = makeModel();
   });
 
-  it("completes without throwing when advance records are present", async () => {
-    state.advanceRows = [
-      {
-        rec: { amountLak: 5_000_000, amount: 5_000_000, currency: "LAK", givenAt: "2026-02-01", note: null },
-        givenByName: "Finance",
-      },
-    ];
-    await expect(buildTripExcel(1)).resolves.toBeInstanceOf(Buffer);
+  it("completes without throwing and produces both expected worksheets", async () => {
+    state.model = makeModel();
+    const buf = await buildTripExcel(1);
+    expect(buf).toBeInstanceOf(Buffer);
+
+    const wb = await loadWorkbook(buf);
+    expect(wb.getWorksheet(PLAN_SHEET)).toBeTruthy();
+    expect(wb.getWorksheet(CERT_SHEET)).toBeTruthy();
   });
 
-  it("writes the correct Total Advance (LAK) value when advance records are present", async () => {
-    state.advanceRows = [
-      {
-        rec: { amountLak: 3_000_000, amount: 3_000_000, currency: "LAK", givenAt: "2026-02-01", note: null },
-        givenByName: "Finance",
-      },
-      {
-        rec: { amountLak: 7_000_000, amount: 7_000_000, currency: "LAK", givenAt: "2026-02-02", note: null },
-        givenByName: "HR",
-      },
-    ];
+  it("renders Section V advance rows (currency + LAK) when there is no V budget", async () => {
+    state.model = makeModel({
+      advancesByCurrency: [{ currency: "USD", amount: 500, amountLak: 9_000_000 }],
+    });
 
     const buf = await buildTripExcel(1);
-    const cells = await parseSummarySheet(buf);
+    const wb = await loadWorkbook(buf);
+    const ws = wb.getWorksheet(PLAN_SHEET)!;
 
-    expect(cells.get("Total Advance (LAK)")).toBe(10_000_000);
+    const row = findRowByContent(ws, "ເງິນແຮ USD");
+    expect(row).not.toBeNull();
+    // Column 3 is the budget LAK column.
+    expect(row!.getCell(3).value).toBe(9_000_000);
   });
 
-  it("writes the correct Advance Remaining (LAK) value (advance − spent)", async () => {
-    state.advanceRows = [
-      {
-        rec: { amountLak: 8_000_000, amount: 8_000_000, currency: "LAK", givenAt: "2026-02-01", note: null },
-        givenByName: "Finance",
-      },
-    ];
-    state.expenses = [
-      {
-        exp: {
-          amountLak: 3_000_000,
-          amountPaid: 3_000_000,
-          currency: "LAK",
-          exchangeRate: 1,
-          description: "Hotel",
-          expenseDate: "2026-02-03",
-          isNoBill: false,
-          budgetAmount: null,
-          roomType: null,
-          recordedBy: null,
-          remark: null,
+  it("computes remaining (budget − actual) per row", async () => {
+    state.model = makeModel({
+      sections: [
+        {
+          index: 4,
+          roman: "IV",
+          title: "ຄ່າວີຊ່າ",
+          rows: [
+            { categoryName: "IV. ຄ່າວີຊ່າ", subItem: "VISA-FEE-X", budgetLak: 10_000_000, actualLak: 12_000_000 },
+          ],
+          budgetLak: 10_000_000,
+          actualLak: 12_000_000,
         },
-        catName: null,
-      },
-    ];
+      ],
+    });
 
     const buf = await buildTripExcel(1);
-    const cells = await parseSummarySheet(buf);
+    const wb = await loadWorkbook(buf);
+    const ws = wb.getWorksheet(PLAN_SHEET)!;
 
-    expect(cells.get("Total Advance (LAK)")).toBe(8_000_000);
-    expect(cells.get("Advance Remaining (LAK)")).toBe(5_000_000);
+    const row = findRowByContent(ws, "VISA-FEE-X");
+    expect(row).not.toBeNull();
+    // Column 9 is the remaining LAK column = 10,000,000 − 12,000,000.
+    expect(row!.getCell(9).value).toBe(-2_000_000);
   });
 
-  it("writes 0 for both advance rows when no advance records exist", async () => {
-    state.advanceRows = [];
-    state.expenses = [];
+  it("sums the LAK budget column in the total row", async () => {
+    state.model = makeModel({
+      advancesByCurrency: [{ currency: "USD", amount: 500, amountLak: 9_000_000 }],
+    });
 
     const buf = await buildTripExcel(1);
-    const cells = await parseSummarySheet(buf);
+    const wb = await loadWorkbook(buf);
+    const ws = wb.getWorksheet(PLAN_SHEET)!;
 
-    expect(cells.get("Total Advance (LAK)")).toBe(0);
-    expect(cells.get("Advance Remaining (LAK)")).toBe(0);
+    const totalRow = findRowByContent(ws, "ລວມທັງໝົດ");
+    expect(totalRow).not.toBeNull();
+    expect(totalRow!.getCell(3).value).toBe(9_000_000);
   });
 
-  it("writes a negative Advance Remaining when totalSpent exceeds totalAdvance", async () => {
-    state.advanceRows = [
-      {
-        rec: { amountLak: 2_000_000, amount: 2_000_000, currency: "LAK", givenAt: "2026-02-01", note: null },
-        givenByName: "Finance",
-      },
-    ];
-    state.expenses = [
-      {
-        exp: {
-          amountLak: 5_000_000,
-          amountPaid: 5_000_000,
+  it("surfaces no-bill expenses in the certificate sheet with the correct total", async () => {
+    state.model = makeModel({
+      noBillExpenses: [
+        {
+          date: "2026-02-03",
+          description: "Taxi (no receipt)",
+          categoryName: null,
+          amountPaid: 1_000_000,
           currency: "LAK",
-          exchangeRate: 1,
-          description: "Car rental",
-          expenseDate: "2026-02-02",
-          isNoBill: false,
-          budgetAmount: null,
-          roomType: null,
-          recordedBy: null,
-          remark: null,
+          amountLak: 1_000_000,
+          isNoBill: true,
+          remark: "Driver",
         },
-        catName: null,
-      },
-    ];
+      ],
+    });
 
     const buf = await buildTripExcel(1);
-    const cells = await parseSummarySheet(buf);
+    const wb = await loadWorkbook(buf);
+    const ws = wb.getWorksheet(CERT_SHEET)!;
 
-    expect(cells.get("Total Advance (LAK)")).toBe(2_000_000);
-    expect(cells.get("Advance Remaining (LAK)")).toBe(-3_000_000);
+    const itemRow = findRowByContent(ws, "Taxi (no receipt)");
+    expect(itemRow).not.toBeNull();
+    expect(itemRow!.getCell(4).value).toBe(1_000_000);
+
+    const totalRow = findRowByContent(ws, "ລວມທັງໝົດ");
+    expect(totalRow).not.toBeNull();
+    expect(totalRow!.getCell(4).value).toBe(1_000_000);
   });
 
-  it("includes both Total Advance and Advance Remaining rows in the sheet (label presence)", async () => {
-    const buf = await buildTripExcel(1);
-    const cells = await parseSummarySheet(buf);
+  it("renders an empty certificate sheet when there are no no-bill expenses", async () => {
+    state.model = makeModel({ noBillExpenses: [] });
 
-    expect(cells.has("Total Advance (LAK)")).toBe(true);
-    expect(cells.has("Advance Remaining (LAK)")).toBe(true);
+    const buf = await buildTripExcel(1);
+    const wb = await loadWorkbook(buf);
+    const ws = wb.getWorksheet(CERT_SHEET)!;
+
+    expect(findRowByContent(ws, "ບໍ່ມີລາຍການທີ່ບໍ່ມີໃບບິນ")).not.toBeNull();
   });
 });

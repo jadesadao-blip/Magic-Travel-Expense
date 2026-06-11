@@ -16,6 +16,7 @@ import {
 } from "@workspace/db";
 import { eq, asc, and, isNull } from "drizzle-orm";
 import { spentByCategories } from "./tripData";
+import { buildTripReportModel } from "./reportModel";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -86,7 +87,7 @@ function sectionHeader(ctx: DrawCtx, title: string): void {
     x: MARGIN + 6,
     y: ctx.y - 12,
     size: 10,
-    font: ctx.bold,
+    font: ctx.font,
     color: rgb(1, 1, 1),
   });
   ctx.y -= 26;
@@ -130,6 +131,8 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
     ]);
 
   const spentMap = await spentByCategories(tripId);
+  // Shared report model — used for participants, per-currency advances, etc.
+  const model = await buildTripReportModel(tripId);
 
   // ── Build PDF ─────────────────────────────────────────────────────────────
   const doc = await PDFDocument.create();
@@ -157,11 +160,11 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   };
 
   // ── Title ─────────────────────────────────────────────────────────────────
-  ctx.page.drawText("TRIP EXPENSE REPORT", {
+  ctx.page.drawText("ບົດລາຍງານຄ່າໃຊ້ຈ່າຍການເດີນທາງ", {
     x: MARGIN,
     y: ctx.y,
     size: 16,
-    font: boldFont,
+    font: regularFont,
     color: rgb(0.1, 0.1, 0.4),
   });
   ctx.y -= 22;
@@ -169,7 +172,7 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   ctx.y -= 14;
 
   // ── Section 1: Trip Summary ───────────────────────────────────────────────
-  sectionHeader(ctx, "1. Trip Summary");
+  sectionHeader(ctx, "1. ສະຫຼຸບການເດີນທາງ");
 
   const totalBudget = categories.reduce((s, c) => s + c.allocatedAmount * (c.rateSnapshot ?? 1), 0);
   const totalSpent = expenses.reduce((s, e) => s + e.exp.amountLak, 0);
@@ -177,7 +180,7 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   const summaryRows: [string, string, string, string][] = [
     ["Trip Name", trip.tripName ?? "", "Status", trip.status],
     ["Owner", ownerName ?? "", "Destination", trip.destination ?? ""],
-    ["Project Code", trip.projectCode ?? "AIDC", "Base Currency", trip.baseCurrency],
+    ["Project Code", trip.projectCode ?? "-", "Base Currency", trip.baseCurrency],
     ["Start Date", fmtDate(trip.startDate), "End Date", fmtDate(trip.endDate)],
     ["Total Budget (LAK)", fmt(totalBudget), "Total Spent (LAK)", fmt(totalSpent)],
     ["Balance (LAK)", fmt(totalBudget - totalSpent), "", ""],
@@ -192,7 +195,7 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   ctx.y -= 6;
 
   // ── Section 2: Budget vs Actual ───────────────────────────────────────────
-  sectionHeader(ctx, "2. Budget vs Actual");
+  sectionHeader(ctx, "2. ງົບປະມານ ທຽບ ຄ່າໃຊ້ຈ່າຍຕົວຈິງ");
 
   const colW = COL_WIDTH / 4;
   const headers2 = ["Category", "Budget (LAK)", "Actual (LAK)", "Remaining"];
@@ -205,13 +208,23 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   drawLine(ctx, MARGIN, ctx.y, MARGIN + COL_WIDTH);
   ctx.y -= 2;
 
+  // FIX2: group duplicate category names into a single line so identical
+  // categories (e.g. two "ອັດຕາກິນ" rows) are not listed separately.
+  const catAgg = new Map<string, { budget: number; spent: number }>();
   for (const cat of categories) {
-    ensureSpace(ctx, 13);
+    const name = cat.categoryName ?? "";
     const budLak = cat.allocatedAmount * (cat.rateSnapshot ?? 1);
     const spent = spentMap.get(cat.id) ?? 0;
-    const rem = budLak - spent;
+    const e = catAgg.get(name) ?? { budget: 0, spent: 0 };
+    e.budget += budLak;
+    e.spent += spent;
+    catAgg.set(name, e);
+  }
+  for (const [name, agg] of catAgg) {
+    ensureSpace(ctx, 13);
+    const rem = agg.budget - agg.spent;
     const remColor = rem < 0 ? rgb(0.8, 0.1, 0.1) : rgb(0, 0, 0);
-    const row2 = [cat.categoryName ?? "", fmt(budLak), fmt(spent), fmt(rem)];
+    const row2 = [name, fmt(agg.budget), fmt(agg.spent), fmt(rem)];
     row2.forEach((val, i) => {
       const color = i === 3 ? remColor : rgb(0, 0, 0);
       ctx.page.drawText(val, { x: MARGIN + i * colW + 4, y: ctx.y, size: 8, font: regularFont, color });
@@ -232,7 +245,7 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   ctx.y -= 22;
 
   // ── Section 3: Expense Timeline ───────────────────────────────────────────
-  sectionHeader(ctx, "3. Expense Timeline");
+  sectionHeader(ctx, "3. ລາຍການຄ່າໃຊ້ຈ່າຍ");
 
   // Group by date
   const byDate = new Map<string, typeof expenses>();
@@ -291,7 +304,7 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   ctx.y -= 4;
 
   // ── Section 4: Advance & Settlement ──────────────────────────────────────
-  sectionHeader(ctx, "4. Advance & Settlement");
+  sectionHeader(ctx, "4. ເງິນແຮ ແລະ ການສະສາງ");
 
   const totalAdvanceLak = advanceRows.reduce((s, r) => s + r.rec.amountLak, 0);
   const remainingAdvanceLak = totalAdvanceLak - totalSpent;
@@ -327,15 +340,16 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
     ctx.y -= 14;
   }
 
-  if (advanceRows.length > 0) {
+  // FIX3: show advances grouped per currency (e.g. USD and CNY each with their
+  // LAK equivalent) instead of one row per disbursement.
+  if (model.advancesByCurrency.length > 0) {
     ctx.y -= 6;
     ensureSpace(ctx, 16);
-    drawText(ctx, "Advance Cash Disbursements:", MARGIN + 4, { size: 9, font: ctx.bold });
+    drawText(ctx, "ເງິນແຮ ຕາມສະກຸນເງິນ:", MARGIN + 4, { size: 9, font: ctx.font });
     ctx.y -= 14;
 
-    // Table header
-    const advColW = [80, 120, 90, 90, 80];   // date, given-by, amount, LAK equiv, note
-    const advHeaders = ["Date", "Given By", "Amount", "LAK Equiv.", "Note"];
+    const advColW = [120, 160, 160];   // currency, amount, LAK equiv
+    const advHeaders = ["Currency", "Amount", "LAK Equiv."];
     ensureSpace(ctx, 16);
     ctx.page.drawRectangle({ x: MARGIN, y: ctx.y - 14, width: COL_WIDTH, height: 16, color: rgb(0.9, 0.92, 0.96) });
     let axh = MARGIN + 2;
@@ -347,16 +361,12 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
     drawLine(ctx, MARGIN, ctx.y, MARGIN + COL_WIDTH);
     ctx.y -= 2;
 
-    for (const { rec, givenByName } of advanceRows) {
+    for (const a of model.advancesByCurrency) {
       ensureSpace(ctx, 12);
-      const origAmt = `${fmt(rec.amount)} ${rec.currency}`;
-      const lakEquiv = rec.currency !== "LAK" ? `${fmt(rec.amountLak)} LAK` : "-";
       const vals = [
-        fmtDate(rec.givenAt),
-        (givenByName ?? "").substring(0, 18),
-        origAmt,
-        lakEquiv,
-        (rec.note ?? "").substring(0, 20),
+        a.currency,
+        fmt(a.amount),
+        a.currency !== "LAK" ? `${fmt(a.amountLak)} LAK` : "-",
       ];
       let axv = MARGIN + 2;
       vals.forEach((v, i) => {
@@ -372,13 +382,13 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
     ensureSpace(ctx, 16);
     ctx.page.drawRectangle({ x: MARGIN, y: ctx.y - 14, width: COL_WIDTH, height: 16, color: rgb(0.9, 0.92, 0.96) });
     ctx.page.drawText("TOTAL", { x: MARGIN + 2, y: ctx.y - 11, size: 7, font: boldFont, color: rgb(0.1, 0.1, 0.1) });
-    ctx.page.drawText(`${fmt(totalAdvanceLak)} LAK`, { x: MARGIN + 2 + advColW[0] + advColW[1] + advColW[2], y: ctx.y - 11, size: 7, font: boldFont, color: rgb(0.1, 0.1, 0.1) });
+    ctx.page.drawText(`${fmt(totalAdvanceLak)} LAK`, { x: MARGIN + 2 + advColW[0] + advColW[1], y: ctx.y - 11, size: 7, font: boldFont, color: rgb(0.1, 0.1, 0.1) });
     ctx.y -= 22;
   }
   ctx.y -= 6;
 
   // ── Section 5: Status History ─────────────────────────────────────────────
-  sectionHeader(ctx, "5. Status History");
+  sectionHeader(ctx, "5. ປະຫວັດສະຖານະ");
 
   if (statusHistory.length === 0) {
     ensureSpace(ctx, 14);
@@ -395,6 +405,27 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
       ctx.y -= 13;
     }
   }
+
+  // ── Section 6: Participants ───────────────────────────────────────────────
+  // FIX4: list trip participants with their level, role and per-diem meal rate.
+  sectionHeader(ctx, "6. ຜູ້ຮ່ວມເດີນທາງ");
+  if (model.participants.length === 0) {
+    ensureSpace(ctx, 14);
+    drawText(ctx, "ບໍ່ມີຜູ້ຮ່ວມເດີນທາງ", MARGIN + 4, { size: 9, color: rgb(0.5, 0.5, 0.5) });
+    ctx.y -= 14;
+  } else {
+    for (const p of model.participants) {
+      ensureSpace(ctx, 13);
+      const lvl = p.levelNumber > 0 ? `L${p.levelNumber}` : p.levelName || "-";
+      const pres = p.levelNumber === 8 ? " (ປະທານ)" : "";
+      const roleStr = p.role ? ` (${p.role})` : "";
+      const rate = p.mealRateUsd > 0 ? `${p.mealRateUsd}$/ມື້` : "-";
+      const line = `${p.fullName} — ${lvl}${pres}${roleStr} — ອັດຕາກິນ ${rate}`;
+      drawText(ctx, line, MARGIN + 4, { size: 8 });
+      ctx.y -= 13;
+    }
+  }
+  ctx.y -= 6;
 
   // ── Footer on all pages ───────────────────────────────────────────────────
   const allPages = doc.getPages();

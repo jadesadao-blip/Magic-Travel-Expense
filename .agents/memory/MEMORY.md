@@ -17,3 +17,4 @@
 - [Summary API date serialization](summary-api-date-serialization.md) — drizzle-orm returns Date objects for timestamp columns; Zod schemas expecting strings will throw; always .toISOString() before parse().
 - [e2e avoid networkidle with SSE](e2e-networkidle-sse.md) — waitForLoadState("networkidle") blocks forever when an SSE endpoint is open; wait for specific testid/text elements instead.
 - [Exchange rate orientation](exchange-rate-orientation.md) — exchange form/ledger always show "1 strong = X weak" (orientRate) to avoid VND→USD rounding to 0; received derived synchronously, edit seeds from saved amounts.
+- [Accommodation rate currency](accommodation-rate-currency.md) — overseas-allowance accommodationRate is USD, level/participant accommodationRate is LAK; branch before converting or domestic totals inflate ~20000x.

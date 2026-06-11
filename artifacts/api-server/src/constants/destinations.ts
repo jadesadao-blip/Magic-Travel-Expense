@@ -17,6 +17,38 @@ export const DESTINATION_LIST = [
   { label: "ສະຫະລັດອາລັບເອມິເລດ (UAE)", code: "AE" },
 ] as const;
 
+// Foreign currency (FCY) used at each destination. Used by the export
+// templates for the "destination currency" columns. Defaults to USD when a
+// destination has no well-defined local trading currency for the company.
+export const COUNTRY_CURRENCY: Record<string, string> = {
+  KH: "USD", // Cambodia (USD widely used)
+  TH: "THB",
+  VN: "VND",
+  MM: "MMK",
+  CN: "CNY",
+  MY: "MYR",
+  SG: "SGD",
+  IN: "INR",
+  JP: "JPY",
+  KR: "KRW",
+  US: "USD",
+  AU: "AUD",
+  EU: "EUR",
+  RU: "RUB",
+  GB: "GBP",
+  AE: "AED",
+};
+
+/**
+ * Returns the foreign currency (FCY) for a trip's destination, e.g. VND for
+ * Vietnam, CNY for China. Falls back to USD when unknown.
+ */
+export function getDestinationCurrency(destination: string | null | undefined): string {
+  if (!destination) return "USD";
+  const code = getCountryCode(destination);
+  return COUNTRY_CURRENCY[code] ?? "USD";
+}
+
 export function getCountryCode(destination: string): string {
   const found = DESTINATION_LIST.find((d) => d.label === destination);
   if (found) return found.code;

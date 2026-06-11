@@ -153,6 +153,19 @@ vi.mock("../lib/tripData", () => ({
 }));
 
 // ---------------------------------------------------------------------------
+// Mock: ../lib/reportModel — the PDF's advance summary (Section 4) is driven by
+// the directly-queried advanceRows; the model only supplies the participants
+// and per-currency advance breakdown, which these tests leave empty.
+// ---------------------------------------------------------------------------
+
+vi.mock("../lib/reportModel", () => ({
+  buildTripReportModel: async () => ({
+    participants: [],
+    advancesByCurrency: [],
+  }),
+}));
+
+// ---------------------------------------------------------------------------
 // Mock: fs — prevents font file system reads
 // ---------------------------------------------------------------------------
 
