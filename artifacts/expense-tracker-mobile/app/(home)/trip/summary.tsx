@@ -209,6 +209,17 @@ export default function TripSummaryScreen() {
               </View>
             </View>
           ))}
+          {summary.advanceCashRecords.length >= 2 && (
+            <>
+              <View style={s.divider} />
+              <View style={s.advanceTotalRow}>
+                <Text style={s.advanceTotalLabel}>ລວມທັງໝົດ</Text>
+                <Text style={s.advanceTotalValue}>
+                  ₭ {formatAmount(summary.totalAdvanceLak ?? 0)}
+                </Text>
+              </View>
+            </>
+          )}
         </View>
       )}
 
@@ -417,6 +428,22 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontSize: 14,
       color: colors.foreground,
       marginTop: 1,
+    },
+    advanceTotalRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      paddingVertical: 10,
+    },
+    advanceTotalLabel: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 14,
+      color: colors.foreground,
+    },
+    advanceTotalValue: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 14,
+      color: colors.foreground,
     },
   });
 }
