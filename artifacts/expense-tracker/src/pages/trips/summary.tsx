@@ -230,6 +230,20 @@ export default function TripSummary() {
                     </div>
                   </div>
                 ))}
+                {(summary.advanceCashRecords ?? []).length >= 2 && (
+                  <div
+                    data-testid="advance-cash-total-row"
+                    className="flex items-center justify-between px-4 py-3 border-t border-border/50 bg-muted/30"
+                  >
+                    <span className="text-sm font-bold">ລວມທັງໝົດ</span>
+                    <span
+                      data-testid="advance-cash-total-value"
+                      className="font-num font-bold text-sm tabular-nums"
+                    >
+                      {formatMoney(summary.totalAdvanceLak ?? 0)}
+                    </span>
+                  </div>
+                )}
               </div>
             )}
           </div>

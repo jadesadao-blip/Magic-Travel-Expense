@@ -362,9 +362,20 @@ export default function TripSummaryScreen() {
                     ₭ {formatAmount(summary.totalAdvanceLak ?? 0)}
                   </Text>
                 </View>
-              </>
-            );
-          })()}
+              </View>
+            </View>
+          ))}
+          {summary.advanceCashRecords.length >= 2 && (
+            <>
+              <View style={s.divider} />
+              <View testID="advance-cash-total-row" style={s.advanceTotalRow}>
+                <Text style={s.advanceTotalLabel}>ລວມທັງໝົດ</Text>
+                <Text testID="advance-cash-total-value" style={s.advanceTotalValue}>
+                  ₭ {formatAmount(summary.totalAdvanceLak ?? 0)}
+                </Text>
+              </View>
+            </>
+          )}
         </View>
       )}
 

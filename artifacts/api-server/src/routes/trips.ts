@@ -941,9 +941,9 @@ router.get(
       amountLak: record.amountLak,
       givenById: record.givenById ?? null,
       givenByName: givenByName ?? null,
-      givenAt: record.givenAt,
+      givenAt: record.givenAt instanceof Date ? record.givenAt.toISOString() : String(record.givenAt),
       note: record.note ?? null,
-      createdAt: record.createdAt,
+      createdAt: record.createdAt instanceof Date ? record.createdAt.toISOString() : String(record.createdAt),
     }));
 
     const totalAdvanceLak = advanceCashRecords.reduce((s, r) => s + r.amountLak, 0);
