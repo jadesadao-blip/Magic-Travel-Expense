@@ -1,10 +1,22 @@
 /**
- * Tests for PrintableReport receipt thumbnail rendering.
+ * Tests for PrintableReport receipt thumbnail rendering and advance cash totals.
  *
  * What is covered:
+ *  Receipt thumbnails:
  *  - Image attachment renders as an <img> with the correct src (storageUrl).
  *  - Non-image (PDF) attachment renders a Receipt icon and no <img> element.
  *  - Expenses with no attachments render without any thumbnail element.
+ *
+ *  Advance cash summary section:
+ *  - Section renders with correct totalAdvanceLak and remainingAdvanceLak values.
+ *  - Section renders when advanceAmountLak is used as the fallback field.
+ *  - Section is hidden when both totalAdvanceLak and advanceAmountLak are null/undefined.
+ *  - Negative remainingAdvanceLak renders in red (color style applied).
+ *
+ *  Advance cash disbursement detail section:
+ *  - Records table renders when advanceCashRecords is non-empty.
+ *  - Records table is hidden when advanceCashRecords is an empty array.
+ *  - Records table is hidden when advanceCashRecords is absent.
  */
 
 import { describe, it, expect, vi } from "vitest";
@@ -55,6 +67,7 @@ function makeExpense(
 
 function makeSummary(
   expenses: ReturnType<typeof makeExpense>[],
+  overrides: Partial<TripSummary> = {},
 ): TripSummary {
   return {
     tripId: 1,
@@ -62,7 +75,7 @@ function makeSummary(
     ownerName: "Alice",
     baseCurrency: "LAK",
     totalBudget: 1000000,
-    totalSpent: 100,
+    totalSpent: 3_000_000,
     balance: 999900,
     balanceType: "BALANCED",
     categories: [],
@@ -75,6 +88,7 @@ function makeSummary(
         expenses,
       },
     ],
+    ...overrides,
   };
 }
 
@@ -147,5 +161,222 @@ describe("PrintableReport — receipt thumbnails", () => {
 
     expect(container.querySelector('[alt="ໃບບິນ"]')).not.toBeInTheDocument();
     expect(container.querySelector('[data-testid="receipt-icon"]')).not.toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Advance cash summary section
+// ---------------------------------------------------------------------------
+
+describe("PrintableReport — advance cash summary section", () => {
+  it("renders the advance summary cards when totalAdvanceLak and remainingAdvanceLak are provided", () => {
+    const summary = makeSummary([], {
+      totalAdvanceLak: 5_000_000,
+      remainingAdvanceLak: 2_000_000,
+      totalSpent: 3_000_000,
+    });
+
+    render(<PrintableReport summary={summary} />);
+
+    expect(screen.getByText("ເງິນທົດລອງຈ່າຍລວມ (Total Advance)")).toBeInTheDocument();
+    expect(screen.getByText("ໃຊ້ຈ່າຍຈາກທົດລອງ (Spent vs Advance)")).toBeInTheDocument();
+    expect(screen.getByText("ຍອດຄົງເຫຼືອທົດລອງ (Advance Remaining)")).toBeInTheDocument();
+  });
+
+  it("renders totalAdvanceLak formatted correctly in the advance card", () => {
+    const summary = makeSummary([], {
+      totalAdvanceLak: 10_500_000,
+      remainingAdvanceLak: 7_500_000,
+      totalSpent: 3_000_000,
+    });
+
+    render(<PrintableReport summary={summary} />);
+
+    expect(screen.getByText("10,500,000 ₭")).toBeInTheDocument();
+    expect(screen.getByText("7,500,000 ₭")).toBeInTheDocument();
+  });
+
+  it("renders totalSpent in the 'Spent vs Advance' card (appears in both Total Spent and Spent vs Advance cards)", () => {
+    const summary = makeSummary([], {
+      totalAdvanceLak: 5_000_000,
+      remainingAdvanceLak: 2_000_000,
+      totalSpent: 3_000_000,
+    });
+
+    render(<PrintableReport summary={summary} />);
+
+    const matches = screen.getAllByText("3,000,000 ₭");
+    expect(matches.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("renders the section when advanceAmountLak is provided as the fallback field", () => {
+    const summary = makeSummary([], {
+      totalAdvanceLak: undefined,
+      advanceAmountLak: 8_000_000,
+      totalSpent: 1_000_000,
+    });
+
+    render(<PrintableReport summary={summary} />);
+
+    expect(screen.getByText("ເງິນທົດລອງຈ່າຍລວມ (Total Advance)")).toBeInTheDocument();
+    expect(screen.getByText("8,000,000 ₭")).toBeInTheDocument();
+  });
+
+  it("does NOT render the advance summary section when totalAdvanceLak and advanceAmountLak are both absent", () => {
+    const summary = makeSummary([], {
+      totalAdvanceLak: undefined,
+      advanceAmountLak: undefined,
+    });
+
+    render(<PrintableReport summary={summary} />);
+
+    expect(
+      screen.queryByText("ເງິນທົດລອງຈ່າຍລວມ (Total Advance)"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("ຍອດຄົງເຫຼືອທົດລອງ (Advance Remaining)"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does NOT render the advance summary section when totalAdvanceLak is null", () => {
+    const summary = {
+      ...makeSummary([]),
+      totalAdvanceLak: null as unknown as undefined,
+      advanceAmountLak: undefined,
+    } as TripSummary;
+
+    render(<PrintableReport summary={summary} />);
+
+    expect(
+      screen.queryByText("ເງິນທົດລອງຈ່າຍລວມ (Total Advance)"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("applies red color style to remainingAdvanceLak when it is negative", () => {
+    const summary = makeSummary([], {
+      totalAdvanceLak: 2_000_000,
+      remainingAdvanceLak: -500_000,
+      totalSpent: 2_500_000,
+    });
+
+    render(<PrintableReport summary={summary} />);
+
+    const valueEl = screen.getByText("-500,000 ₭") as HTMLElement;
+    expect(valueEl).toBeInTheDocument();
+    expect(valueEl.style.color).toBe("rgb(204, 0, 0)");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Advance cash disbursement detail section
+// ---------------------------------------------------------------------------
+
+describe("PrintableReport — advance cash disbursement detail section", () => {
+  const ADVANCE_RECORDS = [
+    {
+      id: 1,
+      tripId: 1,
+      givenById: null,
+      givenByName: "Finance Manager",
+      givenAt: "2026-01-10T00:00:00Z",
+      amount: 5_000_000,
+      amountLak: 5_000_000,
+      currency: "LAK" as const,
+      exchangeRate: 1,
+      note: "Travel advance",
+      createdAt: "2026-01-10T00:00:00Z",
+    },
+    {
+      id: 2,
+      tripId: 1,
+      givenById: null,
+      givenByName: "Dept Head",
+      givenAt: "2026-01-11T00:00:00Z",
+      amount: 500,
+      amountLak: 9_000_000,
+      currency: "USD" as const,
+      exchangeRate: 18000,
+      note: null,
+      createdAt: "2026-01-11T00:00:00Z",
+    },
+  ];
+
+  it("renders the records heading when advanceCashRecords is non-empty", () => {
+    const summary = makeSummary([], {
+      totalAdvanceLak: 14_000_000,
+      remainingAdvanceLak: 11_000_000,
+      advanceCashRecords: ADVANCE_RECORDS,
+    });
+
+    render(<PrintableReport summary={summary} />);
+
+    expect(
+      screen.getByText("ເງິນທົດລອງ (Advance Cash Disbursements)"),
+    ).toBeInTheDocument();
+  });
+
+  it("renders each record row (givenByName) in the table", () => {
+    const summary = makeSummary([], {
+      totalAdvanceLak: 14_000_000,
+      remainingAdvanceLak: 11_000_000,
+      advanceCashRecords: ADVANCE_RECORDS,
+    });
+
+    render(<PrintableReport summary={summary} />);
+
+    expect(screen.getByText("Finance Manager")).toBeInTheDocument();
+    expect(screen.getByText("Dept Head")).toBeInTheDocument();
+  });
+
+  it("renders a record's note when it is present", () => {
+    const summary = makeSummary([], {
+      totalAdvanceLak: 5_000_000,
+      remainingAdvanceLak: 5_000_000,
+      advanceCashRecords: [ADVANCE_RECORDS[0]],
+    });
+
+    render(<PrintableReport summary={summary} />);
+
+    expect(screen.getByText("Travel advance")).toBeInTheDocument();
+  });
+
+  it("renders the table footer with the formatted total advance", () => {
+    const summary = makeSummary([], {
+      totalAdvanceLak: 14_000_000,
+      remainingAdvanceLak: 11_000_000,
+      advanceCashRecords: ADVANCE_RECORDS,
+    });
+
+    render(<PrintableReport summary={summary} />);
+
+    expect(screen.getByText("ລວມທັງໝົດ (Total Advance)")).toBeInTheDocument();
+  });
+
+  it("does NOT render the records heading when advanceCashRecords is an empty array", () => {
+    const summary = makeSummary([], {
+      totalAdvanceLak: 0,
+      remainingAdvanceLak: 0,
+      advanceCashRecords: [],
+    });
+
+    render(<PrintableReport summary={summary} />);
+
+    expect(
+      screen.queryByText("ເງິນທົດລອງ (Advance Cash Disbursements)"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does NOT render the records heading when advanceCashRecords is absent", () => {
+    const summary = makeSummary([], {
+      totalAdvanceLak: 5_000_000,
+      remainingAdvanceLak: 5_000_000,
+      advanceCashRecords: undefined,
+    });
+
+    render(<PrintableReport summary={summary} />);
+
+    expect(
+      screen.queryByText("ເງິນທົດລອງ (Advance Cash Disbursements)"),
+    ).not.toBeInTheDocument();
   });
 });
