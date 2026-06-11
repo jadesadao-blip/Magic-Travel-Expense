@@ -43,6 +43,8 @@ export const tripsTable = pgTable(
     noBillLimitLak: doublePrecision("no_bill_limit_lak"),
     planEdited: boolean("plan_edited").notNull().default(false),
     rejectionNote: text("rejection_note"),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    deletedById: integer("deleted_by_id").references(() => usersTable.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, eq, asc, sql, ne } from "drizzle-orm";
+import { and, eq, asc, sql, ne, isNull, isNotNull } from "drizzle-orm";
 import {
   db,
   tripsTable,
@@ -52,7 +52,7 @@ async function loadTrip(tripId: number): Promise<Trip | null> {
   const [trip] = await db
     .select()
     .from(tripsTable)
-    .where(eq(tripsTable.id, tripId));
+    .where(and(eq(tripsTable.id, tripId), isNull(tripsTable.deletedAt)));
   return trip ?? null;
 }
 
@@ -118,7 +118,7 @@ router.get(
         budgetCategoriesTable,
         eq(dailyExpensesTable.categoryId, budgetCategoriesTable.id),
       )
-      .where(eq(dailyExpensesTable.tripId, trip.id))
+      .where(and(eq(dailyExpensesTable.tripId, trip.id), isNull(dailyExpensesTable.deletedAt)))
       .orderBy(asc(dailyExpensesTable.expenseDate), asc(dailyExpensesTable.id));
 
     const attMap = await attachmentsByExpenses(rows.map((r) => r.expense.id));
@@ -198,7 +198,7 @@ router.post(
       const [agg] = await db
         .select({ total: sql<number>`coalesce(sum(${dailyExpensesTable.amountLak}), 0)` })
         .from(dailyExpensesTable)
-        .where(and(eq(dailyExpensesTable.tripId, trip.id), eq(dailyExpensesTable.isNoBill, true)));
+        .where(and(eq(dailyExpensesTable.tripId, trip.id), eq(dailyExpensesTable.isNoBill, true), isNull(dailyExpensesTable.deletedAt)));
       const currentTotalLak = Number(agg?.total ?? 0);
       if (currentTotalLak + amountLak > trip.noBillLimitLak) {
         res.status(400).json({
@@ -310,7 +310,7 @@ router.patch(
     const [existing] = await db
       .select()
       .from(dailyExpensesTable)
-      .where(eq(dailyExpensesTable.id, params.data.expenseId));
+      .where(and(eq(dailyExpensesTable.id, params.data.expenseId), isNull(dailyExpensesTable.deletedAt)));
     if (!existing) {
       res.status(404).json({ error: "ບໍ່ພົບລາຍຈ່າຍ" });
       return;
@@ -370,6 +370,7 @@ router.patch(
           eq(dailyExpensesTable.tripId, trip.id),
           eq(dailyExpensesTable.isNoBill, true),
           ne(dailyExpensesTable.id, existing.id),
+          isNull(dailyExpensesTable.deletedAt),
         ));
       const currentTotalLak = Number(agg?.total ?? 0);
       if (currentTotalLak + amountLak > trip.noBillLimitLak) {
@@ -457,30 +458,33 @@ router.delete(
     const [existing] = await db
       .select()
       .from(dailyExpensesTable)
-      .where(eq(dailyExpensesTable.id, params.data.expenseId));
+      .where(and(eq(dailyExpensesTable.id, params.data.expenseId), isNull(dailyExpensesTable.deletedAt)));
     if (!existing) {
       res.status(404).json({ error: "ບໍ່ພົບລາຍຈ່າຍ" });
       return;
     }
     const trip = await loadTrip(existing.tripId);
-    if (!trip || !canMutateTrip(trip, req.appUser!)) {
+    if (!trip) {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
-
-    // Fix 4 — Status Mutation Lock (bypassed for SUPER_ADMIN)
-    if (LOCKED_STATUSES.includes(trip.status) && !isSuperAdmin(req.appUser!)) {
-      res.status(403).json({
-        error: `ບໍ່ສາມາດລຶບໄດ້: ທຣິບຢູ່ໃນຂັ້ນຕອນ ${trip.status}`,
-      });
+    const user = req.appUser!;
+    const isOwner = trip.ownerId === user.id;
+    const canDelete = isOwner && ["DRAFT", "ACTIVE"].includes(trip.status);
+    if (!canDelete && !isSuperAdmin(user)) {
+      if (!isOwner) {
+        res.status(403).json({ error: "Forbidden" });
+      } else {
+        res.status(403).json({
+          error: `ບໍ່ສາມາດລຶບໄດ້: ທຣິບຢູ່ໃນຂັ້ນຕອນ ${trip.status}`,
+        });
+      }
       return;
     }
 
     await db
-      .delete(attachmentsTable)
-      .where(eq(attachmentsTable.expenseId, params.data.expenseId));
-    await db
-      .delete(dailyExpensesTable)
+      .update(dailyExpensesTable)
+      .set({ deletedAt: new Date(), deletedById: user.id })
       .where(eq(dailyExpensesTable.id, params.data.expenseId));
 
     res.sendStatus(204);

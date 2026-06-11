@@ -14,6 +14,7 @@ import {
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { tripsTable } from "./trips";
+import { usersTable } from "./users";
 import { budgetCategoriesTable } from "./budgetCategories";
 import { advanceCashSubCategoriesTable } from "./advanceCashSubCategories";
 
@@ -44,6 +45,8 @@ export const dailyExpensesTable = pgTable(
     isNoBill: boolean("is_no_bill").notNull().default(false),
     remark: text("remark"),
     recordedBy: text("recorded_by"),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    deletedById: integer("deleted_by_id").references(() => usersTable.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

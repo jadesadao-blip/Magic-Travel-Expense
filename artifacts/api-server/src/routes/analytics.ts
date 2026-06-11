@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
-import { sql, eq } from "drizzle-orm";
+import { sql, eq, and, isNull } from "drizzle-orm";
 import {
   db,
   tripsTable,
@@ -45,8 +45,11 @@ router.get(
       .from(dailyExpensesTable)
       .innerJoin(tripsTable, eq(dailyExpensesTable.tripId, tripsTable.id))
       .where(
-        sql`${tripsTable.ownerId} = ${userId}
-        AND EXTRACT(YEAR FROM ${dailyExpensesTable.expenseDate}::date) = ${year}`,
+        and(
+          sql`${tripsTable.ownerId} = ${userId} AND EXTRACT(YEAR FROM ${dailyExpensesTable.expenseDate}::date) = ${year}`,
+          isNull(tripsTable.deletedAt),
+          isNull(dailyExpensesTable.deletedAt),
+        ),
       )
       .groupBy(
         sql`EXTRACT(MONTH FROM ${dailyExpensesTable.expenseDate}::date)`,
@@ -65,8 +68,11 @@ router.get(
       )
       .innerJoin(tripsTable, eq(dailyExpensesTable.tripId, tripsTable.id))
       .where(
-        sql`${tripsTable.ownerId} = ${userId}
-        AND EXTRACT(YEAR FROM ${dailyExpensesTable.expenseDate}::date) = ${year}`,
+        and(
+          sql`${tripsTable.ownerId} = ${userId} AND EXTRACT(YEAR FROM ${dailyExpensesTable.expenseDate}::date) = ${year}`,
+          isNull(tripsTable.deletedAt),
+          isNull(dailyExpensesTable.deletedAt),
+        ),
       )
       .groupBy(
         sql`COALESCE(${budgetCategoriesTable.categoryName}, 'ອື່ນໆ')`,
@@ -119,7 +125,11 @@ router.get(
       .innerJoin(tripsTable, eq(dailyExpensesTable.tripId, tripsTable.id))
       .innerJoin(usersTable, eq(tripsTable.ownerId, usersTable.id))
       .where(
-        sql`EXTRACT(YEAR FROM ${dailyExpensesTable.expenseDate}::date) = ${year}`,
+        and(
+          sql`EXTRACT(YEAR FROM ${dailyExpensesTable.expenseDate}::date) = ${year}`,
+          isNull(tripsTable.deletedAt),
+          isNull(dailyExpensesTable.deletedAt),
+        ),
       )
       .groupBy(tripsTable.ownerId, usersTable.fullName)
       .orderBy(sql`COALESCE(SUM(${dailyExpensesTable.amountLak}), 0) DESC`)
@@ -137,7 +147,10 @@ router.get(
         eq(dailyExpensesTable.categoryId, budgetCategoriesTable.id),
       )
       .where(
-        sql`EXTRACT(YEAR FROM ${dailyExpensesTable.expenseDate}::date) = ${year}`,
+        and(
+          sql`EXTRACT(YEAR FROM ${dailyExpensesTable.expenseDate}::date) = ${year}`,
+          isNull(dailyExpensesTable.deletedAt),
+        ),
       )
       .groupBy(
         sql`COALESCE(${budgetCategoriesTable.categoryName}, 'ອື່ນໆ')`,

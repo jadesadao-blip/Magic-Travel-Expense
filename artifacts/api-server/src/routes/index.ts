@@ -19,6 +19,7 @@ import storageRouter from "./storage";
 import attachmentsRouter from "./attachments";
 import testsRouter from "./tests";
 import notificationsRouter from "./notifications";
+import adminRouter from "./admin";
 import devRouter, { devLoginEnabled } from "./dev";
 
 const router: IRouter = Router();
@@ -44,6 +45,7 @@ router.use(aiRouter);
 router.use(storageRouter);
 router.use(testsRouter);
 router.use(notificationsRouter);
+router.use(adminRouter);
 
 // DEV-only one-click test login. Default-OFF gate (see devLoginEnabled): only
 // mounts under an explicit development environment, never in deployments.

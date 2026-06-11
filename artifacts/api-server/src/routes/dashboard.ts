@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, isNull, and } from "drizzle-orm";
 import { db, tripsTable, usersTable } from "@workspace/db";
 import { GetDashboardResponse } from "@workspace/api-zod";
 import { requireAuth, canSeeAllTrips } from "../lib/auth";
@@ -15,7 +15,7 @@ router.get("/dashboard", requireAuth, async (req, res): Promise<void> => {
     .select({ trip: tripsTable, ownerName: usersTable.fullName })
     .from(tripsTable)
     .innerJoin(usersTable, eq(tripsTable.ownerId, usersTable.id))
-    .where(seeAll ? undefined : eq(tripsTable.ownerId, user.id))
+    .where(seeAll ? isNull(tripsTable.deletedAt) : and(isNull(tripsTable.deletedAt), eq(tripsTable.ownerId, user.id)))
     .orderBy(desc(tripsTable.createdAt));
 
   const tripIds = trips.map((t) => t.trip.id);

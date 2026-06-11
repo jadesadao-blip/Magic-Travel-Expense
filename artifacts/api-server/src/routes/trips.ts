@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { desc, eq, asc, inArray, and, gte, lte, ilike, or, count, sql } from "drizzle-orm";
+import { desc, eq, asc, inArray, and, gte, lte, ilike, or, count, sql, isNull } from "drizzle-orm";
 import {
   db,
   tripsTable,
@@ -64,12 +64,17 @@ function isAdmin(user: User): boolean {
 
 async function loadTripWithOwner(
   tripId: number,
+  includeDeleted = false,
 ): Promise<{ trip: Trip; ownerName: string } | null> {
   const [row] = await db
     .select({ trip: tripsTable, ownerName: usersTable.fullName })
     .from(tripsTable)
     .innerJoin(usersTable, eq(tripsTable.ownerId, usersTable.id))
-    .where(eq(tripsTable.id, tripId));
+    .where(
+      includeDeleted
+        ? eq(tripsTable.id, tripId)
+        : and(eq(tripsTable.id, tripId), isNull(tripsTable.deletedAt)),
+    );
   return row ?? null;
 }
 
@@ -115,7 +120,7 @@ router.get("/trips", requireAuth, async (req, res): Promise<void> => {
   const canSeeAll = canSeeAllTrips(user) || user.role === "MANAGER";
   const offset = (page - 1) * limit;
 
-  const conditions = [];
+  const conditions = [isNull(tripsTable.deletedAt)];
   if (!canSeeAll) conditions.push(eq(tripsTable.ownerId, user.id));
   if (statusFilter && statusFilter.length > 0) conditions.push(inArray(tripsTable.status, statusFilter));
   if (from) conditions.push(gte(tripsTable.startDate, from));
@@ -677,32 +682,32 @@ router.delete("/trips/:tripId", requireAuth, async (req, res): Promise<void> => 
     return;
   }
   const user = req.appUser!;
-  if (row.trip.ownerId !== user.id && !isSuperAdmin(user)) {
+  const ownerCanDelete =
+    row.trip.ownerId === user.id &&
+    ["DRAFT", "ACTIVE"].includes(row.trip.status);
+  const adminCanDelete = isAdmin(user);
+  if (!ownerCanDelete && !adminCanDelete) {
     res.status(403).json({ error: "Forbidden" });
     return;
   }
 
-  const expenseIds = await db
-    .select({ id: dailyExpensesTable.id })
-    .from(dailyExpensesTable)
-    .where(eq(dailyExpensesTable.tripId, params.data.tripId));
-  if (expenseIds.length > 0) {
-    await db.delete(attachmentsTable).where(
-      inArray(
-        attachmentsTable.expenseId,
-        expenseIds.map((e) => e.id),
+  const now = new Date();
+  await db
+    .update(tripsTable)
+    .set({ deletedAt: now, deletedById: user.id })
+    .where(eq(tripsTable.id, params.data.tripId));
+
+  await db
+    .update(dailyExpensesTable)
+    .set({ deletedAt: now, deletedById: user.id })
+    .where(
+      and(
+        eq(dailyExpensesTable.tripId, params.data.tripId),
+        isNull(dailyExpensesTable.deletedAt),
       ),
     );
-  }
-  await db
-    .delete(dailyExpensesTable)
-    .where(eq(dailyExpensesTable.tripId, params.data.tripId));
-  await db
-    .delete(budgetCategoriesTable)
-    .where(eq(budgetCategoriesTable.tripId, params.data.tripId));
-  await db.delete(tripsTable).where(eq(tripsTable.id, params.data.tripId));
 
-  res.sendStatus(204);
+  res.json({ message: "Trip deleted successfully" });
 });
 
 router.get(
@@ -742,7 +747,7 @@ async function buildTimeline(trip: Trip) {
         budgetCategoriesTable,
         eq(dailyExpensesTable.categoryId, budgetCategoriesTable.id),
       )
-      .where(eq(dailyExpensesTable.tripId, trip.id))
+      .where(and(eq(dailyExpensesTable.tripId, trip.id), isNull(dailyExpensesTable.deletedAt)))
       .orderBy(asc(dailyExpensesTable.expenseDate), asc(dailyExpensesTable.id)),
     budgetByTrips([trip.id]),
   ]);
@@ -887,7 +892,7 @@ router.get(
     const noBillExpenses = await db
       .select()
       .from(dailyExpensesTable)
-      .where(and(eq(dailyExpensesTable.tripId, row.trip.id), eq(dailyExpensesTable.isNoBill, true)))
+      .where(and(eq(dailyExpensesTable.tripId, row.trip.id), eq(dailyExpensesTable.isNoBill, true), isNull(dailyExpensesTable.deletedAt)))
       .orderBy(asc(dailyExpensesTable.expenseDate), asc(dailyExpensesTable.id));
 
     const noBillTotalLak = noBillExpenses.reduce((s, e) => s + e.amountLak, 0);

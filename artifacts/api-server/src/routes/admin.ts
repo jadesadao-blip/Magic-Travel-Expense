@@ -1,0 +1,144 @@
+import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
+import { eq, and, isNull, isNotNull, gte, lte } from "drizzle-orm";
+import { db, tripsTable, dailyExpensesTable, usersTable } from "@workspace/db";
+import { requireAuth } from "../lib/auth";
+
+const router: IRouter = Router();
+
+function requireAdmin(req: Request, res: Response, next: NextFunction): void {
+  const role = req.appUser?.role;
+  if (role !== "ADMIN" && role !== "SUPER_ADMIN") {
+    res.status(403).json({ error: "ຕ້ອງການສິດ ADMIN ຂຶ້ນໄປ" });
+    return;
+  }
+  next();
+}
+
+router.get(
+  "/admin/trips/deleted",
+  requireAuth,
+  requireAdmin,
+  async (req: Request, res: Response): Promise<void> => {
+    const { from, to } = req.query as Record<string, string | undefined>;
+
+    const conditions = [isNotNull(tripsTable.deletedAt)];
+    if (from) conditions.push(gte(tripsTable.deletedAt, new Date(from)));
+    if (to) conditions.push(lte(tripsTable.deletedAt, new Date(to)));
+
+    const rows = await db
+      .select({
+        id: tripsTable.id,
+        tripName: tripsTable.tripName,
+        destination: tripsTable.destination,
+        startDate: tripsTable.startDate,
+        endDate: tripsTable.endDate,
+        status: tripsTable.status,
+        ownerId: tripsTable.ownerId,
+        ownerName: usersTable.fullName,
+        deletedAt: tripsTable.deletedAt,
+        deletedById: tripsTable.deletedById,
+        createdAt: tripsTable.createdAt,
+      })
+      .from(tripsTable)
+      .innerJoin(usersTable, eq(tripsTable.ownerId, usersTable.id))
+      .where(and(...conditions))
+      .orderBy(tripsTable.deletedAt);
+
+    res.json({ data: rows });
+  },
+);
+
+router.get(
+  "/admin/expenses/deleted",
+  requireAuth,
+  requireAdmin,
+  async (req: Request, res: Response): Promise<void> => {
+    const { tripId } = req.query as Record<string, string | undefined>;
+
+    const conditions = [isNotNull(dailyExpensesTable.deletedAt)];
+    if (tripId) {
+      const parsedTripId = parseInt(tripId);
+      if (!isNaN(parsedTripId)) conditions.push(eq(dailyExpensesTable.tripId, parsedTripId));
+    }
+
+    const rows = await db
+      .select()
+      .from(dailyExpensesTable)
+      .where(and(...conditions))
+      .orderBy(dailyExpensesTable.deletedAt);
+
+    res.json({ data: rows });
+  },
+);
+
+router.post(
+  "/admin/trips/:tripId/restore",
+  requireAuth,
+  requireAdmin,
+  async (req: Request, res: Response): Promise<void> => {
+    const tripId = parseInt(String(req.params.tripId));
+    if (isNaN(tripId)) {
+      res.status(400).json({ error: "Invalid tripId" });
+      return;
+    }
+
+    const [trip] = await db
+      .select()
+      .from(tripsTable)
+      .where(and(eq(tripsTable.id, tripId), isNotNull(tripsTable.deletedAt)));
+
+    if (!trip) {
+      res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ ຫຼື ຍັງບໍ່ໄດ້ຖືກລຶບ" });
+      return;
+    }
+
+    await db
+      .update(tripsTable)
+      .set({ deletedAt: null, deletedById: null })
+      .where(eq(tripsTable.id, tripId));
+
+    await db
+      .update(dailyExpensesTable)
+      .set({ deletedAt: null, deletedById: null })
+      .where(
+        and(
+          eq(dailyExpensesTable.tripId, tripId),
+          isNotNull(dailyExpensesTable.deletedAt),
+        ),
+      );
+
+    res.json({ message: "Trip restored successfully" });
+  },
+);
+
+router.post(
+  "/admin/expenses/:expenseId/restore",
+  requireAuth,
+  requireAdmin,
+  async (req: Request, res: Response): Promise<void> => {
+    const expenseId = parseInt(String(req.params.expenseId));
+    if (isNaN(expenseId)) {
+      res.status(400).json({ error: "Invalid expenseId" });
+      return;
+    }
+
+    const [expense] = await db
+      .select()
+      .from(dailyExpensesTable)
+      .where(and(eq(dailyExpensesTable.id, expenseId), isNotNull(dailyExpensesTable.deletedAt)));
+
+    if (!expense) {
+      res.status(404).json({ error: "ບໍ່ພົບລາຍຈ່າຍ ຫຼື ຍັງບໍ່ໄດ້ຖືກລຶບ" });
+      return;
+    }
+
+    await db
+      .update(dailyExpensesTable)
+      .set({ deletedAt: null, deletedById: null })
+      .where(eq(dailyExpensesTable.id, expenseId));
+
+    res.json({ message: "Expense restored successfully" });
+  },
+);
+
+export default router;

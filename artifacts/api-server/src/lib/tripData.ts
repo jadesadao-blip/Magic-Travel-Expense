@@ -1,4 +1,4 @@
-import { eq, inArray, sql, and } from "drizzle-orm";
+import { eq, inArray, sql, and, isNull } from "drizzle-orm";
 import {
   db,
   budgetCategoriesTable,
@@ -61,7 +61,7 @@ export async function spentByTrips(
       total: sql<number>`coalesce(sum(${dailyExpensesTable.amountLak}), 0)`,
     })
     .from(dailyExpensesTable)
-    .where(inArray(dailyExpensesTable.tripId, tripIds))
+    .where(and(inArray(dailyExpensesTable.tripId, tripIds), isNull(dailyExpensesTable.deletedAt)))
     .groupBy(dailyExpensesTable.tripId);
   for (const r of rows) map.set(r.tripId, Number(r.total));
   return map;
@@ -77,7 +77,7 @@ export async function spentByCategories(
       total: sql<number>`coalesce(sum(${dailyExpensesTable.amountLak}), 0)`,
     })
     .from(dailyExpensesTable)
-    .where(eq(dailyExpensesTable.tripId, tripId))
+    .where(and(eq(dailyExpensesTable.tripId, tripId), isNull(dailyExpensesTable.deletedAt)))
     .groupBy(dailyExpensesTable.categoryId);
   for (const r of rows) {
     if (r.categoryId != null) map.set(r.categoryId, Number(r.total));
@@ -119,7 +119,7 @@ export async function topCategoryByTrips(
       total: sql<number>`coalesce(sum(${dailyExpensesTable.amountLak}), 0)`,
     })
     .from(dailyExpensesTable)
-    .where(inArray(dailyExpensesTable.tripId, tripIds))
+    .where(and(inArray(dailyExpensesTable.tripId, tripIds), isNull(dailyExpensesTable.deletedAt)))
     .groupBy(dailyExpensesTable.tripId, dailyExpensesTable.categoryId);
 
   const spentMap = new Map<string, number>();
@@ -188,7 +188,7 @@ export async function noBillCountByTrips(
       cnt: sql<number>`cast(count(*) as integer)`,
     })
     .from(dailyExpensesTable)
-    .where(and(inArray(dailyExpensesTable.tripId, tripIds), eq(dailyExpensesTable.isNoBill, true)))
+    .where(and(inArray(dailyExpensesTable.tripId, tripIds), eq(dailyExpensesTable.isNoBill, true), isNull(dailyExpensesTable.deletedAt)))
     .groupBy(dailyExpensesTable.tripId);
   for (const r of rows) map.set(r.tripId, Number(r.cnt));
   return map;
@@ -290,7 +290,7 @@ export async function hasOverBudgetByTrips(
       total: sql<number>`coalesce(sum(${dailyExpensesTable.amountLak}), 0)`,
     })
     .from(dailyExpensesTable)
-    .where(inArray(dailyExpensesTable.tripId, tripIds))
+    .where(and(inArray(dailyExpensesTable.tripId, tripIds), isNull(dailyExpensesTable.deletedAt)))
     .groupBy(dailyExpensesTable.tripId, dailyExpensesTable.categoryId);
 
   const spentMap = new Map<string, number>();
