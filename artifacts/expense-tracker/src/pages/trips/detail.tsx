@@ -51,6 +51,7 @@ import { storageUrl } from "@/lib/storage";
 import ExpenseEntryModal from "@/components/ExpenseEntryModal";
 import EditExpenseModal from "@/components/EditExpenseModal";
 import ExchangeLogCard from "@/components/ExchangeLogCard";
+import AdvanceCashDisbursementsCard from "@/components/AdvanceCashDisbursementsCard";
 import { useToast } from "@/hooks/use-toast";
 import type { Expense, TripDetail } from "@workspace/api-client-react";
 
@@ -799,6 +800,17 @@ export default function TripDetail() {
       {/* ── Exchange Log ── */}
       {advanceCats.length > 0 && (
         <ExchangeLogCard tripId={tripId} isLocked={isLocked} />
+      )}
+
+      {/* ── Advance Cash Disbursements (Finance/Admin only) ── */}
+      {isFinance && currentUser && (
+        <AdvanceCashDisbursementsCard
+          tripId={tripId}
+          isFinance={isFinance}
+          totalSpentLak={trip.totalSpent}
+          currentUserId={currentUser.id}
+          tripStatus={status}
+        />
       )}
 
       {/* ── Spend by Category ── */}
