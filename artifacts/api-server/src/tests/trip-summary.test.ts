@@ -846,4 +846,93 @@ describe("GET /api/trips/:tripId/summary", () => {
     expect(cats[1].categoryName).toBe("Transport");
     expect(cats[1].overagePercent).toBe(25);
   });
+
+  // -------------------------------------------------------------------------
+  // noBillSummary in GET /api/trips/:tripId/summary
+  // -------------------------------------------------------------------------
+
+  it("returns noBillSummary with count=0 and totalAmountLak=0 when no no-bill expenses exist", async () => {
+    state.noBillExpenseRows = [];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty("noBillSummary");
+    expect(res.body.noBillSummary).toMatchObject({
+      count: 0,
+      totalAmountLak: 0,
+      isOverLimit: false,
+      expenses: [],
+    });
+  });
+
+  it("populates noBillSummary correctly when no-bill expenses exist", async () => {
+    state.noBillExpenseRows = [
+      makeExpenseRow({ id: 10, isNoBill: true, remark: "Street vendor", amountLak: 15000, expenseDate: "2025-06-02" }),
+      makeExpenseRow({ id: 11, isNoBill: true, remark: "Tuk-tuk ride", amountLak: 8000, expenseDate: "2025-06-03" }),
+    ];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    const nb = res.body.noBillSummary;
+    expect(nb.count).toBe(2);
+    expect(nb.totalAmountLak).toBe(23000);
+    expect(nb.expenses).toHaveLength(2);
+    expect(nb.expenses[0]).toMatchObject({ id: 10, remark: "Street vendor", amountLak: 15000 });
+    expect(nb.expenses[1]).toMatchObject({ id: 11, remark: "Tuk-tuk ride", amountLak: 8000 });
+  });
+
+  it("sets isOverLimit=false when total no-bill spend does not exceed noBillLimitLak", async () => {
+    state.tripRow = {
+      ...makeTripRow(1),
+      trip: { ...makeTripRow(1).trip, noBillLimitLak: 50000 },
+    };
+    state.noBillExpenseRows = [
+      makeExpenseRow({ id: 20, isNoBill: true, remark: "Local food", amountLak: 30000 }),
+    ];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    const nb = res.body.noBillSummary;
+    expect(nb.totalAmountLak).toBe(30000);
+    expect(nb.limitLak).toBe(50000);
+    expect(nb.isOverLimit).toBe(false);
+  });
+
+  it("sets isOverLimit=true when total no-bill spend exceeds noBillLimitLak", async () => {
+    state.tripRow = {
+      ...makeTripRow(1),
+      trip: { ...makeTripRow(1).trip, noBillLimitLak: 20000 },
+    };
+    state.noBillExpenseRows = [
+      makeExpenseRow({ id: 30, isNoBill: true, remark: "Expensive ride", amountLak: 25000 }),
+    ];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    const nb = res.body.noBillSummary;
+    expect(nb.totalAmountLak).toBe(25000);
+    expect(nb.limitLak).toBe(20000);
+    expect(nb.isOverLimit).toBe(true);
+  });
+
+  it("sets isOverLimit=false when noBillLimitLak is null regardless of spend", async () => {
+    state.tripRow = {
+      ...makeTripRow(1),
+      trip: { ...makeTripRow(1).trip, noBillLimitLak: null },
+    };
+    state.noBillExpenseRows = [
+      makeExpenseRow({ id: 40, isNoBill: true, remark: "Big spend", amountLak: 999999 }),
+    ];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    const nb = res.body.noBillSummary;
+    expect(nb.limitLak).toBeNull();
+    expect(nb.isOverLimit).toBe(false);
+  });
 });

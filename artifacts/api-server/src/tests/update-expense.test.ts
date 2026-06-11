@@ -51,6 +51,7 @@ const state = vi.hoisted(() => ({
     status: string;
     exchangeRates: unknown[];
     createdAt: string;
+    noBillLimitLak?: number | null;
   },
 
   // Returned from the expense UPDATE … RETURNING
@@ -64,6 +65,14 @@ const state = vi.hoisted(() => ({
 
   // Spy captures
   insertedAttachmentValues: null as unknown,
+
+  // Set to true when the test needs the no-bill aggregate SELECT (#3 in the
+  // PATCH call sequence) to be intercepted and return noBillCurrentTotalLak.
+  hasNoBillLimit: false,
+
+  // Simulated sum of existing no-bill expenses (excluding the current one)
+  // returned by the aggregate query during a PATCH limit check.
+  noBillCurrentTotalLak: 0,
 
   // Call counters reset in beforeEach
   selectCallCount: 0,
@@ -148,11 +157,19 @@ vi.mock("@workspace/db", () => ({
                   state.tripRow ? [state.tripRow] : [],
                 );
               }
-              if (state.selectCallCount === 3) {
+              if (state.hasNoBillLimit && state.selectCallCount === 3) {
+                // noBillAggregate — sum of existing no-bill expenses excluding the one being edited
+                return Promise.resolve([{ total: state.noBillCurrentTotalLak }]);
+              }
+              // attachmentsByExpenses: select #3 normally, #4 when hasNoBillLimit shifted the count
+              const attachmentsCallNum = state.hasNoBillLimit ? 4 : 3;
+              if (state.selectCallCount === attachmentsCallNum) {
                 // attachmentsByExpenses — returns attachment rows
                 return Promise.resolve(state.attachmentRowsAfterUpdate);
               }
-              if (state.selectCallCount === 4) {
+              // categoryName lookup: select #4 normally, #5 when hasNoBillLimit shifted the count
+              const categoryCallNum = state.hasNoBillLimit ? 5 : 4;
+              if (state.selectCallCount === categoryCallNum) {
                 // categoryName lookup
                 return Promise.resolve(
                   state.categoryName ? [{ name: state.categoryName }] : [],
@@ -278,6 +295,8 @@ describe("PATCH /api/expenses/:expenseId", () => {
     state.attachmentRowsAfterUpdate = [];
     state.categoryName = null;
     state.insertedAttachmentValues = null;
+    state.hasNoBillLimit = false;
+    state.noBillCurrentTotalLak = 0;
   });
 
   // -------------------------------------------------------------------------
@@ -463,7 +482,7 @@ describe("PATCH /api/expenses/:expenseId", () => {
     expect(state.updateCallCount).toBe(0);
   });
 
-  it("returns 400 when isNoBill is set to true but no remark is provided and existing remark is null", async () => {
+  it("returns 422 when isNoBill is set to true but no remark is provided and existing remark is null", async () => {
     // existing expense has remark: null
     state.existingExpenseRow = makeExpenseRow({ isNoBill: false, remark: null });
 
@@ -472,16 +491,16 @@ describe("PATCH /api/expenses/:expenseId", () => {
       .send({ isNoBill: true });
     // nextRemark falls back to existing.remark = null → validation fails
 
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(422);
     expect(state.updateCallCount).toBe(0);
   });
 
-  it("returns 400 when isNoBill is set to true but the provided remark is blank", async () => {
+  it("returns 422 when isNoBill is set to true but the provided remark is blank", async () => {
     const res = await request(app)
       .patch(PATCH_ROUTE)
       .send({ isNoBill: true, remark: "   " });
 
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(422);
     expect(state.updateCallCount).toBe(0);
   });
 
@@ -495,5 +514,75 @@ describe("PATCH /api/expenses/:expenseId", () => {
     expect(res.status).toBe(200);
     expect(res.body.isNoBill).toBe(true);
     expect(res.body.remark).toBe("Lost the receipt");
+  });
+
+  // -------------------------------------------------------------------------
+  // No-bill spending cap (PATCH /expenses/:expenseId)
+  // -------------------------------------------------------------------------
+
+  it("returns 422 with NO_BILL_LIMIT_EXCEEDED when an edit would push total no-bill spend over noBillLimitLak", async () => {
+    // Trip allows 100 000 LAK; 90 000 already in other no-bill expenses; this edit → 20 000 LAK = 110 000 total > 100 000
+    state.tripRow = { ...makeTripRow(1), noBillLimitLak: 100000 };
+    state.hasNoBillLimit = true;
+    state.noBillCurrentTotalLak = 90000;
+    state.existingExpenseRow = makeExpenseRow({ isNoBill: true, remark: "Old remark" });
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ amountPaid: 100, exchangeRate: 200, isNoBill: true, remark: "Updated" });
+    // amountLak = 100 × 200 = 20 000; 90 000 + 20 000 = 110 000 > 100 000 → rejected
+
+    expect(res.status).toBe(422);
+    expect(res.body.error).toBe("NO_BILL_LIMIT_EXCEEDED");
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  it("includes currentTotalLak, limitLak, and thisExpenseLak in the PATCH NO_BILL_LIMIT_EXCEEDED response", async () => {
+    state.tripRow = { ...makeTripRow(1), noBillLimitLak: 100000 };
+    state.hasNoBillLimit = true;
+    state.noBillCurrentTotalLak = 90000;
+    state.existingExpenseRow = makeExpenseRow({ isNoBill: true, remark: "Old remark" });
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ amountPaid: 100, exchangeRate: 200, isNoBill: true, remark: "Updated" });
+
+    expect(res.status).toBe(422);
+    expect(res.body).toMatchObject({
+      error: "NO_BILL_LIMIT_EXCEEDED",
+      currentTotalLak: 90000,
+      limitLak: 100000,
+      thisExpenseLak: 20000,
+    });
+  });
+
+  it("returns 200 when an edited no-bill expense stays within noBillLimitLak", async () => {
+    // 50 000 in other expenses + 30 000 this edit = 80 000 ≤ 100 000 → allowed
+    state.tripRow = { ...makeTripRow(1), noBillLimitLak: 100000 };
+    state.hasNoBillLimit = true;
+    state.noBillCurrentTotalLak = 50000;
+    state.existingExpenseRow = makeExpenseRow({ isNoBill: true, remark: "Old remark" });
+    state.updatedExpenseRow = makeExpenseRow({ isNoBill: true, remark: "Updated remark", amountPaid: 150, exchangeRate: 200, amountLak: 30000 });
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ amountPaid: 150, exchangeRate: 200, isNoBill: true, remark: "Updated remark" });
+    // amountLak = 150 × 200 = 30 000; 50 000 + 30 000 = 80 000 ≤ 100 000 → allowed
+
+    expect(res.status).toBe(200);
+    expect(res.body.isNoBill).toBe(true);
+  });
+
+  it("skips the spending-cap check when the trip has no noBillLimitLak", async () => {
+    state.tripRow = { ...makeTripRow(1), noBillLimitLak: null };
+    state.existingExpenseRow = makeExpenseRow({ isNoBill: true, remark: "Old remark" });
+    state.updatedExpenseRow = makeExpenseRow({ isNoBill: true, remark: "No limit enforced" });
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ amountPaid: 9999, exchangeRate: 9999, isNoBill: true, remark: "No limit enforced" });
+
+    expect(res.status).toBe(200);
+    expect(state.updateCallCount).toBe(1);
   });
 });

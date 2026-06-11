@@ -40,6 +40,7 @@ const state = vi.hoisted(() => ({
     status: string;
     exchangeRates: unknown[];
     createdAt: string;
+    noBillLimitLak?: number | null;
   },
 
   // Returned from the expense INSERT … RETURNING
@@ -62,6 +63,13 @@ const state = vi.hoisted(() => ({
   // Rows returned from spentByCategories groupBy call (select #4, hasCategoryId path).
   // Default empty → no prior spend on the category.
   spentCategoryRows: [] as Array<{ categoryId: number | null; total: number }>,
+
+  // Set to true when the test needs the no-bill aggregate SELECT (#2 in the
+  // no-categoryId path) to be intercepted and return noBillCurrentTotalLak.
+  hasNoBillLimit: false,
+
+  // Simulated sum of existing no-bill expenses returned by the aggregate query.
+  noBillCurrentTotalLak: 0,
 
   // Call counters reset in beforeEach
   selectCallCount: 0,
@@ -154,6 +162,9 @@ vi.mock("@workspace/db", () => ({
                 result = state.categoryName
                   ? [{ categoryName: state.categoryName, allocatedAmount: 500000, rateSnapshot: 1 }]
                   : [];
+              } else if (state.hasNoBillLimit && state.selectCallCount === 2) {
+                // noBillAggregate — sum of existing no-bill expenses for this trip
+                result = [{ total: state.noBillCurrentTotalLak }];
               } else {
                 // categoryName lookup (no-categoryId path)
                 result = state.categoryName ? [{ name: state.categoryName }] : [];
@@ -269,6 +280,8 @@ describe("POST /api/trips/:tripId/expenses", () => {
     state.spentCategoryRows = [];
     state.insertedExpenseValues = null;
     state.insertedAttachmentValues = null;
+    state.hasNoBillLimit = false;
+    state.noBillCurrentTotalLak = 0;
   });
 
   // -------------------------------------------------------------------------
@@ -433,21 +446,21 @@ describe("POST /api/trips/:tripId/expenses", () => {
     expect(state.insertCallCount).toBe(0);
   });
 
-  it("returns 400 when isNoBill is true but remark is absent", async () => {
+  it("returns 422 when isNoBill is true but remark is absent", async () => {
     const res = await request(app)
       .post(BASE_ROUTE)
       .send({ ...VALID_BODY, isNoBill: true });
 
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(422);
     expect(state.insertCallCount).toBe(0);
   });
 
-  it("returns 400 when isNoBill is true but remark is blank", async () => {
+  it("returns 422 when isNoBill is true but remark is blank", async () => {
     const res = await request(app)
       .post(BASE_ROUTE)
       .send({ ...VALID_BODY, isNoBill: true, remark: "   " });
 
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(422);
     expect(state.insertCallCount).toBe(0);
   });
 
@@ -539,5 +552,72 @@ describe("POST /api/trips/:tripId/expenses", () => {
 
     expect(res.status).toBe(201);
     expect(res.body.budgetWarning.overagePercent).toBe(0.6);
+  });
+
+  // -------------------------------------------------------------------------
+  // No-bill spending cap (POST /expenses)
+  // -------------------------------------------------------------------------
+
+  it("returns 422 with NO_BILL_LIMIT_EXCEEDED when a no-bill expense would exceed noBillLimitLak", async () => {
+    // Trip allows 100 000 LAK total no-bill; 80 000 already spent; this expense = 30 000 → 110 000 > 100 000
+    state.tripRow = { ...makeTripRow(1), noBillLimitLak: 100000 };
+    state.hasNoBillLimit = true;
+    state.noBillCurrentTotalLak = 80000;
+
+    const res = await request(app)
+      .post(BASE_ROUTE)
+      .send({ ...VALID_BODY, amountPaid: 150, exchangeRate: 200, isNoBill: true, remark: "No receipt" });
+    // amountLak = 150 × 200 = 30 000; 80 000 + 30 000 = 110 000 > 100 000 → rejected
+
+    expect(res.status).toBe(422);
+    expect(res.body.error).toBe("NO_BILL_LIMIT_EXCEEDED");
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("includes currentTotalLak, limitLak, and thisExpenseLak in the NO_BILL_LIMIT_EXCEEDED response", async () => {
+    state.tripRow = { ...makeTripRow(1), noBillLimitLak: 100000 };
+    state.hasNoBillLimit = true;
+    state.noBillCurrentTotalLak = 80000;
+
+    const res = await request(app)
+      .post(BASE_ROUTE)
+      .send({ ...VALID_BODY, amountPaid: 150, exchangeRate: 200, isNoBill: true, remark: "No receipt" });
+
+    expect(res.status).toBe(422);
+    expect(res.body).toMatchObject({
+      error: "NO_BILL_LIMIT_EXCEEDED",
+      currentTotalLak: 80000,
+      limitLak: 100000,
+      thisExpenseLak: 30000,
+    });
+  });
+
+  it("returns 201 when a no-bill expense is within the noBillLimitLak", async () => {
+    // 60 000 spent + 20 000 new = 80 000 which is < 100 000 limit → allowed
+    state.tripRow = { ...makeTripRow(1), noBillLimitLak: 100000 };
+    state.hasNoBillLimit = true;
+    state.noBillCurrentTotalLak = 60000;
+    state.expenseRow = makeExpenseRow({ isNoBill: true, remark: "Street food" });
+
+    const res = await request(app)
+      .post(BASE_ROUTE)
+      .send({ ...VALID_BODY, amountPaid: 100, exchangeRate: 200, isNoBill: true, remark: "Street food" });
+    // amountLak = 100 × 200 = 20 000; 60 000 + 20 000 = 80 000 ≤ 100 000 → allowed
+
+    expect(res.status).toBe(201);
+    expect(res.body.isNoBill).toBe(true);
+  });
+
+  it("skips the spending-cap check when the trip has no noBillLimitLak set", async () => {
+    // noBillLimitLak is null (default) → no aggregate SELECT, no cap enforcement
+    state.tripRow = { ...makeTripRow(1), noBillLimitLak: null };
+    state.expenseRow = makeExpenseRow({ isNoBill: true, remark: "Any amount" });
+
+    const res = await request(app)
+      .post(BASE_ROUTE)
+      .send({ ...VALID_BODY, amountPaid: 9999, exchangeRate: 9999, isNoBill: true, remark: "Any amount" });
+
+    expect(res.status).toBe(201);
+    expect(res.body.isNoBill).toBe(true);
   });
 });

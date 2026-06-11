@@ -192,7 +192,7 @@ router.post(
 
     if (data.isNoBill && (!data.remark || data.remark.trim() === "")) {
       res
-        .status(400)
+        .status(422)
         .json({ error: "ກະລຸນາໃສ່ໝາຍເຫດສຳລັບລາຍການທີ່ບໍ່ມີໃບບິນ" });
       return;
     }
@@ -212,7 +212,7 @@ router.post(
         .where(and(eq(dailyExpensesTable.tripId, trip.id), eq(dailyExpensesTable.isNoBill, true), isNull(dailyExpensesTable.deletedAt)));
       const currentTotalLak = Number(agg?.total ?? 0);
       if (currentTotalLak + amountLak > trip.noBillLimitLak) {
-        res.status(400).json({
+        res.status(422).json({
           error: "NO_BILL_LIMIT_EXCEEDED",
           currentTotalLak,
           limitLak: trip.noBillLimitLak,
@@ -366,7 +366,7 @@ router.patch(
       data.remark !== undefined ? data.remark : existing.remark;
     if (nextIsNoBill && (!nextRemark || nextRemark.trim() === "")) {
       res
-        .status(400)
+        .status(422)
         .json({ error: "ກະລຸນາໃສ່ໝາຍເຫດສຳລັບລາຍການທີ່ບໍ່ມີໃບບິນ" });
       return;
     }
@@ -402,7 +402,7 @@ router.patch(
         ));
       const currentTotalLak = Number(agg?.total ?? 0);
       if (currentTotalLak + amountLak > trip.noBillLimitLak) {
-        res.status(400).json({
+        res.status(422).json({
           error: "NO_BILL_LIMIT_EXCEEDED",
           currentTotalLak,
           limitLak: trip.noBillLimitLak,
