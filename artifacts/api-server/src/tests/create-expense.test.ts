@@ -18,6 +18,7 @@
  * vi.mock() factories that close over it.
  */
 
+import type { DbMockModule } from "./helpers/dbMock";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import request from "supertest";
 
@@ -227,7 +228,15 @@ vi.mock("@workspace/db", () => ({
   exchangeLogsTable: {},
   exchangeRateCacheTable: {},
   employeeLevelsTable: {},
-}));
+  masterCategoriesTable: { __name: "masterCategoriesTable" },
+  advanceCashSubCategoriesTable: { __name: "advanceCashSubCategoriesTable" },
+  overseasAllowancesTable: { __name: "overseasAllowancesTable" },
+  tripCodeSequencesTable: { __name: "tripCodeSequencesTable" },
+  exportLogsTable: { __name: "exportLogsTable" },
+  notificationsTable: { __name: "notificationsTable" },
+  aiJobsTable: { __name: "aiJobsTable" },
+  companySettingsTable: { __name: "companySettingsTable" },
+} satisfies DbMockModule));
 
 // ---------------------------------------------------------------------------
 // Import the Express app AFTER all mocks are in place

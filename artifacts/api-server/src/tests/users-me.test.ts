@@ -37,6 +37,7 @@
  * All DB and object-storage interactions are stubbed — no real calls are made.
  */
 
+import type { DbMockModule } from "./helpers/dbMock";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import request from "supertest";
 
@@ -178,7 +179,24 @@ vi.mock("@workspace/db", () => ({
   dailyExpensesTable: {},
   attachmentsTable: {},
   usersTable: {},
-}));
+  employeeLevelsTable: { __name: "employeeLevelsTable" },
+  masterCategoriesTable: { __name: "masterCategoriesTable" },
+  advanceCashRecordsTable: { __name: "advanceCashRecordsTable" },
+  advanceCashSubCategoriesTable: { __name: "advanceCashSubCategoriesTable" },
+  overseasAllowancesTable: { __name: "overseasAllowancesTable" },
+  perDiemRecordsTable: { __name: "perDiemRecordsTable" },
+  tripStatusHistoryTable: { __name: "tripStatusHistoryTable" },
+  tripSettlementsTable: { __name: "tripSettlementsTable" },
+  tripCollaboratorsTable: { __name: "tripCollaboratorsTable" },
+  tripTemplatesTable: { __name: "tripTemplatesTable" },
+  tripCodeSequencesTable: { __name: "tripCodeSequencesTable" },
+  exchangeLogsTable: { __name: "exchangeLogsTable" },
+  exchangeRateCacheTable: { __name: "exchangeRateCacheTable" },
+  exportLogsTable: { __name: "exportLogsTable" },
+  notificationsTable: { __name: "notificationsTable" },
+  aiJobsTable: { __name: "aiJobsTable" },
+  companySettingsTable: { __name: "companySettingsTable" },
+} satisfies DbMockModule));
 
 // Object-storage mock
 // parseUploadOwnerId uses the real regex logic; ObjectStorageService methods

@@ -12,6 +12,7 @@
  * Follows the hoisted-state + vi.mock pattern used throughout this test suite.
  */
 
+import type { DbMockModule } from "./helpers/dbMock";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import request from "supertest";
 
@@ -313,7 +314,18 @@ vi.mock("@workspace/db", () => ({
     exportedAt: "exportedAt",
     userId: "userId",
   },
-}));
+  employeeLevelsTable: { __name: "employeeLevelsTable" },
+  masterCategoriesTable: { __name: "masterCategoriesTable" },
+  advanceCashSubCategoriesTable: { __name: "advanceCashSubCategoriesTable" },
+  overseasAllowancesTable: { __name: "overseasAllowancesTable" },
+  perDiemRecordsTable: { __name: "perDiemRecordsTable" },
+  tripCollaboratorsTable: { __name: "tripCollaboratorsTable" },
+  tripCodeSequencesTable: { __name: "tripCodeSequencesTable" },
+  exchangeRateCacheTable: { __name: "exchangeRateCacheTable" },
+  notificationsTable: { __name: "notificationsTable" },
+  aiJobsTable: { __name: "aiJobsTable" },
+  companySettingsTable: { __name: "companySettingsTable" },
+} satisfies DbMockModule));
 
 // ---------------------------------------------------------------------------
 // App import (after all mocks)

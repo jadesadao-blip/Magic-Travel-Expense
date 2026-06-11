@@ -15,6 +15,7 @@
  * All DB interactions are stubbed; no real Postgres connection is needed.
  */
 
+import type { DbMockModule } from "./helpers/dbMock";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import ExcelJS from "exceljs";
 
@@ -123,7 +124,22 @@ vi.mock("@workspace/db", () => ({
   exchangeLogsTable: { __table: "exchangeLogs" },
   tripSettlementsTable: { __table: "tripSettlements" },
   advanceCashRecordsTable: { __table: "advanceCashRecords" },
-}));
+  attachmentsTable: { __name: "attachmentsTable" },
+  employeeLevelsTable: { __name: "employeeLevelsTable" },
+  masterCategoriesTable: { __name: "masterCategoriesTable" },
+  advanceCashSubCategoriesTable: { __name: "advanceCashSubCategoriesTable" },
+  overseasAllowancesTable: { __name: "overseasAllowancesTable" },
+  perDiemRecordsTable: { __name: "perDiemRecordsTable" },
+  tripStatusHistoryTable: { __name: "tripStatusHistoryTable" },
+  tripCollaboratorsTable: { __name: "tripCollaboratorsTable" },
+  tripTemplatesTable: { __name: "tripTemplatesTable" },
+  tripCodeSequencesTable: { __name: "tripCodeSequencesTable" },
+  exchangeRateCacheTable: { __name: "exchangeRateCacheTable" },
+  exportLogsTable: { __name: "exportLogsTable" },
+  notificationsTable: { __name: "notificationsTable" },
+  aiJobsTable: { __name: "aiJobsTable" },
+  companySettingsTable: { __name: "companySettingsTable" },
+} satisfies DbMockModule));
 
 // ---------------------------------------------------------------------------
 // Mock: drizzle-orm operators

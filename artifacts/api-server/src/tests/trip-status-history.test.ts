@@ -25,6 +25,7 @@
  * All DB interactions are stubbed — no real Postgres calls are made.
  */
 
+import type { DbMockModule } from "./helpers/dbMock";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import request from "supertest";
 
@@ -235,11 +236,16 @@ vi.mock("@workspace/db", () => ({
       };
     },
 
-    // Only count/record inserts for non-settlement tables (i.e. tripStatusHistoryTable).
+    // Only count/record inserts for tripStatusHistoryTable; ignore settlements
+    // and notifications (the status route sends a notification on each
+    // successful transition, which is a separate insert we don't test here).
     insert: function (table: any) {
       return {
         values: function (values: unknown) {
-          if (table.__table !== "tripSettlements") {
+          if (
+            table.__table !== "tripSettlements" &&
+            table.__table !== "notifications"
+          ) {
             state.insertCallCount++;
             state.insertedHistoryValues = values as Record<string, unknown>;
           }
@@ -268,7 +274,19 @@ vi.mock("@workspace/db", () => ({
   tripSettlementsTable: { __table: "tripSettlements" },
   tripCollaboratorsTable: { __table: "tripCollaborators", role: "role", tripId: "tripId", userId: "userId" },
   advanceCashRecordsTable: { amountLak: "amountLak", tripId: "tripId", givenById: "givenById", givenAt: "givenAt" },
-}));
+  employeeLevelsTable: { __name: "employeeLevelsTable" },
+  masterCategoriesTable: { __name: "masterCategoriesTable" },
+  advanceCashSubCategoriesTable: { __name: "advanceCashSubCategoriesTable" },
+  overseasAllowancesTable: { __name: "overseasAllowancesTable" },
+  perDiemRecordsTable: { __name: "perDiemRecordsTable" },
+  tripTemplatesTable: { __name: "tripTemplatesTable" },
+  tripCodeSequencesTable: { __name: "tripCodeSequencesTable" },
+  exchangeRateCacheTable: { __name: "exchangeRateCacheTable" },
+  exportLogsTable: { __name: "exportLogsTable" },
+  notificationsTable: { __table: "notifications" },
+  aiJobsTable: { __name: "aiJobsTable" },
+  companySettingsTable: { __name: "companySettingsTable" },
+} satisfies DbMockModule));
 
 // ---------------------------------------------------------------------------
 // Import the Express app AFTER all mocks are in place

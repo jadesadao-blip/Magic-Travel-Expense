@@ -29,6 +29,7 @@
  *   select #4  → attachmentsByExpenses  (attachmentsTable, .where())
  */
 
+import type { DbMockModule } from "./helpers/dbMock";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import request from "supertest";
 
@@ -350,7 +351,20 @@ vi.mock("@workspace/db", () => ({
   advanceCashRecordsTable: { __table: "advanceCashRecords", amountLak: "amountLak", tripId: "tripId", givenById: "givenById", givenAt: "givenAt" },
   perDiemRecordsTable: { __table: "perDiemRecords", tripId: "tripId", userId: "userId", expenseDate: "expenseDate", amountLak: "amountLak", userName: "userName" },
   exchangeLogsTable: { __table: "exchangeLogs" },
-}));
+  employeeLevelsTable: { __name: "employeeLevelsTable" },
+  masterCategoriesTable: { __name: "masterCategoriesTable" },
+  advanceCashSubCategoriesTable: { __name: "advanceCashSubCategoriesTable" },
+  overseasAllowancesTable: { __name: "overseasAllowancesTable" },
+  tripStatusHistoryTable: { __name: "tripStatusHistoryTable" },
+  tripCollaboratorsTable: { __name: "tripCollaboratorsTable" },
+  tripTemplatesTable: { __name: "tripTemplatesTable" },
+  tripCodeSequencesTable: { __name: "tripCodeSequencesTable" },
+  exchangeRateCacheTable: { __name: "exchangeRateCacheTable" },
+  exportLogsTable: { __name: "exportLogsTable" },
+  notificationsTable: { __name: "notificationsTable" },
+  aiJobsTable: { __name: "aiJobsTable" },
+  companySettingsTable: { __name: "companySettingsTable" },
+} satisfies DbMockModule));
 
 // ---------------------------------------------------------------------------
 // Import the Express app AFTER all mocks are in place

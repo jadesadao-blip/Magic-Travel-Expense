@@ -19,6 +19,7 @@
  *   — no innerJoin needed; exchange rate is frozen on the row.
  */
 
+import type { DbMockModule } from "./helpers/dbMock";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // ---------------------------------------------------------------------------
@@ -71,7 +72,24 @@ vi.mock("@workspace/db", () => ({
   },
   dailyExpensesTable: { __table: "dailyExpenses" },
   attachmentsTable: { __table: "attachments" },
-}));
+  employeeLevelsTable: { __name: "employeeLevelsTable" },
+  masterCategoriesTable: { __name: "masterCategoriesTable" },
+  advanceCashRecordsTable: { __name: "advanceCashRecordsTable" },
+  advanceCashSubCategoriesTable: { __name: "advanceCashSubCategoriesTable" },
+  overseasAllowancesTable: { __name: "overseasAllowancesTable" },
+  perDiemRecordsTable: { __name: "perDiemRecordsTable" },
+  tripStatusHistoryTable: { __name: "tripStatusHistoryTable" },
+  tripSettlementsTable: { __name: "tripSettlementsTable" },
+  tripCollaboratorsTable: { __name: "tripCollaboratorsTable" },
+  tripTemplatesTable: { __name: "tripTemplatesTable" },
+  tripCodeSequencesTable: { __name: "tripCodeSequencesTable" },
+  exchangeLogsTable: { __name: "exchangeLogsTable" },
+  exchangeRateCacheTable: { __name: "exchangeRateCacheTable" },
+  exportLogsTable: { __name: "exportLogsTable" },
+  notificationsTable: { __name: "notificationsTable" },
+  aiJobsTable: { __name: "aiJobsTable" },
+  companySettingsTable: { __name: "companySettingsTable" },
+} satisfies DbMockModule));
 
 // ---------------------------------------------------------------------------
 // Import the function under test AFTER all mocks are in place

@@ -23,6 +23,7 @@
  *   (both run inside Promise.all, so selectCallCount is incremented in order)
  */
 
+import type { DbMockModule } from "./helpers/dbMock";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import request from "supertest";
 
@@ -208,7 +209,18 @@ vi.mock("@workspace/db", () => ({
   advanceCashRecordsTable: {},
   perDiemRecordsTable: {},
   tripCollaboratorsTable: { role: "role", tripId: "tripId", userId: "userId" },
-}));
+  attachmentsTable: { __name: "attachmentsTable" },
+  employeeLevelsTable: { __name: "employeeLevelsTable" },
+  masterCategoriesTable: { __name: "masterCategoriesTable" },
+  advanceCashSubCategoriesTable: { __name: "advanceCashSubCategoriesTable" },
+  overseasAllowancesTable: { __name: "overseasAllowancesTable" },
+  tripCodeSequencesTable: { __name: "tripCodeSequencesTable" },
+  exchangeRateCacheTable: { __name: "exchangeRateCacheTable" },
+  exportLogsTable: { __name: "exportLogsTable" },
+  notificationsTable: { __name: "notificationsTable" },
+  aiJobsTable: { __name: "aiJobsTable" },
+  companySettingsTable: { __name: "companySettingsTable" },
+} satisfies DbMockModule));
 
 vi.mock("../lib/tripData", () => ({
   budgetByTrips: async (ids: number[]) => {

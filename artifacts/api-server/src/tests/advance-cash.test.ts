@@ -31,6 +31,7 @@
  *          update #1 → tripsTable SET advanceAmount
  */
 
+import type { DbMockModule } from "./helpers/dbMock";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import request from "supertest";
 
@@ -276,7 +277,16 @@ vi.mock("@workspace/db", () => ({
   tripTemplatesTable: {},
   exchangeRateCacheTable: {},
   employeeLevelsTable: {},
-}));
+  masterCategoriesTable: { __name: "masterCategoriesTable" },
+  advanceCashSubCategoriesTable: { __name: "advanceCashSubCategoriesTable" },
+  overseasAllowancesTable: { __name: "overseasAllowancesTable" },
+  tripCollaboratorsTable: { __name: "tripCollaboratorsTable" },
+  tripCodeSequencesTable: { __name: "tripCodeSequencesTable" },
+  exportLogsTable: { __name: "exportLogsTable" },
+  notificationsTable: { __name: "notificationsTable" },
+  aiJobsTable: { __name: "aiJobsTable" },
+  companySettingsTable: { __name: "companySettingsTable" },
+} satisfies DbMockModule));
 
 // ---------------------------------------------------------------------------
 // Import the Express app AFTER all mocks are in place

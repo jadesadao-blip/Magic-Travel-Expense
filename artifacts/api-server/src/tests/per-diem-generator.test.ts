@@ -21,6 +21,23 @@
  *    "EMPLOYEE_LEVEL" for domestic rows
  *
  * All DB interactions are stubbed via vi.mock("@workspace/db").
+  dailyExpensesTable: { __name: "dailyExpensesTable" },
+  attachmentsTable: { __name: "attachmentsTable" },
+  budgetCategoriesTable: { __name: "budgetCategoriesTable" },
+  masterCategoriesTable: { __name: "masterCategoriesTable" },
+  advanceCashRecordsTable: { __name: "advanceCashRecordsTable" },
+  advanceCashSubCategoriesTable: { __name: "advanceCashSubCategoriesTable" },
+  tripStatusHistoryTable: { __name: "tripStatusHistoryTable" },
+  tripSettlementsTable: { __name: "tripSettlementsTable" },
+  tripCollaboratorsTable: { __name: "tripCollaboratorsTable" },
+  tripTemplatesTable: { __name: "tripTemplatesTable" },
+  tripCodeSequencesTable: { __name: "tripCodeSequencesTable" },
+  exchangeLogsTable: { __name: "exchangeLogsTable" },
+  exchangeRateCacheTable: { __name: "exchangeRateCacheTable" },
+  exportLogsTable: { __name: "exportLogsTable" },
+  notificationsTable: { __name: "notificationsTable" },
+  aiJobsTable: { __name: "aiJobsTable" },
+  companySettingsTable: { __name: "companySettingsTable" },
  * No real Postgres calls are made.
  *
  * DB call sequence inside generatePerDiemRecords:
@@ -32,6 +49,7 @@
  *   insert #1  → perDiemRecordsTable (only when inserts.length > 0)
  */
 
+import type { DbMockModule } from "./helpers/dbMock";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // ---------------------------------------------------------------------------
@@ -79,7 +97,24 @@ vi.mock("@workspace/db", () => ({
   employeeLevelsTable: {},
   overseasAllowancesTable: {},
   perDiemRecordsTable: {},
-}));
+  dailyExpensesTable: { __name: "dailyExpensesTable" },
+  attachmentsTable: { __name: "attachmentsTable" },
+  budgetCategoriesTable: { __name: "budgetCategoriesTable" },
+  masterCategoriesTable: { __name: "masterCategoriesTable" },
+  advanceCashRecordsTable: { __name: "advanceCashRecordsTable" },
+  advanceCashSubCategoriesTable: { __name: "advanceCashSubCategoriesTable" },
+  tripStatusHistoryTable: { __name: "tripStatusHistoryTable" },
+  tripSettlementsTable: { __name: "tripSettlementsTable" },
+  tripCollaboratorsTable: { __name: "tripCollaboratorsTable" },
+  tripTemplatesTable: { __name: "tripTemplatesTable" },
+  tripCodeSequencesTable: { __name: "tripCodeSequencesTable" },
+  exchangeLogsTable: { __name: "exchangeLogsTable" },
+  exchangeRateCacheTable: { __name: "exchangeRateCacheTable" },
+  exportLogsTable: { __name: "exportLogsTable" },
+  notificationsTable: { __name: "notificationsTable" },
+  aiJobsTable: { __name: "aiJobsTable" },
+  companySettingsTable: { __name: "companySettingsTable" },
+} satisfies DbMockModule));
 
 // ---------------------------------------------------------------------------
 // Import the function under test AFTER mocks are in place
