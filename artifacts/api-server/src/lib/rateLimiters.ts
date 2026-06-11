@@ -1,4 +1,4 @@
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { getAuth } from "@clerk/express";
 import type { Request, Response } from "express";
 
@@ -7,7 +7,7 @@ const ONE_HOUR_MS = 60 * 60 * 1000;
 
 function userKey(req: Request): string {
   const userId = getAuth(req)?.userId;
-  return userId ? `user:${userId}` : `ip:${req.ip ?? "unknown"}`;
+  return userId ? `user:${userId}` : `ip:${ipKeyGenerator(req.ip ?? "")}`;
 }
 
 function make429(windowMs: number, detail: string) {
@@ -25,7 +25,7 @@ export const ipLimiter = rateLimit({
   limit: 1000,
   standardHeaders: "draft-7",
   legacyHeaders: false,
-  keyGenerator: (req) => req.ip ?? "unknown",
+  keyGenerator: (req) => ipKeyGenerator(req.ip ?? ""),
   handler: make429(ONE_MINUTE_MS, "Too many requests from this IP. Please try again later."),
 });
 

@@ -129,6 +129,22 @@ vi.mock("../lib/auth", () => ({
   isSuperAdmin: (user: any) => user.role === "SUPER_ADMIN",
 }));
 
+vi.mock("../lib/tripPermissions", () => ({
+  getTripRole: async (_tripId: number, userId: number) => {
+    if (state.tripRow && state.tripRow.trip.ownerId === userId) return "OWNER";
+    return null;
+  },
+  canDeleteTrip: (role: string | null) => role === "OWNER",
+  canSubmitTrip: (role: string | null) => role === "OWNER",
+  canEditExpenses: (role: string | null) => role === "OWNER" || role === "EDITOR",
+  canInviteCollaborator: (role: string | null) => role === "OWNER",
+  canViewTrip: (role: string | null, user: any) => {
+    if (role !== null) return true;
+    return ["PRESIDENT", "FINANCE", "ADMIN", "SUPER_ADMIN"].includes(user.role);
+  },
+  getCollaboratorList: async () => [],
+}));
+
 // Mock tripData helpers so we don't need to replicate their internal DB calls
 // in this test file. The helpers all filter by isNull(deletedAt) internally,
 // which is validated by spent-helpers.test.ts.
@@ -191,6 +207,12 @@ const TABLES = vi.hoisted(() => ({
   dailyExpensesTable: { __name: "dailyExpensesTable" } as object,
   attachmentsTable: { __name: "attachmentsTable" } as object,
   budgetCategoriesTable: { __name: "budgetCategoriesTable" } as object,
+  tripCollaboratorsTable: {
+    __name: "tripCollaboratorsTable",
+    role: "__col_role__",
+    tripId: "__col_tripId__",
+    userId: "__col_userId__",
+  } as object,
 }));
 
 vi.mock("@workspace/db", () => ({
@@ -206,41 +228,49 @@ vi.mock("@workspace/db", () => ({
             innerJoin: function () {
               state.innerJoinCallCount++;
               const thisCall = state.innerJoinCallCount;
-              return {
-                where: function () {
-                  if (state.listMode) {
-                    // In list mode the route runs two concurrent innerJoin
-                    // queries via Promise.all:
-                    //   - odd call  → trip list data (supports .orderBy chain)
-                    //   - even call → COUNT query (awaited directly)
-                    if (thisCall % 2 === 0) {
-                      // COUNT query — resolve directly with a total
-                      return Promise.resolve([{ total: state.tripListRows.length }]);
+              function makeJoinResult() {
+                return {
+                  // Allow additional leftJoin() calls (e.g. GET /api/trips chains
+                  // .innerJoin(usersTable).leftJoin(tripCollaboratorsTable).where())
+                  leftJoin: function () {
+                    return makeJoinResult();
+                  },
+                  where: function () {
+                    if (state.listMode) {
+                      // In list mode the route runs two concurrent innerJoin
+                      // queries via Promise.all:
+                      //   - odd call  → trip list data (supports .orderBy chain)
+                      //   - even call → COUNT query (awaited directly)
+                      if (thisCall % 2 === 0) {
+                        // COUNT query — resolve directly with a total
+                        return Promise.resolve([{ total: state.tripListRows.length }]);
+                      }
+                      // List data query — must support .orderBy().limit().offset()
+                      // AND be directly awaitable (thenable) in case the route
+                      // awaits it without chaining.
+                      const listRows = state.tripListRows;
+                      return {
+                        then: (resolve: any, reject: any) =>
+                          Promise.resolve(listRows).then(resolve, reject),
+                        orderBy: function () {
+                          return {
+                            limit: function () {
+                              return {
+                                offset: function () {
+                                  return Promise.resolve(listRows);
+                                },
+                              };
+                            },
+                          };
+                        },
+                      };
                     }
-                    // List data query — must support .orderBy().limit().offset()
-                    // AND be directly awaitable (thenable) in case the route
-                    // awaits it without chaining.
-                    const listRows = state.tripListRows;
-                    return {
-                      then: (resolve: any, reject: any) =>
-                        Promise.resolve(listRows).then(resolve, reject),
-                      orderBy: function () {
-                        return {
-                          limit: function () {
-                            return {
-                              offset: function () {
-                                return Promise.resolve(listRows);
-                              },
-                            };
-                          },
-                        };
-                      },
-                    };
-                  }
-                  // Default (single-trip routes): loadTripWithOwner result
-                  return Promise.resolve(state.tripRow ? [state.tripRow] : []);
-                },
-              };
+                    // Default (single-trip routes): loadTripWithOwner result
+                    return Promise.resolve(state.tripRow ? [state.tripRow] : []);
+                  },
+                };
+              }
+              return makeJoinResult();
             },
             // Direct .where() without innerJoin — used by admin restore selects
             where: function () {
@@ -301,6 +331,7 @@ vi.mock("@workspace/db", () => ({
   dailyExpensesTable: TABLES.dailyExpensesTable,
   attachmentsTable: TABLES.attachmentsTable,
   budgetCategoriesTable: TABLES.budgetCategoriesTable,
+  tripCollaboratorsTable: TABLES.tripCollaboratorsTable,
   tripSettlementsTable: { __name: "tripSettlementsTable" },
   advanceCashRecordsTable: { __name: "advanceCashRecordsTable" },
   perDiemRecordsTable: { __name: "perDiemRecordsTable" },
