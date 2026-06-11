@@ -47,8 +47,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Trash2, ArrowLeft, MapPin, Globe, LayoutTemplate } from "lucide-react";
+import { Plus, Trash2, ArrowLeft, MapPin, Globe, LayoutTemplate, CalendarIcon } from "lucide-react";
 import BudgetCategoryBlock from "./BudgetCategoryBlock";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import ParticipantSelector from "./ParticipantSelector";
 import type { CategoryBlock, SubItem, Participant, EmployeeOption } from "./tripTypes";
 import { parseCurrencyInput, formatCurrencyDisplay, formatCurrencyBlur, emptyBlock, emptySubItem } from "./currencyFormat";
@@ -852,11 +854,13 @@ export default function TripNew() {
                 label="ວັນທີເລີ່ມ"
                 value={startDate}
                 onChange={setStartDate}
+                maxDate={endDate}
               />
               <DateField
                 label="ວັນທີສິ້ນສຸດ"
                 value={endDate}
                 onChange={setEndDate}
+                minDate={startDate}
               />
             </div>
 
@@ -1131,73 +1135,145 @@ export default function TripNew() {
   );
 }
 
-const LAO_MONTHS = [
-  "ມັງກອນ","ກຸມພາ","ມີນາ","ເມສາ","ພຶດສະພາ","ມິຖຸນາ",
-  "ກໍລະກົດ","ສິງຫາ","ກັນຍາ","ຕຸລາ","ພະຈິກ","ທັນວາ",
-];
+// ── DateField helpers ─────────────────────────────────────────────────────────
 
-function DateField({ label, value, onChange }: {
+function isoToDdMmYyyy(iso: string): string {
+  if (!iso) return "";
+  const [y, m, d] = iso.split("-");
+  if (!y || !m || !d) return "";
+  return `${d}/${m}/${y}`;
+}
+
+function ddMmYyyyToIso(text: string): string | null {
+  const match = text.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (!match) return null;
+  const d = parseInt(match[1]);
+  const m = parseInt(match[2]);
+  const y = parseInt(match[3]);
+  const probe = new Date(y, m - 1, d);
+  if (probe.getFullYear() !== y || probe.getMonth() !== m - 1 || probe.getDate() !== d) return null;
+  return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+function isoToDate(iso: string): Date | undefined {
+  if (!iso) return undefined;
+  try {
+    const d = parseISO(iso);
+    return isNaN(d.getTime()) ? undefined : d;
+  } catch {
+    return undefined;
+  }
+}
+
+function DateField({ label, value, onChange, minDate, maxDate }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
+  minDate?: string;
+  maxDate?: string;
 }) {
-  const today = new Date();
-  const parsed = value ? value.split("-").map(Number) : [today.getFullYear(), today.getMonth() + 1, today.getDate()];
-  const [yr, mo, dy] = parsed;
+  const [open, setOpen] = useState(false);
+  const [raw, setRaw] = useState(() => isoToDdMmYyyy(value));
 
-  const currentYear = today.getFullYear();
-  const years = Array.from({ length: 8 }, (_, i) => currentYear - 1 + i);
+  useEffect(() => {
+    if (!open) setRaw(isoToDdMmYyyy(value));
+  }, [value, open]);
 
-  function daysInMonth(y: number, m: number) {
-    return new Date(y, m, 0).getDate();
+  const selectedDate = isoToDate(value);
+  const minParsed = minDate ? isoToDate(minDate) : undefined;
+  const maxParsed = maxDate ? isoToDate(maxDate) : undefined;
+
+  const isViolated =
+    !!(minParsed && selectedDate && selectedDate.getTime() < minParsed.getTime()) ||
+    !!(maxParsed && selectedDate && selectedDate.getTime() > maxParsed.getTime());
+
+  function handleRawChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const digits = e.target.value.replace(/\D/g, "").slice(0, 8);
+    let formatted = digits.slice(0, 2);
+    if (digits.length > 2) formatted += "/" + digits.slice(2, 4);
+    if (digits.length > 4) formatted += "/" + digits.slice(4, 8);
+    setRaw(formatted);
+    if (formatted.length === 10) {
+      const iso = ddMmYyyyToIso(formatted);
+      if (iso) onChange(iso);
+    }
   }
 
-  function emit(y: number, m: number, d: number) {
-    const maxD = daysInMonth(y, m);
-    const clampedD = Math.min(d, maxD);
-    onChange(`${y}-${String(m).padStart(2, "0")}-${String(clampedD).padStart(2, "0")}`);
+  function handleRawBlur() {
+    const iso = ddMmYyyyToIso(raw);
+    if (iso) {
+      onChange(iso);
+      setRaw(isoToDdMmYyyy(iso));
+    } else {
+      setRaw(isoToDdMmYyyy(value));
+    }
   }
 
-  const selectCls =
-    "h-9 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary appearance-none";
+  function handleCalendarSelect(date: Date | undefined) {
+    if (!date) return;
+    const y = date.getFullYear();
+    const m = date.getMonth() + 1;
+    const d = date.getDate();
+    const iso = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    onChange(iso);
+    setRaw(isoToDdMmYyyy(iso));
+    setOpen(false);
+  }
 
   return (
     <div className="space-y-1.5">
       <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
         {label}
       </Label>
-      <div className="grid grid-cols-3 gap-1">
-        <select
-          value={dy}
-          onChange={(e) => emit(yr, mo, Number(e.target.value))}
-          className={selectCls}
-          aria-label="ວັນ"
-        >
-          {Array.from({ length: daysInMonth(yr, mo) }, (_, i) => i + 1).map((d) => (
-            <option key={d} value={d}>{String(d).padStart(2, "0")}</option>
-          ))}
-        </select>
-        <select
-          value={mo}
-          onChange={(e) => emit(yr, Number(e.target.value), dy)}
-          className={selectCls}
-          aria-label="ເດືອນ"
-        >
-          {LAO_MONTHS.map((name, i) => (
-            <option key={i + 1} value={i + 1}>{name}</option>
-          ))}
-        </select>
-        <select
-          value={yr}
-          onChange={(e) => emit(Number(e.target.value), mo, dy)}
-          className={selectCls}
-          aria-label="ປີ"
-        >
-          {years.map((y) => (
-            <option key={y} value={y}>{y}</option>
-          ))}
-        </select>
-      </div>
+      <Popover open={open} onOpenChange={setOpen}>
+        <div className="relative">
+          <Input
+            value={raw}
+            onChange={handleRawChange}
+            onBlur={handleRawBlur}
+            placeholder="dd/mm/yyyy"
+            maxLength={10}
+            className={`h-9 pr-9 font-mono text-sm ${isViolated ? "border-destructive focus-visible:ring-destructive/30" : ""}`}
+          />
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              tabIndex={-1}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+              aria-label="ເລືອກວັນທີ"
+            >
+              <CalendarIcon className="w-4 h-4" />
+            </button>
+          </PopoverTrigger>
+        </div>
+        <PopoverContent className="w-auto p-0" align="start">
+          <Calendar
+            mode="single"
+            selected={selectedDate}
+            onSelect={handleCalendarSelect}
+            defaultMonth={selectedDate ?? new Date()}
+            disabled={(day: Date) => {
+              const t = new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
+              if (minParsed) {
+                const min = new Date(minParsed.getFullYear(), minParsed.getMonth(), minParsed.getDate()).getTime();
+                if (t < min) return true;
+              }
+              if (maxParsed) {
+                const max = new Date(maxParsed.getFullYear(), maxParsed.getMonth(), maxParsed.getDate()).getTime();
+                if (t > max) return true;
+              }
+              return false;
+            }}
+          />
+        </PopoverContent>
+      </Popover>
+      {isViolated && (
+        <p className="text-xs text-destructive font-medium">
+          {maxParsed && selectedDate && selectedDate.getTime() > maxParsed.getTime()
+            ? "ວັນທີເລີ່ມຕ້ອງກ່ອນ ຫຼື ເທົ່າກັບ ວັນທີສິ້ນສຸດ"
+            : "ວັນທີສິ້ນສຸດຕ້ອງຫຼັງ ຫຼື ເທົ່າກັບ ວັນທີເລີ່ມ"}
+        </p>
+      )}
     </div>
   );
 }
