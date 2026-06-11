@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
-import { eq, and, isNotNull, gte, lte } from "drizzle-orm";
+import { eq, and, isNotNull, gte, lte, inArray } from "drizzle-orm";
 import { db, tripsTable, dailyExpensesTable, usersTable, companySettingsTable } from "@workspace/db";
 import { requireAuth } from "../lib/auth";
 
@@ -9,6 +9,15 @@ function requireAdmin(req: Request, res: Response, next: NextFunction): void {
   const role = req.appUser?.role;
   if (role !== "ADMIN" && role !== "SUPER_ADMIN") {
     res.status(403).json({ error: "ຕ້ອງການສິດ ADMIN ຂຶ້ນໄປ" });
+    return;
+  }
+  next();
+}
+
+function requireSuperAdmin(req: Request, res: Response, next: NextFunction): void {
+  const role = req.appUser?.role;
+  if (role !== "SUPER_ADMIN") {
+    res.status(403).json({ error: "ຕ້ອງການສິດ SUPER_ADMIN ເທົ່ານັ້ນ" });
     return;
   }
   next();
@@ -138,6 +147,45 @@ router.post(
       .where(eq(dailyExpensesTable.id, expenseId));
 
     res.json({ message: "Expense restored successfully" });
+  },
+);
+
+// ── Bulk Delete (SUPER_ADMIN only) ────────────────────────────────────────
+
+router.delete(
+  "/admin/trips/bulk",
+  requireAuth,
+  requireSuperAdmin,
+  async (req: Request, res: Response): Promise<void> => {
+    const { tripIds } = req.body as { tripIds?: unknown };
+    if (
+      !Array.isArray(tripIds) ||
+      tripIds.length === 0 ||
+      tripIds.some((id) => typeof id !== "number" || !Number.isInteger(id))
+    ) {
+      res.status(400).json({ error: "tripIds ຕ້ອງເປັນ array ຂອງ integer ທີ່ບໍ່ຫວ່າງ" });
+      return;
+    }
+    const ids = tripIds as number[];
+    const now = new Date();
+    const user = req.appUser!;
+
+    await db
+      .update(dailyExpensesTable)
+      .set({ deletedAt: now, deletedById: user.id })
+      .where(
+        and(
+          inArray(dailyExpensesTable.tripId, ids),
+          isNotNull(dailyExpensesTable.tripId),
+        ),
+      );
+
+    await db
+      .update(tripsTable)
+      .set({ deletedAt: now, deletedById: user.id })
+      .where(inArray(tripsTable.id, ids));
+
+    res.json({ deleted: ids.length, message: `ລຶບ ${ids.length} ລາຍການສຳເລັດ` });
   },
 );
 

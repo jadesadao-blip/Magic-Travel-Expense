@@ -1,0 +1,181 @@
+You are working on the Magic Travel Expense Manager — React + Vite frontend, Express + Node.js backend.
+
+Fix 5 bugs in the trip budget plan creation form (ລາຍການງົບປະມານ section).
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+BUG 1 — PERSON-TYPE CATEGORIES: AUTO-FILL PARTICIPANT NAMES AS SUB-ITEMS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+When the user adds or selects one of these main categories:
+  - ຄ່າທີ່ພັກ (Accommodation)
+  - ຄ່າປີ້ຍົນໄປ-ກັບ (Round-trip Flight)
+  - ຄ່າວີຊາ (Visa)
+  - ອັດຕາກິນຂອງພະນັກງານ (Per Diem / Meal Allowance)
+
+The system should AUTOMATICALLY create one sub-item row per trip participant.
+
+Trigger: whenever participants list changes OR when a person-type category is first added.
+
+Logic:
+  const participants = trip.participants  // from trip state
+  const isPersonType = PERSON_TYPE_CATEGORIES.includes(category.name)
+
+  if (isPersonType && participants.length > 0) {
+    // Auto-generate sub-items from participants
+    category.subItems = participants.map(p => ({
+      description: p.userName,   // participant name as sub-item label
+      amount: 0,
+      currency: trip.baseCurrency
+    }))
+  }
+
+The user can still:
+  - Change the amount for each person's sub-item
+  - Delete a specific person's sub-item (if they don't apply)
+  - The sub-items are editable, not locked
+
+PERSON_TYPE_CATEGORIES constant (match by category name, case-insensitive):
+  ['ຄ່າທີ່ພັກ', 'hotel', 'accommodation',
+   'ຄ່າປີ້ຍົນ', 'flight', 'ticket', 'ຄ່າປີ້',
+   'ຄ່າວີຊາ', 'visa',
+   'ອັດຕາກິນ', 'per diem', 'meal allowance', 'perdiem']
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+BUG 2 — SWITCHING MAIN CATEGORY MUST RESET SUB-ITEMS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+When the user CHANGES the main category name (e.g. from ຄ່າວີຊາ → ເງິນແຮ):
+  - CLEAR all existing sub-items
+  - Re-evaluate what type the new category is
+  - If new category = person-type → auto-fill participant names (see Bug 1)
+  - If new category = text-type → show empty sub-item with suggestion dropdown
+
+Find the category name onChange handler in the budget plan component.
+Add this logic after the name is changed:
+
+  onCategoryNameChange(newName) {
+    // Clear sub-items when category type changes
+    const wasPersonType = isPersonTypeCategory(oldName)
+    const isNowPersonType = isPersonTypeCategory(newName)
+    const isNowTextType = isTextTypeCategory(newName)
+
+    if (wasPersonType !== isNowPersonType) {
+      // Type changed — reset sub-items
+      category.subItems = []
+    }
+
+    if (isNowPersonType) {
+      // Auto-fill with participants
+      autoFillParticipants(category)
+    } else if (isNowTextType) {
+      // Add one empty row with suggestions enabled
+      category.subItems = [{ description: '', amount: 0, currency: trip.baseCurrency }]
+    }
+  }
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+BUG 3 — TEXT-TYPE CATEGORIES: SHOW SUGGESTION DROPDOWN
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+When the main category is a TEXT-TYPE (ເງິນແຮ, ສະສາງ, or any non-person category):
+  Sub-item description input must show a suggestion dropdown/chips.
+
+TEXT_TYPE_SUGGESTIONS map:
+  'ເງິນແຮ' | 'cash advance' | 'advance':
+    ['ຄ່າອາຫານ (Meals)', 'ຄ່າເດີນທາງ (Transport)',
+     'ຄ່າຮັບຮອງ (VIP)', 'ຄ່າລົງທະບຽນ (Registration)',
+     'ຄ່າທິບ (Tips)', 'ຄ່າອື່ນໆ (Others)']
+
+  'ສະສາງ' | 'settlement' | 'ສະສາງເງິນແຮ':
+    ['ຄ່າອາຫານ (Meals)', 'ຄ່າເດີນທາງ (Transport)',
+     'ຄ່າຮັບຮອງ (VIP)', 'ຄ່າລົງທະບຽນ (Registration)',
+     'ຄ່າທິບ (Tips)', 'ຄ່າອື່ນໆ (Others)']
+
+  All other text-type categories → show no suggestions (plain input)
+
+Suggestion UI:
+  When sub-item description input is focused:
+    Show a small dropdown (Popover or Command component from Shadcn)
+    Each suggestion is a clickable chip/button
+    Clicking fills the input with that text
+    User can also type freely (not forced to pick a suggestion)
+
+  Place the suggestion dropdown BELOW the description input field.
+  Close on: click outside, Escape, or after selection.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+BUG 4 — OVERSEAS + PRESIDENT: SHOW 70% FEMALE RULE NOTE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+In the ອັດຕາກິນຂອງພະນັກງານ (Per Diem) category block:
+
+Check these conditions:
+  const isOverseas = trip.tripType === 'overseas' OR trip.destination !== 'Laos'
+  const hasPresident = trip.participants.some(p => p.employeeLevel === 8)
+  const hasFemale = trip.participants.some(p => p.gender === 'FEMALE')
+
+If isOverseas AND hasPresident AND hasFemale:
+  Show a yellow warning note BELOW the category title, ABOVE the sub-items:
+
+  ┌─────────────────────────────────────────────────────┐
+  │ ⚠️  ໝາຍເຫດ: ທ່ານປະທານ (ລະດັບ 8) ຢູ່ໃນ Trip ນີ້    │
+  │    ຜູ້ຍິງຈະໄດ້ຮັບ 70% ຂອງອັດຕາກິນ                │
+  │    (Female employees receive 70% of meal rate)      │
+  └─────────────────────────────────────────────────────┘
+
+  Style: yellow/amber background, border, small text
+  className: "bg-yellow-950 border border-yellow-700 rounded-md p-2 text-xs text-yellow-300 my-2"
+
+Also: in the auto-filled sub-item for female participants:
+  Append "(70%)" to their name label:
+  Instead of: "Ms Fongsavanh Keophomma (L3)"
+  Show as:    "Ms Fongsavanh Keophomma (L3) · 70%"
+  Pre-fill their amount as: base_rate × 0.7
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+BUG 5 — DEV WORKS, DEPLOY DOESN'T: FORCE FRESH BUILD
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+The features work in the Replit development environment but NOT in the deployed version.
+This is a stale build / cache issue.
+
+Fix:
+1. In vite.config.ts, ensure build output has cache-busting:
+   build: {
+     rollupOptions: {
+       output: {
+         entryFileNames: 'assets/[name]-[hash].js',
+         chunkFileNames: 'assets/[name]-[hash].js',
+         assetFileNames: 'assets/[name]-[hash].[ext]'
+       }
+     }
+   }
+
+2. Clear any cached build artifacts before rebuilding.
+
+3. After making all the above fixes, do a full Republish on Replit
+   (click Republish button — NOT just "redeploy").
+   This triggers a fresh build from scratch.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+IMPLEMENTATION NOTES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. The participant gender field (users.gender) must be loaded with trip participants.
+   When fetching trip.participants, include gender from users table.
+
+2. Auto-fill sub-items should happen reactively:
+   useEffect(() => { autoFillPersonTypeCategories() }, [trip.participants])
+   This ensures if participants are added AFTER categories are set, they still sync.
+
+3. For person-type categories with existing sub-items (user already typed amounts):
+   Do NOT overwrite — only add NEW participants that don't already have a row.
+   Match by participant name to avoid duplicates.
+
+4. Test these flows after fixing:
+   ✓ Add 3 participants → add ຄ່າທີ່ພັກ category → 3 sub-rows with names appear
+   ✓ Add 4th participant → 4th sub-row appears automatically
+   ✓ Change category from ຄ່າວີຊາ → ເງິນແຮ → sub-items reset, suggestions appear
+   ✓ Click sub-item input in ເງິນແຮ → suggestion dropdown shows
+   ✓ Trip has President (L8) + female → yellow 70% note shows in ອັດຕາກິນ block
+   ✓ Deployed version shows same behavior as dev

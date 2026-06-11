@@ -4,10 +4,11 @@ import { getListTripsQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey } fr
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
-import { MapPin, Calendar, Plane, AlertTriangle, Trash2, Search, ChevronLeft, ChevronRight, Building2, X, FileX, Globe, Users2 } from "lucide-react";
+import { MapPin, Calendar, Plane, AlertTriangle, Trash2, Search, ChevronLeft, ChevronRight, Building2, X, FileX, Globe, Users2, CheckSquare, Square } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTrips } from "@/hooks/useTrips";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { DESTINATION_LIST } from "@/constants/destinations";
 
 const formatMoney = (val: number) =>
@@ -83,6 +84,10 @@ export default function TripsList() {
   const isSuperAdmin = user?.role === "SUPER_ADMIN";
   const canSeeAll = user?.role !== "EMPLOYEE";
 
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [showBulkConfirm, setShowBulkConfirm] = useState(false);
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
@@ -95,11 +100,55 @@ export default function TripsList() {
   function handleTabChange(newTab: TripStatus) {
     setTab(newTab);
     setPage(1);
+    setSelectedIds(new Set());
   }
 
   function handleDepartmentChange(val: string) {
     setDepartment(val);
     setPage(1);
+    setSelectedIds(new Set());
+  }
+
+  function toggleSelect(e: React.MouseEvent, tripId: number) {
+    e.preventDefault();
+    e.stopPropagation();
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(tripId)) next.delete(tripId);
+      else next.add(tripId);
+      return next;
+    });
+  }
+
+  function toggleSelectAll() {
+    if (selectedIds.size === trips.length && trips.length > 0) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(trips.map((t) => t.id)));
+    }
+  }
+
+  async function handleBulkDelete() {
+    setIsBulkDeleting(true);
+    try {
+      const res = await fetch("/api/admin/trips/bulk", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tripIds: Array.from(selectedIds) }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        alert(`ລຶບບໍ່ສຳເລັດ: ${(body as { error?: string }).error ?? res.status}`);
+        return;
+      }
+      setSelectedIds(new Set());
+      setShowBulkConfirm(false);
+      await queryClient.invalidateQueries({ queryKey: getListTripsQueryKey() });
+    } catch {
+      alert("ລຶບບໍ່ສຳເລັດ — ກວດການເຊື່ອມຕໍ່ network.");
+    } finally {
+      setIsBulkDeleting(false);
+    }
   }
 
   const effectiveSearch = destFilter !== "all"
@@ -164,6 +213,19 @@ export default function TripsList() {
             {pagination ? `${pagination.total} ລາຍການທັງໝົດ` : "—"}
           </p>
         </div>
+        {isSuperAdmin && trips.length > 0 && (
+          <button
+            type="button"
+            onClick={toggleSelectAll}
+            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors px-2 py-1.5 rounded-lg hover:bg-muted"
+          >
+            {selectedIds.size === trips.length && trips.length > 0
+              ? <CheckSquare className="w-4 h-4 text-primary" />
+              : <Square className="w-4 h-4" />
+            }
+            ເລືອກທັງໝົດ
+          </button>
+        )}
       </div>
 
       {/* Search + Department filter */}
@@ -235,6 +297,31 @@ export default function TripsList() {
         ))}
       </div>
 
+      {/* Bulk actions bar */}
+      {isSuperAdmin && selectedIds.size > 0 && (
+        <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-destructive/10 border border-destructive/30 animate-in fade-in slide-in-from-top-2 duration-200">
+          <span className="text-sm font-semibold text-destructive flex-1">
+            {selectedIds.size} ລາຍການຖືກເລືອກ
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowBulkConfirm(true)}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-destructive text-white text-xs font-semibold hover:bg-destructive/90 transition-colors"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            ລຶບທີ່ເລືອກ
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelectedIds(new Set())}
+            className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-border bg-card text-xs font-semibold hover:bg-muted transition-colors"
+          >
+            <X className="w-3.5 h-3.5" />
+            ຍົກເລີກ
+          </button>
+        </div>
+      )}
+
       {/* Trip list */}
       {trips.length === 0 ? (
         <div className="py-16 flex flex-col items-center justify-center text-center px-4 border border-dashed border-border rounded-xl bg-card/50">
@@ -255,10 +342,14 @@ export default function TripsList() {
             const over = spent > budget;
             const isDeleting = deletingId === trip.id;
 
+            const isSelected = selectedIds.has(trip.id);
+
             return (
               <div key={trip.id} className="relative">
                 <Link href={`/trips/${trip.id}`} className="block">
-                  <div className="group rounded-xl bg-card border border-border overflow-hidden hover:border-primary/40 transition-all cursor-pointer active:scale-[0.99] h-full">
+                  <div className={`group rounded-xl bg-card border overflow-hidden transition-all cursor-pointer active:scale-[0.99] h-full ${
+                    isSelected ? "border-destructive ring-1 ring-destructive/40" : "border-border hover:border-primary/40"
+                  }`}>
                     <div
                       className={`h-1 w-full ${over ? "bg-destructive" : trip.status === "CLEARED" ? "bg-success" : "bg-primary"}`}
                       style={{ opacity: 0.7 }}
@@ -266,7 +357,7 @@ export default function TripsList() {
 
                     <div className="p-5 space-y-3">
                       <div className="flex items-start justify-between gap-3">
-                        <div className={`min-w-0 flex-1 ${isSuperAdmin ? "pr-8" : ""}`}>
+                        <div className={`min-w-0 flex-1 ${isSuperAdmin ? "pr-8 pl-7" : ""}`}>
                           <div className="flex items-center gap-2 flex-wrap">
                             <h3 className="font-bold text-sm text-foreground truncate leading-tight line-clamp-1">{trip.tripName}</h3>
                             {trip.projectCode && (
@@ -360,18 +451,33 @@ export default function TripsList() {
                 </Link>
 
                 {isSuperAdmin && (
-                  <button
-                    type="button"
-                    disabled={isDeleting}
-                    onClick={(e) => handleDelete(e, trip.id, trip.tripName)}
-                    title="ລຶບການເດີນທາງນີ້ (Super Admin)"
-                    className="absolute top-3 right-3 z-10 flex items-center justify-center w-7 h-7 rounded-full bg-destructive/90 hover:bg-destructive text-white shadow-md transition-all hover:scale-110 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {isDeleting
-                      ? <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      : <Trash2 className="w-3.5 h-3.5" />
-                    }
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={(e) => toggleSelect(e, trip.id)}
+                      title="ເລືອກ / ຍົກເລີກ"
+                      className={`absolute top-3 left-3 z-10 flex items-center justify-center w-6 h-6 transition-all ${
+                        isSelected ? "text-destructive" : "text-muted-foreground/60 hover:text-foreground"
+                      }`}
+                    >
+                      {isSelected
+                        ? <CheckSquare className="w-4.5 h-4.5" />
+                        : <Square className="w-4.5 h-4.5" />
+                      }
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isDeleting}
+                      onClick={(e) => handleDelete(e, trip.id, trip.tripName)}
+                      title="ລຶບການເດີນທາງນີ້ (Super Admin)"
+                      className="absolute top-3 right-3 z-10 flex items-center justify-center w-7 h-7 rounded-full bg-destructive/90 hover:bg-destructive text-white shadow-md transition-all hover:scale-110 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {isDeleting
+                        ? <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                        : <Trash2 className="w-3.5 h-3.5" />
+                      }
+                    </button>
+                  </>
                 )}
               </div>
             );
@@ -440,6 +546,31 @@ export default function TripsList() {
           </Select>
         </div>
       )}
+      {/* Bulk Delete Confirm Dialog */}
+      <AlertDialog open={showBulkConfirm} onOpenChange={setShowBulkConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>ລຶບ {selectedIds.size} ລາຍການ?</AlertDialogTitle>
+            <AlertDialogDescription>
+              ທ່ານຕ້ອງການລຶບ {selectedIds.size} ລາຍການ ແມ່ນ ຫຼື ບໍ່?
+              ການລຶບນີ້ ບໍ່ສາມາດກູ້ຄືນໄດ້ ລວມທັງຄ່າໃຊ້ຈ່າຍ ແລະ ໃບບິນທັງໝົດ.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isBulkDeleting}>ຍົກເລີກ</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleBulkDelete}
+              disabled={isBulkDeleting}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {isBulkDeleting
+                ? <span className="flex items-center gap-2"><span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />ກຳລັງລຶບ…</span>
+                : "ລຶບທັງໝົດ"
+              }
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

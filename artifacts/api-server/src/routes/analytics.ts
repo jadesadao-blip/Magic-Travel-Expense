@@ -15,7 +15,7 @@ function requireManagerOrAdmin(
   next: NextFunction,
 ): void {
   const role = req.appUser?.role;
-  if (role !== "PRESIDENT" && role !== "ADMIN") {
+  if (role !== "PRESIDENT" && role !== "ADMIN" && role !== "SUPER_ADMIN") {
     res.status(403).json({ error: "ຕ້ອງການສິດ Manager ຫຼື Admin" });
     return;
   }

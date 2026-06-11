@@ -1173,8 +1173,7 @@ router.post(
     const row = await loadTripWithOwner(params.data.tripId);
     if (!row) { res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" }); return; }
     const user = req.appUser!;
-    // Mutations restricted to trip owner only
-    if (row.trip.ownerId !== user.id) {
+    if (row.trip.ownerId !== user.id && !isSuperAdmin(user)) {
       res.status(403).json({ error: "Forbidden: ສະເພາະເຈົ້າຂອງການເດີນທາງເທົ່ານັ້ນ" }); return;
     }
     // POST requires ACTIVE trip status
@@ -1227,7 +1226,7 @@ router.patch(
     const row = await loadTripWithOwner(params.data.tripId);
     if (!row) { res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" }); return; }
     const user = req.appUser!;
-    if (row.trip.ownerId !== user.id) {
+    if (row.trip.ownerId !== user.id && !isSuperAdmin(user)) {
       res.status(403).json({ error: "Forbidden: ສະເພາະເຈົ້າຂອງການເດີນທາງເທົ່ານັ້ນ" }); return;
     }
     if (!EXCHANGE_LOG_MUTABLE_STATUSES.includes(row.trip.status as typeof EXCHANGE_LOG_MUTABLE_STATUSES[number])) {
@@ -1296,7 +1295,7 @@ router.delete(
     const row = await loadTripWithOwner(params.data.tripId);
     if (!row) { res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" }); return; }
     const user = req.appUser!;
-    if (row.trip.ownerId !== user.id) {
+    if (row.trip.ownerId !== user.id && !isSuperAdmin(user)) {
       res.status(403).json({ error: "Forbidden: ສະເພາະເຈົ້າຂອງການເດີນທາງເທົ່ານັ້ນ" }); return;
     }
     if (!EXCHANGE_LOG_MUTABLE_STATUSES.includes(row.trip.status as typeof EXCHANGE_LOG_MUTABLE_STATUSES[number])) {
