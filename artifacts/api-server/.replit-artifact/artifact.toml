@@ -15,7 +15,7 @@ run = "pnpm --filter @workspace/api-server run dev"
 [services.production]
 
 [services.production.build]
-args = ["sh", "-c", "pnpm --filter @workspace/api-server run build && pnpm --filter @workspace/scripts run seed-all"]
+args = ["sh", "-c", "pnpm --filter @workspace/api-server run build && pnpm --filter @workspace/scripts run migrate-prod && pnpm --filter @workspace/scripts run seed-all"]
 
 [services.production.build.env]
 NODE_ENV = "production"
