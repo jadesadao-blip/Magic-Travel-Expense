@@ -158,7 +158,6 @@ export interface Trip {
   noBillCount?: number;
   topCategory?: TripTopCategory;
   participants?: TripParticipant[];
-  hasOverBudget?: boolean;
 }
 
 export interface BudgetCategory {
@@ -306,7 +305,6 @@ export interface Expense {
   roomOccupants?: ExpenseRoomOccupantsItem[] | null;
   attachments: Attachment[];
   createdAt: string;
-  budgetWarning?: BudgetWarning;
 }
 
 /**
@@ -478,20 +476,6 @@ export type TripSummaryBudgetSummary = {
   overBudgetCategories: TripSummaryBudgetSummaryOverBudgetCategoriesItem[];
 };
 
-export interface AdvanceCashRecord {
-  id: number;
-  tripId: number;
-  amount: number;
-  currency: string;
-  exchangeRate: number;
-  amountLak: number;
-  givenById: number | null;
-  givenByName: string | null;
-  givenAt: Date;
-  note: string | null;
-  createdAt: Date;
-}
-
 export interface TripSummary {
   tripId: number;
   tripName: string;
@@ -502,9 +486,6 @@ export interface TripSummary {
   balance: number;
   balanceType: TripSummaryBalanceType;
   advanceAmountLak?: number;
-  totalAdvanceLak?: number;
-  remainingAdvanceLak?: number;
-  advanceCashRecords?: AdvanceCashRecord[];
   settlementAmount?: number;
   settlementDirection?: TripSummarySettlementDirection;
   settlement?: TripSummarySettlement;
@@ -519,20 +500,11 @@ export interface StatusCount {
   count: number;
 }
 
-export interface BudgetWarning {
-  categoryName: string;
-  allocatedLak: number;
-  actualLak: number;
-  overageAmountLak: number;
-  overagePercent: number;
-}
-
 export interface DashboardSummary {
   totalTrips: number;
   activeTrips: number;
   totalBudget: number;
   totalSpent: number;
-  tripsWithOverBudget?: number;
   recentTrips: Trip[];
   statusBreakdown: StatusCount[];
 }
@@ -703,56 +675,22 @@ export type ListExchangeLogs200 = {
   summary: ExchangeLogSummaryItem[];
 };
 
-export interface TripsPagination {
-  page: number;
-  limit: number;
-  total: number;
-  totalPages: number;
-  hasNext: boolean;
-  hasPrev: boolean;
-}
+export type BatchExportExcelParams = {
+/**
+ * Filter by trip status. May be supplied multiple times to include
+more than one status (e.g. `?status=SUBMITTED&status=APPROVED`).
 
-export interface TripsListResponse {
-  data: Trip[];
-  pagination: TripsPagination;
-  filters: Record<string, unknown>;
-}
-
-export interface PerDiemRecord {
-  id: number;
-  tripId: number;
-  userId: number | null;
-  userName: string;
-  expenseDate: string;
-  rateUsed: number;
-  rateSource: string;
-  amountLak: number;
-  isHalfDay: boolean;
-  accommodationRateHint: number;
-  transportRateHint: number;
-  createdAt: string;
-}
-
-export interface PerDiemUserSummary {
-  userId: number | null;
-  userName: string;
-  totalLak: number;
-  records: PerDiemRecord[];
-}
-
-export interface PerDiemSummary {
-  tripId: number;
-  enabled: boolean;
-  totalLak: number;
-  byUser: PerDiemUserSummary[];
-}
-
-export interface PerDiemRecordPatch {
-  isHalfDay?: boolean;
-  rateUsed?: number;
-}
-
-export interface GeneratePerDiemResponse {
-  generated: number;
-}
+ */
+status?: 'DRAFT' | 'ACTIVE' | 'SUBMITTED' | 'APPROVED' | 'CLEARED' | 'REJECTED' | ('DRAFT' | 'ACTIVE' | 'SUBMITTED' | 'APPROVED' | 'CLEARED' | 'REJECTED')[];
+/**
+ * Include only trips whose start date is on or after this date (YYYY-MM-DD).
+ * @pattern ^\d{4}-\d{2}-\d{2}$
+ */
+from?: string;
+/**
+ * Include only trips whose start date is on or before this date (YYYY-MM-DD).
+ * @pattern ^\d{4}-\d{2}-\d{2}$
+ */
+to?: string;
+};
 

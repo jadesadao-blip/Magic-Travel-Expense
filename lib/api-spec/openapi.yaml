@@ -26,6 +26,8 @@ tags:
     description: AI-powered OCR and document parsing
   - name: Storage
     description: Object storage upload and serving endpoints.
+  - name: Export
+    description: Batch data export endpoints (FINANCE / ADMIN+ only).
 paths:
   /healthz:
     get:
@@ -700,6 +702,73 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+
+  /export/excel:
+    get:
+      operationId: batchExportExcel
+      tags: [Export]
+      summary: Download a batch Excel export of trips and expenses
+      description: |
+        Generates and streams an Excel workbook covering all trips (and their
+        expenses) that match the supplied filters. Restricted to users with the
+        FINANCE, ADMIN, or SUPER_ADMIN role; all other callers receive 403.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: |
+            Filter by trip status. May be supplied multiple times to include
+            more than one status (e.g. `?status=SUBMITTED&status=APPROVED`).
+          schema:
+            oneOf:
+              - type: string
+                enum: [DRAFT, ACTIVE, SUBMITTED, APPROVED, CLEARED, REJECTED]
+              - type: array
+                items:
+                  type: string
+                  enum: [DRAFT, ACTIVE, SUBMITTED, APPROVED, CLEARED, REJECTED]
+        - name: from
+          in: query
+          required: false
+          description: Include only trips whose start date is on or after this date (YYYY-MM-DD).
+          schema:
+            type: string
+            pattern: '^\d{4}-\d{2}-\d{2}$'
+            example: "2025-01-01"
+        - name: to
+          in: query
+          required: false
+          description: Include only trips whose start date is on or before this date (YYYY-MM-DD).
+          schema:
+            type: string
+            pattern: '^\d{4}-\d{2}-\d{2}$'
+            example: "2025-12-31"
+      responses:
+        "200":
+          description: Excel workbook binary
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Invalid query parameter value
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: Forbidden — FINANCE or ADMIN role required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "500":
+          description: Export generation failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
 
 components:
   parameters:

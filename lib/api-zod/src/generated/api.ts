@@ -627,21 +627,6 @@ export const GetTripSummaryResponse = zod.object({
   "overagePercent": zod.number()
 }))
 }).optional(),
-  "totalAdvanceLak": zod.number().optional(),
-  "remainingAdvanceLak": zod.number().optional(),
-  "advanceCashRecords": zod.array(zod.object({
-  "id": zod.number(),
-  "tripId": zod.number(),
-  "amount": zod.number(),
-  "currency": zod.string(),
-  "exchangeRate": zod.number(),
-  "amountLak": zod.number(),
-  "givenById": zod.number().nullish(),
-  "givenByName": zod.string().nullish(),
-  "givenAt": zod.coerce.date(),
-  "note": zod.string().nullish(),
-  "createdAt": zod.coerce.date()
-})).optional(),
   "categories": zod.array(zod.object({
   "id": zod.number(),
   "tripId": zod.number(),
@@ -1103,6 +1088,24 @@ be protected with authentication or ACL checks based on the use case.
  */
 export const GetStorageObjectParams = zod.object({
   "objectPath": zod.coerce.string().describe('Object path within the private object dir (e.g. `uploads\/some-uuid`).')
+})
+
+
+/**
+ * Generates and streams an Excel workbook covering all trips (and their
+expenses) that match the supplied filters. Restricted to users with the
+FINANCE, ADMIN, or SUPER_ADMIN role; all other callers receive 403.
+
+ * @summary Download a batch Excel export of trips and expenses
+ */
+export const batchExportExcelQueryFromRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const batchExportExcelQueryToRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const BatchExportExcelQueryParams = zod.object({
+  "status": zod.union([zod.enum(['DRAFT', 'ACTIVE', 'SUBMITTED', 'APPROVED', 'CLEARED', 'REJECTED']),zod.array(zod.enum(['DRAFT', 'ACTIVE', 'SUBMITTED', 'APPROVED', 'CLEARED', 'REJECTED']))]).optional().describe('Filter by trip status. May be supplied multiple times to include\nmore than one status (e.g. `?status=SUBMITTED&status=APPROVED`).\n'),
+  "from": zod.coerce.string().regex(batchExportExcelQueryFromRegExp).optional().describe('Include only trips whose start date is on or after this date (YYYY-MM-DD).'),
+  "to": zod.coerce.string().regex(batchExportExcelQueryToRegExp).optional().describe('Include only trips whose start date is on or before this date (YYYY-MM-DD).')
 })
 
 

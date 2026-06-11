@@ -24,6 +24,7 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  BatchExportExcelParams,
   BudgetCategory,
   CategoryInput,
   CategoryUpdate,
@@ -54,7 +55,6 @@ import type {
   TripSummary,
   TripTemplate,
   TripUpdate,
-  TripsListResponse,
   UpdateMasterCategoryBody,
   UploadUrlRequest,
   UploadUrlResponse,
@@ -2632,6 +2632,94 @@ export function useGetStorageObject<TData = Awaited<ReturnType<typeof getStorage
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetStorageObjectQueryOptions(objectPath,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getBatchExportExcelUrl = (params?: BatchExportExcelParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/export/excel?${stringifiedParams}` : `/api/export/excel`
+}
+
+/**
+ * Generates and streams an Excel workbook covering all trips (and their
+expenses) that match the supplied filters. Restricted to users with the
+FINANCE, ADMIN, or SUPER_ADMIN role; all other callers receive 403.
+
+ * @summary Download a batch Excel export of trips and expenses
+ */
+export const batchExportExcel = async (params?: BatchExportExcelParams, options?: RequestInit): Promise<Blob> => {
+
+  return customFetch<Blob>(getBatchExportExcelUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getBatchExportExcelQueryKey = (params?: BatchExportExcelParams,) => {
+    return [
+    `/api/export/excel`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getBatchExportExcelQueryOptions = <TData = Awaited<ReturnType<typeof batchExportExcel>>, TError = ErrorType<ErrorEnvelope>>(params?: BatchExportExcelParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof batchExportExcel>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getBatchExportExcelQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof batchExportExcel>>> = ({ signal }) => batchExportExcel(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof batchExportExcel>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type BatchExportExcelQueryResult = NonNullable<Awaited<ReturnType<typeof batchExportExcel>>>
+export type BatchExportExcelQueryError = ErrorType<ErrorEnvelope>
+
+
+/**
+ * @summary Download a batch Excel export of trips and expenses
+ */
+
+export function useBatchExportExcel<TData = Awaited<ReturnType<typeof batchExportExcel>>, TError = ErrorType<ErrorEnvelope>>(
+ params?: BatchExportExcelParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof batchExportExcel>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getBatchExportExcelQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 
