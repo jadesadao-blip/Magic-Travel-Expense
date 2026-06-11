@@ -12,6 +12,7 @@ import {
   tripTemplatesTable,
   tripSettlementsTable,
   advanceCashRecordsTable,
+  perDiemRecordsTable,
   type Trip,
   type User,
 } from "@workspace/db";
@@ -888,6 +889,29 @@ router.get(
     }));
     const budgetSummary = computeBudgetSummary(budgetSummaryInputs);
 
+    // Build perDiemSummary
+    const perDiemRows = await db
+      .select()
+      .from(perDiemRecordsTable)
+      .where(eq(perDiemRecordsTable.tripId, row.trip.id))
+      .orderBy(asc(perDiemRecordsTable.userId), asc(perDiemRecordsTable.expenseDate));
+
+    const pdUserMap = new Map<string, { userId: number | null; userName: string; totalLak: number }>();
+    for (const r of perDiemRows) {
+      const key = String(r.userId ?? `anon_${r.userName}`);
+      if (!pdUserMap.has(key)) {
+        pdUserMap.set(key, { userId: r.userId, userName: r.userName, totalLak: 0 });
+      }
+      pdUserMap.get(key)!.totalLak += r.amountLak;
+    }
+    const perDiemByUser = Array.from(pdUserMap.values());
+    const perDiemTotalLak = perDiemByUser.reduce((s, u) => s + u.totalLak, 0);
+    const perDiemSummary = {
+      enabled: row.trip.perDiemEnabled,
+      totalLak: perDiemTotalLak,
+      byUser: perDiemByUser,
+    };
+
     // Build noBillSummary
     const noBillExpenses = await db
       .select()
@@ -934,6 +958,7 @@ router.get(
         days,
         budgetSummary,
         noBillSummary,
+        perDiemSummary,
       }),
     );
   },

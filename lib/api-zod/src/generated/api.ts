@@ -630,6 +630,15 @@ export const GetTripSummaryResponse = zod.object({
   "overagePercent": zod.number()
 }))
 }).optional(),
+  "perDiemSummary": zod.object({
+  "enabled": zod.boolean(),
+  "totalLak": zod.number(),
+  "byUser": zod.array(zod.object({
+  "userId": zod.number().nullable(),
+  "userName": zod.string(),
+  "totalLak": zod.number()
+}))
+}).optional(),
   "categories": zod.array(zod.object({
   "id": zod.number(),
   "tripId": zod.number(),

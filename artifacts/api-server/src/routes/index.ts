@@ -21,6 +21,7 @@ import testsRouter from "./tests";
 import notificationsRouter from "./notifications";
 import adminRouter from "./admin";
 import participantsRouter from "./participants";
+import perDiemRouter from "./perDiem";
 import devRouter, { devLoginEnabled } from "./dev";
 
 const router: IRouter = Router();
@@ -47,7 +48,11 @@ router.use(storageRouter);
 router.use(testsRouter);
 router.use(notificationsRouter);
 router.use(adminRouter);
+<<<<<<< HEAD
 router.use(participantsRouter);
+=======
+router.use(perDiemRouter);
+>>>>>>> a86f46b (feat: per diem auto-calculation (Task #317))
 
 // DEV-only one-click test login. Default-OFF gate (see devLoginEnabled): only
 // mounts under an explicit development environment, never in deployments.
