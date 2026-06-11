@@ -19,7 +19,7 @@ export default function ApprovalsPage() {
     query: { queryKey: getListTripsQueryKey() },
   });
 
-  const submittedTrips = (trips ?? []).filter((t) => t.status === "SUBMITTED");
+  const submittedTrips = (trips?.data ?? []).filter((t) => t.status === "SUBMITTED");
 
   if (isLoading) {
     return (

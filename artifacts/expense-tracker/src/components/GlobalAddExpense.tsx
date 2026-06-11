@@ -40,9 +40,10 @@ export default function GlobalAddExpense() {
   const trips: Trip[] | undefined = Array.isArray(tripsUnknown) ? tripsUnknown : (tripsUnknown as { data: Trip[] } | undefined)?.data;
   const isSuperAdmin = currentUser?.role === "SUPER_ADMIN";
   // SUPER_ADMIN can add expenses to any trip; others only to their own
+  const tripsArr = trips?.data ?? [];
   const ownTrips = isSuperAdmin
-    ? trips
-    : trips?.filter((t) => t.ownerId === currentUser?.id);
+    ? tripsArr
+    : tripsArr.filter((t) => t.ownerId === currentUser?.id);
 
   const { data: tripDetail } = useGetTrip(selectedTripId ?? 0, {
     query: {
@@ -79,7 +80,7 @@ export default function GlobalAddExpense() {
       openForTrip(tripId);
       return;
     }
-    if (ownTrips === undefined) {
+    if (trips === undefined) {
       toast({
         title: "ກຳລັງໂຫຼດ...",
         description: "ກະລຸນາລໍຖ້າໃຫ້ໂຫຼດລາຍການເດີນທາງ.",

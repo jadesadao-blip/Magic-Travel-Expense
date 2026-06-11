@@ -1,0 +1,37 @@
+import { useQuery } from "@tanstack/react-query";
+import type { Trip, TripsPagination } from "@workspace/api-client-react";
+
+export interface TripsParams {
+  page?: number;
+  limit?: number;
+  status?: string;
+  q?: string;
+  department?: string;
+}
+
+export interface TripsListResult {
+  data: Trip[];
+  pagination: TripsPagination;
+  filters: Record<string, unknown>;
+}
+
+export function useTrips(params: TripsParams = {}) {
+  const sp = new URLSearchParams();
+  if (params.page && params.page > 1) sp.set("page", String(params.page));
+  if (params.limit && params.limit !== 20) sp.set("limit", String(params.limit));
+  if (params.status) sp.set("status", params.status);
+  if (params.q) sp.set("q", params.q);
+  if (params.department) sp.set("department", params.department);
+  const qs = sp.toString();
+  const url = `/api/trips${qs ? `?${qs}` : ""}`;
+
+  return useQuery<TripsListResult>({
+    queryKey: ["/api/trips", params],
+    queryFn: async ({ signal }) => {
+      const res = await fetch(url, { credentials: "include", signal });
+      if (!res.ok) throw new Error("Failed to fetch trips");
+      return res.json() as Promise<TripsListResult>;
+    },
+    staleTime: 30_000,
+  });
+}

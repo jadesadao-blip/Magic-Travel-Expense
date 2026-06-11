@@ -19,7 +19,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
     query: { queryKey: getListTripsQueryKey(), enabled: isManager },
   });
   const pendingApprovalCount = isManager
-    ? (trips ?? []).filter((t) => t.status === "SUBMITTED").length
+    ? (trips?.data ?? []).filter((t) => t.status === "SUBMITTED").length
     : 0;
 
   const { data: notifData } = useQuery<{ unreadCount: number }>({

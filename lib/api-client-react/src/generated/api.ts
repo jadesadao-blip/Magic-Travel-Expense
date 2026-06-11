@@ -49,6 +49,7 @@ import type {
   TripSummary,
   TripTemplate,
   TripUpdate,
+  TripsListResponse,
   UpdateMasterCategoryBody,
   UploadUrlRequest,
   UploadUrlResponse,
@@ -460,9 +461,9 @@ export const getListTripsUrl = () => {
  * Employees see only their own trips; managers and finance see all trips.
  * @summary List trips visible to the current user
  */
-export const listTrips = async ( options?: RequestInit): Promise<Trip[]> => {
+export const listTrips = async ( options?: RequestInit): Promise<TripsListResponse> => {
 
-  return customFetch<Trip[]>(getListTripsUrl(),
+  return customFetch<TripsListResponse>(getListTripsUrl(),
   {
     ...options,
     method: 'GET'

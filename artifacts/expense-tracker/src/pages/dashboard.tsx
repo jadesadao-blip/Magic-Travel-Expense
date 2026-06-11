@@ -173,22 +173,24 @@ export default function Dashboard() {
   const isFinance = user?.role === "FINANCE" || user?.role === "ADMIN";
   const canApprove = isManager || isFinance;
 
-  const pendingClearanceBalance = (trips ?? [])
+  const tripsArr = trips?.data ?? [];
+
+  const pendingClearanceBalance = tripsArr
     .filter((t) => t.status === "SUBMITTED")
     .reduce((sum, t) => sum + (t.totalBudget ?? 0), 0);
 
-  const pendingApprovalTrips = (trips ?? []).filter((t) => t.status === "SUBMITTED");
-  const pendingClearTrips = (trips ?? []).filter((t) => t.status === "APPROVED");
+  const pendingApprovalTrips = tripsArr.filter((t) => t.status === "SUBMITTED");
+  const pendingClearTrips = tripsArr.filter((t) => t.status === "APPROVED");
 
   const pendingCount =
     summary.statusBreakdown?.find((s) => s.status === "SUBMITTED")?.count ?? 0;
 
-  const filteredTrips = (trips ?? []).filter(
+  const filteredTrips = tripsArr.filter(
     (t) => tab === "all" || t.status === tab
   );
 
   // ── Action Center ─────────────────────────────────────────────────────────
-  const rejectedTrips = (trips ?? []).filter((t) => t.status === "REJECTED");
+  const rejectedTrips = tripsArr.filter((t) => t.status === "REJECTED");
   const currentYear = new Date().getFullYear();
 
   return (

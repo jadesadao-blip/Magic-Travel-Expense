@@ -671,3 +671,18 @@ export type ListExchangeLogs200 = {
   summary: ExchangeLogSummaryItem[];
 };
 
+export interface TripsPagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  hasNext: boolean;
+  hasPrev: boolean;
+}
+
+export interface TripsListResponse {
+  data: Trip[];
+  pagination: TripsPagination;
+  filters: Record<string, unknown>;
+}
+

@@ -49,7 +49,8 @@ export default function ImportExcelModal({ open, onOpenChange }: Props) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const { data: existingTrips = [] } = useListTrips();
+  const { data: existingTripsResp } = useListTrips();
+  const existingTrips: import("@workspace/api-client-react").Trip[] = existingTripsResp?.data ?? [];
 
   const createTrip = useCreateTrip();
   const createCategory = useCreateCategory();

@@ -1,11 +1,13 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Link } from "wouter";
-import { useListTrips, getListTripsQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey } from "@workspace/api-client-react";
+import { getListTripsQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey } from "@workspace/api-client-react";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
-import { MapPin, Calendar, Plane, AlertTriangle, Trash2 } from "lucide-react";
+import { MapPin, Calendar, Plane, AlertTriangle, Trash2, Search, ChevronLeft, ChevronRight, Building2, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useTrips } from "@/hooks/useTrips";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const formatMoney = (val: number) =>
   new Intl.NumberFormat("en-LA", {
@@ -18,6 +20,16 @@ const formatMoney = (val: number) =>
 
 type TripStatus = "all" | "DRAFT" | "ACTIVE" | "SUBMITTED" | "APPROVED" | "CLEARED" | "REJECTED";
 
+const STATUS_PARAM: Record<TripStatus, string | undefined> = {
+  all: "DRAFT,ACTIVE,SUBMITTED,APPROVED,REJECTED",
+  DRAFT: "DRAFT",
+  ACTIVE: "ACTIVE",
+  SUBMITTED: "SUBMITTED",
+  APPROVED: "APPROVED",
+  CLEARED: "CLEARED",
+  REJECTED: "REJECTED",
+};
+
 const FILTER_TABS: { label: string; value: TripStatus }[] = [
   { label: "ທັງໝົດ", value: "all" },
   { label: "ກຳລັງເດີນທາງ", value: "ACTIVE" },
@@ -25,6 +37,8 @@ const FILTER_TABS: { label: string; value: TripStatus }[] = [
   { label: "ສະສາງສຳເລັດ", value: "CLEARED" },
   { label: "ຕ້ອງແກ້ໄຂ", value: "REJECTED" },
 ];
+
+const PAGE_SIZE_OPTIONS = [10, 20, 50];
 
 function StatusBadge({ status }: { status: string }) {
   const CONFIGS: Record<string, { label: string; cls: string }> = {
@@ -44,13 +58,48 @@ function StatusBadge({ status }: { status: string }) {
 
 export default function TripsList() {
   const { data: user } = useGetCurrentUser({ query: { queryKey: getGetCurrentUserQueryKey() } });
-  const { data: trips, isLoading } = useListTrips({
-    query: { queryKey: getListTripsQueryKey() },
-  });
   const [tab, setTab] = useState<TripStatus>("all");
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [department, setDepartment] = useState("");
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const queryClient = useQueryClient();
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const isSuperAdmin = user?.role === "SUPER_ADMIN";
+  const canSeeAll = user?.role !== "EMPLOYEE";
+
+  useEffect(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+      setPage(1);
+    }, 350);
+    return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
+  }, [searchInput]);
+
+  function handleTabChange(newTab: TripStatus) {
+    setTab(newTab);
+    setPage(1);
+  }
+
+  function handleDepartmentChange(val: string) {
+    setDepartment(val);
+    setPage(1);
+  }
+
+  const { data, isLoading } = useTrips({
+    page,
+    limit,
+    status: STATUS_PARAM[tab],
+    q: debouncedSearch || undefined,
+    department: (canSeeAll && department) ? department : undefined,
+  });
+
+  const trips = data?.data ?? [];
+  const pagination = data?.pagination;
 
   async function handleDelete(e: React.MouseEvent, tripId: number, tripName: string) {
     e.preventDefault();
@@ -73,12 +122,13 @@ export default function TripsList() {
     }
   }
 
-  if (isLoading) {
+  if (isLoading && !data) {
     return (
       <div className="space-y-4 pb-24">
         <div className="flex justify-between items-center">
           <Skeleton className="h-8 w-36" />
         </div>
+        <Skeleton className="h-10 w-full rounded-xl" />
         <Skeleton className="h-10 w-full rounded-full" />
         {[1, 2, 3].map((i) => (
           <Skeleton key={i} className="h-40 w-full rounded-xl" />
@@ -86,17 +136,6 @@ export default function TripsList() {
       </div>
     );
   }
-
-  const allTrips = trips ?? [];
-  // "ທັງໝົດ" excludes CLEARED — those only show under their own tab
-  const filteredTrips = allTrips.filter(
-    (t) => tab === "all" ? t.status !== "CLEARED" : t.status === tab
-  );
-
-  const countFor = (s: TripStatus) =>
-    s === "all"
-      ? allTrips.filter((t) => t.status !== "CLEARED").length
-      : allTrips.filter((t) => t.status === s).length;
 
   return (
     <div className="space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-24">
@@ -106,9 +145,43 @@ export default function TripsList() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">ການເດີນທາງ</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            {allTrips.filter((t) => t.status !== "CLEARED").length} ລາຍການທັງໝົດ
+            {pagination ? `${pagination.total} ລາຍການທັງໝົດ` : "—"}
           </p>
         </div>
+      </div>
+
+      {/* Search + Department filter */}
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+          <input
+            type="text"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="ຄົ້ນຫາຊື່ ຫຼື ປາຍທາງ…"
+            className="w-full pl-9 pr-8 py-2.5 rounded-xl bg-card border border-border text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40 transition-colors"
+          />
+          {searchInput && (
+            <button
+              onClick={() => setSearchInput("")}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+        {canSeeAll && (
+          <div className="relative">
+            <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+            <input
+              type="text"
+              value={department}
+              onChange={(e) => handleDepartmentChange(e.target.value)}
+              placeholder="ພະແນກ…"
+              className="w-32 pl-9 pr-3 py-2.5 rounded-xl bg-card border border-border text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40 transition-colors"
+            />
+          </div>
+        )}
       </div>
 
       {/* Filter Tabs */}
@@ -116,7 +189,7 @@ export default function TripsList() {
         {FILTER_TABS.map((t) => (
           <button
             key={t.value}
-            onClick={() => setTab(t.value)}
+            onClick={() => handleTabChange(t.value)}
             className={`shrink-0 flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
               tab === t.value
                 ? "bg-primary text-black"
@@ -124,17 +197,17 @@ export default function TripsList() {
             }`}
           >
             {t.label}
-            <span className={`text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded-full ${
-              tab === t.value ? "bg-black/15 text-black" : "bg-muted text-muted-foreground"
-            }`}>
-              {countFor(t.value)}
-            </span>
+            {tab === t.value && pagination && (
+              <span className="text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded-full bg-black/15 text-black">
+                {pagination.total}
+              </span>
+            )}
           </button>
         ))}
       </div>
 
       {/* Trip list */}
-      {filteredTrips.length === 0 ? (
+      {trips.length === 0 ? (
         <div className="py-16 flex flex-col items-center justify-center text-center px-4 border border-dashed border-border rounded-xl bg-card/50">
           <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mb-4">
             <Plane className="w-8 h-8 text-primary" />
@@ -146,7 +219,7 @@ export default function TripsList() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filteredTrips.map((trip) => {
+          {trips.map((trip) => {
             const spent = trip.totalSpent ?? 0;
             const budget = trip.totalBudget ?? 0;
             const pct = budget > 0 ? Math.min((spent / budget) * 100, 100) : 0;
@@ -157,14 +230,12 @@ export default function TripsList() {
               <div key={trip.id} className="relative">
                 <Link href={`/trips/${trip.id}`} className="block">
                   <div className="group rounded-xl bg-card border border-border overflow-hidden hover:border-primary/40 transition-all cursor-pointer active:scale-[0.99] h-full">
-                    {/* Top color bar — full width */}
                     <div
                       className={`h-1 w-full ${over ? "bg-destructive" : trip.status === "CLEARED" ? "bg-success" : "bg-primary"}`}
                       style={{ opacity: 0.7 }}
                     />
 
                     <div className="p-5 space-y-3">
-                      {/* Name + status */}
                       <div className="flex items-start justify-between gap-3">
                         <div className={`min-w-0 flex-1 ${isSuperAdmin ? "pr-8" : ""}`}>
                           <h3 className="font-bold text-sm text-foreground truncate leading-tight line-clamp-1">{trip.tripName}</h3>
@@ -180,7 +251,6 @@ export default function TripsList() {
                         <StatusBadge status={trip.status} />
                       </div>
 
-                      {/* Dates */}
                       <div className="flex items-center gap-1.5 text-muted-foreground">
                         <Calendar className="w-3.5 h-3.5 shrink-0" />
                         <span className="text-xs truncate">
@@ -188,7 +258,6 @@ export default function TripsList() {
                         </span>
                       </div>
 
-                      {/* Budget progress */}
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs text-muted-foreground uppercase tracking-wide">ໃຊ້ຈ່າຍ</span>
@@ -209,7 +278,6 @@ export default function TripsList() {
                           </span>
                         </div>
 
-                        {/* Top category badge */}
                         {trip.topCategory && (
                           <div className={`flex items-center gap-1.5 px-2 py-1 rounded-lg w-fit max-w-full ${
                             trip.topCategory.over
@@ -236,7 +304,6 @@ export default function TripsList() {
                   </div>
                 </Link>
 
-                {/* Super Admin delete button — floats top-right, outside the Link */}
                 {isSuperAdmin && (
                   <button
                     type="button"
@@ -254,6 +321,68 @@ export default function TripsList() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Pagination */}
+      {pagination && pagination.totalPages > 1 && (
+        <div className="flex items-center justify-between gap-3 pt-2">
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={!pagination.hasPrev}
+              className="flex items-center justify-center w-8 h-8 rounded-lg border border-border bg-card hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <span className="text-xs text-muted-foreground tabular-nums px-2">
+              {pagination.page} / {pagination.totalPages}
+            </span>
+            <button
+              onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
+              disabled={!pagination.hasNext}
+              className="flex items-center justify-center w-8 h-8 rounded-lg border border-border bg-card hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          <Select
+            value={String(limit)}
+            onValueChange={(v) => { setLimit(Number(v)); setPage(1); }}
+          >
+            <SelectTrigger className="w-24 h-8 text-xs rounded-lg border-border bg-card">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PAGE_SIZE_OPTIONS.map((n) => (
+                <SelectItem key={n} value={String(n)} className="text-xs">
+                  {n} ລາຍການ
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+
+      {/* Page size selector even when single page */}
+      {pagination && pagination.totalPages <= 1 && pagination.total > 0 && (
+        <div className="flex justify-end pt-1">
+          <Select
+            value={String(limit)}
+            onValueChange={(v) => { setLimit(Number(v)); setPage(1); }}
+          >
+            <SelectTrigger className="w-24 h-8 text-xs rounded-lg border-border bg-card">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PAGE_SIZE_OPTIONS.map((n) => (
+                <SelectItem key={n} value={String(n)} className="text-xs">
+                  {n} ລາຍການ
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       )}
     </div>
