@@ -15,11 +15,11 @@ const formatMoney = (val: number) =>
     .replace("LAK", "₭");
 
 export default function ApprovalsPage() {
-  const { data: trips, isLoading } = useListTrips({
+  const { data: tripsPage, isLoading } = useListTrips(undefined, {
     query: { queryKey: getListTripsQueryKey() },
   });
 
-  const submittedTrips = (trips?.data ?? []).filter((t) => t.status === "SUBMITTED");
+  const submittedTrips = (tripsPage?.data ?? []).filter((t) => t.status === "SUBMITTED");
 
   if (isLoading) {
     return (

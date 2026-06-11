@@ -9,6 +9,21 @@ export interface HealthStatus {
   status: string;
 }
 
+export interface Pagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  hasNext: boolean;
+  hasPrev: boolean;
+}
+
+export interface PaginatedTrips {
+  data: Trip[];
+  pagination: Pagination;
+  filters?: Record<string, unknown>;
+}
+
 export interface ErrorEnvelope {
   error: string;
 }

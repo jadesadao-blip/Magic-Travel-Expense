@@ -6,13 +6,17 @@
  * OpenAPI spec version: 0.1.0
  */
 import {
+  useInfiniteQuery,
   useMutation,
   useQuery
 } from '@tanstack/react-query';
 import type {
+  InfiniteData,
   MutationFunction,
   QueryFunction,
   QueryKey,
+  UseInfiniteQueryOptions,
+  UseInfiniteQueryResult,
   UseMutationOptions,
   UseMutationResult,
   UseQueryOptions,
@@ -37,6 +41,7 @@ import type {
   ListExchangeLogs200,
   MasterCategory,
   MasterCategoryAdmin,
+  PaginatedTrips,
   PlanParseInput,
   PlanParseResult,
   ReceiptScanInput,
@@ -449,21 +454,34 @@ export function useGetDashboard<TData = Awaited<ReturnType<typeof getDashboard>>
 
 
 
-export const getListTripsUrl = () => {
+export type ListTripsParams = {
+  page?: number;
+  limit?: number;
+  status?: string;
+  q?: string;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
+};
 
-
-
-
-  return `/api/trips`
+export const getListTripsUrl = (params?: ListTripsParams) => {
+  const searchParams = new URLSearchParams();
+  if (params?.page != null) searchParams.set('page', String(params.page));
+  if (params?.limit != null) searchParams.set('limit', String(params.limit));
+  if (params?.status) searchParams.set('status', params.status);
+  if (params?.q) searchParams.set('q', params.q);
+  if (params?.sortBy) searchParams.set('sortBy', params.sortBy);
+  if (params?.sortOrder) searchParams.set('sortOrder', params.sortOrder);
+  const qs = searchParams.toString();
+  return qs ? `/api/trips?${qs}` : `/api/trips`;
 }
 
 /**
  * Employees see only their own trips; managers and finance see all trips.
  * @summary List trips visible to the current user
  */
-export const listTrips = async ( options?: RequestInit): Promise<TripsListResponse> => {
+export const listTrips = async (params?: ListTripsParams, options?: RequestInit): Promise<PaginatedTrips> => {
 
-  return customFetch<TripsListResponse>(getListTripsUrl(),
+  return customFetch<PaginatedTrips>(getListTripsUrl(params),
   {
     ...options,
     method: 'GET'
@@ -476,24 +494,24 @@ export const listTrips = async ( options?: RequestInit): Promise<TripsListRespon
 
 
 
-export const getListTripsQueryKey = () => {
+export const getListTripsQueryKey = (params?: ListTripsParams) => {
     return [
-    `/api/trips`
+    `/api/trips`,
+    ...(params ? [params] : []),
     ] as const;
     }
 
 
-export const getListTripsQueryOptions = <TData = Awaited<ReturnType<typeof listTrips>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listTrips>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getListTripsQueryOptions = <TData = Awaited<ReturnType<typeof listTrips>>, TError = ErrorType<unknown>>(params?: ListTripsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listTrips>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getListTripsQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getListTripsQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listTrips>>> = ({ signal }) => listTrips({ signal, ...requestOptions });
-
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listTrips>>> = ({ signal }) => listTrips(params, { signal, ...requestOptions });
 
 
 
@@ -510,17 +528,57 @@ export type ListTripsQueryError = ErrorType<unknown>
  */
 
 export function useListTrips<TData = Awaited<ReturnType<typeof listTrips>>, TError = ErrorType<unknown>>(
+  params?: ListTripsParams,
   options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listTrips>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
-  const queryOptions = getListTripsQueryOptions(options)
+  const queryOptions = getListTripsQueryOptions(params, options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
 
+
+export const getInfiniteListTripsQueryKey = (params?: Omit<ListTripsParams, 'page'>) => {
+  return [`/api/trips`, 'infinite', ...(params ? [params] : [])] as const;
+};
+
+export const getInfiniteListTripsQueryOptions = <TError = ErrorType<unknown>>(
+  params?: Omit<ListTripsParams, 'page'>,
+  options?: { query?: UseInfiniteQueryOptions<PaginatedTrips, TError, InfiniteData<PaginatedTrips>, QueryKey, number>; request?: SecondParameter<typeof customFetch> }
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+  const queryKey = queryOptions?.queryKey ?? getInfiniteListTripsQueryKey(params);
+
+  const queryFn: QueryFunction<PaginatedTrips, QueryKey, number> = ({ signal, pageParam }) =>
+    listTrips({ ...params, page: pageParam as number }, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    initialPageParam: 1 as number,
+    getNextPageParam: (lastPage: PaginatedTrips) =>
+      lastPage.pagination.hasNext ? lastPage.pagination.page + 1 : undefined,
+    ...queryOptions,
+  } as UseInfiniteQueryOptions<PaginatedTrips, TError, InfiniteData<PaginatedTrips>, QueryKey, number> & { queryKey: QueryKey };
+};
+
+export type InfiniteListTripsQueryResult = NonNullable<Awaited<ReturnType<typeof listTrips>>>;
+export type InfiniteListTripsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Infinite-scroll list of trips (for mobile / long lists)
+ */
+export function useInfiniteListTrips<TError = ErrorType<unknown>>(
+  params?: Omit<ListTripsParams, 'page'>,
+  options?: { query?: UseInfiniteQueryOptions<PaginatedTrips, TError, InfiniteData<PaginatedTrips>, QueryKey, number>; request?: SecondParameter<typeof customFetch> }
+): UseInfiniteQueryResult<InfiniteData<PaginatedTrips>, TError> & { queryKey: QueryKey } {
+  const queryOptions = getInfiniteListTripsQueryOptions(params, options);
+  const query = useInfiniteQuery(queryOptions) as UseInfiniteQueryResult<InfiniteData<PaginatedTrips>, TError> & { queryKey: QueryKey };
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 
 

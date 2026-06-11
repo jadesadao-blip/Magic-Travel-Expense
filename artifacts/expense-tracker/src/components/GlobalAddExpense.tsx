@@ -33,17 +33,14 @@ export default function GlobalAddExpense() {
   const { data: currentUser } = useGetCurrentUser({
     query: { queryKey: getGetCurrentUserQueryKey(), retry: false },
   });
-  const { data: tripsResult } = useListTrips({
+  const { data: tripsPage } = useListTrips(undefined, {
     query: { queryKey: getListTripsQueryKey() },
   });
-  const tripsUnknown = tripsResult as unknown as { data: Trip[] } | Trip[] | undefined;
-  const trips: Trip[] | undefined = Array.isArray(tripsUnknown) ? tripsUnknown : (tripsUnknown as { data: Trip[] } | undefined)?.data;
   const isSuperAdmin = currentUser?.role === "SUPER_ADMIN";
   // SUPER_ADMIN can add expenses to any trip; others only to their own
-  const tripsArr = trips?.data ?? [];
   const ownTrips = isSuperAdmin
-    ? tripsArr
-    : tripsArr.filter((t) => t.ownerId === currentUser?.id);
+    ? tripsPage?.data
+    : tripsPage?.data?.filter((t) => t.ownerId === currentUser?.id);
 
   const { data: tripDetail } = useGetTrip(selectedTripId ?? 0, {
     query: {
@@ -80,7 +77,7 @@ export default function GlobalAddExpense() {
       openForTrip(tripId);
       return;
     }
-    if (trips === undefined) {
+    if (tripsPage === undefined) {
       toast({
         title: "ກຳລັງໂຫຼດ...",
         description: "ກະລຸນາລໍຖ້າໃຫ້ໂຫຼດລາຍການເດີນທາງ.",

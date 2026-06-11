@@ -1,9 +1,10 @@
-import { useListTrips } from "@workspace/api-client-react";
+import { useInfiniteListTrips } from "@workspace/api-client-react";
 import type { Trip } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   FlatList,
   Platform,
   Pressable,
@@ -161,16 +162,28 @@ export default function TripsScreen() {
   const router = useRouter();
   const [filter, setFilter] = useState<TripStatus>("ALL");
 
-  const { data: trips, isLoading, refetch, isRefetching } = useListTrips();
+  const {
+    data: paginatedData,
+    isLoading,
+    refetch,
+    isRefetching,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteListTrips();
+
+  const allTrips: Trip[] = useMemo(
+    () => paginatedData?.pages.flatMap((page) => page.data) ?? [],
+    [paginatedData]
+  );
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
-  const tripsArr = trips?.data ?? [];
   const filtered =
     filter === "ALL"
-      ? tripsArr
-      : tripsArr.filter((t) => t.status === filter);
+      ? allTrips
+      : allTrips.filter((t) => t.status === filter);
 
   const s = makeStyles(colors);
 
@@ -230,6 +243,21 @@ export default function TripsScreen() {
               onRefresh={refetch}
               tintColor={colors.primary}
             />
+          }
+          onEndReached={() => {
+            if (hasNextPage && !isFetchingNextPage) {
+              fetchNextPage();
+            }
+          }}
+          onEndReachedThreshold={0.3}
+          ListFooterComponent={
+            isFetchingNextPage ? (
+              <ActivityIndicator
+                size="small"
+                color={colors.primary}
+                style={{ paddingVertical: 16 }}
+              />
+            ) : null
           }
           scrollEnabled={!!filtered.length}
           ListEmptyComponent={

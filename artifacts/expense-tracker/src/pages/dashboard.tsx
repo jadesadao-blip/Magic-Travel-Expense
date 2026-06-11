@@ -101,11 +101,9 @@ export default function Dashboard() {
   const { data: user } = useGetCurrentUser({
     query: { queryKey: getGetCurrentUserQueryKey() },
   });
-  const { data: tripsResult, isLoading: tripsLoading } = useListTrips({
+  const { data: tripsPage, isLoading: tripsLoading } = useListTrips(undefined, {
     query: { queryKey: getListTripsQueryKey() },
   });
-  const tripsUnknown = tripsResult as unknown as { data: Trip[] } | Trip[] | undefined;
-  const trips: Trip[] = (Array.isArray(tripsUnknown) ? tripsUnknown : (tripsUnknown as { data: Trip[] } | undefined)?.data) ?? [];
   const { user: clerkUser } = useUser();
 
   const isExec = user?.role === "PRESIDENT" || user?.role === "ADMIN";
@@ -173,24 +171,24 @@ export default function Dashboard() {
   const isFinance = user?.role === "FINANCE" || user?.role === "ADMIN";
   const canApprove = isManager || isFinance;
 
-  const tripsArr = trips?.data ?? [];
+  const allTrips = tripsPage?.data ?? [];
 
-  const pendingClearanceBalance = tripsArr
+  const pendingClearanceBalance = allTrips
     .filter((t) => t.status === "SUBMITTED")
     .reduce((sum, t) => sum + (t.totalBudget ?? 0), 0);
 
-  const pendingApprovalTrips = tripsArr.filter((t) => t.status === "SUBMITTED");
-  const pendingClearTrips = tripsArr.filter((t) => t.status === "APPROVED");
+  const pendingApprovalTrips = allTrips.filter((t) => t.status === "SUBMITTED");
+  const pendingClearTrips = allTrips.filter((t) => t.status === "APPROVED");
 
   const pendingCount =
     summary.statusBreakdown?.find((s) => s.status === "SUBMITTED")?.count ?? 0;
 
-  const filteredTrips = tripsArr.filter(
+  const filteredTrips = allTrips.filter(
     (t) => tab === "all" || t.status === tab
   );
 
   // ── Action Center ─────────────────────────────────────────────────────────
-  const rejectedTrips = tripsArr.filter((t) => t.status === "REJECTED");
+  const rejectedTrips = allTrips.filter((t) => t.status === "REJECTED");
   const currentYear = new Date().getFullYear();
 
   return (

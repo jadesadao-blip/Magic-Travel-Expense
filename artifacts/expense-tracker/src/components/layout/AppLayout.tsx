@@ -15,11 +15,11 @@ export default function AppLayout({ children }: AppLayoutProps) {
   const canSeeAdvancesLedger =
     user?.role === "PRESIDENT" || user?.role === "FINANCE" || user?.role === "ADMIN";
 
-  const { data: trips } = useListTrips({
+  const { data: tripsPage } = useListTrips(undefined, {
     query: { queryKey: getListTripsQueryKey(), enabled: isManager },
   });
   const pendingApprovalCount = isManager
-    ? (trips?.data ?? []).filter((t) => t.status === "SUBMITTED").length
+    ? (tripsPage?.data ?? []).filter((t) => t.status === "SUBMITTED").length
     : 0;
 
   const { data: notifData } = useQuery<{ unreadCount: number }>({
