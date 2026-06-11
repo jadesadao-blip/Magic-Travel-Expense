@@ -11,7 +11,7 @@
  *  - POST creates a record, auto-computes amountLak, and updates trips.advance_amount
  *  - DELETE removes the record and recalculates trips.advance_amount
  *  - 403 for non-FINANCE/ADMIN roles on POST and DELETE
- *  - 400 when the trip is not ACTIVE or APPROVED on POST
+ *  - 400 when the trip is not ACTIVE or APPROVED on POST (DRAFT, SUBMITTED, CLOSED, SETTLED all rejected)
  *  - 404 for an unknown trip or an unknown advance record
  *
  * DB call sequences (all stubbed — no real Postgres calls):
@@ -679,6 +679,17 @@ describe("POST /api/trips/:tripId/advance-cash", () => {
 
   it("returns 400 when the trip status is CLOSED", async () => {
     state.tripRow = makeTripRow({ status: "CLOSED" });
+
+    const res = await request(app)
+      .post("/api/trips/10/advance-cash")
+      .send(VALID_BODY);
+
+    expect(res.status).toBe(400);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 400 when the trip status is SETTLED", async () => {
+    state.tripRow = makeTripRow({ status: "SETTLED" });
 
     const res = await request(app)
       .post("/api/trips/10/advance-cash")
