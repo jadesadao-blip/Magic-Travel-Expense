@@ -1,0 +1,57 @@
+Fix 2 issues for Super Admin:
+
+════════════════════════════════════
+ISSUE 1: Cannot edit overseas allowance rates
+════════════════════════════════════
+On the ອັດຕາລະດັບພະນັກງານ page, tab "ຕ່າງປະເທດ":
+The table shows rates (L1-L8 per country) but clicking ແກ້ໄຂ 
+either doesn't work or the save fails.
+
+FIX:
+- The edit button on overseas rates table must open an inline 
+  edit mode or a modal to change the USD amounts per level
+- Backend: PUT /api/overseas-allowances/:id must allow 
+  ADMIN and SUPER_ADMIN to update rates
+- After save: refresh the table to show new values
+- Show success toast: "ບັນທຶກອັດຕາສຳເລັດ"
+
+════════════════════════════════════
+ISSUE 2: Super Admin sidebar missing Master Data section
+════════════════════════════════════
+Add a new "ຂໍ້ມູນຫຼັກ" (Master Data) section to the Admin/Super Admin 
+sidebar with these menu items:
+
+  📁 ຂໍ້ມູນຫຼັກ
+  ├── 🏷️  ໝວດໝູ່ຫຼັກ          → /admin/categories
+  ├── 🏷️  ໝວດໝູ່ຍ່ອຍ         → /admin/subcategories  
+  ├── 💱  ສະກຸນເງິນ & ປະເທດ   → /admin/currencies
+  ├── 📋  ແມ່ແບບເງິນແຮ        → /admin/expense-templates
+  └── 🔧  ຕັ້ງຄ່າລະບົບ        → /admin/settings
+
+CREATE the pages if they don't exist:
+
+1. ໝວດໝູ່ຫຼັກ (/admin/categories):
+   - Table: id, ຊື່ໝວດ, ສີ, icon, ປະເພດ (person/text)
+   - Add / Edit / Delete buttons
+   - These are the budget plan main categories 
+     (ຄ່າປີ້ຍົນ, ອັດຕາກິນ, ຄ່າທີ່ພັກ, ເງິນແຮ, etc.)
+
+2. ໝວດໝູ່ຍ່ອຍ (/admin/subcategories):
+   - Table: ໝວດຫຼັກ (parent), ຊື່ຍ່ອຍ, ຄ່າ default
+   - For text-type categories: manage suggestion chips
+     e.g. ເງິນແຮ → [ຄ່າອາຫານ, ຄ່າເດີນທາງ, ຄ່າຮັບຮອງ, ...]
+   - Add / Edit / Delete
+
+3. ສະກຸນເງິນ & ປະເທດ (/admin/currencies):
+   - Currencies table: code (USD/LAK/CNY/VND), ຊື່, symbol, ສະຖານະ
+   - Countries table: code (VN/CN/TH...), ຊື່, ສະກຸນເງິນ
+   - Toggle active/inactive per currency
+
+4. ແມ່ແບບເງິນແຮ (/admin/expense-templates):
+   - Pre-defined expense templates users can pick from
+   - Fields: ຊື່ແມ່ແບບ, ໝວດ, ຈຳນວນ default, ໝາຍເຫດ
+   - Add / Edit / Delete
+
+5. ຕັ້ງຄ່າລະບົບ (/admin/settings) — already exists, just add to sidebar
+
+Only ADMIN and SUPER_ADMIN can access these pages.

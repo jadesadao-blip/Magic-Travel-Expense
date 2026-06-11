@@ -408,7 +408,10 @@ export default function TripDetail() {
   const isOverBudget = trip.totalSpent > trip.totalBudget && trip.totalBudget > 0;
   const isPending = transitionMutation.isPending;
   const canExport = isOwner || isManager || isFinance;
-  const canEditExpenses = !isLocked && (myRole === "OWNER" || myRole === "EDITOR" || isSuperAdmin);
+  // SUPER_ADMIN can edit/delete expenses on ANY trip regardless of owner or
+  // lock status (matches the backend, which bypasses ownership + LOCKED_STATUSES
+  // for SUPER_ADMIN). Other roles still require an unlocked trip + OWNER/EDITOR.
+  const canEditExpenses = isSuperAdmin || (!isLocked && (myRole === "OWNER" || myRole === "EDITOR"));
   const canInvite = myRole === "OWNER";
 
   const advanceCats = (trip.categories ?? []).filter((c) => isAdvanceCash(c.categoryName));
