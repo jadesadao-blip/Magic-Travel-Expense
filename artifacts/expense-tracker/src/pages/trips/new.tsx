@@ -409,7 +409,7 @@ export default function TripNew() {
           })),
         );
       }
-      if (data.source === "template") setPrefillBanner(`ໃຊ້ແມ່ແບບ: ${data.templateName}`);
+      if (data.source === "template") setPrefillBanner(`ໃຊ້ແມ່ແບບ: ${data.templateName ?? data.suggestedName}`);
       if (data.source === "upload") setPrefillBanner("ດຶງຂໍ້ມູນຈາກໄຟລ໌ສຳເລັດ");
       if (data.source === "edit" && data.editTripId) {
         setEditTripId(data.editTripId as number);

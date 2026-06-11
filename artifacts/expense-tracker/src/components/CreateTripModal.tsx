@@ -52,6 +52,7 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const [step, setStep] = useState<Step>("choice");
+  const [previewFrom, setPreviewFrom] = useState<"upload" | "template">("upload");
   const [uploading, setUploading] = useState(false);
   const [parseFailed, setParseFailed] = useState(false);
   const [jobId, setJobId] = useState<number | null>(null);
@@ -87,6 +88,7 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
       });
       setJobId(null);
       setUploading(false);
+      setPreviewFrom("upload");
       setStep("preview");
     } else if (jobData.status === "FAILED") {
       setJobId(null);
@@ -121,9 +123,8 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
   function selectTemplate(templateId: string) {
     const t = templates?.find(x => x.id === templateId);
     if (!t) return;
-    sessionStorage.setItem(TRIP_PREFILL_KEY, JSON.stringify({
-      source: "template",
-      templateName: t.name,
+    setPreviewData({
+      suggestedName: t.name,
       baseCurrency: t.baseCurrency,
       categories: t.categories.map((c) => ({
         categoryName: c.categoryName,
@@ -131,9 +132,9 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
         allocatedAmount: c.allocatedAmount,
         currency: "LAK",
       })),
-    }));
-    close();
-    setLocation("/trips/new");
+    });
+    setPreviewFrom("template");
+    setStep("preview");
   }
 
   async function handleFile(file: File) {
@@ -174,7 +175,7 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
   function confirmPreview() {
     if (!previewData) return;
     sessionStorage.setItem(TRIP_PREFILL_KEY, JSON.stringify({
-      source: "upload",
+      source: previewFrom,
       suggestedName: previewData.suggestedName,
       baseCurrency: previewData.baseCurrency,
       categories: previewData.categories,
@@ -195,7 +196,7 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
               onClick={() => {
                 if (step === "preview") {
                   setPreviewData(null);
-                  setStep("upload");
+                  setStep(previewFrom);
                 } else {
                   setStep("choice");
                   setParseFailed(false);
