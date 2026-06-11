@@ -4,7 +4,7 @@ import { signInAs, signOut } from "./session";
 /**
  * E2E coverage for the export history panel on /finance/export.
  *
- * Covers two areas:
+ * Covers three areas:
  *
  * 1. Re-run flow — clicking the RotateCcw button on a history entry restores
  *    its filters (from date, to date, status badges) in the export form.
@@ -12,6 +12,10 @@ import { signInAs, signOut } from "./session";
  * 2. Admin user filter — an admin-only search input above the history list
  *    lets admins narrow entries by the exporting user's name; Finance users
  *    do not see the input at all.
+ *
+ * 3. 403 error handling — when a Finance user crafts a request for another
+ *    user's export history, the API returns 403 and the frontend shows a
+ *    friendly error message rather than crashing or showing a blank state.
  *
  * Auth uses the backend-ticket path (signInAs) to bypass Clerk's
  * `needs_client_trust` guard in headless automation.
@@ -230,4 +234,76 @@ test("clearing the admin filter restores all history rows", async ({ page }) => 
   await filterInput.clear();
   await expect(allItems).toHaveCount(totalCount);
   await expect(historyCard.getByText("ບໍ່ພົບລາຍການທີ່ກົງກັບການຄົ້ນຫາ")).not.toBeVisible();
+});
+
+// ---------------------------------------------------------------------------
+// 403 error handling — Finance user viewing another user's export history
+// ---------------------------------------------------------------------------
+
+test("finance user gets 403 when fetching another user's export history via userId param", async ({
+  page,
+}) => {
+  await signInAs(page, FINANCE_EMAIL);
+
+  // Navigate to the export page so the Finance user's session cookies are active
+  // in the browser context before making the direct API call.
+  await page.goto("/finance/export", { waitUntil: "domcontentloaded" });
+
+  // Wait for the page to finish loading its own history (ensures auth is
+  // fully established before we craft the cross-user request).
+  await expect(page.getByTestId("export-history-card")).toBeVisible({
+    timeout: 15_000,
+  });
+
+  // Craft a direct API request with a different user's userId.
+  // userId=99999 is guaranteed not to match the Finance user's own id.
+  const result = await page.evaluate(async () => {
+    const res = await fetch("/api/export/history?userId=99999");
+    const body = await res.json().catch(() => ({}));
+    return { status: res.status, body };
+  });
+
+  // The API must reject the cross-user request with 403.
+  expect(result.status).toBe(403);
+  expect((result.body as { error?: string }).error).toMatch(
+    /cannot view another user/i,
+  );
+
+  // The page itself must not have crashed — key structural elements are still
+  // visible after the unauthorized API call.
+  await expect(page.getByTestId("export-history-card")).toBeVisible();
+});
+
+test("finance user sees a friendly error message when the history API returns 403", async ({
+  page,
+}) => {
+  await signInAs(page, FINANCE_EMAIL);
+
+  // Intercept the export history fetch that the page issues on mount and
+  // respond with the same 403 body that the real API returns when a Finance
+  // user passes ?userId= for a different user.
+  await page.route("**/api/export/history**", async (route) => {
+    await route.fulfill({
+      status: 403,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: "Forbidden: cannot view another user's export history",
+      }),
+    });
+  });
+
+  await page.goto("/finance/export", { waitUntil: "domcontentloaded" });
+
+  // The history error element must surface the friendly message — not a blank
+  // panel or an unhandled JS exception.
+  const historyError = page.getByTestId("history-error");
+  await expect(historyError).toBeVisible({ timeout: 15_000 });
+  await expect(historyError).toContainText("Forbidden");
+
+  // The surrounding export-history card must still be rendered (page did not
+  // crash or disappear).
+  await expect(page.getByTestId("export-history-card")).toBeVisible();
+
+  // The rest of the page (export form) must also be intact.
+  await expect(page.getByTestId("download-excel-btn")).toBeVisible();
 });
