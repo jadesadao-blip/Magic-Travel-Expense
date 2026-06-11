@@ -380,3 +380,146 @@ describe("PrintableReport — advance cash disbursement detail section", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+// ---------------------------------------------------------------------------
+// Advance cash per-currency breakdown in tfoot
+// ---------------------------------------------------------------------------
+
+describe("PrintableReport — advance cash per-currency breakdown", () => {
+  const MULTI_CURRENCY_RECORDS = [
+    {
+      id: 1,
+      tripId: 1,
+      givenById: null,
+      givenByName: "Finance Manager",
+      givenAt: "2026-01-10T00:00:00Z",
+      amount: 5_000_000,
+      amountLak: 5_000_000,
+      currency: "LAK" as const,
+      exchangeRate: 1,
+      note: null,
+      createdAt: "2026-01-10T00:00:00Z",
+    },
+    {
+      id: 2,
+      tripId: 1,
+      givenById: null,
+      givenByName: "Dept Head",
+      givenAt: "2026-01-11T00:00:00Z",
+      amount: 500,
+      amountLak: 9_000_000,
+      currency: "USD" as const,
+      exchangeRate: 18000,
+      note: null,
+      createdAt: "2026-01-11T00:00:00Z",
+    },
+  ];
+
+  const SAME_CURRENCY_RECORDS = [
+    {
+      id: 1,
+      tripId: 1,
+      givenById: null,
+      givenByName: "Finance Manager",
+      givenAt: "2026-01-10T00:00:00Z",
+      amount: 5_000_000,
+      amountLak: 5_000_000,
+      currency: "LAK" as const,
+      exchangeRate: 1,
+      note: null,
+      createdAt: "2026-01-10T00:00:00Z",
+    },
+    {
+      id: 2,
+      tripId: 1,
+      givenById: null,
+      givenByName: "Dept Head",
+      givenAt: "2026-01-11T00:00:00Z",
+      amount: 3_000_000,
+      amountLak: 3_000_000,
+      currency: "LAK" as const,
+      exchangeRate: 1,
+      note: null,
+      createdAt: "2026-01-11T00:00:00Z",
+    },
+  ];
+
+  it("renders per-currency subtotal rows in the tfoot when 2+ records with 2+ distinct currencies", () => {
+    const summary = makeSummary([], {
+      totalAdvanceLak: 14_000_000,
+      remainingAdvanceLak: 11_000_000,
+      advanceCashRecords: MULTI_CURRENCY_RECORDS,
+    });
+
+    render(<PrintableReport summary={summary} />);
+
+    expect(screen.getByText("ລວມ USD")).toBeInTheDocument();
+    expect(screen.getByText("ລວມ LAK")).toBeInTheDocument();
+  });
+
+  it("shows original amount formatted in per-currency subtotal rows", () => {
+    const summary = makeSummary([], {
+      totalAdvanceLak: 14_000_000,
+      remainingAdvanceLak: 11_000_000,
+      advanceCashRecords: MULTI_CURRENCY_RECORDS,
+    });
+
+    render(<PrintableReport summary={summary} />);
+
+    const usdMatches = screen.getAllByText("$500");
+    expect(usdMatches.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("shows LAK equivalent in per-currency subtotal rows for non-LAK currencies", () => {
+    const summary = makeSummary([], {
+      totalAdvanceLak: 14_000_000,
+      remainingAdvanceLak: 11_000_000,
+      advanceCashRecords: MULTI_CURRENCY_RECORDS,
+    });
+
+    render(<PrintableReport summary={summary} />);
+
+    const lakMatches = screen.getAllByText("9,000,000 ₭");
+    expect(lakMatches.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("still renders the combined LAK total row when currency breakdown is shown", () => {
+    const summary = makeSummary([], {
+      totalAdvanceLak: 14_000_000,
+      remainingAdvanceLak: 11_000_000,
+      advanceCashRecords: MULTI_CURRENCY_RECORDS,
+    });
+
+    render(<PrintableReport summary={summary} />);
+
+    expect(screen.getByText("ລວມທັງໝົດ (Total Advance)")).toBeInTheDocument();
+    const totalMatches = screen.getAllByText("14,000,000 ₭");
+    expect(totalMatches.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("does NOT render per-currency subtotal rows when all records share the same currency", () => {
+    const summary = makeSummary([], {
+      totalAdvanceLak: 8_000_000,
+      remainingAdvanceLak: 5_000_000,
+      advanceCashRecords: SAME_CURRENCY_RECORDS,
+    });
+
+    render(<PrintableReport summary={summary} />);
+
+    expect(screen.queryByText("ລວມ LAK")).not.toBeInTheDocument();
+    expect(screen.getByText("ລວມທັງໝົດ (Total Advance)")).toBeInTheDocument();
+  });
+
+  it("does NOT render per-currency subtotal rows when there is only 1 advance record", () => {
+    const summary = makeSummary([], {
+      totalAdvanceLak: 500,
+      remainingAdvanceLak: 500,
+      advanceCashRecords: [MULTI_CURRENCY_RECORDS[1]],
+    });
+
+    render(<PrintableReport summary={summary} />);
+
+    expect(screen.queryByText("ລວມ USD")).not.toBeInTheDocument();
+    expect(screen.getByText("ລວມທັງໝົດ (Total Advance)")).toBeInTheDocument();
+  });
+});

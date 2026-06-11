@@ -194,50 +194,81 @@ export default function PrintableReport({
       )}
 
       {/* ── Advance Cash Disbursement Detail ── */}
-      {(summary.advanceCashRecords ?? []).length > 0 && (
-        <>
-          <h2 style={{ fontSize: "12pt", fontWeight: 700, margin: "0 0 6px 0", borderBottom: "1px solid #ccc", paddingBottom: "4px" }}>
-            ເງິນທົດລອງ (Advance Cash Disbursements)
-          </h2>
-          <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: "20px", fontSize: "10pt" }}>
-            <thead>
-              <tr style={{ background: "#f0f0f0" }}>
-                <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "left", fontWeight: 700 }}>ວັນທີ</th>
-                <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "left", fontWeight: 700 }}>ຜູ້ໃຫ້ເງິນ</th>
-                <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right", fontWeight: 700 }}>ຈຳນວນ</th>
-                <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right", fontWeight: 700 }}>ເທົ່າກັບ (₭)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(summary.advanceCashRecords ?? []).map((rec, i) => (
-                <tr key={rec.id} style={{ background: i % 2 === 0 ? "#fff" : "#fafafa" }}>
-                  <td style={{ border: "1px solid #ccc", padding: "5px 10px", whiteSpace: "nowrap" }}>
-                    {format(new Date(rec.givenAt), "dd/MM/yyyy")}
-                  </td>
-                  <td style={{ border: "1px solid #ccc", padding: "5px 10px" }}>
-                    <div>{rec.givenByName ?? "—"}</div>
-                    {rec.note && <div style={{ fontSize: "8pt", color: "#777" }}>{rec.note}</div>}
-                  </td>
-                  <td style={{ border: "1px solid #ccc", padding: "5px 10px", textAlign: "right", fontWeight: 700 }}>
-                    {fmtOrig(rec.amount, rec.currency, getCurrencySymbol(rec.currency))}
-                  </td>
-                  <td style={{ border: "1px solid #ccc", padding: "5px 10px", textAlign: "right" }}>
-                    {rec.currency !== "LAK" ? fmtMoney(rec.amountLak) : "—"}
+      {(summary.advanceCashRecords ?? []).length > 0 && (() => {
+        const records = summary.advanceCashRecords ?? [];
+        const showBreakdown = records.length >= 2;
+
+        const currencyGroups = records.reduce<Record<string, { amount: number; amountLak: number }>>((acc, rec) => {
+          if (!acc[rec.currency]) acc[rec.currency] = { amount: 0, amountLak: 0 };
+          acc[rec.currency].amount += rec.amount;
+          acc[rec.currency].amountLak += rec.amountLak;
+          return acc;
+        }, {});
+        const currencyEntries = Object.entries(currencyGroups).sort(([a], [b]) => {
+          if (a === "LAK") return 1;
+          if (b === "LAK") return -1;
+          return a.localeCompare(b);
+        });
+        const hasCurrencyBreakdown = showBreakdown && currencyEntries.length >= 2;
+
+        return (
+          <>
+            <h2 style={{ fontSize: "12pt", fontWeight: 700, margin: "0 0 6px 0", borderBottom: "1px solid #ccc", paddingBottom: "4px" }}>
+              ເງິນທົດລອງ (Advance Cash Disbursements)
+            </h2>
+            <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: "20px", fontSize: "10pt" }}>
+              <thead>
+                <tr style={{ background: "#f0f0f0" }}>
+                  <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "left", fontWeight: 700 }}>ວັນທີ</th>
+                  <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "left", fontWeight: 700 }}>ຜູ້ໃຫ້ເງິນ</th>
+                  <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right", fontWeight: 700 }}>ຈຳນວນ</th>
+                  <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right", fontWeight: 700 }}>ເທົ່າກັບ (₭)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {records.map((rec, i) => (
+                  <tr key={rec.id} style={{ background: i % 2 === 0 ? "#fff" : "#fafafa" }}>
+                    <td style={{ border: "1px solid #ccc", padding: "5px 10px", whiteSpace: "nowrap" }}>
+                      {format(new Date(rec.givenAt), "dd/MM/yyyy")}
+                    </td>
+                    <td style={{ border: "1px solid #ccc", padding: "5px 10px" }}>
+                      <div>{rec.givenByName ?? "—"}</div>
+                      {rec.note && <div style={{ fontSize: "8pt", color: "#777" }}>{rec.note}</div>}
+                    </td>
+                    <td style={{ border: "1px solid #ccc", padding: "5px 10px", textAlign: "right", fontWeight: 700 }}>
+                      {fmtOrig(rec.amount, rec.currency, getCurrencySymbol(rec.currency))}
+                    </td>
+                    <td style={{ border: "1px solid #ccc", padding: "5px 10px", textAlign: "right" }}>
+                      {rec.currency !== "LAK" ? fmtMoney(rec.amountLak) : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                {hasCurrencyBreakdown && currencyEntries.map(([cur, totals]) => (
+                  <tr key={cur} style={{ background: "#f5f5f5", fontStyle: "italic" }}>
+                    <td colSpan={2} style={{ border: "1px solid #bbb", padding: "5px 10px", color: "#555" }}>
+                      ລວມ {cur}
+                    </td>
+                    <td style={{ border: "1px solid #bbb", padding: "5px 10px", textAlign: "right", fontWeight: 600 }}>
+                      {fmtOrig(totals.amount, cur, getCurrencySymbol(cur))}
+                    </td>
+                    <td style={{ border: "1px solid #bbb", padding: "5px 10px", textAlign: "right", color: "#555" }}>
+                      {cur !== "LAK" ? fmtMoney(totals.amountLak) : "—"}
+                    </td>
+                  </tr>
+                ))}
+                <tr style={{ background: "#e8e8e8", fontWeight: 700 }}>
+                  <td colSpan={3} style={{ border: "1px solid #bbb", padding: "6px 10px" }}>ລວມທັງໝົດ (Total Advance)</td>
+                  <td style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right" }}>
+                    {fmtMoney(summary.totalAdvanceLak ?? summary.advanceAmountLak ?? 0)}
                   </td>
                 </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr style={{ background: "#e8e8e8", fontWeight: 700 }}>
-                <td colSpan={3} style={{ border: "1px solid #bbb", padding: "6px 10px" }}>ລວມທັງໝົດ (Total Advance)</td>
-                <td style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right" }}>
-                  {fmtMoney(summary.totalAdvanceLak ?? summary.advanceAmountLak ?? 0)}
-                </td>
-              </tr>
-            </tfoot>
-          </table>
-        </>
-      )}
+              </tfoot>
+            </table>
+          </>
+        );
+      })()}
 
       {/* ── Category Table ── */}
       <h2 style={{ fontSize: "12pt", fontWeight: 700, margin: "0 0 6px 0", borderBottom: "1px solid #ccc", paddingBottom: "4px" }}>
