@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { useLocation } from "wouter";
 import {
   Dialog,
@@ -9,8 +9,15 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { useRequestUploadUrl, useParsePlan, useListTemplates, getListTemplatesQueryKey } from "@workspace/api-client-react";
-import { FileSpreadsheet, LayoutTemplate, PenLine, Loader2, AlertTriangle, ChevronLeft } from "lucide-react";
+import {
+  useRequestUploadUrl,
+  useParsePlan,
+  useAiJob,
+  useListTemplates,
+  getListTemplatesQueryKey,
+} from "@workspace/api-client-react";
+import type { AiJobStatus, PlanParseResult } from "@workspace/api-client-react";
+import { FileSpreadsheet, LayoutTemplate, PenLine, Loader2, AlertTriangle, ChevronLeft, CheckCircle2 } from "lucide-react";
 
 const TRIP_PREFILL_KEY = "trip_prefill";
 
@@ -21,21 +28,74 @@ interface Props {
   onOpenChange: (open: boolean) => void;
 }
 
+const STATUS_LABEL: Record<AiJobStatus, string> = {
+  PENDING: "ກຳລັງລໍຖ້າ...",
+  PROCESSING: "ກຳລັງວິເຄາະໄຟລ໌...",
+  COMPLETED: "ສຳເລັດ!",
+  FAILED: "ເກີດຂໍ້ຜິດພາດ",
+};
+
 export default function CreateTripModal({ open, onOpenChange }: Props) {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const [step, setStep] = useState<Step>("choice");
   const [uploading, setUploading] = useState(false);
   const [parseFailed, setParseFailed] = useState(false);
+  const [jobId, setJobId] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const handledJobRef = useRef<number | null>(null);
 
   const requestUpload = useRequestUploadUrl();
   const parsePlan = useParsePlan();
   const { data: templates } = useListTemplates({ query: { queryKey: getListTemplatesQueryKey() } });
 
+  const { data: jobData } = useAiJob(jobId);
+
+  useEffect(() => {
+    if (!jobData) return;
+    if (jobData.jobId === handledJobRef.current) return;
+    if (jobData.status !== "COMPLETED" && jobData.status !== "FAILED") return;
+
+    handledJobRef.current = jobData.jobId;
+
+    if (jobData.status === "COMPLETED" && jobData.result) {
+      const result = jobData.result;
+      sessionStorage.setItem(TRIP_PREFILL_KEY, JSON.stringify({
+        source: "upload",
+        suggestedName: result.suggestedName ?? "",
+        baseCurrency: result.baseCurrency ?? "LAK",
+        categories: (result.categories ?? []).map((c) => ({
+          categoryName: c.categoryName,
+          subItem: "",
+          allocatedAmount: c.allocatedAmount,
+          currency: "LAK",
+        })),
+      }));
+      setJobId(null);
+      setUploading(false);
+      close();
+      setLocation("/trips/new");
+    } else if (jobData.status === "FAILED") {
+      setJobId(null);
+      setUploading(false);
+      setParseFailed(true);
+      toast({
+        variant: "destructive",
+        title: "ອ່ານໄຟລ໌ບໍ່ສຳເລັດ",
+        description: "ກະລຸນາລອງໃໝ່ ຫຼື ປ້ອນຂໍ້ມູນດ້ວຍຕົນເອງ.",
+      });
+    }
+  }, [jobData]);
+
   function close() {
     onOpenChange(false);
-    setTimeout(() => { setStep("choice"); setParseFailed(false); }, 300);
+    setTimeout(() => {
+      setStep("choice");
+      setParseFailed(false);
+      setJobId(null);
+      setUploading(false);
+      handledJobRef.current = null;
+    }, 300);
   }
 
   function goManual() {
@@ -65,6 +125,7 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
   async function handleFile(file: File) {
     setParseFailed(false);
     setUploading(true);
+    handledJobRef.current = null;
     try {
       const uploadInfo = await requestUpload.mutateAsync({
         data: { name: file.name, size: file.size, contentType: file.type },
@@ -75,36 +136,26 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
         body: file,
       });
       if (!putRes.ok) throw new Error("upload failed");
-      const result = await parsePlan.mutateAsync({
+      const accepted = await parsePlan.mutateAsync({
         data: { objectPath: uploadInfo.objectPath, fileType: file.type },
       });
-      sessionStorage.setItem(TRIP_PREFILL_KEY, JSON.stringify({
-        source: "upload",
-        suggestedName: result.suggestedName ?? "",
-        baseCurrency: result.baseCurrency ?? "LAK",
-        categories: (result.categories ?? []).map((c) => ({
-          categoryName: c.categoryName,
-          subItem: "",
-          allocatedAmount: c.allocatedAmount,
-          currency: "LAK",
-        })),
-      }));
-      close();
-      setLocation("/trips/new");
+      setJobId(accepted.jobId);
     } catch {
       setParseFailed(true);
+      setUploading(false);
       toast({ variant: "destructive", title: "ອ່ານໄຟລ໌ບໍ່ສຳເລັດ", description: "ກະລຸນາລອງໃໝ່ ຫຼື ປ້ອນຂໍ້ມູນດ້ວຍຕົນເອງ." });
     } finally {
-      setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
   }
+
+  const pollingStatus = jobId != null ? (jobData?.status ?? "PENDING") : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-sm mx-auto rounded-2xl p-0 overflow-hidden border border-border">
         <DialogHeader className="px-5 pt-5 pb-3">
-          {step !== "choice" && (
+          {step !== "choice" && !uploading && (
             <button
               className="absolute top-4 left-4 w-8 h-8 flex items-center justify-center rounded-full hover:bg-muted"
               onClick={() => { setStep("choice"); setParseFailed(false); }}
@@ -185,10 +236,7 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
                 onClick={() => fileInputRef.current?.click()}
               >
                 {uploading ? (
-                  <>
-                    <Loader2 className="w-6 h-6 animate-spin" />
-                    <span>ກຳລັງອ່ານ...</span>
-                  </>
+                  <JobProgressDisplay status={pollingStatus} />
                 ) : (
                   <>
                     <FileSpreadsheet className="w-6 h-6" />
@@ -196,13 +244,18 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
                   </>
                 )}
               </Button>
+
+              {uploading && pollingStatus && (
+                <JobStatusBadge status={pollingStatus} />
+              )}
+
               {parseFailed && (
                 <div className="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
                   <AlertTriangle className="h-4 w-4 shrink-0" />
                   <span>ບໍ່ສາມາດອ່ານໄຟລ໌ — ລອງໄຟລ໌ອື່ນ ຫຼື ປ້ອນເອງ.</span>
                 </div>
               )}
-              <Button type="button" variant="ghost" className="w-full text-sm" onClick={goManual}>
+              <Button type="button" variant="ghost" className="w-full text-sm" onClick={goManual} disabled={uploading}>
                 ປ້ອນຂໍ້ມູນດ້ວຍຕົນເອງແທນ
               </Button>
             </div>
@@ -220,6 +273,55 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function JobProgressDisplay({ status }: { status: AiJobStatus | null }) {
+  if (status === "COMPLETED") {
+    return (
+      <>
+        <CheckCircle2 className="w-6 h-6 text-green-500" />
+        <span className="text-green-600">{STATUS_LABEL.COMPLETED}</span>
+      </>
+    );
+  }
+  return (
+    <>
+      <Loader2 className="w-6 h-6 animate-spin" />
+      <span>{status ? STATUS_LABEL[status] : "ກຳລັງອັບໂຫຼດ..."}</span>
+    </>
+  );
+}
+
+function JobStatusBadge({ status }: { status: AiJobStatus }) {
+  const isTerminal = status === "COMPLETED" || status === "FAILED";
+  const isCompleted = status === "COMPLETED";
+  const isFailed = status === "FAILED";
+
+  return (
+    <div className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs transition-colors ${
+      isCompleted
+        ? "border-green-200 bg-green-50 text-green-700"
+        : isFailed
+        ? "border-destructive/40 bg-destructive/10 text-destructive"
+        : "border-primary/20 bg-primary/5 text-primary"
+    }`}>
+      {isTerminal ? (
+        isCompleted ? (
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+        ) : (
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+        )
+      ) : (
+        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+      )}
+      <span className="font-medium">{STATUS_LABEL[status]}</span>
+      {!isTerminal && (
+        <span className="ml-auto text-muted-foreground">
+          {status === "PENDING" ? "ລໍຖ້າ AI" : "AI ກຳລັງອ່ານ"}
+        </span>
+      )}
+    </div>
   );
 }
 

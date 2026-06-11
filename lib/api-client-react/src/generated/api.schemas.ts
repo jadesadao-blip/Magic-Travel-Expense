@@ -694,3 +694,26 @@ from?: string;
 to?: string;
 };
 
+export type AiJobStatus = 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
+
+export interface ParsePlanJobAccepted {
+  jobId: number;
+  status: AiJobStatus;
+}
+
+export interface AiJobResponse {
+  jobId: number;
+  type: string;
+  /** @nullable */
+  tripId: number | null;
+  status: AiJobStatus;
+  /** @nullable */
+  result: PlanParseResult | null;
+  /** @nullable */
+  errorMsg: string | null;
+  /** @nullable */
+  startedAt: string | null;
+  /** @nullable */
+  completedAt: string | null;
+  createdAt: string;
+}

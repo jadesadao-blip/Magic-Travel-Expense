@@ -24,6 +24,8 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AiJobResponse,
+  AiJobStatus,
   BatchExportExcelParams,
   BudgetCategory,
   CategoryInput,
@@ -43,6 +45,7 @@ import type {
   MasterCategory,
   MasterCategoryAdmin,
   PaginatedTrips,
+  ParsePlanJobAccepted,
   PlanParseInput,
   PlanParseResult,
   ReceiptScanInput,
@@ -2348,11 +2351,11 @@ export const getParsePlanUrl = () => {
 }
 
 /**
- * @summary Extract budget categories from an uploaded Excel or PDF plan
+ * @summary Extract budget categories from an uploaded Excel or PDF plan (returns job ID immediately)
  */
-export const parsePlan = async (planParseInput: PlanParseInput, options?: RequestInit): Promise<PlanParseResult> => {
+export const parsePlan = async (planParseInput: PlanParseInput, options?: RequestInit): Promise<ParsePlanJobAccepted> => {
 
-  return customFetch<PlanParseResult>(getParsePlanUrl(),
+  return customFetch<ParsePlanJobAccepted>(getParsePlanUrl(),
   {
     ...options,
     method: 'POST',
@@ -2397,7 +2400,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ParsePlanMutationError = ErrorType<ErrorEnvelope>
 
     /**
- * @summary Extract budget categories from an uploaded Excel or PDF plan
+ * @summary Extract budget categories from an uploaded Excel or PDF plan (returns job ID immediately)
  */
 export const useParsePlan = <TError = ErrorType<ErrorEnvelope>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof parsePlan>>, TError,{data: BodyType<PlanParseInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
@@ -2635,6 +2638,66 @@ export function useGetStorageObject<TData = Awaited<ReturnType<typeof getStorage
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getGetAiJobUrl = (jobId: number) => {
+  return `/api/ai/jobs/${jobId}`;
+}
+
+/**
+ * @summary Get AI background job status
+ */
+export const getAiJob = async (jobId: number, options?: RequestInit): Promise<AiJobResponse> => {
+  return customFetch<AiJobResponse>(getGetAiJobUrl(jobId), {
+    ...options,
+    method: 'GET',
+  });
+}
+
+export const getGetAiJobQueryKey = (jobId: number) => {
+  return [`/api/ai/jobs/${jobId}`] as const;
+}
+
+const TERMINAL_JOB_STATUSES = new Set<AiJobStatus>(['COMPLETED', 'FAILED']);
+
+export const getGetAiJobQueryOptions = <TData = Awaited<ReturnType<typeof getAiJob>>, TError = ErrorType<unknown>>(
+  jobId: number | null,
+  options?: { query?: UseQueryOptions<Awaited<ReturnType<typeof getAiJob>>, TError, TData>; request?: SecondParameter<typeof customFetch> }
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+  const queryKey = queryOptions?.queryKey ?? (jobId != null ? getGetAiJobQueryKey(jobId) : ['/api/ai/jobs/null' as const]);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getAiJob>>> = ({ signal }) =>
+    getAiJob(jobId as number, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: jobId != null,
+    refetchInterval: (query: { state: { data?: AiJobResponse } }) => {
+      const status = query?.state?.data?.status;
+      if (status && TERMINAL_JOB_STATUSES.has(status)) return false;
+      return 2500;
+    },
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getAiJob>>, TError, TData> & { queryKey: QueryKey };
+}
+
+export type GetAiJobQueryResult = NonNullable<Awaited<ReturnType<typeof getAiJob>>>
+export type GetAiJobQueryError = ErrorType<unknown>
+
+/**
+ * Poll an AI background job every 2.5 s until it reaches COMPLETED or FAILED.
+ * Pass jobId = null to disable polling (query will not run).
+ * @summary Poll AI job status
+ */
+export function useAiJob<TData = Awaited<ReturnType<typeof getAiJob>>, TError = ErrorType<unknown>>(
+  jobId: number | null,
+  options?: { query?: UseQueryOptions<Awaited<ReturnType<typeof getAiJob>>, TError, TData>; request?: SecondParameter<typeof customFetch> }
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetAiJobQueryOptions(jobId, options);
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & { queryKey: QueryKey };
   return { ...query, queryKey: queryOptions.queryKey };
 }
 
