@@ -1,6 +1,7 @@
 import { logger } from "./logger";
 import { purgeOrphanedUploads } from "../routes/storage";
 import { cleanupOrphanedFiles } from "../jobs/cleanupOrphanedFiles";
+import { cleanupAiJobs } from "../jobs/cleanupAiJobs";
 
 const DEFAULT_PURGE_INTERVAL_HOURS = 24;
 
@@ -118,4 +119,61 @@ export function startCleanupOrphanedFilesScheduler(): void {
   }, intervalMs);
 
   _cleanupTimer.unref();
+}
+
+const DEFAULT_AI_JOBS_CLEANUP_INTERVAL_HOURS = 24;
+
+/**
+ * How often (in hours) the AI-jobs cleanup job runs.
+ * Configurable via AI_JOBS_CLEANUP_INTERVAL_HOURS; falls back to 24h.
+ */
+function getAiJobsCleanupIntervalHours(): number {
+  const raw = process.env.AI_JOBS_CLEANUP_INTERVAL_HOURS;
+  if (raw === undefined || raw === "") return DEFAULT_AI_JOBS_CLEANUP_INTERVAL_HOURS;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return DEFAULT_AI_JOBS_CLEANUP_INTERVAL_HOURS;
+  }
+  return parsed;
+}
+
+let _aiJobsCleanupTimer: ReturnType<typeof setInterval> | null = null;
+
+async function runAiJobsCleanup(): Promise<void> {
+  logger.info("AI-jobs cleanup job: starting");
+  try {
+    const result = await cleanupAiJobs(logger);
+    logger.info(result, "AI-jobs cleanup job: complete");
+  } catch (err) {
+    logger.error({ err }, "AI-jobs cleanup job: failed");
+  }
+}
+
+/**
+ * Start the recurring AI-jobs cleanup scheduler (daily by default).
+ *
+ * Deletes ai_jobs rows with status COMPLETED or FAILED whose completed_at is
+ * older than 7 days. Safe to call only once; suppressed in test environments.
+ */
+export function startAiJobsCleanupScheduler(): void {
+  if (process.env.NODE_ENV === "test" || process.env.VITEST) {
+    logger.debug("AI-jobs cleanup scheduler suppressed in test environment");
+    return;
+  }
+
+  if (_aiJobsCleanupTimer !== null) {
+    logger.warn("AI-jobs cleanup scheduler already running — skipping duplicate start");
+    return;
+  }
+
+  const intervalHours = getAiJobsCleanupIntervalHours();
+  const intervalMs = intervalHours * 60 * 60 * 1000;
+
+  logger.info({ intervalHours }, "AI-jobs cleanup scheduler started");
+
+  _aiJobsCleanupTimer = setInterval(() => {
+    void runAiJobsCleanup();
+  }, intervalMs);
+
+  _aiJobsCleanupTimer.unref();
 }
