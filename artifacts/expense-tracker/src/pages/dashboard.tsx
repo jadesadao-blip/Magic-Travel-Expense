@@ -149,10 +149,10 @@ export default function Dashboard() {
           </div>
           <Skeleton className="w-10 h-10 rounded-full" />
         </div>
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-2 md:gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <Skeleton className="h-24 w-full rounded-xl" />
           <Skeleton className="h-24 w-full rounded-xl" />
-          <Skeleton className="h-24 w-full rounded-xl col-span-2 md:col-span-1" />
+          <Skeleton className="h-24 w-full rounded-xl" />
         </div>
         <Skeleton className="h-12 w-full rounded-xl" />
         <Skeleton className="h-10 w-full rounded-lg" />
@@ -198,7 +198,7 @@ export default function Dashboard() {
   const allTrips: Trip[] = tripsPage?.data ?? [];
 
   const pendingClearanceBalance = allTrips
-    .filter((t) => t.status === "SUBMITTED")
+    .filter((t) => t.status === "APPROVED")
     .reduce((sum, t) => sum + (t.totalBudget ?? 0), 0);
 
   const pendingApprovalTrips = allTrips.filter((t) => t.status === "SUBMITTED");

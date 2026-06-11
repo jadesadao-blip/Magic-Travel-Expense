@@ -24,7 +24,7 @@ const formatMoney = (val: number) =>
 type TripStatus = "all" | "DRAFT" | "ACTIVE" | "SUBMITTED" | "APPROVED" | "CLEARED" | "REJECTED";
 
 const STATUS_PARAM: Record<TripStatus, string | undefined> = {
-  all: "DRAFT,ACTIVE,SUBMITTED,APPROVED,REJECTED",
+  all: "DRAFT,ACTIVE,SUBMITTED,APPROVED,REJECTED,CLEARED",
   DRAFT: "DRAFT",
   ACTIVE: "ACTIVE",
   SUBMITTED: "SUBMITTED",
@@ -37,6 +37,7 @@ const FILTER_TABS: { label: string; value: TripStatus }[] = [
   { label: "ທັງໝົດ", value: "all" },
   { label: "ກຳລັງເດີນທາງ", value: "ACTIVE" },
   { label: "ລໍຖ້າອະນຸມັດ", value: "SUBMITTED" },
+  { label: "ລໍຖ້າສະສາງ", value: "APPROVED" },
   { label: "ສະສາງສຳເລັດ", value: "CLEARED" },
   { label: "ຕ້ອງແກ້ໄຂ", value: "REJECTED" },
 ];

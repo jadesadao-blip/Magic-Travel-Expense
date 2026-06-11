@@ -7,12 +7,12 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 
 const TRIP_STATUSES: { value: string; label: string }[] = [
-  { value: "DRAFT",     label: "Draft" },
-  { value: "ACTIVE",    label: "Active" },
-  { value: "SUBMITTED", label: "Submitted" },
-  { value: "APPROVED",  label: "Approved" },
-  { value: "CLEARED",   label: "Cleared" },
-  { value: "REJECTED",  label: "Rejected" },
+  { value: "DRAFT",     label: "ຮ່າງ" },
+  { value: "ACTIVE",    label: "ກຳລັງເດີນທາງ" },
+  { value: "SUBMITTED", label: "ລໍຖ້າອະນຸມັດ" },
+  { value: "APPROVED",  label: "ລໍຖ້າສະສາງ" },
+  { value: "CLEARED",   label: "ສະສາງສຳເລັດ" },
+  { value: "REJECTED",  label: "ຕ້ອງແກ້ໄຂ" },
 ];
 
 function canBatchExport(role: string | undefined): boolean {
@@ -181,7 +181,7 @@ export default function BatchExportPage() {
             <span>
               {selectedStatuses.length === 0
                 ? "ທຸກສະຖານະ"
-                : selectedStatuses.join(", ")}
+                : selectedStatuses.map((v) => TRIP_STATUSES.find((s) => s.value === v)?.label ?? v).join(", ")}
               {fromDate || toDate
                 ? ` · ${fromDate || "ເລີ່ມ"} → ${toDate || "ປັດຈຸບັນ"}`
                 : " · ທຸກຊ່ວງເວລາ"}
