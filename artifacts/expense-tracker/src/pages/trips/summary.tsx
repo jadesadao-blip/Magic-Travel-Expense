@@ -24,6 +24,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import PrintableReport from "@/components/PrintableReport";
+import PerDiemSection from "@/components/PerDiemSection";
 import { storageUrl } from "@/lib/storage";
 
 type ParticipantWithLevel = {
@@ -280,6 +281,9 @@ export default function TripSummary() {
             </table>
           </div>
         </div>
+
+        {/* Per Diem Section */}
+        <PerDiemSection tripId={tripId} />
 
         {/* Expense Detail by Day */}
         {summary.days.length > 0 && (

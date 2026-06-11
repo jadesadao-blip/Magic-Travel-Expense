@@ -703,3 +703,41 @@ export interface TripsListResponse {
   filters: Record<string, unknown>;
 }
 
+export interface PerDiemRecord {
+  id: number;
+  tripId: number;
+  userId: number | null;
+  userName: string;
+  expenseDate: string;
+  rateUsed: number;
+  rateSource: string;
+  amountLak: number;
+  isHalfDay: boolean;
+  accommodationRateHint: number;
+  transportRateHint: number;
+  createdAt: string;
+}
+
+export interface PerDiemUserSummary {
+  userId: number | null;
+  userName: string;
+  totalLak: number;
+  records: PerDiemRecord[];
+}
+
+export interface PerDiemSummary {
+  tripId: number;
+  enabled: boolean;
+  totalLak: number;
+  byUser: PerDiemUserSummary[];
+}
+
+export interface PerDiemRecordPatch {
+  isHalfDay?: boolean;
+  rateUsed?: number;
+}
+
+export interface GeneratePerDiemResponse {
+  generated: number;
+}
+
