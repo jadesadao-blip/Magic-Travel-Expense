@@ -476,6 +476,23 @@ export type TripSummaryBudgetSummary = {
   overBudgetCategories: TripSummaryBudgetSummaryOverBudgetCategoriesItem[];
 };
 
+export interface AdvanceCashRecord {
+  id: number;
+  tripId: number;
+  amount: number;
+  currency: string;
+  exchangeRate: number;
+  amountLak: number;
+  /** @nullable */
+  givenById: number | null;
+  /** @nullable */
+  givenByName: string | null;
+  givenAt: string;
+  /** @nullable */
+  note: string | null;
+  createdAt: string;
+}
+
 export interface TripSummary {
   tripId: number;
   tripName: string;
@@ -488,6 +505,7 @@ export interface TripSummary {
   advanceAmountLak?: number;
   totalAdvanceLak?: number;
   remainingAdvanceLak?: number;
+  advanceCashRecords?: AdvanceCashRecord[];
   settlementAmount?: number;
   settlementDirection?: TripSummarySettlementDirection;
   settlement?: TripSummarySettlement;

@@ -1,4 +1,5 @@
 import { useGetTripSummary } from "@workspace/api-client-react";
+import { format } from "date-fns";
 import { useLocalSearchParams } from "expo-router";
 import React from "react";
 import {
@@ -11,6 +12,22 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
+
+function getCurrencySymbol(c: string): string {
+  const m: Record<string, string> = {
+    LAK: "₭", USD: "$", THB: "฿", EUR: "€", CNY: "¥",
+    SGD: "S$", KRW: "₩", JPY: "¥", VND: "₫", MYR: "RM", GBP: "£",
+  };
+  return m[c] ?? c;
+}
+
+function formatAmountDecimals(amount: number, currency: string): string {
+  const noDecimals = ["LAK", "VND", "KRW", "JPY"].includes(currency);
+  return amount.toLocaleString("en-US", {
+    maximumFractionDigits: noDecimals ? 0 : 2,
+    minimumFractionDigits: 0,
+  });
+}
 
 function formatAmount(amount: number): string {
   return `${Math.round(amount).toLocaleString("en-US")}`;
@@ -158,6 +175,40 @@ export default function TripSummaryScreen() {
               </View>
             );
           })}
+        </View>
+      )}
+
+      {summary.advanceCashRecords && summary.advanceCashRecords.length > 0 && (
+        <View style={s.card}>
+          <Text style={s.sectionTitle}>ເງິນທົດລອງ (Advance Cash)</Text>
+          {summary.advanceCashRecords.map((rec, i) => (
+            <View key={rec.id}>
+              {i > 0 && <View style={s.divider} />}
+              <View style={s.advanceRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.advanceGivenBy}>
+                    {rec.givenByName ?? "—"}
+                  </Text>
+                  <Text style={s.advanceDate}>
+                    {format(new Date(rec.givenAt), "dd/MM/yyyy")}
+                  </Text>
+                  {rec.note ? (
+                    <Text style={s.advanceNote}>{rec.note}</Text>
+                  ) : null}
+                </View>
+                <View style={{ alignItems: "flex-end" }}>
+                  {rec.currency !== "LAK" && (
+                    <Text style={s.advanceOrig}>
+                      {getCurrencySymbol(rec.currency)}{rec.currency !== "LAK" ? formatAmountDecimals(rec.amount, rec.currency) : formatAmount(rec.amount)}
+                    </Text>
+                  )}
+                  <Text style={s.advanceLak}>
+                    ₭ {formatAmount(rec.amountLak)}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          ))}
         </View>
       )}
 
@@ -331,6 +382,41 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 13,
       color: colors.foreground,
+    },
+    advanceRow: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      paddingVertical: 10,
+      gap: 12,
+    },
+    advanceGivenBy: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 14,
+      color: colors.foreground,
+    },
+    advanceDate: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      marginTop: 2,
+    },
+    advanceNote: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
+      marginTop: 2,
+      fontStyle: "italic",
+    },
+    advanceOrig: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+    },
+    advanceLak: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 14,
+      color: colors.foreground,
+      marginTop: 1,
     },
   });
 }

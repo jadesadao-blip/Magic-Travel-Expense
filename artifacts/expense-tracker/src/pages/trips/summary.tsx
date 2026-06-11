@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { useRoute, useLocation } from "wouter";
 import { differenceInCalendarDays, format } from "date-fns";
 import {
@@ -26,6 +26,9 @@ import {
   AlertTriangle,
   FileText,
   FileSpreadsheet,
+  ChevronDown,
+  ChevronUp,
+  Banknote,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
@@ -93,6 +96,8 @@ export default function TripSummary() {
     if (type === "REIMBURSE") return "ບໍລິສັດຈ່າຍຄືນໃຫ້";
     return "ພໍດີ";
   };
+
+  const [advanceOpen, setAdvanceOpen] = useState(true);
 
   const handleSubmitForApproval = async () => {
     if (!tripId) return;
@@ -185,6 +190,49 @@ export default function TripSummary() {
             </div>
           </CardContent>
         </Card>
+
+        {/* Advance Cash Disbursements */}
+        {(summary.advanceCashRecords ?? []).length > 0 && (
+          <div className="space-y-3">
+            <button
+              className="w-full flex items-center justify-between"
+              onClick={() => setAdvanceOpen((o) => !o)}
+            >
+              <h3 className="font-bold flex items-center gap-2">
+                <Banknote className="w-4 h-4 text-muted-foreground" />
+                ເງິນທົດລອງ
+              </h3>
+              {advanceOpen ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
+            </button>
+
+            {advanceOpen && (
+              <div className="bg-card rounded-xl border border-border/50 overflow-hidden">
+                {(summary.advanceCashRecords ?? []).map((rec, i) => (
+                  <div
+                    key={rec.id}
+                    className={`flex items-start justify-between gap-3 px-4 py-3 ${i > 0 ? "border-t border-border/30" : ""}`}
+                  >
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-medium">{rec.givenByName ?? "—"}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {format(new Date(rec.givenAt), "dd/MM/yyyy")}
+                        {rec.note && <span> · {rec.note}</span>}
+                      </div>
+                    </div>
+                    <div className="font-num font-bold text-sm tabular-nums text-right shrink-0">
+                      {rec.currency !== "LAK" ? (
+                        <>
+                          <div>{fmtOrig(rec.amount, rec.currency)}</div>
+                          <div className="text-xs font-normal text-muted-foreground">= {formatMoney(rec.amountLak)}</div>
+                        </>
+                      ) : formatMoney(rec.amountLak)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* ── Trip Context ── */}
         <div className="space-y-3">

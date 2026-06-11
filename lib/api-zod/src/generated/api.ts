@@ -586,6 +586,19 @@ export const GetTripSummaryResponse = zod.object({
   "advanceAmountLak": zod.number().optional(),
   "totalAdvanceLak": zod.number().optional(),
   "remainingAdvanceLak": zod.number().optional(),
+  "advanceCashRecords": zod.array(zod.object({
+  "id": zod.number(),
+  "tripId": zod.number(),
+  "amount": zod.number(),
+  "currency": zod.string(),
+  "exchangeRate": zod.number(),
+  "amountLak": zod.number(),
+  "givenById": zod.number().nullable(),
+  "givenByName": zod.string().nullable(),
+  "givenAt": zod.string(),
+  "note": zod.string().nullable(),
+  "createdAt": zod.string()
+})).optional(),
   "settlementAmount": zod.number().optional(),
   "settlementDirection": zod.enum(['REIMBURSE', 'RETURN', 'SETTLED']).optional(),
   "settlement": zod.object({
