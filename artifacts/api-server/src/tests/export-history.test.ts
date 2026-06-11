@@ -1,0 +1,613 @@
+/**
+ * Integration tests for the export log endpoints.
+ *
+ * Covers:
+ *   GET /api/export/excel   — verifies that a successful batch export inserts
+ *                             a row into export_logs with the correct userId,
+ *                             filters, tripCount, and expenseCount values.
+ *   GET /api/export/history — verifies role-based access, descending order,
+ *                             50-row limit enforcement, and error handling.
+ *
+ * All DB interactions are stubbed — no real Postgres calls.
+ * Follows the hoisted-state + vi.mock pattern used throughout this test suite.
+ */
+
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import request from "supertest";
+
+// ---------------------------------------------------------------------------
+// Hoisted shared state — created BEFORE vi.mock() factories run
+// ---------------------------------------------------------------------------
+
+const state = vi.hoisted(() => ({
+  requestingUser: { id: 42, role: "EMPLOYEE" as string },
+
+  // Trip rows returned by the select(..).from(tripsTable).where(..) query
+  tripRows: [] as { id: number }[],
+
+  // Expense count returned by the select(..).from(dailyExpensesTable).where(..) query
+  expAggRow: { expenseCount: 0 },
+
+  // History rows returned by .from(exportLogsTable).orderBy(..).limit(..)
+  historyRows: [] as Record<string, unknown>[],
+
+  // Captures the argument passed to .orderBy() in the history query
+  capturedOrderByArg: null as unknown,
+
+  // Captures the argument passed to .limit() in the history query
+  capturedLimitArg: null as unknown,
+
+  // Make the DB select query throw on the first call
+  dbSelectThrows: false,
+
+  // Make the DB insert throw (non-fatal per spec)
+  dbInsertThrows: false,
+
+  // Tracks the values passed to db.insert(exportLogsTable).values(...)
+  insertCalls: [] as Record<string, unknown>[],
+
+  // Track how many select().from().where() calls have been made (per request)
+  selectCallCount: 0,
+}));
+
+// ---------------------------------------------------------------------------
+// Module mocks
+// ---------------------------------------------------------------------------
+
+vi.mock("pino-http", () => ({
+  default: () => (req: any, _res: any, next: any) => {
+    req.log = { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
+    next();
+  },
+}));
+
+vi.mock("../lib/logger", () => ({
+  logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
+}));
+
+vi.mock("../lib/rateLimiters", () => {
+  const passThrough = (_req: any, _res: any, next: any) => next();
+  return {
+    authUserLimiter: passThrough,
+    ipLimiter: passThrough,
+    aiGlobalLimiter: passThrough,
+    aiScanLimiter: passThrough,
+    aiParseLimiter: passThrough,
+  };
+});
+
+vi.mock("@clerk/express", () => ({
+  clerkMiddleware: () => (_req: any, _res: any, next: any) => next(),
+  getAuth: () => ({ userId: "test_clerk_user" }),
+  clerkClient: {},
+}));
+
+vi.mock("../lib/auth", () => ({
+  requireAuth: (req: any, _res: any, next: any) => {
+    req.appUser = {
+      id: state.requestingUser.id,
+      role: state.requestingUser.role,
+      clerkUserId: "test_clerk_user",
+      fullName: "Test User",
+      email: null,
+    };
+    next();
+  },
+  canSeeAllTrips: (user: any) =>
+    ["PRESIDENT", "FINANCE", "ADMIN", "SUPER_ADMIN"].includes(user.role),
+  isSuperAdmin: (user: any) => user.role === "SUPER_ADMIN",
+}));
+
+vi.mock("../lib/tripData", () => ({
+  budgetByTrips: async () => new Map(),
+  spentByTrips: async () => new Map(),
+  spentByCategories: async () => new Map(),
+  topCategoryByTrips: async () => new Map(),
+  hasOverBudgetByTrips: async () => new Map(),
+  noBillCountByTrips: async () => new Map(),
+  serializeTrip: () => ({}),
+  serializeCategory: (_c: any, spent: number) => ({
+    allocatedAmountLak: 0,
+    spentAmount: spent,
+  }),
+  serializeExpense: () => ({}),
+  attachmentsByExpenses: async () => new Map(),
+  lakRate: () => 1,
+}));
+
+vi.mock("../lib/budgetOverage", () => ({
+  computeBudgetSummary: () => ({ categories: [] }),
+}));
+
+vi.mock("../lib/notifications", () => ({
+  createNotification: vi.fn(),
+}));
+
+vi.mock("../lib/dates", () => ({
+  toDateOnly: (d: any) => String(d),
+}));
+
+vi.mock("../lib/vitest-watcher", () => ({
+  vitestWatcher: {
+    init: vi.fn(),
+    getStatus: vi.fn(() => null),
+    results: null,
+  },
+}));
+
+vi.mock("../lib/orphanPurgeScheduler", () => ({
+  startOrphanPurgeScheduler: vi.fn(),
+  startCleanupOrphanedFilesScheduler: vi.fn(),
+}));
+
+vi.mock("../lib/startupSeed", () => ({
+  runStartupSeed: vi.fn(),
+}));
+
+vi.mock("../lib/ai", () => ({ generateReceiptData: vi.fn() }));
+vi.mock("../lib/storage", () => ({
+  generateSignedUploadUrl: vi.fn(),
+  deleteObject: vi.fn(),
+}));
+
+vi.mock("../lib/reportExcel.js", () => ({
+  buildTripExcel: async () => Buffer.from("PK\x03\x04"),
+  buildBatchExcel: async () => Buffer.from("PK\x03\x04"),
+}));
+
+// ---------------------------------------------------------------------------
+// drizzle-orm mock — stub the operator/aggregation functions
+// ---------------------------------------------------------------------------
+
+vi.mock("drizzle-orm", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("drizzle-orm")>();
+  return {
+    ...actual,
+    eq: (..._args: unknown[]) => ({ __op: "eq" }),
+    and: (..._args: unknown[]) => ({ __op: "and" }),
+    gte: (..._args: unknown[]) => ({ __op: "gte" }),
+    lte: (..._args: unknown[]) => ({ __op: "lte" }),
+    inArray: (..._args: unknown[]) => ({ __op: "inArray" }),
+    isNull: (..._args: unknown[]) => ({ __op: "isNull" }),
+    count: (_col: unknown) => ({ __fn: "count" }),
+    min: (_col: unknown) => ({ __fn: "min" }),
+    max: (_col: unknown) => ({ __fn: "max" }),
+    asc: (col: unknown) => ({ __order: "asc" as const, col }),
+    desc: (col: unknown) => ({ __order: "desc" as const, col }),
+  };
+});
+
+// ---------------------------------------------------------------------------
+// DB mock
+//
+// GET /export/excel uses:
+//   select(#1) .from(tripsTable).where(...)          → trip rows array
+//   select(#2) .from(dailyExpensesTable).where(...)  → [{ expenseCount }]
+//   insert(exportLogsTable).values({...})            → (captured in state.insertCalls)
+//
+// GET /export/history uses:
+//   select().from(exportLogsTable).orderBy(...).limit(50) → history rows
+// ---------------------------------------------------------------------------
+
+vi.mock("@workspace/db", () => ({
+  db: {
+    select: function (_fields?: unknown) {
+      return {
+        from: function (_table: unknown) {
+          return {
+            // Used by GET /export/excel (trips + expense count queries)
+            where: function (_cond?: unknown) {
+              state.selectCallCount++;
+              const n = state.selectCallCount;
+              if (state.dbSelectThrows) {
+                return Promise.reject(new Error("DB select error"));
+              }
+              if (n === 1) {
+                // Trip rows
+                return Promise.resolve(state.tripRows);
+              }
+              // Expense aggregation (n === 2)
+              return Promise.resolve([state.expAggRow]);
+            },
+            // Used by GET /export/history: .from().orderBy().limit()
+            orderBy: function (_order?: unknown) {
+              return {
+                limit: function (_n?: unknown) {
+                  if (state.dbSelectThrows) {
+                    return Promise.reject(new Error("DB select error"));
+                  }
+                  return Promise.resolve(state.historyRows);
+                },
+              };
+            },
+            innerJoin: function () {
+              return { where: () => Promise.resolve([]) };
+            },
+            // Used by GET /export/history: .from().leftJoin().where().orderBy().limit()
+            leftJoin: function () {
+              return {
+                where: function (_cond?: unknown) {
+                  return {
+                    orderBy: function (order?: unknown) {
+                      state.capturedOrderByArg = order;
+                      return {
+                        limit: function (n?: unknown) {
+                          state.capturedLimitArg = n;
+                          if (state.dbSelectThrows) {
+                            return Promise.reject(new Error("DB select error"));
+                          }
+                          // Honour the limit to prove the route enforces it
+                          const rows =
+                            typeof n === "number"
+                              ? state.historyRows.slice(0, n)
+                              : state.historyRows;
+                          return Promise.resolve(rows);
+                        },
+                      };
+                    },
+                  };
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+    update: function () {
+      return {
+        set: () => ({
+          where: () => ({ returning: () => Promise.resolve([]) }),
+        }),
+      };
+    },
+    insert: function (_table: unknown) {
+      return {
+        values: function (vals: unknown) {
+          state.insertCalls.push(vals as Record<string, unknown>);
+          if (state.dbInsertThrows) {
+            return Promise.reject(new Error("DB insert error"));
+          }
+          return Promise.resolve([]);
+        },
+      };
+    },
+    delete: function () {
+      return { where: () => Promise.resolve([]) };
+    },
+  },
+  tripsTable: {
+    __table: "trips",
+    id: "id",
+    status: "status",
+    startDate: "startDate",
+    endDate: "endDate",
+  },
+  usersTable: { __table: "users" },
+  budgetCategoriesTable: { __table: "budgetCategories" },
+  dailyExpensesTable: {
+    __table: "dailyExpenses",
+    id: "id",
+    tripId: "tripId",
+    deletedAt: "deletedAt",
+  },
+  exchangeLogsTable: { __table: "exchangeLogs" },
+  tripStatusHistoryTable: { __table: "tripStatusHistory" },
+  tripSettlementsTable: { __table: "tripSettlements" },
+  advanceCashRecordsTable: { __table: "advanceCashRecords" },
+  attachmentsTable: { __table: "attachments" },
+  tripTemplatesTable: { __table: "tripTemplates" },
+  exportLogsTable: {
+    __table: "exportLogs",
+    exportedAt: "exportedAt",
+    userId: "userId",
+  },
+}));
+
+// ---------------------------------------------------------------------------
+// App import (after all mocks)
+// ---------------------------------------------------------------------------
+
+import app from "../app";
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+const EXCEL_URL = "/api/export/excel";
+const HISTORY_URL = "/api/export/history";
+
+function resetState() {
+  state.requestingUser = { id: 42, role: "EMPLOYEE" };
+  state.tripRows = [];
+  state.expAggRow = { expenseCount: 0 };
+  state.historyRows = [];
+  state.capturedOrderByArg = null;
+  state.capturedLimitArg = null;
+  state.dbSelectThrows = false;
+  state.dbInsertThrows = false;
+  state.insertCalls = [];
+  state.selectCallCount = 0;
+}
+
+function makeHistoryRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 1,
+    userId: 42,
+    exportedAt: "2025-06-10T12:00:00.000Z",
+    filters: { from: "2025-01-01", to: "2025-06-30", statuses: ["CLEARED"] },
+    tripCount: 3,
+    expenseCount: 12,
+    ...overrides,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Tests — GET /api/export/excel (log insertion)
+// ---------------------------------------------------------------------------
+
+describe("GET /api/export/excel — export log insertion", () => {
+  beforeEach(resetState);
+
+  it("inserts an export log with the requesting user's id", async () => {
+    state.requestingUser = { id: 42, role: "FINANCE" };
+
+    const res = await request(app).get(EXCEL_URL);
+
+    expect(res.status).toBe(200);
+    expect(state.insertCalls).toHaveLength(1);
+    expect(state.insertCalls[0]).toMatchObject({ userId: 42 });
+  });
+
+  it("inserts tripCount=0 and expenseCount=0 when no trips match", async () => {
+    state.requestingUser = { id: 5, role: "FINANCE" };
+    // tripRows defaults to []
+
+    const res = await request(app).get(EXCEL_URL);
+
+    expect(res.status).toBe(200);
+    expect(state.insertCalls).toHaveLength(1);
+    expect(state.insertCalls[0]).toMatchObject({ tripCount: 0, expenseCount: 0 });
+  });
+
+  it("inserts the correct tripCount and expenseCount when trips exist", async () => {
+    state.requestingUser = { id: 7, role: "ADMIN" };
+    state.tripRows = [{ id: 10 }, { id: 11 }, { id: 12 }];
+    state.expAggRow = { expenseCount: 9 };
+
+    const res = await request(app).get(EXCEL_URL);
+
+    expect(res.status).toBe(200);
+    expect(state.insertCalls).toHaveLength(1);
+    expect(state.insertCalls[0]).toMatchObject({ tripCount: 3, expenseCount: 9 });
+  });
+
+  it("inserts the from and to filter values when supplied", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+
+    const res = await request(app).get(
+      `${EXCEL_URL}?from=2025-01-01&to=2025-06-30`,
+    );
+
+    expect(res.status).toBe(200);
+    expect(state.insertCalls).toHaveLength(1);
+    const filters = state.insertCalls[0].filters as {
+      from: string | null;
+      to: string | null;
+      statuses: string[];
+    };
+    expect(filters.from).toBe("2025-01-01");
+    expect(filters.to).toBe("2025-06-30");
+  });
+
+  it("inserts the statuses filter when supplied", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+
+    const res = await request(app).get(
+      `${EXCEL_URL}?status=CLEARED&status=APPROVED`,
+    );
+
+    expect(res.status).toBe(200);
+    expect(state.insertCalls).toHaveLength(1);
+    const filters = state.insertCalls[0].filters as {
+      from: string | null;
+      to: string | null;
+      statuses: string[];
+    };
+    expect(filters.statuses).toContain("CLEARED");
+    expect(filters.statuses).toContain("APPROVED");
+  });
+
+  it("stores null for from and to when no date filters are supplied", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+
+    const res = await request(app).get(EXCEL_URL);
+
+    expect(res.status).toBe(200);
+    const filters = state.insertCalls[0].filters as {
+      from: string | null;
+      to: string | null;
+      statuses: string[];
+    };
+    expect(filters.from).toBeNull();
+    expect(filters.to).toBeNull();
+    expect(filters.statuses).toEqual([]);
+  });
+
+  it("stores an empty statuses array when no status filter is supplied", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+
+    await request(app).get(EXCEL_URL);
+
+    const filters = state.insertCalls[0].filters as { statuses: string[] };
+    expect(filters.statuses).toEqual([]);
+  });
+
+  it("still returns 200 with the xlsx file even when the insert throws", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    state.dbInsertThrows = true;
+
+    const res = await request(app).get(EXCEL_URL);
+
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toMatch(/spreadsheetml/);
+  });
+
+  it("does not insert a log for EMPLOYEE role (request is rejected at 403)", async () => {
+    state.requestingUser = { id: 1, role: "EMPLOYEE" };
+
+    const res = await request(app).get(EXCEL_URL);
+
+    expect(res.status).toBe(403);
+    expect(state.insertCalls).toHaveLength(0);
+  });
+
+  it("does not insert a log for MANAGER role (request is rejected at 403)", async () => {
+    state.requestingUser = { id: 1, role: "MANAGER" };
+
+    const res = await request(app).get(EXCEL_URL);
+
+    expect(res.status).toBe(403);
+    expect(state.insertCalls).toHaveLength(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tests — GET /api/export/history
+// ---------------------------------------------------------------------------
+
+describe("GET /api/export/history", () => {
+  beforeEach(resetState);
+
+  // -------------------------------------------------------------------------
+  // Role-based access control
+  // -------------------------------------------------------------------------
+
+  it("returns 403 for EMPLOYEE role", async () => {
+    state.requestingUser = { id: 1, role: "EMPLOYEE" };
+    const res = await request(app).get(HISTORY_URL);
+    expect(res.status).toBe(403);
+    expect(res.body).toHaveProperty("error");
+  });
+
+  it("returns 403 for MANAGER role", async () => {
+    state.requestingUser = { id: 1, role: "MANAGER" };
+    const res = await request(app).get(HISTORY_URL);
+    expect(res.status).toBe(403);
+    expect(res.body).toHaveProperty("error");
+  });
+
+  it("returns 200 for FINANCE role", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    const res = await request(app).get(HISTORY_URL);
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 200 for ADMIN role", async () => {
+    state.requestingUser = { id: 1, role: "ADMIN" };
+    const res = await request(app).get(HISTORY_URL);
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 200 for SUPER_ADMIN role", async () => {
+    state.requestingUser = { id: 1, role: "SUPER_ADMIN" };
+    const res = await request(app).get(HISTORY_URL);
+    expect(res.status).toBe(200);
+  });
+
+  // -------------------------------------------------------------------------
+  // Response shape and content
+  // -------------------------------------------------------------------------
+
+  it("returns an empty array when there are no export logs", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    // historyRows defaults to []
+
+    const res = await request(app).get(HISTORY_URL);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([]);
+  });
+
+  it("returns the history rows from the database", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    state.historyRows = [
+      makeHistoryRow({ id: 10, tripCount: 5, expenseCount: 20 }),
+      makeHistoryRow({ id: 9, tripCount: 2, expenseCount: 7 }),
+    ];
+
+    const res = await request(app).get(HISTORY_URL);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(2);
+    expect(res.body[0]).toMatchObject({ id: 10, tripCount: 5, expenseCount: 20 });
+    expect(res.body[1]).toMatchObject({ id: 9, tripCount: 2, expenseCount: 7 });
+  });
+
+  it("queries the DB with desc(exportedAt) ordering", async () => {
+    state.requestingUser = { id: 1, role: "ADMIN" };
+    state.historyRows = [
+      makeHistoryRow({ id: 30, exportedAt: "2025-06-10T12:00:00.000Z" }),
+      makeHistoryRow({ id: 29, exportedAt: "2025-06-09T08:00:00.000Z" }),
+      makeHistoryRow({ id: 28, exportedAt: "2025-05-01T00:00:00.000Z" }),
+    ];
+
+    const res = await request(app).get(HISTORY_URL);
+
+    expect(res.status).toBe(200);
+    // The route delegates ordering to the DB; our mock preserves insertion order.
+    expect(res.body[0].id).toBe(30);
+    expect(res.body[1].id).toBe(29);
+    expect(res.body[2].id).toBe(28);
+    // Verify the route passed desc(...) to orderBy — the drizzle-orm mock wraps
+    // desc(col) as { __order: "desc", col }, so we can inspect the direction.
+    const orderArg = state.capturedOrderByArg as { __order: string; col: unknown };
+    expect(orderArg).toMatchObject({ __order: "desc" });
+  });
+
+  it("enforces a 50-row limit — seeds 55 rows, expects exactly 50 returned", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    // Seed more rows than the limit; the mock slices to the limit value
+    state.historyRows = Array.from({ length: 55 }, (_, i) =>
+      makeHistoryRow({ id: 55 - i }),
+    );
+
+    const res = await request(app).get(HISTORY_URL);
+
+    expect(res.status).toBe(200);
+    // Route must call .limit(50); the mock slices historyRows to that value
+    expect(state.capturedLimitArg).toBe(50);
+    expect(res.body).toHaveLength(50);
+  });
+
+  it("includes the filters object on each row", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    state.historyRows = [
+      makeHistoryRow({
+        filters: { from: "2025-01-01", to: "2025-03-31", statuses: ["ACTIVE", "SUBMITTED"] },
+      }),
+    ];
+
+    const res = await request(app).get(HISTORY_URL);
+
+    expect(res.status).toBe(200);
+    expect(res.body[0].filters).toMatchObject({
+      from: "2025-01-01",
+      to: "2025-03-31",
+      statuses: expect.arrayContaining(["ACTIVE", "SUBMITTED"]),
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Error handling
+  // -------------------------------------------------------------------------
+
+  it("returns 500 when the database throws", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    state.dbSelectThrows = true;
+
+    const res = await request(app).get(HISTORY_URL);
+
+    expect(res.status).toBe(500);
+    expect(res.body).toHaveProperty("error");
+  });
+});
