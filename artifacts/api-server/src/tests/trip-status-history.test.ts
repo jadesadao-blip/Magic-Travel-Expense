@@ -29,6 +29,9 @@
  *     - APPROVED notifies the trip owner (correct userId, type, title, message)
  *     - REJECTED notifies the trip owner with reason embedded in message
  *     - No notification when the acting user is also the trip owner (APPROVED)
+ *     - CLEARED notifies the trip owner with type TRIP_CLEARED
+ *     - No notification when clearing and the acting user is also the owner
+ *     - RESUBMITTED (REJECTED → ACTIVE) notifies the approver with type TRIP_RESUBMITTED
  *
  * All DB interactions are stubbed — no real Postgres calls are made.
  */
@@ -842,6 +845,87 @@ describe("POST /api/trips/:tripId/status — notification payloads", () => {
       type: "TRIP_REJECTED",
       title: "ການເດີນທາງຖືກປະຕິເສດ",
       message: '"Test Trip" ຖືກປະຕິເສດໂດຍ President User: Budget exceeded',
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // CLEARED → owner notified
+  // -------------------------------------------------------------------------
+
+  it("sends a TRIP_CLEARED notification to the owner when a FINANCE user clears the trip", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      id: 7,
+      role: "FINANCE",
+      fullName: "Finance User",
+    };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "APPROVED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    // ownerId 1 is different from the acting user (id 7)
+    state.updatedTripRow = makeTripRow({ status: "CLEARED", ownerId: 1 });
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "CLEARED" });
+
+    expect(res.status).toBe(200);
+    expect(state.insertedNotificationValues).toMatchObject({
+      userId: 1,
+      tripId: 42,
+      type: "TRIP_CLEARED",
+      title: "ການເດີນທາງໄດ້ຮັບການຈ່າຍເງິນ",
+      message: '"Test Trip" ໄດ້ຮັບການຈ່າຍເງິນໂດຍ Finance User',
+    });
+  });
+
+  it("sends no notification when the acting user is also the trip owner (CLEARED)", async () => {
+    // ownerId === user.id → no notification
+    state.requestingUser = {
+      ...state.requestingUser,
+      id: 1,
+      role: "FINANCE",
+      fullName: "Finance Owner",
+    };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "APPROVED", ownerId: 1 }),
+      ownerName: "Finance Owner",
+    };
+    state.updatedTripRow = makeTripRow({ status: "CLEARED", ownerId: 1 });
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "CLEARED" });
+
+    expect(res.status).toBe(200);
+    expect(state.insertedNotificationValues).toBeNull();
+  });
+
+  // -------------------------------------------------------------------------
+  // RESUBMITTED (REJECTED → ACTIVE) → approver notified
+  // -------------------------------------------------------------------------
+
+  it("sends a TRIP_RESUBMITTED notification to the approver when the owner resubmits after rejection", async () => {
+    // Owner (id 1) resubmits their REJECTED trip
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "REJECTED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    // approverId 10 is different from the acting user (id 1)
+    state.updatedTripRow = makeTripRow({ status: "ACTIVE", approverId: 10 });
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "ACTIVE" });
+
+    expect(res.status).toBe(200);
+    expect(state.insertedNotificationValues).toMatchObject({
+      userId: 10,
+      tripId: 42,
+      type: "TRIP_RESUBMITTED",
+      title: "ການເດີນທາງຖືກສົ່ງຄືນ",
+      message: 'Test User ໄດ້ສົ່ງ "Test Trip" ຄືນຫຼັງຈາກການແກ້ໄຂ',
     });
   });
 });
