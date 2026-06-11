@@ -53,6 +53,7 @@ const state = vi.hoisted(() => ({
       exchangeRates: unknown[];
       createdAt: string;
       noBillLimitLak?: number | null;
+      perDiemEnabled?: boolean;
     };
     ownerName: string;
   },
@@ -298,6 +299,21 @@ vi.mock("@workspace/db", () => ({
           }
 
           // ------------------------------------------------------------------
+          // perDiemRecordsTable — from().where().orderBy()
+          // ------------------------------------------------------------------
+          if (table.__table === "perDiemRecords") {
+            return {
+              where: function () {
+                return {
+                  orderBy: function () {
+                    return Promise.resolve([]);
+                  },
+                };
+              },
+            };
+          }
+
+          // ------------------------------------------------------------------
           // attachmentsTable — attachmentsByExpenses: from().where()
           // ------------------------------------------------------------------
           return {
@@ -332,6 +348,8 @@ vi.mock("@workspace/db", () => ({
   attachmentsTable: { __table: "attachments" },
   tripSettlementsTable: { __table: "tripSettlements" },
   advanceCashRecordsTable: { __table: "advanceCashRecords", amountLak: "amountLak", tripId: "tripId", givenById: "givenById", givenAt: "givenAt" },
+  perDiemRecordsTable: { __table: "perDiemRecords", tripId: "tripId", userId: "userId", expenseDate: "expenseDate", amountLak: "amountLak", userName: "userName" },
+  exchangeLogsTable: { __table: "exchangeLogs" },
 }));
 
 // ---------------------------------------------------------------------------
@@ -357,6 +375,7 @@ function makeTripRow(ownerId = 1) {
       status: "ACTIVE",
       exchangeRates: [],
       createdAt: "2025-06-01T00:00:00Z",
+      perDiemEnabled: false,
     },
     ownerName: "Test User",
   };
