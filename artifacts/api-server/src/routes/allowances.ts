@@ -166,11 +166,11 @@ router.post("/overseas-allowances", requireAuth, requireAdminOrSuperAdmin, creat
 router.patch("/overseas-allowances/:id", requireAuth, requireAdminOrSuperAdmin, patchOverseasAllowance);
 router.delete("/overseas-allowances/:id", requireAuth, requireAdminOrSuperAdmin, deleteOverseasAllowance);
 
-// Keep legacy PUT for backward compatibility (SUPER_ADMIN only)
+// Keep legacy PUT for backward compatibility (ADMIN + SUPER_ADMIN)
 router.put(
   "/overseas-allowances/:id",
   requireAuth,
-  requireSuperAdmin,
+  requireAdminOrSuperAdmin,
   async (req: Request, res: Response): Promise<void> => {
     const id = Number(req.params.id);
     const { mealRate } = req.body as { mealRate?: unknown };

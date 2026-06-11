@@ -159,7 +159,7 @@ function DomesticTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
 
 const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 
-function OverseasTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
+function OverseasTab({ canEdit }: { canEdit: boolean }) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -212,14 +212,15 @@ function OverseasTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
           setSaving(false);
           return;
         }
-        await fetch(`/api/overseas-allowances/${row.id}`, {
+        const res = await fetch(`/api/overseas-allowances/${row.id}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ mealRate: val }),
         });
+        if (!res.ok) throw new Error(`Save failed for level ${lvl}`);
       }
       await queryClient.invalidateQueries({ queryKey: ["overseas-allowances"] });
-      toast({ title: "ບັນທຶກສຳເລັດ" });
+      toast({ title: "ບັນທຶກອັດຕາສຳເລັດ" });
       setEditingCountry(null);
     } catch {
       toast({ variant: "destructive", title: "ບັນທຶກບໍ່ສຳເລັດ" });
@@ -240,7 +241,7 @@ function OverseasTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
             {LEVELS.map(l => (
               <th key={l} className="text-center px-2 py-2 font-medium text-muted-foreground w-16">Lvl {l}</th>
             ))}
-            {isSuperAdmin && <th className="px-3 py-2 w-24" />}
+            {canEdit && <th className="px-3 py-2 w-24" />}
           </tr>
         </thead>
         <tbody>
@@ -268,7 +269,7 @@ function OverseasTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                     )}
                   </td>
                 ))}
-                {isSuperAdmin && (
+                {canEdit && (
                   <td className="px-3 py-2.5 text-center">
                     {isEditing ? (
                       <div className="flex gap-1 justify-center">
@@ -345,7 +346,7 @@ export default function AdminAllowances() {
           <Card className="border-amber-500/30 bg-amber-500/5">
             <CardContent className="py-2 px-3 flex items-center gap-2">
               <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0" />
-              <p className="text-xs text-amber-700">ສາມາດເບິ່ງໄດ້ເທົ່ານັ້ນ — Super Admin ຈຶ່ງຈະແກ້ໄຂໄດ້</p>
+              <p className="text-xs text-amber-700">ຄ່າອັດຕາພາຍໃນປະເທດ ແກ້ໄຂໄດ້ສະເພາະ Super Admin</p>
             </CardContent>
           </Card>
         )}
@@ -380,7 +381,7 @@ export default function AdminAllowances() {
 
             <div className="p-4">
               {tab === "domestic" && <DomesticTab isSuperAdmin={isSuperAdminUser} />}
-              {tab === "overseas" && <OverseasTab isSuperAdmin={isSuperAdminUser} />}
+              {tab === "overseas" && <OverseasTab canEdit={canView} />}
             </div>
           </CardContent>
         </Card>
