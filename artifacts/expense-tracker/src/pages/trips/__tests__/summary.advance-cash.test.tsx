@@ -82,21 +82,29 @@ const { useGetTripSummary } = await import("@workspace/api-client-react");
 const ADVANCE_RECORDS = [
   {
     id: 1,
+    tripId: 10,
+    givenById: null,
     givenByName: "Finance Manager",
     givenAt: "2024-01-15T00:00:00Z",
     amount: 5_000_000,
     amountLak: 5_000_000,
+    exchangeRate: 1,
     currency: "LAK" as const,
     note: "Travel advance",
+    createdAt: "2024-01-15T00:00:00Z",
   },
   {
     id: 2,
+    tripId: 10,
+    givenById: null,
     givenByName: "Dept Head",
     givenAt: "2024-01-16T00:00:00Z",
     amount: 500,
     amountLak: 9_000_000,
+    exchangeRate: 18_000,
     currency: "USD" as const,
     note: null,
+    createdAt: "2024-01-16T00:00:00Z",
   },
 ];
 

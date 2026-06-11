@@ -7,6 +7,7 @@ import {
   getListTripsQueryKey,
   getGetTripQueryKey,
   getGetCurrentUserQueryKey,
+  type Trip,
 } from "@workspace/api-client-react";
 
 import { Plus, Plane, Loader2, MapPin } from "lucide-react";
