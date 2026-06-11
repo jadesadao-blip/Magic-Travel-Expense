@@ -152,6 +152,23 @@ function LogRow({
           >
             {log.fromCurrency} → {log.toCurrency}
           </Text>
+          {log.receiptUrl ? (
+            <View
+              testID={`exchange-log-receipt-badge-${log.id}`}
+              style={{
+                backgroundColor: colors.accent,
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: colors.border,
+                width: 20,
+                height: 20,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Feather name="camera" size={11} color={colors.primary} />
+            </View>
+          ) : null}
         </View>
         <Text
           style={{

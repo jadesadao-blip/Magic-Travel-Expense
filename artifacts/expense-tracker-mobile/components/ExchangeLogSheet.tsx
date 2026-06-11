@@ -1,14 +1,19 @@
 import {
   useCreateExchangeLog,
   useUpdateExchangeLog,
+  useRequestUploadUrl,
+  useGetStorageObject,
+  getGetStorageObjectQueryKey,
   getListExchangeLogsQueryKey,
 } from "@workspace/api-client-react";
 import type { ExchangeLog } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
 import { useQueryClient } from "@tanstack/react-query";
 import React, { useState, useEffect } from "react";
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -44,6 +49,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
 
   const { mutateAsync: createLog, isPending: isCreating } = useCreateExchangeLog();
   const { mutateAsync: updateLog, isPending: isUpdating } = useUpdateExchangeLog();
+  const { mutateAsync: requestUpload } = useRequestUploadUrl();
   const isSubmitting = isCreating || isUpdating;
 
   const [exchangeDate, setExchangeDate] = useState(log?.exchangeDate ?? todayString());
@@ -54,6 +60,33 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
   const [exchangeRate, setExchangeRate] = useState(log ? String(log.exchangeRate) : "");
   const [notes, setNotes] = useState(log?.notes ?? "");
   const [focusedField, setFocusedField] = useState<string | null>(null);
+
+  const [receiptUri, setReceiptUri] = useState<string | null>(null);
+  const [objectPath, setObjectPath] = useState<string | null>(null);
+  const [attachmentRemoved, setAttachmentRemoved] = useState(false);
+  const [existingReceiptUri, setExistingReceiptUri] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+
+  const existingReceiptPath = log?.receiptUrl ?? "";
+  const { data: receiptBlob } = useGetStorageObject(existingReceiptPath, {
+    query: {
+      queryKey: getGetStorageObjectQueryKey(existingReceiptPath),
+      enabled: !!existingReceiptPath && !attachmentRemoved && !objectPath,
+    },
+  });
+
+  useEffect(() => {
+    if (!receiptBlob) {
+      setExistingReceiptUri(null);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => setExistingReceiptUri(reader.result as string);
+    reader.readAsDataURL(receiptBlob);
+  }, [receiptBlob]);
+
+  const displayReceiptUri = receiptUri ?? existingReceiptUri;
+  const hasReceipt = !!displayReceiptUri && !attachmentRemoved;
 
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
@@ -66,6 +99,10 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
       setToAmount(String(log.toAmount));
       setExchangeRate(String(log.exchangeRate));
       setNotes(log.notes ?? "");
+      setReceiptUri(null);
+      setObjectPath(null);
+      setAttachmentRemoved(false);
+      setExistingReceiptUri(null);
     }
   }, [log]);
 
@@ -87,6 +124,11 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
     setExchangeRate("");
     setNotes("");
     setFocusedField(null);
+    setReceiptUri(null);
+    setObjectPath(null);
+    setAttachmentRemoved(false);
+    setExistingReceiptUri(null);
+    setUploading(false);
   };
 
   const handleClose = () => {
@@ -102,6 +144,66 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   });
+
+  const uploadPhoto = async (uri: string, mimeType: string) => {
+    setUploading(true);
+    try {
+      const fileName = uri.split("/").pop() ?? "receipt.jpg";
+      const fileResp = await fetch(uri);
+      const blob = await fileResp.blob();
+
+      const { uploadURL, objectPath: path } = await requestUpload({
+        data: {
+          name: fileName,
+          size: blob.size,
+          contentType: mimeType,
+        },
+      });
+
+      await fetch(uploadURL, {
+        method: "PUT",
+        body: blob,
+        headers: { "Content-Type": mimeType },
+      });
+
+      setObjectPath(path);
+    } catch {
+      showAlert("ອັບໂຫຼດ", "ບໍ່ສາມາດອັບໂຫຼດຮູບໄດ້ ກະລຸນາລອງໃໝ່");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const pickFromCamera = async () => {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      showAlert("ບໍ່ໄດ້ຮັບອານຸຍາດ", "ກະລຸນາອານຸຍາດໃຊ້ກ້ອງ");
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ["images"],
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets[0]) {
+      const asset = result.assets[0];
+      setReceiptUri(asset.uri);
+      setAttachmentRemoved(false);
+      await uploadPhoto(asset.uri, asset.mimeType ?? "image/jpeg");
+    }
+  };
+
+  const pickFromGallery = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets[0]) {
+      const asset = result.assets[0];
+      setReceiptUri(asset.uri);
+      setAttachmentRemoved(false);
+      await uploadPhoto(asset.uri, asset.mimeType ?? "image/jpeg");
+    }
+  };
 
   const handleSubmit = async () => {
     const fAmt = Number(fromAmount);
@@ -126,6 +228,12 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
         ? Number(exchangeRate)
         : computedRate;
 
+    const resolvedReceiptUrl = objectPath
+      ? objectPath
+      : attachmentRemoved
+        ? null
+        : (log?.receiptUrl ?? null);
+
     try {
       if (isEditMode && log) {
         await updateLog({
@@ -139,6 +247,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
             toAmount: tAmt,
             exchangeRate: rateValue,
             notes: notes.trim() || null,
+            receiptUrl: resolvedReceiptUrl,
           },
         });
       } else {
@@ -152,6 +261,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
             toAmount: tAmt,
             exchangeRate: rateValue,
             notes: notes.trim() || null,
+            receiptUrl: resolvedReceiptUrl,
           },
         });
       }
@@ -360,17 +470,19 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
                   testID="exchange-notes"
                 />
               </View>
+
+              <ReceiptSection />
             </ScrollView>
           </KeyboardAvoidingView>
 
           <Pressable
             style={({ pressed }) => [
               s.submitBtn,
-              isSubmitting && s.disabled,
+              (isSubmitting || uploading) && s.disabled,
               pressed && { opacity: 0.85 },
             ]}
             onPress={handleSubmit}
-            disabled={isSubmitting}
+            disabled={isSubmitting || uploading}
             testID="exchange-log-submit"
           >
             {isSubmitting ? (
@@ -383,6 +495,99 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
       </Pressable>
     </Modal>
   );
+
+  function ReceiptSection() {
+    if (hasReceipt) {
+      return (
+        <View style={s.receiptSection}>
+          <Text style={s.label}>ໃບເງິນ / ໃບບິນ</Text>
+          <View style={s.receiptPreview}>
+            <Image
+              source={{ uri: displayReceiptUri! }}
+              style={s.receiptImage}
+              resizeMode="contain"
+            />
+            {uploading && (
+              <View style={s.uploadOverlay}>
+                <ActivityIndicator color={colors.primary} size="large" />
+                <Text style={s.uploadText}>ກຳລັງອັບໂຫຼດ...</Text>
+              </View>
+            )}
+          </View>
+          {!uploading && (
+            <View style={s.receiptActions}>
+              <Pressable
+                testID="exchange-receipt-camera"
+                style={({ pressed }) => [s.receiptActionBtn, pressed && { opacity: 0.7 }]}
+                onPress={pickFromCamera}
+              >
+                <Feather name="camera" size={14} color={colors.foreground} />
+                <Text style={s.receiptActionText}>ຖ່າຍໃໝ່</Text>
+              </Pressable>
+              <Pressable
+                testID="exchange-receipt-gallery"
+                style={({ pressed }) => [s.receiptActionBtn, pressed && { opacity: 0.7 }]}
+                onPress={pickFromGallery}
+              >
+                <Feather name="image" size={14} color={colors.foreground} />
+                <Text style={s.receiptActionText}>ອັບໂຫຼດ</Text>
+              </Pressable>
+              <Pressable
+                testID="exchange-receipt-remove"
+                style={({ pressed }) => [
+                  s.receiptActionBtn,
+                  s.receiptRemoveBtn,
+                  pressed && { opacity: 0.7 },
+                ]}
+                onPress={() => {
+                  setAttachmentRemoved(true);
+                  setReceiptUri(null);
+                  setObjectPath(null);
+                }}
+              >
+                <Feather name="trash-2" size={14} color={colors.destructive} />
+                <Text style={[s.receiptActionText, { color: colors.destructive }]}>
+                  ລຶບ
+                </Text>
+              </Pressable>
+            </View>
+          )}
+        </View>
+      );
+    }
+
+    return (
+      <View style={s.receiptSection}>
+        <Text style={s.label}>ໃບເງິນ / ໃບບິນ (ຖ້າມີ)</Text>
+        <View style={s.receiptActions}>
+          <Pressable
+            testID="exchange-receipt-camera"
+            style={({ pressed }) => [s.receiptActionBtn, s.receiptAddBtn, pressed && { opacity: 0.7 }]}
+            onPress={pickFromCamera}
+          >
+            <Feather name="camera" size={14} color={colors.foreground} />
+            <Text style={s.receiptActionText}>ຖ່າຍ</Text>
+          </Pressable>
+          <Pressable
+            testID="exchange-receipt-gallery"
+            style={({ pressed }) => [s.receiptActionBtn, s.receiptAddBtn, pressed && { opacity: 0.7 }]}
+            onPress={pickFromGallery}
+          >
+            <Feather name="image" size={14} color={colors.foreground} />
+            <Text style={s.receiptActionText}>ອັບໂຫຼດ</Text>
+          </Pressable>
+          {uploading && (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 4 }}>
+              <ActivityIndicator size="small" color={colors.primary} />
+              <Text style={[s.receiptActionText, { color: colors.mutedForeground }]}>
+                ກຳລັງອັບໂຫຼດ...
+              </Text>
+            </View>
+          )}
+        </View>
+      </View>
+    );
+  }
 }
 
 function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>) {
@@ -520,6 +725,62 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       paddingVertical: 8,
     },
     rateText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 13,
+      color: colors.foreground,
+    },
+    receiptSection: {
+      gap: 0,
+    },
+    receiptPreview: {
+      borderRadius: colors.radius,
+      overflow: "hidden",
+      backgroundColor: colors.accent,
+      borderWidth: 1,
+      borderColor: colors.border,
+      height: 160,
+      marginBottom: 8,
+    },
+    receiptImage: {
+      width: "100%",
+      height: "100%",
+    },
+    uploadOverlay: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: "rgba(0,0,0,0.4)",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+    },
+    uploadText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 13,
+      color: "#fff",
+    },
+    receiptActions: {
+      flexDirection: "row",
+      gap: 8,
+      flexWrap: "wrap",
+      alignItems: "center",
+    },
+    receiptActionBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.background,
+    },
+    receiptAddBtn: {
+      backgroundColor: colors.accent,
+    },
+    receiptRemoveBtn: {
+      borderColor: colors.destructive,
+    },
+    receiptActionText: {
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 13,
       color: colors.foreground,
