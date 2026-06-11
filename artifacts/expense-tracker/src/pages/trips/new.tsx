@@ -193,7 +193,6 @@ function computeRoomSubItemAmount(
   participants: Participant[],
   tripDays: number,
   destType: DestinationType,
-  destination: string,
 ): { rawAmount: string; currency: "LAK" | "USD" } {
   const isOverseas = destType === "international";
   const currency = isOverseas ? "USD" as const : "LAK" as const;
@@ -229,7 +228,6 @@ function autoAssignRooms(
   participants: Participant[],
   tripDays: number,
   destType: DestinationType,
-  destination: string,
 ): SubItem[] {
   const valid = participants.filter(p => p.userName.length > 0);
   if (valid.length === 0) return [];
@@ -237,7 +235,7 @@ function autoAssignRooms(
   const makeRoom = (roomType: "single" | "shared", ids: string[]): SubItem => {
     const { rawAmount, currency } = computeRoomSubItemAmount(
       { id: "", description: "", rawAmount: "", currency: "LAK", roomType, roomOccupantIds: ids },
-      participants, tripDays, destType, destination,
+      participants, tripDays, destType,
     );
     return {
       id: `room-${roomType}-${ids.join("-")}`,
@@ -591,7 +589,7 @@ export default function TripNew() {
             assignedIds.size === validIds.length && validIds.every((id) => assignedIds.has(id));
 
           if (!sameSet) {
-            const autoRooms = autoAssignRooms(participants, tripDays, destType, selectedDest);
+            const autoRooms = autoAssignRooms(participants, tripDays, destType);
             const roomsChanged =
               autoRooms.length !== block.subItems.length ||
               autoRooms.some(
@@ -603,7 +601,7 @@ export default function TripNew() {
 
           const newRooms = block.subItems.map((room) => {
             const { rawAmount, currency } = computeRoomSubItemAmount(
-              room, participants, tripDays, destType, selectedDest,
+              room, participants, tripDays, destType,
             );
             if (rawAmount === room.rawAmount && currency === room.currency) return room;
             return { ...room, rawAmount, currency };
@@ -657,7 +655,7 @@ export default function TripNew() {
       // Accommodation auto-assigns rooms from the participants (L7/L8 private,
       // L1-L6 shared by gender). User can still override afterwards.
       const tripDays = computeTripDays(startDate, endDate);
-      const autoRooms = autoAssignRooms(participants, tripDays, destType, selectedDest);
+      const autoRooms = autoAssignRooms(participants, tripDays, destType);
       setBlocks((prev) => [
         ...prev,
         { id: crypto.randomUUID(), categoryName: firstFree, subItems: autoRooms },
@@ -688,7 +686,7 @@ export default function TripNew() {
         // Auto-assign rooms for the new accommodation block (clears any
         // sub-items carried over from the previous category type first).
         const tripDays = computeTripDays(startDate, endDate);
-        const autoRooms = autoAssignRooms(participants, tripDays, destType, selectedDest);
+        const autoRooms = autoAssignRooms(participants, tripDays, destType);
         return prev.map((b, i) => (i === idx ? { ...updated, subItems: autoRooms } : b));
       }
       if (isPersonAutoCategory(updated.categoryName) && participants.length > 0) {
