@@ -85,7 +85,7 @@ const PERSON_MATCH_KEYWORDS = [
 // Bug 4: hardcoded suggestions for ເງິນແຮ / ສະສາງ categories
 const NGIN_HAE_KEYWORDS = ["ເງິນແຮ", "ສະສາງ"];
 const NGIN_HAE_SUGGESTIONS = [
-  "ຄ່າອາຫານ", "ຄ່າເດີນທາງ", "ຄ່າຮັບຮອງ", "ຄ່າລົງທະບຽນ", "ຄ່າທິບ", "ຄ່າອື່ນໆ",
+  "ຄ່າອາຫານ", "ຄ່າເດີນທາງ", "ຄ່າຮັບຮອງ (VIP)", "ຄ່າລົງທະບຽນ", "ຄ່າທິບ", "ຄ່າອື່ນໆ",
 ];
 
 function isPersonAutoCategory(name: string): boolean {
@@ -161,10 +161,11 @@ function getAutoSubItems(
       dailyRate = p.perDiemRate;
     }
 
-    // Overseas: only female non-presidents get 70% (president presence rule)
+    // Overseas: when an L8 president is present, ALL female participants get 70%
+    // (including a female president herself), per the business rule.
     // Domestic: all non-presidents get 70%
     const applyReduction = isOverseas
-      ? (hasPresident && !isPresident && isFemale)
+      ? (hasPresident && isFemale)
       : (hasPresident && !isPresident);
 
     if (applyReduction) {

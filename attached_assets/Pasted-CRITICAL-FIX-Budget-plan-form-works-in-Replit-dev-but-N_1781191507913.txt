@@ -1,0 +1,76 @@
+CRITICAL FIX: Budget plan form works in Replit dev but NOT in production browser.
+This is a build cache problem. Fix it completely.
+
+════════════════════════════════════
+STEP 1 — FIX VITE BUILD CONFIG
+════════════════════════════════════
+Open vite.config.ts and update the build section to force new file hashes:
+
+  export default defineConfig({
+    build: {
+      rollupOptions: {
+        output: {
+          entryFileNames: 'assets/[name]-[hash].js',
+          chunkFileNames: 'assets/[name]-[hash].js', 
+          assetFileNames: 'assets/[name]-[hash].[ext]',
+        }
+      }
+    },
+    // ... rest of config
+  })
+
+════════════════════════════════════
+STEP 2 — FIX AUTO FILL LOGIC
+════════════════════════════════════
+The budget plan category auto-fill (participant names → sub-items) 
+must NOT depend on any async API call or useEffect with timing issues.
+
+Find the BudgetPlanForm component. The auto-fill logic must:
+1. Run synchronously from trip.participants data that is already 
+   loaded in the form state (do NOT re-fetch from API)
+2. Trigger immediately when a category block is added or when 
+   participants change — use useMemo or derive directly from state
+3. NOT use setTimeout or delayed loading
+
+Categories that get participant names as sub-items:
+- "ຄ່າປີ້ຍົນໄປ-ກັບ" → one row per participant: { name: participant.name, amount: 0 }
+- "ອັດຕາກິນຂອງພະນັກງານ" → one row per participant with per_diem rate:
+    domestic: look up employee_levels[participant.level].domestic_rate (LAK)
+    overseas: look up overseas_allowances[participant.level].meal_usd (USD)
+- "ຄ່າວີຊາ" → one row per participant: { name: participant.name, amount: 0 }
+- "ຄ່າທີ່ພັກ" → group by room rules (L7-L8 = private, L1-L6 = shared by gender)
+
+════════════════════════════════════
+STEP 3 — FIX 4 FORM BUGS
+════════════════════════════════════
+
+BUG A — 70% meal rate note:
+When trip.destination is OVERSEAS and any participant has level = 8 (President),
+show a yellow warning box inside "ອັດຕາກິນຂອງພະນັກງານ" section:
+  "⚠️ ມີປະທານ (L8) ຮ່ວມ: ອັດຕາກິນຂອງຜູ້ຍິງທຸກຄົນ = 70% ຂອງອັດຕາມາດຕະຖານ"
+Apply the 70% multiplier to all female participants' meal_usd amounts automatically.
+
+BUG B — Category switch does not reset sub-items:
+When user changes a category block's type (e.g., from "ວີຊາ" to "ເງິນແຮ"):
+→ Clear all existing sub-items first
+→ Then apply auto-fill for the new category type
+
+BUG C — "ເງິນແຮ" sub-item suggestions not showing:
+When category = "ເງິນແຮ" or "ສະສາງ", clicking the sub-item description 
+field must show these suggestion chips immediately:
+  [ຄ່າອາຫານ] [ຄ່າເດີນທາງ] [ຄ່າຮັບຮອງ (VIP)] 
+  [ຄ່າລົງທະບຽນ] [ຄ່າທິບ] [ຄ່າອື່ນໆ]
+Clicking a chip fills the description field.
+
+BUG D — Per diem rates not loading from DB:
+The overseas_allowances and employee_levels tables exist in the database.
+Make sure the form pre-loads these rate tables when the trip form mounts,
+stores them in component state, and uses them for auto-fill calculations.
+Do not hardcode rates — always read from the database tables.
+
+════════════════════════════════════
+STEP 4 — FORCE REPUBLISH
+════════════════════════════════════
+After all fixes: trigger a full production rebuild.
+The deployed site must serve the new JS bundle with updated hash filenames
+so the browser cannot use the old cached version.

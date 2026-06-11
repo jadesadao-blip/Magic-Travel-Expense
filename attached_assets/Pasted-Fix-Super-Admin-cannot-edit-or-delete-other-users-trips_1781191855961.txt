@@ -1,0 +1,62 @@
+Fix: Super Admin cannot edit or delete other users' trips and expenses in production.
+
+This needs fixes in BOTH frontend and backend.
+
+════════════════════════════════════
+BACKEND FIXES
+════════════════════════════════════
+
+In ALL trip and expense API routes, add Super Admin bypass BEFORE 
+the ownership check:
+
+File: server/routes/trips.ts (or similar)
+─────────────────────────────────────
+// PUT /api/trips/:id — Edit trip
+const trip = await db.query.trips.findFirst({ where: eq(trips.id, tripId) })
+if (!trip) return res.status(404).json({ error: 'Not found' })
+
+// ADD THIS: Super Admin bypasses ownership check
+const isSuperAdmin = req.user.role === 'SUPER_ADMIN'
+if (!isSuperAdmin && trip.created_by !== req.user.id) {
+  return res.status(403).json({ error: 'Forbidden' })
+}
+
+Apply same bypass to:
+□ PUT /api/trips/:id (edit trip)
+□ DELETE /api/trips/:id (delete trip) — cascade delete:
+    daily_expenses, budget_categories, exchange_logs, 
+    per_diem_records, trip_collaborators, attachments
+□ PUT /api/expenses/:id (edit expense)
+□ DELETE /api/expenses/:id (delete expense)
+□ Any other route that checks trip/expense ownership
+
+════════════════════════════════════
+FRONTEND FIXES
+════════════════════════════════════
+
+1. TRIP LIST PAGE — trip cards:
+   When currentUser.role === 'SUPER_ADMIN', show a kebab menu (⋮) 
+   on EVERY trip card (even trips by other users) with options:
+   - "ເປີດດູ" → navigate to trip detail
+   - "ແກ້ໄຂ" → navigate to edit form
+   - "ລົບ" → show confirm dialog then DELETE
+
+2. TRIP DETAIL PAGE:
+   When currentUser.role === 'SUPER_ADMIN', always show:
+   - "ແກ້ໄຂ" button in the header (even if not trip owner)
+   - "ລົບແຜນເດີນທາງ" button with red confirm dialog:
+     "ລົບ '[trip name]' ແທ້ບໍ່? ຂໍ້ມູນທັງໝົດຈະຖືກລົບຖາວອນ"
+
+3. EXPENSE LIST inside trip detail:
+   When currentUser.role === 'SUPER_ADMIN', show Edit + Delete 
+   buttons on every expense row (not just own expenses)
+
+4. Check this logic in permission helper function:
+   Find canEditTrip() or similar util — make sure it returns true 
+   when user.role === 'SUPER_ADMIN' regardless of ownership.
+
+════════════════════════════════════
+TEST AFTER FIX
+════════════════════════════════════
+Login as Super Admin → go to trip owned by another user →
+confirm Edit and Delete buttons are visible and functional.
