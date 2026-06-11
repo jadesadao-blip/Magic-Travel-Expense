@@ -8,7 +8,7 @@ import {
   getGetTripQueryKey,
   getGetCurrentUserQueryKey,
 } from "@workspace/api-client-react";
-import type { Trip } from "@workspace/api-client-react";
+
 import { Plus, Plane, Loader2, MapPin } from "lucide-react";
 import {
   Dialog,
@@ -87,7 +87,7 @@ export default function GlobalAddExpense() {
       });
       return;
     }
-    if ((ownTrips?.length ?? 0) === 0) {
+    if (!ownTrips || ownTrips.length === 0) {
       setNoTripsDialogOpen(true);
       return;
     }

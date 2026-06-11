@@ -26,7 +26,7 @@ import React from "react";
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { TripSummary as ApiTripSummary } from "@workspace/api-client-react";
+import type { TripSummary as TripSummaryData } from "@workspace/api-client-react";
 
 // ---------------------------------------------------------------------------
 // Module mocks — must be registered before the component is imported.
@@ -100,7 +100,7 @@ const ADVANCE_RECORDS = [
   },
 ];
 
-function makeSummary(overrides: Partial<ApiTripSummary> = {}): ApiTripSummary {
+function makeSummary(overrides: Partial<TripSummaryData> = {}): TripSummaryData {
   return {
     tripId: 10,
     tripName: "Test Trip",
@@ -118,7 +118,7 @@ function makeSummary(overrides: Partial<ApiTripSummary> = {}): ApiTripSummary {
   };
 }
 
-function mockSummary(overrides: Partial<ApiTripSummary> = {}) {
+function mockSummary(overrides: Partial<TripSummaryData> = {}) {
   vi.mocked(useGetTripSummary).mockReturnValue({
     data: makeSummary(overrides),
     isLoading: false,
@@ -155,7 +155,7 @@ describe("TripSummary — advance cash totals", () => {
   });
 
   it("renders 0 ₭ for both advance cash fields when the fields are absent from the summary", () => {
-    const summaryWithoutAdvance: ApiTripSummary = {
+    const summaryWithoutAdvance: TripSummaryData = {
       tripId: 10,
       tripName: "Bare Trip",
       ownerName: "Bob",

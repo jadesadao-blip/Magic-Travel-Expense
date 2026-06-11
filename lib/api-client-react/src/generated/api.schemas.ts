@@ -18,6 +18,8 @@ export interface Pagination {
   hasPrev: boolean;
 }
 
+export type TripsPagination = Pagination;
+
 export interface PaginatedTrips {
   data: Trip[];
   pagination: Pagination;
@@ -315,8 +317,13 @@ export interface Expense {
   createdAt: string;
   /** @nullable */
   recordedByUser?: { userId: number; name: string | null; avatarUrl?: string | null } | null;
-  /** @nullable */
-  budgetWarning?: { categoryName: string; allocatedLak: number; actualLak: number; over: number; overagePercent: number } | null;
+  budgetWarning?: {
+    categoryName: string;
+    allocatedLak: number;
+    actualLak: number;
+    overageAmountLak: number;
+    overagePercent: number;
+  };
 }
 
 /**
