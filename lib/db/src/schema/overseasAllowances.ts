@@ -7,6 +7,9 @@ export const overseasAllowancesTable = pgTable(
     country: text("country").notNull(),
     level: integer("level").notNull(),
     mealRate: doublePrecision("meal_rate").notNull().default(0),
+    accommodationRate: doublePrecision("accommodation_rate").notNull().default(0),
+    transportRate: doublePrecision("transport_rate").notNull().default(0),
+    notes: text("notes"),
   },
   (t) => [unique("overseas_allowances_country_level").on(t.country, t.level)],
 );

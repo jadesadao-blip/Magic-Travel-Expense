@@ -49,10 +49,13 @@ async function listOverseasAllowances(req: Request, res: Response): Promise<void
 }
 
 async function createOverseasAllowance(req: Request, res: Response): Promise<void> {
-  const { country, level, mealRate } = req.body as {
+  const { country, level, mealRate, accommodationRate, transportRate, notes } = req.body as {
     country?: unknown;
     level?: unknown;
     mealRate?: unknown;
+    accommodationRate?: unknown;
+    transportRate?: unknown;
+    notes?: unknown;
   };
   if (
     typeof country !== "string" ||
@@ -68,7 +71,14 @@ async function createOverseasAllowance(req: Request, res: Response): Promise<voi
   }
   const [created] = await db
     .insert(overseasAllowancesTable)
-    .values({ country: country.trim(), level, mealRate })
+    .values({
+      country: country.trim(),
+      level,
+      mealRate,
+      accommodationRate: typeof accommodationRate === "number" && accommodationRate >= 0 ? accommodationRate : 0,
+      transportRate: typeof transportRate === "number" && transportRate >= 0 ? transportRate : 0,
+      notes: typeof notes === "string" && notes.trim().length > 0 ? notes.trim() : null,
+    })
     .returning();
   res.status(201).json(created);
 }
@@ -79,14 +89,24 @@ async function patchOverseasAllowance(req: Request, res: Response): Promise<void
     res.status(400).json({ error: "Invalid id" });
     return;
   }
-  const { mealRate } = req.body as { mealRate?: unknown };
-  if (typeof mealRate !== "number" || mealRate < 0) {
-    res.status(400).json({ error: "mealRate must be a non-negative number" });
+  const { mealRate, accommodationRate, transportRate, notes } = req.body as {
+    mealRate?: unknown;
+    accommodationRate?: unknown;
+    transportRate?: unknown;
+    notes?: unknown;
+  };
+  const patch: Partial<typeof overseasAllowancesTable.$inferInsert> = {};
+  if (typeof mealRate === "number" && mealRate >= 0) patch.mealRate = mealRate;
+  if (typeof accommodationRate === "number" && accommodationRate >= 0) patch.accommodationRate = accommodationRate;
+  if (typeof transportRate === "number" && transportRate >= 0) patch.transportRate = transportRate;
+  if (typeof notes === "string") patch.notes = notes.trim() || null;
+  if (Object.keys(patch).length === 0) {
+    res.status(400).json({ error: "At least one field (mealRate, accommodationRate, transportRate, notes) is required" });
     return;
   }
   const [updated] = await db
     .update(overseasAllowancesTable)
-    .set({ mealRate })
+    .set(patch)
     .where(eq(overseasAllowancesTable.id, id))
     .returning();
   if (!updated) {
@@ -94,6 +114,29 @@ async function patchOverseasAllowance(req: Request, res: Response): Promise<void
     return;
   }
   res.json(updated);
+}
+
+async function lookupOverseasAllowance(req: Request, res: Response): Promise<void> {
+  const { country, level } = req.query as { country?: string; level?: string };
+  if (!country || country.trim().length === 0) {
+    res.status(400).json({ error: "country query param is required" });
+    return;
+  }
+  const lvl = Number(level);
+  if (!level || !Number.isInteger(lvl) || lvl <= 0) {
+    res.status(400).json({ error: "level query param must be a positive integer" });
+    return;
+  }
+  const [row] = await db
+    .select()
+    .from(overseasAllowancesTable)
+    .where(and(eq(overseasAllowancesTable.country, country.trim()), eq(overseasAllowancesTable.level, lvl)))
+    .limit(1);
+  if (!row) {
+    res.status(404).json({ error: "ບໍ່ພົບຂໍ້ມູນ" });
+    return;
+  }
+  res.json(row);
 }
 
 async function deleteOverseasAllowance(req: Request, res: Response): Promise<void> {
@@ -115,6 +158,7 @@ async function deleteOverseasAllowance(req: Request, res: Response): Promise<voi
 
 // ── Legacy overseas allowance paths (/overseas-allowances) ───────────────────
 
+router.get("/overseas-allowances/lookup", requireAuth, lookupOverseasAllowance);
 router.get("/overseas-allowances", requireAuth, listOverseasAllowances);
 router.post("/overseas-allowances", requireAuth, requireAdminOrSuperAdmin, createOverseasAllowance);
 router.patch("/overseas-allowances/:id", requireAuth, requireAdminOrSuperAdmin, patchOverseasAllowance);
