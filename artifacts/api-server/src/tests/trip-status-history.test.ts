@@ -22,6 +22,14 @@
  *     - REJECTED transition without a reason returns 400 (no insert)
  *     - Forbidden transition returns 403 (no insert)
  *
+ *   POST /status — notification payloads
+ *     - SUBMITTED notifies the approver (correct userId, type, title, message)
+ *     - No notification when approverId is null
+ *     - No notification when approverId equals the acting user
+ *     - APPROVED notifies the trip owner (correct userId, type, title, message)
+ *     - REJECTED notifies the trip owner with reason embedded in message
+ *     - No notification when the acting user is also the trip owner (APPROVED)
+ *
  * All DB interactions are stubbed — no real Postgres calls are made.
  */
 
@@ -56,6 +64,9 @@ const state = vi.hoisted(() => ({
 
   // Captures what was passed to db.insert(tripStatusHistoryTable).values(...)
   insertedHistoryValues: null as Record<string, unknown> | null,
+
+  // Captures what was passed to db.insert(notificationsTable).values(...)
+  insertedNotificationValues: null as Record<string, unknown> | null,
 
   // Call counters reset in beforeEach
   selectCallCount: 0,
@@ -236,16 +247,17 @@ vi.mock("@workspace/db", () => ({
       };
     },
 
-    // Only count/record inserts for tripStatusHistoryTable; ignore settlements
-    // and notifications (the status route sends a notification on each
-    // successful transition, which is a separate insert we don't test here).
+    // Route insert calls based on which table is being written to:
+    //   - tripSettlementsTable  → no-op (not counted or recorded)
+    //   - notificationsTable    → captured in state.insertedNotificationValues
+    //   - everything else       → counted in state.insertCallCount and recorded
+    //                             in state.insertedHistoryValues (history table)
     insert: function (table: any) {
       return {
         values: function (values: unknown) {
-          if (
-            table.__table !== "tripSettlements" &&
-            table.__table !== "notifications"
-          ) {
+          if (table.__table === "notifications") {
+            state.insertedNotificationValues = values as Record<string, unknown>;
+          } else if (table.__table !== "tripSettlements") {
             state.insertCallCount++;
             state.insertedHistoryValues = values as Record<string, unknown>;
           }
@@ -662,5 +674,174 @@ describe("POST /api/trips/:tripId/status — audit row insertion", () => {
 
     expect(res.status).toBe(400);
     expect(state.insertCallCount).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tests: POST /api/trips/:tripId/status — notification payloads
+// ---------------------------------------------------------------------------
+
+describe("POST /api/trips/:tripId/status — notification payloads", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.selectCallCount = 0;
+    state.updateCallCount = 0;
+    state.insertCallCount = 0;
+    state.insertedHistoryValues = null;
+    state.insertedNotificationValues = null;
+    state.secondSelectResult = [];
+    state.requestingUser = {
+      id: 1,
+      role: "EMPLOYEE",
+      clerkUserId: "test_clerk_user",
+      fullName: "Test User",
+      email: null,
+    };
+  });
+
+  // -------------------------------------------------------------------------
+  // SUBMITTED → approver notified
+  // -------------------------------------------------------------------------
+
+  it("sends a TRIP_SUBMITTED notification to the approver when the trip is submitted", async () => {
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "ACTIVE", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    // approverId 10 is different from the acting user (id 1)
+    state.updatedTripRow = makeTripRow({ status: "SUBMITTED", approverId: 10 });
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "SUBMITTED" });
+
+    expect(res.status).toBe(200);
+    expect(state.insertedNotificationValues).toMatchObject({
+      userId: 10,
+      tripId: 42,
+      type: "TRIP_SUBMITTED",
+      title: "ການເດີນທາງຖືກສົ່ງສໍາລັບການອະນຸມັດ",
+      message: 'Test User ໄດ້ສົ່ງ "Test Trip" ສໍາລັບການອະນຸມັດ',
+    });
+  });
+
+  it("sends no notification when SUBMITTED and approverId is null", async () => {
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "ACTIVE", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    state.updatedTripRow = makeTripRow({ status: "SUBMITTED", approverId: null });
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "SUBMITTED" });
+
+    expect(res.status).toBe(200);
+    expect(state.insertedNotificationValues).toBeNull();
+  });
+
+  it("sends no notification when SUBMITTED and approverId equals the acting user", async () => {
+    // user.id = 1, approverId = 1 → no notification (self-approval guard)
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "ACTIVE", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    state.updatedTripRow = makeTripRow({ status: "SUBMITTED", approverId: 1 });
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "SUBMITTED" });
+
+    expect(res.status).toBe(200);
+    expect(state.insertedNotificationValues).toBeNull();
+  });
+
+  // -------------------------------------------------------------------------
+  // APPROVED → owner notified
+  // -------------------------------------------------------------------------
+
+  it("sends a TRIP_APPROVED notification to the owner when a PRESIDENT approves", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      id: 5,
+      role: "PRESIDENT",
+      fullName: "President User",
+    };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "SUBMITTED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    // ownerId 1 is different from the acting user (id 5)
+    state.updatedTripRow = makeTripRow({ status: "APPROVED", ownerId: 1 });
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "APPROVED" });
+
+    expect(res.status).toBe(200);
+    expect(state.insertedNotificationValues).toMatchObject({
+      userId: 1,
+      tripId: 42,
+      type: "TRIP_APPROVED",
+      title: "ການເດີນທາງໄດ້ຮັບການອະນຸມັດ",
+      message: '"Test Trip" ໄດ້ຮັບການອະນຸມັດໂດຍ President User',
+    });
+  });
+
+  it("sends no notification when the acting user is also the trip owner (APPROVED)", async () => {
+    // ownerId === user.id → no notification
+    state.requestingUser = {
+      ...state.requestingUser,
+      id: 1,
+      role: "PRESIDENT",
+      fullName: "President User",
+    };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "SUBMITTED", ownerId: 1 }),
+      ownerName: "President User",
+    };
+    state.updatedTripRow = makeTripRow({ status: "APPROVED", ownerId: 1 });
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "APPROVED" });
+
+    expect(res.status).toBe(200);
+    expect(state.insertedNotificationValues).toBeNull();
+  });
+
+  // -------------------------------------------------------------------------
+  // REJECTED → owner notified with reason in message
+  // -------------------------------------------------------------------------
+
+  it("sends a TRIP_REJECTED notification to the owner with the reason in the message", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      id: 5,
+      role: "PRESIDENT",
+      fullName: "President User",
+    };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "SUBMITTED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    state.updatedTripRow = makeTripRow({
+      status: "REJECTED",
+      ownerId: 1,
+      rejectionNote: "Budget exceeded",
+    });
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "REJECTED", reason: "Budget exceeded" });
+
+    expect(res.status).toBe(200);
+    expect(state.insertedNotificationValues).toMatchObject({
+      userId: 1,
+      tripId: 42,
+      type: "TRIP_REJECTED",
+      title: "ການເດີນທາງຖືກປະຕິເສດ",
+      message: '"Test Trip" ຖືກປະຕິເສດໂດຍ President User: Budget exceeded',
+    });
   });
 });
