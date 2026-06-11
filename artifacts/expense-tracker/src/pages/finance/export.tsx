@@ -105,7 +105,10 @@ export default function FinanceExportPage() {
     setHistoryLoading(true);
     setHistoryError(null);
     try {
-      const res = await fetch("/api/export/history");
+      const since = new Date();
+      since.setDate(since.getDate() - 90);
+      const sinceStr = since.toISOString().split("T")[0];
+      const res = await fetch(`/api/export/history?since=${sinceStr}`);
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
         throw new Error((d as { error?: string }).error ?? `HTTP ${res.status}`);
