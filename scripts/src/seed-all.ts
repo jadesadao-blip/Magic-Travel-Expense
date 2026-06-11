@@ -12,7 +12,7 @@
  */
 
 import { db, employeeLevelsTable, overseasAllowancesTable, usersTable, advanceCashSubCategoriesTable } from "@workspace/db";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, and } from "drizzle-orm";
 
 // ── 1. Stale-row cleanup ───────────────────────────────────────────────────────
 
@@ -95,17 +95,27 @@ async function seedAllowances() {
     }
   }
 
-  console.log("\n🌏 Overseas Allowances (overseas_allowances — ON CONFLICT DO UPDATE):\n");
+  console.log("\n🌏 Overseas Allowances (overseas_allowances — SELECT then UPDATE/INSERT):\n");
   for (const entry of OVERSEAS) {
     for (const [lvlStr, mealRate] of Object.entries(entry.rates)) {
       const level = Number(lvlStr);
-      await db
-        .insert(overseasAllowancesTable)
-        .values({ country: entry.country, countryCode: entry.countryCode, level, mealRate })
-        .onConflictDoUpdate({
-          target: [overseasAllowancesTable.countryCode, overseasAllowancesTable.level],
-          set: { mealRate, country: entry.country },
-        });
+      const [existing] = await db
+        .select({ id: overseasAllowancesTable.id })
+        .from(overseasAllowancesTable)
+        .where(and(
+          eq(overseasAllowancesTable.country, entry.country),
+          eq(overseasAllowancesTable.level, level),
+        ));
+      if (existing) {
+        await db
+          .update(overseasAllowancesTable)
+          .set({ mealRate })
+          .where(eq(overseasAllowancesTable.id, existing.id));
+      } else {
+        await db
+          .insert(overseasAllowancesTable)
+          .values({ country: entry.country, level, mealRate });
+      }
     }
     console.log(`  ✓ ${entry.country}`);
   }
