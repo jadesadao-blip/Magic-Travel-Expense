@@ -649,8 +649,15 @@ function AddExchangeForm({ tripId, onSave, onCancel }: AddExchangeFormProps) {
         },
       });
       onSave();
-    } catch {
-      toast({ variant: "destructive", title: "ບັນທຶກລົ້ມເຫລວ" });
+    } catch (err) {
+      const msg =
+        (err as { data?: { error?: string } })?.data?.error ||
+        (err instanceof Error ? err.message : undefined);
+      toast({
+        variant: "destructive",
+        title: "ບັນທຶກລົ້ມເຫລວ",
+        description: msg || undefined,
+      });
     }
   };
 
@@ -731,8 +738,15 @@ function EditExchangeForm({ tripId, log, onSave, onCancel }: EditExchangeFormPro
         },
       });
       onSave();
-    } catch {
-      toast({ variant: "destructive", title: "ແກ້ໄຂລົ້ມເຫລວ" });
+    } catch (err) {
+      const msg =
+        (err as { data?: { error?: string } })?.data?.error ||
+        (err instanceof Error ? err.message : undefined);
+      toast({
+        variant: "destructive",
+        title: "ແກ້ໄຂລົ້ມເຫລວ",
+        description: msg || undefined,
+      });
     }
   };
 
