@@ -1,10 +1,22 @@
 /**
- * Component tests for advance cash totals on the TripSummary page.
+ * Component tests for the advance cash feature on the TripSummary page.
  *
  * What is covered:
- *  - totalAdvanceLak is rendered with the correct formatted value (₭)
- *  - remainingAdvanceLak is rendered with the correct formatted value (₭)
- *  - A trip with no advance cash records shows 0 ₭ for both fields
+ *  Totals (balance card):
+ *   - totalAdvanceLak is rendered with the correct formatted value (₭)
+ *   - remainingAdvanceLak is rendered with the correct formatted value (₭)
+ *   - A trip with no advance cash records shows 0 ₭ for both fields
+ *
+ *  Section visibility:
+ *   - "ເງິນທົດລອງ" section heading appears when advanceCashRecords is non-empty
+ *   - Section is absent when advanceCashRecords is an empty array
+ *   - Section is absent when advanceCashRecords is undefined
+ *   - Record rows (givenByName) are rendered when the section is present
+ *
+ *  Toggle (collapse / expand):
+ *   - Section content is visible by default (expanded)
+ *   - Clicking the toggle button collapses the content
+ *   - Clicking the toggle button again re-expands the content
  *
  * All data hooks from @workspace/api-client-react are mocked so this suite
  * runs entirely offline without network calls or a real API server.
@@ -13,6 +25,7 @@
 import React from "react";
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { TripSummary as ApiTripSummary } from "@workspace/api-client-react";
 
 // ---------------------------------------------------------------------------
@@ -66,15 +79,36 @@ import TripSummary from "../summary";
 
 const { useGetTripSummary } = await import("@workspace/api-client-react");
 
+const ADVANCE_RECORDS = [
+  {
+    id: 1,
+    givenByName: "Finance Manager",
+    givenAt: "2024-01-15T00:00:00Z",
+    amount: 5_000_000,
+    amountLak: 5_000_000,
+    currency: "LAK" as const,
+    note: "Travel advance",
+  },
+  {
+    id: 2,
+    givenByName: "Dept Head",
+    givenAt: "2024-01-16T00:00:00Z",
+    amount: 500,
+    amountLak: 9_000_000,
+    currency: "USD" as const,
+    note: null,
+  },
+];
+
 function makeSummary(overrides: Partial<ApiTripSummary> = {}): ApiTripSummary {
   return {
     tripId: 10,
     tripName: "Test Trip",
     ownerName: "Alice",
     baseCurrency: "LAK",
-    totalBudget: 5000000,
-    totalSpent: 3000000,
-    balance: 2000000,
+    totalBudget: 5_000_000,
+    totalSpent: 3_000_000,
+    balance: 2_000_000,
     balanceType: "REFUND",
     totalAdvanceLak: 0,
     remainingAdvanceLak: 0,
@@ -84,16 +118,20 @@ function makeSummary(overrides: Partial<ApiTripSummary> = {}): ApiTripSummary {
   };
 }
 
+function mockSummary(overrides: Partial<ApiTripSummary> = {}) {
+  vi.mocked(useGetTripSummary).mockReturnValue({
+    data: makeSummary(overrides),
+    isLoading: false,
+  } as ReturnType<typeof useGetTripSummary>);
+}
+
 // ---------------------------------------------------------------------------
-// Tests
+// Tests — totals (balance card)
 // ---------------------------------------------------------------------------
 
 describe("TripSummary — advance cash totals", () => {
   it("renders totalAdvanceLak and remainingAdvanceLak with the correct formatted values", () => {
-    vi.mocked(useGetTripSummary).mockReturnValue({
-      data: makeSummary({ totalAdvanceLak: 14000000, remainingAdvanceLak: 6000000 }),
-      isLoading: false,
-    } as ReturnType<typeof useGetTripSummary>);
+    mockSummary({ totalAdvanceLak: 14_000_000, remainingAdvanceLak: 6_000_000 });
 
     render(<TripSummary />);
 
@@ -105,10 +143,7 @@ describe("TripSummary — advance cash totals", () => {
   });
 
   it("renders 0 ₭ for both advance cash fields when no advance cash records exist", () => {
-    vi.mocked(useGetTripSummary).mockReturnValue({
-      data: makeSummary({ totalAdvanceLak: 0, remainingAdvanceLak: 0 }),
-      isLoading: false,
-    } as ReturnType<typeof useGetTripSummary>);
+    mockSummary({ totalAdvanceLak: 0, remainingAdvanceLak: 0 });
 
     render(<TripSummary />);
 
@@ -145,5 +180,90 @@ describe("TripSummary — advance cash totals", () => {
 
     const zeroBadges = screen.getAllByText("0 ₭");
     expect(zeroBadges.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tests — section visibility
+// ---------------------------------------------------------------------------
+
+describe("TripSummary — advance cash section visibility", () => {
+  it("renders the section heading when advanceCashRecords is non-empty", () => {
+    mockSummary({ advanceCashRecords: ADVANCE_RECORDS });
+
+    render(<TripSummary />);
+
+    expect(
+      screen.getByRole("heading", { name: /ເງິນທົດລອງ/ })
+    ).toBeInTheDocument();
+  });
+
+  it("renders record rows (givenByName) when advanceCashRecords is non-empty", () => {
+    mockSummary({ advanceCashRecords: ADVANCE_RECORDS });
+
+    render(<TripSummary />);
+
+    expect(screen.getByText("Finance Manager")).toBeInTheDocument();
+    expect(screen.getByText("Dept Head")).toBeInTheDocument();
+  });
+
+  it("does not render the section heading when advanceCashRecords is an empty array", () => {
+    mockSummary({ advanceCashRecords: [] });
+
+    render(<TripSummary />);
+
+    expect(
+      screen.queryByRole("heading", { name: /ເງິນທົດລອງ/ })
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not render the section heading when advanceCashRecords is undefined", () => {
+    mockSummary({ advanceCashRecords: undefined });
+
+    render(<TripSummary />);
+
+    expect(
+      screen.queryByRole("heading", { name: /ເງິນທົດລອງ/ })
+    ).not.toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tests — toggle (collapse / expand)
+// ---------------------------------------------------------------------------
+
+describe("TripSummary — advance cash section toggle", () => {
+  it("shows record rows by default (section starts expanded)", () => {
+    mockSummary({ advanceCashRecords: ADVANCE_RECORDS });
+
+    render(<TripSummary />);
+
+    expect(screen.getByText("Finance Manager")).toBeInTheDocument();
+    expect(screen.getByText("Dept Head")).toBeInTheDocument();
+  });
+
+  it("collapses the record rows when the toggle button is clicked", async () => {
+    mockSummary({ advanceCashRecords: ADVANCE_RECORDS });
+
+    render(<TripSummary />);
+
+    const toggleBtn = screen.getByRole("button", { name: /ເງິນທົດລອງ/ });
+    await userEvent.click(toggleBtn);
+
+    expect(screen.queryByText("Finance Manager")).not.toBeInTheDocument();
+    expect(screen.queryByText("Dept Head")).not.toBeInTheDocument();
+  });
+
+  it("re-expands the record rows when the toggle button is clicked a second time", async () => {
+    mockSummary({ advanceCashRecords: ADVANCE_RECORDS });
+
+    render(<TripSummary />);
+
+    const toggleBtn = screen.getByRole("button", { name: /ເງິນທົດລອງ/ });
+    await userEvent.click(toggleBtn);
+    await userEvent.click(toggleBtn);
+
+    expect(screen.getByText("Finance Manager")).toBeInTheDocument();
+    expect(screen.getByText("Dept Head")).toBeInTheDocument();
   });
 });
