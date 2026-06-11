@@ -104,7 +104,8 @@ export default function Dashboard() {
   const { data: tripsResult, isLoading: tripsLoading } = useListTrips({
     query: { queryKey: getListTripsQueryKey() },
   });
-  const trips = ((tripsResult as any)?.data ?? tripsResult ?? []) as Trip[];
+  const tripsUnknown = tripsResult as unknown as { data: Trip[] } | Trip[] | undefined;
+  const trips: Trip[] = (Array.isArray(tripsUnknown) ? tripsUnknown : (tripsUnknown as { data: Trip[] } | undefined)?.data) ?? [];
   const { user: clerkUser } = useUser();
 
   const isExec = user?.role === "PRESIDENT" || user?.role === "ADMIN";

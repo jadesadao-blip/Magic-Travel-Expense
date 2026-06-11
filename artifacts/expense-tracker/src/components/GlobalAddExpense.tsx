@@ -8,6 +8,7 @@ import {
   getGetTripQueryKey,
   getGetCurrentUserQueryKey,
 } from "@workspace/api-client-react";
+import type { Trip } from "@workspace/api-client-react";
 import { Plus, Plane, Loader2, MapPin } from "lucide-react";
 import {
   Dialog,
@@ -35,12 +36,13 @@ export default function GlobalAddExpense() {
   const { data: tripsResult } = useListTrips({
     query: { queryKey: getListTripsQueryKey() },
   });
-  const trips = (tripsResult as any)?.data ?? (Array.isArray(tripsResult) ? tripsResult : undefined);
+  const tripsUnknown = tripsResult as unknown as { data: Trip[] } | Trip[] | undefined;
+  const trips: Trip[] | undefined = Array.isArray(tripsUnknown) ? tripsUnknown : (tripsUnknown as { data: Trip[] } | undefined)?.data;
   const isSuperAdmin = currentUser?.role === "SUPER_ADMIN";
   // SUPER_ADMIN can add expenses to any trip; others only to their own
   const ownTrips = isSuperAdmin
     ? trips
-    : trips?.filter((t: any) => t.ownerId === currentUser?.id);
+    : trips?.filter((t) => t.ownerId === currentUser?.id);
 
   const { data: tripDetail } = useGetTrip(selectedTripId ?? 0, {
     query: {
