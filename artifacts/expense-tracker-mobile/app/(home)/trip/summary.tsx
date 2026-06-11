@@ -1,7 +1,7 @@
 import { useGetTripSummary } from "@workspace/api-client-react";
 import { format } from "date-fns";
 import { useLocalSearchParams } from "expo-router";
-import { ChevronDown, ChevronUp } from "lucide-react-native";
+import { ChevronDown } from "lucide-react-native";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -48,6 +48,37 @@ function CollapsiblePanel({
       style={[{ overflow: "hidden", maxHeight, opacity: anim }, style]}
     >
       {children}
+    </Animated.View>
+  );
+}
+
+function AnimatedChevron({
+  expanded,
+  size,
+  color,
+}: {
+  expanded: boolean;
+  size: number;
+  color: string;
+}) {
+  const anim = useRef(new Animated.Value(expanded ? 1 : 0)).current;
+
+  useEffect(() => {
+    Animated.timing(anim, {
+      toValue: expanded ? 1 : 0,
+      duration: ANIM_DURATION,
+      useNativeDriver: true,
+    }).start();
+  }, [expanded]);
+
+  const rotate = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ["0deg", "180deg"],
+  });
+
+  return (
+    <Animated.View style={{ transform: [{ rotate }] }}>
+      <ChevronDown size={size} color={color} />
     </Animated.View>
   );
 }
@@ -271,11 +302,7 @@ export default function TripSummaryScreen() {
                     <Text style={s.advanceLak}>
                       ₭ {formatAmount(rec.amountLak)}
                     </Text>
-                    {isExpanded ? (
-                      <ChevronUp size={16} color={colors.mutedForeground} />
-                    ) : (
-                      <ChevronDown size={16} color={colors.mutedForeground} />
-                    )}
+                    <AnimatedChevron expanded={isExpanded} size={16} color={colors.mutedForeground} />
                   </View>
                 </TouchableOpacity>
 
@@ -405,11 +432,7 @@ export default function TripSummaryScreen() {
                     <Text style={s.dayAmount}>
                       ₭ {Math.round(day.totalLak).toLocaleString("en-US")}
                     </Text>
-                    {isDayExpanded ? (
-                      <ChevronUp size={14} color={colors.mutedForeground} />
-                    ) : (
-                      <ChevronDown size={14} color={colors.mutedForeground} />
-                    )}
+                    <AnimatedChevron expanded={isDayExpanded} size={14} color={colors.mutedForeground} />
                   </View>
                 </TouchableOpacity>
 
