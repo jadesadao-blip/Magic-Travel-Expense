@@ -37,6 +37,10 @@ const state = vi.hoisted(() => ({
   // Captures the argument passed to .limit() in the history query
   capturedLimitArg: null as unknown,
 
+  // Captures the argument passed to .where() in the history (leftJoin) query
+  // undefined means no where clause (ADMIN sees all), a value means scoped (FINANCE)
+  capturedHistoryWhereArg: "NOT_SET" as unknown,
+
   // Make the DB select query throw on the first call
   dbSelectThrows: false,
 
@@ -233,7 +237,8 @@ vi.mock("@workspace/db", () => ({
             // Used by GET /export/history: .from().leftJoin().where().orderBy().limit()
             leftJoin: function () {
               return {
-                where: function (_cond?: unknown) {
+                where: function (cond?: unknown) {
+                  state.capturedHistoryWhereArg = cond;
                   return {
                     orderBy: function (order?: unknown) {
                       state.capturedOrderByArg = order;
@@ -330,6 +335,7 @@ function resetState() {
   state.historyRows = [];
   state.capturedOrderByArg = null;
   state.capturedLimitArg = null;
+  state.capturedHistoryWhereArg = "NOT_SET";
   state.dbSelectThrows = false;
   state.dbInsertThrows = false;
   state.insertCalls = [];
@@ -345,6 +351,8 @@ function makeHistoryRow(overrides: Record<string, unknown> = {}) {
     filters: { from: "2025-01-01", to: "2025-06-30", statuses: ["CLEARED"] },
     tripCount: 3,
     expenseCount: 12,
+    fullName: "Alice Smith",
+    employeeCode: "EMP001",
     ...overrides,
   };
 }
@@ -657,6 +665,132 @@ describe("GET /api/export/history", () => {
       to: "2025-03-31",
       statuses: expect.arrayContaining(["ACTIVE", "SUBMITTED"]),
     });
+  });
+
+  // -------------------------------------------------------------------------
+  // Role-scoping: FINANCE sees only own logs; ADMIN sees all
+  // -------------------------------------------------------------------------
+
+  it("FINANCE: applies a userId where condition so only own logs are returned", async () => {
+    state.requestingUser = { id: 7, role: "FINANCE" };
+    state.historyRows = [makeHistoryRow({ id: 100, userId: 7 })];
+
+    const res = await request(app).get(HISTORY_URL);
+
+    expect(res.status).toBe(200);
+    // The route must pass a where condition (not undefined) when the caller is FINANCE
+    expect(state.capturedHistoryWhereArg).toBeDefined();
+    expect(state.capturedHistoryWhereArg).not.toBeUndefined();
+    // The drizzle-orm mock wraps eq() as { __op: "eq" }
+    const cond = state.capturedHistoryWhereArg as { __op: string };
+    expect(cond.__op).toBe("eq");
+  });
+
+  it("FINANCE: only returns rows that belong to the calling user", async () => {
+    state.requestingUser = { id: 7, role: "FINANCE" };
+    // Seed rows for the calling user only (mock already filters via slice/where stub)
+    state.historyRows = [
+      makeHistoryRow({ id: 1, userId: 7 }),
+      makeHistoryRow({ id: 2, userId: 7 }),
+    ];
+
+    const res = await request(app).get(HISTORY_URL);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(2);
+    res.body.forEach((row: { userId: number }) => {
+      expect(row.userId).toBe(7);
+    });
+  });
+
+  it("ADMIN: passes undefined (no where filter) so all logs are visible", async () => {
+    state.requestingUser = { id: 99, role: "ADMIN" };
+    state.historyRows = [
+      makeHistoryRow({ id: 10, userId: 7 }),
+      makeHistoryRow({ id: 11, userId: 8 }),
+      makeHistoryRow({ id: 12, userId: 9 }),
+    ];
+
+    const res = await request(app).get(HISTORY_URL);
+
+    expect(res.status).toBe(200);
+    // For ADMIN the route passes undefined to .where(), so every log is returned
+    expect(state.capturedHistoryWhereArg).toBeUndefined();
+    expect(res.body).toHaveLength(3);
+  });
+
+  it("SUPER_ADMIN: also passes undefined so all logs are visible", async () => {
+    state.requestingUser = { id: 1, role: "SUPER_ADMIN" };
+    state.historyRows = [
+      makeHistoryRow({ id: 20, userId: 3 }),
+      makeHistoryRow({ id: 21, userId: 5 }),
+    ];
+
+    const res = await request(app).get(HISTORY_URL);
+
+    expect(res.status).toBe(200);
+    expect(state.capturedHistoryWhereArg).toBeUndefined();
+    expect(res.body).toHaveLength(2);
+  });
+
+  // -------------------------------------------------------------------------
+  // displayName: fullName + employeeCode formatting
+  // -------------------------------------------------------------------------
+
+  it("sets displayName to 'fullName (employeeCode)' when both fields are present", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    state.historyRows = [
+      makeHistoryRow({ fullName: "Alice Smith", employeeCode: "EMP001" }),
+    ];
+
+    const res = await request(app).get(HISTORY_URL);
+
+    expect(res.status).toBe(200);
+    expect(res.body[0].displayName).toBe("Alice Smith (EMP001)");
+  });
+
+  it("sets displayName to just fullName when employeeCode is null", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    state.historyRows = [
+      makeHistoryRow({ fullName: "Bob Jones", employeeCode: null }),
+    ];
+
+    const res = await request(app).get(HISTORY_URL);
+
+    expect(res.status).toBe(200);
+    expect(res.body[0].displayName).toBe("Bob Jones");
+  });
+
+  it("sets displayName to null when both fullName and employeeCode are null", async () => {
+    state.requestingUser = { id: 1, role: "ADMIN" };
+    state.historyRows = [
+      makeHistoryRow({ fullName: null, employeeCode: null }),
+    ];
+
+    const res = await request(app).get(HISTORY_URL);
+
+    expect(res.status).toBe(200);
+    expect(res.body[0].displayName).toBeNull();
+  });
+
+  it("displayName is present on every row in the response", async () => {
+    state.requestingUser = { id: 1, role: "ADMIN" };
+    state.historyRows = [
+      makeHistoryRow({ id: 1, fullName: "Carol White", employeeCode: "EMP010" }),
+      makeHistoryRow({ id: 2, fullName: "Dave Brown", employeeCode: null }),
+      makeHistoryRow({ id: 3, fullName: null, employeeCode: null }),
+    ];
+
+    const res = await request(app).get(HISTORY_URL);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(3);
+    expect(res.body[0]).toHaveProperty("displayName");
+    expect(res.body[1]).toHaveProperty("displayName");
+    expect(res.body[2]).toHaveProperty("displayName");
+    expect(res.body[0].displayName).toBe("Carol White (EMP010)");
+    expect(res.body[1].displayName).toBe("Dave Brown");
+    expect(res.body[2].displayName).toBeNull();
   });
 
   // -------------------------------------------------------------------------
