@@ -110,6 +110,10 @@ vi.mock("../lib/reportExcel.js", () => ({
     if (state.excelThrows) throw new Error("Excel build failed");
     return Buffer.from("PK\x03\x04"); // ZIP/XLSX magic
   },
+  buildBatchExcel: async () => {
+    if (state.excelThrows) throw new Error("Batch Excel build failed");
+    return Buffer.from("PK\x03\x04"); // ZIP/XLSX magic
+  },
 }));
 
 vi.mock("drizzle-orm", async (importOriginal) => {
@@ -388,6 +392,81 @@ describe("GET /api/trips/:tripId/export/excel", () => {
     setTrip(1);
     state.excelThrows = true;
     const res = await request(app).get("/api/trips/7/export/excel");
+    expect(res.status).toBe(500);
+    expect(res.body).toHaveProperty("error");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tests — Batch Excel export
+// ---------------------------------------------------------------------------
+
+describe("GET /api/export/excel", () => {
+  beforeEach(() => {
+    state.requestingUser = { id: 1, role: "EMPLOYEE" };
+    state.tripRow = null;
+    state.pdfThrows = false;
+    state.excelThrows = false;
+  });
+
+  it("returns 403 for EMPLOYEE role", async () => {
+    state.requestingUser = { id: 1, role: "EMPLOYEE" };
+    const res = await request(app).get("/api/export/excel");
+    expect(res.status).toBe(403);
+  });
+
+  it("returns 403 for MANAGER role", async () => {
+    state.requestingUser = { id: 1, role: "MANAGER" };
+    const res = await request(app).get("/api/export/excel");
+    expect(res.status).toBe(403);
+  });
+
+  it("returns 200 with Excel content-type for FINANCE role", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    const res = await request(app).get("/api/export/excel");
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toMatch(/spreadsheetml/);
+    expect(res.headers["content-disposition"]).toMatch(/attachment/);
+    expect(res.headers["content-disposition"]).toMatch(/\.xlsx/);
+  });
+
+  it("returns 200 for ADMIN role", async () => {
+    state.requestingUser = { id: 1, role: "ADMIN" };
+    const res = await request(app).get("/api/export/excel");
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 200 for SUPER_ADMIN role", async () => {
+    state.requestingUser = { id: 1, role: "SUPER_ADMIN" };
+    const res = await request(app).get("/api/export/excel");
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 400 for malformed from date", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    const res = await request(app).get("/api/export/excel?from=not-a-date");
+    expect(res.status).toBe(400);
+  });
+
+  it("returns 400 for malformed to date", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    const res = await request(app).get("/api/export/excel?to=01-01-2025");
+    expect(res.status).toBe(400);
+  });
+
+  it("accepts valid date range and status filter", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    const res = await request(app).get(
+      "/api/export/excel?status=CLEARED&from=2025-01-01&to=2025-03-31",
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers["content-disposition"]).toMatch(/trips_batch_/);
+  });
+
+  it("returns 500 when the batch builder throws", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    state.excelThrows = true;
+    const res = await request(app).get("/api/export/excel");
     expect(res.status).toBe(500);
     expect(res.body).toHaveProperty("error");
   });

@@ -9,8 +9,14 @@ import {
   tripSettlementsTable,
   advanceCashRecordsTable,
 } from "@workspace/db";
-import { eq, asc, and, isNull } from "drizzle-orm";
+import { eq, asc, and, isNull, gte, lte, inArray } from "drizzle-orm";
 import { spentByCategories } from "./tripData";
+
+export interface BatchExcelFilters {
+  status?: string | string[];
+  from?: string;
+  to?: string;
+}
 
 function fmt(n: number | null | undefined): number {
   return Math.round((n ?? 0) * 100) / 100;
@@ -230,6 +236,143 @@ export async function buildTripExcel(tripId: number): Promise<Buffer> {
   autoFitColumns(ws3);
 
   // ── Serialize ─────────────────────────────────────────────────────────────
+  const arrayBuffer = await wb.xlsx.writeBuffer();
+  return Buffer.from(arrayBuffer);
+}
+
+export async function buildBatchExcel(filters: BatchExcelFilters = {}): Promise<Buffer> {
+  const { status, from, to } = filters;
+
+  // ── Fetch matching trips ───────────────────────────────────────────────────
+  const conditions = [];
+  if (status) {
+    const statuses = Array.isArray(status) ? status : [status];
+    conditions.push(inArray(tripsTable.status, statuses));
+  }
+  if (from) conditions.push(gte(tripsTable.startDate, from));
+  if (to) conditions.push(lte(tripsTable.endDate, to));
+
+  const tripRows = await db
+    .select({ trip: tripsTable, ownerName: usersTable.fullName })
+    .from(tripsTable)
+    .innerJoin(usersTable, eq(tripsTable.ownerId, usersTable.id))
+    .where(conditions.length ? and(...(conditions as [ReturnType<typeof eq>, ...ReturnType<typeof eq>[]])) : undefined)
+    .orderBy(asc(tripsTable.startDate), asc(tripsTable.id));
+
+  // ── Workbook ──────────────────────────────────────────────────────────────
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "Magic Expense Tracker";
+  wb.created = new Date();
+
+  // ── Sheet 1: Summary (all trips) ──────────────────────────────────────────
+  const wsSummary = wb.addWorksheet("Summary");
+
+  const summaryHeaders = wsSummary.addRow([
+    "Trip Name", "Owner", "Destination", "Start Date", "End Date",
+    "Status", "Base Currency", "Total Budget (LAK)", "Total Spent (LAK)", "Balance (LAK)",
+  ]);
+  headerStyle(wsSummary, summaryHeaders);
+  wsSummary.views = [{ state: "frozen", ySplit: 1 }];
+
+  // ── Per-trip data ─────────────────────────────────────────────────────────
+  for (const { trip, ownerName } of tripRows) {
+    const expenses = await db
+      .select({ exp: dailyExpensesTable, catName: budgetCategoriesTable.categoryName })
+      .from(dailyExpensesTable)
+      .leftJoin(budgetCategoriesTable, eq(dailyExpensesTable.categoryId, budgetCategoriesTable.id))
+      .where(and(eq(dailyExpensesTable.tripId, trip.id), isNull(dailyExpensesTable.deletedAt)))
+      .orderBy(asc(dailyExpensesTable.expenseDate), asc(dailyExpensesTable.id));
+
+    const categories = await db.select().from(budgetCategoriesTable)
+      .where(eq(budgetCategoriesTable.tripId, trip.id));
+
+    const totalBudget = categories.reduce((s, c) => s + c.allocatedAmount * (c.rateSnapshot ?? 1), 0);
+    const totalSpent = expenses.reduce((s, e) => s + e.exp.amountLak, 0);
+    const balance = totalBudget - totalSpent;
+
+    // Summary row
+    const sr = wsSummary.addRow([
+      trip.tripName,
+      ownerName,
+      trip.destination ?? "",
+      fmtDate(trip.startDate),
+      fmtDate(trip.endDate),
+      trip.status,
+      trip.baseCurrency,
+      fmt(totalBudget),
+      fmt(totalSpent),
+      fmt(balance),
+    ]);
+    sr.getCell(8).numFmt = "#,##0";
+    sr.getCell(9).numFmt = "#,##0";
+    sr.getCell(10).numFmt = "#,##0";
+    if (balance < 0) {
+      sr.getCell(10).font = { color: { argb: "FFCC0000" } };
+    }
+
+    // Per-trip expenses sheet — name capped at 31 chars (Excel limit)
+    const sheetName = `${trip.id}_${trip.tripName}`
+      .replace(/[*?:/\\[\]]/g, "_")
+      .substring(0, 31);
+
+    const wsTrip = wb.addWorksheet(sheetName);
+
+    // Trip info header block
+    const tripInfoRows: [string, string | number][] = [
+      ["Trip Name", trip.tripName],
+      ["Owner", ownerName],
+      ["Destination", trip.destination ?? ""],
+      ["Start Date", fmtDate(trip.startDate)],
+      ["End Date", fmtDate(trip.endDate)],
+      ["Status", trip.status],
+      ["Total Budget (LAK)", fmt(totalBudget)],
+      ["Total Spent (LAK)", fmt(totalSpent)],
+      ["Balance (LAK)", fmt(balance)],
+    ];
+    for (const [label, value] of tripInfoRows) {
+      const row = wsTrip.addRow([label, value]);
+      row.getCell(1).font = { bold: true };
+      row.getCell(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF0F2F8" } };
+      row.getCell(2).numFmt = typeof value === "number" ? "#,##0" : "@";
+    }
+
+    wsTrip.addRow([]);
+
+    const expHeaders = wsTrip.addRow([
+      "Date", "Description", "Category", "Amount Paid", "Currency",
+      "Exchange Rate", "Amount (LAK)", "Budget Amount", "No Bill",
+      "Room Type", "Recorded By", "Remark",
+    ]);
+    headerStyle(wsTrip, expHeaders);
+    wsTrip.views = [{ state: "frozen", ySplit: expHeaders.number }];
+
+    for (const { exp, catName } of expenses) {
+      const r = wsTrip.addRow([
+        fmtDate(exp.expenseDate),
+        exp.description,
+        catName ?? "",
+        fmt(exp.amountPaid),
+        exp.currency,
+        fmt(exp.exchangeRate),
+        fmt(exp.amountLak),
+        exp.budgetAmount != null ? fmt(exp.budgetAmount) : "",
+        exp.isNoBill ? "Yes" : "No",
+        exp.roomType ?? "",
+        exp.recordedBy ?? "",
+        exp.remark ?? "",
+      ]);
+      r.getCell(4).numFmt = "#,##0.00";
+      r.getCell(6).numFmt = "#,##0.00";
+      r.getCell(7).numFmt = "#,##0";
+      if (exp.budgetAmount != null) r.getCell(8).numFmt = "#,##0";
+      if (exp.isNoBill) r.getCell(9).font = { color: { argb: "FFCC6600" } };
+    }
+
+    autoFitColumns(wsTrip);
+  }
+
+  autoFitColumns(wsSummary);
+
   const arrayBuffer = await wb.xlsx.writeBuffer();
   return Buffer.from(arrayBuffer);
 }

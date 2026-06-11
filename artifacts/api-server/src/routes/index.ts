@@ -23,6 +23,7 @@ import adminRouter from "./admin";
 import participantsRouter from "./participants";
 import perDiemRouter from "./perDiem";
 import liveRateRouter from "./liveRate";
+import exportRouter from "./export";
 import devRouter, { devLoginEnabled } from "./dev";
 
 const router: IRouter = Router();
@@ -52,6 +53,7 @@ router.use(adminRouter);
 router.use(participantsRouter);
 router.use(perDiemRouter);
 router.use(liveRateRouter);
+router.use(exportRouter);
 
 // DEV-only one-click test login. Default-OFF gate (see devLoginEnabled): only
 // mounts under an explicit development environment, never in deployments.
