@@ -254,6 +254,8 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
     }
 
     try {
+      let budgetWarning: { categoryName: string; allocatedLak: number; actualLak: number; overagePercent: number } | undefined;
+
       if (isEditMode && expense) {
         const updatedAttachments = objectPath
           ? [{ fileType: "image/jpeg", fileUrl: objectPath }]
@@ -278,7 +280,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
           },
         });
       } else {
-        await createExpense({
+        const result = await createExpense({
           tripId: trip.id,
           data: {
             description: description.trim(),
@@ -294,6 +296,9 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
               : [],
           },
         });
+        if (result?.budgetWarning) {
+          budgetWarning = result.budgetWarning;
+        }
       }
 
       queryClient.invalidateQueries({
@@ -306,6 +311,15 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
 
       if (!isEditMode) reset();
       onClose();
+
+      if (budgetWarning) {
+        const w = budgetWarning;
+        const fmt = (v: number) => new Intl.NumberFormat("en-LA", { maximumFractionDigits: 0 }).format(v) + " ₭";
+        showAlert(
+          `⚠️ ເກີນງົບ: ${w.categoryName}`,
+          `ໃຊ້ ${fmt(w.actualLak)} / ງົບ ${fmt(w.allocatedLak)} (+${w.overagePercent}%)`
+        );
+      }
     } catch {
       showAlert(
         "ຂໍ້ຜິດພາດ",

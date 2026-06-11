@@ -223,6 +223,14 @@ export default function TripsList() {
                             <span className="text-[10px] font-num font-bold tabular-nums shrink-0">{trip.topCategory.pct}%</span>
                           </div>
                         )}
+
+                        {/* Over-budget badge */}
+                        {trip.hasOverBudget && (
+                          <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-destructive/10 text-destructive w-fit">
+                            <AlertTriangle className="w-3 h-3 shrink-0" />
+                            <span className="text-[10px] font-semibold">ເກີນງົບໝວດໝູ່</span>
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>

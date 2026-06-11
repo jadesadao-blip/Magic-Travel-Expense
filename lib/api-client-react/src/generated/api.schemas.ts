@@ -143,6 +143,7 @@ export interface Trip {
   noBillCount?: number;
   topCategory?: TripTopCategory;
   participants?: TripParticipant[];
+  hasOverBudget?: boolean;
 }
 
 export interface BudgetCategory {
@@ -290,6 +291,7 @@ export interface Expense {
   roomOccupants?: ExpenseRoomOccupantsItem[] | null;
   attachments: Attachment[];
   createdAt: string;
+  budgetWarning?: BudgetWarning;
 }
 
 /**
@@ -485,11 +487,20 @@ export interface StatusCount {
   count: number;
 }
 
+export interface BudgetWarning {
+  categoryName: string;
+  allocatedLak: number;
+  actualLak: number;
+  overageAmountLak: number;
+  overagePercent: number;
+}
+
 export interface DashboardSummary {
   totalTrips: number;
   activeTrips: number;
   totalBudget: number;
   totalSpent: number;
+  tripsWithOverBudget?: number;
   recentTrips: Trip[];
   statusBreakdown: StatusCount[];
 }

@@ -225,7 +225,7 @@ export default function Dashboard() {
 
 
       {/* ── Summary Cards ── */}
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-2 md:gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-4">
         <div className="rounded-xl bg-primary p-3 md:p-5 flex flex-col gap-2 md:gap-3">
           <div className="flex items-center gap-1.5">
             <Wallet className="w-3 h-3 md:w-4 md:h-4 text-black/70 shrink-0" />
@@ -252,7 +252,7 @@ export default function Dashboard() {
           <p className="text-[10px] md:text-sm text-muted-foreground leading-tight">ທຣິບທີ່ດຳເນີນຢູ່</p>
         </div>
 
-        <div className="col-span-2 md:col-span-1 rounded-xl bg-card border border-border p-3 md:p-5 flex flex-col gap-2 md:gap-3">
+        <div className="rounded-xl bg-card border border-border p-3 md:p-5 flex flex-col gap-2 md:gap-3">
           <div className="flex items-center gap-1.5">
             <Clock className="w-3 h-3 md:w-4 md:h-4 text-warning shrink-0" />
             <span className="text-[10px] md:text-xs font-semibold text-muted-foreground uppercase tracking-wide truncate">
@@ -264,6 +264,21 @@ export default function Dashboard() {
           </div>
           <p className="text-[10px] md:text-sm text-muted-foreground leading-tight">ທຣິບລໍຖ້າກວດສອບ</p>
         </div>
+
+        {(summary.tripsWithOverBudget ?? 0) > 0 && (
+          <div className="rounded-xl bg-destructive/10 border border-destructive/30 p-3 md:p-5 flex flex-col gap-2 md:gap-3">
+            <div className="flex items-center gap-1.5">
+              <AlertTriangle className="w-3 h-3 md:w-4 md:h-4 text-destructive shrink-0" />
+              <span className="text-[10px] md:text-xs font-semibold text-destructive uppercase tracking-wide truncate">
+                ເກີນງົບ
+              </span>
+            </div>
+            <div className="text-base md:text-xl font-num font-bold tabular-nums text-destructive leading-none">
+              {summary.tripsWithOverBudget}
+            </div>
+            <p className="text-[10px] md:text-sm text-destructive/70 leading-tight">ທຣິບທີ່ເກີນງົບໝວດ</p>
+          </div>
+        )}
       </div>
 
       {/* ── Action Center: Rejected Trips ── */}
