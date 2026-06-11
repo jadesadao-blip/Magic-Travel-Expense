@@ -17,6 +17,7 @@ import { spentByCategories } from "./tripData";
 // Sanitize any Unicode outside that range to avoid rendering errors.
 function sanitize(text: string | null | undefined): string {
   if (!text) return "";
+  // eslint-disable-next-line no-control-regex
   return text.replace(/[^\x00-\xFF]/g, "?");
 }
 
@@ -108,7 +109,7 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   if (!tripRow) throw new Error("Trip not found");
   const { trip, ownerName } = tripRow;
 
-  const [categories, expenses, exchangeLogs, statusHistory, settlementRows, advanceRows] =
+  const [categories, expenses, _exchangeLogs, statusHistory, settlementRows, advanceRows] =
     await Promise.all([
       db.select().from(budgetCategoriesTable).where(eq(budgetCategoriesTable.tripId, tripId)).orderBy(asc(budgetCategoriesTable.id)),
       db.select({ exp: dailyExpensesTable, catName: budgetCategoriesTable.categoryName })

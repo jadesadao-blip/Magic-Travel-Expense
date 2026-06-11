@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
-import { eq, and, isNull, isNotNull, gte, lte } from "drizzle-orm";
+import { eq, and, isNotNull, gte, lte } from "drizzle-orm";
 import { db, tripsTable, dailyExpensesTable, usersTable } from "@workspace/db";
 import { requireAuth } from "../lib/auth";
 

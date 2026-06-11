@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, eq, asc, sql, ne, isNull, isNotNull } from "drizzle-orm";
+import { and, eq, asc, sql, ne, isNull } from "drizzle-orm";
 import {
   db,
   tripsTable,

@@ -6,7 +6,6 @@ import {
   usersTable,
   budgetCategoriesTable,
   dailyExpensesTable,
-  attachmentsTable,
   exchangeLogsTable,
   tripStatusHistoryTable,
   tripTemplatesTable,
