@@ -99,6 +99,39 @@ async function main() {
     ALTER TABLE "overseas_allowances" ADD COLUMN IF NOT EXISTS "notes" text
   `);
 
+  // Backfill country_code from the country name (rows seeded before country_code existed).
+  // Rows added by seed-all used country names like "ໄທ (Thailand)" — we can extract the
+  // ISO code from the parenthesised suffix, or map known names directly.
+  await run("overseas_allowances — backfill country_code from country name", `
+    UPDATE "overseas_allowances" SET "country_code" = CASE
+      WHEN "country" ILIKE '%Cambodia%'              THEN 'KH'
+      WHEN "country" ILIKE '%Thailand%'              THEN 'TH'
+      WHEN "country" ILIKE '%Vietnam%'               THEN 'VN'
+      WHEN "country" ILIKE '%Myanmar%'               THEN 'MM'
+      WHEN "country" ILIKE '%China%' OR "country" ILIKE '%HK%' OR "country" ILIKE '%Hong%' THEN 'CN'
+      WHEN "country" ILIKE '%Malaysia%' OR "country" ILIKE '%Indonesia%' THEN 'MY'
+      WHEN "country" ILIKE '%Singapore%'             THEN 'SG'
+      WHEN "country" ILIKE '%India%'                 THEN 'IN'
+      WHEN "country" ILIKE '%Japan%'                 THEN 'JP'
+      WHEN "country" ILIKE '%Korea%'                 THEN 'KR'
+      WHEN "country" ILIKE '%America%' OR "country" ILIKE '%USA%' THEN 'US'
+      WHEN "country" ILIKE '%Australia%' OR "country" ILIKE '%NZ%' THEN 'AU'
+      WHEN "country" ILIKE '%Europe%'                THEN 'EU'
+      ELSE "country_code"
+    END
+    WHERE "country_code" = ''
+  `);
+
+  // Remove any duplicate (country_code, level) rows that still remain after the backfill,
+  // keeping only the row with the highest id (most recently inserted).
+  await run("overseas_allowances — deduplicate (country_code, level)", `
+    DELETE FROM "overseas_allowances" a
+    USING "overseas_allowances" b
+    WHERE a."country_code" = b."country_code"
+      AND a."level" = b."level"
+      AND a."id" < b."id"
+  `);
+
   await run("overseas_allowances unique constraint", `
     DO $$ BEGIN
       ALTER TABLE "overseas_allowances"

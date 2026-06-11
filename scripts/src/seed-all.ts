@@ -109,12 +109,12 @@ async function seedAllowances() {
       if (existing) {
         await db
           .update(overseasAllowancesTable)
-          .set({ mealRate })
+          .set({ mealRate, countryCode: entry.countryCode })
           .where(eq(overseasAllowancesTable.id, existing.id));
       } else {
         await db
           .insert(overseasAllowancesTable)
-          .values({ country: entry.country, level, mealRate });
+          .values({ country: entry.country, countryCode: entry.countryCode, level, mealRate });
       }
     }
     console.log(`  ✓ ${entry.country}`);
