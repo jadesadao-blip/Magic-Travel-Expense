@@ -322,9 +322,18 @@ export async function buildBatchExcel(filters: BatchExcelFilters = {}): Promise<
     const categories = await db.select().from(budgetCategoriesTable)
       .where(eq(budgetCategoriesTable.tripId, trip.id));
 
+    const advanceRows = await db
+      .select({ rec: advanceCashRecordsTable, givenByName: usersTable.fullName })
+      .from(advanceCashRecordsTable)
+      .leftJoin(usersTable, eq(advanceCashRecordsTable.givenById, usersTable.id))
+      .where(eq(advanceCashRecordsTable.tripId, trip.id))
+      .orderBy(asc(advanceCashRecordsTable.givenAt));
+
     const totalBudget = categories.reduce((s, c) => s + c.allocatedAmount * (c.rateSnapshot ?? 1), 0);
     const totalSpent = expenses.reduce((s, e) => s + e.exp.amountLak, 0);
     const balance = totalBudget - totalSpent;
+    const totalAdvance = advanceRows.reduce((s, r) => s + r.rec.amountLak, 0);
+    const remainingAdvance = totalAdvance - totalSpent;
 
     // Summary row
     const sr = wsSummary.addRow([
@@ -364,6 +373,8 @@ export async function buildBatchExcel(filters: BatchExcelFilters = {}): Promise<
       ["Total Budget (LAK)", fmt(totalBudget)],
       ["Total Spent (LAK)", fmt(totalSpent)],
       ["Balance (LAK)", fmt(balance)],
+      ["Total Advance (LAK)", fmt(totalAdvance)],
+      ["Advance Remaining (LAK)", fmt(remainingAdvance)],
     ];
     for (const [label, value] of tripInfoRows) {
       const row = wsTrip.addRow([label, value]);
