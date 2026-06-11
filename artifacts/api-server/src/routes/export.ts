@@ -3,11 +3,33 @@ import { requireAuth } from "../lib/auth";
 import { db, tripsTable, dailyExpensesTable, exportLogsTable, usersTable } from "@workspace/db";
 import { and, gte, lte, lt, inArray, isNull, eq, count, min, max, desc } from "drizzle-orm";
 import type { User, ExportLog } from "@workspace/db";
+import { logger } from "../lib/logger";
 
 const router = Router();
 
-// Configurable via EXPORT_LOG_RETENTION_DAYS env var (integer, number of days). Defaults to 90.
-const EXPORT_LOG_RETENTION_DAYS = parseInt(process.env.EXPORT_LOG_RETENTION_DAYS ?? "90", 10);
+const RETENTION_DEFAULT = 90;
+const RETENTION_MAX = 3650;
+
+/**
+ * Parse and validate the EXPORT_LOG_RETENTION_DAYS environment variable.
+ * Falls back to RETENTION_DEFAULT (90) and logs a warning if the value is
+ * absent, non-numeric, non-positive, or exceeds RETENTION_MAX (3650).
+ */
+export function parseRetentionDays(raw: string | undefined): number {
+  if (raw === undefined || raw === "") return RETENTION_DEFAULT;
+  const parsed = parseInt(raw, 10);
+  if (isNaN(parsed) || parsed <= 0 || parsed > RETENTION_MAX) {
+    logger.warn(
+      { EXPORT_LOG_RETENTION_DAYS: raw },
+      `EXPORT_LOG_RETENTION_DAYS="${raw}" is invalid (must be a positive integer ≤ ${RETENTION_MAX}); falling back to ${RETENTION_DEFAULT} days`,
+    );
+    return RETENTION_DEFAULT;
+  }
+  return parsed;
+}
+
+// Configurable via EXPORT_LOG_RETENTION_DAYS env var (positive integer, ≤ 3650 days). Defaults to 90.
+const EXPORT_LOG_RETENTION_DAYS = parseRetentionDays(process.env.EXPORT_LOG_RETENTION_DAYS);
 
 function canBatchExport(user: User): boolean {
   return (
