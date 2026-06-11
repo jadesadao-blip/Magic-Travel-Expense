@@ -710,9 +710,9 @@ describe("GET /api/export/history", () => {
     // The route must pass a where condition (not undefined) when the caller is FINANCE
     expect(state.capturedHistoryWhereArg).toBeDefined();
     expect(state.capturedHistoryWhereArg).not.toBeUndefined();
-    // The drizzle-orm mock wraps eq() as { __op: "eq" }
+    // The route wraps conditions in and(), so the mock returns { __op: "and" }
     const cond = state.capturedHistoryWhereArg as { __op: string };
-    expect(cond.__op).toBe("eq");
+    expect(cond.__op).toBe("and");
   });
 
   it("FINANCE: only returns rows that belong to the calling user", async () => {
@@ -904,5 +904,76 @@ describe("GET /api/export/history", () => {
     const res = await request(app).get(`${HISTORY_URL}?since=2025-01-01`);
 
     expect(res.status).toBe(200);
+  });
+
+  // -------------------------------------------------------------------------
+  // userId= filter param
+  // -------------------------------------------------------------------------
+
+  it("ADMIN: ?userId= applies an eq where condition scoped to that user", async () => {
+    state.requestingUser = { id: 99, role: "ADMIN" };
+    state.historyRows = [makeHistoryRow({ id: 5, userId: 7 })];
+
+    const res = await request(app).get(`${HISTORY_URL}?userId=7`);
+
+    expect(res.status).toBe(200);
+    // A filter must have been applied (not undefined)
+    expect(state.capturedHistoryWhereArg).toBeDefined();
+    const cond = state.capturedHistoryWhereArg as { __op: string };
+    // and() wraps single eq() → resolves to { __op: "and" }
+    expect(cond.__op).toBe("and");
+  });
+
+  it("ADMIN: without ?userId= still passes undefined so all logs are visible", async () => {
+    state.requestingUser = { id: 99, role: "ADMIN" };
+    state.historyRows = [
+      makeHistoryRow({ id: 1, userId: 7 }),
+      makeHistoryRow({ id: 2, userId: 8 }),
+    ];
+
+    const res = await request(app).get(HISTORY_URL);
+
+    expect(res.status).toBe(200);
+    expect(state.capturedHistoryWhereArg).toBeUndefined();
+    expect(res.body).toHaveLength(2);
+  });
+
+  it("SUPER_ADMIN: ?userId= applies a filter for that user", async () => {
+    state.requestingUser = { id: 1, role: "SUPER_ADMIN" };
+    state.historyRows = [makeHistoryRow({ id: 10, userId: 3 })];
+
+    const res = await request(app).get(`${HISTORY_URL}?userId=3`);
+
+    expect(res.status).toBe(200);
+    expect(state.capturedHistoryWhereArg).toBeDefined();
+    const cond = state.capturedHistoryWhereArg as { __op: string };
+    expect(cond.__op).toBe("and");
+  });
+
+  it("FINANCE: returns 403 when passing a userId belonging to another user", async () => {
+    state.requestingUser = { id: 7, role: "FINANCE" };
+
+    const res = await request(app).get(`${HISTORY_URL}?userId=99`);
+
+    expect(res.status).toBe(403);
+    expect(res.body).toHaveProperty("error");
+  });
+
+  it("FINANCE: passing own userId is allowed and returns 200", async () => {
+    state.requestingUser = { id: 7, role: "FINANCE" };
+    state.historyRows = [makeHistoryRow({ id: 1, userId: 7 })];
+
+    const res = await request(app).get(`${HISTORY_URL}?userId=7`);
+
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 400 when userId is not a valid number", async () => {
+    state.requestingUser = { id: 1, role: "ADMIN" };
+
+    const res = await request(app).get(`${HISTORY_URL}?userId=abc`);
+
+    expect(res.status).toBe(400);
+    expect(res.body).toHaveProperty("error");
   });
 });

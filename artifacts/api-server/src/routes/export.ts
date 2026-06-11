@@ -226,7 +226,7 @@ router.get("/export/history", requireAuth, async (req, res): Promise<void> => {
     return;
   }
 
-  const { since } = req.query as Record<string, string | undefined>;
+  const { since, userId: userIdParam } = req.query as Record<string, string | undefined>;
 
   if (since && !DATE_RE.test(since)) {
     res.status(400).json({ error: "since must be a date in YYYY-MM-DD format" });
@@ -234,6 +234,21 @@ router.get("/export/history", requireAuth, async (req, res): Promise<void> => {
   }
 
   const isAdmin = caller.role === "ADMIN" || caller.role === "SUPER_ADMIN";
+
+  // Validate optional userId filter
+  let filterUserId: number | undefined;
+  if (userIdParam !== undefined) {
+    const parsed = parseInt(userIdParam, 10);
+    if (isNaN(parsed)) {
+      res.status(400).json({ error: "userId must be a numeric id" });
+      return;
+    }
+    if (!isAdmin && parsed !== caller.id) {
+      res.status(403).json({ error: "Forbidden: cannot view another user's export history" });
+      return;
+    }
+    filterUserId = parsed;
+  }
 
   // Trim rows older than the retention window (non-fatal)
   const retentionCutoff = new Date();
@@ -246,7 +261,11 @@ router.get("/export/history", requireAuth, async (req, res): Promise<void> => {
 
   try {
     const historyConditions = [];
-    if (!isAdmin) historyConditions.push(eq(exportLogsTable.userId, caller.id));
+    if (!isAdmin) {
+      historyConditions.push(eq(exportLogsTable.userId, caller.id));
+    } else if (filterUserId !== undefined) {
+      historyConditions.push(eq(exportLogsTable.userId, filterUserId));
+    }
     if (since) historyConditions.push(gte(exportLogsTable.exportedAt, new Date(since)));
     const historyWhere = historyConditions.length
       ? and(...(historyConditions as [ReturnType<typeof eq>, ...ReturnType<typeof eq>[]]))
