@@ -128,6 +128,16 @@ vi.mock("../lib/auth", () => ({
   isSuperAdmin: (user: any) => user.role === "SUPER_ADMIN",
 }));
 
+vi.mock("../lib/tripPermissions", () => ({
+  getTripRole: async (_tripId: number, userId: number) => {
+    if (state.tripRow && state.tripRow.ownerId === userId) return "OWNER";
+    return null;
+  },
+  canEditExpenses: (role: string | null) => role === "OWNER" || role === "COLLABORATOR",
+  canSubmitTrip: () => false,
+  canDeleteTrip: () => false,
+}));
+
 // Drizzle mock — handles the call sequence for PATCH /api/expenses/:expenseId:
 //
 //   select #1  → fetch existing expense (dailyExpensesTable)
@@ -230,6 +240,16 @@ vi.mock("@workspace/db", () => ({
   budgetCategoriesTable: {},
   dailyExpensesTable: {},
   attachmentsTable: {},
+  usersTable: {},
+  tripCollaboratorsTable: { role: "role", tripId: "tripId", userId: "userId" },
+  tripTemplatesTable: {},
+  tripStatusHistoryTable: {},
+  tripSettlementsTable: {},
+  advanceCashRecordsTable: {},
+  perDiemRecordsTable: {},
+  exchangeLogsTable: {},
+  exchangeRateCacheTable: {},
+  employeeLevelsTable: {},
 }));
 
 // ---------------------------------------------------------------------------

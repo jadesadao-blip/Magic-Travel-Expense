@@ -119,6 +119,17 @@ vi.mock("../lib/auth", () => ({
   },
   canSeeAllTrips: (user: any) =>
     user.role === "PRESIDENT" || user.role === "FINANCE",
+  isSuperAdmin: (user: any) => user.role === "SUPER_ADMIN",
+}));
+
+vi.mock("../lib/tripPermissions", () => ({
+  getTripRole: async (_tripId: number, userId: number) => {
+    if (state.tripRow && state.tripRow.ownerId === userId) return "OWNER";
+    return null;
+  },
+  canEditExpenses: (role: string | null) => role === "OWNER" || role === "COLLABORATOR",
+  canSubmitTrip: () => false,
+  canDeleteTrip: () => false,
 }));
 
 // Drizzle mock — handles the call sequence for GET /api/trips/:tripId/expenses:
@@ -150,35 +161,44 @@ vi.mock("@workspace/db", () => ({
               return Promise.resolve(state.attachmentRows);
             },
 
-            // Left-join path: from().leftJoin().where().orderBy()
-            // Used by the expenses query (dailyExpensesTable ⋈ budgetCategoriesTable)
+            // Left-join path: from().leftJoin()...leftJoin().where().orderBy()
+            // Route chains TWO leftJoins (categories + recorderTable alias).
             leftJoin: function (_table: unknown, _on: unknown) {
+              function makeWhereChain() {
+                return {
+                  where: function () {
+                    return {
+                      // Honour the handler's ORDER BY: the descriptors produced
+                      // by the mocked asc()/desc() carry the requested column and
+                      // direction, so we sort state.expenseRows exactly as the DB
+                      // would. Rows can therefore be seeded unsorted and the
+                      // response order reflects the handler's real orderBy clause.
+                      orderBy: function (
+                        ...orders: Array<{ __order: "asc" | "desc"; col: unknown }>
+                      ) {
+                        const sorted = [...state.expenseRows].sort((a, b) => {
+                          for (const o of orders) {
+                            const key = o.col as string;
+                            const dir = o.__order === "desc" ? -1 : 1;
+                            const av = a.expense[key] as string | number;
+                            const bv = b.expense[key] as string | number;
+                            if (av < bv) return -1 * dir;
+                            if (av > bv) return 1 * dir;
+                          }
+                          return 0;
+                        });
+                        return Promise.resolve(sorted);
+                      },
+                    };
+                  },
+                };
+              }
               return {
-                where: function () {
-                  return {
-                    // Honour the handler's ORDER BY: the descriptors produced
-                    // by the mocked asc()/desc() carry the requested column and
-                    // direction, so we sort state.expenseRows exactly as the DB
-                    // would. Rows can therefore be seeded unsorted and the
-                    // response order reflects the handler's real orderBy clause.
-                    orderBy: function (
-                      ...orders: Array<{ __order: "asc" | "desc"; col: unknown }>
-                    ) {
-                      const sorted = [...state.expenseRows].sort((a, b) => {
-                        for (const o of orders) {
-                          const key = o.col as string;
-                          const dir = o.__order === "desc" ? -1 : 1;
-                          const av = a.expense[key] as string | number;
-                          const bv = b.expense[key] as string | number;
-                          if (av < bv) return -1 * dir;
-                          if (av > bv) return 1 * dir;
-                        }
-                        return 0;
-                      });
-                      return Promise.resolve(sorted);
-                    },
-                  };
+                // second leftJoin (recorderTable alias)
+                leftJoin: function (_t2: unknown, _on2: unknown) {
+                  return makeWhereChain();
                 },
+                ...makeWhereChain(),
               };
             },
           };
@@ -199,6 +219,16 @@ vi.mock("@workspace/db", () => ({
     expenseDate: "expenseDate",
   },
   attachmentsTable: {},
+  usersTable: {},
+  tripCollaboratorsTable: { role: "role", tripId: "tripId", userId: "userId" },
+  tripTemplatesTable: {},
+  tripStatusHistoryTable: {},
+  tripSettlementsTable: {},
+  advanceCashRecordsTable: {},
+  perDiemRecordsTable: {},
+  exchangeLogsTable: {},
+  exchangeRateCacheTable: {},
+  employeeLevelsTable: {},
 }));
 
 // ---------------------------------------------------------------------------

@@ -7,6 +7,7 @@
 - [React Native Web Alert no-op](rnw-alert-noop.md) — react-native-web Alert.alert is a stub; use Platform.OS guard + globalThis.confirm/alert; long-press Edit/Delete fires two sequential confirms (accept first = Edit).
 - [Expo mobile e2e env](expo-mobile-e2e-env.md) — .env.local in artifacts/expense-tracker-mobile/ needs EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY + EXPO_PUBLIC_DOMAIN or Clerk/API silently fail.
 - [Mobile e2e domain is the web app](mobile-e2e-domain.md) — REPLIT_EXPO_DEV_DOMAIN serves the Vite web app (not Expo Metro); mobile e2e tests target /trips/:id and EditExpenseModal, not /trip/:id and AddExpenseSheet.
+- [API test mock pattern](api-test-mock-pattern.md) — every expense/trip route test needs vi.mock("../lib/tripPermissions") + full table set in db mock; leftJoin chains must match route depth.
 - [api-client-react type source](api-client-react-types.md) — canonical TS interfaces live in api-client-react/src/generated/api.schemas.ts; always rebuild BOTH api-client-react AND api-zod dist via tsc after src edits (both composites resolve to dist).
 - [api-client-react src/dist sync](api-client-react-src-dist-sync.md) — dist was hand-maintained; src had missing types (PerDiem*, budgetWarning, gender, hasOverBudget, tripsWithOverBudget, TripsPagination); always run tsc to regenerate dist from src rather than editing dist by hand.
 - [Orval api-zod index conflict](orval-index-conflict.md) — orval always regenerates index.ts exporting from types dir; codegen script must overwrite it + avoid nullable:true on arrays.
