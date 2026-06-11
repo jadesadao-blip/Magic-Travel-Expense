@@ -18,7 +18,6 @@ import {
 } from "@workspace/db";
 import {
   getTripRole,
-  canEditExpenses,
   canSubmitTrip,
   canDeleteTrip,
   canInviteCollaborator,

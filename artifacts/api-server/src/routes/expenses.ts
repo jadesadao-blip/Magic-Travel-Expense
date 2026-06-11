@@ -8,7 +8,6 @@ import {
   budgetCategoriesTable,
   dailyExpensesTable,
   attachmentsTable,
-  type User,
   type Trip,
 } from "@workspace/db";
 import { getTripRole, canEditExpenses } from "../lib/tripPermissions";
@@ -37,20 +36,6 @@ import { calculateSplit, type SplitDetail } from "../lib/roomSplit";
 const router: IRouter = Router();
 
 const LOCKED_STATUSES = ["SUBMITTED", "APPROVED", "CLEARED"];
-
-function isParticipant(trip: Trip, user: User): boolean {
-  if (!trip.participants) return false;
-  return (trip.participants as { userId: number | null; userName: string; role: string; accommodationRate: number }[])
-    .some((p) => p.userId !== null && p.userId === user.id);
-}
-
-function canAccessTrip(trip: Trip, user: User): boolean {
-  return trip.ownerId === user.id || canSeeAllTrips(user) || isParticipant(trip, user);
-}
-
-function canMutateTrip(trip: Trip, user: User): boolean {
-  return trip.ownerId === user.id || isSuperAdmin(user) || isParticipant(trip, user);
-}
 
 async function loadTrip(tripId: number): Promise<Trip | null> {
   const [trip] = await db
