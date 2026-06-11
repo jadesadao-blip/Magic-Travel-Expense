@@ -16,7 +16,7 @@ import {
   useListTemplates,
   getListTemplatesQueryKey,
 } from "@workspace/api-client-react";
-import type { AiJobStatus, PlanParseResult } from "@workspace/api-client-react";
+import type { AiJobStatus, PlanParseResult, TemplateCategory } from "@workspace/api-client-react";
 import { FileSpreadsheet, LayoutTemplate, PenLine, Loader2, AlertTriangle, ChevronLeft, CheckCircle2 } from "lucide-react";
 
 const TRIP_PREFILL_KEY = "trip_prefill";
@@ -64,7 +64,7 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
         source: "upload",
         suggestedName: result.suggestedName ?? "",
         baseCurrency: result.baseCurrency ?? "LAK",
-        categories: (result.categories ?? []).map((c) => ({
+        categories: (result.categories ?? []).map((c: TemplateCategory) => ({
           categoryName: c.categoryName,
           subItem: "",
           allocatedAmount: c.allocatedAmount,

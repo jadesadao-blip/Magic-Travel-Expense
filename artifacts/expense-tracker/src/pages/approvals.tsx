@@ -1,6 +1,7 @@
 import React from "react";
 import { Link } from "wouter";
 import { useListTrips, getListTripsQueryKey } from "@workspace/api-client-react";
+import type { Trip } from "@workspace/api-client-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
 import { CheckCircle, MapPin, Calendar, User } from "lucide-react";
@@ -19,7 +20,7 @@ export default function ApprovalsPage() {
     query: { queryKey: getListTripsQueryKey() },
   });
 
-  const submittedTrips = (tripsPage?.data ?? []).filter((t) => t.status === "SUBMITTED");
+  const submittedTrips = (tripsPage?.data ?? [] as Trip[]).filter((t: Trip) => t.status === "SUBMITTED");
 
   if (isLoading) {
     return (
@@ -56,7 +57,7 @@ export default function ApprovalsPage() {
         </div>
       ) : (
         <div className="space-y-3">
-          {submittedTrips.map((trip) => (
+          {submittedTrips.map((trip: Trip) => (
             <Link key={trip.id} href={`/trips/${trip.id}`} className="block">
               <div
                 data-testid={`approval-row-${trip.id}`}

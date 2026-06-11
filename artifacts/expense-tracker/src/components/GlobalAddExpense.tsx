@@ -40,7 +40,7 @@ export default function GlobalAddExpense() {
   // SUPER_ADMIN can add expenses to any trip; others only to their own
   const ownTrips = isSuperAdmin
     ? tripsPage?.data
-    : tripsPage?.data?.filter((t) => t.ownerId === currentUser?.id);
+    : tripsPage?.data?.filter((t: Trip) => t.ownerId === currentUser?.id);
 
   const { data: tripDetail } = useGetTrip(selectedTripId ?? 0, {
     query: {
@@ -65,7 +65,7 @@ export default function GlobalAddExpense() {
     if (detailMatch) {
       const tripId = Number(detailMatch[1]);
       // Verify the user owns this trip before opening the expense modal
-      const isOwned = ownTrips?.some((t) => t.id === tripId);
+      const isOwned = ownTrips?.some((t: Trip) => t.id === tripId);
       if (isOwned === false) {
         toast({
           variant: "destructive",
@@ -146,7 +146,7 @@ export default function GlobalAddExpense() {
             <DialogDescription className="sr-only">ເລືອກການເດີນທາງທີ່ຕ້ອງການບັນທຶກຄ່າໃຊ້ຈ່າຍ</DialogDescription>
           </DialogHeader>
           <div className="space-y-2 max-h-[60dvh] overflow-y-auto">
-            {ownTrips?.map((t) => (
+            {ownTrips?.map((t: Trip) => (
               <button
                 key={t.id}
                 type="button"

@@ -171,7 +171,7 @@ export default function Dashboard() {
   const isFinance = user?.role === "FINANCE" || user?.role === "ADMIN";
   const canApprove = isManager || isFinance;
 
-  const allTrips = tripsPage?.data ?? [];
+  const allTrips: Trip[] = tripsPage?.data ?? [];
 
   const pendingClearanceBalance = allTrips
     .filter((t) => t.status === "SUBMITTED")

@@ -2,6 +2,7 @@ import React from "react";
 import { Link, useLocation } from "wouter";
 import { LayoutDashboard, Plane, Settings as SettingsIcon, ShieldCheck, Users, ClipboardCheck, Layers, Tag, Wallet, TableProperties, Bell, LayoutTemplate, FileDown, FileSpreadsheet, Trash2 } from "lucide-react";
 import { useGetCurrentUser, useListTrips, getListTripsQueryKey } from "@workspace/api-client-react";
+import type { Trip } from "@workspace/api-client-react";
 import { useQuery } from "@tanstack/react-query";
 
 interface AppLayoutProps {
@@ -21,7 +22,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
     query: { queryKey: getListTripsQueryKey(), enabled: isManager },
   });
   const pendingApprovalCount = isManager
-    ? (tripsPage?.data ?? []).filter((t) => t.status === "SUBMITTED").length
+    ? (tripsPage?.data ?? [] as Trip[]).filter((t: Trip) => t.status === "SUBMITTED").length
     : 0;
 
   const { data: notifData } = useQuery<{ unreadCount: number }>({
