@@ -45,6 +45,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { Textarea } from "@/components/ui/textarea";
 import { format } from "date-fns";
 import {
@@ -133,6 +139,7 @@ export default function TripDetail() {
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
   const [rejectionNoteInput, setRejectionNoteInput] = useState("");
+  const [summarySubmitOpen, setSummarySubmitOpen] = useState(false);
   const [advanceCashExpanded, setAdvanceCashExpanded] = useState(false);
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
   const [templateName, setTemplateName] = useState("");
@@ -266,6 +273,11 @@ export default function TripDetail() {
   function confirmReject() {
     setRejectDialogOpen(false);
     transition("REJECTED", rejectionNoteInput.trim() || undefined);
+  }
+
+  function confirmSummarySubmit() {
+    setSummarySubmitOpen(false);
+    transition("SUBMITTED");
   }
 
   async function handleSaveAsTemplate() {
@@ -423,6 +435,18 @@ export default function TripDetail() {
   const totalAdvance = advanceCats.reduce((s, c) => s + c.allocatedAmountLak, 0);
   const netBalance = totalAdvance - trip.totalSpent;
 
+  // The trip has "ended" once its end date is in the past (compared at end of day).
+  const tripEnded = (() => {
+    try {
+      const e = new Date(trip.endDate.includes("T") ? trip.endDate : trip.endDate + "T23:59:59");
+      return Date.now() > e.getTime();
+    } catch {
+      return false;
+    }
+  })();
+  // Owner can summarize & submit once the active trip has run its course.
+  const summarizeReady = isOwner && status === "ACTIVE" && tripEnded;
+
   // Trip context computations
   const tripDays = (() => {
     try {
@@ -516,13 +540,7 @@ export default function TripDetail() {
           </div>
 
           {/* Right: summary + actions */}
-          <div className="flex items-center gap-1 shrink-0 mt-0.5">
-            <Link href={`/trips/${tripId}/summary`}>
-              <Button variant="outline" size="sm" className="h-8 px-2.5 text-xs font-semibold gap-1">
-                <FileText className="w-3 h-3" />
-                ສະຫຼຸບ
-              </Button>
-            </Link>
+          <div className="flex items-center gap-1.5 shrink-0 mt-0.5">
             {canExport && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -550,6 +568,46 @@ export default function TripDetail() {
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
+            )}
+            {summarizeReady ? (
+              <Button
+                data-testid="btn-summarize-submit"
+                size="sm"
+                onClick={() => setSummarySubmitOpen(true)}
+                className="relative h-9 px-6 text-xs font-semibold gap-1.5 bg-[#CCFF00] text-black hover:bg-[#bdee00]"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                ສະຫຼຸບ &amp; ສົ່ງ
+                <span className="absolute -top-1.5 -right-1.5 flex h-4 w-4">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
+                  <span className="relative inline-flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white">
+                    !
+                  </span>
+                </span>
+              </Button>
+            ) : isOwner && status === "ACTIVE" ? (
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Link href={`/trips/${tripId}/summary`}>
+                      <Button variant="outline" size="sm" className="h-8 px-2.5 text-xs font-semibold gap-1">
+                        <FileText className="w-3 h-3" />
+                        ສະຫຼຸບ
+                      </Button>
+                    </Link>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <p>ສາມາດສະຫຼຸບໄດ້ຫຼັງຈາກ ສິ້ນສຸດການເດີນທາງ</p>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            ) : (
+              <Link href={`/trips/${tripId}/summary`}>
+                <Button variant="outline" size="sm" className="h-8 px-2.5 text-xs font-semibold gap-1">
+                  <FileText className="w-3 h-3" />
+                  ສະຫຼຸບ
+                </Button>
+              </Link>
             )}
             {(isOwner || canManageAll) && (!isLocked || isSuperAdmin) && (
               <DropdownMenu>
@@ -603,7 +661,7 @@ export default function TripDetail() {
             data-testid="btn-submit-trip"
             variant="outline"
             className="w-full flex items-center gap-2 border-warning/50 text-warning hover:bg-warning/10"
-            onClick={() => transition("SUBMITTED")}
+            onClick={() => setSummarySubmitOpen(true)}
             disabled={isPending}
           >
             <SendHorizonal className="w-4 h-4" />
@@ -1565,6 +1623,91 @@ export default function TripDetail() {
             >
               <XCircle className="w-4 h-4 mr-1.5" />
               ຢືນຢັນຕີກັບ
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Summary & Submit Dialog ── */}
+      <Dialog open={summarySubmitOpen} onOpenChange={setSummarySubmitOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <FileText className="w-4 h-4" />
+              ສະຫຼຸບການເດີນທາງ
+            </DialogTitle>
+            <DialogDescription>
+              ກວດສອບຍອດສະຫຼຸບກ່ອນສົ່ງໃຫ້ຜູ້ຈັດການ ແລະ ການເງິນ ເພື່ອອະນຸມັດ
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-2.5 py-1">
+            {/* Total spend */}
+            <div className="flex items-center justify-between rounded-lg border bg-muted/30 px-3.5 py-2.5">
+              <span className="text-sm text-muted-foreground">ຍອດຈ່າຍທັງໝົດ</span>
+              <span className="text-sm font-num font-extrabold tabular-nums">
+                {formatMoney(trip.totalSpent)}
+              </span>
+            </div>
+
+            {/* Advance vs actual */}
+            <div className="rounded-lg border px-3.5 py-2.5 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-muted-foreground">ເງິນລ່ວງໜ້າ</span>
+                <span className="text-sm font-num font-bold tabular-nums">
+                  {formatMoney(totalAdvance)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-muted-foreground">ຈ່າຍຈິງ</span>
+                <span className="text-sm font-num font-bold tabular-nums">
+                  {formatMoney(trip.totalSpent)}
+                </span>
+              </div>
+            </div>
+
+            {/* Balance / shortfall */}
+            <div
+              className={`flex items-center justify-between rounded-lg border px-3.5 py-2.5 ${
+                netBalance >= 0
+                  ? "border-emerald-500/30 bg-emerald-500/5"
+                  : "border-destructive/30 bg-destructive/5"
+              }`}
+            >
+              <span
+                className={`text-sm font-semibold ${
+                  netBalance >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-destructive"
+                }`}
+              >
+                {netBalance >= 0 ? "ຍອດເຫຼືອ (ຕ້ອງສົ່ງຄືນ)" : "ຄ່ຳຂາດ (ຕ້ອງເບີກເພີ່ມ)"}
+              </span>
+              <span
+                className={`text-sm font-num font-extrabold tabular-nums ${
+                  netBalance >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-destructive"
+                }`}
+              >
+                {formatMoney(Math.abs(netBalance))}
+              </span>
+            </div>
+          </div>
+
+          <DialogFooter className="flex gap-2 sm:gap-2">
+            <Button
+              variant="outline"
+              className="flex-1"
+              onClick={() => setSummarySubmitOpen(false)}
+              disabled={isPending}
+            >
+              ຍົກເລີກ
+            </Button>
+            <Button
+              data-testid="btn-confirm-summary-submit"
+              className="flex-1 bg-[#CCFF00] text-black hover:bg-[#bdee00]"
+              onClick={confirmSummarySubmit}
+              disabled={isPending}
+            >
+              <SendHorizonal className="w-4 h-4 mr-1.5" />
+              ຢືນຢັນສົ່ງສະຫຼຸບ
             </Button>
           </DialogFooter>
         </DialogContent>
