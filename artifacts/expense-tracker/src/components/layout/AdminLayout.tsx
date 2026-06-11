@@ -29,8 +29,6 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
   const handleCloseMobile = useCallback(() => setMobileOpen(false), []);
   const handleToggleMobile = useCallback(() => setMobileOpen((prev) => !prev), []);
 
-  const sidebarWidth = collapsed ? 64 : 220;
-
   return (
     <div className="min-h-[100dvh] bg-background">
       <AdminSidebar
