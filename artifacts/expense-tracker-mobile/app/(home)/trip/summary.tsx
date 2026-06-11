@@ -86,6 +86,20 @@ export default function TripSummaryScreen() {
         </View>
         <View style={s.divider} />
         <View style={s.row}>
+          <Text style={s.rowLabel}>ເງິນທົດລອງທັງໝົດ</Text>
+          <Text style={s.rowValue}>
+            ₭ {formatAmount(summary.totalAdvanceLak ?? 0)}
+          </Text>
+        </View>
+        <View style={s.divider} />
+        <View style={s.row}>
+          <Text style={s.rowLabel}>ເງິນທົດລອງຄົງເຫຼືອ</Text>
+          <Text style={[s.rowValue, { color: (summary.remainingAdvanceLak ?? 0) < 0 ? colors.warning : colors.success }]}>
+            ₭ {formatAmount(summary.remainingAdvanceLak ?? 0)}
+          </Text>
+        </View>
+        <View style={s.divider} />
+        <View style={s.row}>
           <Text style={s.rowLabel}>{balanceLabel}</Text>
           <Text style={[s.rowValue, { color: balanceColor }]}>
             {formatAmount(Math.abs(summary.balance))} {currency}

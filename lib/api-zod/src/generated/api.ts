@@ -627,6 +627,21 @@ export const GetTripSummaryResponse = zod.object({
   "overagePercent": zod.number()
 }))
 }).optional(),
+  "totalAdvanceLak": zod.number().optional(),
+  "remainingAdvanceLak": zod.number().optional(),
+  "advanceCashRecords": zod.array(zod.object({
+  "id": zod.number(),
+  "tripId": zod.number(),
+  "amount": zod.number(),
+  "currency": zod.string(),
+  "exchangeRate": zod.number(),
+  "amountLak": zod.number(),
+  "givenById": zod.number().nullish(),
+  "givenByName": zod.string().nullish(),
+  "givenAt": zod.coerce.date(),
+  "note": zod.string().nullish(),
+  "createdAt": zod.coerce.date()
+})).optional(),
   "categories": zod.array(zod.object({
   "id": zod.number(),
   "tripId": zod.number(),

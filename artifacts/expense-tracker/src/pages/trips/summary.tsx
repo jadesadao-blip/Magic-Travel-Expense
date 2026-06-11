@@ -147,6 +147,16 @@ export default function TripSummary() {
                 <div className="text-muted-foreground mb-1">ຈ່າຍໄປແລ້ວ</div>
                 <div className="font-num font-bold tabular-nums">{formatMoney(summary.totalSpent)}</div>
               </div>
+              <div>
+                <div className="text-muted-foreground mb-1">ເງິນທົດລອງທັງໝົດ</div>
+                <div className="font-num font-bold tabular-nums">{formatMoney(summary.totalAdvanceLak ?? 0)}</div>
+              </div>
+              <div>
+                <div className="text-muted-foreground mb-1">ເງິນທົດລອງຄົງເຫຼືອ</div>
+                <div className={`font-num font-bold tabular-nums ${(summary.remainingAdvanceLak ?? 0) < 0 ? "text-warning" : "text-success"}`}>
+                  {formatMoney(summary.remainingAdvanceLak ?? 0)}
+                </div>
+              </div>
             </div>
           </CardContent>
         </Card>
