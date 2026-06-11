@@ -6,7 +6,8 @@ import type { User, ExportLog } from "@workspace/db";
 
 const router = Router();
 
-const EXPORT_LOG_RETENTION_DAYS = 90;
+// Configurable via EXPORT_LOG_RETENTION_DAYS env var (integer, number of days). Defaults to 90.
+const EXPORT_LOG_RETENTION_DAYS = parseInt(process.env.EXPORT_LOG_RETENTION_DAYS ?? "90", 10);
 
 function canBatchExport(user: User): boolean {
   return (
