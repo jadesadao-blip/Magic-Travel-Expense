@@ -30,8 +30,6 @@ type Participant = {
   accommodationRate: number;
 };
 
-type ExchangeRate = { currency: string; rate: number };
-
 export async function generatePerDiemRecords(tripId: number): Promise<number> {
   const [tripRow] = await db
     .select()
@@ -53,11 +51,6 @@ export async function generatePerDiemRecords(tripId: number): Promise<number> {
 
   const destination = tripRow.destination?.trim() ?? null;
   const countryCode = destination ? getCountryCode(destination) : null;
-
-  // Extract USD→LAK rate from trip's exchange rates snapshot
-  const exchangeRates = (tripRow.exchangeRates ?? []) as ExchangeRate[];
-  const usdToLakRate =
-    exchangeRates.find((r) => r.currency === "USD")?.rate ?? 10_000;
 
   const [userRows, overseasRows] = await Promise.all([
     userIds.length > 0
