@@ -362,9 +362,9 @@ export default function TripSummaryScreen() {
                     ₭ {formatAmount(summary.totalAdvanceLak ?? 0)}
                   </Text>
                 </View>
-              </View>
-            </View>
-          ))}
+              </>
+            );
+          })()}
           {summary.advanceCashRecords.length >= 2 && (
             <>
               <View style={s.divider} />

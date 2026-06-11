@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useUser } from "@clerk/clerk-react";
 import { useQuery } from "@tanstack/react-query";
-import { useGetDashboard, getGetDashboardQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey, useListTrips, getListTripsQueryKey, type Trip } from "@workspace/api-client-react";
+import { useGetDashboard, getGetDashboardQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey, useListTrips, getListTripsQueryKey, customFetch, type Trip } from "@workspace/api-client-react";
 import { format } from "date-fns";
 import { Link } from "wouter";
 import { Bell, Plus, Plane, MapPin, Calendar, TrendingUp, Clock, Wallet, AlertTriangle, CheckCircle, Banknote, BarChart3, ChevronRight, Crown, Users } from "lucide-react";
@@ -111,7 +111,7 @@ export default function Dashboard() {
   const { data: personalAnalytics } = useQuery<PersonalAnalytics>({
     queryKey: ["/api/analytics/personal"],
     queryFn: () =>
-      fetch("/api/analytics/personal").then((r) => {
+      customFetch<Response>("/api/analytics/personal").then((r) => {
         if (!r.ok) throw new Error("analytics fetch failed");
         return r.json();
       }),
@@ -122,7 +122,7 @@ export default function Dashboard() {
   const { data: companyAnalytics } = useQuery<CompanyAnalytics>({
     queryKey: ["/api/analytics/company"],
     queryFn: () =>
-      fetch("/api/analytics/company").then((r) => {
+      customFetch<Response>("/api/analytics/company").then((r) => {
         if (!r.ok) throw new Error("company analytics fetch failed");
         return r.json();
       }),

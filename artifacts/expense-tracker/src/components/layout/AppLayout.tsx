@@ -1,7 +1,7 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
 import { LayoutDashboard, Plane, Settings as SettingsIcon, ShieldCheck, Users, ClipboardCheck, Layers, Tag, Wallet, TableProperties, Bell, LayoutTemplate, FileDown, FileSpreadsheet, Trash2 } from "lucide-react";
-import { useGetCurrentUser, useListTrips, getListTripsQueryKey } from "@workspace/api-client-react";
+import { useGetCurrentUser, useListTrips, getListTripsQueryKey, customFetch } from "@workspace/api-client-react";
 import type { Trip } from "@workspace/api-client-react";
 import { useQuery } from "@tanstack/react-query";
 
@@ -28,7 +28,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
   const { data: notifData } = useQuery<{ unreadCount: number }>({
     queryKey: ["notifications", "unreadCount"],
     queryFn: () =>
-      fetch("/api/notifications?is_read=false&limit=1").then((r) => r.json()),
+      customFetch<Response>("/api/notifications?is_read=false&limit=1").then((r) => r.json()),
     refetchInterval: 30_000,
     enabled: !!user,
   });

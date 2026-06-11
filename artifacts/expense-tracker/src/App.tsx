@@ -1,11 +1,11 @@
 import React, { useEffect, useRef } from "react";
-import { ClerkProvider, SignIn, SignUp, SignedIn, SignedOut, ClerkLoading, ClerkLoaded, useClerk } from "@clerk/clerk-react";
+import { ClerkProvider, SignIn, SignUp, SignedIn, SignedOut, ClerkLoading, ClerkLoaded, useClerk, useAuth } from "@clerk/clerk-react";
 import { shadcn } from "@clerk/themes";
 import { Switch, Route, useLocation, Router as WouterRouter, Redirect } from "wouter";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { useGetCurrentUser, getGetCurrentUserQueryKey } from "@workspace/api-client-react";
+import { useGetCurrentUser, getGetCurrentUserQueryKey, setAuthTokenGetter } from "@workspace/api-client-react";
 
 import AppLayout from "@/components/layout/AppLayout";
 import GlobalAddExpense from "@/components/GlobalAddExpense";
@@ -130,6 +130,15 @@ function ClerkQueryClientCacheInvalidator() {
     return unsubscribe;
   }, [addListener, qc]);
 
+  return null;
+}
+
+function ClerkAuthTokenIntegrator() {
+  const { getToken } = useAuth();
+  useEffect(() => {
+    setAuthTokenGetter(() => getToken());
+    return () => { setAuthTokenGetter(null); };
+  }, [getToken]);
   return null;
 }
 
@@ -349,6 +358,7 @@ function ClerkProviderWithRoutes() {
     >
       <QueryClientProvider client={queryClient}>
         <ClerkQueryClientCacheInvalidator />
+        <ClerkAuthTokenIntegrator />
         <TooltipProvider>
           <Switch>
             <Route path="/" component={HomeRedirect} />
