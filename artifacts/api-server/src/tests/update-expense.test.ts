@@ -127,6 +127,8 @@ vi.mock("../lib/auth", () => ({
   canSeeAllTrips: (user: any) =>
     user.role === "PRESIDENT" || user.role === "FINANCE",
   isSuperAdmin: (user: any) => user.role === "SUPER_ADMIN",
+  canManageAllTrips: (user: any) =>
+    user.role === "ADMIN" || user.role === "SUPER_ADMIN",
 }));
 
 vi.mock("../lib/tripPermissions", () => ({

@@ -21,7 +21,7 @@ import {
   UpdateExpenseResponse,
   DeleteExpenseParams,
 } from "@workspace/api-zod";
-import { requireAuth, canSeeAllTrips, isSuperAdmin } from "../lib/auth";
+import { requireAuth, canSeeAllTrips, isSuperAdmin, canManageAllTrips } from "../lib/auth";
 import { toDateOnly } from "../lib/dates";
 import {
   serializeExpense,
@@ -170,7 +170,7 @@ router.post(
     }
     const createUser = req.appUser!;
     const createRole = await getTripRole(trip.id, createUser.id);
-    if (!canEditExpenses(createRole) && !isSuperAdmin(createUser)) {
+    if (!canEditExpenses(createRole) && !canManageAllTrips(createUser)) {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
@@ -343,11 +343,11 @@ router.patch(
     const patchUser = req.appUser!;
     const patchRole = await getTripRole(trip.id, patchUser.id);
     const patchIsRecorder = existing.recordedByUserId === patchUser.id || existing.recordedByUserId === null;
-    if (!canEditExpenses(patchRole) && !isSuperAdmin(patchUser)) {
+    if (!canEditExpenses(patchRole) && !canManageAllTrips(patchUser)) {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
-    if (canEditExpenses(patchRole) && patchRole !== "OWNER" && !patchIsRecorder && !isSuperAdmin(patchUser)) {
+    if (canEditExpenses(patchRole) && patchRole !== "OWNER" && !patchIsRecorder && !canManageAllTrips(patchUser)) {
       res.status(403).json({ error: "ທ່ານ ສາມາດແກ້ໄຂ ສະເພາະ ລາຍຈ່າຍ ທີ່ທ່ານ ໄດ້ບັນທຶກ ເທົ່ານັ້ນ" });
       return;
     }
@@ -523,15 +523,21 @@ router.delete(
     const deleteRole = await getTripRole(trip.id, user.id);
     const isRecorder = existing.recordedByUserId === user.id || existing.recordedByUserId === null;
     const statusOk = ["DRAFT", "ACTIVE"].includes(trip.status);
-    const canDelete = canEditExpenses(deleteRole) && (isRecorder || deleteRole === "OWNER") && statusOk;
-    if (!canDelete && !isSuperAdmin(user)) {
+    // Ownership/permission gate — ADMIN+SUPER_ADMIN bypass ownership
+    const ownershipOk =
+      (canEditExpenses(deleteRole) && (isRecorder || deleteRole === "OWNER")) ||
+      canManageAllTrips(user);
+    if (!ownershipOk) {
       if (deleteRole === null) {
         res.status(403).json({ error: "Forbidden" });
-      } else if (!statusOk) {
-        res.status(403).json({ error: `ບໍ່ສາມາດລຶບໄດ້: ທຣິບຢູ່ໃນຂັ້ນຕອນ ${trip.status}` });
       } else {
         res.status(403).json({ error: "ທ່ານ ສາມາດລຶບ ສະເພາະ ລາຍຈ່າຍ ທີ່ທ່ານ ໄດ້ບັນທຶກ ເທົ່ານັ້ນ" });
       }
+      return;
+    }
+    // Lock gate — ADMIN respects the lock; only SUPER_ADMIN may delete on a locked trip
+    if (!statusOk && !isSuperAdmin(user)) {
+      res.status(403).json({ error: `ບໍ່ສາມາດລຶບໄດ້: ທຣິບຢູ່ໃນຂັ້ນຕອນ ${trip.status}` });
       return;
     }
 

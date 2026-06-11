@@ -96,6 +96,8 @@ vi.mock("../lib/auth", () => ({
   canSeeAllTrips: (user: any) =>
     user.role === "PRESIDENT" || user.role === "FINANCE",
   isSuperAdmin: (user: any) => user.role === "SUPER_ADMIN",
+  canManageAllTrips: (user: any) =>
+    user.role === "ADMIN" || user.role === "SUPER_ADMIN",
 }));
 
 // Mock tripData helpers so we don't need to simulate their internal DB calls.
@@ -397,6 +399,43 @@ describe("PATCH /api/trips/:tripId", () => {
 
     expect(res.status).toBe(403);
     expect(state.updateCallCount).toBe(0);
+  });
+
+  it("returns 200 when an ADMIN who doesn't own the trip edits the plan", async () => {
+    state.requestingUser = { ...state.requestingUser, id: 2, role: "ADMIN" };
+    // trip.ownerId = 1, status DRAFT → ownership bypassed via canManageAllTrips
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ tripName: "Updated Trip" });
+
+    expect(res.status).toBe(200);
+    expect(state.updateCallCount).toBe(1);
+  });
+
+  it("returns 403 when an ADMIN edits the plan of a LOCKED trip", async () => {
+    state.requestingUser = { ...state.requestingUser, id: 2, role: "ADMIN" };
+    state.tripWithOwner = { trip: makeTripRow({ status: "SUBMITTED" }), ownerName: "Test User" };
+    // ADMIN bypasses ownership but still respects the lock
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ tripName: "Locked edit" });
+
+    expect(res.status).toBe(403);
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  it("returns 200 when a SUPER_ADMIN edits the plan of a LOCKED trip (lock bypass)", async () => {
+    state.requestingUser = { ...state.requestingUser, id: 2, role: "SUPER_ADMIN" };
+    state.tripWithOwner = { trip: makeTripRow({ status: "SUBMITTED" }), ownerName: "Test User" };
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ tripName: "Super edit" });
+
+    expect(res.status).toBe(200);
+    expect(state.updateCallCount).toBe(1);
   });
 
   // -------------------------------------------------------------------------

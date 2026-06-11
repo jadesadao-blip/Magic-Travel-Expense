@@ -122,6 +122,8 @@ vi.mock("../lib/auth", () => ({
   canSeeAllTrips: (user: any) =>
     user.role === "PRESIDENT" || user.role === "FINANCE",
   isSuperAdmin: (user: any) => user.role === "SUPER_ADMIN",
+  canManageAllTrips: (user: any) =>
+    user.role === "ADMIN" || user.role === "SUPER_ADMIN",
 }));
 
 vi.mock("../lib/tripPermissions", () => ({
@@ -442,6 +444,38 @@ describe("POST /api/trips/:tripId/expenses", () => {
     expect(res.body.error).toBe("Forbidden");
     // DB insert should never have been reached
     expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 201 when an ADMIN who does not own the trip creates an expense", async () => {
+    state.requestingUser = { id: 2, role: "ADMIN" };
+    // trip.ownerId = 1, requester id = 2 → ownership bypassed via canManageAllTrips
+
+    const res = await request(app).post(BASE_ROUTE).send(VALID_BODY);
+
+    expect(res.status).toBe(201);
+    expect(res.body.id).toBe(42);
+    expect(state.insertCallCount).toBe(1);
+  });
+
+  it("returns 403 when an ADMIN tries to add an expense to a LOCKED trip", async () => {
+    state.requestingUser = { id: 2, role: "ADMIN" };
+    state.tripRow = { ...makeTripRow(1), status: "SUBMITTED" };
+    // ADMIN bypasses ownership but still respects the lock (only SUPER_ADMIN bypasses)
+
+    const res = await request(app).post(BASE_ROUTE).send(VALID_BODY);
+
+    expect(res.status).toBe(403);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 201 when a SUPER_ADMIN adds an expense to a LOCKED trip (lock bypass)", async () => {
+    state.requestingUser = { id: 2, role: "SUPER_ADMIN" };
+    state.tripRow = { ...makeTripRow(1), status: "SUBMITTED" };
+
+    const res = await request(app).post(BASE_ROUTE).send(VALID_BODY);
+
+    expect(res.status).toBe(201);
+    expect(state.insertCallCount).toBe(1);
   });
 
   it("returns 404 when the trip does not exist", async () => {

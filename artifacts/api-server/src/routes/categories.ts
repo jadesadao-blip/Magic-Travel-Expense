@@ -14,13 +14,15 @@ import {
   UpdateCategoryResponse,
   DeleteCategoryParams,
 } from "@workspace/api-zod";
-import { requireAuth } from "../lib/auth";
+import { requireAuth, canManageAllTrips, isSuperAdmin } from "../lib/auth";
 import { serializeCategory, lakRate } from "../lib/tripData";
 import type { User } from "@workspace/db";
 
 const router: IRouter = Router();
 
-type TripMutationResult = "ok" | "not_found" | "forbidden";
+const LOCKED_STATUSES = ["SUBMITTED", "APPROVED", "CLEARED"];
+
+type TripMutationResult = "ok" | "not_found" | "forbidden" | "locked";
 
 async function checkTripMutation(
   tripId: number,
@@ -31,7 +33,10 @@ async function checkTripMutation(
     .from(tripsTable)
     .where(eq(tripsTable.id, tripId));
   if (!trip) return { result: "not_found" };
-  if (trip.ownerId !== user.id) return { result: "forbidden" };
+  if (trip.ownerId !== user.id && !canManageAllTrips(user)) return { result: "forbidden" };
+  // ADMIN bypasses ownership but still respects the lock; only SUPER_ADMIN may
+  // mutate a locked trip's budget plan.
+  if (LOCKED_STATUSES.includes(trip.status) && !isSuperAdmin(user)) return { result: "locked" };
   return { result: "ok", exchangeRates: (trip.exchangeRates as { currency: string; rate: number }[]) ?? [] };
 }
 
@@ -64,6 +69,10 @@ router.post(
     }
     if (result === "forbidden") {
       res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+    if (result === "locked") {
+      res.status(403).json({ error: "ບໍ່ສາມາດແກ້ໄຂແຜນໄດ້: ການເດີນທາງຖືກລັອກແລ້ວ" });
       return;
     }
 
@@ -109,6 +118,10 @@ router.patch(
       return;
     }
     const { result, exchangeRates } = await checkTripMutation(existing.tripId, req.appUser!);
+    if (result === "locked") {
+      res.status(403).json({ error: "ບໍ່ສາມາດແກ້ໄຂແຜນໄດ້: ການເດີນທາງຖືກລັອກແລ້ວ" });
+      return;
+    }
     if (result !== "ok") {
       res.status(403).json({ error: "Forbidden" });
       return;
@@ -146,6 +159,10 @@ router.delete(
       return;
     }
     const { result } = await checkTripMutation(existing.tripId, req.appUser!);
+    if (result === "locked") {
+      res.status(403).json({ error: "ບໍ່ສາມາດແກ້ໄຂແຜນໄດ້: ການເດີນທາງຖືກລັອກແລ້ວ" });
+      return;
+    }
     if (result !== "ok") {
       res.status(403).json({ error: "Forbidden" });
       return;

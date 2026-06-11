@@ -101,6 +101,8 @@ vi.mock("../lib/auth", () => ({
   canSeeAllTrips: (user: any) =>
     ["PRESIDENT", "FINANCE", "ADMIN", "SUPER_ADMIN"].includes(user.role),
   isSuperAdmin: (user: any) => user.role === "SUPER_ADMIN",
+  canManageAllTrips: (user: any) =>
+    user.role === "ADMIN" || user.role === "SUPER_ADMIN",
 }));
 
 vi.mock("@workspace/db", () => ({
@@ -469,6 +471,44 @@ describe("POST /api/trips/:tripId/exchange-logs", () => {
     expect(res.status).toBe(403);
   });
 
+  it("creates a log and returns 201 for an ADMIN who does not own the trip", async () => {
+    state.requestingUser = { id: 99, role: "ADMIN" };
+    state.tripRow = makeTripRow(1, "ACTIVE");
+    state.insertedLogRow = makeLogRow();
+
+    const res = await request(app)
+      .post(TRIP_ROUTE)
+      .set("Authorization", "Bearer test")
+      .send(VALID_POST_BODY);
+
+    expect(res.status).toBe(201);
+  });
+
+  it("rejects an ADMIN creating a log on a LOCKED (SUBMITTED) trip", async () => {
+    state.requestingUser = { id: 99, role: "ADMIN" };
+    state.tripRow = makeTripRow(1, "SUBMITTED");
+
+    const res = await request(app)
+      .post(TRIP_ROUTE)
+      .set("Authorization", "Bearer test")
+      .send(VALID_POST_BODY);
+
+    expect(res.status).toBe(400);
+  });
+
+  it("allows a SUPER_ADMIN to create a log on a LOCKED (SUBMITTED) trip (lock bypass)", async () => {
+    state.requestingUser = { id: 99, role: "SUPER_ADMIN" };
+    state.tripRow = makeTripRow(1, "SUBMITTED");
+    state.insertedLogRow = makeLogRow();
+
+    const res = await request(app)
+      .post(TRIP_ROUTE)
+      .set("Authorization", "Bearer test")
+      .send(VALID_POST_BODY);
+
+    expect(res.status).toBe(201);
+  });
+
   it("returns 404 for unknown trip", async () => {
     state.tripRow = null;
 
@@ -534,6 +574,33 @@ describe("PATCH /api/trips/:tripId/exchange-logs/:logId", () => {
 
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/ACTIVE|DRAFT/);
+  });
+
+  it("rejects an ADMIN editing a log on a LOCKED (SUBMITTED) trip", async () => {
+    state.requestingUser = { id: 99, role: "ADMIN" };
+    state.tripRow = makeTripRow(1, "SUBMITTED");
+    state.existingLogRow = makeLogRow();
+
+    const res = await request(app)
+      .patch(LOG_ROUTE)
+      .set("Authorization", "Bearer test")
+      .send({ notes: "Updated" });
+
+    expect(res.status).toBe(400);
+  });
+
+  it("allows a SUPER_ADMIN to edit a log on a LOCKED (SUBMITTED) trip (lock bypass)", async () => {
+    state.requestingUser = { id: 99, role: "SUPER_ADMIN" };
+    state.tripRow = makeTripRow(1, "SUBMITTED");
+    state.existingLogRow = makeLogRow();
+    state.updatedLogRow = makeLogRow({ notes: "Updated" });
+
+    const res = await request(app)
+      .patch(LOG_ROUTE)
+      .set("Authorization", "Bearer test")
+      .send({ notes: "Updated" });
+
+    expect(res.status).toBe(200);
   });
 
   it("rejects cross-check failure on PATCH (merges with existing values)", async () => {
@@ -611,6 +678,29 @@ describe("DELETE /api/trips/:tripId/exchange-logs/:logId", () => {
 
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/ACTIVE|DRAFT/);
+  });
+
+  it("rejects an ADMIN deleting a log on a LOCKED (SUBMITTED) trip", async () => {
+    state.requestingUser = { id: 99, role: "ADMIN" };
+    state.tripRow = makeTripRow(1, "SUBMITTED");
+
+    const res = await request(app)
+      .delete(LOG_ROUTE)
+      .set("Authorization", "Bearer test");
+
+    expect(res.status).toBe(400);
+  });
+
+  it("allows a SUPER_ADMIN to delete a log on a LOCKED (SUBMITTED) trip (lock bypass)", async () => {
+    state.requestingUser = { id: 99, role: "SUPER_ADMIN" };
+    state.tripRow = makeTripRow(1, "SUBMITTED");
+    state.deletedRow = { id: 7 };
+
+    const res = await request(app)
+      .delete(LOG_ROUTE)
+      .set("Authorization", "Bearer test");
+
+    expect(res.status).toBe(204);
   });
 
   it("rejects delete when trip status is APPROVED", async () => {

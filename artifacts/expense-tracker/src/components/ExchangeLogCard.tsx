@@ -779,11 +779,12 @@ interface ExchangeLogEntryProps {
   log: ExchangeLog;
   tripId: number;
   isLocked: boolean;
+  canBypassLock?: boolean;
   onDeleted: () => void;
   onEdited: () => void;
 }
 
-function ExchangeLogEntry({ log, tripId, isLocked, onDeleted, onEdited }: ExchangeLogEntryProps) {
+function ExchangeLogEntry({ log, tripId, isLocked, canBypassLock = false, onDeleted, onEdited }: ExchangeLogEntryProps) {
   const { toast } = useToast();
   const deleteMutation = useDeleteExchangeLog();
   const [confirming, setConfirming] = useState(false);
@@ -848,7 +849,7 @@ function ExchangeLogEntry({ log, tripId, isLocked, onDeleted, onEdited }: Exchan
 
         <div className="flex items-center gap-1.5 shrink-0">
           {log.receiptUrl && <ReceiptThumb url={log.receiptUrl} />}
-          {!isLocked && (
+          {(!isLocked || canBypassLock) && (
             <>
               {confirming ? (
                 <button
@@ -985,9 +986,10 @@ function CurrencySummary({ summary }: { summary: ExchangeLogSummaryItem[] }) {
 interface ExchangeLogCardProps {
   tripId: number;
   isLocked: boolean;
+  canBypassLock?: boolean;
 }
 
-export default function ExchangeLogCard({ tripId, isLocked }: ExchangeLogCardProps) {
+export default function ExchangeLogCard({ tripId, isLocked, canBypassLock = false }: ExchangeLogCardProps) {
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
 
@@ -1010,7 +1012,7 @@ export default function ExchangeLogCard({ tripId, isLocked }: ExchangeLogCardPro
             <h3 className="text-sm font-bold">💱 ການແລກເງິນ</h3>
             <p className="text-[10px] text-muted-foreground mt-0.5">Advance Cash Exchange Log</p>
           </div>
-          {!isLocked && (
+          {(!isLocked || canBypassLock) && (
             <button
               type="button"
               onClick={() => setDialogOpen(true)}
@@ -1030,7 +1032,7 @@ export default function ExchangeLogCard({ tripId, isLocked }: ExchangeLogCardPro
         ) : logs.length === 0 ? (
           <div className="px-4 py-6 text-center">
             <p className="text-sm text-muted-foreground">
-              {isLocked ? "ບໍ່ມີການແລກປ່ຽນເງິນ" : "ຍັງບໍ່ມີ — ກົດ «ເພີ່ມການແລກ» ເພື່ອບັນທຶກ"}
+              {isLocked && !canBypassLock ? "ບໍ່ມີການແລກປ່ຽນເງິນ" : "ຍັງບໍ່ມີ — ກົດ «ເພີ່ມການແລກ» ເພື່ອບັນທຶກ"}
             </p>
           </div>
         ) : (
@@ -1041,6 +1043,7 @@ export default function ExchangeLogCard({ tripId, isLocked }: ExchangeLogCardPro
                 log={log}
                 tripId={tripId}
                 isLocked={isLocked}
+                canBypassLock={canBypassLock}
                 onDeleted={invalidate}
                 onEdited={invalidate}
               />

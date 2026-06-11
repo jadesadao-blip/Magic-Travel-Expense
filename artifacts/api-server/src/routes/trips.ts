@@ -50,7 +50,7 @@ import {
   SaveAsTemplateBody,
   SaveAsTemplateResponse,
 } from "@workspace/api-zod";
-import { requireAuth, canSeeAllTrips, isSuperAdmin } from "../lib/auth";
+import { requireAuth, canSeeAllTrips, isSuperAdmin, canManageAllTrips } from "../lib/auth";
 import { createNotification } from "../lib/notifications";
 import { toDateOnly } from "../lib/dates";
 import { generateTripCode } from "../lib/tripCode";
@@ -408,7 +408,7 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
     return;
   }
   const user = req.appUser!;
-  if (row.trip.ownerId !== user.id && !isSuperAdmin(user)) {
+  if (row.trip.ownerId !== user.id && !canManageAllTrips(user)) {
     res.status(403).json({ error: "Forbidden" });
     return;
   }
@@ -434,6 +434,18 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
     parsed.data.baseCurrency !== undefined ||
     parsed.data.tripName !== undefined ||
     parsed.data.exchangeRates !== undefined;
+
+  // Plan edits are frozen once the trip is locked (SUBMITTED/APPROVED/CLEARED).
+  // ADMIN bypasses ownership but still respects the lock; only SUPER_ADMIN may
+  // edit a locked trip's plan (matches the LOCKED_STATUSES rule for expenses).
+  if (
+    isPlanMutation &&
+    LOCKED_TRIP_STATUSES.includes(row.trip.status as (typeof LOCKED_TRIP_STATUSES)[number]) &&
+    !isSuperAdmin(user)
+  ) {
+    res.status(403).json({ error: "ບໍ່ສາມາດແກ້ໄຂແຜນໄດ້: ການເດີນທາງຖືກລັອກແລ້ວ" });
+    return;
+  }
 
   const existingSpentMap = isPlanMutation
     ? await spentByTrips([params.data.tripId])
@@ -1125,6 +1137,7 @@ router.get(
 // ── Exchange Log Routes ──────────────────────────────────────────────────────
 
 const EXCHANGE_LOG_MUTABLE_STATUSES = ["ACTIVE", "DRAFT"] as const;
+const LOCKED_TRIP_STATUSES = ["SUBMITTED", "APPROVED", "CLEARED"] as const;
 
 router.get(
   "/trips/:tripId/exchange-logs",
@@ -1173,11 +1186,11 @@ router.post(
     const row = await loadTripWithOwner(params.data.tripId);
     if (!row) { res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" }); return; }
     const user = req.appUser!;
-    if (row.trip.ownerId !== user.id && !isSuperAdmin(user)) {
+    if (row.trip.ownerId !== user.id && !canManageAllTrips(user)) {
       res.status(403).json({ error: "Forbidden: ສະເພາະເຈົ້າຂອງການເດີນທາງເທົ່ານັ້ນ" }); return;
     }
-    // POST requires ACTIVE trip status
-    if (row.trip.status !== "ACTIVE") {
+    // POST requires ACTIVE trip status; only SUPER_ADMIN may bypass the lock
+    if (row.trip.status !== "ACTIVE" && !isSuperAdmin(user)) {
       res.status(400).json({ error: "ການເດີນທາງຕ້ອງຢູ່ໃນສະຖານະ ACTIVE ເພື່ອບັນທຶກການແລກປ່ຽນ" }); return;
     }
     // from ≠ to currency
@@ -1226,10 +1239,10 @@ router.patch(
     const row = await loadTripWithOwner(params.data.tripId);
     if (!row) { res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" }); return; }
     const user = req.appUser!;
-    if (row.trip.ownerId !== user.id && !isSuperAdmin(user)) {
+    if (row.trip.ownerId !== user.id && !canManageAllTrips(user)) {
       res.status(403).json({ error: "Forbidden: ສະເພາະເຈົ້າຂອງການເດີນທາງເທົ່ານັ້ນ" }); return;
     }
-    if (!EXCHANGE_LOG_MUTABLE_STATUSES.includes(row.trip.status as typeof EXCHANGE_LOG_MUTABLE_STATUSES[number])) {
+    if (!EXCHANGE_LOG_MUTABLE_STATUSES.includes(row.trip.status as typeof EXCHANGE_LOG_MUTABLE_STATUSES[number]) && !isSuperAdmin(user)) {
       res.status(400).json({ error: "ການເດີນທາງຕ້ອງຢູ່ໃນສະຖານະ ACTIVE ຫຼື DRAFT ເພື່ອແກ້ໄຂ" }); return;
     }
     // Fetch existing log to merge for cross-checks
@@ -1295,10 +1308,10 @@ router.delete(
     const row = await loadTripWithOwner(params.data.tripId);
     if (!row) { res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" }); return; }
     const user = req.appUser!;
-    if (row.trip.ownerId !== user.id && !isSuperAdmin(user)) {
+    if (row.trip.ownerId !== user.id && !canManageAllTrips(user)) {
       res.status(403).json({ error: "Forbidden: ສະເພາະເຈົ້າຂອງການເດີນທາງເທົ່ານັ້ນ" }); return;
     }
-    if (!EXCHANGE_LOG_MUTABLE_STATUSES.includes(row.trip.status as typeof EXCHANGE_LOG_MUTABLE_STATUSES[number])) {
+    if (!EXCHANGE_LOG_MUTABLE_STATUSES.includes(row.trip.status as typeof EXCHANGE_LOG_MUTABLE_STATUSES[number]) && !isSuperAdmin(user)) {
       res.status(400).json({ error: "ການເດີນທາງຕ້ອງຢູ່ໃນສະຖານະ ACTIVE ຫຼື DRAFT ເພື່ອລຶບ" }); return;
     }
     const [deleted] = await db

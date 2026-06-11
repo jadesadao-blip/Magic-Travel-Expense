@@ -402,16 +402,21 @@ export default function TripDetail() {
   const myRole = (trip as unknown as { myRole?: "OWNER" | "EDITOR" | "VIEWER" | null }).myRole ?? null;
   const isOwner = trip.ownerId === currentUser?.id || myRole === "OWNER";
   const isSuperAdmin = currentUser?.role === "SUPER_ADMIN";
+  const isAdmin = currentUser?.role === "ADMIN";
+  // ADMIN and SUPER_ADMIN can manage any trip's content regardless of ownership.
+  const canManageAll = isAdmin || isSuperAdmin;
   const isManager = currentUser?.role === "PRESIDENT" || currentUser?.role === "ADMIN" || isSuperAdmin;
   const isFinance = currentUser?.role === "FINANCE" || currentUser?.role === "ADMIN" || isSuperAdmin;
   const isLocked = status === "SUBMITTED" || status === "APPROVED" || status === "CLEARED";
   const isOverBudget = trip.totalSpent > trip.totalBudget && trip.totalBudget > 0;
   const isPending = transitionMutation.isPending;
   const canExport = isOwner || isManager || isFinance;
-  // SUPER_ADMIN can edit/delete expenses on ANY trip regardless of owner or
-  // lock status (matches the backend, which bypasses ownership + LOCKED_STATUSES
-  // for SUPER_ADMIN). Other roles still require an unlocked trip + OWNER/EDITOR.
-  const canEditExpenses = isSuperAdmin || (!isLocked && (myRole === "OWNER" || myRole === "EDITOR"));
+  // SUPER_ADMIN can edit/delete expenses on ANY trip regardless of owner or lock
+  // status. ADMIN can manage any trip's content but still respects the lock
+  // (matches the backend: ownership bypass via canManageAllTrips, lock bypass
+  // only for SUPER_ADMIN). Other roles require an unlocked trip + OWNER/EDITOR.
+  const canEditExpenses =
+    isSuperAdmin || (!isLocked && (canManageAll || myRole === "OWNER" || myRole === "EDITOR"));
   const canInvite = myRole === "OWNER";
 
   const advanceCats = (trip.categories ?? []).filter((c) => isAdvanceCash(c.categoryName));
@@ -546,7 +551,7 @@ export default function TripDetail() {
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-            {(isOwner || isSuperAdmin) && (!isLocked || isSuperAdmin) && (
+            {(isOwner || canManageAll) && (!isLocked || isSuperAdmin) && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="icon" className="h-8 w-8">
@@ -1002,7 +1007,7 @@ export default function TripDetail() {
 
       {/* ── Exchange Log ── */}
       {advanceCats.length > 0 && (
-        <ExchangeLogCard tripId={tripId} isLocked={isLocked} />
+        <ExchangeLogCard tripId={tripId} isLocked={isLocked} canBypassLock={isSuperAdmin} />
       )}
 
       {/* ── Advance Cash Disbursements (Finance/Admin only) ── */}

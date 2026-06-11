@@ -134,6 +134,9 @@ vi.mock("../lib/auth", () => ({
   },
   canSeeAllTrips: (user: any) =>
     user.role === "PRESIDENT" || user.role === "FINANCE",
+  canManageAllTrips: (user: any) =>
+    user.role === "ADMIN" || user.role === "SUPER_ADMIN",
+  isSuperAdmin: (user: any) => user.role === "SUPER_ADMIN",
 }));
 
 // ---------------------------------------------------------------------------
@@ -359,6 +362,26 @@ describe("POST /api/trips/:tripId/categories", () => {
     expect(res.status).toBe(403);
     expect(res.body.error).toBe("Forbidden");
     expect(state.deleteCallCount).toBe(0);
+  });
+
+  it("returns 201 when an ADMIN who does not own the trip creates a category", async () => {
+    state.requestingUser = { id: 2, role: "ADMIN" };
+    // trip.ownerId = 1 → ownership bypassed via canManageAllTrips
+
+    const res = await request(app).post(POST_ROUTE).send(VALID_BODY);
+
+    expect(res.status).toBe(201);
+    expect(res.body.id).toBe(99);
+  });
+
+  it("returns 403 when an ADMIN creates a category on a LOCKED trip", async () => {
+    state.requestingUser = { id: 2, role: "ADMIN" };
+    state.tripRow = { ...makeTripRow(1), status: "SUBMITTED" };
+    // ADMIN bypasses ownership but still respects the lock
+
+    const res = await request(app).post(POST_ROUTE).send(VALID_BODY);
+
+    expect(res.status).toBe(403);
   });
 
   // -------------------------------------------------------------------------

@@ -108,6 +108,8 @@ vi.mock("../lib/auth", () => ({
   canSeeAllTrips: (user: any) =>
     user.role === "PRESIDENT" || user.role === "FINANCE",
   isSuperAdmin: (user: any) => user.role === "SUPER_ADMIN",
+  canManageAllTrips: (user: any) =>
+    user.role === "ADMIN" || user.role === "SUPER_ADMIN",
 }));
 
 vi.mock("../lib/tripPermissions", () => ({
@@ -277,6 +279,37 @@ describe("DELETE /api/expenses/:expenseId", () => {
   // -------------------------------------------------------------------------
   // Access control
   // -------------------------------------------------------------------------
+
+  it("returns 204 when an ADMIN who does not own the trip deletes an expense", async () => {
+    state.requestingUser = { id: 2, role: "ADMIN" };
+    // trip.ownerId = 1, status ACTIVE → ownership bypassed via canManageAllTrips
+
+    const res = await request(app).delete(DELETE_ROUTE);
+
+    expect(res.status).toBe(204);
+    expect(state.updateCallCount).toBe(1);
+  });
+
+  it("returns 403 when an ADMIN tries to delete an expense on a LOCKED trip", async () => {
+    state.requestingUser = { id: 2, role: "ADMIN" };
+    state.tripRow = { ...makeTripRow(1), status: "SUBMITTED" };
+    // ADMIN bypasses ownership but still respects the lock
+
+    const res = await request(app).delete(DELETE_ROUTE);
+
+    expect(res.status).toBe(403);
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  it("returns 204 when a SUPER_ADMIN deletes an expense on a LOCKED trip (lock bypass)", async () => {
+    state.requestingUser = { id: 2, role: "SUPER_ADMIN" };
+    state.tripRow = { ...makeTripRow(1), status: "SUBMITTED" };
+
+    const res = await request(app).delete(DELETE_ROUTE);
+
+    expect(res.status).toBe(204);
+    expect(state.updateCallCount).toBe(1);
+  });
 
   it("returns 403 when the requesting user does not own the trip", async () => {
     state.requestingUser = { id: 2, role: "EMPLOYEE" };

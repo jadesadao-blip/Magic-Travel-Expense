@@ -142,6 +142,12 @@ export function isSuperAdmin(user: User): boolean {
   return user.role === "SUPER_ADMIN";
 }
 
+// ADMIN and SUPER_ADMIN can manage (add/edit/delete) any trip's content
+// (expenses, exchange logs, budget plan/categories) regardless of ownership.
+export function canManageAllTrips(user: User): boolean {
+  return user.role === "ADMIN" || user.role === "SUPER_ADMIN";
+}
+
 export function canSeeAllTrips(user: User): boolean {
   return user.role === "PRESIDENT" || user.role === "FINANCE" || user.role === "ADMIN" || user.role === "SUPER_ADMIN";
 }
