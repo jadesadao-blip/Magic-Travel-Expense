@@ -132,6 +132,7 @@ export async function generatePerDiemRecords(tripId: number): Promise<number> {
       let rateUsed = 0;
       let rateSource: "EMPLOYEE_LEVEL" | "OVERSEAS_ALLOWANCE" = "EMPLOYEE_LEVEL";
       let accommodationRateHint = 0;
+      let transportRateHint = 0;
       let amountLak = 0;
       let multiplier = 1.0;
       let ruleApplied: string | null = null;
@@ -140,18 +141,14 @@ export async function generatePerDiemRecords(tripId: number): Promise<number> {
         const overseas = overseasByLevel.get(levelNumber);
         if (overseas) {
           rateSource = "OVERSEAS_ALLOWANCE";
-          const result = calculatePerDiem({
-            tripType: "overseas",
-            employeeLevel: levelNumber,
-            gender,
-            tripHasPresident,
-            numberOfDays: 1,
-            mealRateUsd: overseas.mealRate,
-          });
-          rateUsed = result.dailyRate;
-          multiplier = result.multiplier;
-          ruleApplied = result.ruleApplied;
-          amountLak = result.dailyRate * result.multiplier * usdToLakRate;
+          const totalRate =
+            ((overseas.mealRate as number) ?? 0) +
+            ((overseas.accommodationRate as number) ?? 0) +
+            ((overseas.transportRate as number) ?? 0);
+          rateUsed = totalRate;
+          amountLak = totalRate;
+          accommodationRateHint = (overseas.accommodationRate as number) ?? 0;
+          transportRateHint = (overseas.transportRate as number) ?? 0;
         } else if (level) {
           const result = calculatePerDiem({
             tripType: "domestic",
@@ -195,7 +192,7 @@ export async function generatePerDiemRecords(tripId: number): Promise<number> {
         amountLak,
         isHalfDay: false,
         accommodationRateHint,
-        transportRateHint: 0,
+        transportRateHint,
         multiplier: multiplier.toFixed(2),
         ruleApplied,
       });

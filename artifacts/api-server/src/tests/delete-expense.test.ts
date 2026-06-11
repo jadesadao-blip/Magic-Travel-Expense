@@ -109,6 +109,15 @@ vi.mock("../lib/auth", () => ({
   isSuperAdmin: (user: any) => user.role === "SUPER_ADMIN",
 }));
 
+vi.mock("../lib/tripPermissions", () => ({
+  getTripRole: async (_tripId: number, userId: number) => {
+    if (state.tripRow && state.tripRow.ownerId === userId) return "OWNER";
+    return null;
+  },
+  canEditExpenses: (role: string | null) => role === "OWNER",
+  canSubmitTrip: () => false,
+}));
+
 const TABLES = vi.hoisted(() => ({
   tripsTable: { __name: "tripsTable" } as object,
   dailyExpensesTable: { __name: "dailyExpensesTable" } as object,
@@ -175,6 +184,7 @@ vi.mock("@workspace/db", () => ({
   exchangeLogsTable: { __name: "exchangeLogsTable" },
   tripStatusHistoryTable: { __name: "tripStatusHistoryTable" },
   tripTemplatesTable: { __name: "tripTemplatesTable" },
+  tripCollaboratorsTable: { __name: "tripCollaboratorsTable", role: "role", tripId: "tripId", userId: "userId" },
   exchangeRateCacheTable: { __name: "exchangeRateCacheTable" },
   employeeLevelsTable: { __name: "employeeLevelsTable" },
 }));

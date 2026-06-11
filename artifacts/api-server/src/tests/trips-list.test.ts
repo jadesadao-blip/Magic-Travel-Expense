@@ -112,6 +112,7 @@ vi.mock("drizzle-orm", async (importOriginal) => {
     gte: (col: unknown, val: unknown) => ({ __op: "gte", col, val }),
     lte: (col: unknown, val: unknown) => ({ __op: "lte", col, val }),
     isNull: (col: unknown) => ({ __op: "isNull", col }),
+    isNotNull: (col: unknown) => ({ __op: "isNotNull", col }),
     asc: (col: unknown) => ({ __order: "asc" as const, col }),
     desc: (col: unknown) => ({ __order: "desc" as const, col }),
     count: () => ({ __fn: "count" }),
@@ -131,34 +132,46 @@ vi.mock("@workspace/db", () => ({
     select: function (_fields?: unknown) {
       state.selectCallCount++;
       const callNum = state.selectCallCount;
+
+      function makeWhereResult(cond: unknown) {
+        state.capturedCondition = cond;
+        if (callNum === 1) {
+          // Trips list query — exposes orderBy → limit → offset chain
+          return {
+            orderBy: function (order: unknown) {
+              state.capturedOrderExpr = order;
+              return {
+                limit: function (l: number) {
+                  state.capturedLimit = l;
+                  return {
+                    offset: function (o: number) {
+                      state.capturedOffset = o;
+                      return Promise.resolve(state.tripRows);
+                    },
+                  };
+                },
+              };
+            },
+          };
+        }
+        // Count query — returns total immediately
+        return Promise.resolve([{ total: state.countTotal }]);
+      }
+
       return {
         from: function (_table: unknown) {
           return {
             innerJoin: function (_t: unknown, _on: unknown) {
               return {
+                leftJoin: function (_t2: unknown, _on2: unknown) {
+                  return {
+                    where: function (cond: unknown) {
+                      return makeWhereResult(cond);
+                    },
+                  };
+                },
                 where: function (cond: unknown) {
-                  state.capturedCondition = cond;
-                  if (callNum === 1) {
-                    // Trips list query — exposes orderBy → limit → offset chain
-                    return {
-                      orderBy: function (order: unknown) {
-                        state.capturedOrderExpr = order;
-                        return {
-                          limit: function (l: number) {
-                            state.capturedLimit = l;
-                            return {
-                              offset: function (o: number) {
-                                state.capturedOffset = o;
-                                return Promise.resolve(state.tripRows);
-                              },
-                            };
-                          },
-                        };
-                      },
-                    };
-                  }
-                  // Count query — returns total immediately
-                  return Promise.resolve([{ total: state.countTotal }]);
+                  return makeWhereResult(cond);
                 },
               };
             },
@@ -194,6 +207,7 @@ vi.mock("@workspace/db", () => ({
   tripSettlementsTable: {},
   advanceCashRecordsTable: {},
   perDiemRecordsTable: {},
+  tripCollaboratorsTable: { role: "role", tripId: "tripId", userId: "userId" },
 }));
 
 vi.mock("../lib/tripData", () => ({
@@ -365,17 +379,17 @@ describe("GET /api/trips", () => {
   // Role-based scoping
   // -------------------------------------------------------------------------
 
-  it("adds an ownerId eq condition for an EMPLOYEE user", async () => {
+  it("adds an isNotNull(role) condition for an EMPLOYEE user (collaborator-scoped visibility)", async () => {
     state.requestingUser = { ...state.requestingUser, id: 5, role: "EMPLOYEE" };
     state.tripRows = [];
     state.countTotal = 0;
 
     await request(app).get(LIST_ROUTE);
 
-    // The where clause must include eq(ownerId, 5)
+    // EMPLOYEE users are scoped via the collaborator LEFT JOIN: WHERE role IS NOT NULL
     expect(
       hasCondition(state.capturedCondition, (c) =>
-        c.__op === "eq" && c.col === "ownerId" && c.val === 5,
+        c.__op === "isNotNull",
       ),
     ).toBe(true);
   });

@@ -93,6 +93,15 @@ vi.mock("../lib/auth", () => ({
   isSuperAdmin: (user: any) => user.role === "SUPER_ADMIN",
 }));
 
+vi.mock("../lib/tripPermissions", () => ({
+  getTripRole: async (_tripId: number, userId: number) => {
+    if (state.tripWithOwner && state.tripWithOwner.trip.ownerId === userId) return "OWNER";
+    return null;
+  },
+  canEditExpenses: () => true,
+  canSubmitTrip: () => false,
+}));
+
 vi.mock("../lib/tripData", () => ({
   budgetByTrips: async (tripIds: number[]) => {
     const m = new Map<number, number>();
@@ -257,6 +266,7 @@ vi.mock("@workspace/db", () => ({
   exchangeLogsTable: {},
   tripStatusHistoryTable: {},
   tripSettlementsTable: { __table: "tripSettlements" },
+  tripCollaboratorsTable: { __table: "tripCollaborators", role: "role", tripId: "tripId", userId: "userId" },
   advanceCashRecordsTable: { amountLak: "amountLak", tripId: "tripId", givenById: "givenById", givenAt: "givenAt" },
 }));
 

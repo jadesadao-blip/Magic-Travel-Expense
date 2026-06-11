@@ -95,6 +95,16 @@ vi.mock("../lib/auth", () => ({
   isSuperAdmin: (user: any) => user.role === "SUPER_ADMIN",
 }));
 
+vi.mock("../lib/tripPermissions", () => ({
+  getTripRole: async (_tripId: number, userId: number) => {
+    if (state.tripRow && state.tripRow.trip.ownerId === userId) return "OWNER";
+    return null;
+  },
+  canEditExpenses: () => true,
+  canSubmitTrip: () => false,
+  canDeleteTrip: (role: string | null) => role === "OWNER",
+}));
+
 // Distinct sentinel objects so the update mock can identify which table is
 // being updated from the actual argument.
 const TABLES = vi.hoisted(() => ({
@@ -169,6 +179,7 @@ vi.mock("@workspace/db", () => ({
   exchangeLogsTable: { __name: "exchangeLogsTable" },
   tripStatusHistoryTable: { __name: "tripStatusHistoryTable" },
   tripTemplatesTable: { __name: "tripTemplatesTable" },
+  tripCollaboratorsTable: { __name: "tripCollaboratorsTable", role: "role", tripId: "tripId", userId: "userId" },
   exchangeRateCacheTable: { __name: "exchangeRateCacheTable" },
   employeeLevelsTable: { __name: "employeeLevelsTable" },
 }));

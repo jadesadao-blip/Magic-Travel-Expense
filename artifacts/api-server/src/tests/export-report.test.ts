@@ -145,12 +145,22 @@ vi.mock("@workspace/db", () => ({
               };
             },
             where: function () {
-              return {
+              const thenable = {
+                then(onFulfilled: (v: any[]) => unknown, onRejected?: (e: unknown) => unknown) {
+                  return Promise.resolve([]).then(onFulfilled, onRejected);
+                },
+                catch(onRejected: (e: unknown) => unknown) {
+                  return Promise.resolve([]).catch(onRejected);
+                },
+                finally(onFinally: () => void) {
+                  return Promise.resolve([]).finally(onFinally);
+                },
                 orderBy: () => Promise.resolve([]),
                 limit: () => Promise.resolve([]),
                 groupBy: () => Promise.resolve([]),
                 where: () => Promise.resolve([]),
               };
+              return thenable;
             },
             leftJoin: function () {
               return {
@@ -170,14 +180,14 @@ vi.mock("@workspace/db", () => ({
       return { set: () => ({ where: () => ({ returning: () => Promise.resolve([]) }) }) };
     },
     insert: function () {
-      return { values: () => ({ returning: () => Promise.resolve([]) }) };
+      return { values: () => ({ returning: () => Promise.resolve([]), onConflictDoNothing: () => Promise.resolve() }) };
     },
     delete: function () {
       return { where: () => Promise.resolve([]) };
     },
   },
   tripsTable: { __table: "trips" },
-  usersTable: { __table: "users" },
+  usersTable: { __table: "users", id: "id", fullName: "fullName", employeeCode: "employeeCode" },
   budgetCategoriesTable: { __table: "budgetCategories" },
   dailyExpensesTable: { __table: "dailyExpenses" },
   exchangeLogsTable: { __table: "exchangeLogs" },
@@ -186,6 +196,15 @@ vi.mock("@workspace/db", () => ({
   advanceCashRecordsTable: { __table: "advanceCashRecords" },
   attachmentsTable: { __table: "attachments" },
   tripTemplatesTable: { __table: "tripTemplates" },
+  exportLogsTable: {
+    __table: "exportLogs",
+    id: "id",
+    userId: "userId",
+    exportedAt: "exportedAt",
+    filters: "filters",
+    tripCount: "tripCount",
+    expenseCount: "expenseCount",
+  },
 }));
 
 vi.mock("../lib/tripData", () => ({

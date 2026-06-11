@@ -137,6 +137,10 @@ vi.mock("../lib/tripData", () => ({
 // Drizzle mock — handles insert calls for POST /api/trips:
 //   insert #1  → tripsTable INSERT … RETURNING
 //   insert #2  → budgetCategoriesTable INSERT (no returning needed)
+vi.mock("../lib/tripCode", () => ({
+  generateTripCode: async () => null,
+}));
+
 vi.mock("@workspace/db", () => ({
   db: {
     insert: function (_table: unknown) {
@@ -148,15 +152,27 @@ vi.mock("@workspace/db", () => ({
             return {
               returning: () =>
                 Promise.resolve(state.tripRow ? [state.tripRow] : []),
+              onConflictDoNothing: () => Promise.resolve(),
             };
           }
           if (state.insertCallCount === 2) {
+            // collaborator insert (onConflictDoNothing, no returning)
+            return {
+              returning: () => Promise.resolve([]),
+              onConflictDoNothing: () => Promise.resolve(),
+            };
+          }
+          if (state.insertCallCount === 3) {
             state.insertedCategoryValues = values;
             return {
               returning: () => Promise.resolve([]),
+              onConflictDoNothing: () => Promise.resolve(),
             };
           }
-          return { returning: () => Promise.resolve([]) };
+          return {
+            returning: () => Promise.resolve([]),
+            onConflictDoNothing: () => Promise.resolve(),
+          };
         },
       };
     },
@@ -167,6 +183,8 @@ vi.mock("@workspace/db", () => ({
   dailyExpensesTable: {},
   attachmentsTable: {},
   usersTable: {},
+  tripCollaboratorsTable: {},
+  tripTemplatesTable: {},
 }));
 
 // ---------------------------------------------------------------------------
@@ -288,8 +306,8 @@ describe("POST /api/trips", () => {
     const res = await request(app).post(POST_ROUTE).send(body);
 
     expect(res.status).toBe(201);
-    // insert #2 should have been called with the category rows
-    expect(state.insertCallCount).toBe(2);
+    // insert #3 should have been called with the category rows (insert #2 is the collaborator row)
+    expect(state.insertCallCount).toBe(3);
     expect(state.insertedCategoryValues).toMatchObject([
       { tripId: 7, categoryName: "Accommodation", subItem: null, allocatedAmount: 3000000, currency: "LAK" },
       { tripId: 7, categoryName: "Meals", subItem: null, allocatedAmount: 1000000, currency: "LAK" },
@@ -302,8 +320,8 @@ describe("POST /api/trips", () => {
       .send({ ...VALID_BODY, categories: [] });
 
     expect(res.status).toBe(201);
-    // Only the trip insert should have fired
-    expect(state.insertCallCount).toBe(1);
+    // Trip insert (#1) + collaborator seed insert (#2); no categories insert
+    expect(state.insertCallCount).toBe(2);
   });
 
   // -------------------------------------------------------------------------
