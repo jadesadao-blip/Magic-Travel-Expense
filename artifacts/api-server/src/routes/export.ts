@@ -2,7 +2,7 @@ import { Router } from "express";
 import { requireAuth } from "../lib/auth";
 import { db, tripsTable, dailyExpensesTable, exportLogsTable, usersTable } from "@workspace/db";
 import { and, gte, lte, inArray, isNull, eq, count, min, max, desc } from "drizzle-orm";
-import type { User } from "@workspace/db";
+import type { User, ExportLog } from "@workspace/db";
 
 const router = Router();
 
@@ -167,16 +167,35 @@ router.get("/export/excel", requireAuth, async (req, res): Promise<void> => {
     });
 
     try {
-      await db.insert(exportLogsTable).values({
-        userId: req.appUser!.id,
-        filters: {
-          from: (from as string | undefined) ?? null,
-          to: (to as string | undefined) ?? null,
-          statuses,
-        },
-        tripCount,
-        expenseCount,
-      });
+      const userId = req.appUser!.id;
+      const pendingFilters = {
+        from: (from as string | undefined) ?? null,
+        to: (to as string | undefined) ?? null,
+        statuses,
+      };
+      const dedupeWindowMs = 60 * 1000;
+      const cutoff = new Date(Date.now() - dedupeWindowMs);
+      const recentLogs = await db
+        .select()
+        .from(exportLogsTable)
+        .where(
+          and(
+            eq(exportLogsTable.userId, userId),
+            gte(exportLogsTable.exportedAt, cutoff),
+          ),
+        );
+      const isDuplicate = (recentLogs as ExportLog[]).some(
+        (row) =>
+          JSON.stringify(row.filters) === JSON.stringify(pendingFilters),
+      );
+      if (!isDuplicate) {
+        await db.insert(exportLogsTable).values({
+          userId,
+          filters: pendingFilters,
+          tripCount,
+          expenseCount,
+        });
+      }
     } catch (logErr) {
       req.log.warn({ err: logErr }, "Failed to write export log (non-fatal)");
     }

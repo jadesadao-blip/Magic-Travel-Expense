@@ -48,6 +48,9 @@ const state = vi.hoisted(() => ({
 
   // Track how many select().from().where() calls have been made (per request)
   selectCallCount: 0,
+
+  // Rows returned by the dedup check (select #3 during excel export)
+  dedupRows: [] as Record<string, unknown>[],
 }));
 
 // ---------------------------------------------------------------------------
@@ -194,19 +197,23 @@ vi.mock("@workspace/db", () => ({
     select: function (_fields?: unknown) {
       return {
         from: function (_table: unknown) {
+          const tableName = (_table as any)?.__table as string | undefined;
           return {
             // Used by GET /export/excel (trips + expense count queries)
             where: function (_cond?: unknown) {
               state.selectCallCount++;
-              const n = state.selectCallCount;
               if (state.dbSelectThrows) {
                 return Promise.reject(new Error("DB select error"));
               }
-              if (n === 1) {
-                // Trip rows
+              // Dedup check — identified by the exportLogs table
+              if (tableName === "exportLogs") {
+                return Promise.resolve(state.dedupRows);
+              }
+              // Trip rows query
+              if (tableName === "trips") {
                 return Promise.resolve(state.tripRows);
               }
-              // Expense aggregation (n === 2)
+              // Expense aggregation (dailyExpenses)
               return Promise.resolve([state.expAggRow]);
             },
             // Used by GET /export/history: .from().orderBy().limit()
@@ -327,6 +334,7 @@ function resetState() {
   state.dbInsertThrows = false;
   state.insertCalls = [];
   state.selectCallCount = 0;
+  state.dedupRows = [];
 }
 
 function makeHistoryRow(overrides: Record<string, unknown> = {}) {
@@ -468,6 +476,60 @@ describe("GET /api/export/excel — export log insertion", () => {
 
     expect(res.status).toBe(403);
     expect(state.insertCalls).toHaveLength(0);
+  });
+
+  // -------------------------------------------------------------------------
+  // Deduplication — 60-second window
+  // -------------------------------------------------------------------------
+
+  it("skips insert when a recent log with identical filters already exists", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    // Simulate the dedup check returning a row with the same filters
+    state.dedupRows = [
+      {
+        id: 99,
+        userId: 1,
+        exportedAt: new Date().toISOString(),
+        filters: { from: null, to: null, statuses: [] },
+        tripCount: 0,
+        expenseCount: 0,
+      },
+    ];
+
+    const res = await request(app).get(EXCEL_URL);
+
+    expect(res.status).toBe(200);
+    expect(state.insertCalls).toHaveLength(0);
+  });
+
+  it("still inserts when a recent log exists but has different filters", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    // The recent log has different date filters
+    state.dedupRows = [
+      {
+        id: 88,
+        userId: 1,
+        exportedAt: new Date().toISOString(),
+        filters: { from: "2024-01-01", to: "2024-12-31", statuses: [] },
+        tripCount: 0,
+        expenseCount: 0,
+      },
+    ];
+
+    const res = await request(app).get(EXCEL_URL);
+
+    expect(res.status).toBe(200);
+    expect(state.insertCalls).toHaveLength(1);
+  });
+
+  it("inserts when no recent logs exist for the user (dedup check returns empty)", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    // dedupRows defaults to [] — no recent logs
+
+    const res = await request(app).get(EXCEL_URL);
+
+    expect(res.status).toBe(200);
+    expect(state.insertCalls).toHaveLength(1);
   });
 });
 
