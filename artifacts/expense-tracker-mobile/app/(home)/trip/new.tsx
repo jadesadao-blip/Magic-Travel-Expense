@@ -24,6 +24,7 @@ import { showAlert } from "@/utils/alert";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 
+type Step = "form" | "preview";
 
 export default function NewTripScreen() {
   const colors = useColors();
@@ -34,12 +35,14 @@ export default function NewTripScreen() {
   const { data: templates } = useListTemplates();
   const { mutateAsync: createTrip, isPending } = useCreateTrip();
 
+  const [step, setStep] = useState<Step>("form");
   const [name, setName] = useState("");
   const [destination, setDestination] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [currency, setCurrency] = useState("LAK");
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
+  const [previewCategories, setPreviewCategories] = useState<CategoryInput[]>([]);
 
   const s = makeStyles(colors);
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
@@ -51,7 +54,11 @@ export default function NewTripScreen() {
     return `${clean.slice(0, 4)}-${clean.slice(4, 6)}-${clean.slice(6, 8)}`;
   };
 
-  const handleCreate = async () => {
+  const handleSelectTemplate = (id: string | null) => {
+    setSelectedTemplateId(id);
+  };
+
+  const handleNextFromForm = () => {
     if (!name.trim()) {
       showAlert("ຂໍ້ຜິດພາດ", "ກະລຸນາໃສ່ຊື່ການເດີນທາງ");
       return;
@@ -60,15 +67,31 @@ export default function NewTripScreen() {
       showAlert("ຂໍ້ຜິດພາດ", "ກະລຸນາໃສ່ວັນທີ");
       return;
     }
-    try {
+    if (selectedTemplateId) {
       const selectedTemplate = templates?.find((t) => t.id === selectedTemplateId);
-      const templateCategories: CategoryInput[] = selectedTemplate
+      const cats: CategoryInput[] = selectedTemplate
         ? selectedTemplate.categories.map((c) => ({
             categoryName: c.categoryName,
             allocatedAmount: c.allocatedAmount,
           }))
         : [];
+      setPreviewCategories(cats);
+      setStep("preview");
+    } else {
+      handleCreate([]);
+    }
+  };
 
+  const handleRemoveCategory = (index: number) => {
+    setPreviewCategories((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleBackToForm = () => {
+    setStep("form");
+  };
+
+  const handleCreate = async (categories: CategoryInput[]) => {
+    try {
       const trip = await createTrip({
         data: {
           tripName: name.trim(),
@@ -76,7 +99,7 @@ export default function NewTripScreen() {
           startDate,
           endDate,
           baseCurrency: currency,
-          categories: templateCategories.length > 0 ? templateCategories : undefined,
+          categories: categories.length > 0 ? categories : undefined,
         },
       });
       queryClient.invalidateQueries({ queryKey: getListTripsQueryKey() });
@@ -85,6 +108,91 @@ export default function NewTripScreen() {
       showAlert("ຂໍ້ຜິດພາດ", "ບໍ່ສາມາດສ້າງການເດີນທາງໄດ້");
     }
   };
+
+  const formatAmount = (amount: number) =>
+    new Intl.NumberFormat("en-US").format(amount);
+
+  if (step === "preview") {
+    return (
+      <KeyboardAvoidingView
+        style={{ flex: 1, backgroundColor: colors.background }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={[s.scroll, { paddingBottom: bottomPad + 32 }]}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={s.header}>
+            <View style={s.badge}>
+              <Text style={s.badgeText}>MT</Text>
+            </View>
+            <Text style={s.appName}>Magic Expense</Text>
+            <Text style={s.screenTitle}>ໝວດໝູ່ງົບປະມານ</Text>
+            <Text style={s.screenSubtitle}>ເອົາໝວດໝູ່ທີ່ບໍ່ຕ້ອງການອອກໄດ້</Text>
+          </View>
+
+          {previewCategories.length === 0 ? (
+            <View style={s.emptyState}>
+              <Feather name="inbox" size={32} color={colors.mutedForeground} />
+              <Text style={s.emptyText}>ບໍ່ມີໝວດໝູ່</Text>
+            </View>
+          ) : (
+            <View style={s.section}>
+              <Text style={s.label}>ໝວດໝູ່ ({previewCategories.length})</Text>
+              <View style={{ gap: 8 }}>
+                {previewCategories.map((cat, index) => (
+                  <View key={index} style={s.categoryRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.categoryName}>{cat.categoryName}</Text>
+                      <Text style={s.categoryAmount}>
+                        {formatAmount(cat.allocatedAmount)} {currency}
+                      </Text>
+                    </View>
+                    <Pressable
+                      style={({ pressed }) => [
+                        s.removeBtn,
+                        pressed && { opacity: 0.6 },
+                      ]}
+                      onPress={() => handleRemoveCategory(index)}
+                      hitSlop={8}
+                    >
+                      <Feather name="x" size={16} color={colors.destructive} />
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
+
+          <View style={s.buttonRow}>
+            <Pressable
+              style={({ pressed }) => [s.backBtn, pressed && { opacity: 0.8 }]}
+              onPress={handleBackToForm}
+            >
+              <Feather name="arrow-left" size={16} color={colors.foreground} />
+              <Text style={s.backBtnText}>ຍ້ອນກັບ</Text>
+            </Pressable>
+
+            <Pressable
+              style={({ pressed }) => [
+                s.submitBtnFlex,
+                isPending && s.disabled,
+                pressed && { opacity: 0.85 },
+              ]}
+              onPress={() => handleCreate(previewCategories)}
+              disabled={isPending}
+            >
+              {isPending ? (
+                <ActivityIndicator color={colors.primaryForeground} />
+              ) : (
+                <Text style={s.submitText}>ສ້າງການເດີນທາງ</Text>
+              )}
+            </Pressable>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    );
+  }
 
   return (
     <KeyboardAvoidingView
@@ -176,7 +284,7 @@ export default function NewTripScreen() {
             <View style={{ gap: 8 }}>
               <Pressable
                 style={[s.templateChip, selectedTemplateId === null && s.templateChipActive]}
-                onPress={() => setSelectedTemplateId(null)}
+                onPress={() => handleSelectTemplate(null)}
               >
                 <Text style={[s.templateText, selectedTemplateId === null && s.templateTextActive]}>
                   ບໍ່ໃຊ້ແບບຟອມ
@@ -186,7 +294,7 @@ export default function NewTripScreen() {
                 <Pressable
                   key={t.id}
                   style={[s.templateChip, selectedTemplateId === t.id && s.templateChipActive]}
-                  onPress={() => setSelectedTemplateId(t.id)}
+                  onPress={() => handleSelectTemplate(t.id)}
                 >
                   <View style={{ flex: 1 }}>
                     <Text style={[s.templateText, selectedTemplateId === t.id && s.templateTextActive]}>
@@ -194,6 +302,11 @@ export default function NewTripScreen() {
                     </Text>
                     {t.description ? (
                       <Text style={s.templateDesc}>{t.description}</Text>
+                    ) : null}
+                    {t.categories.length > 0 ? (
+                      <Text style={s.templateCategoryCount}>
+                        {t.categories.length} ໝວດໝູ່
+                      </Text>
                     ) : null}
                   </View>
                   {selectedTemplateId === t.id && (
@@ -211,11 +324,16 @@ export default function NewTripScreen() {
             (!name || isPending) && s.disabled,
             pressed && { opacity: 0.85 },
           ]}
-          onPress={handleCreate}
+          onPress={handleNextFromForm}
           disabled={!name || isPending}
         >
           {isPending ? (
             <ActivityIndicator color={colors.primaryForeground} />
+          ) : selectedTemplateId ? (
+            <View style={s.nextBtnInner}>
+              <Text style={s.submitText}>ເບິ່ງໝວດໝູ່</Text>
+              <Feather name="arrow-right" size={16} color={colors.primaryForeground} style={{ marginLeft: 6 }} />
+            </View>
           ) : (
             <Text style={s.submitText}>ສ້າງການເດີນທາງ</Text>
           )}
@@ -322,6 +440,12 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       color: colors.mutedForeground,
       marginTop: 2,
     },
+    templateCategoryCount: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      marginTop: 2,
+    },
     submitBtn: {
       height: 52,
       backgroundColor: colors.primary,
@@ -330,11 +454,83 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       justifyContent: "center",
       marginTop: 8,
     },
+    submitBtnFlex: {
+      flex: 1,
+      height: 52,
+      backgroundColor: colors.primary,
+      borderRadius: colors.radius,
+      alignItems: "center",
+      justifyContent: "center",
+    },
     submitText: {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 16,
       color: colors.primaryForeground,
     },
+    nextBtnInner: {
+      flexDirection: "row",
+      alignItems: "center",
+    },
     disabled: { opacity: 0.5 },
+    categoryRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      padding: 14,
+      borderRadius: colors.radius,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    categoryName: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 14,
+      color: colors.foreground,
+    },
+    categoryAmount: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      marginTop: 2,
+    },
+    removeBtn: {
+      width: 32,
+      height: 32,
+      borderRadius: colors.radius / 2,
+      backgroundColor: colors.destructive + "18",
+      alignItems: "center",
+      justifyContent: "center",
+      marginLeft: 8,
+    },
+    emptyState: {
+      alignItems: "center",
+      paddingVertical: 40,
+      gap: 12,
+    },
+    emptyText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 14,
+      color: colors.mutedForeground,
+    },
+    buttonRow: {
+      flexDirection: "row",
+      gap: 12,
+      marginTop: 8,
+    },
+    backBtn: {
+      height: 52,
+      paddingHorizontal: 16,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.card,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+    backBtnText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 15,
+      color: colors.foreground,
+    },
   });
 }
