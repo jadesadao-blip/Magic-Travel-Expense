@@ -88,6 +88,22 @@ vi.mock("../lib/perDiemGenerator", () => ({
   },
 }));
 
+// ---------------------------------------------------------------------------
+// drizzle-orm mock — stub operator/ordering functions
+// (perDiem.ts imports eq, and, isNull, asc from "drizzle-orm", not @workspace/db)
+// ---------------------------------------------------------------------------
+
+vi.mock("drizzle-orm", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("drizzle-orm")>();
+  return {
+    ...actual,
+    eq: (..._args: unknown[]) => ({ __op: "eq" }),
+    and: (..._args: unknown[]) => ({ __op: "and" }),
+    isNull: (..._args: unknown[]) => ({ __op: "isNull" }),
+    asc: (col: unknown) => ({ __order: "asc" as const, col }),
+  };
+});
+
 // Drizzle mock — handles the single select for loadTrip
 vi.mock("@workspace/db", () => ({
   db: {
@@ -112,10 +128,6 @@ vi.mock("@workspace/db", () => ({
 
   tripsTable: {},
   perDiemRecordsTable: {},
-  eq: vi.fn(),
-  and: vi.fn(),
-  isNull: vi.fn(),
-  asc: vi.fn(),
   usersTable: { __name: "usersTable" },
   dailyExpensesTable: { __name: "dailyExpensesTable" },
   attachmentsTable: { __name: "attachmentsTable" },
