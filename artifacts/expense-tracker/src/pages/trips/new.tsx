@@ -513,10 +513,6 @@ export default function TripNew() {
     () => participants.some((p) => (p.levelNumber ?? 0) === 8),
     [participants],
   );
-  const hasFemale = useMemo(
-    () => participants.some((p) => p.gender === "FEMALE"),
-    [participants],
-  );
 
   useEffect(() => {
     const tripDays = computeTripDays(startDate, endDate);
