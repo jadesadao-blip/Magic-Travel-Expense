@@ -15,3 +15,4 @@ export * from "./tripSettlements";
 export * from "./advanceCashRecords";
 export * from "./aiJobs";
 export * from "./perDiemRecords";
+export * from "./exchangeRateCache";

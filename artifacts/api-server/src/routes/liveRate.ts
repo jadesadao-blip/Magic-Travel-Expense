@@ -1,20 +1,12 @@
 import { Router, type IRouter } from "express";
 import { requireAuth } from "../lib/auth";
+import { db, exchangeRateCacheTable } from "@workspace/db";
+import { eq, and } from "drizzle-orm";
+import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
 
 const CACHE_TTL_MS = 30 * 60 * 1000;
-
-interface CacheEntry {
-  rate: number;
-  fetchedAt: number;
-}
-
-const rateCache = new Map<string, CacheEntry>();
-
-function cacheKey(from: string, to: string): string {
-  return `${from}:${to}`;
-}
 
 async function fetchLiveRate(from: string, to: string): Promise<number | null> {
   const base = from.toLowerCase();
@@ -42,6 +34,53 @@ async function fetchLiveRate(from: string, to: string): Promise<number | null> {
   return null;
 }
 
+async function getDbCached(from: string, to: string) {
+  const rows = await db
+    .select()
+    .from(exchangeRateCacheTable)
+    .where(
+      and(
+        eq(exchangeRateCacheTable.fromCurrency, from),
+        eq(exchangeRateCacheTable.toCurrency, to),
+      ),
+    )
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+async function upsertDbCache(from: string, to: string, rate: number, fetchedAt: Date) {
+  await db
+    .insert(exchangeRateCacheTable)
+    .values({
+      fromCurrency: from,
+      toCurrency: to,
+      rate,
+      fetchedAt,
+      updatedAt: new Date(),
+    })
+    .onConflictDoUpdate({
+      target: [exchangeRateCacheTable.fromCurrency, exchangeRateCacheTable.toCurrency],
+      set: {
+        rate,
+        fetchedAt,
+        updatedAt: new Date(),
+      },
+    });
+}
+
+async function refreshInBackground(from: string, to: string): Promise<void> {
+  try {
+    const rate = await fetchLiveRate(from, to);
+    if (rate === null) {
+      logger.warn({ from, to }, "Background rate refresh: external fetch returned null");
+      return;
+    }
+    await upsertDbCache(from, to, rate, new Date());
+  } catch (err) {
+    logger.error({ from, to, err }, "Background rate refresh failed");
+  }
+}
+
 router.get(
   "/live-rate",
   requireAuth,
@@ -58,10 +97,22 @@ router.get(
       return;
     }
 
-    const key = cacheKey(from, to);
-    const cached = rateCache.get(key);
-    if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
-      res.json({ rate: cached.rate, fetchedAt: cached.fetchedAt, cached: true });
+    const cached = await getDbCached(from, to);
+    const now = Date.now();
+
+    if (cached) {
+      const ageMs = now - cached.fetchedAt.getTime();
+      const isStale = ageMs >= CACHE_TTL_MS;
+
+      if (isStale) {
+        refreshInBackground(from, to).catch(() => {});
+      }
+
+      res.json({
+        rate: cached.rate,
+        fetchedAt: cached.fetchedAt.getTime(),
+        cached: true,
+      });
       return;
     }
 
@@ -71,9 +122,10 @@ router.get(
       return;
     }
 
-    const entry: CacheEntry = { rate, fetchedAt: Date.now() };
-    rateCache.set(key, entry);
-    res.json({ rate: entry.rate, fetchedAt: entry.fetchedAt, cached: false });
+    const fetchedAt = new Date();
+    await upsertDbCache(from, to, rate, fetchedAt);
+
+    res.json({ rate, fetchedAt: fetchedAt.getTime(), cached: false });
   },
 );
 
