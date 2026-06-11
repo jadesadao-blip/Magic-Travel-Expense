@@ -1,0 +1,249 @@
+You are working on the Magic Travel Expense Manager — Express + Node.js backend, React + Vite frontend, PostgreSQL + Drizzle ORM.
+
+Implement the full multi-currency cash flow for overseas trips where:
+  1. Company gives advance in USD (ເງິນແຮ)
+  2. Employee exchanges USD → local currency (e.g. VND) on multiple days with different rates
+  3. All in-country expenses are in VND
+  4. At the end: remaining VND is exchanged back to USD and returned to company
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PART 1 — DATABASE: UPDATE exchange_logs
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Add 2 columns to exchange_logs table:
+
+  direction      varchar(3) NOT NULL DEFAULT 'OUT'
+    'OUT' = exchanged AWAY (USD → VND, employee spends USD to get local currency)
+    'IN'  = exchanged BACK (VND → USD, employee converts remaining local currency back)
+
+  exchange_date  date NOT NULL DEFAULT CURRENT_DATE
+
+Also rename/clarify:
+  from_currency  = currency given (e.g. 'USD')
+  from_amount    = amount given
+  to_currency    = currency received (e.g. 'VND')
+  to_amount      = amount received
+  exchange_rate  = to_amount / from_amount (e.g. 23400 for USD/VND)
+
+Run: npx drizzle-kit generate && npx drizzle-kit migrate
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PART 2 — DATABASE: UPDATE trip_settlements
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Ensure trip_settlements table has these columns (add if missing):
+
+  advance_usd        numeric(15,2)  -- total USD advance received from company
+  exchanged_usd      numeric(15,2)  -- total USD converted to foreign currency
+  remaining_usd      numeric(15,2)  -- USD never exchanged (advance_usd - exchanged_usd)
+
+  advance_fcy        numeric(15,2)  -- total foreign currency obtained from exchanges
+  spent_fcy          numeric(15,2)  -- total foreign currency spent on expenses
+  remaining_fcy      numeric(15,2)  -- foreign currency remaining before return exchange
+
+  returned_fcy_as_usd numeric(15,2) -- remaining FCY converted back to USD
+  returned_usd       numeric(15,2)  -- USD physically returned to company
+  returned_fcy       numeric(15,2)  -- FCY physically returned (if any, usually 0)
+
+  fcy_code           varchar(5)     -- e.g. 'VND', 'CNY', 'THB'
+  closing_rate       numeric(15,4)  -- rate used for final FCY→USD conversion
+
+  net_expense_usd    numeric(15,2)  -- advance_usd - remaining_usd - returned_fcy_as_usd
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PART 3 — CORE LOGIC: calculateTripSettlement()
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Create: src/services/settlementCalculator.ts
+
+Export async function calculateTripSettlement(tripId: number): Promise
+
+Steps inside the function:
+
+STEP A: Get advance in USD
+  SELECT SUM(amount) FROM advance_cash_records
+  WHERE trip_id = $tripId AND currency = 'USD'
+  → advance_usd
+
+STEP B: Get all OUT exchanges (USD → FCY)
+  SELECT SUM(from_amount) as exchanged_usd, SUM(to_amount) as obtained_fcy
+  FROM exchange_logs
+  WHERE trip_id = $tripId AND direction = 'OUT'
+  → exchanged_usd, obtained_fcy (= advance_fcy)
+
+STEP C: Get all expenses in foreign currency
+  SELECT SUM(amount_paid) as spent_fcy
+  FROM daily_expenses
+  WHERE trip_id = $tripId AND currency = fcy_code
+  → spent_fcy
+
+STEP D: Get all IN exchanges (FCY → USD, return conversion)
+  SELECT SUM(from_amount) as returned_fcy_amount, SUM(to_amount) as returned_as_usd
+  FROM exchange_logs
+  WHERE trip_id = $tripId AND direction = 'IN'
+  → returned_fcy_as_usd, returned_fcy_amount
+
+STEP E: Calculate remaining and net
+  remaining_usd      = advance_usd - exchanged_usd
+  remaining_fcy      = obtained_fcy - spent_fcy - returned_fcy_amount
+  net_expense_usd    = advance_usd - remaining_usd - returned_fcy_as_usd
+  total_returned_usd = remaining_usd + returned_fcy_as_usd
+
+Return: { advance_usd, exchanged_usd, remaining_usd, advance_fcy: obtained_fcy,
+          spent_fcy, remaining_fcy, returned_fcy_as_usd, total_returned_usd, net_expense_usd }
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PART 4 — SETTLEMENT LEDGER: buildTripLedger()
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+This builds the running-balance rows for Section VI of the export document.
+
+Create: src/services/ledgerBuilder.ts
+
+Export async function buildTripLedger(tripId: number): Promise
+
+Algorithm:
+  1. Initialize running balances:
+     usd_balance = total advance (from advance_cash_records, currency='USD')
+     fcy_balance = 0
+
+  2. Merge and sort by date ALL of:
+     a. exchange_logs rows (both direction='OUT' and direction='IN')
+     b. daily_expenses rows
+
+  3. For each item in date order:
+
+     If exchange_log (direction = 'OUT', e.g. USD → VND):
+       usd_paid = from_amount  → deduct from usd_balance
+       fcy_received = to_amount → add to fcy_balance
+       LedgerRow {
+         type: 'EXCHANGE_OUT',
+         description: `ແລກ ${from_currency} → ${to_currency} (rate: ${exchange_rate})`,
+         usd_paid_out: from_amount,
+         usd_running: usd_balance - from_amount,
+         fcy_received: to_amount,
+         fcy_running: fcy_balance + to_amount,
+         date: exchange_date
+       }
+       usd_balance -= from_amount
+       fcy_balance += to_amount
+
+     If exchange_log (direction = 'IN', e.g. VND → USD):
+       fcy_paid = from_amount  → deduct from fcy_balance
+       usd_received = to_amount → add to usd_balance
+       LedgerRow {
+         type: 'EXCHANGE_IN',
+         description: `ແລກ ${from_currency} ຄືນ ${to_currency} (rate: ${exchange_rate})`,
+         fcy_paid_out: from_amount,
+         fcy_running: fcy_balance - from_amount,
+         usd_received: to_amount,
+         usd_running: usd_balance + to_amount,
+         date: exchange_date
+       }
+       fcy_balance -= from_amount
+       usd_balance += to_amount
+
+     If daily_expense:
+       If expense.currency = 'USD':
+         usd_balance -= expense.amount_paid
+       If expense.currency = fcy_code (e.g. 'VND'):
+         fcy_balance -= expense.amount_paid
+       LedgerRow {
+         type: 'EXPENSE',
+         description: expense.description,
+         usd_paid_out: (if USD expense) amount_paid else 0,
+         fcy_paid_out: (if FCY expense) amount_paid else 0,
+         usd_running: usd_balance,
+         fcy_running: fcy_balance,
+         date: expense.expense_date,
+         hasReceipt: attachments.length > 0
+       }
+
+  4. First row (before all others): Opening balance row
+     { type: 'ADVANCE', description: 'ຮັບເງິນຈາກຫ້ອງການ',
+       usd_received: advance_usd, usd_running: advance_usd,
+       fcy_running: 0 }
+
+  5. Return all rows in date order
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PART 5 — NEW API ENDPOINTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+GET /trips/:id/exchange-logs
+  Returns all exchange_logs for this trip, ordered by exchange_date ASC
+  Auth: trip collaborator or MANAGER+
+
+POST /trips/:id/exchange-logs
+  Body: {
+    direction: 'OUT' | 'IN',
+    from_currency: string,
+    from_amount: number,
+    to_currency: string,
+    to_amount: number,
+    exchange_date: string (YYYY-MM-DD),
+    receipt_url?: string
+  }
+  Auto-calculate: exchange_rate = to_amount / from_amount
+  Auth: trip OWNER or EDITOR, trip must be ACTIVE
+  Validation:
+    direction='OUT': from_currency must match advance currency (usually USD)
+    direction='IN':  from_currency must match trip's foreign currency (VND/CNY etc)
+
+DELETE /trips/:id/exchange-logs/:logId
+  Auth: trip OWNER only
+
+GET /trips/:id/settlement-preview
+  Calls calculateTripSettlement(tripId) and returns the full breakdown
+  Used by Finance to review before clearing
+  Response also includes buildTripLedger() rows for Section VI preview
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PART 6 — FRONTEND: EXCHANGE WIZARD
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Add "ບັນທຶກການແລກເງິນ" section in Trip Detail page (ACTIVE trips only):
+
+Section layout:
+  Header: "💱 ການແລກເງິນ" + "ເພີ່ມ" button
+
+  Exchange log table columns:
+    ວັນທີ | ປະເພດ | ຈາກ | ໄດ້ | ອັດຕາ | ໃບຮັບ | ລົບ
+
+  "ເພີ່ມ" opens a modal/sheet with:
+    - ປະເພດ: [ແລກ USD → VND] (OUT) or [ແລກ VND ຄືນ USD] (IN)
+    - ວັນທີ: date picker
+    - ຈຳນວນ [USD/VND]: number input
+    - ໄດ້ [VND/USD]: number input (auto-filled if rate entered)
+    - ອັດຕາແລກ: number input (auto-calculate rate = to/from, OR from/to)
+    - Tip: show "ຍອດ USD ທີ່ຍັງເຫຼືອ: $X" (from current balance)
+    - Upload receipt photo (optional)
+
+Running balance display:
+  Below the exchange table show a summary card:
+  "💵 USD: ໄດ້ $500 · ແລກໄປ $450 · ຍັງເຫຼືອ $50"
+  "🇻🇳 VND: ໄດ້ 10,710,000 · ໃຊ້ 7,650,000 · ຍັງເຫຼືອ 3,060,000"
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PART 7 — EXPORT DOCUMENT INTEGRATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Update getTripExportData() (from export documents prompt) to use buildTripLedger():
+
+Section VI in the export document now has 2 currency balance columns running in parallel:
+  USD column: tracks USD advance → exchanges OUT → any USD expenses → exchange IN back
+  FCY column: tracks 0 → exchanges IN from USD → FCY expenses → exchange OUT back
+
+Opening row "ຮັບເງິນຈາກຫ້ອງການ":
+  remark: show exchange rate context if applicable
+  Example: "$500 × 23,400 = 11,700,000 ດົງ (if full advance exchanged at one rate)"
+  If multiple exchange rates: just show "$500 advance" and list exchanges below
+
+Each exchange_log row in Section VI:
+  ເນື້ອໃນ: "ແລກ $300 → 7,200,000 VND (1$=24,000)"
+  Both USD and VND columns update simultaneously
+
+Settlement summary block uses calculateTripSettlement():
+  ຈຳນວນເງິນທີ່ຂໍເບີກລ່ວງໜ້າ:     $500  |  0 VND
+  ຈຳນວນເງິນທີ່ສະສາງ (ໃຊ້ຈ່າຍ):    $320  |  7,650,000 VND
+  ຈຳນວນເງິນເຫຼືອຕ້ອງສົ່ງຄືນ:       $180  |  0 VND

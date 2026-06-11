@@ -13,7 +13,7 @@
 import React from "react";
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import type { TripSummary } from "@workspace/api-client-react";
+import type { TripSummary as ApiTripSummary } from "@workspace/api-client-react";
 
 // ---------------------------------------------------------------------------
 // Module mocks — must be registered before the component is imported.
@@ -66,7 +66,7 @@ import TripSummary from "../summary";
 
 const { useGetTripSummary } = await import("@workspace/api-client-react");
 
-function makeSummary(overrides: Partial<TripSummary> = {}): TripSummary {
+function makeSummary(overrides: Partial<ApiTripSummary> = {}): ApiTripSummary {
   return {
     tripId: 10,
     tripName: "Test Trip",
@@ -120,7 +120,7 @@ describe("TripSummary — advance cash totals", () => {
   });
 
   it("renders 0 ₭ for both advance cash fields when the fields are absent from the summary", () => {
-    const summaryWithoutAdvance: TripSummary = {
+    const summaryWithoutAdvance: ApiTripSummary = {
       tripId: 10,
       tripName: "Bare Trip",
       ownerName: "Bob",

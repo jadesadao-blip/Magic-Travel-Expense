@@ -1,0 +1,146 @@
+You are working on the Magic Travel Expense Manager — Express + Node.js backend, React + Vite frontend, PostgreSQL + Drizzle ORM.
+
+Currently only the trip owner (creator) can record expenses. Implement multi-user collaboration so 2–3 employees can record expenses on the same trip together, while the owner retains full control.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PART 1 — DATABASE SCHEMA
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Create new table: trip_collaborators
+
+   trip_id       integer  NOT NULL  REFERENCES trips(id) ON DELETE CASCADE
+   user_id       integer  NOT NULL  REFERENCES users(id) ON DELETE CASCADE
+   role          varchar(10) NOT NULL  CHECK role IN ('OWNER', 'EDITOR', 'VIEWER')
+   invited_by    integer  REFERENCES users(id)
+   joined_at     timestamp DEFAULT now()
+   PRIMARY KEY (trip_id, user_id)
+
+2. Migrate existing trips: for every trip, insert one row into trip_collaborators
+   with role = 'OWNER' and user_id = trips.owner_id
+
+3. Add column to daily_expenses:
+   recorded_by_user_id  integer  REFERENCES users(id)  (nullable for backward compat)
+
+4. Backfill recorded_by_user_id for existing expenses:
+   UPDATE daily_expenses de
+   SET recorded_by_user_id = t.owner_id
+   FROM trips t WHERE de.trip_id = t.id AND de.recorded_by_user_id IS NULL
+
+5. Run: npx drizzle-kit generate && npx drizzle-kit migrate
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PART 2 — PERMISSION LOGIC
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Create helper: src/utils/tripPermissions.ts
+
+  type TripRole = 'OWNER' | 'EDITOR' | 'VIEWER' | null
+
+  async function getTripRole(tripId: number, userId: number): Promise
+    → query trip_collaborators WHERE trip_id = $1 AND user_id = $2
+    → also check MANAGER+/FINANCE/ADMIN roles (they always have VIEW access)
+
+  function canEditExpenses(role: TripRole): boolean
+    → OWNER, EDITOR = true
+    → VIEWER, null = false
+
+  function canSubmitTrip(role: TripRole): boolean
+    → OWNER only = true
+
+  function canDeleteTrip(role: TripRole): boolean
+    → OWNER only = true
+
+  function canInviteCollaborator(role: TripRole): boolean
+    → OWNER only = true
+
+Apply these checks in all existing trip/expense route handlers:
+  - GET /trips/:id            → must be collaborator OR MANAGER+
+  - POST /trips/:id/expenses  → canEditExpenses check
+  - PATCH /expenses/:id       → canEditExpenses + must be recorded_by OR OWNER
+  - DELETE /expenses/:id      → must be recorded_by OR OWNER
+  - POST /trips/:id/status    → canSubmitTrip (for ACTIVE→SUBMITTED)
+  - DELETE /trips/:id         → canDeleteTrip
+  - GET /trips (list)         → return trips where user IS a collaborator (any role)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PART 3 — INVITE ENDPOINTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+POST /trips/:id/collaborators
+  Body: { userId: number, role: 'EDITOR' | 'VIEWER' }
+  Auth: OWNER of this trip only
+  Logic:
+    - Check userId exists in users table
+    - Check not already a collaborator
+    - Insert into trip_collaborators
+    - (Optional) send notification to invited user
+  Response: { collaborator: { userId, userName, role, joinedAt } }
+
+DELETE /trips/:id/collaborators/:userId
+  Auth: OWNER of this trip only
+  Cannot remove yourself (the OWNER)
+  Logic: DELETE FROM trip_collaborators WHERE trip_id=$1 AND user_id=$2 AND role != 'OWNER'
+
+GET /trips/:id/collaborators
+  Auth: any collaborator of this trip
+  Response: [{ userId, userName, email, role, invitedBy, joinedAt }]
+
+PATCH /trips/:id/collaborators/:userId
+  Body: { role: 'EDITOR' | 'VIEWER' }
+  Auth: OWNER only
+  Cannot change OWNER's own role
+
+GET /users/search?q=name_or_email
+  Auth: any logged-in user
+  Returns: [{ id, name, email, department, employeeLevel }]
+  Used for the invite dialog to search for users to add
+  Limit 10 results, search users.name ILIKE '%q%' OR users.email ILIKE '%q%'
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PART 4 — RECORD EXPENSES WITH AUTHOR
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+In POST /trips/:id/expenses handler:
+  Automatically set: recorded_by_user_id = req.auth.userId (from Clerk JWT)
+  Do NOT allow the client to pass recorded_by_user_id in the body (ignore it)
+
+In GET /trips/:id/expenses response, add to each expense:
+  recordedBy: {
+    userId: number,
+    name: string,
+    avatarUrl?: string
+  }
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PART 5 — FRONTEND CHANGES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Trip Detail page — Collaborators section:
+   Show all collaborators with name + role badge.
+   OWNER sees "Invite" button → opens dialog with user search (GET /users/search).
+   Dialog: search by name/email → select person → choose role EDITOR or VIEWER → Invite.
+
+2. Expense list — each expense row shows:
+   Small avatar/initials + name of who recorded it.
+   Example: "ສົມຊາຍ · 09:42"
+   If recorded by current user: show "ທ່ານ" instead of name.
+
+3. Add expense button:
+   Show for OWNER and EDITOR roles only.
+   VIEWER sees no add/edit/delete buttons.
+
+4. Trip list page:
+   Show trips the user is a collaborator on (any role), not just trips they own.
+   Add badge: "OWNER" | "EDITOR" | "VIEWER" on each trip card.
+
+5. "Shared trip" indicator:
+   On trip cards/detail: if collaborators.length > 1, show avatars of all collaborators.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PART 6 — EXPORT DOCUMENT INTEGRATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+In the settlement document (from export prompt):
+  The "ຜູ້ສະເໜີ" signature line = trip OWNER name
+  The no-bill sheet column "ພາກສ່ວນ/ຕຳແໜ່ງ" = expense.recordedBy.name (who recorded)
+  This allows auditors to see which team member recorded each expense.
