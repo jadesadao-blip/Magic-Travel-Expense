@@ -1,0 +1,220 @@
+You are working on the Magic Travel Expense Manager — React + Vite + Tailwind CSS + Shadcn UI frontend.
+
+The top navigation bar has too many items for Admin/Super Admin roles, causing text to wrap and overlap icons. Replace the top navbar with a COLLAPSIBLE SIDEBAR for Admin and Super Admin roles only. Regular users (EMPLOYEE, MANAGER, FINANCE) keep the existing top navbar unchanged.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PART 1 — LAYOUT STRUCTURE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+When user role is ADMIN or SUPER_ADMIN:
+  Layout = Sidebar layout (full height left sidebar + main content area)
+
+When user role is EMPLOYEE, MANAGER, FINANCE:
+  Layout = Top navbar layout (existing, unchanged)
+
+Root layout component: src/components/layouts/AppLayout.tsx
+  Read user role from Clerk session (useUser hook → publicMetadata.role)
+  If role in ['ADMIN', 'SUPER_ADMIN'] → render 
+  Else → render  (existing top navbar, unchanged)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PART 2 — SIDEBAR COMPONENT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Create: src/components/layouts/AdminSidebar.tsx
+
+SIDEBAR STATES:
+  expanded  → width: 220px (icon + label visible)
+  collapsed → width: 64px  (icon only, label hidden)
+  Store state in localStorage key 'sidebar_collapsed'
+
+SIDEBAR STRUCTURE (top to bottom):
+  ┌─────────────────────────┐
+  │ [MT Logo] Magic Expense │  ← Logo area (collapsed: show MT icon only)
+  │           Super Admin   │
+  ├─────────────────────────┤
+  │ ☰ Toggle button         │  ← collapse/expand toggle
+  ├─────────────────────────┤
+  │  GROUP: ຫຼັກ            │
+  │  🏠 ໜ້າຫຼັກ            │
+  │  ✈️ ການເດີນທາງ  [59]   │  ← badge shows pending count
+  │  ✅ ການອະນຸມັດ          │
+  │  📋 ລາຍການຜູ້ເບີກ      │
+  ├─────────────────────────┤
+  │  GROUP: ການເງິນ         │
+  │  💰 ສະສາງ/ຜ່ານຄ່າ      │
+  │  📊 Batch Export        │
+  │  📑 ສໍ່ຈ່ອກ Excel       │
+  ├─────────────────────────┤
+  │  GROUP: ຈັດການລະບົບ     │
+  │  👤 ຜູ້ໃຊ້              │
+  │  🎖️ ລະດັບ              │
+  │  🏷️ ໝວດໝູ່ຄ່າໃຊ້ຈ່າຍ   │
+  │  📐 ແບບການເດີນທາງ      │
+  │  💱 ອັດຕາ Per Diem      │
+  │  ⚙️ ຕັ້ງຄ່າລະບົບ       │
+  └─────────────────────────┘
+  │ [Avatar] ຊື່ຜູ້ໃຊ້       │  ← footer: user info + logout
+  │          Super Admin    │
+  └─────────────────────────┘
+
+SIDEBAR ITEM ACTIVE STATE:
+  Highlight with: background #1a1f2e, left border 3px solid #a3e635 (or brand color), text color brand
+
+SIDEBAR ITEM TOOLTIP:
+  When sidebar is COLLAPSED: show Tooltip with label on hover (right side)
+  Use Shadcn Tooltip component
+
+SIDEBAR COLORS (dark theme, match existing app):
+  Background: #111827 (gray-900)
+  Border: #1e2535
+  Active item bg: #1a1f2e
+  Active text + icon: brand yellow-green (#a3e635 or existing brand color)
+  Group label: #475569, uppercase, 10px
+  Footer border-top: #1e2535
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PART 3 — ADMIN LAYOUT SHELL
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Create: src/components/layouts/AdminLayout.tsx
+
+Structure:
+  
+
+                         ← fixed left sidebar
+    
+
+                          ← slim top bar (breadcrumb + notif + avatar)
+      
+
+                               ← page content
+      
+
+    
+
+  
+
+
+Create: src/components/layouts/AdminTopBar.tsx
+  Height: 48px
+  Left: hamburger toggle button + breadcrumb (current page path in Lao)
+  Right: notification bell (with unread badge) + user avatar dropdown
+
+  User avatar dropdown menu items:
+    - ໂປຣໄຟລ
+    - ຕັ້ງຄ່າ
+    - ───
+    - ອອກຈາກລະບົບ
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PART 4 — NAVIGATION ITEMS CONFIG
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Create: src/config/adminNavItems.ts
+
+Define the nav structure as a typed array:
+
+type NavGroup = {
+  label: string        // group label in Lao
+  items: NavItem[]
+}
+
+type NavItem = {
+  label: string        // display label in Lao
+  icon: string         // emoji or lucide icon name
+  href: string         // route path
+  badge?: 'trips_pending' | 'approvals_pending'  // dynamic badge key
+  roles: ('ADMIN' | 'SUPER_ADMIN')[]  // which roles can see this item
+}
+
+const adminNavGroups: NavGroup[] = [
+  {
+    label: 'ຫຼັກ',
+    items: [
+      { label: 'ໜ້າຫຼັກ',          icon: 'LayoutDashboard', href: '/dashboard',    roles: ['ADMIN','SUPER_ADMIN'] },
+      { label: 'ການເດີນທາງ',       icon: 'Plane',           href: '/trips',        badge: 'trips_pending', roles: ['ADMIN','SUPER_ADMIN'] },
+      { label: 'ການອະນຸມັດ',       icon: 'CheckSquare',     href: '/approvals',    badge: 'approvals_pending', roles: ['ADMIN','SUPER_ADMIN'] },
+      { label: 'ລາຍການຜູ້ເບີກ',   icon: 'FileText',        href: '/submissions',  roles: ['ADMIN','SUPER_ADMIN'] },
+    ]
+  },
+  {
+    label: 'ການເງິນ',
+    items: [
+      { label: 'ສະສາງ/ຜ່ານຄ່າ',    icon: 'Wallet',          href: '/finance',      roles: ['ADMIN','SUPER_ADMIN'] },
+      { label: 'Batch Export',      icon: 'Download',        href: '/batch-export', roles: ['ADMIN','SUPER_ADMIN'] },
+      { label: 'ສໍ່ຈ່ອກ Excel',     icon: 'Sheet',           href: '/batch-excel',  roles: ['ADMIN','SUPER_ADMIN'] },
+    ]
+  },
+  {
+    label: 'ຈັດການລະບົບ',
+    items: [
+      { label: 'ຜູ້ໃຊ້',            icon: 'Users',           href: '/admin/users',         roles: ['ADMIN','SUPER_ADMIN'] },
+      { label: 'ລະດັບພະນັກງານ',    icon: 'Award',           href: '/admin/levels',        roles: ['ADMIN','SUPER_ADMIN'] },
+      { label: 'ໝວດໝູ່ຄ່າໃຊ້ຈ່າຍ', icon: 'Tag',             href: '/admin/categories',    roles: ['SUPER_ADMIN'] },
+      { label: 'ແບບການເດີນທາງ',    icon: 'LayoutTemplate',  href: '/admin/templates',     roles: ['SUPER_ADMIN'] },
+      { label: 'ອັດຕາ Per Diem',   icon: 'DollarSign',      href: '/admin/per-diem',      roles: ['SUPER_ADMIN'] },
+      { label: 'ຕັ້ງຄ່າລະບົບ',     icon: 'Settings',        href: '/admin/settings',      roles: ['SUPER_ADMIN'] },
+    ]
+  }
+]
+
+NOTE: SUPER_ADMIN sees all items. ADMIN does NOT see: ໝວດໝູ່, ແບບ, Per Diem, ຕັ້ງຄ່າ.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PART 5 — DYNAMIC BADGES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+For nav items with badge field, fetch counts on sidebar mount:
+
+  GET /dashboard → use existing summary data
+  Show badge only if count > 0
+  Badge style: small pill, background brand color, white text
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PART 6 — RESPONSIVE BEHAVIOR
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Desktop (≥1024px):
+  Sidebar always visible, toggle between expanded (220px) and collapsed (64px)
+
+Tablet (768px–1023px):
+  Sidebar collapsed by default (icon only, 64px)
+  Toggle button expands as overlay (not pushing content)
+
+Mobile (<768px):
+  Sidebar hidden by default
+  Hamburger button in topbar → slides in as drawer overlay
+  Overlay background dim (bg-black/50)
+  Close on: overlay click, nav item click, Escape key
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PART 7 — PRESERVE EXISTING TOP NAVBAR
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+The existing top navbar for EMPLOYEE / MANAGER / FINANCE must NOT be modified.
+Only the layout wrapper changes based on role.
+
+In AppLayout.tsx:
+  const { user } = useUser()
+  const role = user?.publicMetadata?.role as string
+
+  if (['ADMIN', 'SUPER_ADMIN'].includes(role)) {
+    return 
+  }
+  return    ← existing layout, completely unchanged
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+IMPLEMENTATION ORDER
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Build in this order to test incrementally:
+  1. adminNavItems.ts config file
+  2. AdminSidebar.tsx (expanded state only first)
+  3. AdminTopBar.tsx
+  4. AdminLayout.tsx shell (sidebar + topbar + outlet)
+  5. AppLayout.tsx role check + conditional render
+  6. Add collapsed state + localStorage persistence
+  7. Add tooltips for collapsed state
+  8. Add responsive mobile drawer
+  9. Add dynamic badges

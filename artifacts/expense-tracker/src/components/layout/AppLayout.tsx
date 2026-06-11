@@ -4,12 +4,24 @@ import { LayoutDashboard, Plane, Settings as SettingsIcon, ShieldCheck, Users, C
 import { useGetCurrentUser, useListTrips, getListTripsQueryKey, customFetch } from "@workspace/api-client-react";
 import type { Trip } from "@workspace/api-client-react";
 import { useQuery } from "@tanstack/react-query";
+import AdminLayout from "./AdminLayout";
 
 interface AppLayoutProps {
   children: React.ReactNode;
 }
 
 export default function AppLayout({ children }: AppLayoutProps) {
+  const { data: currentUser } = useGetCurrentUser();
+  const role = currentUser?.role;
+
+  if (role === "ADMIN" || role === "SUPER_ADMIN") {
+    return <AdminLayout>{children}</AdminLayout>;
+  }
+
+  return <TopNavLayout>{children}</TopNavLayout>;
+}
+
+function TopNavLayout({ children }: AppLayoutProps) {
   const [location] = useLocation();
   const { data: user } = useGetCurrentUser();
   const isManager = user?.role === "PRESIDENT" || user?.role === "ADMIN";

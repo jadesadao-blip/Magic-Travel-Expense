@@ -3,9 +3,11 @@
  * Run once: pnpm --filter @workspace/scripts run seed-test-users
  *
  * Creates:
- *   magic.employee@example.com  — EMPLOYEE
- *   magic.manager@example.com   — MANAGER
- *   magic.finance@example.com   — FINANCE
+ *   magic.employee@example.com    — EMPLOYEE
+ *   magic.manager@example.com     — MANAGER (PRESIDENT)
+ *   magic.finance@example.com     — FINANCE
+ *   magic.admin@example.com       — ADMIN
+ *   magic.superadmin@example.com  — SUPER_ADMIN
  * Password (all): Test@Magic123!
  *
  * Pass --reset to also reset the Clerk password on already-existing accounts,
@@ -41,6 +43,18 @@ const TEST_USERS = [
     firstName: "ທົດສອບ",
     lastName: "ການເງິນ",
     role: "FINANCE" as const,
+  },
+  {
+    email: "magic.admin@example.com",
+    firstName: "ທົດສອບ",
+    lastName: "ຜູ້ດູແລ",
+    role: "ADMIN" as const,
+  },
+  {
+    email: "magic.superadmin@example.com",
+    firstName: "ທົດສອບ",
+    lastName: "ຊູເປີແອດມິນ",
+    role: "SUPER_ADMIN" as const,
   },
 ];
 

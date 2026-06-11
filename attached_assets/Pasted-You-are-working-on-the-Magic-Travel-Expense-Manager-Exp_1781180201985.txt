@@ -1,0 +1,142 @@
+You are working on the Magic Travel Expense Manager — Express + Node.js backend, React + Vite frontend, PostgreSQL + Drizzle ORM, Clerk auth.
+
+Fix 3 issues related to the SUPER_ADMIN role:
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+FIX 1 — DASHBOARD ANALYTICS NOT LOADING FOR SUPER_ADMIN
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+The dashboard shows empty charts and empty "ພະນັກງານທີ່ເດີນທາງຫຼາຍທີ່ສຸດ" for SUPER_ADMIN.
+
+Root cause: The analytics API likely filters by owner_id = current user, which returns no data for admin.
+
+Find the dashboard/analytics API endpoints (GET /dashboard, GET /analytics/company, or similar).
+
+For SUPER_ADMIN and ADMIN roles:
+  - Remove the owner_id filter — return ALL trips and expenses across ALL users
+  - "ພະນັກງານທີ່ເດີນທາງຫຼາຍທີ່ສຸດ" = top travelers by trip count or total amount (all users)
+  - "ລາຍຈ່າຍລວມແຍກຕາມໝວດ" = total expenses grouped by category (all trips)
+  - Summary stats: total pending, total active, total awaiting approval (all users)
+
+For EMPLOYEE / MANAGER roles:
+  - Keep existing filter (own trips only) — DO NOT change
+
+Apply this pattern in every analytics query:
+  const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(userRole)
+  const whereClause = isAdmin ? {} : { ownerId: userId }
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+FIX 2 — SUPER_ADMIN CAN DELETE/EDIT ALL TRIPS AND EXPENSES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Currently only the trip owner can delete/edit their own trips and expenses.
+SUPER_ADMIN must be able to delete/edit ANY trip or expense in the system.
+
+Find all route handlers that check ownership before allowing edit/delete:
+  - PATCH /trips/:id        (edit trip)
+  - DELETE /trips/:id       (delete trip)
+  - PATCH /expenses/:id     (edit expense)
+  - DELETE /expenses/:id    (delete expense)
+  - POST /trips/:id/status  (change status)
+  - Any other trip/expense mutation endpoints
+
+In EACH of these handlers, update the ownership check:
+
+BEFORE (typical pattern):
+  if (trip.ownerId !== userId) {
+    return res.status(403).json({ error: 'Forbidden' })
+  }
+
+AFTER:
+  const isSuperAdmin = userRole === 'SUPER_ADMIN'
+  if (!isSuperAdmin && trip.ownerId !== userId) {
+    return res.status(403).json({ error: 'Forbidden' })
+  }
+
+Also apply to GET endpoints that currently only return own data:
+  - GET /trips            → SUPER_ADMIN sees ALL trips
+  - GET /trips/:id        → SUPER_ADMIN can view any trip
+  - GET /trips/:id/expenses → SUPER_ADMIN can view any trip's expenses
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+FIX 3 — FRONTEND: SHOW DELETE BUTTON FOR SUPER_ADMIN ON ALL TRIPS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+The trip card and trip detail page only show the Delete button if the current user is the owner.
+
+Find the trip card component and trip detail page.
+Update the condition that shows the Delete/Edit buttons:
+
+BEFORE:
+  {trip.ownerId === currentUserId && }
+
+AFTER:
+  {(trip.ownerId === currentUserId || isSuperAdmin) && }
+
+Where isSuperAdmin = userRole === 'SUPER_ADMIN'
+
+Apply the same pattern for:
+  - Edit trip button
+  - Delete expense button
+  - Edit expense button
+  - Change trip status button (Super Admin can force-change any status)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+FIX 4 — BULK DELETE TEST DATA (SUPER_ADMIN ONLY)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+There are many test trips named "Edit E2E Trip XXXXXXXXX" and "dddd" etc. from automated testing.
+Add a bulk delete feature for SUPER_ADMIN to clean these up.
+
+Add new API endpoint (SUPER_ADMIN only):
+  DELETE /admin/trips/bulk
+  Body: { tripIds: number[] }
+  Auth: SUPER_ADMIN only — return 403 for any other role
+  Logic:
+    DELETE FROM trips WHERE id = ANY($tripIds)
+    Cascade deletes: expenses, attachments, exchange_logs (via CASCADE)
+  Response: { deleted: number, message: string }
+
+Add to the Trip List page (visible to SUPER_ADMIN only):
+
+1. Checkbox on each trip card (top-left corner, small)
+   - Only shown when userRole === 'SUPER_ADMIN'
+   - Clicking selects/deselects the trip
+
+2. "Bulk Actions" bar appears at top when ≥1 trip selected:
+   "[X] ລາຍການຖືກເລືອກ  [ລຶບທີ່ເລືອກ]  [ຍົກເລີກ]"
+   Button "ລຶບທີ່ເລືອກ" → confirm dialog → call DELETE /admin/trips/bulk
+
+3. "ເລືອກທັງໝົດ" checkbox in the filter bar header (SUPER_ADMIN only)
+   Selects all trips matching current filter
+
+4. Confirm dialog before bulk delete:
+   "ທ່ານຕ້ອງການລຶບ [X] ລາຍການ ແມ່ນ ຫຼື ບໍ່?
+   ການລຶບນີ້ ບໍ່ສາມາດກູ້ຄືນໄດ້ ລວມທັງຄ່າໃຊ້ຈ່າຍ ແລະ ໃບບິນທັງໝົດ."
+   Buttons: [ຍົກເລີກ]  [ລຶບທັງໝົດ — ສີແດງ]
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+IMPLEMENTATION NOTES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Get userRole from Clerk JWT in every route:
+   const userRole = req.auth?.sessionClaims?.metadata?.role as string
+   OR from the users table based on clerk_user_id
+
+2. Helper function to avoid repetition:
+   function isSuperAdmin(role: string): boolean {
+     return role === 'SUPER_ADMIN'
+   }
+   function isAdminOrAbove(role: string): boolean {
+     return ['ADMIN', 'SUPER_ADMIN'].includes(role)
+   }
+
+3. Do NOT change EMPLOYEE / MANAGER / FINANCE behavior anywhere.
+   Only add bypass for SUPER_ADMIN on top of existing checks.
+
+4. After fixing, verify these scenarios work:
+   - Super Admin dashboard shows all users' data in charts ✓
+   - Super Admin can see Delete button on trips they don't own ✓
+   - Super Admin can delete any trip successfully ✓
+   - Super Admin can select multiple trips and bulk delete ✓
+   - EMPLOYEE cannot access /admin/trips/bulk (403) ✓

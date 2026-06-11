@@ -34,6 +34,8 @@ const ROLE_EMAILS: Record<string, string> = {
   EMPLOYEE: "magic.employee@example.com",
   MANAGER: "magic.manager@example.com",
   FINANCE: "magic.finance@example.com",
+  ADMIN: "magic.admin@example.com",
+  SUPER_ADMIN: "magic.superadmin@example.com",
 };
 
 router.post("/dev/sign-in-ticket", async (req, res): Promise<void> => {

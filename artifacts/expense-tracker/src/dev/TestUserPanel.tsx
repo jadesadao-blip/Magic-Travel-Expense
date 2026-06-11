@@ -40,6 +40,20 @@ const TEST_USERS = [
     label: "ການເງິນ",
     colorClass: "border-success/60 text-success hover:border-success",
   },
+  {
+    email: "magic.admin@example.com",
+    password: "Test@Magic123!",
+    role: "ADMIN",
+    label: "ແອດມິນ",
+    colorClass: "border-primary/60 text-primary hover:border-primary",
+  },
+  {
+    email: "magic.superadmin@example.com",
+    password: "Test@Magic123!",
+    role: "SUPER_ADMIN",
+    label: "ຊູເປີ",
+    colorClass: "border-primary text-primary hover:border-primary/80",
+  },
 ] as const;
 
 type TestUser = (typeof TEST_USERS)[number];
