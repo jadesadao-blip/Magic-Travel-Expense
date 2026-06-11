@@ -193,12 +193,10 @@ function computeRoomSubItemAmount(
   participants: Participant[],
   tripDays: number,
   destType: DestinationType,
+  destination: string,
 ): { rawAmount: string; currency: "LAK" | "USD" } {
   const isOverseas = destType === "international";
   const currency = isOverseas ? "USD" as const : "LAK" as const;
-
-  // Overseas hotel is manual input — never auto-calc
-  if (isOverseas) return { rawAmount: room.rawAmount || "", currency };
 
   const occupants = (room.roomOccupantIds ?? [])
     .filter(id => id !== "")
@@ -207,11 +205,70 @@ function computeRoomSubItemAmount(
 
   if (occupants.length === 0) return { rawAmount: room.rawAmount || "", currency };
 
+  // Rate auto-fills from the HIGHEST-level occupant's room_rate
+  // (employee_levels.accommodationRate). The same rate value is used for both
+  // domestic (LAK) and overseas (USD) — only the currency differs. When no
+  // rate is available the manual amount is preserved.
   const maxRate = Math.max(0, ...occupants.map(p => p.accommodationRate));
-  return {
-    rawAmount: maxRate > 0 ? formatCurrencyDisplay(tripDays * maxRate) : "",
-    currency,
+
+  if (maxRate <= 0) return { rawAmount: room.rawAmount || "", currency };
+  return { rawAmount: formatCurrencyDisplay(tripDays * maxRate), currency };
+}
+
+/**
+ * Auto-assign accommodation rooms from the trip participants.
+ *  RULE 1 — L7 & L8 → PRIVATE room (single), one person per room.
+ *  RULE 2 — L1-L6 (and anyone with an unknown level) → SHARED room (shared),
+ *           grouped by gender, max 2 per room. An odd person out gets a room
+ *           to themselves but is still marked SHARED (ລວມ).
+ * Room amount auto-fills from the highest-level occupant's rate.
+ * Room ids are derived deterministically from the occupants so repeated runs
+ * of the recompute effect stay stable (no churn / render loop).
+ */
+function autoAssignRooms(
+  participants: Participant[],
+  tripDays: number,
+  destType: DestinationType,
+  destination: string,
+): SubItem[] {
+  const valid = participants.filter(p => p.userName.length > 0);
+  if (valid.length === 0) return [];
+
+  const makeRoom = (roomType: "single" | "shared", ids: string[]): SubItem => {
+    const { rawAmount, currency } = computeRoomSubItemAmount(
+      { id: "", description: "", rawAmount: "", currency: "LAK", roomType, roomOccupantIds: ids },
+      participants, tripDays, destType, destination,
+    );
+    return {
+      id: `room-${roomType}-${ids.join("-")}`,
+      description: "",
+      rawAmount,
+      currency,
+      roomType,
+      roomOccupantIds: ids,
+    };
   };
+
+  const rooms: SubItem[] = [];
+
+  // RULE 1: L7 & L8 each get their own private room.
+  for (const p of valid.filter(p => (p.levelNumber ?? 0) >= 7)) {
+    rooms.push(makeRoom("single", [p.id]));
+  }
+
+  // RULE 2: L1-L6 (and unknown level) share, grouped by gender, 2 per room.
+  const sharedPeople = valid.filter(p => (p.levelNumber ?? 0) < 7);
+  const males = sharedPeople.filter(p => p.gender === "MALE");
+  const females = sharedPeople.filter(p => p.gender === "FEMALE");
+  const unspecified = sharedPeople.filter(p => p.gender !== "MALE" && p.gender !== "FEMALE");
+  for (const group of [males, females, unspecified]) {
+    for (let i = 0; i < group.length; i += 2) {
+      const ids = group.slice(i, i + 2).map(p => p.id);
+      rooms.push(makeRoom("shared", ids));
+    }
+  }
+
+  return rooms;
 }
 
 const TRIP_PREFILL_KEY = "trip_prefill";
@@ -519,11 +576,34 @@ export default function TripNew() {
     const tripDays = computeTripDays(startDate, endDate);
     setBlocks((prev) => {
       const next = prev.map((block) => {
-        // Accommodation: recompute room amounts when participants/dates/dest change
+        // Accommodation: when the participant SET changes (someone added or
+        // removed) re-run the auto room assignment. When the set is unchanged,
+        // only recompute amounts so manual overrides (room moves / type) survive.
         if (block.categoryName === ACCOMMODATION_CATEGORY) {
+          const validIds = participants.filter((p) => p.userName.length > 0).map((p) => p.id);
+          const assignedIds = new Set<string>();
+          block.subItems.forEach((r) =>
+            (r.roomOccupantIds ?? []).forEach((id) => {
+              if (id) assignedIds.add(id);
+            }),
+          );
+          const sameSet =
+            assignedIds.size === validIds.length && validIds.every((id) => assignedIds.has(id));
+
+          if (!sameSet) {
+            const autoRooms = autoAssignRooms(participants, tripDays, destType, selectedDest);
+            const roomsChanged =
+              autoRooms.length !== block.subItems.length ||
+              autoRooms.some(
+                (r, i) =>
+                  r.id !== block.subItems[i]?.id || r.rawAmount !== block.subItems[i]?.rawAmount,
+              );
+            return roomsChanged ? { ...block, subItems: autoRooms } : block;
+          }
+
           const newRooms = block.subItems.map((room) => {
             const { rawAmount, currency } = computeRoomSubItemAmount(
-              room, participants, tripDays, destType,
+              room, participants, tripDays, destType, selectedDest,
             );
             if (rawAmount === room.rawAmount && currency === room.currency) return room;
             return { ...room, rawAmount, currency };
@@ -574,10 +654,13 @@ export default function TripNew() {
   function addBlock() {
     const firstFree = availableToAdd[0] ?? "";
     if (firstFree === ACCOMMODATION_CATEGORY) {
-      // Accommodation always starts empty — user adds rooms manually
+      // Accommodation auto-assigns rooms from the participants (L7/L8 private,
+      // L1-L6 shared by gender). User can still override afterwards.
+      const tripDays = computeTripDays(startDate, endDate);
+      const autoRooms = autoAssignRooms(participants, tripDays, destType, selectedDest);
       setBlocks((prev) => [
         ...prev,
-        { id: crypto.randomUUID(), categoryName: firstFree, subItems: [] },
+        { id: crypto.randomUUID(), categoryName: firstFree, subItems: autoRooms },
       ]);
     } else if (isPersonAutoCategory(firstFree) && participants.length > 0) {
       const tripDays = computeTripDays(startDate, endDate);
@@ -602,7 +685,11 @@ export default function TripNew() {
       }
       // ── Category changed → always clear old sub-items ──────────────────
       if (updated.categoryName === ACCOMMODATION_CATEGORY) {
-        return prev.map((b, i) => (i === idx ? { ...updated, subItems: [] } : b));
+        // Auto-assign rooms for the new accommodation block (clears any
+        // sub-items carried over from the previous category type first).
+        const tripDays = computeTripDays(startDate, endDate);
+        const autoRooms = autoAssignRooms(participants, tripDays, destType, selectedDest);
+        return prev.map((b, i) => (i === idx ? { ...updated, subItems: autoRooms } : b));
       }
       if (isPersonAutoCategory(updated.categoryName) && participants.length > 0) {
         const tripDays = computeTripDays(startDate, endDate);
