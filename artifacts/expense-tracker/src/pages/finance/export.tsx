@@ -88,11 +88,15 @@ export default function FinanceExportPage() {
 
   const [history, setHistory] = useState<ExportLog[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyFilter, setHistoryFilter] = useState("");
 
   const canAccess =
     currentUser?.role === "FINANCE" ||
     currentUser?.role === "ADMIN" ||
     currentUser?.role === "SUPER_ADMIN";
+
+  const isAdmin =
+    currentUser?.role === "ADMIN" || currentUser?.role === "SUPER_ADMIN";
 
   const fetchHistory = useCallback(async () => {
     setHistoryLoading(true);
@@ -377,6 +381,19 @@ export default function FinanceExportPage() {
             <History className="w-4 h-4 text-primary" />
             ປະຫວັດການສົ່ງອອກ
           </CardTitle>
+          {isAdmin && (
+            <div className="relative mt-2">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
+              <Input
+                data-testid="history-user-filter"
+                type="text"
+                placeholder="ຄົ້ນຫາຕາມຊື່ / ລະຫັດພະນັກງານ..."
+                value={historyFilter}
+                onChange={(e) => setHistoryFilter(e.target.value)}
+                className="pl-8 h-8 text-xs"
+              />
+            </div>
+          )}
         </CardHeader>
         <CardContent className="pt-0">
           {historyLoading ? (
@@ -387,9 +404,22 @@ export default function FinanceExportPage() {
             <p className="text-sm text-muted-foreground text-center py-4">
               ຍັງບໍ່ມີປະຫວັດການດາວໂຫຼດ
             </p>
-          ) : (
+          ) : (() => {
+              const filtered = history.filter((log) => {
+                if (!isAdmin || !historyFilter.trim()) return true;
+                const q = historyFilter.trim().toLowerCase();
+                return (log.displayName ?? "").toLowerCase().includes(q);
+              });
+              if (filtered.length === 0) {
+                return (
+                  <p className="text-sm text-muted-foreground text-center py-4">
+                    ບໍ່ພົບລາຍການທີ່ກົງກັບການຄົ້ນຫາ
+                  </p>
+                );
+              }
+              return (
             <div className="divide-y divide-border">
-              {history.map((log) => {
+              {filtered.map((log) => {
                 const statuses = log.filters.statuses ?? [];
                 return (
                   <div
@@ -446,7 +476,8 @@ export default function FinanceExportPage() {
                 );
               })}
             </div>
-          )}
+          );
+          })()}
         </CardContent>
       </Card>
     </div>
