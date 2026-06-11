@@ -5,12 +5,13 @@ import {
   useGetStorageObject,
   getGetStorageObjectQueryKey,
   getListExchangeLogsQueryKey,
+  customFetch,
 } from "@workspace/api-client-react";
 import type { ExchangeLog } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useQueryClient } from "@tanstack/react-query";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -29,9 +30,28 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 
 const CURRENCIES = ["LAK", "USD", "THB", "EUR", "CNY", "KRW", "JPY", "VND", "SGD"];
+const NO_DECIMAL_CURRENCIES = ["LAK", "VND", "KRW", "JPY"];
 
 function todayString() {
   return new Date().toISOString().split("T")[0];
+}
+
+function formatTime(ts: number): string {
+  const d = new Date(ts);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+async function fetchLiveRate(
+  from: string,
+  to: string
+): Promise<{ rate: number | null; fetchedAt: number | null }> {
+  try {
+    return await customFetch<{ rate: number | null; fetchedAt: number | null }>(
+      `/api/live-rate?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`
+    );
+  } catch {
+    return { rate: null, fetchedAt: null };
+  }
 }
 
 interface Props {
@@ -88,6 +108,12 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
   const displayReceiptUri = receiptUri ?? existingReceiptUri;
   const hasReceipt = !!displayReceiptUri && !attachmentRemoved;
 
+  const [liveRate, setLiveRate] = useState<number | null>(null);
+  const [rateFetchedAt, setRateFetchedAt] = useState<number | null>(null);
+  const [rateFetching, setRateFetching] = useState(false);
+  const autoFilledRef = useRef(false);
+  const fetchSeqRef = useRef(0);
+
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
   useEffect(() => {
@@ -105,6 +131,39 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
       setExistingReceiptUri(null);
     }
   }, [log]);
+
+  const loadLiveRate = useCallback(async (from: string, to: string) => {
+    if (from === to) return;
+    const seq = ++fetchSeqRef.current;
+    setRateFetching(true);
+    const result = await fetchLiveRate(from, to);
+    if (seq !== fetchSeqRef.current) return;
+    setLiveRate(result.rate);
+    setRateFetchedAt(result.fetchedAt);
+    setRateFetching(false);
+  }, []);
+
+  useEffect(() => {
+    if (isEditMode) return;
+    autoFilledRef.current = false;
+    setToAmount("");
+    setLiveRate(null);
+    setRateFetchedAt(null);
+    setRateFetching(false);
+    loadLiveRate(fromCurrency, toCurrency);
+  }, [fromCurrency, toCurrency, loadLiveRate, isEditMode]);
+
+  useEffect(() => {
+    if (liveRate === null || liveRate <= 0) return;
+    const from = parseFloat(fromAmount);
+    if (from > 0 && (toAmount === "" || autoFilledRef.current)) {
+      const decimals = NO_DECIMAL_CURRENCIES.includes(toCurrency) ? 0 : 2;
+      const computed = from * liveRate;
+      setToAmount(Number(computed.toFixed(decimals)).toString());
+      setExchangeRate((liveRate).toFixed(6));
+      autoFilledRef.current = true;
+    }
+  }, [fromAmount, liveRate, toCurrency]);
 
   function deriveRate(from: string, to: string): string {
     const f = parseFloat(from);
@@ -129,6 +188,10 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
     setAttachmentRemoved(false);
     setExistingReceiptUri(null);
     setUploading(false);
+    setLiveRate(null);
+    setRateFetchedAt(null);
+    setRateFetching(false);
+    autoFilledRef.current = false;
   };
 
   const handleClose = () => {
@@ -397,13 +460,23 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
               </View>
 
               <View style={s.exchangeBlock}>
-                <Text style={s.exchangeBlockLabel}>ໄດ້ຮັບ</Text>
+                <View style={s.exchangeBlockHeader}>
+                  <Text style={s.exchangeBlockLabel}>ໄດ້ຮັບ</Text>
+                  {rateFetching ? (
+                    <ActivityIndicator size="small" color={colors.mutedForeground} />
+                  ) : rateFetchedAt && !isEditMode ? (
+                    <Text style={s.rateTimestamp}>
+                      ອັດຕາຕະຫຼາດ · {formatTime(rateFetchedAt)}
+                    </Text>
+                  ) : null}
+                </View>
                 <View style={{ flexDirection: "row", gap: 10, marginBottom: 8 }}>
                   <View style={{ flex: 2 }}>
                     <TextInput
                       style={[s.input, focusedField === "toAmount" && s.inputFocused]}
                       value={toAmount}
                       onChangeText={(v) => {
+                        autoFilledRef.current = false;
                         setToAmount(v);
                         setExchangeRate(deriveRate(fromAmount, v));
                       }}
@@ -659,13 +732,23 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       borderColor: colors.border,
       padding: 12,
     },
+    exchangeBlockHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: 8,
+    },
     exchangeBlockLabel: {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 11,
       color: colors.mutedForeground,
       textTransform: "uppercase",
       letterSpacing: 0.5,
-      marginBottom: 8,
+    },
+    rateTimestamp: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
     },
     currencyBadge: {
       backgroundColor: colors.accent,
