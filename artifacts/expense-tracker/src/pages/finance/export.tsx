@@ -88,6 +88,7 @@ export default function FinanceExportPage() {
 
   const [history, setHistory] = useState<ExportLog[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [historyFilter, setHistoryFilter] = useState("");
   const [historyDateFrom, setHistoryDateFrom] = useState("");
   const [historyDateTo, setHistoryDateTo] = useState("");
@@ -102,14 +103,17 @@ export default function FinanceExportPage() {
 
   const fetchHistory = useCallback(async () => {
     setHistoryLoading(true);
+    setHistoryError(null);
     try {
       const res = await fetch("/api/export/history");
-      if (res.ok) {
-        const data = await res.json() as ExportLog[];
-        setHistory(data);
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error((d as { error?: string }).error ?? `HTTP ${res.status}`);
       }
-    } catch {
-      // silent — history is non-critical
+      const data = await res.json() as ExportLog[];
+      setHistory(data);
+    } catch (err) {
+      setHistoryError(err instanceof Error ? err.message : "ໂຫຼດປະຫວັດບໍ່ສຳເລັດ");
     } finally {
       setHistoryLoading(false);
     }
@@ -426,6 +430,10 @@ export default function FinanceExportPage() {
             <div className="flex items-center justify-center py-6">
               <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
             </div>
+          ) : historyError ? (
+            <p data-testid="history-error" className="text-sm text-destructive text-center py-4">
+              {historyError}
+            </p>
           ) : history.length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-4">
               ຍັງບໍ່ມີປະຫວັດການດາວໂຫຼດ
