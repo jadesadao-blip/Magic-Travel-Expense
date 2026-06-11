@@ -45,7 +45,7 @@ import {
   CheckCircle, XCircle, Banknote, SendHorizonal, Play,
   MoreVertical, Pencil, Trash2, AlertTriangle, FileText, RotateCcw,
   ChevronDown, ChevronUp, Clock, ArrowRight, LayoutTemplate,
-  Download, FileSpreadsheet,
+  Download, FileSpreadsheet, Copy,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { categoryLabel } from "@/lib/utils";
@@ -441,6 +441,25 @@ export default function TripDetail() {
                   </span>
                 )}
               </div>
+              {trip.projectCode && (
+                <div className="flex items-center gap-1.5 mt-0.5">
+                  <span className="font-mono text-[11px] font-bold tracking-wider bg-foreground text-background px-2 py-0.5 rounded-md">
+                    {trip.projectCode}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(trip.projectCode!).then(() => {
+                        toast({ title: "ຄັດລອກລະຫັດແລ້ວ", description: trip.projectCode });
+                      });
+                    }}
+                    className="text-muted-foreground hover:text-foreground transition-colors"
+                    title="ຄັດລອກລະຫັດ"
+                  >
+                    <Copy className="w-3 h-3" />
+                  </button>
+                </div>
+              )}
               <p className="text-xs text-muted-foreground mt-0.5">
                 {format(new Date(trip.startDate), "dd/MM/yyyy")}
                 {" – "}

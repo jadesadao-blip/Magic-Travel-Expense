@@ -4,10 +4,11 @@ import { getListTripsQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey } fr
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
-import { MapPin, Calendar, Plane, AlertTriangle, Trash2, Search, ChevronLeft, ChevronRight, Building2, X, FileX } from "lucide-react";
+import { MapPin, Calendar, Plane, AlertTriangle, Trash2, Search, ChevronLeft, ChevronRight, Building2, X, FileX, Globe } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTrips } from "@/hooks/useTrips";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { DESTINATION_LIST } from "@/constants/destinations";
 
 const formatMoney = (val: number) =>
   new Intl.NumberFormat("en-LA", {
@@ -64,6 +65,7 @@ export default function TripsList() {
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [department, setDepartment] = useState("");
+  const [destFilter, setDestFilter] = useState("all");
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const queryClient = useQueryClient();
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -90,11 +92,15 @@ export default function TripsList() {
     setPage(1);
   }
 
+  const effectiveSearch = destFilter !== "all"
+    ? (debouncedSearch || destFilter)
+    : (debouncedSearch || undefined);
+
   const { data, isLoading } = useTrips({
     page,
     limit,
     status: STATUS_PARAM[tab],
-    q: debouncedSearch || undefined,
+    q: effectiveSearch,
     department: (canSeeAll && department) ? department : undefined,
   });
 
@@ -170,6 +176,19 @@ export default function TripsList() {
             </button>
           )}
         </div>
+        <div className="relative">
+          <Globe className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none z-10" />
+          <select
+            value={destFilter}
+            onChange={(e) => { setDestFilter(e.target.value); setPage(1); }}
+            className="pl-9 pr-3 py-2.5 rounded-xl bg-card border border-border text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40 transition-colors appearance-none w-36"
+          >
+            <option value="all">ທຸກປາຍທາງ</option>
+            {DESTINATION_LIST.map((d) => (
+              <option key={d.code} value={d.label}>{d.code} · {d.label.split(" (")[1]?.replace(")", "") ?? d.label}</option>
+            ))}
+          </select>
+        </div>
         {canSeeAll && (
           <div className="relative">
             <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
@@ -238,7 +257,14 @@ export default function TripsList() {
                     <div className="p-5 space-y-3">
                       <div className="flex items-start justify-between gap-3">
                         <div className={`min-w-0 flex-1 ${isSuperAdmin ? "pr-8" : ""}`}>
-                          <h3 className="font-bold text-sm text-foreground truncate leading-tight line-clamp-1">{trip.tripName}</h3>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="font-bold text-sm text-foreground truncate leading-tight line-clamp-1">{trip.tripName}</h3>
+                            {trip.projectCode && (
+                              <span className="font-mono text-[10px] font-bold tracking-wide bg-foreground text-background px-1.5 py-0.5 rounded shrink-0">
+                                {trip.projectCode}
+                              </span>
+                            )}
+                          </div>
                           {trip.destination ? (
                             <div className="flex items-center gap-1.5 mt-1 text-muted-foreground">
                               <MapPin className="w-3 h-3 shrink-0" />

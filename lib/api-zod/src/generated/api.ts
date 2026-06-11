@@ -163,6 +163,7 @@ export const ListTripsResponseItem = zod.object({
   "id": zod.number(),
   "tripName": zod.string(),
   "destination": zod.string().nullish(),
+  "projectCode": zod.string().nullish(),
   "startDate": zod.coerce.date(),
   "endDate": zod.coerce.date(),
   "baseCurrency": zod.string(),

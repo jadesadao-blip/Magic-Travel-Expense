@@ -1,0 +1,199 @@
+You are working on the Magic Travel Expense Manager — Express + Node.js backend, PostgreSQL + Drizzle ORM.
+
+Implement an auto-generated trip project code system with this format:
+  AIDC-[COUNTRY_CODE]-[YY]-[SEQ]
+  Example: AIDC-VN-26-001
+
+Rules:
+- AIDC = company prefix (configurable via company_settings table)
+- COUNTRY_CODE = 2-letter code derived from trip.destination (see mapping below)
+- YY = 2-digit year from trip.start_date (e.g. 2026 → 26)
+- SEQ = 3-digit sequential number starting at 001
+- SEQ resets to 001 for each new COUNTRY_CODE + YY combination
+- SEQ resets every year: AIDC-VN-26-009 → next year → AIDC-VN-27-001
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STEP 1 — DESTINATION LIST & COUNTRY CODE MAPPING
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Create file: src/constants/destinations.ts
+
+Export two objects:
+
+1. DESTINATION_LIST — predefined destination options shown in the dropdown UI:
+const DESTINATION_LIST = [
+  { label: 'ກຳປູເຈຍ (Cambodia)',              code: 'KH' },
+  { label: 'ໄທ (Thailand)',                    code: 'TH' },
+  { label: 'ຫວຽດນາມ (Vietnam)',               code: 'VN' },
+  { label: 'ມຽນມາ (Myanmar)',                  code: 'MM' },
+  { label: 'ຈີນ/ຮ່ອງກົງ (China/HK)',          code: 'CN' },
+  { label: 'ມາເລເຊຍ/ອິນໂດ (Malaysia/Indo)',   code: 'MY' },
+  { label: 'ສິງກະໂປ (Singapore)',             code: 'SG' },
+  { label: 'ອິນເດຍ (India)',                   code: 'IN' },
+  { label: 'ຍີ່ປຸ່ນ (Japan)',                  code: 'JP' },
+  { label: 'ເກົາຫຼີໃຕ້ (South Korea)',        code: 'KR' },
+  { label: 'ອາເມລິກາ (America)',               code: 'US' },
+  { label: 'ອົດສະຕາລີ/NZ (Australia/NZ)',     code: 'AU' },
+  { label: 'ຢູໂລບ (Europe)',                   code: 'EU' },
+  { label: 'ລັດເຊຍ (Russia)',                  code: 'RU' },
+  { label: 'ອັງກິດ (United Kingdom)',          code: 'GB' },
+  { label: 'ສະຫະລັດອາລັບເອມິເລດ (UAE)',       code: 'AE' },
+]
+
+2. Export helper function:
+export function getCountryCode(destination: string): string {
+  // Try exact label match first
+  const found = DESTINATION_LIST.find(d => d.label === destination)
+  if (found) return found.code
+  // Fuzzy fallback: check if destination contains known keywords
+  if (/vietnam|ຫວຽດ/i.test(destination)) return 'VN'
+  if (/china|ຈີນ/i.test(destination)) return 'CN'
+  if (/thai|ໄທ/i.test(destination)) return 'TH'
+  if (/singapore|ສິງ/i.test(destination)) return 'SG'
+  if (/japan|ຍີ່ປຸ່ນ/i.test(destination)) return 'JP'
+  if (/korea|ເກົາ/i.test(destination)) return 'KR'
+  if (/myanmar|ມຽນ/i.test(destination)) return 'MM'
+  // Default: take first 2 letters uppercased
+  return destination.slice(0, 2).toUpperCase()
+}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STEP 2 — DATABASE: SEQUENCE COUNTER TABLE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Add new table to Drizzle schema:
+
+trip_code_sequences:
+  country_code   varchar(5)   NOT NULL
+  year_code      varchar(2)   NOT NULL
+  last_seq       integer      NOT NULL DEFAULT 0
+  PRIMARY KEY (country_code, year_code)
+
+This table tracks the last-used sequence number per country+year combination.
+It is incremented atomically using a transaction to prevent duplicate codes.
+
+Also add column to trips table:
+  project_code   varchar(20)  UNIQUE  (nullable — existing trips have no code)
+
+Run: npx drizzle-kit generate && npx drizzle-kit migrate
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STEP 3 — CORE FUNCTION: generateTripCode()
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Create file: src/utils/tripCode.ts
+
+export async function generateTripCode(
+  db: DrizzleDB,
+  destination: string,
+  startDate: Date
+): Promise {
+  const countryCode = getCountryCode(destination)
+  const yearCode = String(startDate.getFullYear()).slice(-2)  // 2026 → "26"
+
+  // Get prefix from company_settings (fallback to "AIDC")
+  const prefixSetting = await db.query.companySettings.findFirst({
+    where: eq(companySettings.settingKey, 'trip_code_prefix')
+  })
+  const prefix = prefixSetting?.settingValue ?? 'AIDC'
+
+  // Atomically increment sequence using a transaction
+  return await db.transaction(async (tx) => {
+    // Upsert: insert if not exists, update if exists
+    await tx.execute(sql`
+      INSERT INTO trip_code_sequences (country_code, year_code, last_seq)
+      VALUES (${countryCode}, ${yearCode}, 1)
+      ON CONFLICT (country_code, year_code)
+      DO UPDATE SET last_seq = trip_code_sequences.last_seq + 1
+    `)
+
+    // Read back the current value
+    const result = await tx.query.tripCodeSequences.findFirst({
+      where: and(
+        eq(tripCodeSequences.countryCode, countryCode),
+        eq(tripCodeSequences.yearCode, yearCode)
+      )
+    })
+
+    const seq = result!.lastSeq
+    const seqStr = String(seq).padStart(3, '0')  // 1 → "001", 12 → "012"
+    return `${prefix}-${countryCode}-${yearCode}-${seqStr}`
+    // Example output: "AIDC-VN-26-001"
+  })
+}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STEP 4 — INTEGRATE INTO TRIP CREATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+In the POST /trips endpoint (trip creation handler):
+
+After validating the request body and BEFORE inserting the trip row:
+1. Call generateTripCode(db, body.destination, new Date(body.startDate))
+2. Store the result in project_code
+3. Insert trip with project_code set
+
+Example:
+  const projectCode = await generateTripCode(db, body.destination, new Date(body.startDate))
+  const [newTrip] = await db.insert(trips).values({
+    ...tripData,
+    projectCode,
+  }).returning()
+
+IMPORTANT: If trip creation fails after code generation (e.g. validation error),
+the sequence number is already consumed — this is acceptable. Do NOT rollback
+the sequence; gaps in numbering are acceptable. This avoids complex rollback logic.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STEP 5 — DISPLAY IN FRONTEND
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Trip List page:
+   Show project_code as a monospace badge/chip beside the trip name.
+   Style: small pill, dark background, monospace font.
+   Example: [AIDC-VN-26-001] ການເດີນທາງຫວຽດນາມ
+
+2. Trip Detail page (header area):
+   Show project_code prominently below the trip title.
+   Add a copy-to-clipboard button beside it.
+
+3. Create Trip form:
+   - Change the destination input from a free-text field to a SELECT/COMBOBOX
+   - Options come from DESTINATION_LIST (the list defined above)
+   - Show both Lao name and English name in the dropdown option
+   - After selecting, show a preview of what the code will look like:
+     "ລະຫັດທ່ຽວ: AIDC-VN-26-XXX (ສ້າງອັດຕະໂນມັດ)"
+     (The XXX means we don't know exact seq until creation)
+   - The destination value stored in DB must be the full label
+     (e.g., "ຫວຽດນາມ (Vietnam)") so getCountryCode() can match it
+
+4. Trip List filters:
+   Add a filter by destination (dropdown using DESTINATION_LIST)
+   Also add a search box that matches against project_code
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STEP 6 — ADMIN: CONFIGURE CODE PREFIX
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+The "AIDC" prefix must be configurable without code changes.
+
+Add to company_settings seed data:
+  ('trip_code_prefix', 'AIDC')
+
+In the Admin → Company Settings UI:
+  Add input field: "Trip Code Prefix" (max 8 characters, uppercase enforced)
+  Label: "ຄຳໜ້າ ລະຫັດທ່ຽວ (ເຊັ່ນ: AIDC)"
+  Save via PATCH /admin/company-settings
+
+The generateTripCode() function already reads this from DB on every call (Step 3 above).
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STEP 7 — EXPORT DOCUMENT INTEGRATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+In the export document header (from previous export prompt), the line:
+  ໂຄງການ: [trip.project_code]
+should now display the auto-generated code, e.g.:
+  ໂຄງການ: AIDC-VN-26-001
+
+If project_code is null (old trips), fall back to "AIDC" as before.

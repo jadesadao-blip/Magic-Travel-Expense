@@ -56,12 +56,14 @@ export default function AppLayout({ children }: AppLayoutProps) {
           { href: "/admin/levels", label: "ລະດັບ", icon: Layers },
           { href: "/admin/advance-cash", label: "ເງິນແຮ", icon: Tag },
           { href: "/admin/templates", label: "ແມ່ແບບ", icon: LayoutTemplate },
+          { href: "/admin/company-settings", label: "ຕັ້ງຄ່າລະບົບ", icon: ShieldCheck },
           { href: "/admin/deleted", label: "ລຶບແລ້ວ", icon: Trash2 },
         ]
       : []),
     ...(user?.role === "SUPER_ADMIN"
       ? [
           { href: "/admin/allowances", label: "ອັດຕາ", icon: TableProperties },
+          { href: "/admin/company-settings", label: "ຕັ້ງຄ່າລະບົບ", icon: ShieldCheck },
           { href: "/admin/deleted", label: "ລຶບແລ້ວ", icon: Trash2 },
         ]
       : []),

@@ -9,6 +9,7 @@ import {
   boolean,
   index,
   doublePrecision,
+  varchar,
 } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -43,6 +44,7 @@ export const tripsTable = pgTable(
     noBillLimitLak: doublePrecision("no_bill_limit_lak"),
     planEdited: boolean("plan_edited").notNull().default(false),
     perDiemEnabled: boolean("per_diem_enabled").notNull().default(true),
+    projectCode: varchar("project_code", { length: 20 }).unique(),
     rejectionNote: text("rejection_note"),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     deletedById: integer("deleted_by_id").references(() => usersTable.id, { onDelete: "set null" }),

@@ -159,6 +159,7 @@ export function serializeTrip(
     id: trip.id,
     tripName: trip.tripName,
     destination: trip.destination,
+    projectCode: trip.projectCode ?? null,
     startDate: trip.startDate,
     endDate: trip.endDate,
     baseCurrency: trip.baseCurrency,

@@ -1,6 +1,6 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import { eq, and, isNotNull, gte, lte } from "drizzle-orm";
-import { db, tripsTable, dailyExpensesTable, usersTable } from "@workspace/db";
+import { db, tripsTable, dailyExpensesTable, usersTable, companySettingsTable } from "@workspace/db";
 import { requireAuth } from "../lib/auth";
 
 const router: IRouter = Router();
@@ -138,6 +138,51 @@ router.post(
       .where(eq(dailyExpensesTable.id, expenseId));
 
     res.json({ message: "Expense restored successfully" });
+  },
+);
+
+// ── Company Settings ──────────────────────────────────────────────────────
+
+router.get(
+  "/admin/company-settings",
+  requireAuth,
+  requireAdmin,
+  async (_req: Request, res: Response): Promise<void> => {
+    const rows = await db.select().from(companySettingsTable);
+    const settings: Record<string, string> = {};
+    for (const row of rows) {
+      settings[row.settingKey] = row.settingValue;
+    }
+    res.json(settings);
+  },
+);
+
+router.patch(
+  "/admin/company-settings",
+  requireAuth,
+  requireAdmin,
+  async (req: Request, res: Response): Promise<void> => {
+    const body = req.body as Record<string, string>;
+    if (typeof body !== "object" || Array.isArray(body)) {
+      res.status(400).json({ error: "Body must be an object of key-value pairs" });
+      return;
+    }
+    for (const [key, value] of Object.entries(body)) {
+      if (typeof value !== "string") continue;
+      await db
+        .insert(companySettingsTable)
+        .values({ settingKey: key, settingValue: value })
+        .onConflictDoUpdate({
+          target: companySettingsTable.settingKey,
+          set: { settingValue: value, updatedAt: new Date() },
+        });
+    }
+    const rows = await db.select().from(companySettingsTable);
+    const settings: Record<string, string> = {};
+    for (const row of rows) {
+      settings[row.settingKey] = row.settingValue;
+    }
+    res.json(settings);
   },
 );
 

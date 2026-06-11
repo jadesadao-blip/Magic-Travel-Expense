@@ -177,9 +177,10 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   const summaryRows: [string, string, string, string][] = [
     ["Trip Name", trip.tripName ?? "", "Status", trip.status],
     ["Owner", ownerName ?? "", "Destination", trip.destination ?? ""],
+    ["Project Code", trip.projectCode ?? "AIDC", "Base Currency", trip.baseCurrency],
     ["Start Date", fmtDate(trip.startDate), "End Date", fmtDate(trip.endDate)],
-    ["Base Currency", trip.baseCurrency, "Total Budget (LAK)", fmt(totalBudget)],
-    ["Total Spent (LAK)", fmt(totalSpent), "Balance (LAK)", fmt(totalBudget - totalSpent)],
+    ["Total Budget (LAK)", fmt(totalBudget), "Total Spent (LAK)", fmt(totalSpent)],
+    ["Balance (LAK)", fmt(totalBudget - totalSpent), "", ""],
   ];
 
   for (const [l1, v1, l2, v2] of summaryRows) {

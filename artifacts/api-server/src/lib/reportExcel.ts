@@ -104,6 +104,7 @@ export async function buildTripExcel(tripId: number): Promise<Buffer> {
   // Trip info block
   const infoRows: [string, string | number][] = [
     ["Trip Name", trip.tripName],
+    ["Project Code", trip.projectCode ?? "AIDC"],
     ["Owner", ownerName],
     ["Destination", trip.destination ?? ""],
     ["Start Date", fmtDate(trip.startDate)],

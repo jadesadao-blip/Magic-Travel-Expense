@@ -140,6 +140,8 @@ export interface Trip {
   tripName: string;
   /** @nullable */
   destination?: string | null;
+  /** @nullable */
+  projectCode?: string | null;
   startDate: string;
   endDate: string;
   baseCurrency: string;

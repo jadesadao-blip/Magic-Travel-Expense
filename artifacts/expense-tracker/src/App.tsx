@@ -24,6 +24,7 @@ import AdminAdvanceCash from "@/pages/admin/advanceCash";
 import AdminAllowances from "@/pages/admin/allowances";
 import AdminTemplates from "@/pages/admin/templates";
 import AdminDeletedRecords from "@/pages/admin/deletedRecords";
+import AdminCompanySettings from "@/pages/admin/companySettings";
 import ApprovalsPage from "@/pages/approvals";
 import AdvancesPage from "@/pages/advances";
 import BatchExportPage from "@/pages/batch-export";
@@ -303,6 +304,7 @@ function ProtectedRoutes() {
                 <Route path="/admin/allowances" component={AdminAllowances} />
                 <Route path="/admin/templates" component={AdminTemplates} />
                 <Route path="/admin/deleted" component={AdminDeletedRecords} />
+                <Route path="/admin/company-settings" component={AdminCompanySettings} />
                 <Route component={NotFound} />
               </Switch>
             </AppLayout>

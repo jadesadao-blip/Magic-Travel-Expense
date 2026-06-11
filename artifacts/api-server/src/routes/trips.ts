@@ -43,6 +43,7 @@ import {
 import { requireAuth, canSeeAllTrips, isSuperAdmin } from "../lib/auth";
 import { createNotification } from "../lib/notifications";
 import { toDateOnly } from "../lib/dates";
+import { generateTripCode } from "../lib/tripCode";
 import {
   budgetByTrips,
   spentByTrips,
@@ -131,7 +132,7 @@ router.get("/trips", requireAuth, async (req, res): Promise<void> => {
   if (canSeeAll && ownerId) conditions.push(eq(tripsTable.ownerId, ownerId));
   if (searchQ) {
     const pattern = `%${searchQ}%`;
-    conditions.push(or(ilike(tripsTable.tripName, pattern), ilike(tripsTable.destination, pattern))!);
+    conditions.push(or(ilike(tripsTable.tripName, pattern), ilike(tripsTable.destination, pattern), ilike(tripsTable.projectCode, pattern))!);
   }
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
@@ -227,12 +228,18 @@ router.post("/trips", requireAuth, async (req, res): Promise<void> => {
   }
 
   const canSetNoBillLimit = isAdmin(req.appUser!);
+
+  const projectCode = data.destination
+    ? await generateTripCode(data.destination, new Date(data.startDate))
+    : null;
+
   const [trip] = await db
     .insert(tripsTable)
     .values({
       ownerId: req.appUser!.id,
       tripName: data.tripName,
       destination: data.destination ?? null,
+      projectCode,
       startDate: toDateOnly(data.startDate),
       endDate: toDateOnly(data.endDate),
       baseCurrency: data.baseCurrency ?? "LAK",

@@ -1,0 +1,211 @@
+You are working on the Magic Travel Expense Manager — PostgreSQL + Drizzle ORM backend.
+
+Audit and fix the per diem / allowance database so it matches the official company policy from PerDiem.xlsx.
+The file has 2 sheets: ຕ່າງປະເທດ (Overseas) and ພາຍໃນ (Domestic).
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+GAP 1 — ADD room_type TO employee_levels
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Policy:
+  Levels 1–6: share a room with colleagues of the SAME GENDER (ນອນລວມ ແຍກຍິງ/ຊາຍ)
+  Levels 7–8: always get a PRIVATE ROOM (Vice President and President)
+
+Schema change — add column to employee_levels:
+  room_type  varchar(20)  NOT NULL DEFAULT 'SHARED_BY_GENDER'
+  Values: 'SHARED_BY_GENDER' | 'PRIVATE'
+
+Set values:
+  UPDATE employee_levels SET room_type = 'SHARED_BY_GENDER' WHERE level_num BETWEEN 1 AND 6;
+  UPDATE employee_levels SET room_type = 'PRIVATE'           WHERE level_num IN (7, 8);
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+GAP 2 — ADD gender TO users
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Add column to users table:
+  gender  varchar(10)  DEFAULT 'UNSPECIFIED'
+  Values: 'MALE' | 'FEMALE' | 'UNSPECIFIED'
+
+Update user profile form (frontend) to include gender selection.
+This field is required for the 70% female per diem rule below.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+GAP 3 — DOMESTIC RATES: VERIFY & RESEED employee_levels
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Policy (from sheet ພາຍໃນ):
+  - Meal rate = ຄ່າອາຫານ per day (LAK)
+  - Accommodation = ຄ່າທີ່ພັກ per night (LAK), for trips ≤ 14 days
+  - Accommodation rate does NOT apply for overseas trips (actual receipt used instead)
+
+Ensure these rows exist in employee_levels with EXACTLY these values:
+  level_num | title_lo                              | title_en                          | meal_rate_lak | accommodation_rate_lak | room_type
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  1         | ພະນັກງານຂັ້ນພື້ນຖານ / ຜູ້ຊ່ວຍ / ຄົນຂັບລົດ | New Employee / Assistant / Driver | 200000        | 450000                  | SHARED_BY_GENDER
+  2         | ວິຊາການ                               | Junior Officer                    | 250000        | 450000                  | SHARED_BY_GENDER
+  3         | ວິຊາການ ລະດັບສູງ                       | Senior Officer                    | 300000        | 500000                  | SHARED_BY_GENDER
+  4         | ຜູ້ຈັດການ                              | Manager                           | 350000        | 600000                  | SHARED_BY_GENDER
+  5         | ຫົວໜ້າພະແນກ                           | Head of Department / Senior Manager | 400000      | 600000                  | SHARED_BY_GENDER
+  6         | ຜູ້ອຳນວຍການ                            | Director                          | 450000        | 750000                  | SHARED_BY_GENDER
+  7         | ຮອງປະທານ                              | Vice President                    | 550000        | 850000                  | PRIVATE
+  8         | ປະທານ                                 | The President                     | 600000        | 1080000                 | PRIVATE
+
+NOTE: Level 2 accommodation (450,000) is inferred — Excel only showed meal rate for this level.
+NOTE: Level 7 accommodation is "case by case" for long-term stays; use 850,000 as the standard rate.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+GAP 4 — OVERSEAS MEAL RATES: RESEED overseas_allowances
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Policy:
+  - Only meal rate is stored for overseas (NO accommodation rate — actual receipts used)
+  - All rates are in USD
+  - Excel uses GROUPED levels (1 | 2-3 | 4-5 | 6 | 7 | 8) — EXPAND to individual levels
+
+DELETE all existing rows from overseas_allowances.
+INSERT the following (country, employee_level, meal_rate_usd):
+
+Cambodia     (KH): L1=50, L2=60, L3=60, L4=70, L5=70, L6=80, L7=90, L8=100
+Thailand     (TH): L1=50, L2=60, L3=60, L4=70, L5=70, L6=80, L7=90, L8=110
+Vietnam      (VN): L1=50, L2=60, L3=60, L4=70, L5=70, L6=80, L7=90, L8=100
+Myanmar      (MM): L1=50, L2=60, L3=60, L4=70, L5=70, L6=80, L7=90, L8=110
+China/HK     (CN): L1=60, L2=70, L3=70, L4=80, L5=80, L6=90, L7=100, L8=120
+Malaysia/Indonesia (MY): L1=60, L2=70, L3=70, L4=80, L5=80, L6=90, L7=100, L8=120
+Singapore    (SG): L1=60, L2=70, L3=70, L4=80, L5=80, L6=90, L7=100, L8=120
+India        (IN): L1=50, L2=60, L3=60, L4=70, L5=70, L6=80, L7=90, L8=100
+Japan        (JP): L1=70, L2=90, L3=90, L4=100, L5=100, L6=110, L7=120, L8=150
+South Korea  (KR): L1=60, L2=70, L3=70, L4=80, L5=80, L6=90, L7=100, L8=120
+America/USA  (US): L1=70, L2=80, L3=80, L4=100, L5=100, L6=110, L7=120, L8=150
+Australia/NZ (AU): L1=70, L2=80, L3=80, L4=100, L5=100, L6=110, L7=120, L8=150
+Europe       (EU): L1=70, L2=80, L3=80, L4=100, L5=100, L6=110, L7=120, L8=150
+UK           (GB): L1=70, L2=80, L3=80, L4=100, L5=100, L6=110, L7=120, L8=150  ← use Europe rates
+Russia       (RU): L1=70, L2=80, L3=80, L4=100, L5=100, L6=110, L7=120, L8=150  ← use Europe rates
+UAE          (AE): L1=70, L2=80, L3=80, L4=100, L5=100, L6=110, L7=120, L8=150  ← use US/Intl rates
+
+Total rows after insert: 16 countries × 8 levels = 128 rows
+
+Schema change — add country_code column to overseas_allowances if not already present:
+  country_code  varchar(5)  NOT NULL  (2-letter ISO code: VN, CN, TH, etc.)
+  Rename existing "country" column to "country_name" (keep for display)
+  UNIQUE constraint on (country_code, employee_level)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+GAP 5 — 70% FEMALE RULE FOR OVERSEAS + PRESIDENT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Business Rule:
+  IF trip type = overseas
+  AND trip has at least one participant with employee_level = 8 (The President)
+  AND participant.gender = 'FEMALE'
+  THEN that female participant's meal rate = base_meal_rate × 70%
+
+Implementation:
+
+1. Add function: src/utils/perDiem.ts
+
+  export function calculatePerDiem(params: {
+    tripType: 'domestic' | 'overseas'
+    employeeLevel: number
+    gender: 'MALE' | 'FEMALE' | 'UNSPECIFIED'
+    tripHasPresident: boolean
+    numberOfDays: number
+    mealRateUsd?: number    // for overseas, from overseas_allowances
+    mealRateLak?: number    // for domestic, from employee_levels
+    usdToLakRate?: number   // exchange rate snapshot from trip
+  }): {
+    dailyRate: number
+    multiplier: number       // 1.0 normally, 0.7 for female+president rule
+    totalAmount: number
+    currency: 'USD' | 'LAK'
+    ruleApplied: string | null
+  }
+
+  Logic inside:
+    if tripType === 'overseas':
+      let multiplier = 1.0
+      let rule = null
+      if tripHasPresident && gender === 'FEMALE':
+        multiplier = 0.7
+        rule = 'female_70pct_with_president'
+      return {
+        dailyRate: mealRateUsd,
+        multiplier,
+        totalAmount: mealRateUsd * multiplier * numberOfDays,
+        currency: 'USD',
+        ruleApplied: rule
+      }
+    else (domestic):
+      return {
+        dailyRate: mealRateLak,
+        multiplier: 1.0,
+        totalAmount: mealRateLak * numberOfDays,
+        currency: 'LAK',
+        ruleApplied: null
+      }
+
+2. Add helper: tripHasPresidentAsync(tripId) → boolean
+   Query: SELECT EXISTS(
+     SELECT 1 FROM trip_participants tp
+     JOIN users u ON u.id = tp.user_id
+     JOIN employee_levels el ON el.id = u.employee_level_id
+     WHERE tp.trip_id = $tripId AND el.level_num = 8
+   )
+   (If participants are stored as JSONB: parse trip.participants and check level_num)
+
+3. When generating per_diem_records (Flow H1 from earlier prompts):
+   - Fetch tripHasPresident for the trip
+   - For each participant: call calculatePerDiem() with correct gender
+   - Store multiplier and rule_applied in per_diem_records table
+
+4. Add columns to per_diem_records table (if not yet present):
+   multiplier    numeric(4,2)  NOT NULL DEFAULT 1.00
+   rule_applied  varchar(50)   (nullable — name of rule that modified the rate)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+GAP 6 — API ENDPOINT FOR RATE LOOKUP
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Add endpoint:
+  GET /admin/per-diem-rates?type=overseas|domestic
+
+  For domestic: returns employee_levels with meal_rate_lak and accommodation_rate_lak
+  For overseas: returns a matrix { country: string, countryCode: string, rates: { level: number, mealRateUsd: number }[] }[]
+
+  This is used by:
+    a. Admin UI to verify/display the rate tables
+    b. Trip creation form to show the estimated per diem when filling participants
+    c. Per diem calculation during trip settlement
+
+Also add:
+  GET /admin/per-diem-rates/preview?userId=&tripId=
+  Returns the calculated per diem for a specific user on a specific trip:
+  {
+    userId, userName, employeeLevel, gender,
+    dailyRate, multiplier, totalDays, totalAmount, currency,
+    ruleApplied, breakdown: string   // human-readable: "50$ × 70% × 5 ມື້ = 175$"
+  }
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+MIGRATION STEPS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Run in this order:
+1. ALTER TABLE employee_levels ADD COLUMN room_type varchar(20) NOT NULL DEFAULT 'SHARED_BY_GENDER'
+2. UPDATE employee_levels SET room_type = 'PRIVATE' WHERE level_num IN (7, 8)
+3. UPDATE employee_levels SET (per_diem_rate, accommodation_rate) to the values above
+4. ALTER TABLE users ADD COLUMN gender varchar(10) NOT NULL DEFAULT 'UNSPECIFIED'
+5. ALTER TABLE overseas_allowances ADD COLUMN country_code varchar(5)
+6. ALTER TABLE overseas_allowances ADD COLUMN meal_rate_usd numeric(10,2)
+7. DELETE FROM overseas_allowances  (clear old/wrong data)
+8. INSERT all 128 rows per the table above
+9. ALTER TABLE per_diem_records ADD COLUMN IF NOT EXISTS multiplier numeric(4,2) DEFAULT 1.00
+10. ALTER TABLE per_diem_records ADD COLUMN IF NOT EXISTS rule_applied varchar(50)
+11. npx drizzle-kit generate && npx drizzle-kit migrate
+
+IMPORTANT NOTES:
+- Overseas trips: accommodation_rate from employee_levels is NOT used. Actual hotel receipts submitted.
+- Domestic trips: accommodation_rate IS used as the standard nightly rate.
+- Level 7 accommodation "case by case" for long stays: this is handled outside the system (manual approval).
+- The 70% female rule ONLY applies to: overseas trips + president (L8) in the trip participants.
+- All overseas meal rates are in USD. Convert to LAK for display using trip.exchange_rates snapshot.

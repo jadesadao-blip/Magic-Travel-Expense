@@ -52,6 +52,7 @@ import BudgetCategoryBlock from "./BudgetCategoryBlock";
 import ParticipantSelector from "./ParticipantSelector";
 import type { CategoryBlock, SubItem, Participant, EmployeeOption } from "./tripTypes";
 import { parseCurrencyInput, formatCurrencyDisplay, formatCurrencyBlur, emptyBlock } from "./currencyFormat";
+import { DESTINATION_LIST, getCountryCodePreview } from "@/constants/destinations";
 import { getOverseasRates } from "./allowanceMatrix";
 
 type OverseasAllowanceRow = { id: number; country: string; level: number; mealRate: number };
@@ -218,24 +219,7 @@ const LAO_PROVINCES = [
   "ໄຊສົມບູນ (ເຂດ)",
 ];
 
-const INTERNATIONAL_DESTINATIONS = [
-  "ກຳປູເຈຍ (Cambodia)",
-  "ໄທ (Thailand)",
-  "ຫວຽດນາມ (Vietnam)",
-  "ມຽນມາ (Myanmar)",
-  "ຈີນ/ຮົງກົງ (China/HK)",
-  "ມາເລເຊຍ/ອິນໂດ (Malaysia/Indonesia)",
-  "ສິງກະໂປ (Singapore)",
-  "ອິນເດຍ (India)",
-  "ຍີ່ປຸ່ນ (Japan)",
-  "ເກົາຫຼີໃຕ້ (South Korea)",
-  "ອາເມລິກາ (America)",
-  "ອົດສະຕຣາລີ/NZ (Australia/NZ)",
-  "ຢູໂລບ (Europe)",
-  "ລັດເຊຍ (Russia)",
-  "ອັງກິດ (United Kingdom)",
-  "ສະຫະລັດອາລັບເອມິເລດ (UAE)",
-];
+const INTERNATIONAL_DESTINATIONS = DESTINATION_LIST.map((d) => d.label);
 
 type DestinationType = "domestic" | "international";
 
@@ -825,6 +809,16 @@ export default function TripNew() {
                   )}
                 </SelectContent>
               </Select>
+
+              {destType === "international" && selectedDest && (
+                <p className="text-xs text-muted-foreground mt-1.5">
+                  ລະຫັດທ່ຽວ:{" "}
+                  <span className="font-mono font-semibold text-foreground">
+                    AIDC-{getCountryCodePreview(selectedDest)}-{startDate.slice(2, 4)}-XXX
+                  </span>{" "}
+                  <span className="text-muted-foreground">(ສ້າງອັດຕະໂນມັດ)</span>
+                </p>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-3">
