@@ -39,7 +39,8 @@ interface Props {
   availableCurrencies: string[];
   descriptionSuggestions: string[];
   personAutoMode?: boolean;
-  perDiemNote?: { isOverseas: boolean; hasPresident: boolean; hasFemale: boolean };
+  tripParticipants?: Participant[];
+  perDiemNote?: { isOverseas: boolean; hasPresident: boolean };
   accommodationProps?: AccommodationProps;
   onChange: (updated: CategoryBlock) => void;
   onRemove: () => void;
@@ -71,6 +72,7 @@ export default function BudgetCategoryBlock({
   availableCurrencies,
   descriptionSuggestions,
   personAutoMode = false,
+  tripParticipants,
   perDiemNote,
   accommodationProps,
   onChange,
@@ -398,12 +400,12 @@ export default function BudgetCategoryBlock({
       ) : (
         /* ── Standard sub-items UI ── */
         <div className="p-3 space-y-2">
-          {perDiemNote?.isOverseas && perDiemNote.hasPresident && perDiemNote.hasFemale && (
+          {perDiemNote?.isOverseas && perDiemNote.hasPresident && (
             <div className="flex items-start gap-2 rounded-md border border-yellow-600/40 bg-yellow-500/10 px-2.5 py-2 text-xs text-yellow-700 dark:text-yellow-400">
               <span className="shrink-0 mt-0.5">⚠</span>
               <span>
-                ມີ<strong>ທ່ານປະທານ</strong>ແລະ<strong>ພະນັກງານຍິງ</strong>ຢູ່ໃນ Trip ນີ້ —
-                ພະນັກງານຍິງຈະໄດ້ຮັບ <strong>70%</strong> ຂອງອັດຕາກິນ
+                ເນື່ອງຈາກມີ<strong>ປະທານ (L8)</strong> ຮ່ວມເດີນທາງ:
+                ອັດຕາກິນຂອງ<strong>ຜູ້ຍິງທຸກຄົນ</strong> = <strong>70%</strong> ຂອງອັດຕາມາດຕະຖານ
               </span>
             </div>
           )}
@@ -427,6 +429,24 @@ export default function BudgetCategoryBlock({
                 </span>
                 <div className="flex-1 space-y-1.5">
                   <div className="flex items-center gap-1.5">
+                    {/* Bug 5: participant dropdown for auto-populated person rows */}
+                    {isAutoPopulated && tripParticipants && tripParticipants.length > 0 ? (
+                      <select
+                        value={tripParticipants.find(p => p.userName === item.description.replace(/ · 70%$/, ""))?.id ?? ""}
+                        onChange={(e) => {
+                          const p = tripParticipants.find(pt => pt.id === e.target.value);
+                          if (p) updateSubItem(subIdx, { description: p.userName });
+                        }}
+                        className="flex-1 h-8 text-sm bg-background border border-border rounded-md px-2 focus:outline-none focus:ring-1 focus:ring-primary"
+                      >
+                        <option value="">— ເລືອກຜູ້ເດີນທາງ —</option>
+                        {tripParticipants.filter(p => p.userName.trim()).map(p => (
+                          <option key={p.id} value={p.id}>
+                            {p.userName}{p.levelNumber ? ` (L${p.levelNumber})` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
                     <Input
                       placeholder="ລາຍລະອຽດ / ລາຍການຍ່ອຍ (ຖ້າມີ)"
                       value={item.description}
@@ -438,6 +458,7 @@ export default function BudgetCategoryBlock({
                       onBlur={() => setTimeout(() => setFocusedDescIdx(null), 150)}
                       className={`h-8 text-sm ${descReadOnly ? "bg-muted/50 cursor-default select-none" : ""}`}
                     />
+                    )}
                     {isManagerEditable && (
                       <span
                         title="ປະທານ — ສາມາດແກ້ໄຂຈຳນວນໄດ້"

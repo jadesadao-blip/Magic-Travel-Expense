@@ -82,6 +82,12 @@ const PERSON_MATCH_KEYWORDS = [
   "ອັດຕາກິນ", "per diem", "perdiem", "meal allowance",
 ];
 
+// Bug 4: hardcoded suggestions for ເງິນແຮ / ສະສາງ categories
+const NGIN_HAE_KEYWORDS = ["ເງິນແຮ", "ສະສາງ"];
+const NGIN_HAE_SUGGESTIONS = [
+  "ຄ່າອາຫານ", "ຄ່າເດີນທາງ", "ຄ່າຮັບຮອງ", "ຄ່າລົງທະບຽນ", "ຄ່າທິບ", "ຄ່າອື່ນໆ",
+];
+
 function isPersonAutoCategory(name: string): boolean {
   if (name === ACCOMMODATION_CATEGORY) return false;
   const lower = name.toLowerCase();
@@ -589,31 +595,32 @@ export default function TripNew() {
   }
 
   function updateBlock(idx: number, updated: CategoryBlock) {
-    const old = blocks[idx];
-    if (updated.categoryName !== old?.categoryName) {
+    // Bug 3: use functional setBlocks so we always read the freshest prev state
+    // and never accidentally carry old sub-items from a previous category.
+    setBlocks((prev) => {
+      const old = prev[idx];
+      // No category change → just patch the block (sub-item edits, etc.)
+      if (!old || updated.categoryName === old.categoryName) {
+        return prev.map((b, i) => (i === idx ? updated : b));
+      }
+      // ── Category changed → always clear old sub-items ──────────────────
       if (updated.categoryName === ACCOMMODATION_CATEGORY) {
-        setBlocks((prev) =>
-          prev.map((b, i) => (i === idx ? { ...updated, subItems: [] } : b)),
-        );
-        return;
+        return prev.map((b, i) => (i === idx ? { ...updated, subItems: [] } : b));
       }
       if (isPersonAutoCategory(updated.categoryName) && participants.length > 0) {
         const tripDays = computeTripDays(startDate, endDate);
-        const autoSubItems = getAutoSubItems(updated.categoryName, participants, tripDays, destType, selectedDest, overseasAllowances);
-        setBlocks((prev) =>
-          prev.map((b, i) => (i === idx ? { ...updated, subItems: autoSubItems } : b)),
+        // Do NOT pass existingSubItems — start fresh so amounts from the
+        // previous category never bleed into the new one (Bug 3).
+        const autoSubItems = getAutoSubItems(
+          updated.categoryName, participants, tripDays, destType, selectedDest, overseasAllowances,
         );
-        return;
+        return prev.map((b, i) => (i === idx ? { ...updated, subItems: autoSubItems } : b));
       }
-      // Any other category change: wipe sub-items
-      // Person-type (no participants yet) → empty; text/other type → one empty row
+      // Person-type with no participants yet → empty rows
+      // Text / generic category → one blank row
       const newSubItems = isPersonAutoCategory(updated.categoryName) ? [] : [emptySubItem()];
-      setBlocks((prev) =>
-        prev.map((b, i) => (i === idx ? { ...updated, subItems: newSubItems } : b)),
-      );
-      return;
-    }
-    setBlocks((prev) => prev.map((b, i) => (i === idx ? updated : b)));
+      return prev.map((b, i) => (i === idx ? { ...updated, subItems: newSubItems } : b));
+    });
   }
 
   function removeBlock(idx: number) {
@@ -1052,10 +1059,15 @@ export default function TripNew() {
               <div className="space-y-3">
                 {blocks.map((block, idx) => {
                   const catData = masterCats?.find((c) => c.name === block.categoryName);
+                  // Bug 4: fallback hardcoded chips for ເງິນແຮ / ສະສາງ categories
+                  const isNginHae = NGIN_HAE_KEYWORDS.some(kw => block.categoryName.includes(kw));
                   const descriptionSuggestions =
                     catData?.suggestionsMode === "text"
                       ? (catData?.subItemSuggestions ?? [])
+                      : isNginHae
+                      ? NGIN_HAE_SUGGESTIONS
                       : [];
+                  const isPersonAuto = isPersonAutoCategory(block.categoryName);
                   return (
                   <BudgetCategoryBlock
                     key={block.id}
@@ -1065,10 +1077,11 @@ export default function TripNew() {
                     usedCategories={usedCategories}
                     availableCurrencies={availableCurrencies}
                     descriptionSuggestions={descriptionSuggestions}
-                    personAutoMode={isPersonAutoCategory(block.categoryName)}
+                    personAutoMode={isPersonAuto}
+                    tripParticipants={isPersonAuto ? participants : undefined}
                     perDiemNote={
                       block.categoryName === PER_DIEM_CATEGORY
-                        ? { isOverseas: destType === "international", hasPresident, hasFemale }
+                        ? { isOverseas: destType === "international", hasPresident }
                         : undefined
                     }
                     accommodationProps={
