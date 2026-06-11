@@ -45,6 +45,7 @@ import {
   CheckCircle, XCircle, Banknote, SendHorizonal, Play,
   MoreVertical, Pencil, Trash2, AlertTriangle, FileText, RotateCcw,
   ChevronDown, ChevronUp, Clock, ArrowRight, LayoutTemplate,
+  Download, FileSpreadsheet,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { categoryLabel } from "@/lib/utils";
@@ -262,6 +263,14 @@ export default function TripDetail() {
     }
   }
 
+  function handleExport(type: "pdf" | "excel") {
+    const a = document.createElement("a");
+    a.href = `/api/trips/${tripId}/export/${type}`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+
   function handleEditPlan() {
     if (!trip) return;
     const prefillData = {
@@ -362,6 +371,7 @@ export default function TripDetail() {
   const isLocked = status === "SUBMITTED" || status === "APPROVED" || status === "CLEARED";
   const isOverBudget = trip.totalSpent > trip.totalBudget && trip.totalBudget > 0;
   const isPending = transitionMutation.isPending;
+  const canExport = isOwner || isManager || isFinance;
 
   const advanceCats = (trip.categories ?? []).filter((c) => isAdvanceCash(c.categoryName));
   const totalAdvance = advanceCats.reduce((s, c) => s + c.allocatedAmountLak, 0);
@@ -448,6 +458,34 @@ export default function TripDetail() {
                 ສະຫຼຸບ
               </Button>
             </Link>
+            {canExport && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" className="h-8 px-2.5 text-xs font-semibold gap-1">
+                    <Download className="w-3 h-3" />
+                    ດາວໂຫລດ
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-[140px]">
+                  <DropdownMenuItem
+                    onClick={() => handleExport("pdf")}
+                    className="gap-2"
+                    data-testid="btn-export-pdf"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    PDF
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => handleExport("excel")}
+                    className="gap-2"
+                    data-testid="btn-export-excel"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    Excel
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
             {(isOwner || isSuperAdmin) && (!isLocked || isSuperAdmin) && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>

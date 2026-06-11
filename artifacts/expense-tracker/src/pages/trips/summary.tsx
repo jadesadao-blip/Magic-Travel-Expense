@@ -6,6 +6,8 @@ import {
   getGetTripSummaryQueryKey,
   useGetTrip,
   getGetTripQueryKey,
+  useGetCurrentUser,
+  getGetCurrentUserQueryKey,
   useTransitionTripStatus,
 } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -22,6 +24,8 @@ import {
   TrendingUp,
   FileX,
   AlertTriangle,
+  FileText,
+  FileSpreadsheet,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
@@ -60,7 +64,19 @@ export default function TripSummary() {
     query: { enabled: !!tripId, queryKey: getGetTripQueryKey(tripId) }
   });
 
+  const { data: currentUser } = useGetCurrentUser({
+    query: { queryKey: getGetCurrentUserQueryKey() },
+  });
+
   const submitMutation = useTransitionTripStatus();
+
+  function handleExport(type: "pdf" | "excel") {
+    const a = document.createElement("a");
+    a.href = `/api/trips/${tripId}/export/${type}`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
 
   const formatMoney = (val: number) => {
     return new Intl.NumberFormat("en-LA", { maximumFractionDigits: 0 }).format(val) + " ₭";
@@ -119,6 +135,12 @@ export default function TripSummary() {
   const grandBudget = summary.categories.reduce((s, c) => s + c.allocatedAmountLak, 0);
   const grandSpent = summary.categories.reduce((s, c) => s + c.spentAmount, 0);
   const grandRemaining = summary.categories.reduce((s, c) => s + c.remaining, 0);
+
+  const isOwner = trip?.ownerId === currentUser?.id;
+  const isSuperAdmin = currentUser?.role === "SUPER_ADMIN";
+  const isManager = currentUser?.role === "PRESIDENT" || currentUser?.role === "ADMIN" || isSuperAdmin;
+  const isFinance = currentUser?.role === "FINANCE" || currentUser?.role === "ADMIN" || isSuperAdmin;
+  const canExport = isOwner || isManager || isFinance;
 
   return (
     <>
@@ -430,15 +452,28 @@ export default function TripSummary() {
               ສົ່ງອະນຸມັດ
             </Button>
           )}
-          <Button
-            variant="outline"
-            className="w-full h-12 flex items-center gap-2 text-base"
-            onClick={() => window.print()}
-            data-testid="button-export-pdf"
-          >
-            <Download className="w-5 h-5" />
-            ອອກລາຍງານ PDF
-          </Button>
+          {canExport && (
+            <>
+              <Button
+                variant="outline"
+                className="w-full h-12 flex items-center gap-2 text-base"
+                onClick={() => handleExport("pdf")}
+                data-testid="button-export-pdf"
+              >
+                <FileText className="w-5 h-5" />
+                ດາວໂຫລດ PDF
+              </Button>
+              <Button
+                variant="outline"
+                className="w-full h-12 flex items-center gap-2 text-base"
+                onClick={() => handleExport("excel")}
+                data-testid="button-export-excel"
+              >
+                <FileSpreadsheet className="w-5 h-5" />
+                ດາວໂຫລດ Excel
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
