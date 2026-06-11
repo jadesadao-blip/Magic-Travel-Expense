@@ -1,0 +1,60 @@
+Fix Budget Plan form — production deployment gap + 5 bugs.
+
+═══════════════════════════════════════════
+PART 1: FORCE PRODUCTION TO USE LATEST CODE
+═══════════════════════════════════════════
+Features work in Replit dev but NOT in the deployed production site.
+This is a Vite build cache problem.
+
+In vite.config.ts, update the build config:
+  build: {
+    rollupOptions: {
+      output: {
+        entryFileNames: 'assets/[name]-[hash].js',
+        chunkFileNames: 'assets/[name]-[hash].js',
+        assetFileNames: 'assets/[name]-[hash].[ext]',
+      }
+    }
+  }
+
+Then do a FULL REPUBLISH on Replit (not just Redeploy) to force 
+all assets to rebuild with new content hashes.
+
+═══════════════════════════════════════════
+PART 2: FIX BUDGET PLAN FORM BUGS
+═══════════════════════════════════════════
+
+BUG 1 — Auto sub-items from participants not working in production:
+The participant-based auto-fill for these categories must work in production:
+- "ຄ່າປີ້ຍົນໄປ-ກັບ" → auto-create one sub-item per participant
+- "ອັດຕາກິນຂອງພະນັກງານ" → auto-create one sub-item per participant  
+- "ຄ່າທີ່ພັກ" → auto-create rooms based on gender/level rules
+- "ຄ່າວີຊາ" → auto-create one sub-item per participant
+Make sure this logic runs client-side from trip participants data 
+(not from an API call that may fail in production).
+
+BUG 2 — 70% meal rate note not showing:
+When trip is OVERSEAS and a President (Level 8) is in the participants list,
+in the "ອັດຕາກິນຂອງພະນັກງານ" section show a yellow info box:
+  "⚠️ ເນື່ອງຈາກມີປະທານ (L8) ຮ່ວມເດີນທາງ: ອັດຕາກິນຂອງ 
+   ຜູ້ຍິງທຸກຄົນ = 70% ຂອງອັດຕາມາດຕະຖານ"
+Also show the calculated amount next to each female participant's row.
+
+BUG 3 — Switching main category doesn't reset sub-items:
+When user changes the main category header (e.g., from "ວີຊາ" to "ເງິນແຮ"),
+the sub-items from the previous category stay. Fix:
+- On category change → clear all existing sub-items
+- Then apply the new category's auto-fill logic (person-based or text suggestions)
+
+BUG 4 — "ເງິນແຮ" sub-items dropdown not showing:
+When the main category is "ເງິນແຮ" (or ສະສາງ), clicking on a sub-item 
+description field must show suggestion chips:
+  ຄ່າອາຫານ (Meals) | ຄ່າເດີນທາງ (Transport) | ຄ່າຮັບຮອງ (VIP) | 
+  ຄ່າລົງທະບຽນ (Registration) | ຄ່າທິບ (Tips) | ຄ່າອື່ນໆ (Others)
+These chips must be clickable to fill the description field.
+
+BUG 5 — Person-type categories should auto-fill on participant selection:
+For categories: ຄ່າທີ່ພັກ, ຄ່າປີ້ຍົນ, ຄ່າວີຊາ, ອັດຕາກິນ
+When sub-item is a person row, show a dropdown of all trip participants.
+Selecting a participant name auto-fills the description.
+If user removes a participant from the trip → remove their sub-item row too.

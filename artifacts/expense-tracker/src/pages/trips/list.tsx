@@ -4,11 +4,12 @@ import { getListTripsQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey } fr
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
-import { MapPin, Calendar, Plane, AlertTriangle, Trash2, Search, ChevronLeft, ChevronRight, Building2, X, FileX, Globe, Users2, CheckSquare, Square } from "lucide-react";
+import { MapPin, Calendar, Plane, AlertTriangle, Trash2, Search, ChevronLeft, ChevronRight, Building2, X, FileX, Globe, Users2, CheckSquare, Square, MoreVertical, Pencil } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTrips } from "@/hooks/useTrips";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { DESTINATION_LIST } from "@/constants/destinations";
 
 const formatMoney = (val: number) =>
@@ -78,6 +79,7 @@ export default function TripsList() {
   const [department, setDepartment] = useState("");
   const [destFilter, setDestFilter] = useState("all");
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
   const queryClient = useQueryClient();
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -166,14 +168,13 @@ export default function TripsList() {
   const trips = data?.data ?? [];
   const pagination = data?.pagination;
 
-  async function handleDelete(e: React.MouseEvent, tripId: number, tripName: string) {
-    e.preventDefault();
-    e.stopPropagation();
-    const confirmed = window.confirm(`ລຶບການເດີນທາງ "${tripName}" ແທ້ບໍ່?\n\nການກະທຳນີ້ບໍ່ສາມາດກູ້ຄືນໄດ້.`);
-    if (!confirmed) return;
-    setDeletingId(tripId);
+  async function handleDelete() {
+    if (!deleteTarget) return;
+    const { id } = deleteTarget;
+    setDeletingId(id);
+    setDeleteTarget(null);
     try {
-      const res = await fetch(`/api/trips/${tripId}`, { method: "DELETE" });
+      const res = await fetch(`/api/trips/${id}`, { method: "DELETE" });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         alert(`ລຶບບໍ່ສຳເລັດ: ${(body as { error?: string }).error ?? res.status}`);
@@ -465,18 +466,41 @@ export default function TripsList() {
                         : <Square className="w-4.5 h-4.5" />
                       }
                     </button>
-                    <button
-                      type="button"
-                      disabled={isDeleting}
-                      onClick={(e) => handleDelete(e, trip.id, trip.tripName)}
-                      title="ລຶບການເດີນທາງນີ້ (Super Admin)"
-                      className="absolute top-3 right-3 z-10 flex items-center justify-center w-7 h-7 rounded-full bg-destructive/90 hover:bg-destructive text-white shadow-md transition-all hover:scale-110 disabled:opacity-50 disabled:cursor-not-allowed"
+                    <div
+                      className="absolute top-2.5 right-2.5 z-10"
+                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
                     >
-                      {isDeleting
-                        ? <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                        : <Trash2 className="w-3.5 h-3.5" />
-                      }
-                    </button>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            disabled={isDeleting}
+                            className="flex items-center justify-center w-7 h-7 rounded-full bg-black/40 hover:bg-black/60 text-white shadow-md transition-all disabled:opacity-50"
+                          >
+                            {isDeleting
+                              ? <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                              : <MoreVertical className="w-3.5 h-3.5" />
+                            }
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="min-w-[160px]">
+                          <DropdownMenuItem asChild>
+                            <Link href={`/trips/${trip.id}`} className="flex items-center gap-2">
+                              <Pencil className="w-3.5 h-3.5" />
+                              ແກ້ໄຂ
+                            </Link>
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            className="gap-2 text-destructive focus:text-destructive focus:bg-destructive/10"
+                            onClick={() => setDeleteTarget({ id: trip.id, name: trip.tripName })}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            ລົບແຜນເດີນທາງ
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
                   </>
                 )}
               </div>
@@ -546,6 +570,31 @@ export default function TripsList() {
           </Select>
         </div>
       )}
+      {/* Single Delete Confirm Dialog (Super Admin) */}
+      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>ລຶບແຜນການເດີນທາງ?</AlertDialogTitle>
+            <AlertDialogDescription>
+              ທ່ານຕ້ອງການລົບ{" "}
+              <span className="font-semibold text-foreground">'{deleteTarget?.name}'</span>{" "}
+              ແທ້ບໍ່? ຂໍ້ມູນທັງໝົດຈະຖືກລົບຖາວອນ
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>ຍົກເລີກ</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDelete}
+              disabled={!!deletingId}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              <Trash2 className="w-4 h-4 mr-1.5" />
+              ລົບຖາວອນ
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {/* Bulk Delete Confirm Dialog */}
       <AlertDialog open={showBulkConfirm} onOpenChange={setShowBulkConfirm}>
         <AlertDialogContent>

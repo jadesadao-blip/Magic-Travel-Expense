@@ -1,0 +1,112 @@
+Do a full system audit — check every feature and function in the app.
+Go through each section below and verify it works correctly.
+Fix any bugs found. Report what was fixed.
+
+═══════════════════════════════════════
+1. AUTHENTICATION & ROLES
+═══════════════════════════════════════
+□ Login / logout works for all roles
+□ Role-based navigation shows correct menu items per role:
+  - EMPLOYEE: ໜ້າຫຼັກ, ການເດີນທາງ, ຕັ້ງຄ່າ
+  - MANAGER/PRESIDENT: + ການອະນຸມັດ
+  - FINANCE: + ສະສາງ, ລາຍງານ
+  - ADMIN/SUPER_ADMIN: sidebar layout
+□ Users cannot access pages outside their role
+□ Profile page: save name, phone, department, avatar photo
+
+═══════════════════════════════════════
+2. DASHBOARD (all roles)
+═══════════════════════════════════════
+□ Stat cards show correct counts (ລໍຖ້າສະສາງ, ກຳລັງເດີນທາງ, ລໍຖ້າອະນຸມັດ)
+□ Cards fill full width on all screen sizes
+□ Profile avatar shows uploaded photo (not initials)
+□ Notification bell: only ONE bell visible, click opens dropdown
+□ Notification dropdown: shows list or "ບໍ່ມີການແຈ້ງເຕືອນ"
+
+═══════════════════════════════════════
+3. TRIP CREATION FORM
+═══════════════════════════════════════
+□ Trip code auto-generates using prefix from settings (AIDC-VN-26-001)
+□ Date picker opens calendar, format dd/mm/yyyy
+□ Destination dropdown works, sets country code for trip code
+□ Participants: add/remove, shows level badge, gender tag
+□ Advance amount: currency selector + amount field
+□ Save as DRAFT works
+
+═══════════════════════════════════════
+4. BUDGET PLAN FORM
+═══════════════════════════════════════
+□ Section I ຄ່າປີ້ຍົນ → auto sub-items = participant names
+□ Section II ອັດຕາກິນ → auto sub-items = participant names + 
+  correct USD rate per level (overseas) or LAK (domestic)
+□ 70% rule note shows when President (L8) in overseas trip
+□ Section III ຄ່າທີ່ພັກ → rooms auto by gender/level rules
+□ Section V ເງິນແຮ → suggestion chips show when typing
+□ Switching main category clears old sub-items
+□ Works same in Production as in Dev (not just Replit dev)
+
+═══════════════════════════════════════
+5. TRIP LIST & DETAIL
+═══════════════════════════════════════
+□ Trips show correct status badge
+□ Filter tabs work (ຫ້ວຍຜັດ, ກຳລັງເດີນທາງ, ລໍຖ້າອະນຸມັດ, etc.)
+□ Trip detail page loads all sections
+□ SUPER_ADMIN sees Edit + Delete on ALL trips (not just own)
+□ Delete trip: confirm dialog → cascade delete all related records
+
+═══════════════════════════════════════
+6. EXPENSE RECORDING
+═══════════════════════════════════════
+□ Add daily expense: date, category, amount, currency, note, photo
+□ Photo upload works (single + multiple)
+□ AI receipt scan: upload receipt → auto-fill amount & category
+□ Edit / delete expense works
+□ Expenses list shows correctly per trip
+
+═══════════════════════════════════════
+7. EXCHANGE TRANSACTIONS
+═══════════════════════════════════════
+□ "ແລກເງິນຕາ" tab pre-fills USD as pay currency
+□ "ແລກກັບຄືນ" tab pre-fills USD as receive currency
+□ Exchange rate shows correctly (not "0") — display as "1 USD = X FCY"
+□ Amount auto-calculates the other side
+□ Multi-image upload for receipt (up to 5 images)
+□ Exchange log saves and shows in trip ledger
+
+═══════════════════════════════════════
+8. APPROVAL FLOW
+═══════════════════════════════════════
+□ Submit trip: DRAFT → SUBMITTED, notifies Manager
+□ Manager approve: SUBMITTED → APPROVED
+□ Manager reject: SUBMITTED → REJECTED with reason
+□ Finance clear: APPROVED → CLEARED
+□ Status history log visible on trip detail
+
+═══════════════════════════════════════
+9. EXPORT DOCUMENTS
+═══════════════════════════════════════
+□ Export to Excel: generates file with all sections
+□ Export to PDF: generates formatted document
+□ Batch Export (Admin): multiple trips at once
+□ Numbers display in Lao words on documents
+
+═══════════════════════════════════════
+10. ADMIN / SUPER ADMIN
+═══════════════════════════════════════
+□ Sidebar navigation works and collapses
+□ User management: create, edit, set role & level
+□ Employee levels page: shows both domestic (LAK) and overseas (USD) rates
+□ System settings: save trip code prefix
+□ SUPER_ADMIN can edit/delete any trip or expense
+□ Analytics dashboard shows correct data
+
+═══════════════════════════════════════
+AFTER AUDIT:
+═══════════════════════════════════════
+List all bugs found in format:
+  ❌ [Feature] — what's broken
+  ✅ [Feature] — fixed (what was changed)
+
+Fix all bugs found during the audit automatically.
+Make sure everything works in PRODUCTION (deployed), 
+not just in Replit dev environment.
