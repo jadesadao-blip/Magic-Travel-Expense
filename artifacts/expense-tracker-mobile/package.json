@@ -13,7 +13,8 @@
     "test": "jest --passWithNoTests",
     "test:e2e": "playwright test --workers=1",
     "test:e2e:delete": "E2E_BASE_URL=http://localhost:8082 playwright test e2e/delete-expense.spec.ts --workers=1",
-    "test:e2e:budget-indicators": "E2E_BASE_URL=http://localhost:8082 playwright test e2e/budget-indicators.spec.ts --workers=1"
+    "test:e2e:budget-indicators": "E2E_BASE_URL=http://localhost:8082 playwright test e2e/budget-indicators.spec.ts --workers=1",
+    "test:e2e:exchange-log": "E2E_BASE_URL=http://localhost:8082 playwright test e2e/exchange-log.spec.ts --workers=1"
   },
   "jest": {
     "preset": "jest-expo",
