@@ -277,7 +277,14 @@ export default function TripSummaryScreen() {
       {summary.advanceCashRecords && summary.advanceCashRecords.length > 0 && (
         <View style={s.card}>
           <Text style={s.sectionTitle}>ເງິນທົດລອງ (Advance Cash)</Text>
-          {summary.advanceCashRecords.map((rec, i) => {
+          {[...summary.advanceCashRecords]
+            .sort((a, b) => {
+              const dateDiff =
+                new Date(a.givenAt).getTime() - new Date(b.givenAt).getTime();
+              if (dateDiff !== 0) return dateDiff;
+              return (a.currency ?? "").localeCompare(b.currency ?? "");
+            })
+            .map((rec, i) => {
             const isExpanded = expandedIds.has(rec.id);
             return (
               <View key={rec.id}>
