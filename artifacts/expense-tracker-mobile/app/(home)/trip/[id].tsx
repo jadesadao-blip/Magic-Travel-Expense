@@ -556,21 +556,36 @@ export default function TripDetailScreen() {
             <Text style={s.overviewFooterText}>
               {trip.startDate} → {trip.endDate}
             </Text>
-            <Pressable
-              style={({ pressed }) => [
-                s.summaryBtn,
-                pressed && { opacity: 0.8 },
-              ]}
-              onPress={() =>
-                router.push({
-                  pathname: "/(home)/trip/summary",
-                  params: { tripId: tripId },
-                } as never)
-              }
-            >
-              <Text style={s.summaryBtnText}>ສະຫຼຸບ</Text>
-              <Feather name="arrow-right" size={14} color={colors.primary} />
-            </Pressable>
+            <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
+              <Pressable
+                style={({ pressed }) => [s.summaryBtn, pressed && { opacity: 0.8 }]}
+                onPress={() =>
+                  router.push({
+                    pathname: "/(home)/trip/exchange-log",
+                    params: { tripId: tripId },
+                  } as never)
+                }
+                testID="btn-exchange-log"
+              >
+                <Feather name="repeat" size={14} color={colors.primary} />
+                <Text style={s.summaryBtnText}>ແລກເງິນ</Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [
+                  s.summaryBtn,
+                  pressed && { opacity: 0.8 },
+                ]}
+                onPress={() =>
+                  router.push({
+                    pathname: "/(home)/trip/summary",
+                    params: { tripId: tripId },
+                  } as never)
+                }
+              >
+                <Text style={s.summaryBtnText}>ສະຫຼຸບ</Text>
+                <Feather name="arrow-right" size={14} color={colors.primary} />
+              </Pressable>
+            </View>
           </View>
         </View>
 
