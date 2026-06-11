@@ -96,6 +96,12 @@ router.post("/trips/:tripId/per-diem/generate", requireAuth, async (req, res): P
     return;
   }
 
+  const CLOSED_STATUSES = ["CLEARED", "APPROVED"] as const;
+  if (CLOSED_STATUSES.includes(trip.status as typeof CLOSED_STATUSES[number])) {
+    res.status(409).json({ error: "ບໍ່ສາມາດສ້າງຂໍ້ມູນ per diem ສຳລັບການເດີນທາງທີ່ປິດແລ້ວ" });
+    return;
+  }
+
   const generated = await generatePerDiemRecords(tripId);
 
   res.status(201).json({ generated });
