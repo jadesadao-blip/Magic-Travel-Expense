@@ -194,6 +194,8 @@ export interface TripInput {
   participants?: TripParticipant[];
   /** @nullable */
   noBillLimitLak?: number | null;
+  /** @nullable */
+  templateId?: number | null;
 }
 
 export type TripUpdateStatus = typeof TripUpdateStatus[keyof typeof TripUpdateStatus];
@@ -307,6 +309,8 @@ export type ExpenseInputRoomOccupantsItem = {
   userName: string;
 };
 
+export type ExpenseInputSplitDetailsItem = { [key: string]: unknown };
+
 export interface ExpenseInput {
   /** @nullable */
   categoryId?: number | null;
@@ -325,6 +329,9 @@ export interface ExpenseInput {
   /** @nullable */
   roomType?: ExpenseInputRoomType;
   roomOccupants?: ExpenseInputRoomOccupantsItem[] | null;
+  /** @nullable */
+  splitMethod?: string | null;
+  splitDetails?: ExpenseInputSplitDetailsItem[] | null;
   attachments?: AttachmentInput[];
 }
 
@@ -345,6 +352,8 @@ export type ExpenseUpdateRoomOccupantsItem = {
   userName: string;
 };
 
+export type ExpenseUpdateSplitDetailsItem = { [key: string]: unknown };
+
 export interface ExpenseUpdate {
   /** @nullable */
   categoryId?: number | null;
@@ -363,6 +372,9 @@ export interface ExpenseUpdate {
   /** @nullable */
   roomType?: ExpenseUpdateRoomType;
   roomOccupants?: ExpenseUpdateRoomOccupantsItem[] | null;
+  /** @nullable */
+  splitMethod?: string | null;
+  splitDetails?: ExpenseUpdateSplitDetailsItem[] | null;
   attachments?: AttachmentInput[];
 }
 
@@ -569,27 +581,29 @@ export interface ExchangeLogInput {
   notes?: string | null;
 }
 
+export interface ExchangeLogUpdate {
+  exchangeDate?: string;
+  /** @minLength 1 */
+  fromCurrency?: string;
+  /** @minimum 0 */
+  fromAmount?: number;
+  /** @minLength 1 */
+  toCurrency?: string;
+  /** @minimum 0 */
+  toAmount?: number;
+  /** @minimum 0 */
+  exchangeRate?: number;
+  /** @nullable */
+  receiptUrl?: string | null;
+  /** @nullable */
+  notes?: string | null;
+}
+
 export interface ExchangeLogSummaryItem {
   toCurrency: string;
   totalToAmount: number;
   totalFromAmount: number;
   transactionCount: number;
-}
-
-export interface ExchangeLogsResponse {
-  logs: ExchangeLog[];
-  summary: ExchangeLogSummaryItem[];
-}
-
-export interface ExchangeLogUpdate {
-  exchangeDate?: string;
-  fromCurrency?: string;
-  fromAmount?: number;
-  toCurrency?: string;
-  toAmount?: number;
-  exchangeRate?: number;
-  receiptUrl?: string | null;
-  notes?: string | null;
 }
 
 export interface MasterCategory {
@@ -639,5 +653,10 @@ export const TransitionTripStatusBodyStatus = {
 export type TransitionTripStatusBody = {
   status: TransitionTripStatusBodyStatus;
   reason?: string;
+};
+
+export type ListExchangeLogs200 = {
+  logs: ExchangeLog[];
+  summary: ExchangeLogSummaryItem[];
 };
 

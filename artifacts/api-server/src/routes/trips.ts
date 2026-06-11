@@ -1213,7 +1213,9 @@ router.patch(
     const updateValues: Record<string, unknown> = {};
     if (body.data.exchangeDate !== undefined) {
       const rawDate = body.data.exchangeDate;
-      updateValues.exchangeDate = rawDate.split("T")[0];
+      updateValues.exchangeDate = rawDate instanceof Date
+        ? rawDate.toISOString().split("T")[0]
+        : (rawDate as string).split("T")[0];
     }
     if (body.data.fromCurrency !== undefined) updateValues.fromCurrency = body.data.fromCurrency;
     if (body.data.fromAmount !== undefined) updateValues.fromAmount = body.data.fromAmount;

@@ -6,7 +6,6 @@
  * OpenAPI spec version: 0.1.0
  */
 import * as zod from 'zod';
-import { TripSettlementRecord } from '../manual';
 
 
 /**
@@ -587,23 +586,20 @@ export const GetTripSummaryResponse = zod.object({
   "advanceAmountLak": zod.number().optional(),
   "settlementAmount": zod.number().optional(),
   "settlementDirection": zod.enum(['REIMBURSE', 'RETURN', 'SETTLED']).optional(),
-  "settlement": TripSettlementRecord.nullish(),
-  "advanceCashRecords": zod.array(zod.object({
+  "settlement": zod.object({
   "id": zod.number(),
   "tripId": zod.number(),
-  "amount": zod.number(),
-  "currency": zod.string(),
-  "exchangeRate": zod.number(),
-  "amountLak": zod.number(),
-  "givenById": zod.number().nullish(),
-  "givenByName": zod.string().nullish(),
-  "givenAt": zod.coerce.date(),
-  "note": zod.string().nullish(),
+  "actualTotalLak": zod.number(),
+  "advanceAmountLak": zod.number(),
+  "settlementAmount": zod.number(),
+  "settlementFormula": zod.string().nullish(),
+  "paymentMethod": zod.string(),
+  "bankReference": zod.string().nullish(),
+  "paymentNote": zod.string().nullish(),
+  "settledById": zod.number().nullish(),
+  "settledAt": zod.coerce.date().nullish(),
   "createdAt": zod.coerce.date()
-})).optional(),
-  "totalAdvanceLak": zod.number().optional(),
-  "totalSpentLak": zod.number().optional(),
-  "remainingAdvanceLak": zod.number().optional(),
+}).nullish(),
   "noBillSummary": zod.object({
   "count": zod.number(),
   "totalAmountLak": zod.number(),
@@ -618,11 +614,6 @@ export const GetTripSummaryResponse = zod.object({
   "recordedBy": zod.string().nullable()
 }))
 }).optional(),
-  "accommodationByUser": zod.array(zod.object({
-  "userId": zod.number().nullish(),
-  "userName": zod.string(),
-  "totalAllocatedAmountLak": zod.number()
-})).optional(),
   "budgetSummary": zod.object({
   "totalAllocatedLak": zod.number(),
   "totalActualLak": zod.number(),
@@ -634,15 +625,6 @@ export const GetTripSummaryResponse = zod.object({
   "actualLak": zod.number(),
   "overageAmountLak": zod.number(),
   "overagePercent": zod.number()
-}))
-}).optional(),
-  "perDiemSummary": zod.object({
-  "enabled": zod.boolean(),
-  "totalLak": zod.number(),
-  "byUser": zod.array(zod.object({
-  "userId": zod.number().nullable(),
-  "userName": zod.string(),
-  "totalLak": zod.number()
 }))
 }).optional(),
   "categories": zod.array(zod.object({
@@ -702,7 +684,8 @@ export const ListExchangeLogsParams = zod.object({
   "tripId": zod.coerce.number()
 })
 
-export const ListExchangeLogsResponseItem = zod.object({
+export const ListExchangeLogsResponse = zod.object({
+  "logs": zod.array(zod.object({
   "id": zod.number(),
   "tripId": zod.number(),
   "exchangeDate": zod.coerce.date(),
@@ -714,17 +697,13 @@ export const ListExchangeLogsResponseItem = zod.object({
   "receiptUrl": zod.string().nullish(),
   "notes": zod.string().nullish(),
   "createdAt": zod.coerce.date()
-})
-export const ListExchangeLogsSummaryItem = zod.object({
+})),
+  "summary": zod.array(zod.object({
   "toCurrency": zod.string(),
   "totalToAmount": zod.number(),
   "totalFromAmount": zod.number(),
-  "transactionCount": zod.number(),
-})
-
-export const ListExchangeLogsResponse = zod.object({
-  "logs": zod.array(ListExchangeLogsResponseItem),
-  "summary": zod.array(ListExchangeLogsSummaryItem),
+  "transactionCount": zod.number()
+}))
 })
 
 
@@ -758,31 +737,55 @@ export const CreateExchangeLogBody = zod.object({
 
 
 /**
- * @summary Delete a currency exchange log entry
- */
-export const DeleteExchangeLogParams = zod.object({
-  "tripId": zod.coerce.number(),
-  "logId": zod.coerce.number()
-})
-
-
-/**
- * @summary Update an existing currency exchange log entry
+ * @summary Update a currency exchange log entry
  */
 export const UpdateExchangeLogParams = zod.object({
   "tripId": zod.coerce.number(),
   "logId": zod.coerce.number()
 })
 
+
+export const updateExchangeLogBodyFromAmountMin = 0;
+
+
+export const updateExchangeLogBodyToAmountMin = 0;
+
+export const updateExchangeLogBodyExchangeRateMin = 0;
+
+
+
 export const UpdateExchangeLogBody = zod.object({
-  "exchangeDate": zod.string().optional(),
+  "exchangeDate": zod.coerce.date().optional(),
   "fromCurrency": zod.string().min(1).optional(),
-  "fromAmount": zod.number().positive().optional(),
+  "fromAmount": zod.number().min(updateExchangeLogBodyFromAmountMin).optional(),
   "toCurrency": zod.string().min(1).optional(),
-  "toAmount": zod.number().positive().optional(),
-  "exchangeRate": zod.number().positive().optional(),
-  "receiptUrl": zod.string().nullable().optional(),
-  "notes": zod.string().nullable().optional(),
+  "toAmount": zod.number().min(updateExchangeLogBodyToAmountMin).optional(),
+  "exchangeRate": zod.number().min(updateExchangeLogBodyExchangeRateMin).optional(),
+  "receiptUrl": zod.string().nullish(),
+  "notes": zod.string().nullish()
+})
+
+export const UpdateExchangeLogResponse = zod.object({
+  "id": zod.number(),
+  "tripId": zod.number(),
+  "exchangeDate": zod.coerce.date(),
+  "fromCurrency": zod.string(),
+  "fromAmount": zod.number(),
+  "toCurrency": zod.string(),
+  "toAmount": zod.number(),
+  "exchangeRate": zod.number(),
+  "receiptUrl": zod.string().nullish(),
+  "notes": zod.string().nullish(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Delete a currency exchange log entry
+ */
+export const DeleteExchangeLogParams = zod.object({
+  "tripId": zod.coerce.number(),
+  "logId": zod.coerce.number()
 })
 
 
@@ -871,14 +874,6 @@ export const ListExpensesResponseItem = zod.object({
   "userId": zod.number().nullish(),
   "userName": zod.string()
 })).nullish(),
-  "splitMethod": zod.enum(['PROPORTIONAL', 'EQUAL', 'CUSTOM']).nullish(),
-  "splitDetails": zod.array(zod.object({
-  "userId": zod.number().nullish(),
-  "userName": zod.string(),
-  "allocatedRate": zod.number(),
-  "allocatedAmountLak": zod.number()
-})).nullish(),
-  "myAllocatedAmountLak": zod.number().nullish(),
   "attachments": zod.array(zod.object({
   "id": zod.number(),
   "expenseId": zod.number(),
@@ -917,13 +912,8 @@ export const CreateExpenseBody = zod.object({
   "userId": zod.number().nullish(),
   "userName": zod.string()
 })).nullish(),
-  "splitMethod": zod.enum(['PROPORTIONAL', 'EQUAL', 'CUSTOM']).optional(),
-  "splitDetails": zod.array(zod.object({
-  "userId": zod.number().nullish(),
-  "userName": zod.string(),
-  "allocatedRate": zod.number(),
-  "allocatedAmountLak": zod.number()
-})).optional(),
+  "splitMethod": zod.string().nullish(),
+  "splitDetails": zod.array(zod.record(zod.string(), zod.unknown())).nullish(),
   "attachments": zod.array(zod.object({
   "fileType": zod.string(),
   "fileUrl": zod.string()
@@ -958,13 +948,8 @@ export const UpdateExpenseBody = zod.object({
   "userId": zod.number().nullish(),
   "userName": zod.string()
 })).nullish(),
-  "splitMethod": zod.enum(['PROPORTIONAL', 'EQUAL', 'CUSTOM']).optional(),
-  "splitDetails": zod.array(zod.object({
-  "userId": zod.number().nullish(),
-  "userName": zod.string(),
-  "allocatedRate": zod.number(),
-  "allocatedAmountLak": zod.number()
-})).optional(),
+  "splitMethod": zod.string().nullish(),
+  "splitDetails": zod.array(zod.record(zod.string(), zod.unknown())).nullish(),
   "attachments": zod.array(zod.object({
   "fileType": zod.string(),
   "fileUrl": zod.string()
@@ -993,14 +978,6 @@ export const UpdateExpenseResponse = zod.object({
   "userId": zod.number().nullish(),
   "userName": zod.string()
 })).nullish(),
-  "splitMethod": zod.enum(['PROPORTIONAL', 'EQUAL', 'CUSTOM']).nullish(),
-  "splitDetails": zod.array(zod.object({
-  "userId": zod.number().nullish(),
-  "userName": zod.string(),
-  "allocatedRate": zod.number(),
-  "allocatedAmountLak": zod.number()
-})).nullish(),
-  "myAllocatedAmountLak": zod.number().nullish(),
   "attachments": zod.array(zod.object({
   "id": zod.number(),
   "expenseId": zod.number(),

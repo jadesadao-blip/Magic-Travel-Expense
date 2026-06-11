@@ -72,7 +72,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/CurrentUser"
 
-  /templates:
+  /trip-templates:
     get:
       operationId: listTemplates
       tags: [Templates]
@@ -363,13 +363,21 @@ paths:
         - $ref: "#/components/parameters/TripId"
       responses:
         "200":
-          description: Exchange log entries
+          description: Exchange log entries with currency summary
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/ExchangeLog"
+                type: object
+                required: [logs, summary]
+                properties:
+                  logs:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ExchangeLog"
+                  summary:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ExchangeLogSummaryItem"
     post:
       operationId: createExchangeLog
       tags: [Trips]
@@ -391,6 +399,26 @@ paths:
                 $ref: "#/components/schemas/ExchangeLog"
 
   /trips/{tripId}/exchange-logs/{logId}:
+    patch:
+      operationId: updateExchangeLog
+      tags: [Trips]
+      summary: Update a currency exchange log entry
+      parameters:
+        - $ref: "#/components/parameters/TripId"
+        - $ref: "#/components/parameters/ExchangeLogId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExchangeLogUpdate"
+      responses:
+        "200":
+          description: Updated exchange log entry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExchangeLog"
     delete:
       operationId: deleteExchangeLog
       tags: [Trips]
@@ -925,6 +953,8 @@ components:
             $ref: "#/components/schemas/TripParticipant"
         noBillLimitLak:
           type: ["number", "null"]
+        templateId:
+          type: ["integer", "null"]
 
     TripUpdate:
       type: object
@@ -1158,6 +1188,14 @@ components:
                 type: ["integer", "null"]
               userName:
                 type: string
+        splitMethod:
+          type: ["string", "null"]
+        splitDetails:
+          type: array
+          nullable: true
+          items:
+            type: object
+            additionalProperties: true
         attachments:
           type: array
           items:
@@ -1203,6 +1241,14 @@ components:
                 type: ["integer", "null"]
               userName:
                 type: string
+        splitMethod:
+          type: ["string", "null"]
+        splitDetails:
+          type: array
+          nullable: true
+          items:
+            type: object
+            additionalProperties: true
         attachments:
           type: array
           items:
@@ -1555,6 +1601,45 @@ components:
         notes:
           type: string
           nullable: true
+
+    ExchangeLogUpdate:
+      type: object
+      properties:
+        exchangeDate:
+          type: string
+          format: date
+        fromCurrency:
+          type: string
+          minLength: 1
+        fromAmount:
+          type: number
+          minimum: 0
+        toCurrency:
+          type: string
+          minLength: 1
+        toAmount:
+          type: number
+          minimum: 0
+        exchangeRate:
+          type: number
+          minimum: 0
+        receiptUrl:
+          type: ["string", "null"]
+        notes:
+          type: ["string", "null"]
+
+    ExchangeLogSummaryItem:
+      type: object
+      required: [toCurrency, totalToAmount, totalFromAmount, transactionCount]
+      properties:
+        toCurrency:
+          type: string
+        totalToAmount:
+          type: number
+        totalFromAmount:
+          type: number
+        transactionCount:
+          type: integer
 
     MasterCategory:
       type: object

@@ -29,12 +29,12 @@ import type {
   ErrorEnvelope,
   ExchangeLog,
   ExchangeLogInput,
-  ExchangeLogsResponse,
   ExchangeLogUpdate,
   Expense,
   ExpenseInput,
   ExpenseUpdate,
   HealthStatus,
+  ListExchangeLogs200,
   MasterCategory,
   MasterCategoryAdmin,
   PlanParseInput,
@@ -299,7 +299,7 @@ export const getListTemplatesUrl = () => {
 
 
 
-  return `/api/templates`
+  return `/api/trip-templates`
 }
 
 /**
@@ -322,7 +322,7 @@ export const listTemplates = async ( options?: RequestInit): Promise<TripTemplat
 
 export const getListTemplatesQueryKey = () => {
     return [
-    `/api/templates`
+    `/api/trip-templates`
     ] as const;
     }
 
@@ -1420,9 +1420,9 @@ export const getListExchangeLogsUrl = (tripId: number,) => {
 /**
  * @summary List currency exchange log entries for a trip
  */
-export const listExchangeLogs = async (tripId: number, options?: RequestInit): Promise<ExchangeLogsResponse> => {
+export const listExchangeLogs = async (tripId: number, options?: RequestInit): Promise<ListExchangeLogs200> => {
 
-  return customFetch<ExchangeLogsResponse>(getListExchangeLogsUrl(tripId),
+  return customFetch<ListExchangeLogs200>(getListExchangeLogsUrl(tripId),
   {
     ...options,
     method: 'GET'
@@ -1558,6 +1558,80 @@ export const useCreateExchangeLog = <TError = ErrorType<unknown>,
       return useMutation(getCreateExchangeLogMutationOptions(options));
     }
 
+export const getUpdateExchangeLogUrl = (tripId: number,
+    logId: number,) => {
+
+
+
+
+  return `/api/trips/${tripId}/exchange-logs/${logId}`
+}
+
+/**
+ * @summary Update a currency exchange log entry
+ */
+export const updateExchangeLog = async (tripId: number,
+    logId: number,
+    exchangeLogUpdate: ExchangeLogUpdate, options?: RequestInit): Promise<ExchangeLog> => {
+
+  return customFetch<ExchangeLog>(getUpdateExchangeLogUrl(tripId,logId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      exchangeLogUpdate,)
+  }
+);}
+
+
+
+
+export const getUpdateExchangeLogMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateExchangeLog>>, TError,{tripId: number;logId: number;data: BodyType<ExchangeLogUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateExchangeLog>>, TError,{tripId: number;logId: number;data: BodyType<ExchangeLogUpdate>}, TContext> => {
+
+const mutationKey = ['updateExchangeLog'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateExchangeLog>>, {tripId: number;logId: number;data: BodyType<ExchangeLogUpdate>}> = (props) => {
+          const {tripId,logId,data} = props ?? {};
+
+          return  updateExchangeLog(tripId,logId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateExchangeLogMutationResult = NonNullable<Awaited<ReturnType<typeof updateExchangeLog>>>
+    export type UpdateExchangeLogMutationBody = BodyType<ExchangeLogUpdate>
+    export type UpdateExchangeLogMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Update a currency exchange log entry
+ */
+export const useUpdateExchangeLog = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateExchangeLog>>, TError,{tripId: number;logId: number;data: BodyType<ExchangeLogUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateExchangeLog>>,
+        TError,
+        {tripId: number;logId: number;data: BodyType<ExchangeLogUpdate>},
+        TContext
+      > => {
+      return useMutation(getUpdateExchangeLogMutationOptions(options));
+    }
+
 export const getDeleteExchangeLogUrl = (tripId: number,
     logId: number,) => {
 
@@ -1628,70 +1702,6 @@ export const useDeleteExchangeLog = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getDeleteExchangeLogMutationOptions(options));
-    }
-
-
-export const getUpdateExchangeLogUrl = (tripId: number, logId: number) => {
-  return `/api/trips/${tripId}/exchange-logs/${logId}`
-}
-
-/**
- * @summary Update an existing currency exchange log entry
- */
-export const updateExchangeLog = async (tripId: number, logId: number,
-    exchangeLogUpdate: ExchangeLogUpdate, options?: RequestInit): Promise<ExchangeLog> => {
-
-  return customFetch<ExchangeLog>(getUpdateExchangeLogUrl(tripId, logId),
-  {
-    ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(exchangeLogUpdate)
-  }
-);}
-
-
-export const getUpdateExchangeLogMutationOptions = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateExchangeLog>>, TError,{tripId: number;logId: number;data: BodyType<ExchangeLogUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof updateExchangeLog>>, TError,{tripId: number;logId: number;data: BodyType<ExchangeLogUpdate>}, TContext> => {
-
-const mutationKey = ['updateExchangeLog'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateExchangeLog>>, {tripId: number;logId: number;data: BodyType<ExchangeLogUpdate>}> = (props) => {
-          const {tripId, logId, data} = props ?? {};
-
-          return  updateExchangeLog(tripId, logId, data, requestOptions)
-        }
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type UpdateExchangeLogMutationResult = NonNullable<Awaited<ReturnType<typeof updateExchangeLog>>>
-    export type UpdateExchangeLogMutationBody = BodyType<ExchangeLogUpdate>
-    export type UpdateExchangeLogMutationError = ErrorType<unknown>
-
-    /**
- * @summary Update an existing currency exchange log entry
- */
-export const useUpdateExchangeLog = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateExchangeLog>>, TError,{tripId: number;logId: number;data: BodyType<ExchangeLogUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
- ): UseMutationResult<
-        Awaited<ReturnType<typeof updateExchangeLog>>,
-        TError,
-        {tripId: number;logId: number;data: BodyType<ExchangeLogUpdate>},
-        TContext
-      > => {
-      return useMutation(getUpdateExchangeLogMutationOptions(options));
     }
 
 export const getCreateCategoryUrl = (tripId: number,) => {
