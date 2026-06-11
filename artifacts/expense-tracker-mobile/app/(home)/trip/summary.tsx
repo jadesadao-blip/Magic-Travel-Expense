@@ -276,17 +276,45 @@ export default function TripSummaryScreen() {
               </View>
             );
           })}
-          {summary.advanceCashRecords.length >= 2 && (
-            <>
-              <View style={s.divider} />
-              <View style={s.advanceTotalRow}>
-                <Text style={s.advanceTotalLabel}>ລວມທັງໝົດ</Text>
-                <Text style={s.advanceTotalValue}>
-                  ₭ {formatAmount(summary.totalAdvanceLak ?? 0)}
-                </Text>
-              </View>
-            </>
-          )}
+          {summary.advanceCashRecords.length >= 2 && (() => {
+            const groups = summary.advanceCashRecords.reduce<
+              Record<string, { amount: number; amountLak: number }>
+            >((acc, rec) => {
+              if (!acc[rec.currency]) acc[rec.currency] = { amount: 0, amountLak: 0 };
+              acc[rec.currency].amount += rec.amount;
+              acc[rec.currency].amountLak += rec.amountLak;
+              return acc;
+            }, {});
+            const entries = Object.entries(groups);
+            return (
+              <>
+                <View style={s.divider} />
+                {entries.length >= 2 && entries.map(([cur, totals]) => (
+                  <View key={cur}>
+                    <View style={s.advanceCurrencyRow}>
+                      {cur === "LAK" ? (
+                        <Text style={s.advanceCurrencyLabel}>
+                          ₭ {formatAmount(totals.amount)}
+                        </Text>
+                      ) : (
+                        <Text style={s.advanceCurrencyLabel}>
+                          {getCurrencySymbol(cur)}{formatAmountDecimals(totals.amount, cur)}
+                          {"  →  "}₭ {formatAmount(totals.amountLak)}
+                        </Text>
+                      )}
+                    </View>
+                    <View style={s.divider} />
+                  </View>
+                ))}
+                <View style={s.advanceTotalRow}>
+                  <Text style={s.advanceTotalLabel}>ລວມທັງໝົດ</Text>
+                  <Text style={s.advanceTotalValue}>
+                    ₭ {formatAmount(summary.totalAdvanceLak ?? 0)}
+                  </Text>
+                </View>
+              </>
+            );
+          })()}
         </View>
       )}
 
@@ -525,6 +553,15 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       textAlign: "left",
       fontStyle: "italic",
       flex: 0,
+    },
+    advanceCurrencyRow: {
+      paddingVertical: 8,
+      alignItems: "flex-end",
+    },
+    advanceCurrencyLabel: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 13,
+      color: colors.mutedForeground,
     },
     advanceTotalRow: {
       flexDirection: "row",
