@@ -48,8 +48,10 @@ vi.mock("../lib/logger", () => ({
 
 // Hoisted state lets individual tests toggle auth on/off without a second
 // describe block that would require a separate module graph.
+// dbCache simulates the DB-persisted rate cache for live-rate tests.
 const state = vi.hoisted(() => ({
   authenticated: true,
+  dbCache: new Map<string, { fromCurrency: string; toCurrency: string; rate: number; fetchedAt: Date; updatedAt: Date }>(),
 }));
 
 vi.mock("@clerk/express", () => ({
@@ -70,12 +72,55 @@ vi.mock("../lib/auth", () => ({
   canSeeAllTrips: () => false,
 }));
 
-// Stub the DB — liveRate.ts doesn't use it, but other routes imported by
-// app.ts do; without this stub the test module graph fails to resolve.
+// Stub the DB — liveRate.ts uses exchangeRateCacheTable for persistence;
+// other routes imported by app.ts also need the stub to resolve.
+// The DB mock is stateful: insert/onConflictDoUpdate writes to state.dbCache,
+// and select reads from it, so cache-hit tests work correctly.
 vi.mock("@workspace/db", () => ({
   db: {
-    select: () => ({ from: () => ({ where: () => Promise.resolve([]) }) }),
-    insert: () => ({ values: () => ({ returning: () => Promise.resolve([]) }) }),
+    select: () => ({
+      from: (table: any) => {
+        if (table === state.dbCache || table?.__isRateCache) {
+          // handled below via the real table ref — fall through
+        }
+        return {
+          where: (_cond: any) => ({
+            limit: (_n: number) => {
+              // For exchangeRateCacheTable selects, look up in state.dbCache.
+              // We cannot reference the exported table object here directly, so
+              // we use the __isRateCache marker set on the export below.
+              if (table?.__isRateCache) {
+                // Extract the key from the condition closure — we can't parse
+                // drizzle conditions, so we match by checking all cached pairs
+                // and returning them; the route picks rows[0].
+                const rows = [...state.dbCache.values()];
+                return Promise.resolve(rows);
+              }
+              return Promise.resolve([]);
+            },
+          }),
+          limit: (_n: number) => Promise.resolve([]),
+        };
+      },
+    }),
+    insert: (table: any) => ({
+      values: (vals: any) => ({
+        onConflictDoUpdate: (_opts: any) => {
+          if (table?.__isRateCache) {
+            const key = `${vals.fromCurrency}:${vals.toCurrency}`;
+            state.dbCache.set(key, {
+              fromCurrency: vals.fromCurrency,
+              toCurrency: vals.toCurrency,
+              rate: vals.rate,
+              fetchedAt: vals.fetchedAt,
+              updatedAt: vals.updatedAt,
+            });
+          }
+          return Promise.resolve();
+        },
+        returning: () => Promise.resolve([]),
+      }),
+    }),
     update: () => ({
       set: () => ({ where: () => ({ returning: () => Promise.resolve([]) }) }),
     }),
@@ -87,6 +132,7 @@ vi.mock("@workspace/db", () => ({
   dailyExpensesTable: {},
   attachmentsTable: {},
   employeeLevelsTable: {},
+  exchangeRateCacheTable: { __isRateCache: true, fromCurrency: "fromCurrency", toCurrency: "toCurrency" },
 }));
 
 vi.mock("../lib/tripData", () => ({
@@ -138,6 +184,7 @@ const FALLBACK_URL = (base: string) =>
 afterEach(() => {
   vi.unstubAllGlobals();
   state.authenticated = true;
+  state.dbCache.clear();
 });
 
 // ---------------------------------------------------------------------------
@@ -338,14 +385,23 @@ describe("GET /api/live-rate — cache behaviour", () => {
   });
 
   it("cache key is case-insensitive (thb:lak and THB:LAK resolve to the same entry)", async () => {
-    // THB:LAK was already cached by the previous test — reuse the cached entry
-    // by calling with mixed case to confirm normalisation works.
+    // Seed the cache with a THB:LAK entry (route normalises to uppercase).
+    state.dbCache.set("THB:LAK", {
+      fromCurrency: "THB",
+      toCurrency: "LAK",
+      rate: 136.0,
+      fetchedAt: new Date(),
+      updatedAt: new Date(),
+    });
+
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
+    // lowercase request — route normalises to THB:LAK — should hit the cache
     const res = await request(app).get("/api/live-rate?from=thb&to=lak");
     expect(res.status).toBe(200);
     expect(res.body.cached).toBe(true);
+    expect(res.body.rate).toBe(136.0);
     // fetch should not be called at all — the entry is still warm
     expect(fetchMock).not.toHaveBeenCalled();
   });

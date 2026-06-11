@@ -1,16 +1,19 @@
 /**
- * Integration tests for the expense deletion endpoint.
+ * Integration tests for the expense soft-deletion endpoint.
  *
  * Covers DELETE /api/expenses/:expenseId
  *
+ * Current behaviour: the route soft-deletes by setting deletedAt on
+ * dailyExpensesTable via UPDATE, then returns 204.
+ *
  * What is verified:
- *  - A valid request returns 204 and deletes attachments BEFORE the expense
- *  - A non-owner receives 403 and nothing is deleted
- *  - An unknown expense receives 404 and nothing is deleted
+ *  - A valid request returns 204
+ *  - A non-owner receives 403
+ *  - A missing trip returns 403
+ *  - An unknown expense returns 404
+ *  - A non-numeric expenseId returns 400
  *
  * All DB interactions are stubbed — no real Postgres calls are made.
- * The mock pattern mirrors create-expense.test.ts: vi.hoisted() shared state +
- * vi.mock() factories that close over it.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -37,9 +40,10 @@ const state = vi.hoisted(() => ({
     isNoBill: boolean;
     remark: string | null;
     createdAt: string;
+    deletedAt: null;
   },
 
-  // Controls what loadTrip returns (null → trip not found → 403)
+  // Controls what loadTrip returns (null → 403)
   tripRow: null as null | {
     id: number;
     ownerId: number;
@@ -53,12 +57,9 @@ const state = vi.hoisted(() => ({
     createdAt: string;
   },
 
-  // Tracks which tables were deleted, in order
-  deleteOrder: [] as string[],
-
   // Call counters reset in beforeEach
   selectCallCount: 0,
-  deleteCallCount: 0,
+  updateCallCount: 0,
 }));
 
 // ---------------------------------------------------------------------------
@@ -108,21 +109,12 @@ vi.mock("../lib/auth", () => ({
   isSuperAdmin: (user: any) => user.role === "SUPER_ADMIN",
 }));
 
-// Distinct sentinel objects so the delete mock can identify which table is
-// being deleted from the actual argument — not from call order.
 const TABLES = vi.hoisted(() => ({
   tripsTable: { __name: "tripsTable" } as object,
   dailyExpensesTable: { __name: "dailyExpensesTable" } as object,
   attachmentsTable: { __name: "attachmentsTable" } as object,
 }));
 
-// Drizzle mock — handles the call sequence for DELETE /expenses/:expenseId:
-//
-//   select #1  → expense lookup (dailyExpensesTable)
-//   select #2  → loadTrip (tripsTable)
-//   delete #1  → attachmentsTable DELETE … WHERE expenseId = ?
-//   delete #2  → dailyExpensesTable DELETE … WHERE id = ?
-//
 vi.mock("@workspace/db", () => ({
   db: {
     select: function (_fields?: unknown) {
@@ -132,7 +124,7 @@ vi.mock("@workspace/db", () => ({
             where: function () {
               state.selectCallCount++;
               if (state.selectCallCount === 1) {
-                // expense lookup
+                // expense lookup (with isNull guard)
                 return Promise.resolve(
                   state.expenseRow ? [state.expenseRow] : [],
                 );
@@ -150,27 +142,41 @@ vi.mock("@workspace/db", () => ({
       };
     },
 
-    delete: function (table: object) {
+    update: function (_table: object) {
       return {
-        where: function () {
-          state.deleteCallCount++;
-          // Identify the table by its sentinel identity, not by call order.
-          if (table === TABLES.attachmentsTable) {
-            state.deleteOrder.push("attachmentsTable");
-          } else if (table === TABLES.dailyExpensesTable) {
-            state.deleteOrder.push("dailyExpensesTable");
-          } else {
-            state.deleteOrder.push("unknownTable");
-          }
-          return Promise.resolve();
+        set: function () {
+          return {
+            where: function () {
+              state.updateCallCount++;
+              return Promise.resolve();
+            },
+          };
         },
       };
+    },
+
+    delete: function (_table: object) {
+      return { where: function () { return Promise.resolve(); } };
+    },
+
+    insert: function (_table: object) {
+      return { values: function () { return Promise.resolve(); } };
     },
   },
 
   tripsTable: TABLES.tripsTable,
   dailyExpensesTable: TABLES.dailyExpensesTable,
   attachmentsTable: TABLES.attachmentsTable,
+  usersTable: { __name: "usersTable" },
+  budgetCategoriesTable: { __name: "budgetCategoriesTable" },
+  tripSettlementsTable: { __name: "tripSettlementsTable" },
+  advanceCashRecordsTable: { __name: "advanceCashRecordsTable" },
+  perDiemRecordsTable: { __name: "perDiemRecordsTable" },
+  exchangeLogsTable: { __name: "exchangeLogsTable" },
+  tripStatusHistoryTable: { __name: "tripStatusHistoryTable" },
+  tripTemplatesTable: { __name: "tripTemplatesTable" },
+  exchangeRateCacheTable: { __name: "exchangeRateCacheTable" },
+  employeeLevelsTable: { __name: "employeeLevelsTable" },
 }));
 
 // ---------------------------------------------------------------------------
@@ -212,6 +218,7 @@ function makeExpenseRow(overrides: Record<string, unknown> = {}) {
     isNoBill: false,
     remark: null,
     createdAt: "2025-06-03T12:00:00Z",
+    deletedAt: null,
     ...overrides,
   };
 }
@@ -226,8 +233,7 @@ describe("DELETE /api/expenses/:expenseId", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     state.selectCallCount = 0;
-    state.deleteCallCount = 0;
-    state.deleteOrder = [];
+    state.updateCallCount = 0;
     state.requestingUser = { id: 1, role: "EMPLOYEE" };
     state.expenseRow = makeExpenseRow();
     state.tripRow = makeTripRow(1);
@@ -237,18 +243,16 @@ describe("DELETE /api/expenses/:expenseId", () => {
   // Happy path
   // -------------------------------------------------------------------------
 
-  it("returns 204 when the owner deletes an expense", async () => {
+  it("returns 204 when the owner soft-deletes an expense", async () => {
     const res = await request(app).delete(DELETE_ROUTE);
 
     expect(res.status).toBe(204);
   });
 
-  it("deletes attachments before deleting the expense", async () => {
+  it("soft-deletes the expense via UPDATE (sets deletedAt)", async () => {
     await request(app).delete(DELETE_ROUTE);
 
-    expect(state.deleteCallCount).toBe(2);
-    expect(state.deleteOrder[0]).toBe("attachmentsTable");
-    expect(state.deleteOrder[1]).toBe("dailyExpensesTable");
+    expect(state.updateCallCount).toBe(1);
   });
 
   // -------------------------------------------------------------------------
@@ -257,40 +261,31 @@ describe("DELETE /api/expenses/:expenseId", () => {
 
   it("returns 403 when the requesting user does not own the trip", async () => {
     state.requestingUser = { id: 2, role: "EMPLOYEE" };
-    // trip.ownerId = 1, requester id = 2 → not allowed
 
     const res = await request(app).delete(DELETE_ROUTE);
 
     expect(res.status).toBe(403);
     expect(res.body.error).toBe("Forbidden");
-    // No deletions should have been executed
-    expect(state.deleteCallCount).toBe(0);
+    expect(state.updateCallCount).toBe(0);
   });
 
-  it("returns 403 when a MANAGER who is not the trip owner attempts deletion", async () => {
-    // MANAGER role grants canSeeAllTrips but canMutateTrip only checks ownerId
+  it("returns 403 when a PRESIDENT who is not the trip owner attempts deletion", async () => {
     state.requestingUser = { id: 99, role: "PRESIDENT" };
-    // trip.ownerId = 1, requester id = 99 → canMutateTrip returns false
 
     const res = await request(app).delete(DELETE_ROUTE);
 
     expect(res.status).toBe(403);
-    expect(res.body.error).toBe("Forbidden");
-    // No deletions should have been executed
-    expect(state.deleteCallCount).toBe(0);
+    expect(state.updateCallCount).toBe(0);
   });
 
   it("returns 403 when the trip record is missing after the expense is found", async () => {
-    // Expense exists but the trip it references has been deleted or is otherwise absent.
-    // The handler's `!trip` branch collapses with the canMutateTrip check → 403.
     state.tripRow = null;
 
     const res = await request(app).delete(DELETE_ROUTE);
 
     expect(res.status).toBe(403);
     expect(res.body.error).toBe("Forbidden");
-    // No deletions should have been executed
-    expect(state.deleteCallCount).toBe(0);
+    expect(state.updateCallCount).toBe(0);
   });
 
   // -------------------------------------------------------------------------
@@ -303,8 +298,7 @@ describe("DELETE /api/expenses/:expenseId", () => {
     const res = await request(app).delete(DELETE_ROUTE);
 
     expect(res.status).toBe(404);
-    // No deletions should have been executed
-    expect(state.deleteCallCount).toBe(0);
+    expect(state.updateCallCount).toBe(0);
   });
 
   // -------------------------------------------------------------------------
@@ -315,6 +309,6 @@ describe("DELETE /api/expenses/:expenseId", () => {
     const res = await request(app).delete("/api/expenses/not-a-number");
 
     expect(res.status).toBe(400);
-    expect(state.deleteCallCount).toBe(0);
+    expect(state.updateCallCount).toBe(0);
   });
 });

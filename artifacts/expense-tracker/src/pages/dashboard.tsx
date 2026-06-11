@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useUser } from "@clerk/clerk-react";
 import { useQuery } from "@tanstack/react-query";
-import { useGetDashboard, getGetDashboardQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey, useListTrips, getListTripsQueryKey } from "@workspace/api-client-react";
+import { useGetDashboard, getGetDashboardQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey, useListTrips, getListTripsQueryKey, type Trip } from "@workspace/api-client-react";
 import { format } from "date-fns";
 import { Link } from "wouter";
 import { Bell, Plus, Plane, MapPin, Calendar, TrendingUp, Clock, Wallet, AlertTriangle, CheckCircle, Banknote, BarChart3, ChevronRight, Crown, Users } from "lucide-react";
@@ -101,9 +101,10 @@ export default function Dashboard() {
   const { data: user } = useGetCurrentUser({
     query: { queryKey: getGetCurrentUserQueryKey() },
   });
-  const { data: trips, isLoading: tripsLoading } = useListTrips({
+  const { data: tripsResult, isLoading: tripsLoading } = useListTrips({
     query: { queryKey: getListTripsQueryKey() },
   });
+  const trips = ((tripsResult as any)?.data ?? tripsResult ?? []) as Trip[];
   const { user: clerkUser } = useUser();
 
   const isExec = user?.role === "PRESIDENT" || user?.role === "ADMIN";
