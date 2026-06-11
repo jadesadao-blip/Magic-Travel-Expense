@@ -47,7 +47,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Trash2, ArrowLeft, MapPin, Globe } from "lucide-react";
+import { Plus, Trash2, ArrowLeft, MapPin, Globe, LayoutTemplate } from "lucide-react";
 import BudgetCategoryBlock from "./BudgetCategoryBlock";
 import ParticipantSelector from "./ParticipantSelector";
 import type { CategoryBlock, SubItem, Participant, EmployeeOption } from "./tripTypes";
@@ -291,6 +291,40 @@ export default function TripNew() {
 
   const { data: currentUser } = useGetCurrentUser();
   const isAdmin = currentUser?.role === "ADMIN";
+
+  const { data: templates = [] } = useQuery<{ id: string; name: string; baseCurrency: string; categories: { categoryName: string; allocatedAmount: number }[] }[]>({
+    queryKey: ["/api/trip-templates"],
+    queryFn: async () => {
+      const res = await fetch("/api/trip-templates");
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!currentUser,
+    staleTime: 60_000,
+  });
+
+  function applyTemplate(templateId: string) {
+    const tpl = templates.find((t) => t.id === templateId);
+    if (!tpl) return;
+    setBaseCurrency(tpl.baseCurrency);
+    const grouped = new Map<string, { categoryName: string; allocatedAmount: number }[]>();
+    for (const c of tpl.categories) {
+      if (!grouped.has(c.categoryName)) grouped.set(c.categoryName, []);
+      grouped.get(c.categoryName)!.push(c);
+    }
+    const newBlocks: CategoryBlock[] = Array.from(grouped.entries()).map(([name, cats]) => ({
+      id: crypto.randomUUID(),
+      categoryName: categoryNames.includes(name) ? name : (categoryNames[0] ?? name),
+      subItems: cats.map((c) => ({
+        id: crypto.randomUUID(),
+        description: "",
+        rawAmount: c.allocatedAmount > 0 ? formatCurrencyDisplay(c.allocatedAmount) : "",
+        currency: tpl.baseCurrency as BudgetCurrency,
+      })),
+    }));
+    setBlocks(newBlocks);
+    setPrefillBanner(`ໃຊ້ແມ່ແບບ: ${tpl.name}`);
+  }
 
   const { data: employeeList = [], isLoading: empLoading } = useQuery<EmployeeOption[]>({
     queryKey: ["/api/users/list"],
@@ -690,6 +724,28 @@ export default function TripNew() {
         <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-primary/10 border border-primary/20 text-sm text-primary font-medium">
           <span>✓</span>
           {prefillBanner}
+        </div>
+      )}
+
+      {!editTripId && templates.length > 0 && (
+        <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-muted/40 border border-border/60">
+          <LayoutTemplate className="w-4 h-4 text-muted-foreground shrink-0" />
+          <Select
+            value=""
+            onValueChange={(v) => { if (v) applyTemplate(v); }}
+          >
+            <SelectTrigger className="flex-1 h-8 text-sm border-none bg-transparent shadow-none focus:ring-0 pl-0">
+              <SelectValue placeholder="ເລີ່ມຈາກແມ່ແບບ (ບໍ່ບັງຄັບ)..." />
+            </SelectTrigger>
+            <SelectContent>
+              {templates.map((t) => (
+                <SelectItem key={t.id} value={t.id}>
+                  <span className="font-medium">{t.name}</span>
+                  <span className="ml-2 text-xs text-muted-foreground">{t.baseCurrency} · {t.categories.length} ໝວດ</span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       )}
 

@@ -1,6 +1,6 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, Plane, Settings as SettingsIcon, ShieldCheck, Users, ClipboardCheck, Layers, Tag, Wallet, TableProperties, Bell } from "lucide-react";
+import { LayoutDashboard, Plane, Settings as SettingsIcon, ShieldCheck, Users, ClipboardCheck, Layers, Tag, Wallet, TableProperties, Bell, LayoutTemplate } from "lucide-react";
 import { useGetCurrentUser, useListTrips, getListTripsQueryKey } from "@workspace/api-client-react";
 import { useQuery } from "@tanstack/react-query";
 
@@ -47,6 +47,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
           { href: "/admin/users", label: "ຜູ້ໃຊ້", icon: Users },
           { href: "/admin/levels", label: "ລະດັບ", icon: Layers },
           { href: "/admin/advance-cash", label: "ເງິນແຮ", icon: Tag },
+          { href: "/admin/templates", label: "ແມ່ແບບ", icon: LayoutTemplate },
         ]
       : []),
     ...(user?.role === "SUPER_ADMIN"

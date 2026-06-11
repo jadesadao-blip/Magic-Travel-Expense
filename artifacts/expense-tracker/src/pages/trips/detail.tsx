@@ -44,8 +44,9 @@ import {
   ArrowLeft, Receipt, TrendingDown, TrendingUp, Minus,
   CheckCircle, XCircle, Banknote, SendHorizonal, Play,
   MoreVertical, Pencil, Trash2, AlertTriangle, FileText, RotateCcw,
-  ChevronDown, ChevronUp, Clock, ArrowRight,
+  ChevronDown, ChevronUp, Clock, ArrowRight, LayoutTemplate,
 } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { categoryLabel } from "@/lib/utils";
 import { storageUrl } from "@/lib/storage";
 import ExpenseEntryModal from "@/components/ExpenseEntryModal";
@@ -125,6 +126,9 @@ export default function TripDetail() {
   const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
   const [rejectionNoteInput, setRejectionNoteInput] = useState("");
   const [advanceCashExpanded, setAdvanceCashExpanded] = useState(false);
+  const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
+  const [templateName, setTemplateName] = useState("");
+  const [templateSaving, setTemplateSaving] = useState(false);
 
   const { data: currentUserForSubCats } = useGetCurrentUser({
     query: { queryKey: getGetCurrentUserQueryKey() },
@@ -226,6 +230,36 @@ export default function TripDetail() {
   function confirmReject() {
     setRejectDialogOpen(false);
     transition("REJECTED", rejectionNoteInput.trim() || undefined);
+  }
+
+  async function handleSaveAsTemplate() {
+    if (!templateName.trim()) return;
+    setTemplateSaving(true);
+    try {
+      const res = await fetch(`/api/trips/${tripId}/save-as-template`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: templateName.trim(),
+          baseCurrency: trip?.baseCurrency,
+        }),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(data.error ?? `HTTP ${res.status}`);
+      }
+      setSaveTemplateOpen(false);
+      setTemplateName("");
+      toast({ title: "ບັນທຶກເປັນແມ່ແບບສຳເລັດ" });
+    } catch (e) {
+      toast({
+        variant: "destructive",
+        title: "ຜິດພາດ",
+        description: e instanceof Error ? e.message : "ບໍ່ສາມາດບັນທຶກໄດ້",
+      });
+    } finally {
+      setTemplateSaving(false);
+    }
   }
 
   function handleEditPlan() {
@@ -818,7 +852,19 @@ export default function TripDetail() {
         <div className="space-y-3">
           <div className="flex items-center justify-between px-0.5">
             <h3 className="text-sm font-bold">ສະຫຼຸບລາຍຈ່າຍຕາມໝວດໝູ່</h3>
-            <span className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">ງົບ / ຈ່າຍ</span>
+            <div className="flex items-center gap-2">
+              {(currentUser?.role === "ADMIN" || currentUser?.role === "SUPER_ADMIN") && (
+                <button
+                  onClick={() => { setTemplateName(trip.tripName); setSaveTemplateOpen(true); }}
+                  className="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-primary font-semibold uppercase tracking-wide transition-colors"
+                  title="ບັນທຶກເປັນແມ່ແບບ"
+                >
+                  <LayoutTemplate className="w-3 h-3" />
+                  ບັນທຶກເປັນແມ່ແບບ
+                </button>
+              )}
+              <span className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">ງົບ / ຈ່າຍ</span>
+            </div>
           </div>
           <div className="rounded-xl border border-border/50 bg-card overflow-hidden divide-y divide-border/20">
             {trip.categories.map((cat, catIdx) => {
@@ -1279,6 +1325,41 @@ export default function TripDetail() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* ── Save as Template Dialog ── */}
+      <Dialog open={saveTemplateOpen} onOpenChange={setSaveTemplateOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>ບັນທຶກເປັນແມ່ແບບ</DialogTitle>
+            <DialogDescription>
+              ຊື່ໝວດໝູ່ງົບໃນການເດີນທາງນີ້ຈະຖືກບັນທຶກເປັນແມ່ແບບ ເພື່ອໃຊ້ໃນການເດີນທາງຄັ້ງຕໍ່ໄປ.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-2">
+            <Input
+              placeholder="ຊື່ແມ່ແບບ"
+              value={templateName}
+              onChange={(e) => setTemplateName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter" && templateName.trim()) handleSaveAsTemplate(); }}
+              maxLength={100}
+              autoFocus
+            />
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setSaveTemplateOpen(false)} disabled={templateSaving}>
+              ຍົກເລີກ
+            </Button>
+            <Button onClick={handleSaveAsTemplate} disabled={!templateName.trim() || templateSaving}>
+              {templateSaving ? (
+                <span className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin mr-1" />
+              ) : (
+                <LayoutTemplate className="w-4 h-4 mr-1" />
+              )}
+              ບັນທຶກ
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
