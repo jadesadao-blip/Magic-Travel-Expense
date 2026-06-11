@@ -135,8 +135,7 @@ outputType = "console"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "cd artifacts/expense-tracker-mobile && npx expo start --web --port 8082"
-waitForPort = 8082
+args = "pnpm --filter @workspace/expense-tracker-mobile run dev"
 
 [[workflows.workflow]]
 name = "Dev + Typecheck Watch (expense-tracker)"

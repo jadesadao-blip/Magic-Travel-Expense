@@ -465,7 +465,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
                   {rateFetching ? (
                     <ActivityIndicator size="small" color={colors.mutedForeground} />
                   ) : rateFetchedAt && !isEditMode ? (
-                    <Text style={s.rateTimestamp}>
+                    <Text style={s.rateTimestamp} testID="exchange-rate-timestamp">
                       ອັດຕາຕະຫຼາດ · {formatTime(rateFetchedAt)}
                     </Text>
                   ) : null}
