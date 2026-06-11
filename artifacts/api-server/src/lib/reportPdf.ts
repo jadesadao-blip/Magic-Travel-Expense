@@ -293,10 +293,15 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   sectionHeader(ctx, "4. Advance & Settlement");
 
   const totalAdvanceLak = advanceRows.reduce((s, r) => s + r.rec.amountLak, 0);
+  const remainingAdvanceLak = totalAdvanceLak - totalSpent;
 
   ensureSpace(ctx, 14);
   labelValue(ctx, "Total Advance (LAK)", fmt(totalAdvanceLak), 0);
   labelValue(ctx, "Total Spent (LAK)", fmt(totalSpent), 1);
+  ctx.y -= 14;
+
+  ensureSpace(ctx, 14);
+  labelValue(ctx, "Advance Remaining (LAK)", fmt(remainingAdvanceLak), 0);
   ctx.y -= 14;
 
   const settlement = settlementRows[0] ?? null;

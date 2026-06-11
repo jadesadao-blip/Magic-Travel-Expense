@@ -90,6 +90,7 @@ export async function buildTripExcel(tripId: number): Promise<Buffer> {
   const totalBudget = categories.reduce((s, c) => s + c.allocatedAmount * (c.rateSnapshot ?? 1), 0);
   const totalSpent = expenses.reduce((s, e) => s + e.exp.amountLak, 0);
   const totalAdvance = advanceRows.reduce((s, r) => s + r.rec.amountLak, 0);
+  const remainingAdvance = totalAdvance - totalSpent;
   const settlement = settlementRows[0] ?? null;
 
   // ── Workbook ──────────────────────────────────────────────────────────────
@@ -113,6 +114,7 @@ export async function buildTripExcel(tripId: number): Promise<Buffer> {
     ["Total Spent (LAK)", fmt(totalSpent)],
     ["Balance (LAK)", fmt(totalBudget - totalSpent)],
     ["Total Advance (LAK)", fmt(totalAdvance)],
+    ["Advance Remaining (LAK)", fmt(remainingAdvance)],
     ["Settlement Amount (LAK)", settlement ? fmt(settlement.settlementAmount) : ""],
     ["Payment Method", settlement?.paymentMethod ?? ""],
     ["Bank Reference", settlement?.bankReference ?? ""],

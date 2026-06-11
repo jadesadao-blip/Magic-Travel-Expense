@@ -152,7 +152,7 @@ export default function PrintableReport({
       </table>
 
       {/* ── Balance Summary Cards ── */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px", marginBottom: "20px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px", marginBottom: "12px" }}>
         <div style={{ border: "1px solid #ccc", borderRadius: "4px", padding: "10px 12px" }}>
           <div style={{ fontSize: "8pt", color: "#666", marginBottom: "4px" }}>ງົບປະມານລວມ (Total Budget)</div>
           <div style={{ fontSize: "13pt", fontWeight: 700 }}>{fmtMoney(summary.totalBudget)}</div>
@@ -166,6 +166,32 @@ export default function PrintableReport({
           <div style={{ fontSize: "13pt", fontWeight: 700 }}>{fmtMoney(Math.abs(summary.balance))}</div>
         </div>
       </div>
+
+      {/* ── Advance Cash Summary ── */}
+      {(summary.totalAdvanceLak != null || summary.advanceAmountLak != null) && (
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px", marginBottom: "20px" }}>
+          <div style={{ border: "1px solid #ccc", borderRadius: "4px", padding: "10px 12px" }}>
+            <div style={{ fontSize: "8pt", color: "#666", marginBottom: "4px" }}>ເງິນທົດລອງຈ່າຍລວມ (Total Advance)</div>
+            <div style={{ fontSize: "13pt", fontWeight: 700 }}>
+              {fmtMoney(summary.totalAdvanceLak ?? summary.advanceAmountLak ?? 0)}
+            </div>
+          </div>
+          <div style={{ border: "1px solid #ccc", borderRadius: "4px", padding: "10px 12px" }}>
+            <div style={{ fontSize: "8pt", color: "#666", marginBottom: "4px" }}>ໃຊ້ຈ່າຍຈາກທົດລອງ (Spent vs Advance)</div>
+            <div style={{ fontSize: "13pt", fontWeight: 700 }}>{fmtMoney(summary.totalSpent)}</div>
+          </div>
+          <div style={{ border: "1px solid #333", borderRadius: "4px", padding: "10px 12px", background: "#f9f9f9" }}>
+            <div style={{ fontSize: "8pt", color: "#666", marginBottom: "4px" }}>ຍອດຄົງເຫຼືອທົດລອງ (Advance Remaining)</div>
+            <div style={{
+              fontSize: "13pt",
+              fontWeight: 700,
+              color: (summary.remainingAdvanceLak ?? 0) < 0 ? "#c00" : "#111",
+            }}>
+              {fmtMoney(summary.remainingAdvanceLak ?? ((summary.advanceAmountLak ?? 0) - summary.totalSpent))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Category Table ── */}
       <h2 style={{ fontSize: "12pt", fontWeight: 700, margin: "0 0 6px 0", borderBottom: "1px solid #ccc", paddingBottom: "4px" }}>
