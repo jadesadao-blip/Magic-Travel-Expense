@@ -707,6 +707,7 @@ export const ListExchangeLogsResponse = zod.object({
   "logs": zod.array(zod.object({
   "id": zod.number(),
   "tripId": zod.number(),
+  "direction": zod.enum(["OUT", "IN"]).default("OUT"),
   "exchangeDate": zod.coerce.date(),
   "fromCurrency": zod.string(),
   "fromAmount": zod.number(),
@@ -744,6 +745,7 @@ export const createExchangeLogBodyExchangeRateMin = 0;
 
 
 export const CreateExchangeLogBody = zod.object({
+  "direction": zod.enum(["OUT", "IN"]).default("OUT"),
   "exchangeDate": zod.coerce.date(),
   "fromCurrency": zod.string().min(1),
   "fromAmount": zod.number().min(createExchangeLogBodyFromAmountMin),
@@ -774,6 +776,7 @@ export const updateExchangeLogBodyExchangeRateMin = 0;
 
 
 export const UpdateExchangeLogBody = zod.object({
+  "direction": zod.enum(["OUT", "IN"]).optional(),
   "exchangeDate": zod.coerce.date().optional(),
   "fromCurrency": zod.string().min(1).optional(),
   "fromAmount": zod.number().min(updateExchangeLogBodyFromAmountMin).optional(),
@@ -787,6 +790,7 @@ export const UpdateExchangeLogBody = zod.object({
 export const UpdateExchangeLogResponse = zod.object({
   "id": zod.number(),
   "tripId": zod.number(),
+  "direction": zod.enum(["OUT", "IN"]).default("OUT"),
   "exchangeDate": zod.coerce.date(),
   "fromCurrency": zod.string(),
   "fromAmount": zod.number(),
@@ -796,6 +800,42 @@ export const UpdateExchangeLogResponse = zod.object({
   "receiptUrl": zod.string().nullish(),
   "notes": zod.string().nullish(),
   "createdAt": zod.coerce.date()
+})
+
+// ── Settlement Preview ──────────────────────────────────────────────────────
+
+export const GetSettlementPreviewParams = zod.object({
+  "tripId": zod.coerce.number()
+})
+
+export const LedgerRowSchema = zod.object({
+  "type": zod.enum(["ADVANCE", "EXCHANGE_OUT", "EXCHANGE_IN", "EXPENSE"]),
+  "date": zod.string(),
+  "description": zod.string(),
+  "usd_paid_out": zod.number().optional(),
+  "usd_received": zod.number().optional(),
+  "usd_running": zod.number(),
+  "fcy_paid_out": zod.number().optional(),
+  "fcy_received": zod.number().optional(),
+  "fcy_running": zod.number(),
+  "has_receipt": zod.boolean().optional(),
+})
+
+export const GetSettlementPreviewResponse = zod.object({
+  "settlement": zod.object({
+    "advance_usd": zod.number(),
+    "exchanged_usd": zod.number(),
+    "remaining_usd": zod.number(),
+    "advance_fcy": zod.number(),
+    "spent_fcy": zod.number(),
+    "remaining_fcy": zod.number(),
+    "returned_fcy_as_usd": zod.number(),
+    "returned_fcy_amount": zod.number(),
+    "total_returned_usd": zod.number(),
+    "net_expense_usd": zod.number(),
+    "fcy_code": zod.string().nullable(),
+  }),
+  "ledger": zod.array(LedgerRowSchema),
 })
 
 

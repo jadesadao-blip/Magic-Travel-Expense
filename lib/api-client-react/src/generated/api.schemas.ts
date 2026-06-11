@@ -68,6 +68,8 @@ export interface CurrentUser {
   languagePreference?: string | null;
   /** @nullable */
   defaultExchangeRates?: ExchangeRate[] | null;
+  /** @nullable */
+  gender?: string | null;
 }
 
 export type UserUpdateRole = typeof UserUpdateRole[keyof typeof UserUpdateRole];
@@ -91,6 +93,7 @@ export interface UserUpdate {
   avatarUrl?: string;
   languagePreference?: string;
   role?: UserUpdateRole;
+  gender?: string;
 }
 
 export interface TemplateCategory {
@@ -162,6 +165,7 @@ export interface Trip {
   participants?: TripParticipant[];
   /** Role of the current authenticated user on this trip */
   myRole?: 'OWNER' | 'EDITOR' | 'VIEWER' | null;
+  hasOverBudget?: boolean;
 }
 
 export interface BudgetCategory {
@@ -311,6 +315,8 @@ export interface Expense {
   createdAt: string;
   /** @nullable */
   recordedByUser?: { userId: number; name: string | null; avatarUrl?: string | null } | null;
+  /** @nullable */
+  budgetWarning?: { categoryName: string; allocatedLak: number; actualLak: number; over: number; overagePercent: number } | null;
 }
 
 /**
@@ -533,6 +539,7 @@ export interface DashboardSummary {
   totalSpent: number;
   recentTrips: Trip[];
   statusBreakdown: StatusCount[];
+  tripsWithOverBudget?: number;
 }
 
 export interface ReceiptScanInput {
@@ -595,6 +602,7 @@ export interface UploadUrlResponse {
 export interface ExchangeLog {
   id: number;
   tripId: number;
+  direction: 'OUT' | 'IN';
   exchangeDate: string;
   fromCurrency: string;
   fromAmount: number;
@@ -607,6 +615,7 @@ export interface ExchangeLog {
 }
 
 export interface ExchangeLogInput {
+  direction?: 'OUT' | 'IN';
   exchangeDate: string;
   /** @minLength 1 */
   fromCurrency: string;
@@ -623,6 +632,7 @@ export interface ExchangeLogInput {
 }
 
 export interface ExchangeLogUpdate {
+  direction?: 'OUT' | 'IN';
   exchangeDate?: string;
   /** @minLength 1 */
   fromCurrency?: string;
@@ -638,6 +648,41 @@ export interface ExchangeLogUpdate {
   receiptUrl?: string | null;
   /** @nullable */
   notes?: string | null;
+}
+
+export type LedgerRowType = 'ADVANCE' | 'EXCHANGE_OUT' | 'EXCHANGE_IN' | 'EXPENSE';
+
+export interface LedgerRow {
+  type: LedgerRowType;
+  date: string;
+  description: string;
+  usd_paid_out?: number;
+  usd_received?: number;
+  usd_running: number;
+  fcy_paid_out?: number;
+  fcy_received?: number;
+  fcy_running: number;
+  has_receipt?: boolean;
+}
+
+export interface TripSettlementPreview {
+  advance_usd: number;
+  exchanged_usd: number;
+  remaining_usd: number;
+  advance_fcy: number;
+  spent_fcy: number;
+  remaining_fcy: number;
+  returned_fcy_as_usd: number;
+  returned_fcy_amount: number;
+  total_returned_usd: number;
+  net_expense_usd: number;
+  /** @nullable */
+  fcy_code: string | null;
+}
+
+export interface GetSettlementPreview200 {
+  settlement: TripSettlementPreview;
+  ledger: LedgerRow[];
 }
 
 export interface ExchangeLogSummaryItem {
@@ -700,6 +745,46 @@ export type ListExchangeLogs200 = {
   logs: ExchangeLog[];
   summary: ExchangeLogSummaryItem[];
 };
+
+export interface PerDiemRecord {
+  id: number;
+  tripId: number;
+  /** @nullable */
+  userId: number | null;
+  userName: string;
+  expenseDate: string;
+  rateUsed: number;
+  rateSource: string;
+  amountLak: number;
+  isHalfDay: boolean;
+  accommodationRateHint: number;
+  transportRateHint: number;
+  createdAt: string;
+}
+
+export type PerDiemRecordPatch = {
+  isHalfDay?: boolean;
+  rateUsed?: number;
+};
+
+export interface PerDiemByUser {
+  /** @nullable */
+  userId: number | null;
+  userName: string;
+  totalLak: number;
+  records: PerDiemRecord[];
+}
+
+export interface PerDiemSummary {
+  tripId: number;
+  enabled: boolean;
+  totalLak: number;
+  byUser: PerDiemByUser[];
+}
+
+export interface GeneratePerDiemResponse {
+  generated: number;
+}
 
 export type BatchExportExcelParams = {
 /**

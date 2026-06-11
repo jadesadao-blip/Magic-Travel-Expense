@@ -1444,7 +1444,7 @@ export default function TripDetail() {
                 {searchedUsers.length === 0 ? (
                   <p className="text-xs text-muted-foreground p-3 text-center">ບໍ່ພົບຜູ້ໃຊ້</p>
                 ) : (
-                  searchedUsers.map((u: { id: number; name: string | null; email: string | null; avatarUrl?: string | null }) => (
+                  searchedUsers.map((u) => (
                     <button
                       key={u.id}
                       type="button"

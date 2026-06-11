@@ -40,6 +40,7 @@ import type {
   Expense,
   ExpenseInput,
   ExpenseUpdate,
+  GetSettlementPreview200,
   HealthStatus,
   ListExchangeLogs200,
   MasterCategory,
@@ -2847,6 +2848,27 @@ export function useRemoveTripCollaborator<TError = ErrorType<ErrorEnvelope>, TCo
   const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeTripCollaborator>>, { tripId: number; userId: number }> = ({ tripId, userId }) =>
     removeTripCollaborator(tripId, userId, options?.request);
   return useMutation({ mutationFn, ...options?.mutation });
+}
+
+// ── Settlement Preview ────────────────────────────────────────────────────────
+
+export const getSettlementPreviewUrl = (tripId: number) => `/api/trips/${tripId}/settlement-preview`;
+
+export const getSettlementPreview = async (tripId: number, options?: RequestInit): Promise<GetSettlementPreview200> =>
+  customFetch<GetSettlementPreview200>(getSettlementPreviewUrl(tripId), { ...options, method: 'GET' });
+
+export const getGetSettlementPreviewQueryKey = (tripId: number) => [`/api/trips/${tripId}/settlement-preview`] as const;
+
+export function useGetSettlementPreview<TData = GetSettlementPreview200, TError = ErrorType<ErrorEnvelope>>(
+  tripId: number,
+  options?: { query?: UseQueryOptions<Awaited<ReturnType<typeof getSettlementPreview>>, TError, TData>; request?: SecondParameter<typeof customFetch> }
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryKey = getGetSettlementPreviewQueryKey(tripId);
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getSettlementPreview>>> = ({ signal }) =>
+    getSettlementPreview(tripId, { signal, ...options?.request });
+  const queryOptions = { queryKey, queryFn, enabled: !!(tripId), ...options?.query } as UseQueryOptions<Awaited<ReturnType<typeof getSettlementPreview>>, TError, TData>;
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & { queryKey: QueryKey };
+  return { ...query, queryKey: queryOptions.queryKey! };
 }
 
 // ── User Search ─────────────────────────────────────────────────────────────

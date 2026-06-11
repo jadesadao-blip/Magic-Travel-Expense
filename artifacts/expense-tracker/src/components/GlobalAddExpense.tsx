@@ -87,12 +87,12 @@ export default function GlobalAddExpense() {
       });
       return;
     }
-    if (ownTrips.length === 0) {
+    if ((ownTrips?.length ?? 0) === 0) {
       setNoTripsDialogOpen(true);
       return;
     }
-    if (ownTrips.length === 1) {
-      openForTrip(ownTrips[0].id);
+    if (ownTrips!.length === 1) {
+      openForTrip(ownTrips![0].id);
       return;
     }
     setPickerOpen(true);

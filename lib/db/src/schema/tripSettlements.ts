@@ -3,7 +3,9 @@ import {
   serial,
   integer,
   text,
+  varchar,
   doublePrecision,
+  numeric,
   timestamp,
   index,
 } from "drizzle-orm/pg-core";
@@ -32,6 +34,19 @@ export const tripSettlementsTable = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
+    // Multi-currency settlement fields
+    advanceUsd: numeric("advance_usd", { precision: 15, scale: 2 }),
+    exchangedUsd: numeric("exchanged_usd", { precision: 15, scale: 2 }),
+    remainingUsd: numeric("remaining_usd", { precision: 15, scale: 2 }),
+    advanceFcy: numeric("advance_fcy", { precision: 15, scale: 2 }),
+    spentFcy: numeric("spent_fcy", { precision: 15, scale: 2 }),
+    remainingFcy: numeric("remaining_fcy", { precision: 15, scale: 2 }),
+    returnedFcyAsUsd: numeric("returned_fcy_as_usd", { precision: 15, scale: 2 }),
+    returnedUsd: numeric("returned_usd", { precision: 15, scale: 2 }),
+    returnedFcy: numeric("returned_fcy", { precision: 15, scale: 2 }),
+    fcyCode: varchar("fcy_code", { length: 5 }),
+    closingRate: numeric("closing_rate", { precision: 15, scale: 4 }),
+    netExpenseUsd: numeric("net_expense_usd", { precision: 15, scale: 2 }),
   },
   (table) => [
     index("trip_settlements_trip_id_idx").on(table.tripId),

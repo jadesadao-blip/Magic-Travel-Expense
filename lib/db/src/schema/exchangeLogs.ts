@@ -3,6 +3,7 @@ import {
   serial,
   integer,
   text,
+  varchar,
   doublePrecision,
   date,
   timestamp,
@@ -18,6 +19,7 @@ export const exchangeLogsTable = pgTable(
     tripId: integer("trip_id")
       .notNull()
       .references(() => tripsTable.id, { onDelete: "cascade" }),
+    direction: varchar("direction", { length: 3 }).notNull().default("OUT"),
     exchangeDate: date("exchange_date", { mode: "string" }).notNull(),
     fromCurrency: text("from_currency").notNull(),
     fromAmount: doublePrecision("from_amount").notNull(),
@@ -37,6 +39,7 @@ export const exchangeLogsTable = pgTable(
 );
 
 export const CreateExchangeLogBody = z.object({
+  direction: z.enum(["OUT", "IN"]).default("OUT"),
   exchangeDate: z.string().min(1),
   fromCurrency: z.string().min(1),
   fromAmount: z.number().positive(),

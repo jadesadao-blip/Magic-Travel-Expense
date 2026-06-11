@@ -23,6 +23,8 @@ import {
   canInviteCollaborator,
   getCollaboratorList,
 } from "../lib/tripPermissions";
+import { calculateTripSettlement } from "../services/settlementCalculator";
+import { buildTripLedger } from "../services/ledgerBuilder";
 import {
   CreateTripBody,
   GetTripParams,
@@ -1199,6 +1201,7 @@ router.post(
       .insert(exchangeLogsTable)
       .values({
         tripId: params.data.tripId,
+        direction: body.data.direction ?? "OUT",
         exchangeDate: exchangeDateStr,
         fromCurrency: body.data.fromCurrency,
         fromAmount: body.data.fromAmount,
@@ -1262,6 +1265,7 @@ router.patch(
         ? rawDate.toISOString().split("T")[0]
         : (rawDate as string).split("T")[0];
     }
+    if (body.data.direction !== undefined) updateValues.direction = body.data.direction;
     if (body.data.fromCurrency !== undefined) updateValues.fromCurrency = body.data.fromCurrency;
     if (body.data.fromAmount !== undefined) updateValues.fromAmount = body.data.fromAmount;
     if (body.data.toCurrency !== undefined) updateValues.toCurrency = body.data.toCurrency;
@@ -1304,6 +1308,27 @@ router.delete(
       .returning({ id: exchangeLogsTable.id });
     if (!deleted) { res.status(404).json({ error: "ບໍ່ພົບລາຍການ" }); return; }
     res.status(204).send();
+  },
+);
+
+router.get(
+  "/trips/:tripId/settlement-preview",
+  requireAuth,
+  async (req, res): Promise<void> => {
+    const params = ListExchangeLogsParams.safeParse(req.params);
+    if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
+    const row = await loadTripWithOwner(params.data.tripId);
+    if (!row) { res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" }); return; }
+    const user = req.appUser!;
+    const role = await getTripRole(params.data.tripId, user.id);
+    if (!role && !canSeeAllTrips(user)) {
+      res.status(403).json({ error: "Forbidden" }); return;
+    }
+    const [settlement, ledger] = await Promise.all([
+      calculateTripSettlement(params.data.tripId),
+      buildTripLedger(params.data.tripId),
+    ]);
+    res.json({ settlement, ledger });
   },
 );
 

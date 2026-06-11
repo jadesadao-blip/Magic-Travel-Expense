@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { Trip, TripsPagination } from "@workspace/api-client-react";
+import type { Trip, Pagination } from "@workspace/api-client-react";
 
 export interface TripsParams {
   page?: number;
@@ -11,7 +11,7 @@ export interface TripsParams {
 
 export interface TripsListResult {
   data: Trip[];
-  pagination: TripsPagination;
+  pagination: Pagination;
   filters: Record<string, unknown>;
 }
 
