@@ -59,11 +59,13 @@ import {
   MoreVertical, Pencil, Trash2, AlertTriangle, FileText, RotateCcw,
   ChevronDown, ChevronUp, Clock, ArrowRight, LayoutTemplate,
   Download, FileSpreadsheet, Copy, Users2, UserPlus, UserMinus, Shield,
+  CalendarDays, MapPin,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { categoryLabel } from "@/lib/utils";
 import { storageUrl } from "@/lib/storage";
 import ExpenseEntryModal from "@/components/ExpenseEntryModal";
+import TripLedgerCard from "@/components/TripLedgerCard";
 import EditExpenseModal from "@/components/EditExpenseModal";
 import ExchangeLogCard from "@/components/ExchangeLogCard";
 import AdvanceCashDisbursementsCard from "@/components/AdvanceCashDisbursementsCard";
@@ -141,6 +143,10 @@ export default function TripDetail() {
   const [rejectionNoteInput, setRejectionNoteInput] = useState("");
   const [summarySubmitOpen, setSummarySubmitOpen] = useState(false);
   const [advanceCashExpanded, setAdvanceCashExpanded] = useState(false);
+  const [expandedCatKey, setExpandedCatKey] = useState<string | null>(null);
+  const [expFilterMode, setExpFilterMode] = useState<"all" | "category" | "date" | "nobill">("all");
+  const [expFilterCategory, setExpFilterCategory] = useState<string | null>(null);
+  const [expFilterDay, setExpFilterDay] = useState<number | null>(null);
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
   const [templateName, setTemplateName] = useState("");
   const [templateSaving, setTemplateSaving] = useState(false);
@@ -482,6 +488,88 @@ export default function TripDetail() {
   const budgetPct = trip.totalBudget > 0
     ? Math.min(Math.round((trip.totalSpent / trip.totalBudget) * 100), 100)
     : 0;
+
+  // Primary foreign-currency advance for the budget card (USD preferred).
+  const primaryAdvance =
+    advanceByCurrency.find((a) => a.currency === "USD") ??
+    advanceByCurrency.find((a) => a.currency !== "LAK") ??
+    advanceByCurrency[0] ??
+    null;
+  const budgetRemaining = trip.totalBudget - trip.totalSpent;
+
+  const fmtFcy = (val: number, currency: string) => {
+    const sym = getCurrencySymbol(currency);
+    const decimals = ["LAK", "VND", "KRW", "JPY"].includes(currency) ? 0 : 2;
+    const num = new Intl.NumberFormat("en-US", {
+      minimumFractionDigits: decimals, maximumFractionDigits: decimals,
+    }).format(val);
+    return sym !== currency ? `${sym}${num}` : `${num} ${currency}`;
+  };
+
+  // A trip that includes a President (level 8) triggers the 70% per-diem rule
+  // for female employees (already applied in the budget by the backend).
+  const tripHasPresident = (trip.participants ?? []).some(
+    (p) => (p as { levelNumber?: number | null }).levelNumber === 8,
+  );
+
+  const dayOfTrip = (() => {
+    try {
+      const s = new Date(trip.startDate.includes("T") ? trip.startDate : trip.startDate + "T00:00:00");
+      const today = new Date();
+      const diff = Math.floor((today.getTime() - s.getTime()) / 86400000) + 1;
+      if (diff < 1) return 0;
+      if (diff > tripDays) return tripDays;
+      return diff;
+    } catch { return 0; }
+  })();
+
+  const fmtDate = (d: string) => {
+    try {
+      const dt = new Date(d.includes("T") ? d : d + "T00:00:00");
+      return dt.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+    } catch { return d; }
+  };
+
+  // Distinct expense categories (for the Section 8 filter chips).
+  const expenseCategoryNames = (() => {
+    const set = new Set<string>();
+    (timeline ?? []).forEach((d) => d.expenses.forEach((e) => {
+      if (e.categoryName) set.add(e.categoryName);
+    }));
+    return Array.from(set);
+  })();
+  const hasNoBillExpenses = (timeline ?? []).some((d) => d.expenses.some((e) => e.isNoBill));
+
+  const displayTimeline = (() => {
+    const days = timeline ?? [];
+    if (expFilterMode === "all") return days;
+    if (expFilterMode === "date") {
+      return expFilterDay != null ? days.filter((d) => d.dayNumber === expFilterDay) : days;
+    }
+    if (expFilterMode === "category" && !expFilterCategory) return days;
+    return days
+      .map((d) => {
+        let expenses = d.expenses;
+        if (expFilterMode === "nobill") expenses = expenses.filter((e) => e.isNoBill);
+        else if (expFilterMode === "category" && expFilterCategory) {
+          expenses = expenses.filter((e) => e.categoryName === expFilterCategory);
+        }
+        return { ...d, expenses };
+      })
+      .filter((d) => d.expenses.length > 0);
+  })();
+
+  // Per-diem meal rate per participant (total trip allocation ÷ days).
+  const perDiemByName = (() => {
+    const m = new Map<string, { amount: number; currency: string }>();
+    (trip.categories ?? []).forEach((c) => {
+      if (c.categoryName === "ອັດຕາກິນຂອງພະນັກງານ" && c.subItem) {
+        const key = c.subItem.replace(/\s*\(.*\)\s*$/, "").trim();
+        m.set(key, { amount: c.allocatedAmount, currency: c.currency });
+      }
+    });
+    return m;
+  })();
 
   return (
     <div className="space-y-5 pb-24">
@@ -832,75 +920,151 @@ export default function TripDetail() {
           </div>
         </div>
 
-        {/* Card 2: Total Advances */}
+        {/* Card 2: Total Budget */}
         <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3.5 flex flex-col gap-2">
           <div className="w-7 h-7 rounded-lg bg-amber-500/15 flex items-center justify-center shrink-0">
             <Banknote className="w-3.5 h-3.5 text-amber-500" />
           </div>
           <div className="min-w-0">
             <p className="text-[15px] font-num font-extrabold tabular-nums text-amber-500 leading-tight truncate">
-              {formatMoneyCompact(totalAdvance)}
+              {primaryAdvance && primaryAdvance.currency !== "LAK"
+                ? fmtFcy(primaryAdvance.amount, primaryAdvance.currency)
+                : formatMoneyCompact(trip.totalBudget)}
             </p>
-            <p className="text-[10px] text-muted-foreground mt-0.5 font-medium">ເງິນແຮທັງໝົດ</p>
+            <p className="text-[10px] text-muted-foreground mt-0.5 font-medium">ງົບທັງໝົດ</p>
           </div>
-          <p className="text-[10px] text-amber-500/70 font-semibold">ທຶນທີ່ໄດ້ຮັບ</p>
+          <p className="text-[10px] text-amber-500/70 font-semibold tabular-nums truncate">
+            {primaryAdvance && primaryAdvance.currency !== "LAK"
+              ? `≈ ${formatMoneyCompact(trip.totalBudget)}`
+              : "ທຶນທີ່ໄດ້ຮັບ"}
+          </p>
         </div>
 
-        {/* Card 3: Net Balance */}
-        <div className={`rounded-xl border p-3.5 flex flex-col gap-2 ${netBalance >= 0 ? "border-emerald-500/25 bg-emerald-500/5" : "border-destructive/25 bg-destructive/5"}`}>
-          <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${netBalance >= 0 ? "bg-emerald-500/15" : "bg-destructive/15"}`}>
-            {netBalance >= 0
+        {/* Card 3: Remaining */}
+        <div className={`rounded-xl border p-3.5 flex flex-col gap-2 ${budgetRemaining >= 0 ? "border-emerald-500/25 bg-emerald-500/5" : "border-destructive/25 bg-destructive/5"}`}>
+          <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${budgetRemaining >= 0 ? "bg-emerald-500/15" : "bg-destructive/15"}`}>
+            {budgetRemaining >= 0
               ? <TrendingDown className="w-3.5 h-3.5 text-emerald-500" />
               : <TrendingUp className="w-3.5 h-3.5 text-destructive" />}
           </div>
           <div className="min-w-0">
-            <p className={`text-[15px] font-num font-extrabold tabular-nums leading-tight truncate ${netBalance >= 0 ? "text-emerald-500" : "text-destructive"}`}>
-              {formatMoneyCompact(Math.abs(netBalance))}
+            <p className={`text-[15px] font-num font-extrabold tabular-nums leading-tight truncate ${budgetRemaining >= 0 ? "text-emerald-500" : "text-destructive"}`}>
+              {formatMoneyCompact(Math.abs(budgetRemaining))}
             </p>
-            <p className="text-[10px] text-muted-foreground mt-0.5 font-medium">ຍອດດຸ່ນດ່ຽງ</p>
+            <p className="text-[10px] text-muted-foreground mt-0.5 font-medium">ຍັງເຫຼືອ</p>
           </div>
-          <p className={`text-[10px] font-semibold ${netBalance >= 0 ? "text-emerald-500" : "text-destructive"}`}>
-            {netBalance >= 0 ? "ຕ້ອງສົ່ງຄືນ" : "ຕ້ອງການເພີ່ມ"}
+          <p className={`text-[10px] font-semibold ${budgetRemaining >= 0 ? "text-emerald-500" : "text-destructive"}`}>
+            {budgetRemaining >= 0 ? "ຍັງໃຊ້ໄດ້" : "ເກີນງົບ"}
           </p>
         </div>
       </div>
 
-      {/* ── Trip Context ── */}
-      <div className="rounded-xl border border-border/50 bg-card p-4 space-y-3">
-        <h3 className="text-sm font-bold">ຂໍ້ມູນການເດີນທາງ</h3>
-        <div className="flex items-center gap-4">
-          <div>
-            <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-semibold mb-0.5">ໄລຍະເວລາ</p>
-            <p className="text-sm font-bold">
-              {tripDays} <span className="text-xs font-normal text-muted-foreground">ວັນ</span>
-            </p>
-          </div>
-          {(trip.participants && trip.participants.length > 0 ? trip.participants.length : participantNames.length) > 0 && (
-            <div>
-              <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-semibold mb-0.5">ຜູ້ເດີນທາງ</p>
-              <p className="text-sm font-bold">
-                {trip.participants && trip.participants.length > 0 ? trip.participants.length : participantNames.length}{" "}
-                <span className="text-xs font-normal text-muted-foreground">ທ່ານ</span>
-              </p>
-            </div>
-          )}
-        </div>
-        {tripExchangeRates.length > 0 && (
-          <div>
-            <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-semibold mb-1.5">ອັດຕາແລກປ່ຽນ</p>
-            <div className="flex flex-wrap gap-1.5">
-              {tripExchangeRates.map((r) => (
-                <span
-                  key={r.currency}
-                  className="text-[11px] px-2.5 py-1 rounded-full bg-muted font-mono font-semibold"
-                >
-                  1 {r.currency} = ₭{r.rate.toLocaleString()}
+      {/* ── Section 3: Travelers + Schedule ── */}
+      {(() => {
+        const fromParticipants = trip.participants && trip.participants.length > 0
+          ? (trip.participants as Array<{ userId: number | null; userName: string; role: string; accommodationRate: number; levelNumber?: number | null }>)
+          : null;
+        const travelers = fromParticipants
+          ? fromParticipants.map((p) => ({ name: p.userName, level: p.levelNumber ?? null, role: p.role }))
+          : participantNames.map((n) => ({ name: n, level: null as number | null, role: "" }));
+
+        return (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Travelers */}
+            <div className="rounded-xl border border-border/50 bg-card p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold">ຜູ້ເດີນທາງ</h3>
+                <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-primary/15 text-primary border border-primary/30">
+                  {travelers.length} ທ່ານ
                 </span>
-              ))}
+              </div>
+              {travelers.length === 0 ? (
+                <p className="text-xs text-muted-foreground">ບໍ່ມີຂໍ້ມູນຜູ້ເດີນທາງ</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {travelers.map((t, i) => {
+                    const pd = perDiemByName.get(t.name.replace(/\s*\(.*\)\s*$/, "").trim());
+                    const lvColor = t.level != null
+                      ? CATEGORY_BAR_COLORS[(t.level - 1) % CATEGORY_BAR_COLORS.length]
+                      : null;
+                    return (
+                      <div key={i} className="flex items-start gap-2.5">
+                        <div className="w-8 h-8 rounded-full bg-primary/15 flex items-center justify-center shrink-0 text-primary text-xs font-bold mt-0.5">
+                          {t.name.charAt(0).toUpperCase()}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-sm font-semibold truncate">{t.name}</span>
+                            {lvColor ? (
+                              <span
+                                className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full border"
+                                style={{ color: lvColor, borderColor: lvColor + "50", backgroundColor: lvColor + "15" }}
+                              >
+                                L{t.level}
+                              </span>
+                            ) : (
+                              <span className="shrink-0 text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground border border-border/40">
+                                ພະນັກງານ
+                              </span>
+                            )}
+                          </div>
+                          {pd && pd.amount > 0 && (
+                            <p className="text-[10px] text-muted-foreground mt-0.5 tabular-nums">
+                              ເບ້້ຍລ້ຽງ {fmtFcy(pd.amount / Math.max(tripDays, 1), pd.currency)}/ມື້
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              {tripHasPresident && (
+                <div className="flex items-start gap-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 px-2.5 py-1.5">
+                  <AlertTriangle className="w-3 h-3 text-amber-500 shrink-0 mt-0.5" />
+                  <p className="text-[10px] text-amber-600 dark:text-amber-400 leading-snug">
+                    ມີຄະນະປະທານຮ່ວມເດີນທາງ — ນຳໃຊ້ກົດ 70% ສຳລັບເບ້້ຍລ້ຽງພະນັກງານຍິງ
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Schedule */}
+            <div className="rounded-xl border border-border/50 bg-card p-4 space-y-3">
+              <h3 className="text-sm font-bold">ກຳນົດການເດີນທາງ</h3>
+              <div className="flex items-baseline gap-2">
+                <span className="text-2xl font-num font-extrabold tabular-nums leading-none">{tripDays}</span>
+                <span className="text-xs text-muted-foreground font-medium">ວັນ</span>
+                {dayOfTrip > 0 && (
+                  <span className="ml-auto text-[10px] font-semibold px-2 py-0.5 rounded-full bg-primary/15 text-primary">
+                    ມື້ທີ {dayOfTrip}/{tripDays}
+                  </span>
+                )}
+              </div>
+              {dayOfTrip > 0 && tripDays > 0 && (
+                <div className="w-full h-1.5 bg-muted/40 rounded-full overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-primary transition-all duration-500"
+                    style={{ width: `${Math.min((dayOfTrip / tripDays) * 100, 100)}%` }}
+                  />
+                </div>
+              )}
+              <div className="flex items-center gap-2 text-xs">
+                <CalendarDays className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                <span className="font-medium tabular-nums">{fmtDate(trip.startDate)}</span>
+                <span className="text-muted-foreground">→</span>
+                <span className="font-medium tabular-nums">{fmtDate(trip.endDate)}</span>
+              </div>
+              {trip.destination && (
+                <div className="flex items-center gap-2 text-xs">
+                  <MapPin className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                  <span className="font-medium truncate">{trip.destination}</span>
+                </div>
+              )}
             </div>
           </div>
-        )}
-      </div>
+        );
+      })()}
 
       {/* ── Collaborators ── */}
       {collaborators.length > 0 && (
@@ -972,86 +1136,36 @@ export default function TripDetail() {
         </button>
       )}
 
-      {/* ── Travelers Summary ── */}
-      {(() => {
-        const fromParticipants = trip.participants && trip.participants.length > 0
-          ? (trip.participants as Array<{ userId: number | null; userName: string; role: string; accommodationRate: number; levelNumber?: number | null }>)
-          : null;
-        const travelers = fromParticipants
-          ? fromParticipants.map((p) => ({ name: p.userName, level: p.levelNumber ?? null }))
-          : participantNames.map((n) => ({ name: n, level: null }));
-        if (travelers.length === 0) return null;
-        return (
-          <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold">ສະຫຼຸບຜູ້ເດີນທາງ</h3>
-              <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-primary/15 text-primary border border-primary/30">
-                {travelers.length} ທ່ານ
-              </span>
-            </div>
-            <div className="space-y-2">
-              {travelers.map((t, i) => (
-                <div key={i} className="flex items-center justify-between gap-2 py-1.5 border-b border-border/20 last:border-0">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-7 h-7 rounded-full bg-primary/15 flex items-center justify-center shrink-0 text-primary text-[11px] font-bold">
-                      {t.name.charAt(0).toUpperCase()}
-                    </div>
-                    <span className="text-sm font-medium truncate">{t.name}</span>
-                  </div>
-                  {t.level != null ? (
-                    <span
-                      className="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full border"
-                      style={{
-                        color: CATEGORY_BAR_COLORS[(t.level - 1) % CATEGORY_BAR_COLORS.length],
-                        borderColor: CATEGORY_BAR_COLORS[(t.level - 1) % CATEGORY_BAR_COLORS.length] + "50",
-                        backgroundColor: CATEGORY_BAR_COLORS[(t.level - 1) % CATEGORY_BAR_COLORS.length] + "15",
-                      }}
-                    >
-                      Level {t.level}
-                    </span>
-                  ) : (
-                    <span className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border/40">
-                      ພະນັກງານ
-                    </span>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* ── Advance Cash by Currency ── */}
-      {advanceByCurrency.length > 0 && (
+      {/* ── Section 4: Advance by Currency + Exchange Rates ── */}
+      {(advanceByCurrency.length > 0 || tripExchangeRates.length > 0) && (
         <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-amber-500">ສະຫຼຸບເງິນແຮຕາມສະກຸນ</h3>
+            <h3 className="text-sm font-bold text-amber-500">ເງິນແຮຕາມສະກຸນ</h3>
             <span className="text-[10px] font-semibold text-amber-500/70 uppercase tracking-wide">ເງິນສົດທີ່ຕ້ອງກຽມ</span>
           </div>
-          <div className="grid gap-2.5" style={{ gridTemplateColumns: advanceByCurrency.length === 1 ? "1fr" : "repeat(auto-fill, minmax(140px, 1fr))" }}>
-            {advanceByCurrency.map(({ currency, amount, amountLak }) => {
-              const sym = getCurrencySymbol(currency);
-              const formatted = currency === "LAK"
-                ? new Intl.NumberFormat("lo-LA").format(Math.round(amount))
-                : new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
-              return (
-                <div key={currency} className="rounded-lg border border-amber-500/30 bg-amber-500/8 p-3 space-y-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-bold text-amber-500/70 uppercase tracking-widest">{currency}</span>
+          {advanceByCurrency.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {advanceByCurrency.map(({ currency, amount, amountLak }) => {
+                const rate = tripExchangeRates.find((r) => r.currency === currency)?.rate;
+                return (
+                  <div key={currency} className="rounded-lg border border-amber-500/30 bg-amber-500/8 px-3 py-2">
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="text-base font-num font-extrabold tabular-nums text-amber-400 leading-tight">
+                        {fmtFcy(amount, currency)}
+                      </span>
+                      <span className="text-[10px] font-bold text-amber-500/70 uppercase tracking-wide">{currency}</span>
+                    </div>
+                    {currency !== "LAK" && (
+                      <p className="text-[10px] text-amber-500/60 font-mono tabular-nums mt-0.5">
+                        {amountLak > 0 ? `≈ ${formatMoneyCompact(amountLak)}` : ""}
+                        {rate ? `${amountLak > 0 ? " · " : ""}1 ${currency} = ₭${rate.toLocaleString()}` : ""}
+                      </p>
+                    )}
                   </div>
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-lg font-num font-extrabold tabular-nums text-amber-400 leading-tight">
-                      {sym !== currency ? sym : ""}{formatted}
-                    </span>
-                    {sym === currency && <span className="text-xs text-amber-500/60">{currency}</span>}
-                  </div>
-                  {currency !== "LAK" && amountLak > 0 && (
-                    <p className="text-[10px] text-amber-500/60 font-mono">≈ {formatMoneyCompact(amountLak)}</p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
           {advanceByCurrency.length > 1 && (
             <div className="pt-1 border-t border-amber-500/15">
               <div className="flex justify-between items-center text-xs">
@@ -1060,6 +1174,21 @@ export default function TripDetail() {
               </div>
             </div>
           )}
+          {/* Exchange rates not covered by an advance currency */}
+          {(() => {
+            const advCurs = new Set(advanceByCurrency.map((a) => a.currency));
+            const extraRates = tripExchangeRates.filter((r) => !advCurs.has(r.currency));
+            if (extraRates.length === 0) return null;
+            return (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {extraRates.map((r) => (
+                  <span key={r.currency} className="text-[11px] px-2.5 py-1 rounded-full bg-muted font-mono font-semibold">
+                    1 {r.currency} = ₭{r.rate.toLocaleString()}
+                  </span>
+                ))}
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -1067,6 +1196,14 @@ export default function TripDetail() {
       {advanceCats.length > 0 && (
         <ExchangeLogCard tripId={tripId} isLocked={isLocked} canBypassLock={isSuperAdmin} />
       )}
+
+      {/* ── Section 7: Reserve Cash Ledger ── */}
+      <TripLedgerCard
+        tripId={tripId}
+        advanceByCurrency={advanceByCurrency.map((a) => ({ currency: a.currency, amount: a.amount }))}
+        timeline={timeline}
+        tripStartDate={trip.startDate}
+      />
 
       {/* ── Advance Cash Disbursements (Finance/Admin only) ── */}
       {isFinance && currentUser && (
@@ -1099,115 +1236,170 @@ export default function TripDetail() {
             </div>
           </div>
           <div className="rounded-xl border border-border/50 bg-card overflow-hidden divide-y divide-border/20">
-            {trip.categories.map((cat, catIdx) => {
-              const perc = cat.allocatedAmountLak > 0
-                ? Math.min((cat.spentAmount / cat.allocatedAmountLak) * 100, 100)
-                : 0;
-              const rawPct = cat.allocatedAmountLak > 0
-                ? (cat.spentAmount / cat.allocatedAmountLak) * 100
-                : 0;
-              const isCatOver = rawPct > 100;
-              const isCatWarn = rawPct >= 80 && !isCatOver;
-              const neonColor = isCatOver
-                ? "#EF4444"
-                : isCatWarn
-                ? "#F59E0B"
-                : CATEGORY_BAR_COLORS[catIdx % CATEGORY_BAR_COLORS.length];
-              const isAC = isAdvanceCash(cat.categoryName);
-              const catN = catIdx + 1;
-              return (
-                <div key={cat.id}>
-                  <div
-                    className={`px-4 py-3.5 space-y-2.5 ${isAC ? "cursor-pointer active:bg-muted/10" : ""}`}
-                    onClick={() => isAC && setAdvanceCashExpanded((e) => !e)}
-                  >
-                    {/* Name row */}
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <span
-                          className="inline-block w-2.5 h-2.5 rounded-full shrink-0"
-                          style={{ backgroundColor: neonColor, boxShadow: `0 0 6px ${neonColor}80` }}
-                        />
-                        <span className="font-semibold text-[13px] truncate">{cat.categoryName}</span>
-                        {cat.subItem && (
-                          <span className="text-[10px] text-muted-foreground truncate">· {cat.subItem}</span>
-                        )}
-                        {isAC && (
-                          <span className="shrink-0 ml-auto" style={{ color: neonColor }}>
-                            {advanceCashExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+            {(() => {
+              // Group categories by name → one row each (no per-person duplicates).
+              type Cat = NonNullable<typeof trip.categories>[number];
+              const groups: {
+                key: string; name: string; allocLak: number; spent: number;
+                allocAmount: number; currency: string; mixedCurrency: boolean;
+                members: Cat[]; isAC: boolean;
+              }[] = [];
+              const idxMap = new Map<string, number>();
+              (trip.categories ?? []).forEach((cat) => {
+                const key = cat.categoryName;
+                let gi = idxMap.get(key);
+                if (gi === undefined) {
+                  gi = groups.length;
+                  idxMap.set(key, gi);
+                  groups.push({
+                    key, name: cat.categoryName, allocLak: 0, spent: 0,
+                    allocAmount: 0, currency: cat.currency, mixedCurrency: false,
+                    members: [], isAC: isAdvanceCash(cat.categoryName),
+                  });
+                }
+                const g = groups[gi];
+                g.allocLak += cat.allocatedAmountLak;
+                g.spent += cat.spentAmount;
+                g.allocAmount += cat.allocatedAmount;
+                if (g.currency !== cat.currency) g.mixedCurrency = true;
+                g.members.push(cat);
+              });
+
+              return groups.map((g, catIdx) => {
+                const rawPct = g.allocLak > 0
+                  ? (g.spent / g.allocLak) * 100
+                  : (g.spent > 0 ? 101 : 0);
+                const perc = Math.min(rawPct, 100);
+                const isCatOver = rawPct > 100;
+                const isCatWarn = rawPct >= 80 && !isCatOver;
+                const neonColor = isCatOver ? "#EF4444" : isCatWarn ? "#F59E0B"
+                  : CATEGORY_BAR_COLORS[catIdx % CATEGORY_BAR_COLORS.length];
+                const remaining = g.allocLak - g.spent;
+                const catN = catIdx + 1;
+                const hasBreakdown = g.isAC || g.members.length > 1
+                  || (g.members.length === 1 && !!g.members[0].subItem);
+                const isExpanded = g.isAC ? advanceCashExpanded : expandedCatKey === g.key;
+                const toggle = () => {
+                  if (!hasBreakdown) return;
+                  if (g.isAC) setAdvanceCashExpanded((e) => !e);
+                  else setExpandedCatKey((k) => (k === g.key ? null : g.key));
+                };
+                return (
+                  <div key={g.key}>
+                    <div
+                      className={`px-4 py-3.5 space-y-2.5 ${hasBreakdown ? "cursor-pointer active:bg-muted/10" : ""}`}
+                      onClick={toggle}
+                    >
+                      {/* Name row */}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <span
+                            className="inline-block w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: neonColor, boxShadow: `0 0 6px ${neonColor}80` }}
+                          />
+                          <span className="font-semibold text-[13px] truncate">{g.name}</span>
+                          {g.members.length > 1 && (
+                            <span className="text-[10px] text-muted-foreground shrink-0">×{g.members.length}</span>
+                          )}
+                          {hasBreakdown && (
+                            <span className="shrink-0 ml-auto" style={{ color: neonColor }}>
+                              {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-right shrink-0">
+                          <span
+                            className="font-num font-bold tabular-nums text-sm"
+                            style={{ color: isCatOver ? "#EF4444" : neonColor }}
+                          >
+                            {formatMoney(g.spent)}
                           </span>
-                        )}
+                        </div>
                       </div>
-                      <div className="text-right shrink-0">
-                        <span
-                          className="font-num font-bold tabular-nums text-sm"
-                          style={{ color: isCatOver ? "#EF4444" : neonColor }}
-                        >
-                          {formatMoney(cat.spentAmount)}
+
+                      {/* Progress bar */}
+                      <div className="w-full h-2.5 bg-muted/40 rounded-full overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{
+                            width: `${perc}%`,
+                            backgroundColor: neonColor,
+                            boxShadow: perc > 0 ? `0 0 8px ${neonColor}60` : "none",
+                          }}
+                          data-testid={`cat-bar-fill-${catN}`}
+                        />
+                      </div>
+
+                      {/* Stats row */}
+                      <div className="flex justify-between items-center">
+                        <span className="text-[10px]" data-testid={`cat-remaining-${catN}`}>
+                          {isCatOver
+                            ? <span className="text-destructive font-semibold">▲ ເກີນ {formatMoney(g.spent - g.allocLak)}</span>
+                            : <span className="text-muted-foreground">ເຫຼືອ {formatMoney(remaining)}</span>}
+                        </span>
+                        <span className="text-[10px] text-muted-foreground/70 tabular-nums font-mono">
+                          {Math.round(rawPct)}% · {g.mixedCurrency
+                            ? formatMoney(g.allocLak)
+                            : `${g.allocAmount.toLocaleString()} ${g.currency}`}
                         </span>
                       </div>
                     </div>
 
-                    {/* Progress bar — neon fill with glow */}
-                    <div className="w-full h-2.5 bg-muted/40 rounded-full overflow-hidden">
-                      <div
-                        className="h-full rounded-full transition-all duration-500"
-                        style={{
-                          width: `${perc}%`,
-                          backgroundColor: neonColor,
-                          boxShadow: perc > 0 ? `0 0 8px ${neonColor}60` : "none",
-                        }}
-                        data-testid={`cat-bar-fill-${catN}`}
-                      />
-                    </div>
+                    {/* Advance Cash expandable sub-category breakdown */}
+                    {g.isAC && isExpanded && (
+                      <div className="mx-4 mb-3 rounded-lg bg-muted/20 border border-amber-500/15 px-3 py-1.5 space-y-0.5">
+                        {advanceCashSubCats.filter((sc) => sc.isActive).map((sc) => {
+                          const spent = subCatSpending.get(sc.id) ?? 0;
+                          return (
+                            <div key={sc.id} className="flex justify-between items-center py-1">
+                              <span className="text-xs text-muted-foreground">{sc.name}</span>
+                              <span className="text-xs font-num font-semibold tabular-nums">
+                                {spent > 0 ? formatMoney(spent) : <span className="text-muted-foreground/40">—</span>}
+                              </span>
+                            </div>
+                          );
+                        })}
+                        {(() => {
+                          const uncategorized = (timeline ?? [])
+                            .flatMap((d) => d.expenses)
+                            .filter((e) => {
+                              const c2 = trip.categories?.find((c) => c.id === e.categoryId);
+                              return isAdvanceCash(c2?.categoryName) && !e.advanceCashSubCategoryId;
+                            })
+                            .reduce((s, e) => s + e.amountLak, 0);
+                          return uncategorized > 0 ? (
+                            <div className="flex justify-between items-center py-1">
+                              <span className="text-xs text-muted-foreground italic">ບໍ່ລະບຸໝວດໝູ່</span>
+                              <span className="text-xs font-num font-semibold tabular-nums">{formatMoney(uncategorized)}</span>
+                            </div>
+                          ) : null;
+                        })()}
+                      </div>
+                    )}
 
-                    {/* Stats row */}
-                    <div className="flex justify-between items-center">
-                      <span className="text-[10px]" data-testid={`cat-remaining-${catN}`}>
-                        {isCatOver
-                          ? <span className="text-destructive font-semibold">▲ ເກີນ {formatMoney(cat.spentAmount - cat.allocatedAmountLak)}</span>
-                          : <span className="text-muted-foreground">ເຫຼືອ {formatMoney(cat.remaining)}</span>}
-                      </span>
-                      <span className="text-[10px] text-muted-foreground/70 tabular-nums font-mono">
-                        {Math.round(rawPct)}% · {cat.allocatedAmount.toLocaleString()} {cat.currency}
-                      </span>
-                    </div>
+                    {/* Per-person / sub-item breakdown for non-advance groups */}
+                    {!g.isAC && isExpanded && (
+                      <div className="mx-4 mb-3 rounded-lg bg-muted/20 border border-border/30 px-3 py-1.5 space-y-0.5">
+                        {g.members.map((m) => {
+                          const mRemain = m.allocatedAmountLak - m.spentAmount;
+                          return (
+                            <div key={m.id} className="flex justify-between items-center gap-2 py-1">
+                              <span className="text-xs text-muted-foreground truncate">
+                                {m.subItem || m.categoryName}
+                              </span>
+                              <span className="text-xs font-num font-semibold tabular-nums shrink-0">
+                                {formatMoney(m.spentAmount)}
+                                <span className="text-muted-foreground/50 font-normal"> / {formatMoney(mRemain < 0 ? 0 : mRemain)}</span>
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
-
-                  {/* Advance Cash expandable sub-category breakdown */}
-                  {isAC && advanceCashExpanded && (
-                    <div className="mx-4 mb-3 rounded-lg bg-muted/20 border border-amber-500/15 px-3 py-1.5 space-y-0.5">
-                      {advanceCashSubCats.filter((sc) => sc.isActive).map((sc) => {
-                        const spent = subCatSpending.get(sc.id) ?? 0;
-                        return (
-                          <div key={sc.id} className="flex justify-between items-center py-1">
-                            <span className="text-xs text-muted-foreground">{sc.name}</span>
-                            <span className="text-xs font-num font-semibold tabular-nums">
-                              {spent > 0 ? formatMoney(spent) : <span className="text-muted-foreground/40">—</span>}
-                            </span>
-                          </div>
-                        );
-                      })}
-                      {(() => {
-                        const uncategorized = (timeline ?? [])
-                          .flatMap((d) => d.expenses)
-                          .filter((e) => {
-                            const c2 = trip.categories?.find((c) => c.id === e.categoryId);
-                            return isAdvanceCash(c2?.categoryName) && !e.advanceCashSubCategoryId;
-                          })
-                          .reduce((s, e) => s + e.amountLak, 0);
-                        return uncategorized > 0 ? (
-                          <div className="flex justify-between items-center py-1">
-                            <span className="text-xs text-muted-foreground italic">ບໍ່ລະບຸໝວດໝູ່</span>
-                            <span className="text-xs font-num font-semibold tabular-nums">{formatMoney(uncategorized)}</span>
-                          </div>
-                        ) : null;
-                      })()}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                );
+              });
+            })()}
           </div>
         </div>
       )}
@@ -1218,15 +1410,91 @@ export default function TripDetail() {
           <h3 className="text-sm font-bold">ລາຍການຄ່າໃຊ້ຈ່າຍ</h3>
         </div>
 
+        {/* Filter bar */}
+        {(timeline?.length ?? 0) > 0 && (
+          <div className="space-y-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              {([
+                { mode: "all", label: "ທັງໝົດ" },
+                { mode: "category", label: "ໝວດ" },
+                { mode: "date", label: "ວັນທີ" },
+                ...(hasNoBillExpenses ? [{ mode: "nobill", label: "ບໍ່ມີໃບບິນ" } as const] : []),
+              ] as { mode: "all" | "category" | "date" | "nobill"; label: string }[]).map((f) => {
+                const active = expFilterMode === f.mode;
+                return (
+                  <button
+                    key={f.mode}
+                    onClick={() => {
+                      setExpFilterMode(f.mode);
+                      if (f.mode !== "category") setExpFilterCategory(null);
+                      if (f.mode !== "date") setExpFilterDay(null);
+                    }}
+                    className={`shrink-0 px-3 py-1.5 rounded-full text-[11px] font-semibold transition-colors ${
+                      active
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-muted/50 text-muted-foreground hover:bg-muted"
+                    }`}
+                    data-testid={`exp-filter-${f.mode}`}
+                  >
+                    {f.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Secondary chips — category options */}
+            {expFilterMode === "category" && (
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                {expenseCategoryNames.map((name) => (
+                  <button
+                    key={name}
+                    onClick={() => setExpFilterCategory((c) => (c === name ? null : name))}
+                    className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-medium border transition-colors ${
+                      expFilterCategory === name
+                        ? "border-primary text-primary bg-primary/10"
+                        : "border-border/50 text-muted-foreground hover:bg-muted/40"
+                    }`}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Secondary chips — day options */}
+            {expFilterMode === "date" && (
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                {(timeline ?? []).map((d) => (
+                  <button
+                    key={d.dayNumber}
+                    onClick={() => setExpFilterDay((n) => (n === d.dayNumber ? null : d.dayNumber))}
+                    className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-medium border transition-colors ${
+                      expFilterDay === d.dayNumber
+                        ? "border-primary text-primary bg-primary/10"
+                        : "border-border/50 text-muted-foreground hover:bg-muted/40"
+                    }`}
+                  >
+                    ມື້ {d.dayNumber}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {timeline?.length === 0 ? (
           <div className="rounded-xl border border-border/40 bg-card py-12 text-muted-foreground text-sm text-center">
             {canEditExpenses
               ? "ຍັງບໍ່ມີຄ່າໃຊ້ຈ່າຍ — ກົດ + ດ້ານລຸ່ມຂວາ"
               : "ບໍ່ມີລາຍການຄ່າໃຊ້ຈ່າຍ"}
           </div>
+        ) : displayTimeline.length === 0 ? (
+          <div className="rounded-xl border border-border/40 bg-card py-12 text-muted-foreground text-sm text-center">
+            ບໍ່ມີລາຍການທີ່ກົງກັບການກັ່ນຕອງ
+          </div>
         ) : (
           <div className="space-y-6">
-            {timeline?.map((day) => {
+            {displayTimeline.map((day) => {
               const dayStatus = getDayStatus(day.totalLak, day.dailyBudget);
               const remaining = day.dailyBudget - day.totalLak;
               const statusConfig = {
