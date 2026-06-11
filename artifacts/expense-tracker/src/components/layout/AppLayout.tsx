@@ -1,10 +1,10 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, Plane, Settings as SettingsIcon, ShieldCheck, Users, ClipboardCheck, Layers, Tag, Wallet, TableProperties, Bell, LayoutTemplate, FileDown, FileSpreadsheet, Trash2 } from "lucide-react";
-import { useGetCurrentUser, useListTrips, getListTripsQueryKey, customFetch } from "@workspace/api-client-react";
+import { LayoutDashboard, Plane, Settings as SettingsIcon, ShieldCheck, Users, ClipboardCheck, Layers, Tag, Wallet, TableProperties, LayoutTemplate, FileDown, FileSpreadsheet, Trash2 } from "lucide-react";
+import { useGetCurrentUser, useListTrips, getListTripsQueryKey } from "@workspace/api-client-react";
 import type { Trip } from "@workspace/api-client-react";
-import { useQuery } from "@tanstack/react-query";
 import AdminLayout from "./AdminLayout";
+import NotificationBell from "./NotificationBell";
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -36,15 +36,6 @@ function TopNavLayout({ children }: AppLayoutProps) {
   const pendingApprovalCount = isManager
     ? (tripsPage?.data ?? [] as Trip[]).filter((t: Trip) => t.status === "SUBMITTED").length
     : 0;
-
-  const { data: notifData } = useQuery<{ unreadCount: number }>({
-    queryKey: ["notifications", "unreadCount"],
-    queryFn: () =>
-      customFetch<Response>("/api/notifications?is_read=false&limit=1").then((r) => r.json()),
-    refetchInterval: 30_000,
-    enabled: !!user,
-  });
-  const unreadNotifCount = notifData?.unreadCount ?? 0;
 
   const navItems = [
     { href: "/dashboard", label: "ໜ້າຫຼັກ", icon: LayoutDashboard },
@@ -116,17 +107,7 @@ function TopNavLayout({ children }: AppLayoutProps) {
           })}
         </nav>
         <div className="ml-auto flex items-center">
-          <div className="relative" data-testid="notification-bell">
-            <Bell className="h-5 w-5 text-muted-foreground" />
-            {unreadNotifCount > 0 && (
-              <span
-                data-testid="notification-unread-badge"
-                className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 flex items-center justify-center rounded-full bg-destructive text-[9px] font-bold text-white px-1 leading-none"
-              >
-                {unreadNotifCount > 99 ? "99+" : unreadNotifCount}
-              </span>
-            )}
-          </div>
+          <NotificationBell />
         </div>
       </header>
 

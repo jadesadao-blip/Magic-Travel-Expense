@@ -1,8 +1,7 @@
 import React from "react";
-import { useLocation, Link } from "wouter";
-import { Menu, Bell, ChevronRight, User, Settings, LogOut } from "lucide-react";
+import { useLocation } from "wouter";
+import { Menu, ChevronRight, User, Settings, LogOut } from "lucide-react";
 import { useClerk } from "@clerk/clerk-react";
-import { useQuery } from "@tanstack/react-query";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,7 +9,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useGetCurrentUser, customFetch } from "@workspace/api-client-react";
+import { useGetCurrentUser } from "@workspace/api-client-react";
+import NotificationBell from "./NotificationBell";
 import { allNavItems } from "@/config/adminNavItems";
 
 interface AdminTopBarProps {
@@ -48,14 +48,6 @@ export default function AdminTopBar({ onToggleMobile }: AdminTopBarProps) {
   const { data: user } = useGetCurrentUser();
   const { signOut } = useClerk();
 
-  const { data: notifData } = useQuery<{ unreadCount: number }>({
-    queryKey: ["notifications", "unreadCount"],
-    queryFn: () =>
-      customFetch<Response>("/api/notifications?is_read=false&limit=1").then((r) => r.json()),
-    refetchInterval: 30_000,
-    enabled: !!user,
-  });
-  const unreadCount = notifData?.unreadCount ?? 0;
   const breadcrumb = getBreadcrumb(location);
 
   return (
@@ -77,22 +69,7 @@ export default function AdminTopBar({ onToggleMobile }: AdminTopBarProps) {
       </div>
 
       <div className="ml-auto flex items-center gap-1">
-        {/* Notification bell */}
-        <Link href="/dashboard">
-          <button
-            className="relative flex items-center justify-center w-8 h-8 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
-            aria-label="ການແຈ້ງເຕືອນ"
-            data-testid="notification-bell"
-          >
-            <Bell className="h-4 w-4" />
-            {unreadCount > 0 && (
-              <span
-                data-testid="notification-unread-badge"
-                className="absolute top-1 right-1 w-2 h-2 rounded-full bg-destructive"
-              />
-            )}
-          </button>
-        </Link>
+        <NotificationBell />
 
         {/* Avatar dropdown */}
         <DropdownMenu>

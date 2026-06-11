@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useGetDashboard, getGetDashboardQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey, useListTrips, getListTripsQueryKey, customFetch, type Trip } from "@workspace/api-client-react";
 import { format } from "date-fns";
 import { Link } from "wouter";
-import { Bell, Plus, Plane, MapPin, Calendar, TrendingUp, Clock, Wallet, AlertTriangle, CheckCircle, Banknote, BarChart3, ChevronRight, Crown, Users } from "lucide-react";
+import { Plus, Plane, MapPin, Calendar, TrendingUp, Clock, Wallet, AlertTriangle, CheckCircle, Banknote, BarChart3, ChevronRight, Crown, Users } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import CreateTripModal from "@/components/CreateTripModal";
@@ -241,11 +241,6 @@ export default function Dashboard() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <button className="w-9 h-9 rounded-full flex items-center justify-center border border-border bg-card hover:bg-muted transition-colors">
-            <Bell className="w-4 h-4 text-muted-foreground" />
-          </button>
-        </div>
       </div>
 
 
