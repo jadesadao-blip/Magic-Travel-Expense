@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { requireAuth } from "../lib/auth";
-import { db, tripsTable, dailyExpensesTable, exportLogsTable } from "@workspace/db";
+import { db, tripsTable, dailyExpensesTable, exportLogsTable, usersTable } from "@workspace/db";
 import { and, gte, lte, inArray, isNull, eq, count, min, max, desc } from "drizzle-orm";
 import type { User } from "@workspace/db";
 
@@ -198,19 +198,45 @@ router.get("/export/excel", requireAuth, async (req, res): Promise<void> => {
 });
 
 router.get("/export/history", requireAuth, async (req, res): Promise<void> => {
-  if (!canBatchExport(req.appUser!)) {
+  const caller = req.appUser!;
+  if (!canBatchExport(caller)) {
     res.status(403).json({ error: "Forbidden: FINANCE or ADMIN role required" });
     return;
   }
 
+  const isAdmin = caller.role === "ADMIN" || caller.role === "SUPER_ADMIN";
+
   try {
     const rows = await db
-      .select()
+      .select({
+        id: exportLogsTable.id,
+        userId: exportLogsTable.userId,
+        exportedAt: exportLogsTable.exportedAt,
+        filters: exportLogsTable.filters,
+        tripCount: exportLogsTable.tripCount,
+        expenseCount: exportLogsTable.expenseCount,
+        fullName: usersTable.fullName,
+        employeeCode: usersTable.employeeCode,
+      })
       .from(exportLogsTable)
+      .leftJoin(usersTable, eq(exportLogsTable.userId, usersTable.id))
+      .where(isAdmin ? undefined : eq(exportLogsTable.userId, caller.id))
       .orderBy(desc(exportLogsTable.exportedAt))
       .limit(50);
 
-    res.json(rows);
+    const response = rows.map((r) => ({
+      id: r.id,
+      userId: r.userId,
+      exportedAt: r.exportedAt,
+      filters: r.filters,
+      tripCount: r.tripCount,
+      expenseCount: r.expenseCount,
+      displayName: r.employeeCode
+        ? `${r.fullName} (${r.employeeCode})`
+        : (r.fullName ?? null),
+    }));
+
+    res.json(response);
   } catch (err) {
     req.log.error({ err }, "Export history fetch failed");
     res.status(500).json({ error: "Failed to fetch export history" });
