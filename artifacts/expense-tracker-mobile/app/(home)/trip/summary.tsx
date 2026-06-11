@@ -1,13 +1,15 @@
 import { useGetTripSummary } from "@workspace/api-client-react";
 import { format } from "date-fns";
 import { useLocalSearchParams } from "expo-router";
-import React from "react";
+import { ChevronDown, ChevronUp } from "lucide-react-native";
+import React, { useState } from "react";
 import {
   ActivityIndicator,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -39,9 +41,22 @@ export default function TripSummaryScreen() {
   const { tripId } = useLocalSearchParams<{ tripId: string }>();
 
   const { data: summary, isLoading } = useGetTripSummary(Number(tripId));
+  const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
 
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
   const s = makeStyles(colors);
+
+  function toggleExpand(id: number) {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }
 
   if (isLoading || !summary) {
     return (
@@ -181,34 +196,86 @@ export default function TripSummaryScreen() {
       {summary.advanceCashRecords && summary.advanceCashRecords.length > 0 && (
         <View style={s.card}>
           <Text style={s.sectionTitle}>ເງິນທົດລອງ (Advance Cash)</Text>
-          {summary.advanceCashRecords.map((rec, i) => (
-            <View key={rec.id}>
-              {i > 0 && <View style={s.divider} />}
-              <View style={s.advanceRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.advanceGivenBy}>
-                    {rec.givenByName ?? "—"}
-                  </Text>
-                  <Text style={s.advanceDate}>
-                    {format(new Date(rec.givenAt), "dd/MM/yyyy")}
-                  </Text>
-                  {rec.note ? (
-                    <Text style={s.advanceNote}>{rec.note}</Text>
-                  ) : null}
-                </View>
-                <View style={{ alignItems: "flex-end" }}>
-                  {rec.currency !== "LAK" && (
-                    <Text style={s.advanceOrig}>
-                      {getCurrencySymbol(rec.currency)}{rec.currency !== "LAK" ? formatAmountDecimals(rec.amount, rec.currency) : formatAmount(rec.amount)}
+          {summary.advanceCashRecords.map((rec, i) => {
+            const isExpanded = expandedIds.has(rec.id);
+            return (
+              <View key={rec.id}>
+                {i > 0 && <View style={s.divider} />}
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() => toggleExpand(rec.id)}
+                  style={s.advanceRow}
+                  accessibilityRole="button"
+                  accessibilityLabel={`ເງິນທົດລອງ ${rec.givenByName ?? "—"}, ₭ ${formatAmount(rec.amountLak)}`}
+                  accessibilityState={{ expanded: isExpanded }}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.advanceGivenBy}>
+                      {rec.givenByName ?? "—"}
                     </Text>
-                  )}
-                  <Text style={s.advanceLak}>
-                    ₭ {formatAmount(rec.amountLak)}
-                  </Text>
-                </View>
+                    <Text style={s.advanceDate}>
+                      {format(new Date(rec.givenAt), "dd/MM/yyyy")}
+                    </Text>
+                  </View>
+                  <View style={s.advanceSummaryRight}>
+                    <Text style={s.advanceLak}>
+                      ₭ {formatAmount(rec.amountLak)}
+                    </Text>
+                    {isExpanded ? (
+                      <ChevronUp size={16} color={colors.mutedForeground} />
+                    ) : (
+                      <ChevronDown size={16} color={colors.mutedForeground} />
+                    )}
+                  </View>
+                </TouchableOpacity>
+
+                {isExpanded && (
+                  <View style={s.advanceDetail}>
+                    <View style={s.detailRow}>
+                      <Text style={s.detailLabel}>ວັນທີ</Text>
+                      <Text style={s.detailValue}>
+                        {format(new Date(rec.givenAt), "dd/MM/yyyy")}
+                      </Text>
+                    </View>
+                    <View style={s.detailRow}>
+                      <Text style={s.detailLabel}>ໃຫ້ໂດຍ</Text>
+                      <Text style={s.detailValue}>{rec.givenByName ?? "—"}</Text>
+                    </View>
+                    <View style={s.detailRow}>
+                      <Text style={s.detailLabel}>ສະກຸນເງິນ</Text>
+                      <Text style={s.detailValue}>{rec.currency}</Text>
+                    </View>
+                    <View style={s.detailRow}>
+                      <Text style={s.detailLabel}>ຈຳນວນ</Text>
+                      <Text style={s.detailValue}>
+                        {getCurrencySymbol(rec.currency)}{formatAmountDecimals(rec.amount, rec.currency)} {rec.currency}
+                      </Text>
+                    </View>
+                    {rec.currency !== "LAK" && (
+                      <View style={s.detailRow}>
+                        <Text style={s.detailLabel}>ອັດຕາແລກປ່ຽນ</Text>
+                        <Text style={s.detailValue}>
+                          1 {rec.currency} = ₭ {formatAmount(rec.exchangeRate)}
+                        </Text>
+                      </View>
+                    )}
+                    <View style={s.detailRow}>
+                      <Text style={s.detailLabel}>ເທົ່າກັບ LAK</Text>
+                      <Text style={[s.detailValue, s.detailValueBold]}>
+                        ₭ {formatAmount(rec.amountLak)}
+                      </Text>
+                    </View>
+                    {rec.note ? (
+                      <View style={s.detailNoteRow}>
+                        <Text style={s.detailLabel}>ໝາຍເຫດ</Text>
+                        <Text style={[s.detailValue, s.detailNote]}>{rec.note}</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                )}
               </View>
-            </View>
-          ))}
+            );
+          })}
           {summary.advanceCashRecords.length >= 2 && (
             <>
               <View style={s.divider} />
@@ -396,9 +463,15 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
     },
     advanceRow: {
       flexDirection: "row",
-      alignItems: "flex-start",
+      alignItems: "center",
       paddingVertical: 10,
       gap: 12,
+    },
+    advanceSummaryRight: {
+      alignItems: "flex-end",
+      flexDirection: "row",
+      gap: 6,
+      alignSelf: "center",
     },
     advanceGivenBy: {
       fontFamily: "NotoSansLao_500Medium",
@@ -411,23 +484,47 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       color: colors.mutedForeground,
       marginTop: 2,
     },
-    advanceNote: {
-      fontFamily: "NotoSansLao_400Regular",
-      fontSize: 11,
-      color: colors.mutedForeground,
-      marginTop: 2,
-      fontStyle: "italic",
-    },
-    advanceOrig: {
-      fontFamily: "NotoSansLao_400Regular",
-      fontSize: 12,
-      color: colors.mutedForeground,
-    },
     advanceLak: {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 14,
       color: colors.foreground,
-      marginTop: 1,
+    },
+    advanceDetail: {
+      backgroundColor: colors.muted,
+      borderRadius: colors.radius / 2,
+      padding: 12,
+      marginBottom: 4,
+      gap: 8,
+    },
+    detailRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "flex-start",
+    },
+    detailNoteRow: {
+      flexDirection: "column",
+      gap: 4,
+    },
+    detailLabel: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      flex: 1,
+    },
+    detailValue: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 13,
+      color: colors.foreground,
+      flex: 2,
+      textAlign: "right",
+    },
+    detailValueBold: {
+      fontFamily: "NotoSansLao_700Bold",
+    },
+    detailNote: {
+      textAlign: "left",
+      fontStyle: "italic",
+      flex: 0,
     },
     advanceTotalRow: {
       flexDirection: "row",
