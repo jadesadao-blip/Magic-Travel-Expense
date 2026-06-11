@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { format } from "date-fns";
+import { formatAmount, getCurrencySymbol, formatNumberInput, parseNumberInput } from "@/lib/format";
 import {
   ArrowRight, ArrowLeftRight, Plus, Trash2, Receipt, Loader2, RefreshCcw, ImageIcon, Pencil, X,
 } from "lucide-react";
@@ -47,18 +48,7 @@ const LAO_MONTHS = [
   "ກັນຍາ", "ຕຸລາ", "ພະຈິກ", "ທັນວາ",
 ];
 
-function getCurrencySymbol(c: string): string {
-  const m: Record<string, string> = {
-    LAK: "₭", USD: "$", THB: "฿", EUR: "€", CNY: "¥",
-    SGD: "S$", KRW: "₩", JPY: "¥", VND: "₫", MYR: "RM", GBP: "£",
-  };
-  return m[c] ?? c;
-}
-
-function fmtAmt(val: number, currency: string): string {
-  const decimals = ["LAK", "VND", "KRW", "JPY"].includes(currency) ? 0 : 2;
-  return new Intl.NumberFormat("en-US", { maximumFractionDigits: decimals, minimumFractionDigits: 0 }).format(val);
-}
+const fmtAmt = formatAmount;
 
 // Approximate per-unit value ranking so the rate is always shown as
 // "1 [stronger currency] = X [weaker currency]" (avoids "1 VND = 0 USD").
@@ -446,13 +436,15 @@ function ExchangeFormBody({
           ຈໍານວນທີ່ຈ່າຍ ({fromCurrency})
         </label>
         <input
-          type="number"
-          min="0"
-          step="any"
-          value={fromAmount}
-          onChange={(e) => handleFromAmountChange(e.target.value)}
+          type="text"
+          inputMode="decimal"
+          value={formatNumberInput(fromAmount)}
+          onChange={(e) => {
+            const raw = parseNumberInput(e.target.value);
+            if (/^\d*\.?\d*$/.test(raw)) handleFromAmountChange(raw);
+          }}
           placeholder="0"
-          className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+          className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-num tabular-nums focus:outline-none focus:ring-2 focus:ring-primary"
         />
       </div>
 
@@ -468,11 +460,13 @@ function ExchangeFormBody({
           </div>
           <span className="shrink-0 text-muted-foreground">=</span>
           <input
-            type="number"
-            min="0"
-            step="any"
-            value={rateStr}
-            onChange={(e) => handleRateChange(e.target.value)}
+            type="text"
+            inputMode="decimal"
+            value={formatNumberInput(rateStr)}
+            onChange={(e) => {
+              const raw = parseNumberInput(e.target.value);
+              if (/^\d*\.?\d*$/.test(raw)) handleRateChange(raw);
+            }}
             placeholder="0"
             className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm font-num tabular-nums focus:outline-none focus:ring-2 focus:ring-primary"
           />

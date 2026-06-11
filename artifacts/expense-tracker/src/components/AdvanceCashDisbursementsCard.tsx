@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Plus, Trash2, Banknote, Loader2, TrendingDown, TrendingUp } from "lucide-react";
+import { formatNumberInput, parseNumberInput } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -201,13 +202,15 @@ function AddDisbursementForm({ tripId, users, currentUserId, onSave, onCancel }:
           <div>
             <label className="block text-xs font-semibold text-muted-foreground mb-1.5">ຈຳນວນເງິນ</label>
             <input
-              type="number"
-              min="0"
-              step="any"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              type="text"
+              inputMode="decimal"
+              value={formatNumberInput(amount)}
+              onChange={(e) => {
+                const raw = parseNumberInput(e.target.value);
+                if (/^\d*\.?\d*$/.test(raw)) setAmount(raw);
+              }}
               placeholder="0"
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-num tabular-nums focus:outline-none focus:ring-2 focus:ring-primary"
             />
           </div>
           <div>
@@ -231,13 +234,15 @@ function AddDisbursementForm({ tripId, users, currentUserId, onSave, onCancel }:
               ອັດຕາແລກປ່ຽນ (1 {currency} = ? LAK)
             </label>
             <input
-              type="number"
-              min="0"
-              step="any"
-              value={exchangeRate}
-              onChange={(e) => setExchangeRate(e.target.value)}
+              type="text"
+              inputMode="decimal"
+              value={formatNumberInput(exchangeRate)}
+              onChange={(e) => {
+                const raw = parseNumberInput(e.target.value);
+                if (/^\d*\.?\d*$/.test(raw)) setExchangeRate(raw);
+              }}
               placeholder="ໃສ່ອັດຕາ..."
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-num tabular-nums focus:outline-none focus:ring-2 focus:ring-primary"
             />
             {amountLak > 0 && (
               <p className="mt-1 text-[11px] text-amber-400 font-semibold">
