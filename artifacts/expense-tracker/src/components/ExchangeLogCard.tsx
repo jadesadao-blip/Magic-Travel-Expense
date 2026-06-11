@@ -1,16 +1,17 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { format } from "date-fns";
 import {
-  ArrowRight, Plus, Trash2, Receipt, Loader2, RefreshCcw, ImageIcon, Zap,
+  ArrowRight, Plus, Trash2, Receipt, Loader2, RefreshCcw, ImageIcon, Zap, Pencil, X,
 } from "lucide-react";
 import {
   useListExchangeLogs,
   getListExchangeLogsQueryKey,
   useCreateExchangeLog,
   useDeleteExchangeLog,
+  useUpdateExchangeLog,
   useRequestUploadUrl,
 } from "@workspace/api-client-react";
-import type { ExchangeLog } from "@workspace/api-client-react";
+import type { ExchangeLog, ExchangeLogSummaryItem } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import {
@@ -121,10 +122,14 @@ function ReceiptThumb({ url, label }: { url: string; label: string }) {
   );
 }
 
-interface AddExchangeFormProps {
-  tripId: number;
-  onSave: () => void;
-  onCancel: () => void;
+interface ExchangeFormFields {
+  exchangeDate: string;
+  fromCurrency: string;
+  fromAmount: string;
+  toCurrency: string;
+  toAmount: string;
+  notes: string;
+  receiptUrl: string | null;
 }
 
 const API_BASE = `${import.meta.env.BASE_URL}api/`.replace(/\/{2,}/g, "/");
@@ -144,26 +149,27 @@ async function fetchLiveRateFromApi(from: string, to: string): Promise<LiveRateR
   }
 }
 
-function AddExchangeForm({ tripId, onSave, onCancel }: AddExchangeFormProps) {
-  const { toast } = useToast();
-  const today = new Date();
-  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+interface ExchangeFormBodyProps {
+  fields: ExchangeFormFields;
+  onChange: (f: ExchangeFormFields) => void;
+  uploading: boolean;
+  onUploadClick: () => void;
+  fileRef: React.RefObject<HTMLInputElement | null>;
+  onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+}
 
-  const [exchangeDate, setExchangeDate] = useState(todayStr);
-  const [fromCurrency, setFromCurrency] = useState("USD");
-  const [fromAmount, setFromAmount] = useState("");
-  const [toCurrency, setToCurrency] = useState("VND");
-  const [toAmount, setToAmount] = useState("");
-  const [notes, setNotes] = useState("");
-  const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
+function ExchangeFormBody({
+  fields, onChange, uploading, onUploadClick, fileRef, onFileChange,
+}: ExchangeFormBodyProps) {
+  const { exchangeDate, fromCurrency, fromAmount, toCurrency, toAmount, notes, receiptUrl } = fields;
 
   const [liveRate, setLiveRate] = useState<number | null>(null);
   const [rateFetchedAt, setRateFetchedAt] = useState<number | null>(null);
   const [rateFetching, setRateFetching] = useState(false);
   const autoFilledRef = useRef(false);
   const fetchSeqRef = useRef(0);
+  const fieldsRef = useRef(fields);
+  fieldsRef.current = fields;
 
   const loadLiveRate = useCallback(async (from: string, to: string) => {
     if (from === to) return;
@@ -178,88 +184,43 @@ function AddExchangeForm({ tripId, onSave, onCancel }: AddExchangeFormProps) {
 
   useEffect(() => {
     autoFilledRef.current = false;
-    setToAmount("");
+    onChange({ ...fieldsRef.current, toAmount: "" });
     setLiveRate(null);
     setRateFetchedAt(null);
     setRateFetching(false);
     loadLiveRate(fromCurrency, toCurrency);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fromCurrency, toCurrency, loadLiveRate]);
 
   useEffect(() => {
     if (liveRate === null || liveRate <= 0) return;
     const from = parseFloat(fromAmount);
-    if (from > 0 && (toAmount === "" || autoFilledRef.current)) {
+    if (from > 0 && (fieldsRef.current.toAmount === "" || autoFilledRef.current)) {
       const computed = from * liveRate;
       const decimals = ["LAK", "VND", "KRW", "JPY"].includes(toCurrency) ? 0 : 2;
-      setToAmount(Number(computed.toFixed(decimals)).toString());
+      onChange({ ...fieldsRef.current, toAmount: Number(computed.toFixed(decimals)).toString() });
       autoFilledRef.current = true;
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fromAmount, liveRate]);
 
   const handleToAmountChange = (v: string) => {
     autoFilledRef.current = false;
-    setToAmount(v);
+    onChange({ ...fields, toAmount: v });
   };
 
   const fromNum = parseFloat(fromAmount) || 0;
   const toNum = parseFloat(toAmount) || 0;
   const exchangeRate = fromNum > 0 && toNum > 0 ? toNum / fromNum : 0;
 
-  const createMutation = useCreateExchangeLog();
-  const requestUpload = useRequestUploadUrl();
-
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploading(true);
-    try {
-      const { uploadURL, objectPath } = await requestUpload.mutateAsync({
-        data: { name: file.name, size: file.size, contentType: file.type },
-      });
-      await fetch(uploadURL, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
-      setReceiptUrl(objectPath);
-      toast({ title: "ອັບໂຫຼດສຳເລັດ" });
-    } catch {
-      toast({ variant: "destructive", title: "ອັບໂຫຼດລົ້ມເຫລວ" });
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const handleSave = async () => {
-    if (!fromAmount || !toAmount || fromNum <= 0 || toNum <= 0) {
-      toast({ variant: "destructive", title: "ກະລຸນາໃສ່ຈໍານວນ" });
-      return;
-    }
-    if (fromCurrency === toCurrency) {
-      toast({ variant: "destructive", title: "ສະກຸນຕ້ອງຕ່າງກັນ" });
-      return;
-    }
-    try {
-      await createMutation.mutateAsync({
-        tripId,
-        data: {
-          exchangeDate,
-          fromCurrency,
-          fromAmount: fromNum,
-          toCurrency,
-          toAmount: toNum,
-          exchangeRate,
-          receiptUrl: receiptUrl ?? null,
-          notes: notes.trim() || null,
-        },
-      });
-      onSave();
-    } catch {
-      toast({ variant: "destructive", title: "ບັນທຶກລົ້ມເຫລວ" });
-    }
-  };
+  const set = (key: keyof ExchangeFormFields) => (val: string | null) =>
+    onChange({ ...fields, [key]: val });
 
   return (
     <div className="space-y-4 py-1">
       <div>
         <label className="block text-xs font-semibold text-muted-foreground mb-1.5">ວັນທີ່ແລກ</label>
-        <DateSelectFields value={exchangeDate} onChange={setExchangeDate} />
+        <DateSelectFields value={exchangeDate} onChange={set("exchangeDate") as (v: string) => void} />
       </div>
 
       <div className="grid grid-cols-[1fr_auto_1fr] gap-2 items-end">
@@ -267,7 +228,7 @@ function AddExchangeForm({ tripId, onSave, onCancel }: AddExchangeFormProps) {
           <label className="block text-xs font-semibold text-muted-foreground mb-1.5">ສະກຸນທີ່ຈ່າຍ</label>
           <select
             value={fromCurrency}
-            onChange={(e) => setFromCurrency(e.target.value)}
+            onChange={(e) => onChange({ ...fields, fromCurrency: e.target.value })}
             className="w-full rounded-lg border border-border bg-background px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
           >
             {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -280,7 +241,7 @@ function AddExchangeForm({ tripId, onSave, onCancel }: AddExchangeFormProps) {
           <label className="block text-xs font-semibold text-muted-foreground mb-1.5">ສະກຸນທີ່ໄດ້ຮັບ</label>
           <select
             value={toCurrency}
-            onChange={(e) => setToCurrency(e.target.value)}
+            onChange={(e) => onChange({ ...fields, toCurrency: e.target.value })}
             className="w-full rounded-lg border border-border bg-background px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
           >
             {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -322,7 +283,7 @@ function AddExchangeForm({ tripId, onSave, onCancel }: AddExchangeFormProps) {
             min="0"
             step="any"
             value={fromAmount}
-            onChange={(e) => setFromAmount(e.target.value)}
+            onChange={(e) => onChange({ ...fields, fromAmount: e.target.value })}
             placeholder="0"
             className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
           />
@@ -360,7 +321,7 @@ function AddExchangeForm({ tripId, onSave, onCancel }: AddExchangeFormProps) {
         <input
           type="text"
           value={notes}
-          onChange={(e) => setNotes(e.target.value)}
+          onChange={(e) => onChange({ ...fields, notes: e.target.value })}
           placeholder="ຮ້ານແລກເງິນ, ທີ່ຕັ້ງ..."
           className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
         />
@@ -368,14 +329,14 @@ function AddExchangeForm({ tripId, onSave, onCancel }: AddExchangeFormProps) {
 
       <div>
         <label className="block text-xs font-semibold text-muted-foreground mb-1.5">ໃບບິນ / ສະລິບ</label>
-        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
+        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFileChange} />
         {receiptUrl ? (
           <div className="flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2">
             <ImageIcon className="w-4 h-4 text-primary shrink-0" />
             <span className="text-xs text-primary flex-1 truncate">ອັບໂຫຼດສຳເລັດ</span>
             <button
               type="button"
-              onClick={() => setReceiptUrl(null)}
+              onClick={() => onChange({ ...fields, receiptUrl: null })}
               className="text-xs text-muted-foreground hover:text-destructive"
             >
               ລຶບ
@@ -384,7 +345,7 @@ function AddExchangeForm({ tripId, onSave, onCancel }: AddExchangeFormProps) {
         ) : (
           <button
             type="button"
-            onClick={() => fileRef.current?.click()}
+            onClick={onUploadClick}
             disabled={uploading}
             className="w-full flex items-center justify-center gap-2 rounded-lg border border-dashed border-border/60 bg-muted/20 py-3 text-sm text-muted-foreground hover:border-primary/40 hover:text-foreground transition-colors disabled:opacity-50"
           >
@@ -393,7 +354,110 @@ function AddExchangeForm({ tripId, onSave, onCancel }: AddExchangeFormProps) {
           </button>
         )}
       </div>
+    </div>
+  );
+}
 
+function useUploadReceipt() {
+  const requestUpload = useRequestUploadUrl();
+  const { toast } = useToast();
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const handleFileChange = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    onSuccess: (objectPath: string) => void,
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    try {
+      const { uploadURL, objectPath } = await requestUpload.mutateAsync({
+        data: { name: file.name, size: file.size, contentType: file.type },
+      });
+      await fetch(uploadURL, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
+      onSuccess(objectPath);
+      toast({ title: "ອັບໂຫຼດສຳເລັດ" });
+    } catch {
+      toast({ variant: "destructive", title: "ອັບໂຫຼດລົ້ມເຫລວ" });
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return { uploading, fileRef, handleFileChange };
+}
+
+function todayStr() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+interface AddExchangeFormProps {
+  tripId: number;
+  onSave: () => void;
+  onCancel: () => void;
+}
+
+function AddExchangeForm({ tripId, onSave, onCancel }: AddExchangeFormProps) {
+  const { toast } = useToast();
+  const [fields, setFields] = useState<ExchangeFormFields>({
+    exchangeDate: todayStr(),
+    fromCurrency: "USD",
+    fromAmount: "",
+    toCurrency: "VND",
+    toAmount: "",
+    notes: "",
+    receiptUrl: null,
+  });
+
+  const createMutation = useCreateExchangeLog();
+  const { uploading, fileRef, handleFileChange } = useUploadReceipt();
+
+  const handleSave = async () => {
+    const fromNum = parseFloat(fields.fromAmount) || 0;
+    const toNum = parseFloat(fields.toAmount) || 0;
+    if (!fields.fromAmount || !fields.toAmount || fromNum <= 0 || toNum <= 0) {
+      toast({ variant: "destructive", title: "ກະລຸນາໃສ່ຈໍານວນ" });
+      return;
+    }
+    if (fields.fromCurrency === fields.toCurrency) {
+      toast({ variant: "destructive", title: "ສະກຸນຕ້ອງຕ່າງກັນ" });
+      return;
+    }
+    const exchangeRate = toNum / fromNum;
+    try {
+      await createMutation.mutateAsync({
+        tripId,
+        data: {
+          exchangeDate: fields.exchangeDate,
+          fromCurrency: fields.fromCurrency,
+          fromAmount: fromNum,
+          toCurrency: fields.toCurrency,
+          toAmount: toNum,
+          exchangeRate,
+          receiptUrl: fields.receiptUrl ?? null,
+          notes: fields.notes.trim() || null,
+        },
+      });
+      onSave();
+    } catch {
+      toast({ variant: "destructive", title: "ບັນທຶກລົ້ມເຫລວ" });
+    }
+  };
+
+  return (
+    <>
+      <ExchangeFormBody
+        fields={fields}
+        onChange={setFields}
+        uploading={uploading}
+        onUploadClick={() => fileRef.current?.click()}
+        fileRef={fileRef}
+        onFileChange={(e) =>
+          handleFileChange(e, (path) => setFields((f) => ({ ...f, receiptUrl: path })))
+        }
+      />
       <DialogFooter className="gap-2 pt-2">
         <Button variant="ghost" onClick={onCancel} disabled={createMutation.isPending}>
           ຍົກເລີກ
@@ -403,7 +467,87 @@ function AddExchangeForm({ tripId, onSave, onCancel }: AddExchangeFormProps) {
           ບັນທຶກ
         </Button>
       </DialogFooter>
-    </div>
+    </>
+  );
+}
+
+interface EditExchangeFormProps {
+  tripId: number;
+  log: ExchangeLog;
+  onSave: () => void;
+  onCancel: () => void;
+}
+
+function EditExchangeForm({ tripId, log, onSave, onCancel }: EditExchangeFormProps) {
+  const { toast } = useToast();
+  const [fields, setFields] = useState<ExchangeFormFields>({
+    exchangeDate: log.exchangeDate,
+    fromCurrency: log.fromCurrency,
+    fromAmount: String(log.fromAmount),
+    toCurrency: log.toCurrency,
+    toAmount: String(log.toAmount),
+    notes: log.notes ?? "",
+    receiptUrl: log.receiptUrl ?? null,
+  });
+
+  const updateMutation = useUpdateExchangeLog();
+  const { uploading, fileRef, handleFileChange } = useUploadReceipt();
+
+  const handleSave = async () => {
+    const fromNum = parseFloat(fields.fromAmount) || 0;
+    const toNum = parseFloat(fields.toAmount) || 0;
+    if (!fields.fromAmount || !fields.toAmount || fromNum <= 0 || toNum <= 0) {
+      toast({ variant: "destructive", title: "ກະລຸນາໃສ່ຈໍານວນ" });
+      return;
+    }
+    if (fields.fromCurrency === fields.toCurrency) {
+      toast({ variant: "destructive", title: "ສະກຸນຕ້ອງຕ່າງກັນ" });
+      return;
+    }
+    const exchangeRate = toNum / fromNum;
+    try {
+      await updateMutation.mutateAsync({
+        tripId,
+        logId: log.id,
+        data: {
+          exchangeDate: fields.exchangeDate,
+          fromCurrency: fields.fromCurrency,
+          fromAmount: fromNum,
+          toCurrency: fields.toCurrency,
+          toAmount: toNum,
+          exchangeRate,
+          receiptUrl: fields.receiptUrl ?? null,
+          notes: fields.notes.trim() || null,
+        },
+      });
+      onSave();
+    } catch {
+      toast({ variant: "destructive", title: "ແກ້ໄຂລົ້ມເຫລວ" });
+    }
+  };
+
+  return (
+    <>
+      <ExchangeFormBody
+        fields={fields}
+        onChange={setFields}
+        uploading={uploading}
+        onUploadClick={() => fileRef.current?.click()}
+        fileRef={fileRef}
+        onFileChange={(e) =>
+          handleFileChange(e, (path) => setFields((f) => ({ ...f, receiptUrl: path })))
+        }
+      />
+      <DialogFooter className="gap-2 pt-2">
+        <Button variant="ghost" onClick={onCancel} disabled={updateMutation.isPending}>
+          ຍົກເລີກ
+        </Button>
+        <Button onClick={handleSave} disabled={updateMutation.isPending || uploading}>
+          {updateMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : null}
+          ບັນທຶກການແກ້ໄຂ
+        </Button>
+      </DialogFooter>
+    </>
   );
 }
 
@@ -412,12 +556,14 @@ interface ExchangeLogEntryProps {
   tripId: number;
   isLocked: boolean;
   onDeleted: () => void;
+  onEdited: () => void;
 }
 
-function ExchangeLogEntry({ log, tripId, isLocked, onDeleted }: ExchangeLogEntryProps) {
+function ExchangeLogEntry({ log, tripId, isLocked, onDeleted, onEdited }: ExchangeLogEntryProps) {
   const { toast } = useToast();
   const deleteMutation = useDeleteExchangeLog();
   const [confirming, setConfirming] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
 
   const handleDelete = async () => {
     if (!confirming) { setConfirming(true); return; }
@@ -434,54 +580,125 @@ function ExchangeLogEntry({ log, tripId, isLocked, onDeleted }: ExchangeLogEntry
   const toSym = getCurrencySymbol(log.toCurrency);
 
   return (
-    <div className="flex items-center gap-3 py-2.5 px-3 hover:bg-muted/10 rounded-lg group">
-      <div className="w-16 shrink-0">
-        <span className="text-[11px] text-muted-foreground font-mono tabular-nums">
-          {format(new Date(log.exchangeDate + "T00:00:00"), "dd/MM")}
-        </span>
-      </div>
-
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <span className="font-num font-bold tabular-nums text-sm text-amber-400">
-            {fromSym}{fmtAmt(log.fromAmount, log.fromCurrency)}
+    <>
+      <div className="flex items-center gap-3 py-2.5 px-3 hover:bg-muted/10 rounded-lg group">
+        <div className="w-16 shrink-0">
+          <span className="text-[11px] text-muted-foreground font-mono tabular-nums">
+            {format(new Date(log.exchangeDate + "T00:00:00"), "dd/MM")}
           </span>
-          <span className="text-[10px] font-bold text-muted-foreground/60">{log.fromCurrency}</span>
-          <ArrowRight className="w-3 h-3 text-muted-foreground/60 shrink-0" />
-          <span className="font-num font-bold tabular-nums text-sm text-emerald-400">
-            {toSym}{fmtAmt(log.toAmount, log.toCurrency)}
-          </span>
-          <span className="text-[10px] font-bold text-muted-foreground/60">{log.toCurrency}</span>
         </div>
-        <div className="flex items-center gap-3 mt-0.5">
-          <span className="text-[10px] text-muted-foreground/60 font-mono">
-            ອັດຕາ {fmtAmt(log.exchangeRate, log.toCurrency)} {log.toCurrency}/{log.fromCurrency}
-          </span>
-          {log.notes && (
-            <span className="text-[10px] text-muted-foreground/50 truncate max-w-[120px]">· {log.notes}</span>
+
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="font-num font-bold tabular-nums text-sm text-amber-400">
+              {fromSym}{fmtAmt(log.fromAmount, log.fromCurrency)}
+            </span>
+            <span className="text-[10px] font-bold text-muted-foreground/60">{log.fromCurrency}</span>
+            <ArrowRight className="w-3 h-3 text-muted-foreground/60 shrink-0" />
+            <span className="font-num font-bold tabular-nums text-sm text-emerald-400">
+              {toSym}{fmtAmt(log.toAmount, log.toCurrency)}
+            </span>
+            <span className="text-[10px] font-bold text-muted-foreground/60">{log.toCurrency}</span>
+          </div>
+          <div className="flex items-center gap-3 mt-0.5">
+            <span className="text-[10px] text-muted-foreground/60 font-mono">
+              ອັດຕາ {fmtAmt(log.exchangeRate, log.toCurrency)} {log.toCurrency}/{log.fromCurrency}
+            </span>
+            {log.notes && (
+              <span className="text-[10px] text-muted-foreground/50 truncate max-w-[120px]">· {log.notes}</span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {log.receiptUrl && <ReceiptThumb url={log.receiptUrl} label="ໃບສະລິບ" />}
+          {!isLocked && (
+            <>
+              {confirming ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirming(false)}
+                  className="p-1.5 rounded-lg text-muted-foreground/40 hover:text-foreground hover:bg-muted/20 transition-colors"
+                  title="ຍົກເລີກ"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setEditOpen(true)}
+                  className="p-1.5 rounded-lg text-muted-foreground/40 hover:text-primary hover:bg-primary/10 transition-colors opacity-0 group-hover:opacity-100"
+                  title="ແກ້ໄຂ"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleDelete}
+                disabled={deleteMutation.isPending}
+                className={`p-1.5 rounded-lg transition-colors ${
+                  confirming
+                    ? "bg-destructive/20 text-destructive"
+                    : "text-muted-foreground/40 hover:text-destructive hover:bg-destructive/10 opacity-0 group-hover:opacity-100"
+                }`}
+                title={confirming ? "ຄລິກອີກຄັ້ງເພື່ອຢືນຢັນ" : "ລຶບ"}
+              >
+                {deleteMutation.isPending
+                  ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  : <Trash2 className="w-3.5 h-3.5" />}
+              </button>
+            </>
           )}
         </div>
       </div>
 
-      <div className="flex items-center gap-2 shrink-0">
-        {log.receiptUrl && <ReceiptThumb url={log.receiptUrl} label="ໃບສະລິບ" />}
-        {!isLocked && (
-          <button
-            type="button"
-            onClick={handleDelete}
-            disabled={deleteMutation.isPending}
-            className={`p-1.5 rounded-lg transition-colors ${
-              confirming
-                ? "bg-destructive/20 text-destructive"
-                : "text-muted-foreground/40 hover:text-destructive hover:bg-destructive/10"
-            }`}
-            title={confirming ? "ຄລິກອີກຄັ້ງເພື່ອຢືນຢັນ" : "ລຶບ"}
-          >
-            {deleteMutation.isPending
-              ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              : <Trash2 className="w-3.5 h-3.5" />}
-          </button>
-        )}
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>ແກ້ໄຂການແລກປ່ຽນເງິນ</DialogTitle>
+          </DialogHeader>
+          <EditExchangeForm
+            tripId={tripId}
+            log={log}
+            onSave={() => {
+              setEditOpen(false);
+              onEdited();
+            }}
+            onCancel={() => setEditOpen(false)}
+          />
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function CurrencySummary({ summary }: { summary: ExchangeLogSummaryItem[] }) {
+  if (summary.length === 0) return null;
+
+  return (
+    <div className="px-4 py-3 border-b border-border/30 bg-muted/10">
+      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+        ສະຫຼຸບລວມຕາມສະກຸນເງິນ
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {summary.map((item) => {
+          const sym = getCurrencySymbol(item.toCurrency);
+          return (
+            <div
+              key={item.toCurrency}
+              className="flex items-center gap-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1.5"
+            >
+              <span className="text-[10px] font-bold text-muted-foreground/70">{item.toCurrency}</span>
+              <span className="font-num font-bold tabular-nums text-sm text-emerald-400">
+                {sym}{fmtAmt(item.totalToAmount, item.toCurrency)}
+              </span>
+              <span className="text-[10px] text-muted-foreground/50">
+                ({item.transactionCount}x)
+              </span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -500,6 +717,7 @@ export default function ExchangeLogCard({ tripId, isLocked }: ExchangeLogCardPro
     query: { enabled: !!tripId, queryKey: getListExchangeLogsQueryKey(tripId) },
   });
   const logs = logsData?.logs ?? [];
+  const summary = logsData?.summary ?? [];
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: getListExchangeLogsQueryKey(tripId) });
@@ -525,6 +743,8 @@ export default function ExchangeLogCard({ tripId, isLocked }: ExchangeLogCardPro
           )}
         </div>
 
+        {!isLoading && summary.length > 0 && <CurrencySummary summary={summary} />}
+
         {isLoading ? (
           <div className="px-4 py-6 text-center text-sm text-muted-foreground">ກຳລັງໂຫຼດ...</div>
         ) : logs.length === 0 ? (
@@ -542,6 +762,7 @@ export default function ExchangeLogCard({ tripId, isLocked }: ExchangeLogCardPro
                 tripId={tripId}
                 isLocked={isLocked}
                 onDeleted={invalidate}
+                onEdited={invalidate}
               />
             ))}
           </div>
