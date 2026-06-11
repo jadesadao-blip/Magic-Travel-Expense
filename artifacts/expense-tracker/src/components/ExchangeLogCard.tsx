@@ -1,7 +1,7 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import { format } from "date-fns";
 import {
-  ArrowRight, Plus, Trash2, Receipt, Loader2, RefreshCcw, ImageIcon,
+  ArrowRight, Plus, Trash2, Receipt, Loader2, RefreshCcw, ImageIcon, Zap,
 } from "lucide-react";
 import {
   useListExchangeLogs,
@@ -127,6 +127,23 @@ interface AddExchangeFormProps {
   onCancel: () => void;
 }
 
+const API_BASE = `${import.meta.env.BASE_URL}api/`.replace(/\/{2,}/g, "/");
+
+interface LiveRateResult {
+  rate: number | null;
+  fetchedAt: number | null;
+}
+
+async function fetchLiveRateFromApi(from: string, to: string): Promise<LiveRateResult> {
+  try {
+    const resp = await fetch(`${API_BASE}live-rate?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+    if (!resp.ok) return { rate: null, fetchedAt: null };
+    return await resp.json() as LiveRateResult;
+  } catch {
+    return { rate: null, fetchedAt: null };
+  }
+}
+
 function AddExchangeForm({ tripId, onSave, onCancel }: AddExchangeFormProps) {
   const { toast } = useToast();
   const today = new Date();
@@ -141,6 +158,48 @@ function AddExchangeForm({ tripId, onSave, onCancel }: AddExchangeFormProps) {
   const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const [liveRate, setLiveRate] = useState<number | null>(null);
+  const [rateFetchedAt, setRateFetchedAt] = useState<number | null>(null);
+  const [rateFetching, setRateFetching] = useState(false);
+  const autoFilledRef = useRef(false);
+  const fetchSeqRef = useRef(0);
+
+  const loadLiveRate = useCallback(async (from: string, to: string) => {
+    if (from === to) return;
+    const seq = ++fetchSeqRef.current;
+    setRateFetching(true);
+    const result = await fetchLiveRateFromApi(from, to);
+    if (seq !== fetchSeqRef.current) return;
+    setLiveRate(result.rate);
+    setRateFetchedAt(result.fetchedAt);
+    setRateFetching(false);
+  }, []);
+
+  useEffect(() => {
+    autoFilledRef.current = false;
+    setToAmount("");
+    setLiveRate(null);
+    setRateFetchedAt(null);
+    setRateFetching(false);
+    loadLiveRate(fromCurrency, toCurrency);
+  }, [fromCurrency, toCurrency, loadLiveRate]);
+
+  useEffect(() => {
+    if (liveRate === null || liveRate <= 0) return;
+    const from = parseFloat(fromAmount);
+    if (from > 0 && (toAmount === "" || autoFilledRef.current)) {
+      const computed = from * liveRate;
+      const decimals = ["LAK", "VND", "KRW", "JPY"].includes(toCurrency) ? 0 : 2;
+      setToAmount(Number(computed.toFixed(decimals)).toString());
+      autoFilledRef.current = true;
+    }
+  }, [fromAmount, liveRate]);
+
+  const handleToAmountChange = (v: string) => {
+    autoFilledRef.current = false;
+    setToAmount(v);
+  };
 
   const fromNum = parseFloat(fromAmount) || 0;
   const toNum = parseFloat(toAmount) || 0;
@@ -229,6 +288,30 @@ function AddExchangeForm({ tripId, onSave, onCancel }: AddExchangeFormProps) {
         </div>
       </div>
 
+      {/* Live rate indicator */}
+      <div className="flex items-center gap-1.5 min-h-[20px]">
+        {rateFetching && (
+          <>
+            <Loader2 className="w-3 h-3 animate-spin text-muted-foreground/60" />
+            <span className="text-[11px] text-muted-foreground/60">ກຳລັງດຶງອັດຕາ...</span>
+          </>
+        )}
+        {!rateFetching && liveRate !== null && rateFetchedAt !== null && (
+          <>
+            <Zap className="w-3 h-3 text-amber-400 shrink-0" />
+            <span className="text-[11px] text-amber-400 font-semibold">
+              ອັດຕາຕະຫຼາດ: 1 {fromCurrency} = {fmtAmt(liveRate, toCurrency)} {toCurrency}
+            </span>
+            <span className="text-[11px] text-muted-foreground/50 ml-1">
+              · ດຶງເວລາ {format(new Date(rateFetchedAt), "HH:mm")}
+            </span>
+          </>
+        )}
+        {!rateFetching && liveRate === null && fromCurrency !== toCurrency && (
+          <span className="text-[11px] text-muted-foreground/40">ບໍ່ສາມາດດຶງອັດຕາໄດ້</span>
+        )}
+      </div>
+
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
@@ -247,13 +330,16 @@ function AddExchangeForm({ tripId, onSave, onCancel }: AddExchangeFormProps) {
         <div>
           <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
             ໄດ້ຮັບ ({toCurrency})
+            {autoFilledRef.current && liveRate !== null && (
+              <span className="ml-1 text-[10px] text-amber-400 font-normal">(ອັດຕາຕະຫຼາດ)</span>
+            )}
           </label>
           <input
             type="number"
             min="0"
             step="any"
             value={toAmount}
-            onChange={(e) => setToAmount(e.target.value)}
+            onChange={(e) => handleToAmountChange(e.target.value)}
             placeholder="0"
             className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
           />
