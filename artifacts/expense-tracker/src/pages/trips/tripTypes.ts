@@ -28,6 +28,7 @@ export interface Participant {
   accommodationRate: number;
   levelNumber: number | null;
   isExternalGuest?: boolean;
+  gender?: "MALE" | "FEMALE" | "UNSPECIFIED";
 }
 
 export interface EmployeeLevel {
@@ -45,4 +46,5 @@ export interface EmployeeOption {
   perDiemRate: number;
   accommodationRate: number;
   levelNumber: number | null;
+  gender?: "MALE" | "FEMALE" | "UNSPECIFIED";
 }

@@ -51,7 +51,7 @@ import { Plus, Trash2, ArrowLeft, MapPin, Globe, LayoutTemplate } from "lucide-r
 import BudgetCategoryBlock from "./BudgetCategoryBlock";
 import ParticipantSelector from "./ParticipantSelector";
 import type { CategoryBlock, SubItem, Participant, EmployeeOption } from "./tripTypes";
-import { parseCurrencyInput, formatCurrencyDisplay, formatCurrencyBlur, emptyBlock } from "./currencyFormat";
+import { parseCurrencyInput, formatCurrencyDisplay, formatCurrencyBlur, emptyBlock, emptySubItem } from "./currencyFormat";
 import { DESTINATION_LIST, getCountryCodePreview } from "@/constants/destinations";
 import { getOverseasRates } from "./allowanceMatrix";
 
@@ -74,11 +74,20 @@ const ACCOMMODATION_CATEGORY = "ຄ່າທີ່ພັກ";
 const FLIGHT_TICKET_CATEGORY = "ຄ່າປີ້ຍົນໄປ-ກັບ";
 const VISA_CATEGORY = "ຄ່າວີຊາ";
 
+const PERSON_MATCH_KEYWORDS = [
+  "ຄ່າປີ້ຍົນ", "ຄ່າປີ້", "flight", "ticket",
+  "ຄ່າວີຊາ", "visa",
+  "ອັດຕາກິນ", "per diem", "perdiem", "meal allowance",
+];
+
 function isPersonAutoCategory(name: string): boolean {
+  if (name === ACCOMMODATION_CATEGORY) return false;
+  const lower = name.toLowerCase();
   return (
     name === PER_DIEM_CATEGORY ||
     name === FLIGHT_TICKET_CATEGORY ||
-    name === VISA_CATEGORY
+    name === VISA_CATEGORY ||
+    PERSON_MATCH_KEYWORDS.some((k) => lower.includes(k.toLowerCase()))
   );
 }
 
@@ -134,6 +143,7 @@ function getAutoSubItems(
   return participants.map((p) => {
     const stableId = `${p.id}-auto`;
     const isPresident = (p.levelNumber ?? 0) === 8;
+    const isFemale = p.gender === "FEMALE";
 
     let dailyRate: number;
     if (isOverseas) {
@@ -143,14 +153,19 @@ function getAutoSubItems(
       dailyRate = p.perDiemRate;
     }
 
-    // President rule: all non-presidents get 70% when a president is in the group
-    if (hasPresident && !isPresident) {
+    // Overseas: only female non-presidents get 70% (president presence rule)
+    // Domestic: all non-presidents get 70%
+    const applyReduction = isOverseas
+      ? (hasPresident && !isPresident && isFemale)
+      : (hasPresident && !isPresident);
+
+    if (applyReduction) {
       dailyRate = dailyRate * 0.7;
     }
 
     const amount = tripDays * dailyRate;
-    const isReduced = hasPresident && !isPresident;
-    const desc = (p.userName || "—");
+    const femaleLabel = isOverseas && applyReduction ? " · 70%" : "";
+    const desc = `${p.userName || "—"}${femaleLabel}`;
 
     return {
       id: stableId,
@@ -159,7 +174,7 @@ function getAutoSubItems(
       currency: defaultCurrency,
       autoCalc: true,
       managerException: false,
-      reducedByPresident: isReduced || undefined,
+      reducedByPresident: applyReduction || undefined,
     };
   });
 }
@@ -486,6 +501,15 @@ export default function TripNew() {
     [exchangeRates],
   );
 
+  const hasPresident = useMemo(
+    () => participants.some((p) => (p.levelNumber ?? 0) === 8),
+    [participants],
+  );
+  const hasFemale = useMemo(
+    () => participants.some((p) => p.gender === "FEMALE"),
+    [participants],
+  );
+
   useEffect(() => {
     const tripDays = computeTripDays(startDate, endDate);
     setBlocks((prev) => {
@@ -579,9 +603,11 @@ export default function TripNew() {
         );
         return;
       }
-      // Any other category change: always wipe sub-items so stale auto-rows don't persist
+      // Any other category change: wipe sub-items
+      // Person-type (no participants yet) → empty; text/other type → one empty row
+      const newSubItems = isPersonAutoCategory(updated.categoryName) ? [] : [emptySubItem()];
       setBlocks((prev) =>
-        prev.map((b, i) => (i === idx ? { ...updated, subItems: [] } : b)),
+        prev.map((b, i) => (i === idx ? { ...updated, subItems: newSubItems } : b)),
       );
       return;
     }
@@ -1036,6 +1062,11 @@ export default function TripNew() {
                     availableCurrencies={availableCurrencies}
                     descriptionSuggestions={descriptionSuggestions}
                     personAutoMode={isPersonAutoCategory(block.categoryName)}
+                    perDiemNote={
+                      block.categoryName === PER_DIEM_CATEGORY
+                        ? { isOverseas: destType === "international", hasPresident, hasFemale }
+                        : undefined
+                    }
                     accommodationProps={
                       block.categoryName === ACCOMMODATION_CATEGORY
                         ? {

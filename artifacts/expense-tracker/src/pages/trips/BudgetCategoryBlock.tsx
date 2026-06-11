@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Trash2, Plus, GripVertical, Lock, PencilLine, BedDouble, User, Users } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -39,6 +39,7 @@ interface Props {
   availableCurrencies: string[];
   descriptionSuggestions: string[];
   personAutoMode?: boolean;
+  perDiemNote?: { isOverseas: boolean; hasPresident: boolean; hasFemale: boolean };
   accommodationProps?: AccommodationProps;
   onChange: (updated: CategoryBlock) => void;
   onRemove: () => void;
@@ -70,6 +71,7 @@ export default function BudgetCategoryBlock({
   availableCurrencies,
   descriptionSuggestions,
   personAutoMode = false,
+  perDiemNote,
   accommodationProps,
   onChange,
   onRemove,
@@ -102,6 +104,8 @@ export default function BudgetCategoryBlock({
     allSameCurrency && block.subItems.length > 0
       ? `${new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(blockTotal)} ${currencies[0]}`
       : `${block.subItems.length} ລາຍການ`;
+
+  const [focusedDescIdx, setFocusedDescIdx] = useState<number | null>(null);
 
   const blockIsAutoManaged = !accommodationProps && block.subItems.some(
     (s) => s.autoCalc || s.managerException || s.autoPopulated,
@@ -394,12 +398,14 @@ export default function BudgetCategoryBlock({
       ) : (
         /* ── Standard sub-items UI ── */
         <div className="p-3 space-y-2">
-          {!blockIsAutoManaged && descriptionSuggestions.length > 0 && (
-            <datalist id={`desc-suggestions-${block.id}`}>
-              {descriptionSuggestions.map((s) => (
-                <option key={s} value={s} />
-              ))}
-            </datalist>
+          {perDiemNote?.isOverseas && perDiemNote.hasPresident && perDiemNote.hasFemale && (
+            <div className="flex items-start gap-2 rounded-md border border-yellow-600/40 bg-yellow-500/10 px-2.5 py-2 text-xs text-yellow-700 dark:text-yellow-400">
+              <span className="shrink-0 mt-0.5">⚠</span>
+              <span>
+                ມີ<strong>ທ່ານປະທານ</strong>ແລະ<strong>ພະນັກງານຍິງ</strong>ຢູ່ໃນ Trip ນີ້ —
+                ພະນັກງານຍິງຈະໄດ້ຮັບ <strong>70%</strong> ຂອງອັດຕາກິນ
+              </span>
+            </div>
           )}
 
           {block.subItems.map((item, subIdx) => {
@@ -425,12 +431,11 @@ export default function BudgetCategoryBlock({
                       placeholder="ລາຍລະອຽດ / ລາຍການຍ່ອຍ (ຖ້າມີ)"
                       value={item.description}
                       readOnly={descReadOnly}
-                      list={!descReadOnly && !blockIsAutoManaged
-                        ? `desc-suggestions-${block.id}`
-                        : undefined}
                       onChange={(e) =>
                         !descReadOnly ? updateSubItem(subIdx, { description: e.target.value }) : undefined
                       }
+                      onFocus={() => !descReadOnly && setFocusedDescIdx(subIdx)}
+                      onBlur={() => setTimeout(() => setFocusedDescIdx(null), 150)}
                       className={`h-8 text-sm ${descReadOnly ? "bg-muted/50 cursor-default select-none" : ""}`}
                     />
                     {isManagerEditable && (
@@ -444,6 +449,24 @@ export default function BudgetCategoryBlock({
                     )}
                     {isLocked && <Lock className="w-3 h-3 shrink-0 text-muted-foreground/60" />}
                   </div>
+                  {focusedDescIdx === subIdx && !descReadOnly && !blockIsAutoManaged && descriptionSuggestions.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {descriptionSuggestions.map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            updateSubItem(subIdx, { description: s });
+                            setFocusedDescIdx(null);
+                          }}
+                          className="text-xs px-2 py-0.5 rounded-full border border-border bg-muted hover:bg-primary/10 hover:border-primary/40 hover:text-primary transition-colors whitespace-nowrap"
+                        >
+                          {s}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <div className="flex gap-2">
                     <Input
                       inputMode="decimal"

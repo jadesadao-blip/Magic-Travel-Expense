@@ -83,6 +83,7 @@ function ParticipantRow({ idx, p, employees, levels, isLoading, isAdmin, destTyp
       accommodationRate: emp.accommodationRate,
       levelNumber: emp.levelNumber,
       isExternalGuest: false,
+      gender: emp.gender,
     });
     setGuestName("");
   }
