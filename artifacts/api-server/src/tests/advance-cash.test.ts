@@ -481,6 +481,24 @@ describe("GET /api/trips/:tripId/advance-cash", () => {
     expect(res.status).toBe(200);
   });
 
+  it("returns 200 for a PRESIDENT who is not the trip owner", async () => {
+    state.tripRow = makeTripRow({ ownerId: 99 });
+    state.requestingUser = { ...state.requestingUser, id: 2, role: "PRESIDENT" };
+
+    const res = await request(app).get("/api/trips/10/advance-cash");
+
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 200 for a FINANCE user who is not the trip owner", async () => {
+    state.tripRow = makeTripRow({ ownerId: 99 });
+    state.requestingUser = { ...state.requestingUser, id: 2, role: "FINANCE" };
+
+    const res = await request(app).get("/api/trips/10/advance-cash");
+
+    expect(res.status).toBe(200);
+  });
+
   it("returns 400 when tripId is not a number", async () => {
     const res = await request(app).get("/api/trips/not-a-number/advance-cash");
 
