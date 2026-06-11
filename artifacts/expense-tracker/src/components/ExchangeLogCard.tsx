@@ -22,6 +22,23 @@ import {
 import { storageUrl } from "@/lib/storage";
 import { useToast } from "@/hooks/use-toast";
 
+function parseReceiptUrls(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) return parsed.filter((v) => typeof v === "string");
+  } catch {
+    // legacy single-string
+  }
+  return [raw];
+}
+
+function serializeReceiptUrls(urls: string[]): string | null {
+  if (urls.length === 0) return null;
+  if (urls.length === 1) return urls[0];
+  return JSON.stringify(urls);
+}
+
 const CURRENCIES = ["LAK", "USD", "THB", "VND", "CNY", "EUR", "SGD", "JPY", "KRW", "MYR", "GBP"];
 
 const LAO_MONTHS = [
@@ -94,7 +111,7 @@ function DateSelectFields({
   );
 }
 
-function ReceiptThumb({ url, label }: { url: string; label: string }) {
+function ReceiptThumbSingle({ url, label }: { url: string; label: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -105,7 +122,7 @@ function ReceiptThumb({ url, label }: { url: string; label: string }) {
         title={label}
       >
         <Receipt className="w-3 h-3" />
-        <span>ໃບບິນ</span>
+        <span>{label}</span>
       </button>
       {open && (
         <div
@@ -124,6 +141,46 @@ function ReceiptThumb({ url, label }: { url: string; label: string }) {
   );
 }
 
+function ReceiptThumb({ url }: { url: string }) {
+  const urls = parseReceiptUrls(url);
+  if (urls.length === 0) return null;
+  return (
+    <div className="flex items-center gap-1 flex-wrap">
+      {urls.map((u, i) => (
+        <ReceiptThumbSingle key={i} url={u} label={urls.length > 1 ? `ໃບບິນ ${i + 1}` : "ໃບບິນ"} />
+      ))}
+    </div>
+  );
+}
+
+function FormReceiptThumbnail({ url, onRemove }: { url: string; onRemove: () => void }) {
+  const [imgError, setImgError] = useState(false);
+  return (
+    <div className="relative group aspect-square rounded-lg overflow-hidden border border-border/50 bg-muted/20">
+      {imgError ? (
+        <div className="w-full h-full flex items-center justify-center">
+          <Receipt className="w-6 h-6 text-muted-foreground/60" />
+        </div>
+      ) : (
+        <img
+          src={storageUrl(url)}
+          alt="ໃບບິນ"
+          className="w-full h-full object-cover"
+          onError={() => setImgError(true)}
+        />
+      )}
+      <button
+        type="button"
+        onClick={onRemove}
+        className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-black/60 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-destructive"
+        aria-label="ລຶບ"
+      >
+        <X className="w-3 h-3" />
+      </button>
+    </div>
+  );
+}
+
 type ExchangeDirection = "OUT" | "IN";
 
 interface ExchangeFormFields {
@@ -134,7 +191,7 @@ interface ExchangeFormFields {
   toCurrency: string;
   toAmount: string;
   notes: string;
-  receiptUrl: string | null;
+  receiptUrls: string[];
 }
 
 const API_BASE = `${import.meta.env.BASE_URL}api/`.replace(/\/{2,}/g, "/");
@@ -166,18 +223,17 @@ interface ExchangeFormBodyProps {
 function ExchangeFormBody({
   fields, onChange, uploading, onUploadClick, fileRef, onFileChange,
 }: ExchangeFormBodyProps) {
-  const { direction, exchangeDate, fromCurrency, fromAmount, toCurrency, toAmount, notes, receiptUrl } = fields;
+  const { direction, exchangeDate, fromCurrency, fromAmount, toCurrency, toAmount, notes, receiptUrls } = fields;
 
   const handleDirectionChange = (newDir: ExchangeDirection) => {
     if (newDir === direction) return;
-    onChange({
-      ...fields,
-      direction: newDir,
-      fromCurrency: fields.toCurrency,
-      toCurrency: fields.fromCurrency,
-      fromAmount: "",
-      toAmount: "",
-    });
+    if (newDir === "OUT") {
+      const newTo = fields.toCurrency === "USD" ? "VND" : fields.toCurrency;
+      onChange({ ...fields, direction: "OUT", fromCurrency: "USD", toCurrency: newTo, fromAmount: "", toAmount: "" });
+    } else {
+      const newFrom = fields.fromCurrency === "USD" ? "VND" : fields.fromCurrency;
+      onChange({ ...fields, direction: "IN", fromCurrency: newFrom, toCurrency: "USD", fromAmount: "", toAmount: "" });
+    }
   };
 
   const [liveRate, setLiveRate] = useState<number | null>(null);
@@ -249,7 +305,7 @@ function ExchangeFormBody({
             }`}
           >
             <ArrowRight className="w-3.5 h-3.5" />
-            ແລກ USD → FCY
+            ແລກເງິນຕາ
           </button>
           <button
             type="button"
@@ -261,7 +317,7 @@ function ExchangeFormBody({
             }`}
           >
             <ArrowLeftRight className="w-3.5 h-3.5" />
-            ແລກ FCY ຄືນ USD
+            ແລກກັບຄືນ
           </button>
         </div>
       </div>
@@ -376,31 +432,35 @@ function ExchangeFormBody({
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-muted-foreground mb-1.5">ໃບບິນ / ສະລິບ</label>
-        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFileChange} />
-        {receiptUrl ? (
-          <div className="flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2">
-            <ImageIcon className="w-4 h-4 text-primary shrink-0" />
-            <span className="text-xs text-primary flex-1 truncate">ອັບໂຫຼດສຳເລັດ</span>
-            <button
-              type="button"
-              onClick={() => onChange({ ...fields, receiptUrl: null })}
-              className="text-xs text-muted-foreground hover:text-destructive"
-            >
-              ລຶບ
-            </button>
+        <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
+          ໃບບິນ / ສະລິບ
+          {receiptUrls.length > 0 && (
+            <span className="ml-2 text-[10px] font-normal bg-primary/10 text-primary px-1.5 py-0.5 rounded-full">
+              {receiptUrls.length} ຮູບ
+            </span>
+          )}
+        </label>
+        <input ref={fileRef} type="file" accept="image/*,application/pdf" multiple className="hidden" onChange={onFileChange} />
+        {receiptUrls.length > 0 && (
+          <div className="grid grid-cols-4 gap-2 mb-2">
+            {receiptUrls.map((url, idx) => (
+              <FormReceiptThumbnail
+                key={idx}
+                url={url}
+                onRemove={() => onChange({ ...fields, receiptUrls: receiptUrls.filter((_, i) => i !== idx) })}
+              />
+            ))}
           </div>
-        ) : (
-          <button
-            type="button"
-            onClick={onUploadClick}
-            disabled={uploading}
-            className="w-full flex items-center justify-center gap-2 rounded-lg border border-dashed border-border/60 bg-muted/20 py-3 text-sm text-muted-foreground hover:border-primary/40 hover:text-foreground transition-colors disabled:opacity-50"
-          >
-            {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImageIcon className="w-4 h-4" />}
-            {uploading ? "ກຳລັງອັບໂຫຼດ..." : "ແຕ່ງຮູບໃບສະລິບ"}
-          </button>
         )}
+        <button
+          type="button"
+          onClick={onUploadClick}
+          disabled={uploading}
+          className="w-full flex items-center justify-center gap-2 rounded-lg border border-dashed border-border/60 bg-muted/20 py-2.5 text-sm text-muted-foreground hover:border-primary/40 hover:text-foreground transition-colors disabled:opacity-50"
+        >
+          {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImageIcon className="w-4 h-4" />}
+          {uploading ? "ກຳລັງອັບໂຫຼດ..." : receiptUrls.length > 0 ? "ເພີ່ມຮູບ" : "ແຕ່ງຮູບໃບສະລິບ"}
+        </button>
       </div>
     </div>
   );
@@ -414,22 +474,28 @@ function useUploadReceipt() {
 
   const handleFileChange = async (
     e: React.ChangeEvent<HTMLInputElement>,
-    onSuccess: (objectPath: string) => void,
+    onSuccess: (objectPaths: string[]) => void,
   ) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files ?? []);
+    if (!files.length) return;
     setUploading(true);
     try {
-      const { uploadURL, objectPath } = await requestUpload.mutateAsync({
-        data: { name: file.name, size: file.size, contentType: file.type },
-      });
-      await fetch(uploadURL, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
-      onSuccess(objectPath);
-      toast({ title: "ອັບໂຫຼດສຳເລັດ" });
+      const paths = await Promise.all(
+        files.map(async (file) => {
+          const { uploadURL, objectPath } = await requestUpload.mutateAsync({
+            data: { name: file.name, size: file.size, contentType: file.type },
+          });
+          await fetch(uploadURL, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
+          return objectPath;
+        }),
+      );
+      onSuccess(paths);
+      toast({ title: files.length > 1 ? `ອັບໂຫຼດ ${files.length} ຮູບສຳເລັດ` : "ອັບໂຫຼດສຳເລັດ" });
     } catch {
       toast({ variant: "destructive", title: "ອັບໂຫຼດລົ້ມເຫລວ" });
     } finally {
       setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
     }
   };
 
@@ -457,7 +523,7 @@ function AddExchangeForm({ tripId, onSave, onCancel }: AddExchangeFormProps) {
     toCurrency: "VND",
     toAmount: "",
     notes: "",
-    receiptUrl: null,
+    receiptUrls: [],
   });
 
   const createMutation = useCreateExchangeLog();
@@ -486,7 +552,7 @@ function AddExchangeForm({ tripId, onSave, onCancel }: AddExchangeFormProps) {
           toCurrency: fields.toCurrency,
           toAmount: toNum,
           exchangeRate,
-          receiptUrl: fields.receiptUrl ?? null,
+          receiptUrl: serializeReceiptUrls(fields.receiptUrls),
           notes: fields.notes.trim() || null,
         },
       });
@@ -505,7 +571,7 @@ function AddExchangeForm({ tripId, onSave, onCancel }: AddExchangeFormProps) {
         onUploadClick={() => fileRef.current?.click()}
         fileRef={fileRef}
         onFileChange={(e) =>
-          handleFileChange(e, (path) => setFields((f) => ({ ...f, receiptUrl: path })))
+          handleFileChange(e, (paths) => setFields((f) => ({ ...f, receiptUrls: [...f.receiptUrls, ...paths] })))
         }
       />
       <DialogFooter className="gap-2 pt-2">
@@ -538,7 +604,7 @@ function EditExchangeForm({ tripId, log, onSave, onCancel }: EditExchangeFormPro
     toCurrency: log.toCurrency,
     toAmount: String(log.toAmount),
     notes: log.notes ?? "",
-    receiptUrl: log.receiptUrl ?? null,
+    receiptUrls: parseReceiptUrls(log.receiptUrl ?? null),
   });
 
   const updateMutation = useUpdateExchangeLog();
@@ -568,7 +634,7 @@ function EditExchangeForm({ tripId, log, onSave, onCancel }: EditExchangeFormPro
           toCurrency: fields.toCurrency,
           toAmount: toNum,
           exchangeRate,
-          receiptUrl: fields.receiptUrl ?? null,
+          receiptUrl: serializeReceiptUrls(fields.receiptUrls),
           notes: fields.notes.trim() || null,
         },
       });
@@ -587,7 +653,7 @@ function EditExchangeForm({ tripId, log, onSave, onCancel }: EditExchangeFormPro
         onUploadClick={() => fileRef.current?.click()}
         fileRef={fileRef}
         onFileChange={(e) =>
-          handleFileChange(e, (path) => setFields((f) => ({ ...f, receiptUrl: path })))
+          handleFileChange(e, (paths) => setFields((f) => ({ ...f, receiptUrls: [...f.receiptUrls, ...paths] })))
         }
       />
       <DialogFooter className="gap-2 pt-2">
@@ -672,7 +738,7 @@ function ExchangeLogEntry({ log, tripId, isLocked, onDeleted, onEdited }: Exchan
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          {log.receiptUrl && <ReceiptThumb url={log.receiptUrl} label="ໃບສະລິບ" />}
+          {log.receiptUrl && <ReceiptThumb url={log.receiptUrl} />}
           {!isLocked && (
             <>
               {confirming ? (
