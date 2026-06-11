@@ -928,4 +928,20 @@ describe("POST /api/trips/:tripId/status — notification payloads", () => {
       message: 'Test User ໄດ້ສົ່ງ "Test Trip" ຄືນຫຼັງຈາກການແກ້ໄຂ',
     });
   });
+
+  it("sends no notification when RESUBMITTED and approverId equals the acting user", async () => {
+    // user.id = 1, approverId = 1 → no notification (self-approval guard)
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "REJECTED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    state.updatedTripRow = makeTripRow({ status: "ACTIVE", approverId: 1 });
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "ACTIVE" });
+
+    expect(res.status).toBe(200);
+    expect(state.insertedNotificationValues).toBeNull();
+  });
 });
