@@ -238,6 +238,39 @@ export async function buildTripExcel(tripId: number): Promise<Buffer> {
 
   autoFitColumns(ws3);
 
+  // ── Sheet 4: Advance Records ──────────────────────────────────────────────
+  const ws4 = wb.addWorksheet("Advance Records");
+
+  const advHeaders = ws4.addRow([
+    "Date", "Given By", "Amount", "Currency", "Amount (LAK)", "Note",
+  ]);
+  headerStyle(ws4, advHeaders);
+  ws4.views = [{ state: "frozen", ySplit: 1 }];
+
+  for (const { rec, givenByName } of advanceRows) {
+    const r = ws4.addRow([
+      fmtDate(rec.givenAt),
+      givenByName ?? "",
+      fmt(rec.amount),
+      rec.currency,
+      fmt(rec.amountLak),
+      rec.note ?? "",
+    ]);
+    r.getCell(3).numFmt = "#,##0.00";
+    r.getCell(5).numFmt = "#,##0";
+  }
+
+  if (advanceRows.length > 0) {
+    const totalRow = ws4.addRow([
+      "TOTAL", "", "", "", fmt(totalAdvance), "",
+    ]);
+    totalRow.font = { bold: true };
+    totalRow.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE8EBF5" } };
+    totalRow.getCell(5).numFmt = "#,##0";
+  }
+
+  autoFitColumns(ws4);
+
   // ── Serialize ─────────────────────────────────────────────────────────────
   const arrayBuffer = await wb.xlsx.writeBuffer();
   return Buffer.from(arrayBuffer);

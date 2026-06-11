@@ -329,15 +329,51 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
 
   if (advanceRows.length > 0) {
     ctx.y -= 6;
-    ensureSpace(ctx, 14);
-    drawText(ctx, "Advance Cash Records:", MARGIN + 4, { size: 9, font: ctx.bold });
+    ensureSpace(ctx, 16);
+    drawText(ctx, "Advance Cash Disbursements:", MARGIN + 4, { size: 9, font: ctx.bold });
     ctx.y -= 14;
+
+    // Table header
+    const advColW = [80, 120, 90, 90, 80];   // date, given-by, amount, LAK equiv, note
+    const advHeaders = ["Date", "Given By", "Amount", "LAK Equiv.", "Note"];
+    ensureSpace(ctx, 16);
+    ctx.page.drawRectangle({ x: MARGIN, y: ctx.y - 14, width: COL_WIDTH, height: 16, color: rgb(0.9, 0.92, 0.96) });
+    let axh = MARGIN + 2;
+    advHeaders.forEach((h, i) => {
+      ctx.page.drawText(h, { x: axh, y: ctx.y - 11, size: 7, font: boldFont, color: rgb(0.1, 0.1, 0.1) });
+      axh += advColW[i];
+    });
+    ctx.y -= 18;
+    drawLine(ctx, MARGIN, ctx.y, MARGIN + COL_WIDTH);
+    ctx.y -= 2;
+
     for (const { rec, givenByName } of advanceRows) {
       ensureSpace(ctx, 12);
-      const adv = `  ${fmtDate(rec.givenAt)}  ${fmt(rec.amount)} ${rec.currency}  (${fmt(rec.amountLak)} LAK)  Given by: ${givenByName ?? ""}`;
-      drawText(ctx, adv, MARGIN + 4, { size: 8 });
+      const origAmt = `${fmt(rec.amount)} ${rec.currency}`;
+      const lakEquiv = rec.currency !== "LAK" ? `${fmt(rec.amountLak)} LAK` : "-";
+      const vals = [
+        fmtDate(rec.givenAt),
+        (givenByName ?? "").substring(0, 18),
+        origAmt,
+        lakEquiv,
+        (rec.note ?? "").substring(0, 20),
+      ];
+      let axv = MARGIN + 2;
+      vals.forEach((v, i) => {
+        ctx.page.drawText(v, { x: axv, y: ctx.y, size: 7, font: regularFont, color: rgb(0, 0, 0) });
+        axv += advColW[i];
+      });
       ctx.y -= 12;
+      drawLine(ctx, MARGIN, ctx.y, MARGIN + COL_WIDTH, rgb(0.88, 0.88, 0.88));
+      ctx.y -= 1;
     }
+
+    // Totals row
+    ensureSpace(ctx, 16);
+    ctx.page.drawRectangle({ x: MARGIN, y: ctx.y - 14, width: COL_WIDTH, height: 16, color: rgb(0.9, 0.92, 0.96) });
+    ctx.page.drawText("TOTAL", { x: MARGIN + 2, y: ctx.y - 11, size: 7, font: boldFont, color: rgb(0.1, 0.1, 0.1) });
+    ctx.page.drawText(`${fmt(totalAdvanceLak)} LAK`, { x: MARGIN + 2 + advColW[0] + advColW[1] + advColW[2], y: ctx.y - 11, size: 7, font: boldFont, color: rgb(0.1, 0.1, 0.1) });
+    ctx.y -= 22;
   }
   ctx.y -= 6;
 
