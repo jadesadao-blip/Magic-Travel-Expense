@@ -16,3 +16,4 @@
 - [employee_levels level_number column](employee-levels-level-number.md) — table now has level_number INTEGER (1-8) added via ALTER TABLE; IDs are 11-18 (serial was advanced); use employeeLevelsTable.levelNumber not usersTable.employeeLevelId for the API.
 - [Summary API date serialization](summary-api-date-serialization.md) — drizzle-orm returns Date objects for timestamp columns; Zod schemas expecting strings will throw; always .toISOString() before parse().
 - [e2e avoid networkidle with SSE](e2e-networkidle-sse.md) — waitForLoadState("networkidle") blocks forever when an SSE endpoint is open; wait for specific testid/text elements instead.
+- [Exchange rate orientation](exchange-rate-orientation.md) — exchange form/ledger always show "1 strong = X weak" (orientRate) to avoid VND→USD rounding to 0; received derived synchronously, edit seeds from saved amounts.

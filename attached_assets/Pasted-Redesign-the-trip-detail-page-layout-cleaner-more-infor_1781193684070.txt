@@ -1,0 +1,90 @@
+Redesign the trip detail page layout — cleaner, more informative, modern.
+
+════════════════════════════════════
+SECTION 1 — HEADER (ມີຢູ່ແລ້ວ, ປັບນ້ອຍ)
+════════════════════════════════════
+Row: [← back] [Trip Name] [Status badge]
+     [date range] · [destination] · [trip code AIDC-VN-26-001]
+Right: [ສະຫຼຸບ button — yellow if trip ended] [ດາວໂຫລດ button]
+
+════════════════════════════════════
+SECTION 2 — STAT CARDS (ປັບໃໝ່)
+════════════════════════════════════
+3 cards in a row:
+Card 1: ຈ່າຍໄປແລ້ວ | ₭X | progress bar | X% ຂອງງົບ
+Card 2: ງົບທັງໝົດ | $X USD | = ₭X (converted)
+Card 3: ຍັງເຫຼືອ | $X | ສີຂຽວ
+
+Fix: Card 2 must read from trip.advance_amounts (all currencies)
+     Show primary currency (USD) with LAK equivalent below
+
+════════════════════════════════════
+SECTION 3 — 2-COLUMN ROW (ເພີ່ມໃໝ່)
+════════════════════════════════════
+Left card: ຜູ້ເດີນທາງ (X ທ່ານ)
+  - Avatar circle + full name for each participant
+  - Level badge + per diem rate per day
+  - If female + L8 President: show "⚠️ 70% rule applies"
+  
+Right card: ກຳນົດການ
+  - ໄລຍະເວລາ: X ວັນ
+  - ວັນທີ: DD–DD month YYYY
+  - ສະຖານະ: "ວັນທີ X ຂອງ Y" (e.g. day 2 of 3)
+  - Small timeline bar showing progress
+
+════════════════════════════════════
+SECTION 4 — ເງິນລ່ວງໜ້າ & ອັດຕາ (ປັບໃໝ່)
+════════════════════════════════════
+Show each advance currency as its own mini card in a row:
+  [USD $22,000 | 1 USD = ₭22,000]
+  [CNY ¥3,000  | 1 CNY = ₭3,000]
+  [VND ₫1      | 1 VND = ₭1    ]
+Remove the current large dark "ສະຫຼຸບງົບແຮງຕາມສະກຸນ" block
+Replace with compact multi-currency pills
+
+════════════════════════════════════
+SECTION 5 — ງົບຕາມໝວດໝູ່ (ປັບໃໝ່)
+════════════════════════════════════
+Each category = 1 row with progress bar:
+  I.  ຄ່າປີ້ຍົນ (2 ຄົນ)    ₭0 / ₭10,000,000  [░░░░░░] 0%
+  II. ອັດຕາກິນ (2 ຄົນ)    ₭0 / ₭10,000,000  [░░░░░░] 0%
+  III.ຄ່າທີ່ພັກ             ₭0 / ₭X           [░░░░░░] 0%
+  IV. ຄ່າວີຊາ              ₭0 / ₭X           [░░░░░░] 0%
+  V.  ເງິນແຮ               ₭0 / ₭X           [░░░░░░] 0%
+
+FIX: Do NOT show duplicate rows (e.g., I × 2 for 2 participants)
+Group sub-items under ONE category row
+Click category row to expand and see per-person breakdown
+
+════════════════════════════════════
+SECTION 6 — ທາງແລກເງິນ (ມີຢູ່ແລ້ວ)
+════════════════════════════════════
+Keep as-is but fix:
+- Tab labels: "ແລກເງິນຕາ" / "ແລກກັບຄືນ" (not FCY)
+- Rate field must be editable (user types actual shop rate)
+- Multi-image receipt upload
+
+════════════════════════════════════
+SECTION 7 — ສະສາງເງິນແຮ / LEDGER (ເພີ່ມໃໝ່)
+════════════════════════════════════
+Add a new "ສະສາງເງິນແຮ" section showing running balance:
+
+Display as a table:
+  ວັນທີ | ລາຍການ | USD ເຂົ້າ | USD ອອກ | ຍອດ USD | VND ເຂົ້າ | VND ອອກ | ຍອດ VND
+  
+Rows come from:
+  - Advance given = + (IN)
+  - Exchange USD→VND = USD out, VND in
+  - Exchange VND→USD = VND out, USD in  
+  - Each expense = currency out
+
+Show current running balance at the top as summary:
+  "ຍອດ USD ຄົ່ງ: $X | ຍອດ VND ຄົ່ງ: ₫X"
+
+════════════════════════════════════
+SECTION 8 — ລາຍການຄ່າໃຊ້ຈ່າຍ (ມີຢູ່ແລ້ວ)
+════════════════════════════════════
+Keep but add:
+- Filter bar: [ທັງໝົດ] [ໝວດ] [ວັນທີ] [ບໍ່ມີໃບບິນ]
+- Each expense row: date | category chip | description | amount | receipt icon
+- "ບໍ່ມີໃບບິນ" badge on expenses marked no-bill

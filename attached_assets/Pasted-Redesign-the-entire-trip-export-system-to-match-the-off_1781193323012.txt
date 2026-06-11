@@ -1,0 +1,110 @@
+Redesign the entire trip export system to match the official AIDC company template.
+Test trip: "ໄປຮ່າໂນຍ2" (trip ID 453) — $22,000 USD + ¥3,000 CNY advance, 2 participants.
+
+════════════════════════════════════════════
+PART A: EXCEL — Full redesign to match template
+════════════════════════════════════════════
+
+Sheet 1 name: "ແຜນງົບ & ສະສາງ"
+
+HEADER BLOCK:
+ROW 1:  ສາທາລະນະລັດ ປະຊາທິປະໄຕ ປະຊາຊົນລາວ  [centered, merged]
+ROW 2:  ສັນຕິພາບ ເອກະລາດ ປະຊາທິປະໄຕ ເອກະພາບ ວັດທະນາຖາວອນ  [centered]
+ROW 3:  --------==== oOo ====--------
+ROW 4:  (blank)
+ROW 5:  [right] ບໍລິສັດ ເອເຊຍລົງທືນ, ພັດທະນາ ແລະ ກໍ່ສ້າງ ຈໍາກັດຜູ້ດຽວ
+ROW 6:  [right] ຕຶກ NNN ຊັ້ນ 5 ບ້ານໂພນສີນວນ ເມືອງສີສັດຕະນາກ ນະຄອນຫຼວງ
+ROW 7:  [right] ໂທ: [phone] ແຟັກ: [fax]  ← from company_settings table
+ROW 8:  ໂຄງການ: [trip.project_code]  (full code: AIDC-VN-26-001)
+ROW 9:  ໜ້າວຽກ: ເດີນທາງ[destination] ໃນວັນທີ [start]–[end] [month] [year]
+ROW 10: ແຜນງົບປະມານ ແລະ ສະສາງ  [bold, centered]
+ROW 11: (blank)
+
+TABLE COLUMNS (row 12–13 merged header):
+  A: ລ/ດ
+  B: ເນື້ອໃນ  (wide, merged)
+  C–E: ມູນຄ່າງົບປະມານ → LAK | [FCY] | USD
+  F–H: ມູນຄ່າຈ່າຍຕົວຈິງ → LAK | [FCY] | USD
+  I–K: ມູນຄ່າຍັງເຫຼືອ → LAK | [FCY] | USD
+  L: ໝາຍເຫດ
+  [FCY] = trip's destination currency (VND for Vietnam, CNY for China, etc.)
+
+TABLE SECTIONS:
+I.  ຄ່າປີ້ຍົນໄປ-ກັບ
+    → one row per participant (FULL name, not abbreviated)
+    → budget from budget_categories, actual from daily_expenses
+
+II. ອັດຕາກິນຂອງພະນັກງານ
+    → one row per participant showing calculation formula:
+      "[Name] ([Level]) ເດີນທາງ [dates]
+       ອັດຕາກິນ [rate]$*[days]ມື້=[total]$"
+    → if female + L8 President in trip:
+      "[rate]$*70%=[adjusted]$*[days]ມື້=[total]$"
+
+III. ຄ່າທີ່ພັກ ຂອງພະນັກງານ
+    → one row per room: "[Name] ເດີນທາງ [dates], ອັດຕາ 1ມື້=[rate]$"
+
+IV. ຄ່າວີຊ່າ
+    → rows from budget_categories section IV
+
+V.  ເງິນແຮ
+    → rows from budget_categories section V (show actual sub-item names)
+
+VI. ສະສາງເງິນແຮ  ← RUNNING CASH LEDGER
+    → every actual expense from daily_expenses, in date order
+    → show running balance after each line (decreasing)
+    → format: date | description | FCY amount | running balance
+
+TOTAL ROW: ລວມທັງໝົດ | SUM(LAK) | SUM(FCY) | SUM(USD)
+
+FOOTER SIGNATURE:
+  ຜູ້ຢັ້ງຢືນ  |  ພະແນກການເງິນ  |  ຜູ້ສະຫຼຸບ
+
+────────────────────────────────────────────
+Sheet 2: "ໃບຢັ້ງຢືນ (ບໍ່ມີໃບບິນ)"
+Same company header.
+Title: ໃບຢັ້ງຢືນການຈ່າຍເງິນທີ່ບໍ່ມີໃບບິນ
+Columns: ລ/ດ | ລາຍການ | ພາກສ່ວນ/ຕຳແໜ່ງ | LAK | FCY | USD | ໝາຍເຫດ
+Footer: ລວມທັງໝົດ + ຂຽນເປັນໂຕໜັງສື: [Lao words]
+Signature: ຜູ້ຢັ້ງຢືນ | ພະແນກການເງິນ | ຜູ້ສະຫຼຸບ
+────────────────────────────────────────────
+
+NUMBER FORMAT in all cells:
+  LAK: #,##0  (no decimals, with commas)
+  USD/CNY/VND: #,##0.00
+
+COMPANY SETTINGS:
+Add to company_settings table (Admin can edit in Settings page):
+  company_name, address, phone, fax
+  Defaults: ບໍລິສັດ ເອເຊຍລົງທືນ, ພັດທະນາ ແລະ ກໍ່ສ້າງ ຈໍາກັດຜູ້ດຽວ
+            ຕຶກ NNN ຊັ້ນ 5 ບ້ານໂພນສີນວນ, 021 410 051, 021 410 050
+
+════════════════════════════════════════════
+PART B: PDF — Fix bugs in existing report
+════════════════════════════════════════════
+
+FIX 1 — Translate ALL headers to Lao:
+  "Trip Summary" → "ສະຫຼຸບການເດີນທາງ"
+  "Budget vs Actual" → "ງົບທຽບກັບການຈ່າຍຈິງ"
+  "Expense Timeline" → "ລາຍການຄ່າໃຊ້ຈ່າຍ"
+  "Advance & Settlement" → "ເງິນລ່ວງໜ້າ ແລະ ການສະສາງ"
+  "Status History" → "ປະຫວັດສະຖານະ"
+  Field labels: bilingual "Owner / ເຈົ້າຂອງ:"
+
+FIX 2 — Group duplicate categories:
+  I. ຄ່າປີ້ຍົນໄປ-ກັບ  [total]
+    └ [Name 1]  [amount]
+    └ [Name 2]  [amount]
+  (not two separate rows with same header)
+
+FIX 3 — Show advance amounts (currently shows 0):
+  Read from trips advance fields. Show per currency:
+  USD $22,000 = ₭484,000,000
+  CNY ¥3,000 = ₭9,000,000
+
+FIX 4 — Add participants section:
+  ຜູ້ເດີນທາງ (2 ທ່ານ)
+  1. [Full Name] — L8 (ປະທານ) — $100/ວັນ
+  2. [Full Name] — L4 — $70/ວັນ
+
+FIX 5 — Show full trip code (AIDC-VN-26-001 not just "AIDC")

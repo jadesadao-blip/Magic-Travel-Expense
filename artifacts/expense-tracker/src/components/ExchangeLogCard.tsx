@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { format } from "date-fns";
 import {
-  ArrowRight, ArrowLeftRight, Plus, Trash2, Receipt, Loader2, RefreshCcw, ImageIcon, Zap, Pencil, X,
+  ArrowRight, ArrowLeftRight, Plus, Trash2, Receipt, Loader2, RefreshCcw, ImageIcon, Pencil, X,
 } from "lucide-react";
 import {
   useListExchangeLogs,
@@ -58,6 +58,35 @@ function getCurrencySymbol(c: string): string {
 function fmtAmt(val: number, currency: string): string {
   const decimals = ["LAK", "VND", "KRW", "JPY"].includes(currency) ? 0 : 2;
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: decimals, minimumFractionDigits: 0 }).format(val);
+}
+
+// Approximate per-unit value ranking so the rate is always shown as
+// "1 [stronger currency] = X [weaker currency]" (avoids "1 VND = 0 USD").
+const CURRENCY_STRENGTH: Record<string, number> = {
+  GBP: 110, EUR: 100, USD: 90, SGD: 80, MYR: 60, CNY: 55, THB: 50, JPY: 40, KRW: 30, LAK: 20, VND: 10,
+};
+
+function curStrength(c: string): number {
+  return CURRENCY_STRENGTH[c] ?? 50;
+}
+
+interface OrientedRate {
+  flipped: boolean;
+  unitCur: string;
+  perCur: string;
+  value: number;
+}
+
+// canonRate = units of toCur per 1 fromCur. Returns the display orientation
+// where the stronger currency is the "1" unit.
+function orientRate(fromCur: string, toCur: string, canonRate: number): OrientedRate {
+  const flipped = curStrength(toCur) > curStrength(fromCur);
+  return {
+    flipped,
+    unitCur: flipped ? toCur : fromCur,
+    perCur: flipped ? fromCur : toCur,
+    value: flipped ? (canonRate > 0 ? 1 / canonRate : 0) : canonRate,
+  };
 }
 
 function DateSelectFields({
@@ -223,7 +252,7 @@ interface ExchangeFormBodyProps {
 function ExchangeFormBody({
   fields, onChange, uploading, onUploadClick, fileRef, onFileChange,
 }: ExchangeFormBodyProps) {
-  const { direction, exchangeDate, fromCurrency, fromAmount, toCurrency, toAmount, notes, receiptUrls } = fields;
+  const { direction, exchangeDate, fromCurrency, fromAmount, toCurrency, notes, receiptUrls } = fields;
 
   const handleDirectionChange = (newDir: ExchangeDirection) => {
     if (newDir === direction) return;
@@ -237,12 +266,25 @@ function ExchangeFormBody({
   };
 
   const [liveRate, setLiveRate] = useState<number | null>(null);
-  const [rateFetchedAt, setRateFetchedAt] = useState<number | null>(null);
   const [rateFetching, setRateFetching] = useState(false);
-  const autoFilledRef = useRef(false);
+  const [rateStr, setRateStr] = useState("");
+  const rateAutoRef = useRef(true);
+  const didInitRef = useRef(false);
   const fetchSeqRef = useRef(0);
   const fieldsRef = useRef(fields);
   fieldsRef.current = fields;
+
+  // Always express the rate as "1 [stronger currency] = X [weaker currency]".
+  const flipped = curStrength(toCurrency) > curStrength(fromCurrency);
+  const unitCur = flipped ? toCurrency : fromCurrency;
+  const perCur = flipped ? fromCurrency : toCurrency;
+  const toDisplayRate = (canon: number) => (flipped ? (canon > 0 ? 1 / canon : 0) : canon);
+  const toCanonRate = (display: number) => (flipped ? (display > 0 ? 1 / display : 0) : display);
+  const fmtRateStr = (v: number): string => {
+    if (v <= 0) return "";
+    const dec = v >= 100 ? 0 : v >= 1 ? 4 : 6;
+    return Number(v.toFixed(dec)).toString();
+  };
 
   const loadLiveRate = useCallback(async (from: string, to: string) => {
     if (from === to) return;
@@ -251,40 +293,86 @@ function ExchangeFormBody({
     const result = await fetchLiveRateFromApi(from, to);
     if (seq !== fetchSeqRef.current) return;
     setLiveRate(result.rate);
-    setRateFetchedAt(result.fetchedAt);
     setRateFetching(false);
   }, []);
 
+  // Initialise on mount (seed rate from existing amounts when editing) and
+  // reset/refetch whenever the currency pair changes.
   useEffect(() => {
-    autoFilledRef.current = false;
-    onChange({ ...fieldsRef.current, toAmount: "" });
+    if (!didInitRef.current) {
+      didInitRef.current = true;
+      const f = parseFloat(fieldsRef.current.fromAmount) || 0;
+      const t = parseFloat(fieldsRef.current.toAmount) || 0;
+      if (f > 0 && t > 0) {
+        const fl = curStrength(toCurrency) > curStrength(fromCurrency);
+        const canon = t / f;
+        setRateStr(fmtRateStr(fl ? 1 / canon : canon));
+        rateAutoRef.current = false;
+      }
+      loadLiveRate(fromCurrency, toCurrency);
+      return;
+    }
+    rateAutoRef.current = true;
+    setRateStr("");
     setLiveRate(null);
-    setRateFetchedAt(null);
     setRateFetching(false);
     loadLiveRate(fromCurrency, toCurrency);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fromCurrency, toCurrency, loadLiveRate]);
 
+  // Auto-fill the rate from the live market rate until the user edits it.
   useEffect(() => {
     if (liveRate === null || liveRate <= 0) return;
-    const from = parseFloat(fromAmount);
-    if (from > 0 && (fieldsRef.current.toAmount === "" || autoFilledRef.current)) {
-      const computed = from * liveRate;
+    if (!rateAutoRef.current) return;
+    const newRateStr = fmtRateStr(toDisplayRate(liveRate));
+    setRateStr(newRateStr);
+    const canon = toCanonRate(parseFloat(newRateStr) || 0);
+    const f = parseFloat(fieldsRef.current.fromAmount) || 0;
+    if (f > 0 && canon > 0) {
       const decimals = ["LAK", "VND", "KRW", "JPY"].includes(toCurrency) ? 0 : 2;
-      onChange({ ...fieldsRef.current, toAmount: Number(computed.toFixed(decimals)).toString() });
-      autoFilledRef.current = true;
+      const newTo = Number((f * canon).toFixed(decimals)).toString();
+      if (newTo !== fieldsRef.current.toAmount) {
+        onChange({ ...fieldsRef.current, toAmount: newTo });
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fromAmount, liveRate]);
-
-  const handleToAmountChange = (v: string) => {
-    autoFilledRef.current = false;
-    onChange({ ...fields, toAmount: v });
-  };
+  }, [liveRate]);
 
   const fromNum = parseFloat(fromAmount) || 0;
-  const toNum = parseFloat(toAmount) || 0;
-  const exchangeRate = fromNum > 0 && toNum > 0 ? toNum / fromNum : 0;
+  const displayRateNum = parseFloat(rateStr) || 0;
+  const canonRate = toCanonRate(displayRateNum);
+  const receivedNum = fromNum > 0 && canonRate > 0 ? fromNum * canonRate : 0;
+  const marketDisplayRate = liveRate !== null && liveRate > 0 ? toDisplayRate(liveRate) : null;
+
+  // Compute the received amount (toAmount) from amount × rate. Kept authoritative
+  // and updated synchronously in the input handlers so saving never reads a stale value.
+  const computeToAmount = (fromStr: string, canon: number): string => {
+    const f = parseFloat(fromStr) || 0;
+    if (f <= 0 || canon <= 0) return "";
+    const decimals = ["LAK", "VND", "KRW", "JPY"].includes(toCurrency) ? 0 : 2;
+    return Number((f * canon).toFixed(decimals)).toString();
+  };
+
+  const handleFromAmountChange = (v: string) => {
+    onChange({ ...fieldsRef.current, fromAmount: v, toAmount: computeToAmount(v, canonRate) });
+  };
+
+  const handleRateChange = (v: string) => {
+    rateAutoRef.current = false;
+    setRateStr(v);
+    const canon = toCanonRate(parseFloat(v) || 0);
+    onChange({ ...fieldsRef.current, toAmount: computeToAmount(fieldsRef.current.fromAmount, canon) });
+  };
+
+  const handleResetRate = () => {
+    rateAutoRef.current = true;
+    if (marketDisplayRate !== null) {
+      const newRateStr = fmtRateStr(marketDisplayRate);
+      setRateStr(newRateStr);
+      const canon = toCanonRate(parseFloat(newRateStr) || 0);
+      onChange({ ...fieldsRef.current, toAmount: computeToAmount(fieldsRef.current.fromAmount, canon) });
+    }
+    loadLiveRate(fromCurrency, toCurrency);
+  };
 
   const set = (key: keyof ExchangeFormFields) => (val: string | null) =>
     onChange({ ...fields, [key]: val });
@@ -353,72 +441,82 @@ function ExchangeFormBody({
         </div>
       </div>
 
-      {/* Live rate indicator */}
-      <div className="flex items-center gap-1.5 min-h-[20px]">
-        {rateFetching && (
-          <>
-            <Loader2 className="w-3 h-3 animate-spin text-muted-foreground/60" />
-            <span className="text-[11px] text-muted-foreground/60">ກຳລັງດຶງອັດຕາ...</span>
-          </>
-        )}
-        {!rateFetching && liveRate !== null && rateFetchedAt !== null && (
-          <>
-            <Zap className="w-3 h-3 text-amber-400 shrink-0" />
-            <span className="text-[11px] text-amber-400 font-semibold">
-              ອັດຕາຕະຫຼາດ: 1 {fromCurrency} = {fmtAmt(liveRate, toCurrency)} {toCurrency}
-            </span>
-            <span className="text-[11px] text-muted-foreground/50 ml-1">
-              · ດຶງເວລາ {format(new Date(rateFetchedAt), "HH:mm")}
-            </span>
-          </>
-        )}
-        {!rateFetching && liveRate === null && fromCurrency !== toCurrency && (
-          <span className="text-[11px] text-muted-foreground/40">ບໍ່ສາມາດດຶງອັດຕາໄດ້</span>
-        )}
+      <div>
+        <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
+          ຈໍານວນທີ່ຈ່າຍ ({fromCurrency})
+        </label>
+        <input
+          type="number"
+          min="0"
+          step="any"
+          value={fromAmount}
+          onChange={(e) => handleFromAmountChange(e.target.value)}
+          placeholder="0"
+          className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+        />
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
-            ຈໍານວນ ({fromCurrency})
-          </label>
+      {/* Editable exchange rate (shop rate) */}
+      <div>
+        <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
+          ອັດຕາແລກປ່ຽນ (ຕາມຮ້ານ)
+        </label>
+        <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-muted/20 px-3 py-2 text-sm">
+            <span className="font-num tabular-nums">1</span>
+            <span className="text-xs font-bold text-muted-foreground">{unitCur}</span>
+          </div>
+          <span className="shrink-0 text-muted-foreground">=</span>
           <input
             type="number"
             min="0"
             step="any"
-            value={fromAmount}
-            onChange={(e) => onChange({ ...fields, fromAmount: e.target.value })}
+            value={rateStr}
+            onChange={(e) => handleRateChange(e.target.value)}
             placeholder="0"
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm font-num tabular-nums focus:outline-none focus:ring-2 focus:ring-primary"
           />
+          <span className="shrink-0 text-xs font-bold text-muted-foreground">{perCur}</span>
         </div>
-        <div>
-          <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
-            ໄດ້ຮັບ ({toCurrency})
-            {autoFilledRef.current && liveRate !== null && (
-              <span className="ml-1 text-[10px] text-amber-400 font-normal">(ອັດຕາຕະຫຼາດ)</span>
-            )}
-          </label>
-          <input
-            type="number"
-            min="0"
-            step="any"
-            value={toAmount}
-            onChange={(e) => handleToAmountChange(e.target.value)}
-            placeholder="0"
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-          />
+        <div className="flex items-center gap-1.5 mt-1.5 min-h-[18px]">
+          {rateFetching && (
+            <>
+              <Loader2 className="w-3 h-3 animate-spin text-muted-foreground/60" />
+              <span className="text-[11px] text-muted-foreground/60">ກຳລັງດຶງອັດຕາຕະຫຼາດ...</span>
+            </>
+          )}
+          {!rateFetching && marketDisplayRate !== null && (
+            <>
+              <span className="text-[11px] text-muted-foreground/60">
+                ອັດຕາຕະຫຼາດ: {fmtAmt(marketDisplayRate, perCur)}
+              </span>
+              <button
+                type="button"
+                onClick={handleResetRate}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-400 transition-colors hover:text-amber-300"
+                title="ດຶງອັດຕາຕະຫຼາດໃໝ່"
+              >
+                <RefreshCcw className="w-3 h-3" />
+                ດຶງໃໝ່
+              </button>
+            </>
+          )}
+          {!rateFetching && marketDisplayRate === null && fromCurrency !== toCurrency && (
+            <span className="text-[11px] text-muted-foreground/40">ບໍ່ສາມາດດຶງອັດຕາຕະຫຼາດໄດ້</span>
+          )}
         </div>
       </div>
 
-      {exchangeRate > 0 && (
-        <div className="flex items-center gap-2 rounded-lg bg-primary/8 border border-primary/20 px-3 py-2">
-          <RefreshCcw className="w-3.5 h-3.5 text-primary shrink-0" />
-          <span className="text-xs text-primary font-semibold">
-            ອັດຕາ: 1 {fromCurrency} = {fmtAmt(exchangeRate, toCurrency)} {toCurrency}
-          </span>
+      {/* Received (auto-calculated from amount × rate) */}
+      <div>
+        <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
+          ໄດ້ຮັບ ({toCurrency})
+        </label>
+        <div className="flex w-full items-center justify-between rounded-lg border border-primary/20 bg-primary/8 px-3 py-2.5 text-base font-num font-bold tabular-nums text-primary">
+          <span>{receivedNum > 0 ? fmtAmt(receivedNum, toCurrency) : "0"}</span>
+          <span className="text-xs font-normal text-primary/70">{getCurrencySymbol(toCurrency)}</span>
         </div>
-      )}
+      </div>
 
       <div>
         <label className="block text-xs font-semibold text-muted-foreground mb-1.5">ໝາຍເຫດ (ທາງເລືອກ)</label>
@@ -729,7 +827,10 @@ function ExchangeLogEntry({ log, tripId, isLocked, onDeleted, onEdited }: Exchan
           </div>
           <div className="flex items-center gap-3 mt-0.5">
             <span className="text-[10px] text-muted-foreground/60 font-mono">
-              ອັດຕາ {fmtAmt(log.exchangeRate, log.toCurrency)} {log.toCurrency}/{log.fromCurrency}
+              {(() => {
+                const o = orientRate(log.fromCurrency, log.toCurrency, log.exchangeRate);
+                return `ອັດຕາ 1 ${o.unitCur} = ${fmtAmt(o.value, o.perCur)} ${o.perCur}`;
+              })()}
             </span>
             {log.notes && (
               <span className="text-[10px] text-muted-foreground/50 truncate max-w-[120px]">· {log.notes}</span>
