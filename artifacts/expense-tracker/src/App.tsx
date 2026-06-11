@@ -26,6 +26,7 @@ import AdminTemplates from "@/pages/admin/templates";
 import AdminDeletedRecords from "@/pages/admin/deletedRecords";
 import ApprovalsPage from "@/pages/approvals";
 import AdvancesPage from "@/pages/advances";
+import BatchExportPage from "@/pages/batch-export";
 
 // ---------------------------------------------------------------------------
 // Dev-only components
@@ -292,6 +293,7 @@ function ProtectedRoutes() {
                 <Route path="/settings" component={Settings} />
                 <Route path="/approvals" component={ApprovalsPage} />
                 <Route path="/advances" component={AdvancesPage} />
+                <Route path="/batch-export" component={BatchExportPage} />
                 <Route path="/admin/categories" component={AdminCategories} />
                 <Route path="/admin/users" component={AdminUsers} />
                 <Route path="/admin/levels" component={AdminLevels} />

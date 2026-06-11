@@ -1,6 +1,6 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, Plane, Settings as SettingsIcon, ShieldCheck, Users, ClipboardCheck, Layers, Tag, Wallet, TableProperties, Bell, LayoutTemplate, Trash2 } from "lucide-react";
+import { LayoutDashboard, Plane, Settings as SettingsIcon, ShieldCheck, Users, ClipboardCheck, Layers, Tag, Wallet, TableProperties, Bell, LayoutTemplate, FileDown, Trash2 } from "lucide-react";
 import { useGetCurrentUser, useListTrips, getListTripsQueryKey } from "@workspace/api-client-react";
 import { useQuery } from "@tanstack/react-query";
 
@@ -14,6 +14,8 @@ export default function AppLayout({ children }: AppLayoutProps) {
   const isManager = user?.role === "PRESIDENT" || user?.role === "ADMIN";
   const canSeeAdvancesLedger =
     user?.role === "PRESIDENT" || user?.role === "FINANCE" || user?.role === "ADMIN";
+  const canBatchExport =
+    user?.role === "FINANCE" || user?.role === "ADMIN" || user?.role === "SUPER_ADMIN";
 
   const { data: tripsPage } = useListTrips(undefined, {
     query: { queryKey: getListTripsQueryKey(), enabled: isManager },
@@ -39,6 +41,9 @@ export default function AppLayout({ children }: AppLayoutProps) {
       : []),
     ...(canSeeAdvancesLedger
       ? [{ href: "/advances", label: "ລາຍການຜູ້ເບີກເງິນ", icon: Wallet }]
+      : []),
+    ...(canBatchExport
+      ? [{ href: "/batch-export", label: "Batch Export", icon: FileDown }]
       : []),
     { href: "/settings", label: "ຕັ້ງຄ່າ", icon: SettingsIcon },
     ...(user?.role === "ADMIN"

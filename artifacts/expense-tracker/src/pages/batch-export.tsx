@@ -1,0 +1,209 @@
+import React, { useState } from "react";
+import { useLocation } from "wouter";
+import { useGetCurrentUser } from "@workspace/api-client-react";
+import { ArrowLeft, ShieldAlert, Download, FileSpreadsheet, Loader2 } from "lucide-react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { useToast } from "@/hooks/use-toast";
+
+const TRIP_STATUSES: { value: string; label: string }[] = [
+  { value: "DRAFT",     label: "Draft" },
+  { value: "ACTIVE",    label: "Active" },
+  { value: "SUBMITTED", label: "Submitted" },
+  { value: "APPROVED",  label: "Approved" },
+  { value: "CLEARED",   label: "Cleared" },
+  { value: "REJECTED",  label: "Rejected" },
+];
+
+function canBatchExport(role: string | undefined): boolean {
+  return role === "FINANCE" || role === "ADMIN" || role === "SUPER_ADMIN";
+}
+
+export default function BatchExportPage() {
+  const [, setLocation] = useLocation();
+  const { data: currentUser, isLoading: userLoading } = useGetCurrentUser();
+  const { toast } = useToast();
+
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
+  const [isDownloading, setIsDownloading] = useState(false);
+
+  function toggleStatus(value: string) {
+    setSelectedStatuses((prev) =>
+      prev.includes(value) ? prev.filter((s) => s !== value) : [...prev, value],
+    );
+  }
+
+  async function handleDownload() {
+    setIsDownloading(true);
+    try {
+      const params = new URLSearchParams();
+      if (fromDate) params.set("from", fromDate);
+      if (toDate) params.set("to", toDate);
+      selectedStatuses.forEach((s) => params.append("status", s));
+
+      const res = await fetch(`/api/export/excel?${params.toString()}`);
+
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error((body as { error?: string }).error ?? `HTTP ${res.status}`);
+      }
+
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const now = new Date().toISOString().split("T")[0];
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `trips_batch_${now}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+
+      toast({ title: "ດາວໂຫຼດສຳເລັດ", description: `trips_batch_${now}.xlsx` });
+    } catch (err) {
+      toast({
+        title: "ດາວໂຫຼດລົ້ມເຫລວ",
+        description: err instanceof Error ? err.message : "Unknown error",
+        variant: "destructive",
+      });
+    } finally {
+      setIsDownloading(false);
+    }
+  }
+
+  if (userLoading) {
+    return (
+      <div className="flex items-center justify-center py-24">
+        <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (!canBatchExport(currentUser?.role)) {
+    return (
+      <div className="flex flex-col items-center justify-center py-24 gap-4 text-center">
+        <ShieldAlert className="w-12 h-12 text-muted-foreground" />
+        <p className="text-base font-semibold">ບໍ່ມີສິດເຂົ້າເຖິງ</p>
+        <p className="text-sm text-muted-foreground">ໜ້ານີ້ສຳລັບ Finance ແລະ Admin ເທົ່ານັ້ນ</p>
+        <button
+          onClick={() => setLocation("/dashboard")}
+          className="text-sm px-4 py-2 rounded-lg border border-border hover:bg-muted"
+        >
+          ກັບຄືນ
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6 pb-20 animate-in fade-in slide-in-from-bottom-4 duration-400 max-w-lg">
+      {/* Header */}
+      <div className="flex items-center gap-3">
+        <button
+          onClick={() => setLocation("/dashboard")}
+          className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-muted"
+        >
+          <ArrowLeft className="w-5 h-5" />
+        </button>
+        <div>
+          <h1 className="text-xl font-bold">Batch Export</h1>
+          <p className="text-xs text-muted-foreground">ດາວໂຫຼດ Excel ຫຼາຍການເດີນທາງພ້ອມກັນ</p>
+        </div>
+      </div>
+
+      <Card className="border-border/60">
+        <CardContent className="p-5 space-y-6">
+          {/* Date range */}
+          <div className="space-y-3">
+            <p className="text-sm font-semibold">ຊ່ວງວັນທີ (ທາງເລືອກ)</p>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs text-muted-foreground">ຈາກວັນທີ</label>
+                <Input
+                  type="date"
+                  value={fromDate}
+                  onChange={(e) => setFromDate(e.target.value)}
+                  max={toDate || undefined}
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs text-muted-foreground">ຫາວັນທີ</label>
+                <Input
+                  type="date"
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                  min={fromDate || undefined}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Status filter */}
+          <div className="space-y-3">
+            <p className="text-sm font-semibold">ສະຖານະ (ທາງເລືອກ — ບໍ່ເລືອກ = ທັງໝົດ)</p>
+            <div className="grid grid-cols-2 gap-2">
+              {TRIP_STATUSES.map((s) => {
+                const checked = selectedStatuses.includes(s.value);
+                return (
+                  <button
+                    key={s.value}
+                    type="button"
+                    onClick={() => toggleStatus(s.value)}
+                    className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm font-medium transition-colors text-left ${
+                      checked
+                        ? "border-primary bg-primary/10 text-primary"
+                        : "border-border bg-muted/30 text-muted-foreground hover:bg-muted"
+                    }`}
+                  >
+                    <span
+                      className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${
+                        checked ? "bg-primary border-primary" : "border-muted-foreground/40"
+                      }`}
+                    >
+                      {checked && (
+                        <svg viewBox="0 0 12 12" className="w-2.5 h-2.5 text-primary-foreground" fill="none">
+                          <path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      )}
+                    </span>
+                    {s.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Summary line */}
+          <div className="flex items-center gap-2 text-xs text-muted-foreground border-t border-border pt-4">
+            <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              {selectedStatuses.length === 0
+                ? "ທຸກສະຖານະ"
+                : selectedStatuses.join(", ")}
+              {fromDate || toDate
+                ? ` · ${fromDate || "ເລີ່ມ"} → ${toDate || "ປັດຈຸບັນ"}`
+                : " · ທຸກຊ່ວງເວລາ"}
+            </span>
+          </div>
+
+          {/* Download button */}
+          <button
+            type="button"
+            onClick={handleDownload}
+            disabled={isDownloading}
+            className="w-full h-11 rounded-xl bg-primary text-primary-foreground font-bold text-sm flex items-center justify-center gap-2 hover:bg-primary/90 active:scale-95 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            {isDownloading ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Download className="w-4 h-4" />
+            )}
+            {isDownloading ? "ກຳລັງສ້າງໄຟລ໌..." : "ດາວໂຫຼດ Excel"}
+          </button>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
