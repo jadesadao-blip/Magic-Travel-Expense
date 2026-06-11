@@ -486,6 +486,8 @@ export interface TripSummary {
   balance: number;
   balanceType: TripSummaryBalanceType;
   advanceAmountLak?: number;
+  totalAdvanceLak?: number;
+  remainingAdvanceLak?: number;
   settlementAmount?: number;
   settlementDirection?: TripSummarySettlementDirection;
   settlement?: TripSummarySettlement;

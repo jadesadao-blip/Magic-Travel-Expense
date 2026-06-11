@@ -935,4 +935,76 @@ describe("GET /api/trips/:tripId/summary", () => {
     expect(nb.limitLak).toBeNull();
     expect(nb.isOverLimit).toBe(false);
   });
+
+  // -------------------------------------------------------------------------
+  // Advance cash totals — totalAdvanceLak / remainingAdvanceLak
+  // -------------------------------------------------------------------------
+
+  it("returns totalAdvanceLak=0 and remainingAdvanceLak=0 when no advance cash records exist and no expenses have been recorded", async () => {
+    state.advanceCashRecordRows = [];
+    state.categoryRows = [makeCategoryRow(1, "Meals", 300000)];
+    state.spentByCategoryRows = [];
+    state.spentByTripRows = [];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty("totalAdvanceLak", 0);
+    expect(res.body).toHaveProperty("remainingAdvanceLak", 0);
+  });
+
+  it("computes totalAdvanceLak as the sum of all advance cash record amountLak values", async () => {
+    state.advanceCashRecordRows = [
+      {
+        record: {
+          id: 1, tripId: 10, amount: 500, currency: "USD", exchangeRate: 20000,
+          amountLak: 10000000, givenById: 2, givenAt: "2025-06-01T08:00:00Z",
+          note: null, createdAt: "2025-06-01T08:00:00Z",
+        },
+        givenByName: "Finance Manager",
+      },
+      {
+        record: {
+          id: 2, tripId: 10, amount: 200, currency: "USD", exchangeRate: 20000,
+          amountLak: 4000000, givenById: 2, givenAt: "2025-06-02T08:00:00Z",
+          note: "Top-up", createdAt: "2025-06-02T08:00:00Z",
+        },
+        givenByName: "Finance Manager",
+      },
+    ];
+    state.categoryRows = [makeCategoryRow(1, "Meals", 20000000)];
+    state.spentByCategoryRows = [{ categoryId: 1, total: 8000000 }];
+    state.spentByTripRows = [{ tripId: 10, total: 8000000 }];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    // totalAdvanceLak = 10 000 000 + 4 000 000
+    expect(res.body).toHaveProperty("totalAdvanceLak", 14000000);
+    // remainingAdvanceLak = totalAdvanceLak − totalSpent = 14 000 000 − 8 000 000
+    expect(res.body).toHaveProperty("remainingAdvanceLak", 6000000);
+  });
+
+  it("returns a negative remainingAdvanceLak when totalSpent exceeds totalAdvanceLak", async () => {
+    state.advanceCashRecordRows = [
+      {
+        record: {
+          id: 3, tripId: 10, amount: 100, currency: "USD", exchangeRate: 20000,
+          amountLak: 2000000, givenById: 2, givenAt: "2025-06-01T08:00:00Z",
+          note: null, createdAt: "2025-06-01T08:00:00Z",
+        },
+        givenByName: "Finance Manager",
+      },
+    ];
+    state.categoryRows = [makeCategoryRow(1, "Accommodation", 5000000)];
+    state.spentByCategoryRows = [{ categoryId: 1, total: 3500000 }];
+    state.spentByTripRows = [{ tripId: 10, total: 3500000 }];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty("totalAdvanceLak", 2000000);
+    // 2 000 000 − 3 500 000 = −1 500 000
+    expect(res.body).toHaveProperty("remainingAdvanceLak", -1500000);
+  });
 });

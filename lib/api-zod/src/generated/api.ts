@@ -584,6 +584,8 @@ export const GetTripSummaryResponse = zod.object({
   "balance": zod.number(),
   "balanceType": zod.enum(['REFUND', 'REIMBURSE', 'BALANCED']),
   "advanceAmountLak": zod.number().optional(),
+  "totalAdvanceLak": zod.number().optional(),
+  "remainingAdvanceLak": zod.number().optional(),
   "settlementAmount": zod.number().optional(),
   "settlementDirection": zod.enum(['REIMBURSE', 'RETURN', 'SETTLED']).optional(),
   "settlement": zod.object({
