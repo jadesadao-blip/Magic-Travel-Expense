@@ -1089,7 +1089,7 @@ router.get(
     const row = await loadTripWithOwner(params.data.tripId);
     if (!row) { res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" }); return; }
     const user = req.appUser!;
-    if (row.trip.ownerId !== user.id && !canSeeAllTrips(user)) {
+    if (row.trip.ownerId !== user.id && user.role !== "MANAGER" && !canSeeAllTrips(user)) {
       res.status(403).json({ error: "Forbidden" }); return;
     }
     const logs = await db

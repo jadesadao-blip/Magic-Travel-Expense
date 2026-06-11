@@ -98,7 +98,7 @@ vi.mock("../lib/auth", () => ({
     next();
   },
   canSeeAllTrips: (user: any) =>
-    ["MANAGER", "PRESIDENT", "FINANCE", "ADMIN", "SUPER_ADMIN"].includes(user.role),
+    ["PRESIDENT", "FINANCE", "ADMIN", "SUPER_ADMIN"].includes(user.role),
   isSuperAdmin: (user: any) => user.role === "SUPER_ADMIN",
 }));
 

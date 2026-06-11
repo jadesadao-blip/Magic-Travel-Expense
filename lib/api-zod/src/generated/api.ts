@@ -229,7 +229,8 @@ export const CreateTripBody = zod.object({
   "accommodationRate": zod.number(),
   "levelNumber": zod.number().nullish()
 })).optional(),
-  "noBillLimitLak": zod.number().nullish()
+  "noBillLimitLak": zod.number().nullish(),
+  "templateId": zod.number().nullish()
 })
 
 
