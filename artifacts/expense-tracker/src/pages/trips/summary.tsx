@@ -98,6 +98,7 @@ export default function TripSummary() {
   };
 
   const [advanceOpen, setAdvanceOpen] = useState(true);
+  const [ratesOpen, setRatesOpen] = useState(true);
 
   const handleSubmitForApproval = async () => {
     if (!tripId) return;
@@ -289,21 +290,32 @@ export default function TripSummary() {
 
           {/* Exchange Rates */}
           {exchangeRates.length > 0 && (
-            <div className="bg-card rounded-xl border border-border/50 p-4">
-              <div className="flex items-center gap-2 mb-3">
-                <TrendingUp className="w-4 h-4 text-primary" />
-                <span className="text-xs text-muted-foreground">ອັດຕາແລກປ່ຽນ (Exchange Rates)</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                {exchangeRates.map((r) => (
-                  <div key={r.currency} className="flex items-center justify-between bg-muted/50 rounded-lg px-3 py-2">
-                    <span className="text-xs font-bold text-muted-foreground">{r.currency}</span>
-                    <span className="text-sm font-num font-bold tabular-nums">
-                      {getCurrencySymbol(r.currency)}1 = ₭{new Intl.NumberFormat("en-LA", { maximumFractionDigits: 0 }).format(r.rate)}
-                    </span>
-                  </div>
-                ))}
-              </div>
+            <div className="space-y-3">
+              <button
+                className="w-full flex items-center justify-between"
+                onClick={() => setRatesOpen((o) => !o)}
+                aria-expanded={ratesOpen}
+                aria-label="Toggle exchange rates"
+              >
+                <h3 className="font-bold flex items-center gap-2">
+                  <TrendingUp className="w-4 h-4 text-muted-foreground" />
+                  ອັດຕາແລກປ່ຽນ
+                </h3>
+                {ratesOpen ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
+              </button>
+
+              {ratesOpen && (
+                <div className="grid grid-cols-2 gap-2">
+                  {exchangeRates.map((r) => (
+                    <div key={r.currency} className="flex items-center justify-between bg-muted/50 rounded-lg px-3 py-2">
+                      <span className="text-xs font-bold text-muted-foreground">{r.currency}</span>
+                      <span className="text-sm font-num font-bold tabular-nums">
+                        {getCurrencySymbol(r.currency)}1 = ₭{new Intl.NumberFormat("en-LA", { maximumFractionDigits: 0 }).format(r.rate)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>

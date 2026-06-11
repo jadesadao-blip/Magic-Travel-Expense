@@ -22,7 +22,7 @@
 
 import React from "react";
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import type { TripSummary as TripSummaryData } from "@workspace/api-client-react";
 
 // ---------------------------------------------------------------------------
@@ -192,6 +192,49 @@ describe("TripSummary — exchange rates section", () => {
     expect(
       screen.queryByText(/ອັດຕາແລກປ່ຽນ/)
     ).not.toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tests — exchange rates toggle (collapse / re-expand)
+// ---------------------------------------------------------------------------
+
+describe("TripSummary — exchange rates toggle", () => {
+  it("shows the rates grid by default (expanded)", () => {
+    mockSummary();
+    mockTrip({ exchangeRates: EXCHANGE_RATES });
+
+    render(<TripSummary />);
+
+    expect(screen.getByText("USD")).toBeInTheDocument();
+    expect(screen.getByText("THB")).toBeInTheDocument();
+  });
+
+  it("collapses the rates grid when the toggle button is clicked", () => {
+    mockSummary();
+    mockTrip({ exchangeRates: EXCHANGE_RATES });
+
+    render(<TripSummary />);
+
+    const toggleBtn = screen.getByRole("button", { name: /toggle exchange rates/i });
+    fireEvent.click(toggleBtn);
+
+    expect(screen.queryByText("USD")).not.toBeInTheDocument();
+    expect(screen.queryByText("THB")).not.toBeInTheDocument();
+  });
+
+  it("re-expands the rates grid when the toggle button is clicked again", () => {
+    mockSummary();
+    mockTrip({ exchangeRates: EXCHANGE_RATES });
+
+    render(<TripSummary />);
+
+    const toggleBtn = screen.getByRole("button", { name: /toggle exchange rates/i });
+    fireEvent.click(toggleBtn);
+    fireEvent.click(toggleBtn);
+
+    expect(screen.getByText("USD")).toBeInTheDocument();
+    expect(screen.getByText("THB")).toBeInTheDocument();
   });
 });
 
