@@ -53,28 +53,28 @@ const DOMESTIC = [
   { levelNumber: 8, levelName: "ທ່ານປະທານ (The President)",            mealRate: 600_000, hotelRate: 1_080_000 },
 ] as const;
 
-type OverseasEntry = { country: string; rates: Record<number, number> };
+type OverseasEntry = { country: string; countryCode: string; rates: Record<number, number> };
 const OVERSEAS: OverseasEntry[] = [
-  { country: "ກຳປູເຈຍ (Cambodia)",              rates: { 1: 50, 2: 60, 3: 60, 4: 70, 5: 70, 6: 80,  7: 90,  8: 100 } },
-  { country: "ໄທ (Thailand)",                   rates: { 1: 50, 2: 60, 3: 60, 4: 70, 5: 70, 6: 80,  7: 90,  8: 110 } },
-  { country: "ຫວຽດນາມ (Vietnam)",               rates: { 1: 50, 2: 60, 3: 60, 4: 70, 5: 70, 6: 80,  7: 90,  8: 100 } },
-  { country: "ມຽນມາ (Myanmar)",                 rates: { 1: 50, 2: 60, 3: 60, 4: 70, 5: 70, 6: 80,  7: 90,  8: 110 } },
-  { country: "ຈີນ/ຮົງກົງ (China/HK)",           rates: { 1: 60, 2: 70, 3: 70, 4: 80, 5: 80, 6: 90,  7: 100, 8: 120 } },
-  { country: "ມາເລເຊຍ/ອິນໂດ (Malaysia/Indonesia)", rates: { 1: 60, 2: 70, 3: 70, 4: 80, 5: 80, 6: 90, 7: 100, 8: 120 } },
-  { country: "ສິງກະໂປ (Singapore)",             rates: { 1: 60, 2: 70, 3: 70, 4: 80, 5: 80, 6: 90,  7: 100, 8: 120 } },
-  { country: "ອິນເດຍ (India)",                  rates: { 1: 50, 2: 60, 3: 60, 4: 70, 5: 70, 6: 80,  7: 90,  8: 100 } },
-  { country: "ຍີ່ປຸ່ນ (Japan)",                 rates: { 1: 70, 2: 90, 3: 90, 4: 100, 5: 100, 6: 110, 7: 120, 8: 150 } },
-  { country: "ເກົາຫຼີໃຕ້ (South Korea)",         rates: { 1: 60, 2: 70, 3: 70, 4: 80, 5: 80, 6: 90,  7: 100, 8: 120 } },
-  { country: "ອາເມລິກາ (America)",              rates: { 1: 70, 2: 80, 3: 80, 4: 100, 5: 100, 6: 110, 7: 120, 8: 150 } },
-  { country: "ອົດສະຕຣາລີ/NZ (Australia/NZ)",   rates: { 1: 70, 2: 80, 3: 80, 4: 100, 5: 100, 6: 110, 7: 120, 8: 150 } },
-  { country: "ຢູໂລບ (Europe)",                  rates: { 1: 70, 2: 80, 3: 80, 4: 100, 5: 100, 6: 110, 7: 120, 8: 150 } },
+  { country: "ກຳປູເຈຍ (Cambodia)",              countryCode: "KH",  rates: { 1: 50, 2: 60, 3: 60, 4: 70, 5: 70, 6: 80,  7: 90,  8: 100 } },
+  { country: "ໄທ (Thailand)",                   countryCode: "TH",  rates: { 1: 50, 2: 60, 3: 60, 4: 70, 5: 70, 6: 80,  7: 90,  8: 110 } },
+  { country: "ຫວຽດນາມ (Vietnam)",               countryCode: "VN",  rates: { 1: 50, 2: 60, 3: 60, 4: 70, 5: 70, 6: 80,  7: 90,  8: 100 } },
+  { country: "ມຽນມາ (Myanmar)",                 countryCode: "MM",  rates: { 1: 50, 2: 60, 3: 60, 4: 70, 5: 70, 6: 80,  7: 90,  8: 110 } },
+  { country: "ຈີນ/ຮົງກົງ (China/HK)",           countryCode: "CN",  rates: { 1: 60, 2: 70, 3: 70, 4: 80, 5: 80, 6: 90,  7: 100, 8: 120 } },
+  { country: "ມາເລເຊຍ/ອິນໂດ (Malaysia/Indonesia)", countryCode: "MY", rates: { 1: 60, 2: 70, 3: 70, 4: 80, 5: 80, 6: 90, 7: 100, 8: 120 } },
+  { country: "ສິງກະໂປ (Singapore)",             countryCode: "SG",  rates: { 1: 60, 2: 70, 3: 70, 4: 80, 5: 80, 6: 90,  7: 100, 8: 120 } },
+  { country: "ອິນເດຍ (India)",                  countryCode: "IN",  rates: { 1: 50, 2: 60, 3: 60, 4: 70, 5: 70, 6: 80,  7: 90,  8: 100 } },
+  { country: "ຍີ່ປຸ່ນ (Japan)",                 countryCode: "JP",  rates: { 1: 70, 2: 90, 3: 90, 4: 100, 5: 100, 6: 110, 7: 120, 8: 150 } },
+  { country: "ເກົາຫຼີໃຕ້ (South Korea)",         countryCode: "KR",  rates: { 1: 60, 2: 70, 3: 70, 4: 80, 5: 80, 6: 90,  7: 100, 8: 120 } },
+  { country: "ອາເມລິກາ (America)",              countryCode: "US",  rates: { 1: 70, 2: 80, 3: 80, 4: 100, 5: 100, 6: 110, 7: 120, 8: 150 } },
+  { country: "ອົດສະຕຣາລີ/NZ (Australia/NZ)",   countryCode: "AU",  rates: { 1: 70, 2: 80, 3: 80, 4: 100, 5: 100, 6: 110, 7: 120, 8: 150 } },
+  { country: "ຢູໂລບ (Europe)",                  countryCode: "EU",  rates: { 1: 70, 2: 80, 3: 80, 4: 100, 5: 100, 6: 110, 7: 120, 8: 150 } },
 ];
 
 async function seedAllowances() {
   console.log("\n📍 Domestic Allowances (employee_levels):\n");
   for (const d of DOMESTIC) {
     const [existing] = await db
-      .select()
+      .select({ id: employeeLevelsTable.id, levelNumber: employeeLevelsTable.levelNumber })
       .from(employeeLevelsTable)
       .where(eq(employeeLevelsTable.levelNumber, d.levelNumber));
 
@@ -101,10 +101,10 @@ async function seedAllowances() {
       const level = Number(lvlStr);
       await db
         .insert(overseasAllowancesTable)
-        .values({ country: entry.country, level, mealRate })
+        .values({ country: entry.country, countryCode: entry.countryCode, level, mealRate })
         .onConflictDoUpdate({
-          target: [overseasAllowancesTable.country, overseasAllowancesTable.level],
-          set: { mealRate },
+          target: [overseasAllowancesTable.countryCode, overseasAllowancesTable.level],
+          set: { mealRate, country: entry.country },
         });
     }
     console.log(`  ✓ ${entry.country}`);
@@ -141,7 +141,9 @@ function slugify(name: string): string {
 async function seedCompanyUsers() {
   console.log("\n👥 Company Users:\n");
 
-  const allLevels = await db.select().from(employeeLevelsTable);
+  const allLevels = await db
+    .select({ id: employeeLevelsTable.id, levelNumber: employeeLevelsTable.levelNumber })
+    .from(employeeLevelsTable);
   const levelMap = new Map(allLevels.map((l) => [l.levelNumber, l.id]));
 
   if (levelMap.size === 0) {
