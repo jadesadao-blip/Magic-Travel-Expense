@@ -95,7 +95,7 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 export default function Dashboard() {
-  const { data: summary, isLoading: summaryLoading } = useGetDashboard({
+  const { data: summary, isLoading: summaryLoading, isError: summaryError, refetch: refetchSummary } = useGetDashboard({
     query: { queryKey: getGetDashboardQueryKey() },
   });
   const { data: user } = useGetCurrentUser({
@@ -116,13 +116,19 @@ export default function Dashboard() {
         return r.json();
       }),
     staleTime: 3 * 60 * 1000,
+    retry: false,
   });
 
   const { data: companyAnalytics } = useQuery<CompanyAnalytics>({
     queryKey: ["/api/analytics/company"],
-    queryFn: () => fetch("/api/analytics/company").then((r) => r.json()),
+    queryFn: () =>
+      fetch("/api/analytics/company").then((r) => {
+        if (!r.ok) throw new Error("company analytics fetch failed");
+        return r.json();
+      }),
     enabled: isExec,
     staleTime: 3 * 60 * 1000,
+    retry: false,
   });
 
   const [tab, setTab] = useState<TripFilterStatus>("all");
@@ -159,7 +165,25 @@ export default function Dashboard() {
     );
   }
 
-  if (!summary) return null;
+  if (summaryError || !summary) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4 text-center px-4">
+        <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center">
+          <AlertTriangle className="w-6 h-6 text-destructive" />
+        </div>
+        <div className="space-y-1">
+          <p className="font-semibold">ໂຫຼດຂໍ້ມູນບໍ່ໄດ້</p>
+          <p className="text-sm text-muted-foreground">ກະລຸນາກວດສອບການເຊື່ອມຕໍ່ ຫຼື ລອງໃໝ່</p>
+        </div>
+        <button
+          onClick={() => refetchSummary()}
+          className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors"
+        >
+          ລອງໃໝ່
+        </button>
+      </div>
+    );
+  }
 
   const avatarUrl = clerkUser?.imageUrl;
   const initials = getInitials(user?.fullName || "U");

@@ -119,7 +119,11 @@ function ClerkQueryClientCacheInvalidator() {
     const unsubscribe = addListener(({ user }) => {
       const userId = user?.id ?? null;
       if (prevUserIdRef.current !== undefined && prevUserIdRef.current !== userId) {
-        qc.clear();
+        if (userId === null) {
+          qc.clear();
+        } else {
+          void qc.invalidateQueries();
+        }
       }
       prevUserIdRef.current = userId;
     });
