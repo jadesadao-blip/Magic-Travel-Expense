@@ -79,6 +79,7 @@ export default function TripSummaryScreen() {
 
   const { data: summary, isLoading } = useGetTripSummary(Number(tripId));
   const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
+  const [expandedDays, setExpandedDays] = useState<Set<number>>(new Set());
 
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
   const s = makeStyles(colors);
@@ -90,6 +91,18 @@ export default function TripSummaryScreen() {
         next.delete(id);
       } else {
         next.add(id);
+      }
+      return next;
+    });
+  }
+
+  function toggleDay(dayNumber: number) {
+    setExpandedDays((prev) => {
+      const next = new Set(prev);
+      if (next.has(dayNumber)) {
+        next.delete(dayNumber);
+      } else {
+        next.add(dayNumber);
       }
       return next;
     });
@@ -358,15 +371,66 @@ export default function TripSummaryScreen() {
       {summary.days && summary.days.length > 0 && (
         <View style={s.card}>
           <Text style={s.sectionTitle}>ສະຫຼຸບຕາມວັນ</Text>
-          {summary.days.map((day) => (
-            <View key={day.dayNumber} style={s.dayRow}>
-              <Text style={s.dayLabel}>ວັນທີ {day.dayNumber}</Text>
-              <Text style={s.dayDate}>{day.date}</Text>
-              <Text style={s.dayAmount}>
-                ₭ {Math.round(day.totalLak).toLocaleString("en-US")}
-              </Text>
-            </View>
-          ))}
+          {summary.days.map((day, i) => {
+            const isDayExpanded = expandedDays.has(day.dayNumber);
+            return (
+              <View key={day.dayNumber}>
+                {i > 0 && <View style={s.divider} />}
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() => toggleDay(day.dayNumber)}
+                  style={s.dayRow}
+                  accessibilityRole="button"
+                  accessibilityLabel={`ວັນທີ ${day.dayNumber}, ${day.date}, ₭ ${Math.round(day.totalLak).toLocaleString("en-US")}`}
+                  accessibilityState={{ expanded: isDayExpanded }}
+                >
+                  <Text style={s.dayLabel}>ວັນທີ {day.dayNumber}</Text>
+                  <Text style={s.dayDate}>{day.date}</Text>
+                  <View style={s.dayRight}>
+                    <Text style={s.dayAmount}>
+                      ₭ {Math.round(day.totalLak).toLocaleString("en-US")}
+                    </Text>
+                    {isDayExpanded ? (
+                      <ChevronUp size={14} color={colors.mutedForeground} />
+                    ) : (
+                      <ChevronDown size={14} color={colors.mutedForeground} />
+                    )}
+                  </View>
+                </TouchableOpacity>
+
+                {isDayExpanded && (
+                  <View style={s.dayExpenseList}>
+                    {day.expenses.length === 0 ? (
+                      <Text style={s.dayNoExpenses}>ບໍ່ມີລາຍຈ່າຍ</Text>
+                    ) : (
+                      day.expenses.map((exp, ei) => (
+                        <View key={exp.id} style={[s.dayExpenseRow, ei > 0 && s.dayExpenseRowBorder]}>
+                          <View style={s.dayExpenseLeft}>
+                            <Text style={s.dayExpenseCat}>
+                              {exp.categoryName ?? "ບໍ່ມີໝວດ"}
+                            </Text>
+                            <Text style={s.dayExpenseDesc} numberOfLines={1}>
+                              {exp.description}
+                            </Text>
+                          </View>
+                          <View style={s.dayExpenseRight}>
+                            <Text style={s.dayExpenseAmount}>
+                              {getCurrencySymbol(exp.currency)}{formatAmountDecimals(exp.amountPaid, exp.currency)} {exp.currency}
+                            </Text>
+                            {exp.currency !== "LAK" && (
+                              <Text style={s.dayExpenseLak}>
+                                ≈ ₭ {Math.round(exp.amountLak).toLocaleString("en-US")}
+                              </Text>
+                            )}
+                          </View>
+                        </View>
+                      ))
+                    )}
+                  </View>
+                )}
+              </View>
+            );
+          })}
         </View>
       )}
     </ScrollView>
@@ -504,9 +568,7 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
     dayRow: {
       flexDirection: "row",
       alignItems: "center",
-      paddingVertical: 8,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.border,
+      paddingVertical: 10,
       gap: 8,
     },
     dayLabel: {
@@ -521,10 +583,68 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       color: colors.mutedForeground,
       flex: 1,
     },
+    dayRight: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
     dayAmount: {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 13,
       color: colors.foreground,
+    },
+    dayExpenseList: {
+      backgroundColor: colors.muted,
+      borderRadius: colors.radius / 2,
+      paddingHorizontal: 12,
+      paddingVertical: 4,
+      marginBottom: 4,
+    },
+    dayNoExpenses: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 13,
+      color: colors.mutedForeground,
+      paddingVertical: 8,
+      textAlign: "center",
+    },
+    dayExpenseRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "flex-start",
+      paddingVertical: 8,
+    },
+    dayExpenseRowBorder: {
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    dayExpenseLeft: {
+      flex: 1,
+      paddingRight: 8,
+    },
+    dayExpenseCat: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      marginBottom: 2,
+    },
+    dayExpenseDesc: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 13,
+      color: colors.foreground,
+    },
+    dayExpenseRight: {
+      alignItems: "flex-end",
+    },
+    dayExpenseAmount: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 13,
+      color: colors.foreground,
+    },
+    dayExpenseLak: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
+      marginTop: 2,
     },
     advanceRow: {
       flexDirection: "row",
