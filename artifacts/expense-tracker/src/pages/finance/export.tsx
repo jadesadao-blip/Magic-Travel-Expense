@@ -89,6 +89,8 @@ export default function FinanceExportPage() {
   const [history, setHistory] = useState<ExportLog[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyFilter, setHistoryFilter] = useState("");
+  const [historyDateFrom, setHistoryDateFrom] = useState("");
+  const [historyDateTo, setHistoryDateTo] = useState("");
 
   const canAccess =
     currentUser?.role === "FINANCE" ||
@@ -382,16 +384,40 @@ export default function FinanceExportPage() {
             ປະຫວັດການສົ່ງອອກ
           </CardTitle>
           {isAdmin && (
-            <div className="relative mt-2">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
-              <Input
-                data-testid="history-user-filter"
-                type="text"
-                placeholder="ຄົ້ນຫາຕາມຊື່ / ລະຫັດພະນັກງານ..."
-                value={historyFilter}
-                onChange={(e) => setHistoryFilter(e.target.value)}
-                className="pl-8 h-8 text-xs"
-              />
+            <div className="space-y-2 mt-2">
+              <div className="relative">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
+                <Input
+                  data-testid="history-user-filter"
+                  type="text"
+                  placeholder="ຄົ້ນຫາຕາມຊື່ / ລະຫັດພະນັກງານ..."
+                  value={historyFilter}
+                  onChange={(e) => setHistoryFilter(e.target.value)}
+                  className="pl-8 h-8 text-xs"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <Label className="text-[11px] text-muted-foreground">ຈາກວັນທີ</Label>
+                  <Input
+                    data-testid="history-date-from"
+                    type="date"
+                    value={historyDateFrom}
+                    onChange={(e) => setHistoryDateFrom(e.target.value)}
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[11px] text-muted-foreground">ຫາວັນທີ</Label>
+                  <Input
+                    data-testid="history-date-to"
+                    type="date"
+                    value={historyDateTo}
+                    onChange={(e) => setHistoryDateTo(e.target.value)}
+                    className="h-8 text-xs"
+                  />
+                </div>
+              </div>
             </div>
           )}
         </CardHeader>
@@ -406,9 +432,17 @@ export default function FinanceExportPage() {
             </p>
           ) : (() => {
               const filtered = history.filter((log) => {
-                if (!isAdmin || !historyFilter.trim()) return true;
-                const q = historyFilter.trim().toLowerCase();
-                return (log.displayName ?? "").toLowerCase().includes(q);
+                if (isAdmin && historyFilter.trim()) {
+                  const q = historyFilter.trim().toLowerCase();
+                  if (!(log.displayName ?? "").toLowerCase().includes(q)) return false;
+                }
+                if (isAdmin && (historyDateFrom || historyDateTo)) {
+                  const d = new Date(log.exportedAt);
+                  const localDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+                  if (historyDateFrom && localDate < historyDateFrom) return false;
+                  if (historyDateTo && localDate > historyDateTo) return false;
+                }
+                return true;
               });
               if (filtered.length === 0) {
                 return (
