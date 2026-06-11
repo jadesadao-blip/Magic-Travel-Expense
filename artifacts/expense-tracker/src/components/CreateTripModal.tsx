@@ -17,11 +17,24 @@ import {
   getListTemplatesQueryKey,
 } from "@workspace/api-client-react";
 import type { AiJobStatus, TemplateCategory } from "@workspace/api-client-react";
-import { FileSpreadsheet, LayoutTemplate, PenLine, Loader2, AlertTriangle, ChevronLeft, CheckCircle2 } from "lucide-react";
+import { FileSpreadsheet, LayoutTemplate, PenLine, Loader2, AlertTriangle, ChevronLeft, CheckCircle2, X } from "lucide-react";
 
 const TRIP_PREFILL_KEY = "trip_prefill";
 
-type Step = "choice" | "template" | "upload";
+type Step = "choice" | "template" | "upload" | "preview";
+
+interface ParsedCategory {
+  categoryName: string;
+  subItem: string;
+  allocatedAmount: number;
+  currency: string;
+}
+
+interface PreviewData {
+  suggestedName: string;
+  baseCurrency: string;
+  categories: ParsedCategory[];
+}
 
 interface Props {
   open: boolean;
@@ -42,6 +55,7 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
   const [uploading, setUploading] = useState(false);
   const [parseFailed, setParseFailed] = useState(false);
   const [jobId, setJobId] = useState<number | null>(null);
+  const [previewData, setPreviewData] = useState<PreviewData | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const handledJobRef = useRef<number | null>(null);
 
@@ -60,21 +74,20 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
 
     if (jobData.status === "COMPLETED" && jobData.result) {
       const result = jobData.result;
-      sessionStorage.setItem(TRIP_PREFILL_KEY, JSON.stringify({
-        source: "upload",
+      const categories: ParsedCategory[] = (result.categories ?? []).map((c: TemplateCategory) => ({
+        categoryName: c.categoryName,
+        subItem: "",
+        allocatedAmount: c.allocatedAmount,
+        currency: "LAK",
+      }));
+      setPreviewData({
         suggestedName: result.suggestedName ?? "",
         baseCurrency: result.baseCurrency ?? "LAK",
-        categories: (result.categories ?? []).map((c: TemplateCategory) => ({
-          categoryName: c.categoryName,
-          subItem: "",
-          allocatedAmount: c.allocatedAmount,
-          currency: "LAK",
-        })),
-      }));
+        categories,
+      });
       setJobId(null);
       setUploading(false);
-      close();
-      setLocation("/trips/new");
+      setStep("preview");
     } else if (jobData.status === "FAILED") {
       setJobId(null);
       setUploading(false);
@@ -94,6 +107,7 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
       setParseFailed(false);
       setJobId(null);
       setUploading(false);
+      setPreviewData(null);
       handledJobRef.current = null;
     }, 300);
   }
@@ -149,6 +163,26 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
     }
   }
 
+  function removePreviewCategory(index: number) {
+    if (!previewData) return;
+    setPreviewData({
+      ...previewData,
+      categories: previewData.categories.filter((_, i) => i !== index),
+    });
+  }
+
+  function confirmPreview() {
+    if (!previewData) return;
+    sessionStorage.setItem(TRIP_PREFILL_KEY, JSON.stringify({
+      source: "upload",
+      suggestedName: previewData.suggestedName,
+      baseCurrency: previewData.baseCurrency,
+      categories: previewData.categories,
+    }));
+    close();
+    setLocation("/trips/new");
+  }
+
   const pollingStatus = jobId != null ? (jobData?.status ?? "PENDING") : null;
 
   return (
@@ -158,7 +192,15 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
           {step !== "choice" && !uploading && (
             <button
               className="absolute top-4 left-4 w-8 h-8 flex items-center justify-center rounded-full hover:bg-muted"
-              onClick={() => { setStep("choice"); setParseFailed(false); }}
+              onClick={() => {
+                if (step === "preview") {
+                  setPreviewData(null);
+                  setStep("upload");
+                } else {
+                  setStep("choice");
+                  setParseFailed(false);
+                }
+              }}
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -167,6 +209,7 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
             {step === "choice" && "ສ້າງແຜນໃໝ່"}
             {step === "template" && "ເລືອກແມ່ແບບ"}
             {step === "upload" && "ອັບໂຫຼດໄຟລ໌"}
+            {step === "preview" && "ກວດສອບໝວດໝູ່"}
           </DialogTitle>
           <DialogDescription className="sr-only">ສ້າງແຜນການເດີນທາງໃໝ່</DialogDescription>
         </DialogHeader>
@@ -257,6 +300,53 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
               )}
               <Button type="button" variant="ghost" className="w-full text-sm" onClick={goManual} disabled={uploading}>
                 ປ້ອນຂໍ້ມູນດ້ວຍຕົນເອງແທນ
+              </Button>
+            </div>
+          )}
+
+          {step === "preview" && previewData && (
+            <div className="space-y-3">
+              <p className="text-sm text-muted-foreground text-center">
+                ກວດສອບໝວດໝູ່ທີ່ດຶງໄດ້ — ກົດ ✕ ເພື່ອລຶບ ຫຼື ກົດ "ສ້າງແຜນ" ເພື່ອດຳເນີນການ
+              </p>
+
+              {previewData.categories.length === 0 ? (
+                <div className="text-sm text-muted-foreground text-center py-4 rounded-xl border border-dashed border-border">
+                  ບໍ່ມີໝວດໝູ່ — ກົດກັບຄືນ ຫຼື ປ້ອນເອງ
+                </div>
+              ) : (
+                <div className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5">
+                  {previewData.categories.map((cat, i) => (
+                    <div
+                      key={i}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2.5"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-semibold truncate">{cat.categoryName}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {cat.allocatedAmount.toLocaleString()} {cat.currency}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label={`ລຶບ ${cat.categoryName}`}
+                        onClick={() => removePreviewCategory(i)}
+                        className="shrink-0 w-6 h-6 flex items-center justify-center rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <Button
+                type="button"
+                className="w-full"
+                disabled={previewData.categories.length === 0}
+                onClick={confirmPreview}
+              >
+                ສ້າງແຜນ ({previewData.categories.length} ໝວດໝູ່)
               </Button>
             </div>
           )}
