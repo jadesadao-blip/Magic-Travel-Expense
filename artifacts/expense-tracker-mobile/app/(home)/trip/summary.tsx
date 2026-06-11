@@ -2,9 +2,10 @@ import { useGetTripSummary } from "@workspace/api-client-react";
 import { format } from "date-fns";
 import { useLocalSearchParams } from "expo-router";
 import { ChevronDown, ChevronUp } from "lucide-react-native";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
   Platform,
   ScrollView,
   StyleSheet,
@@ -14,6 +15,42 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
+
+const DETAIL_MAX_HEIGHT = 400;
+const ANIM_DURATION = 220;
+
+function CollapsiblePanel({
+  visible,
+  children,
+  style,
+}: {
+  visible: boolean;
+  children: React.ReactNode;
+  style?: object;
+}) {
+  const anim = useRef(new Animated.Value(visible ? 1 : 0)).current;
+
+  useEffect(() => {
+    Animated.timing(anim, {
+      toValue: visible ? 1 : 0,
+      duration: ANIM_DURATION,
+      useNativeDriver: false,
+    }).start();
+  }, [visible]);
+
+  const maxHeight = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, DETAIL_MAX_HEIGHT],
+  });
+
+  return (
+    <Animated.View
+      style={[{ overflow: "hidden", maxHeight, opacity: anim }, style]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
 
 function getCurrencySymbol(c: string): string {
   const m: Record<string, string> = {
@@ -229,7 +266,7 @@ export default function TripSummaryScreen() {
                   </View>
                 </TouchableOpacity>
 
-                {isExpanded && (
+                <CollapsiblePanel visible={isExpanded} style={s.advanceDetailWrapper}>
                   <View style={s.advanceDetail}>
                     <View style={s.detailRow}>
                       <Text style={s.detailLabel}>ວັນທີ</Text>
@@ -272,7 +309,7 @@ export default function TripSummaryScreen() {
                       </View>
                     ) : null}
                   </View>
-                )}
+                </CollapsiblePanel>
               </View>
             );
           })}
@@ -517,11 +554,13 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontSize: 14,
       color: colors.foreground,
     },
+    advanceDetailWrapper: {
+      marginBottom: 4,
+    },
     advanceDetail: {
       backgroundColor: colors.muted,
       borderRadius: colors.radius / 2,
       padding: 12,
-      marginBottom: 4,
       gap: 8,
     },
     detailRow: {
