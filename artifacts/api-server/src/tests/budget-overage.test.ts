@@ -1,0 +1,269 @@
+/**
+ * Unit tests for the pure budget-overage helpers.
+ *
+ * computeBudgetWarning — returns a BudgetWarning when actualLak > allocatedLak,
+ *                        null otherwise.
+ * computeBudgetSummary — aggregates a list of CategoryBudgetInputs into a
+ *                        BudgetSummary, sorted by overagePercent DESC.
+ *
+ * No DB dependency — no mocks required.
+ */
+
+import { describe, it, expect } from "vitest";
+import {
+  computeBudgetWarning,
+  computeBudgetSummary,
+} from "../lib/budgetOverage";
+
+// ---------------------------------------------------------------------------
+// computeBudgetWarning
+// ---------------------------------------------------------------------------
+
+describe("computeBudgetWarning", () => {
+  // -------------------------------------------------------------------------
+  // Under-budget / at-budget → null
+  // -------------------------------------------------------------------------
+
+  it("returns null when actualLak is less than allocatedLak (under budget)", () => {
+    const result = computeBudgetWarning({
+      categoryName: "Meals",
+      allocatedLak: 500000,
+      actualLak: 300000,
+    });
+
+    expect(result).toBeNull();
+  });
+
+  it("returns null when actualLak equals allocatedLak (exactly at budget)", () => {
+    const result = computeBudgetWarning({
+      categoryName: "Transport",
+      allocatedLak: 200000,
+      actualLak: 200000,
+    });
+
+    expect(result).toBeNull();
+  });
+
+  it("returns null when both allocatedLak and actualLak are zero", () => {
+    const result = computeBudgetWarning({
+      categoryName: "Misc",
+      allocatedLak: 0,
+      actualLak: 0,
+    });
+
+    expect(result).toBeNull();
+  });
+
+  // -------------------------------------------------------------------------
+  // Over-budget → BudgetWarning with correct fields
+  // -------------------------------------------------------------------------
+
+  it("returns a BudgetWarning when actualLak exceeds allocatedLak", () => {
+    const result = computeBudgetWarning({
+      categoryName: "Accommodation",
+      allocatedLak: 500000,
+      actualLak: 600000,
+    });
+
+    expect(result).not.toBeNull();
+    expect(result!.categoryName).toBe("Accommodation");
+    expect(result!.allocatedLak).toBe(500000);
+    expect(result!.actualLak).toBe(600000);
+    expect(result!.overageAmountLak).toBe(100000);
+  });
+
+  it("computes overagePercent correctly as (overage / allocated) * 100, rounded to 2 dp", () => {
+    // 100 000 overage on 500 000 allocated = 20.00 %
+    const result = computeBudgetWarning({
+      categoryName: "Meals",
+      allocatedLak: 500000,
+      actualLak: 600000,
+    });
+
+    expect(result!.overagePercent).toBe(20);
+  });
+
+  it("rounds overagePercent to two decimal places", () => {
+    // 1 overage on 3 allocated = 33.33…% → rounds to 33.33
+    const result = computeBudgetWarning({
+      categoryName: "Misc",
+      allocatedLak: 3,
+      actualLak: 4,
+    });
+
+    expect(result!.overagePercent).toBe(33.33);
+  });
+
+  // -------------------------------------------------------------------------
+  // Zero-allocation edge case
+  // -------------------------------------------------------------------------
+
+  it("returns overagePercent=100 when allocatedLak is 0 and actualLak > 0", () => {
+    const result = computeBudgetWarning({
+      categoryName: "Entertainment",
+      allocatedLak: 0,
+      actualLak: 50000,
+    });
+
+    expect(result).not.toBeNull();
+    expect(result!.overagePercent).toBe(100);
+    expect(result!.overageAmountLak).toBe(50000);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// computeBudgetSummary
+// ---------------------------------------------------------------------------
+
+describe("computeBudgetSummary", () => {
+  // -------------------------------------------------------------------------
+  // Empty input
+  // -------------------------------------------------------------------------
+
+  it("returns all-zero totals and empty overBudgetCategories for an empty input", () => {
+    const summary = computeBudgetSummary([]);
+
+    expect(summary.totalAllocatedLak).toBe(0);
+    expect(summary.totalActualLak).toBe(0);
+    expect(summary.totalVarianceLak).toBe(0);
+    expect(summary.overBudgetCount).toBe(0);
+    expect(summary.overBudgetCategories).toEqual([]);
+  });
+
+  // -------------------------------------------------------------------------
+  // Single category — under budget
+  // -------------------------------------------------------------------------
+
+  it("returns overBudgetCount=0 and empty overBudgetCategories when no category is over budget", () => {
+    const summary = computeBudgetSummary([
+      { categoryName: "Meals", allocatedLak: 500000, actualLak: 300000 },
+    ]);
+
+    expect(summary.overBudgetCount).toBe(0);
+    expect(summary.overBudgetCategories).toEqual([]);
+  });
+
+  it("computes totalAllocatedLak and totalActualLak for a single under-budget category", () => {
+    const summary = computeBudgetSummary([
+      { categoryName: "Transport", allocatedLak: 200000, actualLak: 150000 },
+    ]);
+
+    expect(summary.totalAllocatedLak).toBe(200000);
+    expect(summary.totalActualLak).toBe(150000);
+    expect(summary.totalVarianceLak).toBe(50000); // allocated − actual
+  });
+
+  // -------------------------------------------------------------------------
+  // Single category — exactly at budget
+  // -------------------------------------------------------------------------
+
+  it("does not include an at-budget category in overBudgetCategories", () => {
+    const summary = computeBudgetSummary([
+      { categoryName: "Accommodation", allocatedLak: 400000, actualLak: 400000 },
+    ]);
+
+    expect(summary.overBudgetCount).toBe(0);
+    expect(summary.overBudgetCategories).toHaveLength(0);
+  });
+
+  // -------------------------------------------------------------------------
+  // Single category — over budget
+  // -------------------------------------------------------------------------
+
+  it("includes an over-budget category in overBudgetCategories with correct fields", () => {
+    const summary = computeBudgetSummary([
+      { categoryName: "Meals", allocatedLak: 500000, actualLak: 600000 },
+    ]);
+
+    expect(summary.overBudgetCount).toBe(1);
+    expect(summary.overBudgetCategories).toHaveLength(1);
+
+    const cat = summary.overBudgetCategories[0];
+    expect(cat.categoryName).toBe("Meals");
+    expect(cat.allocatedLak).toBe(500000);
+    expect(cat.actualLak).toBe(600000);
+    expect(cat.overageAmountLak).toBe(100000);
+    expect(cat.overagePercent).toBe(20);
+  });
+
+  it("computes totalVarianceLak as totalAllocatedLak − totalActualLak (negative when over)", () => {
+    const summary = computeBudgetSummary([
+      { categoryName: "Meals", allocatedLak: 100000, actualLak: 150000 },
+    ]);
+
+    expect(summary.totalVarianceLak).toBe(-50000);
+  });
+
+  // -------------------------------------------------------------------------
+  // Zero-allocation category — over budget
+  // -------------------------------------------------------------------------
+
+  it("assigns overagePercent=100 to an over-budget category with zero allocation", () => {
+    const summary = computeBudgetSummary([
+      { categoryName: "Misc", allocatedLak: 0, actualLak: 30000 },
+    ]);
+
+    expect(summary.overBudgetCount).toBe(1);
+    expect(summary.overBudgetCategories[0].overagePercent).toBe(100);
+  });
+
+  // -------------------------------------------------------------------------
+  // Multi-category trip
+  // -------------------------------------------------------------------------
+
+  it("sums totals across all categories regardless of over/under status", () => {
+    const summary = computeBudgetSummary([
+      { categoryName: "Meals", allocatedLak: 500000, actualLak: 400000 },
+      { categoryName: "Transport", allocatedLak: 200000, actualLak: 250000 },
+      { categoryName: "Accommodation", allocatedLak: 800000, actualLak: 800000 },
+    ]);
+
+    expect(summary.totalAllocatedLak).toBe(1500000);
+    expect(summary.totalActualLak).toBe(1450000);
+    expect(summary.totalVarianceLak).toBe(50000);
+  });
+
+  it("counts only categories that exceed their allocation in overBudgetCount", () => {
+    const summary = computeBudgetSummary([
+      { categoryName: "Meals", allocatedLak: 500000, actualLak: 300000 },   // under
+      { categoryName: "Transport", allocatedLak: 200000, actualLak: 250000 }, // over
+      { categoryName: "Accommodation", allocatedLak: 400000, actualLak: 400000 }, // at-budget
+      { categoryName: "Entertainment", allocatedLak: 100000, actualLak: 180000 }, // over
+    ]);
+
+    expect(summary.overBudgetCount).toBe(2);
+    expect(summary.overBudgetCategories.map((c) => c.categoryName)).toEqual(
+      expect.arrayContaining(["Transport", "Entertainment"]),
+    );
+  });
+
+  // -------------------------------------------------------------------------
+  // DESC sort order by overagePercent
+  // -------------------------------------------------------------------------
+
+  it("sorts overBudgetCategories by overagePercent DESC", () => {
+    // Transport: 50/200 = 25% over; Entertainment: 80/100 = 80% over
+    // Expected order: Entertainment (80%), Transport (25%)
+    const summary = computeBudgetSummary([
+      { categoryName: "Transport", allocatedLak: 200000, actualLak: 250000 },
+      { categoryName: "Entertainment", allocatedLak: 100000, actualLak: 180000 },
+      { categoryName: "Meals", allocatedLak: 500000, actualLak: 300000 },
+    ]);
+
+    expect(summary.overBudgetCategories[0].categoryName).toBe("Entertainment");
+    expect(summary.overBudgetCategories[0].overagePercent).toBe(80);
+    expect(summary.overBudgetCategories[1].categoryName).toBe("Transport");
+    expect(summary.overBudgetCategories[1].overagePercent).toBe(25);
+  });
+
+  it("sorts three over-budget categories by overagePercent DESC", () => {
+    const summary = computeBudgetSummary([
+      { categoryName: "A", allocatedLak: 100000, actualLak: 110000 }, // 10%
+      { categoryName: "B", allocatedLak: 100000, actualLak: 150000 }, // 50%
+      { categoryName: "C", allocatedLak: 100000, actualLak: 130000 }, // 30%
+    ]);
+
+    const names = summary.overBudgetCategories.map((c) => c.categoryName);
+    expect(names).toEqual(["B", "C", "A"]);
+  });
+});

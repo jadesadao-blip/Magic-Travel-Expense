@@ -723,4 +723,127 @@ describe("GET /api/trips/:tripId/summary", () => {
 
     expect(res.status).toBe(400);
   });
+
+  // -------------------------------------------------------------------------
+  // budgetSummary in GET /api/trips/:tripId/summary
+  // -------------------------------------------------------------------------
+
+  it("includes a budgetSummary with all-zero counts when no categories are defined", async () => {
+    state.categoryRows = [];
+    state.spentByCategoryRows = [];
+    state.spentByTripRows = [];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty("budgetSummary");
+    expect(res.body.budgetSummary).toMatchObject({
+      totalAllocatedLak: 0,
+      totalActualLak: 0,
+      overBudgetCount: 0,
+      overBudgetCategories: [],
+    });
+  });
+
+  it("budgetSummary has overBudgetCount=0 when all categories are under budget", async () => {
+    state.categoryRows = [
+      makeCategoryRow(1, "Meals", 500000),
+      makeCategoryRow(2, "Transport", 200000),
+    ];
+    state.spentByCategoryRows = [
+      { categoryId: 1, total: 300000 },
+      { categoryId: 2, total: 100000 },
+    ];
+    state.spentByTripRows = [{ tripId: 10, total: 400000 }];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body.budgetSummary).toMatchObject({
+      totalAllocatedLak: 700000,
+      totalActualLak: 400000,
+      overBudgetCount: 0,
+      overBudgetCategories: [],
+    });
+  });
+
+  it("budgetSummary reflects an at-budget category as not over budget", async () => {
+    state.categoryRows = [makeCategoryRow(1, "Accommodation", 400000)];
+    state.spentByCategoryRows = [{ categoryId: 1, total: 400000 }];
+    state.spentByTripRows = [{ tripId: 10, total: 400000 }];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body.budgetSummary.overBudgetCount).toBe(0);
+    expect(res.body.budgetSummary.overBudgetCategories).toHaveLength(0);
+  });
+
+  it("budgetSummary identifies a single over-budget category with correct fields", async () => {
+    state.categoryRows = [makeCategoryRow(1, "Meals", 500000)];
+    // Meals spent 600 000 LAK — 100 000 (20 %) over the 500 000 allocation
+    state.spentByCategoryRows = [{ categoryId: 1, total: 600000 }];
+    state.spentByTripRows = [{ tripId: 10, total: 600000 }];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    const bs = res.body.budgetSummary;
+    expect(bs.overBudgetCount).toBe(1);
+    expect(bs.overBudgetCategories).toHaveLength(1);
+    expect(bs.overBudgetCategories[0]).toMatchObject({
+      categoryName: "Meals",
+      allocatedLak: 500000,
+      actualLak: 600000,
+      overageAmountLak: 100000,
+      overagePercent: 20,
+    });
+  });
+
+  it("budgetSummary includes correct totalAllocatedLak and totalActualLak across multiple categories", async () => {
+    state.categoryRows = [
+      makeCategoryRow(1, "Meals", 500000),
+      makeCategoryRow(2, "Transport", 200000),
+      makeCategoryRow(3, "Accommodation", 800000),
+    ];
+    state.spentByCategoryRows = [
+      { categoryId: 1, total: 550000 }, // over
+      { categoryId: 2, total: 150000 }, // under
+      { categoryId: 3, total: 800000 }, // at-budget
+    ];
+    state.spentByTripRows = [{ tripId: 10, total: 1500000 }];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    const bs = res.body.budgetSummary;
+    expect(bs.totalAllocatedLak).toBe(1500000);
+    expect(bs.totalActualLak).toBe(1500000);
+    expect(bs.overBudgetCount).toBe(1);
+    expect(bs.overBudgetCategories[0].categoryName).toBe("Meals");
+  });
+
+  it("budgetSummary sorts overBudgetCategories by overagePercent DESC", async () => {
+    // Transport: 50 000 over 200 000 = 25 %
+    // Meals:     80 000 over 100 000 = 80 %
+    state.categoryRows = [
+      makeCategoryRow(1, "Meals", 100000),
+      makeCategoryRow(2, "Transport", 200000),
+    ];
+    state.spentByCategoryRows = [
+      { categoryId: 1, total: 180000 }, // 80 % over
+      { categoryId: 2, total: 250000 }, // 25 % over
+    ];
+    state.spentByTripRows = [{ tripId: 10, total: 430000 }];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    const cats = res.body.budgetSummary.overBudgetCategories;
+    expect(cats).toHaveLength(2);
+    expect(cats[0].categoryName).toBe("Meals");
+    expect(cats[0].overagePercent).toBe(80);
+    expect(cats[1].categoryName).toBe("Transport");
+    expect(cats[1].overagePercent).toBe(25);
+  });
 });

@@ -59,6 +59,10 @@ const state = vi.hoisted(() => ({
   // for validateCategoryOwnership (Fix-2) before the categoryName lookup.
   hasCategoryId: false,
 
+  // Rows returned from spentByCategories groupBy call (select #4, hasCategoryId path).
+  // Default empty → no prior spend on the category.
+  spentCategoryRows: [] as Array<{ categoryId: number | null; total: number }>,
+
   // Call counters reset in beforeEach
   selectCallCount: 0,
   insertCallCount: 0,
@@ -143,8 +147,8 @@ vi.mock("@workspace/db", () => ({
                 // categoryName lookup
                 result = state.categoryName ? [{ name: state.categoryName }] : [];
               } else if (state.hasCategoryId && state.selectCallCount === 4) {
-                // spentByCategories — no existing spend in tests
-                result = [];
+                // spentByCategories — configurable via state.spentCategoryRows
+                result = state.spentCategoryRows;
               } else if (state.hasCategoryId && state.selectCallCount === 5) {
                 // budget category allocation lookup
                 result = state.categoryName
@@ -262,6 +266,7 @@ describe("POST /api/trips/:tripId/expenses", () => {
     state.attachmentRows = [];
     state.categoryName = null;
     state.hasCategoryId = false;
+    state.spentCategoryRows = [];
     state.insertedExpenseValues = null;
     state.insertedAttachmentValues = null;
   });
@@ -456,5 +461,83 @@ describe("POST /api/trips/:tripId/expenses", () => {
     expect(res.status).toBe(201);
     expect(res.body.isNoBill).toBe(true);
     expect(res.body.remark).toBe("No receipt available");
+  });
+
+  // -------------------------------------------------------------------------
+  // Budget warning on POST /expenses
+  // -------------------------------------------------------------------------
+
+  it("omits budgetWarning from the response when no categoryId is set", async () => {
+    const res = await request(app).post(BASE_ROUTE).send(VALID_BODY);
+
+    expect(res.status).toBe(201);
+    expect(res.body).not.toHaveProperty("budgetWarning");
+  });
+
+  it("omits budgetWarning when the category is within its allocated budget", async () => {
+    state.expenseRow = makeExpenseRow({ categoryId: 5 });
+    state.categoryName = "Meals";
+    state.hasCategoryId = true;
+    // spentByCategories returns 400 000 LAK spent; allocated is 500 000 → under budget
+    state.spentCategoryRows = [{ categoryId: 5, total: 400000 }];
+
+    const res = await request(app)
+      .post(BASE_ROUTE)
+      .send({ ...VALID_BODY, categoryId: 5 });
+
+    expect(res.status).toBe(201);
+    expect(res.body).not.toHaveProperty("budgetWarning");
+  });
+
+  it("omits budgetWarning when actual spend equals the allocation exactly (at-budget)", async () => {
+    state.expenseRow = makeExpenseRow({ categoryId: 5 });
+    state.categoryName = "Transport";
+    state.hasCategoryId = true;
+    // spentByCategories returns 500 000 LAK spent; allocated is also 500 000 → at budget
+    state.spentCategoryRows = [{ categoryId: 5, total: 500000 }];
+
+    const res = await request(app)
+      .post(BASE_ROUTE)
+      .send({ ...VALID_BODY, categoryId: 5 });
+
+    expect(res.status).toBe(201);
+    expect(res.body).not.toHaveProperty("budgetWarning");
+  });
+
+  it("includes budgetWarning in the response when the category is overspent", async () => {
+    state.expenseRow = makeExpenseRow({ categoryId: 5 });
+    state.categoryName = "Meals";
+    state.hasCategoryId = true;
+    // spentByCategories returns 600 000 LAK spent; select #5 returns 500 000 allocated
+    state.spentCategoryRows = [{ categoryId: 5, total: 600000 }];
+
+    const res = await request(app)
+      .post(BASE_ROUTE)
+      .send({ ...VALID_BODY, categoryId: 5 });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toHaveProperty("budgetWarning");
+    expect(res.body.budgetWarning).toMatchObject({
+      categoryName: "Meals",
+      allocatedLak: 500000,
+      actualLak: 600000,
+      overageAmountLak: 100000,
+      overagePercent: 20,
+    });
+  });
+
+  it("reports the correct overagePercent when overage is a non-integer percentage", async () => {
+    state.expenseRow = makeExpenseRow({ categoryId: 5 });
+    state.categoryName = "Entertainment";
+    state.hasCategoryId = true;
+    // 503 000 spent on 500 000 allocated → overage 3 000 / 500 000 = 0.60 %
+    state.spentCategoryRows = [{ categoryId: 5, total: 503000 }];
+
+    const res = await request(app)
+      .post(BASE_ROUTE)
+      .send({ ...VALID_BODY, categoryId: 5 });
+
+    expect(res.status).toBe(201);
+    expect(res.body.budgetWarning.overagePercent).toBe(0.6);
   });
 });
