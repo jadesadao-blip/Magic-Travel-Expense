@@ -18,3 +18,4 @@ export * from "./perDiemRecords";
 export * from "./exchangeRateCache";
 export * from "./tripCodeSequences";
 export * from "./companySettings";
+export * from "./tripCollaborators";

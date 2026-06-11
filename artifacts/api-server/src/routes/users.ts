@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
-import { eq, asc, and, ne, gt, notInArray } from "drizzle-orm";
+import { eq, asc, and, ne, gt, notInArray, or, ilike } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { Readable } from "stream";
 import { db, usersTable, employeeLevelsTable } from "@workspace/db";
@@ -603,6 +603,39 @@ router.get("/users/list", requireAuth, async (_req, res): Promise<void> => {
       levelNumber: u.levelNumber ?? null,
       perDiemRate: u.perDiemRate ?? 0,
       accommodationRate: u.accommodationRate ?? 0,
+    })),
+  );
+});
+
+router.get("/users/search", requireAuth, async (req, res): Promise<void> => {
+  const q = ((req.query.q as string) ?? "").trim();
+  if (!q) { res.json([]); return; }
+  const pattern = `%${q}%`;
+  const results = await db
+    .select({
+      id: usersTable.id,
+      fullName: usersTable.fullName,
+      email: usersTable.email,
+      department: usersTable.department,
+      position: usersTable.position,
+      avatarUrl: usersTable.avatarUrl,
+    })
+    .from(usersTable)
+    .where(
+      and(
+        or(ilike(usersTable.fullName, pattern), ilike(usersTable.email, pattern)),
+        eq(usersTable.status, "ACTIVE"),
+      ),
+    )
+    .limit(10);
+  res.json(
+    results.map((u) => ({
+      id: u.id,
+      name: u.fullName,
+      email: u.email ?? null,
+      department: u.department ?? null,
+      position: u.position ?? null,
+      avatarUrl: u.avatarUrl ?? null,
     })),
   );
 });

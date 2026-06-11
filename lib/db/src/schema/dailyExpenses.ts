@@ -47,6 +47,9 @@ export const dailyExpensesTable = pgTable(
     isNoBill: boolean("is_no_bill").notNull().default(false),
     remark: text("remark"),
     recordedBy: text("recorded_by"),
+    recordedByUserId: integer("recorded_by_user_id").references(
+      () => usersTable.id,
+    ),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     deletedById: integer("deleted_by_id").references(() => usersTable.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true })

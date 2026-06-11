@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { desc, eq, asc, inArray, and, gte, lte, ilike, or, count, sql, isNull } from "drizzle-orm";
+import { desc, eq, asc, inArray, and, gte, lte, ilike, or, count, sql, isNull, isNotNull } from "drizzle-orm";
 import {
   db,
   tripsTable,
@@ -12,9 +12,18 @@ import {
   tripSettlementsTable,
   advanceCashRecordsTable,
   perDiemRecordsTable,
+  tripCollaboratorsTable,
   type Trip,
   type User,
 } from "@workspace/db";
+import {
+  getTripRole,
+  canEditExpenses,
+  canSubmitTrip,
+  canDeleteTrip,
+  canInviteCollaborator,
+  getCollaboratorList,
+} from "../lib/tripPermissions";
 import {
   CreateTripBody,
   GetTripParams,
@@ -124,7 +133,8 @@ router.get("/trips", requireAuth, async (req, res): Promise<void> => {
   const offset = (page - 1) * limit;
 
   const conditions = [isNull(tripsTable.deletedAt)];
-  if (!canSeeAll) conditions.push(eq(tripsTable.ownerId, user.id));
+  // For non-admin users: only show trips where user has a collaborator row
+  if (!canSeeAll) conditions.push(isNotNull(tripCollaboratorsTable.role));
   if (statusFilter && statusFilter.length > 0) conditions.push(inArray(tripsTable.status, statusFilter));
   if (from) conditions.push(gte(tripsTable.startDate, from));
   if (to) conditions.push(lte(tripsTable.startDate, to));
@@ -148,9 +158,16 @@ router.get("/trips", requireAuth, async (req, res): Promise<void> => {
 
   const [trips, countRows] = await Promise.all([
     db
-      .select({ trip: tripsTable, ownerName: usersTable.fullName })
+      .select({ trip: tripsTable, ownerName: usersTable.fullName, myRole: tripCollaboratorsTable.role })
       .from(tripsTable)
       .innerJoin(usersTable, eq(tripsTable.ownerId, usersTable.id))
+      .leftJoin(
+        tripCollaboratorsTable,
+        and(
+          eq(tripCollaboratorsTable.tripId, tripsTable.id),
+          eq(tripCollaboratorsTable.userId, user.id),
+        ),
+      )
       .where(whereClause)
       .orderBy(orderExpr)
       .limit(limit)
@@ -159,6 +176,13 @@ router.get("/trips", requireAuth, async (req, res): Promise<void> => {
       .select({ total: count() })
       .from(tripsTable)
       .innerJoin(usersTable, eq(tripsTable.ownerId, usersTable.id))
+      .leftJoin(
+        tripCollaboratorsTable,
+        and(
+          eq(tripCollaboratorsTable.tripId, tripsTable.id),
+          eq(tripCollaboratorsTable.userId, user.id),
+        ),
+      )
       .where(whereClause),
   ]);
 
@@ -174,10 +198,11 @@ router.get("/trips", requireAuth, async (req, res): Promise<void> => {
 
   const totalPages = Math.max(1, Math.ceil(total / limit));
   res.json({
-    data: trips.map(({ trip, ownerName }) => ({
+    data: trips.map(({ trip, ownerName, myRole }) => ({
       ...serializeTrip(trip, ownerName, budgetMap.get(trip.id) ?? 0, spentMap.get(trip.id) ?? 0, noBillCountMap.get(trip.id) ?? 0),
       topCategory: topCatMap.get(trip.id) ?? null,
       hasOverBudget: overBudgetMap.get(trip.id) ?? false,
+      myRole: (myRole ?? null) as "OWNER" | "EDITOR" | "VIEWER" | null,
     })),
     pagination: {
       page,
@@ -249,6 +274,12 @@ router.post("/trips", requireAuth, async (req, res): Promise<void> => {
       ...(canSetNoBillLimit && data.noBillLimitLak !== undefined ? { noBillLimitLak: data.noBillLimitLak ?? null } : {}),
     })
     .returning();
+
+  // Seed the OWNER collaborator row for new trips
+  await db
+    .insert(tripCollaboratorsTable)
+    .values({ tripId: trip.id, userId: req.appUser!.id, role: "OWNER" })
+    .onConflictDoNothing();
 
   if (data.categories && data.categories.length > 0) {
     await db.insert(budgetCategoriesTable).values(
@@ -323,7 +354,8 @@ router.get("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
     return;
   }
   const user = req.appUser!;
-  if (row.trip.ownerId !== user.id && !canSeeAllTrips(user)) {
+  const viewRole = await getTripRole(row.trip.id, user.id);
+  if (viewRole === null && !canSeeAllTrips(user)) {
     res.status(403).json({ error: "Forbidden" });
     return;
   }
@@ -503,9 +535,15 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
   }
   const user = req.appUser!;
   const currentStatus = row.trip.status;
-  const isOwner = row.trip.ownerId === user.id;
+  const collabRole = await getTripRole(row.trip.id, user.id);
+  const isOwner = row.trip.ownerId === user.id || canSubmitTrip(collabRole);
   const isManager = user.role === "PRESIDENT" || user.role === "ADMIN" || user.role === "SUPER_ADMIN";
   const isFinance = user.role === "FINANCE" || user.role === "ADMIN" || user.role === "SUPER_ADMIN";
+  // Block access entirely if not a collaborator and not a privileged role
+  if (collabRole === null && !isManager && !isFinance) {
+    res.status(403).json({ error: "Forbidden" });
+    return;
+  }
 
   // For APPROVE/REJECT: if a specific approver is assigned, only they (or SUPER_ADMIN) can act
   const assignedApproverId = row.trip.approverId ?? null;
@@ -691,8 +729,9 @@ router.delete("/trips/:tripId", requireAuth, async (req, res): Promise<void> => 
     return;
   }
   const user = req.appUser!;
+  const deleteRole = await getTripRole(row.trip.id, user.id);
   const ownerCanDelete =
-    row.trip.ownerId === user.id &&
+    canDeleteTrip(deleteRole) &&
     ["DRAFT", "ACTIVE"].includes(row.trip.status);
   const adminCanDelete = isAdmin(user);
   if (!ownerCanDelete && !adminCanDelete) {
@@ -1421,5 +1460,89 @@ router.get(
     }
   },
 );
+
+// ── Collaborator CRUD ────────────────────────────────────────────────────────
+
+router.get("/trips/:tripId/collaborators", requireAuth, async (req, res): Promise<void> => {
+  const tripId = parseInt(req.params.tripId as string);
+  if (isNaN(tripId)) { res.status(400).json({ error: "Invalid tripId" }); return; }
+  const user = req.appUser!;
+  const myRole = await getTripRole(tripId, user.id);
+  if (myRole === null && !canSeeAllTrips(user)) { res.status(403).json({ error: "Forbidden" }); return; }
+  const list = await getCollaboratorList(tripId);
+  res.json(list.map((c) => ({
+    userId: c.userId,
+    userName: c.userName,
+    email: c.email ?? null,
+    avatarUrl: c.avatarUrl ?? null,
+    role: c.role,
+    invitedBy: c.invitedBy ?? null,
+    joinedAt: c.joinedAt,
+  })));
+});
+
+router.post("/trips/:tripId/collaborators", requireAuth, async (req, res): Promise<void> => {
+  const tripId = parseInt(req.params.tripId as string);
+  if (isNaN(tripId)) { res.status(400).json({ error: "Invalid tripId" }); return; }
+  const user = req.appUser!;
+  const myRole = await getTripRole(tripId, user.id);
+  if (!canInviteCollaborator(myRole)) { res.status(403).json({ error: "Forbidden: ຕ້ອງເປັນ OWNER" }); return; }
+  const { userId, role } = req.body as { userId: number; role: string };
+  if (!userId || !["EDITOR", "VIEWER"].includes(role)) {
+    res.status(400).json({ error: "userId ແລະ role (EDITOR|VIEWER) ຕ້ອງໃສ່" }); return;
+  }
+  const [targetUser] = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.id, userId));
+  if (!targetUser) { res.status(404).json({ error: "ບໍ່ພົບຜູ້ໃຊ້" }); return; }
+  const existingRole = await getTripRole(tripId, userId);
+  if (existingRole !== null) { res.status(409).json({ error: "ຜູ້ໃຊ້ນີ້ ເປັນ collaborator ຢູ່ແລ້ວ" }); return; }
+  await db
+    .insert(tripCollaboratorsTable)
+    .values({ tripId, userId, role, invitedBy: user.id });
+  const list = await getCollaboratorList(tripId);
+  const newCollab = list.find((c) => c.userId === userId)!;
+  res.status(201).json({
+    collaborator: {
+      userId: newCollab.userId,
+      userName: newCollab.userName,
+      role: newCollab.role,
+      joinedAt: newCollab.joinedAt,
+    },
+  });
+});
+
+router.patch("/trips/:tripId/collaborators/:userId", requireAuth, async (req, res): Promise<void> => {
+  const tripId = parseInt(req.params.tripId as string);
+  const targetUserId = parseInt(req.params.userId as string);
+  if (isNaN(tripId) || isNaN(targetUserId)) { res.status(400).json({ error: "Invalid params" }); return; }
+  const user = req.appUser!;
+  const myRole = await getTripRole(tripId, user.id);
+  if (!canInviteCollaborator(myRole)) { res.status(403).json({ error: "Forbidden" }); return; }
+  const { role } = req.body as { role: string };
+  if (!["EDITOR", "VIEWER"].includes(role)) { res.status(400).json({ error: "role ຕ້ອງເປັນ EDITOR ຫຼື VIEWER" }); return; }
+  const targetRole = await getTripRole(tripId, targetUserId);
+  if (targetRole === "OWNER") { res.status(400).json({ error: "ບໍ່ສາມາດປ່ຽນ role ຂອງ OWNER" }); return; }
+  if (targetRole === null) { res.status(404).json({ error: "ບໍ່ພົບ collaborator" }); return; }
+  await db
+    .update(tripCollaboratorsTable)
+    .set({ role })
+    .where(and(eq(tripCollaboratorsTable.tripId, tripId), eq(tripCollaboratorsTable.userId, targetUserId)));
+  res.json({ userId: targetUserId, role });
+});
+
+router.delete("/trips/:tripId/collaborators/:userId", requireAuth, async (req, res): Promise<void> => {
+  const tripId = parseInt(req.params.tripId as string);
+  const targetUserId = parseInt(req.params.userId as string);
+  if (isNaN(tripId) || isNaN(targetUserId)) { res.status(400).json({ error: "Invalid params" }); return; }
+  const user = req.appUser!;
+  const myRole = await getTripRole(tripId, user.id);
+  if (!canInviteCollaborator(myRole)) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (targetUserId === user.id) { res.status(400).json({ error: "ບໍ່ສາມາດລຶບຕົວທ່ານເອງ (OWNER) ອອກໄດ້" }); return; }
+  const targetRole = await getTripRole(tripId, targetUserId);
+  if (targetRole === "OWNER") { res.status(400).json({ error: "ບໍ່ສາມາດລຶບ OWNER ອອກໄດ້" }); return; }
+  await db
+    .delete(tripCollaboratorsTable)
+    .where(and(eq(tripCollaboratorsTable.tripId, tripId), eq(tripCollaboratorsTable.userId, targetUserId)));
+  res.sendStatus(204);
+});
 
 export default router;

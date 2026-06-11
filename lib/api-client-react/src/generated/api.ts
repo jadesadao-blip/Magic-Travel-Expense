@@ -50,9 +50,12 @@ import type {
   PlanParseResult,
   ReceiptScanInput,
   ReceiptScanResult,
+  SearchedUser,
   TimelineDay,
   TransitionTripStatusBody,
   Trip,
+  TripCollaborator,
+  TripCollaboratorRole,
   TripDetail,
   TripInput,
   TripSummary,
@@ -2787,6 +2790,83 @@ export function useBatchExportExcel<TData = Awaited<ReturnType<typeof batchExpor
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 
   return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+// ── Trip Collaborators ──────────────────────────────────────────────────────
+
+export const getTripCollaborators = async (tripId: number, options?: RequestInit): Promise<TripCollaborator[]> => {
+  return customFetch<TripCollaborator[]>(`/api/trips/${tripId}/collaborators`, { ...options, method: 'GET' });
+};
+
+export const getGetTripCollaboratorsQueryKey = (tripId: number) => [`/api/trips/${tripId}/collaborators`] as const;
+
+export function useGetTripCollaborators<TData = TripCollaborator[], TError = ErrorType<ErrorEnvelope>>(
+  tripId: number | undefined,
+  options?: { query?: UseQueryOptions<Awaited<ReturnType<typeof getTripCollaborators>>, TError, TData>; request?: SecondParameter<typeof customFetch> }
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryKey = getGetTripCollaboratorsQueryKey(tripId!);
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getTripCollaborators>>> = ({ signal }) =>
+    getTripCollaborators(tripId!, { signal, ...options?.request });
+  const queryOptions = { queryKey, queryFn, enabled: !!tripId, ...options?.query } as UseQueryOptions<Awaited<ReturnType<typeof getTripCollaborators>>, TError, TData>;
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & { queryKey: QueryKey };
+  return { ...query, queryKey: queryOptions.queryKey! };
+}
+
+export const addTripCollaborator = async (tripId: number, body: { userId: number; role: 'EDITOR' | 'VIEWER' }, options?: RequestInit): Promise<{ collaborator: TripCollaborator }> => {
+  return customFetch<{ collaborator: TripCollaborator }>(`/api/trips/${tripId}/collaborators`, { ...options, method: 'POST', body: JSON.stringify(body) });
+};
+
+export function useAddTripCollaborator<TError = ErrorType<ErrorEnvelope>, TContext = unknown>(
+  options?: { mutation?: UseMutationOptions<Awaited<ReturnType<typeof addTripCollaborator>>, TError, { tripId: number; body: { userId: number; role: 'EDITOR' | 'VIEWER' } }, TContext>; request?: SecondParameter<typeof customFetch> }
+): UseMutationResult<Awaited<ReturnType<typeof addTripCollaborator>>, TError, { tripId: number; body: { userId: number; role: 'EDITOR' | 'VIEWER' } }, TContext> {
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof addTripCollaborator>>, { tripId: number; body: { userId: number; role: 'EDITOR' | 'VIEWER' } }> = ({ tripId, body }) =>
+    addTripCollaborator(tripId, body, options?.request);
+  return useMutation({ mutationFn, ...options?.mutation });
+}
+
+export const updateTripCollaborator = async (tripId: number, userId: number, body: { role: Exclude<TripCollaboratorRole, 'OWNER'> }, options?: RequestInit): Promise<{ userId: number; role: string }> => {
+  return customFetch<{ userId: number; role: string }>(`/api/trips/${tripId}/collaborators/${userId}`, { ...options, method: 'PATCH', body: JSON.stringify(body) });
+};
+
+export function useUpdateTripCollaborator<TError = ErrorType<ErrorEnvelope>, TContext = unknown>(
+  options?: { mutation?: UseMutationOptions<Awaited<ReturnType<typeof updateTripCollaborator>>, TError, { tripId: number; userId: number; body: { role: Exclude<TripCollaboratorRole, 'OWNER'> } }, TContext>; request?: SecondParameter<typeof customFetch> }
+): UseMutationResult<Awaited<ReturnType<typeof updateTripCollaborator>>, TError, { tripId: number; userId: number; body: { role: Exclude<TripCollaboratorRole, 'OWNER'> } }, TContext> {
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateTripCollaborator>>, { tripId: number; userId: number; body: { role: Exclude<TripCollaboratorRole, 'OWNER'> } }> = ({ tripId, userId, body }) =>
+    updateTripCollaborator(tripId, userId, body, options?.request);
+  return useMutation({ mutationFn, ...options?.mutation });
+}
+
+export const removeTripCollaborator = async (tripId: number, userId: number, options?: RequestInit): Promise<void> => {
+  return customFetch<void>(`/api/trips/${tripId}/collaborators/${userId}`, { ...options, method: 'DELETE' });
+};
+
+export function useRemoveTripCollaborator<TError = ErrorType<ErrorEnvelope>, TContext = unknown>(
+  options?: { mutation?: UseMutationOptions<Awaited<ReturnType<typeof removeTripCollaborator>>, TError, { tripId: number; userId: number }, TContext>; request?: SecondParameter<typeof customFetch> }
+): UseMutationResult<Awaited<ReturnType<typeof removeTripCollaborator>>, TError, { tripId: number; userId: number }, TContext> {
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeTripCollaborator>>, { tripId: number; userId: number }> = ({ tripId, userId }) =>
+    removeTripCollaborator(tripId, userId, options?.request);
+  return useMutation({ mutationFn, ...options?.mutation });
+}
+
+// ── User Search ─────────────────────────────────────────────────────────────
+
+export const searchUsers = async (q: string, options?: RequestInit): Promise<SearchedUser[]> => {
+  return customFetch<SearchedUser[]>(`/api/users/search?q=${encodeURIComponent(q)}`, { ...options, method: 'GET' });
+};
+
+export const getSearchUsersQueryKey = (q: string) => [`/api/users/search`, q] as const;
+
+export function useSearchUsers<TData = SearchedUser[], TError = ErrorType<ErrorEnvelope>>(
+  q: string,
+  options?: { query?: UseQueryOptions<Awaited<ReturnType<typeof searchUsers>>, TError, TData>; request?: SecondParameter<typeof customFetch> }
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryKey = getSearchUsersQueryKey(q);
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof searchUsers>>> = ({ signal }) =>
+    searchUsers(q, { signal, ...options?.request });
+  const queryOptions = { queryKey, queryFn, enabled: q.length > 0, ...options?.query } as UseQueryOptions<Awaited<ReturnType<typeof searchUsers>>, TError, TData>;
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & { queryKey: QueryKey };
+  return { ...query, queryKey: queryOptions.queryKey! };
 }
 
 

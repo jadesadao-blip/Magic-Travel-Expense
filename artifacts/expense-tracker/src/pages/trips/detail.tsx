@@ -9,7 +9,14 @@ import {
   useDeleteTrip,
   getListTripsQueryKey,
   getGetDashboardQueryKey,
+  useGetTripCollaborators,
+  getGetTripCollaboratorsQueryKey,
+  useAddTripCollaborator,
+  useRemoveTripCollaborator,
+  useSearchUsers,
+  getSearchUsersQueryKey,
 } from "@workspace/api-client-react";
+import type { TripCollaborator } from "@workspace/api-client-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -45,7 +52,7 @@ import {
   CheckCircle, XCircle, Banknote, SendHorizonal, Play,
   MoreVertical, Pencil, Trash2, AlertTriangle, FileText, RotateCcw,
   ChevronDown, ChevronUp, Clock, ArrowRight, LayoutTemplate,
-  Download, FileSpreadsheet, Copy,
+  Download, FileSpreadsheet, Copy, Users2, UserPlus, UserMinus, Shield,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { categoryLabel } from "@/lib/utils";
@@ -130,6 +137,10 @@ export default function TripDetail() {
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
   const [templateName, setTemplateName] = useState("");
   const [templateSaving, setTemplateSaving] = useState(false);
+  const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
+  const [inviteSearch, setInviteSearch] = useState("");
+  const [inviteRole, setInviteRole] = useState<"EDITOR" | "VIEWER">("VIEWER");
+  const [inviteUserId, setInviteUserId] = useState<number | null>(null);
 
   const { data: currentUserForSubCats } = useGetCurrentUser({
     query: { queryKey: getGetCurrentUserQueryKey() },
@@ -176,6 +187,30 @@ export default function TripDetail() {
 
   const transitionMutation = useTransitionTripStatus();
   const deleteMutation = useDeleteTrip();
+
+  const { data: collaborators = [], refetch: refetchCollaborators } = useGetTripCollaborators(
+    tripId,
+    { query: { queryKey: getGetTripCollaboratorsQueryKey(tripId), enabled: !!tripId } },
+  );
+
+  const addCollaboratorMutation = useAddTripCollaborator({
+    mutation: {
+      onSuccess: () => { refetchCollaborators(); setInviteDialogOpen(false); setInviteSearch(""); setInviteUserId(null); },
+      onError: (e: unknown) => { toast({ variant: "destructive", title: "ຜິດພາດ", description: (e as Error)?.message ?? "ເພີ່ມ collaborator ບໍ່ສຳເລັດ" }); },
+    },
+  });
+
+  const removeCollaboratorMutation = useRemoveTripCollaborator({
+    mutation: {
+      onSuccess: () => { refetchCollaborators(); },
+      onError: () => { toast({ variant: "destructive", title: "ຜິດພາດ", description: "ລຶບ collaborator ບໍ່ສຳເລັດ" }); },
+    },
+  });
+
+  const debouncedInviteSearch = inviteSearch.length >= 2 ? inviteSearch : "";
+  const { data: searchedUsers = [] } = useSearchUsers(debouncedInviteSearch, {
+    query: { enabled: debouncedInviteSearch.length >= 2, queryKey: getSearchUsersQueryKey(debouncedInviteSearch) },
+  });
 
   const { data: statusHistory = [] } = useQuery<TripStatusHistoryItem[]>({
     queryKey: ["trip-status-history", tripId],
@@ -364,7 +399,8 @@ export default function TripDetail() {
   }
 
   const status = trip.status;
-  const isOwner = trip.ownerId === currentUser?.id;
+  const myRole = (trip as unknown as { myRole?: "OWNER" | "EDITOR" | "VIEWER" | null }).myRole ?? null;
+  const isOwner = trip.ownerId === currentUser?.id || myRole === "OWNER";
   const isSuperAdmin = currentUser?.role === "SUPER_ADMIN";
   const isManager = currentUser?.role === "PRESIDENT" || currentUser?.role === "ADMIN" || isSuperAdmin;
   const isFinance = currentUser?.role === "FINANCE" || currentUser?.role === "ADMIN" || isSuperAdmin;
@@ -372,6 +408,8 @@ export default function TripDetail() {
   const isOverBudget = trip.totalSpent > trip.totalBudget && trip.totalBudget > 0;
   const isPending = transitionMutation.isPending;
   const canExport = isOwner || isManager || isFinance;
+  const canEditExpenses = !isLocked && (myRole === "OWNER" || myRole === "EDITOR" || isSuperAdmin);
+  const canInvite = myRole === "OWNER";
 
   const advanceCats = (trip.categories ?? []).filter((c) => isAdvanceCash(c.categoryName));
   const totalAdvance = advanceCats.reduce((s, c) => s + c.allocatedAmountLak, 0);
@@ -798,6 +836,76 @@ export default function TripDetail() {
         )}
       </div>
 
+      {/* ── Collaborators ── */}
+      {collaborators.length > 0 && (
+        <div className="rounded-xl border border-border/50 bg-card p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Users2 className="w-3.5 h-3.5 text-muted-foreground" />
+              <h3 className="text-sm font-bold">ຜູ້ຮ່ວມທຣິບ</h3>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
+                {collaborators.length}
+              </span>
+            </div>
+            {canInvite && (
+              <button
+                type="button"
+                onClick={() => setInviteDialogOpen(true)}
+                className="flex items-center gap-1 text-[11px] text-primary font-semibold hover:text-primary/80 transition-colors"
+              >
+                <UserPlus className="w-3 h-3" />
+                ເຊີນ
+              </button>
+            )}
+          </div>
+          <div className="space-y-2">
+            {collaborators.map((c: TripCollaborator) => (
+              <div key={c.userId} className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  {c.avatarUrl ? (
+                    <img src={c.avatarUrl} alt="" className="w-6 h-6 rounded-full object-cover shrink-0" />
+                  ) : (
+                    <div className="w-6 h-6 rounded-full bg-primary/15 flex items-center justify-center shrink-0 text-primary text-[10px] font-bold">
+                      {c.userName.charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                  <span className="text-xs font-medium truncate">{c.userName}</span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${
+                    c.role === "OWNER" ? "bg-primary/10 text-primary border-primary/30" :
+                    c.role === "EDITOR" ? "bg-blue-500/10 text-blue-600 border-blue-500/30 dark:text-blue-400" :
+                    "bg-muted text-muted-foreground border-border/40"
+                  }`}>
+                    {c.role === "OWNER" ? "ເຈົ້າຂອງ" : c.role === "EDITOR" ? "ດັດແກ້" : "ເບິ່ງໄດ້"}
+                  </span>
+                  {canInvite && c.role !== "OWNER" && (
+                    <button
+                      type="button"
+                      onClick={() => removeCollaboratorMutation.mutate({ tripId, userId: c.userId })}
+                      className="text-muted-foreground/50 hover:text-destructive transition-colors"
+                      title="ລຶບ collaborator"
+                    >
+                      <UserMinus className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {canInvite && collaborators.length === 0 && (
+        <button
+          type="button"
+          onClick={() => setInviteDialogOpen(true)}
+          className="w-full rounded-xl border border-dashed border-border/50 py-3 text-xs text-muted-foreground hover:border-primary/30 hover:text-primary transition-colors flex items-center justify-center gap-1.5"
+        >
+          <UserPlus className="w-3.5 h-3.5" />
+          ເຊີນຜູ້ຮ່ວມທຣິບ
+        </button>
+      )}
+
       {/* ── Travelers Summary ── */}
       {(() => {
         const fromParticipants = trip.participants && trip.participants.length > 0
@@ -1046,9 +1154,9 @@ export default function TripDetail() {
 
         {timeline?.length === 0 ? (
           <div className="rounded-xl border border-border/40 bg-card py-12 text-muted-foreground text-sm text-center">
-            {isLocked
-              ? "ບໍ່ມີລາຍການຄ່າໃຊ້ຈ່າຍ"
-              : "ຍັງບໍ່ມີຄ່າໃຊ້ຈ່າຍ — ກົດ + ດ້ານລຸ່ມຂວາ"}
+            {canEditExpenses
+              ? "ຍັງບໍ່ມີຄ່າໃຊ້ຈ່າຍ — ກົດ + ດ້ານລຸ່ມຂວາ"
+              : "ບໍ່ມີລາຍການຄ່າໃຊ້ຈ່າຍ"}
           </div>
         ) : (
           <div className="space-y-6">
@@ -1130,9 +1238,9 @@ export default function TripDetail() {
                         <button
                           key={exp.id}
                           type="button"
-                          onClick={() => !isLocked && setReassignExpense(exp)}
+                          onClick={() => canEditExpenses && setReassignExpense(exp)}
                           className={`w-full text-left p-3.5 bg-card rounded-xl border border-border/40 transition-colors ${
-                            isLocked ? "cursor-default opacity-80" : "hover:border-border hover:bg-muted/30 cursor-pointer active:scale-[0.99]"
+                            !canEditExpenses ? "cursor-default opacity-80" : "hover:border-border hover:bg-muted/30 cursor-pointer active:scale-[0.99]"
                           }`}
                           data-testid={`expense-row-${exp.id}`}
                         >
@@ -1227,11 +1335,20 @@ export default function TripDetail() {
                                     ຫ້ອງດ່ຽວ
                                   </Badge>
                                 )}
-                                {exp.recordedBy && (
+                                {(exp as { recordedByUser?: { userId: number; name: string | null; avatarUrl?: string | null } | null }).recordedByUser ? (
+                                  <span className="flex items-center gap-1 text-[10px] text-muted-foreground/70">
+                                    {(exp as { recordedByUser?: { userId: number; name: string | null; avatarUrl?: string | null } | null }).recordedByUser!.avatarUrl ? (
+                                      <img src={(exp as { recordedByUser?: { userId: number; name: string | null; avatarUrl?: string | null } | null }).recordedByUser!.avatarUrl!} alt="" className="w-3.5 h-3.5 rounded-full object-cover" />
+                                    ) : (
+                                      <Shield className="w-2.5 h-2.5" />
+                                    )}
+                                    {(exp as { recordedByUser?: { userId: number; name: string | null; avatarUrl?: string | null } | null }).recordedByUser!.name ?? exp.recordedBy}
+                                  </span>
+                                ) : exp.recordedBy ? (
                                   <span className="text-[10px] text-muted-foreground/70">
                                     ບັນທຶກໂດຍ: {exp.recordedBy}
                                   </span>
-                                )}
+                                ) : null}
                               </div>
                             </div>
                           </div>
@@ -1303,8 +1420,93 @@ export default function TripDetail() {
         </div>
       )}
 
+      {/* ── Invite Collaborator Dialog ── */}
+      <Dialog open={inviteDialogOpen} onOpenChange={(o) => { setInviteDialogOpen(o); if (!o) { setInviteSearch(""); setInviteUserId(null); } }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <UserPlus className="w-4 h-4" />
+              ເຊີນຜູ້ຮ່ວມທຣິບ
+            </DialogTitle>
+            <DialogDescription>
+              ຄົ້ນຫາຜູ້ໃຊ້ ແລ້ວເລືອກສິດທິ EDITOR ຫຼື VIEWER.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-1">
+            <Input
+              placeholder="ຄົ້ນຫາຊື່ ຫຼື ອີເມລ"
+              value={inviteSearch}
+              onChange={(e) => { setInviteSearch(e.target.value); setInviteUserId(null); }}
+              autoFocus
+            />
+            {inviteSearch.length >= 2 && (
+              <div className="rounded-lg border border-border/40 bg-card overflow-hidden max-h-40 overflow-y-auto">
+                {searchedUsers.length === 0 ? (
+                  <p className="text-xs text-muted-foreground p-3 text-center">ບໍ່ພົບຜູ້ໃຊ້</p>
+                ) : (
+                  searchedUsers.map((u: { id: number; name: string | null; email: string | null; avatarUrl?: string | null }) => (
+                    <button
+                      key={u.id}
+                      type="button"
+                      onClick={() => { setInviteUserId(u.id); setInviteSearch(u.name ?? u.email ?? ""); }}
+                      className={`w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-muted/50 transition-colors ${inviteUserId === u.id ? "bg-primary/10" : ""}`}
+                    >
+                      <div className="w-6 h-6 rounded-full bg-primary/15 flex items-center justify-center shrink-0 text-primary text-[10px] font-bold">
+                        {(u.name ?? u.email ?? "?").charAt(0).toUpperCase()}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium truncate">{u.name ?? u.email}</p>
+                        {u.name && u.email && <p className="text-[10px] text-muted-foreground truncate">{u.email}</p>}
+                      </div>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+            {inviteUserId && (
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setInviteRole("EDITOR")}
+                  className={`flex-1 rounded-lg border py-2 text-xs font-semibold transition-colors ${inviteRole === "EDITOR" ? "bg-blue-500/10 text-blue-600 border-blue-500/40 dark:text-blue-400" : "border-border/40 text-muted-foreground hover:bg-muted/30"}`}
+                >
+                  <Shield className="w-3 h-3 inline mr-1" />
+                  ດັດແກ້
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInviteRole("VIEWER")}
+                  className={`flex-1 rounded-lg border py-2 text-xs font-semibold transition-colors ${inviteRole === "VIEWER" ? "bg-muted text-foreground border-border" : "border-border/40 text-muted-foreground hover:bg-muted/30"}`}
+                >
+                  ເບິ່ງໄດ້
+                </button>
+              </div>
+            )}
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setInviteDialogOpen(false)} disabled={addCollaboratorMutation.isPending}>
+              ຍົກເລີກ
+            </Button>
+            <Button
+              disabled={!inviteUserId || addCollaboratorMutation.isPending}
+              onClick={() => {
+                if (!inviteUserId) return;
+                addCollaboratorMutation.mutate({ tripId, body: { userId: inviteUserId, role: inviteRole } });
+              }}
+            >
+              {addCollaboratorMutation.isPending ? (
+                <span className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin mr-1" />
+              ) : (
+                <UserPlus className="w-4 h-4 mr-1.5" />
+              )}
+              ເຊີນ
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* ── Modals ── */}
-      {(!isLocked || isSuperAdmin) && (
+      {canEditExpenses && (
         <>
           <ExpenseEntryModal
             trip={trip}

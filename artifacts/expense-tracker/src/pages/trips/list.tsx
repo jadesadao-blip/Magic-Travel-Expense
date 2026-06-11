@@ -4,7 +4,7 @@ import { getListTripsQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey } fr
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
-import { MapPin, Calendar, Plane, AlertTriangle, Trash2, Search, ChevronLeft, ChevronRight, Building2, X, FileX, Globe } from "lucide-react";
+import { MapPin, Calendar, Plane, AlertTriangle, Trash2, Search, ChevronLeft, ChevronRight, Building2, X, FileX, Globe, Users2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTrips } from "@/hooks/useTrips";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -40,6 +40,16 @@ const FILTER_TABS: { label: string; value: TripStatus }[] = [
 ];
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50];
+
+function RoleBadge({ role }: { role?: string | null }) {
+  if (!role || role === "OWNER") return null;
+  if (role === "EDITOR") return (
+    <Badge className="text-[9px] px-1.5 py-0 font-semibold border bg-blue-500/10 text-blue-600 border-blue-500/30 dark:text-blue-400">ດັດແກ້</Badge>
+  );
+  return (
+    <Badge className="text-[9px] px-1.5 py-0 font-semibold border bg-muted text-muted-foreground border-border/40">ເບິ່ງໄດ້</Badge>
+  );
+}
 
 function StatusBadge({ status }: { status: string }) {
   const CONFIGS: Record<string, { label: string; cls: string }> = {
@@ -269,12 +279,23 @@ export default function TripsList() {
                             <div className="flex items-center gap-1.5 mt-1 text-muted-foreground">
                               <MapPin className="w-3 h-3 shrink-0" />
                               <span className="text-xs truncate">{trip.destination}</span>
+                              {(trip as { myRole?: string | null }).myRole && (trip as { myRole?: string | null }).myRole !== "OWNER" && (
+                                <Users2 className="w-2.5 h-2.5 text-muted-foreground/60 shrink-0" />
+                              )}
                             </div>
                           ) : user?.role !== "EMPLOYEE" && trip.ownerName ? (
-                            <p className="text-xs text-muted-foreground mt-0.5">ໂດຍ: {trip.ownerName}</p>
+                            <div className="flex items-center gap-1 mt-0.5 text-muted-foreground">
+                              {(trip as { myRole?: string | null }).myRole && (trip as { myRole?: string | null }).myRole !== "OWNER" && (
+                                <Users2 className="w-2.5 h-2.5 shrink-0" />
+                              )}
+                              <p className="text-xs">ໂດຍ: {trip.ownerName}</p>
+                            </div>
                           ) : null}
                         </div>
-                        <StatusBadge status={trip.status} />
+                        <div className="flex flex-col items-end gap-1 shrink-0">
+                          <StatusBadge status={trip.status} />
+                          <RoleBadge role={(trip as { myRole?: string | null }).myRole} />
+                        </div>
                       </div>
 
                       <div className="flex items-center gap-1.5 text-muted-foreground">

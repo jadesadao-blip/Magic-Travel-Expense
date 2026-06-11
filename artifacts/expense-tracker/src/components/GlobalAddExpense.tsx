@@ -37,10 +37,13 @@ export default function GlobalAddExpense() {
     query: { queryKey: getListTripsQueryKey() },
   });
   const isSuperAdmin = currentUser?.role === "SUPER_ADMIN";
-  // SUPER_ADMIN can add expenses to any trip; others only to their own
+  // SUPER_ADMIN can add expenses to any trip; owners and EDITORs to their own/shared trips
   const ownTrips = isSuperAdmin
     ? tripsPage?.data
-    : tripsPage?.data?.filter((t: Trip) => t.ownerId === currentUser?.id);
+    : tripsPage?.data?.filter((t: Trip) =>
+        t.ownerId === currentUser?.id ||
+        (t as { myRole?: string | null }).myRole === "EDITOR"
+      );
 
   const { data: tripDetail } = useGetTrip(selectedTripId ?? 0, {
     query: {
@@ -70,7 +73,7 @@ export default function GlobalAddExpense() {
         toast({
           variant: "destructive",
           title: "ບໍ່ໄດ້ຮັບອະນຸຍາດ",
-          description: "ທ່ານສາມາດເພີ່ມຄ່າໃຊ້ຈ່າຍໄດ້ສະເພາະການເດີນທາງຂອງທ່ານເທົ່ານັ້ນ.",
+          description: "ທ່ານສາມາດເພີ່ມຄ່າໃຊ້ຈ່າຍໄດ້ສະເພາະການເດີນທາງທີ່ທ່ານເປັນເຈົ້າຂອງ ຫຼື EDITOR.",
         });
         return;
       }

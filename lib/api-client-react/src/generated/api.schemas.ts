@@ -160,6 +160,8 @@ export interface Trip {
   noBillCount?: number;
   topCategory?: TripTopCategory;
   participants?: TripParticipant[];
+  /** Role of the current authenticated user on this trip */
+  myRole?: 'OWNER' | 'EDITOR' | 'VIEWER' | null;
 }
 
 export interface BudgetCategory {
@@ -307,6 +309,8 @@ export interface Expense {
   roomOccupants?: ExpenseRoomOccupantsItem[] | null;
   attachments: Attachment[];
   createdAt: string;
+  /** @nullable */
+  recordedByUser?: { userId: number; name: string | null; avatarUrl?: string | null } | null;
 }
 
 /**
@@ -738,4 +742,32 @@ export interface AiJobResponse {
   /** @nullable */
   completedAt: string | null;
   createdAt: string;
+}
+
+export type TripCollaboratorRole = 'OWNER' | 'EDITOR' | 'VIEWER';
+
+export interface TripCollaborator {
+  userId: number;
+  userName: string;
+  /** @nullable */
+  email?: string | null;
+  /** @nullable */
+  avatarUrl?: string | null;
+  role: TripCollaboratorRole;
+  /** @nullable */
+  invitedBy?: number | null;
+  joinedAt: string;
+}
+
+export interface SearchedUser {
+  id: number;
+  name: string;
+  /** @nullable */
+  email?: string | null;
+  /** @nullable */
+  department?: string | null;
+  /** @nullable */
+  position?: string | null;
+  /** @nullable */
+  avatarUrl?: string | null;
 }

@@ -1,14 +1,17 @@
 import { Router, type IRouter } from "express";
 import { and, eq, asc, sql, ne, isNull } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import {
   db,
   tripsTable,
+  usersTable,
   budgetCategoriesTable,
   dailyExpensesTable,
   attachmentsTable,
   type User,
   type Trip,
 } from "@workspace/db";
+import { getTripRole, canEditExpenses } from "../lib/tripPermissions";
 import {
   ListExpensesParams,
   ListExpensesResponse,
@@ -104,30 +107,40 @@ router.get(
       res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
       return;
     }
-    if (!canAccessTrip(trip, req.appUser!)) {
+    const user = req.appUser!;
+    const accessRole = await getTripRole(trip.id, user.id);
+    if (accessRole === null && !canSeeAllTrips(user)) {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
 
+    const recorderTable = alias(usersTable, "recorder");
     const rows = await db
       .select({
         expense: dailyExpensesTable,
         categoryName: budgetCategoriesTable.categoryName,
+        recorderUserId: recorderTable.id,
+        recorderName: recorderTable.fullName,
+        recorderAvatarUrl: recorderTable.avatarUrl,
       })
       .from(dailyExpensesTable)
       .leftJoin(
         budgetCategoriesTable,
         eq(dailyExpensesTable.categoryId, budgetCategoriesTable.id),
       )
+      .leftJoin(
+        recorderTable,
+        eq(dailyExpensesTable.recordedByUserId, recorderTable.id),
+      )
       .where(and(eq(dailyExpensesTable.tripId, trip.id), isNull(dailyExpensesTable.deletedAt)))
       .orderBy(asc(dailyExpensesTable.expenseDate), asc(dailyExpensesTable.id));
 
     const attMap = await attachmentsByExpenses(rows.map((r) => r.expense.id));
 
-    const userId = req.appUser!.id;
+    const userId = user.id;
     res.json(
       ListExpensesResponse.parse(
-        rows.map(({ expense, categoryName: cName }) => {
+        rows.map(({ expense, categoryName: cName, recorderUserId, recorderName, recorderAvatarUrl }) => {
           const serialized = serializeExpense(
             expense,
             trip.startDate,
@@ -137,7 +150,13 @@ router.get(
           );
           const details = serialized.splitDetails as SplitDetail[] | null;
           const myEntry = details?.find((d) => d.userId != null && d.userId === userId) ?? null;
-          return { ...serialized, myAllocatedAmountLak: myEntry?.allocatedAmountLak ?? null };
+          return {
+            ...serialized,
+            myAllocatedAmountLak: myEntry?.allocatedAmountLak ?? null,
+            recordedByUser: recorderUserId
+              ? { userId: recorderUserId, name: recorderName ?? null, avatarUrl: recorderAvatarUrl ?? null }
+              : null,
+          };
         }),
       ),
     );
@@ -164,7 +183,9 @@ router.post(
       res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
       return;
     }
-    if (!canMutateTrip(trip, req.appUser!)) {
+    const createUser = req.appUser!;
+    const createRole = await getTripRole(trip.id, createUser.id);
+    if (!canEditExpenses(createRole) && !isSuperAdmin(createUser)) {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
@@ -241,7 +262,8 @@ router.post(
         roomOccupants: data.roomOccupants ? (data.roomOccupants as unknown as typeof dailyExpensesTable.$inferInsert["roomOccupants"]) : null,
         splitMethod: postSplitDetails ? postSplitMethod : null,
         splitDetails: postSplitDetails as unknown as typeof dailyExpensesTable.$inferInsert["splitDetails"],
-        recordedBy: req.appUser!.fullName,
+        recordedBy: createUser.fullName,
+        recordedByUserId: createUser.id,
       })
       .returning();
 
@@ -329,8 +351,19 @@ router.patch(
       return;
     }
     const trip = await loadTrip(existing.tripId);
-    if (!trip || !canMutateTrip(trip, req.appUser!)) {
+    if (!trip) {
       res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+    const patchUser = req.appUser!;
+    const patchRole = await getTripRole(trip.id, patchUser.id);
+    const patchIsRecorder = existing.recordedByUserId === patchUser.id || existing.recordedByUserId === null;
+    if (!canEditExpenses(patchRole) && !isSuperAdmin(patchUser)) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+    if (canEditExpenses(patchRole) && patchRole !== "OWNER" && !patchIsRecorder && !isSuperAdmin(patchUser)) {
+      res.status(403).json({ error: "ທ່ານ ສາມາດແກ້ໄຂ ສະເພາະ ລາຍຈ່າຍ ທີ່ທ່ານ ໄດ້ບັນທຶກ ເທົ່ານັ້ນ" });
       return;
     }
 
@@ -502,15 +535,17 @@ router.delete(
       return;
     }
     const user = req.appUser!;
-    const isOwner = trip.ownerId === user.id;
-    const canDelete = isOwner && ["DRAFT", "ACTIVE"].includes(trip.status);
+    const deleteRole = await getTripRole(trip.id, user.id);
+    const isRecorder = existing.recordedByUserId === user.id || existing.recordedByUserId === null;
+    const statusOk = ["DRAFT", "ACTIVE"].includes(trip.status);
+    const canDelete = canEditExpenses(deleteRole) && (isRecorder || deleteRole === "OWNER") && statusOk;
     if (!canDelete && !isSuperAdmin(user)) {
-      if (!isOwner) {
+      if (deleteRole === null) {
         res.status(403).json({ error: "Forbidden" });
+      } else if (!statusOk) {
+        res.status(403).json({ error: `ບໍ່ສາມາດລຶບໄດ້: ທຣິບຢູ່ໃນຂັ້ນຕອນ ${trip.status}` });
       } else {
-        res.status(403).json({
-          error: `ບໍ່ສາມາດລຶບໄດ້: ທຣິບຢູ່ໃນຂັ້ນຕອນ ${trip.status}`,
-        });
+        res.status(403).json({ error: "ທ່ານ ສາມາດລຶບ ສະເພາະ ລາຍຈ່າຍ ທີ່ທ່ານ ໄດ້ບັນທຶກ ເທົ່ານັ້ນ" });
       }
       return;
     }
