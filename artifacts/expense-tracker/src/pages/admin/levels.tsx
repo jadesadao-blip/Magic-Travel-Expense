@@ -4,8 +4,10 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useGetCurrentUser } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, ShieldAlert, Layers, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, ShieldAlert, Layers, Plus, Trash2, Globe, Edit } from "lucide-react";
 import { Button } from "@/components/ui/button";
+
+// ── Types ────────────────────────────────────────────────────────────────────
 
 interface EmployeeLevel {
   id: number;
@@ -14,8 +16,48 @@ interface EmployeeLevel {
   accommodationRate: number;
 }
 
+interface OverseasCountryRates {
+  country: string;
+  countryCode: string;
+  rates: { level: number; mealRateUsd: number }[];
+}
+
+// ── Country display names in Lao ─────────────────────────────────────────────
+
+const LAO_COUNTRY_NAMES: Record<string, string> = {
+  KH: "ກຳປູເຈຍ",
+  TH: "ໄທ",
+  VN: "ຫວຽດນາມ",
+  MM: "ມຽນມາ",
+  CN: "ຈີນ/ຮ່ອງກົງ",
+  MY: "ມາເລເຊຍ/ອິນໂດ",
+  SG: "ສິງກະໂປ",
+  IN: "ອິນເດຍ",
+  JP: "ຍີ່ປຸ່ນ",
+  KR: "ເກົາຫຼີໃຕ້",
+  US: "ອາເມລິກາ",
+  AU: "ອົດສະຕາລີ/NZ",
+  EU: "ຢູໂລບ",
+  GB: "ອັງກິດ",
+  RU: "ລັດເຊຍ",
+  AE: "ສະຫະລັດອາລັບ",
+};
+
+const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8];
+
+// ── Fetch helpers ─────────────────────────────────────────────────────────────
+
 async function fetchLevels(): Promise<EmployeeLevel[]> {
   const res = await fetch("/api/employee-levels");
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+async function fetchOverseasRates(): Promise<OverseasCountryRates[]> {
+  const res = await fetch("/api/admin/per-diem-rates?type=overseas");
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
@@ -57,6 +99,8 @@ async function deleteLevel(id: number): Promise<void> {
   }
 }
 
+// ── Draft types ───────────────────────────────────────────────────────────────
+
 type DraftRates = Record<number, { perDiem: string; accommodation: string }>;
 
 interface NewLevelDraft {
@@ -67,17 +111,30 @@ interface NewLevelDraft {
 
 const EMPTY_NEW: NewLevelDraft = { levelName: "", perDiem: "", accommodation: "" };
 
+type TabId = "domestic" | "overseas";
+
+// ── Component ─────────────────────────────────────────────────────────────────
+
 export default function AdminLevels() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
+  const [activeTab, setActiveTab] = useState<TabId>("domestic");
+
   const { data: currentUser, isLoading: userLoading } = useGetCurrentUser();
+  const isAdmin = currentUser?.role === "ADMIN" || currentUser?.role === "SUPER_ADMIN";
 
   const { data: levels, isLoading } = useQuery<EmployeeLevel[]>({
     queryKey: ["/api/employee-levels"],
     queryFn: fetchLevels,
-    enabled: currentUser?.role === "ADMIN",
+    enabled: isAdmin,
+  });
+
+  const { data: overseasRates, isLoading: overseasLoading } = useQuery<OverseasCountryRates[]>({
+    queryKey: ["/api/admin/per-diem-rates", "overseas"],
+    queryFn: fetchOverseasRates,
+    enabled: isAdmin && activeTab === "overseas",
   });
 
   const [drafts, setDrafts] = useState<DraftRates>({});
@@ -192,6 +249,8 @@ export default function AdminLevels() {
     createMutation.mutate({ levelName: newDraft.levelName.trim(), perDiemRate, accommodationRate });
   };
 
+  // ── Guards ──────────────────────────────────────────────────────────────────
+
   if (userLoading) {
     return (
       <div className="flex items-center justify-center py-24">
@@ -200,7 +259,7 @@ export default function AdminLevels() {
     );
   }
 
-  if (!currentUser || currentUser.role !== "ADMIN") {
+  if (!currentUser || !isAdmin) {
     return (
       <div className="flex flex-col items-center justify-center py-24 gap-4 text-center">
         <ShieldAlert className="w-12 h-12 text-muted-foreground" />
@@ -211,8 +270,12 @@ export default function AdminLevels() {
     );
   }
 
+  // ── Render ──────────────────────────────────────────────────────────────────
+
   return (
     <div className="space-y-5 pb-20 animate-in fade-in slide-in-from-bottom-4 duration-400">
+
+      {/* Page header */}
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <button
@@ -223,189 +286,316 @@ export default function AdminLevels() {
           </button>
           <div>
             <h1 className="text-xl font-bold">ອັດຕາລະດັບພະນັກງານ</h1>
-            <p className="text-xs text-muted-foreground">ຕັ້ງອັດຕາຄ່າກິນ ແລະ ຄ່າທີ່ພັກຕໍ່ລະດັບ (LAK)</p>
+            <p className="text-xs text-muted-foreground">
+              {activeTab === "domestic"
+                ? "ຕັ້ງອັດຕາຄ່າກິນ ແລະ ຄ່າທີ່ພັກຕໍ່ລະດັບ (LAK)"
+                : "ອັດຕາຄ່າກິນຕ່າງປະເທດຕໍ່ລະດັບ (USD)"}
+            </p>
           </div>
         </div>
-        <Button
-          size="sm"
-          className="shrink-0 gap-1.5"
-          onClick={() => { setShowAddForm(true); setNewDraft(EMPTY_NEW); }}
-        >
-          <Plus className="w-4 h-4" />
-          ເພີ່ມລະດັບ
-        </Button>
+        {activeTab === "domestic" && (
+          <Button
+            size="sm"
+            className="shrink-0 gap-1.5"
+            onClick={() => { setShowAddForm(true); setNewDraft(EMPTY_NEW); }}
+          >
+            <Plus className="w-4 h-4" />
+            ເພີ່ມລະດັບ
+          </Button>
+        )}
+        {activeTab === "overseas" && (
+          <div title="ໄວໆນີ້">
+            <Button size="sm" variant="outline" disabled className="shrink-0 gap-1.5 opacity-50 cursor-not-allowed">
+              <Edit className="w-4 h-4" />
+              ແກ້ໄຂ
+            </Button>
+          </div>
+        )}
       </div>
 
-      <Card>
-        <CardContent className="p-4 space-y-3">
-          {isLoading && (
-            <p className="text-sm text-muted-foreground py-6 text-center">ກຳລັງໂຫຼດ...</p>
-          )}
+      {/* Tab bar */}
+      <div className="flex gap-1 p-1 rounded-xl bg-muted w-fit">
+        <button
+          type="button"
+          onClick={() => setActiveTab("domestic")}
+          className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
+            activeTab === "domestic"
+              ? "bg-background shadow-sm text-foreground"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <Layers className="w-3.5 h-3.5" />
+          ພາຍໃນປະເທດ
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("overseas")}
+          className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
+            activeTab === "overseas"
+              ? "bg-background shadow-sm text-foreground"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <Globe className="w-3.5 h-3.5" />
+          ຕ່າງປະເທດ
+        </button>
+      </div>
 
-          {/* ── Add-level inline form ── */}
-          {showAddForm && (
-            <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_1fr_auto] gap-2 md:gap-3 items-end p-3 rounded-xl border-2 border-primary/40 bg-primary/5">
-              <div className="flex flex-col gap-0.5">
-                <label className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">ຊື່ລະດັບ</label>
-                <input
-                  type="text"
-                  placeholder="ເຊັ່ນ: L1, Level A…"
-                  value={newDraft.levelName}
-                  onChange={(e) => setNewDraft((d) => ({ ...d, levelName: e.target.value }))}
-                  className="text-sm bg-background border border-border rounded px-3 py-1.5 w-full focus:outline-none focus:ring-1 focus:ring-primary"
-                />
-              </div>
-              <div className="flex flex-col gap-0.5">
-                <label className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">ຄ່າກິນ/ວັນ (LAK)</label>
-                <input
-                  type="number"
-                  min={0}
-                  step={1000}
-                  placeholder="0"
-                  value={newDraft.perDiem}
-                  onChange={(e) => setNewDraft((d) => ({ ...d, perDiem: e.target.value }))}
-                  className="text-sm bg-background border border-border rounded px-3 py-1.5 w-full focus:outline-none focus:ring-1 focus:ring-primary"
-                />
-              </div>
-              <div className="flex flex-col gap-0.5">
-                <label className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">ຄ່າທີ່ພັກ/ວັນ (LAK)</label>
-                <input
-                  type="number"
-                  min={0}
-                  step={1000}
-                  placeholder="0"
-                  value={newDraft.accommodation}
-                  onChange={(e) => setNewDraft((d) => ({ ...d, accommodation: e.target.value }))}
-                  className="text-sm bg-background border border-border rounded px-3 py-1.5 w-full focus:outline-none focus:ring-1 focus:ring-primary"
-                />
-              </div>
-              <div className="flex gap-2 items-center justify-end md:pb-0">
-                <button
-                  onClick={handleCreate}
-                  disabled={createMutation.isPending}
-                  className="text-xs px-3 py-1.5 rounded bg-primary text-primary-foreground font-semibold hover:bg-primary/90 disabled:opacity-50"
-                >
-                  {createMutation.isPending ? "..." : "ສ້າງ"}
-                </button>
-                <button
-                  onClick={() => { setShowAddForm(false); setNewDraft(EMPTY_NEW); }}
-                  disabled={createMutation.isPending}
-                  className="text-xs px-2 py-1.5 rounded border border-border hover:bg-muted text-muted-foreground"
-                >
-                  ຍົກເລີກ
-                </button>
-              </div>
-            </div>
-          )}
+      {/* ── TAB 1: Domestic ─────────────────────────────────────────────────── */}
+      {activeTab === "domestic" && (
+        <Card>
+          <CardContent className="p-4 space-y-3">
+            {isLoading && (
+              <p className="text-sm text-muted-foreground py-6 text-center">ກຳລັງໂຫຼດ...</p>
+            )}
 
-          {!isLoading && (!levels || levels.length === 0) && !showAddForm && (
-            <div className="flex flex-col items-center gap-3 py-10">
-              <Layers className="w-10 h-10 text-muted-foreground" />
-              <p className="text-sm text-muted-foreground">ຍັງບໍ່ມີລະດັບ — ກົດ "ເພີ່ມລະດັບ" ດ້ານເທິງ</p>
-            </div>
-          )}
-
-          {!isLoading && levels && levels.length > 0 && (
-            <div className="space-y-2">
-              <div className="hidden md:grid md:grid-cols-[140px_1fr_1fr_auto] gap-3 px-3 pb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide border-b border-border">
-                <span>ລະດັບ</span>
-                <span>ຄ່າກິນ/ວັນ (LAK)</span>
-                <span>ຄ່າທີ່ພັກ/ວັນ (LAK)</span>
-                <span></span>
-              </div>
-
-              {levels.map((level) => {
-                const saving = saveMutation.isPending && saveMutation.variables?.id === level.id;
-                const deleting = deleteMutation.isPending && deletingId === level.id;
-                const confirmingDelete = deletingId === level.id && !deleteMutation.isPending;
-                const dirty = isDirty(level);
-                return (
-                  <div
-                    key={level.id}
-                    className="grid grid-cols-1 md:grid-cols-[140px_1fr_1fr_auto] gap-2 md:gap-3 items-center p-3 rounded-xl border border-border bg-card/50"
+            {/* Add-level inline form */}
+            {showAddForm && (
+              <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_1fr_auto] gap-2 md:gap-3 items-end p-3 rounded-xl border-2 border-primary/40 bg-primary/5">
+                <div className="flex flex-col gap-0.5">
+                  <label className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">ຊື່ລະດັບ</label>
+                  <input
+                    type="text"
+                    placeholder="ເຊັ່ນ: L1, Level A…"
+                    value={newDraft.levelName}
+                    onChange={(e) => setNewDraft((d) => ({ ...d, levelName: e.target.value }))}
+                    className="text-sm bg-background border border-border rounded px-3 py-1.5 w-full focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
+                </div>
+                <div className="flex flex-col gap-0.5">
+                  <label className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">ຄ່າກິນ/ວັນ (LAK)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={1000}
+                    placeholder="0"
+                    value={newDraft.perDiem}
+                    onChange={(e) => setNewDraft((d) => ({ ...d, perDiem: e.target.value }))}
+                    className="text-sm bg-background border border-border rounded px-3 py-1.5 w-full focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
+                </div>
+                <div className="flex flex-col gap-0.5">
+                  <label className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">ຄ່າທີ່ພັກ/ວັນ (LAK)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={1000}
+                    placeholder="0"
+                    value={newDraft.accommodation}
+                    onChange={(e) => setNewDraft((d) => ({ ...d, accommodation: e.target.value }))}
+                    className="text-sm bg-background border border-border rounded px-3 py-1.5 w-full focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
+                </div>
+                <div className="flex gap-2 items-center justify-end md:pb-0">
+                  <button
+                    onClick={handleCreate}
+                    disabled={createMutation.isPending}
+                    className="text-xs px-3 py-1.5 rounded bg-primary text-primary-foreground font-semibold hover:bg-primary/90 disabled:opacity-50"
                   >
-                    <span className="text-sm font-semibold">{level.levelName}</span>
+                    {createMutation.isPending ? "..." : "ສ້າງ"}
+                  </button>
+                  <button
+                    onClick={() => { setShowAddForm(false); setNewDraft(EMPTY_NEW); }}
+                    disabled={createMutation.isPending}
+                    className="text-xs px-2 py-1.5 rounded border border-border hover:bg-muted text-muted-foreground"
+                  >
+                    ຍົກເລີກ
+                  </button>
+                </div>
+              </div>
+            )}
 
-                    <div className="flex flex-col gap-0.5">
-                      <label className="text-[10px] text-muted-foreground md:hidden">ຄ່າກິນ/ວັນ (LAK)</label>
-                      <input
-                        type="number"
-                        min={0}
-                        step={1000}
-                        value={getPerDiem(level)}
-                        onChange={(e) => handleChange(level.id, "perDiem", e.target.value)}
-                        disabled={saving || deleting}
-                        className="text-sm bg-background border border-border rounded px-3 py-1.5 w-full focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
-                      />
-                    </div>
+            {!isLoading && (!levels || levels.length === 0) && !showAddForm && (
+              <div className="flex flex-col items-center gap-3 py-10">
+                <Layers className="w-10 h-10 text-muted-foreground" />
+                <p className="text-sm text-muted-foreground">ຍັງບໍ່ມີລະດັບ — ກົດ "ເພີ່ມລະດັບ" ດ້ານເທິງ</p>
+              </div>
+            )}
 
-                    <div className="flex flex-col gap-0.5">
-                      <label className="text-[10px] text-muted-foreground md:hidden">ຄ່າທີ່ພັກ/ວັນ (LAK)</label>
-                      <input
-                        type="number"
-                        min={0}
-                        step={1000}
-                        value={getAccommodation(level)}
-                        onChange={(e) => handleChange(level.id, "accommodation", e.target.value)}
-                        disabled={saving || deleting}
-                        className="text-sm bg-background border border-border rounded px-3 py-1.5 w-full focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
-                      />
-                    </div>
+            {!isLoading && levels && levels.length > 0 && (
+              <div className="space-y-2">
+                <div className="hidden md:grid md:grid-cols-[140px_1fr_1fr_auto] gap-3 px-3 pb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide border-b border-border">
+                  <span>ລະດັບ</span>
+                  <span>ຄ່າກິນ/ວັນ (LAK)</span>
+                  <span>ຄ່າທີ່ພັກ/ວັນ (LAK)</span>
+                  <span></span>
+                </div>
 
-                    <div className="flex gap-2 items-center justify-end">
-                      {dirty && (
-                        <>
+                {levels.map((level) => {
+                  const saving = saveMutation.isPending && saveMutation.variables?.id === level.id;
+                  const deleting = deleteMutation.isPending && deletingId === level.id;
+                  const confirmingDelete = deletingId === level.id && !deleteMutation.isPending;
+                  const dirty = isDirty(level);
+                  return (
+                    <div
+                      key={level.id}
+                      className="grid grid-cols-1 md:grid-cols-[140px_1fr_1fr_auto] gap-2 md:gap-3 items-center p-3 rounded-xl border border-border bg-card/50"
+                    >
+                      <span className="text-sm font-semibold">{level.levelName}</span>
+
+                      <div className="flex flex-col gap-0.5">
+                        <label className="text-[10px] text-muted-foreground md:hidden">ຄ່າກິນ/ວັນ (LAK)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={1000}
+                          value={getPerDiem(level)}
+                          onChange={(e) => handleChange(level.id, "perDiem", e.target.value)}
+                          disabled={saving || deleting}
+                          className="text-sm bg-background border border-border rounded px-3 py-1.5 w-full focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
+                        />
+                      </div>
+
+                      <div className="flex flex-col gap-0.5">
+                        <label className="text-[10px] text-muted-foreground md:hidden">ຄ່າທີ່ພັກ/ວັນ (LAK)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={1000}
+                          value={getAccommodation(level)}
+                          onChange={(e) => handleChange(level.id, "accommodation", e.target.value)}
+                          disabled={saving || deleting}
+                          className="text-sm bg-background border border-border rounded px-3 py-1.5 w-full focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
+                        />
+                      </div>
+
+                      <div className="flex gap-2 items-center justify-end">
+                        {dirty && (
+                          <>
+                            <button
+                              onClick={() => handleSave(level)}
+                              disabled={saving}
+                              className="text-xs px-3 py-1.5 rounded bg-primary text-primary-foreground font-semibold hover:bg-primary/90 disabled:opacity-50"
+                            >
+                              {saving ? "..." : "ບັນທຶກ"}
+                            </button>
+                            <button
+                              onClick={() => handleCancel(level.id)}
+                              disabled={saving}
+                              className="text-xs px-2 py-1.5 rounded border border-border hover:bg-muted text-muted-foreground"
+                            >
+                              ຍົກເລີກ
+                            </button>
+                          </>
+                        )}
+                        {!dirty && confirmingDelete && (
+                          <>
+                            <span className="text-xs text-destructive font-semibold">ລຶບ?</span>
+                            <button
+                              onClick={() => deleteMutation.mutate(level.id)}
+                              className="text-xs px-2 py-1.5 rounded bg-destructive text-destructive-foreground font-semibold hover:bg-destructive/90"
+                            >
+                              ຢືນຢັນ
+                            </button>
+                            <button
+                              onClick={() => setDeletingId(null)}
+                              className="text-xs px-2 py-1.5 rounded border border-border hover:bg-muted text-muted-foreground"
+                            >
+                              ຍົກເລີກ
+                            </button>
+                          </>
+                        )}
+                        {!dirty && !confirmingDelete && (
                           <button
-                            onClick={() => handleSave(level)}
-                            disabled={saving}
-                            className="text-xs px-3 py-1.5 rounded bg-primary text-primary-foreground font-semibold hover:bg-primary/90 disabled:opacity-50"
+                            onClick={() => setDeletingId(level.id)}
+                            disabled={deleting}
+                            className="w-7 h-7 flex items-center justify-center rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors disabled:opacity-50"
+                            title="ລຶບລະດັບ"
                           >
-                            {saving ? "..." : "ບັນທຶກ"}
+                            {deleting ? "..." : <Trash2 className="w-3.5 h-3.5" />}
                           </button>
-                          <button
-                            onClick={() => handleCancel(level.id)}
-                            disabled={saving}
-                            className="text-xs px-2 py-1.5 rounded border border-border hover:bg-muted text-muted-foreground"
-                          >
-                            ຍົກເລີກ
-                          </button>
-                        </>
-                      )}
-                      {!dirty && confirmingDelete && (
-                        <>
-                          <span className="text-xs text-destructive font-semibold">ລຶບ?</span>
-                          <button
-                            onClick={() => deleteMutation.mutate(level.id)}
-                            className="text-xs px-2 py-1.5 rounded bg-destructive text-destructive-foreground font-semibold hover:bg-destructive/90"
-                          >
-                            ຢືນຢັນ
-                          </button>
-                          <button
-                            onClick={() => setDeletingId(null)}
-                            className="text-xs px-2 py-1.5 rounded border border-border hover:bg-muted text-muted-foreground"
-                          >
-                            ຍົກເລີກ
-                          </button>
-                        </>
-                      )}
-                      {!dirty && !confirmingDelete && (
-                        <button
-                          onClick={() => setDeletingId(level.id)}
-                          disabled={deleting}
-                          className="w-7 h-7 flex items-center justify-center rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors disabled:opacity-50"
-                          title="ລຶບລະດັບ"
-                        >
-                          {deleting ? "..." : <Trash2 className="w-3.5 h-3.5" />}
-                        </button>
-                      )}
+                        )}
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                  );
+                })}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* ── TAB 2: Overseas ─────────────────────────────────────────────────── */}
+      {activeTab === "overseas" && (
+        <Card>
+          <CardContent className="p-4">
+            {overseasLoading && (
+              <p className="text-sm text-muted-foreground py-6 text-center">ກຳລັງໂຫຼດ...</p>
+            )}
+
+            {!overseasLoading && (!overseasRates || overseasRates.length === 0) && (
+              <div className="flex flex-col items-center gap-3 py-10">
+                <Globe className="w-10 h-10 text-muted-foreground" />
+                <p className="text-sm text-muted-foreground">ຍັງບໍ່ມີຂໍ້ມູນ</p>
+              </div>
+            )}
+
+            {!overseasLoading && overseasRates && overseasRates.length > 0 && (
+              <div className="space-y-3">
+                <div className="overflow-x-auto rounded-lg border border-border">
+                  <table className="w-full text-sm border-collapse min-w-[560px]">
+                    <thead>
+                      <tr className="bg-muted/60">
+                        <th className="text-left px-4 py-2.5 text-xs font-semibold text-muted-foreground uppercase tracking-wide border-b border-border sticky left-0 bg-muted/60 min-w-[130px]">
+                          ປະເທດ
+                        </th>
+                        {LEVELS.map((l) => (
+                          <th
+                            key={l}
+                            className="px-3 py-2.5 text-center text-xs font-semibold text-muted-foreground uppercase tracking-wide border-b border-border min-w-[56px]"
+                          >
+                            L{l}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {overseasRates.map((row, idx) => {
+                        const rateMap = new Map(row.rates.map((r) => [r.level, r.mealRateUsd]));
+                        const displayName = LAO_COUNTRY_NAMES[row.countryCode] ?? row.country;
+                        return (
+                          <tr
+                            key={row.countryCode}
+                            className={idx % 2 === 0 ? "bg-card" : "bg-muted/20"}
+                          >
+                            <td className={`px-4 py-2.5 font-semibold text-foreground border-b border-border/50 sticky left-0 ${idx % 2 === 0 ? "bg-card" : "bg-muted/20"}`}>
+                              <div className="flex items-center gap-2">
+                                <span className="text-[10px] font-mono text-muted-foreground bg-muted px-1.5 py-0.5 rounded shrink-0">
+                                  {row.countryCode}
+                                </span>
+                                <span>{displayName}</span>
+                              </div>
+                            </td>
+                            {LEVELS.map((l) => {
+                              const rate = rateMap.get(l);
+                              return (
+                                <td
+                                  key={l}
+                                  className="px-3 py-2.5 text-center tabular-nums border-b border-border/50 text-foreground"
+                                >
+                                  {rate !== undefined ? (
+                                    <span className="font-medium">${rate}</span>
+                                  ) : (
+                                    <span className="text-muted-foreground/40">—</span>
+                                  )}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <p className="text-xs text-muted-foreground px-1">
+                  * ອັດຕາກິນ (USD/ວັນ) — ຄ່າທີ່ພັກໃຊ້ຕາມໃບຮັບຕົວຈິງ
+                </p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }
