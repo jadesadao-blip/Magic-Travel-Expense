@@ -797,6 +797,32 @@ async function buildTimeline(trip: Trip) {
   return Array.from(dayMap.values()).sort((a, b) => a.dayNumber - b.dayNumber);
 }
 
+type SplitDetailEntry = { userId: number | null; userName: string; allocatedRate: number; allocatedAmountLak: number };
+
+function buildAccommodationByUser(
+  days: { expenses: ReturnType<typeof serializeExpense>[] }[],
+): { userId: number | null; userName: string; totalAllocatedAmountLak: number }[] {
+  const map = new Map<string, { userId: number | null; userName: string; total: number }>();
+  for (const day of days) {
+    for (const expense of day.expenses) {
+      const details = expense.splitDetails as SplitDetailEntry[] | null;
+      if (!details || details.length === 0) continue;
+      for (const entry of details) {
+        const key = entry.userId != null ? `u:${entry.userId}` : `n:${entry.userName}`;
+        const existing = map.get(key);
+        if (existing) {
+          existing.total += entry.allocatedAmountLak;
+        } else {
+          map.set(key, { userId: entry.userId, userName: entry.userName, total: entry.allocatedAmountLak });
+        }
+      }
+    }
+  }
+  return Array.from(map.values())
+    .sort((a, b) => a.userName.localeCompare(b.userName))
+    .map(({ userId, userName, total }) => ({ userId, userName, totalAllocatedAmountLak: Math.round(total * 100) / 100 }));
+}
+
 router.get(
   "/trips/:tripId/summary",
   requireAuth,
@@ -936,6 +962,9 @@ router.get(
       })),
     };
 
+    // Build accommodationByUser from split_details across all expenses
+    const accommodationByUser = buildAccommodationByUser(days);
+
     res.json(
       GetTripSummaryResponse.parse({
         tripId: row.trip.id,
@@ -959,6 +988,7 @@ router.get(
         budgetSummary,
         noBillSummary,
         perDiemSummary,
+        accommodationByUser,
       }),
     );
   },

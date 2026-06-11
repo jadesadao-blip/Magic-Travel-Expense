@@ -42,6 +42,8 @@ export const dailyExpensesTable = pgTable(
     ),
     roomType: text("room_type"),
     roomOccupants: jsonb("room_occupants").$type<{ userId: number | null; userName: string }[]>(),
+    splitMethod: text("split_method").default("PROPORTIONAL"),
+    splitDetails: jsonb("split_details").$type<{ userId: number | null; userName: string; allocatedRate: number; allocatedAmountLak: number }[]>(),
     isNoBill: boolean("is_no_bill").notNull().default(false),
     remark: text("remark"),
     recordedBy: text("recorded_by"),

@@ -617,6 +617,11 @@ export const GetTripSummaryResponse = zod.object({
   "recordedBy": zod.string().nullable()
 }))
 }).optional(),
+  "accommodationByUser": zod.array(zod.object({
+  "userId": zod.number().nullish(),
+  "userName": zod.string(),
+  "totalAllocatedAmountLak": zod.number()
+})).optional(),
   "budgetSummary": zod.object({
   "totalAllocatedLak": zod.number(),
   "totalActualLak": zod.number(),
@@ -835,6 +840,14 @@ export const ListExpensesResponseItem = zod.object({
   "userId": zod.number().nullish(),
   "userName": zod.string()
 })).nullish(),
+  "splitMethod": zod.enum(['PROPORTIONAL', 'EQUAL', 'CUSTOM']).nullish(),
+  "splitDetails": zod.array(zod.object({
+  "userId": zod.number().nullish(),
+  "userName": zod.string(),
+  "allocatedRate": zod.number(),
+  "allocatedAmountLak": zod.number()
+})).nullish(),
+  "myAllocatedAmountLak": zod.number().nullish(),
   "attachments": zod.array(zod.object({
   "id": zod.number(),
   "expenseId": zod.number(),
@@ -873,6 +886,13 @@ export const CreateExpenseBody = zod.object({
   "userId": zod.number().nullish(),
   "userName": zod.string()
 })).nullish(),
+  "splitMethod": zod.enum(['PROPORTIONAL', 'EQUAL', 'CUSTOM']).optional(),
+  "splitDetails": zod.array(zod.object({
+  "userId": zod.number().nullish(),
+  "userName": zod.string(),
+  "allocatedRate": zod.number(),
+  "allocatedAmountLak": zod.number()
+})).optional(),
   "attachments": zod.array(zod.object({
   "fileType": zod.string(),
   "fileUrl": zod.string()
@@ -907,6 +927,13 @@ export const UpdateExpenseBody = zod.object({
   "userId": zod.number().nullish(),
   "userName": zod.string()
 })).nullish(),
+  "splitMethod": zod.enum(['PROPORTIONAL', 'EQUAL', 'CUSTOM']).optional(),
+  "splitDetails": zod.array(zod.object({
+  "userId": zod.number().nullish(),
+  "userName": zod.string(),
+  "allocatedRate": zod.number(),
+  "allocatedAmountLak": zod.number()
+})).optional(),
   "attachments": zod.array(zod.object({
   "fileType": zod.string(),
   "fileUrl": zod.string()
@@ -935,6 +962,14 @@ export const UpdateExpenseResponse = zod.object({
   "userId": zod.number().nullish(),
   "userName": zod.string()
 })).nullish(),
+  "splitMethod": zod.enum(['PROPORTIONAL', 'EQUAL', 'CUSTOM']).nullish(),
+  "splitDetails": zod.array(zod.object({
+  "userId": zod.number().nullish(),
+  "userName": zod.string(),
+  "allocatedRate": zod.number(),
+  "allocatedAmountLak": zod.number()
+})).nullish(),
+  "myAllocatedAmountLak": zod.number().nullish(),
   "attachments": zod.array(zod.object({
   "id": zod.number(),
   "expenseId": zod.number(),

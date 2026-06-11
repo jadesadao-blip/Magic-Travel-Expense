@@ -29,6 +29,7 @@ import {
 } from "../lib/tripData";
 import { computeBudgetWarning } from "../lib/budgetOverage";
 import { validateExpenseDate } from "../lib/dateValidation";
+import { calculateSplit, type SplitDetail } from "../lib/roomSplit";
 
 const router: IRouter = Router();
 
@@ -123,17 +124,21 @@ router.get(
 
     const attMap = await attachmentsByExpenses(rows.map((r) => r.expense.id));
 
+    const userId = req.appUser!.id;
     res.json(
       ListExpensesResponse.parse(
-        rows.map(({ expense, categoryName: cName }) =>
-          serializeExpense(
+        rows.map(({ expense, categoryName: cName }) => {
+          const serialized = serializeExpense(
             expense,
             trip.startDate,
             trip.endDate,
             cName ?? null,
             attMap.get(expense.id) ?? [],
-          ),
-        ),
+          );
+          const details = serialized.splitDetails as SplitDetail[] | null;
+          const myEntry = details?.find((d) => d.userId != null && d.userId === userId) ?? null;
+          return { ...serialized, myAllocatedAmountLak: myEntry?.allocatedAmountLak ?? null };
+        }),
       ),
     );
   },
@@ -194,6 +199,12 @@ router.post(
 
     const amountLak = data.amountPaid * data.exchangeRate;
 
+    const postSplitMethod = data.splitMethod ?? "PROPORTIONAL";
+    const postTripParticipants = (trip.participants as { userId: number | null; userName: string; role: string; accommodationRate: number }[] | null) ?? [];
+    const postSplitDetails: SplitDetail[] | null = data.roomOccupants && data.roomOccupants.length > 0
+      ? calculateSplit(amountLak, data.roomOccupants, postSplitMethod, postTripParticipants, (data.splitDetails as SplitDetail[] | undefined) ?? null)
+      : null;
+
     if (data.isNoBill && trip.noBillLimitLak != null) {
       const [agg] = await db
         .select({ total: sql<number>`coalesce(sum(${dailyExpensesTable.amountLak}), 0)` })
@@ -228,6 +239,8 @@ router.post(
         remark: data.remark ?? null,
         roomType: data.roomType ?? null,
         roomOccupants: data.roomOccupants ? (data.roomOccupants as unknown as typeof dailyExpensesTable.$inferInsert["roomOccupants"]) : null,
+        splitMethod: postSplitDetails ? postSplitMethod : null,
+        splitDetails: postSplitDetails as unknown as typeof dailyExpensesTable.$inferInsert["splitDetails"],
         recordedBy: req.appUser!.fullName,
       })
       .returning();
@@ -362,6 +375,21 @@ router.patch(
     const exchangeRate = data.exchangeRate ?? existing.exchangeRate;
     const amountLak = amountPaid * exchangeRate;
 
+    const patchNextRoomOccupants = data.roomOccupants !== undefined
+      ? (data.roomOccupants ?? null)
+      : (existing.roomOccupants as { userId: number | null; userName: string }[] | null);
+    const patchNextSplitMethod = data.splitMethod ?? existing.splitMethod ?? "PROPORTIONAL";
+    const patchShouldRecalculate = data.roomOccupants !== undefined || data.splitMethod !== undefined || data.amountPaid !== undefined || data.exchangeRate !== undefined;
+    let patchSplitDetails: SplitDetail[] | null = existing.splitDetails as SplitDetail[] | null;
+    if (patchShouldRecalculate) {
+      if (patchNextRoomOccupants && patchNextRoomOccupants.length > 0) {
+        const patchTripParticipants = (trip.participants as { userId: number | null; userName: string; role: string; accommodationRate: number }[] | null) ?? [];
+        patchSplitDetails = calculateSplit(amountLak, patchNextRoomOccupants, patchNextSplitMethod, patchTripParticipants, (data.splitDetails as SplitDetail[] | undefined) ?? null);
+      } else {
+        patchSplitDetails = null;
+      }
+    }
+
     if (nextIsNoBill && trip.noBillLimitLak != null) {
       const [agg] = await db
         .select({ total: sql<number>`coalesce(sum(${dailyExpensesTable.amountLak}), 0)` })
@@ -409,6 +437,8 @@ router.patch(
         roomOccupants: data.roomOccupants !== undefined
           ? (data.roomOccupants as unknown as typeof dailyExpensesTable.$inferInsert["roomOccupants"] ?? null)
           : existing.roomOccupants,
+        splitMethod: patchSplitDetails ? patchNextSplitMethod : (patchShouldRecalculate ? null : existing.splitMethod),
+        splitDetails: patchSplitDetails as unknown as typeof dailyExpensesTable.$inferInsert["splitDetails"],
       })
       .where(eq(dailyExpensesTable.id, params.data.expenseId))
       .returning();
@@ -437,7 +467,10 @@ router.patch(
       cName,
       attMap.get(updated.id) ?? [],
     );
-    const patchParsed = UpdateExpenseResponse.parse(patchSerialized);
+    const patchUserId = req.appUser!.id;
+    const patchDetails = patchSerialized.splitDetails as SplitDetail[] | null;
+    const patchMyEntry = patchDetails?.find((d) => d.userId != null && d.userId === patchUserId) ?? null;
+    const patchParsed = UpdateExpenseResponse.parse({ ...patchSerialized, myAllocatedAmountLak: patchMyEntry?.allocatedAmountLak ?? null });
     if (patchDateValidation?.outsideRange) {
       res.json({ ...patchParsed, warning: { code: "DATE_OUTSIDE_TRIP_RANGE" } });
     } else {

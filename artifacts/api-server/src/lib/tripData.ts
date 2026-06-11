@@ -252,6 +252,8 @@ export function serializeExpense(
     recordedBy: expense.recordedBy ?? null,
     roomType: expense.roomType ?? null,
     roomOccupants: (expense.roomOccupants as { userId: number | null; userName: string }[] | null) ?? null,
+    splitMethod: (expense.splitMethod as "PROPORTIONAL" | "EQUAL" | "CUSTOM" | null) ?? null,
+    splitDetails: (expense.splitDetails as { userId: number | null; userName: string; allocatedRate: number; allocatedAmountLak: number }[] | null) ?? null,
     attachments: attachments.map((a) => ({
       id: a.id,
       expenseId: a.expenseId,
