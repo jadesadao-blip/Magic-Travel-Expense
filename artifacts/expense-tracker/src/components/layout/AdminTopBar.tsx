@@ -1,7 +1,7 @@
 import React from "react";
 import { useLocation } from "wouter";
 import { Menu, ChevronRight, User, Settings, LogOut } from "lucide-react";
-import { useClerk } from "@clerk/clerk-react";
+import { useClerk, useUser } from "@clerk/clerk-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -47,6 +47,9 @@ export default function AdminTopBar({ onToggleMobile }: AdminTopBarProps) {
   const [location, setLocation] = useLocation();
   const { data: user } = useGetCurrentUser();
   const { signOut } = useClerk();
+  const { user: clerkUser } = useUser();
+
+  const avatarSrc = user?.avatarUrl ? `/api/me/avatar` : (clerkUser?.imageUrl ?? null);
 
   const breadcrumb = getBreadcrumb(location);
 
@@ -74,8 +77,12 @@ export default function AdminTopBar({ onToggleMobile }: AdminTopBarProps) {
         {/* Avatar dropdown */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button className="flex items-center justify-center w-8 h-8 rounded-full bg-primary text-primary-foreground text-xs font-bold hover:opacity-90 transition-opacity ml-1">
-              {user?.fullName?.charAt(0) ?? "U"}
+            <button className="flex items-center justify-center w-8 h-8 rounded-full overflow-hidden bg-primary text-primary-foreground text-xs font-bold hover:opacity-90 transition-opacity ml-1">
+              {avatarSrc ? (
+                <img src={avatarSrc} alt={user?.fullName ?? ""} className="w-full h-full object-cover" />
+              ) : (
+                user?.fullName?.charAt(0) ?? "U"
+              )}
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-44">

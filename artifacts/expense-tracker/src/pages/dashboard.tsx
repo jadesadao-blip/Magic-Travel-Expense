@@ -185,7 +185,7 @@ export default function Dashboard() {
     );
   }
 
-  const avatarUrl = clerkUser?.imageUrl;
+  const avatarUrl = user?.avatarUrl ? `/api/me/avatar` : (clerkUser?.imageUrl ?? null);
   const initials = getInitials(user?.fullName || "U");
   const greeting = user?.fullName?.split(" ")[0] ?? "ທ່ານ";
   const roleLabel = user?.role === "PRESIDENT" ? "ປະທານ" : user?.role === "FINANCE" ? "ການເງິນ" : user?.role === "ADMIN" ? "ຜູ້ດູແລ" : "ພະນັກງານ";
