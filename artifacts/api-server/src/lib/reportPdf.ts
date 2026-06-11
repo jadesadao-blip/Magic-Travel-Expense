@@ -1,4 +1,8 @@
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import fontkit from "@pdf-lib/fontkit";
 import {
   db,
   tripsTable,
@@ -13,13 +17,11 @@ import {
 import { eq, asc, and, isNull } from "drizzle-orm";
 import { spentByCategories } from "./tripData";
 
-// pdf-lib uses StandardFonts which only support WinAnsi (Latin-1) characters.
-// Sanitize any Unicode outside that range to avoid rendering errors.
-function sanitize(text: string | null | undefined): string {
-  if (!text) return "";
-  // eslint-disable-next-line no-control-regex
-  return text.replace(/[^\x00-\xFF]/g, "?");
-}
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+// Noto Sans Lao supports both Latin and Lao Unicode characters, replacing
+// Helvetica (Latin-1 only) for all regular-weight text rendering.
+const NOTO_SANS_LAO_PATH = path.join(__dirname, "../fonts/NotoSansLao-VF.ttf");
 
 function fmt(n: number): string {
   return n.toLocaleString("en-US", { maximumFractionDigits: 0 });
@@ -64,7 +66,7 @@ function drawText(ctx: DrawCtx, text: string, x: number, opts: {
   const size = opts.size ?? 10;
   const font = opts.font ?? ctx.font;
   const color = opts.color ?? rgb(0, 0, 0);
-  ctx.page.drawText(sanitize(text), { x, y: ctx.y, size, font, color });
+  ctx.page.drawText(text ?? "", { x, y: ctx.y, size, font, color });
 }
 
 function drawLine(ctx: DrawCtx, x1: number, y: number, x2: number, color = rgb(0.7, 0.7, 0.7)): void {
@@ -80,7 +82,7 @@ function sectionHeader(ctx: DrawCtx, title: string): void {
     height: 18,
     color: rgb(0.18, 0.22, 0.35),
   });
-  ctx.page.drawText(sanitize(title), {
+  ctx.page.drawText(title, {
     x: MARGIN + 6,
     y: ctx.y - 12,
     size: 10,
@@ -131,7 +133,15 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
 
   // ── Build PDF ─────────────────────────────────────────────────────────────
   const doc = await PDFDocument.create();
-  const regularFont = await doc.embedFont(StandardFonts.Helvetica);
+  // fontkit must be registered before embedding any custom (non-standard) font.
+  doc.registerFontkit(fontkit);
+
+  // Embed Noto Sans Lao (variable font) for all regular-weight text.
+  // It covers Basic Latin + the Lao Unicode block so Lao trip names,
+  // destinations, descriptions, category names and remarks all render correctly.
+  const notoFontBytes = fs.readFileSync(NOTO_SANS_LAO_PATH);
+  const regularFont = await doc.embedFont(notoFontBytes, { subset: true });
+  // Helvetica Bold is used only for hardcoded English labels and section headers.
   const boldFont = await doc.embedFont(StandardFonts.HelveticaBold);
 
   const firstPage = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
@@ -165,8 +175,8 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   const totalSpent = expenses.reduce((s, e) => s + e.exp.amountLak, 0);
 
   const summaryRows: [string, string, string, string][] = [
-    ["Trip Name", sanitize(trip.tripName), "Status", trip.status],
-    ["Owner", sanitize(ownerName), "Destination", sanitize(trip.destination)],
+    ["Trip Name", trip.tripName ?? "", "Status", trip.status],
+    ["Owner", ownerName ?? "", "Destination", trip.destination ?? ""],
     ["Start Date", fmtDate(trip.startDate), "End Date", fmtDate(trip.endDate)],
     ["Base Currency", trip.baseCurrency, "Total Budget (LAK)", fmt(totalBudget)],
     ["Total Spent (LAK)", fmt(totalSpent), "Balance (LAK)", fmt(totalBudget - totalSpent)],
@@ -200,7 +210,7 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
     const spent = spentMap.get(cat.id) ?? 0;
     const rem = budLak - spent;
     const remColor = rem < 0 ? rgb(0.8, 0.1, 0.1) : rgb(0, 0, 0);
-    const row2 = [sanitize(cat.categoryName), fmt(budLak), fmt(spent), fmt(rem)];
+    const row2 = [cat.categoryName ?? "", fmt(budLak), fmt(spent), fmt(rem)];
     row2.forEach((val, i) => {
       const color = i === 3 ? remColor : rgb(0, 0, 0);
       ctx.page.drawText(val, { x: MARGIN + i * colW + 4, y: ctx.y, size: 8, font: regularFont, color });
@@ -255,8 +265,8 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
     for (const { exp, catName } of dayExps) {
       ensureSpace(ctx, 12);
       const vals = [
-        sanitize(exp.description).substring(0, 20),
-        sanitize(catName).substring(0, 14),
+        (exp.description ?? "").substring(0, 20),
+        (catName ?? "").substring(0, 14),
         fmt(exp.amountPaid),
         exp.currency,
         exp.exchangeRate.toFixed(2),
@@ -302,7 +312,7 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
     }
     if (settlement.paymentNote) {
       ensureSpace(ctx, 14);
-      labelValue(ctx, "Payment Note", sanitize(settlement.paymentNote), 0);
+      labelValue(ctx, "Payment Note", settlement.paymentNote ?? "", 0);
       ctx.y -= 14;
     }
   } else {
@@ -314,11 +324,11 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   if (advanceRows.length > 0) {
     ctx.y -= 6;
     ensureSpace(ctx, 14);
-    drawText(ctx, "Advance Cash Records:", MARGIN + 4, { size: 9, font: boldFont });
+    drawText(ctx, "Advance Cash Records:", MARGIN + 4, { size: 9, font: ctx.bold });
     ctx.y -= 14;
     for (const { rec, givenByName } of advanceRows) {
       ensureSpace(ctx, 12);
-      const adv = `  ${fmtDate(rec.givenAt)}  ${fmt(rec.amount)} ${rec.currency}  (${fmt(rec.amountLak)} LAK)  Given by: ${sanitize(givenByName)}`;
+      const adv = `  ${fmtDate(rec.givenAt)}  ${fmt(rec.amount)} ${rec.currency}  (${fmt(rec.amountLak)} LAK)  Given by: ${givenByName ?? ""}`;
       drawText(ctx, adv, MARGIN + 4, { size: 8 });
       ctx.y -= 12;
     }
@@ -338,7 +348,7 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
       const ts = h.createdAt instanceof Date
         ? h.createdAt.toISOString().replace("T", " ").substring(0, 16)
         : String(h.createdAt).substring(0, 16);
-      const line = `${ts}  ${h.fromStatus} -> ${h.toStatus}  by ${sanitize(h.changedByName)}${h.note ? "  Note: " + sanitize(h.note).substring(0, 40) : ""}`;
+      const line = `${ts}  ${h.fromStatus} -> ${h.toStatus}  by ${h.changedByName ?? ""}${h.note ? "  Note: " + (h.note ?? "").substring(0, 40) : ""}`;
       drawText(ctx, line, MARGIN + 4, { size: 8 });
       ctx.y -= 13;
     }
