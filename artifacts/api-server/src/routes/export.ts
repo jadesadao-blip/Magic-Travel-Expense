@@ -1,10 +1,12 @@
 import { Router } from "express";
 import { requireAuth } from "../lib/auth";
 import { db, tripsTable, dailyExpensesTable, exportLogsTable, usersTable } from "@workspace/db";
-import { and, gte, lte, inArray, isNull, eq, count, min, max, desc } from "drizzle-orm";
+import { and, gte, lte, lt, inArray, isNull, eq, count, min, max, desc } from "drizzle-orm";
 import type { User, ExportLog } from "@workspace/db";
 
 const router = Router();
+
+const EXPORT_LOG_RETENTION_DAYS = 90;
 
 function canBatchExport(user: User): boolean {
   return (
@@ -223,9 +225,32 @@ router.get("/export/history", requireAuth, async (req, res): Promise<void> => {
     return;
   }
 
+  const { since } = req.query as Record<string, string | undefined>;
+
+  if (since && !DATE_RE.test(since)) {
+    res.status(400).json({ error: "since must be a date in YYYY-MM-DD format" });
+    return;
+  }
+
   const isAdmin = caller.role === "ADMIN" || caller.role === "SUPER_ADMIN";
 
+  // Trim rows older than the retention window (non-fatal)
+  const retentionCutoff = new Date();
+  retentionCutoff.setDate(retentionCutoff.getDate() - EXPORT_LOG_RETENTION_DAYS);
   try {
+    await db.delete(exportLogsTable).where(lt(exportLogsTable.exportedAt, retentionCutoff));
+  } catch (trimErr) {
+    req.log.warn({ err: trimErr }, "Failed to trim export logs (non-fatal)");
+  }
+
+  try {
+    const historyConditions = [];
+    if (!isAdmin) historyConditions.push(eq(exportLogsTable.userId, caller.id));
+    if (since) historyConditions.push(gte(exportLogsTable.exportedAt, new Date(since)));
+    const historyWhere = historyConditions.length
+      ? and(...(historyConditions as [ReturnType<typeof eq>, ...ReturnType<typeof eq>[]]))
+      : undefined;
+
     const rows = await db
       .select({
         id: exportLogsTable.id,
@@ -239,7 +264,7 @@ router.get("/export/history", requireAuth, async (req, res): Promise<void> => {
       })
       .from(exportLogsTable)
       .leftJoin(usersTable, eq(exportLogsTable.userId, usersTable.id))
-      .where(isAdmin ? undefined : eq(exportLogsTable.userId, caller.id))
+      .where(historyWhere)
       .orderBy(desc(exportLogsTable.exportedAt))
       .limit(50);
 

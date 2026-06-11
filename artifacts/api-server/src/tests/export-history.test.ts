@@ -56,6 +56,12 @@ const state = vi.hoisted(() => ({
 
   // Rows returned by the dedup check (select #3 during excel export)
   dedupRows: [] as Record<string, unknown>[],
+
+  // Tracks db.delete().where() calls (used by the on-read trim)
+  deleteCalls: [] as unknown[],
+
+  // When true, db.delete().where() rejects (to test non-fatal trim failure)
+  dbDeleteThrows: false,
 }));
 
 // ---------------------------------------------------------------------------
@@ -175,6 +181,7 @@ vi.mock("drizzle-orm", async (importOriginal) => {
     and: (..._args: unknown[]) => ({ __op: "and" }),
     gte: (..._args: unknown[]) => ({ __op: "gte" }),
     lte: (..._args: unknown[]) => ({ __op: "lte" }),
+    lt: (..._args: unknown[]) => ({ __op: "lt" }),
     inArray: (..._args: unknown[]) => ({ __op: "inArray" }),
     isNull: (..._args: unknown[]) => ({ __op: "isNull" }),
     count: (_col: unknown) => ({ __fn: "count" }),
@@ -285,7 +292,15 @@ vi.mock("@workspace/db", () => ({
       };
     },
     delete: function () {
-      return { where: () => Promise.resolve([]) };
+      return {
+        where: function (cond?: unknown) {
+          state.deleteCalls.push(cond);
+          if (state.dbDeleteThrows) {
+            return Promise.reject(new Error("DB delete error"));
+          }
+          return Promise.resolve([]);
+        },
+      };
     },
   },
   tripsTable: {
@@ -353,6 +368,8 @@ function resetState() {
   state.insertCalls = [];
   state.selectCallCount = 0;
   state.dedupRows = [];
+  state.deleteCalls = [];
+  state.dbDeleteThrows = false;
 }
 
 function makeHistoryRow(overrides: Record<string, unknown> = {}) {
@@ -817,5 +834,75 @@ describe("GET /api/export/history", () => {
 
     expect(res.status).toBe(500);
     expect(res.body).toHaveProperty("error");
+  });
+
+  // -------------------------------------------------------------------------
+  // On-read retention trim
+  // -------------------------------------------------------------------------
+
+  it("calls db.delete on every history request to trim old rows", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+
+    const res = await request(app).get(HISTORY_URL);
+
+    expect(res.status).toBe(200);
+    // The trim must have fired exactly once
+    expect(state.deleteCalls).toHaveLength(1);
+    // The where condition must be a lt() sentinel (our mock returns { __op: "lt" })
+    expect(state.deleteCalls[0]).toMatchObject({ __op: "lt" });
+  });
+
+  it("still returns 200 when the trim delete throws (non-fatal)", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    state.dbDeleteThrows = true;
+
+    const res = await request(app).get(HISTORY_URL);
+
+    // Trim failure must not surface as a 500
+    expect(res.status).toBe(200);
+  });
+
+  // -------------------------------------------------------------------------
+  // since= query parameter
+  // -------------------------------------------------------------------------
+
+  it("returns 400 when since is not a valid YYYY-MM-DD date", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+
+    const res = await request(app).get(`${HISTORY_URL}?since=last-week`);
+
+    expect(res.status).toBe(400);
+    expect(res.body).toHaveProperty("error");
+  });
+
+  it("returns 400 when since uses DD-MM-YYYY format", async () => {
+    state.requestingUser = { id: 1, role: "ADMIN" };
+
+    const res = await request(app).get(`${HISTORY_URL}?since=31-12-2024`);
+
+    expect(res.status).toBe(400);
+    expect(res.body).toHaveProperty("error");
+  });
+
+  it("returns 200 with a valid since date and does not trim results in-process", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    state.historyRows = [
+      makeHistoryRow({ id: 5, exportedAt: "2025-04-01T00:00:00.000Z" }),
+      makeHistoryRow({ id: 4, exportedAt: "2025-03-01T00:00:00.000Z" }),
+    ];
+
+    const res = await request(app).get(`${HISTORY_URL}?since=2025-03-01`);
+
+    expect(res.status).toBe(200);
+    // Both rows are returned — DB-side filtering is handled by the where clause
+    expect(res.body).toHaveLength(2);
+  });
+
+  it("accepts a valid since date without error for ADMIN role", async () => {
+    state.requestingUser = { id: 1, role: "ADMIN" };
+
+    const res = await request(app).get(`${HISTORY_URL}?since=2025-01-01`);
+
+    expect(res.status).toBe(200);
   });
 });
