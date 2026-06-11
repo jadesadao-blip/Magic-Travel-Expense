@@ -23,6 +23,7 @@ import AdminLevels from "@/pages/admin/levels";
 import AdminAdvanceCash from "@/pages/admin/advanceCash";
 import AdminAllowances from "@/pages/admin/allowances";
 import AdminTemplates from "@/pages/admin/templates";
+import AdminDeletedRecords from "@/pages/admin/deletedRecords";
 import ApprovalsPage from "@/pages/approvals";
 import AdvancesPage from "@/pages/advances";
 
@@ -297,6 +298,7 @@ function ProtectedRoutes() {
                 <Route path="/admin/advance-cash" component={AdminAdvanceCash} />
                 <Route path="/admin/allowances" component={AdminAllowances} />
                 <Route path="/admin/templates" component={AdminTemplates} />
+                <Route path="/admin/deleted" component={AdminDeletedRecords} />
                 <Route component={NotFound} />
               </Switch>
             </AppLayout>
