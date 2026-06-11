@@ -1,0 +1,880 @@
+/**
+ * Integration tests for the advance cash disbursement endpoints.
+ *
+ * Covers:
+ *   GET    /api/trips/:tripId/advance-cash
+ *   POST   /api/trips/:tripId/advance-cash
+ *   DELETE /api/trips/:tripId/advance-cash/:advanceId
+ *
+ * What is verified:
+ *  - GET returns the records array and totalAdvanceLak
+ *  - POST creates a record, auto-computes amountLak, and updates trips.advance_amount
+ *  - DELETE removes the record and recalculates trips.advance_amount
+ *  - 403 for non-FINANCE/ADMIN roles on POST and DELETE
+ *  - 400 when the trip is not ACTIVE or APPROVED on POST
+ *  - 404 for an unknown trip or an unknown advance record
+ *
+ * DB call sequences (all stubbed — no real Postgres calls):
+ *
+ *   GET  select #1 → trip lookup
+ *        leftJoin  → advance records joined with users
+ *
+ *   POST select #1 → trip lookup
+ *        insert #1 → advanceCashRecordsTable INSERT … RETURNING
+ *        select #2 → SUM(amountLak) for recalcAdvanceAmount
+ *        update #1 → tripsTable SET advanceAmount
+ *        select #3 → givenBy user fullName lookup
+ *
+ *   DELETE select #1 → trip lookup
+ *          delete #1 → advanceCashRecordsTable DELETE … RETURNING
+ *          select #2 → SUM(amountLak) for recalcAdvanceAmount
+ *          update #1 → tripsTable SET advanceAmount
+ */
+
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import request from "supertest";
+
+// ---------------------------------------------------------------------------
+// Hoisted shared state — created BEFORE vi.mock() factories run
+// ---------------------------------------------------------------------------
+
+const state = vi.hoisted(() => ({
+  requestingUser: {
+    id: 1,
+    role: "FINANCE" as string,
+    clerkUserId: "test_clerk_user",
+    fullName: "Finance User",
+    email: null as string | null,
+  },
+
+  // What the trip SELECT returns (null → 404)
+  tripRow: null as null | {
+    id: number;
+    ownerId: number;
+    status: string;
+    advanceAmount: number;
+  },
+
+  // What the advance cash records leftJoin SELECT returns (GET)
+  recordRows: [] as Array<{
+    record: {
+      id: number;
+      tripId: number;
+      amount: number;
+      currency: string;
+      exchangeRate: number;
+      amountLak: number;
+      givenById: number | null;
+      givenAt: string;
+      note: string | null;
+      createdAt: string;
+    };
+    givenByName: string | null;
+  }>,
+
+  // What the INSERT … RETURNING returns (POST)
+  createdRecord: null as null | {
+    id: number;
+    tripId: number;
+    amount: number;
+    currency: string;
+    exchangeRate: number;
+    amountLak: number;
+    givenById: number | null;
+    givenAt: string;
+    note: string | null;
+    createdAt: string;
+  },
+
+  // What the SUM select returns for recalcAdvanceAmount
+  sumTotal: 0 as number,
+
+  // What the givenBy user SELECT returns (POST)
+  givenByName: null as string | null,
+
+  // What the DELETE … RETURNING returns (null → 404)
+  deletedId: null as number | null,
+
+  // Call counters reset in beforeEach
+  selectCallCount: 0,
+  insertCallCount: 0,
+  updateCallCount: 0,
+  deleteCallCount: 0,
+
+  // Captured values for assertions
+  insertedValues: null as unknown,
+  updatedValues: null as unknown,
+}));
+
+// ---------------------------------------------------------------------------
+// Module mocks
+// ---------------------------------------------------------------------------
+
+vi.mock("pino-http", () => ({
+  default: () => (req: any, _res: any, next: any) => {
+    req.log = {
+      error: vi.fn(),
+      warn: vi.fn(),
+      info: vi.fn(),
+      debug: vi.fn(),
+    };
+    next();
+  },
+}));
+
+vi.mock("../lib/logger", () => ({
+  logger: {
+    error: vi.fn(),
+    warn: vi.fn(),
+    info: vi.fn(),
+    debug: vi.fn(),
+  },
+}));
+
+vi.mock("@clerk/express", () => ({
+  clerkMiddleware: () => (_req: any, _res: any, next: any) => next(),
+  getAuth: () => ({ userId: "test_clerk_user" }),
+  clerkClient: {},
+}));
+
+vi.mock("../lib/auth", () => ({
+  requireAuth: (req: any, _res: any, next: any) => {
+    req.appUser = { ...state.requestingUser };
+    next();
+  },
+  canSeeAllTrips: (user: any) =>
+    user.role === "PRESIDENT" || user.role === "FINANCE",
+}));
+
+vi.mock("../lib/tripData", () => ({
+  budgetByTrips: async () => new Map(),
+  spentByTrips: async () => new Map(),
+  spentByCategories: async () => new Map(),
+  serializeTrip: vi.fn(),
+  serializeCategory: vi.fn(),
+  serializeExpense: vi.fn(),
+  attachmentsByExpenses: async () => new Map(),
+}));
+
+// DB mock — handles the call sequences described in the file header.
+//
+// select():
+//   call #1 → trip lookup (.from().where())
+//   call #2 → SUM query (.from().where())  [POST/DELETE recalc]
+//   call #3 → givenBy user lookup (.from().where())  [POST only]
+//   leftJoin path → advance records with user name  [GET only]
+//
+// insert(): advanceCashRecordsTable INSERT … RETURNING
+// update(): tripsTable SET advanceAmount (recalcAdvanceAmount)
+// delete(): advanceCashRecordsTable DELETE … RETURNING
+
+vi.mock("@workspace/db", () => ({
+  db: {
+    select: function (_fields?: unknown) {
+      return {
+        from: function (_table: unknown) {
+          return {
+            // Direct .where() path — used by trip lookup, SUM query, and givenBy lookup
+            where: function (_cond?: unknown) {
+              state.selectCallCount++;
+              const n = state.selectCallCount;
+
+              if (n === 1) {
+                // Trip lookup
+                return Promise.resolve(
+                  state.tripRow ? [state.tripRow] : [],
+                );
+              }
+              if (n === 2) {
+                // SUM(amountLak) for recalcAdvanceAmount
+                return Promise.resolve([{ total: state.sumTotal }]);
+              }
+              if (n === 3) {
+                // givenBy user fullName (POST only)
+                return Promise.resolve(
+                  state.givenByName
+                    ? [{ fullName: state.givenByName }]
+                    : [],
+                );
+              }
+              return Promise.resolve([]);
+            },
+
+            // leftJoin path — used by GET advance records query
+            leftJoin: function (_table: unknown, _on: unknown) {
+              return {
+                where: function (_cond?: unknown) {
+                  return {
+                    orderBy: function (_col?: unknown) {
+                      return Promise.resolve(state.recordRows);
+                    },
+                  };
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+
+    insert: function (_table: unknown) {
+      return {
+        values: function (values: unknown) {
+          state.insertCallCount++;
+          state.insertedValues = values;
+          return {
+            returning: function () {
+              return Promise.resolve(
+                state.createdRecord ? [state.createdRecord] : [],
+              );
+            },
+          };
+        },
+      };
+    },
+
+    update: function (_table: unknown) {
+      return {
+        set: function (values: unknown) {
+          state.updatedValues = values;
+          return {
+            where: function (_cond?: unknown) {
+              state.updateCallCount++;
+              return Promise.resolve();
+            },
+          };
+        },
+      };
+    },
+
+    delete: function (_table: unknown) {
+      return {
+        where: function (_cond?: unknown) {
+          state.deleteCallCount++;
+          return {
+            returning: function (_fields?: unknown) {
+              return Promise.resolve(
+                state.deletedId !== null ? [{ id: state.deletedId }] : [],
+              );
+            },
+          };
+        },
+      };
+    },
+  },
+
+  tripsTable: {},
+  advanceCashRecordsTable: {},
+  usersTable: {},
+  budgetCategoriesTable: {},
+  dailyExpensesTable: {},
+  attachmentsTable: {},
+  tripSettlementsTable: {},
+  perDiemRecordsTable: {},
+  exchangeLogsTable: {},
+  tripStatusHistoryTable: {},
+  tripTemplatesTable: {},
+  exchangeRateCacheTable: {},
+  employeeLevelsTable: {},
+}));
+
+// ---------------------------------------------------------------------------
+// Import the Express app AFTER all mocks are in place
+// ---------------------------------------------------------------------------
+
+import app from "../app";
+
+// ---------------------------------------------------------------------------
+// Fixture helpers
+// ---------------------------------------------------------------------------
+
+function makeTripRow(
+  overrides: Partial<{
+    id: number;
+    ownerId: number;
+    status: string;
+    advanceAmount: number;
+  }> = {},
+) {
+  return {
+    id: 10,
+    ownerId: 1,
+    status: "ACTIVE",
+    advanceAmount: 0,
+    ...overrides,
+  };
+}
+
+function makeRecordRow(overrides: Partial<{
+  id: number;
+  tripId: number;
+  amount: number;
+  currency: string;
+  exchangeRate: number;
+  amountLak: number;
+  givenById: number | null;
+  givenByName: string | null;
+  givenAt: string;
+  note: string | null;
+  createdAt: string;
+}> = {}) {
+  return {
+    record: {
+      id: 1,
+      tripId: 10,
+      amount: 1000,
+      currency: "THB",
+      exchangeRate: 160,
+      amountLak: 160000,
+      givenById: 1,
+      givenAt: "2025-09-01T08:00:00.000Z",
+      note: null,
+      createdAt: "2025-09-01T08:00:00.000Z",
+      ...overrides,
+    },
+    givenByName: overrides.givenByName ?? "Finance User",
+  };
+}
+
+function makeCreatedRecord(overrides: Partial<{
+  id: number;
+  tripId: number;
+  amount: number;
+  currency: string;
+  exchangeRate: number;
+  amountLak: number;
+  givenById: number | null;
+  givenAt: string;
+  note: string | null;
+  createdAt: string;
+}> = {}) {
+  return {
+    id: 99,
+    tripId: 10,
+    amount: 500,
+    currency: "USD",
+    exchangeRate: 21000,
+    amountLak: 10500000,
+    givenById: 1,
+    givenAt: "2025-09-02T09:00:00.000Z",
+    note: null,
+    createdAt: "2025-09-02T09:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function resetState() {
+  vi.clearAllMocks();
+  state.selectCallCount = 0;
+  state.insertCallCount = 0;
+  state.updateCallCount = 0;
+  state.deleteCallCount = 0;
+  state.insertedValues = null;
+  state.updatedValues = null;
+  state.tripRow = null;
+  state.recordRows = [];
+  state.createdRecord = null;
+  state.sumTotal = 0;
+  state.givenByName = null;
+  state.deletedId = null;
+  state.requestingUser = {
+    id: 1,
+    role: "FINANCE",
+    clerkUserId: "test_clerk_user",
+    fullName: "Finance User",
+    email: null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// GET /api/trips/:tripId/advance-cash
+// ---------------------------------------------------------------------------
+
+describe("GET /api/trips/:tripId/advance-cash", () => {
+  beforeEach(() => {
+    resetState();
+    state.tripRow = makeTripRow();
+  });
+
+  it("returns 200 with an empty records array when no records exist", async () => {
+    const res = await request(app).get("/api/trips/10/advance-cash");
+
+    expect(res.status).toBe(200);
+    expect(res.body.records).toEqual([]);
+    expect(res.body.totalAdvanceLak).toBe(0);
+  });
+
+  it("returns records and the correct totalAdvanceLak", async () => {
+    state.recordRows = [
+      makeRecordRow({ id: 1, amountLak: 160000 }),
+      makeRecordRow({ id: 2, amountLak: 50000 }),
+    ];
+
+    const res = await request(app).get("/api/trips/10/advance-cash");
+
+    expect(res.status).toBe(200);
+    expect(res.body.records).toHaveLength(2);
+    expect(res.body.totalAdvanceLak).toBe(210000);
+  });
+
+  it("serializes the record shape correctly", async () => {
+    const row = makeRecordRow({
+      id: 5,
+      tripId: 10,
+      amount: 1000,
+      currency: "THB",
+      exchangeRate: 160,
+      amountLak: 160000,
+      givenById: 1,
+      givenByName: "Finance User",
+      note: "test note",
+    });
+    state.recordRows = [row];
+
+    const res = await request(app).get("/api/trips/10/advance-cash");
+
+    expect(res.status).toBe(200);
+    const record = res.body.records[0];
+    expect(record.id).toBe(5);
+    expect(record.tripId).toBe(10);
+    expect(record.amount).toBe(1000);
+    expect(record.currency).toBe("THB");
+    expect(record.exchangeRate).toBe(160);
+    expect(record.amountLak).toBe(160000);
+    expect(record.givenById).toBe(1);
+    expect(record.givenByName).toBe("Finance User");
+    expect(record.note).toBe("test note");
+  });
+
+  it("returns 404 when the trip does not exist", async () => {
+    state.tripRow = null;
+
+    const res = await request(app).get("/api/trips/10/advance-cash");
+
+    expect(res.status).toBe(404);
+  });
+
+  it("returns 403 when the requesting user cannot view the trip", async () => {
+    state.tripRow = makeTripRow({ ownerId: 99 });
+    state.requestingUser = { ...state.requestingUser, id: 2, role: "EMPLOYEE" };
+
+    const res = await request(app).get("/api/trips/10/advance-cash");
+
+    expect(res.status).toBe(403);
+  });
+
+  it("returns 200 for the trip owner even as EMPLOYEE", async () => {
+    state.tripRow = makeTripRow({ ownerId: 1 });
+    state.requestingUser = { ...state.requestingUser, id: 1, role: "EMPLOYEE" };
+
+    const res = await request(app).get("/api/trips/10/advance-cash");
+
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 200 for a MANAGER regardless of ownership", async () => {
+    state.tripRow = makeTripRow({ ownerId: 99 });
+    state.requestingUser = { ...state.requestingUser, id: 2, role: "MANAGER" };
+
+    const res = await request(app).get("/api/trips/10/advance-cash");
+
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 400 when tripId is not a number", async () => {
+    const res = await request(app).get("/api/trips/not-a-number/advance-cash");
+
+    expect(res.status).toBe(400);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/trips/:tripId/advance-cash
+// ---------------------------------------------------------------------------
+
+describe("POST /api/trips/:tripId/advance-cash", () => {
+  const VALID_BODY = {
+    amount: 500,
+    currency: "USD",
+    exchangeRate: 21000,
+  };
+
+  beforeEach(() => {
+    resetState();
+    state.tripRow = makeTripRow({ status: "ACTIVE" });
+    state.createdRecord = makeCreatedRecord();
+    state.sumTotal = 10500000;
+    state.givenByName = "Finance User";
+  });
+
+  // -------------------------------------------------------------------------
+  // Happy path
+  // -------------------------------------------------------------------------
+
+  it("returns 201 with the created record when the body is valid", async () => {
+    const res = await request(app)
+      .post("/api/trips/10/advance-cash")
+      .send(VALID_BODY);
+
+    expect(res.status).toBe(201);
+    expect(res.body.id).toBe(99);
+    expect(res.body.tripId).toBe(10);
+    expect(res.body.amount).toBe(500);
+    expect(res.body.currency).toBe("USD");
+  });
+
+  it("auto-computes amountLak as amount × exchangeRate", async () => {
+    await request(app)
+      .post("/api/trips/10/advance-cash")
+      .send({ amount: 500, currency: "USD", exchangeRate: 21000 });
+
+    expect(state.insertedValues).toMatchObject({
+      amount: 500,
+      exchangeRate: 21000,
+      amountLak: 500 * 21000,
+    });
+  });
+
+  it("defaults amountLak to amount when no exchangeRate is provided", async () => {
+    state.createdRecord = makeCreatedRecord({ amountLak: 500 });
+
+    await request(app)
+      .post("/api/trips/10/advance-cash")
+      .send({ amount: 500, currency: "LAK" });
+
+    expect(state.insertedValues).toMatchObject({
+      amount: 500,
+      exchangeRate: 1,
+      amountLak: 500,
+    });
+  });
+
+  it("calls recalcAdvanceAmount (UPDATE trips) after insert", async () => {
+    await request(app)
+      .post("/api/trips/10/advance-cash")
+      .send(VALID_BODY);
+
+    expect(state.updateCallCount).toBe(1);
+    expect(state.updatedValues).toMatchObject({ advanceAmount: state.sumTotal });
+  });
+
+  it("uppercases and trims the currency before inserting", async () => {
+    await request(app)
+      .post("/api/trips/10/advance-cash")
+      .send({ amount: 100, currency: "  usd  ", exchangeRate: 21000 });
+
+    expect(state.insertedValues).toMatchObject({ currency: "USD" });
+  });
+
+  it("uses requesting user id as givenById when not provided", async () => {
+    await request(app)
+      .post("/api/trips/10/advance-cash")
+      .send(VALID_BODY);
+
+    expect(state.insertedValues).toMatchObject({ givenById: 1 });
+  });
+
+  it("returns the givenByName resolved from the users table", async () => {
+    state.givenByName = "Finance User";
+
+    const res = await request(app)
+      .post("/api/trips/10/advance-cash")
+      .send(VALID_BODY);
+
+    expect(res.status).toBe(201);
+    expect(res.body.givenByName).toBe("Finance User");
+  });
+
+  it("accepts an APPROVED trip", async () => {
+    state.tripRow = makeTripRow({ status: "APPROVED" });
+
+    const res = await request(app)
+      .post("/api/trips/10/advance-cash")
+      .send(VALID_BODY);
+
+    expect(res.status).toBe(201);
+  });
+
+  // -------------------------------------------------------------------------
+  // Role-based access control
+  // -------------------------------------------------------------------------
+
+  it("returns 403 when the role is EMPLOYEE", async () => {
+    state.requestingUser = { ...state.requestingUser, role: "EMPLOYEE" };
+
+    const res = await request(app)
+      .post("/api/trips/10/advance-cash")
+      .send(VALID_BODY);
+
+    expect(res.status).toBe(403);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 403 when the role is MANAGER", async () => {
+    state.requestingUser = { ...state.requestingUser, role: "MANAGER" };
+
+    const res = await request(app)
+      .post("/api/trips/10/advance-cash")
+      .send(VALID_BODY);
+
+    expect(res.status).toBe(403);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 403 when the role is PRESIDENT", async () => {
+    state.requestingUser = { ...state.requestingUser, role: "PRESIDENT" };
+
+    const res = await request(app)
+      .post("/api/trips/10/advance-cash")
+      .send(VALID_BODY);
+
+    expect(res.status).toBe(403);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+
+  // -------------------------------------------------------------------------
+  // Trip status guard
+  // -------------------------------------------------------------------------
+
+  it("returns 400 when the trip status is DRAFT", async () => {
+    state.tripRow = makeTripRow({ status: "DRAFT" });
+
+    const res = await request(app)
+      .post("/api/trips/10/advance-cash")
+      .send(VALID_BODY);
+
+    expect(res.status).toBe(400);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 400 when the trip status is SUBMITTED", async () => {
+    state.tripRow = makeTripRow({ status: "SUBMITTED" });
+
+    const res = await request(app)
+      .post("/api/trips/10/advance-cash")
+      .send(VALID_BODY);
+
+    expect(res.status).toBe(400);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 400 when the trip status is CLOSED", async () => {
+    state.tripRow = makeTripRow({ status: "CLOSED" });
+
+    const res = await request(app)
+      .post("/api/trips/10/advance-cash")
+      .send(VALID_BODY);
+
+    expect(res.status).toBe(400);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  // -------------------------------------------------------------------------
+  // 404 — unknown trip
+  // -------------------------------------------------------------------------
+
+  it("returns 404 when the trip does not exist", async () => {
+    state.tripRow = null;
+
+    const res = await request(app)
+      .post("/api/trips/10/advance-cash")
+      .send(VALID_BODY);
+
+    expect(res.status).toBe(404);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  // -------------------------------------------------------------------------
+  // Input validation
+  // -------------------------------------------------------------------------
+
+  it("returns 400 when amount is missing", async () => {
+    const res = await request(app)
+      .post("/api/trips/10/advance-cash")
+      .send({ currency: "USD" });
+
+    expect(res.status).toBe(400);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 400 when amount is zero", async () => {
+    const res = await request(app)
+      .post("/api/trips/10/advance-cash")
+      .send({ amount: 0, currency: "USD" });
+
+    expect(res.status).toBe(400);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 400 when amount is negative", async () => {
+    const res = await request(app)
+      .post("/api/trips/10/advance-cash")
+      .send({ amount: -100, currency: "USD" });
+
+    expect(res.status).toBe(400);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 400 when currency is missing", async () => {
+    const res = await request(app)
+      .post("/api/trips/10/advance-cash")
+      .send({ amount: 100 });
+
+    expect(res.status).toBe(400);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 400 when currency is an empty string", async () => {
+    const res = await request(app)
+      .post("/api/trips/10/advance-cash")
+      .send({ amount: 100, currency: "   " });
+
+    expect(res.status).toBe(400);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 400 when givenById is not a positive integer", async () => {
+    const res = await request(app)
+      .post("/api/trips/10/advance-cash")
+      .send({ amount: 100, currency: "USD", givenById: -5 });
+
+    expect(res.status).toBe(400);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 400 when givenAt is not a valid date string", async () => {
+    const res = await request(app)
+      .post("/api/trips/10/advance-cash")
+      .send({ amount: 100, currency: "USD", givenAt: "not-a-date" });
+
+    expect(res.status).toBe(400);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 400 when tripId is not a number", async () => {
+    const res = await request(app)
+      .post("/api/trips/not-a-number/advance-cash")
+      .send(VALID_BODY);
+
+    expect(res.status).toBe(400);
+    expect(state.insertCallCount).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// DELETE /api/trips/:tripId/advance-cash/:advanceId
+// ---------------------------------------------------------------------------
+
+describe("DELETE /api/trips/:tripId/advance-cash/:advanceId", () => {
+  const DELETE_ROUTE = "/api/trips/10/advance-cash/1";
+
+  beforeEach(() => {
+    resetState();
+    state.tripRow = makeTripRow({ status: "ACTIVE" });
+    state.deletedId = 1;
+    state.sumTotal = 0;
+  });
+
+  // -------------------------------------------------------------------------
+  // Happy path
+  // -------------------------------------------------------------------------
+
+  it("returns 204 when the record is successfully deleted", async () => {
+    const res = await request(app).delete(DELETE_ROUTE);
+
+    expect(res.status).toBe(204);
+  });
+
+  it("calls recalcAdvanceAmount (UPDATE trips) after deletion", async () => {
+    await request(app).delete(DELETE_ROUTE);
+
+    expect(state.updateCallCount).toBe(1);
+    expect(state.updatedValues).toMatchObject({ advanceAmount: 0 });
+  });
+
+  it("reflects the recalculated sum in the trips UPDATE", async () => {
+    state.sumTotal = 320000;
+
+    await request(app).delete(DELETE_ROUTE);
+
+    expect(state.updatedValues).toMatchObject({ advanceAmount: 320000 });
+  });
+
+  // -------------------------------------------------------------------------
+  // Role-based access control
+  // -------------------------------------------------------------------------
+
+  it("returns 403 when the role is EMPLOYEE", async () => {
+    state.requestingUser = { ...state.requestingUser, role: "EMPLOYEE" };
+
+    const res = await request(app).delete(DELETE_ROUTE);
+
+    expect(res.status).toBe(403);
+    expect(state.deleteCallCount).toBe(0);
+  });
+
+  it("returns 403 when the role is MANAGER", async () => {
+    state.requestingUser = { ...state.requestingUser, role: "MANAGER" };
+
+    const res = await request(app).delete(DELETE_ROUTE);
+
+    expect(res.status).toBe(403);
+    expect(state.deleteCallCount).toBe(0);
+  });
+
+  it("returns 403 when the role is PRESIDENT", async () => {
+    state.requestingUser = { ...state.requestingUser, role: "PRESIDENT" };
+
+    const res = await request(app).delete(DELETE_ROUTE);
+
+    expect(res.status).toBe(403);
+    expect(state.deleteCallCount).toBe(0);
+  });
+
+
+  // -------------------------------------------------------------------------
+  // 404 — unknown trip or record
+  // -------------------------------------------------------------------------
+
+  it("returns 404 when the trip does not exist", async () => {
+    state.tripRow = null;
+
+    const res = await request(app).delete(DELETE_ROUTE);
+
+    expect(res.status).toBe(404);
+    expect(state.deleteCallCount).toBe(0);
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  it("returns 404 when the advance record does not exist", async () => {
+    state.deletedId = null;
+
+    const res = await request(app).delete(DELETE_ROUTE);
+
+    expect(res.status).toBe(404);
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  // -------------------------------------------------------------------------
+  // Input validation
+  // -------------------------------------------------------------------------
+
+  it("returns 400 when tripId is not a number", async () => {
+    const res = await request(app).delete(
+      "/api/trips/not-a-number/advance-cash/1",
+    );
+
+    expect(res.status).toBe(400);
+    expect(state.deleteCallCount).toBe(0);
+  });
+
+  it("returns 400 when advanceId is not a number", async () => {
+    const res = await request(app).delete(
+      "/api/trips/10/advance-cash/not-a-number",
+    );
+
+    expect(res.status).toBe(400);
+    expect(state.deleteCallCount).toBe(0);
+  });
+});
