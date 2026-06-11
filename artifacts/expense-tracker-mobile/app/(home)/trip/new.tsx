@@ -43,6 +43,7 @@ export default function NewTripScreen() {
   const [currency, setCurrency] = useState("LAK");
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [previewCategories, setPreviewCategories] = useState<CategoryInput[]>([]);
+  const [previewedTemplateId, setPreviewedTemplateId] = useState<string | null>(null);
 
   const s = makeStyles(colors);
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
@@ -56,6 +57,10 @@ export default function NewTripScreen() {
 
   const handleSelectTemplate = (id: string | null) => {
     setSelectedTemplateId(id);
+    if (id !== previewedTemplateId) {
+      setPreviewedTemplateId(null);
+      setPreviewCategories([]);
+    }
   };
 
   const handleNextFromForm = () => {
@@ -69,13 +74,16 @@ export default function NewTripScreen() {
     }
     if (selectedTemplateId) {
       const selectedTemplate = templates?.find((t) => t.id === selectedTemplateId);
-      const cats: CategoryInput[] = selectedTemplate
-        ? selectedTemplate.categories.map((c) => ({
-            categoryName: c.categoryName,
-            allocatedAmount: c.allocatedAmount,
-          }))
-        : [];
-      setPreviewCategories(cats);
+      if (previewedTemplateId !== selectedTemplateId) {
+        const cats: CategoryInput[] = selectedTemplate
+          ? selectedTemplate.categories.map((c) => ({
+              categoryName: c.categoryName,
+              allocatedAmount: c.allocatedAmount,
+            }))
+          : [];
+        setPreviewCategories(cats);
+        setPreviewedTemplateId(selectedTemplateId);
+      }
       setStep("preview");
     } else {
       handleCreate([]);
@@ -303,9 +311,9 @@ export default function NewTripScreen() {
                     {t.description ? (
                       <Text style={s.templateDesc}>{t.description}</Text>
                     ) : null}
-                    {t.categories.length > 0 ? (
+                    {(previewedTemplateId === t.id ? previewCategories.length : t.categories.length) > 0 ? (
                       <Text style={s.templateCategoryCount}>
-                        {t.categories.length} ໝວດໝູ່
+                        {previewedTemplateId === t.id ? previewCategories.length : t.categories.length} ໝວດໝູ່
                       </Text>
                     ) : null}
                   </View>
