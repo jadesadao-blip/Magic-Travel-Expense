@@ -1,0 +1,315 @@
+import React, { useState } from "react";
+import { useLocation } from "wouter";
+import { useGetCurrentUser } from "@workspace/api-client-react";
+import { ArrowLeft, ShieldAlert, FileSpreadsheet, Search, Download, Calendar, Tag } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+const ALL_STATUSES = ["DRAFT", "ACTIVE", "SUBMITTED", "APPROVED", "REJECTED", "CLEARED"];
+
+const STATUS_LABELS: Record<string, string> = {
+  DRAFT: "ຮ່າງ",
+  ACTIVE: "ເດີນທາງ",
+  SUBMITTED: "ສົ່ງລາຍງານ",
+  APPROVED: "ອະນຸມັດ",
+  REJECTED: "ປະຕິເສດ",
+  CLEARED: "ສະສາງແລ້ວ",
+};
+
+interface PreviewResult {
+  tripCount: number;
+  expenseCount: number;
+  dateRange: { from: string | null; to: string | null };
+  statuses: string[];
+}
+
+function formatDate(d: string | null): string {
+  if (!d) return "—";
+  try {
+    return new Date(d).toLocaleDateString("lo-LA", { day: "2-digit", month: "short", year: "numeric" });
+  } catch {
+    return d;
+  }
+}
+
+function buildQueryString(params: {
+  from: string;
+  to: string;
+  statuses: string[];
+}): string {
+  const q = new URLSearchParams();
+  if (params.from) q.set("from", params.from);
+  if (params.to) q.set("to", params.to);
+  for (const s of params.statuses) q.append("status", s);
+  return q.toString();
+}
+
+export default function FinanceExportPage() {
+  const [, setLocation] = useLocation();
+  const { data: currentUser, isLoading: userLoading } = useGetCurrentUser();
+
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
+  const [preview, setPreview] = useState<PreviewResult | null>(null);
+  const [previewing, setPreviewing] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
+
+  const canAccess =
+    currentUser?.role === "FINANCE" ||
+    currentUser?.role === "ADMIN" ||
+    currentUser?.role === "SUPER_ADMIN";
+
+  function toggleStatus(s: string) {
+    setSelectedStatuses((prev) =>
+      prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s],
+    );
+    setPreview(null);
+  }
+
+  async function handlePreview() {
+    setPreviewing(true);
+    setPreviewError(null);
+    setPreview(null);
+    try {
+      const qs = buildQueryString({ from, to, statuses: selectedStatuses });
+      const res = await fetch(`/api/export/excel/preview${qs ? `?${qs}` : ""}`);
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error((d as { error?: string }).error ?? `HTTP ${res.status}`);
+      }
+      const data = await res.json() as PreviewResult;
+      setPreview(data);
+    } catch (err) {
+      setPreviewError(err instanceof Error ? err.message : "Failed to load preview");
+    } finally {
+      setPreviewing(false);
+    }
+  }
+
+  async function handleDownload() {
+    setDownloading(true);
+    try {
+      const qs = buildQueryString({ from, to, statuses: selectedStatuses });
+      const url = `/api/export/excel${qs ? `?${qs}` : ""}`;
+      const res = await fetch(url);
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error((d as { error?: string }).error ?? `HTTP ${res.status}`);
+      }
+      const blob = await res.blob();
+      const anchor = document.createElement("a");
+      const now = new Date().toISOString().split("T")[0];
+      anchor.href = URL.createObjectURL(blob);
+      anchor.download = `trips_batch_${now}.xlsx`;
+      anchor.click();
+      URL.revokeObjectURL(anchor.href);
+    } catch (err) {
+      setPreviewError(err instanceof Error ? err.message : "Download failed");
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  if (userLoading) {
+    return (
+      <div className="flex items-center justify-center py-24">
+        <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (!canAccess) {
+    return (
+      <div className="flex flex-col items-center justify-center py-24 gap-4 text-center">
+        <ShieldAlert className="w-12 h-12 text-muted-foreground" />
+        <p className="text-base font-semibold">ບໍ່ມີສິດເຂົ້າເຖິງ</p>
+        <p className="text-sm text-muted-foreground">ໜ້ານີ້ສຳລັບ Finance ແລະ Admin ເທົ່ານັ້ນ</p>
+        <button
+          onClick={() => setLocation("/dashboard")}
+          className="text-sm px-4 py-2 rounded-lg border border-border hover:bg-muted"
+        >
+          ກັບຄືນ
+        </button>
+      </div>
+    );
+  }
+
+  const filtersChanged = true;
+
+  return (
+    <div className="space-y-5 pb-20 animate-in fade-in slide-in-from-bottom-4 duration-400 max-w-xl">
+      <div className="flex items-center gap-3">
+        <button
+          onClick={() => setLocation("/dashboard")}
+          className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-muted"
+        >
+          <ArrowLeft className="w-5 h-5" />
+        </button>
+        <div>
+          <h1 className="text-xl font-bold">ສົ່ງອອກລາຍງານ Excel</h1>
+          <p className="text-xs text-muted-foreground">ຕົວຢ່າງ ແລະ ດາວໂຫຼດລາຍງານລວມ</p>
+        </div>
+      </div>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <Tag className="w-4 h-4 text-primary" />
+            ສະຖານະການເດີນທາງ
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="pt-0">
+          <div className="flex flex-wrap gap-2">
+            {ALL_STATUSES.map((s) => {
+              const active = selectedStatuses.includes(s);
+              return (
+                <button
+                  key={s}
+                  onClick={() => toggleStatus(s)}
+                  className={`text-xs font-semibold px-3 py-1.5 rounded-full border transition-colors ${
+                    active
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "bg-background text-muted-foreground border-border hover:border-primary hover:text-primary"
+                  }`}
+                >
+                  {STATUS_LABELS[s] ?? s}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-[11px] text-muted-foreground mt-2">
+            {selectedStatuses.length === 0 ? "ບໍ່ໄດ້ເລືອກ = ທຸກສະຖານະ" : `ເລືອກ ${selectedStatuses.length} ສະຖານະ`}
+          </p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <Calendar className="w-4 h-4 text-primary" />
+            ຊ່ວງວັນທີ
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="pt-0 grid grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="from-date" className="text-xs">ຈາກ</Label>
+            <Input
+              id="from-date"
+              type="date"
+              value={from}
+              onChange={(e) => { setFrom(e.target.value); setPreview(null); }}
+              className="text-sm h-9"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="to-date" className="text-xs">ຫາ</Label>
+            <Input
+              id="to-date"
+              type="date"
+              value={to}
+              onChange={(e) => { setTo(e.target.value); setPreview(null); }}
+              className="text-sm h-9"
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Button
+        onClick={handlePreview}
+        disabled={previewing}
+        className="w-full gap-2"
+        variant="secondary"
+      >
+        {previewing ? (
+          <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+        ) : (
+          <Search className="w-4 h-4" />
+        )}
+        {previewing ? "ກຳລັງກວດສອບ..." : "ຕົວຢ່າງກ່ອນດາວໂຫຼດ"}
+      </Button>
+
+      {previewError && (
+        <p className="text-sm text-destructive text-center">{previewError}</p>
+      )}
+
+      {preview && (
+        <Card
+          data-testid="export-preview-card"
+          className="border-primary/30 bg-primary/5 animate-in fade-in slide-in-from-bottom-2 duration-300"
+        >
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2 text-primary">
+              <FileSpreadsheet className="w-4 h-4" />
+              ສະຫຼຸບທີ່ຈະສົ່ງອອກ
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="pt-0 space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-lg border border-border/60 bg-background p-3 text-center">
+                <p className="text-2xl font-extrabold font-num tabular-nums text-primary leading-tight">
+                  {preview.tripCount.toLocaleString()}
+                </p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">ການເດີນທາງ</p>
+              </div>
+              <div className="rounded-lg border border-border/60 bg-background p-3 text-center">
+                <p className="text-2xl font-extrabold font-num tabular-nums text-primary leading-tight">
+                  {preview.expenseCount.toLocaleString()}
+                </p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">ລາຍຈ່າຍ</p>
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-border/60 bg-background px-3 py-2.5 space-y-1">
+              <p className="text-[11px] text-muted-foreground font-semibold uppercase tracking-wide">ຊ່ວງວັນທີ</p>
+              <p className="text-sm font-semibold font-num">
+                {preview.dateRange.from
+                  ? `${formatDate(preview.dateRange.from)} — ${formatDate(preview.dateRange.to)}`
+                  : "—"}
+              </p>
+            </div>
+
+            {preview.statuses.length > 0 && (
+              <div className="rounded-lg border border-border/60 bg-background px-3 py-2.5 space-y-1.5">
+                <p className="text-[11px] text-muted-foreground font-semibold uppercase tracking-wide">ສະຖານະທີ່ລວມ</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {preview.statuses.map((s) => (
+                    <span
+                      key={s}
+                      className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary"
+                    >
+                      {STATUS_LABELS[s] ?? s}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {preview.tripCount === 0 && (
+              <p className="text-sm text-muted-foreground text-center py-2">
+                ບໍ່ມີການເດີນທາງທີ່ກົງກັບເງື່ອນໄຂ
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      <Button
+        onClick={handleDownload}
+        disabled={!preview || preview.tripCount === 0 || downloading}
+        className="w-full gap-2"
+        data-testid="download-excel-btn"
+      >
+        {downloading ? (
+          <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+        ) : (
+          <Download className="w-4 h-4" />
+        )}
+        {downloading ? "ກຳລັງດາວໂຫຼດ..." : "ດາວໂຫຼດ Excel"}
+      </Button>
+    </div>
+  );
+}

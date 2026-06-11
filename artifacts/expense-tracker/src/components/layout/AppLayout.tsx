@@ -1,6 +1,6 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, Plane, Settings as SettingsIcon, ShieldCheck, Users, ClipboardCheck, Layers, Tag, Wallet, TableProperties, Bell, LayoutTemplate, FileDown, Trash2 } from "lucide-react";
+import { LayoutDashboard, Plane, Settings as SettingsIcon, ShieldCheck, Users, ClipboardCheck, Layers, Tag, Wallet, TableProperties, Bell, LayoutTemplate, FileDown, FileSpreadsheet, Trash2 } from "lucide-react";
 import { useGetCurrentUser, useListTrips, getListTripsQueryKey } from "@workspace/api-client-react";
 import { useQuery } from "@tanstack/react-query";
 
@@ -43,7 +43,10 @@ export default function AppLayout({ children }: AppLayoutProps) {
       ? [{ href: "/advances", label: "ລາຍການຜູ້ເບີກເງິນ", icon: Wallet }]
       : []),
     ...(canBatchExport
-      ? [{ href: "/batch-export", label: "Batch Export", icon: FileDown }]
+      ? [
+          { href: "/batch-export", label: "Batch Export", icon: FileDown },
+          { href: "/finance/export", label: "ສົ່ງອອກ Excel", icon: FileSpreadsheet },
+        ]
       : []),
     { href: "/settings", label: "ຕັ້ງຄ່າ", icon: SettingsIcon },
     ...(user?.role === "ADMIN"
