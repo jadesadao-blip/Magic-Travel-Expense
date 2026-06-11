@@ -1,7 +1,7 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useLocation } from "wouter";
 import { useGetCurrentUser } from "@workspace/api-client-react";
-import { ArrowLeft, ShieldAlert, FileSpreadsheet, Search, Download, Calendar, Tag } from "lucide-react";
+import { ArrowLeft, ShieldAlert, FileSpreadsheet, Search, Download, Calendar, Tag, History, RotateCcw } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,10 +25,37 @@ interface PreviewResult {
   statuses: string[];
 }
 
+interface ExportLog {
+  id: number;
+  userId: number;
+  exportedAt: string;
+  filters: {
+    from: string | null;
+    to: string | null;
+    statuses: string[];
+  };
+  tripCount: number;
+  expenseCount: number;
+}
+
 function formatDate(d: string | null): string {
   if (!d) return "—";
   try {
     return new Date(d).toLocaleDateString("lo-LA", { day: "2-digit", month: "short", year: "numeric" });
+  } catch {
+    return d;
+  }
+}
+
+function formatDateTime(d: string): string {
+  try {
+    return new Date(d).toLocaleString("lo-LA", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
   } catch {
     return d;
   }
@@ -58,16 +85,49 @@ export default function FinanceExportPage() {
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
 
+  const [history, setHistory] = useState<ExportLog[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+
   const canAccess =
     currentUser?.role === "FINANCE" ||
     currentUser?.role === "ADMIN" ||
     currentUser?.role === "SUPER_ADMIN";
+
+  const fetchHistory = useCallback(async () => {
+    setHistoryLoading(true);
+    try {
+      const res = await fetch("/api/export/history");
+      if (res.ok) {
+        const data = await res.json() as ExportLog[];
+        setHistory(data);
+      }
+    } catch {
+      // silent — history is non-critical
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (canAccess) {
+      fetchHistory();
+    }
+  }, [canAccess, fetchHistory]);
 
   function toggleStatus(s: string) {
     setSelectedStatuses((prev) =>
       prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s],
     );
     setPreview(null);
+  }
+
+  function applyHistoryFilters(log: ExportLog) {
+    setFrom(log.filters.from ?? "");
+    setTo(log.filters.to ?? "");
+    setSelectedStatuses(log.filters.statuses ?? []);
+    setPreview(null);
+    setPreviewError(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function handlePreview() {
@@ -107,6 +167,7 @@ export default function FinanceExportPage() {
       anchor.download = `trips_batch_${now}.xlsx`;
       anchor.click();
       URL.revokeObjectURL(anchor.href);
+      await fetchHistory();
     } catch (err) {
       setPreviewError(err instanceof Error ? err.message : "Download failed");
     } finally {
@@ -308,6 +369,79 @@ export default function FinanceExportPage() {
         )}
         {downloading ? "ກຳລັງດາວໂຫຼດ..." : "ດາວໂຫຼດ Excel"}
       </Button>
+
+      <Card data-testid="export-history-card">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <History className="w-4 h-4 text-primary" />
+            ປະຫວັດການສົ່ງອອກ
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="pt-0">
+          {historyLoading ? (
+            <div className="flex items-center justify-center py-6">
+              <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : history.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-4">
+              ຍັງບໍ່ມີປະຫວັດການດາວໂຫຼດ
+            </p>
+          ) : (
+            <div className="divide-y divide-border">
+              {history.map((log) => {
+                const statuses = log.filters.statuses ?? [];
+                return (
+                  <div
+                    key={log.id}
+                    data-testid="export-history-item"
+                    className="py-3 first:pt-0 last:pb-0 flex items-start justify-between gap-3"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-xs font-semibold text-muted-foreground">
+                        {formatDateTime(log.exportedAt)}
+                      </p>
+                      <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
+                        <span className="font-num">
+                          {log.tripCount.toLocaleString()} ການເດີນທາງ
+                        </span>
+                        <span className="font-num">
+                          {log.expenseCount.toLocaleString()} ລາຍຈ່າຍ
+                        </span>
+                      </div>
+                      {(log.filters.from || log.filters.to) && (
+                        <p className="text-[11px] text-muted-foreground font-num">
+                          {formatDate(log.filters.from)} — {formatDate(log.filters.to)}
+                        </p>
+                      )}
+                      {statuses.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {statuses.map((s) => (
+                            <span
+                              key={s}
+                              className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground"
+                            >
+                              {STATUS_LABELS[s] ?? s}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      data-testid="rerun-export-btn"
+                      onClick={() => applyHistoryFilters(log)}
+                      className="shrink-0 flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline mt-0.5"
+                      title="ດາວໂຫຼດຄືນດ້ວຍຕົວກອງດຽວກັນ"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      ເຮັດຄືນ
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

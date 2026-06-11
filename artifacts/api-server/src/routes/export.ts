@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { requireAuth } from "../lib/auth";
-import { db, tripsTable, dailyExpensesTable } from "@workspace/db";
-import { and, gte, lte, inArray, isNull, eq, count, min, max } from "drizzle-orm";
+import { db, tripsTable, dailyExpensesTable, exportLogsTable } from "@workspace/db";
+import { and, gte, lte, inArray, isNull, eq, count, min, max, desc } from "drizzle-orm";
 import type { User } from "@workspace/db";
 
 const router = Router();
@@ -126,12 +126,60 @@ router.get("/export/excel", requireAuth, async (req, res): Promise<void> => {
   }
 
   try {
+    const statuses = status
+      ? Array.isArray(status)
+        ? status
+        : [status]
+      : [];
+
+    const conditions = buildTripConditions(status, from as string | undefined, to as string | undefined);
+    const whereClause = conditions.length
+      ? and(...(conditions as [ReturnType<typeof eq>, ...ReturnType<typeof eq>[]]))
+      : undefined;
+
+    const tripRows = await db
+      .select({ id: tripsTable.id })
+      .from(tripsTable)
+      .where(whereClause);
+
+    const tripCount = tripRows.length;
+    const tripIds = tripRows.map((t) => t.id);
+
+    let expenseCount = 0;
+    if (tripIds.length > 0) {
+      const [expAgg] = await db
+        .select({ expenseCount: count(dailyExpensesTable.id) })
+        .from(dailyExpensesTable)
+        .where(
+          and(
+            inArray(dailyExpensesTable.tripId, tripIds),
+            isNull(dailyExpensesTable.deletedAt),
+          ),
+        );
+      expenseCount = expAgg?.expenseCount ?? 0;
+    }
+
     const { buildBatchExcel } = await import("../lib/reportExcel.js");
     const buffer = await buildBatchExcel({
       status: status as string | string[] | undefined,
       from: from as string | undefined,
       to: to as string | undefined,
     });
+
+    try {
+      await db.insert(exportLogsTable).values({
+        userId: req.appUser!.id,
+        filters: {
+          from: (from as string | undefined) ?? null,
+          to: (to as string | undefined) ?? null,
+          statuses,
+        },
+        tripCount,
+        expenseCount,
+      });
+    } catch (logErr) {
+      req.log.warn({ err: logErr }, "Failed to write export log (non-fatal)");
+    }
 
     const now = new Date().toISOString().split("T")[0];
     res.setHeader(
@@ -146,6 +194,26 @@ router.get("/export/excel", requireAuth, async (req, res): Promise<void> => {
   } catch (err) {
     req.log.error({ err }, "Batch Excel export failed");
     res.status(500).json({ error: "Failed to generate batch export" });
+  }
+});
+
+router.get("/export/history", requireAuth, async (req, res): Promise<void> => {
+  if (!canBatchExport(req.appUser!)) {
+    res.status(403).json({ error: "Forbidden: FINANCE or ADMIN role required" });
+    return;
+  }
+
+  try {
+    const rows = await db
+      .select()
+      .from(exportLogsTable)
+      .orderBy(desc(exportLogsTable.exportedAt))
+      .limit(50);
+
+    res.json(rows);
+  } catch (err) {
+    req.log.error({ err }, "Export history fetch failed");
+    res.status(500).json({ error: "Failed to fetch export history" });
   }
 });
 

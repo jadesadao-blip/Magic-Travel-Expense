@@ -36,6 +36,13 @@
       "when": 1781153485487,
       "tag": "0004_next_purple_man",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1749600000000,
+      "tag": "0005_add_export_logs",
+      "breakpoints": true
     }
   ]
 }
