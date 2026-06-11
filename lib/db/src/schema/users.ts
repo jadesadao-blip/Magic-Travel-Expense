@@ -19,6 +19,7 @@ export const usersTable = pgTable("users", {
   avatarUrl: text("avatar_url"),
   status: text("status").notNull().default("ACTIVE"),
   languagePreference: text("language_preference").default("lo"),
+  gender: text("gender").default("UNSPECIFIED"),
   defaultExchangeRates: jsonb("default_exchange_rates").$type<DefaultExchangeRate[]>(),
   employeeLevelId: integer("employee_level_id").references(() => employeeLevelsTable.id),
   managerId: integer("manager_id").references((): AnyPgColumn => usersTable.id, { onDelete: "set null" }),

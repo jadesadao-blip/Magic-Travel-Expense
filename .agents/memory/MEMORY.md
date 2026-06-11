@@ -9,4 +9,5 @@
 - [Mobile e2e domain is the web app](mobile-e2e-domain.md) — REPLIT_EXPO_DEV_DOMAIN serves the Vite web app (not Expo Metro); mobile e2e tests target /trips/:id and EditExpenseModal, not /trip/:id and AddExpenseSheet.
 - [api-client-react type source](api-client-react-types.md) — canonical TS interfaces (CurrentUser, UserUpdate, etc.) live in api-client-react/src/generated/api.schemas.ts, NOT in api-zod; add new fields there + rebuild dist after deleting tsconfig.tsbuildinfo.
 - [Orval api-zod index conflict](orval-index-conflict.md) — orval always regenerates index.ts exporting from types dir; codegen script must overwrite it + avoid nullable:true on arrays.
+- [lib/db must be rebuilt after schema edits](lib-db-rebuild.md) — api-server uses TS project references to lib/db dist/; always run `cd lib/db && npx tsc -p tsconfig.json` after any schema change, or columns won't exist in inferred types.
 - [employee_levels level_number column](employee-levels-level-number.md) — table now has level_number INTEGER (1-8) added via ALTER TABLE; IDs are 11-18 (serial was advanced); use employeeLevelsTable.levelNumber not usersTable.employeeLevelId for the API.

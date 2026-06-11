@@ -96,14 +96,14 @@ async function seedCompanyUsers(): Promise<void> {
 // ── 2. Employee Levels / Domestic Allowances ────────────────────────────────
 
 const DOMESTIC_LEVELS = [
-  { levelNumber: 1, levelName: "ຜູ້ຊ່ວຍ/ຂັບລົດ (Assistant/Driver)",  mealRate: 200_000, hotelRate: 450_000 },
-  { levelNumber: 2, levelName: "ຜູ້ຊ່ຽວຊານຈູນຽ (Junior Officer)",    mealRate: 250_000, hotelRate: 450_000 },
-  { levelNumber: 3, levelName: "ຜູ້ຊ່ຽວຊານ (Senior Officer)",         mealRate: 300_000, hotelRate: 500_000 },
-  { levelNumber: 4, levelName: "ຜູ້ຈັດການ (Manager)",                  mealRate: 350_000, hotelRate: 600_000 },
-  { levelNumber: 5, levelName: "ຫົວໜ້າພະແນກ (Head of Dept)",          mealRate: 400_000, hotelRate: 600_000 },
-  { levelNumber: 6, levelName: "ຜູ້ອຳນວຍການ (Director)",              mealRate: 450_000, hotelRate: 750_000 },
-  { levelNumber: 7, levelName: "ຮອງປະທານ (Vice-President)",            mealRate: 550_000, hotelRate: 850_000 },
-  { levelNumber: 8, levelName: "ທ່ານປະທານ (The President)",            mealRate: 600_000, hotelRate: 1_080_000 },
+  { levelNumber: 1, levelName: "ຜູ້ຊ່ວຍ/ຂັບລົດ (Assistant/Driver)",  mealRate: 200_000, hotelRate: 450_000, roomType: "SHARED_BY_GENDER" },
+  { levelNumber: 2, levelName: "ຜູ້ຊ່ຽວຊານຈູນຽ (Junior Officer)",    mealRate: 250_000, hotelRate: 450_000, roomType: "SHARED_BY_GENDER" },
+  { levelNumber: 3, levelName: "ຜູ້ຊ່ຽວຊານ (Senior Officer)",         mealRate: 300_000, hotelRate: 500_000, roomType: "SHARED_BY_GENDER" },
+  { levelNumber: 4, levelName: "ຜູ້ຈັດການ (Manager)",                  mealRate: 350_000, hotelRate: 600_000, roomType: "SHARED_BY_GENDER" },
+  { levelNumber: 5, levelName: "ຫົວໜ້າພະແນກ (Head of Dept)",          mealRate: 400_000, hotelRate: 600_000, roomType: "SHARED_BY_GENDER" },
+  { levelNumber: 6, levelName: "ຜູ້ອຳນວຍການ (Director)",              mealRate: 450_000, hotelRate: 750_000, roomType: "SHARED_BY_GENDER" },
+  { levelNumber: 7, levelName: "ຮອງປະທານ (Vice-President)",            mealRate: 550_000, hotelRate: 850_000, roomType: "PRIVATE"         },
+  { levelNumber: 8, levelName: "ທ່ານປະທານ (The President)",            mealRate: 600_000, hotelRate: 1_080_000, roomType: "PRIVATE"       },
 ] as const;
 
 async function seedDomesticLevels(): Promise<void> {
@@ -116,7 +116,7 @@ async function seedDomesticLevels(): Promise<void> {
     if (existing) {
       await db
         .update(employeeLevelsTable)
-        .set({ levelName: d.levelName, perDiemRate: d.mealRate, accommodationRate: d.hotelRate })
+        .set({ levelName: d.levelName, perDiemRate: d.mealRate, accommodationRate: d.hotelRate, roomType: d.roomType })
         .where(eq(employeeLevelsTable.id, existing.id));
     } else {
       await db.insert(employeeLevelsTable).values({
@@ -124,6 +124,7 @@ async function seedDomesticLevels(): Promise<void> {
         levelName: d.levelName,
         perDiemRate: d.mealRate,
         accommodationRate: d.hotelRate,
+        roomType: d.roomType,
       });
     }
   }
@@ -156,20 +157,23 @@ async function seedAdvanceCashCategories(): Promise<void> {
 // ── 4. Overseas Allowances ──────────────────────────────────────────────────
 
 const OVERSEAS_ALLOWANCES = [
-  { country: "ກຳປູເຈຍ (Cambodia)",              rates: { 1: 50, 2: 60, 3: 60, 4: 70,  5: 70,  6: 80,  7: 90,  8: 100 } },
-  { country: "ໄທ (Thailand)",                    rates: { 1: 50, 2: 60, 3: 60, 4: 70,  5: 70,  6: 80,  7: 90,  8: 110 } },
-  { country: "ຫວຽດນາມ (Vietnam)",                rates: { 1: 50, 2: 60, 3: 60, 4: 70,  5: 70,  6: 80,  7: 90,  8: 100 } },
-  { country: "ມຽນມາ (Myanmar)",                  rates: { 1: 50, 2: 60, 3: 60, 4: 70,  5: 70,  6: 80,  7: 90,  8: 110 } },
-  { country: "ຈີນ/ຮົງກົງ (China/HK)",            rates: { 1: 60, 2: 70, 3: 70, 4: 80,  5: 80,  6: 90,  7: 100, 8: 120 } },
-  { country: "ມາເລເຊຍ/ອິນໂດ (Malaysia/Indonesia)", rates: { 1: 60, 2: 70, 3: 70, 4: 80, 5: 80,  6: 90,  7: 100, 8: 120 } },
-  { country: "ສິງກະໂປ (Singapore)",              rates: { 1: 60, 2: 70, 3: 70, 4: 80,  5: 80,  6: 90,  7: 100, 8: 120 } },
-  { country: "ອິນເດຍ (India)",                   rates: { 1: 50, 2: 60, 3: 60, 4: 70,  5: 70,  6: 80,  7: 90,  8: 100 } },
-  { country: "ຍີ່ປຸ່ນ (Japan)",                   rates: { 1: 70, 2: 90, 3: 90, 4: 100, 5: 100, 6: 110, 7: 120, 8: 150 } },
-  { country: "ເກົາຫຼີໃຕ້ (South Korea)",          rates: { 1: 60, 2: 70, 3: 70, 4: 80,  5: 80,  6: 90,  7: 100, 8: 120 } },
-  { country: "ອາເມລິກາ (America)",               rates: { 1: 70, 2: 80, 3: 80, 4: 100, 5: 100, 6: 110, 7: 120, 8: 150 } },
-  { country: "ອົດສະຕຣາລີ/NZ (Australia/NZ)",     rates: { 1: 70, 2: 80, 3: 80, 4: 100, 5: 100, 6: 110, 7: 120, 8: 150 } },
-  { country: "ຢູໂລບ (Europe)",                   rates: { 1: 70, 2: 80, 3: 80, 4: 100, 5: 100, 6: 110, 7: 120, 8: 150 } },
-];
+  { country: "ກຳປູເຈຍ (Cambodia)",                  countryCode: "KH", rates: { 1: 50, 2: 60, 3: 60, 4: 70,  5: 70,  6: 80,  7: 90,  8: 100 } },
+  { country: "ໄທ (Thailand)",                        countryCode: "TH", rates: { 1: 50, 2: 60, 3: 60, 4: 70,  5: 70,  6: 80,  7: 90,  8: 110 } },
+  { country: "ຫວຽດນາມ (Vietnam)",                    countryCode: "VN", rates: { 1: 50, 2: 60, 3: 60, 4: 70,  5: 70,  6: 80,  7: 90,  8: 100 } },
+  { country: "ມຽນມາ (Myanmar)",                      countryCode: "MM", rates: { 1: 50, 2: 60, 3: 60, 4: 70,  5: 70,  6: 80,  7: 90,  8: 110 } },
+  { country: "ຈີນ/ຮົງກົງ (China/HK)",                countryCode: "CN", rates: { 1: 60, 2: 70, 3: 70, 4: 80,  5: 80,  6: 90,  7: 100, 8: 120 } },
+  { country: "ມາເລເຊຍ/ອິນໂດ (Malaysia/Indonesia)",   countryCode: "MY", rates: { 1: 60, 2: 70, 3: 70, 4: 80,  5: 80,  6: 90,  7: 100, 8: 120 } },
+  { country: "ສິງກະໂປ (Singapore)",                  countryCode: "SG", rates: { 1: 60, 2: 70, 3: 70, 4: 80,  5: 80,  6: 90,  7: 100, 8: 120 } },
+  { country: "ອິນເດຍ (India)",                       countryCode: "IN", rates: { 1: 50, 2: 60, 3: 60, 4: 70,  5: 70,  6: 80,  7: 90,  8: 100 } },
+  { country: "ຍີ່ປຸ່ນ (Japan)",                       countryCode: "JP", rates: { 1: 70, 2: 90, 3: 90, 4: 100, 5: 100, 6: 110, 7: 120, 8: 150 } },
+  { country: "ເກົາຫຼີໃຕ້ (South Korea)",              countryCode: "KR", rates: { 1: 60, 2: 70, 3: 70, 4: 80,  5: 80,  6: 90,  7: 100, 8: 120 } },
+  { country: "ອາເມລິກາ (America)",                   countryCode: "US", rates: { 1: 70, 2: 80, 3: 80, 4: 100, 5: 100, 6: 110, 7: 120, 8: 150 } },
+  { country: "ອົດສະຕຣາລີ/NZ (Australia/NZ)",         countryCode: "AU", rates: { 1: 70, 2: 80, 3: 80, 4: 100, 5: 100, 6: 110, 7: 120, 8: 150 } },
+  { country: "ຢູໂລບ (Europe)",                       countryCode: "EU", rates: { 1: 70, 2: 80, 3: 80, 4: 100, 5: 100, 6: 110, 7: 120, 8: 150 } },
+  { country: "ອັງກິດ (United Kingdom)",              countryCode: "GB", rates: { 1: 70, 2: 80, 3: 80, 4: 100, 5: 100, 6: 110, 7: 120, 8: 150 } },
+  { country: "ລັດເຊຍ (Russia)",                      countryCode: "RU", rates: { 1: 70, 2: 80, 3: 80, 4: 100, 5: 100, 6: 110, 7: 120, 8: 150 } },
+  { country: "ສະຫະລັດອາລັບເອມິເລດ (UAE)",           countryCode: "AE", rates: { 1: 70, 2: 80, 3: 80, 4: 100, 5: 100, 6: 110, 7: 120, 8: 150 } },
+] as const;
 
 async function seedOverseasAllowances(): Promise<void> {
   for (const entry of OVERSEAS_ALLOWANCES) {
@@ -179,17 +183,22 @@ async function seedOverseasAllowances(): Promise<void> {
         .select()
         .from(overseasAllowancesTable)
         .where(and(
-          eq(overseasAllowancesTable.country, entry.country),
+          eq(overseasAllowancesTable.countryCode, entry.countryCode),
           eq(overseasAllowancesTable.level, level),
         ));
 
       if (existing) {
         await db
           .update(overseasAllowancesTable)
-          .set({ mealRate })
+          .set({ country: entry.country, mealRate })
           .where(eq(overseasAllowancesTable.id, existing.id));
       } else {
-        await db.insert(overseasAllowancesTable).values({ country: entry.country, level, mealRate });
+        await db.insert(overseasAllowancesTable).values({
+          country: entry.country,
+          countryCode: entry.countryCode,
+          level,
+          mealRate,
+        });
       }
     }
   }

@@ -40,6 +40,7 @@ function serializeUser(user: typeof usersTable.$inferSelect) {
     phone: user.phone ?? null,
     avatarUrl: user.avatarUrl ?? null,
     languagePreference: user.languagePreference ?? null,
+    gender: (user.gender ?? "UNSPECIFIED") as "MALE" | "FEMALE" | "UNSPECIFIED",
     defaultExchangeRates: user.defaultExchangeRates ?? null,
   };
 }

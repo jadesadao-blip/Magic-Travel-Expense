@@ -7,6 +7,7 @@ import {
   doublePrecision,
   boolean,
   timestamp,
+  numeric,
   unique,
   index,
 } from "drizzle-orm/pg-core";
@@ -29,6 +30,8 @@ export const perDiemRecordsTable = pgTable(
     isHalfDay: boolean("is_half_day").notNull().default(false),
     accommodationRateHint: doublePrecision("accommodation_rate_hint").notNull().default(0),
     transportRateHint: doublePrecision("transport_rate_hint").notNull().default(0),
+    multiplier: numeric("multiplier", { precision: 4, scale: 2 }).notNull().default("1.00"),
+    ruleApplied: text("rule_applied"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [

@@ -144,6 +144,7 @@ export default function Settings() {
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [department, setDepartment] = useState("");
+  const [gender, setGender] = useState<"MALE" | "FEMALE" | "UNSPECIFIED">("UNSPECIFIED");
   const [profileSaving, setProfileSaving] = useState(false);
 
   const [currentPassword, setCurrentPassword] = useState("");
@@ -163,6 +164,7 @@ export default function Settings() {
       setPhone(user.phone ?? "");
       setDepartment(user.department ?? "");
       setLanguage(user.languagePreference ?? "lo");
+      setGender((user.gender ?? "UNSPECIFIED") as "MALE" | "FEMALE" | "UNSPECIFIED");
     }
   }, [user]);
 
@@ -227,6 +229,7 @@ export default function Settings() {
           fullName: fullName.trim(),
           phone: phone.trim(),
           department: department,
+          gender: gender,
         },
       });
       queryClient.setQueryData(getGetCurrentUserQueryKey(), updated);
@@ -413,6 +416,20 @@ export default function Settings() {
                   {d.label}
                 </SelectItem>
               ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label className="text-xs text-muted-foreground">ເພດ (Gender)</Label>
+          <Select value={gender} onValueChange={(v) => setGender(v as "MALE" | "FEMALE" | "UNSPECIFIED")}>
+            <SelectTrigger className="h-9">
+              <SelectValue placeholder="ເລືອກເພດ" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="MALE">ຊາຍ (Male)</SelectItem>
+              <SelectItem value="FEMALE">ຍິງ (Female)</SelectItem>
+              <SelectItem value="UNSPECIFIED">ບໍ່ລະບຸ (Unspecified)</SelectItem>
             </SelectContent>
           </Select>
         </div>

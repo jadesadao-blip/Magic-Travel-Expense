@@ -1,7 +1,9 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
-import { eq, asc, and } from "drizzle-orm";
-import { db, overseasAllowancesTable, employeeLevelsTable } from "@workspace/db";
+import { eq, asc, and, inArray } from "drizzle-orm";
+import { db, overseasAllowancesTable, employeeLevelsTable, tripsTable, usersTable } from "@workspace/db";
 import { requireAuth, isSuperAdmin } from "../lib/auth";
+import { getCountryCode } from "../constants/destinations";
+import { calculatePerDiem, formatPerDiemBreakdown } from "../lib/perDiem";
 
 const router: IRouter = Router();
 
@@ -238,6 +240,147 @@ router.put(
       return;
     }
     res.json(updated);
+  },
+);
+
+// ── Per-Diem Rates read-only endpoints ────────────────────────────────────────
+
+router.get(
+  "/admin/per-diem-rates",
+  requireAuth,
+  requireAdminOrSuperAdmin,
+  async (req: Request, res: Response): Promise<void> => {
+    const { type } = req.query as { type?: string };
+
+    if (type !== "overseas" && type !== "domestic" && type !== undefined) {
+      res.status(400).json({ error: "type must be 'overseas' or 'domestic'" });
+      return;
+    }
+
+    const [domesticRows, overseasRows] = await Promise.all([
+      type !== "overseas"
+        ? db.select().from(employeeLevelsTable).orderBy(asc(employeeLevelsTable.levelNumber))
+        : Promise.resolve([]),
+      type !== "domestic"
+        ? db.select().from(overseasAllowancesTable).orderBy(asc(overseasAllowancesTable.country), asc(overseasAllowancesTable.level))
+        : Promise.resolve([]),
+    ]);
+
+    const domestic = domesticRows.map((r) => ({
+      id: r.id,
+      levelNumber: r.levelNumber,
+      levelName: r.levelName,
+      mealRateLak: r.perDiemRate,
+      accommodationRateLak: r.accommodationRate,
+      roomType: r.roomType,
+    }));
+
+    const countryMap = new Map<string, { country: string; countryCode: string; rates: { level: number; mealRateUsd: number }[] }>();
+    for (const row of overseasRows) {
+      const key = row.countryCode;
+      if (!countryMap.has(key)) {
+        countryMap.set(key, { country: row.country, countryCode: row.countryCode, rates: [] });
+      }
+      countryMap.get(key)!.rates.push({ level: row.level, mealRateUsd: row.mealRate });
+    }
+    const overseas = Array.from(countryMap.values());
+
+    if (type === "domestic") { res.json(domestic); return; }
+    if (type === "overseas") { res.json(overseas); return; }
+    res.json({ domestic, overseas });
+  },
+);
+
+router.get(
+  "/admin/per-diem-rates/preview",
+  requireAuth,
+  requireAdminOrSuperAdmin,
+  async (req: Request, res: Response): Promise<void> => {
+    const { userId, tripId } = req.query as { userId?: string; tripId?: string };
+    const uid = Number(userId);
+    const tid = Number(tripId);
+    if (!Number.isInteger(uid) || !Number.isInteger(tid) || uid <= 0 || tid <= 0) {
+      res.status(400).json({ error: "userId and tripId must be positive integers" });
+      return;
+    }
+
+    const [[tripRow], [userRow]] = await Promise.all([
+      db.select().from(tripsTable).where(eq(tripsTable.id, tid)).limit(1),
+      db.select({
+        id: usersTable.id,
+        fullName: usersTable.fullName,
+        employeeLevelId: usersTable.employeeLevelId,
+        gender: usersTable.gender,
+      }).from(usersTable).where(eq(usersTable.id, uid)).limit(1),
+    ]);
+
+    if (!tripRow) { res.status(404).json({ error: "ບໍ່ພົບ Trip" }); return; }
+    if (!userRow) { res.status(404).json({ error: "ບໍ່ພົບ User" }); return; }
+
+    const [levelRow] = userRow.employeeLevelId
+      ? await db.select().from(employeeLevelsTable).where(eq(employeeLevelsTable.id, userRow.employeeLevelId)).limit(1)
+      : [undefined];
+
+    const levelNumber = levelRow?.levelNumber ?? 0;
+    const gender = ((userRow.gender ?? "UNSPECIFIED") || "UNSPECIFIED") as "MALE" | "FEMALE" | "UNSPECIFIED";
+    const destination = tripRow.destination?.trim() ?? null;
+    const countryCode = destination ? getCountryCode(destination) : null;
+    const exchangeRates = (tripRow.exchangeRates ?? []) as { currency: string; rate: number }[];
+    const usdToLakRate = exchangeRates.find((r) => r.currency === "USD")?.rate ?? 10_000;
+
+    const start = new Date(`${tripRow.startDate}T00:00:00Z`);
+    const end = new Date(`${tripRow.endDate}T00:00:00Z`);
+    const numberOfDays = Math.max(1, Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1);
+
+    // Determine if trip has president (level 8)
+    const participants = (tripRow.participants ?? []) as { userId: number | null }[];
+    const participantIds = participants.map((p) => p.userId).filter((id): id is number => id != null);
+    let tripHasPresident = false;
+    if (participantIds.length > 0) {
+      const pUsers = await db.select({ employeeLevelId: usersTable.employeeLevelId }).from(usersTable).where(inArray(usersTable.id, participantIds));
+      const pLevelIds = pUsers.map((u) => u.employeeLevelId).filter((id): id is number => id != null);
+      if (pLevelIds.length > 0) {
+        const pLevels = await db.select({ levelNumber: employeeLevelsTable.levelNumber }).from(employeeLevelsTable).where(inArray(employeeLevelsTable.id, pLevelIds));
+        tripHasPresident = pLevels.some((l) => l.levelNumber === 8);
+      }
+    }
+
+    let mealRateUsd: number | undefined;
+    let isOverseas = false;
+    if (countryCode && levelNumber > 0) {
+      const [overseasRow] = await db.select().from(overseasAllowancesTable)
+        .where(and(eq(overseasAllowancesTable.countryCode, countryCode), eq(overseasAllowancesTable.level, levelNumber)))
+        .limit(1);
+      if (overseasRow) { mealRateUsd = overseasRow.mealRate; isOverseas = true; }
+    }
+
+    const params = {
+      tripType: isOverseas ? "overseas" as const : "domestic" as const,
+      employeeLevel: levelNumber,
+      gender,
+      tripHasPresident,
+      numberOfDays,
+      mealRateUsd,
+      mealRateLak: levelRow?.perDiemRate,
+      usdToLakRate,
+    };
+    const result = calculatePerDiem(params);
+    const breakdown = formatPerDiemBreakdown(params, result);
+
+    res.json({
+      userId: uid,
+      userName: userRow.fullName,
+      employeeLevel: levelNumber,
+      gender,
+      dailyRate: result.dailyRate,
+      multiplier: result.multiplier,
+      totalDays: numberOfDays,
+      totalAmount: result.totalAmount,
+      currency: result.currency,
+      ruleApplied: result.ruleApplied,
+      breakdown,
+      ...(result.currency === "USD" ? { totalAmountLak: result.totalAmount * usdToLakRate } : {}),
+    });
   },
 );
 

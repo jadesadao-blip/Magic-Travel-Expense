@@ -8,6 +8,8 @@ import {
   perDiemRecordsTable,
   type InsertPerDiemRecord,
 } from "@workspace/db";
+import { getCountryCode } from "../constants/destinations";
+import { calculatePerDiem, type Gender } from "./perDiem";
 
 function dateRange(startDate: string, endDate: string): string[] {
   const dates: string[] = [];
@@ -28,6 +30,8 @@ type Participant = {
   accommodationRate: number;
 };
 
+type ExchangeRate = { currency: string; rate: number };
+
 export async function generatePerDiemRecords(tripId: number): Promise<number> {
   const [tripRow] = await db
     .select()
@@ -47,7 +51,13 @@ export async function generatePerDiemRecords(tripId: number): Promise<number> {
     .map((p) => p.userId)
     .filter((id): id is number => id != null);
 
-  const destination = tripRow.destination?.trim().toLowerCase() ?? null;
+  const destination = tripRow.destination?.trim() ?? null;
+  const countryCode = destination ? getCountryCode(destination) : null;
+
+  // Extract USD→LAK rate from trip's exchange rates snapshot
+  const exchangeRates = (tripRow.exchangeRates ?? []) as ExchangeRate[];
+  const usdToLakRate =
+    exchangeRates.find((r) => r.currency === "USD")?.rate ?? 10_000;
 
   const [userRows, overseasRows] = await Promise.all([
     userIds.length > 0
@@ -56,15 +66,16 @@ export async function generatePerDiemRecords(tripId: number): Promise<number> {
             id: usersTable.id,
             fullName: usersTable.fullName,
             employeeLevelId: usersTable.employeeLevelId,
+            gender: usersTable.gender,
           })
           .from(usersTable)
           .where(inArray(usersTable.id, userIds))
       : Promise.resolve([]),
-    destination
+    countryCode
       ? db
           .select()
           .from(overseasAllowancesTable)
-          .where(eq(overseasAllowancesTable.country, destination))
+          .where(eq(overseasAllowancesTable.countryCode, countryCode))
       : Promise.resolve([]),
   ]);
 
@@ -84,9 +95,18 @@ export async function generatePerDiemRecords(tripId: number): Promise<number> {
   const overseasByLevel = new Map(overseasRows.map((o) => [o.level, o]));
   const hasOverseas = overseasRows.length > 0;
 
+  // Determine if any participant is The President (level 8)
+  const tripHasPresident = levelRows.some(
+    (l) => (l as { levelNumber?: number }).levelNumber === 8,
+  );
+
   const existingKeys = new Set<string>();
   const existingRows = await db
-    .select({ tripId: perDiemRecordsTable.tripId, userId: perDiemRecordsTable.userId, expenseDate: perDiemRecordsTable.expenseDate })
+    .select({
+      tripId: perDiemRecordsTable.tripId,
+      userId: perDiemRecordsTable.userId,
+      expenseDate: perDiemRecordsTable.expenseDate,
+    })
     .from(perDiemRecordsTable)
     .where(eq(perDiemRecordsTable.tripId, tripId));
   for (const row of existingRows) {
@@ -101,7 +121,9 @@ export async function generatePerDiemRecords(tripId: number): Promise<number> {
     const userRow = uid != null ? userMap.get(uid) : null;
     const levelId = userRow?.employeeLevelId ?? null;
     const level = levelId != null ? levelMap.get(levelId) : null;
-    const levelNumber = level ? (level as { levelNumber?: number }).levelNumber ?? 0 : 0;
+    const levelNumber =
+      level ? (level as { levelNumber?: number }).levelNumber ?? 0 : 0;
+    const gender = ((userRow?.gender ?? "UNSPECIFIED") || "UNSPECIFIED") as Gender;
 
     for (const day of days) {
       const key = `${uid ?? "null"}_${day}`;
@@ -110,22 +132,57 @@ export async function generatePerDiemRecords(tripId: number): Promise<number> {
       let rateUsed = 0;
       let rateSource: "EMPLOYEE_LEVEL" | "OVERSEAS_ALLOWANCE" = "EMPLOYEE_LEVEL";
       let accommodationRateHint = 0;
-      let transportRateHint = 0;
+      let amountLak = 0;
+      let multiplier = 1.0;
+      let ruleApplied: string | null = null;
 
       if (hasOverseas && levelNumber > 0) {
         const overseas = overseasByLevel.get(levelNumber);
         if (overseas) {
           rateSource = "OVERSEAS_ALLOWANCE";
-          accommodationRateHint = overseas.accommodationRate;
-          transportRateHint = overseas.transportRate;
-          rateUsed = overseas.mealRate + overseas.accommodationRate + overseas.transportRate;
+          const result = calculatePerDiem({
+            tripType: "overseas",
+            employeeLevel: levelNumber,
+            gender,
+            tripHasPresident,
+            numberOfDays: 1,
+            mealRateUsd: overseas.mealRate,
+          });
+          rateUsed = result.dailyRate;
+          multiplier = result.multiplier;
+          ruleApplied = result.ruleApplied;
+          amountLak = result.dailyRate * result.multiplier * usdToLakRate;
         } else if (level) {
-          rateUsed = level.perDiemRate;
-          accommodationRateHint = level.accommodationRate;
+          const result = calculatePerDiem({
+            tripType: "domestic",
+            employeeLevel: levelNumber,
+            gender,
+            tripHasPresident,
+            numberOfDays: 1,
+            mealRateLak: (level as { perDiemRate?: number }).perDiemRate ?? 0,
+          });
+          rateUsed = result.dailyRate;
+          multiplier = result.multiplier;
+          ruleApplied = result.ruleApplied;
+          amountLak = result.dailyRate * result.multiplier;
+          accommodationRateHint =
+            (level as { accommodationRate?: number }).accommodationRate ?? 0;
         }
       } else if (level) {
-        rateUsed = level.perDiemRate;
-        accommodationRateHint = level.accommodationRate;
+        const result = calculatePerDiem({
+          tripType: "domestic",
+          employeeLevel: levelNumber,
+          gender,
+          tripHasPresident,
+          numberOfDays: 1,
+          mealRateLak: (level as { perDiemRate?: number }).perDiemRate ?? 0,
+        });
+        rateUsed = result.dailyRate;
+        multiplier = result.multiplier;
+        ruleApplied = result.ruleApplied;
+        amountLak = result.dailyRate * result.multiplier;
+        accommodationRateHint =
+          (level as { accommodationRate?: number }).accommodationRate ?? 0;
       }
 
       inserts.push({
@@ -135,10 +192,12 @@ export async function generatePerDiemRecords(tripId: number): Promise<number> {
         expenseDate: day,
         rateUsed,
         rateSource,
-        amountLak: rateUsed,
+        amountLak,
         isHalfDay: false,
         accommodationRateHint,
-        transportRateHint,
+        transportRateHint: 0,
+        multiplier: multiplier.toFixed(2),
+        ruleApplied,
       });
     }
   }
