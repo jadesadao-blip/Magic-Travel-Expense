@@ -20,6 +20,8 @@ import {
   Calendar,
   Users,
   TrendingUp,
+  FileX,
+  AlertTriangle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
@@ -284,6 +286,71 @@ export default function TripSummary() {
 
         {/* Per Diem Section */}
         <PerDiemSection tripId={tripId} />
+
+        {/* No-bill Summary */}
+        {summary.noBillSummary && summary.noBillSummary.count > 0 && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold flex items-center gap-2">
+                <FileX className="w-4 h-4 text-muted-foreground" />
+                ຄ່າໃຊ້ຈ່າຍບໍ່ມີໃບບິນ
+              </h3>
+              {summary.noBillSummary.isOverLimit && (
+                <div className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-destructive/10 text-destructive">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span className="text-xs font-bold">ເກີນວົງເງິນ</span>
+                </div>
+              )}
+            </div>
+
+            <div className={`rounded-xl border p-4 space-y-3 ${summary.noBillSummary.isOverLimit ? "border-destructive/40 bg-destructive/5" : "border-border/50 bg-card"}`}>
+              {/* Stats row */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <div className="text-xs text-muted-foreground mb-0.5">ຈຳນວນລາຍການ</div>
+                  <div className="font-num font-bold tabular-nums text-sm">{summary.noBillSummary.count} ລາຍການ</div>
+                </div>
+                <div>
+                  <div className="text-xs text-muted-foreground mb-0.5">ລວມທັງໝົດ</div>
+                  <div className={`font-num font-bold tabular-nums text-sm ${summary.noBillSummary.isOverLimit ? "text-destructive" : ""}`}>
+                    {formatMoney(summary.noBillSummary.totalAmountLak)}
+                  </div>
+                </div>
+              </div>
+
+              {/* Cap indicator */}
+              {summary.noBillSummary.limitLak != null && (
+                <div className="flex items-center justify-between py-2 border-t border-border/50">
+                  <span className="text-xs text-muted-foreground">ວົງເງິນສູງສຸດ</span>
+                  <span className={`text-sm font-num font-bold tabular-nums ${summary.noBillSummary.isOverLimit ? "text-destructive" : "text-foreground"}`}>
+                    {formatMoney(summary.noBillSummary.limitLak)}
+                  </span>
+                </div>
+              )}
+
+              {/* Individual expense rows */}
+              {summary.noBillSummary.expenses.length > 0 && (
+                <div className="space-y-2 pt-1 border-t border-border/50">
+                  {summary.noBillSummary.expenses.map((exp) => (
+                    <div key={exp.id} className="flex items-start justify-between gap-3">
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-medium truncate">{exp.description || "—"}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {format(new Date(exp.expenseDate), "dd/MM/yyyy")}
+                          {exp.recordedBy && <span> · {exp.recordedBy}</span>}
+                          {exp.remark && <span> · {exp.remark}</span>}
+                        </div>
+                      </div>
+                      <div className="font-num font-bold text-sm tabular-nums whitespace-nowrap shrink-0">
+                        {formatMoney(exp.amountLak)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Expense Detail by Day */}
         {summary.days.length > 0 && (

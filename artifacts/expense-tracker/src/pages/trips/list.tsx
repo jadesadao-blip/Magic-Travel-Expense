@@ -4,7 +4,7 @@ import { getListTripsQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey } fr
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
-import { MapPin, Calendar, Plane, AlertTriangle, Trash2, Search, ChevronLeft, ChevronRight, Building2, X } from "lucide-react";
+import { MapPin, Calendar, Plane, AlertTriangle, Trash2, Search, ChevronLeft, ChevronRight, Building2, X, FileX } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTrips } from "@/hooks/useTrips";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -297,6 +297,14 @@ export default function TripsList() {
                           <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-destructive/10 text-destructive w-fit">
                             <AlertTriangle className="w-3 h-3 shrink-0" />
                             <span className="text-[10px] font-semibold">ເກີນງົບໝວດໝູ່</span>
+                          </div>
+                        )}
+
+                        {/* No-bill badge */}
+                        {(trip.noBillCount ?? 0) > 0 && (
+                          <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-muted text-muted-foreground w-fit">
+                            <FileX className="w-3 h-3 shrink-0" />
+                            <span className="text-[10px] font-semibold">ບໍ່ມີໃບບິນ {trip.noBillCount} ລາຍການ</span>
                           </div>
                         )}
                       </div>

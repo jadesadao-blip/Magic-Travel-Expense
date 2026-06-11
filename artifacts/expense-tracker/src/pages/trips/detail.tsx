@@ -273,6 +273,7 @@ export default function TripDetail() {
       endDate: trip.endDate,
       baseCurrency: trip.baseCurrency,
       exchangeRates: trip.exchangeRates,
+      noBillLimitLak: trip.noBillLimitLak ?? null,
       categories: trip.categories.map((c) => ({
         categoryName: c.categoryName,
         subItem: c.subItem ?? "",

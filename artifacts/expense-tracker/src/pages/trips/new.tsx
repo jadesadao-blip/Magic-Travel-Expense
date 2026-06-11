@@ -288,9 +288,12 @@ export default function TripNew() {
   const [baseCurrency, setBaseCurrency] = useState("LAK");
   const [blocks, setBlocks] = useState<CategoryBlock[]>([]);
   const [participants, setParticipants] = useState<Participant[]>([]);
+  const [noBillLimitLak, setNoBillLimitLak] = useState<string>("");
 
   const { data: currentUser } = useGetCurrentUser();
   const isAdmin = currentUser?.role === "ADMIN";
+  const isSuperAdmin = currentUser?.role === "SUPER_ADMIN";
+  const canSetNoBillLimit = isAdmin || isSuperAdmin;
 
   const { data: templates = [] } = useQuery<{ id: string; name: string; baseCurrency: string; categories: { categoryName: string; allocatedAmount: number }[] }[]>({
     queryKey: ["/api/trip-templates"],
@@ -446,6 +449,9 @@ export default function TripNew() {
           const rates = data.exchangeRates as ExchangeRate[];
           setExchangeRates(rates);
           setRawRateStrings(rates.map((r) => (r.rate > 0 ? formatCurrencyDisplay(r.rate) : "")));
+        }
+        if (data.noBillLimitLak != null) {
+          setNoBillLimitLak(String(data.noBillLimitLak));
         }
         setPrefillBanner("ໂໝດແກ້ໄຂ — ການປ່ຽນແປງຈະຖືກບັນທຶກໃສ່ແຜນເດີມ");
       }
@@ -672,6 +678,8 @@ export default function TripNew() {
         })),
     );
 
+    const parsedNoBillLimit = noBillLimitLak.trim() ? parseCurrencyInput(noBillLimitLak) : null;
+
     if (editTripId) {
       updateMutation.mutate({
         tripId: editTripId,
@@ -683,6 +691,7 @@ export default function TripNew() {
           baseCurrency,
           exchangeRates,
           replaceCategories: categories,
+          noBillLimitLak: parsedNoBillLimit,
         },
       });
     } else {
@@ -696,6 +705,7 @@ export default function TripNew() {
           status: "ACTIVE" as TripInputStatus,
           categories,
           exchangeRates,
+          noBillLimitLak: parsedNoBillLimit,
           participants: participants.map((p) => ({
             userId: p.userId ?? null,
             userName: p.userName,
@@ -829,6 +839,31 @@ export default function TripNew() {
                 onChange={setEndDate}
               />
             </div>
+
+            {/* No-bill spending cap — admin/super-admin only */}
+            {canSetNoBillLimit && (
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                  ວົງເງິນສູງສຸດ ຄ່າໃຊ້ຈ່າຍບໍ່ມີໃບບິນ (₭)
+                </Label>
+                <Input
+                  inputMode="decimal"
+                  placeholder="ເຊັ່ນ: 500,000 (ຫວ່າງ = ບໍ່ຈຳກັດ)"
+                  value={noBillLimitLak}
+                  onChange={(e) => setNoBillLimitLak(e.target.value)}
+                  onFocus={(e) => setNoBillLimitLak(e.target.value.replace(/,/g, ""))}
+                  onBlur={() => {
+                    const parsed = parseCurrencyInput(noBillLimitLak);
+                    setNoBillLimitLak(parsed > 0 ? formatCurrencyBlur(noBillLimitLak) : "");
+                  }}
+                  className="font-mono"
+                  data-testid="input-no-bill-limit"
+                />
+                <p className="text-xs text-muted-foreground">
+                  ຖ້າລວມຄ່າໃຊ້ຈ່າຍບໍ່ມີໃບບິນເກີນວົງເງິນນີ້ ຈະສະແດງຄຳເຕືອນ
+                </p>
+              </div>
+            )}
           </CardContent>
         </Card>
 
