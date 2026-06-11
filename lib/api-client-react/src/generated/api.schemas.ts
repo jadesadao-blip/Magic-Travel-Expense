@@ -569,6 +569,29 @@ export interface ExchangeLogInput {
   notes?: string | null;
 }
 
+export interface ExchangeLogSummaryItem {
+  toCurrency: string;
+  totalToAmount: number;
+  totalFromAmount: number;
+  transactionCount: number;
+}
+
+export interface ExchangeLogsResponse {
+  logs: ExchangeLog[];
+  summary: ExchangeLogSummaryItem[];
+}
+
+export interface ExchangeLogUpdate {
+  exchangeDate?: string;
+  fromCurrency?: string;
+  fromAmount?: number;
+  toCurrency?: string;
+  toAmount?: number;
+  exchangeRate?: number;
+  receiptUrl?: string | null;
+  notes?: string | null;
+}
+
 export interface MasterCategory {
   id: number;
   name: string;

@@ -35,6 +35,8 @@ import {
   CreateExchangeLogParams,
   CreateExchangeLogBody,
   DeleteExchangeLogParams,
+  UpdateExchangeLogParams,
+  UpdateExchangeLogBody,
   SaveAsTemplateParams,
   SaveAsTemplateBody,
   SaveAsTemplateResponse,
@@ -1076,6 +1078,8 @@ router.get(
 
 // ── Exchange Log Routes ──────────────────────────────────────────────────────
 
+const EXCHANGE_LOG_MUTABLE_STATUSES = ["ACTIVE", "DRAFT"] as const;
+
 router.get(
   "/trips/:tripId/exchange-logs",
   requireAuth,
@@ -1092,8 +1096,23 @@ router.get(
       .select()
       .from(exchangeLogsTable)
       .where(eq(exchangeLogsTable.tripId, params.data.tripId))
-      .orderBy(asc(exchangeLogsTable.exchangeDate), asc(exchangeLogsTable.id));
-    res.json(ListExchangeLogsResponse.parse(logs));
+      .orderBy(desc(exchangeLogsTable.exchangeDate), desc(exchangeLogsTable.id));
+
+    // Summary grouped by toCurrency
+    const summaryMap = new Map<string, { totalToAmount: number; totalFromAmount: number; transactionCount: number }>();
+    for (const log of logs) {
+      const existing = summaryMap.get(log.toCurrency);
+      if (existing) {
+        existing.totalToAmount += log.toAmount;
+        existing.totalFromAmount += log.fromAmount;
+        existing.transactionCount += 1;
+      } else {
+        summaryMap.set(log.toCurrency, { totalToAmount: log.toAmount, totalFromAmount: log.fromAmount, transactionCount: 1 });
+      }
+    }
+    const summary = Array.from(summaryMap.entries()).map(([toCurrency, stats]) => ({ toCurrency, ...stats }));
+
+    res.json(ListExchangeLogsResponse.parse({ logs, summary }));
   },
 );
 
@@ -1108,8 +1127,25 @@ router.post(
     const row = await loadTripWithOwner(params.data.tripId);
     if (!row) { res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" }); return; }
     const user = req.appUser!;
-    if (row.trip.ownerId !== user.id && !canSeeAllTrips(user)) {
-      res.status(403).json({ error: "Forbidden" }); return;
+    // Mutations restricted to trip owner only
+    if (row.trip.ownerId !== user.id) {
+      res.status(403).json({ error: "Forbidden: ສະເພາະເຈົ້າຂອງການເດີນທາງເທົ່ານັ້ນ" }); return;
+    }
+    // POST requires ACTIVE trip status
+    if (row.trip.status !== "ACTIVE") {
+      res.status(400).json({ error: "ການເດີນທາງຕ້ອງຢູ່ໃນສະຖານະ ACTIVE ເພື່ອບັນທຶກການແລກປ່ຽນ" }); return;
+    }
+    // from ≠ to currency
+    if (body.data.fromCurrency === body.data.toCurrency) {
+      res.status(400).json({ error: "fromCurrency ແລະ toCurrency ຕ້ອງຕ່າງກັນ" }); return;
+    }
+    // ±2% cross-check: |toAmount - fromAmount × exchangeRate| / (fromAmount × exchangeRate) ≤ 0.02
+    const expected = body.data.fromAmount * body.data.exchangeRate;
+    if (expected > 0) {
+      const deviation = Math.abs(body.data.toAmount - expected) / expected;
+      if (deviation > 0.02) {
+        res.status(400).json({ error: "toAmount ຕ້ອງຢູ່ໃນຂອບ ±2% ຂອງ fromAmount × exchangeRate" }); return;
+      }
     }
     const rawDate = body.data.exchangeDate;
     const exchangeDateStr = rawDate instanceof Date
@@ -1133,6 +1169,74 @@ router.post(
   },
 );
 
+router.patch(
+  "/trips/:tripId/exchange-logs/:logId",
+  requireAuth,
+  async (req, res): Promise<void> => {
+    const params = UpdateExchangeLogParams.safeParse(req.params);
+    if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
+    const body = UpdateExchangeLogBody.safeParse(req.body);
+    if (!body.success) { res.status(400).json({ error: body.error.message }); return; }
+    const row = await loadTripWithOwner(params.data.tripId);
+    if (!row) { res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" }); return; }
+    const user = req.appUser!;
+    if (row.trip.ownerId !== user.id) {
+      res.status(403).json({ error: "Forbidden: ສະເພາະເຈົ້າຂອງການເດີນທາງເທົ່ານັ້ນ" }); return;
+    }
+    if (!EXCHANGE_LOG_MUTABLE_STATUSES.includes(row.trip.status as typeof EXCHANGE_LOG_MUTABLE_STATUSES[number])) {
+      res.status(400).json({ error: "ການເດີນທາງຕ້ອງຢູ່ໃນສະຖານະ ACTIVE ຫຼື DRAFT ເພື່ອແກ້ໄຂ" }); return;
+    }
+    // Fetch existing log to merge for cross-checks
+    const [existing] = await db
+      .select()
+      .from(exchangeLogsTable)
+      .where(and(eq(exchangeLogsTable.id, params.data.logId), eq(exchangeLogsTable.tripId, params.data.tripId)))
+      .limit(1);
+    if (!existing) { res.status(404).json({ error: "ບໍ່ພົບລາຍການ" }); return; }
+
+    const mergedFrom = body.data.fromCurrency ?? existing.fromCurrency;
+    const mergedTo = body.data.toCurrency ?? existing.toCurrency;
+    const mergedFromAmount = body.data.fromAmount ?? existing.fromAmount;
+    const mergedToAmount = body.data.toAmount ?? existing.toAmount;
+    const mergedRate = body.data.exchangeRate ?? existing.exchangeRate;
+
+    if (mergedFrom === mergedTo) {
+      res.status(400).json({ error: "fromCurrency ແລະ toCurrency ຕ້ອງຕ່າງກັນ" }); return;
+    }
+    const expected = mergedFromAmount * mergedRate;
+    if (expected > 0) {
+      const deviation = Math.abs(mergedToAmount - expected) / expected;
+      if (deviation > 0.02) {
+        res.status(400).json({ error: "toAmount ຕ້ອງຢູ່ໃນຂອບ ±2% ຂອງ fromAmount × exchangeRate" }); return;
+      }
+    }
+
+    const updateValues: Record<string, unknown> = {};
+    if (body.data.exchangeDate !== undefined) {
+      const rawDate = body.data.exchangeDate;
+      updateValues.exchangeDate = rawDate.split("T")[0];
+    }
+    if (body.data.fromCurrency !== undefined) updateValues.fromCurrency = body.data.fromCurrency;
+    if (body.data.fromAmount !== undefined) updateValues.fromAmount = body.data.fromAmount;
+    if (body.data.toCurrency !== undefined) updateValues.toCurrency = body.data.toCurrency;
+    if (body.data.toAmount !== undefined) updateValues.toAmount = body.data.toAmount;
+    if (body.data.exchangeRate !== undefined) updateValues.exchangeRate = body.data.exchangeRate;
+    if (body.data.receiptUrl !== undefined) updateValues.receiptUrl = body.data.receiptUrl;
+    if (body.data.notes !== undefined) updateValues.notes = body.data.notes;
+
+    if (Object.keys(updateValues).length === 0) {
+      res.json(existing); return;
+    }
+
+    const [updated] = await db
+      .update(exchangeLogsTable)
+      .set(updateValues)
+      .where(and(eq(exchangeLogsTable.id, params.data.logId), eq(exchangeLogsTable.tripId, params.data.tripId)))
+      .returning();
+    res.json(updated);
+  },
+);
+
 router.delete(
   "/trips/:tripId/exchange-logs/:logId",
   requireAuth,
@@ -1142,8 +1246,11 @@ router.delete(
     const row = await loadTripWithOwner(params.data.tripId);
     if (!row) { res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" }); return; }
     const user = req.appUser!;
-    if (row.trip.ownerId !== user.id && !canSeeAllTrips(user)) {
-      res.status(403).json({ error: "Forbidden" }); return;
+    if (row.trip.ownerId !== user.id) {
+      res.status(403).json({ error: "Forbidden: ສະເພາະເຈົ້າຂອງການເດີນທາງເທົ່ານັ້ນ" }); return;
+    }
+    if (!EXCHANGE_LOG_MUTABLE_STATUSES.includes(row.trip.status as typeof EXCHANGE_LOG_MUTABLE_STATUSES[number])) {
+      res.status(400).json({ error: "ການເດີນທາງຕ້ອງຢູ່ໃນສະຖານະ ACTIVE ຫຼື DRAFT ເພື່ອລຶບ" }); return;
     }
     const [deleted] = await db
       .delete(exchangeLogsTable)

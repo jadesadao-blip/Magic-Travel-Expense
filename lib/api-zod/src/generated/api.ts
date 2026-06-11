@@ -714,7 +714,17 @@ export const ListExchangeLogsResponseItem = zod.object({
   "notes": zod.string().nullish(),
   "createdAt": zod.coerce.date()
 })
-export const ListExchangeLogsResponse = zod.array(ListExchangeLogsResponseItem)
+export const ListExchangeLogsSummaryItem = zod.object({
+  "toCurrency": zod.string(),
+  "totalToAmount": zod.number(),
+  "totalFromAmount": zod.number(),
+  "transactionCount": zod.number(),
+})
+
+export const ListExchangeLogsResponse = zod.object({
+  "logs": zod.array(ListExchangeLogsResponseItem),
+  "summary": zod.array(ListExchangeLogsSummaryItem),
+})
 
 
 /**
@@ -752,6 +762,26 @@ export const CreateExchangeLogBody = zod.object({
 export const DeleteExchangeLogParams = zod.object({
   "tripId": zod.coerce.number(),
   "logId": zod.coerce.number()
+})
+
+
+/**
+ * @summary Update an existing currency exchange log entry
+ */
+export const UpdateExchangeLogParams = zod.object({
+  "tripId": zod.coerce.number(),
+  "logId": zod.coerce.number()
+})
+
+export const UpdateExchangeLogBody = zod.object({
+  "exchangeDate": zod.string().optional(),
+  "fromCurrency": zod.string().min(1).optional(),
+  "fromAmount": zod.number().positive().optional(),
+  "toCurrency": zod.string().min(1).optional(),
+  "toAmount": zod.number().positive().optional(),
+  "exchangeRate": zod.number().positive().optional(),
+  "receiptUrl": zod.string().nullable().optional(),
+  "notes": zod.string().nullable().optional(),
 })
 
 

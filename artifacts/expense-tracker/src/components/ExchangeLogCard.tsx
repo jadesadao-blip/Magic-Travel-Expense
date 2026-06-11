@@ -410,9 +410,10 @@ export default function ExchangeLogCard({ tripId, isLocked }: ExchangeLogCardPro
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
 
-  const { data: logs = [], isLoading } = useListExchangeLogs(tripId, {
+  const { data: logsData, isLoading } = useListExchangeLogs(tripId, {
     query: { enabled: !!tripId, queryKey: getListExchangeLogsQueryKey(tripId) },
   });
+  const logs = logsData?.logs ?? [];
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: getListExchangeLogsQueryKey(tripId) });
