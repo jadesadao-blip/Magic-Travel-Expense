@@ -7,6 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
+interface UserOption {
+  id: number;
+  fullName: string | null;
+  employeeCode: string | null;
+}
+
 const ALL_STATUSES = ["DRAFT", "ACTIVE", "SUBMITTED", "APPROVED", "REJECTED", "CLEARED"];
 
 const STATUS_LABELS: Record<string, string> = {
@@ -89,9 +95,10 @@ export default function FinanceExportPage() {
   const [history, setHistory] = useState<ExportLog[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
-  const [historyFilter, setHistoryFilter] = useState("");
+  const [historyUserId, setHistoryUserId] = useState<string>("");
   const [historyDateFrom, setHistoryDateFrom] = useState("");
   const [historyDateTo, setHistoryDateTo] = useState("");
+  const [users, setUsers] = useState<UserOption[]>([]);
 
   const canAccess =
     currentUser?.role === "FINANCE" ||
@@ -101,14 +108,19 @@ export default function FinanceExportPage() {
   const isAdmin =
     currentUser?.role === "ADMIN" || currentUser?.role === "SUPER_ADMIN";
 
-  const fetchHistory = useCallback(async () => {
+  const fetchHistory = useCallback(async (opts?: { userId?: string; since?: string }) => {
     setHistoryLoading(true);
     setHistoryError(null);
     try {
-      const since = new Date();
-      since.setDate(since.getDate() - 90);
-      const sinceStr = since.toISOString().split("T")[0];
-      const res = await fetch(`/api/export/history?since=${sinceStr}`);
+      const q = new URLSearchParams();
+      const sinceDate = opts?.since || (() => {
+        const d = new Date();
+        d.setDate(d.getDate() - 90);
+        return d.toISOString().split("T")[0];
+      })();
+      q.set("since", sinceDate);
+      if (opts?.userId) q.set("userId", opts.userId);
+      const res = await fetch(`/api/export/history?${q.toString()}`);
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
         throw new Error((d as { error?: string }).error ?? `HTTP ${res.status}`);
@@ -123,10 +135,20 @@ export default function FinanceExportPage() {
   }, []);
 
   useEffect(() => {
-    if (canAccess) {
-      fetchHistory();
-    }
-  }, [canAccess, fetchHistory]);
+    if (!canAccess) return;
+    fetchHistory({
+      userId: historyUserId || undefined,
+      since: historyDateFrom || undefined,
+    });
+  }, [canAccess, historyUserId, historyDateFrom, fetchHistory]);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    fetch("/api/users/list")
+      .then((r) => r.json())
+      .then((data: UserOption[]) => setUsers(data))
+      .catch(() => {});
+  }, [isAdmin]);
 
   function toggleStatus(s: string) {
     setSelectedStatuses((prev) =>
@@ -181,7 +203,7 @@ export default function FinanceExportPage() {
       anchor.download = `trips_batch_${now}.xlsx`;
       anchor.click();
       URL.revokeObjectURL(anchor.href);
-      await fetchHistory();
+      await fetchHistory({ userId: historyUserId || undefined, since: historyDateFrom || undefined });
     } catch (err) {
       setPreviewError(err instanceof Error ? err.message : "Download failed");
     } finally {
@@ -393,15 +415,21 @@ export default function FinanceExportPage() {
           {isAdmin && (
             <div className="space-y-2 mt-2">
               <div className="relative">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
-                <Input
+                <User className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
+                <select
                   data-testid="history-user-filter"
-                  type="text"
-                  placeholder="ຄົ້ນຫາຕາມຊື່ / ລະຫັດພະນັກງານ..."
-                  value={historyFilter}
-                  onChange={(e) => setHistoryFilter(e.target.value)}
-                  className="pl-8 h-8 text-xs"
-                />
+                  value={historyUserId}
+                  onChange={(e) => setHistoryUserId(e.target.value)}
+                  className="w-full pl-8 pr-3 h-8 text-xs rounded-md border border-input bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                >
+                  <option value="">— ທຸກຜູ້ໃຊ້ —</option>
+                  {users.map((u) => (
+                    <option key={u.id} value={String(u.id)}>
+                      {u.fullName ?? ""}
+                      {u.employeeCode ? ` (${u.employeeCode})` : ""}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
@@ -443,15 +471,10 @@ export default function FinanceExportPage() {
             </p>
           ) : (() => {
               const filtered = history.filter((log) => {
-                if (isAdmin && historyFilter.trim()) {
-                  const q = historyFilter.trim().toLowerCase();
-                  if (!(log.displayName ?? "").toLowerCase().includes(q)) return false;
-                }
-                if (isAdmin && (historyDateFrom || historyDateTo)) {
+                if (historyDateTo) {
                   const d = new Date(log.exportedAt);
                   const localDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-                  if (historyDateFrom && localDate < historyDateFrom) return false;
-                  if (historyDateTo && localDate > historyDateTo) return false;
+                  if (localDate > historyDateTo) return false;
                 }
                 return true;
               });
