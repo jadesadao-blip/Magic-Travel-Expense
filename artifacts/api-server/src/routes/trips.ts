@@ -1165,4 +1165,91 @@ router.post(
   },
 );
 
+// ── Export Routes ─────────────────────────────────────────────────────────────
+
+function canExportTrip(user: User, trip: { ownerId: number }): boolean {
+  const role = user.role;
+  return (
+    trip.ownerId === user.id ||
+    role === "MANAGER" ||
+    role === "PRESIDENT" ||
+    role === "FINANCE" ||
+    role === "ADMIN" ||
+    role === "SUPER_ADMIN"
+  );
+}
+
+router.get(
+  "/trips/:tripId/export/pdf",
+  requireAuth,
+  async (req, res): Promise<void> => {
+    const params = GetTripParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const row = await loadTripWithOwner(params.data.tripId);
+    if (!row) {
+      res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+      return;
+    }
+    if (!canExportTrip(req.appUser!, row.trip)) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+    try {
+      const { buildTripPdf } = await import("../lib/reportPdf.js");
+      const pdfBytes = await buildTripPdf(params.data.tripId);
+      const safeName = row.trip.tripName.replace(/[^a-zA-Z0-9_-]/g, "_").substring(0, 50);
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="trip_${params.data.tripId}_${safeName}.pdf"`,
+      );
+      res.end(Buffer.from(pdfBytes));
+    } catch (err) {
+      req.log.error({ err }, "PDF export failed");
+      res.status(500).json({ error: "Failed to generate PDF" });
+    }
+  },
+);
+
+router.get(
+  "/trips/:tripId/export/excel",
+  requireAuth,
+  async (req, res): Promise<void> => {
+    const params = GetTripParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const row = await loadTripWithOwner(params.data.tripId);
+    if (!row) {
+      res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+      return;
+    }
+    if (!canExportTrip(req.appUser!, row.trip)) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+    try {
+      const { buildTripExcel } = await import("../lib/reportExcel.js");
+      const excelBuffer = await buildTripExcel(params.data.tripId);
+      const safeName = row.trip.tripName.replace(/[^a-zA-Z0-9_-]/g, "_").substring(0, 50);
+      res.setHeader(
+        "Content-Type",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      );
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="trip_${params.data.tripId}_${safeName}.xlsx"`,
+      );
+      res.end(excelBuffer);
+    } catch (err) {
+      req.log.error({ err }, "Excel export failed");
+      res.status(500).json({ error: "Failed to generate Excel file" });
+    }
+  },
+);
+
 export default router;
