@@ -36,7 +36,7 @@ function parsePosNumber(s: string): number | null {
 
 // ── Domestic Tab ──────────────────────────────────────────────────────────────
 
-function DomesticTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
+function DomesticTab({ canEdit }: { canEdit: boolean }) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -100,7 +100,7 @@ function DomesticTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
             <th className="text-left px-3 py-2 font-medium text-muted-foreground">ຕຳແໜ່ງ</th>
             <th className="text-right px-3 py-2 font-medium text-muted-foreground">ຄ່າກິນ (LAK)</th>
             <th className="text-right px-3 py-2 font-medium text-muted-foreground">ຄ່າທີ່ພັກ (LAK)</th>
-            {isSuperAdmin && <th className="px-3 py-2 w-20" />}
+            {canEdit && <th className="px-3 py-2 w-20" />}
           </tr>
         </thead>
         <tbody>
@@ -114,7 +114,7 @@ function DomesticTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                 </td>
                 <td className="px-3 py-2.5 text-foreground">{row.levelName}</td>
                 <td className="px-3 py-2.5 text-right">
-                  {isSuperAdmin ? (
+                  {canEdit ? (
                     <input
                       className="w-28 text-right bg-muted/50 border border-border rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
                       value={e.meal}
@@ -125,7 +125,7 @@ function DomesticTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                   )}
                 </td>
                 <td className="px-3 py-2.5 text-right">
-                  {isSuperAdmin ? (
+                  {canEdit ? (
                     <input
                       className="w-28 text-right bg-muted/50 border border-border rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
                       value={e.hotel}
@@ -135,7 +135,7 @@ function DomesticTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                     <span>{fmt(row.accommodationRate)}</span>
                   )}
                 </td>
-                {isSuperAdmin && (
+                {canEdit && (
                   <td className="px-3 py-2.5 text-center">
                     <button
                       onClick={() => handleSave(row)}
@@ -312,8 +312,7 @@ function OverseasTab({ canEdit }: { canEdit: boolean }) {
 export default function AdminAllowances() {
   const [, setLocation] = useLocation();
   const { data: currentUser } = useGetCurrentUser();
-  const isSuperAdminUser = currentUser?.role === "SUPER_ADMIN";
-  const canView = currentUser?.role === "ADMIN" || isSuperAdminUser;
+  const canView = currentUser?.role === "ADMIN" || currentUser?.role === "SUPER_ADMIN";
 
   const [tab, setTab] = useState<"domestic" | "overseas">("domestic");
 
@@ -342,15 +341,6 @@ export default function AdminAllowances() {
       </div>
 
       <div className="max-w-5xl mx-auto px-4 pt-4 space-y-4">
-        {!isSuperAdminUser && (
-          <Card className="border-amber-500/30 bg-amber-500/5">
-            <CardContent className="py-2 px-3 flex items-center gap-2">
-              <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0" />
-              <p className="text-xs text-amber-700">ຄ່າອັດຕາພາຍໃນປະເທດ ແກ້ໄຂໄດ້ສະເພາະ Super Admin</p>
-            </CardContent>
-          </Card>
-        )}
-
         <Card>
           <CardContent className="p-0">
             {/* Tab header */}
@@ -380,7 +370,7 @@ export default function AdminAllowances() {
             </div>
 
             <div className="p-4">
-              {tab === "domestic" && <DomesticTab isSuperAdmin={isSuperAdminUser} />}
+              {tab === "domestic" && <DomesticTab canEdit={canView} />}
               {tab === "overseas" && <OverseasTab canEdit={canView} />}
             </div>
           </CardContent>

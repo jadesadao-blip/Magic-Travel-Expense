@@ -1,19 +1,11 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import { eq, asc, and, inArray } from "drizzle-orm";
 import { db, overseasAllowancesTable, employeeLevelsTable, tripsTable, usersTable } from "@workspace/db";
-import { requireAuth, isSuperAdmin } from "../lib/auth";
+import { requireAuth } from "../lib/auth";
 import { getCountryCode } from "../constants/destinations";
 import { calculatePerDiem, formatPerDiemBreakdown } from "../lib/perDiem";
 
 const router: IRouter = Router();
-
-function requireSuperAdmin(req: Request, res: Response, next: NextFunction): void {
-  if (!req.appUser || !isSuperAdmin(req.appUser)) {
-    res.status(403).json({ error: "Super Admin ເທົ່ານັ້ນ" });
-    return;
-  }
-  next();
-}
 
 function requireAdminOrSuperAdmin(req: Request, res: Response, next: NextFunction): void {
   const role = req.appUser?.role;
@@ -202,7 +194,7 @@ router.delete("/admin/master-data/overseas-allowances/:id", requireAuth, require
 // Super-admin alias so the allowances page can read/write domestic rates
 // without being blocked by the ADMIN-only guard on /api/employee-levels.
 
-router.get("/domestic-allowances", requireAuth, requireSuperAdmin, async (_req, res): Promise<void> => {
+router.get("/domestic-allowances", requireAuth, requireAdminOrSuperAdmin, async (_req, res): Promise<void> => {
   const rows = await db
     .select()
     .from(employeeLevelsTable)
@@ -213,7 +205,7 @@ router.get("/domestic-allowances", requireAuth, requireSuperAdmin, async (_req, 
 router.put(
   "/domestic-allowances/:id",
   requireAuth,
-  requireSuperAdmin,
+  requireAdminOrSuperAdmin,
   async (req: Request, res: Response): Promise<void> => {
     const id = Number(req.params.id);
     const { perDiemRate, accommodationRate } = req.body as {

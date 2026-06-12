@@ -53,10 +53,10 @@ export const adminNavGroups: NavGroup[] = [
     items: [
       { label: "ຜູ້ໃຊ້",            icon: Users,           href: "/admin/users",           roles: ["ADMIN", "SUPER_ADMIN"] },
       { label: "ລະດັບພະນັກງານ",    icon: Award,           href: "/admin/levels",          roles: ["ADMIN", "SUPER_ADMIN"] },
-      { label: "ໝວດໝູ່ຄ່າໃຊ້ຈ່າຍ", icon: Tag,             href: "/admin/categories",      roles: ["SUPER_ADMIN"] },
-      { label: "ແບບການເດີນທາງ",    icon: LayoutTemplate,  href: "/admin/templates",       roles: ["SUPER_ADMIN"] },
-      { label: "ອັດຕາ Per Diem",   icon: DollarSign,      href: "/admin/allowances",      roles: ["SUPER_ADMIN"] },
-      { label: "ຕັ້ງຄ່າລະບົບ",     icon: Settings,        href: "/admin/company-settings", roles: ["SUPER_ADMIN"] },
+      { label: "ໝວດໝູ່ຄ່າໃຊ້ຈ່າຍ", icon: Tag,             href: "/admin/categories",      roles: ["ADMIN", "SUPER_ADMIN"] },
+      { label: "ແບບການເດີນທາງ",    icon: LayoutTemplate,  href: "/admin/templates",       roles: ["ADMIN", "SUPER_ADMIN"] },
+      { label: "ອັດຕາ Per Diem",   icon: DollarSign,      href: "/admin/allowances",      roles: ["ADMIN", "SUPER_ADMIN"] },
+      { label: "ຕັ້ງຄ່າລະບົບ",     icon: Settings,        href: "/admin/company-settings", roles: ["ADMIN", "SUPER_ADMIN"] },
     ],
   },
 ];

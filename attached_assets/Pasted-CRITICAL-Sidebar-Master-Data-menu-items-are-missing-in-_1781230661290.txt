@@ -1,0 +1,85 @@
+CRITICAL: Sidebar Master Data menu items are missing in PRODUCTION.
+
+Current Production sidebar shows ONLY:
+  ໜ້າຫຼັກ, ການເດີນທາງ, ການອະນຸມັດ, ລາຍການຜູ້ເບີກ, 
+  Batch Export, ສົ່ງອອກ Excel, Audit Trail, 
+  ຜູ້ໃຊ້, ລະດັບພະນັກງານ
+
+MISSING items that must appear under "ຈັດການລະບົບ":
+  - ໝວດໝູ່ຫຼັກ
+  - ໝວດໝູ່ຍ່ອຍ  
+  - ສະກຸນເງິນ & ປະເທດ
+  - ແມ່ແບບເງິນແຮ
+  - ຕັ້ງຄ່າລະບົບ
+
+═══════════════════════════════════
+DIAGNOSIS — do this FIRST, in order
+═══════════════════════════════════
+
+STEP 1 — Check if the code exists locally in Replit:
+  Open the sidebar config file (likely src/config/adminNavItems.ts 
+  or src/components/layouts/AdminSidebar.tsx)
+  Verify the 5 missing menu items are in the code.
+  If NOT in code → add them (see STEP 4).
+  If YES in code → continue to STEP 2.
+
+STEP 2 — Check if pages exist:
+  Verify these routes exist:
+    /admin/categories
+    /admin/subcategories  
+    /admin/currencies
+    /admin/expense-templates
+    /admin/settings
+  If pages missing → create them.
+
+STEP 3 — Check the build output:
+  In Replit shell run:
+    rm -rf dist node_modules/.vite
+    npm install
+    npm run build 2>&1 | tee build.log
+  
+  Scan build.log for:
+    - Any ERROR or WARNING about missing files
+    - Bundle size warnings
+    - Lao text encoding issues
+  
+  Report any build errors found.
+
+STEP 4 — Add the menu items if missing:
+  In adminNavItems.ts add this section:
+  
+  {
+    title: 'ຂໍ້ມູນຫຼັກ',
+    items: [
+      { label: 'ໝວດໝູ່ຫຼັກ', icon: 'tag', path: '/admin/categories' },
+      { label: 'ໝວດໝູ່ຍ່ອຍ', icon: 'tags', path: '/admin/subcategories' },
+      { label: 'ສະກຸນເງິນ & ປະເທດ', icon: 'currency', path: '/admin/currencies' },
+      { label: 'ແມ່ແບບເງິນແຮ', icon: 'template', path: '/admin/templates' },
+      { label: 'ຕັ້ງຄ່າລະບົບ', icon: 'settings', path: '/admin/settings' },
+    ]
+  }
+
+STEP 5 — Force a clean Production deploy:
+  IMPORTANT: do NOT use "Redeploy" button alone.
+  
+  Instead:
+  1. Click on the deployment in Replit
+  2. Click "Settings" → find "Clear build cache" option
+  3. Click "REPUBLISH" (not Redeploy)
+  4. Wait for build to fully complete
+  5. Check deploy logs for any errors
+
+STEP 6 — Verify in production:
+  Open production URL in INCOGNITO browser window
+  Login as Admin/Super Admin
+  Check sidebar — all 5 new items should appear under ຈັດການລະບົບ
+
+═══════════════════════════════════
+IF STILL NOT WORKING after STEP 6
+═══════════════════════════════════
+The build is using cached files. Try this nuclear option:
+  1. Change the deployment URL slightly (add a query param or path)
+  2. Or create a NEW deployment from scratch in Replit
+  3. The CDN cache forces a fresh build
+
+Report back: which step revealed the bug, and what was fixed.
