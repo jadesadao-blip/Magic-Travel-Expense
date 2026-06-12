@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useLocation } from "wouter";
 import { useGetCurrentUser } from "@workspace/api-client-react";
-import { ArrowLeft, ShieldAlert, FileSpreadsheet, Search, Download, Calendar, Tag, History, RotateCcw, User } from "lucide-react";
+import { ArrowLeft, ShieldAlert, FileSpreadsheet, Search, Download, Calendar, Tag, History, RotateCcw, User, X } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -454,6 +454,21 @@ export default function FinanceExportPage() {
                 />
               </div>
             </div>
+            {(historyDateFrom || historyDateTo) && (
+              <Button
+                variant="ghost"
+                size="sm"
+                data-testid="history-date-clear"
+                onClick={() => {
+                  setHistoryDateFrom("");
+                  setHistoryDateTo("");
+                }}
+                className="h-7 px-2 gap-1 text-xs text-muted-foreground"
+              >
+                <X className="w-3 h-3" />
+                ລ້າງວັນທີ
+              </Button>
+            )}
           </div>
         </CardHeader>
         <CardContent className="pt-0">
