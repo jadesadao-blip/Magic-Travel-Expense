@@ -1,0 +1,100 @@
+DIAGNOSTIC DUMP — I need to understand why NOTHING from recent 
+updates appears in production (deployed site).
+
+In Replit dev everything works. After Republish, production still 
+shows old behavior. Please run these checks and paste raw output 
+of each (do NOT summarize):
+
+═══════════════════════════════════════
+A. CODE CHECKS (is the new code actually in the repo?)
+═══════════════════════════════════════
+
+A1. Show full content of vite.config.ts
+
+A2. Show full content of package.json (especially "scripts" section)
+
+A3. Show the sidebar menu config file 
+    (adminNavItems.ts / Sidebar.tsx / wherever menu items live).
+    I want to see ALL menu groups, including Master Data items.
+
+A4. List all routes in the router 
+    (App.tsx / router.tsx / routes/index.tsx)
+
+A5. Run this in Shell and paste output:
+    git log --oneline -20
+    git status
+
+═══════════════════════════════════════
+B. BUILD CHECKS (does the build actually pick up changes?)
+═══════════════════════════════════════
+
+B1. Run in Shell:
+    rm -rf dist node_modules/.vite .vite
+    npm install
+    npm run build 2>&1 | tail -60
+    
+    Paste full output. Watch for:
+    - Errors
+    - Warnings  
+    - Skipped files
+    - Final bundle filenames in dist/assets/
+
+B2. After build completes, run:
+    ls -la dist/assets/ | head -20
+    
+    I want to see the JS bundle filenames (with hashes).
+
+B3. Run:
+    cat dist/index.html
+    
+    Show me which JS files index.html references.
+
+═══════════════════════════════════════
+C. DEPLOY CHECKS (does the deployment use the build?)
+═══════════════════════════════════════
+
+C1. In Replit deployment settings, what is the "Run command"?
+    What is the "Build command"?
+    What is the publish/output directory?
+
+C2. Show the last 50 lines of the most recent deployment log.
+
+C3. Is this a "Static Deployment" or "Autoscale Deployment" or 
+    "Reserved VM Deployment"? It matters — static caches differently.
+
+═══════════════════════════════════════
+D. PRODUCTION CHECKS (what's actually being served?)
+═══════════════════════════════════════
+
+D1. From Replit Shell, run:
+    curl -s https://[your-production-url] | grep -oE 'assets/[^"]+\.js' | head -5
+    
+    Paste the output — these are the JS files production is serving.
+
+D2. Compare D1 output with B2 output.
+    - If filenames MATCH → production has the new build, 
+      issue is browser cache or feature logic.
+    - If filenames DIFFER → deployment didn't pick up new build.
+
+D3. Run:
+    curl -sI https://[your-production-url]/assets/[bundle-name].js
+    
+    Paste the response headers. Look for:
+    - Cache-Control
+    - Last-Modified
+    - ETag
+
+═══════════════════════════════════════
+E. ENV CHECKS (are dev and prod using same env?)
+═══════════════════════════════════════
+
+E1. List all environment variables set in Replit Secrets 
+    (names only, not values).
+
+E2. Check if any code uses import.meta.env.DEV or similar 
+    dev-only guards:
+    grep -rE "import.meta.env|process.env.NODE_ENV" src/
+
+After paste all output, tell me:
+- The exact URL of the production site
+- The last time you clicked "Republish" (today's date/time)
