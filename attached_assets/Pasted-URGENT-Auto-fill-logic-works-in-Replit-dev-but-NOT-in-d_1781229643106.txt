@@ -1,0 +1,95 @@
+URGENT: Auto-fill logic works in Replit dev but NOT in deployed production.
+This has been reported multiple times — need a permanent fix.
+
+User added 2 participants (Mr Pheutsapha L8, Ms Boutthida L4).
+In Replit dev: clicking "ເພີ່ມໝວດໝູ່" auto-creates sub-items per participant.
+In Production browser: only the empty header shows, no auto sub-items.
+
+════════════════════════════════════
+ROOT CAUSE — check all 3 things
+════════════════════════════════════
+
+1. CHECK if production is actually serving the latest code:
+   Open browser DevTools → Network tab → reload trip form page
+   Look at the main JS bundle filename. Is it the same hash as last deploy?
+   If yes → browser is cached. Fix with content hashes (step 2).
+   If no → deploy succeeded but rebuild didn't pick up auto-fill logic.
+
+2. FORCE content-hashed filenames in vite.config.ts:
+   build: {
+     rollupOptions: {
+       output: {
+         entryFileNames: 'assets/[name]-[hash].js',
+         chunkFileNames: 'assets/[name]-[hash].js',
+         assetFileNames: 'assets/[name]-[hash].[ext]',
+       }
+     }
+   }
+   Then DELETE the dist/ folder before redeploy:
+     rm -rf dist
+     npm run build
+     (do a fresh Republish on Replit, NOT just redeploy)
+
+3. ENSURE auto-fill code path is NOT dev-only:
+   Search the entire codebase for these patterns:
+     import.meta.env.DEV
+     import.meta.env.MODE === 'development'
+     process.env.NODE_ENV === 'development'
+     if (DEV) { ... }
+   The auto-fill logic for ຄ່າປີ້ຍົນ / ອັດຕາກິນ / ຄ່າທີ່ພັກ / ຄ່າວີຊາ
+   MUST NOT be inside any of these dev-only blocks.
+
+════════════════════════════════════
+AUTO-FILL REQUIREMENTS (must work in BOTH dev and prod)
+════════════════════════════════════
+
+When user clicks "+ ເພີ່ມໝວດໝູ່" and selects category:
+
+PERSON-TYPE categories (auto-fill participant rows):
+- ຄ່າປີ້ຍົນໄປ-ກັບ
+- ອັດຕາກິນຂອງພະນັກງານ
+- ຄ່າທີ່ພັກ
+- ຄ່າວີຊາ
+
+For each category above: instantly create one sub-item per trip participant
+with their full name + correct rate from DB:
+  - ຄ່າປີ້ຍົນ: name + 0 amount (manual entry)
+  - ອັດຕາກິນ: 
+      domestic → employee_levels[level].domestic_meal_rate (LAK)
+      overseas → overseas_allowances[level][country].meal_usd (USD)
+      IF female + L8 President in trip → apply 70% multiplier 
+      AND add a yellow note row in the section:
+        "⚠️ ມີປະທານ L8 ໄປຮ່ວມ: ຜູ້ຍິງໄດ້ 70% ຂອງອັດຕາມາດຕະຖານ"
+  - ຄ່າທີ່ພັກ:
+      L7-L8 → private room (ຕ່ວ), 1 row per person
+      L1-L6 → shared by gender (ລວມ), grouped automatically
+      Rate from employee_levels[level].room_rate
+  - ຄ່າວີຊາ: name + 0 amount
+
+TEXT-TYPE categories (show suggestion chips):
+- ເງິນແຮ
+- ສະສາງເງິນແຮ
+
+When user clicks a sub-item description field, show clickable chips:
+  [ຄ່າອາຫານ] [ຄ່າເດີນທາງ] [ຄ່າຮັບຮອງ VIP]
+  [ຄ່າລົງທະບຽນ] [ຄ່າທິບ] [ຄ່າອື່ນໆ]
+Clicking a chip fills the description.
+
+════════════════════════════════════
+WHEN CHANGING CATEGORY TYPE
+════════════════════════════════════
+If user selects ຄ່າວີຊາ → fills sub-items → then changes to ເງິນແຮ:
+  CLEAR all existing sub-items first
+  Then re-apply auto-fill or suggestion logic for the new category
+
+════════════════════════════════════
+VERIFY AFTER DEPLOY
+════════════════════════════════════
+After full Republish:
+1. Open production site in INCOGNITO browser window (no cache)
+2. Create a new trip with 2 participants
+3. Click + ເພີ່ມໝວດໝູ່ → select "ຄ່າປີ້ຍົນໄປ-ກັບ"
+4. Confirm 2 sub-item rows appear with participant names — INSTANTLY
+
+If this still fails in production: the issue is the build process itself.
+Check Replit deploy logs for build warnings or skipped files.
