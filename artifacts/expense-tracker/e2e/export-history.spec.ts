@@ -237,6 +237,108 @@ test("clearing the admin filter restores all history rows", async ({ page }) => 
 });
 
 // ---------------------------------------------------------------------------
+// Date-range filter (history-date-from / history-date-to)
+// ---------------------------------------------------------------------------
+//
+// The history panel has a client-side date-range filter that narrows rows by
+// each log's `exportedAt` date. It is available to every role that can reach
+// the page (Finance + Admin), unlike the admin-only user filter. These tests
+// confirm the inputs are present for a Finance user, that the admin-only user
+// filter is *not*, and that entering a range actually narrows the rendered
+// history rows.
+
+test("finance user sees the history date-from and date-to inputs but not the admin user filter", async ({
+  page,
+}) => {
+  await signInAs(page, FINANCE_EMAIL);
+
+  await page.goto("/finance/export", { waitUntil: "domcontentloaded" });
+
+  // The history card must mount first.
+  await expect(page.getByTestId("export-history-card")).toBeVisible({
+    timeout: 15_000,
+  });
+
+  // Both date-range inputs are available to Finance users.
+  await expect(page.getByTestId("history-date-from")).toBeVisible();
+  await expect(page.getByTestId("history-date-to")).toBeVisible();
+
+  // The name/user search filter is admin-only and must NOT render for Finance.
+  await expect(page.getByTestId("history-user-filter")).not.toBeVisible();
+});
+
+test("entering a to-date in the past narrows out recent history rows", async ({
+  page,
+}) => {
+  await signInAs(page, FINANCE_EMAIL);
+
+  // Seed a fresh export log — it is stamped with today's `exportedAt`.
+  await triggerExportDownload(page, {
+    from: "2025-07-01",
+    to: "2025-07-31",
+    status: "APPROVED",
+  });
+
+  await page.goto("/finance/export", { waitUntil: "domcontentloaded" });
+
+  const historyCard = page.getByTestId("export-history-card");
+  const allItems = historyCard.getByTestId("export-history-item");
+
+  // Confirm the freshly-seeded log is rendered before filtering.
+  await expect(allItems.first()).toBeVisible({ timeout: 15_000 });
+  const totalCount = await allItems.count();
+  expect(totalCount).toBeGreaterThanOrEqual(1);
+
+  // A to-date well in the past excludes every recent log (filtered purely
+  // client-side — `history-date-to` does not trigger a server refetch).
+  await page.getByTestId("history-date-to").fill("2020-12-31");
+
+  await expect(historyCard.getByTestId("export-history-item")).toHaveCount(0);
+  await expect(
+    historyCard.getByText("ບໍ່ພົບລາຍການທີ່ກົງກັບການຄົ້ນຫາ"),
+  ).toBeVisible();
+
+  // Clearing the to-date restores the previously-visible rows.
+  await page.getByTestId("history-date-to").fill("");
+  await expect(allItems).toHaveCount(totalCount);
+  await expect(
+    historyCard.getByText("ບໍ່ພົບລາຍການທີ່ກົງກັບການຄົ້ນຫາ"),
+  ).not.toBeVisible();
+});
+
+test("a date range covering today keeps the matching history rows visible", async ({
+  page,
+}) => {
+  await signInAs(page, FINANCE_EMAIL);
+
+  // Seed a fresh log (stamped with today's date).
+  await triggerExportDownload(page, {
+    from: "2025-08-01",
+    to: "2025-08-31",
+    status: "CLEARED",
+  });
+
+  await page.goto("/finance/export", { waitUntil: "domcontentloaded" });
+
+  const historyCard = page.getByTestId("export-history-card");
+  const allItems = historyCard.getByTestId("export-history-item");
+
+  await expect(allItems.first()).toBeVisible({ timeout: 15_000 });
+
+  // A wide range that includes today must keep the recent log visible.
+  // The from-date drives both the server `since` param and the client filter,
+  // so use a lower bound comfortably before today and an upper bound after.
+  await page.getByTestId("history-date-from").fill("2020-01-01");
+  await page.getByTestId("history-date-to").fill("2099-12-31");
+
+  await expect(allItems.first()).toBeVisible({ timeout: 10_000 });
+  expect(await allItems.count()).toBeGreaterThanOrEqual(1);
+  await expect(
+    historyCard.getByText("ບໍ່ພົບລາຍການທີ່ກົງກັບການຄົ້ນຫາ"),
+  ).not.toBeVisible();
+});
+
+// ---------------------------------------------------------------------------
 // 403 error handling — Finance user viewing another user's export history
 // ---------------------------------------------------------------------------
 
