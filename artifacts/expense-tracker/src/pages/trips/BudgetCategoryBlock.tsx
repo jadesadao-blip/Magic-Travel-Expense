@@ -262,7 +262,7 @@ export default function BudgetCategoryBlock({
             const availParticipants = accommodationProps.participants.filter(p => p.userName.length > 0);
 
             return (
-              <div key={room.id} className="rounded-lg border border-border bg-muted/10 p-2.5 space-y-2">
+              <div key={room.id} data-testid={`room-row-${roomIdx}`} data-room-id={room.id} className="rounded-lg border border-border bg-muted/10 p-2.5 space-y-2">
                 {/* Room header */}
                 <div className="flex items-center gap-2">
                   <BedDouble className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
@@ -354,6 +354,7 @@ export default function BudgetCategoryBlock({
                   <Input
                     inputMode="decimal"
                     placeholder="0.00"
+                    data-testid={`room-amount-${roomIdx}`}
                     value={room.rawAmount}
                     onChange={(e) => {
                       const v = e.target.value.replace(/[^0-9.]/g, "");
@@ -420,6 +421,8 @@ export default function BudgetCategoryBlock({
             return (
               <div
                 key={item.id}
+                data-testid={`subitem-row-${subIdx}`}
+                data-row-id={item.id}
                 className={`flex items-start gap-2 rounded-lg p-1.5 -mx-1.5 ${
                   isManagerEditable ? "bg-amber-500/5 border border-amber-500/20" : ""
                 } ${isLocked ? "bg-muted/30" : ""}`}
@@ -492,6 +495,7 @@ export default function BudgetCategoryBlock({
                     <Input
                       inputMode="decimal"
                       placeholder="0.00"
+                      data-testid={`subitem-amount-${subIdx}`}
                       value={item.rawAmount}
                       readOnly={amountReadOnly}
                       onChange={(e) => {

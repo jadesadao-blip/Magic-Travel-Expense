@@ -115,6 +115,7 @@ function ParticipantRow({ idx, p, employees, levels, isLoading, isAdmin, destTyp
           disabled={isLoading}
           value={selectValue}
           onChange={e => handleSelectChange(e.target.value)}
+          data-testid={`participant-select-${idx}`}
           className="flex-1 text-sm bg-background border border-border rounded px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
         >
           <option value="">{isLoading ? "ກຳລັງໂຫຼດ…" : "— ເລືອກຜູ້ເດີນທາງ —"}</option>
@@ -250,15 +251,17 @@ export default function ParticipantSelector({ participants, onChange, employees,
               type="button"
               onClick={() => setCount(participants.length - 1)}
               disabled={participants.length === 0}
+              data-testid="participant-remove"
               className="w-8 h-8 rounded-full border border-border flex items-center justify-center text-muted-foreground hover:bg-muted disabled:opacity-40 transition-colors"
             >
               <Minus className="w-3.5 h-3.5" />
             </button>
-            <span className="text-sm font-bold w-6 text-center">{participants.length}</span>
+            <span className="text-sm font-bold w-6 text-center" data-testid="participant-count">{participants.length}</span>
             <button
               type="button"
               onClick={() => setCount(participants.length + 1)}
               disabled={participants.length >= 20}
+              data-testid="participant-add"
               className="w-8 h-8 rounded-full border border-border flex items-center justify-center text-muted-foreground hover:bg-muted disabled:opacity-40 transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
