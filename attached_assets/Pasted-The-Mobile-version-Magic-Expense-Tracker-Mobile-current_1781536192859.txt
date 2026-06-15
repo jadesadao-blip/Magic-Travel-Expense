@@ -1,0 +1,252 @@
+The Mobile version (Magic Expense Tracker Mobile) currently shows a blank screen 
+and is missing most features. Fix it and implement all features below.
+
+CRITICAL: Mobile and Website MUST share the SAME backend API and database.
+Same user logs in on phone or computer — sees the same data everywhere.
+
+═══════════════════════════════════════════════════════
+PART 1: FIX BLANK SCREEN + CONNECT TO SHARED BACKEND
+═══════════════════════════════════════════════════════
+
+1. Check why the mobile app shows a blank screen — likely:
+   - Missing or wrong API_URL environment variable
+   - Clerk publishable key not set in mobile project
+   - Router not rendering the initial route
+   - Missing root component or wrong entry point
+
+2. The mobile app MUST use the SAME backend API as the website:
+   - Use the same API base URL (from the website's environment)
+   - Use the SAME Clerk publishable key
+   - All API calls: GET/POST/PUT/DELETE to the same Express server
+   - Same JWT auth token from Clerk passed in Authorization header
+
+3. After fixing: mobile login should show the same user data as website login.
+   Test: log in on mobile → should see same trips as on website.
+
+═══════════════════════════════════════════════════════
+PART 2: NAVIGATION STRUCTURE (Role-Based)
+═══════════════════════════════════════════════════════
+
+Bottom tab navigation with role-aware tabs:
+
+EMPLOYEE:
+  🏠 ຫຼັກ | ✈️ ການເດີນທາງ | ➕ ບັນທຶກ | 👤 ໂປຣໄຟລ໌
+
+MANAGER / PRESIDENT:
+  🏠 ຫຼັກ | ✈️ ການເດີນທາງ | ✅ ອະນຸມັດ | 👤 ໂປຣໄຟລ໌
+
+FINANCE:
+  🏠 ຫຼັກ | ✈️ ທັງໝົດ | 💰 ສະສາງ | 📊 ລາຍງານ | 👤 ໂປຣໄຟລ໌
+
+ADMIN / SUPER_ADMIN:
+  🏠 ຫຼັກ | ✈️ ທັງໝົດ | 👥 ຜູ້ໃຊ້ | ⚙️ ຕັ້ງຄ່າ | 👤 ໂປຣໄຟລ໌
+
+═══════════════════════════════════════════════════════
+PART 3: SCREEN-BY-SCREEN FEATURES
+═══════════════════════════════════════════════════════
+
+──────────────────────────────
+SCREEN: DASHBOARD (ໜ້າຫຼັກ)
+──────────────────────────────
+Show cards:
+  💰 ລ/ດ ໃຊ້ຈ່າຍ YTD (total spent this year in K)
+  ✈️ ຈຳນວນການເດີນທາງ (trip count)
+  ⏳ ລໍຖ້າອະນຸມັດ (pending approval count)
+  ✅ ອາທິດນີ້ (this week trips)
+
+Recent trips list (last 5): trip name, status badge, date range
+Quick action button: + ສ້າງການເດີນທາງ
+
+──────────────────────────────
+SCREEN: TRIP LIST (ການເດີນທາງ)
+──────────────────────────────
+- Fetch from GET /api/trips (same endpoint as website)
+- Filter tabs: ທັງໝົດ | ຮ່າງ | ດຳເນີນ | ສົ່ງ | ອະນຸມັດ | ສຳເລັດ
+- Each trip card shows:
+  * Trip code (AIDC-XX-26-XXX)
+  * Destination country + flag emoji
+  * Date range
+  * Status badge (color-coded same as website)
+  * Budget bar: spent/total with color (green/yellow/red)
+  * Participant count
+- Tap card → Trip Detail screen
+- Floating + button → Create Trip
+
+──────────────────────────────
+SCREEN: CREATE TRIP
+──────────────────────────────
+Match website form fields exactly:
+  - ຈຸດໝາຍ (destination country dropdown — from /api/countries)
+  - ລະຫັດການເດີນທາງ (auto-generated, shown read-only)
+  - ຈຸດປະສົງ (purpose text input)
+  - ວັນທີ (date range picker — large, full-width modal calendar)
+  - ຜູ້ເດີນທາງ (participant selector — search employees from /api/users)
+    Each participant shows: name, level badge, per diem rate
+    External participants: manual name + level selection
+  - ອັດຕາແລກປ່ຽນ (exchange rates for destination currency)
+  - ລາຍການຮັບປະກັນ (add guarantee/advance amounts)
+  - Budget plan auto-fill when participants are set
+
+Submit → POST /api/trips (same as website)
+
+──────────────────────────────
+SCREEN: TRIP DETAIL
+──────────────────────────────
+Show full detail matching website:
+
+Header:
+  - Trip code, destination, status badge
+  - Date range, duration in days
+  - Participants list with level badges + per diem rates
+
+Tabs within trip detail:
+  [ສະຫຼຸບ] [ລາຍຈ່າຍ] [ແຜນງົບ] [ເອກະສານ]
+
+TAB: ສະຫຼຸບ (Summary)
+  - Budget vs actual comparison per category
+  - Total advance received
+  - Running balance (ສະສາງ)
+  - Status action buttons:
+    DRAFT → "ສົ່ງຂໍອະນຸມັດ" (yellow)
+    APPROVED → "ສະຫຼຸບ" (yellow) [employee]
+    SUBMITTED → "ອະນຸມັດ" / "ປະຕິເສດ" [manager]
+    CLEARED → Export buttons
+
+TAB: ລາຍຈ່າຍ (Expenses)
+  - Timeline view grouped by date
+  - Each expense: category icon, description, amount (FCY + LAK)
+  - Receipt thumbnail if attached
+  - Long-press → edit/delete options
+  - FAB button: + ເພີ່ມລາຍຈ່າຍ
+
+TAB: ແຜນງົບ (Budget Plan)
+  Match website sections:
+  I. ຄ່າປີ້ (flight tickets) — per participant
+  II. ອັດຕາກິນ (per diem) — auto-calculated with 70% rule for females when L8 present
+  III. ຄ່າທີ່ພັກ (accommodation) — auto-assign by level (L7-L8=private, L1-L6=shared)
+  IV. ຄ່າວີຊ່າ (visa fees)
+  V. ເງິນແຮ (advance amounts)
+
+TAB: ເອກະສານ (Documents)
+  - Upload receipts (camera or gallery)
+  - List of attached files with preview
+  - Download buttons
+
+──────────────────────────────
+SCREEN: ADD EXPENSE
+──────────────────────────────
+3 modes (tab selector at top):
+
+1. 📷 ສະແກນໃບບິນ
+   - Camera capture or gallery select
+   - Call POST /api/expenses/scan (AI extraction)
+   - Show extracted: merchant, amount, currency, date
+   - User confirms/edits → save
+
+2. ✏️ ໃສ່ດ້ວຍມື
+   - Category dropdown (from budget categories)
+   - Description text
+   - Amount + currency selector
+   - Date picker
+   - Notes
+   - Attach receipt (optional)
+
+3. 📋 ບໍ່ມີໃບບິນ
+   - Same fields as manual
+   - Required: reason/justification text field
+   - Flag as no-receipt expense
+
+──────────────────────────────
+SCREEN: APPROVAL (Manager/President only)
+──────────────────────────────
+- List of trips awaiting approval (status=SUBMITTED)
+- Each item: submitter name, trip, submission date, total amount
+- Tap → view full trip detail (read-only)
+- Buttons: ✅ ອະນຸມັດ (green) | ❌ ປະຕິເສດ (red)
+- Reject requires: rejection reason text input
+
+──────────────────────────────
+SCREEN: FINANCE CLEARING (Finance only)
+──────────────────────────────
+- List of approved trips (status=APPROVED, submitted for clearing)
+- Show: employee, trip, advance given, actual spent, difference
+- "ສ້າງ ສະສາງ" → opens clearing form
+- Mark as CLEARED with date
+- Export summary (trigger download)
+
+──────────────────────────────
+SCREEN: EXCHANGE LOG (within trip)
+──────────────────────────────
+- List of exchange transactions for this trip
+- Each: from currency, to currency, rate, amount, date
+- Show rate as "1 USD = 26,000 VND" (large unit first, NOT "1 VND = 0.00 USD")
+- + Add exchange button → form:
+  * Select currency pair
+  * Amount given
+  * Exchange rate (manually editable — user enters rate from money changer)
+  * Amount received (auto-calculated)
+  * Date
+  * Optional receipt photo
+
+──────────────────────────────
+SCREEN: PROFILE
+──────────────────────────────
+- Avatar (from Clerk profile)
+- Full name, role badge, employee code, department
+- Edit profile: name, phone, department
+- Change password (via Clerk)
+- Language switcher (Lao/English)
+- Sign out button
+
+═══════════════════════════════════════════════════════
+PART 4: SHARED DATA + REAL-TIME SYNC
+═══════════════════════════════════════════════════════
+
+- All data fetched from the SAME API server as the website
+- When user creates a trip on mobile → appears on website immediately
+- When manager approves on website → mobile shows updated status
+- Pull-to-refresh on all list screens
+- Loading skeletons while fetching
+- Error handling: show Lao error messages when API fails
+- Offline: show cached data with "ບໍ່ມີ internet — ກຳລັງສະແດງຂໍ້ມູນທີ່ຖ່າຍທອດ" banner
+
+═══════════════════════════════════════════════════════
+PART 5: UI/UX STANDARDS FOR MOBILE
+═══════════════════════════════════════════════════════
+
+Colors (match website exactly):
+  Background: #1a1a2e (dark navy)
+  Primary accent: #f59e0b (gold/yellow)  
+  Success: #22c55e (green)
+  Error: #ef4444 (red)
+  Text primary: #ffffff
+  Text secondary: #9ca3af
+
+Typography:
+  - All text in Lao (ລາວ) by default
+  - Numbers: use comma formatting (e.g., 5,000 not 5000)
+  - Currency: always show unit (K, USD, VND, CNY)
+
+Touch targets:
+  - All buttons: minimum 44px height
+  - Input fields: 48px height, 16px font (prevents iOS auto-zoom)
+  - Calendar: full-screen modal (not tiny popup)
+
+Notifications:
+  - Push notification when trip is approved/rejected
+  - Badge count on Approval tab when pending items exist
+
+═══════════════════════════════════════════════════════
+PRIORITY ORDER
+═══════════════════════════════════════════════════════
+
+Fix in this order:
+1. Fix blank screen (most urgent)
+2. Connect to shared backend + verify login works
+3. Trip list + Trip detail (core feature)
+4. Add expense (with camera scan)
+5. Dashboard
+6. Approval screen (manager)
+7. Exchange log
+8. Finance clearing
+9. Push notifications
