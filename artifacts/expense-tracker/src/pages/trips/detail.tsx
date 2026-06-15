@@ -458,7 +458,8 @@ export default function TripDetail() {
     try {
       const s = new Date(trip.startDate.includes("T") ? trip.startDate : trip.startDate + "T00:00:00");
       const e = new Date(trip.endDate.includes("T") ? trip.endDate : trip.endDate + "T00:00:00");
-      return Math.max(1, Math.round((e.getTime() - s.getTime()) / 86400000));
+      // Inclusive of both start and end dates (07/06 → 09/06 = 3 days, not 2).
+      return Math.max(1, Math.round((e.getTime() - s.getTime()) / 86400000) + 1);
     } catch { return 1; }
   })();
 

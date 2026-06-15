@@ -1,0 +1,63 @@
+Fix 3 bugs in the budget plan per diem (Section II ອັດຕາກິນ) calculation:
+
+---
+
+### BUG 1: Day count is wrong (counts 2 days instead of 3)
+
+Trip dates: 07/06/2026 to 09/06/2026 = 3 days (inclusive: 07, 08, 09).
+Current system counts 2 days.
+
+Fix the day count formula to be INCLUSIVE of both start and end dates:
+  numberOfDays = differenceInDays(endDate, startDate) + 1
+
+Example: startDate=07/06, endDate=09/06 → (09-07)+1 = 3 days ✓
+
+---
+
+### BUG 2: 70% rule is shown in warning but NOT applied to calculation
+
+When a participant with level L8 (President) is in the trip, ALL FEMALE participants' 
+per diem must be multiplied by 70%.
+
+Current behavior: Warning banner shows but amounts are NOT reduced.
+Expected behavior: Female participants' per diem = base_rate × days × 0.70
+
+Example with L8 President in trip (3 days):
+- Ms Monekeo Nuansavanh (L2, female, 60 USD/day):
+  Correct = 60 × 3 × 0.70 = 126 USD
+  System currently shows: 120 (wrong — no 70% applied, wrong days)
+
+- Ms Omo Souliya (L4, female, 70 USD/day):
+  Correct = 70 × 3 × 0.70 = 147 USD  
+  System currently shows: 140 (wrong — no 70% applied, wrong days)
+
+Logic to apply:
+  const hasL8President = participants.some(p => p.level === 8 && p.is_president)
+  const isFemale = participant.gender === 'female' || participant.title?.startsWith('Ms')
+  const rate70 = hasL8President && isFemale ? 0.70 : 1.0
+  perDiem = baseRate * numberOfDays * rate70
+
+---
+
+### BUG 3: External (non-employee) participant per diem shows 0.00 and is not editable
+
+External participants (added via "ແຈກພາຍນອກ / ທີ່ປຶກສາ") do NOT have an employee level.
+They should have a manually-editable per diem amount — NOT auto-calculated from level.
+
+Current behavior: External participant (Mr. Sengviladom) shows 0.00, appears locked.
+Expected behavior: 
+  - Show an editable input field for the rate (USD/day) for external participants
+  - Show an editable input field for number of days (default to trip duration)
+  - Calculate total = rate × days
+  - Do NOT apply the 70% rule to external participants (they set their own rate)
+
+The field should be unlocked (no lock icon) for external participants so the user can type
+any amount freely.
+
+---
+
+Apply all 3 fixes. After fixing, the scenario above should produce:
+- Ms Omo Souliya (L4, female): 70 × 3 × 70% = 147.00 USD
+- Ms Monekeo Nuansavanh (L2, female): 60 × 3 × 70% = 126.00 USD  
+- Mr. Sengviladom (external): manually editable field (e.g., user types 60 × 3 = 180)
+- Section II total: 147 + 126 + [external amount] = auto-sum
