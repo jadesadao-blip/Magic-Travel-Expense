@@ -1,19 +1,26 @@
 ---
 name: Per-diem days vs accommodation nights
-description: Trip duration is counted two different ways; keep them decoupled in the budget plan.
+description: Trip duration is counted two different ways in the budget plan; keep them decoupled.
 ---
 
-Trip duration is counted **two different ways** in the budget plan (`artifacts/expense-tracker/src/pages/trips/new.tsx`):
+Trip duration is counted **two different ways** in the budget plan, and they must stay decoupled:
 
-- **Per-diem (ອັດຕາກິນ) + trip-duration display** = **inclusive days** = `differenceInCalendarDays(end,start) + 1` (07/06→09/06 = 3). Use `computeTripDays`.
-- **Accommodation (ຫ້ອງພັກ) room cost** = **hotel nights** = `differenceInCalendarDays(end,start)` (07/06→09/06 = 2). Use `computeTripNights`.
+- **Per-diem (ອັດຕາກິນ) + trip-duration display** = **inclusive days** (07/06→09/06 = 3 days).
+- **Accommodation (ຫ້ອງພັກ) room cost** = **hotel nights** = inclusive days − 1 (07/06→09/06 = 2 nights).
 
-**Why:** a 3-day trip has only 2 hotel nights. An earlier global day-count fix made both inclusive, which silently overcharged accommodation by one night. They must stay decoupled.
+**Why:** a 3-day trip has only 2 hotel nights. A global "inclusive day count" fix silently overcharged accommodation by one night until the two counts were split into separate helpers.
 
-**How to apply:** any new code multiplying a rate by trip length must pick the right helper — `computeTripDays` for meals/allowances, `computeTripNights` for lodging. `detail.tsx` `tripDays` is the inclusive (days) version for display.
+**How to apply:** any code multiplying a rate by trip length must choose deliberately — meals/allowances use the inclusive day count, lodging uses nights.
 
 ## 70% president rule (overseas)
-When an L8 president is on an overseas trip, every FEMALE participant's per-diem ×0.70. Female detection: `p.gender === "FEMALE"` OR userName matches `/^\s*(ms|mrs|miss)\b\.?/i` (title fallback, because gender is often UNSPECIFIED or dropped on edit-restore). Edit-mode participant restore must re-attach `gender: emp?.gender` or the rule silently stops applying after re-opening a trip.
+When an L8 president is on an overseas trip, every FEMALE participant's per-diem ×0.70.
+
+**Why:** female detection failed in production because participant gender was often UNSPECIFIED or not carried through the data pipeline, so the reduction silently never applied.
+
+**How to apply:** the durable fix is a real gender data pipeline — gender must flow DB → users-list API → participant mapping → edit-mode restore. A courtesy-title (Ms/Mrs/Miss) name heuristic exists only as a fallback for genuinely UNSPECIFIED records, not as the primary signal. Accommodation gender grouping (L1–L6 shared rooms) depends on the same pipeline.
 
 ## External participants
-External/non-employee participants (`isExternalGuest === true || userId === null`) have no level → their per-diem row is **manually editable** (`autoCalc: false`, no lock, no 70%). `getAutoSubItems` must preserve their typed `rawAmount`/`currency` from `existingSubItems`, since the auto-calc effect re-runs on participant/date changes and would otherwise wipe the entry.
+External/non-employee participants (no employee level) have a **manually editable** per-diem row: no auto-calc, no lock, no 70% rule, and their typed amount/currency must survive the auto-calc effect re-running on participant/date changes.
+
+## Zero rates
+Employee per-diem rows must always render an explicit amount (0.00 when reference data is missing/loading), never a blank field — a blank row reads as forgotten rather than as a deliberate zero.

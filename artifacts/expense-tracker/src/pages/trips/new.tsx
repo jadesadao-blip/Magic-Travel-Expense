@@ -210,8 +210,10 @@ function getAutoSubItems(
 
     return {
       id: stableId,
+      // Always render an explicit amount (0.00 when the rate is missing) so an
+      // employee row never appears blank/forgotten — it shows a clear zero.
       description: desc,
-      rawAmount: amount > 0 ? formatCurrencyDisplay(amount) : "",
+      rawAmount: formatCurrencyDisplay(amount),
       currency: defaultCurrency,
       autoCalc: true,
       managerException: false,
