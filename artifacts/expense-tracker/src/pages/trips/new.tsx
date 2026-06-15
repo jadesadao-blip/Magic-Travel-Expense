@@ -222,7 +222,7 @@ export function getAutoSubItems(
   });
 }
 
-function computeRoomSubItemAmount(
+export function computeRoomSubItemAmount(
   room: SubItem,
   participants: Participant[],
   tripDays: number,
@@ -258,7 +258,7 @@ function computeRoomSubItemAmount(
  * Room ids are derived deterministically from the occupants so repeated runs
  * of the recompute effect stay stable (no churn / render loop).
  */
-function autoAssignRooms(
+export function autoAssignRooms(
   participants: Participant[],
   tripDays: number,
   destType: DestinationType,
