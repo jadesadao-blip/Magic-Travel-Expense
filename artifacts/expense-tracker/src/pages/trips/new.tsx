@@ -57,7 +57,7 @@ import { parseCurrencyInput, formatCurrencyDisplay, formatCurrencyBlur, emptyBlo
 import { DESTINATION_LIST, getCountryCodePreview } from "@/constants/destinations";
 import { getOverseasRates } from "./allowanceMatrix";
 
-type OverseasAllowanceRow = { id: number; country: string; level: number; mealRate: number };
+export type OverseasAllowanceRow = { id: number; country: string; level: number; mealRate: number };
 
 function getOverseasMealRateFromDb(
   dbRows: OverseasAllowanceRow[],
@@ -99,7 +99,7 @@ function isPersonAutoCategory(name: string): boolean {
   );
 }
 
-function computeTripDays(startDate: string, endDate: string): number {
+export function computeTripDays(startDate: string, endDate: string): number {
   try {
     const s = parseISO(startDate.includes("T") ? startDate : startDate + "T00:00:00");
     const e = parseISO(endDate.includes("T") ? endDate : endDate + "T00:00:00");
@@ -112,7 +112,7 @@ function computeTripDays(startDate: string, endDate: string): number {
 
 // Hotel nights = number of overnight stays (07/06 → 09/06 = 2 nights), which is
 // one less than the inclusive day count. Used for accommodation cost only.
-function computeTripNights(startDate: string, endDate: string): number {
+export function computeTripNights(startDate: string, endDate: string): number {
   try {
     const s = parseISO(startDate.includes("T") ? startDate : startDate + "T00:00:00");
     const e = parseISO(endDate.includes("T") ? endDate : endDate + "T00:00:00");
@@ -122,7 +122,7 @@ function computeTripNights(startDate: string, endDate: string): number {
   }
 }
 
-function getAutoSubItems(
+export function getAutoSubItems(
   categoryName: string,
   participants: Participant[],
   tripDays: number,
@@ -334,7 +334,7 @@ const LAO_PROVINCES = [
 
 const INTERNATIONAL_DESTINATIONS = DESTINATION_LIST.map((d) => d.label);
 
-type DestinationType = "domestic" | "international";
+export type DestinationType = "domestic" | "international";
 
 export default function TripNew() {
   const [, setLocation] = useLocation();
