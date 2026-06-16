@@ -1,6 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
 import { getAuth, clerkClient } from "@clerk/express";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db, usersTable, type User } from "@workspace/db";
 
 declare global {
@@ -61,7 +61,11 @@ async function getOrCreateAppUser(clerkUserId: string): Promise<User> {
       clerkUser.username ||
       clerkUser.emailAddresses?.[0]?.emailAddress ||
       fullName;
-    email = clerkUser.emailAddresses?.[0]?.emailAddress ?? null;
+    // Normalise to lowercase so DB comparisons are stable regardless of how
+    // different OAuth providers capitalise the address.
+    email = (clerkUser.emailAddresses?.[0]?.emailAddress ?? null)
+      ?.trim()
+      .toLowerCase() ?? null;
     const primaryPhone = clerkUser.phoneNumbers?.find(
       (p) => p.id === clerkUser.primaryPhoneNumberId,
     )?.phoneNumber ?? clerkUser.phoneNumbers?.[0]?.phoneNumber ?? null;
@@ -73,24 +77,31 @@ async function getOrCreateAppUser(clerkUserId: string): Promise<User> {
     // If Clerk lookup fails, fall back to defaults; provisioning still succeeds.
   }
 
-  // Link a pre-provisioned user by email (clerkUserId starts with __provisioned_)
+  // Link an existing user by email.
+  // This covers two cases:
+  //   1. Admin pre-provisioned the account (clerkUserId starts with __provisioned_)
+  //   2. The user's Clerk account was recreated and their clerkUserId changed
+  // In both cases we update only the session fields (clerkUserId, fullName, phone)
+  // and NEVER touch status/role — an approved user stays approved forever.
+  // The comparison is case-insensitive to handle OAuth providers that vary
+  // capitalisation between sign-ins.
   if (email) {
-    const [provisioned] = await db
+    const [byEmail] = await db
       .select()
       .from(usersTable)
-      .where(eq(usersTable.email, email));
-    if (provisioned && provisioned.clerkUserId.startsWith("__provisioned_")) {
+      .where(sql`LOWER(${usersTable.email}) = ${email}`);
+    if (byEmail) {
       const [linked] = await db
         .update(usersTable)
         .set({ clerkUserId, fullName, phone })
-        .where(eq(usersTable.id, provisioned.id))
+        .where(eq(usersTable.id, byEmail.id))
         .returning();
       return linked;
     }
   }
 
   const isBootstrapAdmin =
-    email !== null && BOOTSTRAP_ADMIN_EMAILS.has(email.trim().toLowerCase());
+    email !== null && BOOTSTRAP_ADMIN_EMAILS.has(email);
   const assignedRole = isBootstrapAdmin ? "ADMIN" : isPresident ? "PRESIDENT" : "EMPLOYEE";
   const assignedStatus = isBootstrapAdmin ? "ACTIVE" : "PENDING";
 

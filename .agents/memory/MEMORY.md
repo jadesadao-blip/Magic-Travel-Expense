@@ -20,3 +20,4 @@
 - [Accommodation rate currency](accommodation-rate-currency.md) — overseas-allowance accommodationRate is USD, level/participant accommodationRate is LAK; branch before converting or domestic totals inflate ~20000x.
 - [Admin role tiers](expense-tracker-admin-roles.md) — prod has 0 SUPER_ADMIN and none can be created via UI; SUPER_ADMIN-only gates are dead in prod. Treat ADMIN as top role; keep nav↔page↔API guards consistent.
 - [Per-diem days vs nights](perdiem-days-vs-nights.md) — meals use inclusive days, lodging uses nights (days−1); 70% female rule needs the real gender pipeline (DB→API→mapping), name-prefix is only a fallback; employee rows never render blank (explicit 0.00).
+- [Clerk re-login PENDING bug](clerk-relogin-pending.md) — email linking in getOrCreateAppUser must NOT be gated on __provisioned_ prefix; use case-insensitive LOWER() lookup and link any email match, never resetting status/role.

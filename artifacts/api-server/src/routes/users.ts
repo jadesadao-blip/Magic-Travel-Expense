@@ -219,11 +219,12 @@ router.post("/admin/users", requireAuth, requireAdmin, async (req: Request, res:
     res.status(400).json({ error: "employeeLevelId must be a positive integer or null" });
     return;
   }
-  // Check for duplicate email
+  // Check for duplicate email (case-insensitive — existing rows may have
+  // mixed-case addresses stored before the lowercase-normalisation fix).
   const [existing] = await db
     .select({ id: usersTable.id })
     .from(usersTable)
-    .where(eq(usersTable.email, email.trim().toLowerCase()));
+    .where(ilike(usersTable.email, email.trim()));
   if (existing) {
     res.status(409).json({ error: "ອີເມວນີ້ມີຢູ່ໃນລະບົບແລ້ວ" });
     return;

@@ -1,0 +1,91 @@
+BUG: When a user logs out and logs back in with the same Gmail account,
+the system treats them as a NEW user and requires Super Admin approval again.
+
+Expected behavior:
+  - First Gmail login → status=PENDING → Super Admin approves → status=APPROVED
+  - User logs OUT
+  - Same Gmail login again → goes straight in (already APPROVED, no re-approval)
+  
+Current broken behavior:
+  - First Gmail login → PENDING → approved
+  - Logs out → logs back in → PENDING again → needs re-approval ❌
+
+═══════════════════════════════════════════════════════
+ROOT CAUSE (investigate these in order)
+═══════════════════════════════════════════════════════
+
+Likely cause 1 — Duplicate user creation on each login:
+  Each time user signs in via Clerk, a NEW user row is inserted into the 
+  users/employees table instead of finding the existing one.
+  Fix: UPSERT logic — find by clerk_user_id OR email first, only INSERT if not found.
+
+Likely cause 2 — is_approved flag reset on login:
+  The login/session handler is resetting is_approved=false or status='PENDING'
+  on each new sign-in event.
+  Fix: Never overwrite is_approved or status when user already exists.
+
+Likely cause 3 — Clerk webhook creates new record each time:
+  The Clerk "user.signed_in" or "user.created" webhook fires and creates 
+  a new pending record.
+  Fix: Check if clerk_user_id already exists before creating. 
+  "user.created" should only fire once — don't use "user.signed_in" for user creation.
+
+═══════════════════════════════════════════════════════
+FIX REQUIRED
+═══════════════════════════════════════════════════════
+
+1. In the user lookup/creation logic (called on each login):
+
+  WRONG (current):
+    INSERT INTO users (clerk_user_id, email, status) 
+    VALUES ($1, $2, 'PENDING')
+
+  CORRECT (fix):
+    -- Find existing user first
+    SELECT * FROM users WHERE clerk_user_id = $1 OR email = $2
+    
+    IF found:
+      -- Update only non-sensitive fields (name, avatar) — NEVER touch status/is_approved
+      UPDATE users SET full_name=$3, avatar_url=$4 WHERE id=existing.id
+      RETURN existing user (with their current status/role intact)
+    
+    IF NOT found (truly new user):
+      INSERT INTO users (..., status='PENDING', is_approved=false)
+
+2. The approval flow must be PERMANENT:
+   Once Super Admin sets status='APPROVED' or is_approved=true for a user,
+   that status MUST persist across all future logins forever.
+   It should only change if Super Admin explicitly REVOKES access.
+
+3. Add a check in the auth middleware:
+   - If user exists AND status='APPROVED' → allow access immediately
+   - If user exists AND status='PENDING' → show "waiting for approval" screen
+   - If user exists AND status='SUSPENDED' → show "account suspended" screen
+   - If user NOT found → create as PENDING → show "waiting for approval" screen
+
+4. Fix the Clerk webhook (if using webhooks):
+   - ONLY use "user.created" event to create new user record (fires once ever)
+   - NEVER use "user.signed_in" to create or reset user records
+   - "user.updated" should only sync name/email/avatar — not approval status
+
+═══════════════════════════════════════════════════════
+ALSO FIX: Duplicate user records cleanup
+═══════════════════════════════════════════════════════
+
+If the bug has already created duplicate records (same email, multiple rows),
+run a cleanup:
+  1. Find all duplicate emails in users table
+  2. Keep the row where status='APPROVED' (or the most recently approved)
+  3. Delete the duplicate PENDING rows
+  4. Add a UNIQUE constraint on (clerk_user_id) and (email) to prevent future duplicates
+
+═══════════════════════════════════════════════════════
+TEST CASE TO VERIFY FIX
+═══════════════════════════════════════════════════════
+
+1. User A logs in with Gmail for the first time → should see "ລໍຖ້າການອະນຸມັດ"
+2. Super Admin approves User A
+3. User A can access the system
+4. User A logs OUT
+5. User A logs back in with same Gmail → should go STRAIGHT to dashboard (no pending screen)
+6. Verify in database: only 1 row for User A, status still='APPROVED'
