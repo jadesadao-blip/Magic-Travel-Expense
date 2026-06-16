@@ -1,0 +1,53 @@
+Add the following 5 female employees to the system database (users/employees table).
+These employees need to appear in the participant selector when creating trips,
+and the system must correctly identify them as FEMALE for the 70% per diem rule
+when a President (L8) is in the same trip.
+
+═══════════════════════════════════════════════════════
+EMPLOYEES TO ADD
+═══════════════════════════════════════════════════════
+
+| full_name                    | level | gender | title | role     |
+|------------------------------|-------|--------|-------|----------|
+| Soudaphone Souvanlasy        | L2    | FEMALE | Ms    | EMPLOYEE |
+| Nunu Khodyotha               | L2    | FEMALE | Ms    | EMPLOYEE |
+| Melilavanh Phommalin         | L3    | FEMALE | Ms    | EMPLOYEE |
+| Fongphachanh Vongxay         | L2    | FEMALE | Ms    | EMPLOYEE |
+| Alisada Phongsavanh          | L2    | FEMALE | Ms    | EMPLOYEE |
+
+Display name format in UI: "Ms [full_name] (L[level])"
+Example: "Ms Soudaphone Souvanlasy (L2)"
+
+═══════════════════════════════════════════════════════
+HOW TO ADD
+═══════════════════════════════════════════════════════
+
+Option A — If the system has a users/employees table in PostgreSQL:
+  INSERT directly with fields:
+  - full_name, title='Ms', level=2 (or 3), gender='FEMALE', role='EMPLOYEE'
+  - is_active=true
+  - department: set to default or 'BD' if not specified
+  - employee_code: auto-generate in format EMP-XXX if required
+
+Option B — If employees are managed via Admin UI seed/migration:
+  Add to the seed file or run a migration script to insert these records.
+
+After adding, verify:
+  1. These names appear in the participant dropdown when creating a new trip
+  2. When any of these employees is in a trip with an L8 President,
+     their per diem shows 70% of base rate (not full rate)
+  3. The gender=FEMALE flag is correctly stored and readable by the per diem
+     calculation logic
+
+═══════════════════════════════════════════════════════
+IMPORTANT: GENDER FLAG FOR PER DIEM RULE
+═══════════════════════════════════════════════════════
+
+The 70% per diem rule depends on gender='FEMALE' being stored correctly.
+Make sure all 5 employees above have gender set to 'FEMALE' (not null, not empty).
+
+Per diem calculation check:
+  if (trip has L8 President) AND (participant.gender === 'FEMALE'):
+    perDiem = baseRate × days × 0.70
+  else:
+    perDiem = baseRate × days × 1.00
