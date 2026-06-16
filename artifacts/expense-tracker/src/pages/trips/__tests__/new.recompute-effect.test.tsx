@@ -72,11 +72,21 @@ const EMPLOYEES = [
   { id: 3, fullName: "Director", employeeCode: "E3", role: "EMPLOYEE", perDiemRate: 300_000, accommodationRate: 500_000, levelNumber: 8, gender: "MALE" },
   // L3 sharer with NO rate → manual room amount must survive a recompute.
   { id: 4, fullName: "NoRate", employeeCode: "E4", role: "EMPLOYEE", perDiemRate: 0, accommodationRate: 0, levelNumber: 3, gender: "MALE" },
+  // L3 FEMALE → overseas, gets the 70% reduction when a president travels.
+  { id: 5, fullName: "Noy", employeeCode: "E5", role: "EMPLOYEE", perDiemRate: 100_000, accommodationRate: 200_000, levelNumber: 3, gender: "FEMALE" },
 ];
 
 const LEVELS = [
   { levelNumber: 3, levelName: "L3", perDiemRate: 100_000, accommodationRate: 200_000 },
   { levelNumber: 8, levelName: "L8", perDiemRate: 300_000, accommodationRate: 500_000 },
+];
+
+// Overseas-destination label (must match an INTERNATIONAL_DESTINATIONS entry) +
+// its per-level DB meal rates (USD). These drive the overseas per-diem path.
+const OVERSEAS_DEST = "ໄທ (Thailand)";
+const OVERSEAS_DB_ROWS = [
+  { id: 1, country: OVERSEAS_DEST, level: 8, mealRate: 100 },
+  { id: 2, country: OVERSEAS_DEST, level: 3, mealRate: 80 },
 ];
 
 function jsonRes(data: unknown) {
@@ -88,7 +98,7 @@ beforeEach(() => {
     const url = String(input);
     if (url.includes("/api/users/list")) return jsonRes(EMPLOYEES);
     if (url.includes("/api/users/levels")) return jsonRes(LEVELS);
-    if (url.includes("/api/overseas-allowances")) return jsonRes([]);
+    if (url.includes("/api/overseas-allowances")) return jsonRes(OVERSEAS_DB_ROWS);
     if (url.includes("/api/trip-templates")) return jsonRes([]);
     return jsonRes([]);
   }) as typeof fetch;
@@ -137,6 +147,24 @@ async function addNextBlock() {
 async function changeBlockCategory(idx: number, categoryName: string) {
   await userEvent.click(screen.getByTestId(`block-category-${idx}`));
   await userEvent.click(await screen.findByRole("option", { name: categoryName }));
+}
+
+/**
+ * Switch the destination to international and pick an overseas country from the
+ * (Radix) destination Select. This flips destType → "international" (USD) and
+ * sets selectedDest so the overseas meal-rate DB lookup kicks in.
+ */
+async function selectOverseasDest(label: string) {
+  await userEvent.click(screen.getByRole("button", { name: /ຕ່າງປະເທດ/ }));
+  // The destination Select trigger is a Radix combobox; identify it by the
+  // "choose a country" placeholder it shows once destType is international.
+  const trigger = screen
+    .getAllByRole("combobox")
+    .find((c) => /ເລືອກປະເທດ/.test(c.textContent ?? ""));
+  if (!trigger) throw new Error("country select trigger not found");
+  await userEvent.click(trigger);
+  const option = await screen.findByRole("option", { name: label });
+  await userEvent.click(option);
 }
 
 const roomRows = () => screen.queryAllByTestId(/^room-row-\d+$/);
@@ -378,5 +406,134 @@ describe("TripNew updateBlock — switching a category clears stale sub-items", 
     );
     expect(subitemRows()).toHaveLength(1);
     expect(roomRows()).toHaveLength(0);
+  });
+});
+
+describe("TripNew recompute effect — overseas (USD, DB meal rate, female 70% rule)", () => {
+  // These tests deliberately build the accommodation / per-diem blocks FIRST
+  // (with a single starter participant) and THEN change the participant set so
+  // the recompute *effect* — not the initial block-creation path — is what
+  // produces the overseas USD rows, DB meal rates and the female 70% reduction.
+
+  it("recomputes per-diem to USD/DB rates and applies the female 70% rule when a president is ADDED after the block exists", async () => {
+    renderForm();
+    await setDates("10/06/2026", "12/06/2026"); // 3 days, 2 nights
+
+    // International destination → USD; selectedDest drives the overseas DB lookup.
+    await selectOverseasDest(OVERSEAS_DEST);
+
+    // Build the blocks with ONE starter participant (male L3).
+    await addEmployee(0, 1, "Somchai"); // L3 male
+    await addNextBlock(); // ຄ່າທີ່ພັກ (accommodation)
+    await addNextBlock(); // ອັດຕາກິນຂອງພະນັກງານ (per-diem)
+
+    // Before any president: male gets the full overseas DB rate in USD.
+    await waitFor(() => expect(subitemRows()).toHaveLength(1));
+    expect(screen.getByTestId("subitem-amount-0")).toHaveValue("240.00"); // 3 × 80
+    expect(
+      within(screen.getByTestId("subitem-row-0")).getByRole("combobox"),
+    ).toHaveTextContent("USD");
+
+    // Now CHANGE the participant set — the effect must recompute the rows.
+    await addEmployee(1, 3, "Director"); // L8 president (MALE)
+    await addEmployee(2, 5, "Noy"); // L3 female
+
+    await waitFor(() => expect(subitemRows()).toHaveLength(3));
+
+    // Recomputed per-diem amounts use the overseas DB meal rate (USD), NOT LAK:
+    //  Somchai L3 male → 3 × 80 = 240 (no reduction overseas)
+    //  Director L8     → 3 × 100 = 300 (male president, no reduction)
+    //  Noy L3 female   → 3 × 80 × 0.7 = 168 (70% because a president travels)
+    expect(screen.getByTestId("subitem-amount-0")).toHaveValue("240.00");
+    expect(screen.getByTestId("subitem-amount-1")).toHaveValue("300.00");
+    expect(screen.getByTestId("subitem-amount-2")).toHaveValue("168.00");
+
+    // Every per-diem row's currency switched to USD.
+    subitemRows().forEach((row) => {
+      expect(within(row).getByRole("combobox")).toHaveTextContent("USD");
+    });
+
+    // Only the female row carries the 70% reduction marker (in its description)
+    // and the warning note; the male row has neither.
+    const femaleRow = screen.getByTestId("subitem-row-2");
+    expect(within(femaleRow).getByDisplayValue(/· 70%/)).toBeInTheDocument();
+    expect(
+      within(femaleRow).getByText(/ຫັກ 70% ຍ້ອນມີປະທານ/),
+    ).toBeInTheDocument();
+    const maleRow = screen.getByTestId("subitem-row-0");
+    expect(within(maleRow).queryByDisplayValue(/· 70%/)).toBeNull();
+    expect(within(maleRow).queryByText(/ຫັກ 70% ຍ້ອນມີປະທານ/)).toBeNull();
+  });
+
+  it("reverts the female overseas per-diem from 70% back to the full DB rate when the president is REMOVED", async () => {
+    renderForm();
+    await setDates("10/06/2026", "12/06/2026"); // 3 days
+
+    await selectOverseasDest(OVERSEAS_DEST);
+
+    // Female first, then build the blocks, then add the president LAST so the
+    // single "participant-remove" button removes the president again.
+    await addEmployee(0, 5, "Noy"); // L3 female
+    await addNextBlock(); // accommodation
+    await addNextBlock(); // per-diem
+    await waitFor(() => expect(subitemRows()).toHaveLength(1));
+    // No president yet → female gets the FULL overseas DB rate.
+    expect(screen.getByTestId("subitem-amount-0")).toHaveValue("240.00");
+
+    // Add the president → effect reduces the female to 70%.
+    await addEmployee(1, 3, "Director"); // L8 president
+    await waitFor(() =>
+      expect(screen.getByTestId("subitem-amount-0")).toHaveValue("168.00"),
+    );
+    expect(
+      within(screen.getByTestId("subitem-row-0")).getByDisplayValue(/· 70%/),
+    ).toBeInTheDocument();
+
+    // Remove the president (the last participant) → effect must revert the
+    // female back to the full overseas DB rate and drop the 70% marker.
+    await userEvent.click(screen.getByTestId("participant-remove"));
+    await waitFor(() => expect(subitemRows()).toHaveLength(1));
+    expect(screen.getByTestId("subitem-amount-0")).toHaveValue("240.00");
+    expect(
+      within(screen.getByTestId("subitem-row-0")).queryByDisplayValue(/· 70%/),
+    ).toBeNull();
+    expect(
+      within(screen.getByTestId("subitem-row-0")).queryByText(/ຫັກ 70% ຍ້ອນມີປະທານ/),
+    ).toBeNull();
+  });
+
+  it("recomputes accommodation rooms to USD when a participant is ADDED after the block exists", async () => {
+    renderForm();
+    await setDates("10/06/2026", "12/06/2026"); // 2 nights
+
+    await selectOverseasDest(OVERSEAS_DEST);
+
+    // Build the accommodation block with one female sharer.
+    await addEmployee(0, 5, "Noy"); // L3 female → shared room
+    await addNextBlock(); // accommodation
+    await waitFor(() => expect(roomRows()).toHaveLength(1));
+    expect(screen.getByTestId("room-amount-0")).toHaveValue("400,000.00"); // 2 × 200,000
+
+    // CHANGE the set — add the president → effect opens a private room.
+    await addEmployee(1, 3, "Director"); // L8 → private room
+    await waitFor(() => expect(roomRows()).toHaveLength(2));
+
+    // Room rate uses the highest-level occupant's accommodationRate × nights,
+    // and the currency flips to USD when the trip is overseas. (Each room row
+    // also has native occupant <select> comboboxes, so target the Radix
+    // currency trigger specifically — it's the only <button> combobox.)
+    roomRows().forEach((row) => {
+      const currencyTrigger = within(row)
+        .getAllByRole("combobox")
+        .find((el) => el.tagName === "BUTTON");
+      expect(currencyTrigger).toHaveTextContent("USD");
+    });
+
+    const amounts = screen
+      .getAllByTestId(/^room-amount-\d+$/)
+      .map((i) => (i as HTMLInputElement).value)
+      .sort();
+    // President private: 2 × 500,000 = 1,000,000 ; female shared: 2 × 200,000 = 400,000.
+    expect(amounts).toEqual(["1,000,000.00", "400,000.00"].sort());
   });
 });
