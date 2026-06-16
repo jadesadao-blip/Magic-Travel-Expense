@@ -44,7 +44,7 @@ vi.mock("@workspace/api-client-react", async () => {
     useCreateTrip: () => ({ mutate: vi.fn(), isPending: false }),
     useUpdateTrip: () => ({ mutate: vi.fn(), isPending: false }),
     useListMasterCategories: () => ({
-      data: [{ name: "ຄ່າທີ່ພັກ" }, { name: "ອັດຕາກິນຂອງພະນັກງານ" }],
+      data: [{ name: "ຄ່າທີ່ພັກ" }, { name: "ອັດຕາກິນຂອງພະນັກງານ" }, { name: "ຄ່າອື່ນໆ" }],
       isLoading: false,
     }),
     useGetCurrentUser: () => ({ data: { id: 1, role: "EMPLOYEE" } }),
@@ -131,6 +131,12 @@ async function addEmployee(idx: number, employeeId: number, name: string) {
 /** Click "ເພີ່ມໝວດໝູ່" — adds the first still-available category block. */
 async function addNextBlock() {
   await userEvent.click(screen.getByRole("button", { name: "ເພີ່ມໝວດໝູ່" }));
+}
+
+/** Change block `idx`'s category via its category selector (Radix Select). */
+async function changeBlockCategory(idx: number, categoryName: string) {
+  await userEvent.click(screen.getByTestId(`block-category-${idx}`));
+  await userEvent.click(await screen.findByRole("option", { name: categoryName }));
 }
 
 const roomRows = () => screen.queryAllByTestId(/^room-row-\d+$/);
@@ -305,5 +311,72 @@ describe("TripNew recompute effect — stability (no churn, manual amounts kept)
     await waitFor(() =>
       expect(screen.getByTestId("subitem-amount-0")).toHaveValue("250,000.00"),
     );
+  });
+});
+
+describe("TripNew updateBlock — switching a category clears stale sub-items", () => {
+  it("clears accommodation rooms and populates per-diem rows when switching to per-diem", async () => {
+    renderForm();
+    await setDates("10/06/2026", "12/06/2026"); // 2 nights, 3 days
+
+    await addEmployee(0, 1, "Somchai");
+    await addNextBlock(); // ຄ່າທີ່ພັກ (accommodation) — first available
+
+    // Accommodation block auto-assigns a room; no per-diem rows yet.
+    await waitFor(() => expect(roomRows()).toHaveLength(1));
+    expect(subitemRows()).toHaveLength(0);
+    expect(screen.getByTestId("room-amount-0")).toHaveValue("400,000.00");
+
+    // Switch this block to the per-diem category.
+    await changeBlockCategory(0, "ອັດຕາກິນຂອງພະນັກງານ");
+
+    // Rooms (stale sub-items) must be gone and a fresh per-diem row appears.
+    await waitFor(() => expect(subitemRows()).toHaveLength(1));
+    expect(roomRows()).toHaveLength(0);
+    // 3 days × 100,000 — a freshly computed amount, not the 400,000 room value.
+    expect(screen.getByTestId("subitem-amount-0")).toHaveValue("300,000.00");
+  });
+
+  it("clears per-diem rows and re-assigns rooms when switching back to accommodation", async () => {
+    renderForm();
+    await setDates("10/06/2026", "12/06/2026"); // 2 nights, 3 days
+
+    await addEmployee(0, 1, "Somchai");
+    await addNextBlock(); // accommodation
+    // Move it to per-diem first so accommodation becomes free again.
+    await changeBlockCategory(0, "ອັດຕາກິນຂອງພະນັກງານ");
+    await waitFor(() => expect(subitemRows()).toHaveLength(1));
+    expect(screen.getByTestId("subitem-amount-0")).toHaveValue("300,000.00");
+
+    // Now switch back to accommodation.
+    await changeBlockCategory(0, "ຄ່າທີ່ພັກ");
+
+    // Per-diem rows (stale sub-items) gone; a fresh auto-assigned room appears.
+    await waitFor(() => expect(roomRows()).toHaveLength(1));
+    expect(subitemRows()).toHaveLength(0);
+    // 2 nights × 200,000 — recomputed for accommodation, not the 300,000 per-diem.
+    expect(screen.getByTestId("room-amount-0")).toHaveValue("400,000.00");
+  });
+
+  it("resets to a single blank row when switching to a generic category", async () => {
+    renderForm();
+    await setDates("10/06/2026", "12/06/2026");
+
+    await addEmployee(0, 1, "Somchai");
+    await addNextBlock(); // accommodation
+    // Go to per-diem so there are populated sub-items to clear.
+    await changeBlockCategory(0, "ອັດຕາກິນຂອງພະນັກງານ");
+    await waitFor(() => expect(subitemRows()).toHaveLength(1));
+    expect(screen.getByTestId("subitem-amount-0")).toHaveValue("300,000.00");
+
+    // Switch to a generic (non-auto) category.
+    await changeBlockCategory(0, "ຄ່າອື່ນໆ");
+
+    // Exactly one blank row — the carried-over per-diem amount is cleared.
+    await waitFor(() =>
+      expect(screen.getByTestId("subitem-amount-0")).toHaveValue(""),
+    );
+    expect(subitemRows()).toHaveLength(1);
+    expect(roomRows()).toHaveLength(0);
   });
 });

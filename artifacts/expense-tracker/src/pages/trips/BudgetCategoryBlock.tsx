@@ -206,7 +206,7 @@ export default function BudgetCategoryBlock({
             value={block.categoryName}
             onValueChange={(v) => onChange({ ...block, categoryName: v })}
           >
-            <SelectTrigger className="h-8 text-xs font-bold border-none bg-transparent shadow-none px-0 focus:ring-0 min-w-0">
+            <SelectTrigger data-testid={`block-category-${blockIndex}`} className="h-8 text-xs font-bold border-none bg-transparent shadow-none px-0 focus:ring-0 min-w-0">
               <SelectValue placeholder="ເລືອກໝວດໝູ່...">
                 {block.categoryName
                   ? <span className="font-bold text-sm">{stripRomanPrefix(block.categoryName)}</span>
