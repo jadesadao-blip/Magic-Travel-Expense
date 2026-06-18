@@ -122,6 +122,19 @@ interface SettlementView {
   netExpenseUsd: number | null;
   closingRate: number | null;
   settlementAmount: number | null;
+  paymentMethod: string | null;
+  bankReference: string | null;
+  paymentNote: string | null;
+}
+
+function formatPaymentMethod(method: string | null): string | null {
+  if (!method) return null;
+  const labels: Record<string, string> = {
+    CASH: "ເງິນສົດ",
+    BANK_TRANSFER: "ໂອນທະນາຄານ",
+    SALARY_DEDUCTION: "ຫັກເງິນເດືອນ",
+  };
+  return labels[method] ?? method;
 }
 
 export default function TripSummaryScreen() {
@@ -213,6 +226,9 @@ export default function TripSummaryScreen() {
       netExpenseUsd: stored.netExpenseUsd ?? 0,
       closingRate: stored.closingRate ?? null,
       settlementAmount: stored.settlementAmount,
+      paymentMethod: stored.paymentMethod ?? null,
+      bankReference: stored.bankReference ?? null,
+      paymentNote: stored.paymentNote ?? null,
     };
   } else if (preview) {
     settlementView = {
@@ -229,6 +245,9 @@ export default function TripSummaryScreen() {
       netExpenseUsd: null,
       closingRate: null,
       settlementAmount: null,
+      paymentMethod: null,
+      bankReference: null,
+      paymentNote: null,
     };
   }
   if (
@@ -464,6 +483,42 @@ export default function TripSummaryScreen() {
                     </Text>
                   </View>
                 )}
+              {settlementView.paymentMethod && (
+                <>
+                  <View style={s.divider} />
+                  <View style={s.row}>
+                    <Text style={s.rowLabel}>ວິທີການຊຳລະ</Text>
+                    <Text style={s.rowValue} testID="settlement-payment-method">
+                      {formatPaymentMethod(settlementView.paymentMethod)}
+                    </Text>
+                  </View>
+                </>
+              )}
+              {settlementView.bankReference ? (
+                <>
+                  <View style={s.divider} />
+                  <View style={s.row}>
+                    <Text style={s.rowLabel}>ເລກອ້າງອີງ</Text>
+                    <Text style={s.rowValue} testID="settlement-bank-reference">
+                      {settlementView.bankReference}
+                    </Text>
+                  </View>
+                </>
+              ) : null}
+              {settlementView.paymentNote ? (
+                <>
+                  <View style={s.divider} />
+                  <View style={[s.row, { alignItems: "flex-start" }]}>
+                    <Text style={s.rowLabel}>ໝາຍເຫດ</Text>
+                    <Text
+                      style={[s.rowValue, { flex: 1, textAlign: "right" }]}
+                      testID="settlement-payment-note"
+                    >
+                      {settlementView.paymentNote}
+                    </Text>
+                  </View>
+                </>
+              ) : null}
             </View>
           )}
         </View>
