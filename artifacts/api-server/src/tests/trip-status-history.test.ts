@@ -76,6 +76,9 @@ const state = vi.hoisted(() => ({
   // Spent total (LAK) returned from spentByTrips; drives settlement amount.
   tripSpentLak: 0,
 
+  // Advance cash total (LAK) returned from advance_cash_records aggregate query.
+  advanceTotalLak: 0,
+
   // Captures what was passed to db.insert(tripSettlementsTable).values(...)
   insertedSettlementValues: null as Record<string, unknown> | null,
 
@@ -231,18 +234,22 @@ vi.mock("@workspace/db", () => ({
             // Returns a thenable (so direct await works) that also exposes .orderBy() and .limit().
             where: function () {
               return {
-                // Direct await (e.g. usersTable managerId / status lookup) → []
+                // Direct await → returns [{ total: state.advanceTotalLak }] so
+                // that the advance_cash_records aggregate query gets a real value.
+                // Other direct-await queries (e.g. usersTable managerId lookup)
+                // receive the same row but ignore the `total` field, so they
+                // continue to behave as if no row was found (managerId undefined).
                 then(
                   onFulfilled: (v: unknown[]) => unknown,
                   onRejected?: (e: unknown) => unknown,
                 ) {
-                  return Promise.resolve([]).then(onFulfilled, onRejected);
+                  return Promise.resolve([{ total: state.advanceTotalLak }]).then(onFulfilled, onRejected);
                 },
                 catch(onRejected: (e: unknown) => unknown) {
-                  return Promise.resolve([]).catch(onRejected);
+                  return Promise.resolve([{ total: state.advanceTotalLak }]).catch(onRejected);
                 },
                 finally(onFinally: () => void) {
-                  return Promise.resolve([]).finally(onFinally);
+                  return Promise.resolve([{ total: state.advanceTotalLak }]).finally(onFinally);
                 },
                 // Chained by history / categories queries
                 orderBy: function () {
@@ -391,6 +398,7 @@ describe("GET /api/trips/:tripId/history", () => {
     state.updateCallCount = 0;
     state.insertCallCount = 0;
     state.tripSpentLak = 0;
+    state.advanceTotalLak = 0;
     state.tripWithOwner = { trip: makeTripRow(), ownerName: "Test User" };
     state.secondSelectResult = [];
     state.updatedTripRow = null;
@@ -524,6 +532,7 @@ describe("POST /api/trips/:tripId/status — audit row insertion", () => {
     state.updateCallCount = 0;
     state.insertCallCount = 0;
     state.tripSpentLak = 0;
+    state.advanceTotalLak = 0;
     state.tripWithOwner = {
       trip: makeTripRow({ status: "ACTIVE", ownerId: 1 }),
       ownerName: "Test User",
@@ -977,6 +986,46 @@ describe("POST /api/trips/:tripId/status — audit row insertion", () => {
     expect(state.insertedSettlementValues).toMatchObject({
       paymentMethod: "SALARY_DEDUCTION",
       paymentNote: "ຫັກເງິນເດືອນເດືອນກໍລະກົດ",
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Advance cash total is correctly reflected in the settlement record
+  // -------------------------------------------------------------------------
+
+  it("stores the correct advanceAmountLak and settlementAmount when a non-zero advance exists", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      id: 7,
+      role: "FINANCE",
+      fullName: "Finance User",
+    };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "APPROVED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    state.updatedTripRow = makeTripRow({ status: "CLEARED" });
+    // Employee was given a 500,000 LAK advance but spent 1,500,000 LAK,
+    // so the settlement amount owed back to finance is 1,000,000 LAK.
+    state.tripSpentLak = 1_500_000;
+    state.advanceTotalLak = 500_000;
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({
+        status: "CLEARED",
+        paymentMethod: "CASH",
+        paymentNote: "ຈ່າຍຄືນເງິນສົດ",
+      });
+
+    expect(res.status).toBe(200);
+    // The advance total read from advance_cash_records must flow through to the
+    // stored settlement record unchanged.
+    expect(state.insertedSettlementValues).toMatchObject({
+      advanceAmountLak: 500_000,
+      // settlementAmount = actualTotalLak − advanceAmountLak = 1,500,000 − 500,000
+      settlementAmount: 1_000_000,
+      actualTotalLak: 1_500_000,
     });
   });
 
