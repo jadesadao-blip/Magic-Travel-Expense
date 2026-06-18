@@ -64,6 +64,10 @@ args = "check-expense-tracker-mobile"
 task = "workflow.run"
 args = "check-scripts"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "test-dates"
+
 [[workflows.workflow]]
 name = "Check Watch (api-server)"
 author = "agent"
@@ -192,6 +196,17 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "pnpm --filter @workspace/scripts test"
+
+[workflows.workflow.metadata]
+isValidation = true
+
+[[workflows.workflow]]
+name = "test-dates"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "pnpm --filter @workspace/dates test"
 
 [workflows.workflow.metadata]
 isValidation = true
