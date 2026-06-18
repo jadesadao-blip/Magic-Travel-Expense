@@ -327,13 +327,6 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
     }
   };
 
-  const formatDateInput = (text: string) => {
-    const clean = text.replace(/\D/g, "");
-    if (clean.length <= 4) return clean;
-    if (clean.length <= 6) return `${clean.slice(0, 4)}-${clean.slice(4)}`;
-    return `${clean.slice(0, 4)}-${clean.slice(4, 6)}-${clean.slice(6, 8)}`;
-  };
-
   return (
     <Modal
       visible={visible}

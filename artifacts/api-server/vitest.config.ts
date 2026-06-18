@@ -7,5 +7,8 @@ export default defineConfig({
       LOG_LEVEL: "silent",
       NODE_ENV: "test",
     },
+    pool: "vmForks",
+    maxWorkers: 3,
+    testTimeout: 15_000,
   },
 });
