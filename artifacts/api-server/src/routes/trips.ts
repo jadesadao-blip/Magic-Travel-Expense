@@ -1270,10 +1270,7 @@ router.post(
         res.status(400).json({ error: "toAmount ຕ້ອງຢູ່ໃນຂອບ ±2% ຂອງ fromAmount × exchangeRate" }); return;
       }
     }
-    const rawDate = body.data.exchangeDate;
-    const exchangeDateStr = rawDate instanceof Date
-      ? rawDate.toISOString().split("T")[0]
-      : String(rawDate).split("T")[0];
+    const exchangeDateStr = body.data.exchangeDate.split("T")[0];
     const [created] = await db
       .insert(exchangeLogsTable)
       .values({
@@ -1337,10 +1334,7 @@ router.patch(
 
     const updateValues: Record<string, unknown> = {};
     if (body.data.exchangeDate !== undefined) {
-      const rawDate = body.data.exchangeDate;
-      updateValues.exchangeDate = rawDate instanceof Date
-        ? rawDate.toISOString().split("T")[0]
-        : (rawDate as string).split("T")[0];
+      updateValues.exchangeDate = body.data.exchangeDate.split("T")[0];
     }
     if (body.data.direction !== undefined) updateValues.direction = body.data.direction;
     if (body.data.fromCurrency !== undefined) updateValues.fromCurrency = body.data.fromCurrency;

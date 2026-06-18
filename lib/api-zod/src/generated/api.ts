@@ -723,7 +723,7 @@ export const ListExchangeLogsResponse = zod.object({
   "id": zod.number(),
   "tripId": zod.number(),
   "direction": zod.enum(["OUT", "IN"]).default("OUT"),
-  "exchangeDate": zod.coerce.date(),
+  "exchangeDate": zod.string(),
   "fromCurrency": zod.string(),
   "fromAmount": zod.number(),
   "toCurrency": zod.string(),
@@ -761,7 +761,7 @@ export const createExchangeLogBodyExchangeRateMin = 0;
 
 export const CreateExchangeLogBody = zod.object({
   "direction": zod.enum(["OUT", "IN"]).default("OUT"),
-  "exchangeDate": zod.coerce.date(),
+  "exchangeDate": zod.string(),
   "fromCurrency": zod.string().min(1),
   "fromAmount": zod.number().min(createExchangeLogBodyFromAmountMin),
   "toCurrency": zod.string().min(1),
@@ -792,7 +792,7 @@ export const updateExchangeLogBodyExchangeRateMin = 0;
 
 export const UpdateExchangeLogBody = zod.object({
   "direction": zod.enum(["OUT", "IN"]).optional(),
-  "exchangeDate": zod.coerce.date().optional(),
+  "exchangeDate": zod.string().optional(),
   "fromCurrency": zod.string().min(1).optional(),
   "fromAmount": zod.number().min(updateExchangeLogBodyFromAmountMin).optional(),
   "toCurrency": zod.string().min(1).optional(),
@@ -806,7 +806,7 @@ export const UpdateExchangeLogResponse = zod.object({
   "id": zod.number(),
   "tripId": zod.number(),
   "direction": zod.enum(["OUT", "IN"]).default("OUT"),
-  "exchangeDate": zod.coerce.date(),
+  "exchangeDate": zod.string(),
   "fromCurrency": zod.string(),
   "fromAmount": zod.number(),
   "toCurrency": zod.string(),
