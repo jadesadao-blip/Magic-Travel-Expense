@@ -523,3 +523,75 @@ describe("PrintableReport — advance cash per-currency breakdown", () => {
     expect(screen.getByText("ລວມທັງໝົດ (Total Advance)")).toBeInTheDocument();
   });
 });
+
+// ---------------------------------------------------------------------------
+// day.date rendering — date-only string UTC-5 regression
+// ---------------------------------------------------------------------------
+
+describe("PrintableReport — day.date rendering with date-only YYYY-MM-DD string", () => {
+  it("renders the correct local calendar date when day.date is a date-only string", () => {
+    // Under TZ=America/New_York (UTC-5):
+    //   naive new Date("2026-03-15") = UTC midnight = Mar 14 19:00 local
+    //   → format() would produce "14/03/2026" — WRONG
+    //   parseLocalDate("2026-03-15") = local midnight Mar 15
+    //   → format() produces "15/03/2026" — CORRECT
+    const summary = makeSummary([], {
+      days: [
+        {
+          dayNumber: 1,
+          date: "2026-03-15",
+          totalLak: 50_000,
+          dailyBudget: 100_000,
+          expenses: [],
+        },
+      ],
+    });
+
+    render(<PrintableReport summary={summary} />);
+
+    expect(screen.getByText(/15\/03\/2026/)).toBeInTheDocument();
+    expect(screen.queryByText(/14\/03\/2026/)).not.toBeInTheDocument();
+  });
+
+  it("renders the correct date for a date-only string at a month boundary (Jan 1)", () => {
+    const summary = makeSummary([], {
+      days: [
+        {
+          dayNumber: 1,
+          date: "2026-01-01",
+          totalLak: 0,
+          dailyBudget: 100_000,
+          expenses: [],
+        },
+      ],
+    });
+
+    render(<PrintableReport summary={summary} />);
+
+    expect(screen.getByText(/01\/01\/2026/)).toBeInTheDocument();
+  });
+
+  it("does not shift a date-only string backward when the component renders under a UTC-offset timezone", () => {
+    // Under TZ=America/New_York:
+    //   naive new Date("2026-09-22") = UTC midnight = Sep 21 local (UTC-4 EDT)
+    //   → format() would produce "21/09/2026" — WRONG
+    //   parseLocalDate("2026-09-22") = local midnight Sep 22
+    //   → format() produces "22/09/2026" — CORRECT
+    const summary = makeSummary([], {
+      days: [
+        {
+          dayNumber: 3,
+          date: "2026-09-22",
+          totalLak: 200_000,
+          dailyBudget: 100_000,
+          expenses: [],
+        },
+      ],
+    });
+
+    render(<PrintableReport summary={summary} />);
+
+    expect(screen.getByText(/22\/09\/2026/)).toBeInTheDocument();
+    expect(screen.queryByText(/21\/09\/2026/)).not.toBeInTheDocument();
+  });
+});
