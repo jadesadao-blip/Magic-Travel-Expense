@@ -1255,7 +1255,7 @@ export default function TripDetail() {
 
       {/* ── Exchange Log ── */}
       {advanceCats.length > 0 && (
-        <ExchangeLogCard tripId={tripId} isLocked={isLocked} canBypassLock={isSuperAdmin} />
+        <ExchangeLogCard tripId={tripId} isLocked={isLocked} canBypassLock={isSuperAdmin} tripStatus={status} />
       )}
 
       {/* ── Section 7: Reserve Cash Ledger ── */}

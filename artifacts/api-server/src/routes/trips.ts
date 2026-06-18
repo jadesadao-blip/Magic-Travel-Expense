@@ -49,6 +49,7 @@ import {
   SaveAsTemplateParams,
   SaveAsTemplateBody,
   SaveAsTemplateResponse,
+  TripSettlementRecord,
 } from "@workspace/api-zod";
 import { requireAuth, canSeeAllTrips, isSuperAdmin, canManageAllTrips } from "../lib/auth";
 import { createNotification } from "../lib/notifications";
@@ -1102,7 +1103,7 @@ router.get(
         advanceAmountLak,
         settlementAmount,
         settlementDirection,
-        settlement: settlementRow ?? null,
+        settlement: settlementRow ? TripSettlementRecord.parse(settlementRow) : null,
         advanceCashRecords,
         totalAdvanceLak,
         totalSpentLak: totalSpent,

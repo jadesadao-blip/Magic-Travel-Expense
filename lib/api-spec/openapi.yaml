@@ -1456,6 +1456,30 @@ components:
             createdAt:
               type: string
               format: date-time
+            advanceUsd:
+              type: ["number", "null"]
+            exchangedUsd:
+              type: ["number", "null"]
+            remainingUsd:
+              type: ["number", "null"]
+            advanceFcy:
+              type: ["number", "null"]
+            spentFcy:
+              type: ["number", "null"]
+            remainingFcy:
+              type: ["number", "null"]
+            returnedFcyAsUsd:
+              type: ["number", "null"]
+            returnedUsd:
+              type: ["number", "null"]
+            returnedFcy:
+              type: ["number", "null"]
+            netExpenseUsd:
+              type: ["number", "null"]
+            fcyCode:
+              type: ["string", "null"]
+            closingRate:
+              type: ["number", "null"]
         noBillSummary:
           $ref: "#/components/schemas/NoBillSummary"
         budgetSummary:

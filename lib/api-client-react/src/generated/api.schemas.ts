@@ -477,6 +477,30 @@ export type TripSummarySettlement = {
   /** @nullable */
   settledAt?: string | null;
   createdAt: string;
+  /** @nullable */
+  advanceUsd?: number | null;
+  /** @nullable */
+  exchangedUsd?: number | null;
+  /** @nullable */
+  remainingUsd?: number | null;
+  /** @nullable */
+  advanceFcy?: number | null;
+  /** @nullable */
+  spentFcy?: number | null;
+  /** @nullable */
+  remainingFcy?: number | null;
+  /** @nullable */
+  returnedFcyAsUsd?: number | null;
+  /** @nullable */
+  returnedUsd?: number | null;
+  /** @nullable */
+  returnedFcy?: number | null;
+  /** @nullable */
+  netExpenseUsd?: number | null;
+  /** @nullable */
+  fcyCode?: string | null;
+  /** @nullable */
+  closingRate?: number | null;
 } | null;
 
 export type TripSummaryBudgetSummaryOverBudgetCategoriesItem = {

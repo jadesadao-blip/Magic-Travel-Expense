@@ -620,7 +620,19 @@ export const GetTripSummaryResponse = zod.object({
   "paymentNote": zod.string().nullish(),
   "settledById": zod.number().nullish(),
   "settledAt": zod.coerce.date().nullish(),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "advanceUsd": zod.number().nullish(),
+  "exchangedUsd": zod.number().nullish(),
+  "remainingUsd": zod.number().nullish(),
+  "advanceFcy": zod.number().nullish(),
+  "spentFcy": zod.number().nullish(),
+  "remainingFcy": zod.number().nullish(),
+  "returnedFcyAsUsd": zod.number().nullish(),
+  "returnedUsd": zod.number().nullish(),
+  "returnedFcy": zod.number().nullish(),
+  "netExpenseUsd": zod.number().nullish(),
+  "fcyCode": zod.string().nullish(),
+  "closingRate": zod.number().nullish()
 }).nullish(),
   "noBillSummary": zod.object({
   "count": zod.number(),

@@ -13,6 +13,8 @@ import {
   useRequestUploadUrl,
   useGetSettlementPreview,
   getGetSettlementPreviewQueryKey,
+  useGetTripSummary,
+  getGetTripSummaryQueryKey,
 } from "@workspace/api-client-react";
 import type { ExchangeLog, ExchangeLogSummaryItem } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -910,44 +912,133 @@ function ExchangeLogEntry({ log, tripId, isLocked, canBypassLock = false, onDele
   );
 }
 
-function BalanceSummaryCard({ tripId }: { tripId: number }) {
-  const { data } = useGetSettlementPreview(tripId, {
-    query: { queryKey: getGetSettlementPreviewQueryKey(tripId) },
-  });
-  const s = data?.settlement;
-  if (!s || (s.advance_usd === 0 && s.advance_fcy === 0)) return null;
+interface SettlementView {
+  advanceUsd: number;
+  exchangedUsd: number;
+  remainingUsd: number;
+  advanceFcy: number;
+  spentFcy: number;
+  remainingFcy: number;
+  fcyCode: string;
+  isStored: boolean;
+  returnedUsd: number | null;
+  netExpenseUsd: number | null;
+  closingRate: number | null;
+  settlementAmount: number | null;
+}
 
-  const fcyCode = s.fcy_code ?? "FCY";
+function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus?: string }) {
+  // For a cleared trip, show the figures that were locked in at clearing time
+  // (the stored settlement record). For any other status, use the live preview.
+  const isCleared = tripStatus === "CLEARED";
+
+  const { data: previewData } = useGetSettlementPreview(tripId, {
+    query: { queryKey: getGetSettlementPreviewQueryKey(tripId), enabled: !isCleared },
+  });
+  const { data: summaryData } = useGetTripSummary(tripId, {
+    query: { queryKey: getGetTripSummaryQueryKey(tripId), enabled: isCleared },
+  });
+
+  const stored = isCleared ? summaryData?.settlement ?? null : null;
+  const preview = previewData?.settlement ?? null;
+
+  let view: SettlementView | null = null;
+  if (stored) {
+    view = {
+      advanceUsd: stored.advanceUsd ?? 0,
+      exchangedUsd: stored.exchangedUsd ?? 0,
+      remainingUsd: stored.remainingUsd ?? 0,
+      advanceFcy: stored.advanceFcy ?? 0,
+      spentFcy: stored.spentFcy ?? 0,
+      remainingFcy: stored.remainingFcy ?? 0,
+      fcyCode: stored.fcyCode ?? "FCY",
+      isStored: true,
+      returnedUsd: stored.returnedUsd ?? 0,
+      netExpenseUsd: stored.netExpenseUsd ?? 0,
+      closingRate: stored.closingRate ?? null,
+      settlementAmount: stored.settlementAmount,
+    };
+  } else if (preview) {
+    view = {
+      advanceUsd: preview.advance_usd,
+      exchangedUsd: preview.exchanged_usd,
+      remainingUsd: preview.remaining_usd,
+      advanceFcy: preview.advance_fcy,
+      spentFcy: preview.spent_fcy,
+      remainingFcy: preview.remaining_fcy,
+      fcyCode: preview.fcy_code ?? "FCY",
+      isStored: false,
+      returnedUsd: null,
+      netExpenseUsd: null,
+      closingRate: null,
+      settlementAmount: null,
+    };
+  }
+
+  if (!view || (view.advanceUsd === 0 && view.advanceFcy === 0)) return null;
+
+  const { fcyCode } = view;
   const fcySym = getCurrencySymbol(fcyCode);
   const usdSym = "$";
 
   return (
     <div className="px-4 py-3 border-b border-border/30 bg-primary/3">
       <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">
-        ຍອດຄົງເຫຼືອ
+        {view.isStored ? "ສະຫຼຸບການສະສາງ" : "ຍອດຄົງເຫຼືອ"}
       </p>
       <div className="flex flex-col gap-1.5">
-        {s.advance_usd > 0 && (
+        {view.advanceUsd > 0 && (
           <div className="flex items-center gap-2 text-[11px] flex-wrap">
             <span className="text-muted-foreground/60">💵 USD:</span>
-            <span className="text-foreground/80">ໄດ້ <span className="font-bold text-foreground">{usdSym}{fmtAmt(s.advance_usd, "USD")}</span></span>
+            <span className="text-foreground/80">ໄດ້ <span className="font-bold text-foreground">{usdSym}{fmtAmt(view.advanceUsd, "USD")}</span></span>
             <span className="text-muted-foreground/40">·</span>
-            <span className="text-foreground/80">ແລກໄປ <span className="font-bold text-amber-400">{usdSym}{fmtAmt(s.exchanged_usd, "USD")}</span></span>
+            <span className="text-foreground/80">ແລກໄປ <span className="font-bold text-amber-400">{usdSym}{fmtAmt(view.exchangedUsd, "USD")}</span></span>
             <span className="text-muted-foreground/40">·</span>
-            <span className="text-foreground/80">ຍັງເຫຼືອ <span className="font-bold text-emerald-400">{usdSym}{fmtAmt(s.remaining_usd, "USD")}</span></span>
+            <span className="text-foreground/80">ຍັງເຫຼືອ <span className="font-bold text-emerald-400">{usdSym}{fmtAmt(view.remainingUsd, "USD")}</span></span>
           </div>
         )}
-        {s.advance_fcy > 0 && (
+        {view.advanceFcy > 0 && (
           <div className="flex items-center gap-2 text-[11px] flex-wrap">
             <span className="text-muted-foreground/60">🌏 {fcyCode}:</span>
-            <span className="text-foreground/80">ໄດ້ <span className="font-bold text-foreground">{fcySym}{fmtAmt(s.advance_fcy, fcyCode)}</span></span>
+            <span className="text-foreground/80">ໄດ້ <span className="font-bold text-foreground">{fcySym}{fmtAmt(view.advanceFcy, fcyCode)}</span></span>
             <span className="text-muted-foreground/40">·</span>
-            <span className="text-foreground/80">ໃຊ້ <span className="font-bold text-amber-400">{fcySym}{fmtAmt(s.spent_fcy, fcyCode)}</span></span>
+            <span className="text-foreground/80">ໃຊ້ <span className="font-bold text-amber-400">{fcySym}{fmtAmt(view.spentFcy, fcyCode)}</span></span>
             <span className="text-muted-foreground/40">·</span>
-            <span className="text-foreground/80">ຍັງເຫຼືອ <span className="font-bold text-emerald-400">{fcySym}{fmtAmt(s.remaining_fcy, fcyCode)}</span></span>
+            <span className="text-foreground/80">ຍັງເຫຼືອ <span className="font-bold text-emerald-400">{fcySym}{fmtAmt(view.remainingFcy, fcyCode)}</span></span>
           </div>
         )}
       </div>
+      {view.isStored && (
+        <div className="mt-2 pt-2 border-t border-border/30 flex flex-col gap-1.5">
+          <div className="flex items-center gap-2 text-[11px] flex-wrap">
+            <span className="text-muted-foreground/60">ສະສາງ:</span>
+            <span className="text-foreground/80">
+              ໃຊ້ຈ່າຍສຸດທິ <span className="font-bold text-foreground">{usdSym}{fmtAmt(view.netExpenseUsd ?? 0, "USD")}</span>
+            </span>
+            <span className="text-muted-foreground/40">·</span>
+            <span className="text-foreground/80">
+              ສົ່ງຄືນ <span className="font-bold text-emerald-400">{usdSym}{fmtAmt(view.returnedUsd ?? 0, "USD")}</span>
+            </span>
+            {view.closingRate != null && view.closingRate > 0 && (
+              <>
+                <span className="text-muted-foreground/40">·</span>
+                <span className="text-muted-foreground/60">
+                  ອັດຕາປິດ: {fmtAmt(view.closingRate, "USD")}
+                </span>
+              </>
+            )}
+          </div>
+          {view.settlementAmount != null && view.settlementAmount !== 0 && (
+            <div className="text-[11px] font-semibold">
+              {view.settlementAmount > 0 ? (
+                <span className="text-amber-400">ບໍລິສັດຈ່າຍຄືນໃຫ້</span>
+              ) : (
+                <span className="text-emerald-400">ສົ່ງເງິນຄືນບໍລິສັດ</span>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -987,9 +1078,10 @@ interface ExchangeLogCardProps {
   tripId: number;
   isLocked: boolean;
   canBypassLock?: boolean;
+  tripStatus?: string;
 }
 
-export default function ExchangeLogCard({ tripId, isLocked, canBypassLock = false }: ExchangeLogCardProps) {
+export default function ExchangeLogCard({ tripId, isLocked, canBypassLock = false, tripStatus }: ExchangeLogCardProps) {
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
 
@@ -1024,7 +1116,7 @@ export default function ExchangeLogCard({ tripId, isLocked, canBypassLock = fals
           )}
         </div>
 
-        <BalanceSummaryCard tripId={tripId} />
+        <BalanceSummaryCard tripId={tripId} tripStatus={tripStatus} />
         {!isLoading && summary.length > 0 && <CurrencySummary summary={summary} />}
 
         {isLoading ? (
