@@ -32,44 +32,52 @@ async function main() {
   console.log(`Found ${rows.length} CLEARED trip(s) with a settlement row.`);
 
   let updated = 0;
+  let failed = 0;
   for (const { tripId } of rows) {
-    const mc = await calculateTripSettlement(tripId);
+    try {
+      const mc = await calculateTripSettlement(tripId);
 
-    // Closing rate = USD obtained per unit of FCY when converting leftover FCY
-    // back to USD (IN exchanges). Null when no FCY was returned. Mirrors the
-    // CLEARED block in routes/trips.ts.
-    const closingRate =
-      mc.returned_fcy_amount > 0
-        ? (mc.returned_fcy_as_usd / mc.returned_fcy_amount).toFixed(4)
-        : null;
+      // Closing rate = USD obtained per unit of FCY when converting leftover FCY
+      // back to USD (IN exchanges). Null when no FCY was returned. Mirrors the
+      // CLEARED block in routes/trips.ts.
+      const closingRate =
+        mc.returned_fcy_amount > 0
+          ? (mc.returned_fcy_as_usd / mc.returned_fcy_amount).toFixed(4)
+          : null;
 
-    await db
-      .update(tripSettlementsTable)
-      .set({
-        advanceUsd: num2(mc.advance_usd),
-        exchangedUsd: num2(mc.exchanged_usd),
-        remainingUsd: num2(mc.remaining_usd),
-        advanceFcy: num2(mc.advance_fcy),
-        spentFcy: num2(mc.spent_fcy),
-        remainingFcy: num2(mc.remaining_fcy),
-        returnedFcyAsUsd: num2(mc.returned_fcy_as_usd),
-        returnedFcy: num2(mc.returned_fcy_amount),
-        returnedUsd: num2(mc.total_returned_usd),
-        netExpenseUsd: num2(mc.net_expense_usd),
-        fcyCode: mc.fcy_code,
-        closingRate,
-      })
-      .where(eq(tripSettlementsTable.tripId, tripId));
+      await db
+        .update(tripSettlementsTable)
+        .set({
+          advanceUsd: num2(mc.advance_usd),
+          exchangedUsd: num2(mc.exchanged_usd),
+          remainingUsd: num2(mc.remaining_usd),
+          advanceFcy: num2(mc.advance_fcy),
+          spentFcy: num2(mc.spent_fcy),
+          remainingFcy: num2(mc.remaining_fcy),
+          returnedFcyAsUsd: num2(mc.returned_fcy_as_usd),
+          returnedFcy: num2(mc.returned_fcy_amount),
+          returnedUsd: num2(mc.total_returned_usd),
+          netExpenseUsd: num2(mc.net_expense_usd),
+          fcyCode: mc.fcy_code,
+          closingRate,
+        })
+        .where(eq(tripSettlementsTable.tripId, tripId));
 
-    updated += 1;
-    console.log(
-      `  trip #${tripId}: advanceUsd=${num2(mc.advance_usd)} fcy=${mc.fcy_code ?? "-"} ` +
-        `spentFcy=${num2(mc.spent_fcy)} netExpenseUsd=${num2(mc.net_expense_usd)} ` +
-        `closingRate=${closingRate ?? "-"}`,
-    );
+      updated += 1;
+      console.log(
+        `  trip #${tripId}: advanceUsd=${num2(mc.advance_usd)} fcy=${mc.fcy_code ?? "-"} ` +
+          `spentFcy=${num2(mc.spent_fcy)} netExpenseUsd=${num2(mc.net_expense_usd)} ` +
+          `closingRate=${closingRate ?? "-"}`,
+      );
+    } catch (err) {
+      failed += 1;
+      console.error(`  trip #${tripId}: SKIPPED — ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
-  console.log(`Backfill complete. Updated ${updated} settlement row(s).`);
+  console.log(
+    `Backfill complete. Updated ${updated} settlement row(s), skipped ${failed} due to errors.`,
+  );
   process.exit(0);
 }
 
