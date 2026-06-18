@@ -36,6 +36,43 @@ const FAILURE_THRESHOLD = (() => {
   return n;
 })();
 
+/**
+ * Send a Slack notification via an incoming webhook URL.
+ * No-ops silently when BACKFILL_SLACK_WEBHOOK_URL is not set.
+ * Exported for unit testing.
+ */
+export async function notifySlack(
+  total: number,
+  failed: number,
+  logsUrl: string,
+): Promise<void> {
+  const webhookUrl = process.env.BACKFILL_SLACK_WEBHOOK_URL;
+  if (!webhookUrl) return;
+
+  const text =
+    `:warning: *Backfill settlement-breakdown exceeded failure threshold*\n` +
+    `• Trips processed: ${total}\n` +
+    `• Failures: ${failed} (threshold: ${FAILURE_THRESHOLD})\n` +
+    `• <${logsUrl}|View logs>`;
+
+  try {
+    const res = await fetch(webhookUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+    });
+    if (!res.ok) {
+      console.warn(
+        `Slack notification failed: HTTP ${res.status} ${res.statusText}`,
+      );
+    }
+  } catch (err) {
+    console.warn(
+      `Slack notification error: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+}
+
 export interface BackfillResult {
   updated: number;
   failed: number;
@@ -106,6 +143,7 @@ export async function backfill(): Promise<BackfillResult> {
 
 async function main() {
   const { updated, failed } = await backfill();
+  const total = updated + failed;
   console.log(
     `Backfill complete. Updated ${updated} settlement row(s), skipped ${failed} due to errors.`,
   );
@@ -115,6 +153,12 @@ async function main() {
       `ERROR: ${failed} trip(s) failed, which exceeds the allowed threshold of ${FAILURE_THRESHOLD}. ` +
         `Set BACKFILL_FAILURE_THRESHOLD=${failed} to suppress this exit code.`,
     );
+
+    const logsUrl =
+      process.env.BACKFILL_LOGS_URL ??
+      "https://replit.com/@workspace/expense-tracker";
+    await notifySlack(total, failed, logsUrl);
+
     process.exit(1);
   }
 

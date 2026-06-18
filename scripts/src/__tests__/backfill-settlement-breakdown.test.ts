@@ -8,7 +8,7 @@
  * - A single bad trip does NOT abort processing of the remaining trips
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // ---------------------------------------------------------------------------
 // Hoist mock control handles so they are available inside vi.mock() factories
@@ -62,7 +62,7 @@ vi.mock("@workspace/api-server/src/services/settlementCalculator", () => ({
 // ---------------------------------------------------------------------------
 // Import the function under test AFTER mocks are registered
 // ---------------------------------------------------------------------------
-import { backfill } from "../backfill-settlement-breakdown";
+import { backfill, notifySlack } from "../backfill-settlement-breakdown";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -198,5 +198,81 @@ describe("backfill()", () => {
 
     expect(result.updated).toBe(1);
     expect(result.failed).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// notifySlack() tests
+// ---------------------------------------------------------------------------
+
+describe("notifySlack()", () => {
+  const originalEnv = process.env;
+
+  beforeEach(() => {
+    process.env = { ...originalEnv };
+    vi.stubGlobal("fetch", vi.fn());
+  });
+
+  afterEach(() => {
+    process.env = originalEnv;
+    vi.unstubAllGlobals();
+  });
+
+  it("does nothing when BACKFILL_SLACK_WEBHOOK_URL is not set", async () => {
+    delete process.env.BACKFILL_SLACK_WEBHOOK_URL;
+
+    await notifySlack(5, 2, "https://example.com/logs");
+
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("POSTs to the webhook URL when configured", async () => {
+    process.env.BACKFILL_SLACK_WEBHOOK_URL = "https://hooks.slack.com/test";
+    const mockFetch = vi.mocked(fetch);
+    mockFetch.mockResolvedValue(new Response(null, { status: 200 }));
+
+    await notifySlack(10, 3, "https://example.com/logs");
+
+    expect(mockFetch).toHaveBeenCalledOnce();
+    const [url, init] = mockFetch.mock.calls[0];
+    expect(url).toBe("https://hooks.slack.com/test");
+    expect((init as RequestInit).method).toBe("POST");
+  });
+
+  it("notification body includes trip count, failure count, and logs URL", async () => {
+    process.env.BACKFILL_SLACK_WEBHOOK_URL = "https://hooks.slack.com/test";
+    const mockFetch = vi.mocked(fetch);
+    mockFetch.mockResolvedValue(new Response(null, { status: 200 }));
+
+    await notifySlack(8, 4, "https://example.com/my-logs");
+
+    const body = JSON.parse((mockFetch.mock.calls[0][1] as RequestInit).body as string);
+    expect(body.text).toContain("8");
+    expect(body.text).toContain("4");
+    expect(body.text).toContain("https://example.com/my-logs");
+  });
+
+  it("warns but does not throw when the webhook returns a non-2xx status", async () => {
+    process.env.BACKFILL_SLACK_WEBHOOK_URL = "https://hooks.slack.com/test";
+    const mockFetch = vi.mocked(fetch);
+    mockFetch.mockResolvedValue(new Response(null, { status: 500, statusText: "Internal Server Error" }));
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await expect(notifySlack(5, 2, "https://example.com/logs")).resolves.toBeUndefined();
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("500"));
+
+    warnSpy.mockRestore();
+  });
+
+  it("warns but does not throw when fetch itself throws a network error", async () => {
+    process.env.BACKFILL_SLACK_WEBHOOK_URL = "https://hooks.slack.com/test";
+    const mockFetch = vi.mocked(fetch);
+    mockFetch.mockRejectedValue(new Error("network failure"));
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await expect(notifySlack(5, 2, "https://example.com/logs")).resolves.toBeUndefined();
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("network failure"));
+
+    warnSpy.mockRestore();
   });
 });
