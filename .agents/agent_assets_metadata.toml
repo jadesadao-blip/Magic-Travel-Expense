@@ -1,8 +1,31 @@
 uploads = []
-outputs = []
 
 [[generated]]
 id = "Pf-wJL11iaEt_6OJ4aPB2"
 uri = "file://artifacts/expense-tracker-mobile/assets/images/icon.png"
 type = "image"
 title = "generated_image"
+
+[[generated]]
+id = "WRO9INRHXRV2nl-BnOFh1"
+uri = "file://artifacts/expense-tracker-mobile/assets/icon.png"
+type = "image"
+title = "generated_image"
+
+[[generated]]
+id = "FbI4n-9nv3nKM0XqOfoyL"
+uri = "file://artifacts/expense-tracker-mobile/assets/splash.png"
+type = "image"
+title = "generated_image"
+
+[[outputs]]
+id = "o-WFPDMOEe0dKFvAPgEgW"
+uri = "file://artifacts/expense-tracker-mobile/assets/icon.png"
+type = "image"
+title = "App Icon (1024×1024)"
+
+[[outputs]]
+id = "pem5UK2Yr-dRCmrQU7jk2"
+uri = "file://artifacts/expense-tracker-mobile/assets/splash.png"
+type = "image"
+title = "Splash Screen"

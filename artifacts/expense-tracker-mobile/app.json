@@ -1,27 +1,29 @@
 {
   "expo": {
     "name": "Magic Travel Expense Manager",
-    "slug": "magicexpensetracker",
+    "slug": "magic-travel-expense",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/icon.png",
     "scheme": "magicexpensetracker",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "splash": {
-      "image": "./assets/images/icon.png",
+      "image": "./assets/splash.png",
       "resizeMode": "contain",
       "backgroundColor": "#000000"
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.magicexpensetracker.app"
+      "bundleIdentifier": "com.aidc.magictravelexpense",
+      "buildNumber": "1"
     },
     "android": {
-      "package": "com.magicexpensetracker.app"
+      "package": "com.aidc.magictravelexpense",
+      "versionCode": 1
     },
     "web": {
-      "favicon": "./assets/images/icon.png"
+      "favicon": "./assets/icon.png"
     },
     "plugins": [
       [
