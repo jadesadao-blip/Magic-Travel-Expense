@@ -74,6 +74,24 @@ const state = vi.hoisted(() => ({
   // Spent total (LAK) returned from spentByTrips; drives settlement amount.
   tripSpentLak: 0,
 
+  // Captures what was passed to db.insert(tripSettlementsTable).values(...)
+  insertedSettlementValues: null as Record<string, unknown> | null,
+
+  // Returned from the mocked calculateTripSettlement (CLEARED path)
+  settlementResult: {
+    advance_usd: 0,
+    exchanged_usd: 0,
+    remaining_usd: 0,
+    advance_fcy: 0,
+    spent_fcy: 0,
+    remaining_fcy: 0,
+    returned_fcy_as_usd: 0,
+    returned_fcy_amount: 0,
+    total_returned_usd: 0,
+    net_expense_usd: 0,
+    fcy_code: null as string | null,
+  } as Record<string, unknown>,
+
   // Call counters reset in beforeEach
   selectCallCount: 0,
   updateCallCount: 0,
@@ -162,6 +180,12 @@ vi.mock("../lib/tripData", () => ({
   serializeExpense: vi.fn(),
   attachmentsByExpenses: async () => new Map(),
   lakRate: () => 1,
+}));
+
+// The CLEARED path calls calculateTripSettlement to build the multi-currency
+// breakdown. Mock it so tests can assert the stored record mirrors its output.
+vi.mock("../services/settlementCalculator", () => ({
+  calculateTripSettlement: async () => state.settlementResult,
 }));
 
 // ---------------------------------------------------------------------------
@@ -263,7 +287,9 @@ vi.mock("@workspace/db", () => ({
         values: function (values: unknown) {
           if (table.__table === "notifications") {
             state.insertedNotificationValues = values as Record<string, unknown>;
-          } else if (table.__table !== "tripSettlements") {
+          } else if (table.__table === "tripSettlements") {
+            state.insertedSettlementValues = values as Record<string, unknown>;
+          } else {
             state.insertCallCount++;
             state.insertedHistoryValues = values as Record<string, unknown>;
           }
@@ -503,6 +529,20 @@ describe("POST /api/trips/:tripId/status — audit row insertion", () => {
     state.secondSelectResult = [];
     state.updatedTripRow = makeTripRow({ status: "SUBMITTED" });
     state.insertedHistoryValues = null;
+    state.insertedSettlementValues = null;
+    state.settlementResult = {
+      advance_usd: 0,
+      exchanged_usd: 0,
+      remaining_usd: 0,
+      advance_fcy: 0,
+      spent_fcy: 0,
+      remaining_fcy: 0,
+      returned_fcy_as_usd: 0,
+      returned_fcy_amount: 0,
+      total_returned_usd: 0,
+      net_expense_usd: 0,
+      fcy_code: null,
+    };
     state.requestingUser = {
       id: 1,
       role: "EMPLOYEE",
@@ -722,6 +762,108 @@ describe("POST /api/trips/:tripId/status — audit row insertion", () => {
     expect(res.status).toBe(200);
     expect(state.insertedHistoryValues).toMatchObject({
       toStatus: "CLEARED",
+    });
+  });
+
+  it("persists the full multi-currency breakdown when clearing a currency-exchange trip", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      id: 7,
+      role: "FINANCE",
+      fullName: "Finance User",
+    };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "APPROVED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    state.updatedTripRow = makeTripRow({ status: "CLEARED" });
+    // A trip with a USD advance exchanged into THB, partially spent, with some
+    // THB returned to USD. Mirrors what the settlement preview computes.
+    state.settlementResult = {
+      advance_usd: 1000,
+      exchanged_usd: 800,
+      remaining_usd: 200,
+      advance_fcy: 28000,
+      spent_fcy: 20000,
+      remaining_fcy: 3000,
+      returned_fcy_as_usd: 140,
+      returned_fcy_amount: 5000,
+      total_returned_usd: 340,
+      net_expense_usd: 660,
+      fcy_code: "THB",
+    };
+
+    // Zero LAK balance (no spend/advance) so CASH alone satisfies validation.
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
+
+    expect(res.status).toBe(200);
+    // The stored settlement must mirror the calculator output exactly. Numeric
+    // columns are written as fixed-precision strings.
+    expect(state.insertedSettlementValues).toMatchObject({
+      tripId: 42,
+      advanceUsd: "1000.00",
+      exchangedUsd: "800.00",
+      remainingUsd: "200.00",
+      advanceFcy: "28000.00",
+      spentFcy: "20000.00",
+      remainingFcy: "3000.00",
+      returnedFcyAsUsd: "140.00",
+      returnedUsd: "340.00",
+      returnedFcy: "5000.00",
+      netExpenseUsd: "660.00",
+      fcyCode: "THB",
+      // closing rate = returned_fcy_as_usd / returned_fcy_amount = 140/5000
+      closingRate: "0.0280",
+    });
+    // Single-currency fields stay populated for backward compatibility.
+    expect(state.insertedSettlementValues).toMatchObject({
+      actualTotalLak: expect.any(Number),
+      advanceAmountLak: expect.any(Number),
+      settlementAmount: expect.any(Number),
+      paymentMethod: "CASH",
+    });
+  });
+
+  it("leaves closing rate null when no foreign currency was returned", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      id: 7,
+      role: "FINANCE",
+      fullName: "Finance User",
+    };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "APPROVED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    state.updatedTripRow = makeTripRow({ status: "CLEARED" });
+    state.settlementResult = {
+      advance_usd: 500,
+      exchanged_usd: 0,
+      remaining_usd: 500,
+      advance_fcy: 0,
+      spent_fcy: 0,
+      remaining_fcy: 0,
+      returned_fcy_as_usd: 0,
+      returned_fcy_amount: 0,
+      total_returned_usd: 500,
+      net_expense_usd: 0,
+      fcy_code: null,
+    };
+
+    // Zero LAK balance (no spend/advance) so CASH alone satisfies validation.
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
+
+    expect(res.status).toBe(200);
+    expect(state.insertedSettlementValues).toMatchObject({
+      advanceUsd: "500.00",
+      remainingUsd: "500.00",
+      returnedUsd: "500.00",
+      fcyCode: null,
+      closingRate: null,
     });
   });
 

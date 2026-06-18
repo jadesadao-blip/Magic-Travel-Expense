@@ -682,8 +682,15 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
     // Compute the full multi-currency breakdown from the SAME calculator the
     // settlement preview uses, so the stored record always matches the preview.
     const mc = await calculateTripSettlement(updated.id);
-    const numOrNull = (v: number): string | null =>
-      Number.isFinite(v) ? String(v) : null;
+    // Numeric columns are stored as strings; map calculator output → DB columns.
+    // scale=2 for amounts, scale=4 for the closing rate.
+    const num2 = (v: number): string => (Number.isFinite(v) ? v.toFixed(2) : "0.00");
+    // Closing rate = USD obtained per unit of FCY when converting leftover FCY
+    // back to USD (IN exchanges). Null when no FCY was returned.
+    const closingRate =
+      mc.returned_fcy_amount > 0
+        ? (mc.returned_fcy_as_usd / mc.returned_fcy_amount).toFixed(4)
+        : null;
 
     await db
       .delete(tripSettlementsTable)
@@ -701,17 +708,18 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
       settledById: user.id,
       settledAt: new Date(),
       // Multi-currency breakdown (same source as settlement-preview)
-      advanceUsd: numOrNull(mc.advance_usd),
-      exchangedUsd: numOrNull(mc.exchanged_usd),
-      remainingUsd: numOrNull(mc.remaining_usd),
-      advanceFcy: numOrNull(mc.advance_fcy),
-      spentFcy: numOrNull(mc.spent_fcy),
-      remainingFcy: numOrNull(mc.remaining_fcy),
-      returnedFcyAsUsd: numOrNull(mc.returned_fcy_as_usd),
-      returnedFcy: numOrNull(mc.returned_fcy_amount),
-      returnedUsd: numOrNull(mc.total_returned_usd),
-      netExpenseUsd: numOrNull(mc.net_expense_usd),
+      advanceUsd: num2(mc.advance_usd),
+      exchangedUsd: num2(mc.exchanged_usd),
+      remainingUsd: num2(mc.remaining_usd),
+      advanceFcy: num2(mc.advance_fcy),
+      spentFcy: num2(mc.spent_fcy),
+      remainingFcy: num2(mc.remaining_fcy),
+      returnedFcyAsUsd: num2(mc.returned_fcy_as_usd),
+      returnedFcy: num2(mc.returned_fcy_amount),
+      returnedUsd: num2(mc.total_returned_usd),
+      netExpenseUsd: num2(mc.net_expense_usd),
       fcyCode: mc.fcy_code,
+      closingRate,
     });
   }
 

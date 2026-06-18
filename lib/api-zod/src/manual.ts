@@ -58,6 +58,20 @@ export const TripSettlementRecord = zod.object({
   settledById: zod.number().nullish(),
   settledAt: zod.coerce.date().nullish(),
   createdAt: zod.coerce.date(),
+  // Multi-currency settlement breakdown. Stored as Postgres numeric columns,
+  // which serialize as strings, so coerce them back to numbers for the client.
+  advanceUsd: zod.coerce.number().nullish(),
+  exchangedUsd: zod.coerce.number().nullish(),
+  remainingUsd: zod.coerce.number().nullish(),
+  advanceFcy: zod.coerce.number().nullish(),
+  spentFcy: zod.coerce.number().nullish(),
+  remainingFcy: zod.coerce.number().nullish(),
+  returnedFcyAsUsd: zod.coerce.number().nullish(),
+  returnedUsd: zod.coerce.number().nullish(),
+  returnedFcy: zod.coerce.number().nullish(),
+  fcyCode: zod.string().nullish(),
+  closingRate: zod.coerce.number().nullish(),
+  netExpenseUsd: zod.coerce.number().nullish(),
 });
 
 export const GetTripSettlementParams = zod.object({
