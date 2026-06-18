@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   updateFn: vi.fn(),
   uploadFn: vi.fn(),
   scanFn: vi.fn(),
+  deleteFn: vi.fn(),
 }));
 
 vi.mock("@workspace/api-client-react", async () => {
@@ -52,7 +53,7 @@ vi.mock("@workspace/api-client-react", async () => {
     }),
     useDeleteExpense: () => ({
       isPending: false,
-      mutate: vi.fn(),
+      mutate: mocks.deleteFn,
     }),
     useRequestUploadUrl: () => ({
       isPending: false,
@@ -155,6 +156,45 @@ describe("EditExpenseModal date field — initial population (TZ=America/New_Yor
       expect(dateInput.value).toBe(dateStr);
       unmount();
     }
+  });
+});
+
+describe("EditExpenseModal — delete flow", () => {
+  it("shows the delete-confirm dialog after clicking the delete button", async () => {
+    const user = userEvent.setup();
+    renderModal(makeExpense("2026-01-15"));
+
+    expect(screen.queryByTestId("button-delete-confirm")).toBeNull();
+    expect(screen.queryByTestId("button-delete-cancel")).toBeNull();
+
+    await user.click(screen.getByTestId("button-delete-expense"));
+
+    expect(screen.getByTestId("button-delete-confirm")).toBeTruthy();
+    expect(screen.getByTestId("button-delete-cancel")).toBeTruthy();
+  });
+
+  it("does NOT call useDeleteExpense when the user cancels after the confirm dialog appears", async () => {
+    const user = userEvent.setup();
+    renderModal(makeExpense("2026-01-15"));
+
+    await user.click(screen.getByTestId("button-delete-expense"));
+    expect(screen.getByTestId("button-delete-cancel")).toBeTruthy();
+
+    await user.click(screen.getByTestId("button-delete-cancel"));
+
+    expect(mocks.deleteFn).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("button-delete-confirm")).toBeNull();
+  });
+
+  it("calls useDeleteExpense with the correct expenseId when the user confirms", async () => {
+    const user = userEvent.setup();
+    renderModal(makeExpense("2026-01-15"));
+
+    await user.click(screen.getByTestId("button-delete-expense"));
+    await user.click(screen.getByTestId("button-delete-confirm"));
+
+    expect(mocks.deleteFn).toHaveBeenCalledTimes(1);
+    expect(mocks.deleteFn).toHaveBeenCalledWith({ expenseId: 42 });
   });
 });
 
