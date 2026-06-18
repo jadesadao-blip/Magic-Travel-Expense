@@ -4,8 +4,7 @@ import {
   useGetTrip,
   useGetTripSummary,
 } from "@workspace/api-client-react";
-import { format } from "date-fns";
-import { parseLocalDate } from "@/utils/date";
+import { formatLocalDate, parseLocalDate } from "@/utils/date";
 import { useLocalSearchParams } from "expo-router";
 import { ChevronDown } from "lucide-react-native";
 import React, { useEffect, useRef, useState } from "react";
@@ -529,7 +528,7 @@ export default function TripSummaryScreen() {
                       {rec.givenByName ?? "—"}
                     </Text>
                     <Text style={s.advanceDate}>
-                      {format(parseLocalDate(rec.givenAt), "dd/MM/yyyy")}
+                      {formatLocalDate(rec.givenAt)}
                     </Text>
                   </View>
                   <View style={s.advanceSummaryRight}>
@@ -545,7 +544,7 @@ export default function TripSummaryScreen() {
                     <View style={s.detailRow}>
                       <Text style={s.detailLabel}>ວັນທີ</Text>
                       <Text style={s.detailValue}>
-                        {format(parseLocalDate(rec.givenAt), "dd/MM/yyyy")}
+                        {formatLocalDate(rec.givenAt)}
                       </Text>
                     </View>
                     <View style={s.detailRow}>

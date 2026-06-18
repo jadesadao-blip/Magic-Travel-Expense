@@ -28,6 +28,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/hooks/useColors";
+import { formatLocalDate } from "@/utils/date";
 import { AddExpenseSheet } from "@/components/AddExpenseSheet";
 import { AndroidActionSheet } from "@/components/AndroidActionSheet";
 import { TripDetailSkeleton } from "@/components/TripDetailSkeleton";
@@ -705,7 +706,7 @@ export default function TripDetailScreen() {
                           }}
                         />
                       )}
-                      <Text style={s.dayDate}>{day.date}</Text>
+                      <Text style={s.dayDate}>{formatLocalDate(day.date)}</Text>
                       <Text style={[s.dayTotal, dayOver && { color: colors.destructive }]}>
                         {formatLak(day.totalLak)}
                       </Text>
