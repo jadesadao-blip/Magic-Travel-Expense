@@ -3,6 +3,7 @@ import { useUser } from "@clerk/clerk-react";
 import { useQuery } from "@tanstack/react-query";
 import { useGetDashboard, getGetDashboardQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey, useListTrips, getListTripsQueryKey, customFetch, type Trip } from "@workspace/api-client-react";
 import { format } from "date-fns";
+import { parseLocalDate } from "@/lib/date";
 import { Link } from "wouter";
 import { Plus, Plane, MapPin, Calendar, TrendingUp, Clock, Wallet, AlertTriangle, CheckCircle, Banknote, BarChart3, ChevronRight, Crown, Users } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -345,7 +346,7 @@ export default function Dashboard() {
                     <StatusBadge status={trip.status} />
                   </div>
                   <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span className="flex items-center gap-1"><Calendar className="w-3 h-3" />{format(new Date(trip.startDate), "dd MMM")} → {format(new Date(trip.endDate), "dd MMM yyyy")}</span>
+                    <span className="flex items-center gap-1"><Calendar className="w-3 h-3" />{format(parseLocalDate(trip.startDate), "dd MMM")} → {format(parseLocalDate(trip.endDate), "dd MMM yyyy")}</span>
                     <span className="font-num font-bold text-foreground">{formatMoney(trip.totalBudget ?? 0)}</span>
                   </div>
                 </div>
@@ -375,7 +376,7 @@ export default function Dashboard() {
                     <StatusBadge status={trip.status} />
                   </div>
                   <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span className="flex items-center gap-1"><Calendar className="w-3 h-3" />{format(new Date(trip.startDate), "dd MMM")} → {format(new Date(trip.endDate), "dd MMM yyyy")}</span>
+                    <span className="flex items-center gap-1"><Calendar className="w-3 h-3" />{format(parseLocalDate(trip.startDate), "dd MMM")} → {format(parseLocalDate(trip.endDate), "dd MMM yyyy")}</span>
                     <span className="font-num font-bold text-foreground">{formatMoney(trip.totalBudget ?? 0)}</span>
                   </div>
                 </div>
@@ -675,7 +676,7 @@ export default function Dashboard() {
                       <div className="flex items-center gap-1.5 text-muted-foreground">
                         <Calendar className="w-3.5 h-3.5 shrink-0" />
                         <span className="text-xs truncate">
-                          {format(new Date(trip.startDate), "dd MMM")} → {format(new Date(trip.endDate), "dd MMM yyyy")}
+                          {format(parseLocalDate(trip.startDate), "dd MMM")} → {format(parseLocalDate(trip.endDate), "dd MMM yyyy")}
                         </span>
                       </div>
 

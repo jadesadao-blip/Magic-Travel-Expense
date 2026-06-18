@@ -4,6 +4,7 @@ import { useListTrips, getListTripsQueryKey } from "@workspace/api-client-react"
 import type { Trip } from "@workspace/api-client-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
+import { parseLocalDate } from "@/lib/date";
 import { CheckCircle, MapPin, Calendar, User } from "lucide-react";
 
 const formatMoney = (val: number) =>
@@ -93,9 +94,9 @@ export default function ApprovalsPage() {
                     )}
                     <span className="flex items-center gap-1 shrink-0">
                       <Calendar className="w-3 h-3 shrink-0" />
-                      {format(new Date(trip.startDate), "dd MMM")}
+                      {format(parseLocalDate(trip.startDate), "dd MMM")}
                       {" → "}
-                      {format(new Date(trip.endDate), "dd MMM yyyy")}
+                      {format(parseLocalDate(trip.endDate), "dd MMM yyyy")}
                     </span>
                     {trip.createdAt && (
                       <span className="text-[10px] text-muted-foreground shrink-0">

@@ -12,6 +12,7 @@ import {
   type AttachmentInput,
 } from "@workspace/api-client-react";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
+import { parseLocalDate } from "@/lib/date";
 import {
   Dialog,
   DialogContent,
@@ -103,8 +104,8 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const minDate = toDateInput(new Date(trip.startDate));
-  const maxDate = toDateInput(new Date(trip.endDate));
+  const minDate = toDateInput(parseLocalDate(trip.startDate));
+  const maxDate = toDateInput(parseLocalDate(trip.endDate));
 
   const currencyOptions = useMemo(() => {
     const set = new Set<string>(["LAK", trip.baseCurrency]);

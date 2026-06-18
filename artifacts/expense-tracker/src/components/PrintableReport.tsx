@@ -1,5 +1,6 @@
 import React from "react";
 import { differenceInCalendarDays, format } from "date-fns";
+import { parseLocalDate } from "@/lib/date";
 import { Receipt } from "lucide-react";
 import type { TripSummary } from "@workspace/api-client-react";
 import { categoryLabel } from "@/lib/utils";
@@ -57,8 +58,8 @@ export default function PrintableReport({
   summary: TripSummary;
   trip?: TripProp;
 }) {
-  const startDate = trip?.startDate ? new Date(trip.startDate) : null;
-  const endDate = trip?.endDate ? new Date(trip.endDate) : null;
+  const startDate = trip?.startDate ? parseLocalDate(trip.startDate) : null;
+  const endDate = trip?.endDate ? parseLocalDate(trip.endDate) : null;
   const totalDays =
     startDate && endDate
       ? differenceInCalendarDays(endDate, startDate) + 1
@@ -323,7 +324,7 @@ export default function PrintableReport({
           {summary.days.map((day) => (
             <div key={day.dayNumber} style={{ marginBottom: "14px", pageBreakInside: "avoid" }}>
               <div style={{ fontWeight: 700, fontSize: "10pt", borderBottom: "1px solid #ddd", paddingBottom: "3px", marginBottom: "4px", color: "#333" }}>
-                ມື້ທີ {day.dayNumber} — {format(new Date(day.date), "dd/MM/yyyy")} &nbsp;·&nbsp; ລວມ {fmtMoney(day.totalLak)}
+                ມື້ທີ {day.dayNumber} — {format(parseLocalDate(day.date), "dd/MM/yyyy")} &nbsp;·&nbsp; ລວມ {fmtMoney(day.totalLak)}
               </div>
               {day.expenses.map((exp) => (
                 <div

@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useRoute, useLocation } from "wouter";
 import { differenceInCalendarDays, format } from "date-fns";
+import { parseLocalDate } from "@/lib/date";
 import {
   useGetTripSummary,
   getGetTripSummaryQueryKey,
@@ -130,8 +131,8 @@ export default function TripSummary() {
     );
   }
 
-  const startDate = trip?.startDate ? new Date(trip.startDate) : null;
-  const endDate = trip?.endDate ? new Date(trip.endDate) : null;
+  const startDate = trip?.startDate ? parseLocalDate(trip.startDate) : null;
+  const endDate = trip?.endDate ? parseLocalDate(trip.endDate) : null;
   const totalDays = startDate && endDate
     ? differenceInCalendarDays(endDate, startDate) + 1
     : null;
@@ -432,7 +433,7 @@ export default function TripSummary() {
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-medium truncate">{exp.description || "—"}</div>
                         <div className="text-xs text-muted-foreground">
-                          {format(new Date(exp.expenseDate), "dd/MM/yyyy")}
+                          {format(parseLocalDate(exp.expenseDate), "dd/MM/yyyy")}
                           {exp.recordedBy && <span> · {exp.recordedBy}</span>}
                           {exp.remark && <span> · {exp.remark}</span>}
                         </div>

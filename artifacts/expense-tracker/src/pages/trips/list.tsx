@@ -4,6 +4,7 @@ import { getListTripsQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey } fr
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
+import { parseLocalDate } from "@/lib/date";
 import { MapPin, Calendar, Plane, AlertTriangle, Trash2, Search, ChevronLeft, ChevronRight, Building2, X, FileX, Globe, Users2, CheckSquare, Square, MoreVertical, Pencil } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTrips } from "@/hooks/useTrips";
@@ -394,7 +395,7 @@ export default function TripsList() {
                       <div className="flex items-center gap-1.5 text-muted-foreground">
                         <Calendar className="w-3.5 h-3.5 shrink-0" />
                         <span className="text-xs truncate">
-                          {format(new Date(trip.startDate), "dd MMM")} → {format(new Date(trip.endDate), "dd MMM yyyy")}
+                          {format(parseLocalDate(trip.startDate), "dd MMM")} → {format(parseLocalDate(trip.endDate), "dd MMM yyyy")}
                         </span>
                       </div>
 

@@ -18,6 +18,7 @@ import {
 } from "@workspace/api-client-react";
 import type { TripCollaborator } from "@workspace/api-client-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { parseLocalDate } from "@/lib/date";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -679,9 +680,9 @@ export default function TripDetail() {
                 </div>
               )}
               <p className="text-xs text-muted-foreground mt-0.5">
-                {format(new Date(trip.startDate), "dd/MM/yyyy")}
+                {format(parseLocalDate(trip.startDate), "dd/MM/yyyy")}
                 {" – "}
-                {format(new Date(trip.endDate), "dd/MM/yyyy")}
+                {format(parseLocalDate(trip.endDate), "dd/MM/yyyy")}
                 {trip.destination ? ` · ${trip.destination}` : ""}
               </p>
             </div>
@@ -1576,7 +1577,7 @@ export default function TripDetail() {
                       />
                       <Badge variant="secondary" className="font-bold text-xs">ມື້ທີ {day.dayNumber}</Badge>
                       <span className="text-[10px] text-muted-foreground">
-                        {format(new Date(day.date), "dd/MM/yyyy")}
+                        {format(parseLocalDate(day.date), "dd/MM/yyyy")}
                       </span>
                     </div>
                     <div className="flex items-center gap-2 text-xs">
