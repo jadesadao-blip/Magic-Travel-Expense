@@ -1,0 +1,589 @@
+/**
+ * Dedicated integration tests for the APPROVED→CLEARED status-update block.
+ *
+ * Covers:
+ *   POST /api/trips/:tripId/status  { status: "CLEARED" }
+ *
+ *   Multi-currency write path
+ *     - All multi-currency columns (advanceUsd, fcyCode, closingRate, …) are
+ *       written correctly from calculateTripSettlement output
+ *     - closingRate is derived as returned_fcy_as_usd / returned_fcy_amount
+ *     - closingRate is null when no FCY was returned (returned_fcy_amount === 0)
+ *     - LAK single-currency columns (actualTotalLak, advanceAmountLak,
+ *       settlementAmount, paymentMethod) are always written alongside the
+ *       multi-currency breakdown
+ *
+ *   Error path
+ *     - A rejection from calculateTripSettlement returns 500
+ *     - After the 500 the settlement row is NOT written to the DB
+ *
+ *   Access-control guards (focused subset)
+ *     - FINANCE role may clear an APPROVED trip
+ *     - ADMIN role may clear an APPROVED trip
+ *     - EMPLOYEE (non-finance) receives 403
+ *     - Attempting to clear a non-APPROVED trip (e.g. SUBMITTED) receives 403
+ *
+ * All DB interactions are stubbed — no real Postgres calls are made.
+ */
+
+import type { DbMockModule } from "./helpers/dbMock";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import request from "supertest";
+
+// ---------------------------------------------------------------------------
+// Hoisted shared state — created BEFORE vi.mock() factories run
+// ---------------------------------------------------------------------------
+
+const state = vi.hoisted(() => ({
+  requestingUser: {
+    id: 7,
+    role: "FINANCE" as string,
+    clerkUserId: "finance_clerk_user",
+    fullName: "Finance User",
+    email: null as string | null,
+  },
+
+  // Returned by loadTripWithOwner — null forces a 404
+  tripWithOwner: null as null | { trip: Record<string, unknown>; ownerName: string },
+
+  // Returned by the trips UPDATE … RETURNING
+  updatedTripRow: null as null | Record<string, unknown>,
+
+  // Captures the values passed to db.insert(tripSettlementsTable).values(…)
+  insertedSettlementValues: null as Record<string, unknown> | null,
+
+  // Captures the values passed to db.insert(tripStatusHistoryTable).values(…)
+  insertedHistoryValues: null as Record<string, unknown> | null,
+
+  // Spent total (LAK) used by spentByTrips
+  tripSpentLak: 0,
+
+  // Advance cash total (LAK) from advance_cash_records aggregate
+  advanceTotalLak: 0,
+
+  // Return value of calculateTripSettlement — override per-test for multi-currency scenarios
+  settlementResult: {
+    advance_usd: 0,
+    exchanged_usd: 0,
+    remaining_usd: 0,
+    advance_fcy: 0,
+    spent_fcy: 0,
+    remaining_fcy: 0,
+    returned_fcy_as_usd: 0,
+    returned_fcy_amount: 0,
+    total_returned_usd: 0,
+    net_expense_usd: 0,
+    fcy_code: null as string | null,
+  } as Record<string, unknown>,
+
+  // When true, calculateTripSettlement will throw instead of resolving
+  settlementShouldThrow: false,
+
+  // Call counters reset in beforeEach
+  insertCallCount: 0,
+}));
+
+// ---------------------------------------------------------------------------
+// Module mocks
+// ---------------------------------------------------------------------------
+
+vi.mock("pino-http", () => ({
+  default: () => (req: any, _res: any, next: any) => {
+    req.log = { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
+    next();
+  },
+}));
+
+vi.mock("../lib/logger", () => ({
+  logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
+}));
+
+vi.mock("@clerk/express", () => ({
+  clerkMiddleware: () => (_req: any, _res: any, next: any) => next(),
+  getAuth: () => ({ userId: "finance_clerk_user" }),
+  clerkClient: {},
+}));
+
+vi.mock("../lib/auth", () => ({
+  requireAuth: (req: any, _res: any, next: any) => {
+    req.appUser = { ...state.requestingUser };
+    next();
+  },
+  canSeeAllTrips: (user: any) =>
+    ["MANAGER", "PRESIDENT", "FINANCE", "ADMIN", "SUPER_ADMIN"].includes(user.role),
+  isSuperAdmin: (user: any) => user.role === "SUPER_ADMIN",
+}));
+
+vi.mock("../lib/tripPermissions", () => ({
+  getTripRole: async (_tripId: number, userId: number) => {
+    if (state.tripWithOwner && state.tripWithOwner.trip.ownerId === userId) return "OWNER";
+    return null;
+  },
+  canEditExpenses: () => true,
+  canSubmitTrip: () => false,
+}));
+
+vi.mock("../lib/tripData", () => ({
+  budgetByTrips: async (tripIds: number[]) => {
+    const m = new Map<number, number>();
+    for (const id of tripIds) m.set(id, 0);
+    return m;
+  },
+  spentByTrips: async (tripIds: number[]) => {
+    const m = new Map<number, number>();
+    for (const id of tripIds) m.set(id, state.tripSpentLak);
+    return m;
+  },
+  spentByCategories: async () => new Map<number, number>(),
+  serializeTrip: (trip: any, ownerName: string, totalBudget: number, totalSpent: number) => ({
+    id: trip.id,
+    tripName: trip.tripName,
+    destination: trip.destination,
+    startDate: trip.startDate,
+    endDate: trip.endDate,
+    baseCurrency: trip.baseCurrency,
+    status: trip.status,
+    ownerId: trip.ownerId,
+    ownerName,
+    totalBudget,
+    totalSpent,
+    exchangeRates: trip.exchangeRates ?? [],
+    createdAt: trip.createdAt,
+    planEdited: trip.planEdited ?? false,
+  }),
+  serializeCategory: vi.fn(),
+  serializeExpense: vi.fn(),
+  attachmentsByExpenses: async () => new Map(),
+  lakRate: () => 1,
+}));
+
+// The CLEARED path calls calculateTripSettlement to build the multi-currency
+// breakdown. Allow per-test control over both the resolved value and throw.
+vi.mock("../services/settlementCalculator", () => ({
+  calculateTripSettlement: async () => {
+    if (state.settlementShouldThrow) {
+      throw new Error("DB connection lost");
+    }
+    return state.settlementResult;
+  },
+}));
+
+// ---------------------------------------------------------------------------
+// DB mock
+// ---------------------------------------------------------------------------
+
+vi.mock("@workspace/db", () => ({
+  db: {
+    select: function (_fields?: unknown) {
+      return {
+        from: function (_table: unknown) {
+          return {
+            // Used by loadTripWithOwner
+            innerJoin: function (_other: unknown, _on: unknown) {
+              return {
+                where: function () {
+                  return Promise.resolve(
+                    state.tripWithOwner ? [state.tripWithOwner] : [],
+                  );
+                },
+              };
+            },
+            // Used by advance_cash_records aggregate and other selects
+            where: function () {
+              return {
+                then(
+                  onFulfilled: (v: unknown[]) => unknown,
+                  onRejected?: (e: unknown) => unknown,
+                ) {
+                  return Promise.resolve([{ total: state.advanceTotalLak }]).then(
+                    onFulfilled,
+                    onRejected,
+                  );
+                },
+                catch(onRejected: (e: unknown) => unknown) {
+                  return Promise.resolve([{ total: state.advanceTotalLak }]).catch(onRejected);
+                },
+                finally(onFinally: () => void) {
+                  return Promise.resolve([{ total: state.advanceTotalLak }]).finally(onFinally);
+                },
+                orderBy: function () {
+                  return Promise.resolve([]);
+                },
+                limit: function () {
+                  return Promise.resolve([]);
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+
+    update: function (_table: unknown) {
+      return {
+        set: function (_values: unknown) {
+          return {
+            where: function () {
+              return {
+                returning: function () {
+                  return Promise.resolve(
+                    state.updatedTripRow ? [state.updatedTripRow] : [],
+                  );
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+
+    insert: function (table: any) {
+      return {
+        values: function (values: unknown) {
+          if (table.__table === "tripSettlements") {
+            state.insertedSettlementValues = values as Record<string, unknown>;
+          } else if (table.__table !== "notifications") {
+            state.insertCallCount++;
+            state.insertedHistoryValues = values as Record<string, unknown>;
+          }
+          return Promise.resolve([]);
+        },
+      };
+    },
+
+    delete: function (_table: unknown) {
+      return {
+        where: function () {
+          return Promise.resolve([]);
+        },
+      };
+    },
+  },
+
+  tripsTable: {},
+  usersTable: {},
+  budgetCategoriesTable: {},
+  dailyExpensesTable: {},
+  attachmentsTable: {},
+  exchangeLogsTable: {},
+  tripStatusHistoryTable: {},
+  tripSettlementsTable: { __table: "tripSettlements" },
+  tripCollaboratorsTable: { __table: "tripCollaborators", role: "role", tripId: "tripId", userId: "userId" },
+  advanceCashRecordsTable: { amountLak: "amountLak", tripId: "tripId", givenById: "givenById", givenAt: "givenAt" },
+  employeeLevelsTable: { __name: "employeeLevelsTable" },
+  masterCategoriesTable: { __name: "masterCategoriesTable" },
+  advanceCashSubCategoriesTable: { __name: "advanceCashSubCategoriesTable" },
+  overseasAllowancesTable: { __name: "overseasAllowancesTable" },
+  perDiemRecordsTable: { __name: "perDiemRecordsTable" },
+  tripTemplatesTable: { __name: "tripTemplatesTable" },
+  tripCodeSequencesTable: { __name: "tripCodeSequencesTable" },
+  exchangeRateCacheTable: { __name: "exchangeRateCacheTable" },
+  exportLogsTable: { __name: "exportLogsTable" },
+  notificationsTable: { __table: "notifications" },
+  aiJobsTable: { __name: "aiJobsTable" },
+  companySettingsTable: { __name: "companySettingsTable" },
+} satisfies DbMockModule));
+
+// ---------------------------------------------------------------------------
+// Import the Express app AFTER all mocks are in place
+// ---------------------------------------------------------------------------
+
+import app from "../app";
+
+// ---------------------------------------------------------------------------
+// Fixture helpers
+// ---------------------------------------------------------------------------
+
+function makeTripRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 42,
+    ownerId: 99,
+    tripName: "Settlement Test Trip",
+    destination: "Bangkok",
+    startDate: "2025-11-01",
+    endDate: "2025-11-07",
+    baseCurrency: "LAK",
+    status: "APPROVED",
+    exchangeRates: [],
+    rejectionNote: null,
+    createdAt: "2025-10-01T00:00:00Z",
+    planEdited: false,
+    participants: null,
+    approverId: null,
+    ...overrides,
+  };
+}
+
+const ROUTE = "/api/trips/42/status";
+
+// ---------------------------------------------------------------------------
+// Shared reset
+// ---------------------------------------------------------------------------
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  state.requestingUser = {
+    id: 7,
+    role: "FINANCE",
+    clerkUserId: "finance_clerk_user",
+    fullName: "Finance User",
+    email: null,
+  };
+  state.tripWithOwner = {
+    trip: makeTripRow({ status: "APPROVED", ownerId: 99 }),
+    ownerName: "Trip Owner",
+  };
+  state.updatedTripRow = makeTripRow({ status: "CLEARED" });
+  state.insertedSettlementValues = null;
+  state.insertedHistoryValues = null;
+  state.tripSpentLak = 0;
+  state.advanceTotalLak = 0;
+  state.settlementShouldThrow = false;
+  state.settlementResult = {
+    advance_usd: 0,
+    exchanged_usd: 0,
+    remaining_usd: 0,
+    advance_fcy: 0,
+    spent_fcy: 0,
+    remaining_fcy: 0,
+    returned_fcy_as_usd: 0,
+    returned_fcy_amount: 0,
+    total_returned_usd: 0,
+    net_expense_usd: 0,
+    fcy_code: null,
+  };
+  state.insertCallCount = 0;
+});
+
+// ---------------------------------------------------------------------------
+// Access control
+// ---------------------------------------------------------------------------
+
+describe("APPROVED→CLEARED — access control", () => {
+  it("allows a FINANCE user to clear an APPROVED trip", async () => {
+    const res = await request(app)
+      .post(ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
+
+    expect(res.status).toBe(200);
+  });
+
+  it("allows an ADMIN user to clear an APPROVED trip", async () => {
+    state.requestingUser = { ...state.requestingUser, id: 8, role: "ADMIN" };
+
+    const res = await request(app)
+      .post(ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
+
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 403 when a plain EMPLOYEE (non-owner) attempts to clear", async () => {
+    state.requestingUser = { ...state.requestingUser, id: 55, role: "EMPLOYEE" };
+
+    const res = await request(app)
+      .post(ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
+
+    expect(res.status).toBe(403);
+  });
+
+  it("returns 403 when FINANCE attempts to clear a trip that is not APPROVED", async () => {
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "SUBMITTED", ownerId: 99 }),
+      ownerName: "Trip Owner",
+    };
+
+    const res = await request(app)
+      .post(ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
+
+    expect(res.status).toBe(403);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Multi-currency write path
+// ---------------------------------------------------------------------------
+
+describe("APPROVED→CLEARED — multi-currency settlement write", () => {
+  it("writes all multi-currency columns with correct fixed-precision strings", async () => {
+    state.settlementResult = {
+      advance_usd: 1000,
+      exchanged_usd: 800,
+      remaining_usd: 200,
+      advance_fcy: 28000,
+      spent_fcy: 20000,
+      remaining_fcy: 3000,
+      returned_fcy_as_usd: 140,
+      returned_fcy_amount: 5000,
+      total_returned_usd: 340,
+      net_expense_usd: 660,
+      fcy_code: "THB",
+    };
+
+    const res = await request(app)
+      .post(ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
+
+    expect(res.status).toBe(200);
+    expect(state.insertedSettlementValues).toMatchObject({
+      tripId: 42,
+      advanceUsd: "1000.00",
+      exchangedUsd: "800.00",
+      remainingUsd: "200.00",
+      advanceFcy: "28000.00",
+      spentFcy: "20000.00",
+      remainingFcy: "3000.00",
+      returnedFcyAsUsd: "140.00",
+      returnedFcy: "5000.00",
+      returnedUsd: "340.00",
+      netExpenseUsd: "660.00",
+      fcyCode: "THB",
+    });
+  });
+
+  it("computes closingRate as returned_fcy_as_usd / returned_fcy_amount (4 decimal places)", async () => {
+    state.settlementResult = {
+      advance_usd: 1000,
+      exchanged_usd: 800,
+      remaining_usd: 200,
+      advance_fcy: 28000,
+      spent_fcy: 20000,
+      remaining_fcy: 3000,
+      returned_fcy_as_usd: 140,
+      returned_fcy_amount: 5000,
+      total_returned_usd: 340,
+      net_expense_usd: 660,
+      fcy_code: "THB",
+    };
+
+    const res = await request(app)
+      .post(ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
+
+    expect(res.status).toBe(200);
+    // 140 / 5000 = 0.028 → stored as "0.0280"
+    expect(state.insertedSettlementValues).toMatchObject({
+      closingRate: "0.0280",
+    });
+  });
+
+  it("stores closingRate as null when no foreign currency was returned", async () => {
+    state.settlementResult = {
+      advance_usd: 500,
+      exchanged_usd: 0,
+      remaining_usd: 500,
+      advance_fcy: 0,
+      spent_fcy: 0,
+      remaining_fcy: 0,
+      returned_fcy_as_usd: 0,
+      returned_fcy_amount: 0,
+      total_returned_usd: 500,
+      net_expense_usd: 0,
+      fcy_code: null,
+    };
+
+    const res = await request(app)
+      .post(ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
+
+    expect(res.status).toBe(200);
+    expect(state.insertedSettlementValues).toMatchObject({
+      fcyCode: null,
+      closingRate: null,
+    });
+  });
+
+  it("always writes the LAK single-currency columns alongside the multi-currency breakdown", async () => {
+    state.tripSpentLak = 12_000_000;
+    state.advanceTotalLak = 10_000_000;
+    state.settlementResult = {
+      advance_usd: 1000,
+      exchanged_usd: 800,
+      remaining_usd: 200,
+      advance_fcy: 28000,
+      spent_fcy: 20000,
+      remaining_fcy: 3000,
+      returned_fcy_as_usd: 140,
+      returned_fcy_amount: 5000,
+      total_returned_usd: 340,
+      net_expense_usd: 660,
+      fcy_code: "THB",
+    };
+
+    const res = await request(app)
+      .post(ROUTE)
+      .send({
+        status: "CLEARED",
+        paymentMethod: "BANK_TRANSFER",
+        bankReference: "TXN-9988",
+      });
+
+    expect(res.status).toBe(200);
+    expect(state.insertedSettlementValues).toMatchObject({
+      actualTotalLak: 12_000_000,
+      advanceAmountLak: 10_000_000,
+      settlementAmount: 2_000_000,
+      paymentMethod: "BANK_TRANSFER",
+      bankReference: "TXN-9988",
+    });
+  });
+
+  it("stores the resolvedPaymentMethod (SALARY_DEDUCTION) and paymentNote in the settlement row", async () => {
+    state.tripSpentLak = 5_000_000;
+    state.advanceTotalLak = 7_000_000;
+
+    const res = await request(app)
+      .post(ROUTE)
+      .send({
+        status: "CLEARED",
+        paymentMethod: "SALARY_DEDUCTION",
+        paymentNote: "ຫັກເງິນເດືອນເດືອນ 12",
+      });
+
+    expect(res.status).toBe(200);
+    expect(state.insertedSettlementValues).toMatchObject({
+      paymentMethod: "SALARY_DEDUCTION",
+      paymentNote: "ຫັກເງິນເດືອນເດືອນ 12",
+      bankReference: null,
+    });
+  });
+
+  it("writes the settledById from the acting user's id", async () => {
+    const res = await request(app)
+      .post(ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
+
+    expect(res.status).toBe(200);
+    expect(state.insertedSettlementValues).toMatchObject({
+      settledById: 7,
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Error path — calculateTripSettlement throws
+// ---------------------------------------------------------------------------
+
+describe("APPROVED→CLEARED — calculateTripSettlement error path", () => {
+  it("returns 500 when calculateTripSettlement rejects", async () => {
+    state.settlementShouldThrow = true;
+
+    const res = await request(app)
+      .post(ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
+
+    expect(res.status).toBe(500);
+  });
+
+  it("does not write a settlement row to the DB when calculateTripSettlement rejects", async () => {
+    state.settlementShouldThrow = true;
+
+    await request(app)
+      .post(ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
+
+    expect(state.insertedSettlementValues).toBeNull();
+  });
+});
