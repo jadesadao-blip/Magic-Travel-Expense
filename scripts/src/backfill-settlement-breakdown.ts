@@ -43,7 +43,7 @@ export function parseFailureThreshold(raw: string | undefined): number {
 const FAILURE_THRESHOLD = parseFailureThreshold(process.env.BACKFILL_FAILURE_THRESHOLD);
 
 /**
- * Send a Slack notification via an incoming webhook URL.
+ * Send a Slack failure notification via an incoming webhook URL.
  * No-ops silently when BACKFILL_SLACK_WEBHOOK_URL is not set.
  * Exported for unit testing.
  */
@@ -75,6 +75,50 @@ export async function notifySlack(
   } catch (err) {
     console.warn(
       `Slack notification error: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+}
+
+/**
+ * Send a Slack success-summary notification via an incoming webhook URL.
+ * No-ops silently when BACKFILL_SLACK_WEBHOOK_URL is not set or when
+ * BACKFILL_NOTIFY_ON_SUCCESS is not set to "true".
+ * Exported for unit testing.
+ */
+export async function notifySlackSuccess(
+  updated: number,
+  failed: number,
+  logsUrl: string,
+): Promise<void> {
+  const webhookUrl = process.env.BACKFILL_SLACK_WEBHOOK_URL;
+  if (!webhookUrl) return;
+  if (process.env.BACKFILL_NOTIFY_ON_SUCCESS !== "true") return;
+
+  const failureLine =
+    failed === 0
+      ? `• No failures`
+      : `• Failures: ${failed} (within threshold — tolerated)`;
+
+  const text =
+    `:white_check_mark: *Backfill settlement-breakdown completed successfully*\n` +
+    `• Trips updated: ${updated}\n` +
+    `${failureLine}\n` +
+    `• <${logsUrl}|View logs>`;
+
+  try {
+    const res = await fetch(webhookUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+    });
+    if (!res.ok) {
+      console.warn(
+        `Slack success notification failed: HTTP ${res.status} ${res.statusText}`,
+      );
+    }
+  } catch (err) {
+    console.warn(
+      `Slack success notification error: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
 }
@@ -159,20 +203,23 @@ export async function runBackfill(failureThreshold: number): Promise<void> {
     `Backfill complete. Updated ${updated} settlement row(s), skipped ${failed} due to errors.`,
   );
 
+  const logsUrl =
+    process.env.BACKFILL_LOGS_URL ??
+    "https://replit.com/@workspace/expense-tracker";
+
   if (failed > failureThreshold) {
     console.error(
       `ERROR: ${failed} trip(s) failed, which exceeds the allowed threshold of ${failureThreshold}. ` +
         `Set BACKFILL_FAILURE_THRESHOLD=${failed} to suppress this exit code.`,
     );
 
-    const logsUrl =
-      process.env.BACKFILL_LOGS_URL ??
-      "https://replit.com/@workspace/expense-tracker";
     await notifySlack(total, failed, logsUrl);
 
     process.exit(1);
     return;
   }
+
+  await notifySlackSuccess(updated, failed, logsUrl);
 
   process.exit(0);
 }

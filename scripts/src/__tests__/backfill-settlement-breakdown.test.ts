@@ -65,7 +65,7 @@ vi.mock("@workspace/api-server/src/services/settlementCalculator", () => ({
 // ---------------------------------------------------------------------------
 // Import the functions under test AFTER mocks are registered
 // ---------------------------------------------------------------------------
-import { backfill, notifySlack, runBackfill, parseFailureThreshold } from "../backfill-settlement-breakdown";
+import { backfill, notifySlack, notifySlackSuccess, runBackfill, parseFailureThreshold } from "../backfill-settlement-breakdown";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -281,6 +281,119 @@ describe("notifySlack()", () => {
 });
 
 // ---------------------------------------------------------------------------
+// notifySlackSuccess() tests
+// ---------------------------------------------------------------------------
+
+describe("notifySlackSuccess()", () => {
+  const originalEnv = process.env;
+
+  beforeEach(() => {
+    process.env = { ...originalEnv };
+    vi.stubGlobal("fetch", vi.fn());
+  });
+
+  afterEach(() => {
+    process.env = originalEnv;
+    vi.unstubAllGlobals();
+  });
+
+  it("does nothing when BACKFILL_SLACK_WEBHOOK_URL is not set", async () => {
+    delete process.env.BACKFILL_SLACK_WEBHOOK_URL;
+    process.env.BACKFILL_NOTIFY_ON_SUCCESS = "true";
+
+    await notifySlackSuccess(5, 0, "https://example.com/logs");
+
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("does nothing when BACKFILL_NOTIFY_ON_SUCCESS is not set", async () => {
+    process.env.BACKFILL_SLACK_WEBHOOK_URL = "https://hooks.slack.com/test";
+    delete process.env.BACKFILL_NOTIFY_ON_SUCCESS;
+
+    await notifySlackSuccess(5, 0, "https://example.com/logs");
+
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("does nothing when BACKFILL_NOTIFY_ON_SUCCESS is not exactly 'true'", async () => {
+    process.env.BACKFILL_SLACK_WEBHOOK_URL = "https://hooks.slack.com/test";
+    process.env.BACKFILL_NOTIFY_ON_SUCCESS = "1";
+
+    await notifySlackSuccess(5, 0, "https://example.com/logs");
+
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("POSTs to the webhook when both env vars are configured", async () => {
+    process.env.BACKFILL_SLACK_WEBHOOK_URL = "https://hooks.slack.com/test";
+    process.env.BACKFILL_NOTIFY_ON_SUCCESS = "true";
+    const mockFetch = vi.mocked(fetch);
+    mockFetch.mockResolvedValue(new Response(null, { status: 200 }));
+
+    await notifySlackSuccess(7, 0, "https://example.com/logs");
+
+    expect(mockFetch).toHaveBeenCalledOnce();
+    const [url, init] = mockFetch.mock.calls[0];
+    expect(url).toBe("https://hooks.slack.com/test");
+    expect((init as RequestInit).method).toBe("POST");
+  });
+
+  it("notification body includes updated count, 'No failures', and logs URL when failed=0", async () => {
+    process.env.BACKFILL_SLACK_WEBHOOK_URL = "https://hooks.slack.com/test";
+    process.env.BACKFILL_NOTIFY_ON_SUCCESS = "true";
+    const mockFetch = vi.mocked(fetch);
+    mockFetch.mockResolvedValue(new Response(null, { status: 200 }));
+
+    await notifySlackSuccess(12, 0, "https://example.com/my-logs");
+
+    const body = JSON.parse((mockFetch.mock.calls[0][1] as RequestInit).body as string);
+    expect(body.text).toContain("12");
+    expect(body.text).toContain("https://example.com/my-logs");
+    expect(body.text).toContain("No failures");
+  });
+
+  it("notification body reports tolerated failure count when failed > 0", async () => {
+    process.env.BACKFILL_SLACK_WEBHOOK_URL = "https://hooks.slack.com/test";
+    process.env.BACKFILL_NOTIFY_ON_SUCCESS = "true";
+    const mockFetch = vi.mocked(fetch);
+    mockFetch.mockResolvedValue(new Response(null, { status: 200 }));
+
+    await notifySlackSuccess(5, 2, "https://example.com/logs");
+
+    const body = JSON.parse((mockFetch.mock.calls[0][1] as RequestInit).body as string);
+    expect(body.text).toContain("2");
+    expect(body.text).toContain("within threshold");
+    expect(body.text).not.toContain("No failures");
+  });
+
+  it("warns but does not throw when the webhook returns a non-2xx status", async () => {
+    process.env.BACKFILL_SLACK_WEBHOOK_URL = "https://hooks.slack.com/test";
+    process.env.BACKFILL_NOTIFY_ON_SUCCESS = "true";
+    const mockFetch = vi.mocked(fetch);
+    mockFetch.mockResolvedValue(new Response(null, { status: 500, statusText: "Internal Server Error" }));
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await expect(notifySlackSuccess(5, 0, "https://example.com/logs")).resolves.toBeUndefined();
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("500"));
+
+    warnSpy.mockRestore();
+  });
+
+  it("warns but does not throw when fetch itself throws a network error", async () => {
+    process.env.BACKFILL_SLACK_WEBHOOK_URL = "https://hooks.slack.com/test";
+    process.env.BACKFILL_NOTIFY_ON_SUCCESS = "true";
+    const mockFetch = vi.mocked(fetch);
+    mockFetch.mockRejectedValue(new Error("network failure"));
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await expect(notifySlackSuccess(5, 0, "https://example.com/logs")).resolves.toBeUndefined();
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("network failure"));
+
+    warnSpy.mockRestore();
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Tests — parseFailureThreshold()
 // ---------------------------------------------------------------------------
 
@@ -318,15 +431,20 @@ describe("parseFailureThreshold()", () => {
 
 describe("runBackfill()", () => {
   let exitSpy: ReturnType<typeof vi.spyOn>;
+  const originalEnv = process.env;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    process.env = { ...originalEnv };
     mockDbUpdateWhere.mockResolvedValue([]);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 200 })));
     // Prevent process.exit from actually terminating the test process
     exitSpy = vi.spyOn(process, "exit").mockImplementation((() => {}) as (code?: number) => never);
   });
 
   afterEach(() => {
+    process.env = originalEnv;
+    vi.unstubAllGlobals();
     exitSpy.mockRestore();
   });
 
@@ -389,5 +507,82 @@ describe("runBackfill()", () => {
 
     expect(exitSpy).toHaveBeenCalledWith(1);
     expect(exitSpy).not.toHaveBeenCalledWith(0);
+  });
+
+  it("sends success notification when BACKFILL_NOTIFY_ON_SUCCESS=true and all trips succeed", async () => {
+    process.env.BACKFILL_SLACK_WEBHOOK_URL = "https://hooks.slack.com/test";
+    process.env.BACKFILL_NOTIFY_ON_SUCCESS = "true";
+    mockDbSelectWhere.mockResolvedValue([
+      { tripId: 1, settlementId: 10 },
+      { tripId: 2, settlementId: 11 },
+    ]);
+    mockCalculate.mockResolvedValue(makeSettlementResult());
+
+    await runBackfill(0);
+
+    const mockFetch = vi.mocked(fetch);
+    expect(mockFetch).toHaveBeenCalledOnce();
+    const body = JSON.parse((mockFetch.mock.calls[0][1] as RequestInit).body as string);
+    expect(body.text).toContain("2");
+    expect(body.text).toContain("No failures");
+    expect(exitSpy).toHaveBeenCalledWith(0);
+  });
+
+  it("does not send success notification when BACKFILL_NOTIFY_ON_SUCCESS is not set", async () => {
+    process.env.BACKFILL_SLACK_WEBHOOK_URL = "https://hooks.slack.com/test";
+    delete process.env.BACKFILL_NOTIFY_ON_SUCCESS;
+    mockDbSelectWhere.mockResolvedValue([
+      { tripId: 1, settlementId: 10 },
+    ]);
+    mockCalculate.mockResolvedValue(makeSettlementResult());
+
+    await runBackfill(0);
+
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+    expect(exitSpy).toHaveBeenCalledWith(0);
+  });
+
+  it("sends success notification when failures are within threshold (BACKFILL_NOTIFY_ON_SUCCESS=true)", async () => {
+    process.env.BACKFILL_SLACK_WEBHOOK_URL = "https://hooks.slack.com/test";
+    process.env.BACKFILL_NOTIFY_ON_SUCCESS = "true";
+    mockDbSelectWhere.mockResolvedValue([
+      { tripId: 1, settlementId: 10 },
+      { tripId: 2, settlementId: 11 },
+      { tripId: 3, settlementId: 12 },
+    ]);
+    // 1 failure, threshold = 1 → success path
+    mockCalculate
+      .mockResolvedValueOnce(makeSettlementResult())
+      .mockRejectedValueOnce(new Error("bad trip"))
+      .mockResolvedValueOnce(makeSettlementResult());
+
+    await runBackfill(1);
+
+    const mockFetch = vi.mocked(fetch);
+    expect(mockFetch).toHaveBeenCalledOnce();
+    const body = JSON.parse((mockFetch.mock.calls[0][1] as RequestInit).body as string);
+    expect(body.text).toContain("within threshold");
+    expect(body.text).not.toContain("No failures");
+    expect(exitSpy).toHaveBeenCalledWith(0);
+  });
+
+  it("does not send success notification when failures exceed threshold", async () => {
+    process.env.BACKFILL_SLACK_WEBHOOK_URL = "https://hooks.slack.com/test";
+    process.env.BACKFILL_NOTIFY_ON_SUCCESS = "true";
+    mockDbSelectWhere.mockResolvedValue([
+      { tripId: 1, settlementId: 10 },
+      { tripId: 2, settlementId: 11 },
+    ]);
+    mockCalculate.mockRejectedValue(new Error("bad trip"));
+
+    await runBackfill(0);
+
+    // fetch is called once for the failure notification, not the success one
+    const mockFetch = vi.mocked(fetch);
+    expect(mockFetch).toHaveBeenCalledOnce();
+    const body = JSON.parse((mockFetch.mock.calls[0][1] as RequestInit).body as string);
+    expect(body.text).not.toContain("No failures");
+    expect(body.text).toContain("exceeded failure threshold");
+    expect(exitSpy).toHaveBeenCalledWith(1);
   });
 });
