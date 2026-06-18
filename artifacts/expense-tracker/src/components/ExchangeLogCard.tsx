@@ -813,7 +813,7 @@ function ExchangeLogEntry({ log, tripId, isLocked, canBypassLock = false, onDele
       <div className="flex items-center gap-3 py-2.5 px-3 hover:bg-muted/10 rounded-lg group">
         <div className="w-16 shrink-0 flex flex-col gap-0.5">
           <span className="text-[11px] text-muted-foreground font-mono tabular-nums">
-            {format(new Date(log.exchangeDate + "T00:00:00"), "dd/MM")}
+            {format(new Date(log.exchangeDate.includes("T") ? log.exchangeDate : log.exchangeDate + "T00:00:00"), "dd/MM")}
           </span>
           <span className={`text-[9px] font-bold px-1 py-0.5 rounded w-fit ${
             isOut
@@ -982,29 +982,33 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
   const usdSym = "$";
 
   return (
-    <div className="px-4 py-3 border-b border-border/30 bg-primary/3">
-      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+    <div className="px-4 py-3 border-b border-border/30 bg-primary/3" data-testid="settlement-card">
+      <p
+        className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2"
+        data-testid="settlement-title"
+        data-stored={view.isStored ? "true" : "false"}
+      >
         {view.isStored ? "ສະຫຼຸບການສະສາງ" : "ຍອດຄົງເຫຼືອ"}
       </p>
       <div className="flex flex-col gap-1.5">
         {view.advanceUsd > 0 && (
           <div className="flex items-center gap-2 text-[11px] flex-wrap">
             <span className="text-muted-foreground/60">💵 USD:</span>
-            <span className="text-foreground/80">ໄດ້ <span className="font-bold text-foreground">{usdSym}{fmtAmt(view.advanceUsd, "USD")}</span></span>
+            <span className="text-foreground/80">ໄດ້ <span className="font-bold text-foreground" data-testid="settlement-advance-usd">{usdSym}{fmtAmt(view.advanceUsd, "USD")}</span></span>
             <span className="text-muted-foreground/40">·</span>
-            <span className="text-foreground/80">ແລກໄປ <span className="font-bold text-amber-400">{usdSym}{fmtAmt(view.exchangedUsd, "USD")}</span></span>
+            <span className="text-foreground/80">ແລກໄປ <span className="font-bold text-amber-400" data-testid="settlement-exchanged-usd">{usdSym}{fmtAmt(view.exchangedUsd, "USD")}</span></span>
             <span className="text-muted-foreground/40">·</span>
-            <span className="text-foreground/80">ຍັງເຫຼືອ <span className="font-bold text-emerald-400">{usdSym}{fmtAmt(view.remainingUsd, "USD")}</span></span>
+            <span className="text-foreground/80">ຍັງເຫຼືອ <span className="font-bold text-emerald-400" data-testid="settlement-remaining-usd">{usdSym}{fmtAmt(view.remainingUsd, "USD")}</span></span>
           </div>
         )}
         {view.advanceFcy > 0 && (
-          <div className="flex items-center gap-2 text-[11px] flex-wrap">
+          <div className="flex items-center gap-2 text-[11px] flex-wrap" data-testid="settlement-fcy-code" data-fcy={fcyCode}>
             <span className="text-muted-foreground/60">🌏 {fcyCode}:</span>
-            <span className="text-foreground/80">ໄດ້ <span className="font-bold text-foreground">{fcySym}{fmtAmt(view.advanceFcy, fcyCode)}</span></span>
+            <span className="text-foreground/80">ໄດ້ <span className="font-bold text-foreground" data-testid="settlement-advance-fcy">{fcySym}{fmtAmt(view.advanceFcy, fcyCode)}</span></span>
             <span className="text-muted-foreground/40">·</span>
-            <span className="text-foreground/80">ໃຊ້ <span className="font-bold text-amber-400">{fcySym}{fmtAmt(view.spentFcy, fcyCode)}</span></span>
+            <span className="text-foreground/80">ໃຊ້ <span className="font-bold text-amber-400" data-testid="settlement-spent-fcy">{fcySym}{fmtAmt(view.spentFcy, fcyCode)}</span></span>
             <span className="text-muted-foreground/40">·</span>
-            <span className="text-foreground/80">ຍັງເຫຼືອ <span className="font-bold text-emerald-400">{fcySym}{fmtAmt(view.remainingFcy, fcyCode)}</span></span>
+            <span className="text-foreground/80">ຍັງເຫຼືອ <span className="font-bold text-emerald-400" data-testid="settlement-remaining-fcy">{fcySym}{fmtAmt(view.remainingFcy, fcyCode)}</span></span>
           </div>
         )}
       </div>
@@ -1013,23 +1017,27 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
           <div className="flex items-center gap-2 text-[11px] flex-wrap">
             <span className="text-muted-foreground/60">ສະສາງ:</span>
             <span className="text-foreground/80">
-              ໃຊ້ຈ່າຍສຸດທິ <span className="font-bold text-foreground">{usdSym}{fmtAmt(view.netExpenseUsd ?? 0, "USD")}</span>
+              ໃຊ້ຈ່າຍສຸດທິ <span className="font-bold text-foreground" data-testid="settlement-net-expense-usd">{usdSym}{fmtAmt(view.netExpenseUsd ?? 0, "USD")}</span>
             </span>
             <span className="text-muted-foreground/40">·</span>
             <span className="text-foreground/80">
-              ສົ່ງຄືນ <span className="font-bold text-emerald-400">{usdSym}{fmtAmt(view.returnedUsd ?? 0, "USD")}</span>
+              ສົ່ງຄືນ <span className="font-bold text-emerald-400" data-testid="settlement-returned-usd">{usdSym}{fmtAmt(view.returnedUsd ?? 0, "USD")}</span>
             </span>
             {view.closingRate != null && view.closingRate > 0 && (
               <>
                 <span className="text-muted-foreground/40">·</span>
                 <span className="text-muted-foreground/60">
-                  ອັດຕາປິດ: {fmtAmt(view.closingRate, "USD")}
+                  ອັດຕາປິດ: <span data-testid="settlement-closing-rate">{fmtAmt(view.closingRate, "USD")}</span>
                 </span>
               </>
             )}
           </div>
           {view.settlementAmount != null && view.settlementAmount !== 0 && (
-            <div className="text-[11px] font-semibold">
+            <div
+              className="text-[11px] font-semibold"
+              data-testid="settlement-direction"
+              data-direction={view.settlementAmount > 0 ? "REIMBURSE" : "RETURN"}
+            >
               {view.settlementAmount > 0 ? (
                 <span className="text-amber-400">ບໍລິສັດຈ່າຍຄືນໃຫ້</span>
               ) : (

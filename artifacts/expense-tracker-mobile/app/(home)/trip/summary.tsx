@@ -299,8 +299,13 @@ export default function TripSummaryScreen() {
       </View>
 
       {settlementView && (
-        <View style={s.card}>
-          <Text style={s.sectionTitle}>
+        <View style={s.card} testID="settlement-card">
+          <Text
+            style={s.sectionTitle}
+            testID="settlement-title"
+            // @ts-expect-error data-* passthrough for e2e assertions on web
+            dataSet={{ stored: settlementView.isStored ? "true" : "false" }}
+          >
             {settlementView.isStored ? "ສະຫຼຸບການສະສາງ" : "ຍອດຄົງເຫຼືອ"}
           </Text>
 
@@ -309,21 +314,21 @@ export default function TripSummaryScreen() {
               <Text style={s.settlementGroupLabel}>💵 USD</Text>
               <View style={s.row}>
                 <Text style={s.rowLabel}>ໄດ້</Text>
-                <Text style={s.rowValue}>
+                <Text style={s.rowValue} testID="settlement-advance-usd">
                   ${formatAmountDecimals(settlementView.advanceUsd, "USD")}
                 </Text>
               </View>
               <View style={s.divider} />
               <View style={s.row}>
                 <Text style={s.rowLabel}>ແລກໄປ</Text>
-                <Text style={[s.rowValue, { color: colors.warning }]}>
+                <Text style={[s.rowValue, { color: colors.warning }]} testID="settlement-exchanged-usd">
                   ${formatAmountDecimals(settlementView.exchangedUsd, "USD")}
                 </Text>
               </View>
               <View style={s.divider} />
               <View style={s.row}>
                 <Text style={s.rowLabel}>ຍັງເຫຼືອ</Text>
-                <Text style={[s.rowValue, { color: colors.success }]}>
+                <Text style={[s.rowValue, { color: colors.success }]} testID="settlement-remaining-usd">
                   ${formatAmountDecimals(settlementView.remainingUsd, "USD")}
                 </Text>
               </View>
@@ -331,13 +336,18 @@ export default function TripSummaryScreen() {
           )}
 
           {settlementView.advanceFcy > 0 && (
-            <View style={s.settlementBlock}>
+            <View
+              style={s.settlementBlock}
+              testID="settlement-fcy-code"
+              // @ts-expect-error data-* passthrough for e2e assertions on web
+              dataSet={{ fcy: settlementView.fcyCode }}
+            >
               <Text style={s.settlementGroupLabel}>
                 🌏 {settlementView.fcyCode}
               </Text>
               <View style={s.row}>
                 <Text style={s.rowLabel}>ໄດ້</Text>
-                <Text style={s.rowValue}>
+                <Text style={s.rowValue} testID="settlement-advance-fcy">
                   {getCurrencySymbol(settlementView.fcyCode)}
                   {formatAmountDecimals(
                     settlementView.advanceFcy,
@@ -348,7 +358,7 @@ export default function TripSummaryScreen() {
               <View style={s.divider} />
               <View style={s.row}>
                 <Text style={s.rowLabel}>ໃຊ້</Text>
-                <Text style={[s.rowValue, { color: colors.warning }]}>
+                <Text style={[s.rowValue, { color: colors.warning }]} testID="settlement-spent-fcy">
                   {getCurrencySymbol(settlementView.fcyCode)}
                   {formatAmountDecimals(
                     settlementView.spentFcy,
@@ -359,7 +369,7 @@ export default function TripSummaryScreen() {
               <View style={s.divider} />
               <View style={s.row}>
                 <Text style={s.rowLabel}>ຍັງເຫຼືອ</Text>
-                <Text style={[s.rowValue, { color: colors.success }]}>
+                <Text style={[s.rowValue, { color: colors.success }]} testID="settlement-remaining-fcy">
                   {getCurrencySymbol(settlementView.fcyCode)}
                   {formatAmountDecimals(
                     settlementView.remainingFcy,
@@ -375,14 +385,14 @@ export default function TripSummaryScreen() {
               <Text style={s.settlementGroupLabel}>ສະສາງ</Text>
               <View style={s.row}>
                 <Text style={s.rowLabel}>ໃຊ້ຈ່າຍສຸດທິ</Text>
-                <Text style={s.rowValue}>
+                <Text style={s.rowValue} testID="settlement-net-expense-usd">
                   ${formatAmountDecimals(settlementView.netExpenseUsd ?? 0, "USD")}
                 </Text>
               </View>
               <View style={s.divider} />
               <View style={s.row}>
                 <Text style={s.rowLabel}>ສົ່ງຄືນ</Text>
-                <Text style={[s.rowValue, { color: colors.success }]}>
+                <Text style={[s.rowValue, { color: colors.success }]} testID="settlement-returned-usd">
                   ${formatAmountDecimals(settlementView.returnedUsd ?? 0, "USD")}
                 </Text>
               </View>
@@ -392,7 +402,7 @@ export default function TripSummaryScreen() {
                     <View style={s.divider} />
                     <View style={s.row}>
                       <Text style={s.rowLabel}>ອັດຕາປິດ</Text>
-                      <Text style={s.rowValue}>
+                      <Text style={s.rowValue} testID="settlement-closing-rate">
                         {formatAmountDecimals(settlementView.closingRate, "USD")}
                       </Text>
                     </View>
@@ -401,6 +411,14 @@ export default function TripSummaryScreen() {
               {settlementView.settlementAmount != null &&
                 settlementView.settlementAmount !== 0 && (
                   <View
+                    testID="settlement-direction"
+                    // @ts-expect-error data-* passthrough for e2e assertions on web
+                    dataSet={{
+                      direction:
+                        settlementView.settlementAmount > 0
+                          ? "REIMBURSE"
+                          : "RETURN",
+                    }}
                     style={[
                       s.balanceBadge,
                       {

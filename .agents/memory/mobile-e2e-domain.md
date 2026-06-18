@@ -1,11 +1,15 @@
 ---
-name: Mobile e2e domain is the web app
-description: REPLIT_EXPO_DEV_DOMAIN resolves to the Vite web app, not the Expo Metro dev server; mobile e2e specs must use web app routes and testIDs.
+name: Mobile e2e domain is the web app (UNLESS you proxy Metro)
+description: REPLIT_EXPO_DEV_DOMAIN resolves to the Vite web app by default; mobile e2e can hit REAL Expo Metro via e2e/metro-proxy.ts (installExpoMetroProxy).
 ---
 
-## The rule
+## SUPERSEDED for real-mobile tests: use the Metro proxy
 
-`REPLIT_EXPO_DEV_DOMAIN` (`*.expo.pike.replit.dev`) serves the **Vite web app** (expense-tracker, port 5000), NOT the Expo Metro dev server (port 8082). This is a Replit proxy configuration detail — the expo subdomain is mapped to the web artifact's port.
+To test the ACTUAL Expo app (not the web app) in a mobile e2e spec, use `e2e/metro-proxy.ts` → `installExpoMetroProxy(context)`. It does `page.route(/pike\.replit\.dev/)` to proxy `expo.pike` → Metro (`localhost:8082`) AND proxies `/api` on `pike.replit.dev` via **node-side fetch** with permissive CORS headers (defeats Chrome Private Network Access + CORS). With the proxy, the Expo `summary.tsx` renders real RN-Web testIDs. `settlement-parity.spec.ts` uses two browser contexts: mobile WITH proxy (`/trip/summary?tripId=`), web WITHOUT proxy (`WEB_ORIGIN/trips/:id`). Seed data node-side via global `fetch` with a Clerk backend sign-in ticket. Avoid `networkidle` (SSE keeps it open) — wait on specific testids.
+
+## The default (no proxy) rule
+
+`REPLIT_EXPO_DEV_DOMAIN` (`*.expo.pike.replit.dev`) serves the **Vite web app** (expense-tracker, port 5000) by default, NOT the Expo Metro dev server (port 8082). This is a Replit proxy configuration detail — the expo subdomain is mapped to the web artifact's port.
 
 **Why:** `curl https://${REPLIT_EXPO_DEV_DOMAIN}/` returns `/@vite/client` HMR code, confirming Vite is serving that domain. The Expo Metro server runs on port 8082 but is not publicly tunneled via the expo subdomain.
 
