@@ -912,6 +912,12 @@ function ExchangeLogEntry({ log, tripId, isLocked, canBypassLock = false, onDele
   );
 }
 
+const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  CASH: "ເງິນສົດ",
+  BANK_TRANSFER: "ໂອນທະນາຄານ",
+  SALARY_DEDUCTION: "ຫັກຈາກເງິນເດືອນ",
+};
+
 interface SettlementView {
   advanceUsd: number;
   exchangedUsd: number;
@@ -925,6 +931,9 @@ interface SettlementView {
   netExpenseUsd: number | null;
   closingRate: number | null;
   settlementAmount: number | null;
+  paymentMethod: string | null;
+  bankReference: string | null;
+  paymentNote: string | null;
 }
 
 function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus?: string }) {
@@ -957,6 +966,9 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
       netExpenseUsd: stored.netExpenseUsd ?? 0,
       closingRate: stored.closingRate ?? null,
       settlementAmount: stored.settlementAmount,
+      paymentMethod: stored.paymentMethod ?? null,
+      bankReference: stored.bankReference ?? null,
+      paymentNote: stored.paymentNote ?? null,
     };
   } else if (preview) {
     view = {
@@ -972,6 +984,9 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
       netExpenseUsd: null,
       closingRate: null,
       settlementAmount: null,
+      paymentMethod: null,
+      bankReference: null,
+      paymentNote: null,
     };
   }
 
@@ -1043,6 +1058,39 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
               ) : (
                 <span className="text-emerald-400">ສົ່ງເງິນຄືນບໍລິສັດ</span>
               )}
+            </div>
+          )}
+          {view.paymentMethod && (
+            <div className="flex items-center gap-2 text-[11px]">
+              <span className="text-muted-foreground/60">ວິທີຊຳລະ:</span>
+              <span
+                className="font-semibold text-foreground"
+                data-testid="settlement-payment-method"
+              >
+                {PAYMENT_METHOD_LABELS[view.paymentMethod] ?? view.paymentMethod}
+              </span>
+            </div>
+          )}
+          {view.bankReference && (
+            <div className="flex items-center gap-2 text-[11px]">
+              <span className="text-muted-foreground/60">ເລກອ້າງອີງ:</span>
+              <span
+                className="font-medium text-foreground/80"
+                data-testid="settlement-bank-reference"
+              >
+                {view.bankReference}
+              </span>
+            </div>
+          )}
+          {view.paymentNote && (
+            <div className="flex items-center gap-2 text-[11px]">
+              <span className="text-muted-foreground/60">ໝາຍເຫດ:</span>
+              <span
+                className="font-medium text-foreground/80"
+                data-testid="settlement-payment-note"
+              >
+                {view.paymentNote}
+              </span>
             </div>
           )}
         </div>
