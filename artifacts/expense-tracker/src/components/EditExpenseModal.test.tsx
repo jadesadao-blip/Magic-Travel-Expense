@@ -15,8 +15,9 @@
  *   → getDate() returns 14, the WRONG calendar date
  *
  * The modal uses `parseLocalDate` for the initial population (avoids the bug)
- * and `new Date(expenseDate).toISOString()` for serialisation (safe because
- * `expenseDate` state is a YYYY-MM-DD string, which JS parses as UTC midnight).
+ * and sends `expenseDate` as a plain YYYY-MM-DD string to the API — no
+ * `new Date(...)` conversion — so the submitted calendar date is always the
+ * literal value the user typed, with no timezone shift possible.
  */
 
 import React from "react";
@@ -200,12 +201,27 @@ describe("EditExpenseModal — delete flow", () => {
 
 describe("EditExpenseModal date field — save round-trip (TZ=America/New_York)", () => {
   /**
-   * The component stores the date as a YYYY-MM-DD string in state and
-   * serialises it with `new Date(expenseDate).toISOString()` before sending
-   * to the API.  Because bare date-only strings are parsed as UTC midnight,
-   * the UTC calendar date in the payload always matches the digits typed —
-   * even under UTC-5 where local-midnight would be the previous calendar day.
+   * The component stores the date as a YYYY-MM-DD string in state and sends
+   * that plain string to the API — no `new Date(...)` conversion.  The
+   * submitted value therefore always matches the digits the user typed,
+   * regardless of the client's timezone offset.
    */
+  it("sends the date as a plain YYYY-MM-DD string (no ISO timestamp conversion)", async () => {
+    const user = userEvent.setup();
+    renderModal(makeExpense("2026-01-15"));
+
+    const dateInput = screen.getByTestId("input-date") as HTMLInputElement;
+    fireEvent.change(dateInput, { target: { value: "2026-03-20" } });
+
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    expect(mocks.updateFn).toHaveBeenCalledTimes(1);
+    const sentDate: string = mocks.updateFn.mock.calls[0][0].data.expenseDate;
+
+    // Must be a date-only string — not a full ISO timestamp.
+    expect(sentDate).toBe("2026-03-20");
+  });
+
   it("sends the correct UTC date when the user changes the date to 2026-03-20", async () => {
     const user = userEvent.setup();
     renderModal(makeExpense("2026-01-15"));

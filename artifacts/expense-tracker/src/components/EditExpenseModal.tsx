@@ -407,7 +407,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange }: 
       data: {
         categoryId: categoryId ? Number(categoryId) : null,
         advanceCashSubCategoryId: isAC ? (advanceCashSubCategoryId ?? null) : null,
-        expenseDate: new Date(expenseDate).toISOString(),
+        expenseDate: expenseDate,
         description: description.trim(),
         amountPaid: parseFloat(amountPaid),
         currency,
