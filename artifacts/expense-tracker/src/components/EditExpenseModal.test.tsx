@@ -1,0 +1,242 @@
+/**
+ * Component tests for EditExpenseModal — date round-trip.
+ *
+ * Verifies that:
+ *  1. The date input is pre-populated from the existing expense's stored date
+ *     without shifting the calendar day (UTC-5 regression guard).
+ *  2. Changing the date and saving sends the correct UTC calendar date in the
+ *     API payload.
+ *
+ * All tests run under TZ=America/New_York (set via the `test` script in
+ * package.json as `TZ=America/New_York vitest run`).  UTC-5 / EST is the
+ * timezone that exposes the date-only-string timezone bug:
+ *
+ *   new Date("2026-01-15") → UTC midnight → local Jan 14 19:00 (UTC-5)
+ *   → getDate() returns 14, the WRONG calendar date
+ *
+ * The modal uses `parseLocalDate` for the initial population (avoids the bug)
+ * and `new Date(expenseDate).toISOString()` for serialisation (safe because
+ * `expenseDate` state is a YYYY-MM-DD string, which JS parses as UTC midnight).
+ */
+
+import React from "react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+// ---------------------------------------------------------------------------
+// Shared mock handles — hoisted so the vi.mock factory below can reference them.
+// ---------------------------------------------------------------------------
+const mocks = vi.hoisted(() => ({
+  updateFn: vi.fn(),
+  uploadFn: vi.fn(),
+  scanFn: vi.fn(),
+}));
+
+vi.mock("@workspace/api-client-react", async () => {
+  const ReactMod = await import("react");
+  return {
+    useUpdateExpense: (opts?: {
+      mutation?: {
+        onSuccess?: () => void;
+        onError?: (e: unknown) => void;
+      };
+    }) => ({
+      isPending: false,
+      mutate: (vars: unknown) => {
+        Promise.resolve(mocks.updateFn(vars)).then(
+          () => opts?.mutation?.onSuccess?.(),
+          (e: unknown) => opts?.mutation?.onError?.(e),
+        );
+      },
+    }),
+    useDeleteExpense: () => ({
+      isPending: false,
+      mutate: vi.fn(),
+    }),
+    useRequestUploadUrl: () => ({
+      isPending: false,
+      mutateAsync: (vars: unknown) => mocks.uploadFn(vars),
+    }),
+    useScanReceipt: () => {
+      const [isPending, setIsPending] = ReactMod.useState(false);
+      return {
+        isPending,
+        mutateAsync: async (vars: unknown) => {
+          setIsPending(true);
+          try {
+            return await mocks.scanFn(vars);
+          } finally {
+            setIsPending(false);
+          }
+        },
+      };
+    },
+    useGetCurrentUser: () => ({ data: { id: 1, role: "EMPLOYEE" } }),
+    getGetTripQueryKey: (id: number) => ["trip", id],
+    getGetTripTimelineQueryKey: (id: number) => ["trip-timeline", id],
+    getGetDashboardQueryKey: () => ["dashboard"],
+    getGetTripSummaryQueryKey: (id: number) => ["trip-summary", id],
+  };
+});
+
+vi.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  useQuery: () => ({ data: [], isLoading: false }),
+}));
+
+import EditExpenseModal from "./EditExpenseModal";
+import type { TripDetail, Expense } from "@workspace/api-client-react";
+
+const trip = {
+  id: 1,
+  name: "Test Trip",
+  startDate: "2026-01-01T00:00:00.000Z",
+  endDate: "2026-12-31T00:00:00.000Z",
+  baseCurrency: "LAK",
+  exchangeRates: [],
+  categories: [{ id: 10, categoryName: "Food" }],
+  participants: [],
+} as unknown as TripDetail;
+
+function makeExpense(expenseDate: string): Expense {
+  return {
+    id: 42,
+    expenseDate,
+    description: "Old description",
+    amountPaid: 100,
+    currency: "LAK",
+    exchangeRate: 1,
+    isNoBill: false,
+    categoryId: 10,
+    remark: null,
+    budgetAmount: null,
+    advanceCashSubCategoryId: null,
+    roomType: null,
+    roomOccupants: [],
+    attachments: [],
+  } as unknown as Expense;
+}
+
+function renderModal(expense: Expense) {
+  return render(
+    <EditExpenseModal
+      trip={trip}
+      expense={expense}
+      open={true}
+      onOpenChange={() => {}}
+    />,
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.updateFn.mockResolvedValue({});
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ({ ok: true }) as Response),
+  );
+});
+
+describe("EditExpenseModal date field — initial population (TZ=America/New_York)", () => {
+  it("pre-fills the date input with the stored date without shifting the calendar day", () => {
+    renderModal(makeExpense("2026-01-15"));
+
+    const dateInput = screen.getByTestId("input-date") as HTMLInputElement;
+    expect(dateInput.value).toBe("2026-01-15");
+  });
+
+  it("pre-fills the date input correctly for several representative dates", () => {
+    const cases = ["2026-01-01", "2026-06-18", "2026-12-31"];
+
+    for (const dateStr of cases) {
+      const { unmount } = renderModal(makeExpense(dateStr));
+      const dateInput = screen.getByTestId("input-date") as HTMLInputElement;
+      expect(dateInput.value).toBe(dateStr);
+      unmount();
+    }
+  });
+});
+
+describe("EditExpenseModal date field — save round-trip (TZ=America/New_York)", () => {
+  /**
+   * The component stores the date as a YYYY-MM-DD string in state and
+   * serialises it with `new Date(expenseDate).toISOString()` before sending
+   * to the API.  Because bare date-only strings are parsed as UTC midnight,
+   * the UTC calendar date in the payload always matches the digits typed —
+   * even under UTC-5 where local-midnight would be the previous calendar day.
+   */
+  it("sends the correct UTC date when the user changes the date to 2026-03-20", async () => {
+    const user = userEvent.setup();
+    renderModal(makeExpense("2026-01-15"));
+
+    const dateInput = screen.getByTestId("input-date") as HTMLInputElement;
+    expect(dateInput.value).toBe("2026-01-15");
+
+    // Change the date to March 20.
+    fireEvent.change(dateInput, { target: { value: "2026-03-20" } });
+    expect(dateInput.value).toBe("2026-03-20");
+
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    expect(mocks.updateFn).toHaveBeenCalledTimes(1);
+
+    const sentDate: string = mocks.updateFn.mock.calls[0][0].data.expenseDate;
+    const d = new Date(sentDate);
+    expect(d.getUTCFullYear()).toBe(2026);
+    expect(d.getUTCMonth()).toBe(2);  // March (0-indexed)
+    expect(d.getUTCDate()).toBe(20);  // must be 20, not 19
+  });
+
+  it("sends January 15 in the payload when the original date is kept unchanged (UTC-5 regression guard)", async () => {
+    const user = userEvent.setup();
+    renderModal(makeExpense("2026-01-15"));
+
+    const dateInput = screen.getByTestId("input-date") as HTMLInputElement;
+    expect(dateInput.value).toBe("2026-01-15");
+
+    // Save without changing the date.
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    expect(mocks.updateFn).toHaveBeenCalledTimes(1);
+
+    const sentDate: string = mocks.updateFn.mock.calls[0][0].data.expenseDate;
+    const d = new Date(sentDate);
+    expect(d.getUTCFullYear()).toBe(2026);
+    expect(d.getUTCMonth()).toBe(0);  // January (0-indexed)
+    expect(d.getUTCDate()).toBe(15);  // must be 15, not 14
+  });
+
+  it("preserves the picked date in the API payload across several representative dates", async () => {
+    const user = userEvent.setup();
+
+    const cases: Array<{ input: string; y: number; m: number; d: number }> = [
+      { input: "2026-01-01", y: 2026, m: 0,  d: 1  },
+      { input: "2026-06-18", y: 2026, m: 5,  d: 18 },
+      { input: "2026-12-31", y: 2026, m: 11, d: 31 },
+    ];
+
+    for (const { input, y, m, d } of cases) {
+      vi.clearAllMocks();
+      mocks.updateFn.mockResolvedValue({});
+
+      const { unmount } = renderModal(makeExpense("2026-01-15"));
+
+      const dateInput = screen.getByTestId("input-date") as HTMLInputElement;
+      fireEvent.change(dateInput, { target: { value: input } });
+      expect(dateInput.value).toBe(input);
+
+      await user.click(screen.getByTestId("button-save-expense"));
+
+      expect(mocks.updateFn).toHaveBeenCalledTimes(1);
+
+      const sentDate: string = mocks.updateFn.mock.calls[0][0].data.expenseDate;
+      const parsed = new Date(sentDate);
+      expect(parsed.getUTCFullYear()).toBe(y);
+      expect(parsed.getUTCMonth()).toBe(m);
+      expect(parsed.getUTCDate()).toBe(d);
+
+      unmount();
+    }
+  });
+});
