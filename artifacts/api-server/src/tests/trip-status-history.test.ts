@@ -11,6 +11,8 @@
  *     - Owner receives 200 with history rows
  *     - MANAGER receives 200
  *     - FINANCE receives 200
+ *     - PRESIDENT receives 200
+ *     - SUPER_ADMIN (non-owner) receives 200
  *     - Rows are returned in ascending (oldest → newest) order
  *     - Unknown trip returns 404
  *
@@ -456,6 +458,14 @@ describe("GET /api/trips/:tripId/history", () => {
     expect(res.status).toBe(200);
   });
 
+  it("returns 200 for a SUPER_ADMIN who is not the owner", async () => {
+    state.requestingUser = { ...state.requestingUser, id: 99, role: "SUPER_ADMIN" };
+
+    const res = await request(app).get(HISTORY_ROUTE);
+
+    expect(res.status).toBe(200);
+  });
+
   it("returns 404 when the trip does not exist", async () => {
     state.tripWithOwner = null;
 
@@ -690,6 +700,63 @@ describe("POST /api/trips/:tripId/status — audit row insertion", () => {
       toStatus: "CLEARED",
       changedById: 9,
       changedByName: "Super Admin User",
+    });
+  });
+
+  it("inserts a history row when a SUPER_ADMIN approves the trip", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      id: 9,
+      role: "SUPER_ADMIN",
+      fullName: "Super Admin User",
+    };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "SUBMITTED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    state.updatedTripRow = makeTripRow({ status: "APPROVED" });
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "APPROVED" });
+
+    expect(res.status).toBe(200);
+    expect(state.insertCallCount).toBe(1);
+    expect(state.insertedHistoryValues).toMatchObject({
+      tripId: 42,
+      fromStatus: "SUBMITTED",
+      toStatus: "APPROVED",
+      changedById: 9,
+      changedByName: "Super Admin User",
+    });
+  });
+
+  it("inserts a history row with note when a SUPER_ADMIN rejects the trip", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      id: 9,
+      role: "SUPER_ADMIN",
+      fullName: "Super Admin User",
+    };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "SUBMITTED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    state.updatedTripRow = makeTripRow({ status: "REJECTED", rejectionNote: "Missing receipts" });
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "REJECTED", reason: "Missing receipts" });
+
+    expect(res.status).toBe(200);
+    expect(state.insertCallCount).toBe(1);
+    expect(state.insertedHistoryValues).toMatchObject({
+      tripId: 42,
+      fromStatus: "SUBMITTED",
+      toStatus: "REJECTED",
+      changedById: 9,
+      changedByName: "Super Admin User",
+      note: "Missing receipts",
     });
   });
 
