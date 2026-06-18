@@ -1119,6 +1119,30 @@ describe("GET /api/trips/:tripId/summary", () => {
     expect(res.body).toHaveProperty("settlementDirection", "REIMBURSE");
   });
 
+  it("shows settlementDirection as SETTLED and settlementAmount as 0 when totalSpent equals the advance total", async () => {
+    // advance = 5 000 000, spent = 5 000 000  →  settlementAmount = 0 (SETTLED)
+    state.advanceCashRecordRows = [
+      {
+        record: {
+          id: 5, tripId: 10, amount: 250, currency: "USD", exchangeRate: 20000,
+          amountLak: 5000000, givenById: 2, givenAt: "2025-06-01T08:00:00Z",
+          note: null, createdAt: "2025-06-01T08:00:00Z",
+        },
+        givenByName: "Finance Manager",
+      },
+    ];
+    state.categoryRows = [makeCategoryRow(1, "Meals", 10000000)];
+    state.spentByCategoryRows = [{ categoryId: 1, total: 5000000 }];
+    state.spentByTripRows = [{ tripId: 10, total: 5000000 }];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    // settlementAmount = totalSpent(5 000 000) - advanceAmountLak(5 000 000) = 0
+    expect(res.body).toHaveProperty("settlementAmount", 0);
+    expect(res.body).toHaveProperty("settlementDirection", "SETTLED");
+  });
+
   // -------------------------------------------------------------------------
   // Stored settlement record (CLEARED trips) — nested `settlement` object
   // -------------------------------------------------------------------------
