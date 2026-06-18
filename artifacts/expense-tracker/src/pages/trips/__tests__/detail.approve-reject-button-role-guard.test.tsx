@@ -1,0 +1,258 @@
+/**
+ * Role-guard tests for the "Approve" and "Reject" buttons in TripDetail (trips/detail.tsx).
+ *
+ * The Approve/Reject actions (SUBMITTED → APPROVED / REJECTED) must only be
+ * visible to users whose role is PRESIDENT, ADMIN, or SUPER_ADMIN (isManager).
+ * EMPLOYEE and FINANCE roles must never see those buttons on a SUBMITTED trip.
+ *
+ * Guard implementation (detail.tsx):
+ *   const isManager = role === "PRESIDENT" || role === "ADMIN" || isSuperAdmin
+ *   {isManager && status === "SUBMITTED" && <ApproveButton /> <RejectButton />}
+ *
+ * @vitest-environment jsdom
+ */
+
+import React from "react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen } from "@testing-library/react";
+import "@testing-library/jest-dom";
+
+/* ── Wouter ─────────────────────────────────────────────────────────────── */
+
+vi.mock("wouter", () => ({
+  useRoute: () => [true, { id: "42" }],
+  useLocation: () => ["/trips/42", vi.fn()],
+  Link: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
+}));
+
+/* ── React Query ─────────────────────────────────────────────────────────── */
+
+vi.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  useQuery: () => ({ data: undefined, isLoading: false }),
+}));
+
+/* ── api-client-react ────────────────────────────────────────────────────── */
+
+const mockUseGetTrip = vi.fn();
+const mockUseGetCurrentUser = vi.fn();
+
+vi.mock("@workspace/api-client-react", () => ({
+  useGetTrip: (...args: unknown[]) => mockUseGetTrip(...args),
+  useGetTripTimeline: () => ({ data: [], isLoading: false }),
+  useGetCurrentUser: (...args: unknown[]) => mockUseGetCurrentUser(...args),
+  useTransitionTripStatus: () => ({ mutate: vi.fn(), isPending: false }),
+  useDeleteTrip: () => ({ mutate: vi.fn(), isPending: false }),
+  useGetTripCollaborators: () => ({ data: [], refetch: vi.fn() }),
+  useAddTripCollaborator: () => ({ mutate: vi.fn() }),
+  useRemoveTripCollaborator: () => ({ mutate: vi.fn() }),
+  useSearchUsers: () => ({ data: [] }),
+  getGetTripQueryKey: (id: number) => ["trip", id],
+  getGetTripTimelineQueryKey: (id: number) => ["tripTimeline", id],
+  getGetCurrentUserQueryKey: () => ["currentUser"],
+  getListTripsQueryKey: () => ["trips"],
+  getGetDashboardQueryKey: () => ["dashboard"],
+  getGetTripCollaboratorsQueryKey: (id: number) => ["collaborators", id],
+  getSearchUsersQueryKey: (q: string) => ["searchUsers", q],
+  customFetch: () => Promise.resolve(undefined),
+}));
+
+/* ── Heavy child components (not under test) ─────────────────────────────── */
+
+vi.mock("@/components/ExpenseEntryModal", () => ({ default: () => null }));
+vi.mock("@/components/TripLedgerCard", () => ({ default: () => null }));
+vi.mock("@/components/EditExpenseModal", () => ({ default: () => null }));
+vi.mock("@/components/ExchangeLogCard", () => ({ default: () => null }));
+vi.mock("@/components/AdvanceCashDisbursementsCard", () => ({ default: () => null }));
+
+/* ── UI primitives ───────────────────────────────────────────────────────── */
+
+vi.mock("@/components/ui/skeleton", () => ({
+  Skeleton: () => <div data-testid="skeleton" />,
+}));
+vi.mock("@/components/ui/badge", () => ({
+  Badge: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
+}));
+vi.mock("@/components/ui/button", () => ({
+  Button: ({
+    children,
+    onClick,
+    "data-testid": testid,
+    disabled,
+  }: {
+    children: React.ReactNode;
+    onClick?: () => void;
+    "data-testid"?: string;
+    disabled?: boolean;
+  }) => (
+    <button data-testid={testid} onClick={onClick} disabled={disabled}>
+      {children}
+    </button>
+  ),
+}));
+vi.mock("@/components/ui/input", () => ({
+  Input: (props: React.InputHTMLAttributes<HTMLInputElement>) => <input {...props} />,
+}));
+vi.mock("@/components/ui/textarea", () => ({
+  Textarea: (props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) => <textarea {...props} />,
+}));
+vi.mock("@/components/ui/dropdown-menu", () => ({
+  DropdownMenu: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DropdownMenuTrigger: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DropdownMenuContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DropdownMenuItem: ({ children, onClick }: { children: React.ReactNode; onClick?: () => void }) => (
+    <div onClick={onClick}>{children}</div>
+  ),
+  DropdownMenuSeparator: () => null,
+}));
+vi.mock("@/components/ui/alert-dialog", () => ({
+  AlertDialog: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  AlertDialogTrigger: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  AlertDialogContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  AlertDialogHeader: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  AlertDialogTitle: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  AlertDialogDescription: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  AlertDialogFooter: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  AlertDialogAction: ({ children, onClick }: { children: React.ReactNode; onClick?: () => void }) => (
+    <button onClick={onClick}>{children}</button>
+  ),
+  AlertDialogCancel: ({ children }: { children: React.ReactNode }) => <button>{children}</button>,
+}));
+vi.mock("@/components/ui/dialog", () => ({
+  Dialog: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DialogContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DialogHeader: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DialogTitle: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DialogDescription: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DialogFooter: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+vi.mock("@/components/ui/tooltip", () => ({
+  TooltipProvider: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  Tooltip: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  TooltipTrigger: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  TooltipContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+vi.mock("@/components/ui/select", () => ({
+  Select: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  SelectTrigger: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  SelectValue: ({ placeholder }: { placeholder?: string }) => <span>{placeholder}</span>,
+  SelectContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  SelectItem: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+
+/* ── Utilities ───────────────────────────────────────────────────────────── */
+
+vi.mock("@/lib/utils", () => ({
+  categoryLabel: (name: string) => name,
+  cn: (...args: unknown[]) => args.filter(Boolean).join(" "),
+}));
+vi.mock("@/lib/storage", () => ({
+  storageUrl: (path: string) => `/storage${path}`,
+}));
+vi.mock("@/hooks/use-toast", () => ({
+  useToast: () => ({ toast: vi.fn() }),
+}));
+
+/* ── Import subject under test (after all mocks) ─────────────────────────── */
+
+const { default: TripDetail } = await import("../detail");
+
+/* ── Helpers ─────────────────────────────────────────────────────────────── */
+
+function makeSubmittedTrip(ownerId = 99) {
+  return {
+    id: 42,
+    tripName: "Test Trip",
+    status: "SUBMITTED",
+    startDate: "2026-01-01",
+    endDate: "2026-01-07",
+    destination: null,
+    projectCode: null,
+    planEdited: false,
+    ownerId,
+    ownerName: "Trip Owner",
+    baseCurrency: "LAK",
+    totalBudget: 1_000_000,
+    totalSpent: 200_000,
+    noBillLimitLak: null,
+    categories: [],
+    participants: [],
+    exchangeRates: [],
+    myRole: "VIEWER",
+  };
+}
+
+function setUser(role: string, userId = 1) {
+  mockUseGetCurrentUser.mockReturnValue({
+    data: { id: userId, fullName: "Test User", role },
+  });
+}
+
+/* ── Tests ────────────────────────────────────────────────────────────────── */
+
+describe("TripDetail — Approve/Reject button role-guard (SUBMITTED trip)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseGetTrip.mockReturnValue({
+      data: makeSubmittedTrip(),
+      isLoading: false,
+    });
+  });
+
+  it("hides the Approve and Reject buttons for EMPLOYEE role", () => {
+    setUser("EMPLOYEE");
+    render(<TripDetail />);
+    expect(screen.queryByTestId("btn-approve-trip")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("btn-reject-trip")).not.toBeInTheDocument();
+  });
+
+  it("hides the Approve and Reject buttons for FINANCE role", () => {
+    setUser("FINANCE");
+    render(<TripDetail />);
+    expect(screen.queryByTestId("btn-approve-trip")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("btn-reject-trip")).not.toBeInTheDocument();
+  });
+
+  it("shows the Approve and Reject buttons for PRESIDENT role", () => {
+    setUser("PRESIDENT");
+    render(<TripDetail />);
+    expect(screen.getByTestId("btn-approve-trip")).toBeInTheDocument();
+    expect(screen.getByTestId("btn-reject-trip")).toBeInTheDocument();
+  });
+
+  it("shows the Approve and Reject buttons for ADMIN role", () => {
+    setUser("ADMIN");
+    render(<TripDetail />);
+    expect(screen.getByTestId("btn-approve-trip")).toBeInTheDocument();
+    expect(screen.getByTestId("btn-reject-trip")).toBeInTheDocument();
+  });
+
+  it("shows the Approve and Reject buttons for SUPER_ADMIN role", () => {
+    setUser("SUPER_ADMIN");
+    render(<TripDetail />);
+    expect(screen.getByTestId("btn-approve-trip")).toBeInTheDocument();
+    expect(screen.getByTestId("btn-reject-trip")).toBeInTheDocument();
+  });
+
+  it("does not render Approve/Reject buttons when trip status is ACTIVE (even for PRESIDENT)", () => {
+    setUser("PRESIDENT");
+    mockUseGetTrip.mockReturnValue({
+      data: { ...makeSubmittedTrip(), status: "ACTIVE" },
+      isLoading: false,
+    });
+    render(<TripDetail />);
+    expect(screen.queryByTestId("btn-approve-trip")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("btn-reject-trip")).not.toBeInTheDocument();
+  });
+
+  it("does not render Approve/Reject buttons when trip status is APPROVED (even for PRESIDENT)", () => {
+    setUser("PRESIDENT");
+    mockUseGetTrip.mockReturnValue({
+      data: { ...makeSubmittedTrip(), status: "APPROVED" },
+      isLoading: false,
+    });
+    render(<TripDetail />);
+    expect(screen.queryByTestId("btn-approve-trip")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("btn-reject-trip")).not.toBeInTheDocument();
+  });
+});
