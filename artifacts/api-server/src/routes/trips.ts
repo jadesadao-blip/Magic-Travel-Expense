@@ -641,6 +641,12 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
     const settlementFormula = `actualTotalLak(${actualTotalLak}) - advanceAmountLak(${advanceAmountLak})`;
     const resolvedPaymentMethod = paymentMethod?.trim() || "OTHER";
 
+    // Compute the full multi-currency breakdown from the SAME calculator the
+    // settlement preview uses, so the stored record always matches the preview.
+    const mc = await calculateTripSettlement(updated.id);
+    const numOrNull = (v: number): string | null =>
+      Number.isFinite(v) ? String(v) : null;
+
     await db
       .delete(tripSettlementsTable)
       .where(eq(tripSettlementsTable.tripId, updated.id));
@@ -656,6 +662,18 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
       paymentNote: paymentNote?.trim() || null,
       settledById: user.id,
       settledAt: new Date(),
+      // Multi-currency breakdown (same source as settlement-preview)
+      advanceUsd: numOrNull(mc.advance_usd),
+      exchangedUsd: numOrNull(mc.exchanged_usd),
+      remainingUsd: numOrNull(mc.remaining_usd),
+      advanceFcy: numOrNull(mc.advance_fcy),
+      spentFcy: numOrNull(mc.spent_fcy),
+      remainingFcy: numOrNull(mc.remaining_fcy),
+      returnedFcyAsUsd: numOrNull(mc.returned_fcy_as_usd),
+      returnedFcy: numOrNull(mc.returned_fcy_amount),
+      returnedUsd: numOrNull(mc.total_returned_usd),
+      netExpenseUsd: numOrNull(mc.net_expense_usd),
+      fcyCode: mc.fcy_code,
     });
   }
 
