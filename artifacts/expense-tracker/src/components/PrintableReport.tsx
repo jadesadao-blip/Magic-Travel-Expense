@@ -230,7 +230,7 @@ export default function PrintableReport({
                 {records.map((rec, i) => (
                   <tr key={rec.id} style={{ background: i % 2 === 0 ? "#fff" : "#fafafa" }}>
                     <td style={{ border: "1px solid #ccc", padding: "5px 10px", whiteSpace: "nowrap" }}>
-                      {format(new Date(rec.givenAt), "dd/MM/yyyy")}
+                      {format(parseLocalDate(rec.givenAt), "dd/MM/yyyy")}
                     </td>
                     <td style={{ border: "1px solid #ccc", padding: "5px 10px" }}>
                       <div>{rec.givenByName ?? "—"}</div>

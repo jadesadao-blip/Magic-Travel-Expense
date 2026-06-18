@@ -217,7 +217,7 @@ export default function TripSummary() {
                     <div className="flex-1 min-w-0">
                       <div className="text-sm font-medium">{rec.givenByName ?? "—"}</div>
                       <div className="text-xs text-muted-foreground">
-                        {format(new Date(rec.givenAt), "dd/MM/yyyy")}
+                        {format(parseLocalDate(rec.givenAt), "dd/MM/yyyy")}
                         {rec.note && <span> · {rec.note}</span>}
                       </div>
                     </div>

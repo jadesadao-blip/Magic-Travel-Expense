@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
+import { parseLocalDate } from "@/lib/date";
 import { Plus, Trash2, Banknote, Loader2, TrendingDown, TrendingUp } from "lucide-react";
 import { formatNumberInput, parseNumberInput } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -332,7 +333,7 @@ function DisbursementRow({ record, tripId, isFinance, onDeleted }: DisbursementR
   });
 
   const sym = getCurrencySymbol(record.currency);
-  const givenAtDate = record.givenAt ? new Date(record.givenAt) : null;
+  const givenAtDate = record.givenAt ? parseLocalDate(record.givenAt) : null;
 
   return (
     <>
