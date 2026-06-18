@@ -540,6 +540,64 @@ describe("PATCH /api/expenses/:expenseId", () => {
     expect(state.updateCallCount).toBe(1);
   });
 
+  it("returns 200 when an ADMIN who does not own the trip updates any expense", async () => {
+    // ADMIN bypasses the ownership check via canManageAllTrips
+    state.requestingUser = { id: 2, role: "ADMIN" };
+    // trip.ownerId = 1, requester id = 2 → normally forbidden, but ADMIN bypasses
+    state.updatedExpenseRow = makeExpenseRow({ description: "Admin override" });
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ description: "Admin override" });
+
+    expect(res.status).toBe(200);
+    expect(state.updateCallCount).toBe(1);
+  });
+
+  it.each(["SUBMITTED", "APPROVED", "CLEARED"] as const)(
+    "returns 403 when the trip owner tries to update an expense on a %s trip",
+    async (lockedStatus) => {
+      // Trip owner has full mutation rights on an ACTIVE trip, but the status
+      // lock (LOCKED_STATUSES) blocks all non-SUPER_ADMIN mutations.
+      state.requestingUser = { id: 1, role: "EMPLOYEE" };
+      state.tripRow = { ...makeTripRow(1), status: lockedStatus };
+
+      const res = await request(app)
+        .patch(PATCH_ROUTE)
+        .send({ description: "Locked trip update attempt" });
+
+      expect(res.status).toBe(403);
+      expect(state.updateCallCount).toBe(0);
+    },
+  );
+
+  it("returns 403 when an ADMIN tries to update an expense on a LOCKED trip", async () => {
+    // ADMIN bypasses ownership but still respects the status lock
+    state.requestingUser = { id: 2, role: "ADMIN" };
+    state.tripRow = { ...makeTripRow(1), status: "SUBMITTED" };
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ description: "Admin locked attempt" });
+
+    expect(res.status).toBe(403);
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  it("returns 200 when a SUPER_ADMIN updates an expense on a LOCKED trip (lock bypass)", async () => {
+    // SUPER_ADMIN bypasses both ownership and the status lock
+    state.requestingUser = { id: 2, role: "SUPER_ADMIN" };
+    state.tripRow = { ...makeTripRow(1), status: "SUBMITTED" };
+    state.updatedExpenseRow = makeExpenseRow({ description: "Super admin override" });
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ description: "Super admin override" });
+
+    expect(res.status).toBe(200);
+    expect(state.updateCallCount).toBe(1);
+  });
+
   // -------------------------------------------------------------------------
   // Not found
   // -------------------------------------------------------------------------
