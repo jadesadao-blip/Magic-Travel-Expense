@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useLocation } from "wouter";
 import { parseISO, differenceInCalendarDays } from "date-fns";
+import { parseLocalDate } from "@/lib/date";
 import {
   DndContext,
   closestCenter,
@@ -823,8 +824,8 @@ export default function TripNew() {
         data: {
           tripName: tripName.trim(),
           destination: selectedDest,
-          startDate: new Date(startDate).toISOString(),
-          endDate: new Date(endDate).toISOString(),
+          startDate: parseLocalDate(startDate).toISOString(),
+          endDate: parseLocalDate(endDate).toISOString(),
           baseCurrency,
           exchangeRates,
           replaceCategories: categories,
@@ -836,8 +837,8 @@ export default function TripNew() {
         data: {
           tripName: tripName.trim(),
           destination: selectedDest,
-          startDate: new Date(startDate).toISOString(),
-          endDate: new Date(endDate).toISOString(),
+          startDate: parseLocalDate(startDate).toISOString(),
+          endDate: parseLocalDate(endDate).toISOString(),
           baseCurrency,
           status: "ACTIVE" as TripInputStatus,
           categories,
