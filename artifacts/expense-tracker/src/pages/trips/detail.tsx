@@ -2122,28 +2122,53 @@ export default function TripDetail() {
             </div>
 
             {/* Balance / shortfall */}
-            <div
-              className={`flex items-center justify-between rounded-lg border px-3.5 py-2.5 ${
-                netBalance >= 0
+            {(() => {
+              const direction =
+                netBalance > 0 ? "RETURN" : netBalance < 0 ? "REIMBURSE" : "SETTLED";
+              const colorClass =
+                direction === "RETURN"
+                  ? "text-emerald-600 dark:text-emerald-400"
+                  : direction === "REIMBURSE"
+                  ? "text-destructive"
+                  : "text-muted-foreground";
+              const borderBgClass =
+                direction === "RETURN"
                   ? "border-emerald-500/30 bg-emerald-500/5"
-                  : "border-destructive/30 bg-destructive/5"
-              }`}
-            >
-              <span
-                className={`text-sm font-semibold ${
-                  netBalance >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-destructive"
-                }`}
-              >
-                {netBalance >= 0 ? "ຍອດເຫຼືອ (ຕ້ອງສົ່ງຄືນ)" : "ຄ່ຳຂາດ (ຕ້ອງເບີກເພີ່ມ)"}
-              </span>
-              <span
-                className={`text-sm font-num font-extrabold tabular-nums ${
-                  netBalance >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-destructive"
-                }`}
-              >
-                {formatMoney(Math.abs(netBalance))}
-              </span>
-            </div>
+                  : direction === "REIMBURSE"
+                  ? "border-destructive/30 bg-destructive/5"
+                  : "border-border/30 bg-muted/10";
+              const badgeBgClass =
+                direction === "RETURN"
+                  ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                  : direction === "REIMBURSE"
+                  ? "bg-destructive/15 text-destructive"
+                  : "bg-muted text-muted-foreground";
+              const label =
+                direction === "RETURN"
+                  ? "ຍອດເຫຼືອ (ຕ້ອງສົ່ງຄືນ)"
+                  : direction === "REIMBURSE"
+                  ? "ຄ່ຳຂາດ (ຕ້ອງເບີກເພີ່ມ)"
+                  : "ຕ່ຽງກັນ";
+              return (
+                <div className={`flex items-center justify-between rounded-lg border px-3.5 py-2.5 ${borderBgClass}`}>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className={`text-sm font-semibold ${colorClass}`}>{label}</span>
+                    {direction !== "SETTLED" && (
+                      <span
+                        data-testid="banner-direction"
+                        data-direction={direction}
+                        className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wide ${badgeBgClass}`}
+                      >
+                        {direction}
+                      </span>
+                    )}
+                  </div>
+                  <span className={`text-sm font-num font-extrabold tabular-nums ${colorClass}`}>
+                    {formatMoney(Math.abs(netBalance))}
+                  </span>
+                </div>
+              );
+            })()}
           </div>
 
           <DialogFooter className="flex gap-2 sm:gap-2">
