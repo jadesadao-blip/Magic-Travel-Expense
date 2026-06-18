@@ -81,6 +81,7 @@ const state = vi.hoisted(() => ({
 
   // Call counters reset in beforeEach
   insertCallCount: 0,
+  updateCallCount: 0,
 }));
 
 // ---------------------------------------------------------------------------
@@ -220,6 +221,7 @@ vi.mock("@workspace/db", () => ({
     },
 
     update: function (_table: unknown) {
+      state.updateCallCount++;
       return {
         set: function (_values: unknown) {
           return {
@@ -353,6 +355,7 @@ beforeEach(() => {
     fcy_code: null,
   };
   state.insertCallCount = 0;
+  state.updateCallCount = 0;
 });
 
 // ---------------------------------------------------------------------------
@@ -585,5 +588,15 @@ describe("APPROVED→CLEARED — calculateTripSettlement error path", () => {
       .send({ status: "CLEARED", paymentMethod: "CASH" });
 
     expect(state.insertedSettlementValues).toBeNull();
+  });
+
+  it("does not update the trip status when calculateTripSettlement rejects", async () => {
+    state.settlementShouldThrow = true;
+
+    await request(app)
+      .post(ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
+
+    expect(state.updateCallCount).toBe(0);
   });
 });

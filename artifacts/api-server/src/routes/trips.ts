@@ -588,6 +588,10 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
   let clearedSettlement:
     | { actualTotalLak: number; advanceAmountLak: number; settlementAmount: number }
     | undefined;
+  // Pre-computed multi-currency breakdown for CLEARED transitions.
+  // Calculated BEFORE any DB write so that a failure here never leaves the
+  // trip in CLEARED status without a matching settlement record.
+  let clearedMc: Awaited<ReturnType<typeof calculateTripSettlement>> | undefined;
   if (status === "CLEARED") {
     const spentMap = await spentByTrips([row.trip.id]);
     const actualTotalLak = spentMap.get(row.trip.id) ?? 0;
@@ -627,6 +631,10 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
         .json({ error: "ກະລຸນາໃສ່ເລກອ້າງອີງທະນາຄານ ຫຼື ໝາຍເຫດການຈ່າຍເງິນ" });
       return;
     }
+
+    // Compute the full multi-currency breakdown NOW — before any DB writes.
+    // If this throws the trip status will not be changed (no partial write).
+    clearedMc = await calculateTripSettlement(row.trip.id);
   }
 
   // When transitioning to SUBMITTED, resolve the approver for this trip
@@ -675,14 +683,14 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
 
   // When transitioning to CLEARED, create (or replace) a settlement record.
   // Reuse the figures computed during settlement validation above.
-  if (status === "CLEARED" && clearedSettlement) {
+  if (status === "CLEARED" && clearedSettlement && clearedMc) {
     const { actualTotalLak, advanceAmountLak, settlementAmount } = clearedSettlement;
     const settlementFormula = `actualTotalLak(${actualTotalLak}) - advanceAmountLak(${advanceAmountLak})`;
     const resolvedPaymentMethod = paymentMethod!.trim();
 
-    // Compute the full multi-currency breakdown from the SAME calculator the
-    // settlement preview uses, so the stored record always matches the preview.
-    const mc = await calculateTripSettlement(updated.id);
+    // Use the pre-computed multi-currency breakdown (computed before DB writes,
+    // so a failure there never leaves the trip in a partially-written state).
+    const mc = clearedMc;
     // Numeric columns are stored as strings; map calculator output → DB columns.
     // scale=2 for amounts, scale=4 for the closing rate.
     const num2 = (v: number): string => (Number.isFinite(v) ? v.toFixed(2) : "0.00");
