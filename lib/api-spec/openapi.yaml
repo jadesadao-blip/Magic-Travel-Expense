@@ -310,6 +310,16 @@ paths:
                   enum: [DRAFT, ACTIVE, SUBMITTED, APPROVED, CLEARED, REJECTED]
                 reason:
                   type: string
+                paymentMethod:
+                  type: string
+                  enum: [CASH, BANK_TRANSFER, SALARY_DEDUCTION]
+                  description: Settlement payment method (used when transitioning to CLEARED)
+                bankReference:
+                  type: string
+                  description: Bank transfer reference (used when transitioning to CLEARED)
+                paymentNote:
+                  type: string
+                  description: Settlement payment note (used when transitioning to CLEARED)
       responses:
         "200":
           description: Updated trip

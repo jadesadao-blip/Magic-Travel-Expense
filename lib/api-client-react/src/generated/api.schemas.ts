@@ -743,9 +743,24 @@ export const TransitionTripStatusBodyStatus = {
   REJECTED: 'REJECTED',
 } as const;
 
+export type TransitionTripStatusBodyPaymentMethod = typeof TransitionTripStatusBodyPaymentMethod[keyof typeof TransitionTripStatusBodyPaymentMethod];
+
+
+export const TransitionTripStatusBodyPaymentMethod = {
+  CASH: 'CASH',
+  BANK_TRANSFER: 'BANK_TRANSFER',
+  SALARY_DEDUCTION: 'SALARY_DEDUCTION',
+} as const;
+
 export type TransitionTripStatusBody = {
   status: TransitionTripStatusBodyStatus;
   reason?: string;
+  /** Settlement payment method (used when transitioning to CLEARED) */
+  paymentMethod?: TransitionTripStatusBodyPaymentMethod;
+  /** Bank transfer reference (used when transitioning to CLEARED) */
+  bankReference?: string;
+  /** Settlement payment note (used when transitioning to CLEARED) */
+  paymentNote?: string;
 };
 
 export type ListExchangeLogs200 = {

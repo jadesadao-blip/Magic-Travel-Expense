@@ -52,6 +52,13 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { format } from "date-fns";
 import {
   ArrowLeft, Receipt, TrendingDown, TrendingUp, Minus,
@@ -141,6 +148,13 @@ export default function TripDetail() {
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
   const [rejectionNoteInput, setRejectionNoteInput] = useState("");
+  const [clearDialogOpen, setClearDialogOpen] = useState(false);
+  const [clearPaymentMethod, setClearPaymentMethod] = useState<
+    "CASH" | "BANK_TRANSFER" | "SALARY_DEDUCTION" | ""
+  >("");
+  const [clearBankReference, setClearBankReference] = useState("");
+  const [clearPaymentNote, setClearPaymentNote] = useState("");
+  const [clearError, setClearError] = useState<string | null>(null);
   const [summarySubmitOpen, setSummarySubmitOpen] = useState(false);
   const [advanceCashExpanded, setAdvanceCashExpanded] = useState(false);
   const [expandedCatKey, setExpandedCatKey] = useState<string | null>(null);
@@ -258,9 +272,17 @@ export default function TripDetail() {
     return m;
   }, [trip]);
 
-  function transition(status: string, reason?: string) {
+  function transition(
+    status: string,
+    reason?: string,
+    extra?: {
+      paymentMethod?: "CASH" | "BANK_TRANSFER" | "SALARY_DEDUCTION";
+      bankReference?: string;
+      paymentNote?: string;
+    },
+  ) {
     transitionMutation.mutate(
-      { tripId, data: { status: status as never, reason } },
+      { tripId, data: { status: status as never, reason, ...extra } },
       {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: getGetTripQueryKey(tripId) });
@@ -279,6 +301,43 @@ export default function TripDetail() {
   function confirmReject() {
     setRejectDialogOpen(false);
     transition("REJECTED", rejectionNoteInput.trim() || undefined);
+  }
+
+  function openClearDialog() {
+    setClearPaymentMethod("");
+    setClearBankReference("");
+    setClearPaymentNote("");
+    setClearError(null);
+    setClearDialogOpen(true);
+  }
+
+  function confirmClear() {
+    const method = clearPaymentMethod;
+    const ref = clearBankReference.trim();
+    const note = clearPaymentNote.trim();
+    if (!method) {
+      setClearError("ກະລຸນາເລືອກວິທີການຈ່າຍເງິນ");
+      return;
+    }
+    if (method === "BANK_TRANSFER" && !ref) {
+      setClearError("ກະລຸນາໃສ່ເລກອ້າງອີງທະນາຄານ");
+      return;
+    }
+    if (method === "SALARY_DEDUCTION" && !note) {
+      setClearError("ກະລຸນາໃສ່ໝາຍເຫດການຫັກເງິນເດືອນ");
+      return;
+    }
+    if (netBalance !== 0 && !ref && !note) {
+      setClearError("ກະລຸນາໃສ່ເລກອ້າງອີງທະນາຄານ ຫຼື ໝາຍເຫດການຈ່າຍເງິນ");
+      return;
+    }
+    setClearError(null);
+    setClearDialogOpen(false);
+    transition("CLEARED", undefined, {
+      paymentMethod: method,
+      bankReference: ref || undefined,
+      paymentNote: note || undefined,
+    });
   }
 
   function confirmSummarySubmit() {
@@ -849,7 +908,7 @@ export default function TripDetail() {
           <Button
             data-testid="btn-clear-trip"
             className="w-full flex items-center justify-center gap-2"
-            onClick={() => transition("CLEARED")}
+            onClick={openClearDialog}
             disabled={isPending}
           >
             <Banknote className="w-4 h-4" />
@@ -866,7 +925,7 @@ export default function TripDetail() {
             <Button
               data-testid="btn-clear-trip"
               className="flex-1 flex items-center justify-center gap-2"
-              onClick={() => transition("CLEARED")}
+              onClick={openClearDialog}
               disabled={isPending}
             >
               <Banknote className="w-4 h-4" />
@@ -1859,6 +1918,132 @@ export default function TripDetail() {
           />
         </>
       )}
+
+      {/* ── Settlement / Clearing Dialog ── */}
+      <Dialog open={clearDialogOpen} onOpenChange={setClearDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>ສະສາງການເດີນທາງ</DialogTitle>
+            <DialogDescription>
+              ກະລຸນາເລືອກ <span className="font-semibold text-foreground">ວິທີການຈ່າຍເງິນ</span> ເພື່ອສະສາງ (ຈຳເປັນ)
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-muted-foreground">
+                ວິທີການຈ່າຍເງິນ
+              </label>
+              <Select
+                value={clearPaymentMethod}
+                onValueChange={(v) => {
+                  setClearPaymentMethod(
+                    v as "CASH" | "BANK_TRANSFER" | "SALARY_DEDUCTION",
+                  );
+                  setClearError(null);
+                }}
+              >
+                <SelectTrigger data-testid="select-payment-method" className="w-full">
+                  <SelectValue placeholder="ເລືອກວິທີການຈ່າຍເງິນ" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="CASH">ເງິນສົດ</SelectItem>
+                  <SelectItem value="BANK_TRANSFER">ໂອນທະນາຄານ</SelectItem>
+                  <SelectItem value="SALARY_DEDUCTION">ຫັກຈາກເງິນເດືອນ</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {clearPaymentMethod === "BANK_TRANSFER" && (
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-muted-foreground">
+                  ເລກອ້າງອີງທະນາຄານ
+                </label>
+                <Input
+                  data-testid="clear-bank-reference-input"
+                  placeholder="ເຊັ່ນ: TXN123456"
+                  value={clearBankReference}
+                  onChange={(e) => {
+                    setClearBankReference(e.target.value);
+                    setClearError(null);
+                  }}
+                />
+              </div>
+            )}
+
+            {clearPaymentMethod === "SALARY_DEDUCTION" && (
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-muted-foreground">
+                  ໝາຍເຫດການຫັກເງິນເດືອນ
+                </label>
+                <Textarea
+                  data-testid="clear-payment-note-input"
+                  placeholder="ເຊັ່ນ: ຫັກເດືອນ 06/2026"
+                  className="min-h-[80px]"
+                  value={clearPaymentNote}
+                  onChange={(e) => {
+                    setClearPaymentNote(e.target.value);
+                    setClearError(null);
+                  }}
+                />
+              </div>
+            )}
+
+            {netBalance === 0 ? (
+              <p
+                data-testid="clear-zero-note"
+                className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground"
+              >
+                ເງິນສົດກົງ, ບໍ່ຈຳເປັນຕ້ອງມີການໂອນ
+              </p>
+            ) : (
+              clearPaymentMethod !== "BANK_TRANSFER" &&
+              clearPaymentMethod !== "SALARY_DEDUCTION" && (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-muted-foreground">
+                    ເລກອ້າງອີງ ຫຼື ໝາຍເຫດການຈ່າຍເງິນ
+                  </label>
+                  <Input
+                    data-testid="clear-reference-input"
+                    placeholder="ເລກອ້າງອີງ ຫຼື ໝາຍເຫດ"
+                    value={clearBankReference}
+                    onChange={(e) => {
+                      setClearBankReference(e.target.value);
+                      setClearError(null);
+                    }}
+                  />
+                </div>
+              )
+            )}
+
+            {clearError && (
+              <p
+                data-testid="clear-error"
+                className="text-xs font-semibold text-destructive"
+              >
+                {clearError}
+              </p>
+            )}
+          </div>
+          <DialogFooter className="flex gap-2 sm:gap-2">
+            <Button
+              variant="outline"
+              className="flex-1"
+              onClick={() => setClearDialogOpen(false)}
+            >
+              ຍົກເລີກ
+            </Button>
+            <Button
+              data-testid="btn-confirm-clear"
+              className="flex-1"
+              onClick={confirmClear}
+              disabled={isPending}
+            >
+              <Banknote className="w-4 h-4 mr-1.5" />
+              ຢືນຢັນສະສາງ
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* ── Rejection Note Dialog ── */}
       <Dialog open={rejectDialogOpen} onOpenChange={setRejectDialogOpen}>

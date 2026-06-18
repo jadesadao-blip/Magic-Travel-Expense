@@ -583,6 +583,51 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
     return;
   }
 
+  // Settlement-clearing validation must happen BEFORE we mutate the trip.
+  let clearedSettlement:
+    | { actualTotalLak: number; advanceAmountLak: number; settlementAmount: number }
+    | undefined;
+  if (status === "CLEARED") {
+    const spentMap = await spentByTrips([row.trip.id]);
+    const actualTotalLak = spentMap.get(row.trip.id) ?? 0;
+    // Sum amount_lak directly from advance_cash_records — already in LAK.
+    const [advanceRow] = await db
+      .select({ total: sql<number>`coalesce(sum(${advanceCashRecordsTable.amountLak}), 0)` })
+      .from(advanceCashRecordsTable)
+      .where(eq(advanceCashRecordsTable.tripId, row.trip.id));
+    const advanceAmountLak = Number(advanceRow?.total ?? 0);
+    const settlementAmount = actualTotalLak - advanceAmountLak;
+    clearedSettlement = { actualTotalLak, advanceAmountLak, settlementAmount };
+
+    const method = paymentMethod?.trim();
+    const ref = bankReference?.trim();
+    const note = paymentNote?.trim();
+    const validMethods = ["CASH", "BANK_TRANSFER", "SALARY_DEDUCTION"];
+    // (1) Payment method is always required and must be one of the 3 options.
+    if (!method || !validMethods.includes(method)) {
+      res.status(400).json({ error: "ກະລຸນາເລືອກວິທີການຈ່າຍເງິນ" });
+      return;
+    }
+    // Bank transfer requires a bank reference.
+    if (method === "BANK_TRANSFER" && !ref) {
+      res.status(400).json({ error: "ກະລຸນາໃສ່ເລກອ້າງອີງທະນາຄານ" });
+      return;
+    }
+    // Salary deduction requires a note.
+    if (method === "SALARY_DEDUCTION" && !note) {
+      res.status(400).json({ error: "ກະລຸນາໃສ່ໝາຍເຫດການຫັກເງິນເດືອນ" });
+      return;
+    }
+    // (2) When there is a non-zero balance, a bank reference OR a payment note
+    // is required. (3) When the balance is exactly zero, both are optional.
+    if (settlementAmount !== 0 && !ref && !note) {
+      res
+        .status(400)
+        .json({ error: "ກະລຸນາໃສ່ເລກອ້າງອີງທະນາຄານ ຫຼື ໝາຍເຫດການຈ່າຍເງິນ" });
+      return;
+    }
+  }
+
   // When transitioning to SUBMITTED, resolve the approver for this trip
   let resolvedApproverId: number | null | undefined = undefined;
   if (status === "SUBMITTED") {
@@ -627,19 +672,12 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
     note: status === "REJECTED" ? (reason ?? null) : null,
   });
 
-  // When transitioning to CLEARED, create (or replace) a settlement record
-  if (status === "CLEARED") {
-    const spentMap = await spentByTrips([updated.id]);
-    const actualTotalLak = spentMap.get(updated.id) ?? 0;
-    // Sum amount_lak directly from advance_cash_records — already in LAK, no rate conversion needed.
-    const [advanceRow] = await db
-      .select({ total: sql<number>`coalesce(sum(${advanceCashRecordsTable.amountLak}), 0)` })
-      .from(advanceCashRecordsTable)
-      .where(eq(advanceCashRecordsTable.tripId, updated.id));
-    const advanceAmountLak = Number(advanceRow?.total ?? 0);
-    const settlementAmount = actualTotalLak - advanceAmountLak;
+  // When transitioning to CLEARED, create (or replace) a settlement record.
+  // Reuse the figures computed during settlement validation above.
+  if (status === "CLEARED" && clearedSettlement) {
+    const { actualTotalLak, advanceAmountLak, settlementAmount } = clearedSettlement;
     const settlementFormula = `actualTotalLak(${actualTotalLak}) - advanceAmountLak(${advanceAmountLak})`;
-    const resolvedPaymentMethod = paymentMethod?.trim() || "OTHER";
+    const resolvedPaymentMethod = paymentMethod!.trim();
 
     // Compute the full multi-currency breakdown from the SAME calculator the
     // settlement preview uses, so the stored record always matches the preview.

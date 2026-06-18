@@ -71,6 +71,9 @@ const state = vi.hoisted(() => ({
   // Captures what was passed to db.insert(notificationsTable).values(...)
   insertedNotificationValues: null as Record<string, unknown> | null,
 
+  // Spent total (LAK) returned from spentByTrips; drives settlement amount.
+  tripSpentLak: 0,
+
   // Call counters reset in beforeEach
   selectCallCount: 0,
   updateCallCount: 0,
@@ -125,7 +128,7 @@ vi.mock("../lib/tripData", () => ({
   },
   spentByTrips: async (tripIds: number[]) => {
     const m = new Map<number, number>();
-    for (const id of tripIds) m.set(id, 0);
+    for (const id of tripIds) m.set(id, state.tripSpentLak);
     return m;
   },
   spentByCategories: async () => new Map<number, number>(),
@@ -359,6 +362,7 @@ describe("GET /api/trips/:tripId/history", () => {
     state.selectCallCount = 0;
     state.updateCallCount = 0;
     state.insertCallCount = 0;
+    state.tripSpentLak = 0;
     state.tripWithOwner = { trip: makeTripRow(), ownerName: "Test User" };
     state.secondSelectResult = [];
     state.updatedTripRow = null;
@@ -491,6 +495,7 @@ describe("POST /api/trips/:tripId/status — audit row insertion", () => {
     state.selectCallCount = 0;
     state.updateCallCount = 0;
     state.insertCallCount = 0;
+    state.tripSpentLak = 0;
     state.tripWithOwner = {
       trip: makeTripRow({ status: "ACTIVE", ownerId: 1 }),
       ownerName: "Test User",
@@ -570,13 +575,152 @@ describe("POST /api/trips/:tripId/status — audit row insertion", () => {
 
     const res = await request(app)
       .post(STATUS_ROUTE)
-      .send({ status: "CLEARED" });
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
 
     expect(res.status).toBe(200);
     expect(state.insertCallCount).toBe(1);
     expect(state.insertedHistoryValues).toMatchObject({
       tripId: 42,
       fromStatus: "APPROVED",
+      toStatus: "CLEARED",
+    });
+  });
+
+  it("rejects clearing with 400 when no payment method is provided", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      id: 7,
+      role: "FINANCE",
+      fullName: "Finance User",
+    };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "APPROVED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    state.updatedTripRow = makeTripRow({ status: "CLEARED" });
+
+    const res = await request(app).post(STATUS_ROUTE).send({ status: "CLEARED" });
+
+    expect(res.status).toBe(400);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("rejects a BANK_TRANSFER clearing with 400 when no bank reference is provided", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      id: 7,
+      role: "FINANCE",
+      fullName: "Finance User",
+    };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "APPROVED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    state.updatedTripRow = makeTripRow({ status: "CLEARED" });
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "BANK_TRANSFER" });
+
+    expect(res.status).toBe(400);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("rejects a SALARY_DEDUCTION clearing with 400 when no note is provided", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      id: 7,
+      role: "FINANCE",
+      fullName: "Finance User",
+    };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "APPROVED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    state.updatedTripRow = makeTripRow({ status: "CLEARED" });
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "SALARY_DEDUCTION" });
+
+    expect(res.status).toBe(400);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("clears with a BANK_TRANSFER when a bank reference is provided", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      id: 7,
+      role: "FINANCE",
+      fullName: "Finance User",
+    };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "APPROVED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    state.updatedTripRow = makeTripRow({ status: "CLEARED" });
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({
+        status: "CLEARED",
+        paymentMethod: "BANK_TRANSFER",
+        bankReference: "TXN-123",
+      });
+
+    expect(res.status).toBe(200);
+    expect(state.insertedHistoryValues).toMatchObject({
+      toStatus: "CLEARED",
+    });
+  });
+
+  it("rejects a non-zero settlement with 400 when no reference or note is given (CASH)", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      id: 7,
+      role: "FINANCE",
+      fullName: "Finance User",
+    };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "APPROVED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    state.updatedTripRow = makeTripRow({ status: "CLEARED" });
+    // Non-zero settlement: spent > advance (advance defaults to 0 in the mock).
+    state.tripSpentLak = 500_000;
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
+
+    expect(res.status).toBe(400);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("clears a non-zero settlement (CASH) when a payment note is provided", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      id: 7,
+      role: "FINANCE",
+      fullName: "Finance User",
+    };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "APPROVED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    state.updatedTripRow = makeTripRow({ status: "CLEARED" });
+    state.tripSpentLak = 500_000;
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({
+        status: "CLEARED",
+        paymentMethod: "CASH",
+        paymentNote: "ຈ່າຍຄືນເງິນສົດ",
+      });
+
+    expect(res.status).toBe(200);
+    expect(state.insertedHistoryValues).toMatchObject({
       toStatus: "CLEARED",
     });
   });
@@ -690,6 +834,7 @@ describe("POST /api/trips/:tripId/status — notification payloads", () => {
     state.selectCallCount = 0;
     state.updateCallCount = 0;
     state.insertCallCount = 0;
+    state.tripSpentLak = 0;
     state.insertedHistoryValues = null;
     state.insertedNotificationValues = null;
     state.secondSelectResult = [];
@@ -868,7 +1013,7 @@ describe("POST /api/trips/:tripId/status — notification payloads", () => {
 
     const res = await request(app)
       .post(STATUS_ROUTE)
-      .send({ status: "CLEARED" });
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
 
     expect(res.status).toBe(200);
     expect(state.insertedNotificationValues).toMatchObject({
@@ -896,7 +1041,7 @@ describe("POST /api/trips/:tripId/status — notification payloads", () => {
 
     const res = await request(app)
       .post(STATUS_ROUTE)
-      .send({ status: "CLEARED" });
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
 
     expect(res.status).toBe(200);
     expect(state.insertedNotificationValues).toBeNull();

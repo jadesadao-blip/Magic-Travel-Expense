@@ -471,7 +471,10 @@ export const TransitionTripStatusParams = zod.object({
 
 export const TransitionTripStatusBody = zod.object({
   "status": zod.enum(['DRAFT', 'ACTIVE', 'SUBMITTED', 'APPROVED', 'CLEARED', 'REJECTED']),
-  "reason": zod.string().optional()
+  "reason": zod.string().optional(),
+  "paymentMethod": zod.enum(['CASH', 'BANK_TRANSFER', 'SALARY_DEDUCTION']).optional(),
+  "bankReference": zod.string().optional(),
+  "paymentNote": zod.string().optional()
 })
 
 
