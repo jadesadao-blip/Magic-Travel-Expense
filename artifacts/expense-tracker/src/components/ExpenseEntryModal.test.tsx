@@ -1,28 +1,37 @@
 /**
- * Component tests for the receipt-scan retry flow in ExpenseEntryModal.
+ * Component tests for ExpenseEntryModal.
  *
- * These tests focus on the retry button that appears after an AI receipt scan
- * fails. The data-layer hooks from `@workspace/api-client-react` are mocked so
- * the suite runs offline with no real network calls:
+ * The data-layer hooks from `@workspace/api-client-react` are mocked so the
+ * suite runs offline with no real network calls:
  *
  *  - `useRequestUploadUrl` always resolves to a fake upload target
  *  - `useScanReceipt` is a controllable mutation whose `isPending` flag is
  *    driven by real React state so the "disabled while in flight" behaviour can
  *    be observed exactly as the component sees it
- *  - `useCreateExpense` is a no-op (saving is out of scope here)
+ *  - `useCreateExpense` accepts mutation callbacks so onSuccess/onError paths
+ *    can be exercised
  *
  * The global `fetch` (used for the PUT upload) is stubbed to succeed.
+ *
+ * All tests run under TZ=America/New_York (set via the `test` script in
+ * package.json as `TZ=America/New_York vitest run`).  UTC-5 / EST is the
+ * timezone that exposes the date-only-string timezone bug:
+ *
+ *   new Date("2026-01-15") → UTC midnight → local Jan 14 19:00 (UTC-5)
+ *   → getDate() returns 14, the WRONG calendar date
  *
  * Covered:
  *  - The scan-failed notice and `button-retry-scan` appear when the scan throws
  *  - Clicking retry with a successful response clears the notice and populates
  *    the form fields from the scan result
  *  - The retry button is disabled while the retry request is pending
+ *  - Date field: the calendar day the user picks matches the UTC date sent to
+ *    the API (timezone round-trip, runs under TZ=America/New_York)
  */
 
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 // ---------------------------------------------------------------------------
@@ -440,5 +449,110 @@ describe("ExpenseEntryModal scan-to-save", () => {
         }),
       }),
     );
+  });
+});
+
+describe("ExpenseEntryModal date field — timezone round-trip (TZ=America/New_York)", () => {
+  /**
+   * The expense date is stored as a YYYY-MM-DD string in component state and
+   * serialised with `new Date(expenseDate).toISOString()` before being sent to
+   * the API.  Because bare date-only strings are parsed as UTC midnight by the
+   * JS spec, the UTC calendar date in the ISO payload always matches the digits
+   * the user typed — even under UTC-5 (EST), where local-midnight would be
+   * the previous calendar day.
+   *
+   * These tests act as regression guards: if the serialisation ever changed to
+   * extract local date components incorrectly, the UTC date in the payload
+   * would no longer match the picker value and these tests would fail.
+   */
+  it("sends January 15 to the API when the user picks 2026-01-15 (UTC-5 regression guard)", async () => {
+    const user = userEvent.setup();
+    renderModal();
+
+    // Simulate the user picking January 15 in the date input.
+    // Under UTC-5 (EST), local midnight Jan 15 is Jan 14 19:00 UTC — so any
+    // code that naively calls getDate() on a local Date would see Jan 14.
+    const dateInput = screen.getByTestId("input-date") as HTMLInputElement;
+    fireEvent.change(dateInput, { target: { value: "2026-01-15" } });
+    expect(dateInput.value).toBe("2026-01-15");
+
+    await user.type(screen.getByTestId("input-amount"), "200");
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    expect(mocks.createFn).toHaveBeenCalledTimes(1);
+
+    const sentDate: string = mocks.createFn.mock.calls[0][0].data.expenseDate;
+    // Extract the UTC calendar components from the serialised ISO string and
+    // verify they match the day the user selected — not the previous day.
+    const d = new Date(sentDate);
+    expect(d.getUTCFullYear()).toBe(2026);
+    expect(d.getUTCMonth()).toBe(0);  // January (0-indexed)
+    expect(d.getUTCDate()).toBe(15);  // must be 15, not 14
+  });
+
+  it("preserves the picked date in the API payload across several representative dates", async () => {
+    const user = userEvent.setup();
+
+    const cases: Array<{ input: string; y: number; m: number; d: number }> = [
+      { input: "2026-01-01", y: 2026, m: 0,  d: 1  },
+      { input: "2026-06-18", y: 2026, m: 5,  d: 18 },
+      { input: "2026-12-31", y: 2026, m: 11, d: 31 },
+    ];
+
+    for (const { input, y, m, d } of cases) {
+      vi.clearAllMocks();
+
+      const { unmount } = render(
+        <ExpenseEntryModal trip={trip} open={true} onOpenChange={() => {}} />,
+      );
+
+      const dateInput = screen.getByTestId("input-date") as HTMLInputElement;
+      fireEvent.change(dateInput, { target: { value: input } });
+      expect(dateInput.value).toBe(input);
+
+      await user.type(screen.getByTestId("input-amount"), "100");
+      await user.click(screen.getByTestId("button-save-expense"));
+
+      expect(mocks.createFn).toHaveBeenCalledTimes(1);
+
+      const sentDate: string = mocks.createFn.mock.calls[0][0].data.expenseDate;
+      const parsed = new Date(sentDate);
+      expect(parsed.getUTCFullYear()).toBe(y);
+      expect(parsed.getUTCMonth()).toBe(m);
+      expect(parsed.getUTCDate()).toBe(d);
+
+      unmount();
+    }
+  });
+
+  it("date input reflects the value from a successful receipt scan without shifting the day", async () => {
+    const user = userEvent.setup();
+
+    // The scanner returns a bare date string — the form should display the same
+    // calendar day in the input and send it correctly to the API.
+    mocks.scanFn.mockResolvedValueOnce({
+      amount: 75,
+      currency: null,
+      date: "2026-01-15",
+      merchant: null,
+    });
+
+    renderModal();
+    await uploadReceipt(user);
+
+    // After the scan, the date input must show the scanned date unchanged.
+    await waitFor(() => {
+      expect(screen.getByTestId("input-date")).toHaveValue("2026-01-15");
+    });
+
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    expect(mocks.createFn).toHaveBeenCalledTimes(1);
+
+    const sentDate: string = mocks.createFn.mock.calls[0][0].data.expenseDate;
+    const d = new Date(sentDate);
+    expect(d.getUTCFullYear()).toBe(2026);
+    expect(d.getUTCMonth()).toBe(0);
+    expect(d.getUTCDate()).toBe(15);
   });
 });
