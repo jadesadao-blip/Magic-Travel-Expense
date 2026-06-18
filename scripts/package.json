@@ -12,10 +12,12 @@
     "seed-allowances": "tsx ./src/seed-allowances.ts",
     "seed-all": "tsx ./src/seed-all.ts",
     "migrate-prod": "tsx ./src/migrate-prod.ts",
+    "backfill-settlement-breakdown": "tsx ./src/backfill-settlement-breakdown.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "@clerk/backend": "^1.33.1",
+    "@workspace/api-server": "workspace:*",
     "@workspace/db": "workspace:*",
     "drizzle-orm": "catalog:"
   },

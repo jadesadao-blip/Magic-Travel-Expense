@@ -1,0 +1,79 @@
+import { db, tripsTable, tripSettlementsTable } from "@workspace/db";
+import { calculateTripSettlement } from "@workspace/api-server/src/services/settlementCalculator";
+import { eq } from "drizzle-orm";
+
+/**
+ * One-off, idempotent backfill of the multi-currency settlement breakdown for
+ * trips that were CLEARED before that breakdown was persisted.
+ *
+ * For every CLEARED trip that has a trip_settlements row we recompute the
+ * breakdown with the SAME calculateTripSettlement used by the clearing path
+ * and write the multi-currency columns. The single-currency fields
+ * (actualTotalLak / advanceAmountLak / settlementAmount) and all other
+ * settlement metadata are left untouched.
+ *
+ * Safe to re-run: it overwrites the multi-currency columns with freshly
+ * computed values every time.
+ */
+
+const num2 = (v: number): string => (Number.isFinite(v) ? v.toFixed(2) : "0.00");
+
+async function main() {
+  // All CLEARED trips that already have a settlement row.
+  const rows = await db
+    .select({
+      tripId: tripsTable.id,
+      settlementId: tripSettlementsTable.id,
+    })
+    .from(tripSettlementsTable)
+    .innerJoin(tripsTable, eq(tripSettlementsTable.tripId, tripsTable.id))
+    .where(eq(tripsTable.status, "CLEARED"));
+
+  console.log(`Found ${rows.length} CLEARED trip(s) with a settlement row.`);
+
+  let updated = 0;
+  for (const { tripId } of rows) {
+    const mc = await calculateTripSettlement(tripId);
+
+    // Closing rate = USD obtained per unit of FCY when converting leftover FCY
+    // back to USD (IN exchanges). Null when no FCY was returned. Mirrors the
+    // CLEARED block in routes/trips.ts.
+    const closingRate =
+      mc.returned_fcy_amount > 0
+        ? (mc.returned_fcy_as_usd / mc.returned_fcy_amount).toFixed(4)
+        : null;
+
+    await db
+      .update(tripSettlementsTable)
+      .set({
+        advanceUsd: num2(mc.advance_usd),
+        exchangedUsd: num2(mc.exchanged_usd),
+        remainingUsd: num2(mc.remaining_usd),
+        advanceFcy: num2(mc.advance_fcy),
+        spentFcy: num2(mc.spent_fcy),
+        remainingFcy: num2(mc.remaining_fcy),
+        returnedFcyAsUsd: num2(mc.returned_fcy_as_usd),
+        returnedFcy: num2(mc.returned_fcy_amount),
+        returnedUsd: num2(mc.total_returned_usd),
+        netExpenseUsd: num2(mc.net_expense_usd),
+        fcyCode: mc.fcy_code,
+        closingRate,
+      })
+      .where(eq(tripSettlementsTable.tripId, tripId));
+
+    updated += 1;
+    console.log(
+      `  trip #${tripId}: advanceUsd=${num2(mc.advance_usd)} fcy=${mc.fcy_code ?? "-"} ` +
+        `spentFcy=${num2(mc.spent_fcy)} netExpenseUsd=${num2(mc.net_expense_usd)} ` +
+        `closingRate=${closingRate ?? "-"}`,
+    );
+  }
+
+  console.log(`Backfill complete. Updated ${updated} settlement row(s).`);
+  process.exit(0);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
