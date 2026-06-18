@@ -575,7 +575,7 @@ export default function TripDetail() {
 
   const dayOfTrip = (() => {
     try {
-      const s = new Date(trip.startDate.includes("T") ? trip.startDate : trip.startDate + "T00:00:00");
+      const s = parseLocalDate(trip.startDate);
       const today = new Date();
       const diff = Math.floor((today.getTime() - s.getTime()) / 86400000) + 1;
       if (diff < 1) return 0;
@@ -586,8 +586,7 @@ export default function TripDetail() {
 
   const fmtDate = (d: string) => {
     try {
-      const dt = new Date(d.includes("T") ? d : d + "T00:00:00");
-      return dt.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+      return parseLocalDate(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
     } catch { return d; }
   };
 

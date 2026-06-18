@@ -1,0 +1,19 @@
+{
+  "name": "@workspace/dates",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "date-fns": ">=3.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "date-fns": "^3.6.0"
+  }
+}
