@@ -377,6 +377,7 @@ function ExchangeFormBody({
         <div className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-muted/20 p-1">
           <button
             type="button"
+            data-testid="btn-direction-out"
             onClick={() => handleDirectionChange("OUT")}
             className={`flex items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-semibold transition-colors ${
               direction === "OUT"
@@ -389,6 +390,7 @@ function ExchangeFormBody({
           </button>
           <button
             type="button"
+            data-testid="btn-direction-in"
             onClick={() => handleDirectionChange("IN")}
             className={`flex items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-semibold transition-colors ${
               direction === "IN"
@@ -440,6 +442,7 @@ function ExchangeFormBody({
         <input
           type="text"
           inputMode="decimal"
+          data-testid="input-exchange-from-amount"
           value={formatNumberInput(fromAmount)}
           onChange={(e) => {
             const raw = parseNumberInput(e.target.value);
@@ -464,6 +467,7 @@ function ExchangeFormBody({
           <input
             type="text"
             inputMode="decimal"
+            data-testid="input-exchange-rate"
             value={formatNumberInput(rateStr)}
             onChange={(e) => {
               const raw = parseNumberInput(e.target.value);
@@ -483,7 +487,7 @@ function ExchangeFormBody({
           )}
           {!rateFetching && marketDisplayRate !== null && (
             <>
-              <span className="text-[11px] text-muted-foreground/60">
+              <span data-testid="exchange-rate-hint" className="text-[11px] text-muted-foreground/60">
                 ອັດຕາຕະຫຼາດ: {fmtAmt(marketDisplayRate, perCur)}
               </span>
               <button
@@ -508,7 +512,7 @@ function ExchangeFormBody({
         <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
           ໄດ້ຮັບ ({toCurrency})
         </label>
-        <div className="flex w-full items-center justify-between rounded-lg border border-primary/20 bg-primary/8 px-3 py-2.5 text-base font-num font-bold tabular-nums text-primary">
+        <div data-testid="exchange-received-amount" className="flex w-full items-center justify-between rounded-lg border border-primary/20 bg-primary/8 px-3 py-2.5 text-base font-num font-bold tabular-nums text-primary">
           <span>{receivedNum > 0 ? fmtAmt(receivedNum, toCurrency) : "0"}</span>
           <span className="text-xs font-normal text-primary/70">{getCurrencySymbol(toCurrency)}</span>
         </div>
@@ -1163,6 +1167,7 @@ export default function ExchangeLogCard({ tripId, isLocked, canBypassLock = fals
           {(!isLocked || canBypassLock) && (
             <button
               type="button"
+              data-testid="btn-add-exchange"
               onClick={() => setDialogOpen(true)}
               className="flex items-center gap-1.5 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary px-2.5 py-1.5 text-xs font-semibold transition-colors"
             >

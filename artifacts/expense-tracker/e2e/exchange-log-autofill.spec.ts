@@ -1,0 +1,175 @@
+import { test, expect } from "@playwright/test";
+import { signInAs } from "./session";
+import { apiFetch, createTrip } from "./helpers";
+
+/**
+ * E2E coverage for the ExchangeLogCard autofill flow on the web app.
+ *
+ * The ExchangeFormBody component:
+ *   1. Fetches a live market rate from /api/live-rate on mount and whenever
+ *      the currency pair changes.
+ *   2. Auto-fills the rate input with the live rate and displays a hint
+ *      showing "ອັດຕາຕະຫຼາດ: <value>" beneath the rate field.
+ *   3. Recomputes the "received" amount synchronously as the user edits the
+ *      rate or the from-amount.
+ *
+ * These tests drive the full browser flow so that a regression in the live-
+ * rate fetch, the hint rendering, or the received-amount derivation would
+ * surface here rather than silently in production.
+ *
+ * Trip status must be ACTIVE before exchange logs can be created (the API
+ * rejects DRAFT trips).  Each test transitions its freshly-created trip to
+ * ACTIVE via POST /trips/:id/status.
+ *
+ * Auth uses the backend-ticket path (signInAs) to avoid Clerk's
+ * `needs_client_trust` block in headless automation.
+ */
+
+const EMPLOYEE_EMAIL = "magic.employee@example.com";
+
+async function createActiveTrip(page: Parameters<typeof createTrip>[0]) {
+  const { tripId, tripName } = await createTrip(page, {
+    prefix: "E2E Exchange",
+    navigate: false,
+    // "ເງິນແຮ" (advance cash) is the trigger for ExchangeLogCard to render.
+    categories: [{ categoryName: "ເງິນແຮ", allocatedAmount: 500_000 }],
+  });
+  const res = await apiFetch(page, "POST", `/trips/${tripId}/status`, {
+    status: "ACTIVE",
+  });
+  expect(res.status).toBe(200);
+  return { tripId, tripName };
+}
+
+/** Navigate to the trip detail page and open the add-exchange dialog. */
+async function openAddExchangeDialog(
+  page: Parameters<typeof createTrip>[0],
+  tripId: number,
+  tripName: string,
+) {
+  await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("heading", { name: tripName })).toBeVisible();
+
+  await page.getByTestId("btn-add-exchange").click();
+  await expect(
+    page.getByRole("dialog").getByText("ເພີ່ມການແລກປ່ຽນເງິນ"),
+  ).toBeVisible({ timeout: 5_000 });
+}
+
+test("live-rate hint appears after opening the exchange form (OUT direction)", async ({
+  page,
+}) => {
+  await signInAs(page, EMPLOYEE_EMAIL);
+
+  const { tripId, tripName } = await createActiveTrip(page);
+
+  try {
+    await openAddExchangeDialog(page, tripId, tripName);
+
+    // The OUT direction toggle should be active by default.
+    const outBtn = page.getByTestId("btn-direction-out");
+    await expect(outBtn).toBeVisible();
+
+    // Wait for the live-rate hint to appear (network call may take a moment).
+    // The hint reads "ອັດຕາຕະຫຼາດ: <number>" — we just assert the prefix.
+    await expect(page.getByTestId("exchange-rate-hint")).toBeVisible({
+      timeout: 15_000,
+    });
+    const hintText = await page
+      .getByTestId("exchange-rate-hint")
+      .textContent();
+    expect(hintText).toMatch(/ອັດຕາຕະຫຼາດ/);
+
+    // The rate input should also be auto-filled with the live rate.
+    const rateValue = await page
+      .getByTestId("input-exchange-rate")
+      .inputValue();
+    expect(parseFloat(rateValue.replace(/,/g, ""))).toBeGreaterThan(0);
+  } finally {
+    await apiFetch(page, "DELETE", `/trips/${tripId}`);
+  }
+});
+
+test("received amount updates when the rate is changed", async ({ page }) => {
+  await signInAs(page, EMPLOYEE_EMAIL);
+
+  const { tripId, tripName } = await createActiveTrip(page);
+
+  try {
+    await openAddExchangeDialog(page, tripId, tripName);
+
+    // Wait for the live-rate autofill to settle before interacting.
+    await expect(page.getByTestId("exchange-rate-hint")).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // Enter a from-amount.
+    await page.getByTestId("input-exchange-from-amount").fill("100");
+
+    // With a positive from-amount and an auto-filled rate, the received
+    // amount display should now show a non-zero value.
+    const receivedEl = page.getByTestId("exchange-received-amount");
+    await expect(receivedEl).not.toHaveText("0", { timeout: 5_000 });
+
+    // Capture the displayed received amount before changing the rate.
+    const receivedBefore = await receivedEl.textContent();
+
+    // Manually override the rate with a clearly different value.
+    // Default OUT pair is USD→VND, so use a rate visibly different from
+    // the market (~25000). We pick 30000 to guarantee a different result.
+    await page.getByTestId("input-exchange-rate").fill("30000");
+
+    // The received amount must update to reflect the new rate.
+    // 100 USD × 30000 = 3,000,000 VND.
+    await expect(receivedEl).toHaveText(/3,000,000/, { timeout: 5_000 });
+    const receivedAfter = await receivedEl.textContent();
+    expect(receivedAfter).not.toBe(receivedBefore);
+  } finally {
+    await apiFetch(page, "DELETE", `/trips/${tripId}`);
+  }
+});
+
+test("switching to IN direction fetches a new rate and updates received amount", async ({
+  page,
+}) => {
+  await signInAs(page, EMPLOYEE_EMAIL);
+
+  const { tripId, tripName } = await createActiveTrip(page);
+
+  try {
+    await openAddExchangeDialog(page, tripId, tripName);
+
+    // Wait for the initial OUT-direction live rate.
+    await expect(page.getByTestId("exchange-rate-hint")).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // Switch to IN direction (ແລກກັບຄືນ — return foreign currency for USD).
+    await page.getByTestId("btn-direction-in").click();
+
+    // The IN direction sets toCurrency=USD and a different fromCurrency so a
+    // new rate fetch is triggered.  The hint should reappear after the fetch.
+    await expect(page.getByTestId("exchange-rate-hint")).toBeVisible({
+      timeout: 15_000,
+    });
+    const hintText = await page
+      .getByTestId("exchange-rate-hint")
+      .textContent();
+    expect(hintText).toMatch(/ອັດຕາຕະຫຼາດ/);
+
+    // Enter a from-amount and confirm the received amount is computed.
+    await page.getByTestId("input-exchange-from-amount").fill("1000000");
+
+    const receivedEl = page.getByTestId("exchange-received-amount");
+    await expect(receivedEl).not.toHaveText("0", { timeout: 5_000 });
+
+    // Override the rate so we can assert a deterministic received value.
+    // IN default pair is VND→USD; 1 USD ≈ 25000 VND → rate display is
+    // "1 USD = 25000 VND", i.e. the rate input shows VND per USD.
+    // 1,000,000 VND ÷ 25,000 = 40 USD.
+    await page.getByTestId("input-exchange-rate").fill("25000");
+    await expect(receivedEl).toHaveText(/40/, { timeout: 5_000 });
+  } finally {
+    await apiFetch(page, "DELETE", `/trips/${tripId}`);
+  }
+});
