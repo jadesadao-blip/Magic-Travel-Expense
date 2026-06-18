@@ -21,6 +21,8 @@
  *     - Non-rejection transitions store null in the `note` column
  *     - REJECTED transition without a reason returns 400 (no insert)
  *     - Forbidden transition returns 403 (no insert)
+ *     - EMPLOYEE (trip owner) attempting CLEARED receives 403
+ *     - PRESIDENT (non-finance) attempting CLEARED receives 403
  *
  *   POST /status — notification payloads
  *     - SUBMITTED notifies the approver (correct userId, type, title, message)
@@ -1051,6 +1053,38 @@ describe("POST /api/trips/:tripId/status — audit row insertion", () => {
     const res = await request(app)
       .post(STATUS_ROUTE)
       .send({ status: "APPROVED" });
+
+    expect(res.status).toBe(403);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 403 when an EMPLOYEE (trip owner) attempts to clear an approved trip", async () => {
+    // Trip owner has EMPLOYEE role — isFinance check must block CLEARED regardless of ownership
+    state.requestingUser = { ...state.requestingUser, id: 1, role: "EMPLOYEE" };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "APPROVED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
+
+    expect(res.status).toBe(403);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 403 when a PRESIDENT attempts to clear an approved trip", async () => {
+    // PRESIDENT can approve but is not FINANCE/ADMIN/SUPER_ADMIN — must be blocked from CLEARED
+    state.requestingUser = { ...state.requestingUser, id: 5, role: "PRESIDENT", fullName: "President User" };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "APPROVED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
 
     expect(res.status).toBe(403);
     expect(state.insertCallCount).toBe(0);
