@@ -27,3 +27,4 @@
 - [Clerk re-login PENDING bug](clerk-relogin-pending.md) — email linking in getOrCreateAppUser must NOT be gated on __provisioned_ prefix; use case-insensitive LOWER() lookup and link any email match, never resetting status/role.
 - [Settlement clearing validation](settlement-clearing-validation.md) — APPROVED→CLEARED requires paymentMethod (CASH/BANK_TRANSFER/SALARY_DEDUCTION); server validation is source of truth, persist must reuse validated value not a fallback default.
 - [date-only cols coerced to ISO](exchangedate-coerce-iso.md) — api-zod zod.coerce.date() reserializes a date-only column as full ISO; client date-parse must guard `v.includes("T")?v:v+"T00:00:00"` or it throws.
+- [lib/dates must be built after creation](lib-dates-rebuild.md) — new workspace lib packages need `cd lib/<pkg> && npx tsc -p tsconfig.json` AND `pnpm install` (to link symlink) before Vite/TS can resolve them; dist/ is not auto-generated on merge.
