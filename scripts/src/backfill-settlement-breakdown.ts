@@ -19,6 +19,16 @@ import { eq } from "drizzle-orm";
 const num2 = (v: number): string => (Number.isFinite(v) ? v.toFixed(2) : "0.00");
 
 /**
+ * Return the job label to include in Slack notifications.
+ * Reads BACKFILL_JOB_NAME from the environment; falls back to a generic label
+ * when not set so messages are still meaningful without extra configuration.
+ * Exported for unit testing.
+ */
+export function getJobLabel(): string {
+  return process.env.BACKFILL_JOB_NAME ?? "backfill-settlement-breakdown";
+}
+
+/**
  * Parse the BACKFILL_FAILURE_THRESHOLD environment variable.
  * Returns the parsed non-negative integer, or 0 for undefined / invalid values.
  * Exported for unit testing.
@@ -57,6 +67,7 @@ export async function notifySlack(
 
   const text =
     `:warning: *Backfill settlement-breakdown exceeded failure threshold*\n` +
+    `• Job: ${getJobLabel()}\n` +
     `• Trips processed: ${total}\n` +
     `• Failures: ${failed} (threshold: ${FAILURE_THRESHOLD})\n` +
     `• <${logsUrl}|View logs>`;
@@ -101,6 +112,7 @@ export async function notifySlackSuccess(
 
   const text =
     `:white_check_mark: *Backfill settlement-breakdown completed successfully*\n` +
+    `• Job: ${getJobLabel()}\n` +
     `• Trips updated: ${updated}\n` +
     `${failureLine}\n` +
     `• <${logsUrl}|View logs>`;

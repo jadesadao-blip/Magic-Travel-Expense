@@ -65,7 +65,7 @@ vi.mock("@workspace/api-server/src/services/settlementCalculator", () => ({
 // ---------------------------------------------------------------------------
 // Import the functions under test AFTER mocks are registered
 // ---------------------------------------------------------------------------
-import { backfill, notifySlack, notifySlackSuccess, runBackfill, parseFailureThreshold } from "../backfill-settlement-breakdown";
+import { backfill, notifySlack, notifySlackSuccess, runBackfill, parseFailureThreshold, getJobLabel } from "../backfill-settlement-breakdown";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -278,6 +278,30 @@ describe("notifySlack()", () => {
 
     warnSpy.mockRestore();
   });
+
+  it("notification body includes the job label when BACKFILL_JOB_NAME is set", async () => {
+    process.env.BACKFILL_SLACK_WEBHOOK_URL = "https://hooks.slack.com/test";
+    process.env.BACKFILL_JOB_NAME = "nightly-prod-backfill";
+    const mockFetch = vi.mocked(fetch);
+    mockFetch.mockResolvedValue(new Response(null, { status: 200 }));
+
+    await notifySlack(5, 2, "https://example.com/logs");
+
+    const body = JSON.parse((mockFetch.mock.calls[0][1] as RequestInit).body as string);
+    expect(body.text).toContain("nightly-prod-backfill");
+  });
+
+  it("notification body includes the generic fallback label when BACKFILL_JOB_NAME is not set", async () => {
+    process.env.BACKFILL_SLACK_WEBHOOK_URL = "https://hooks.slack.com/test";
+    delete process.env.BACKFILL_JOB_NAME;
+    const mockFetch = vi.mocked(fetch);
+    mockFetch.mockResolvedValue(new Response(null, { status: 200 }));
+
+    await notifySlack(5, 2, "https://example.com/logs");
+
+    const body = JSON.parse((mockFetch.mock.calls[0][1] as RequestInit).body as string);
+    expect(body.text).toContain("backfill-settlement-breakdown");
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -390,6 +414,58 @@ describe("notifySlackSuccess()", () => {
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("network failure"));
 
     warnSpy.mockRestore();
+  });
+
+  it("notification body includes the job label when BACKFILL_JOB_NAME is set", async () => {
+    process.env.BACKFILL_SLACK_WEBHOOK_URL = "https://hooks.slack.com/test";
+    process.env.BACKFILL_NOTIFY_ON_SUCCESS = "true";
+    process.env.BACKFILL_JOB_NAME = "staging-backfill-2026";
+    const mockFetch = vi.mocked(fetch);
+    mockFetch.mockResolvedValue(new Response(null, { status: 200 }));
+
+    await notifySlackSuccess(3, 0, "https://example.com/logs");
+
+    const body = JSON.parse((mockFetch.mock.calls[0][1] as RequestInit).body as string);
+    expect(body.text).toContain("staging-backfill-2026");
+  });
+
+  it("notification body includes the generic fallback label when BACKFILL_JOB_NAME is not set", async () => {
+    process.env.BACKFILL_SLACK_WEBHOOK_URL = "https://hooks.slack.com/test";
+    process.env.BACKFILL_NOTIFY_ON_SUCCESS = "true";
+    delete process.env.BACKFILL_JOB_NAME;
+    const mockFetch = vi.mocked(fetch);
+    mockFetch.mockResolvedValue(new Response(null, { status: 200 }));
+
+    await notifySlackSuccess(3, 0, "https://example.com/logs");
+
+    const body = JSON.parse((mockFetch.mock.calls[0][1] as RequestInit).body as string);
+    expect(body.text).toContain("backfill-settlement-breakdown");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tests — getJobLabel()
+// ---------------------------------------------------------------------------
+
+describe("getJobLabel()", () => {
+  const originalEnv = process.env;
+
+  beforeEach(() => {
+    process.env = { ...originalEnv };
+  });
+
+  afterEach(() => {
+    process.env = originalEnv;
+  });
+
+  it("returns BACKFILL_JOB_NAME when set", () => {
+    process.env.BACKFILL_JOB_NAME = "my-prod-backfill";
+    expect(getJobLabel()).toBe("my-prod-backfill");
+  });
+
+  it("returns the generic fallback label when BACKFILL_JOB_NAME is not set", () => {
+    delete process.env.BACKFILL_JOB_NAME;
+    expect(getJobLabel()).toBe("backfill-settlement-breakdown");
   });
 });
 
