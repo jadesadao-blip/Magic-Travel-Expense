@@ -558,10 +558,11 @@ export default function TripDetailScreen() {
   } = useGetTripTimeline(tripId);
 
   const isCleared = trip?.status === "CLEARED";
+  const isSubmittable = trip?.status === "ACTIVE" || trip?.status === "DRAFT";
   const { data: summary } = useGetTripSummary(tripId, {
     query: {
       queryKey: getGetTripSummaryQueryKey(tripId),
-      enabled: isCleared,
+      enabled: isCleared || isSubmittable,
     },
   });
 
@@ -1020,6 +1021,75 @@ export default function TripDetailScreen() {
           <Text style={s.fabText}>ເພີ່ມຄ່າໃຊ້ຈ່າຍ</Text>
         </Pressable>
       )}
+
+      {isSubmittable && summary?.settlementDirection && (() => {
+        type Dir = typeof summary.settlementDirection;
+        const directionConfig: Record<NonNullable<Dir>, {
+          bg: string;
+          border: string;
+          icon: React.ComponentProps<typeof Feather>["name"];
+          iconColor: string;
+          textColor: string;
+          label: string;
+        }> = {
+          REIMBURSE: {
+            bg: colors.warning + "22",
+            border: colors.warning,
+            icon: "arrow-down-circle",
+            iconColor: colors.warning,
+            textColor: colors.warning,
+            label: "ບໍລິສັດຈ່າຍຄືນໃຫ້",
+          },
+          RETURN: {
+            bg: colors.success + "22",
+            border: colors.success,
+            icon: "arrow-up-circle",
+            iconColor: colors.success,
+            textColor: colors.success,
+            label: "ສົ່ງເງິນຄືນບໍລິສັດ",
+          },
+          SETTLED: {
+            bg: colors.accent,
+            border: colors.border,
+            icon: "check-circle",
+            iconColor: colors.mutedForeground,
+            textColor: colors.mutedForeground,
+            label: "ຕ່ຽງກັນ",
+          },
+        };
+        const cfg = directionConfig[summary.settlementDirection!];
+        if (!cfg) return null;
+        return (
+          <View
+            testID="settlement-direction-label"
+            style={{
+              position: "absolute",
+              bottom: Platform.OS === "web" ? 34 + 84 + 16 + 62 + 46 + 8 : 84 + 16 + 62 + 46 + 8,
+              right: 20,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+              backgroundColor: cfg.bg,
+              borderWidth: 1,
+              borderColor: cfg.border,
+              borderRadius: colors.radius,
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+            }}
+          >
+            <Feather name={cfg.icon} size={16} color={cfg.iconColor} />
+            <Text
+              style={{
+                fontFamily: "NotoSansLao_500Medium",
+                fontSize: 13,
+                color: cfg.textColor,
+              }}
+            >
+              {cfg.label}
+            </Text>
+          </View>
+        );
+      })()}
 
       {(trip.status === "ACTIVE" || trip.status === "DRAFT") && (
         <Pressable
