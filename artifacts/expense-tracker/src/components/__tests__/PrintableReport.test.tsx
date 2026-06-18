@@ -525,6 +525,44 @@ describe("PrintableReport — advance cash per-currency breakdown", () => {
 });
 
 // ---------------------------------------------------------------------------
+// advance-cash givenAt date rendering — date-only string UTC-5 regression
+// ---------------------------------------------------------------------------
+
+describe("PrintableReport — advance cash givenAt rendering with date-only YYYY-MM-DD string", () => {
+  it("renders the correct local calendar date when givenAt is a date-only string", () => {
+    // Under TZ=America/New_York (UTC-5):
+    //   naive new Date("2026-01-15") = UTC midnight = Jan 14 19:00 local
+    //   → format() would produce "14/01/2026" — WRONG
+    //   parseLocalDate("2026-01-15") = local midnight Jan 15
+    //   → format() produces "15/01/2026" — CORRECT
+    const summary = makeSummary([], {
+      totalAdvanceLak: 5_000_000,
+      remainingAdvanceLak: 5_000_000,
+      advanceCashRecords: [
+        {
+          id: 1,
+          tripId: 1,
+          givenById: null,
+          givenByName: "Finance",
+          givenAt: "2026-01-15",
+          amount: 5_000_000,
+          amountLak: 5_000_000,
+          currency: "LAK" as const,
+          exchangeRate: 1,
+          note: null,
+          createdAt: "2026-01-15T00:00:00Z",
+        },
+      ],
+    });
+
+    render(<PrintableReport summary={summary} />);
+
+    expect(screen.getByText("15/01/2026")).toBeInTheDocument();
+    expect(screen.queryByText("14/01/2026")).not.toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
 // day.date rendering — date-only string UTC-5 regression
 // ---------------------------------------------------------------------------
 
