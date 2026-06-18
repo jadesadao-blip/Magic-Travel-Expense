@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx";
 import type { CategoryInput, ExpenseInput, ExchangeRate } from "@workspace/api-client-react";
+import { parseLocalDate } from "./date";
 
 export interface ParsedTripMeta {
   tripName: string;
@@ -361,9 +362,12 @@ export async function parseExpenseExcel(file: File): Promise<ImportParseResult> 
       }
       if (!dateFound) {
         expenseDayCounter++;
-        const d = new Date(startDate);
+        const d = parseLocalDate(startDate);
         d.setDate(d.getDate() + expenseDayCounter - 1);
-        expenseDate = d.toISOString().slice(0, 10);
+        const y = d.getFullYear();
+        const mo = String(d.getMonth() + 1).padStart(2, "0");
+        const dy = String(d.getDate()).padStart(2, "0");
+        expenseDate = `${y}-${mo}-${dy}`;
         uncertainReasons.push("ວັນທີຄາດເດົາຈາກລຳດັບ — ກວດສອບດ້ວຍຕົນເອງ");
       }
 

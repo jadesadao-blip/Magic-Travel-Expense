@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { ArrowLeft, ShieldAlert, Trash2, RotateCcw, Filter, X } from "lucide-react";
+import { parseLocalDate } from "@/lib/date";
 
 interface DeletedTrip {
   id: number;
@@ -81,7 +82,7 @@ async function restoreExpense(expenseId: number): Promise<void> {
 
 function formatDate(iso: string | null): string {
   if (!iso) return "—";
-  return new Date(iso).toLocaleDateString("lo-LA", {
+  return parseLocalDate(iso).toLocaleDateString("lo-LA", {
     year: "numeric",
     month: "short",
     day: "numeric",

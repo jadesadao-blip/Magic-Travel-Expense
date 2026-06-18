@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useGetCurrentUser } from "@workspace/api-client-react";
 import { ArrowLeft, ShieldAlert, Wallet, TrendingUp, Clock, CheckCircle } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
+import { parseLocalDate } from "@/lib/date";
 
 interface CurrencyLine {
   currency: string;
@@ -63,7 +64,7 @@ function formatLakFull(amount: number): string {
 
 function formatDate(dateStr: string): string {
   try {
-    return new Date(dateStr).toLocaleDateString("lo-LA", {
+    return parseLocalDate(dateStr).toLocaleDateString("lo-LA", {
       day: "2-digit", month: "short", year: "numeric",
     });
   } catch {

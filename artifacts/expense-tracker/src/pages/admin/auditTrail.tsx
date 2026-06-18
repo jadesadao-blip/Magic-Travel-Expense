@@ -14,6 +14,7 @@ import {
   FileSpreadsheet,
   Download,
 } from "lucide-react";
+import { parseLocalDate } from "@/lib/date";
 
 interface ExportLog {
   id: number;
@@ -50,7 +51,7 @@ async function fetchExportHistory(): Promise<ExportLog[]> {
 function formatDate(d: string | null): string {
   if (!d) return "—";
   try {
-    return new Date(d).toLocaleDateString("lo-LA", {
+    return parseLocalDate(d).toLocaleDateString("lo-LA", {
       day: "2-digit",
       month: "short",
       year: "numeric",

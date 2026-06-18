@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { parseLocalDate } from "@/lib/date";
 
 interface UserOption {
   id: number;
@@ -48,7 +49,7 @@ interface ExportLog {
 function formatDate(d: string | null): string {
   if (!d) return "—";
   try {
-    return new Date(d).toLocaleDateString("lo-LA", { day: "2-digit", month: "short", year: "numeric" });
+    return parseLocalDate(d).toLocaleDateString("lo-LA", { day: "2-digit", month: "short", year: "numeric" });
   } catch {
     return d;
   }
