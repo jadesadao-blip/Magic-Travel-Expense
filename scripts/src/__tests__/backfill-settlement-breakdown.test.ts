@@ -585,4 +585,55 @@ describe("runBackfill()", () => {
     expect(body.text).toContain("exceeded failure threshold");
     expect(exitSpy).toHaveBeenCalledWith(1);
   });
+
+  it("warns about missing BACKFILL_LOGS_URL in non-development environments", async () => {
+    process.env.NODE_ENV = "production";
+    delete process.env.BACKFILL_LOGS_URL;
+
+    mockDbSelectWhere.mockResolvedValue([{ tripId: 1, settlementId: 10 }]);
+    mockCalculate.mockRejectedValue(new Error("bad"));
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await runBackfill(0);
+
+    expect(warnSpy).toHaveBeenCalledWith(
+      "No BACKFILL_LOGS_URL configured; Slack alert will contain a placeholder link",
+    );
+
+    warnSpy.mockRestore();
+  });
+
+  it("does not warn about missing BACKFILL_LOGS_URL in development", async () => {
+    process.env.NODE_ENV = "development";
+    delete process.env.BACKFILL_LOGS_URL;
+
+    mockDbSelectWhere.mockResolvedValue([{ tripId: 1, settlementId: 10 }]);
+    mockCalculate.mockRejectedValue(new Error("bad"));
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await runBackfill(0);
+
+    expect(warnSpy).not.toHaveBeenCalledWith(
+      "No BACKFILL_LOGS_URL configured; Slack alert will contain a placeholder link",
+    );
+
+    warnSpy.mockRestore();
+  });
+
+  it("does not warn when BACKFILL_LOGS_URL is set", async () => {
+    process.env.NODE_ENV = "production";
+    process.env.BACKFILL_LOGS_URL = "https://logs.example.com";
+
+    mockDbSelectWhere.mockResolvedValue([{ tripId: 1, settlementId: 10 }]);
+    mockCalculate.mockRejectedValue(new Error("bad"));
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await runBackfill(0);
+
+    expect(warnSpy).not.toHaveBeenCalledWith(
+      "No BACKFILL_LOGS_URL configured; Slack alert will contain a placeholder link",
+    );
+
+    warnSpy.mockRestore();
+  });
 });

@@ -203,6 +203,9 @@ export async function runBackfill(failureThreshold: number): Promise<void> {
     `Backfill complete. Updated ${updated} settlement row(s), skipped ${failed} due to errors.`,
   );
 
+  // Placeholder fallback — ops should set BACKFILL_LOGS_URL to point at
+  // their real log aggregator (Datadog, CloudWatch, etc.) so the Slack
+  // alert links somewhere useful.
   const logsUrl =
     process.env.BACKFILL_LOGS_URL ??
     "https://replit.com/@workspace/expense-tracker";
@@ -213,6 +216,11 @@ export async function runBackfill(failureThreshold: number): Promise<void> {
         `Set BACKFILL_FAILURE_THRESHOLD=${failed} to suppress this exit code.`,
     );
 
+    if (!process.env.BACKFILL_LOGS_URL && process.env.NODE_ENV !== "development") {
+      console.warn(
+        "No BACKFILL_LOGS_URL configured; Slack alert will contain a placeholder link",
+      );
+    }
     await notifySlack(total, failed, logsUrl);
 
     process.exit(1);
