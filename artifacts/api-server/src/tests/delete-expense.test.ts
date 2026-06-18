@@ -12,6 +12,9 @@
  *  - A missing trip returns 403
  *  - An unknown expense returns 404
  *  - A non-numeric expenseId returns 400
+ *  - A non-owner EMPLOYEE (trip EDITOR) who did NOT record the expense receives 403
+ *  - A trip MANAGER (trip OWNER role, non-expense-recorder) can delete any expense
+ *  - The expense recorder (owner) can delete their own expense regardless of trip role
  *
  * All DB interactions are stubbed — no real Postgres calls are made.
  */
@@ -42,6 +45,7 @@ const state = vi.hoisted(() => ({
     remark: string | null;
     createdAt: string;
     deletedAt: null;
+    recordedByUserId: number | null;
   },
 
   // Controls what loadTrip returns (null → 403)
@@ -57,6 +61,10 @@ const state = vi.hoisted(() => ({
     exchangeRates: unknown[];
     createdAt: string;
   },
+
+  // When set, getTripRole returns this role instead of deriving from ownerId.
+  // Use this to simulate EDITOR / VIEWER / null collaborator roles.
+  overrideRole: null as string | null,
 
   // Call counters reset in beforeEach
   selectCallCount: 0,
@@ -114,10 +122,14 @@ vi.mock("../lib/auth", () => ({
 
 vi.mock("../lib/tripPermissions", () => ({
   getTripRole: async (_tripId: number, userId: number) => {
+    // Allow tests to pin a specific role via overrideRole.
+    if (state.overrideRole !== null) return state.overrideRole;
     if (state.tripRow && state.tripRow.ownerId === userId) return "OWNER";
     return null;
   },
-  canEditExpenses: (role: string | null) => role === "OWNER",
+  // Match the real implementation: OWNER and EDITOR may edit/delete expenses.
+  canEditExpenses: (role: string | null) =>
+    role === "OWNER" || role === "EDITOR",
   canSubmitTrip: () => false,
 }));
 
@@ -240,6 +252,7 @@ function makeExpenseRow(overrides: Record<string, unknown> = {}) {
     remark: null,
     createdAt: "2025-06-03T12:00:00Z",
     deletedAt: null,
+    recordedByUserId: 1,
     ...overrides,
   };
 }
@@ -255,6 +268,7 @@ describe("DELETE /api/expenses/:expenseId", () => {
     vi.clearAllMocks();
     state.selectCallCount = 0;
     state.updateCallCount = 0;
+    state.overrideRole = null;
     state.requestingUser = { id: 1, role: "EMPLOYEE" };
     state.expenseRow = makeExpenseRow();
     state.tripRow = makeTripRow(1);
@@ -277,7 +291,51 @@ describe("DELETE /api/expenses/:expenseId", () => {
   });
 
   // -------------------------------------------------------------------------
-  // Access control
+  // Access control — owner/recorder scenarios
+  // -------------------------------------------------------------------------
+
+  it("returns 204 when the expense recorder (non-trip-owner EDITOR) deletes their own expense", async () => {
+    // User 2 is an EDITOR on the trip but NOT the trip owner.
+    // They recorded the expense — isRecorder is true — so they may delete it.
+    state.requestingUser = { id: 2, role: "EMPLOYEE" };
+    state.expenseRow = makeExpenseRow({ recordedByUserId: 2 });
+    state.overrideRole = "EDITOR";
+
+    const res = await request(app).delete(DELETE_ROUTE);
+
+    expect(res.status).toBe(204);
+    expect(state.updateCallCount).toBe(1);
+  });
+
+  it("returns 403 when a non-owner EMPLOYEE (EDITOR) tries to delete someone else's expense", async () => {
+    // User 2 has EDITOR access to the trip but did NOT record expense 42
+    // (which was recorded by user 1). Deleting another member's record is forbidden.
+    state.requestingUser = { id: 2, role: "EMPLOYEE" };
+    state.expenseRow = makeExpenseRow({ recordedByUserId: 1 });
+    state.overrideRole = "EDITOR";
+
+    const res = await request(app).delete(DELETE_ROUTE);
+
+    expect(res.status).toBe(403);
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  it("returns 204 when the trip MANAGER (OWNER role, non-recorder) deletes any expense", async () => {
+    // User 2 is the trip OWNER (manager) but did NOT record the expense.
+    // Trip owners can delete any expense in their trip regardless of recorder.
+    state.requestingUser = { id: 2, role: "EMPLOYEE" };
+    state.expenseRow = makeExpenseRow({ recordedByUserId: 1 });
+    state.tripRow = makeTripRow(2); // user 2 owns the trip
+    state.overrideRole = "OWNER";
+
+    const res = await request(app).delete(DELETE_ROUTE);
+
+    expect(res.status).toBe(204);
+    expect(state.updateCallCount).toBe(1);
+  });
+
+  // -------------------------------------------------------------------------
+  // Access control — admin bypass scenarios
   // -------------------------------------------------------------------------
 
   it("returns 204 when an ADMIN who does not own the trip deletes an expense", async () => {
