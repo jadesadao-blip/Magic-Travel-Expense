@@ -665,6 +665,34 @@ describe("POST /api/trips/:tripId/status — audit row insertion", () => {
     });
   });
 
+  it("inserts a history row when a SUPER_ADMIN user clears the trip", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      id: 9,
+      role: "SUPER_ADMIN",
+      fullName: "Super Admin User",
+    };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "APPROVED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    state.updatedTripRow = makeTripRow({ status: "CLEARED" });
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
+
+    expect(res.status).toBe(200);
+    expect(state.insertCallCount).toBe(1);
+    expect(state.insertedHistoryValues).toMatchObject({
+      tripId: 42,
+      fromStatus: "APPROVED",
+      toStatus: "CLEARED",
+      changedById: 9,
+      changedByName: "Super Admin User",
+    });
+  });
+
   it("rejects clearing with 400 when no payment method is provided", async () => {
     state.requestingUser = {
       ...state.requestingUser,
