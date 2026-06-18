@@ -25,3 +25,35 @@ export function parseLocalDate(d: string | Date): Date {
 export function formatLocalDate(d: string | Date): string {
   return format(parseLocalDate(d), "dd/MM/yyyy");
 }
+
+/**
+ * Return today's date as a YYYY-MM-DD string in the device's local timezone.
+ *
+ * DO NOT use `new Date().toISOString().split("T")[0]` — that returns the UTC
+ * date.  In Laos (UTC+7) the first 7 hours of each local day still belong to
+ * the previous UTC day, so the ISO approach would default the expense form to
+ * yesterday.  Using getFullYear/getMonth/getDate gives the correct local day
+ * in every timezone.
+ */
+export function todayString(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Format a raw digit sequence typed by the user into a YYYY-MM-DD string.
+ * Non-digit characters are stripped first so the caller can pass either a
+ * raw typed value ("20260618") or an already-formatted value ("2026-06-18").
+ *
+ * This is the canonical date-input formatter for the AddExpenseSheet TextInput
+ * onChangeText handler.
+ */
+export function formatDateInput(text: string): string {
+  const clean = text.replace(/\D/g, "");
+  if (clean.length <= 4) return clean;
+  if (clean.length <= 6) return `${clean.slice(0, 4)}-${clean.slice(4)}`;
+  return `${clean.slice(0, 4)}-${clean.slice(4, 6)}-${clean.slice(6, 8)}`;
+}

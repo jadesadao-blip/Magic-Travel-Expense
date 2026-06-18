@@ -28,6 +28,7 @@ import {
   View,
 } from "react-native";
 import { showAlert } from "@/utils/alert";
+import { todayString, formatDateInput } from "@/utils/date";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 
@@ -41,10 +42,6 @@ interface Props {
 }
 
 const CURRENCIES = ["LAK", "USD", "THB", "EUR", "CNY", "KRW", "JPY", "VND", "SGD"];
-
-function todayString() {
-  return new Date().toISOString().split("T")[0];
-}
 
 export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
   const colors = useColors();
