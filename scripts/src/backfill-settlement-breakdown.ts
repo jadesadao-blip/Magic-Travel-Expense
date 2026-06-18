@@ -18,6 +18,24 @@ import { eq } from "drizzle-orm";
 
 const num2 = (v: number): string => (Number.isFinite(v) ? v.toFixed(2) : "0.00");
 
+/**
+ * Maximum number of per-trip failures tolerated before the script exits with a
+ * non-zero code.  Set BACKFILL_FAILURE_THRESHOLD=N in the environment to
+ * override.  Defaults to 0 (any failure is fatal).
+ */
+const FAILURE_THRESHOLD = (() => {
+  const raw = process.env.BACKFILL_FAILURE_THRESHOLD;
+  if (raw === undefined) return 0;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 0) {
+    console.warn(
+      `BACKFILL_FAILURE_THRESHOLD="${raw}" is not a non-negative integer — falling back to 0.`,
+    );
+    return 0;
+  }
+  return n;
+})();
+
 async function main() {
   // All CLEARED trips that already have a settlement row.
   const rows = await db
@@ -78,6 +96,15 @@ async function main() {
   console.log(
     `Backfill complete. Updated ${updated} settlement row(s), skipped ${failed} due to errors.`,
   );
+
+  if (failed > FAILURE_THRESHOLD) {
+    console.error(
+      `ERROR: ${failed} trip(s) failed, which exceeds the allowed threshold of ${FAILURE_THRESHOLD}. ` +
+        `Set BACKFILL_FAILURE_THRESHOLD=${failed} to suppress this exit code.`,
+    );
+    process.exit(1);
+  }
+
   process.exit(0);
 }
 
