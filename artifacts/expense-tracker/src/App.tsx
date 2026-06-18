@@ -254,7 +254,7 @@ function HomeRedirect() {
           <div className="w-16 h-16 bg-primary rounded-sm mb-6 shadow-[0_0_24px_-2px_hsl(var(--primary)/0.6)] flex items-center justify-center">
             <span className="text-primary-foreground font-black text-2xl font-num">MT</span>
           </div>
-          <h1 className="text-3xl font-bold text-foreground mb-4">Magic Expense Tracker</h1>
+          <h1 className="text-3xl font-bold text-foreground mb-4">Magic Travel Expense Manager</h1>
           <p className="text-muted-foreground max-w-sm mb-8 leading-relaxed">
             ແອັບບັນທຶກຄ່າໃຊ້ຈ່າຍການເດີນທາງທີ່ໄວ້ໃຈໄດ້. ບັນທຶກທຸກລາຍຈ່າຍຢ່າງຊັດເຈນ ແລະ ງ່າຍດາຍ.
           </p>

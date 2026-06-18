@@ -1,4 +1,4 @@
-# ເອກະສານລະບົບ Magic Expense Tracker
+# ເອກະສານລະບົບ Magic Travel Expense Manager
 
 > ພາສາ: ລາວ | ວັນທີ: 10 ມິຖຸນາ 2026 | ສະບັບ: 1.0
 
@@ -21,7 +21,7 @@
 
 ## 1. ພາບລວມລະບົບ
 
-Magic Expense Tracker ແມ່ນລະບົບຕິດຕາມຄ່າໃຊ້ຈ່າຍການເດີນທາງ ສຳລັບອົງການ ທີ່ຮອງຮັບຫຼາຍສະກຸນເງິນ, ການອະນຸມັດຫຼາຍຊັ້ນ, ແລະ AI ສ້ວານໃບບິນ. ລະບົບແລ່ນເທິງ monorepo (pnpm workspaces) ປະກອບດ້ວຍ Web App, Mobile App, ແລະ API Server.
+Magic Travel Expense Manager ແມ່ນລະບົບຕິດຕາມຄ່າໃຊ້ຈ່າຍການເດີນທາງ ສຳລັບອົງການ ທີ່ຮອງຮັບຫຼາຍສະກຸນເງິນ, ການອະນຸມັດຫຼາຍຊັ້ນ, ແລະ AI ສ້ວານໃບບິນ. ລະບົບແລ່ນເທິງ monorepo (pnpm workspaces) ປະກອບດ້ວຍ Web App, Mobile App, ແລະ API Server.
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -915,4 +915,4 @@ PRIVATE objects (/storage/objects/{objectPath})
 
 ---
 
-*ຈົບເອກະສານ — Magic Expense Tracker System Documentation v1.0*
+*ຈົບເອກະສານ — Magic Travel Expense Manager System Documentation v1.0*

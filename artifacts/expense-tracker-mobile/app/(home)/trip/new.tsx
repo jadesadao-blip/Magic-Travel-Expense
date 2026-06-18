@@ -134,7 +134,7 @@ export default function NewTripScreen() {
             <View style={s.badge}>
               <Text style={s.badgeText}>MT</Text>
             </View>
-            <Text style={s.appName}>Magic Expense</Text>
+            <Text style={s.appName}>MagicTravel</Text>
             <Text style={s.screenTitle}>ໝວດໝູ່ງົບປະມານ</Text>
             <Text style={s.screenSubtitle}>ເອົາໝວດໝູ່ທີ່ບໍ່ຕ້ອງການອອກໄດ້</Text>
           </View>
@@ -215,7 +215,7 @@ export default function NewTripScreen() {
           <View style={s.badge}>
             <Text style={s.badgeText}>MT</Text>
           </View>
-          <Text style={s.appName}>Magic Expense</Text>
+          <Text style={s.appName}>MagicTravel</Text>
           <Text style={s.screenTitle}>ການເດີນທາງໃໝ່</Text>
           <Text style={s.screenSubtitle}>ກະລຸນາໃສ່ລາຍລະອຽດການເດີນທາງ</Text>
         </View>

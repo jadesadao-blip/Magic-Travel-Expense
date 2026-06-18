@@ -112,7 +112,7 @@ export default function AdminSidebar({
         </div>
         {!collapsed && (
           <div className="overflow-hidden">
-            <p className="text-sm font-bold text-sidebar-foreground truncate leading-tight">Magic Expense</p>
+            <p className="text-sm font-bold text-sidebar-foreground truncate leading-tight">MagicTravel</p>
             <p className="text-[10px] text-muted-foreground truncate leading-tight">{role === "SUPER_ADMIN" ? "Super Admin" : "Admin"}</p>
           </div>
         )}

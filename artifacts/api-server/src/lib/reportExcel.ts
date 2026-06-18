@@ -82,7 +82,7 @@ export async function buildTripExcel(tripId: number): Promise<Buffer> {
   const model = await buildTripReportModel(tripId);
 
   const wb = new ExcelJS.Workbook();
-  wb.creator = "Magic Expense Tracker";
+  wb.creator = "Magic Travel Expense Manager";
   wb.created = new Date();
 
   buildPlanSheet(wb, model);
@@ -431,7 +431,7 @@ export async function buildBatchExcel(filters: BatchExcelFilters = {}): Promise<
 
   // ── Workbook ──────────────────────────────────────────────────────────────
   const wb = new ExcelJS.Workbook();
-  wb.creator = "Magic Expense Tracker";
+  wb.creator = "Magic Travel Expense Manager";
   wb.created = new Date();
 
   // ── Sheet 1: Summary (all trips) ──────────────────────────────────────────

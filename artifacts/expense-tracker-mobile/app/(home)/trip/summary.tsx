@@ -250,7 +250,7 @@ export default function TripSummaryScreen() {
         <View style={s.badge}>
           <Text style={s.badgeText}>MT</Text>
         </View>
-        <Text style={s.appName}>Magic Expense</Text>
+        <Text style={s.appName}>MagicTravel</Text>
         <Text style={s.tripTitle}>{summary.tripName}</Text>
         <Text style={s.tripSubtitle}>ສະຫຼຸບການເດີນທາງ</Text>
       </View>

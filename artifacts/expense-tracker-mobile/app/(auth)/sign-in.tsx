@@ -138,7 +138,7 @@ export default function SignInPage() {
           <View style={styles.badge}>
             <Text style={styles.badgeText}>MT</Text>
           </View>
-          <Text style={styles.appName}>Magic Expense</Text>
+          <Text style={styles.appName}>MagicTravel</Text>
           <Text style={styles.title}>ຍິນດີຕ້ອນຮັບ</Text>
           <Text style={styles.subtitle}>ເຂົ້າສູ່ລະບົບເພື່ອຈັດການຄ່າໃຊ້ຈ່າຍ</Text>
         </View>

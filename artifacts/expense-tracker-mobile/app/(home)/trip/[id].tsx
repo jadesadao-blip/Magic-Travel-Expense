@@ -519,7 +519,7 @@ export default function TripDetailScreen() {
           <View style={s.badge}>
             <Text style={s.badgeText}>MT</Text>
           </View>
-          <Text style={s.appName}>Magic Expense</Text>
+          <Text style={s.appName}>MagicTravel</Text>
           <Text style={s.tripTitle}>{trip.tripName}</Text>
           {trip.destination ? (
             <Text style={s.tripSubtitle}>{trip.destination}</Text>

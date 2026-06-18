@@ -82,7 +82,7 @@ export default function PrintableReport({
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
           <div>
             <div style={{ fontSize: "8pt", color: "#555", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: "4px" }}>
-              Magic Expense Tracker
+              Magic Travel Expense Manager
             </div>
             <h1 style={{ fontSize: "16pt", fontWeight: 700, margin: 0, lineHeight: 1.2 }}>
               ເອກະສານຂໍອະນຸມັດການເດີນທາງ

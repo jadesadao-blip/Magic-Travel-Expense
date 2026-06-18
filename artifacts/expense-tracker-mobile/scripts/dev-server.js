@@ -79,7 +79,7 @@ const LOADING_HTML = `<!DOCTYPE html>
 </head>
 <body>
 <div class="card">
-  <h2>Magic Expense Tracker</h2>
+  <h2>Magic Travel Expense Manager</h2>
   <span class="dot"></span><span class="dot"></span><span class="dot"></span>
   <p>Metro bundler is starting… this page refreshes automatically.</p>
 </div>

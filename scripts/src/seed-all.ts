@@ -243,7 +243,7 @@ async function seedAdvanceCashSubCategories() {
 
 async function main() {
   console.log("═══════════════════════════════════════════════════════");
-  console.log("  Production Seed — Magic Expense Tracker");
+  console.log("  Production Seed — Magic Travel Expense Manager");
   console.log(`  DATABASE_URL target: ${process.env.DATABASE_URL?.replace(/:\/\/[^@]+@/, "://<credentials>@") ?? "(not set)"}`);
   console.log("═══════════════════════════════════════════════════════\n");
 

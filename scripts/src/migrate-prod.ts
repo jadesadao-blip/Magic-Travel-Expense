@@ -31,7 +31,7 @@ async function run(label: string, sql: string) {
 
 async function main() {
   console.log("\n════════════════════════════════════════");
-  console.log("  Schema Migration — Magic Expense Tracker");
+  console.log("  Schema Migration — Magic Travel Expense Manager");
   console.log("════════════════════════════════════════\n");
 
   // ── migration 0004 — new tables (CREATE TABLE IF NOT EXISTS) ─────────────────

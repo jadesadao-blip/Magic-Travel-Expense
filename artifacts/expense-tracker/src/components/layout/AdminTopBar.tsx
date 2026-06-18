@@ -66,7 +66,7 @@ export default function AdminTopBar({ onToggleMobile }: AdminTopBarProps) {
 
       {/* Breadcrumb */}
       <div className="flex items-center gap-1.5 text-sm min-w-0">
-        <span className="text-muted-foreground hidden sm:inline">Magic Expense</span>
+        <span className="text-muted-foreground hidden sm:inline">MagicTravel</span>
         <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/50 hidden sm:inline" />
         <span className="font-medium text-foreground truncate">{breadcrumb}</span>
       </div>

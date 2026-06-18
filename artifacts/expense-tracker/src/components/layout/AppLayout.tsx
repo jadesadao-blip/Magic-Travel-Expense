@@ -81,7 +81,7 @@ function TopNavLayout({ children }: AppLayoutProps) {
           <div className="w-8 h-8 rounded bg-primary text-primary-foreground flex items-center justify-center text-sm">
             MT
           </div>
-          Magic Expense
+          MagicTravel
         </div>
         <nav className="ml-10 flex gap-6">
           {navItems.map((item) => {
