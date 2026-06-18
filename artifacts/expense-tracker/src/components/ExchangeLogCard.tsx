@@ -935,6 +935,7 @@ interface SettlementView {
   netExpenseUsd: number | null;
   closingRate: number | null;
   settlementAmount: number | null;
+  settlementDirection: string | null;
   paymentMethod: string | null;
   bankReference: string | null;
   paymentNote: string | null;
@@ -970,6 +971,7 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
       netExpenseUsd: stored.netExpenseUsd ?? 0,
       closingRate: stored.closingRate ?? null,
       settlementAmount: stored.settlementAmount,
+      settlementDirection: summaryData?.settlementDirection ?? null,
       paymentMethod: stored.paymentMethod ?? null,
       bankReference: stored.bankReference ?? null,
       paymentNote: stored.paymentNote ?? null,
@@ -988,6 +990,7 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
       netExpenseUsd: null,
       closingRate: null,
       settlementAmount: null,
+      settlementDirection: null,
       paymentMethod: null,
       bankReference: null,
       paymentNote: null,
@@ -1051,13 +1054,13 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
               </>
             )}
           </div>
-          {view.settlementAmount != null && view.settlementAmount !== 0 && (
+          {(view.settlementDirection === "REIMBURSE" || view.settlementDirection === "RETURN") && (
             <div
               className="text-[11px] font-semibold"
               data-testid="settlement-direction"
-              data-direction={view.settlementAmount > 0 ? "REIMBURSE" : "RETURN"}
+              data-direction={view.settlementDirection}
             >
-              {view.settlementAmount > 0 ? (
+              {view.settlementDirection === "REIMBURSE" ? (
                 <span className="text-amber-400">ບໍລິສັດຈ່າຍຄືນໃຫ້</span>
               ) : (
                 <span className="text-emerald-400">ສົ່ງເງິນຄືນບໍລິສັດ</span>
