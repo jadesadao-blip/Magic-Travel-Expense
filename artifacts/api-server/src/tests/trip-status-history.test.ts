@@ -868,6 +868,117 @@ describe("POST /api/trips/:tripId/status — audit row insertion", () => {
   });
 
   // -------------------------------------------------------------------------
+  // Settlement write-side guards: paymentMethod validation + persistence
+  // -------------------------------------------------------------------------
+
+  it("does not write a settlement record when paymentMethod is missing", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      id: 7,
+      role: "FINANCE",
+      fullName: "Finance User",
+    };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "APPROVED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    state.updatedTripRow = makeTripRow({ status: "CLEARED" });
+    state.insertedSettlementValues = null;
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "CLEARED" });
+
+    expect(res.status).toBe(400);
+    // No DB writes at all — neither the history row nor the settlement record.
+    expect(state.insertCallCount).toBe(0);
+    expect(state.insertedSettlementValues).toBeNull();
+  });
+
+  it("does not write a settlement record when paymentMethod is invalid", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      id: 7,
+      role: "FINANCE",
+      fullName: "Finance User",
+    };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "APPROVED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    state.updatedTripRow = makeTripRow({ status: "CLEARED" });
+    state.insertedSettlementValues = null;
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CHEQUE" });
+
+    expect(res.status).toBe(400);
+    expect(state.insertCallCount).toBe(0);
+    expect(state.insertedSettlementValues).toBeNull();
+  });
+
+  it("persists the validated BANK_TRANSFER paymentMethod into the settlement record", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      id: 7,
+      role: "FINANCE",
+      fullName: "Finance User",
+    };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "APPROVED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    state.updatedTripRow = makeTripRow({ status: "CLEARED" });
+    state.insertedSettlementValues = null;
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({
+        status: "CLEARED",
+        paymentMethod: "BANK_TRANSFER",
+        bankReference: "REF-789",
+      });
+
+    expect(res.status).toBe(200);
+    // The settlement record must carry the validated paymentMethod verbatim,
+    // not a fallback default — guarding against any "fallback to CASH" bug.
+    expect(state.insertedSettlementValues).toMatchObject({
+      paymentMethod: "BANK_TRANSFER",
+      bankReference: "REF-789",
+    });
+  });
+
+  it("persists the validated SALARY_DEDUCTION paymentMethod into the settlement record", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      id: 7,
+      role: "FINANCE",
+      fullName: "Finance User",
+    };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "APPROVED", ownerId: 1 }),
+      ownerName: "Test User",
+    };
+    state.updatedTripRow = makeTripRow({ status: "CLEARED" });
+    state.insertedSettlementValues = null;
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({
+        status: "CLEARED",
+        paymentMethod: "SALARY_DEDUCTION",
+        paymentNote: "ຫັກເງິນເດືອນເດືອນກໍລະກົດ",
+      });
+
+    expect(res.status).toBe(200);
+    expect(state.insertedSettlementValues).toMatchObject({
+      paymentMethod: "SALARY_DEDUCTION",
+      paymentNote: "ຫັກເງິນເດືອນເດືອນກໍລະກົດ",
+    });
+  });
+
+  // -------------------------------------------------------------------------
   // Rejection note is captured in the `note` column
   // -------------------------------------------------------------------------
 
