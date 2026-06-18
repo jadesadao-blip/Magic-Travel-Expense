@@ -7,13 +7,16 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "build": "tsc -p tsconfig.json",
+    "test": "TZ=America/New_York vitest run",
+    "test:watch": "TZ=America/New_York vitest --watch"
   },
   "peerDependencies": {
     "date-fns": ">=3.0.0"
   },
   "devDependencies": {
     "@types/node": "catalog:",
-    "date-fns": "^3.6.0"
+    "date-fns": "^3.6.0",
+    "vitest": "^4.1.8"
   }
 }
