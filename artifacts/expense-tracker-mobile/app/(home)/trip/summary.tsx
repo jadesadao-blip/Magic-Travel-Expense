@@ -5,6 +5,7 @@ import {
   useGetTripSummary,
 } from "@workspace/api-client-react";
 import { format } from "date-fns";
+import { parseLocalDate } from "@/utils/date";
 import { useLocalSearchParams } from "expo-router";
 import { ChevronDown } from "lucide-react-native";
 import React, { useEffect, useRef, useState } from "react";
@@ -506,7 +507,7 @@ export default function TripSummaryScreen() {
           {[...summary.advanceCashRecords]
             .sort((a, b) => {
               const dateDiff =
-                new Date(a.givenAt).getTime() - new Date(b.givenAt).getTime();
+                parseLocalDate(a.givenAt).getTime() - parseLocalDate(b.givenAt).getTime();
               if (dateDiff !== 0) return dateDiff;
               return (a.currency ?? "").localeCompare(b.currency ?? "");
             })
@@ -528,7 +529,7 @@ export default function TripSummaryScreen() {
                       {rec.givenByName ?? "—"}
                     </Text>
                     <Text style={s.advanceDate}>
-                      {format(new Date(rec.givenAt), "dd/MM/yyyy")}
+                      {format(parseLocalDate(rec.givenAt), "dd/MM/yyyy")}
                     </Text>
                   </View>
                   <View style={s.advanceSummaryRight}>
@@ -544,7 +545,7 @@ export default function TripSummaryScreen() {
                     <View style={s.detailRow}>
                       <Text style={s.detailLabel}>ວັນທີ</Text>
                       <Text style={s.detailValue}>
-                        {format(new Date(rec.givenAt), "dd/MM/yyyy")}
+                        {format(parseLocalDate(rec.givenAt), "dd/MM/yyyy")}
                       </Text>
                     </View>
                     <View style={s.detailRow}>
