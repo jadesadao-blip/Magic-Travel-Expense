@@ -322,9 +322,35 @@ function SettlementBanner({
           >
             {Math.round(Math.abs(settlement.settlementAmount ?? 0)).toLocaleString("en-US")} {currency}
           </Text>
-          <Text style={{ fontFamily: "NotoSansLao_500Medium", fontSize: 11, color: directionColor }}>
-            {directionLabel}
-          </Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>
+            <Text style={{ fontFamily: "NotoSansLao_500Medium", fontSize: 11, color: directionColor }}>
+              {directionLabel}
+            </Text>
+            {direction !== "SETTLED" && (
+              <View
+                testID="banner-direction"
+                // @ts-expect-error dataSet is a RN Web passthrough for data-* e2e assertions
+                dataSet={{ direction }}
+                style={{
+                  backgroundColor: directionColor + "22",
+                  borderRadius: 3,
+                  paddingHorizontal: 6,
+                  paddingVertical: 2,
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: "NotoSansLao_700Bold",
+                    fontSize: 10,
+                    color: directionColor,
+                    letterSpacing: 0.5,
+                  }}
+                >
+                  {direction}
+                </Text>
+              </View>
+            )}
+          </View>
         </View>
         <Pressable
           testID="btn-view-full-settlement"

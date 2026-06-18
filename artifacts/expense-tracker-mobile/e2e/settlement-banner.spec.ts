@@ -259,6 +259,18 @@ test(
         "banner settlementAmount (absolute value)",
       );
 
+      // Direction badge on the banner.
+      const expectedBannerDirection =
+        (settlement.settlementAmount ?? 0) > 0 ? "REIMBURSE" : "RETURN";
+      await expect(
+        mobilePage.getByTestId("banner-direction"),
+        "banner-direction badge should be visible",
+      ).toBeVisible({ timeout: 10_000 });
+      await expect(
+        mobilePage.getByTestId("banner-direction"),
+        "banner direction badge data-direction matches settlement direction",
+      ).toHaveAttribute("data-direction", expectedBannerDirection);
+
       // ------------------------------------------------------------------
       // 3. Tap "ລາຍລະອຽດ" → navigate to the summary screen.
       // ------------------------------------------------------------------
