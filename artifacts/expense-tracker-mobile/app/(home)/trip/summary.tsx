@@ -115,6 +115,7 @@ interface SettlementView {
   advanceFcy: number;
   spentFcy: number;
   remainingFcy: number;
+  returnedFcy: number | null;
   fcyCode: string;
   isStored: boolean;
   returnedUsd: number | null;
@@ -205,6 +206,7 @@ export default function TripSummaryScreen() {
       advanceFcy: stored.advanceFcy ?? 0,
       spentFcy: stored.spentFcy ?? 0,
       remainingFcy: stored.remainingFcy ?? 0,
+      returnedFcy: stored.returnedFcy ?? null,
       fcyCode: stored.fcyCode ?? "FCY",
       isStored: true,
       returnedUsd: stored.returnedUsd ?? 0,
@@ -220,6 +222,7 @@ export default function TripSummaryScreen() {
       advanceFcy: preview.advance_fcy,
       spentFcy: preview.spent_fcy,
       remainingFcy: preview.remaining_fcy,
+      returnedFcy: null,
       fcyCode: preview.fcy_code ?? "FCY",
       isStored: false,
       returnedUsd: null,
@@ -377,6 +380,21 @@ export default function TripSummaryScreen() {
                   )}
                 </Text>
               </View>
+              {settlementView.isStored && (settlementView.returnedFcy ?? 0) > 0 && (
+                <>
+                  <View style={s.divider} />
+                  <View style={s.row}>
+                    <Text style={s.rowLabel}>ສົ່ງຄືນ</Text>
+                    <Text style={[s.rowValue, { color: colors.success }]} testID="settlement-returned-fcy">
+                      {getCurrencySymbol(settlementView.fcyCode)}
+                      {formatAmountDecimals(
+                        settlementView.returnedFcy ?? 0,
+                        settlementView.fcyCode,
+                      )}
+                    </Text>
+                  </View>
+                </>
+              )}
             </View>
           )}
 

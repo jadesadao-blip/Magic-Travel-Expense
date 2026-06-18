@@ -3,11 +3,12 @@ import {
   useGetTripTimeline,
   useDeleteExpense,
   useTransitionTripStatus,
+  useGetTripSummary,
   getGetTripQueryKey,
   getGetTripTimelineQueryKey,
   getGetTripSummaryQueryKey,
 } from "@workspace/api-client-react";
-import type { Expense, TripDetail } from "@workspace/api-client-react";
+import type { Expense, TripDetail, TripSummarySettlement } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
@@ -137,6 +138,212 @@ function formatAmount(amount: number, currency: string): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })} ${currency}`;
+}
+
+function getCurrencySymbol(c: string): string {
+  const m: Record<string, string> = {
+    LAK: "₭", USD: "$", THB: "฿", EUR: "€", CNY: "¥",
+    SGD: "S$", KRW: "₩", JPY: "¥", VND: "₫", MYR: "RM", GBP: "£",
+  };
+  return m[c] ?? c;
+}
+
+function formatAmountDecimals(amount: number, currency: string): string {
+  const noDecimals = ["LAK", "VND", "KRW", "JPY"].includes(currency);
+  return amount.toLocaleString("en-US", {
+    maximumFractionDigits: noDecimals ? 0 : 2,
+    minimumFractionDigits: 0,
+  });
+}
+
+function SettlementBanner({
+  settlement,
+  currency,
+  onViewFull,
+  colors,
+}: {
+  settlement: NonNullable<TripSummarySettlement>;
+  currency: string;
+  onViewFull: () => void;
+  colors: ReturnType<typeof import("@/hooks/useColors").useColors>;
+}) {
+  const direction =
+    (settlement.settlementAmount ?? 0) > 0
+      ? "REIMBURSE"
+      : (settlement.settlementAmount ?? 0) < 0
+      ? "RETURN"
+      : "SETTLED";
+  const directionColor =
+    direction === "REIMBURSE"
+      ? colors.warning
+      : direction === "RETURN"
+      ? colors.success
+      : colors.mutedForeground;
+  const directionLabel =
+    direction === "REIMBURSE"
+      ? "ບໍລິສັດຈ່າຍຄືນໃຫ້"
+      : direction === "RETURN"
+      ? "ສົ່ງເງິນຄືນບໍລິສັດ"
+      : "ຕ່ຽງກັນ";
+
+  const fcyCode = settlement.fcyCode;
+  const hasUsd = (settlement.advanceUsd ?? 0) > 0;
+  const hasFcy = (settlement.advanceFcy ?? 0) > 0 && fcyCode;
+
+  return (
+    <View
+      testID="settlement-banner"
+      style={{
+        marginHorizontal: 16,
+        marginBottom: 16,
+        backgroundColor: colors.card,
+        borderRadius: colors.radius,
+        borderWidth: 1,
+        borderColor: colors.border,
+        padding: 16,
+      }}
+    >
+      <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 12, gap: 8 }}>
+        <View
+          style={{
+            backgroundColor: colors.success + "22",
+            borderRadius: 4,
+            paddingHorizontal: 8,
+            paddingVertical: 3,
+          }}
+        >
+          <Text
+            style={{
+              fontFamily: "NotoSansLao_700Bold",
+              fontSize: 11,
+              color: colors.success,
+              letterSpacing: 0.5,
+            }}
+          >
+            ສຳເລັດການສະສາງ
+          </Text>
+        </View>
+        <Text
+          style={{
+            fontFamily: "NotoSansLao_400Regular",
+            fontSize: 12,
+            color: colors.mutedForeground,
+            flex: 1,
+          }}
+        >
+          ສະຫຼຸບການສະສາງ
+        </Text>
+      </View>
+
+      {hasUsd && (
+        <View style={{ marginBottom: 8 }}>
+          <Text
+            style={{
+              fontFamily: "NotoSansLao_500Medium",
+              fontSize: 11,
+              color: colors.mutedForeground,
+              marginBottom: 4,
+            }}
+          >
+            💵 USD
+          </Text>
+          <View style={{ flexDirection: "row", gap: 12 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: "NotoSansLao_400Regular", fontSize: 11, color: colors.mutedForeground }}>ໄດ້</Text>
+              <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 13, color: colors.foreground }} testID="banner-advance-usd">
+                ${formatAmountDecimals(settlement.advanceUsd ?? 0, "USD")}
+              </Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: "NotoSansLao_400Regular", fontSize: 11, color: colors.mutedForeground }}>ແລກໄປ</Text>
+              <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 13, color: colors.warning }} testID="banner-exchanged-usd">
+                ${formatAmountDecimals(settlement.exchangedUsd ?? 0, "USD")}
+              </Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: "NotoSansLao_400Regular", fontSize: 11, color: colors.mutedForeground }}>ຍັງເຫຼືອ</Text>
+              <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 13, color: colors.success }} testID="banner-remaining-usd">
+                ${formatAmountDecimals(settlement.remainingUsd ?? 0, "USD")}
+              </Text>
+            </View>
+          </View>
+        </View>
+      )}
+
+      {hasFcy && fcyCode && (
+        <View style={{ marginBottom: 8 }}>
+          <Text
+            style={{
+              fontFamily: "NotoSansLao_500Medium",
+              fontSize: 11,
+              color: colors.mutedForeground,
+              marginBottom: 4,
+            }}
+          >
+            🌏 {fcyCode}
+          </Text>
+          <View style={{ flexDirection: "row", gap: 12 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: "NotoSansLao_400Regular", fontSize: 11, color: colors.mutedForeground }}>ໄດ້</Text>
+              <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 13, color: colors.foreground }} testID="banner-advance-fcy">
+                {getCurrencySymbol(fcyCode)}{formatAmountDecimals(settlement.advanceFcy ?? 0, fcyCode)}
+              </Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: "NotoSansLao_400Regular", fontSize: 11, color: colors.mutedForeground }}>ໃຊ້</Text>
+              <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 13, color: colors.warning }} testID="banner-spent-fcy">
+                {getCurrencySymbol(fcyCode)}{formatAmountDecimals(settlement.spentFcy ?? 0, fcyCode)}
+              </Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: "NotoSansLao_400Regular", fontSize: 11, color: colors.mutedForeground }}>ຍັງເຫຼືອ</Text>
+              <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 13, color: colors.success }} testID="banner-remaining-fcy">
+                {getCurrencySymbol(fcyCode)}{formatAmountDecimals(settlement.remainingFcy ?? 0, fcyCode)}
+              </Text>
+            </View>
+          </View>
+        </View>
+      )}
+
+      <View style={{ height: 1, backgroundColor: colors.border, marginVertical: 10 }} />
+
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+        <View>
+          <Text style={{ fontFamily: "NotoSansLao_400Regular", fontSize: 11, color: colors.mutedForeground }}>
+            ຍອດສຸດທິ ({currency})
+          </Text>
+          <Text
+            style={{
+              fontFamily: "NotoSansLao_700Bold",
+              fontSize: 15,
+              color: directionColor,
+            }}
+            testID="banner-settlement-amount"
+          >
+            {Math.round(Math.abs(settlement.settlementAmount ?? 0)).toLocaleString("en-US")} {currency}
+          </Text>
+          <Text style={{ fontFamily: "NotoSansLao_500Medium", fontSize: 11, color: directionColor }}>
+            {directionLabel}
+          </Text>
+        </View>
+        <Pressable
+          testID="btn-view-full-settlement"
+          onPress={onViewFull}
+          style={({ pressed }) => ({
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 4,
+            opacity: pressed ? 0.7 : 1,
+          })}
+        >
+          <Text style={{ fontFamily: "NotoSansLao_500Medium", fontSize: 13, color: colors.primary }}>
+            ລາຍລະອຽດ
+          </Text>
+          <Feather name="arrow-right" size={14} color={colors.primary} />
+        </Pressable>
+      </View>
+    </View>
+  );
 }
 
 function ExpenseRow({
@@ -323,6 +530,14 @@ export default function TripDetailScreen() {
     refetch: refetchTimeline,
     isRefetching,
   } = useGetTripTimeline(tripId);
+
+  const isCleared = trip?.status === "CLEARED";
+  const { data: summary } = useGetTripSummary(tripId, {
+    query: {
+      queryKey: getGetTripSummaryQueryKey(tripId),
+      enabled: isCleared,
+    },
+  });
 
   const { mutate: transitionStatus, isPending: isTransitioning } = useTransitionTripStatus({
     mutation: {
@@ -616,6 +831,20 @@ export default function TripDetailScreen() {
               <Text style={s.rejectionBtnText}>ຮັບຊາບ ແລະ ໄປແກ້ໄຂ</Text>
             </Pressable>
           </View>
+        )}
+
+        {isCleared && summary?.settlement && (
+          <SettlementBanner
+            settlement={summary.settlement}
+            currency={summary.baseCurrency}
+            onViewFull={() =>
+              router.push({
+                pathname: "/(home)/trip/summary",
+                params: { tripId },
+              } as never)
+            }
+            colors={colors}
+          />
         )}
 
         {trip.categories && trip.categories.length > 0 && (
