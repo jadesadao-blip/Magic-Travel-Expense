@@ -82,6 +82,10 @@ const state = vi.hoisted(() => ({
   // Call counters reset in beforeEach
   insertCallCount: 0,
   updateCallCount: 0,
+  transactionCallCount: 0,
+
+  // When true the history insert inside the transaction will throw.
+  historyInsertShouldThrow: false,
 
   // Ordered log of settlement-table operations: "delete" | "insert"
   // Used to assert delete always precedes insert in the clearing sequence.
@@ -182,8 +186,13 @@ vi.mock("../services/settlementCalculator", () => ({
 // DB mock
 // ---------------------------------------------------------------------------
 
-vi.mock("@workspace/db", () => ({
-  db: {
+vi.mock("@workspace/db", () => {
+  const db: any = {
+    transaction: async function (callback: (tx: any) => Promise<unknown>) {
+      state.transactionCallCount++;
+      return callback(db);
+    },
+
     select: function (_fields?: unknown) {
       return {
         from: function (_table: unknown) {
@@ -255,11 +264,18 @@ vi.mock("@workspace/db", () => ({
             state.insertedSettlementValues = values as Record<string, unknown>;
             state.settlementRows.push(values as Record<string, unknown>);
             state.settlementOps.push("insert");
-          } else if (table.__table !== "notifications") {
+            return Promise.resolve([]);
+          } else if (table.__table === "notifications") {
+            return Promise.resolve([]);
+          } else {
+            // history insert
+            if (state.historyInsertShouldThrow) {
+              return Promise.reject(new Error("history insert failed"));
+            }
             state.insertCallCount++;
             state.insertedHistoryValues = values as Record<string, unknown>;
+            return Promise.resolve([]);
           }
-          return Promise.resolve([]);
         },
       };
     },
@@ -277,31 +293,34 @@ vi.mock("@workspace/db", () => ({
         },
       };
     },
-  },
+  };
 
-  tripsTable: {},
-  usersTable: {},
-  budgetCategoriesTable: {},
-  dailyExpensesTable: {},
-  attachmentsTable: {},
-  exchangeLogsTable: {},
-  tripStatusHistoryTable: {},
-  tripSettlementsTable: { __table: "tripSettlements" },
-  tripCollaboratorsTable: { __table: "tripCollaborators", role: "role", tripId: "tripId", userId: "userId" },
-  advanceCashRecordsTable: { amountLak: "amountLak", tripId: "tripId", givenById: "givenById", givenAt: "givenAt" },
-  employeeLevelsTable: { __name: "employeeLevelsTable" },
-  masterCategoriesTable: { __name: "masterCategoriesTable" },
-  advanceCashSubCategoriesTable: { __name: "advanceCashSubCategoriesTable" },
-  overseasAllowancesTable: { __name: "overseasAllowancesTable" },
-  perDiemRecordsTable: { __name: "perDiemRecordsTable" },
-  tripTemplatesTable: { __name: "tripTemplatesTable" },
-  tripCodeSequencesTable: { __name: "tripCodeSequencesTable" },
-  exchangeRateCacheTable: { __name: "exchangeRateCacheTable" },
-  exportLogsTable: { __name: "exportLogsTable" },
-  notificationsTable: { __table: "notifications" },
-  aiJobsTable: { __name: "aiJobsTable" },
-  companySettingsTable: { __name: "companySettingsTable" },
-} satisfies DbMockModule));
+  return {
+    db,
+    tripsTable: {},
+    usersTable: {},
+    budgetCategoriesTable: {},
+    dailyExpensesTable: {},
+    attachmentsTable: {},
+    exchangeLogsTable: {},
+    tripStatusHistoryTable: {},
+    tripSettlementsTable: { __table: "tripSettlements" },
+    tripCollaboratorsTable: { __table: "tripCollaborators", role: "role", tripId: "tripId", userId: "userId" },
+    advanceCashRecordsTable: { amountLak: "amountLak", tripId: "tripId", givenById: "givenById", givenAt: "givenAt" },
+    employeeLevelsTable: { __name: "employeeLevelsTable" },
+    masterCategoriesTable: { __name: "masterCategoriesTable" },
+    advanceCashSubCategoriesTable: { __name: "advanceCashSubCategoriesTable" },
+    overseasAllowancesTable: { __name: "overseasAllowancesTable" },
+    perDiemRecordsTable: { __name: "perDiemRecordsTable" },
+    tripTemplatesTable: { __name: "tripTemplatesTable" },
+    tripCodeSequencesTable: { __name: "tripCodeSequencesTable" },
+    exchangeRateCacheTable: { __name: "exchangeRateCacheTable" },
+    exportLogsTable: { __name: "exportLogsTable" },
+    notificationsTable: { __table: "notifications" },
+    aiJobsTable: { __name: "aiJobsTable" },
+    companySettingsTable: { __name: "companySettingsTable" },
+  } satisfies DbMockModule;
+});
 
 // ---------------------------------------------------------------------------
 // Import the Express app AFTER all mocks are in place
@@ -373,6 +392,8 @@ beforeEach(() => {
   };
   state.insertCallCount = 0;
   state.updateCallCount = 0;
+  state.transactionCallCount = 0;
+  state.historyInsertShouldThrow = false;
   state.settlementOps = [];
   state.settlementRows = [];
 });
@@ -667,5 +688,54 @@ describe("APPROVED→CLEARED — re-clear idempotency", () => {
       paymentMethod: "BANK_TRANSFER",
       bankReference: "TXN-001",
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Atomic write — db.transaction wraps all status-update DB operations
+// ---------------------------------------------------------------------------
+
+describe("status update — atomic transaction", () => {
+  it("wraps the trip update and history insert in a single db.transaction call", async () => {
+    const res = await request(app)
+      .post(ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
+
+    expect(res.status).toBe(200);
+    // All DB writes for a status transition must go through one transaction.
+    expect(state.transactionCallCount).toBe(1);
+  });
+
+  it("returns 500 and writes nothing when the history insert fails inside the transaction", async () => {
+    state.historyInsertShouldThrow = true;
+
+    const res = await request(app)
+      .post(ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
+
+    // The route must surface the failure as an error response.
+    expect(res.status).toBe(500);
+    // The transaction callback propagated the throw — the settlement-row write
+    // that comes after the history insert must not have happened.
+    expect(state.insertedSettlementValues).toBeNull();
+    // The transaction itself must have been entered (one call), confirming the
+    // route routes through db.transaction rather than bypassing it.
+    expect(state.transactionCallCount).toBe(1);
+  });
+
+  it("uses a transaction for non-CLEARED transitions too (e.g. SUBMITTED→APPROVED)", async () => {
+    state.requestingUser = { ...state.requestingUser, id: 8, role: "ADMIN" };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "SUBMITTED", ownerId: 99 }),
+      ownerName: "Trip Owner",
+    };
+    state.updatedTripRow = makeTripRow({ status: "APPROVED" });
+
+    const res = await request(app)
+      .post(ROUTE)
+      .send({ status: "APPROVED" });
+
+    expect(res.status).toBe(200);
+    expect(state.transactionCallCount).toBe(1);
   });
 });
