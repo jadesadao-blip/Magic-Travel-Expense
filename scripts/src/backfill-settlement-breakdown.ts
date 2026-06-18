@@ -36,8 +36,16 @@ const FAILURE_THRESHOLD = (() => {
   return n;
 })();
 
-async function main() {
-  // All CLEARED trips that already have a settlement row.
+export interface BackfillResult {
+  updated: number;
+  failed: number;
+}
+
+/**
+ * Core backfill logic — exported for unit testing.
+ * Returns counts of rows updated vs skipped due to errors.
+ */
+export async function backfill(): Promise<BackfillResult> {
   const rows = await db
     .select({
       tripId: tripsTable.id,
@@ -93,6 +101,11 @@ async function main() {
     }
   }
 
+  return { updated, failed };
+}
+
+async function main() {
+  const { updated, failed } = await backfill();
   console.log(
     `Backfill complete. Updated ${updated} settlement row(s), skipped ${failed} due to errors.`,
   );
@@ -108,7 +121,10 @@ async function main() {
   process.exit(0);
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+// Only run when executed directly (not imported by tests or other modules).
+if (import.meta.url === `file://${process.argv[1]}`) {
+  main().catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
+}
