@@ -82,6 +82,15 @@ const state = vi.hoisted(() => ({
   // Call counters reset in beforeEach
   insertCallCount: 0,
   updateCallCount: 0,
+
+  // Ordered log of settlement-table operations: "delete" | "insert"
+  // Used to assert delete always precedes insert in the clearing sequence.
+  settlementOps: [] as string[],
+
+  // In-memory settlement row store: simulates what the DB would hold.
+  // delete clears it; insert appends to it. Allows asserting exactly 1 row
+  // remains after consecutive clears.
+  settlementRows: [] as Record<string, unknown>[],
 }));
 
 // ---------------------------------------------------------------------------
@@ -244,6 +253,8 @@ vi.mock("@workspace/db", () => ({
         values: function (values: unknown) {
           if (table.__table === "tripSettlements") {
             state.insertedSettlementValues = values as Record<string, unknown>;
+            state.settlementRows.push(values as Record<string, unknown>);
+            state.settlementOps.push("insert");
           } else if (table.__table !== "notifications") {
             state.insertCallCount++;
             state.insertedHistoryValues = values as Record<string, unknown>;
@@ -253,9 +264,15 @@ vi.mock("@workspace/db", () => ({
       };
     },
 
-    delete: function (_table: unknown) {
+    delete: function (table: any) {
       return {
         where: function () {
+          if (table.__table === "tripSettlements") {
+            // Simulate DELETE WHERE tripId = ... by clearing all rows in the
+            // in-memory store (tests only use a single trip, trip 42).
+            state.settlementRows.length = 0;
+            state.settlementOps.push("delete");
+          }
           return Promise.resolve([]);
         },
       };
@@ -356,6 +373,8 @@ beforeEach(() => {
   };
   state.insertCallCount = 0;
   state.updateCallCount = 0;
+  state.settlementOps = [];
+  state.settlementRows = [];
 });
 
 // ---------------------------------------------------------------------------
@@ -598,5 +617,55 @@ describe("APPROVED→CLEARED — calculateTripSettlement error path", () => {
       .send({ status: "CLEARED", paymentMethod: "CASH" });
 
     expect(state.updateCallCount).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Re-clear idempotency — delete-then-insert prevents duplicate rows
+// ---------------------------------------------------------------------------
+
+describe("APPROVED→CLEARED — re-clear idempotency", () => {
+  it("calls db.delete on the settlements table before inserting, so a prior record is replaced", async () => {
+    const res = await request(app)
+      .post(ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
+
+    expect(res.status).toBe(200);
+    // Exact operation order: delete must precede insert
+    expect(state.settlementOps).toEqual(["delete", "insert"]);
+    // Exactly one row in the in-memory store after a single clear
+    expect(state.settlementRows).toHaveLength(1);
+  });
+
+  it("after two consecutive CLEARED transitions only one settlement row exists (delete precedes every insert)", async () => {
+    // First clearing: APPROVED → CLEARED (FINANCE user, default mock state)
+    const res1 = await request(app)
+      .post(ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
+    expect(res1.status).toBe(200);
+
+    // Second clearing: CLEARED → CLEARED.
+    // SUPER_ADMIN bypasses all transition guards, making re-clearing possible.
+    state.requestingUser = { ...state.requestingUser, id: 9, role: "SUPER_ADMIN" };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "CLEARED", ownerId: 99 }),
+      ownerName: "Trip Owner",
+    };
+
+    const res2 = await request(app)
+      .post(ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "BANK_TRANSFER", bankReference: "TXN-001" });
+    expect(res2.status).toBe(200);
+
+    // Each clear must follow the exact delete→insert pattern
+    expect(state.settlementOps).toEqual(["delete", "insert", "delete", "insert"]);
+
+    // Only one row must exist — the second delete wiped the first row before
+    // the second insert, preventing any duplicate accumulation.
+    expect(state.settlementRows).toHaveLength(1);
+    expect(state.settlementRows[0]).toMatchObject({
+      paymentMethod: "BANK_TRANSFER",
+      bankReference: "TXN-001",
+    });
   });
 });
