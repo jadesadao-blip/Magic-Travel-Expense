@@ -19,12 +19,11 @@ import { eq } from "drizzle-orm";
 const num2 = (v: number): string => (Number.isFinite(v) ? v.toFixed(2) : "0.00");
 
 /**
- * Maximum number of per-trip failures tolerated before the script exits with a
- * non-zero code.  Set BACKFILL_FAILURE_THRESHOLD=N in the environment to
- * override.  Defaults to 0 (any failure is fatal).
+ * Parse the BACKFILL_FAILURE_THRESHOLD environment variable.
+ * Returns the parsed non-negative integer, or 0 for undefined / invalid values.
+ * Exported for unit testing.
  */
-const FAILURE_THRESHOLD = (() => {
-  const raw = process.env.BACKFILL_FAILURE_THRESHOLD;
+export function parseFailureThreshold(raw: string | undefined): number {
   if (raw === undefined) return 0;
   const n = Number(raw);
   if (!Number.isInteger(n) || n < 0) {
@@ -34,7 +33,14 @@ const FAILURE_THRESHOLD = (() => {
     return 0;
   }
   return n;
-})();
+}
+
+/**
+ * Maximum number of per-trip failures tolerated before the script exits with a
+ * non-zero code.  Set BACKFILL_FAILURE_THRESHOLD=N in the environment to
+ * override.  Defaults to 0 (any failure is fatal).
+ */
+const FAILURE_THRESHOLD = parseFailureThreshold(process.env.BACKFILL_FAILURE_THRESHOLD);
 
 /**
  * Send a Slack notification via an incoming webhook URL.
@@ -141,16 +147,21 @@ export async function backfill(): Promise<BackfillResult> {
   return { updated, failed };
 }
 
-async function main() {
+/**
+ * Main backfill flow with exit-code logic — exported for unit testing.
+ * Calls backfill(), logs summary, and exits non-zero when failures exceed the
+ * supplied threshold.
+ */
+export async function runBackfill(failureThreshold: number): Promise<void> {
   const { updated, failed } = await backfill();
   const total = updated + failed;
   console.log(
     `Backfill complete. Updated ${updated} settlement row(s), skipped ${failed} due to errors.`,
   );
 
-  if (failed > FAILURE_THRESHOLD) {
+  if (failed > failureThreshold) {
     console.error(
-      `ERROR: ${failed} trip(s) failed, which exceeds the allowed threshold of ${FAILURE_THRESHOLD}. ` +
+      `ERROR: ${failed} trip(s) failed, which exceeds the allowed threshold of ${failureThreshold}. ` +
         `Set BACKFILL_FAILURE_THRESHOLD=${failed} to suppress this exit code.`,
     );
 
@@ -160,9 +171,14 @@ async function main() {
     await notifySlack(total, failed, logsUrl);
 
     process.exit(1);
+    return;
   }
 
   process.exit(0);
+}
+
+async function main() {
+  await runBackfill(parseFailureThreshold(process.env.BACKFILL_FAILURE_THRESHOLD));
 }
 
 // Only run when executed directly (not imported by tests or other modules).

@@ -6,6 +6,9 @@
  * - Trips that succeed are written to the DB (updated count ++)
  * - The returned summary counts are correct
  * - A single bad trip does NOT abort processing of the remaining trips
+ * - parseFailureThreshold handles valid, undefined, and invalid inputs
+ * - notifySlack POSTs to the webhook when configured, no-ops otherwise
+ * - runBackfill exits 0 when failures are within threshold, exits 1 when exceeded
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -60,9 +63,9 @@ vi.mock("@workspace/api-server/src/services/settlementCalculator", () => ({
 }));
 
 // ---------------------------------------------------------------------------
-// Import the function under test AFTER mocks are registered
+// Import the functions under test AFTER mocks are registered
 // ---------------------------------------------------------------------------
-import { backfill, notifySlack } from "../backfill-settlement-breakdown";
+import { backfill, notifySlack, runBackfill, parseFailureThreshold } from "../backfill-settlement-breakdown";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -97,7 +100,7 @@ const makeSettlementResult = (overrides: Partial<{
 });
 
 // ---------------------------------------------------------------------------
-// Tests
+// Tests — backfill()
 // ---------------------------------------------------------------------------
 
 describe("backfill()", () => {
@@ -274,5 +277,117 @@ describe("notifySlack()", () => {
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("network failure"));
 
     warnSpy.mockRestore();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tests — parseFailureThreshold()
+// ---------------------------------------------------------------------------
+
+describe("parseFailureThreshold()", () => {
+  it("returns 0 when env var is undefined", () => {
+    expect(parseFailureThreshold(undefined)).toBe(0);
+  });
+
+  it("returns the parsed integer for a valid value", () => {
+    expect(parseFailureThreshold("3")).toBe(3);
+    expect(parseFailureThreshold("0")).toBe(0);
+    expect(parseFailureThreshold("100")).toBe(100);
+  });
+
+  it("returns 0 for a non-integer string", () => {
+    expect(parseFailureThreshold("abc")).toBe(0);
+  });
+
+  it("returns 0 for a negative integer", () => {
+    expect(parseFailureThreshold("-1")).toBe(0);
+  });
+
+  it("returns 0 for a float string", () => {
+    expect(parseFailureThreshold("1.5")).toBe(0);
+  });
+
+  it("returns 0 for an empty string", () => {
+    expect(parseFailureThreshold("")).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tests — runBackfill() exit-code behavior
+// ---------------------------------------------------------------------------
+
+describe("runBackfill()", () => {
+  let exitSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDbUpdateWhere.mockResolvedValue([]);
+    // Prevent process.exit from actually terminating the test process
+    exitSpy = vi.spyOn(process, "exit").mockImplementation((() => {}) as (code?: number) => never);
+  });
+
+  afterEach(() => {
+    exitSpy.mockRestore();
+  });
+
+  it("exits 0 when all trips succeed (threshold = 0)", async () => {
+    mockDbSelectWhere.mockResolvedValue([
+      { tripId: 1, settlementId: 10 },
+      { tripId: 2, settlementId: 11 },
+    ]);
+    mockCalculate.mockResolvedValue(makeSettlementResult());
+
+    await runBackfill(0);
+
+    expect(exitSpy).toHaveBeenCalledWith(0);
+    expect(exitSpy).not.toHaveBeenCalledWith(1);
+  });
+
+  it("exits 0 when failures are within the threshold", async () => {
+    mockDbSelectWhere.mockResolvedValue([
+      { tripId: 1, settlementId: 10 },
+      { tripId: 2, settlementId: 11 },
+      { tripId: 3, settlementId: 12 },
+    ]);
+    // 1 failure, threshold = 1 → should still exit 0
+    mockCalculate
+      .mockResolvedValueOnce(makeSettlementResult())
+      .mockRejectedValueOnce(new Error("bad trip"))
+      .mockResolvedValueOnce(makeSettlementResult());
+
+    await runBackfill(1);
+
+    expect(exitSpy).toHaveBeenCalledWith(0);
+    expect(exitSpy).not.toHaveBeenCalledWith(1);
+  });
+
+  it("exits 1 when failures exceed the threshold", async () => {
+    mockDbSelectWhere.mockResolvedValue([
+      { tripId: 1, settlementId: 10 },
+      { tripId: 2, settlementId: 11 },
+      { tripId: 3, settlementId: 12 },
+    ]);
+    // 2 failures, threshold = 1 → should exit 1
+    mockCalculate
+      .mockResolvedValueOnce(makeSettlementResult())
+      .mockRejectedValueOnce(new Error("bad trip A"))
+      .mockRejectedValueOnce(new Error("bad trip B"));
+
+    await runBackfill(1);
+
+    expect(exitSpy).toHaveBeenCalledWith(1);
+    expect(exitSpy).not.toHaveBeenCalledWith(0);
+  });
+
+  it("exits 1 when any failure occurs with default threshold of 0", async () => {
+    mockDbSelectWhere.mockResolvedValue([
+      { tripId: 1, settlementId: 10 },
+    ]);
+    mockCalculate.mockRejectedValue(new Error("calculation failed"));
+
+    await runBackfill(0);
+
+    expect(exitSpy).toHaveBeenCalledWith(1);
+    expect(exitSpy).not.toHaveBeenCalledWith(0);
   });
 });
