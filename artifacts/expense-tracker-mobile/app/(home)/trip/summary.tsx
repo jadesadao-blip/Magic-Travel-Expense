@@ -132,7 +132,7 @@ function formatPaymentMethod(method: string | null): string | null {
   const labels: Record<string, string> = {
     CASH: "ເງິນສົດ",
     BANK_TRANSFER: "ໂອນທະນາຄານ",
-    SALARY_DEDUCTION: "ຫັກເງິນເດືອນ",
+    SALARY_DEDUCTION: "ຫັກຈາກເງິນເດືອນ",
   };
   return labels[method] ?? method;
 }

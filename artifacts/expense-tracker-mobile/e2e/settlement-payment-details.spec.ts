@@ -282,8 +282,8 @@ test(
       });
       await expect(
         methodEl,
-        "SALARY_DEDUCTION label should read ຫັກເງິນເດືອນ",
-      ).toHaveText("ຫັກເງິນເດືອນ");
+        "SALARY_DEDUCTION label should read ຫັກຈາກເງິນເດືອນ",
+      ).toHaveText("ຫັກຈາກເງິນເດືອນ");
 
       // Bank reference — must NOT be rendered when not set.
       await expect(
