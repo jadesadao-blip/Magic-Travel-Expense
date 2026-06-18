@@ -249,3 +249,61 @@ describe("TripDetail — date rendering in the header (UTC-5 off-by-one regressi
     expect(screen.getAllByTestId("skeleton").length).toBeGreaterThan(0);
   });
 });
+
+/**
+ * fmtDate regression guard — stats card section (lines 1116–1118 of detail.tsx).
+ *
+ * fmtDate appends "T00:00:00" to date-only strings before constructing a Date
+ * so that toLocaleDateString returns the correct calendar date even in UTC-5.
+ * Without the guard, "2026-01-15" → Jan 14 @ 19:00 local → "14 Jan 2026".
+ *
+ * The stats card renders startDate and endDate via fmtDate, e.g. "15 Jan 2026".
+ * These tests confirm the correct day is shown and the off-by-one day is absent.
+ */
+describe("TripDetail — fmtDate in the stats card (UTC-5 off-by-one regression)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("renders startDate '2026-01-15' as '15 Jan 2026', not '14 Jan 2026'", () => {
+    mockUseGetTrip.mockReturnValue({
+      data: makeTrip("2026-01-15", "2026-01-20"),
+      isLoading: false,
+    });
+    render(<TripDetail />);
+    // fmtDate output: toLocaleDateString("en-GB", {day:"2-digit",month:"short",year:"numeric"})
+    expect(screen.getByText(/15 Jan 2026/)).toBeInTheDocument();
+    expect(screen.queryByText(/14 Jan 2026/)).not.toBeInTheDocument();
+  });
+
+  it("renders endDate '2026-06-18' as '18 Jun 2026', not '17 Jun 2026'", () => {
+    mockUseGetTrip.mockReturnValue({
+      data: makeTrip("2026-06-01", "2026-06-18"),
+      isLoading: false,
+    });
+    render(<TripDetail />);
+    expect(screen.getByText(/18 Jun 2026/)).toBeInTheDocument();
+    expect(screen.queryByText(/17 Jun 2026/)).not.toBeInTheDocument();
+  });
+
+  it("handles a year boundary: '2026-01-01' renders as '01 Jan 2026', not '31 Dec 2025'", () => {
+    mockUseGetTrip.mockReturnValue({
+      data: makeTrip("2026-01-01", "2026-01-07"),
+      isLoading: false,
+    });
+    render(<TripDetail />);
+    // Naive new Date("2026-01-01") under UTC-5 gives Dec 31, 2025
+    expect(screen.getByText(/01 Jan 2026/)).toBeInTheDocument();
+    expect(screen.queryByText(/31 Dec 2025/)).not.toBeInTheDocument();
+  });
+
+  it("handles a year-end boundary: '2025-12-31' renders as '31 Dec 2025', not '30 Dec 2025'", () => {
+    mockUseGetTrip.mockReturnValue({
+      data: makeTrip("2025-12-31", "2026-01-03"),
+      isLoading: false,
+    });
+    render(<TripDetail />);
+    expect(screen.getByText(/31 Dec 2025/)).toBeInTheDocument();
+    expect(screen.queryByText(/30 Dec 2025/)).not.toBeInTheDocument();
+  });
+});
