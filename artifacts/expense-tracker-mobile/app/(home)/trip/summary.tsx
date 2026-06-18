@@ -1,4 +1,9 @@
-import { useGetTripSummary } from "@workspace/api-client-react";
+import {
+  getGetSettlementPreviewQueryKey,
+  useGetSettlementPreview,
+  useGetTrip,
+  useGetTripSummary,
+} from "@workspace/api-client-react";
 import { format } from "date-fns";
 import { useLocalSearchParams } from "expo-router";
 import { ChevronDown } from "lucide-react-native";
@@ -103,12 +108,35 @@ function formatAmount(amount: number): string {
   return `${Math.round(amount).toLocaleString("en-US")}`;
 }
 
+interface SettlementView {
+  advanceUsd: number;
+  exchangedUsd: number;
+  remainingUsd: number;
+  advanceFcy: number;
+  spentFcy: number;
+  remainingFcy: number;
+  fcyCode: string;
+  isStored: boolean;
+  returnedUsd: number | null;
+  netExpenseUsd: number | null;
+  closingRate: number | null;
+  settlementAmount: number | null;
+}
+
 export default function TripSummaryScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { tripId } = useLocalSearchParams<{ tripId: string }>();
 
   const { data: summary, isLoading } = useGetTripSummary(Number(tripId));
+  const { data: trip } = useGetTrip(Number(tripId));
+  const isCleared = trip?.status === "CLEARED";
+  const { data: previewData } = useGetSettlementPreview(Number(tripId), {
+    query: {
+      queryKey: getGetSettlementPreviewQueryKey(Number(tripId)),
+      enabled: !isCleared,
+    },
+  });
   const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
   const [expandedDays, setExpandedDays] = useState<Set<number>>(new Set());
 
@@ -162,6 +190,51 @@ export default function TripSummaryScreen() {
       : "ຕ່ຽງກັນ";
 
   const currency = summary.baseCurrency;
+
+  // For a cleared trip, show the figures locked in at clearing time (the stored
+  // settlement record). For any other status, use the live preview.
+  const stored = isCleared ? summary.settlement ?? null : null;
+  const preview = previewData?.settlement ?? null;
+
+  let settlementView: SettlementView | null = null;
+  if (stored) {
+    settlementView = {
+      advanceUsd: stored.advanceUsd ?? 0,
+      exchangedUsd: stored.exchangedUsd ?? 0,
+      remainingUsd: stored.remainingUsd ?? 0,
+      advanceFcy: stored.advanceFcy ?? 0,
+      spentFcy: stored.spentFcy ?? 0,
+      remainingFcy: stored.remainingFcy ?? 0,
+      fcyCode: stored.fcyCode ?? "FCY",
+      isStored: true,
+      returnedUsd: stored.returnedUsd ?? 0,
+      netExpenseUsd: stored.netExpenseUsd ?? 0,
+      closingRate: stored.closingRate ?? null,
+      settlementAmount: stored.settlementAmount,
+    };
+  } else if (preview) {
+    settlementView = {
+      advanceUsd: preview.advance_usd,
+      exchangedUsd: preview.exchanged_usd,
+      remainingUsd: preview.remaining_usd,
+      advanceFcy: preview.advance_fcy,
+      spentFcy: preview.spent_fcy,
+      remainingFcy: preview.remaining_fcy,
+      fcyCode: preview.fcy_code ?? "FCY",
+      isStored: false,
+      returnedUsd: null,
+      netExpenseUsd: null,
+      closingRate: null,
+      settlementAmount: null,
+    };
+  }
+  if (
+    settlementView &&
+    settlementView.advanceUsd === 0 &&
+    settlementView.advanceFcy === 0
+  ) {
+    settlementView = null;
+  }
 
   return (
     <ScrollView
@@ -224,6 +297,141 @@ export default function TripSummaryScreen() {
           </Text>
         </View>
       </View>
+
+      {settlementView && (
+        <View style={s.card}>
+          <Text style={s.sectionTitle}>
+            {settlementView.isStored ? "ສະຫຼຸບການສະສາງ" : "ຍອດຄົງເຫຼືອ"}
+          </Text>
+
+          {settlementView.advanceUsd > 0 && (
+            <View style={s.settlementBlock}>
+              <Text style={s.settlementGroupLabel}>💵 USD</Text>
+              <View style={s.row}>
+                <Text style={s.rowLabel}>ໄດ້</Text>
+                <Text style={s.rowValue}>
+                  ${formatAmountDecimals(settlementView.advanceUsd, "USD")}
+                </Text>
+              </View>
+              <View style={s.divider} />
+              <View style={s.row}>
+                <Text style={s.rowLabel}>ແລກໄປ</Text>
+                <Text style={[s.rowValue, { color: colors.warning }]}>
+                  ${formatAmountDecimals(settlementView.exchangedUsd, "USD")}
+                </Text>
+              </View>
+              <View style={s.divider} />
+              <View style={s.row}>
+                <Text style={s.rowLabel}>ຍັງເຫຼືອ</Text>
+                <Text style={[s.rowValue, { color: colors.success }]}>
+                  ${formatAmountDecimals(settlementView.remainingUsd, "USD")}
+                </Text>
+              </View>
+            </View>
+          )}
+
+          {settlementView.advanceFcy > 0 && (
+            <View style={s.settlementBlock}>
+              <Text style={s.settlementGroupLabel}>
+                🌏 {settlementView.fcyCode}
+              </Text>
+              <View style={s.row}>
+                <Text style={s.rowLabel}>ໄດ້</Text>
+                <Text style={s.rowValue}>
+                  {getCurrencySymbol(settlementView.fcyCode)}
+                  {formatAmountDecimals(
+                    settlementView.advanceFcy,
+                    settlementView.fcyCode,
+                  )}
+                </Text>
+              </View>
+              <View style={s.divider} />
+              <View style={s.row}>
+                <Text style={s.rowLabel}>ໃຊ້</Text>
+                <Text style={[s.rowValue, { color: colors.warning }]}>
+                  {getCurrencySymbol(settlementView.fcyCode)}
+                  {formatAmountDecimals(
+                    settlementView.spentFcy,
+                    settlementView.fcyCode,
+                  )}
+                </Text>
+              </View>
+              <View style={s.divider} />
+              <View style={s.row}>
+                <Text style={s.rowLabel}>ຍັງເຫຼືອ</Text>
+                <Text style={[s.rowValue, { color: colors.success }]}>
+                  {getCurrencySymbol(settlementView.fcyCode)}
+                  {formatAmountDecimals(
+                    settlementView.remainingFcy,
+                    settlementView.fcyCode,
+                  )}
+                </Text>
+              </View>
+            </View>
+          )}
+
+          {settlementView.isStored && (
+            <View style={[s.settlementBlock, s.settlementStoredBlock]}>
+              <Text style={s.settlementGroupLabel}>ສະສາງ</Text>
+              <View style={s.row}>
+                <Text style={s.rowLabel}>ໃຊ້ຈ່າຍສຸດທິ</Text>
+                <Text style={s.rowValue}>
+                  ${formatAmountDecimals(settlementView.netExpenseUsd ?? 0, "USD")}
+                </Text>
+              </View>
+              <View style={s.divider} />
+              <View style={s.row}>
+                <Text style={s.rowLabel}>ສົ່ງຄືນ</Text>
+                <Text style={[s.rowValue, { color: colors.success }]}>
+                  ${formatAmountDecimals(settlementView.returnedUsd ?? 0, "USD")}
+                </Text>
+              </View>
+              {settlementView.closingRate != null &&
+                settlementView.closingRate > 0 && (
+                  <>
+                    <View style={s.divider} />
+                    <View style={s.row}>
+                      <Text style={s.rowLabel}>ອັດຕາປິດ</Text>
+                      <Text style={s.rowValue}>
+                        {formatAmountDecimals(settlementView.closingRate, "USD")}
+                      </Text>
+                    </View>
+                  </>
+                )}
+              {settlementView.settlementAmount != null &&
+                settlementView.settlementAmount !== 0 && (
+                  <View
+                    style={[
+                      s.balanceBadge,
+                      {
+                        borderColor:
+                          settlementView.settlementAmount > 0
+                            ? colors.warning
+                            : colors.success,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        s.balanceText,
+                        {
+                          color:
+                            settlementView.settlementAmount > 0
+                              ? colors.warning
+                              : colors.success,
+                        },
+                      ]}
+                    >
+                      {settlementView.settlementAmount > 0
+                        ? "ບໍລິສັດຈ່າຍຄືນໃຫ້"
+                        : "ສົ່ງເງິນຄືນບໍລິສັດ"}
+                    </Text>
+                  </View>
+                )}
+            </View>
+          )}
+        </View>
+      )}
 
       {summary.categories.length > 0 && (
         <View style={s.card}>
@@ -571,6 +779,21 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
     balanceText: {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 13,
+    },
+    settlementBlock: {
+      marginTop: 4,
+    },
+    settlementStoredBlock: {
+      marginTop: 12,
+      paddingTop: 12,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    settlementGroupLabel: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      marginBottom: 4,
     },
     catHeader: {
       flexDirection: "row",
