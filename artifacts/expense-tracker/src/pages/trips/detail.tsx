@@ -1760,7 +1760,7 @@ export default function TripDetail() {
 
       {/* ── Status History ── */}
       {(isOwner || isManager || isFinance) && statusHistory.length > 0 && (
-        <div className="rounded-xl border border-border/50 bg-card p-4 space-y-3">
+        <div data-testid="trip-status-history" className="rounded-xl border border-border/50 bg-card p-4 space-y-3">
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 text-muted-foreground shrink-0" />
             <h3 className="text-sm font-bold">ປະຫວັດສະຖານະ</h3>
