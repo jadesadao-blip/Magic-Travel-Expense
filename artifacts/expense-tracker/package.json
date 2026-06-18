@@ -12,8 +12,8 @@
     "dev:check": "concurrently --names \"DEV,TYPES\" --prefix-colors \"cyan,magenta\" \"pnpm dev\" \"pnpm typecheck:watch\"",
     "lint": "eslint src",
     "check": "tsc -p tsconfig.json --noEmit && eslint src",
-    "test": "vitest run",
-    "test:watch": "vitest --watch",
+    "test": "TZ=America/New_York vitest run",
+    "test:watch": "TZ=America/New_York vitest --watch",
     "test:e2e": "playwright test",
     "playwright:install": "playwright install chromium --with-deps"
   },
