@@ -37,6 +37,10 @@ import request from "supertest";
 const state = vi.hoisted(() => ({
   requestingUser: { id: 1, role: "EMPLOYEE" as string },
 
+  // When set, getTripRole returns this role instead of deriving from ownerId.
+  // Use this to simulate EDITOR / VIEWER / null collaborator roles.
+  overrideRole: null as string | null,
+
   // What the first SELECT (existing expense) returns
   existingExpenseRow: null as null | Record<string, unknown>,
 
@@ -133,10 +137,12 @@ vi.mock("../lib/auth", () => ({
 
 vi.mock("../lib/tripPermissions", () => ({
   getTripRole: async (_tripId: number, userId: number) => {
+    // Allow tests to pin a specific role via overrideRole.
+    if (state.overrideRole !== null) return state.overrideRole;
     if (state.tripRow && state.tripRow.ownerId === userId) return "OWNER";
     return null;
   },
-  canEditExpenses: (role: string | null) => role === "OWNER" || role === "COLLABORATOR",
+  canEditExpenses: (role: string | null) => role === "OWNER" || role === "EDITOR",
   canSubmitTrip: () => false,
   canDeleteTrip: () => false,
 }));
@@ -320,6 +326,7 @@ describe("PATCH /api/expenses/:expenseId", () => {
     state.deleteCallCount = 0;
     state.insertCallCount = 0;
     state.requestingUser = { id: 1, role: "EMPLOYEE" };
+    state.overrideRole = null;
     state.existingExpenseRow = makeExpenseRow();
     state.tripRow = makeTripRow(1);
     state.updatedExpenseRow = makeExpenseRow();
@@ -482,6 +489,55 @@ describe("PATCH /api/expenses/:expenseId", () => {
     expect(res.body.error).toBe("Forbidden");
     // DB update should never have been reached
     expect(state.updateCallCount).toBe(0);
+  });
+
+  it("returns 403 when a non-owner EMPLOYEE (EDITOR) tries to update someone else's expense", async () => {
+    // User 2 has EDITOR access to the trip but did NOT record expense 42
+    // (which was recorded by user 1). Editing another member's record is forbidden.
+    state.requestingUser = { id: 2, role: "EMPLOYEE" };
+    state.existingExpenseRow = makeExpenseRow({ recordedByUserId: 1 });
+    state.overrideRole = "EDITOR";
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ description: "Sneaky edit" });
+
+    expect(res.status).toBe(403);
+    // DB update should never have been reached
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  it("returns 200 when the trip MANAGER (OWNER role, non-recorder) updates any expense", async () => {
+    // User 2 is the trip OWNER but did NOT record the expense.
+    // Trip owners can edit any expense in their trip regardless of recorder.
+    state.requestingUser = { id: 2, role: "EMPLOYEE" };
+    state.existingExpenseRow = makeExpenseRow({ recordedByUserId: 1 });
+    state.tripRow = makeTripRow(2); // user 2 owns the trip
+    state.overrideRole = "OWNER";
+    state.updatedExpenseRow = makeExpenseRow({ description: "Manager edit", recordedByUserId: 1 });
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ description: "Manager edit" });
+
+    expect(res.status).toBe(200);
+    expect(state.updateCallCount).toBe(1);
+  });
+
+  it("returns 200 when the expense recorder (non-trip-owner EDITOR) updates their own expense", async () => {
+    // User 2 is an EDITOR on the trip but NOT the trip owner.
+    // They recorded the expense — patchIsRecorder is true — so they may update it.
+    state.requestingUser = { id: 2, role: "EMPLOYEE" };
+    state.existingExpenseRow = makeExpenseRow({ recordedByUserId: 2 });
+    state.overrideRole = "EDITOR";
+    state.updatedExpenseRow = makeExpenseRow({ description: "Own edit", recordedByUserId: 2 });
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ description: "Own edit" });
+
+    expect(res.status).toBe(200);
+    expect(state.updateCallCount).toBe(1);
   });
 
   // -------------------------------------------------------------------------
