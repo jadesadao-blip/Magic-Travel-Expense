@@ -89,6 +89,11 @@ const state = vi.hoisted(() => ({
   // Rows returned from advanceCashRecords query (advanceCashRecordsTable .leftJoin().where().orderBy())
   advanceCashRecordRows: [] as Array<{ record: Record<string, unknown>; givenByName: string | null }>,
 
+  // Row returned from the tripSettlements lookup (from().where().limit(1)).
+  // null → no settlement record (non-cleared trips). Numeric breakdown columns
+  // come back from Postgres as strings, mirrored here to exercise coercion.
+  settlementRow: null as null | Record<string, unknown>,
+
   // Counter for dailyExpenses from().where().groupBy() calls — used to route
   // between spentByCategories (#1) and spentByTrips (#2).
   groupByCallCount: 0,
@@ -292,7 +297,9 @@ vi.mock("@workspace/db", () => ({
               where: function () {
                 return {
                   limit: function () {
-                    return Promise.resolve([]);
+                    return Promise.resolve(
+                      state.settlementRow ? [state.settlementRow] : [],
+                    );
                   },
                 };
               },
@@ -452,6 +459,7 @@ describe("GET /api/trips/:tripId/summary", () => {
     state.attachmentRows = [];
     state.noBillExpenseRows = [];
     state.advanceCashRecordRows = [];
+    state.settlementRow = null;
   });
 
   // -------------------------------------------------------------------------
@@ -1020,5 +1028,101 @@ describe("GET /api/trips/:tripId/summary", () => {
     expect(res.body).toHaveProperty("totalAdvanceLak", 2000000);
     // 2 000 000 − 3 500 000 = −1 500 000
     expect(res.body).toHaveProperty("remainingAdvanceLak", -1500000);
+  });
+
+  // -------------------------------------------------------------------------
+  // Stored settlement record (CLEARED trips) — nested `settlement` object
+  // -------------------------------------------------------------------------
+  //
+  // For a CLEARED trip the summary route returns the persisted settlement
+  // record, run through TripSettlementRecord.parse. The multi-currency
+  // breakdown columns are Postgres numeric and serialize as STRINGS; the Zod
+  // schema coerces them back to numbers. closingRate is likewise coerced and
+  // fcyCode stays a string. These tests assert both the coercion and the
+  // null case for a non-cleared trip.
+
+  it("returns a populated settlement breakdown with coerced numeric fields for a CLEARED trip", async () => {
+    state.tripRow = {
+      ...makeTripRow(1),
+      trip: { ...makeTripRow(1).trip, status: "CLEARED" },
+    };
+    // doublePrecision columns (actualTotalLak/advanceAmountLak/settlementAmount)
+    // come back as numbers; the numeric(precision,scale) breakdown columns
+    // come back as STRINGS, exercising the schema's coercion.
+    state.settlementRow = {
+      id: 7,
+      tripId: 10,
+      actualTotalLak: 12000000,
+      advanceAmountLak: 14000000,
+      settlementAmount: -2000000,
+      settlementFormula: "actualTotalLak(12000000) - advanceAmountLak(14000000)",
+      paymentMethod: "BANK_TRANSFER",
+      bankReference: "TXN-001",
+      paymentNote: null,
+      settledById: 2,
+      settledAt: "2025-06-11T10:00:00Z",
+      createdAt: "2025-06-11T10:00:00Z",
+      advanceUsd: "700.00",
+      exchangedUsd: "650.50",
+      remainingUsd: "49.50",
+      advanceFcy: "23000.00",
+      spentFcy: "21000.00",
+      remainingFcy: "2000.00",
+      returnedFcyAsUsd: "60.00",
+      returnedUsd: "49.50",
+      returnedFcy: "2000.00",
+      fcyCode: "THB",
+      closingRate: "21500.00",
+      netExpenseUsd: "600.50",
+    };
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body.settlement).not.toBeNull();
+
+    const s = res.body.settlement;
+    // Numeric columns coerced from strings to numbers
+    expect(s.advanceUsd).toBe(700);
+    expect(s.exchangedUsd).toBe(650.5);
+    expect(s.remainingUsd).toBe(49.5);
+    expect(s.advanceFcy).toBe(23000);
+    expect(s.spentFcy).toBe(21000);
+    expect(s.remainingFcy).toBe(2000);
+    expect(s.returnedUsd).toBe(49.5);
+    expect(s.netExpenseUsd).toBe(600.5);
+    expect(s.closingRate).toBe(21500);
+
+    // Each coerced field is a number, not the original string
+    for (const key of [
+      "advanceUsd",
+      "exchangedUsd",
+      "remainingUsd",
+      "advanceFcy",
+      "spentFcy",
+      "remainingFcy",
+      "returnedUsd",
+      "netExpenseUsd",
+      "closingRate",
+    ]) {
+      expect(typeof s[key]).toBe("number");
+    }
+
+    // fcyCode stays a string
+    expect(s.fcyCode).toBe("THB");
+    expect(typeof s.fcyCode).toBe("string");
+
+    // Core identifiers carried through
+    expect(s.id).toBe(7);
+    expect(s.tripId).toBe(10);
+    expect(s.paymentMethod).toBe("BANK_TRANSFER");
+  });
+
+  it("returns settlement=null for a non-cleared trip with no settlement record", async () => {
+    // Default beforeEach state: ACTIVE trip, settlementRow = null
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty("settlement", null);
   });
 });
