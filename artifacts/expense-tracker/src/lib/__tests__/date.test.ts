@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { parseLocalDate, formatLocalDate } from "../date";
+import { parseLocalDate, formatLocalDate, todayString, formatDateInput } from "../date";
 
 describe("parseLocalDate — smoke test (import from web-app path)", () => {
   it("returns the correct local calendar date for a date-only string", () => {
@@ -32,5 +32,21 @@ describe("parseLocalDate — smoke test (import from web-app path)", () => {
 describe("formatLocalDate — smoke test (import from web-app path)", () => {
   it("formats a date-only string to dd/MM/yyyy without shifting the day", () => {
     expect(formatLocalDate("2026-01-15")).toBe("15/01/2026");
+  });
+});
+
+describe("todayString — smoke test (import from web-app path)", () => {
+  it("returns a YYYY-MM-DD string matching today's local date", () => {
+    const result = todayString();
+    expect(result).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    const now = new Date();
+    const expected = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    expect(result).toBe(expected);
+  });
+});
+
+describe("formatDateInput — smoke test (import from web-app path)", () => {
+  it("inserts dashes to produce a YYYY-MM-DD string from 8 digits", () => {
+    expect(formatDateInput("20260618")).toBe("2026-06-18");
   });
 });
