@@ -1030,6 +1030,95 @@ describe("GET /api/trips/:tripId/summary", () => {
     expect(res.body).toHaveProperty("remainingAdvanceLak", -1500000);
   });
 
+  it("returns advanceAmountLak equal to the total of all advance cash record amountLak values", async () => {
+    // Two records: 10 000 000 + 4 000 000 = 14 000 000
+    state.advanceCashRecordRows = [
+      {
+        record: {
+          id: 1, tripId: 10, amount: 500, currency: "USD", exchangeRate: 20000,
+          amountLak: 10000000, givenById: 2, givenAt: "2025-06-01T08:00:00Z",
+          note: null, createdAt: "2025-06-01T08:00:00Z",
+        },
+        givenByName: "Finance Manager",
+      },
+      {
+        record: {
+          id: 2, tripId: 10, amount: 200, currency: "USD", exchangeRate: 20000,
+          amountLak: 4000000, givenById: 2, givenAt: "2025-06-02T08:00:00Z",
+          note: "Top-up", createdAt: "2025-06-02T08:00:00Z",
+        },
+        givenByName: "Finance Manager",
+      },
+    ];
+    state.categoryRows = [makeCategoryRow(1, "Meals", 20000000)];
+    state.spentByCategoryRows = [{ categoryId: 1, total: 8000000 }];
+    state.spentByTripRows = [{ tripId: 10, total: 8000000 }];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    // advanceAmountLak mirrors totalAdvanceLak — it is the authoritative advance figure
+    expect(res.body).toHaveProperty("advanceAmountLak", 14000000);
+  });
+
+  it("computes settlementAmount as totalSpent minus advanceAmountLak", async () => {
+    // advance = 14 000 000, spent = 8 000 000  →  settlementAmount = 8 000 000 - 14 000 000 = -6 000 000
+    state.advanceCashRecordRows = [
+      {
+        record: {
+          id: 1, tripId: 10, amount: 500, currency: "USD", exchangeRate: 20000,
+          amountLak: 10000000, givenById: 2, givenAt: "2025-06-01T08:00:00Z",
+          note: null, createdAt: "2025-06-01T08:00:00Z",
+        },
+        givenByName: "Finance Manager",
+      },
+      {
+        record: {
+          id: 2, tripId: 10, amount: 200, currency: "USD", exchangeRate: 20000,
+          amountLak: 4000000, givenById: 2, givenAt: "2025-06-02T08:00:00Z",
+          note: "Top-up", createdAt: "2025-06-02T08:00:00Z",
+        },
+        givenByName: "Finance Manager",
+      },
+    ];
+    state.categoryRows = [makeCategoryRow(1, "Meals", 20000000)];
+    state.spentByCategoryRows = [{ categoryId: 1, total: 8000000 }];
+    state.spentByTripRows = [{ tripId: 10, total: 8000000 }];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    // settlementAmount = totalSpent(8 000 000) - advanceAmountLak(14 000 000) = -6 000 000
+    // Negative means the employee should RETURN funds
+    expect(res.body).toHaveProperty("settlementAmount", -6000000);
+    expect(res.body).toHaveProperty("settlementDirection", "RETURN");
+  });
+
+  it("shows a positive settlementAmount when totalSpent exceeds the advance total", async () => {
+    // advance = 2 000 000, spent = 3 500 000  →  settlementAmount = 1 500 000 (REIMBURSE)
+    state.advanceCashRecordRows = [
+      {
+        record: {
+          id: 3, tripId: 10, amount: 100, currency: "USD", exchangeRate: 20000,
+          amountLak: 2000000, givenById: 2, givenAt: "2025-06-01T08:00:00Z",
+          note: null, createdAt: "2025-06-01T08:00:00Z",
+        },
+        givenByName: "Finance Manager",
+      },
+    ];
+    state.categoryRows = [makeCategoryRow(1, "Accommodation", 5000000)];
+    state.spentByCategoryRows = [{ categoryId: 1, total: 3500000 }];
+    state.spentByTripRows = [{ tripId: 10, total: 3500000 }];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty("advanceAmountLak", 2000000);
+    // settlementAmount = 3 500 000 - 2 000 000 = 1 500 000
+    expect(res.body).toHaveProperty("settlementAmount", 1500000);
+    expect(res.body).toHaveProperty("settlementDirection", "REIMBURSE");
+  });
+
   // -------------------------------------------------------------------------
   // Stored settlement record (CLEARED trips) — nested `settlement` object
   // -------------------------------------------------------------------------
