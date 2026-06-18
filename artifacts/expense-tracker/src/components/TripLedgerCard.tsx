@@ -3,6 +3,7 @@ import { format } from "date-fns";
 import { Wallet, ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { useListExchangeLogs, getListExchangeLogsQueryKey } from "@workspace/api-client-react";
 import type { TimelineDay } from "@workspace/api-client-react";
+import { parseLocalDate } from "@/lib/date";
 
 function getCurrencySymbol(currency: string): string {
   const map: Record<string, string> = {
@@ -192,7 +193,7 @@ export default function TripLedgerCard({
           <tbody>
             {events.map((e, idx) => {
               const dateStr = (() => {
-                try { return format(new Date(e.date), "dd/MM"); } catch { return e.date; }
+                try { return format(parseLocalDate(e.date), "dd/MM"); } catch { return e.date; }
               })();
               const Icon =
                 e.kind === "expense" ? ArrowUpRight
