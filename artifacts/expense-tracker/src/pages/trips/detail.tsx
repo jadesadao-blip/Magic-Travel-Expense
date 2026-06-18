@@ -984,14 +984,15 @@ export default function TripDetail() {
               ) : (
                 <div className="space-y-2.5">
                   {travelers.map((t, i) => {
-                    const pd = perDiemByName.get(t.name.replace(/\s*\(.*\)\s*$/, "").trim());
+                    const tName = t.name ?? "";
+                    const pd = perDiemByName.get(tName.replace(/\s*\(.*\)\s*$/, "").trim());
                     const lvColor = t.level != null
                       ? CATEGORY_BAR_COLORS[(t.level - 1) % CATEGORY_BAR_COLORS.length]
                       : null;
                     return (
                       <div key={i} className="flex items-start gap-2.5">
                         <div className="w-8 h-8 rounded-full bg-primary/15 flex items-center justify-center shrink-0 text-primary text-xs font-bold mt-0.5">
-                          {t.name.charAt(0).toUpperCase()}
+                          {(tName || "?").charAt(0).toUpperCase()}
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5 flex-wrap">
@@ -1097,7 +1098,7 @@ export default function TripDetail() {
                     <img src={c.avatarUrl} alt="" className="w-6 h-6 rounded-full object-cover shrink-0" />
                   ) : (
                     <div className="w-6 h-6 rounded-full bg-primary/15 flex items-center justify-center shrink-0 text-primary text-[10px] font-bold">
-                      {c.userName.charAt(0).toUpperCase()}
+                      {(c.userName || "?").charAt(0).toUpperCase()}
                     </div>
                   )}
                   <span className="text-xs font-medium truncate">{c.userName}</span>

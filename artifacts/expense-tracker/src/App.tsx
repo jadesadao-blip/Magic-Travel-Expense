@@ -8,6 +8,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useGetCurrentUser, getGetCurrentUserQueryKey, setAuthTokenGetter } from "@workspace/api-client-react";
 
 import AppLayout from "@/components/layout/AppLayout";
+import ErrorBoundary from "@/components/ErrorBoundary";
 import GlobalAddExpense from "@/components/GlobalAddExpense";
 import Dashboard from "@/pages/dashboard";
 import Settings from "@/pages/settings";
@@ -293,6 +294,7 @@ function SignUpPage() {
 }
 
 function ProtectedRoutes() {
+  const [location] = useLocation();
   return (
     <UserProvisioner>
       <Switch>
@@ -300,6 +302,7 @@ function ProtectedRoutes() {
         <Route>
           <OnboardingGuard>
             <AppLayout>
+              <ErrorBoundary resetKey={location}>
               <Switch>
                 <Route path="/dashboard" component={Dashboard} />
                 <Route path="/trips" component={TripsList} />
@@ -322,6 +325,7 @@ function ProtectedRoutes() {
                 <Route path="/admin/audit-trail" component={AdminAuditTrail} />
                 <Route component={NotFound} />
               </Switch>
+              </ErrorBoundary>
             </AppLayout>
             <GlobalAddExpense />
           </OnboardingGuard>

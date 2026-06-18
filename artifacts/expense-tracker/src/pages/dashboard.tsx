@@ -110,22 +110,14 @@ export default function Dashboard() {
 
   const { data: personalAnalytics } = useQuery<PersonalAnalytics>({
     queryKey: ["/api/analytics/personal"],
-    queryFn: () =>
-      customFetch<Response>("/api/analytics/personal").then((r) => {
-        if (!r.ok) throw new Error("analytics fetch failed");
-        return r.json();
-      }),
+    queryFn: () => customFetch<PersonalAnalytics>("/api/analytics/personal"),
     staleTime: 3 * 60 * 1000,
     retry: false,
   });
 
   const { data: companyAnalytics } = useQuery<CompanyAnalytics>({
     queryKey: ["/api/analytics/company"],
-    queryFn: () =>
-      customFetch<Response>("/api/analytics/company").then((r) => {
-        if (!r.ok) throw new Error("company analytics fetch failed");
-        return r.json();
-      }),
+    queryFn: () => customFetch<CompanyAnalytics>("/api/analytics/company"),
     enabled: isExec,
     staleTime: 3 * 60 * 1000,
     retry: false,

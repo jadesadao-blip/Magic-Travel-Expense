@@ -60,23 +60,21 @@ export default function NotificationBell({ variant = "topbar" }: NotificationBel
 
   const { data: unreadData } = useQuery<UnreadResponse>({
     queryKey: ["notifications", "unreadCount"],
-    queryFn: () =>
-      customFetch<Response>("/api/notifications?is_read=false&limit=1").then((r) => r.json()),
+    queryFn: () => customFetch<UnreadResponse>("/api/notifications?is_read=false&limit=1"),
     refetchInterval: 30_000,
   });
   const unreadCount = unreadData?.unreadCount ?? 0;
 
   const { data: listData, isLoading } = useQuery<NotifListResponse>({
     queryKey: ["notifications", "list"],
-    queryFn: () =>
-      customFetch<Response>("/api/notifications?limit=20").then((r) => r.json()),
+    queryFn: () => customFetch<NotifListResponse>("/api/notifications?limit=20"),
     enabled: open,
     staleTime: 0,
   });
   const notifications = listData?.notifications ?? [];
 
   async function handleMarkAllRead() {
-    await customFetch<Response>("/api/notifications/read-all", { method: "PATCH" });
+    await customFetch("/api/notifications/read-all", { method: "PATCH" });
     queryClient.invalidateQueries({ queryKey: ["notifications"] });
   }
 
