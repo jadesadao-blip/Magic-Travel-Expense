@@ -16,6 +16,7 @@
     "test": "pnpm -r --if-present run test",
     "check-all": "pnpm -r --if-present --parallel run check",
     "dev:check-all": "pnpm -r --filter \"./artifacts/**\" --parallel --if-present run dev:check",
+    "dev:full": "pnpm -r --filter \"./artifacts/**\" --parallel --if-present run dev:full",
     "dev:seed": "pnpm --filter @workspace/scripts run seed-test-users",
     "dev:seed:reset": "pnpm --filter @workspace/scripts run seed-test-users -- --reset"
   },
