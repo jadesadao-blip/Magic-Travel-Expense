@@ -524,8 +524,18 @@ export function ExchangeFormBody({
             </>
           )}
           {!rateFetching && marketDisplayRate === null && fromCurrency !== toCurrency && (
-            <span data-testid="exchange-rate-fallback" className="text-[11px] text-muted-foreground/40">
+            <span data-testid="exchange-rate-fallback" className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground/40">
               ບໍ່ສາມາດດຶງອັດຕາຕະຫຼາດໄດ້ — ກະລຸນາໃສ່ອັດຕາດ້ວຍຕົນເອງຈາກໃບບິນແລກເງິນ
+              <button
+                type="button"
+                data-testid="exchange-rate-retry"
+                onClick={handleResetRate}
+                className="inline-flex items-center gap-1 font-semibold text-amber-400 transition-colors hover:text-amber-300"
+                title="ດຶງອັດຕາຕະຫຼາດໃໝ່"
+              >
+                <RefreshCcw className="w-3 h-3" />
+                ດຶງໃໝ່
+              </button>
             </span>
           )}
         </div>

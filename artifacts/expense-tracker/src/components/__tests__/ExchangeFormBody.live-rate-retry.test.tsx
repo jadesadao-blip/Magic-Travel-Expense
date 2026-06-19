@@ -259,4 +259,66 @@ describe("ExchangeFormBody – live-rate automatic retry", () => {
 
     consoleErrorSpy.mockRestore();
   });
+
+  // -------------------------------------------------------------------------
+  // 4. Both retries fail → fallback with manual retry button
+  // -------------------------------------------------------------------------
+  it("shows the fallback message with a retry button when both the initial fetch and the 3 s retry fail, and clicking it re-runs loadLiveRate", async () => {
+    // First two calls fail (initial + automatic 3 s retry).
+    // Third call (triggered by the manual retry button) succeeds.
+    fetchMock
+      .mockResolvedValueOnce(failResponse())
+      .mockResolvedValueOnce(failResponse())
+      .mockResolvedValueOnce(
+        okResponse({ rate: 18_000, fetchedAt: Date.now() }),
+      );
+
+    render(<Wrapper />);
+
+    // Flush the initial fetch — fails, schedules the 3 s retry.
+    await act(async () => {});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Fallback and retry button must NOT be visible yet (rateFetching is still
+    // considered true while the retry timer is pending — but the component
+    // doesn't set rateFetching=false until the retry completes).
+    // Advance 3 s — the automatic retry fires and also fails.
+    await act(async () => {
+      vi.advanceTimersByTime(3_000);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    // Two fetches — both failed.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Now the fallback message is shown.
+    expect(screen.getByTestId("exchange-rate-fallback")).toBeInTheDocument();
+
+    // The manual retry button is rendered inside the fallback span.
+    const retryButton = screen.getByTestId("exchange-rate-retry");
+    expect(retryButton).toBeInTheDocument();
+    expect(retryButton).toHaveTextContent("ດຶງໃໝ່");
+
+    // The market-rate hint must NOT be visible (no live rate yet).
+    expect(screen.queryByTestId("exchange-rate-hint")).not.toBeInTheDocument();
+
+    // Click the manual retry button — it re-runs loadLiveRate which now succeeds.
+    await act(async () => {
+      fireEvent.click(retryButton);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    // Three fetches total.
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    // The live rate was applied — the hint is now visible and the rate input
+    // is auto-filled (USD→LAK, not flipped, rate=18000).
+    expect(screen.getByTestId("exchange-rate-hint")).toBeInTheDocument();
+    expect(screen.getByTestId("input-exchange-rate")).toHaveValue("18,000");
+
+    // The fallback span is gone now that a live rate is available.
+    expect(screen.queryByTestId("exchange-rate-fallback")).not.toBeInTheDocument();
+  });
 });
