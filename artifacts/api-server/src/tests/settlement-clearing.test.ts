@@ -1255,3 +1255,77 @@ describe("ACTIVE→SUBMITTED — transaction rollback when history insert throws
     expect(state.transactionCallCount).toBe(1);
   });
 });
+
+describe("REJECTED→ACTIVE — transaction rollback when db.update throws", () => {
+  beforeEach(() => {
+    // Only the trip owner may resubmit after rejection
+    state.requestingUser = { ...state.requestingUser, id: 99, role: "EMPLOYEE" };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "REJECTED", ownerId: 99 }),
+      ownerName: "Trip Owner",
+    };
+    state.updatedTripRow = makeTripRow({ status: "ACTIVE" });
+    state.updateShouldThrow = true;
+  });
+
+  it("returns 500 when db.update throws inside the transaction", async () => {
+    const res = await request(app)
+      .post(ROUTE)
+      .send({ status: "ACTIVE" });
+
+    expect(res.status).toBe(500);
+  });
+
+  it("does not write a history row when the trip UPDATE fails", async () => {
+    await request(app)
+      .post(ROUTE)
+      .send({ status: "ACTIVE" });
+
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("enters the transaction exactly once before rolling back", async () => {
+    await request(app)
+      .post(ROUTE)
+      .send({ status: "ACTIVE" });
+
+    expect(state.transactionCallCount).toBe(1);
+  });
+});
+
+describe("REJECTED→ACTIVE — transaction rollback when history insert throws", () => {
+  beforeEach(() => {
+    // Only the trip owner may resubmit after rejection
+    state.requestingUser = { ...state.requestingUser, id: 99, role: "EMPLOYEE" };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "REJECTED", ownerId: 99 }),
+      ownerName: "Trip Owner",
+    };
+    state.updatedTripRow = makeTripRow({ status: "ACTIVE" });
+    state.historyInsertShouldThrow = true;
+  });
+
+  it("returns 500 when the history insert throws inside the transaction", async () => {
+    const res = await request(app)
+      .post(ROUTE)
+      .send({ status: "ACTIVE" });
+
+    expect(res.status).toBe(500);
+  });
+
+  it("rolls back the history insert so insertCallCount stays at zero", async () => {
+    await request(app)
+      .post(ROUTE)
+      .send({ status: "ACTIVE" });
+
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("enters the transaction exactly once before rolling back", async () => {
+    await request(app)
+      .post(ROUTE)
+      .send({ status: "ACTIVE" });
+
+    expect(state.transactionCallCount).toBe(1);
+  });
+});
