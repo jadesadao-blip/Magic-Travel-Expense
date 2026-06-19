@@ -110,6 +110,10 @@ const state = vi.hoisted(() => ({
 
   // When true, generatePerDiemExpenses throws inside the DRAFT→ACTIVE transaction.
   perDiemShouldThrow: false,
+
+  // When true, the FIRST db.insert(tripSettlementsTable).values() throws a
+  // non-23505 error, simulating a generic DB failure during the settlement write.
+  settlementInsertShouldThrow: false,
 }));
 
 // ---------------------------------------------------------------------------
@@ -300,6 +304,9 @@ vi.mock("@workspace/db", () => {
         values: function (values: unknown) {
           if (table.__table === "tripSettlements") {
             state.settlementInsertCallCount++;
+            if (state.settlementInsertShouldThrow) {
+              return Promise.reject(new Error("settlement insert failed"));
+            }
             if (
               state.secondSettlementInsertThrows23505 &&
               state.settlementInsertCallCount >= 2
@@ -447,6 +454,7 @@ beforeEach(() => {
   state.settlementInsertCallCount = 0;
   state.updateShouldThrow = false;
   state.perDiemShouldThrow = false;
+  state.settlementInsertShouldThrow = false;
 });
 
 // ---------------------------------------------------------------------------
@@ -835,6 +843,47 @@ describe("status update — atomic transaction", () => {
     expect(res.status).toBe(500);
     // The history insert comes after db.update — it must never have been reached.
     expect(state.insertCallCount).toBe(0);
+  });
+
+  it("enters the transaction exactly once before rolling back when db.update throws", async () => {
+    state.updateShouldThrow = true;
+
+    await request(app)
+      .post(ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
+
+    // The transaction must have been entered — the error originates inside it,
+    // not before it.  A count of 0 would mean the route short-circuited before
+    // calling db.transaction, which would leave no rollback protection at all.
+    expect(state.transactionCallCount).toBe(1);
+  });
+
+  it("returns 500 and rolls back the history row when the settlement insert throws a non-23505 error", async () => {
+    // The settlement table INSERT happens inside the transaction after the
+    // history row has already been written.  A non-23505 failure (e.g. a
+    // generic DB error) must propagate out of the transaction and trigger the
+    // mock's rollback simulation, restoring insertCallCount to 0.
+    state.settlementInsertShouldThrow = true;
+
+    const res = await request(app)
+      .post(ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
+
+    expect(res.status).toBe(500);
+    // The transaction mock restores insertCallCount to its pre-transaction
+    // snapshot (0), confirming the history insert is treated as rolled back.
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("enters the transaction exactly once when the settlement insert throws a non-23505 error", async () => {
+    state.settlementInsertShouldThrow = true;
+
+    await request(app)
+      .post(ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
+
+    // One transaction was entered; the error inside it caused the rollback.
+    expect(state.transactionCallCount).toBe(1);
   });
 });
 
