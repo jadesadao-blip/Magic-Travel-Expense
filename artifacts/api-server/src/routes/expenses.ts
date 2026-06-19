@@ -37,6 +37,8 @@ const router: IRouter = Router();
 
 const LOCKED_STATUSES = ["SUBMITTED", "APPROVED", "CLEARED"];
 
+const activeTripLocks = new Set<number>();
+
 async function loadTrip(tripId: number): Promise<Trip | null> {
   const [trip] = await db
     .select()
@@ -182,6 +184,13 @@ router.post(
       });
       return;
     }
+
+    if (activeTripLocks.has(trip.id)) {
+      res.status(409).json({ error: "ມີຄຳຂໍກ່ອນໜ້ານີ້ກຳລັງດຳເນີນຢູ່ — concurrent request rejected" });
+      return;
+    }
+    activeTripLocks.add(trip.id);
+    try {
 
     // Fix 2 — Cross-Trip CategoryId Injection Guard
     if (!(await validateCategoryOwnership(data.categoryId, trip.id))) {
@@ -337,6 +346,9 @@ router.post(
     }
 
     res.status(201).json(responseBody);
+    } finally {
+      activeTripLocks.delete(trip.id);
+    }
   },
 );
 
@@ -388,6 +400,13 @@ router.patch(
       });
       return;
     }
+
+    if (activeTripLocks.has(trip.id)) {
+      res.status(409).json({ error: "ມີຄຳຂໍກ່ອນໜ້ານີ້ກຳລັງດຳເນີນຢູ່ — concurrent request rejected" });
+      return;
+    }
+    activeTripLocks.add(trip.id);
+    try {
 
     // Fix 2 — Cross-Trip CategoryId Injection Guard (only when categoryId is being changed)
     if (data.categoryId !== undefined) {
@@ -536,6 +555,9 @@ router.patch(
       res.json({ ...patchParsed, warning: { code: "DATE_OUTSIDE_TRIP_RANGE" } });
     } else {
       res.json(patchParsed);
+    }
+    } finally {
+      activeTripLocks.delete(trip.id);
     }
   },
 );

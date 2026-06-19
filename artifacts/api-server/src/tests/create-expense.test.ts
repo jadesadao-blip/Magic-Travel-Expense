@@ -83,6 +83,11 @@ const state = vi.hoisted(() => ({
   // Only enable in concurrent-test describe blocks.
   concurrentTripLookupMode: false,
 
+  // Delay (ms) added to the first expense INSERT .returning() call.
+  // Used in the in-memory lock concurrent test to hold the lock long enough
+  // for a second request to arrive and be rejected with 409.
+  insertDelay: 0,
+
   // Call counters reset in beforeEach
   selectCallCount: 0,
   insertCallCount: 0,
@@ -221,8 +226,12 @@ vi.mock("@workspace/db", () => ({
           if (state.insertCallCount === 1) {
             state.insertedExpenseValues = values;
             return {
-              returning: () =>
-                Promise.resolve(state.expenseRow ? [state.expenseRow] : []),
+              returning: async () => {
+                if (state.insertDelay > 0) {
+                  await new Promise((resolve) => setTimeout(resolve, state.insertDelay));
+                }
+                return state.expenseRow ? [state.expenseRow] : [];
+              },
             };
           }
           if (state.insertCallCount === 2 && state.secondInsertThrows23505) {
@@ -341,6 +350,7 @@ describe("POST /api/trips/:tripId/expenses", () => {
     state.noBillCurrentTotalLak = 0;
     state.secondInsertThrows23505 = false;
     state.concurrentTripLookupMode = false;
+    state.insertDelay = 0;
   });
 
   // -------------------------------------------------------------------------
@@ -740,6 +750,7 @@ describe("POST /api/trips/:tripId/expenses — concurrent-request race-condition
     state.hasNoBillLimit = false;
     state.noBillCurrentTotalLak = 0;
     state.secondInsertThrows23505 = false;
+    state.insertDelay = 0;
     // Enable concurrent trip-lookup mode so that a second concurrent request's
     // trip lookup (arriving at call #2+) still receives the tripRow.
     state.concurrentTripLookupMode = true;
@@ -779,5 +790,75 @@ describe("POST /api/trips/:tripId/expenses — concurrent-request race-condition
     ]);
 
     expect(state.insertCallCount).toBe(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/trips/:tripId/expenses — in-memory per-trip lock guard
+// ---------------------------------------------------------------------------
+//
+// The route acquires an in-memory lock (Set<number>) keyed on tripId before
+// running any DB writes.  A second concurrent POST for the same trip that
+// arrives while the first is still processing should be rejected with 409
+// before it ever reaches the database.
+
+describe("POST /api/trips/:tripId/expenses — in-memory lock guard", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.selectCallCount = 0;
+    state.insertCallCount = 0;
+    state.requestingUser = { id: 1, role: "EMPLOYEE" };
+    state.tripRow = makeTripRow(1);
+    state.expenseRow = makeExpenseRow();
+    state.attachmentRows = [];
+    state.categoryName = null;
+    state.hasCategoryId = false;
+    state.spentCategoryRows = [];
+    state.insertedExpenseValues = null;
+    state.insertedAttachmentValues = null;
+    state.hasNoBillLimit = false;
+    state.noBillCurrentTotalLak = 0;
+    state.secondInsertThrows23505 = false;
+    state.insertDelay = 0;
+    // Concurrent mode so the second request's trip lookup still returns a row.
+    state.concurrentTripLookupMode = true;
+  });
+
+  it("returns one 201 and one 409 when two POST requests race for the same trip", async () => {
+    // Hold the lock long enough for the second request to arrive mid-handler.
+    state.insertDelay = 50;
+
+    const [res1, res2] = await Promise.all([
+      request(app).post(BASE_ROUTE).send(VALID_BODY),
+      // Small yield so req1 enters the handler and acquires the lock first.
+      new Promise<ReturnType<typeof request.prototype.send>>((resolve) =>
+        setTimeout(
+          () => resolve(request(app).post(BASE_ROUTE).send(VALID_BODY)),
+          10,
+        ),
+      ),
+    ]);
+
+    const statuses = [res1.status, res2.status].sort();
+    expect(statuses).toEqual([201, 409]);
+
+    const conflictRes = res1.status === 409 ? res1 : res2;
+    expect(conflictRes.body.error).toMatch(/concurrent/i);
+  });
+
+  it("the DB insert is only attempted once when the lock prevents the second request", async () => {
+    state.insertDelay = 50;
+
+    await Promise.all([
+      request(app).post(BASE_ROUTE).send(VALID_BODY),
+      new Promise<ReturnType<typeof request.prototype.send>>((resolve) =>
+        setTimeout(
+          () => resolve(request(app).post(BASE_ROUTE).send(VALID_BODY)),
+          10,
+        ),
+      ),
+    ]);
+
+    expect(state.insertCallCount).toBe(1);
   });
 });

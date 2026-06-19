@@ -79,6 +79,15 @@ const state = vi.hoisted(() => ({
   // returned by the aggregate query during a PATCH limit check.
   noBillCurrentTotalLak: 0,
 
+  // Delay (ms) added to the expense UPDATE .returning() call.
+  // Used in the in-memory lock concurrent test to hold the lock long enough
+  // for a second request to arrive and be rejected with 409.
+  updateDelay: 0,
+
+  // When true, SELECT calls cycle: odd → existingExpenseRow, even → tripRow.
+  // Enables a second concurrent request's pre-lock SELECTs to return valid data.
+  concurrentMode: false,
+
   // Call counters reset in beforeEach
   selectCallCount: 0,
   updateCallCount: 0,
@@ -164,6 +173,15 @@ vi.mock("@workspace/db", () => ({
           return {
             where: function () {
               state.selectCallCount++;
+              // In concurrent mode cycle: odd calls → existingExpenseRow, even → tripRow.
+              if (state.concurrentMode) {
+                if (state.selectCallCount % 2 === 1) {
+                  return Promise.resolve(
+                    state.existingExpenseRow ? [state.existingExpenseRow] : [],
+                  );
+                }
+                return Promise.resolve(state.tripRow ? [state.tripRow] : []);
+              }
               if (state.selectCallCount === 1) {
                 // Fetch existing expense
                 return Promise.resolve(
@@ -207,11 +225,12 @@ vi.mock("@workspace/db", () => ({
           return {
             where: function () {
               return {
-                returning: function () {
+                returning: async function () {
                   state.updateCallCount++;
-                  return Promise.resolve(
-                    state.updatedExpenseRow ? [state.updatedExpenseRow] : [],
-                  );
+                  if (state.updateDelay > 0) {
+                    await new Promise((resolve) => setTimeout(resolve, state.updateDelay));
+                  }
+                  return state.updatedExpenseRow ? [state.updatedExpenseRow] : [];
                 },
               };
             },
@@ -335,6 +354,8 @@ describe("PATCH /api/expenses/:expenseId", () => {
     state.insertedAttachmentValues = null;
     state.hasNoBillLimit = false;
     state.noBillCurrentTotalLak = 0;
+    state.updateDelay = 0;
+    state.concurrentMode = false;
   });
 
   // -------------------------------------------------------------------------
@@ -728,6 +749,76 @@ describe("PATCH /api/expenses/:expenseId", () => {
       .send({ amountPaid: 9999, exchangeRate: 9999, isNoBill: true, remark: "No limit enforced" });
 
     expect(res.status).toBe(200);
+    expect(state.updateCallCount).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// PATCH /api/expenses/:expenseId — in-memory per-trip lock guard
+// ---------------------------------------------------------------------------
+//
+// The route acquires an in-memory lock (Set<number>) keyed on tripId before
+// running any DB writes.  A second concurrent PATCH for the same trip that
+// arrives while the first is still processing should be rejected with 409
+// before it ever reaches the database.
+
+describe("PATCH /api/expenses/:expenseId — in-memory lock guard", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.selectCallCount = 0;
+    state.updateCallCount = 0;
+    state.deleteCallCount = 0;
+    state.insertCallCount = 0;
+    state.requestingUser = { id: 1, role: "EMPLOYEE" };
+    state.overrideRole = null;
+    state.existingExpenseRow = makeExpenseRow();
+    state.tripRow = makeTripRow(1);
+    state.updatedExpenseRow = makeExpenseRow();
+    state.attachmentRowsAfterUpdate = [];
+    state.categoryName = null;
+    state.insertedAttachmentValues = null;
+    state.hasNoBillLimit = false;
+    state.noBillCurrentTotalLak = 0;
+    state.updateDelay = 0;
+    // Concurrent mode so the second request's pre-lock SELECTs return valid rows.
+    state.concurrentMode = true;
+  });
+
+  it("returns one 200 and one 409 when two PATCH requests race for the same expense", async () => {
+    // Hold the lock long enough for the second request to arrive mid-handler.
+    state.updateDelay = 50;
+
+    const [res1, res2] = await Promise.all([
+      request(app).patch(PATCH_ROUTE).send({ description: "Concurrent A" }),
+      // Small yield so req1 enters the handler and acquires the lock first.
+      new Promise<ReturnType<typeof request.prototype.send>>((resolve) =>
+        setTimeout(
+          () => resolve(request(app).patch(PATCH_ROUTE).send({ description: "Concurrent B" })),
+          10,
+        ),
+      ),
+    ]);
+
+    const statuses = [res1.status, res2.status].sort();
+    expect(statuses).toEqual([200, 409]);
+
+    const conflictRes = res1.status === 409 ? res1 : res2;
+    expect(conflictRes.body.error).toMatch(/concurrent/i);
+  });
+
+  it("the DB update is only attempted once when the lock prevents the second request", async () => {
+    state.updateDelay = 50;
+
+    await Promise.all([
+      request(app).patch(PATCH_ROUTE).send({ description: "Concurrent A" }),
+      new Promise<ReturnType<typeof request.prototype.send>>((resolve) =>
+        setTimeout(
+          () => resolve(request(app).patch(PATCH_ROUTE).send({ description: "Concurrent B" })),
+          10,
+        ),
+      ),
+    ]);
+
     expect(state.updateCallCount).toBe(1);
   });
 });
