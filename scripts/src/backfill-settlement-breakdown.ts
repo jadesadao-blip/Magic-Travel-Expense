@@ -135,6 +135,42 @@ export async function notifySlackSuccess(
   }
 }
 
+/**
+ * Check that all expected environment variables are present and emit a single
+ * consolidated warning block for any that are missing.
+ *
+ * Only warns in non-development environments (NODE_ENV !== "development").
+ * Does NOT abort the run — callers continue regardless.
+ * Exported for unit testing.
+ */
+export function checkEnvVars(): void {
+  if (process.env.NODE_ENV === "development") return;
+
+  const missing: { name: string; hint: string }[] = [];
+
+  if (!process.env.BACKFILL_SLACK_WEBHOOK_URL) {
+    missing.push({
+      name: "BACKFILL_SLACK_WEBHOOK_URL",
+      hint: "Slack failure/success alerts will be silently skipped",
+    });
+  }
+
+  if (!process.env.BACKFILL_LOGS_URL) {
+    missing.push({
+      name: "BACKFILL_LOGS_URL",
+      hint: "Slack alerts will contain a placeholder link",
+    });
+  }
+
+  if (missing.length === 0) return;
+
+  const lines = [
+    `[backfill] Missing environment variable${missing.length > 1 ? "s" : ""} (non-development):`,
+    ...missing.map((v) => `  • ${v.name} — ${v.hint}`),
+  ];
+  console.warn(lines.join("\n"));
+}
+
 export interface BackfillResult {
   updated: number;
   failed: number;
@@ -209,6 +245,7 @@ export async function backfill(): Promise<BackfillResult> {
  * supplied threshold.
  */
 export async function runBackfill(failureThreshold: number): Promise<void> {
+  checkEnvVars();
   const { updated, failed } = await backfill();
   const total = updated + failed;
   console.log(
@@ -228,11 +265,6 @@ export async function runBackfill(failureThreshold: number): Promise<void> {
         `Set BACKFILL_FAILURE_THRESHOLD=${failed} to suppress this exit code.`,
     );
 
-    if (!process.env.BACKFILL_LOGS_URL && process.env.NODE_ENV !== "development") {
-      console.warn(
-        "No BACKFILL_LOGS_URL configured; Slack alert will contain a placeholder link",
-      );
-    }
     await notifySlack(total, failed, logsUrl);
 
     process.exit(1);

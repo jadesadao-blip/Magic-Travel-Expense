@@ -65,7 +65,7 @@ vi.mock("@workspace/api-server/src/services/settlementCalculator", () => ({
 // ---------------------------------------------------------------------------
 // Import the functions under test AFTER mocks are registered
 // ---------------------------------------------------------------------------
-import { backfill, notifySlack, notifySlackSuccess, runBackfill, parseFailureThreshold, getJobLabel } from "../backfill-settlement-breakdown";
+import { backfill, notifySlack, notifySlackSuccess, runBackfill, parseFailureThreshold, getJobLabel, checkEnvVars } from "../backfill-settlement-breakdown";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -662,7 +662,7 @@ describe("runBackfill()", () => {
     expect(exitSpy).toHaveBeenCalledWith(1);
   });
 
-  it("warns about missing BACKFILL_LOGS_URL in non-development environments", async () => {
+  it("emits the startup consolidated warning about missing BACKFILL_LOGS_URL in non-development environments", async () => {
     process.env.NODE_ENV = "production";
     delete process.env.BACKFILL_LOGS_URL;
 
@@ -672,9 +672,8 @@ describe("runBackfill()", () => {
 
     await runBackfill(0);
 
-    expect(warnSpy).toHaveBeenCalledWith(
-      "No BACKFILL_LOGS_URL configured; Slack alert will contain a placeholder link",
-    );
+    const messages: string[] = warnSpy.mock.calls.map((c) => c[0]);
+    expect(messages.some((m) => m.includes("BACKFILL_LOGS_URL"))).toBe(true);
 
     warnSpy.mockRestore();
   });
@@ -689,14 +688,13 @@ describe("runBackfill()", () => {
 
     await runBackfill(0);
 
-    expect(warnSpy).not.toHaveBeenCalledWith(
-      "No BACKFILL_LOGS_URL configured; Slack alert will contain a placeholder link",
-    );
+    const messages: string[] = warnSpy.mock.calls.map((c) => c[0]);
+    expect(messages.some((m) => m.includes("BACKFILL_LOGS_URL"))).toBe(false);
 
     warnSpy.mockRestore();
   });
 
-  it("does not warn when BACKFILL_LOGS_URL is set", async () => {
+  it("does not warn about BACKFILL_LOGS_URL when it is set", async () => {
     process.env.NODE_ENV = "production";
     process.env.BACKFILL_LOGS_URL = "https://logs.example.com";
 
@@ -706,10 +704,127 @@ describe("runBackfill()", () => {
 
     await runBackfill(0);
 
-    expect(warnSpy).not.toHaveBeenCalledWith(
-      "No BACKFILL_LOGS_URL configured; Slack alert will contain a placeholder link",
-    );
+    const messages: string[] = warnSpy.mock.calls.map((c) => c[0]);
+    expect(messages.some((m) => m.includes("BACKFILL_LOGS_URL"))).toBe(false);
 
     warnSpy.mockRestore();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tests — checkEnvVars()
+// ---------------------------------------------------------------------------
+
+describe("checkEnvVars()", () => {
+  const originalEnv = process.env;
+
+  beforeEach(() => {
+    process.env = { ...originalEnv };
+  });
+
+  afterEach(() => {
+    process.env = originalEnv;
+  });
+
+  it("is silent in development even when both vars are missing", () => {
+    process.env.NODE_ENV = "development";
+    delete process.env.BACKFILL_SLACK_WEBHOOK_URL;
+    delete process.env.BACKFILL_LOGS_URL;
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    checkEnvVars();
+
+    expect(warnSpy).not.toHaveBeenCalled();
+    warnSpy.mockRestore();
+  });
+
+  it("is silent when all vars are present in a non-development environment", () => {
+    process.env.NODE_ENV = "production";
+    process.env.BACKFILL_SLACK_WEBHOOK_URL = "https://hooks.slack.com/test";
+    process.env.BACKFILL_LOGS_URL = "https://logs.example.com";
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    checkEnvVars();
+
+    expect(warnSpy).not.toHaveBeenCalled();
+    warnSpy.mockRestore();
+  });
+
+  it("emits a consolidated warning listing both vars when both are missing in production", () => {
+    process.env.NODE_ENV = "production";
+    delete process.env.BACKFILL_SLACK_WEBHOOK_URL;
+    delete process.env.BACKFILL_LOGS_URL;
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    checkEnvVars();
+
+    expect(warnSpy).toHaveBeenCalledOnce();
+    const message: string = warnSpy.mock.calls[0][0];
+    expect(message).toContain("BACKFILL_SLACK_WEBHOOK_URL");
+    expect(message).toContain("BACKFILL_LOGS_URL");
+    warnSpy.mockRestore();
+  });
+
+  it("names only BACKFILL_SLACK_WEBHOOK_URL when BACKFILL_LOGS_URL is present", () => {
+    process.env.NODE_ENV = "production";
+    delete process.env.BACKFILL_SLACK_WEBHOOK_URL;
+    process.env.BACKFILL_LOGS_URL = "https://logs.example.com";
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    checkEnvVars();
+
+    expect(warnSpy).toHaveBeenCalledOnce();
+    const message: string = warnSpy.mock.calls[0][0];
+    expect(message).toContain("BACKFILL_SLACK_WEBHOOK_URL");
+    expect(message).not.toContain("BACKFILL_LOGS_URL");
+    warnSpy.mockRestore();
+  });
+
+  it("names only BACKFILL_LOGS_URL when BACKFILL_SLACK_WEBHOOK_URL is present", () => {
+    process.env.NODE_ENV = "production";
+    process.env.BACKFILL_SLACK_WEBHOOK_URL = "https://hooks.slack.com/test";
+    delete process.env.BACKFILL_LOGS_URL;
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    checkEnvVars();
+
+    expect(warnSpy).toHaveBeenCalledOnce();
+    const message: string = warnSpy.mock.calls[0][0];
+    expect(message).toContain("BACKFILL_LOGS_URL");
+    expect(message).not.toContain("BACKFILL_SLACK_WEBHOOK_URL");
+    warnSpy.mockRestore();
+  });
+
+  it("emits exactly one warn call regardless of how many vars are missing", () => {
+    process.env.NODE_ENV = "production";
+    delete process.env.BACKFILL_SLACK_WEBHOOK_URL;
+    delete process.env.BACKFILL_LOGS_URL;
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    checkEnvVars();
+
+    expect(warnSpy).toHaveBeenCalledOnce();
+    warnSpy.mockRestore();
+  });
+
+  it("runBackfill calls checkEnvVars — warns at startup before processing trips", async () => {
+    process.env.NODE_ENV = "production";
+    delete process.env.BACKFILL_SLACK_WEBHOOK_URL;
+    delete process.env.BACKFILL_LOGS_URL;
+
+    mockDbSelectWhere.mockResolvedValue([]);
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((() => {}) as (code?: number) => never);
+
+    await runBackfill(0);
+
+    const messages: string[] = warnSpy.mock.calls.map((c) => c[0]);
+    const startupWarning = messages.find(
+      (m) => m.includes("BACKFILL_SLACK_WEBHOOK_URL") && m.includes("BACKFILL_LOGS_URL"),
+    );
+    expect(startupWarning).toBeDefined();
+
+    warnSpy.mockRestore();
+    exitSpy.mockRestore();
   });
 });
