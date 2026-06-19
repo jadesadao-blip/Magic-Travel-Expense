@@ -228,6 +228,11 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
         onOpenChange(false);
       },
       onError: (err: unknown) => {
+        const status = (err as { status?: number }).status;
+        if (status === 409) {
+          toast({ variant: "destructive", title: "ຄຳຂໍຊ້ຳກັນ", description: "ລາຍຈ່າຍນີ້ຖືກສົ່ງໄປແລ້ວ — ກະລຸນາລໍຖ້າຫຼືໂຫຼດໜ້າໃໝ່." });
+          return;
+        }
         const msg =
           (err as { data?: { error?: string } })?.data?.error || "ບໍ່ສາມາດບັນທຶກໄດ້.";
         toast({ variant: "destructive", title: "ຜິດພາດ", description: msg });
@@ -378,6 +383,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
 
   function handleSubmit() {
     if (!expense) return;
+    if (isBusy) return;
     if (!description.trim()) {
       toast({ variant: "destructive", title: "ກະລຸນາປ້ອນລາຍລະອຽດ" });
       return;

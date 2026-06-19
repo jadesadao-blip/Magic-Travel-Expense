@@ -201,6 +201,11 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
         resetAndClose();
       },
       onError: (err: unknown) => {
+        const status = (err as { status?: number }).status;
+        if (status === 409) {
+          toast({ variant: "destructive", title: "ຄຳຂໍຊ້ຳກັນ", description: "ລາຍຈ່າຍນີ້ຖືກສົ່ງໄປແລ້ວ — ກະລຸນາລໍຖ້າຫຼືໂຫຼດໜ້າໃໝ່." });
+          return;
+        }
         const msg =
           (err as { data?: { error?: string } })?.data?.error ||
           "ບໍ່ສາມາດບັນທຶກໄດ້.";
@@ -355,6 +360,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
   }
 
   function handleSubmit() {
+    if (isBusy) return;
     if (!amountPaid || parseFloat(amountPaid) <= 0) {
       toast({ variant: "destructive", title: "ກະລຸນາປ້ອນຈຳນວນເງິນ" });
       return;

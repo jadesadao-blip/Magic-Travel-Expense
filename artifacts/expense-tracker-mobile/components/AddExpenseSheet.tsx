@@ -237,6 +237,8 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
   };
 
   const handleSubmit = async () => {
+    if (isSubmitting) return;
+
     if (!description.trim()) {
       showAlert("ຂໍ້ຜິດພາດ", "ກະລຸນາໃສ່ຄຳອະທິບາຍ");
       return;
@@ -317,13 +319,21 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
           `ໃຊ້ ${fmt(w.actualLak)} / ງົບ ${fmt(w.allocatedLak)} (+${w.overagePercent}%)`
         );
       }
-    } catch {
-      showAlert(
-        "ຂໍ້ຜິດພາດ",
-        isEditMode
-          ? "ບໍ່ສາມາດແກ້ໄຂຄ່າໃຊ້ຈ່າຍໄດ້"
-          : "ບໍ່ສາມາດບັນທຶກຄ່າໃຊ້ຈ່າຍໄດ້"
-      );
+    } catch (err) {
+      const status = (err as { status?: number }).status;
+      if (status === 409) {
+        showAlert(
+          "ຄຳຂໍຊ້ຳກັນ",
+          "ລາຍຈ່າຍນີ້ຖືກສົ່ງໄປແລ້ວ — ກະລຸນາລໍຖ້າຫຼືໂຫຼດໜ້າໃໝ່"
+        );
+      } else {
+        showAlert(
+          "ຂໍ້ຜິດພາດ",
+          isEditMode
+            ? "ບໍ່ສາມາດແກ້ໄຂຄ່າໃຊ້ຈ່າຍໄດ້"
+            : "ບໍ່ສາມາດບັນທຶກຄ່າໃຊ້ຈ່າຍໄດ້"
+        );
+      }
     }
   };
 
