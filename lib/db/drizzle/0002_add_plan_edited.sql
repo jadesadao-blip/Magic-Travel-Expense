@@ -1,1 +1,1 @@
-ALTER TABLE "trips" ADD COLUMN "plan_edited" boolean DEFAULT false NOT NULL;
+ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "plan_edited" boolean DEFAULT false NOT NULL;

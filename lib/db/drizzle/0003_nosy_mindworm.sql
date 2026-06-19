@@ -1,1 +1,1 @@
-ALTER TABLE "trips" ADD COLUMN "rejection_note" text;
+ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "rejection_note" text;

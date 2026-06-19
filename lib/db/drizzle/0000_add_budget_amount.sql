@@ -1,1 +1,1 @@
-ALTER TABLE "daily_expenses" ADD COLUMN "budget_amount" double precision;
+ALTER TABLE "daily_expenses" ADD COLUMN IF NOT EXISTS "budget_amount" double precision;

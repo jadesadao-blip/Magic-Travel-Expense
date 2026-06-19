@@ -268,6 +268,81 @@ test("saving a new exchange log adds it to the exchange log list", async ({
   }
 });
 
+test("editing an exchange log persists updated values in the row", async ({
+  page,
+}) => {
+  await signInAs(page, EMPLOYEE_EMAIL);
+
+  const { tripId, tripName } = await createActiveTrip(page);
+
+  // A unique note lets us identify the specific row throughout the test.
+  const note = `E2E-EDIT-${Date.now()}`;
+
+  try {
+    // Seed a known exchange log via the API (100 USD → 2,500,000 VND at 25,000).
+    const created = await apiFetch<{ id: number }>(
+      page,
+      "POST",
+      `/trips/${tripId}/exchange-logs`,
+      {
+        direction: "OUT",
+        exchangeDate: toIso(0),
+        fromCurrency: "USD",
+        fromAmount: 100,
+        toCurrency: "VND",
+        toAmount: 2_500_000,
+        exchangeRate: 25_000,
+        notes: note,
+      },
+    );
+    expect(created.status).toBe(201);
+
+    // Navigate to the trip page; the seeded entry must be visible.
+    await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("heading", { name: tripName })).toBeVisible();
+    const row = page.getByText(`· ${note}`);
+    await expect(row).toBeVisible({ timeout: 15_000 });
+
+    // Hover over the row so the pencil button becomes visible, then click it.
+    await row.hover();
+    await page.getByTitle("ແກ້ໄຂ").click();
+
+    // The edit dialog must open.
+    await expect(
+      page.getByRole("dialog").getByText("ແກ້ໄຂການແລກປ່ຽນເງິນ"),
+    ).toBeVisible({ timeout: 5_000 });
+
+    // Override the from-amount with a new value (200) and fix the rate so the
+    // received amount is deterministic: 200 × 25,000 = 5,000,000 VND.
+    const fromInput = page.getByTestId("input-exchange-from-amount");
+    await fromInput.fill("200");
+    await page.getByTestId("input-exchange-rate").fill("25000");
+
+    // Confirm the derived received amount updated to the expected value.
+    await expect(page.getByTestId("exchange-received-amount")).toHaveText(
+      /5,000,000/,
+      { timeout: 5_000 },
+    );
+
+    // Save the edit.
+    await page
+      .getByRole("button", { name: "ບັນທຶກການແກ້ໄຂ", exact: true })
+      .click();
+
+    // The dialog must close on success.
+    await expect(
+      page.getByRole("dialog").getByText("ແກ້ໄຂການແລກປ່ຽນເງິນ"),
+    ).toBeHidden({ timeout: 15_000 });
+
+    // The row must now show the updated toAmount (5,000,000 VND) and the note
+    // must still be present — confirming the right row was updated.
+    await expect(page.getByText(`· ${note}`)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText("5,000,000").first()).toBeVisible();
+  } finally {
+    await apiFetch(page, "DELETE", `/trips/${tripId}`);
+  }
+});
+
 test("deleting an exchange log removes it from the list", async ({ page }) => {
   await signInAs(page, EMPLOYEE_EMAIL);
 
