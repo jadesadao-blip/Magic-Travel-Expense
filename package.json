@@ -14,6 +14,7 @@
     "typecheck:libs": "tsc --build",
     "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck",
     "test": "pnpm -r --if-present run test",
+    "check-all": "pnpm -r --if-present --parallel run check",
     "dev:seed": "pnpm --filter @workspace/scripts run seed-test-users",
     "dev:seed:reset": "pnpm --filter @workspace/scripts run seed-test-users -- --reset"
   },
