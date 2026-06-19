@@ -103,6 +103,10 @@ const state = vi.hoisted(() => ({
 
   // Tracks how many times db.insert(tripSettlementsTable).values() was called.
   settlementInsertCallCount: 0,
+
+  // When true, db.update(tripsTable).set(…).where(…).returning() throws
+  // inside the transaction, simulating a failed trip-status UPDATE.
+  updateShouldThrow: false,
 }));
 
 // ---------------------------------------------------------------------------
@@ -254,6 +258,9 @@ vi.mock("@workspace/db", () => {
             where: function () {
               return {
                 returning: function () {
+                  if (state.updateShouldThrow) {
+                    return Promise.reject(new Error("trip update failed"));
+                  }
                   return Promise.resolve(
                     state.updatedTripRow ? [state.updatedTripRow] : [],
                   );
@@ -415,6 +422,7 @@ beforeEach(() => {
   state.settlementRows = [];
   state.secondSettlementInsertThrows23505 = false;
   state.settlementInsertCallCount = 0;
+  state.updateShouldThrow = false;
 });
 
 // ---------------------------------------------------------------------------
@@ -756,6 +764,53 @@ describe("status update — atomic transaction", () => {
 
     expect(res.status).toBe(200);
     expect(state.transactionCallCount).toBe(1);
+  });
+
+  it("uses a transaction for ACTIVE→SUBMITTED transition", async () => {
+    // User must be the owner to submit. Set user.id = trip ownerId (99).
+    state.requestingUser = { ...state.requestingUser, id: 99, role: "EMPLOYEE" };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "ACTIVE", ownerId: 99 }),
+      ownerName: "Trip Owner",
+    };
+    state.updatedTripRow = makeTripRow({ status: "SUBMITTED" });
+
+    const res = await request(app)
+      .post(ROUTE)
+      .send({ status: "SUBMITTED" });
+
+    expect(res.status).toBe(200);
+    expect(state.transactionCallCount).toBe(1);
+  });
+
+  it("uses a transaction for APPROVED→REJECTED transition", async () => {
+    // ADMIN is isManager=true → isAssignedApprover when approverId is null.
+    state.requestingUser = { ...state.requestingUser, id: 8, role: "ADMIN" };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "APPROVED", ownerId: 99, approverId: null }),
+      ownerName: "Trip Owner",
+    };
+    state.updatedTripRow = makeTripRow({ status: "REJECTED" });
+
+    const res = await request(app)
+      .post(ROUTE)
+      .send({ status: "REJECTED", reason: "Missing receipts" });
+
+    expect(res.status).toBe(200);
+    expect(state.transactionCallCount).toBe(1);
+  });
+
+  it("returns 500 and writes no history row when db.update throws inside the transaction", async () => {
+    state.updateShouldThrow = true;
+
+    const res = await request(app)
+      .post(ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
+
+    // The thrown error propagates out of the transaction and should surface as 500.
+    expect(res.status).toBe(500);
+    // The history insert comes after db.update — it must never have been reached.
+    expect(state.insertCallCount).toBe(0);
   });
 });
 
