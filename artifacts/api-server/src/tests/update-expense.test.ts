@@ -88,6 +88,14 @@ const state = vi.hoisted(() => ({
   // Enables a second concurrent request's pre-lock SELECTs to return valid data.
   concurrentMode: false,
 
+  // When true, the updated expense has categoryId set → triggers the budget
+  // warning selects (spentByCategories + budget category allocation).
+  hasCategoryId: false,
+
+  // Rows returned from spentByCategories groupBy call (select #5 normally,
+  // #6 when hasNoBillLimit shifts the count).
+  spentCategoryRows: [] as Array<{ categoryId: number | null; total: number }>,
+
   // Call counters reset in beforeEach
   selectCallCount: 0,
   updateCallCount: 0,
@@ -165,6 +173,10 @@ vi.mock("../lib/tripPermissions", () => ({
 //   insert #1  → insert new attachments (if body.attachments non-empty)
 //   select #3  → attachmentsByExpenses (attachmentsTable)
 //   select #4  → categoryName (budgetCategoriesTable, only when categoryId non-null)
+//   select #5  → spentByCategories groupBy  (only when hasCategoryId)
+//   select #6  → budget category allocation  (only when hasCategoryId)
+//
+// All counts shift by +1 when hasNoBillLimit is true (extra aggregate select #3).
 vi.mock("@workspace/db", () => ({
   db: {
     select: function (_fields?: unknown) {
@@ -176,43 +188,62 @@ vi.mock("@workspace/db", () => ({
               // In concurrent mode cycle: odd calls → existingExpenseRow, even → tripRow.
               if (state.concurrentMode) {
                 if (state.selectCallCount % 2 === 1) {
-                  return Promise.resolve(
-                    state.existingExpenseRow ? [state.existingExpenseRow] : [],
-                  );
+                  const r = state.existingExpenseRow ? [state.existingExpenseRow] : [];
+                  const p = Promise.resolve(r) as any;
+                  p.groupBy = () => Promise.resolve(r);
+                  p.limit = () => Promise.resolve(r);
+                  return p;
                 }
-                return Promise.resolve(state.tripRow ? [state.tripRow] : []);
+                const r = state.tripRow ? [state.tripRow] : [];
+                const p = Promise.resolve(r) as any;
+                p.groupBy = () => Promise.resolve(r);
+                p.limit = () => Promise.resolve(r);
+                return p;
               }
+
+              let result: unknown[];
               if (state.selectCallCount === 1) {
                 // Fetch existing expense
-                return Promise.resolve(
-                  state.existingExpenseRow ? [state.existingExpenseRow] : [],
-                );
-              }
-              if (state.selectCallCount === 2) {
+                result = state.existingExpenseRow ? [state.existingExpenseRow] : [];
+              } else if (state.selectCallCount === 2) {
                 // loadTrip
-                return Promise.resolve(
-                  state.tripRow ? [state.tripRow] : [],
-                );
-              }
-              if (state.hasNoBillLimit && state.selectCallCount === 3) {
+                result = state.tripRow ? [state.tripRow] : [];
+              } else if (state.hasNoBillLimit && state.selectCallCount === 3) {
                 // noBillAggregate — sum of existing no-bill expenses excluding the one being edited
-                return Promise.resolve([{ total: state.noBillCurrentTotalLak }]);
+                result = [{ total: state.noBillCurrentTotalLak }];
+              } else {
+                // Remaining calls shift by +1 when hasNoBillLimit consumed an extra slot
+                const offset = state.hasNoBillLimit ? 1 : 0;
+                const attachmentsCallNum = 3 + offset;
+                const categoryCallNum = 4 + offset;
+                const spentCallNum = 5 + offset;
+                const budgetAllocCallNum = 6 + offset;
+
+                if (state.selectCallCount === attachmentsCallNum) {
+                  result = state.attachmentRowsAfterUpdate;
+                } else if (state.selectCallCount === categoryCallNum) {
+                  result = state.categoryName ? [{ name: state.categoryName }] : [];
+                } else if (state.hasCategoryId && state.selectCallCount === spentCallNum) {
+                  // spentByCategories (consumed via .groupBy())
+                  result = state.spentCategoryRows;
+                } else if (state.hasCategoryId && state.selectCallCount === budgetAllocCallNum) {
+                  // budget category allocation
+                  result = state.categoryName
+                    ? [{
+                        categoryName: state.categoryName,
+                        allocatedAmount: 500000,
+                        rateSnapshot: 1,
+                      }]
+                    : [];
+                } else {
+                  result = [];
+                }
               }
-              // attachmentsByExpenses: select #3 normally, #4 when hasNoBillLimit shifted the count
-              const attachmentsCallNum = state.hasNoBillLimit ? 4 : 3;
-              if (state.selectCallCount === attachmentsCallNum) {
-                // attachmentsByExpenses — returns attachment rows
-                return Promise.resolve(state.attachmentRowsAfterUpdate);
-              }
-              // categoryName lookup: select #4 normally, #5 when hasNoBillLimit shifted the count
-              const categoryCallNum = state.hasNoBillLimit ? 5 : 4;
-              if (state.selectCallCount === categoryCallNum) {
-                // categoryName lookup
-                return Promise.resolve(
-                  state.categoryName ? [{ name: state.categoryName }] : [],
-                );
-              }
-              return Promise.resolve([]);
+
+              const p = Promise.resolve(result) as any;
+              p.groupBy = () => Promise.resolve(result);
+              p.limit = () => Promise.resolve(result);
+              return p;
             },
           };
         },
@@ -356,6 +387,8 @@ describe("PATCH /api/expenses/:expenseId", () => {
     state.noBillCurrentTotalLak = 0;
     state.updateDelay = 0;
     state.concurrentMode = false;
+    state.hasCategoryId = false;
+    state.spentCategoryRows = [];
   });
 
   // -------------------------------------------------------------------------
@@ -750,6 +783,91 @@ describe("PATCH /api/expenses/:expenseId", () => {
 
     expect(res.status).toBe(200);
     expect(state.updateCallCount).toBe(1);
+  });
+
+  // -------------------------------------------------------------------------
+  // Budget warning on PATCH /expenses/:expenseId
+  // -------------------------------------------------------------------------
+
+  it("omits budgetWarning from the response when the expense has no categoryId", async () => {
+    // Default fixture — existing expense has no categoryId
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ description: "Updated description" });
+
+    expect(res.status).toBe(200);
+    expect(res.body).not.toHaveProperty("budgetWarning");
+  });
+
+  it("omits budgetWarning when the category is within its allocated budget after the edit", async () => {
+    state.existingExpenseRow = makeExpenseRow({ categoryId: 5 });
+    state.updatedExpenseRow = makeExpenseRow({ categoryId: 5, description: "Updated lunch" });
+    state.hasCategoryId = true;
+    state.categoryName = "Meals";
+    // 400 000 LAK spent; allocated is 500 000 → under budget
+    state.spentCategoryRows = [{ categoryId: 5, total: 400000 }];
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ description: "Updated lunch" });
+
+    expect(res.status).toBe(200);
+    expect(res.body).not.toHaveProperty("budgetWarning");
+  });
+
+  it("omits budgetWarning when actual spend equals the allocation exactly (at-budget)", async () => {
+    state.existingExpenseRow = makeExpenseRow({ categoryId: 5 });
+    state.updatedExpenseRow = makeExpenseRow({ categoryId: 5, description: "Updated lunch" });
+    state.hasCategoryId = true;
+    state.categoryName = "Transport";
+    // 500 000 LAK spent; allocated is 500 000 → at budget (not over)
+    state.spentCategoryRows = [{ categoryId: 5, total: 500000 }];
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ description: "Updated lunch" });
+
+    expect(res.status).toBe(200);
+    expect(res.body).not.toHaveProperty("budgetWarning");
+  });
+
+  it("includes budgetWarning in the response when the category is overspent after the edit", async () => {
+    state.existingExpenseRow = makeExpenseRow({ categoryId: 5 });
+    state.updatedExpenseRow = makeExpenseRow({ categoryId: 5, description: "Updated lunch" });
+    state.hasCategoryId = true;
+    state.categoryName = "Meals";
+    // 600 000 LAK spent; allocated is 500 000 → over by 100 000 (20%)
+    state.spentCategoryRows = [{ categoryId: 5, total: 600000 }];
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ description: "Updated lunch" });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty("budgetWarning");
+    expect(res.body.budgetWarning).toMatchObject({
+      categoryName: "Meals",
+      allocatedLak: 500000,
+      actualLak: 600000,
+      overageAmountLak: 100000,
+      overagePercent: 20,
+    });
+  });
+
+  it("reports the correct overagePercent when overage is a non-integer percentage", async () => {
+    state.existingExpenseRow = makeExpenseRow({ categoryId: 5 });
+    state.updatedExpenseRow = makeExpenseRow({ categoryId: 5, description: "Updated lunch" });
+    state.hasCategoryId = true;
+    state.categoryName = "Entertainment";
+    // 503 000 spent on 500 000 allocated → overage 3 000 / 500 000 = 0.60 %
+    state.spentCategoryRows = [{ categoryId: 5, total: 503000 }];
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ description: "Updated lunch" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.budgetWarning.overagePercent).toBe(0.6);
   });
 });
 

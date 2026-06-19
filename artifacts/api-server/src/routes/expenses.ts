@@ -551,10 +551,39 @@ router.patch(
     const patchDetails = patchSerialized.splitDetails as SplitDetail[] | null;
     const patchMyEntry = patchDetails?.find((d) => d.userId != null && d.userId === patchUserId) ?? null;
     const patchParsed = UpdateExpenseResponse.parse({ ...patchSerialized, myAllocatedAmountLak: patchMyEntry?.allocatedAmountLak ?? null });
+
+    type PatchResponseBody = typeof patchParsed & {
+      warning?: { code: string };
+      budgetWarning?: import("../lib/budgetOverage").BudgetWarning;
+    };
+    const patchResponseBody: PatchResponseBody = { ...patchParsed };
+
+    if (updated.categoryId != null) {
+      const catSpentMap = await spentByCategories(trip.id);
+      const [cat] = await db
+        .select({
+          categoryName: budgetCategoriesTable.categoryName,
+          allocatedAmount: budgetCategoriesTable.allocatedAmount,
+          rateSnapshot: budgetCategoriesTable.rateSnapshot,
+        })
+        .from(budgetCategoriesTable)
+        .where(eq(budgetCategoriesTable.id, updated.categoryId));
+      if (cat) {
+        const allocatedLak = Number(cat.allocatedAmount) * (cat.rateSnapshot ?? 1);
+        const actualLak = catSpentMap.get(updated.categoryId) ?? 0;
+        const warning = computeBudgetWarning({
+          categoryName: cat.categoryName,
+          allocatedLak,
+          actualLak,
+        });
+        if (warning) patchResponseBody.budgetWarning = warning;
+      }
+    }
+
     if (patchDateValidation?.outsideRange) {
-      res.json({ ...patchParsed, warning: { code: "DATE_OUTSIDE_TRIP_RANGE" } });
+      res.json({ ...patchResponseBody, warning: { code: "DATE_OUTSIDE_TRIP_RANGE" } });
     } else {
-      res.json(patchParsed);
+      res.json(patchResponseBody);
     }
     } finally {
       activeTripLocks.delete(trip.id);
