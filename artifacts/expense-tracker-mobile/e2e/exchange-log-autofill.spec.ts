@@ -280,6 +280,53 @@ test(
 );
 
 // ---------------------------------------------------------------------------
+// 5. Rate-freshness counter — "ຫາກໆນີ້" transitions to "Xs ກ່ອນ" after 5 s
+// ---------------------------------------------------------------------------
+
+test(
+  "rate-freshness counter shows 'ຫາກໆນີ້' immediately after fetch and transitions to 'Xs ກ່ອນ' after ~6 s",
+  async ({ page }) => {
+    await signInAs(page, EMPLOYEE_EMAIL);
+    const token = await getClerkToken(page);
+    const { tripId } = await seedTrip(page, token);
+
+    // fetchedAt matches wall-clock so the component's secondsAgo starts at 0.
+    await page.route("**/api/live-rate**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          rate: MOCK_RATE,
+          fetchedAt: Date.now(),
+          cached: false,
+        }),
+      });
+    });
+
+    try {
+      await openExchangeLogSheet(page, tripId);
+
+      const timestamp = page.getByTestId("exchange-rate-timestamp");
+      await expect(timestamp).toBeVisible({ timeout: 15_000 });
+
+      // Immediately after the fetch resolves, secondsAgo < 5 → "ຫາກໆນີ້".
+      await expect(timestamp).toContainText("ຫາກໆນີ້", { timeout: 5_000 });
+
+      // Wait for the 1 s interval to tick past the threshold (secondsAgo >= 5).
+      // The component uses setInterval(…, 1000) keyed off rateLastUpdated so
+      // after 6 real seconds it will have emitted "5s ກ່ອນ" or "6s ກ່ອນ".
+      await expect(timestamp).toContainText("ກ່ອນ", { timeout: 12_000 });
+
+      // The text must match the "Ns ກ່ອນ" pattern — a digit, "s", space, "ກ່ອນ".
+      const label = await timestamp.textContent();
+      expect(label).toMatch(/\d+s ກ່ອນ/);
+    } finally {
+      await deleteTrip(page, token, tripId);
+    }
+  },
+);
+
+// ---------------------------------------------------------------------------
 // 3. Manual-edit lock — manual edits to toAmount are not overwritten by
 //    the auto-fill logic when the user changes fromAmount afterwards
 // ---------------------------------------------------------------------------
