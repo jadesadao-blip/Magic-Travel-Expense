@@ -561,6 +561,70 @@ describe("GET /api/trips/:tripId/advance-cash", () => {
 });
 
 // ---------------------------------------------------------------------------
+// GET /api/trips/:tripId/advance-cash — access control
+// ---------------------------------------------------------------------------
+
+describe("GET /api/trips/:tripId/advance-cash — access control", () => {
+  beforeEach(() => {
+    resetState();
+  });
+
+  it("returns 200 for the trip owner even when role is EMPLOYEE", async () => {
+    state.tripRow = makeTripRow({ ownerId: 1 });
+    state.requestingUser = { ...state.requestingUser, id: 1, role: "EMPLOYEE" };
+
+    const res = await request(app).get("/api/trips/10/advance-cash");
+
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 403 for a non-owner EMPLOYEE", async () => {
+    state.tripRow = makeTripRow({ ownerId: 99 });
+    state.requestingUser = { ...state.requestingUser, id: 2, role: "EMPLOYEE" };
+
+    const res = await request(app).get("/api/trips/10/advance-cash");
+
+    expect(res.status).toBe(403);
+  });
+
+  it("returns 200 for a non-owner MANAGER", async () => {
+    state.tripRow = makeTripRow({ ownerId: 99 });
+    state.requestingUser = { ...state.requestingUser, id: 2, role: "MANAGER" };
+
+    const res = await request(app).get("/api/trips/10/advance-cash");
+
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 200 for a non-owner FINANCE user", async () => {
+    state.tripRow = makeTripRow({ ownerId: 99 });
+    state.requestingUser = { ...state.requestingUser, id: 2, role: "FINANCE" };
+
+    const res = await request(app).get("/api/trips/10/advance-cash");
+
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 200 for a non-owner PRESIDENT", async () => {
+    state.tripRow = makeTripRow({ ownerId: 99 });
+    state.requestingUser = { ...state.requestingUser, id: 2, role: "PRESIDENT" };
+
+    const res = await request(app).get("/api/trips/10/advance-cash");
+
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 200 for a non-owner ADMIN", async () => {
+    state.tripRow = makeTripRow({ ownerId: 99 });
+    state.requestingUser = { ...state.requestingUser, id: 2, role: "ADMIN" };
+
+    const res = await request(app).get("/api/trips/10/advance-cash");
+
+    expect(res.status).toBe(200);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // POST /api/trips/:tripId/advance-cash
 // ---------------------------------------------------------------------------
 
