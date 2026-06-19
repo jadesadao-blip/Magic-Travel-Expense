@@ -284,3 +284,170 @@ test("ADMIN approvals shows empty-state when no SUBMITTED trips remain", async (
     await apiFetch(page, "DELETE", `/trips/${ownTripId}`);
   }
 });
+
+// ---------------------------------------------------------------------------
+// Approve-from-queue flow
+// ---------------------------------------------------------------------------
+
+test("ADMIN can approve a trip via the approvals queue and it leaves the queue", async ({
+  page,
+}) => {
+  await signInAs(page, ADMIN_EMAIL);
+  await ensureProfileComplete(page);
+  const { tripId, tripName } = await seedSubmittedTrip(page);
+
+  try {
+    // Navigate to the approvals list.
+    await page.goto("/approvals", { waitUntil: "domcontentloaded" });
+    await expect(
+      page.getByRole("heading", { name: "ການອະນຸມັດ" }),
+      "Approvals page heading should be visible",
+    ).toBeVisible({ timeout: 20_000 });
+
+    // The seeded trip must appear as a clickable row.
+    const tripRow = page.getByTestId(`approval-row-${tripId}`);
+    await expect(
+      tripRow,
+      `Approval row for trip ${tripId} should be in the queue`,
+    ).toBeVisible({ timeout: 20_000 });
+
+    await expect(
+      tripRow.getByText(tripName),
+      "Trip name should appear in the approval row",
+    ).toBeVisible();
+
+    // Click the row to navigate to the trip detail page.
+    await tripRow.click();
+    await expect(page).toHaveURL(new RegExp(`/trips/${tripId}`), {
+      timeout: 15_000,
+    });
+
+    // Approve button must be visible on the detail page.
+    await expect(
+      page.getByTestId("btn-approve-trip"),
+      "Approve button should be visible on the SUBMITTED trip detail page",
+    ).toBeVisible({ timeout: 20_000 });
+
+    // Click Approve.
+    await page.getByTestId("btn-approve-trip").click();
+
+    // Status badge should update to APPROVED ("ລໍຖ້າສະສາງ").
+    await expect(
+      page.getByTestId("trip-status-badge").filter({ hasText: "ລໍຖ້າສະສາງ" }),
+      "Status badge should show APPROVED label after approving from the queue",
+    ).toBeVisible({ timeout: 20_000 });
+
+    // Navigate back to the approvals queue.
+    await page.goto("/approvals", { waitUntil: "domcontentloaded" });
+    await expect(
+      page.getByRole("heading", { name: "ການອະນຸມັດ" }),
+      "Approvals page heading should be visible after navigating back",
+    ).toBeVisible({ timeout: 20_000 });
+
+    // The approved trip must no longer appear in the queue.
+    await expect(
+      page.getByTestId(`approval-row-${tripId}`),
+      `Approval row for trip ${tripId} should be gone after approval`,
+    ).toHaveCount(0);
+  } finally {
+    await apiFetch(page, "DELETE", `/trips/${tripId}`);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Reject-from-queue flow
+// ---------------------------------------------------------------------------
+
+test("ADMIN can reject a trip via the approvals queue and it leaves the queue", async ({
+  page,
+}) => {
+  await signInAs(page, ADMIN_EMAIL);
+  await ensureProfileComplete(page);
+  const { tripId, tripName } = await seedSubmittedTrip(page);
+
+  try {
+    // Navigate to the approvals list.
+    await page.goto("/approvals", { waitUntil: "domcontentloaded" });
+    await expect(
+      page.getByRole("heading", { name: "ການອະນຸມັດ" }),
+      "Approvals page heading should be visible",
+    ).toBeVisible({ timeout: 20_000 });
+
+    // The seeded trip must appear as a clickable row.
+    const tripRow = page.getByTestId(`approval-row-${tripId}`);
+    await expect(
+      tripRow,
+      `Approval row for trip ${tripId} should be in the queue`,
+    ).toBeVisible({ timeout: 20_000 });
+
+    await expect(
+      tripRow.getByText(tripName),
+      "Trip name should appear in the approval row",
+    ).toBeVisible();
+
+    // Click the row to navigate to the trip detail page.
+    await tripRow.click();
+    await expect(page).toHaveURL(new RegExp(`/trips/${tripId}`), {
+      timeout: 15_000,
+    });
+
+    // Reject button must be visible on the detail page.
+    await expect(
+      page.getByTestId("btn-reject-trip"),
+      "Reject button should be visible on the SUBMITTED trip detail page",
+    ).toBeVisible({ timeout: 20_000 });
+
+    // Open the rejection dialog.
+    await page.getByTestId("btn-reject-trip").click();
+
+    // Rejection-note dialog must appear.
+    await expect(
+      page.getByTestId("rejection-note-input"),
+      "Rejection note textarea should appear in the dialog",
+    ).toBeVisible({ timeout: 10_000 });
+
+    // Confirm button should be disabled while the note is empty.
+    await expect(
+      page.getByTestId("btn-confirm-reject"),
+      "Confirm reject button should be disabled when note is empty",
+    ).toBeDisabled();
+
+    // Fill in the rejection note and submit.
+    const rejectionNote = "E2E queue-reject: ໃບບິນບໍ່ຄົບ";
+    await page.getByTestId("rejection-note-input").fill(rejectionNote);
+
+    await expect(
+      page.getByTestId("btn-confirm-reject"),
+      "Confirm reject button should be enabled once a note is provided",
+    ).toBeEnabled();
+
+    await page.getByTestId("btn-confirm-reject").click();
+
+    // Dialog should close.
+    await expect(
+      page.getByTestId("rejection-note-input"),
+      "Rejection note dialog should close after submission",
+    ).toBeHidden({ timeout: 20_000 });
+
+    // Status badge should update to REJECTED ("ຕ້ອງແກ້ໄຂ").
+    await expect(
+      page.getByTestId("trip-status-badge").filter({ hasText: "ຕ້ອງແກ້ໄຂ" }),
+      "Status badge should show REJECTED label after rejecting from the queue",
+    ).toBeVisible({ timeout: 20_000 });
+
+    // Navigate back to the approvals queue.
+    await page.goto("/approvals", { waitUntil: "domcontentloaded" });
+    await expect(
+      page.getByRole("heading", { name: "ການອະນຸມັດ" }),
+      "Approvals page heading should be visible after navigating back",
+    ).toBeVisible({ timeout: 20_000 });
+
+    // The rejected trip must no longer appear in the queue.
+    await expect(
+      page.getByTestId(`approval-row-${tripId}`),
+      `Approval row for trip ${tripId} should be gone after rejection`,
+    ).toHaveCount(0);
+  } finally {
+    await apiFetch(page, "DELETE", `/trips/${tripId}`);
+  }
+});
