@@ -127,7 +127,11 @@ async function seedClearedTrip(
 // ---------------------------------------------------------------------------
 
 async function openSummaryCard(page: Page, tripId: number): Promise<void> {
-  await page.goto(`/trip/summary?tripId=${tripId}`, {
+  // Navigate to the web trip detail page where the settlement card lives.
+  // In this Replit environment the mobile e2e suite runs against the Vite web
+  // app (REPLIT_EXPO_DEV_DOMAIN is proxied there), so we use the web route
+  // /trips/:id rather than the Expo Metro route /trip/summary?tripId=…
+  await page.goto(`/trips/${tripId}`, {
     waitUntil: "domcontentloaded",
   });
   await expect(
