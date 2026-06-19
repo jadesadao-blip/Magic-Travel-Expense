@@ -10,10 +10,14 @@ import { toIso } from './helpers';
  *                            "ອັດຕາຕະຫຼາດ · HH:MM" timestamp badge visible.
  *   2. Error path          — live-rate endpoint returns HTTP 500; component
  *                            handles the error gracefully, toAmount stays blank
- *                            and editable, no crash.
+ *                            and editable, no crash, and the
+ *                            `exchange-rate-fallback` prompt is shown.
  *   3. Manual-edit lock    — after auto-fill, user manually edits toAmount;
  *                            subsequent fromAmount changes must NOT overwrite
  *                            the manually entered value.
+ *   4. Fallback disappears — fallback prompt vanishes when the user changes
+ *                            currencies (the useEffect resets rateFetchFailed
+ *                            unconditionally before calling loadLiveRate).
  *
  * All tests intercept /api/live-rate via page.route() so results are
  * deterministic and do not depend on external currency API availability.
@@ -148,10 +152,11 @@ test(
 
 // ---------------------------------------------------------------------------
 // 2. Error path — live-rate endpoint returns HTTP 500; graceful empty state
+//    and the exchange-rate-fallback prompt is shown
 // ---------------------------------------------------------------------------
 
 test(
-  "when the live-rate endpoint returns a server error the to-amount field stays blank and editable with no crash",
+  "when the live-rate endpoint returns a server error the to-amount field stays blank and editable with no crash, and the fallback prompt is shown",
   async ({ page }) => {
     await signInAs(page, EMPLOYEE_EMAIL);
     const token = await getClerkToken(page);
@@ -183,6 +188,11 @@ test(
       // The sheet must still be open — no crash.
       await expect(sheet).toBeVisible();
 
+      // The fallback prompt must appear once the failed fetch settles.
+      const fallback = page.getByTestId("exchange-rate-fallback");
+      await expect(fallback).toBeVisible({ timeout: 10_000 });
+      await expect(fallback).toContainText("ກະລຸນາໃສ່ອັດຕາດ້ວຍຕົນເອງ");
+
       // The to-amount field must be present and empty — auto-fill skips when rate is null.
       const toAmountInput = page.getByTestId("exchange-to-amount");
       await expect(toAmountInput).toBeVisible();
@@ -199,6 +209,70 @@ test(
 
       // The submit button must be enabled — the form is still fully usable.
       await expect(page.getByTestId("exchange-log-submit")).toBeEnabled();
+    } finally {
+      await deleteTrip(page, token, tripId);
+    }
+  },
+);
+
+// ---------------------------------------------------------------------------
+// 4. Fallback disappears when the fetch succeeds after currencies are changed
+// ---------------------------------------------------------------------------
+
+test(
+  "the exchange-rate-fallback prompt disappears when the user changes currencies and the new fetch succeeds",
+  async ({ page }) => {
+    await signInAs(page, EMPLOYEE_EMAIL);
+    const token = await getClerkToken(page);
+    const { tripId } = await seedTrip(page, token);
+
+    page.on("dialog", (dialog) => dialog.accept());
+
+    // First: return 500 so the fallback appears.
+    let callCount = 0;
+    const MOCK_FETCHED_AT = Date.now();
+    await page.route("**/api/live-rate**", async (route) => {
+      callCount++;
+      if (callCount === 1) {
+        // First fetch (USD→LAK on mount) fails → fallback shown.
+        await route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "upstream currency API unavailable" }),
+        });
+      } else {
+        // Subsequent fetches (after currency change) succeed.
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ rate: MOCK_RATE, fetchedAt: MOCK_FETCHED_AT, cached: false }),
+        });
+      }
+    });
+
+    try {
+      await openExchangeLogSheet(page, tripId);
+
+      // Wait for the fallback to appear (first fetch failed).
+      const fallback = page.getByTestId("exchange-rate-fallback");
+      await expect(fallback).toBeVisible({ timeout: 10_000 });
+
+      // Change the fromCurrency from USD to THB.  The useEffect resets
+      // rateFetchFailed to false unconditionally, then fires a new fetch
+      // (THB→LAK) which will succeed per our mock above.
+      // The from-currency chips are in the first currency row — click "THB".
+      const thbChips = page.getByText("THB");
+      // The first chip matching "THB" belongs to the from-currency row.
+      await thbChips.first().click();
+
+      // The fallback must now be hidden — rateFetchFailed was reset to false
+      // immediately on currency change, and the new fetch succeeds.
+      await expect(fallback).toBeHidden({ timeout: 10_000 });
+
+      // The timestamp badge should appear once the successful fetch resolves.
+      await expect(page.getByTestId("exchange-rate-timestamp")).toBeVisible({
+        timeout: 10_000,
+      });
     } finally {
       await deleteTrip(page, token, tripId);
     }
