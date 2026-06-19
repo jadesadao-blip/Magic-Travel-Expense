@@ -56,6 +56,10 @@ args = "test-dates"
 task = "workflow.run"
 args = "check-all"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "api-migration-test"
+
 [[workflows.workflow]]
 name = "typecheck-api-server"
 author = "agent"
@@ -162,6 +166,17 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "pnpm run check-all"
+
+[workflows.workflow.metadata]
+isValidation = true
+
+[[workflows.workflow]]
+name = "api-migration-test"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "cd artifacts/api-server && pnpm test --reporter=verbose src/tests/migrations.test.ts"
 
 [workflows.workflow.metadata]
 isValidation = true
