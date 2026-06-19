@@ -25,7 +25,7 @@ const num2 = (v: number): string => (Number.isFinite(v) ? v.toFixed(2) : "0.00")
  * Exported for unit testing.
  */
 export function getJobLabel(): string {
-  return process.env.BACKFILL_JOB_NAME ?? "backfill-settlement-breakdown";
+  return process.env.BACKFILL_JOB_NAME || "backfill-settlement-breakdown";
 }
 
 /**
@@ -159,6 +159,20 @@ export function checkEnvVars(): void {
     missing.push({
       name: "BACKFILL_LOGS_URL",
       hint: "Slack alerts will contain a placeholder link",
+    });
+  }
+
+  if (process.env.BACKFILL_FAILURE_THRESHOLD === undefined) {
+    missing.push({
+      name: "BACKFILL_FAILURE_THRESHOLD",
+      hint: "defaults to 0 — any single trip failure will be fatal",
+    });
+  }
+
+  if (!process.env.BACKFILL_JOB_NAME) {
+    missing.push({
+      name: "BACKFILL_JOB_NAME",
+      hint: "Slack messages will use the generic fallback label",
     });
   }
 
