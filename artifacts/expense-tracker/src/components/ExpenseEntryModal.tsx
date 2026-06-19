@@ -196,6 +196,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
             variant: "destructive",
             title: `⚠️ ເກີນງົບ: ${w.categoryName}`,
             description: `ໃຊ້ ${actual} / ງົບ ${allocated} (+${w.overagePercent}%)`,
+            duration: Infinity,
           });
         }
         resetAndClose();

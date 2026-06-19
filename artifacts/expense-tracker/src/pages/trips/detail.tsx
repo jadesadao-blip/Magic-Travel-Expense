@@ -1430,6 +1430,11 @@ export default function TripDetail() {
                             style={{ backgroundColor: neonColor, boxShadow: `0 0 6px ${neonColor}80` }}
                           />
                           <span className="font-semibold text-[13px] truncate">{g.name}</span>
+                          {isCatOver && (
+                            <span className="shrink-0 inline-flex items-center rounded-full bg-destructive/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-destructive border border-destructive/30">
+                              ເກີນງົບ
+                            </span>
+                          )}
                           {g.members.length > 1 && (
                             <span className="text-[10px] text-muted-foreground shrink-0">×{g.members.length}</span>
                           )}
