@@ -108,6 +108,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
   const [liveRate, setLiveRate] = useState<number | null>(null);
   const [rateFetchedAt, setRateFetchedAt] = useState<number | null>(null);
   const [rateFetching, setRateFetching] = useState(false);
+  const [rateFetchFailed, setRateFetchFailed] = useState(false);
   const autoFilledRef = useRef(false);
   const fetchSeqRef = useRef(0);
 
@@ -133,11 +134,13 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
     if (from === to) return;
     const seq = ++fetchSeqRef.current;
     setRateFetching(true);
+    setRateFetchFailed(false);
     const result = await fetchLiveRate(from, to);
     if (seq !== fetchSeqRef.current) return;
     setLiveRate(result.rate);
     setRateFetchedAt(result.fetchedAt);
     setRateFetching(false);
+    setRateFetchFailed(result.rate === null);
   }, []);
 
   useEffect(() => {
@@ -147,6 +150,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
     setLiveRate(null);
     setRateFetchedAt(null);
     setRateFetching(false);
+    setRateFetchFailed(false);
     loadLiveRate(fromCurrency, toCurrency);
   }, [fromCurrency, toCurrency, loadLiveRate, isEditMode]);
 
@@ -188,6 +192,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
     setLiveRate(null);
     setRateFetchedAt(null);
     setRateFetching(false);
+    setRateFetchFailed(false);
     autoFilledRef.current = false;
   };
 
@@ -517,6 +522,12 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
                 </View>
               ) : null}
 
+              {rateFetchFailed && !rateFetching && !isEditMode ? (
+                <Text style={s.rateFallback} testID="exchange-rate-fallback">
+                  ບໍ່ສາມາດດຶງອັດຕາຕະຫຼາດໄດ້ — ກະລຸນາໃສ່ອັດຕາດ້ວຍຕົນເອງຈາກໃບບິນແລກເງິນ
+                </Text>
+              ) : null}
+
               <View>
                 <Text style={s.label}>ໝາຍເຫດ (ຖ້າມີ)</Text>
                 <TextInput
@@ -801,6 +812,12 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 13,
       color: colors.foreground,
+    },
+    rateFallback: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      opacity: 0.7,
     },
     receiptSection: {
       gap: 0,
