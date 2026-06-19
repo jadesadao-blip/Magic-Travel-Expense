@@ -69,9 +69,19 @@ vi.mock("@workspace/api-client-react", async () => {
         },
       };
     },
-    useDeleteExpense: () => ({
+    useDeleteExpense: (opts?: {
+      mutation?: {
+        onSuccess?: () => void;
+        onError?: (e: unknown) => void;
+      };
+    }) => ({
       isPending: false,
-      mutate: mocks.deleteFn,
+      mutate: (vars: unknown) => {
+        Promise.resolve(mocks.deleteFn(vars)).then(
+          () => opts?.mutation?.onSuccess?.(),
+          (e: unknown) => opts?.mutation?.onError?.(e),
+        );
+      },
     }),
     useRequestUploadUrl: () => ({
       isPending: false,
@@ -350,6 +360,51 @@ describe("EditExpenseModal — save failure error messages", () => {
         expect.objectContaining({
           variant: "destructive",
           title: "ບໍ່ມີການເຊື່ອມຕໍ່",
+        }),
+      );
+    });
+  });
+});
+
+describe("EditExpenseModal — delete-expense failure error toast", () => {
+  async function triggerDelete(user: ReturnType<typeof userEvent.setup>) {
+    renderModal();
+    await user.click(screen.getByTestId("button-delete-expense"));
+    await user.click(screen.getByTestId("button-delete-confirm"));
+  }
+
+  it("shows a destructive toast with the server error message when deleteExpense rejects", async () => {
+    const user = userEvent.setup();
+    mocks.deleteFn.mockRejectedValueOnce({
+      status: 500,
+      data: { error: "Delete failed on server" },
+    });
+
+    await triggerDelete(user);
+
+    await waitFor(() => {
+      expect(mocks.toastFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: "destructive",
+          title: "ຜິດພາດ",
+          description: "Delete failed on server",
+        }),
+      );
+    });
+  });
+
+  it("falls back to the default description when deleteExpense rejects with no message", async () => {
+    const user = userEvent.setup();
+    mocks.deleteFn.mockRejectedValueOnce({ status: 500 });
+
+    await triggerDelete(user);
+
+    await waitFor(() => {
+      expect(mocks.toastFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: "destructive",
+          title: "ຜິດພາດ",
+          description: "ບໍ່ສາມາດລຶບໄດ້.",
         }),
       );
     });
