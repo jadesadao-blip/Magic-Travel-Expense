@@ -13,6 +13,7 @@
  *  - PRESIDENT receives 200 for SUBMITTED→APPROVED (isManager → isAssignedApprover)
  *  - ADMIN receives 200 for SUBMITTED→APPROVED
  *  - SUPER_ADMIN receives 200 for SUBMITTED→APPROVED (isSuperAdmin bypass)
+ *  - SUPER_ADMIN receives 200 for SUBMITTED→REJECTED when a different approverId is assigned
  *  - PRESIDENT receives 200 for SUBMITTED→REJECTED (with a required reason)
  *
  * All DB and helper-module interactions are stubbed — no real Postgres calls
@@ -559,6 +560,31 @@ describe("POST /api/trips/:tripId/status — approve/reject role guard", () => {
     const res = await request(app)
       .post(STATUS_ROUTE)
       .send({ status: "REJECTED", reason: "Needs revision" });
+
+    expect(res.status).toBe(200);
+    expect(state.updateCallCount).toBe(1);
+  });
+
+  // -------------------------------------------------------------------------
+  // SUPER_ADMIN — override when a different specific approverId is assigned
+  //
+  // Parallel to the ADMIN test above: when approverId is set to another user,
+  // isAssignedApprover is false for the SUPER_ADMIN (id 99 ≠ approverId 42).
+  // The isSuperAdmin bypass on line 627 of trips.ts must still set allowed = true.
+  // -------------------------------------------------------------------------
+
+  it("returns 200 when a SUPER_ADMIN rejects a SUBMITTED trip that has a different assigned approver", async () => {
+    state.requestingUser = { ...state.requestingUser, role: "SUPER_ADMIN", id: 99 };
+    // approverId 42 is NOT the requesting user (99)
+    state.tripWithOwner = {
+      trip: makeSubmittedTrip({ approverId: 42 }),
+      ownerName: "Trip Owner",
+    };
+    state.updatedTripRow = makeSubmittedTrip({ status: "REJECTED", approverId: 42, rejectionNote: "Overridden" });
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "REJECTED", reason: "Overridden" });
 
     expect(res.status).toBe(200);
     expect(state.updateCallCount).toBe(1);
