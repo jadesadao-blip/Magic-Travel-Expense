@@ -502,7 +502,9 @@ function ExchangeFormBody({
             </>
           )}
           {!rateFetching && marketDisplayRate === null && fromCurrency !== toCurrency && (
-            <span className="text-[11px] text-muted-foreground/40">ບໍ່ສາມາດດຶງອັດຕາຕະຫຼາດໄດ້</span>
+            <span data-testid="exchange-rate-fallback" className="text-[11px] text-muted-foreground/40">
+              ບໍ່ສາມາດດຶງອັດຕາຕະຫຼາດໄດ້ — ກະລຸນາໃສ່ອັດຕາດ້ວຍຕົນເອງຈາກໃບບິນແລກເງິນ
+            </span>
           )}
         </div>
       </div>

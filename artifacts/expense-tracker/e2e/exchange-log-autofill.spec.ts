@@ -129,6 +129,46 @@ test("received amount updates when the rate is changed", async ({ page }) => {
   }
 });
 
+test("fallback message appears and rate input stays editable when live-rate fetch fails", async ({
+  page,
+}) => {
+  await signInAs(page, EMPLOYEE_EMAIL);
+
+  const { tripId, tripName } = await createActiveTrip(page);
+
+  try {
+    // Intercept the live-rate API and simulate a server error.
+    await page.route("**/api/live-rate**", (route) =>
+      route.fulfill({ status: 500, body: "Internal Server Error" }),
+    );
+
+    await openAddExchangeDialog(page, tripId, tripName);
+
+    // Wait for the loading spinner to disappear (fetch attempt settled).
+    await expect(page.locator('[data-testid="exchange-rate-fallback"]')).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // Fallback text must include the manual-entry prompt.
+    const fallbackText = await page
+      .getByTestId("exchange-rate-fallback")
+      .textContent();
+    expect(fallbackText).toMatch(/ໃສ່ອັດຕາ/);
+
+    // The rate input must still accept user input.
+    const rateInput = page.getByTestId("input-exchange-rate");
+    await rateInput.fill("25000");
+    await expect(rateInput).toHaveValue("25000");
+
+    // Entering a from-amount with a manual rate should compute a received amount.
+    await page.getByTestId("input-exchange-from-amount").fill("100");
+    const receivedEl = page.getByTestId("exchange-received-amount");
+    await expect(receivedEl).not.toHaveText("0", { timeout: 5_000 });
+  } finally {
+    await apiFetch(page, "DELETE", `/trips/${tripId}`);
+  }
+});
+
 test("switching to IN direction fetches a new rate and updates received amount", async ({
   page,
 }) => {
