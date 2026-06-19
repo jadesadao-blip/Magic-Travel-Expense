@@ -5,6 +5,7 @@ import path from "path";
 import fs from "fs";
 import crypto from "crypto";
 import { logger } from "./logger";
+import { setMigrationOk, setMigrationFailed } from "./migrationStatus";
 
 interface JournalEntry {
   tag: string;
@@ -124,8 +125,21 @@ export async function runMigrations(): Promise<void> {
 
   logger.info({ migrationsFolder }, "Running database migrations");
 
-  await baselineIfProvisioned(migrationsFolder);
-  await migrate(db, { migrationsFolder });
-
-  logger.info("Database migrations applied successfully");
+  try {
+    await baselineIfProvisioned(migrationsFolder);
+    await migrate(db, { migrationsFolder });
+    setMigrationOk();
+    logger.info("Database migrations applied successfully");
+  } catch (err) {
+    setMigrationFailed(err);
+    logger.error(
+      {
+        event: "MIGRATION_FAILED",
+        err,
+        migrationsFolder,
+      },
+      "DATABASE MIGRATION FAILED — server cannot start safely",
+    );
+    throw err;
+  }
 }

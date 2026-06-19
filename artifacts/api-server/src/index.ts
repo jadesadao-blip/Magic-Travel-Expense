@@ -5,6 +5,7 @@ import { vitestWatcher } from "./lib/vitest-watcher";
 import { startOrphanPurgeScheduler, startCleanupOrphanedFilesScheduler, startAiJobsCleanupScheduler } from "./lib/orphanPurgeScheduler";
 import { runStartupSeed } from "./lib/startupSeed";
 import { runMigrations } from "./lib/runMigrations";
+import { getMigrationStatus } from "./lib/migrationStatus";
 
 const rawPort = process.env["PORT"];
 
@@ -55,6 +56,17 @@ async function start() {
 }
 
 start().catch((err) => {
-  logger.error({ err }, "Fatal error during startup");
+  const { state } = getMigrationStatus();
+  if (state === "failed") {
+    logger.fatal(
+      {
+        event: "MIGRATION_FAILED",
+        err,
+      },
+      "STARTUP ABORTED: database migration failed — check MIGRATION_FAILED events for details",
+    );
+  } else {
+    logger.fatal({ err }, "Fatal error during startup");
+  }
   process.exit(1);
 });

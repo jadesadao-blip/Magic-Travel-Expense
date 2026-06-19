@@ -1,4 +1,4 @@
-import express, { type Express } from "express";
+import express, { type Express, type Request, type Response } from "express";
 import cors from "cors";
 import pinoHttp from "pino-http";
 import { clerkMiddleware } from "@clerk/express";
@@ -9,6 +9,7 @@ import {
 import router from "./routes";
 import { logger } from "./lib/logger";
 import { ipLimiter } from "./lib/rateLimiters";
+import { getMigrationStatus } from "./lib/migrationStatus";
 
 const app: Express = express();
 
@@ -41,6 +42,22 @@ app.use(express.urlencoded({ extended: true, limit: "25mb" }));
 app.use(clerkMiddleware());
 
 app.use(ipLimiter);
+
+app.get("/health", (_req: Request, res: Response) => {
+  const { state, error } = getMigrationStatus();
+  if (state === "ok") {
+    res.status(200).json({ status: "ok", migrations: "applied" });
+  } else if (state === "failed") {
+    res.status(503).json({
+      status: "error",
+      event: "MIGRATION_FAILED",
+      migrations: "failed",
+      error,
+    });
+  } else {
+    res.status(503).json({ status: "starting", migrations: "pending" });
+  }
+});
 
 app.use("/api", router);
 
