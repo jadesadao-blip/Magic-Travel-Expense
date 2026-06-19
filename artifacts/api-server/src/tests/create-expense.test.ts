@@ -61,6 +61,10 @@ const state = vi.hoisted(() => ({
   // for validateCategoryOwnership (Fix-2) before the categoryName lookup.
   hasCategoryId: false,
 
+  // When true, the validateCategoryOwnership SELECT (select #2) returns an
+  // empty array, simulating a categoryId that belongs to a different trip.
+  categoryOwnershipFails: false,
+
   // Rows returned from spentByCategories groupBy call (select #4, hasCategoryId path).
   // Default empty → no prior spend on the category.
   spentCategoryRows: [] as Array<{ categoryId: number | null; total: number }>,
@@ -187,8 +191,9 @@ vi.mock("@workspace/db", () => ({
                 // loadTrip
                 result = state.tripRow ? [state.tripRow] : [];
               } else if (state.hasCategoryId && state.selectCallCount === 2) {
-                // validateCategoryOwnership — return a row to signal valid ownership
-                result = [{ tripId: 10 }];
+                // validateCategoryOwnership — empty array signals the category
+                // does not belong to this trip (cross-trip injection attempt)
+                result = state.categoryOwnershipFails ? [] : [{ tripId: 10 }];
               } else if (state.hasCategoryId && state.selectCallCount === 3) {
                 // categoryName lookup (first select after expense insert)
                 result = state.categoryName ? [{ name: state.categoryName }] : [];
@@ -343,6 +348,7 @@ describe("POST /api/trips/:tripId/expenses", () => {
     state.attachmentRows = [];
     state.categoryName = null;
     state.hasCategoryId = false;
+    state.categoryOwnershipFails = false;
     state.spentCategoryRows = [];
     state.insertedExpenseValues = null;
     state.insertedAttachmentValues = null;
@@ -413,6 +419,23 @@ describe("POST /api/trips/:tripId/expenses", () => {
     expect(res.status).toBe(201);
     expect(res.body.categoryId).toBe(5);
     expect(res.body.categoryName).toBe("Accommodation");
+  });
+
+  it("returns 400 when categoryId belongs to a different trip (cross-trip injection guard)", async () => {
+    // hasCategoryId tells the mock to run select #2 (validateCategoryOwnership).
+    // categoryOwnershipFails causes that select to return [], simulating a
+    // category that exists but is owned by a different trip.
+    state.hasCategoryId = true;
+    state.categoryOwnershipFails = true;
+
+    const res = await request(app)
+      .post(BASE_ROUTE)
+      .send({ ...VALID_BODY, categoryId: 99 });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("categoryId ບໍ່ຖືກຕ້ອງ ຫຼື ບໍ່ຂຶ້ນກັບທຣິບນີ້");
+    // No expense should have been written to the DB
+    expect(state.insertCallCount).toBe(0);
   });
 
   // -------------------------------------------------------------------------
