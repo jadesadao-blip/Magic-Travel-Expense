@@ -4,15 +4,18 @@ import {
   useScanReceipt,
   useRequestUploadUrl,
   useGetCurrentUser,
+  useListExchangeLogs,
   getGetTripQueryKey,
   getGetTripTimelineQueryKey,
   getGetDashboardQueryKey,
   getGetTripSummaryQueryKey,
+  getListExchangeLogsQueryKey,
   type TripDetail,
   type AttachmentInput,
 } from "@workspace/api-client-react";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { parseLocalDate } from "@/lib/date";
+import { buildCurrencyRates, availableCurrencies } from "@/lib/exchangeRates";
 import {
   Dialog,
   DialogContent,
@@ -107,11 +110,20 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
   const minDate = toDateInput(parseLocalDate(trip.startDate));
   const maxDate = toDateInput(parseLocalDate(trip.endDate));
 
-  const currencyOptions = useMemo(() => {
-    const set = new Set<string>(["LAK", trip.baseCurrency]);
-    trip.exchangeRates?.forEach((r) => set.add(r.currency));
-    return Array.from(set);
-  }, [trip]);
+  const { data: exchangeLogsData } = useListExchangeLogs(trip.id, {
+    query: { enabled: !!trip.id && open, queryKey: getListExchangeLogsQueryKey(trip.id) },
+  });
+  const exchangeLogs = exchangeLogsData?.logs ?? [];
+
+  const currencyOptions = useMemo(
+    () => availableCurrencies(trip.baseCurrency, trip.exchangeRates ?? [], exchangeLogs),
+    [trip.baseCurrency, trip.exchangeRates, exchangeLogs],
+  );
+
+  const currencyRates = useMemo(
+    () => buildCurrencyRates(trip.exchangeRates ?? [], exchangeLogs),
+    [trip.exchangeRates, exchangeLogs],
+  );
 
   const displayCategories = useMemo(() => {
     if (!trip.categories) return [];
@@ -231,12 +243,8 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
 
   function applyCurrency(cur: string) {
     setCurrency(cur);
-    if (cur === "LAK") {
-      setExchangeRate("1");
-      return;
-    }
-    const found = trip.exchangeRates?.find((r) => r.currency === cur);
-    setExchangeRate(found ? String(found.rate) : "1");
+    const rate = currencyRates.get(cur);
+    setExchangeRate(rate && rate > 0 ? String(rate) : "1");
   }
 
   async function handleFile(file: File) {

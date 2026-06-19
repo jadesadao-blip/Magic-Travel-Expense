@@ -523,7 +523,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
                   style={[s.input, s.textArea, focusedField === "notes" && s.inputFocused]}
                   value={notes}
                   onChangeText={setNotes}
-                  placeholder="ໝາຍເຫດ..."
+                  placeholder="ເຊັ່ນ: ແລກທີ່ທະນາຄານ BCEL"
                   placeholderTextColor={colors.mutedForeground}
                   selectionColor={colors.primary}
                   onFocus={() => setFocusedField("notes")}

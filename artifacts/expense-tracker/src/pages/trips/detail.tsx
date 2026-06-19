@@ -1399,9 +1399,14 @@ export default function TripDetail() {
                             : <span className="text-muted-foreground">ເຫຼືອ {formatMoney(remaining)}</span>}
                         </span>
                         <span className="text-[10px] text-muted-foreground/70 tabular-nums font-mono">
-                          {Math.round(rawPct)}% · {g.mixedCurrency
-                            ? formatMoney(g.allocLak)
-                            : `${g.allocAmount.toLocaleString()} ${g.currency}`}
+                          {Math.round(rawPct)}% · {g.mixedCurrency || g.currency === "LAK" ? (
+                            formatMoney(g.allocLak)
+                          ) : (
+                            <>
+                              <span className="text-foreground/70 font-semibold">{fmtFcy(g.allocAmount, g.currency)}</span>
+                              <span className="text-muted-foreground/40"> ≈ {formatMoneyCompact(g.allocLak)}</span>
+                            </>
+                          )}
                         </span>
                       </div>
                     </div>

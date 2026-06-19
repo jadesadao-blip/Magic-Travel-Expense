@@ -524,7 +524,7 @@ function ExchangeFormBody({
           type="text"
           value={notes}
           onChange={(e) => onChange({ ...fields, notes: e.target.value })}
-          placeholder="ຮ້ານແລກເງິນ, ທີ່ຕັ້ງ..."
+          placeholder="ເຊັ່ນ: ແລກທີ່ທະນາຄານ BCEL"
           className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
         />
       </div>

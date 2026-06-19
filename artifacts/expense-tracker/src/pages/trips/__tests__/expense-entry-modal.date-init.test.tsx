@@ -60,6 +60,8 @@ vi.mock("@workspace/api-client-react", () => ({
   getGetTripQueryKey: (id: number) => ["trip", id],
   getGetTripTimelineQueryKey: (id: number) => ["tripTimeline", id],
   getGetTripSummaryQueryKey: (id: number) => ["tripSummary", id],
+  useListExchangeLogs: () => ({ data: { logs: [] } }),
+  getListExchangeLogsQueryKey: (id: number) => ["exchange-logs", id],
   getGetDashboardQueryKey: () => ["dashboard"],
 }));
 
