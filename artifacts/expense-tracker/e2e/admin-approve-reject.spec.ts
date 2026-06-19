@@ -1,0 +1,235 @@
+import { test, expect, type Page } from "@playwright/test";
+import { signInAs } from "./session";
+import { apiFetch, toIso } from "./helpers";
+
+/**
+ * E2E coverage: ADMIN approve and reject flow on the web trip detail page.
+ *
+ * Verifies:
+ *   1. An ADMIN session sees the Approve and Reject buttons on a SUBMITTED trip.
+ *   2. Clicking Approve transitions the trip to APPROVED and shows the updated status
+ *      badge ("ລໍຖ້າສະສາງ").
+ *   3. Clicking Reject opens the rejection-note dialog; submitting it transitions the
+ *      trip to REJECTED and shows the updated status badge ("ຕ້ອງແກ້ໄຂ").
+ *   4. The trip status history list renders correctly for the ADMIN viewer after
+ *      each transition.
+ *
+ * Auth: magic.admin@example.com (ADMIN role)
+ *
+ * Note: ADMIN is the effective top role in production — SUPER_ADMIN-only gates are
+ * dead in prod (see memory: admin-role-tiers). ADMIN has isManager=true, so the
+ * approve/reject panel is rendered for ADMIN just as it is for SUPER_ADMIN.
+ *
+ * Strategy: sign in as ADMIN, create and advance a trip to SUBMITTED status entirely
+ * via the API (the ADMIN is the trip owner). Each test tears down the seeded trip in
+ * a finally block.
+ *
+ * Note on bot-protection: Clerk's front-end password flow answers automation with
+ * `needs_client_trust`. Authentication uses the backend-issued sign-in ticket path
+ * (strategy: "ticket") via `signInAs()` to bypass that check.
+ */
+
+const ADMIN_EMAIL = "magic.admin@example.com";
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Ensures the signed-in user has a complete profile (fullName + department),
+ * which is required to bypass the onboarding gate.  Safe to call even when the
+ * profile is already complete — PATCH /api/me is idempotent for these fields.
+ */
+async function ensureProfileComplete(page: Page): Promise<void> {
+  const res = await apiFetch(page, "PATCH", "/me", {
+    fullName: "ທົດສອບ ຜູ້ດູແລ",
+    department: "HR and Administration",
+  });
+  expect(res.status, "Profile update should succeed").toBe(200);
+}
+
+/**
+ * Creates a trip owned by the currently signed-in user and drives it all the
+ * way to SUBMITTED status via the API. Returns the numeric trip id.
+ */
+async function seedSubmittedTrip(page: Page): Promise<number> {
+  const tripName = `Admin E2E Trip ${Date.now()}`;
+
+  const createRes = await apiFetch<{ id: number }>(page, "POST", "/trips", {
+    tripName,
+    destination: "Vientiane",
+    startDate: toIso(-5),
+    endDate: toIso(5),
+    baseCurrency: "LAK",
+    exchangeRates: [],
+    categories: [{ categoryName: "ອາຫານ", allocatedAmount: 5_000_000 }],
+  });
+  expect(createRes.status, "Create trip should return 201").toBe(201);
+  const tripId = createRes.json!.id;
+  expect(tripId, "Created trip should have an id").toBeTruthy();
+
+  const activeRes = await apiFetch(page, "POST", `/trips/${tripId}/status`, {
+    status: "ACTIVE",
+  });
+  expect(activeRes.status, "ACTIVE transition should succeed").toBe(200);
+
+  const submitRes = await apiFetch(page, "POST", `/trips/${tripId}/status`, {
+    status: "SUBMITTED",
+  });
+  expect(submitRes.status, "SUBMITTED transition should succeed").toBe(200);
+
+  return tripId;
+}
+
+// ---------------------------------------------------------------------------
+// Test 1 — Approve
+// ---------------------------------------------------------------------------
+
+test("ADMIN can approve a SUBMITTED trip and the status updates to APPROVED", async ({
+  page,
+}) => {
+  await signInAs(page, ADMIN_EMAIL);
+  await ensureProfileComplete(page);
+  const tripId = await seedSubmittedTrip(page);
+
+  try {
+    await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+
+    // Approve and Reject buttons must be visible for the ADMIN (isManager).
+    await expect(
+      page.getByTestId("btn-approve-trip"),
+      "Approve button should be visible on a SUBMITTED trip for ADMIN",
+    ).toBeVisible({ timeout: 20_000 });
+
+    await expect(
+      page.getByTestId("btn-reject-trip"),
+      "Reject button should be visible on a SUBMITTED trip for ADMIN",
+    ).toBeVisible();
+
+    // Approve the trip.
+    await page.getByTestId("btn-approve-trip").click();
+
+    // Status badge should update to APPROVED ("ລໍຖ້າສະສາງ").
+    await expect(
+      page.getByTestId("trip-status-badge").filter({ hasText: "ລໍຖ້າສະສາງ" }),
+      "Status badge should show APPROVED label after approval",
+    ).toBeVisible({ timeout: 20_000 });
+
+    // The SUBMITTED-state approve/reject panel should no longer be present.
+    await expect(
+      page.getByTestId("btn-approve-trip"),
+      "Approve button should disappear after the trip is approved",
+    ).toBeHidden();
+
+    await expect(
+      page.getByTestId("btn-reject-trip"),
+      "Reject button should disappear after the trip is approved",
+    ).toBeHidden();
+
+    // History section — the container must render after the transition.
+    // data-testid="trip-status-history" is on the wrapping div of the history card.
+    const historyCard = page.getByTestId("trip-status-history");
+    await expect(
+      historyCard,
+      "Status history card should appear after the transition",
+    ).toBeVisible({ timeout: 15_000 });
+
+    // The heading inside the history card must be present.
+    await expect(
+      historyCard.getByText("ປະຫວັດສະຖານະ"),
+      "Status history heading should be inside the history card",
+    ).toBeVisible();
+
+    // The SUBMITTED → APPROVED transition label ("ລໍຖ້າສະສາງ") should appear
+    // inside the history card as the toStatus of the last row.
+    await expect(
+      historyCard.getByText("ລໍຖ້າສະສາງ"),
+      "APPROVED label should appear as a toStatus entry in the history list",
+    ).toBeVisible();
+  } finally {
+    await apiFetch(page, "DELETE", `/trips/${tripId}`);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Test 2 — Reject
+// ---------------------------------------------------------------------------
+
+test("ADMIN can reject a SUBMITTED trip with a note and the status updates to REJECTED", async ({
+  page,
+}) => {
+  await signInAs(page, ADMIN_EMAIL);
+  await ensureProfileComplete(page);
+  const tripId = await seedSubmittedTrip(page);
+
+  try {
+    await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+
+    await expect(
+      page.getByTestId("btn-reject-trip"),
+      "Reject button should be visible on a SUBMITTED trip for ADMIN",
+    ).toBeVisible({ timeout: 20_000 });
+
+    // Open the rejection dialog.
+    await page.getByTestId("btn-reject-trip").click();
+
+    // Rejection-note dialog must appear.
+    await expect(
+      page.getByTestId("rejection-note-input"),
+      "Rejection note textarea should appear in the dialog",
+    ).toBeVisible({ timeout: 10_000 });
+
+    // The confirm button should be disabled while the note is empty.
+    await expect(
+      page.getByTestId("btn-confirm-reject"),
+      "Confirm reject button should be disabled when note is empty",
+    ).toBeDisabled();
+
+    // Fill in the rejection note.
+    const rejectionNote = "E2E test (ADMIN): ໃບບິນບໍ່ຄົບ";
+    await page.getByTestId("rejection-note-input").fill(rejectionNote);
+
+    // Confirm button should now be enabled.
+    await expect(
+      page.getByTestId("btn-confirm-reject"),
+      "Confirm reject button should be enabled once a note is provided",
+    ).toBeEnabled();
+
+    // Submit the rejection.
+    await page.getByTestId("btn-confirm-reject").click();
+
+    // Dialog should close.
+    await expect(
+      page.getByTestId("rejection-note-input"),
+      "Rejection note dialog should close after submission",
+    ).toBeHidden({ timeout: 20_000 });
+
+    // Status badge should update to REJECTED ("ຕ້ອງແກ້ໄຂ").
+    await expect(
+      page.getByTestId("trip-status-badge").filter({ hasText: "ຕ້ອງແກ້ໄຂ" }),
+      "Status badge should show REJECTED label after rejection",
+    ).toBeVisible({ timeout: 20_000 });
+
+    // History section must render for ADMIN after the rejection.
+    const historyCard = page.getByTestId("trip-status-history");
+    await expect(
+      historyCard,
+      "Status history card should appear after the rejection transition",
+    ).toBeVisible({ timeout: 15_000 });
+
+    // The SUBMITTED → REJECTED transition label ("ຕ້ອງແກ້ໄຂ") should be inside
+    // the history card as the toStatus of the rejection row.
+    await expect(
+      historyCard.getByText("ຕ້ອງແກ້ໄຂ"),
+      "REJECTED label should appear as a toStatus entry inside the history card",
+    ).toBeVisible();
+
+    // The rejection note must appear inside the history card, not just the banner.
+    await expect(
+      historyCard.getByText(rejectionNote),
+      "Rejection note should be visible inside the status history card",
+    ).toBeVisible();
+  } finally {
+    await apiFetch(page, "DELETE", `/trips/${tripId}`);
+  }
+});

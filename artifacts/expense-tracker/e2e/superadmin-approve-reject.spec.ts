@@ -94,7 +94,7 @@ test("SUPER_ADMIN can approve a SUBMITTED trip and the status updates to APPROVE
 
     // Status badge should update to APPROVED ("ລໍຖ້າສະສາງ").
     await expect(
-      page.getByText("ລໍຖ້າສະສາງ"),
+      page.getByTestId("trip-status-badge").filter({ hasText: "ລໍຖ້າສະສາງ" }),
       "Status badge should show APPROVED label after approval",
     ).toBeVisible({ timeout: 20_000 });
 
@@ -188,7 +188,7 @@ test("SUPER_ADMIN can reject a SUBMITTED trip with a note and the status updates
 
     // Status badge should update to REJECTED ("ຕ້ອງແກ້ໄຂ").
     await expect(
-      page.getByText("ຕ້ອງແກ້ໄຂ"),
+      page.getByTestId("trip-status-badge").filter({ hasText: "ຕ້ອງແກ້ໄຂ" }),
       "Status badge should show REJECTED label after rejection",
     ).toBeVisible({ timeout: 20_000 });
 

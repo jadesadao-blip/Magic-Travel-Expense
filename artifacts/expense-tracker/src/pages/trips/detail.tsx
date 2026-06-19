@@ -132,7 +132,7 @@ function StatusBadge({ status }: { status: string }) {
   };
   const cfg = configs[status] ?? { label: status, className: "bg-muted text-muted-foreground border-border" };
   return (
-    <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold border tracking-wide shrink-0 ${cfg.className}`}>
+    <span data-testid="trip-status-badge" className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold border tracking-wide shrink-0 ${cfg.className}`}>
       {cfg.label}
     </span>
   );

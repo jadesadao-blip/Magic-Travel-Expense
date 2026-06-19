@@ -620,8 +620,11 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
   if (isFinance && currentStatus === "APPROVED" && status === "CLEARED") allowed = true;
   // Owner acknowledges rejection and returns to ACTIVE to fix and resubmit
   if (isOwner && currentStatus === "REJECTED" && status === "ACTIVE") allowed = true;
-  // SUPER_ADMIN can force any transition
-  if (isSuperAdmin(user)) allowed = true;
+  // SUPER_ADMIN and ADMIN can force any transition.
+  // ADMIN is the effective top role in production (no SUPER_ADMIN accounts exist
+  // in prod), so it receives the same blanket override to keep UI and API guards
+  // consistent — the approve/reject panel is already shown to ADMIN in the UI.
+  if (isSuperAdmin(user) || user.role === "ADMIN") allowed = true;
 
   if (!allowed) {
     res.status(403).json({ error: "ບໍ່ອະນຸຍາດການປ່ຽນສະຖານະນີ້" });
