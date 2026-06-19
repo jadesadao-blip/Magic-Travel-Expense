@@ -39,6 +39,7 @@ const mocks = vi.hoisted(() => ({
   uploadFn: vi.fn(),
   scanFn: vi.fn(),
   deleteFn: vi.fn(),
+  toastFn: vi.fn(),
 }));
 
 vi.mock("@workspace/api-client-react", async () => {
@@ -103,6 +104,10 @@ vi.mock("@workspace/api-client-react", async () => {
 vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
   useQuery: () => ({ data: [], isLoading: false }),
+}));
+
+vi.mock("@/hooks/use-toast", () => ({
+  useToast: () => ({ toast: mocks.toastFn }),
 }));
 
 import EditExpenseModal from "../EditExpenseModal";
@@ -255,6 +260,98 @@ describe("EditExpenseModal — double-tap Save guard", () => {
 
     await waitFor(() => {
       expect(mocks.updateFn).toHaveBeenCalledTimes(2);
+    });
+  });
+});
+
+describe("EditExpenseModal — save failure error messages", () => {
+  it("shows a generic error toast when updateExpense rejects with an unknown error", async () => {
+    const user = userEvent.setup();
+    mocks.updateFn.mockRejectedValueOnce({ status: 500, data: { error: "Server exploded" } });
+
+    renderModal();
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    await waitFor(() => {
+      expect(mocks.toastFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: "destructive",
+          title: "ຜິດພາດ",
+          description: "Server exploded",
+        }),
+      );
+    });
+  });
+
+  it("falls back to the default description when the error has no message", async () => {
+    const user = userEvent.setup();
+    mocks.updateFn.mockRejectedValueOnce({ status: 500 });
+
+    renderModal();
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    await waitFor(() => {
+      expect(mocks.toastFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: "destructive",
+          title: "ຜິດພາດ",
+          description: "ບໍ່ສາມາດບັນທຶກໄດ້.",
+        }),
+      );
+    });
+  });
+
+  it("shows a concurrent-lock toast on 409 CONCURRENT_LOCK", async () => {
+    const user = userEvent.setup();
+    mocks.updateFn.mockRejectedValueOnce({
+      status: 409,
+      data: { code: "CONCURRENT_LOCK" },
+    });
+
+    renderModal();
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    await waitFor(() => {
+      expect(mocks.toastFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: "destructive",
+          title: "ກຳລັງບັນທຶກຢູ່",
+        }),
+      );
+    });
+  });
+
+  it("shows a duplicate-request toast on 409 without CONCURRENT_LOCK", async () => {
+    const user = userEvent.setup();
+    mocks.updateFn.mockRejectedValueOnce({ status: 409, data: { code: "OTHER" } });
+
+    renderModal();
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    await waitFor(() => {
+      expect(mocks.toastFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: "destructive",
+          title: "ຄຳຂໍຊ້ຳກັນ",
+        }),
+      );
+    });
+  });
+
+  it("shows a no-connection toast when updateExpense rejects with a TypeError", async () => {
+    const user = userEvent.setup();
+    mocks.updateFn.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+    renderModal();
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    await waitFor(() => {
+      expect(mocks.toastFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: "destructive",
+          title: "ບໍ່ມີການເຊື່ອມຕໍ່",
+        }),
+      );
     });
   });
 });
