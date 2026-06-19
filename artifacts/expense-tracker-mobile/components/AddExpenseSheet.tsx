@@ -8,12 +8,13 @@ import {
   getGetTripTimelineQueryKey,
   getGetTripQueryKey,
   getGetTripSummaryQueryKey,
+  customFetch,
 } from "@workspace/api-client-react";
 import type { TripDetail, Expense } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useQueryClient } from "@tanstack/react-query";
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { withInFlightGuard } from "@/utils/withInFlightGuard";
 import {
   ActivityIndicator,
@@ -113,6 +114,59 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
   const [remark, setRemark] = useState(expense?.remark ?? "");
   const [focusedField, setFocusedField] = useState<string | null>(null);
 
+  const [liveRate, setLiveRate] = useState<number | null>(null);
+  const [rateFetching, setRateFetching] = useState(false);
+  const [rateLastUpdated, setRateLastUpdated] = useState<Date | null>(null);
+  const [secondsAgo, setSecondsAgo] = useState(0);
+  const fetchSeqRef = useRef(0);
+
+  const loadLiveRate = useCallback(async (from: string, to: string) => {
+    if (from === to) return;
+    const seq = ++fetchSeqRef.current;
+    setRateFetching(true);
+    try {
+      const result = await customFetch<{ rate: number | null; fetchedAt: number | null }>(
+        `/api/live-rate?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`
+      );
+      if (seq !== fetchSeqRef.current) return;
+      setLiveRate(result.rate);
+      if (result.rate !== null) {
+        setRateLastUpdated(new Date());
+        setSecondsAgo(0);
+      }
+    } catch {
+      if (seq !== fetchSeqRef.current) return;
+      setLiveRate(null);
+    } finally {
+      if (seq === fetchSeqRef.current) setRateFetching(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isEditMode || currency === trip.baseCurrency) {
+      setLiveRate(null);
+      setRateLastUpdated(null);
+      setSecondsAgo(0);
+      return;
+    }
+    setLiveRate(null);
+    setRateLastUpdated(null);
+    setSecondsAgo(0);
+    loadLiveRate(currency, trip.baseCurrency);
+    const intervalId = setInterval(() => {
+      loadLiveRate(currency, trip.baseCurrency);
+    }, 60_000);
+    return () => clearInterval(intervalId);
+  }, [currency, trip.baseCurrency, loadLiveRate, isEditMode]);
+
+  useEffect(() => {
+    if (rateLastUpdated === null) return;
+    const id = setInterval(() => {
+      setSecondsAgo(Math.round((Date.now() - rateLastUpdated.getTime()) / 1000));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [rateLastUpdated]);
+
   const s = makeStyles(colors);
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
@@ -131,6 +185,9 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
     setIsNoBill(false);
     setRemark("");
     setFocusedField(null);
+    setLiveRate(null);
+    setRateLastUpdated(null);
+    setSecondsAgo(0);
   };
 
   const replaceFromCamera = async () => {
@@ -651,6 +708,26 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
           ))}
         </View>
 
+        {currency !== trip.baseCurrency && (
+          <View style={s.liveRateRow} testID="expense-live-rate-row">
+            {rateFetching ? (
+              <ActivityIndicator size="small" color={colors.mutedForeground} />
+            ) : liveRate !== null ? (
+              <>
+                <Feather name="refresh-cw" size={12} color={colors.mutedForeground} />
+                <Text style={s.liveRateText}>
+                  1 {currency} ≈{" "}
+                  {liveRate.toLocaleString("en-US", { maximumFractionDigits: 2 })}{" "}
+                  {trip.baseCurrency}
+                </Text>
+                <Text style={s.liveRateFreshness} testID="expense-rate-freshness">
+                  · {secondsAgo < 5 ? "ຫາກໆນີ້" : `${secondsAgo}s ກ່ອນ`}
+                </Text>
+              </>
+            ) : null}
+          </View>
+        )}
+
         <View>
           <Text style={s.label}>ວັນທີ</Text>
           <TextInput
@@ -870,6 +947,22 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       color: colors.foreground,
     },
     currencyRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+    liveRateRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      minHeight: 20,
+    },
+    liveRateText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
+    },
+    liveRateFreshness: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
+    },
     currencyChip: {
       paddingHorizontal: 10,
       paddingVertical: 5,

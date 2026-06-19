@@ -34,10 +34,6 @@ import { useColors } from "@/hooks/useColors";
 const CURRENCIES = ["LAK", "USD", "THB", "EUR", "CNY", "KRW", "JPY", "VND", "SGD"];
 const NO_DECIMAL_CURRENCIES = ["LAK", "VND", "KRW", "JPY"];
 
-function formatTime(ts: number): string {
-  const d = new Date(ts);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-}
 
 async function fetchLiveRate(
   from: string,
@@ -107,7 +103,8 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
   const hasReceipt = !!displayReceiptUri && !attachmentRemoved;
 
   const [liveRate, setLiveRate] = useState<number | null>(null);
-  const [rateFetchedAt, setRateFetchedAt] = useState<number | null>(null);
+  const [rateLastUpdated, setRateLastUpdated] = useState<Date | null>(null);
+  const [secondsAgo, setSecondsAgo] = useState(0);
   const [rateFetching, setRateFetching] = useState(false);
   const [rateFetchFailed, setRateFetchFailed] = useState(false);
   const autoFilledRef = useRef(false);
@@ -159,11 +156,14 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
     const result = await fetchLiveRate(from, to);
     if (seq !== fetchSeqRef.current) return;
     setLiveRate(result.rate);
-    setRateFetchedAt(result.fetchedAt);
     setRateFetching(false);
     setRateFetchFailed(result.rate === null);
-    if (isIntervalRefresh && result.rate !== null) {
-      showRatesUpdatedToast();
+    if (result.rate !== null) {
+      setRateLastUpdated(new Date());
+      setSecondsAgo(0);
+      if (isIntervalRefresh) {
+        showRatesUpdatedToast();
+      }
     }
   }, [showRatesUpdatedToast]);
 
@@ -172,7 +172,8 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
     autoFilledRef.current = false;
     setToAmount("");
     setLiveRate(null);
-    setRateFetchedAt(null);
+    setRateLastUpdated(null);
+    setSecondsAgo(0);
     setRateFetching(false);
     setRateFetchFailed(false);
     loadLiveRate(fromCurrency, toCurrency, false);
@@ -181,6 +182,14 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
     }, 60_000);
     return () => clearInterval(intervalId);
   }, [fromCurrency, toCurrency, loadLiveRate, isEditMode]);
+
+  useEffect(() => {
+    if (rateLastUpdated === null) return;
+    const id = setInterval(() => {
+      setSecondsAgo(Math.round((Date.now() - rateLastUpdated.getTime()) / 1000));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [rateLastUpdated]);
 
   useEffect(() => {
     if (liveRate === null || liveRate <= 0) return;
@@ -224,7 +233,8 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
     setExistingReceiptUri(null);
     setUploading(false);
     setLiveRate(null);
-    setRateFetchedAt(null);
+    setRateLastUpdated(null);
+    setSecondsAgo(0);
     setRateFetching(false);
     setRateFetchFailed(false);
     autoFilledRef.current = false;
@@ -504,9 +514,9 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
                   <Text style={s.exchangeBlockLabel}>ໄດ້ຮັບ</Text>
                   {rateFetching ? (
                     <ActivityIndicator size="small" color={colors.mutedForeground} />
-                  ) : rateFetchedAt && !isEditMode ? (
+                  ) : rateLastUpdated !== null && !isEditMode ? (
                     <Text style={s.rateTimestamp} testID="exchange-rate-timestamp">
-                      ອັດຕາຕະຫຼາດ · {formatTime(rateFetchedAt)}
+                      ອັດຕາຕະຫຼາດ · {secondsAgo < 5 ? "ຫາກໆນີ້" : `${secondsAgo}s ກ່ອນ`}
                     </Text>
                   ) : null}
                 </View>
