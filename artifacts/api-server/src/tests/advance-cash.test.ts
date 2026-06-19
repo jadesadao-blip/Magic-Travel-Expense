@@ -101,10 +101,20 @@ const state = vi.hoisted(() => ({
   // concurrent POST requests racing on the DB.
   secondInsertThrows23505: false,
 
+  // When true, the SECOND call to db.delete().where().returning() returns [],
+  // simulating the record already being gone when the second concurrent DELETE
+  // request reaches the DB.
+  secondDeleteReturnsEmpty: false,
+
   // When true, the .where() select mock cycles through slots using modulo-3
   // (trip / SUM / givenBy) so that a second concurrent request's trip lookup
   // still receives the tripRow even after Req1 has already consumed calls 1-3.
   concurrentTripLookupMode: false,
+
+  // When true, the .where() select mock cycles through slots using modulo-2
+  // (trip / SUM) for concurrent DELETE requests which only have 2 selects per
+  // request (no givenBy lookup).
+  concurrentDeleteMode: false,
 
   // Call counters reset in beforeEach
   selectCallCount: 0,
@@ -190,12 +200,16 @@ vi.mock("@workspace/db", () => ({
               state.selectCallCount++;
               const n = state.selectCallCount;
 
-              // In concurrent mode, map call n to a slot via modulo-3 so that
-              // a second concurrent request's trip lookup (call #4) lands on
-              // slot 1 (trip) rather than falling through to the default [].
-              const slot = state.concurrentTripLookupMode
-                ? ((n - 1) % 3) + 1
-                : n;
+              // In concurrent mode, map call n to a slot so that a second
+              // concurrent request's trip lookup still receives the tripRow.
+              // DELETE requests have 2 selects per request (trip + SUM), so
+              // use modulo-2; POST requests have 3 (trip + SUM + givenBy),
+              // so use modulo-3.
+              const slot = state.concurrentDeleteMode
+                ? ((n - 1) % 2) + 1
+                : state.concurrentTripLookupMode
+                  ? ((n - 1) % 3) + 1
+                  : n;
 
               if (slot === 1) {
                 // Trip lookup
@@ -274,8 +288,12 @@ vi.mock("@workspace/db", () => ({
       return {
         where: function (_cond?: unknown) {
           state.deleteCallCount++;
+          const n = state.deleteCallCount;
           return {
             returning: function (_fields?: unknown) {
+              if (state.secondDeleteReturnsEmpty && n >= 2) {
+                return Promise.resolve([]);
+              }
               return Promise.resolve(
                 state.deletedId !== null ? [{ id: state.deletedId }] : [],
               );
@@ -410,7 +428,9 @@ function resetState() {
   state.givenByName = null;
   state.deletedId = null;
   state.secondInsertThrows23505 = false;
+  state.secondDeleteReturnsEmpty = false;
   state.concurrentTripLookupMode = false;
+  state.concurrentDeleteMode = false;
   state.requestingUser = {
     id: 1,
     role: "FINANCE",
@@ -1001,5 +1021,70 @@ describe("POST /api/trips/:tripId/advance-cash — concurrent-request race-condi
     ]);
 
     expect(state.insertCallCount).toBe(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// DELETE /api/trips/:tripId/advance-cash/:advanceId — concurrent-request race-condition guard
+// ---------------------------------------------------------------------------
+//
+// When two DELETE requests for the same record arrive simultaneously, exactly
+// one should succeed (204) and the other should get 404 (record already gone).
+// The DELETE handler already handles this naturally: db.delete().returning()
+// returns [] when the row no longer exists, which the handler maps to 404.
+// These tests document and verify that behaviour.
+
+describe("DELETE /api/trips/:tripId/advance-cash/:advanceId — concurrent-request race-condition guard", () => {
+  const ROUTE = "/api/trips/10/advance-cash/1";
+
+  beforeEach(() => {
+    resetState();
+    state.tripRow = makeTripRow({ status: "ACTIVE" });
+    state.deletedId = 1;
+    state.sumTotal = 0;
+    // Enable modulo-2 slot routing so the second request's trip lookup (call
+    // #3) still receives tripRow after Req1 has consumed calls 1-2.
+    state.concurrentDeleteMode = true;
+    // The second DELETE call to the DB returns [] (record already gone).
+    state.secondDeleteReturnsEmpty = true;
+  });
+
+  it("returns one 204 and one 404 when two requests delete the same record concurrently", async () => {
+    const [res1, res2] = await Promise.all([
+      request(app).delete(ROUTE),
+      request(app).delete(ROUTE),
+    ]);
+
+    const statuses = [res1.status, res2.status].sort();
+    expect(statuses).toEqual([204, 404]);
+  });
+
+  it("the 404 response body contains an error field", async () => {
+    const [res1, res2] = await Promise.all([
+      request(app).delete(ROUTE),
+      request(app).delete(ROUTE),
+    ]);
+
+    const notFound = res1.status === 404 ? res1 : res2;
+    expect(notFound.status).toBe(404);
+    expect(notFound.body).toHaveProperty("error");
+  });
+
+  it("recalcAdvanceAmount is called exactly once — only for the request that deleted the record", async () => {
+    await Promise.all([
+      request(app).delete(ROUTE),
+      request(app).delete(ROUTE),
+    ]);
+
+    expect(state.updateCallCount).toBe(1);
+  });
+
+  it("the delete is attempted exactly twice — once per concurrent request", async () => {
+    await Promise.all([
+      request(app).delete(ROUTE),
+      request(app).delete(ROUTE),
+    ]);
+
+    expect(state.deleteCallCount).toBe(2);
   });
 });
