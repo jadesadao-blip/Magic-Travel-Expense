@@ -4,6 +4,7 @@ import path from "path";
 import { vitestWatcher } from "./lib/vitest-watcher";
 import { startOrphanPurgeScheduler, startCleanupOrphanedFilesScheduler, startAiJobsCleanupScheduler } from "./lib/orphanPurgeScheduler";
 import { runStartupSeed } from "./lib/startupSeed";
+import { runMigrations } from "./lib/runMigrations";
 
 const rawPort = process.env["PORT"];
 
@@ -19,31 +20,41 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
-app.listen(port, (err) => {
-  if (err) {
-    logger.error({ err }, "Error listening on port");
-    process.exit(1);
-  }
+async function start() {
+  // Apply pending migrations before accepting any traffic.
+  await runMigrations();
 
-  logger.info({ port }, "Server listening");
+  app.listen(port, (err) => {
+    if (err) {
+      logger.error({ err }, "Error listening on port");
+      process.exit(1);
+    }
 
-  // Seed reference data on every boot (idempotent — safe to re-run).
-  void runStartupSeed();
+    logger.info({ port }, "Server listening");
 
-  // Start the recurring orphaned-upload cleanup job.
-  startOrphanPurgeScheduler();
+    // Seed reference data on every boot (idempotent — safe to re-run).
+    void runStartupSeed();
 
-  // Start the nightly orphaned-file sweep (48-hour grace period).
-  startCleanupOrphanedFilesScheduler();
+    // Start the recurring orphaned-upload cleanup job.
+    startOrphanPurgeScheduler();
 
-  // Start the daily AI-jobs cleanup (deletes COMPLETED/FAILED rows older than 7 days).
-  startAiJobsCleanupScheduler();
+    // Start the nightly orphaned-file sweep (48-hour grace period).
+    startCleanupOrphanedFilesScheduler();
 
-  // Start the vitest watcher in development so the SSE endpoint has live data
-  if (process.env.NODE_ENV !== "production") {
-    const cwd = process.cwd();
-    const vitestBin = path.join(cwd, "node_modules", ".bin", "vitest");
-    vitestWatcher.init(vitestBin, cwd);
-    logger.info({ cwd }, "Vitest watcher started");
-  }
+    // Start the daily AI-jobs cleanup (deletes COMPLETED/FAILED rows older than 7 days).
+    startAiJobsCleanupScheduler();
+
+    // Start the vitest watcher in development so the SSE endpoint has live data
+    if (process.env.NODE_ENV !== "production") {
+      const cwd = process.cwd();
+      const vitestBin = path.join(cwd, "node_modules", ".bin", "vitest");
+      vitestWatcher.init(vitestBin, cwd);
+      logger.info({ cwd }, "Vitest watcher started");
+    }
+  });
+}
+
+start().catch((err) => {
+  logger.error({ err }, "Fatal error during startup");
+  process.exit(1);
 });
