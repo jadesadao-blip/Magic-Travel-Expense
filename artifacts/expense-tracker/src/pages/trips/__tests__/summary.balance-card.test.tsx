@@ -355,6 +355,39 @@ describe("TripSummary — balance card summary field values (formatMoney)", () =
   });
 });
 
+describe("TripSummary — balance card amount element (.text-4xl)", () => {
+  beforeEach(() => {
+    mockUseGetTripSummary.mockReturnValue({ data: undefined, isLoading: false });
+    mockUseGetTrip.mockReturnValue({ data: undefined, isLoading: false });
+  });
+
+  it("the .text-4xl element contains formatMoney(Math.abs(balance)) for a positive balance", () => {
+    const balance = 6_500_000;
+    const { container } = renderSummary({ balance, balanceType: "BALANCED" });
+
+    const amountEl = container.querySelector(".text-4xl");
+    expect(amountEl).not.toBeNull();
+    expect(amountEl!.textContent).toBe(formatMoney(Math.abs(balance)));
+  });
+
+  it("the .text-4xl element contains formatMoney(Math.abs(balance)) for a negative balance", () => {
+    const balance = -4_200_000;
+    const { container } = renderSummary({ balance, balanceType: "REFUND" });
+
+    const amountEl = container.querySelector(".text-4xl");
+    expect(amountEl).not.toBeNull();
+    expect(amountEl!.textContent).toBe(formatMoney(Math.abs(balance)));
+  });
+
+  it("the .text-4xl element contains formatMoney(0) when balance is 0", () => {
+    const { container } = renderSummary({ balance: 0, balanceType: "BALANCED" });
+
+    const amountEl = container.querySelector(".text-4xl");
+    expect(amountEl).not.toBeNull();
+    expect(amountEl!.textContent).toBe(formatMoney(0));
+  });
+});
+
 describe("TripSummary — remainingAdvanceLak color class", () => {
   beforeEach(() => {
     mockUseGetTripSummary.mockReturnValue({ data: undefined, isLoading: false });
