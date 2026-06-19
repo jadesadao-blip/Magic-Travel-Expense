@@ -223,11 +223,13 @@ vi.mock("@workspace/db", () => {
       // on error, simulating Drizzle's transactional rollback semantics.
       const snapshotInsertCallCount = state.insertCallCount;
       const snapshotInsertedHistoryValues = state.insertedHistoryValues;
+      const snapshotUpdateCallCount = state.updateCallCount;
       try {
         return await callback(db);
       } catch (err) {
         state.insertCallCount = snapshotInsertCallCount;
         state.insertedHistoryValues = snapshotInsertedHistoryValues;
+        state.updateCallCount = snapshotUpdateCallCount;
         throw err;
       }
     },
@@ -996,6 +998,259 @@ describe("DRAFT→ACTIVE — transaction rollback when generatePerDiemExpenses t
     await request(app)
       .post(ROUTE)
       .send({ status: "ACTIVE" });
+
+    expect(state.transactionCallCount).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Non-CLEARED transition rollbacks — trip UPDATE throws
+// ---------------------------------------------------------------------------
+//
+// The same db.transaction wraps all status transitions.  If db.update throws
+// inside the transaction for any non-CLEARED path the history insert must
+// never be reached (insertCallCount === 0) and the transaction must have been
+// entered exactly once (transactionCallCount === 1).
+
+describe("SUBMITTED→APPROVED — transaction rollback when db.update throws", () => {
+  beforeEach(() => {
+    state.requestingUser = { ...state.requestingUser, id: 8, role: "ADMIN" };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "SUBMITTED", ownerId: 99 }),
+      ownerName: "Trip Owner",
+    };
+    state.updatedTripRow = makeTripRow({ status: "APPROVED" });
+    state.updateShouldThrow = true;
+  });
+
+  it("returns 500 when db.update throws inside the transaction", async () => {
+    const res = await request(app)
+      .post(ROUTE)
+      .send({ status: "APPROVED" });
+
+    expect(res.status).toBe(500);
+  });
+
+  it("does not write a history row when the trip UPDATE fails", async () => {
+    await request(app)
+      .post(ROUTE)
+      .send({ status: "APPROVED" });
+
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("enters the transaction exactly once before rolling back", async () => {
+    await request(app)
+      .post(ROUTE)
+      .send({ status: "APPROVED" });
+
+    expect(state.transactionCallCount).toBe(1);
+  });
+});
+
+describe("SUBMITTED→APPROVED — transaction rollback when history insert throws", () => {
+  beforeEach(() => {
+    state.requestingUser = { ...state.requestingUser, id: 8, role: "ADMIN" };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "SUBMITTED", ownerId: 99 }),
+      ownerName: "Trip Owner",
+    };
+    state.updatedTripRow = makeTripRow({ status: "APPROVED" });
+    state.historyInsertShouldThrow = true;
+  });
+
+  it("returns 500 when the history insert throws inside the transaction", async () => {
+    const res = await request(app)
+      .post(ROUTE)
+      .send({ status: "APPROVED" });
+
+    expect(res.status).toBe(500);
+  });
+
+  it("rolls back the history insert so insertCallCount stays at zero", async () => {
+    await request(app)
+      .post(ROUTE)
+      .send({ status: "APPROVED" });
+
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("rolls back the trip UPDATE so updateCallCount stays at zero", async () => {
+    await request(app)
+      .post(ROUTE)
+      .send({ status: "APPROVED" });
+
+    // The transaction mock restores updateCallCount on error, confirming the
+    // trip status update is treated as rolled back even though db.update ran.
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  it("enters the transaction exactly once before rolling back", async () => {
+    await request(app)
+      .post(ROUTE)
+      .send({ status: "APPROVED" });
+
+    expect(state.transactionCallCount).toBe(1);
+  });
+});
+
+describe("APPROVED→REJECTED — transaction rollback when db.update throws", () => {
+  beforeEach(() => {
+    state.requestingUser = { ...state.requestingUser, id: 8, role: "ADMIN" };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "APPROVED", ownerId: 99, approverId: null }),
+      ownerName: "Trip Owner",
+    };
+    state.updatedTripRow = makeTripRow({ status: "REJECTED" });
+    state.updateShouldThrow = true;
+  });
+
+  it("returns 500 when db.update throws inside the transaction", async () => {
+    const res = await request(app)
+      .post(ROUTE)
+      .send({ status: "REJECTED", reason: "Missing receipts" });
+
+    expect(res.status).toBe(500);
+  });
+
+  it("does not write a history row when the trip UPDATE fails", async () => {
+    await request(app)
+      .post(ROUTE)
+      .send({ status: "REJECTED", reason: "Missing receipts" });
+
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("enters the transaction exactly once before rolling back", async () => {
+    await request(app)
+      .post(ROUTE)
+      .send({ status: "REJECTED", reason: "Missing receipts" });
+
+    expect(state.transactionCallCount).toBe(1);
+  });
+});
+
+describe("APPROVED→REJECTED — transaction rollback when history insert throws", () => {
+  beforeEach(() => {
+    state.requestingUser = { ...state.requestingUser, id: 8, role: "ADMIN" };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "APPROVED", ownerId: 99, approverId: null }),
+      ownerName: "Trip Owner",
+    };
+    state.updatedTripRow = makeTripRow({ status: "REJECTED" });
+    state.historyInsertShouldThrow = true;
+  });
+
+  it("returns 500 when the history insert throws inside the transaction", async () => {
+    const res = await request(app)
+      .post(ROUTE)
+      .send({ status: "REJECTED", reason: "Missing receipts" });
+
+    expect(res.status).toBe(500);
+  });
+
+  it("rolls back the history insert so insertCallCount stays at zero", async () => {
+    await request(app)
+      .post(ROUTE)
+      .send({ status: "REJECTED", reason: "Missing receipts" });
+
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("rolls back the trip UPDATE so updateCallCount stays at zero", async () => {
+    await request(app)
+      .post(ROUTE)
+      .send({ status: "REJECTED", reason: "Missing receipts" });
+
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  it("enters the transaction exactly once before rolling back", async () => {
+    await request(app)
+      .post(ROUTE)
+      .send({ status: "REJECTED", reason: "Missing receipts" });
+
+    expect(state.transactionCallCount).toBe(1);
+  });
+});
+
+describe("ACTIVE→SUBMITTED — transaction rollback when db.update throws", () => {
+  beforeEach(() => {
+    // Must be the trip owner to submit
+    state.requestingUser = { ...state.requestingUser, id: 99, role: "EMPLOYEE" };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "ACTIVE", ownerId: 99 }),
+      ownerName: "Trip Owner",
+    };
+    state.updatedTripRow = makeTripRow({ status: "SUBMITTED" });
+    state.updateShouldThrow = true;
+  });
+
+  it("returns 500 when db.update throws inside the transaction", async () => {
+    const res = await request(app)
+      .post(ROUTE)
+      .send({ status: "SUBMITTED" });
+
+    expect(res.status).toBe(500);
+  });
+
+  it("does not write a history row when the trip UPDATE fails", async () => {
+    await request(app)
+      .post(ROUTE)
+      .send({ status: "SUBMITTED" });
+
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("enters the transaction exactly once before rolling back", async () => {
+    await request(app)
+      .post(ROUTE)
+      .send({ status: "SUBMITTED" });
+
+    expect(state.transactionCallCount).toBe(1);
+  });
+});
+
+describe("ACTIVE→SUBMITTED — transaction rollback when history insert throws", () => {
+  beforeEach(() => {
+    // Must be the trip owner to submit
+    state.requestingUser = { ...state.requestingUser, id: 99, role: "EMPLOYEE" };
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "ACTIVE", ownerId: 99 }),
+      ownerName: "Trip Owner",
+    };
+    state.updatedTripRow = makeTripRow({ status: "SUBMITTED" });
+    state.historyInsertShouldThrow = true;
+  });
+
+  it("returns 500 when the history insert throws inside the transaction", async () => {
+    const res = await request(app)
+      .post(ROUTE)
+      .send({ status: "SUBMITTED" });
+
+    expect(res.status).toBe(500);
+  });
+
+  it("rolls back the history insert so insertCallCount stays at zero", async () => {
+    await request(app)
+      .post(ROUTE)
+      .send({ status: "SUBMITTED" });
+
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("rolls back the trip UPDATE so updateCallCount stays at zero", async () => {
+    await request(app)
+      .post(ROUTE)
+      .send({ status: "SUBMITTED" });
+
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  it("enters the transaction exactly once before rolling back", async () => {
+    await request(app)
+      .post(ROUTE)
+      .send({ status: "SUBMITTED" });
 
     expect(state.transactionCallCount).toBe(1);
   });
