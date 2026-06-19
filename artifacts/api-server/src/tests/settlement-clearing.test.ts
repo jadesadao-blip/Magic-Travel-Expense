@@ -107,6 +107,9 @@ const state = vi.hoisted(() => ({
   // When true, db.update(tripsTable).set(…).where(…).returning() throws
   // inside the transaction, simulating a failed trip-status UPDATE.
   updateShouldThrow: false,
+
+  // When true, generatePerDiemExpenses throws inside the DRAFT→ACTIVE transaction.
+  perDiemShouldThrow: false,
 }));
 
 // ---------------------------------------------------------------------------
@@ -194,6 +197,16 @@ vi.mock("../services/settlementCalculator", () => ({
   },
 }));
 
+// The DRAFT→ACTIVE path calls generatePerDiemExpenses inside the transaction.
+// Allow per-test control over whether it throws.
+vi.mock("../lib/perDiemExpenseGenerator", () => ({
+  generatePerDiemExpenses: async () => {
+    if (state.perDiemShouldThrow) {
+      throw new Error("per-diem generation failed");
+    }
+  },
+}));
+
 // ---------------------------------------------------------------------------
 // DB mock
 // ---------------------------------------------------------------------------
@@ -202,7 +215,17 @@ vi.mock("@workspace/db", () => {
   const db: any = {
     transaction: async function (callback: (tx: any) => Promise<unknown>) {
       state.transactionCallCount++;
-      return callback(db);
+      // Snapshot mutable counters before the callback so we can restore them
+      // on error, simulating Drizzle's transactional rollback semantics.
+      const snapshotInsertCallCount = state.insertCallCount;
+      const snapshotInsertedHistoryValues = state.insertedHistoryValues;
+      try {
+        return await callback(db);
+      } catch (err) {
+        state.insertCallCount = snapshotInsertCallCount;
+        state.insertedHistoryValues = snapshotInsertedHistoryValues;
+        throw err;
+      }
     },
 
     select: function (_fields?: unknown) {
@@ -423,6 +446,7 @@ beforeEach(() => {
   state.secondSettlementInsertThrows23505 = false;
   state.settlementInsertCallCount = 0;
   state.updateShouldThrow = false;
+  state.perDiemShouldThrow = false;
 });
 
 // ---------------------------------------------------------------------------
@@ -865,5 +889,65 @@ describe("APPROVED→CLEARED — concurrent-request race-condition guard", () =>
     // short-circuited before reaching the DB write.  The second call threw
     // a 23505 which the route translated into a 409 (asserted above).
     expect(state.settlementInsertCallCount).toBe(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// DRAFT→ACTIVE transaction rollback — generatePerDiemExpenses throws
+// ---------------------------------------------------------------------------
+//
+// generatePerDiemExpenses is called inside the same db.transaction as the
+// trip status UPDATE and the history INSERT.  If it throws, Drizzle rolls
+// back the transaction and no writes should be committed.
+// These tests verify that the route returns 500 and that no history row
+// was written (insertCallCount === 0) when per-diem generation fails.
+
+describe("DRAFT→ACTIVE — transaction rollback when generatePerDiemExpenses throws", () => {
+  beforeEach(() => {
+    // Use an ADMIN user so the blanket override (line 627 in trips.ts) applies
+    // and the DRAFT→ACTIVE transition is always allowed without needing to
+    // match ownerId to userId.
+    state.requestingUser = {
+      id: 7,
+      role: "ADMIN",
+      clerkUserId: "admin_clerk_user",
+      fullName: "Admin User",
+      email: null,
+    };
+    // Set the trip to DRAFT status so the DRAFT→ACTIVE branch is taken.
+    state.tripWithOwner = {
+      trip: makeTripRow({ status: "DRAFT", ownerId: 99 }),
+      ownerName: "Trip Owner",
+    };
+    // The UPDATE … RETURNING should give back an ACTIVE trip row.
+    state.updatedTripRow = makeTripRow({ status: "ACTIVE" });
+    // Arm the per-diem failure.
+    state.perDiemShouldThrow = true;
+  });
+
+  it("returns 500 when generatePerDiemExpenses throws inside the transaction", async () => {
+    const res = await request(app)
+      .post(ROUTE)
+      .send({ status: "ACTIVE" });
+
+    expect(res.status).toBe(500);
+  });
+
+  it("does not write a trip-status-history row when the transaction rolls back", async () => {
+    await request(app)
+      .post(ROUTE)
+      .send({ status: "ACTIVE" });
+
+    // The history INSERT is inside the same transaction as generatePerDiemExpenses.
+    // A rollback must leave insertCallCount at zero.
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("enters the transaction exactly once before rolling back", async () => {
+    await request(app)
+      .post(ROUTE)
+      .send({ status: "ACTIVE" });
+
+    expect(state.transactionCallCount).toBe(1);
   });
 });
