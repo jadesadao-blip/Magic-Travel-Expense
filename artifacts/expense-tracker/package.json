@@ -15,6 +15,7 @@
     "test": "TZ=America/New_York vitest run",
     "test:watch": "TZ=America/New_York vitest --watch",
     "test:e2e": "playwright test",
+    "test:e2e:tz": "TZ=America/New_York playwright test",
     "playwright:install": "playwright install chromium --with-deps"
   },
   "devDependencies": {
