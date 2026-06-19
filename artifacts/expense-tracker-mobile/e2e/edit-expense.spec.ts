@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { signInAs, getClerkToken } from "./session";
+import { toIso } from './helpers';
 
 /**
  * E2E coverage for the expense edit flow — two interaction paths:
@@ -32,13 +33,6 @@ import { signInAs, getClerkToken } from "./session";
  */
 
 const EMPLOYEE_EMAIL = "magic.employee@example.com";
-
-function toIso(daysFromToday: number): string {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() + daysFromToday);
-  d.setUTCHours(0, 0, 0, 0);
-  return d.toISOString();
-}
 
 /**
  * Make an authenticated same-origin API call from inside the signed-in page.

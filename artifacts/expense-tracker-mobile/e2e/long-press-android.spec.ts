@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { signInAs, getClerkToken } from "./session";
+import { toIso } from './helpers';
 
 /**
  * E2E coverage for the Android long-press action sheet on the trip detail screen.
@@ -27,13 +28,6 @@ const API_ORIGIN =
   (process.env.REPLIT_DEV_DOMAIN
     ? `https://${process.env.REPLIT_DEV_DOMAIN}`
     : "http://localhost:5000");
-
-function toIso(daysFromToday: number): string {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() + daysFromToday);
-  d.setUTCHours(0, 0, 0, 0);
-  return d.toISOString();
-}
 
 async function seedTripAndExpense(
   page: Page,

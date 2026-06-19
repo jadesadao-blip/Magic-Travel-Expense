@@ -3,6 +3,7 @@ import { signInAs, getClerkToken } from "./session";
 import { getUserIdByEmail, createSignInTicket } from "./clerk-backend";
 import { installExpoMetroProxy } from "./metro-proxy";
 import { todayString } from "@workspace/dates";
+import { toIso } from './helpers';
 
 /**
  * E2E coverage: a CLEARED trip's settlement summary shows the SAME stored
@@ -61,13 +62,6 @@ const WEB_ORIGIN =
   (process.env.REPLIT_EXPO_DEV_DOMAIN
     ? `https://${process.env.REPLIT_EXPO_DEV_DOMAIN}`
     : "http://localhost:5000");
-
-function toIso(daysFromToday: number): string {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() + daysFromToday);
-  d.setUTCHours(0, 0, 0, 0);
-  return d.toISOString();
-}
 
 // ---------------------------------------------------------------------------
 // Stored settlement shape (subset of GET /api/trips/:id/summary → settlement)

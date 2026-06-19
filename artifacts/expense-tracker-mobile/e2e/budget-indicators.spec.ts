@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { signInAs, getClerkToken } from "./session";
+import { toIso } from './helpers';
 
 /**
  * E2E coverage for the budget-indicator row in the mobile trip-detail timeline.
@@ -44,12 +45,6 @@ const API_ORIGIN =
     : "http://localhost:5000");
 
 /** ISO date for a day relative to today (0 = today, -1 = yesterday, …). */
-function toIso(daysFromToday: number): string {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() + daysFromToday);
-  d.setUTCHours(0, 0, 0, 0);
-  return d.toISOString();
-}
 
 /**
  * Read an element's inline backgroundColor (set by React Native Web) and

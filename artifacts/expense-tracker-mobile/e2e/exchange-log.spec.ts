@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { signInAs, getClerkToken } from "./session";
 import { todayString } from "@workspace/dates";
+import { toIso } from './helpers';
 
 /**
  * E2E coverage for the exchange log flow in the mobile app.
@@ -42,13 +43,6 @@ const API_ORIGIN =
   (process.env.REPLIT_DEV_DOMAIN
     ? `https://${process.env.REPLIT_DEV_DOMAIN}`
     : "http://localhost:5000");
-
-function toIso(daysFromToday: number): string {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() + daysFromToday);
-  d.setUTCHours(0, 0, 0, 0);
-  return d.toISOString();
-}
 
 // ---------------------------------------------------------------------------
 // Seed helpers

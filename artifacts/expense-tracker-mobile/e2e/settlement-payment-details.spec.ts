@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { signInAs, getClerkToken } from "./session";
 import { installExpoMetroProxy } from "./metro-proxy";
+import { toIso } from './helpers';
 
 /**
  * E2E coverage: settlement payment-detail fields on the mobile summary screen.
@@ -69,13 +70,6 @@ async function deleteTrip(token: string, tripId: number): Promise<void> {
     method: "DELETE",
     headers: { Authorization: `Bearer ${token}` },
   });
-}
-
-function toIso(daysFromToday: number): string {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() + daysFromToday);
-  d.setUTCHours(0, 0, 0, 0);
-  return d.toISOString();
 }
 
 // ---------------------------------------------------------------------------

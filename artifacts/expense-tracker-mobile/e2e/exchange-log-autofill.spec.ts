@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { signInAs, getClerkToken } from "./session";
+import { toIso } from './helpers';
 
 /**
  * E2E coverage for the live-rate auto-fill feature of ExchangeLogSheet.
@@ -36,13 +37,6 @@ const API_ORIGIN =
     : "http://localhost:5000");
 
 const MOCK_RATE = 18_500;
-
-function toIso(daysFromToday: number): string {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() + daysFromToday);
-  d.setUTCHours(0, 0, 0, 0);
-  return d.toISOString();
-}
 
 async function seedTrip(page: Page, token: string): Promise<{ tripId: number }> {
   const tripName = `Autofill E2E ${Date.now()}`;

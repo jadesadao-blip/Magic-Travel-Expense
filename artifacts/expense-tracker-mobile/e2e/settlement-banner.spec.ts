@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { signInAs, getClerkToken } from "./session";
 import { installExpoMetroProxy } from "./metro-proxy";
 import { todayString } from "@workspace/dates";
+import { toIso } from './helpers';
 
 /**
  * E2E coverage: settlement banner on the mobile trip detail screen for a
@@ -58,13 +59,6 @@ interface StoredSettlement {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-function toIso(daysFromToday: number): string {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() + daysFromToday);
-  d.setUTCHours(0, 0, 0, 0);
-  return d.toISOString();
-}
 
 async function apiPost<T>(token: string, path: string, body: unknown): Promise<T> {
   const res = await fetch(`${API_ORIGIN}${path}`, {
