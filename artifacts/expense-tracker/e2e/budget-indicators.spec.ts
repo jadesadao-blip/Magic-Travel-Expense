@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { signInAs } from "./session";
+import { todayString } from "@workspace/dates";
 
 /**
  * E2E coverage for the budget indicator widgets on the trip detail timeline:
@@ -40,10 +41,12 @@ const CAT_BUDGET = 1_000_000;
 const CAT_AMOUNTS = [500_000, 850_000, 1_200_000] as const;
 
 function toUtcDateOnly(daysFromToday: number): string {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() + daysFromToday);
-  d.setUTCHours(0, 0, 0, 0);
-  return d.toISOString().split("T")[0];
+  const d = new Date(todayString() + "T00:00:00");
+  d.setDate(d.getDate() + daysFromToday);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
 }
 
 function toUtcIso(daysFromToday: number): string {

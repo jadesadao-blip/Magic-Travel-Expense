@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { signInAs } from "./session";
 import { apiFetch, toIso } from "./helpers";
+import { todayString } from "@workspace/dates";
 
 /**
  * E2E coverage: the settlement banner (BalanceSummaryCard inside ExchangeLogCard)
@@ -56,9 +57,6 @@ interface StoredSettlement {
 // Seeding
 // ---------------------------------------------------------------------------
 
-function todayString(): string {
-  return new Date().toISOString().split("T")[0];
-}
 
 async function seedClearedTrip(
   page: Page,

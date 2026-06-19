@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { signInAs } from "./session";
 import { apiFetch, toIso, createTrip, addExpenseViaFab, openAddExpenseModal } from "./helpers";
+import { todayString } from "@workspace/dates";
 
 /**
  * E2E coverage for the expense editing flow via EditExpenseModal.
@@ -298,11 +299,9 @@ test("edit modal pre-fills with the existing expense values before any edits", a
   const originalDescription = `Pre-fill test ${Date.now()}`;
   const originalAmount = "123000";
 
-  // Today as YYYY-MM-DD (UTC) — this is what the modal's date input will show
+  // Today as YYYY-MM-DD (local) — this is what the modal's date input will show
   // because the create form defaults to today and the trip range includes today.
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
-  const todayStr = today.toISOString().split("T")[0];
+  const todayStr = todayString();
 
   try {
     const expenseId = await createExpenseViaUi(
