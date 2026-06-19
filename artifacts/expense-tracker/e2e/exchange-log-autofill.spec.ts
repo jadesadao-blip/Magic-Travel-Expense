@@ -436,6 +436,186 @@ test("server error on save shows a destructive toast and leaves the dialog open"
   }
 });
 
+// A minimal valid 1×1 PNG used as the mock receipt image.
+const PNG_1X1 = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+/** Wire three mocks every receipt-upload test needs.
+ *  1. POST /api/storage/uploads/request-url → fake { uploadURL, objectPath }
+ *  2. PUT  /fake-exchange-upload            → 200 OK (simulates cloud storage)
+ *  3. GET  /api/live-rate                   → instant 25000 rate (avoids the
+ *     real network call and its up-to-15s wait)
+ */
+async function setupReceiptUploadMocks(
+  page: Parameters<typeof createTrip>[0],
+): Promise<void> {
+  await page.route("**/api/storage/uploads/request-url", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        uploadURL: "/fake-exchange-upload",
+        objectPath: "/objects/uploads/test-user/fake-receipt.jpg",
+      }),
+    }),
+  );
+  await page.route("**/fake-exchange-upload", (route) =>
+    route.fulfill({ status: 200, body: "" }),
+  );
+  // Return a fast fake live rate so the hint appears immediately without the
+  // network hop (the live-rate endpoint can take up to 15 s in CI).
+  await page.route("**/api/live-rate**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ rate: 25000, fetchedAt: Date.now() }),
+    }),
+  );
+}
+
+test("attaching a receipt in the add-exchange dialog saves and shows the receipt thumb in the row", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await signInAs(page, EMPLOYEE_EMAIL);
+
+  const { tripId, tripName } = await createActiveTrip(page);
+  const note = `E2E-RECEIPT-ADD-${Date.now()}`;
+
+  try {
+    await setupReceiptUploadMocks(page);
+    await openAddExchangeDialog(page, tripId, tripName);
+
+    // Wait for the live-rate autofill to settle before interacting.
+    await expect(page.getByTestId("exchange-rate-hint")).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // Upload a receipt by setting a file on the hidden file input.
+    await page
+      .getByRole("dialog")
+      .locator('input[type="file"]')
+      .setInputFiles({
+        name: "receipt.jpg",
+        mimeType: "image/jpeg",
+        buffer: PNG_1X1,
+      });
+
+    // The count badge "1 ຮູບ" must appear confirming the thumbnail was added.
+    await expect(page.getByRole("dialog").getByText("1 ຮູບ")).toBeVisible({
+      timeout: 10_000,
+    });
+
+    // Fill required amounts with deterministic values (100 USD × 25,000 = 2,500,000 VND).
+    await page.getByTestId("input-exchange-from-amount").fill("100");
+    await page.getByTestId("input-exchange-rate").fill("25000");
+    await page.getByPlaceholder("ຮ້ານແລກເງິນ, ທີ່ຕັ້ງ...").fill(note);
+
+    await expect(page.getByTestId("exchange-received-amount")).toHaveText(
+      /2,500,000/,
+      { timeout: 5_000 },
+    );
+
+    // Save.
+    await page.getByRole("button", { name: "ບັນທຶກ", exact: true }).click();
+
+    // Dialog closes on success.
+    await expect(
+      page.getByRole("dialog").getByText("ເພີ່ມການແລກປ່ຽນເງິນ"),
+    ).toBeHidden({ timeout: 15_000 });
+
+    // The new row must appear and it must show the receipt thumb ("ໃບບິນ" button).
+    await expect(page.getByText(`· ${note}`)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTitle("ໃບບິນ").first()).toBeVisible({
+      timeout: 5_000,
+    });
+  } finally {
+    await apiFetch(page, "DELETE", `/trips/${tripId}`);
+  }
+});
+
+test("attaching a receipt in the edit-exchange dialog persists the thumb in the row", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await signInAs(page, EMPLOYEE_EMAIL);
+
+  const { tripId, tripName } = await createActiveTrip(page);
+  const note = `E2E-RECEIPT-EDIT-${Date.now()}`;
+
+  try {
+    // Seed an exchange log with no receipt so we can add one via the edit form.
+    const created = await apiFetch<{ id: number }>(
+      page,
+      "POST",
+      `/trips/${tripId}/exchange-logs`,
+      {
+        direction: "OUT",
+        exchangeDate: toIso(0),
+        fromCurrency: "USD",
+        fromAmount: 100,
+        toCurrency: "VND",
+        toAmount: 2_500_000,
+        exchangeRate: 25_000,
+        notes: note,
+      },
+    );
+    expect(created.status).toBe(201);
+
+    // Set up all mocks before navigating so that the live-rate intercept is
+    // active when the edit dialog opens and fires its live-rate fetch.
+    await setupReceiptUploadMocks(page);
+
+    // Navigate; the seeded entry must be visible.
+    await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("heading", { name: tripName })).toBeVisible();
+    const row = page.getByText(`· ${note}`);
+    await expect(row).toBeVisible({ timeout: 15_000 });
+
+    // Open the edit dialog.
+    await row.hover();
+    await page.getByTitle("ແກ້ໄຂ").click();
+    await expect(
+      page.getByRole("dialog").getByText("ແກ້ໄຂການແລກປ່ຽນເງິນ"),
+    ).toBeVisible({ timeout: 5_000 });
+
+    // Attach a receipt image.
+    await page
+      .getByRole("dialog")
+      .locator('input[type="file"]')
+      .setInputFiles({
+        name: "edit-receipt.jpg",
+        mimeType: "image/jpeg",
+        buffer: PNG_1X1,
+      });
+
+    // Count badge "1 ຮູບ" must appear, confirming the thumbnail was added.
+    await expect(page.getByRole("dialog").getByText("1 ຮູບ")).toBeVisible({
+      timeout: 10_000,
+    });
+
+    // Save the edit (amounts remain as seeded; only the receipt changed).
+    await page
+      .getByRole("button", { name: "ບັນທຶກການແກ້ໄຂ", exact: true })
+      .click();
+
+    // Dialog must close.
+    await expect(
+      page.getByRole("dialog").getByText("ແກ້ໄຂການແລກປ່ຽນເງິນ"),
+    ).toBeHidden({ timeout: 15_000 });
+
+    // The row must still be present and now show the receipt thumb.
+    await expect(row).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTitle("ໃບບິນ").first()).toBeVisible({
+      timeout: 5_000,
+    });
+  } finally {
+    await apiFetch(page, "DELETE", `/trips/${tripId}`);
+  }
+});
+
 test("deleting an exchange log removes it from the list", async ({ page }) => {
   await signInAs(page, EMPLOYEE_EMAIL);
 
