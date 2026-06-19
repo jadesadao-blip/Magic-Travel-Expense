@@ -228,7 +228,8 @@ DO $$ BEGIN
 EXCEPTION WHEN duplicate_object THEN null; END $$;--> statement-breakpoint
 DO $$ BEGIN
  ALTER TABLE "trip_collaborators" ADD CONSTRAINT "trip_collaborators_invited_by_users_id_fk" FOREIGN KEY ("invited_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;
-EXCEPTION WHEN duplicate_object THEN null; END $$;--> statement-breakpoint
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+
 CREATE INDEX IF NOT EXISTS "trip_status_history_trip_id_idx" ON "trip_status_history" USING btree ("trip_id");--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "exchange_logs_trip_id_idx" ON "exchange_logs" USING btree ("trip_id");--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "exchange_logs_date_idx" ON "exchange_logs" USING btree ("exchange_date");--> statement-breakpoint
@@ -240,29 +241,13 @@ CREATE INDEX IF NOT EXISTS "ai_jobs_requested_by_idx" ON "ai_jobs" USING btree (
 CREATE INDEX IF NOT EXISTS "ai_jobs_status_idx" ON "ai_jobs" USING btree ("status");--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "per_diem_records_trip_id_idx" ON "per_diem_records" USING btree ("trip_id");--> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "exchange_rate_cache_pair_idx" ON "exchange_rate_cache" USING btree ("from_currency","to_currency");--> statement-breakpoint
-DO $$ BEGIN
- ALTER TABLE "users" ADD CONSTRAINT "users_employee_level_id_employee_levels_id_fk" FOREIGN KEY ("employee_level_id") REFERENCES "public"."employee_levels"("id") ON DELETE no action ON UPDATE no action;
-EXCEPTION WHEN duplicate_object THEN null; END $$;--> statement-breakpoint
-DO $$ BEGIN
- ALTER TABLE "users" ADD CONSTRAINT "users_manager_id_users_id_fk" FOREIGN KEY ("manager_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;
-EXCEPTION WHEN duplicate_object THEN null; END $$;--> statement-breakpoint
-DO $$ BEGIN
- ALTER TABLE "trips" ADD CONSTRAINT "trips_approver_id_users_id_fk" FOREIGN KEY ("approver_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;
-EXCEPTION WHEN duplicate_object THEN null; END $$;--> statement-breakpoint
-DO $$ BEGIN
- ALTER TABLE "trips" ADD CONSTRAINT "trips_deleted_by_id_users_id_fk" FOREIGN KEY ("deleted_by_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;
-EXCEPTION WHEN duplicate_object THEN null; END $$;--> statement-breakpoint
-DO $$ BEGIN
- ALTER TABLE "daily_expenses" ADD CONSTRAINT "daily_expenses_advance_cash_sub_category_id_advance_cash_sub_categories_id_fk" FOREIGN KEY ("advance_cash_sub_category_id") REFERENCES "public"."advance_cash_sub_categories"("id") ON DELETE set null ON UPDATE no action;
-EXCEPTION WHEN duplicate_object THEN null; END $$;--> statement-breakpoint
-DO $$ BEGIN
- ALTER TABLE "daily_expenses" ADD CONSTRAINT "daily_expenses_recorded_by_user_id_users_id_fk" FOREIGN KEY ("recorded_by_user_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;
-EXCEPTION WHEN duplicate_object THEN null; END $$;--> statement-breakpoint
-DO $$ BEGIN
- ALTER TABLE "daily_expenses" ADD CONSTRAINT "daily_expenses_deleted_by_id_users_id_fk" FOREIGN KEY ("deleted_by_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;
-EXCEPTION WHEN duplicate_object THEN null; END $$;--> statement-breakpoint
+ALTER TABLE "users" ADD CONSTRAINT "users_employee_level_id_employee_levels_id_fk" FOREIGN KEY ("employee_level_id") REFERENCES "public"."employee_levels"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "users" ADD CONSTRAINT "users_manager_id_users_id_fk" FOREIGN KEY ("manager_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "trips" ADD CONSTRAINT "trips_approver_id_users_id_fk" FOREIGN KEY ("approver_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "trips" ADD CONSTRAINT "trips_deleted_by_id_users_id_fk" FOREIGN KEY ("deleted_by_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "daily_expenses" ADD CONSTRAINT "daily_expenses_advance_cash_sub_category_id_advance_cash_sub_categories_id_fk" FOREIGN KEY ("advance_cash_sub_category_id") REFERENCES "public"."advance_cash_sub_categories"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "daily_expenses" ADD CONSTRAINT "daily_expenses_recorded_by_user_id_users_id_fk" FOREIGN KEY ("recorded_by_user_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "daily_expenses" ADD CONSTRAINT "daily_expenses_deleted_by_id_users_id_fk" FOREIGN KEY ("deleted_by_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "trips_owner_id_status_idx" ON "trips" USING btree ("owner_id","status");--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "trips_start_date_idx" ON "trips" USING btree ("start_date");--> statement-breakpoint
-DO $$ BEGIN
- ALTER TABLE "trips" ADD CONSTRAINT "trips_project_code_unique" UNIQUE("project_code");
-EXCEPTION WHEN duplicate_object OR duplicate_table THEN null; END $$;
+ALTER TABLE "trips" ADD CONSTRAINT "trips_project_code_unique" UNIQUE("project_code");

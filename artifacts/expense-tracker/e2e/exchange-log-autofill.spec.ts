@@ -343,6 +343,99 @@ test("editing an exchange log persists updated values in the row", async ({
   }
 });
 
+test("same from/to currency shows a destructive toast and leaves the dialog open", async ({
+  page,
+}) => {
+  await signInAs(page, EMPLOYEE_EMAIL);
+
+  const { tripId, tripName } = await createActiveTrip(page);
+
+  try {
+    await openAddExchangeDialog(page, tripId, tripName);
+
+    // The dialog renders five <select> elements in order:
+    // day (0), month (1), year (2), fromCurrency (3), toCurrency (4).
+    // Change toCurrency to USD so it matches the default fromCurrency (USD).
+    const dialog = page.getByRole("dialog");
+    await dialog.locator("select").nth(4).selectOption("USD");
+
+    // Enter a from-amount then a rate so toAmount is also non-zero.
+    // (handleSave validates amounts before checking currency equality.)
+    await page.getByTestId("input-exchange-from-amount").fill("100");
+    await page.getByTestId("input-exchange-rate").fill("1");
+
+    await page.getByRole("button", { name: "ບັນທຶກ", exact: true }).click();
+
+    // Client-side guard: same-currency toast must appear.
+    await expect(page.getByText("ສະກຸນຕ້ອງຕ່າງກັນ").first()).toBeVisible({
+      timeout: 5_000,
+    });
+
+    // Dialog must remain open — no row was saved.
+    await expect(dialog.getByText("ເພີ່ມການແລກປ່ຽນເງິນ")).toBeVisible();
+  } finally {
+    await apiFetch(page, "DELETE", `/trips/${tripId}`);
+  }
+});
+
+test("server error on save shows a destructive toast and leaves the dialog open", async ({
+  page,
+}) => {
+  await signInAs(page, EMPLOYEE_EMAIL);
+
+  const { tripId, tripName } = await createActiveTrip(page);
+
+  try {
+    // Simulate the server's ±2% rate cross-check rejection so we can verify
+    // that the client surfaces server errors as destructive toasts without
+    // needing to craft a geometrically inconsistent payload.
+    await page.route(`**/trips/${tripId}/exchange-logs`, (route) => {
+      if (route.request().method() === "POST") {
+        route.fulfill({
+          status: 400,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error:
+              "toAmount ຕ້ອງຢູ່ໃນຂອບ ±2% ຂອງ fromAmount × exchangeRate",
+          }),
+        });
+      } else {
+        route.continue();
+      }
+    });
+
+    await openAddExchangeDialog(page, tripId, tripName);
+
+    // Wait for the live-rate hint or fallback before interacting.
+    await expect(
+      page
+        .getByTestId("exchange-rate-hint")
+        .or(page.getByTestId("exchange-rate-fallback")),
+    ).toBeVisible({ timeout: 15_000 });
+
+    await page.getByTestId("input-exchange-from-amount").fill("100");
+    await page.getByTestId("input-exchange-rate").fill("25000");
+
+    await page.getByRole("button", { name: "ບັນທຶກ", exact: true }).click();
+
+    // Server returns 400; client must show the failure toast.
+    await expect(page.getByText("ບັນທຶກລົ້ມເຫລວ").first()).toBeVisible({
+      timeout: 10_000,
+    });
+    // The server error message must also appear in the toast description.
+    await expect(page.getByText(/±2%/).first()).toBeVisible({
+      timeout: 5_000,
+    });
+
+    // Dialog must remain open — no row was saved.
+    await expect(
+      page.getByRole("dialog").getByText("ເພີ່ມການແລກປ່ຽນເງິນ"),
+    ).toBeVisible();
+  } finally {
+    await apiFetch(page, "DELETE", `/trips/${tripId}`);
+  }
+});
+
 test("deleting an exchange log removes it from the list", async ({ page }) => {
   await signInAs(page, EMPLOYEE_EMAIL);
 
