@@ -323,6 +323,17 @@ export function ExchangeFormBody({
     loadLiveRate(fromCurrency, toCurrency);
   }, [fromCurrency, toCurrency, loadLiveRate]);
 
+  // Periodic refresh: re-fetch the live rate every 60 s while the form is open.
+  // The effect's own cleanup clears the interval on unmount and whenever the
+  // currency pair changes (same lifecycle discipline as the retry timer).
+  useEffect(() => {
+    if (fromCurrency === toCurrency) return;
+    const id = setInterval(() => {
+      loadLiveRate(fromCurrency, toCurrency);
+    }, 60_000);
+    return () => clearInterval(id);
+  }, [fromCurrency, toCurrency, loadLiveRate]);
+
   // Cancel any pending retry and invalidate in-flight fetches on unmount.
   useEffect(() => {
     return () => {

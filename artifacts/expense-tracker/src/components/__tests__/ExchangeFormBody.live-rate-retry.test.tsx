@@ -322,3 +322,146 @@ describe("ExchangeFormBody – live-rate automatic retry", () => {
     expect(screen.queryByTestId("exchange-rate-fallback")).not.toBeInTheDocument();
   });
 });
+
+// ---------------------------------------------------------------------------
+// Periodic refresh (every 60 s)
+// ---------------------------------------------------------------------------
+
+describe("ExchangeFormBody – periodic live-rate refresh", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  // -------------------------------------------------------------------------
+  // 4. Periodic interval fires after 60 s and updates the displayed rate
+  // -------------------------------------------------------------------------
+  it("fires a second fetch after 60 s and updates the rate input", async () => {
+    // Mount fetch: success → rate 18 000
+    // 60 s refresh fetch: success → rate 18 500
+    fetchMock
+      .mockResolvedValueOnce(okResponse({ rate: 18_000, fetchedAt: Date.now() }))
+      .mockResolvedValueOnce(okResponse({ rate: 18_500, fetchedAt: Date.now() }));
+
+    render(<Wrapper />);
+
+    // Flush the initial fetch.
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // Rate auto-filled from first fetch.
+    expect(screen.getByTestId("input-exchange-rate")).toHaveValue("18,000");
+
+    // Advance 60 s — the periodic interval fires a fresh fetch.
+    await act(async () => {
+      vi.advanceTimersByTime(60_000);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // Rate input updates to the new market rate.
+    expect(screen.getByTestId("input-exchange-rate")).toHaveValue("18,500");
+  });
+
+  // -------------------------------------------------------------------------
+  // 5. Interval is cancelled when the component unmounts (no fetch at 60 s)
+  // -------------------------------------------------------------------------
+  it("cancels the 60 s interval when the component unmounts", async () => {
+    fetchMock.mockResolvedValue(okResponse({ rate: 18_000, fetchedAt: Date.now() }));
+
+    const consoleErrorSpy = vi.spyOn(console, "error");
+
+    const { unmount } = render(<Wrapper />);
+
+    // Flush the initial fetch.
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Unmount before the interval fires.
+    unmount();
+
+    // Advance past 60 s — the interval must NOT fire on an unmounted tree.
+    await act(async () => {
+      vi.advanceTimersByTime(65_000);
+      await Promise.resolve();
+    });
+
+    // Still exactly 1 fetch — interval was cleared on unmount.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+    consoleErrorSpy.mockRestore();
+  });
+
+  // -------------------------------------------------------------------------
+  // 6. Currency change resets the interval (old pair never fires at 60 s)
+  // -------------------------------------------------------------------------
+  it("cancels the old interval when the currency pair changes", async () => {
+    // All fetches succeed so no retry is scheduled.
+    fetchMock.mockResolvedValue(okResponse({ rate: 18_000, fetchedAt: Date.now() }));
+
+    render(<Wrapper />);
+
+    // Flush the initial USD → LAK fetch (t = 0 s).
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // At t = 30 s change the receiving currency to THB — this clears the old
+    // 60 s interval and starts a fresh one.
+    await act(async () => {
+      vi.advanceTimersByTime(30_000);
+    });
+
+    const toCurrencySelect = screen.getByDisplayValue("LAK");
+    await act(async () => {
+      fireEvent.change(toCurrencySelect, { target: { value: "THB" } });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    // Second fetch (USD → THB) fired immediately on currency change.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Advance another 30 s (total 60 s from mount, 30 s from currency change).
+    // The old USD → LAK interval at the 60 s mark should NOT fire (cancelled).
+    // The new USD → THB interval is only 30 s in, so it should not fire yet.
+    await act(async () => {
+      vi.advanceTimersByTime(30_000);
+      await Promise.resolve();
+    });
+
+    // No additional fetch — old interval was cancelled, new one hasn't reached 60 s.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Advance the remaining 30 s so the new USD → THB interval fires.
+    await act(async () => {
+      vi.advanceTimersByTime(30_000);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    // Third fetch (USD → THB refresh).
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const thirdUrl = fetchMock.mock.calls[2][0] as string;
+    expect(thirdUrl).toContain("from=USD");
+    expect(thirdUrl).toContain("to=THB");
+  });
+});
