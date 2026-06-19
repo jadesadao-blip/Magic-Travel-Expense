@@ -202,8 +202,13 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
       },
       onError: (err: unknown) => {
         const status = (err as { status?: number }).status;
+        const code = (err as { data?: { code?: string } })?.data?.code;
         if (status === 409) {
-          toast({ variant: "destructive", title: "ຄຳຂໍຊ້ຳກັນ", description: "ລາຍຈ່າຍນີ້ຖືກສົ່ງໄປແລ້ວ — ກະລຸນາລໍຖ້າຫຼືໂຫຼດໜ້າໃໝ່." });
+          if (code === "CONCURRENT_LOCK") {
+            toast({ variant: "destructive", title: "ກຳລັງບັນທຶກຢູ່", description: "ມີການບັນທຶກກຳລັງດຳເນີນຢູ່ — ກະລຸນາລໍຖ້າສັກຄູ່ແລ້ວລອງໃໝ່." });
+          } else {
+            toast({ variant: "destructive", title: "ຄຳຂໍຊ້ຳກັນ", description: "ລາຍຈ່າຍນີ້ຖືກສົ່ງໄປແລ້ວ — ກະລຸນາລໍຖ້າຫຼືໂຫຼດໜ້າໃໝ່." });
+          }
           return;
         }
         const msg =

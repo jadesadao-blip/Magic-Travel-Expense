@@ -186,7 +186,7 @@ router.post(
     }
 
     if (activeTripLocks.has(trip.id)) {
-      res.status(409).json({ error: "ມີຄຳຂໍກ່ອນໜ້ານີ້ກຳລັງດຳເນີນຢູ່ — concurrent request rejected" });
+      res.status(409).json({ code: "CONCURRENT_LOCK", error: "ມີຄຳຂໍກ່ອນໜ້ານີ້ກຳລັງດຳເນີນຢູ່ — concurrent request rejected" });
       return;
     }
     activeTripLocks.add(trip.id);
@@ -402,7 +402,7 @@ router.patch(
     }
 
     if (activeTripLocks.has(trip.id)) {
-      res.status(409).json({ error: "ມີຄຳຂໍກ່ອນໜ້ານີ້ກຳລັງດຳເນີນຢູ່ — concurrent request rejected" });
+      res.status(409).json({ code: "CONCURRENT_LOCK", error: "ມີຄຳຂໍກ່ອນໜ້ານີ້ກຳລັງດຳເນີນຢູ່ — concurrent request rejected" });
       return;
     }
     activeTripLocks.add(trip.id);

@@ -321,11 +321,19 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
       }
     } catch (err) {
       const status = (err as { status?: number }).status;
+      const code = (err as { data?: { code?: string } })?.data?.code;
       if (status === 409) {
-        showAlert(
-          "ຄຳຂໍຊ້ຳກັນ",
-          "ລາຍຈ່າຍນີ້ຖືກສົ່ງໄປແລ້ວ — ກະລຸນາລໍຖ້າຫຼືໂຫຼດໜ້າໃໝ່"
-        );
+        if (code === "CONCURRENT_LOCK") {
+          showAlert(
+            "ກຳລັງບັນທຶກຢູ່",
+            "ມີການບັນທຶກກຳລັງດຳເນີນຢູ່ — ກະລຸນາລໍຖ້າສັກຄູ່ແລ້ວລອງໃໝ່"
+          );
+        } else {
+          showAlert(
+            "ຄຳຂໍຊ້ຳກັນ",
+            "ລາຍຈ່າຍນີ້ຖືກສົ່ງໄປແລ້ວ — ກະລຸນາລໍຖ້າຫຼືໂຫຼດໜ້າໃໝ່"
+          );
+        }
       } else {
         showAlert(
           "ຂໍ້ຜິດພາດ",
