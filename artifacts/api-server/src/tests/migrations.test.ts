@@ -5,28 +5,17 @@
  * --------
  * 1. CREATE a disposable PostgreSQL database (migration_smoke_<timestamp>)
  *    whose drizzle.__drizzle_migrations table does not yet exist.
- * 2. Connect to it and bootstrap the "pre-migration" base tables — these
- *    existed before drizzle migration tracking began (created via drizzle push)
- *    and are referenced by ALTER TABLE statements in the migration SQL files.
- *    They must live in the public schema so that migration 0004's explicit
- *    `REFERENCES "public"."<table>"` FK constraints resolve correctly.
- * 3. Run drizzle's migrate() — the same function called by the server's
- *    runMigrations() — against this fresh database.  Because drizzle always
+ * 2. Run drizzle's migrate() — the same function called by the server's
+ *    runMigrations() — against this fresh database.  The 0000_baseline_tables
+ *    migration creates all original tables from scratch, and subsequent
+ *    migrations layer incremental changes on top.  Because drizzle always
  *    stores state in "drizzle"."__drizzle_migrations" (explicit schema,
  *    independent of search_path), a fresh database is required to guarantee
  *    an empty migration log.  A dedicated schema inside the shared database
  *    cannot satisfy this requirement.
- * 4. Assert every expected table and key column exists, including the 0006
+ * 3. Assert every expected table and key column exists, including the 0006
  *    multi-currency settlement columns.
- * 5. DROP the disposable database unconditionally on teardown.
- *
- * Why BASE_SCHEMA_SQL is still needed
- * ------------------------------------
- * The initial tables (users, trips, etc.) were created via `drizzle push`
- * before migration tracking started.  They do not appear in any migration
- * SQL file — only ALTER TABLE diffs against them do.  Until a "baseline"
- * migration is added to the chain, they must be created before migrate()
- * runs.  This is documented as a follow-up task.
+ * 4. DROP the disposable database unconditionally on teardown.
  *
  * NOTE: This test hits a real Postgres instance via DATABASE_URL and requires
  * CREATEDB privilege (which the postgres superuser has).
@@ -91,102 +80,11 @@ const MIGRATIONS_FOLDER = path.resolve(
   "../../../../lib/db/drizzle",
 );
 
-/**
- * The "pre-migration" base schema.
- *
- * These tables were created via `drizzle push` before migration tracking began.
- * The 0000 snapshot records their state; the SQL migration files contain only
- * incremental diffs (ALTER TABLE, etc.) against them.
- *
- * Columns added by migration files (e.g. budget_amount added by 0000) are
- * intentionally omitted so the migrations actually have something to do.
- *
- * NOTE: A follow-up task should add a proper "baseline" migration so that the
- * full schema is self-contained and does not require this handcrafted setup.
- */
-const BASE_SCHEMA_SQL = /* sql */ `
-  CREATE TABLE users (
-    id              serial PRIMARY KEY,
-    clerk_user_id   text NOT NULL UNIQUE,
-    employee_code   text,
-    full_name       text NOT NULL,
-    email           text,
-    role            text NOT NULL DEFAULT 'EMPLOYEE',
-    department      text,
-    created_at      timestamp with time zone NOT NULL DEFAULT now(),
-    updated_at      timestamp with time zone NOT NULL DEFAULT now()
-  );
-
-  CREATE TABLE trips (
-    id             serial PRIMARY KEY,
-    owner_id       integer NOT NULL,
-    trip_name      text NOT NULL,
-    destination    text,
-    start_date     date NOT NULL,
-    end_date       date NOT NULL,
-    base_currency  text NOT NULL DEFAULT 'LAK',
-    status         text NOT NULL DEFAULT 'DRAFT',
-    exchange_rates jsonb NOT NULL DEFAULT '[]',
-    created_at     timestamp with time zone NOT NULL DEFAULT now(),
-    updated_at     timestamp with time zone NOT NULL DEFAULT now()
-  );
-
-  CREATE TABLE budget_categories (
-    id               serial PRIMARY KEY,
-    trip_id          integer NOT NULL,
-    category_name    text NOT NULL,
-    allocated_amount double precision NOT NULL DEFAULT 0,
-    created_at       timestamp with time zone NOT NULL DEFAULT now()
-  );
-
-  CREATE TABLE master_categories (
-    id            serial PRIMARY KEY,
-    name          text NOT NULL,
-    display_order integer NOT NULL DEFAULT 0,
-    is_active     boolean NOT NULL DEFAULT true,
-    created_at    timestamp with time zone NOT NULL DEFAULT now(),
-    updated_at    timestamp with time zone NOT NULL DEFAULT now()
-  );
-
-  CREATE TABLE daily_expenses (
-    id            serial PRIMARY KEY,
-    trip_id       integer NOT NULL,
-    category_id   integer,
-    expense_date  date NOT NULL,
-    description   text NOT NULL DEFAULT '',
-    amount_paid   double precision NOT NULL DEFAULT 0,
-    currency      text NOT NULL DEFAULT 'LAK',
-    exchange_rate double precision NOT NULL DEFAULT 1,
-    amount_lak    double precision NOT NULL DEFAULT 0,
-    is_no_bill    boolean NOT NULL DEFAULT false,
-    remark        text,
-    created_at    timestamp with time zone NOT NULL DEFAULT now(),
-    updated_at    timestamp with time zone NOT NULL DEFAULT now()
-  );
-
-  CREATE TABLE attachments (
-    id         serial PRIMARY KEY,
-    expense_id integer NOT NULL,
-    file_type  text NOT NULL,
-    file_url   text NOT NULL,
-    created_at timestamp with time zone NOT NULL DEFAULT now()
-  );
-
-  CREATE TABLE trip_templates (
-    id            serial PRIMARY KEY,
-    name          text NOT NULL,
-    description   text,
-    base_currency text NOT NULL DEFAULT 'LAK',
-    categories    jsonb NOT NULL DEFAULT '[]',
-    created_at    timestamp with time zone NOT NULL DEFAULT now()
-  );
-`;
-
 // ---------------------------------------------------------------------------
 // Tables that must exist after all migrations have run
 // ---------------------------------------------------------------------------
 const EXPECTED_TABLES = [
-  // pre-tracking base tables
+  // created by migration 0000_baseline_tables
   "users",
   "trips",
   "budget_categories",
@@ -217,7 +115,7 @@ const EXPECTED_TABLES = [
 // Spot-check columns: key fields added by specific migrations
 // ---------------------------------------------------------------------------
 const EXPECTED_COLUMNS: Record<string, string[]> = {
-  // migration 0000
+  // migration 0000_add_budget_amount
   daily_expenses: [
     "budget_amount",
     // also added by 0004:
@@ -240,7 +138,7 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     "gender",
     "employee_level_id",
     "manager_id",
-    // push-only columns backfilled by migration 0007
+    // push-only columns present in baseline and backfilled by migration 0007
     "position",
     "default_exchange_rates",
   ],
@@ -259,7 +157,7 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
   master_categories: ["suggestions_mode", "sub_item_suggestions"],
   // migration 0005
   export_logs: ["user_id", "exported_at", "filters", "trip_count", "expense_count"],
-  // migration 0007 — push-only columns backfilled
+  // push-only columns present in baseline and backfilled by migration 0007
   budget_categories: ["sub_item", "currency", "rate_snapshot"],
   // migration 0006 — the primary regression target
   trip_settlements: [
@@ -298,20 +196,11 @@ describe("database migrations", () => {
     await adminClient.query(`CREATE DATABASE "${DB_NAME}"`);
     await adminClient.end();
 
-    // 2. Connect to the fresh database and bootstrap the pre-tracking base
-    //    tables in its public schema.  Migration 0004 contains FK constraints
-    //    that explicitly reference "public".<table>, so the base tables must
-    //    live here.
+    // 2. Run drizzle's migrate() against the fresh database.  The baseline
+    //    migration (0000_baseline_tables) creates the original tables, and
+    //    subsequent migrations layer incremental changes on top — no manual
+    //    schema setup is needed.
     const freshDbUrl = process.env.DATABASE_URL.replace(/\/[^/?]+(\?|$)/, `/${DB_NAME}$1`);
-    const setupClient = new Client({ connectionString: freshDbUrl });
-    await setupClient.connect();
-    await setupClient.query(BASE_SCHEMA_SQL);
-    await setupClient.end();
-
-    // 3. Run drizzle's migrate() — the same code path as runMigrations() on
-    //    the server.  The fresh database has no drizzle.__drizzle_migrations
-    //    table, so migrate() creates it and applies all SQL files in journal
-    //    order (derived from lib/db/drizzle/meta/_journal.json internally).
     pool = new Pool({ connectionString: freshDbUrl });
     const db = drizzle(pool);
     await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
@@ -337,7 +226,14 @@ describe("database migrations", () => {
   // Per-migration assertions
   // -------------------------------------------------------------------------
 
-  it("applies migration 0000: adds budget_amount to daily_expenses", async () => {
+  it("applies migration 0000_baseline_tables: creates base tables", async () => {
+    const tables = await getTablesInPublic(pool);
+    for (const table of ["users", "trips", "budget_categories", "master_categories", "daily_expenses", "attachments", "trip_templates"]) {
+      expect(tables, `Table "${table}" should exist after baseline migration`).toContain(table);
+    }
+  });
+
+  it("applies migration 0000_add_budget_amount: adds budget_amount to daily_expenses", async () => {
     const cols = await getColumnsForTable(pool, "daily_expenses");
     expect(cols).toContain("budget_amount");
   });

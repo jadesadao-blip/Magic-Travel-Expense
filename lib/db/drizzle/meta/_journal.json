@@ -5,54 +5,61 @@
     {
       "idx": 0,
       "version": "7",
+      "when": 1780830721000,
+      "tag": "0000_baseline_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
       "when": 1780830722888,
       "tag": "0000_add_budget_amount",
       "breakpoints": true
     },
     {
-      "idx": 1,
+      "idx": 2,
       "version": "7",
       "when": 1780886307939,
       "tag": "0001_early_toro",
       "breakpoints": true
     },
     {
-      "idx": 2,
+      "idx": 3,
       "version": "7",
       "when": 1780893414056,
       "tag": "0002_magical_vampiro",
       "breakpoints": true
     },
     {
-      "idx": 3,
+      "idx": 4,
       "version": "7",
       "when": 1780900490060,
       "tag": "0003_nosy_mindworm",
       "breakpoints": true
     },
     {
-      "idx": 4,
+      "idx": 5,
       "version": "7",
       "when": 1781153485487,
       "tag": "0004_next_purple_man",
       "breakpoints": true
     },
     {
-      "idx": 5,
+      "idx": 6,
       "version": "7",
       "when": 1749600000000,
       "tag": "0005_add_export_logs",
       "breakpoints": true
     },
     {
-      "idx": 6,
+      "idx": 7,
       "version": "7",
       "when": 1750262400000,
       "tag": "0006_trip_settlements_multicurrency",
       "breakpoints": true
     },
     {
-      "idx": 7,
+      "idx": 8,
       "version": "7",
       "when": 1750348800000,
       "tag": "0007_push_only_columns",
