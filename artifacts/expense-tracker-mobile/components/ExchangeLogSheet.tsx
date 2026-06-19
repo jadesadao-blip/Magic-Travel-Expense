@@ -26,15 +26,12 @@ import {
   View,
 } from "react-native";
 import { showAlert } from "@/utils/alert";
+import { todayString, formatDateInput } from "@/utils/date";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 
 const CURRENCIES = ["LAK", "USD", "THB", "EUR", "CNY", "KRW", "JPY", "VND", "SGD"];
 const NO_DECIMAL_CURRENCIES = ["LAK", "VND", "KRW", "JPY"];
-
-function todayString() {
-  return new Date().toISOString().split("T")[0];
-}
 
 function formatTime(ts: number): string {
   const d = new Date(ts);
@@ -339,13 +336,6 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
         isEditMode ? "ບໍ່ສາມາດແກ້ໄຂການແລກເງິນໄດ້" : "ບໍ່ສາມາດບັນທຶກການແລກເງິນໄດ້"
       );
     }
-  };
-
-  const formatDateInput = (text: string) => {
-    const clean = text.replace(/\D/g, "");
-    if (clean.length <= 4) return clean;
-    if (clean.length <= 6) return `${clean.slice(0, 4)}-${clean.slice(4)}`;
-    return `${clean.slice(0, 4)}-${clean.slice(4, 6)}-${clean.slice(6, 8)}`;
   };
 
   const s = makeStyles(colors);

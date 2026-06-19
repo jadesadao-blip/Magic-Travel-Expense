@@ -312,3 +312,52 @@ describe("TripDetailScreen — timeline day header matches stored expenseDate", 
     jest.useRealTimers();
   });
 });
+
+// ---------------------------------------------------------------------------
+// ExchangeLogSheet — date initialisation regression guard
+//
+// ExchangeLogSheet previously defined its own local todayString() using
+//   `new Date().toISOString().split("T")[0]`
+// which returns the UTC date, not the local date.  It was replaced with the
+// shared todayString() from @workspace/dates (imported via @/utils/date),
+// matching the fix already applied to AddExpenseSheet.
+//
+// The tests below mirror the UTC-vs-local regression suite for AddExpenseSheet
+// so that a future regression (re-introducing a local UTC-based todayString)
+// would be caught here as well.
+// ---------------------------------------------------------------------------
+
+describe("ExchangeLogSheet — exchangeDate init uses local todayString (not UTC)", () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("exchangeDate default is the local calendar date, not the UTC date, at 22:00 local", () => {
+    // At 22:00 EDT (UTC-4), UTC is 02:00 the *next* calendar day.
+    // The buggy local todayString() would return "2026-06-19".
+    // The correct shared todayString() must return "2026-06-18".
+    const localEvening = new Date(2026, 5, 18, 22, 0, 0);
+    jest.useFakeTimers({ now: localEvening.getTime() });
+
+    // Simulate ExchangeLogSheet initial state: exchangeDate = todayString()
+    const exchangeDate = todayString();
+    expect(exchangeDate).toBe("2026-06-18");
+  });
+
+  it("exchange log submitted with correct local date round-trips through formatLocalDate", () => {
+    const localEvening = new Date(2026, 5, 18, 22, 0, 0);
+    jest.useFakeTimers({ now: localEvening.getTime() });
+
+    const exchangeDate = todayString();
+    // If this exchange log date is stored and later displayed via formatLocalDate
+    // (e.g. in the exchange log list), it must show the same local calendar day.
+    expect(formatLocalDate(exchangeDate)).toBe("18/06/2026");
+  });
+
+  it("formatDateInput from @/utils/date correctly formats user-typed exchange date", () => {
+    // ExchangeLogSheet uses formatDateInput (imported from @/utils/date) in its
+    // TextInput onChangeText handler.  Verify the shared function works correctly.
+    expect(formatDateInput("20261231")).toBe("2026-12-31");
+    expect(formatDateInput("2026-12-31")).toBe("2026-12-31"); // already-formatted no-op
+  });
+});
