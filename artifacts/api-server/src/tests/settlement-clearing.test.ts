@@ -95,6 +95,14 @@ const state = vi.hoisted(() => ({
   // delete clears it; insert appends to it. Allows asserting exactly 1 row
   // remains after consecutive clears.
   settlementRows: [] as Record<string, unknown>[],
+
+  // When true, the SECOND call to db.insert(tripSettlementsTable).values()
+  // throws a PostgreSQL-style 23505 unique_violation error, simulating two
+  // concurrent CLEARED requests racing on the DB unique constraint.
+  secondSettlementInsertThrows23505: false,
+
+  // Tracks how many times db.insert(tripSettlementsTable).values() was called.
+  settlementInsertCallCount: 0,
 }));
 
 // ---------------------------------------------------------------------------
@@ -261,6 +269,15 @@ vi.mock("@workspace/db", () => {
       return {
         values: function (values: unknown) {
           if (table.__table === "tripSettlements") {
+            state.settlementInsertCallCount++;
+            if (
+              state.secondSettlementInsertThrows23505 &&
+              state.settlementInsertCallCount >= 2
+            ) {
+              const err = new Error("duplicate key value violates unique constraint");
+              (err as any).code = "23505";
+              return Promise.reject(err);
+            }
             state.insertedSettlementValues = values as Record<string, unknown>;
             state.settlementRows.push(values as Record<string, unknown>);
             state.settlementOps.push("insert");
@@ -396,6 +413,8 @@ beforeEach(() => {
   state.historyInsertShouldThrow = false;
   state.settlementOps = [];
   state.settlementRows = [];
+  state.secondSettlementInsertThrows23505 = false;
+  state.settlementInsertCallCount = 0;
 });
 
 // ---------------------------------------------------------------------------
@@ -737,5 +756,59 @@ describe("status update — atomic transaction", () => {
 
     expect(res.status).toBe(200);
     expect(state.transactionCallCount).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Race-condition guard — concurrent CLEARED requests
+// ---------------------------------------------------------------------------
+//
+// The route wraps all settlement DB writes in db.transaction and catches
+// PostgreSQL error code 23505 (unique_violation) outside it, returning 409.
+// These tests simulate two concurrent CLEARED requests and verify that
+// exactly one succeeds (200) while the racing duplicate is rejected (409).
+
+describe("APPROVED→CLEARED — concurrent-request race-condition guard", () => {
+  it("returns 200 for the first request and 409 for the concurrent duplicate that hits a 23505 error", async () => {
+    // Make the second settlement insert throw a PostgreSQL 23505 error.
+    // The mock increments settlementInsertCallCount on each call; once the
+    // second call arrives the mock rejects with { code: "23505" }, mirroring
+    // what Postgres does when a unique constraint is violated.
+    state.secondSettlementInsertThrows23505 = true;
+
+    const [res1, res2] = await Promise.all([
+      request(app).post(ROUTE).send({ status: "CLEARED", paymentMethod: "CASH" }),
+      request(app).post(ROUTE).send({ status: "CLEARED", paymentMethod: "CASH" }),
+    ]);
+
+    const statuses = [res1.status, res2.status].sort();
+    expect(statuses).toEqual([200, 409]);
+  });
+
+  it("the 409 response body contains an error field", async () => {
+    state.secondSettlementInsertThrows23505 = true;
+
+    const [res1, res2] = await Promise.all([
+      request(app).post(ROUTE).send({ status: "CLEARED", paymentMethod: "CASH" }),
+      request(app).post(ROUTE).send({ status: "CLEARED", paymentMethod: "CASH" }),
+    ]);
+
+    const conflict = res1.status === 409 ? res1 : res2;
+    expect(conflict.status).toBe(409);
+    expect(conflict.body).toHaveProperty("error");
+  });
+
+  it("the settlement insert is attempted exactly twice — first succeeds, second throws 23505", async () => {
+    state.secondSettlementInsertThrows23505 = true;
+
+    await Promise.all([
+      request(app).post(ROUTE).send({ status: "CLEARED", paymentMethod: "CASH" }),
+      request(app).post(ROUTE).send({ status: "CLEARED", paymentMethod: "CASH" }),
+    ]);
+
+    // Both requests entered the insert path; the counter proves neither
+    // short-circuited before reaching the DB write.  The second call threw
+    // a 23505 which the route translated into a 409 (asserted above).
+    expect(state.settlementInsertCallCount).toBe(2);
   });
 });
