@@ -204,7 +204,7 @@ function FormReceiptThumbnail({ url, onRemove }: { url: string; onRemove: () => 
 
 type ExchangeDirection = "OUT" | "IN";
 
-interface ExchangeFormFields {
+export interface ExchangeFormFields {
   direction: ExchangeDirection;
   exchangeDate: string;
   fromCurrency: string;
@@ -241,7 +241,7 @@ interface ExchangeFormBodyProps {
   onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
 }
 
-function ExchangeFormBody({
+export function ExchangeFormBody({
   fields, onChange, uploading, onUploadClick, fileRef, onFileChange,
 }: ExchangeFormBodyProps) {
   const { direction, exchangeDate, fromCurrency, fromAmount, toCurrency, notes, receiptUrls } = fields;
