@@ -470,6 +470,31 @@ describe("POST /api/trips/:tripId/status — approve/reject role guard", () => {
   });
 
   // -------------------------------------------------------------------------
+  // ADMIN — undo approval: reject a trip that is already in APPROVED state
+  //
+  // The route allows currentStatus==="APPROVED" && status==="REJECTED" via
+  // line 617 (isAssignedApprover path) and the blanket ADMIN override on
+  // line 627.  This test exercises that full APPROVED→REJECTED path.
+  // -------------------------------------------------------------------------
+
+  it("returns 200 when an ADMIN rejects an already-APPROVED trip", async () => {
+    state.requestingUser = { ...state.requestingUser, role: "ADMIN" };
+    // Trip is already APPROVED (not SUBMITTED)
+    state.tripWithOwner = {
+      trip: makeSubmittedTrip({ status: "APPROVED" }),
+      ownerName: "Trip Owner",
+    };
+    state.updatedTripRow = makeSubmittedTrip({ status: "REJECTED", rejectionNote: "Undo approval" });
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "REJECTED", reason: "Undo approval" });
+
+    expect(res.status).toBe(200);
+    expect(state.updateCallCount).toBe(1);
+  });
+
+  // -------------------------------------------------------------------------
   // ADMIN — override when a different specific approverId is assigned
   //
   // When approverId is set to another user, isAssignedApprover becomes false
