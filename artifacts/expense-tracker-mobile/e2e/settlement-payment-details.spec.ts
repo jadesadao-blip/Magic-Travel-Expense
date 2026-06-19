@@ -20,8 +20,8 @@ import { toIso } from './helpers';
  *   2. BANK_TRANSFER + bankReference, no paymentNote
  *      Verifies "ໂອນທະນາຄານ" label, ref row visible, note row absent.
  *
- *   3. SALARY_DEDUCTION, no bankReference, no paymentNote
- *      Verifies "ຫັກເງິນເດືອນ" label, both ref and note rows absent.
+ *   3. SALARY_DEDUCTION + paymentNote (required by the API), no bankReference
+ *      Verifies "ຫັກຈາກເງິນເດືອນ" label, ref row absent, note row visible.
  *
  * Seeding (minimal, just enough for the settlement card to render):
  *   - A trip with one "ເງິນແຮ" category (required for the web exchange-log
@@ -249,11 +249,16 @@ test(
 );
 
 // ---------------------------------------------------------------------------
-// Scenario 3: SALARY_DEDUCTION — no bankReference, no paymentNote
+// Scenario 3: SALARY_DEDUCTION — no bankReference (paymentNote required by API)
+//
+// The API rejects SALARY_DEDUCTION without a paymentNote (validation guard),
+// so a note is provided here. The test verifies the SALARY_DEDUCTION label
+// renders, the bank-reference row is absent, and the payment-note row is
+// visible with the seeded value.
 // ---------------------------------------------------------------------------
 
 test(
-  "settlement-payment-method shows SALARY_DEDUCTION label; ref and note both absent",
+  "settlement-payment-method shows SALARY_DEDUCTION label; bank-reference row absent, note visible",
   async ({ browser }) => {
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
@@ -264,6 +269,8 @@ test(
     const tripId = await seedClearedTrip(token, {
       label: "SALARY_DEDUCTION",
       paymentMethod: "SALARY_DEDUCTION",
+      // paymentNote is required by the API for SALARY_DEDUCTION
+      paymentNote: "ຫັກເງິນເດືອນ mobile e2e",
     });
 
     try {
@@ -279,17 +286,20 @@ test(
         "SALARY_DEDUCTION label should read ຫັກຈາກເງິນເດືອນ",
       ).toHaveText("ຫັກຈາກເງິນເດືອນ");
 
-      // Bank reference — must NOT be rendered when not set.
+      // Bank reference — must NOT be rendered when no reference was set.
       await expect(
         page.getByTestId("settlement-bank-reference"),
         "bank reference row must be absent when no reference was set",
       ).not.toBeVisible();
 
-      // Payment note — must NOT be rendered when not set.
-      await expect(
-        page.getByTestId("settlement-payment-note"),
-        "payment note row must be absent when no note was set",
-      ).not.toBeVisible();
+      // Payment note — must be visible since it was provided (required by API).
+      const noteEl = page.getByTestId("settlement-payment-note");
+      await expect(noteEl, "payment note row should be visible").toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(noteEl, "payment note text should match seeded value").toHaveText(
+        "ຫັກເງິນເດືອນ mobile e2e",
+      );
     } finally {
       await deleteTrip(token, tripId);
       await ctx.close();
