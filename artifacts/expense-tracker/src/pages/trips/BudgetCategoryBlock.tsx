@@ -223,11 +223,6 @@ export default function BudgetCategoryBlock({
             </SelectContent>
           </Select>
         </div>
-        {blockIsAutoManaged && (
-          <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary border border-primary/20 font-semibold shrink-0">
-            AUTO
-          </span>
-        )}
         {accommodationProps && (
           <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-600 border border-sky-500/20 font-semibold shrink-0 flex items-center gap-1">
             <BedDouble className="w-3 h-3" />
