@@ -341,6 +341,11 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
             "ລາຍຈ່າຍນີ້ຖືກສົ່ງໄປແລ້ວ — ກະລຸນາລໍຖ້າຫຼືໂຫຼດໜ້າໃໝ່"
           );
         }
+      } else if (err instanceof TypeError || status == null) {
+        showAlert(
+          "ບໍ່ມີການເຊື່ອມຕໍ່",
+          "ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ ແລ້ວລອງໃໝ່ອີກຄັ້ງ"
+        );
       } else {
         showAlert(
           "ຂໍ້ຜິດພາດ",

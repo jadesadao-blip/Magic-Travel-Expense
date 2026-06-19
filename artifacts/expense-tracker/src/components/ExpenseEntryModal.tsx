@@ -211,6 +211,10 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
           }
           return;
         }
+        if (err instanceof TypeError || status == null) {
+          toast({ variant: "destructive", title: "ບໍ່ມີການເຊື່ອມຕໍ່", description: "ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ ແລ້ວລອງໃໝ່ອີກຄັ້ງ." });
+          return;
+        }
         const msg =
           (err as { data?: { error?: string } })?.data?.error ||
           "ບໍ່ສາມາດບັນທຶກໄດ້.";
