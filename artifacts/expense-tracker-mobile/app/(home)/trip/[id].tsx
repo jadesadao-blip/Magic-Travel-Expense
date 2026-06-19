@@ -4,7 +4,6 @@ import {
   useDeleteExpense,
   useTransitionTripStatus,
   useGetTripSummary,
-  useGetCurrentUser,
   getGetTripQueryKey,
   getGetTripTimelineQueryKey,
   getGetTripSummaryQueryKey,
@@ -560,7 +559,6 @@ export default function TripDetailScreen() {
     isRefetching,
   } = useGetTripTimeline(tripId);
 
-  const { data: currentUser } = useGetCurrentUser();
   const isCleared = trip?.status === "CLEARED";
   const isSubmittable = trip?.status === "ACTIVE" || trip?.status === "DRAFT";
   const { data: summary } = useGetTripSummary(tripId, {
