@@ -854,6 +854,78 @@ describe("checkEnvVars()", () => {
     warnSpy.mockRestore();
   });
 
+  it("warns about BACKFILL_FAILURE_THRESHOLD when it is set to a non-numeric string", () => {
+    process.env.NODE_ENV = "production";
+    process.env.BACKFILL_SLACK_WEBHOOK_URL = "https://hooks.slack.com/test";
+    process.env.BACKFILL_LOGS_URL = "https://logs.example.com";
+    process.env.BACKFILL_FAILURE_THRESHOLD = "abc";
+    process.env.BACKFILL_JOB_NAME = "prod-backfill";
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    checkEnvVars();
+
+    expect(warnSpy).toHaveBeenCalledOnce();
+    const message: string = warnSpy.mock.calls[0][0];
+    expect(message).toContain("BACKFILL_FAILURE_THRESHOLD");
+    expect(message).toContain("abc");
+    expect(message).toContain("0");
+    warnSpy.mockRestore();
+  });
+
+  it("warns about BACKFILL_FAILURE_THRESHOLD when it is set to a negative integer", () => {
+    process.env.NODE_ENV = "production";
+    process.env.BACKFILL_SLACK_WEBHOOK_URL = "https://hooks.slack.com/test";
+    process.env.BACKFILL_LOGS_URL = "https://logs.example.com";
+    process.env.BACKFILL_FAILURE_THRESHOLD = "-1";
+    process.env.BACKFILL_JOB_NAME = "prod-backfill";
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    checkEnvVars();
+
+    expect(warnSpy).toHaveBeenCalledOnce();
+    const message: string = warnSpy.mock.calls[0][0];
+    expect(message).toContain("BACKFILL_FAILURE_THRESHOLD");
+    expect(message).toContain("-1");
+    expect(message).toContain("0");
+    warnSpy.mockRestore();
+  });
+
+  it("warns about BACKFILL_FAILURE_THRESHOLD when it is set to a float", () => {
+    process.env.NODE_ENV = "production";
+    process.env.BACKFILL_SLACK_WEBHOOK_URL = "https://hooks.slack.com/test";
+    process.env.BACKFILL_LOGS_URL = "https://logs.example.com";
+    process.env.BACKFILL_FAILURE_THRESHOLD = "1.5";
+    process.env.BACKFILL_JOB_NAME = "prod-backfill";
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    checkEnvVars();
+
+    expect(warnSpy).toHaveBeenCalledOnce();
+    const message: string = warnSpy.mock.calls[0][0];
+    expect(message).toContain("BACKFILL_FAILURE_THRESHOLD");
+    expect(message).toContain("1.5");
+    expect(message).toContain("0");
+    warnSpy.mockRestore();
+  });
+
+  it("invalid BACKFILL_FAILURE_THRESHOLD is included in the consolidated warning with other missing vars", () => {
+    process.env.NODE_ENV = "production";
+    delete process.env.BACKFILL_SLACK_WEBHOOK_URL;
+    process.env.BACKFILL_LOGS_URL = "https://logs.example.com";
+    process.env.BACKFILL_FAILURE_THRESHOLD = "bad";
+    process.env.BACKFILL_JOB_NAME = "prod-backfill";
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    checkEnvVars();
+
+    expect(warnSpy).toHaveBeenCalledOnce();
+    const message: string = warnSpy.mock.calls[0][0];
+    expect(message).toContain("BACKFILL_SLACK_WEBHOOK_URL");
+    expect(message).toContain("BACKFILL_FAILURE_THRESHOLD");
+    expect(message).toContain("bad");
+    warnSpy.mockRestore();
+  });
+
   it("warns about BACKFILL_JOB_NAME when it is absent and includes the fallback-label hint", () => {
     process.env.NODE_ENV = "production";
     process.env.BACKFILL_SLACK_WEBHOOK_URL = "https://hooks.slack.com/test";

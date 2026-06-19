@@ -167,6 +167,15 @@ export function checkEnvVars(): void {
       name: "BACKFILL_FAILURE_THRESHOLD",
       hint: "defaults to 0 — any single trip failure will be fatal",
     });
+  } else {
+    const raw = process.env.BACKFILL_FAILURE_THRESHOLD;
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n < 0) {
+      missing.push({
+        name: "BACKFILL_FAILURE_THRESHOLD",
+        hint: `"${raw}" is not a non-negative integer — falling back to 0`,
+      });
+    }
   }
 
   if (!process.env.BACKFILL_JOB_NAME) {
