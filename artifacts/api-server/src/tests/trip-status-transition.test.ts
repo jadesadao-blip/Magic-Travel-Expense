@@ -59,6 +59,13 @@ const state = vi.hoisted(() => ({
   selectCallCount: 0,
   updateCallCount: 0,
   insertCallCount: 0,
+
+  // CLEARED-path support: counts select().from().where() calls (no innerJoin)
+  nonJoinSelectCount: 0,
+  // advance_cash_records aggregate total (LAK) for CLEARED tests
+  advanceTotalLak: 0,
+  // When true the first non-join where() resolves to the advance cash aggregate
+  clearedMode: false,
 }));
 
 // ---------------------------------------------------------------------------
@@ -112,6 +119,22 @@ vi.mock("../lib/tripPermissions", () => ({
 
 vi.mock("../lib/notifications", () => ({
   createNotification: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("../services/settlementCalculator", () => ({
+  calculateTripSettlement: async () => ({
+    advance_usd: 0,
+    exchanged_usd: 0,
+    remaining_usd: 0,
+    advance_fcy: 0,
+    spent_fcy: 0,
+    remaining_fcy: 0,
+    returned_fcy_as_usd: 0,
+    returned_fcy_amount: 0,
+    total_returned_usd: 0,
+    net_expense_usd: 0,
+    fcy_code: null,
+  }),
 }));
 
 vi.mock("../lib/tripData", () => ({
@@ -184,11 +207,26 @@ vi.mock("@workspace/db", () => ({
             },
             where: function () {
               state.selectCallCount++;
-              // budgetCategoriesTable SELECT
+              state.nonJoinSelectCount++;
+              // First non-join where() in CLEARED mode = advance_cash_records aggregate.
+              // All other calls = budgetCategoriesTable (or similar) — return [] via orderBy.
+              const isAdvanceCash = state.clearedMode && state.nonJoinSelectCount === 1;
+              const resolved: unknown[] = isAdvanceCash
+                ? [{ total: state.advanceTotalLak }]
+                : [];
+              // Return an object that is both thenable (direct await) and has orderBy()
+              // so both query shapes used by the route are satisfied.
               return {
-                orderBy: function () {
-                  return Promise.resolve([]);
+                then(
+                  onFulfilled: (v: unknown[]) => unknown,
+                  onRejected?: (e: unknown) => unknown,
+                ) {
+                  return Promise.resolve(resolved).then(onFulfilled, onRejected);
                 },
+                catch(onRejected: (e: unknown) => unknown) {
+                  return Promise.resolve(resolved).catch(onRejected);
+                },
+                orderBy: () => Promise.resolve([]),
               };
             },
           };
@@ -219,6 +257,14 @@ vi.mock("@workspace/db", () => ({
       return {
         values: function (_vals: unknown) {
           state.insertCallCount++;
+          return Promise.resolve([]);
+        },
+      };
+    },
+
+    delete: function (_table: unknown) {
+      return {
+        where: function () {
           return Promise.resolve([]);
         },
       };
@@ -297,6 +343,9 @@ describe("POST /api/trips/:tripId/status — approve/reject role guard", () => {
     state.selectCallCount = 0;
     state.updateCallCount = 0;
     state.insertCallCount = 0;
+    state.nonJoinSelectCount = 0;
+    state.advanceTotalLak = 0;
+    state.clearedMode = false;
     state.collabRole = null;
     state.tripWithOwner = {
       trip: makeSubmittedTrip(),
@@ -502,6 +551,94 @@ describe("POST /api/trips/:tripId/status — approve/reject role guard", () => {
       .send({ status: "REJECTED" });
 
     expect(res.status).toBe(400);
+    expect(state.updateCallCount).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// APPROVED → CLEARED transition
+// ---------------------------------------------------------------------------
+
+function makeApprovedTrip(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 10,
+    ownerId: 1,
+    tripName: "Test Trip",
+    destination: "Vientiane",
+    startDate: "2025-07-01",
+    endDate: "2025-07-07",
+    baseCurrency: "LAK",
+    status: "APPROVED",
+    approverId: null,
+    rejectionNote: null,
+    exchangeRates: [],
+    createdAt: "2025-06-01T00:00:00Z",
+    ...overrides,
+  };
+}
+
+describe("POST /api/trips/:tripId/status — APPROVED → CLEARED", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.selectCallCount = 0;
+    state.updateCallCount = 0;
+    state.insertCallCount = 0;
+    state.nonJoinSelectCount = 0;
+    state.advanceTotalLak = 0;
+    state.clearedMode = true;
+    state.collabRole = null;
+    state.tripWithOwner = {
+      trip: makeApprovedTrip(),
+      ownerName: "Trip Owner",
+    };
+    state.updatedTripRow = makeApprovedTrip({ status: "CLEARED" });
+    state.requestingUser = {
+      id: 7,
+      role: "FINANCE",
+      clerkUserId: "finance_clerk_user",
+      fullName: "Finance User",
+      email: null,
+    };
+  });
+
+  // -------------------------------------------------------------------------
+  // Success: FINANCE clears an APPROVED trip
+  // -------------------------------------------------------------------------
+
+  it("returns 200 when a FINANCE user clears an APPROVED trip with a paymentMethod", async () => {
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
+
+    expect(res.status).toBe(200);
+    expect(state.updateCallCount).toBe(1);
+  });
+
+  // -------------------------------------------------------------------------
+  // Validation: paymentMethod is required
+  // -------------------------------------------------------------------------
+
+  it("returns 400 when a FINANCE user tries to clear without a paymentMethod", async () => {
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "CLEARED" });
+
+    expect(res.status).toBe(400);
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  // -------------------------------------------------------------------------
+  // Access control: non-FINANCE EMPLOYEE cannot clear
+  // -------------------------------------------------------------------------
+
+  it("returns 403 when a plain EMPLOYEE tries to clear an APPROVED trip", async () => {
+    state.requestingUser = { ...state.requestingUser, role: "EMPLOYEE" };
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "CASH" });
+
+    expect(res.status).toBe(403);
     expect(state.updateCallCount).toBe(0);
   });
 });
