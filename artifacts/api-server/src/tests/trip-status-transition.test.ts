@@ -590,6 +590,23 @@ describe("POST /api/trips/:tripId/status — approve/reject role guard", () => {
     expect(state.updateCallCount).toBe(1);
   });
 
+  it("returns 200 when a SUPER_ADMIN approves a SUBMITTED trip that has a different assigned approver", async () => {
+    state.requestingUser = { ...state.requestingUser, role: "SUPER_ADMIN", id: 99 };
+    // approverId 42 is NOT the requesting user (99)
+    state.tripWithOwner = {
+      trip: makeSubmittedTrip({ approverId: 42 }),
+      ownerName: "Trip Owner",
+    };
+    state.updatedTripRow = makeSubmittedTrip({ status: "APPROVED", approverId: 42 });
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "APPROVED" });
+
+    expect(res.status).toBe(200);
+    expect(state.updateCallCount).toBe(1);
+  });
+
   // -------------------------------------------------------------------------
   // SUPER_ADMIN — undo approval: reject a trip that is already in APPROVED state
   //
