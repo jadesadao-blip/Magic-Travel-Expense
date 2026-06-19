@@ -263,6 +263,7 @@ function ExchangeFormBody({
   const rateAutoRef = useRef(true);
   const didInitRef = useRef(false);
   const fetchSeqRef = useRef(0);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fieldsRef = useRef(fields);
   fieldsRef.current = fields;
 
@@ -278,12 +279,19 @@ function ExchangeFormBody({
     return Number(v.toFixed(dec)).toString();
   };
 
-  const loadLiveRate = useCallback(async (from: string, to: string) => {
+  const loadLiveRate = useCallback(async (from: string, to: string, isRetry = false) => {
     if (from === to) return;
     const seq = ++fetchSeqRef.current;
     setRateFetching(true);
     const result = await fetchLiveRateFromApi(from, to);
     if (seq !== fetchSeqRef.current) return;
+    if (result.rate === null && !isRetry) {
+      retryTimerRef.current = setTimeout(() => {
+        retryTimerRef.current = null;
+        loadLiveRate(from, to, true);
+      }, 3000);
+      return;
+    }
     setLiveRate(result.rate);
     setRateFetching(false);
   }, []);
@@ -291,6 +299,10 @@ function ExchangeFormBody({
   // Initialise on mount (seed rate from existing amounts when editing) and
   // reset/refetch whenever the currency pair changes.
   useEffect(() => {
+    if (retryTimerRef.current !== null) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
     if (!didInitRef.current) {
       didInitRef.current = true;
       const f = parseFloat(fieldsRef.current.fromAmount) || 0;
@@ -310,6 +322,16 @@ function ExchangeFormBody({
     setRateFetching(false);
     loadLiveRate(fromCurrency, toCurrency);
   }, [fromCurrency, toCurrency, loadLiveRate]);
+
+  // Cancel any pending retry and invalidate in-flight fetches on unmount.
+  useEffect(() => {
+    return () => {
+      if (retryTimerRef.current !== null) {
+        clearTimeout(retryTimerRef.current);
+      }
+      ++fetchSeqRef.current;
+    };
+  }, []);
 
   // Auto-fill the rate from the live market rate until the user edits it.
   useEffect(() => {
