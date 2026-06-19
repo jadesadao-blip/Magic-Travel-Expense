@@ -670,75 +670,89 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
   // writes in a single transaction so that a failure in any step rolls back
   // all of them — no trip can end up in a new status without a matching
   // history entry, and no partial settlement write can occur.
-  const [updated] = await db.transaction(async (tx) => {
-    const [txUpdated] = await tx
-      .update(tripsTable)
-      .set({ status, ...noteUpdate, ...approverUpdate })
-      .where(eq(tripsTable.id, params.data.tripId))
-      .returning();
+  // The try/catch outside the transaction surfaces a PostgreSQL 23505
+  // (unique_violation) as a 409 when two concurrent CLEARED requests race.
+  let updated: typeof tripsTable.$inferSelect;
+  try {
+    [updated] = await db.transaction(async (tx) => {
+      const [txUpdated] = await tx
+        .update(tripsTable)
+        .set({ status, ...noteUpdate, ...approverUpdate })
+        .where(eq(tripsTable.id, params.data.tripId))
+        .returning();
 
-    await tx.insert(tripStatusHistoryTable).values({
-      tripId: txUpdated.id,
-      fromStatus: currentStatus,
-      toStatus: status,
-      changedById: user.id,
-      changedByName: user.fullName,
-      note: status === "REJECTED" ? (reason ?? null) : null,
-    });
-
-    // When transitioning to CLEARED, create (or replace) a settlement record.
-    // Reuse the figures computed during settlement validation above.
-    if (status === "CLEARED" && clearedSettlement && clearedMc) {
-      const { actualTotalLak, advanceAmountLak, settlementAmount } = clearedSettlement;
-      const settlementFormula = `actualTotalLak(${actualTotalLak}) - advanceAmountLak(${advanceAmountLak})`;
-      const resolvedPaymentMethod = paymentMethod!.trim();
-
-      // Use the pre-computed multi-currency breakdown (computed before DB writes,
-      // so a failure there never leaves the trip in a partially-written state).
-      const mc = clearedMc;
-      // Numeric columns are stored as strings; map calculator output → DB columns.
-      // scale=2 for amounts, scale=4 for the closing rate.
-      const num2 = (v: number): string => (Number.isFinite(v) ? v.toFixed(2) : "0.00");
-      // Closing rate = USD obtained per unit of FCY when converting leftover FCY
-      // back to USD (IN exchanges). Null when no FCY was returned.
-      const closingRate =
-        mc.returned_fcy_amount > 0
-          ? (mc.returned_fcy_as_usd / mc.returned_fcy_amount).toFixed(4)
-          : null;
-
-      await tx
-        .delete(tripSettlementsTable)
-        .where(eq(tripSettlementsTable.tripId, txUpdated.id));
-
-      await tx.insert(tripSettlementsTable).values({
+      await tx.insert(tripStatusHistoryTable).values({
         tripId: txUpdated.id,
-        actualTotalLak,
-        advanceAmountLak,
-        settlementAmount,
-        settlementFormula,
-        paymentMethod: resolvedPaymentMethod,
-        bankReference: bankReference?.trim() || null,
-        paymentNote: paymentNote?.trim() || null,
-        settledById: user.id,
-        settledAt: new Date(),
-        // Multi-currency breakdown (same source as settlement-preview)
-        advanceUsd: num2(mc.advance_usd),
-        exchangedUsd: num2(mc.exchanged_usd),
-        remainingUsd: num2(mc.remaining_usd),
-        advanceFcy: num2(mc.advance_fcy),
-        spentFcy: num2(mc.spent_fcy),
-        remainingFcy: num2(mc.remaining_fcy),
-        returnedFcyAsUsd: num2(mc.returned_fcy_as_usd),
-        returnedFcy: num2(mc.returned_fcy_amount),
-        returnedUsd: num2(mc.total_returned_usd),
-        netExpenseUsd: num2(mc.net_expense_usd),
-        fcyCode: mc.fcy_code,
-        closingRate,
+        fromStatus: currentStatus,
+        toStatus: status,
+        changedById: user.id,
+        changedByName: user.fullName,
+        note: status === "REJECTED" ? (reason ?? null) : null,
       });
-    }
 
-    return [txUpdated];
-  });
+      // When transitioning to CLEARED, create (or replace) a settlement record.
+      // Reuse the figures computed during settlement validation above.
+      if (status === "CLEARED" && clearedSettlement && clearedMc) {
+        const { actualTotalLak, advanceAmountLak, settlementAmount } = clearedSettlement;
+        const settlementFormula = `actualTotalLak(${actualTotalLak}) - advanceAmountLak(${advanceAmountLak})`;
+        const resolvedPaymentMethod = paymentMethod!.trim();
+
+        // Use the pre-computed multi-currency breakdown (computed before DB writes,
+        // so a failure there never leaves the trip in a partially-written state).
+        const mc = clearedMc;
+        // Numeric columns are stored as strings; map calculator output → DB columns.
+        // scale=2 for amounts, scale=4 for the closing rate.
+        const num2 = (v: number): string => (Number.isFinite(v) ? v.toFixed(2) : "0.00");
+        // Closing rate = USD obtained per unit of FCY when converting leftover FCY
+        // back to USD (IN exchanges). Null when no FCY was returned.
+        const closingRate =
+          mc.returned_fcy_amount > 0
+            ? (mc.returned_fcy_as_usd / mc.returned_fcy_amount).toFixed(4)
+            : null;
+
+        await tx
+          .delete(tripSettlementsTable)
+          .where(eq(tripSettlementsTable.tripId, txUpdated.id));
+
+        await tx.insert(tripSettlementsTable).values({
+          tripId: txUpdated.id,
+          actualTotalLak,
+          advanceAmountLak,
+          settlementAmount,
+          settlementFormula,
+          paymentMethod: resolvedPaymentMethod,
+          bankReference: bankReference?.trim() || null,
+          paymentNote: paymentNote?.trim() || null,
+          settledById: user.id,
+          settledAt: new Date(),
+          // Multi-currency breakdown (same source as settlement-preview)
+          advanceUsd: num2(mc.advance_usd),
+          exchangedUsd: num2(mc.exchanged_usd),
+          remainingUsd: num2(mc.remaining_usd),
+          advanceFcy: num2(mc.advance_fcy),
+          spentFcy: num2(mc.spent_fcy),
+          remainingFcy: num2(mc.remaining_fcy),
+          returnedFcyAsUsd: num2(mc.returned_fcy_as_usd),
+          returnedFcy: num2(mc.returned_fcy_amount),
+          returnedUsd: num2(mc.total_returned_usd),
+          netExpenseUsd: num2(mc.net_expense_usd),
+          fcyCode: mc.fcy_code,
+          closingRate,
+        });
+      }
+
+      return [txUpdated];
+    });
+  } catch (err: unknown) {
+    // PostgreSQL unique_violation (23505): two concurrent CLEARED requests raced.
+    // The constraint on trip_id ensures only one row wins; surface a clear 409.
+    const pgCode = (err as { code?: string })?.code;
+    if (pgCode === "23505") {
+      res.status(409).json({ error: "ການຊໍາລະນີ້ຖືກບັນທຶກແລ້ວ — ກະລຸນາໂຫຼດໜ້າໃໝ່" });
+      return;
+    }
+    throw err;
+  }
 
   // Emit notifications based on the transition
   const tripName = updated.tripName ?? `Trip #${updated.id}`;
