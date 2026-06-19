@@ -1123,6 +1123,9 @@ export default function TripDetailScreen() {
               }}
             >
               {cfg.label}
+              {(summary.settlementAmount ?? 0) !== 0
+                ? ` · ${formatLakCompact(Math.abs(summary.settlementAmount ?? 0))}`
+                : null}
             </Text>
           </View>
         );
