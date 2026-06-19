@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { signInAs } from "./session";
-import { apiFetch, createTrip } from "./helpers";
+import { apiFetch, createTrip, toIso } from "./helpers";
 
 /**
  * E2E coverage for the ExchangeLogCard autofill flow on the web app.
@@ -209,6 +209,105 @@ test("switching to IN direction fetches a new rate and updates received amount",
     // 1,000,000 VND ÷ 25,000 = 40 USD.
     await page.getByTestId("input-exchange-rate").fill("25000");
     await expect(receivedEl).toHaveText(/40/, { timeout: 5_000 });
+  } finally {
+    await apiFetch(page, "DELETE", `/trips/${tripId}`);
+  }
+});
+
+test("saving a new exchange log adds it to the exchange log list", async ({
+  page,
+}) => {
+  await signInAs(page, EMPLOYEE_EMAIL);
+
+  const { tripId, tripName } = await createActiveTrip(page);
+
+  // A unique note lets us positively identify the freshly-created row in the
+  // log list even if other rows are present.
+  const note = `E2E-SAVE-${Date.now()}`;
+
+  try {
+    await openAddExchangeDialog(page, tripId, tripName);
+
+    // Wait for the live-rate autofill to settle before interacting so our
+    // manual rate override is the value that ends up being saved.
+    await expect(page.getByTestId("exchange-rate-hint")).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // Fill all required fields with deterministic values. Default OUT pair is
+    // USD→VND, displayed as "1 USD = X VND", so the rate input is VND per USD.
+    // 100 USD × 25,000 = 2,500,000 VND (received) — exactly on the server's
+    // ±2% cross-check, so the save is accepted.
+    await page.getByTestId("input-exchange-from-amount").fill("100");
+    await page.getByTestId("input-exchange-rate").fill("25000");
+    await page
+      .getByPlaceholder("ຮ້ານແລກເງິນ, ທີ່ຕັ້ງ...")
+      .fill(note);
+
+    // Sanity-check the derived received amount before saving.
+    await expect(page.getByTestId("exchange-received-amount")).toHaveText(
+      /2,500,000/,
+      { timeout: 5_000 },
+    );
+
+    // Save (the add-form's primary button is exactly "ບັນທຶກ"; the edit form
+    // uses "ບັນທຶກການແກ້ໄຂ", so an exact match is required).
+    await page.getByRole("button", { name: "ບັນທຶກ", exact: true }).click();
+
+    // The dialog closes on success.
+    await expect(
+      page.getByRole("dialog").getByText("ເພີ່ມການແລກປ່ຽນເງິນ"),
+    ).toBeHidden({ timeout: 15_000 });
+
+    // The new entry now appears in the exchange log list, identified by its
+    // note and its from/to amounts.
+    await expect(page.getByText(`· ${note}`)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText("2,500,000").first()).toBeVisible();
+  } finally {
+    await apiFetch(page, "DELETE", `/trips/${tripId}`);
+  }
+});
+
+test("deleting an exchange log removes it from the list", async ({ page }) => {
+  await signInAs(page, EMPLOYEE_EMAIL);
+
+  const { tripId, tripName } = await createActiveTrip(page);
+
+  // A unique note lets us positively identify the row we are about to delete.
+  const note = `E2E-DELETE-${Date.now()}`;
+
+  try {
+    // Seed an exchange log via the API so the test starts from a known state.
+    const created = await apiFetch<{ id: number }>(
+      page,
+      "POST",
+      `/trips/${tripId}/exchange-logs`,
+      {
+        direction: "OUT",
+        exchangeDate: toIso(0),
+        fromCurrency: "USD",
+        fromAmount: 200,
+        toCurrency: "VND",
+        toAmount: 5_000_000,
+        exchangeRate: 25_000,
+        notes: note,
+      },
+    );
+    expect(created.status).toBe(201);
+
+    // Load the trip page; the seeded entry should be visible in the log list.
+    await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("heading", { name: tripName })).toBeVisible();
+    const row = page.getByText(`· ${note}`);
+    await expect(row).toBeVisible({ timeout: 15_000 });
+
+    // Delete is a two-step confirm: the first click arms the confirmation, the
+    // second (now titled "ຄລິກອີກຄັ້ງເພື່ອຢືນຢັນ") performs the delete.
+    await page.getByTitle("ລຶບ").click();
+    await page.getByTitle("ຄລິກອີກຄັ້ງເພື່ອຢືນຢັນ").click();
+
+    // The row disappears from the list once the delete settles.
+    await expect(row).toBeHidden({ timeout: 15_000 });
   } finally {
     await apiFetch(page, "DELETE", `/trips/${tripId}`);
   }

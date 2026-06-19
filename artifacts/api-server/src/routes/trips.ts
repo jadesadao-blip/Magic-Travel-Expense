@@ -25,6 +25,7 @@ import {
 } from "../lib/tripPermissions";
 import {
   generatePerDiemExpenses,
+  deletePerDiemExpenses,
 } from "../lib/perDiemExpenseGenerator";
 import { calculateTripSettlement } from "../services/settlementCalculator";
 import { buildTripLedger } from "../services/ledgerBuilder";
@@ -492,6 +493,14 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
         }),
       );
     }
+  }
+
+  // When an already-activated trip's budget plan is edited, the per-diem
+  // amounts may have changed — drop the auto-generated per-diem rows and
+  // recreate them from the new plan so actuals stay in sync.
+  if (isPlanMutation && updated.status === "ACTIVE") {
+    await deletePerDiemExpenses(updated.id);
+    await generatePerDiemExpenses(updated.id);
   }
 
   const categories = await db
