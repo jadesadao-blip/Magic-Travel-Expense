@@ -33,7 +33,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import pg from "pg";
+import * as pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import path from "path";
