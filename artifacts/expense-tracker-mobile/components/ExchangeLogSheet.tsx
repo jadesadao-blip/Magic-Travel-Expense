@@ -152,6 +152,10 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
     setRateFetching(false);
     setRateFetchFailed(false);
     loadLiveRate(fromCurrency, toCurrency);
+    const intervalId = setInterval(() => {
+      loadLiveRate(fromCurrency, toCurrency);
+    }, 60_000);
+    return () => clearInterval(intervalId);
   }, [fromCurrency, toCurrency, loadLiveRate, isEditMode]);
 
   useEffect(() => {
