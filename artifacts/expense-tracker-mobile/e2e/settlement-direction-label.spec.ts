@@ -223,3 +223,55 @@ test(
     }
   },
 );
+
+test(
+  "settlement-direction-label disappears after the trip is submitted",
+  async ({ browser }) => {
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    await installExpoMetroProxy(page);
+    await signInAs(page, SUPER_ADMIN_EMAIL);
+    const token = await getClerkToken(page);
+
+    // advance 2,000,000 LAK, spent 500,000 LAK → RETURN (label should be visible pre-submit)
+    const { tripId, direction } = await seedActiveTrip(token, {
+      advanceUsd: 100,
+      expenseLak: 500_000,
+    });
+
+    try {
+      expect(direction, "seeded trip should have RETURN direction").toBe("RETURN");
+
+      await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+
+      // 1. Confirm the label is visible on the ACTIVE trip.
+      const label = page.getByTestId("settlement-direction-label");
+      await expect(
+        label,
+        "settlement-direction-label should be visible for an ACTIVE trip before submission",
+      ).toBeVisible({ timeout: 25_000 });
+
+      // 2. Submit the trip by tapping the submit button.
+      const submitBtn = page.getByTestId("btn-submit-trip");
+      await expect(submitBtn, "btn-submit-trip should be visible before submission").toBeVisible({
+        timeout: 10_000,
+      });
+      await submitBtn.click();
+
+      // 3. Wait for the submit button itself to disappear (status → SUBMITTED).
+      await expect(
+        submitBtn,
+        "btn-submit-trip should disappear after trip is submitted",
+      ).not.toBeVisible({ timeout: 20_000 });
+
+      // 4. Assert the direction label is no longer rendered (isSubmittable is false).
+      await expect(
+        label,
+        "settlement-direction-label should not be visible after the trip is submitted",
+      ).not.toBeVisible({ timeout: 10_000 });
+    } finally {
+      await deleteTrip(token, tripId);
+      await ctx.close();
+    }
+  },
+);
