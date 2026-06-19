@@ -14,6 +14,7 @@
 - [Orval api-zod index conflict](orval-index-conflict.md) — orval always regenerates index.ts exporting from types dir; codegen script must overwrite it + avoid nullable:true on arrays.
 - [Orval codegen is destructive](orval-codegen-destructive.md) — `pnpm run codegen` cleans output and WIPES hand-maintained generated types (PerDiem*, Pagination, LedgerRow, AiJob*, etc.); never run it, hand-edit generated TS+zod files instead.
 - [lib/db must be rebuilt after schema edits](lib-db-rebuild.md) — api-server uses TS project references to lib/db dist/; always run `cd lib/db && npx tsc -p tsconfig.json` after any schema change, or columns won't exist in inferred types.
+- [Migration baseline for push-provisioned DBs](migration-baseline-push-provisioned.md) — startup migrate() crashes on push-built DBs (empty __drizzle_migrations, non-idempotent 0000-0004); baseline at-head schemas before migrate().
 - [employee_levels level_number column](employee-levels-level-number.md) — table now has level_number INTEGER (1-8) added via ALTER TABLE; IDs are 11-18 (serial was advanced); use employeeLevelsTable.levelNumber not usersTable.employeeLevelId for the API.
 - [Summary API date serialization](summary-api-date-serialization.md) — drizzle-orm returns Date objects for timestamp columns; Zod schemas expecting strings will throw; always .toISOString() before parse().
 - [e2e avoid networkidle with SSE](e2e-networkidle-sse.md) — waitForLoadState("networkidle") blocks forever when an SSE endpoint is open; wait for specific testid/text elements instead.
