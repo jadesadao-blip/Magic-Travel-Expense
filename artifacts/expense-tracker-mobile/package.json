@@ -11,6 +11,9 @@
     "lint": "eslint app components hooks",
     "check": "tsc -p tsconfig.json --noEmit && eslint app components hooks",
     "test": "TZ=America/New_York jest --passWithNoTests --maxWorkers=2",
+    "test:watch": "TZ=America/New_York jest --watchAll --passWithNoTests --maxWorkers=2",
+    "typecheck:watch": "tsc -p tsconfig.json --noEmit --watch",
+    "dev:check": "concurrently --restart-tries -1 --restart-after 2000 --names \"TESTS,TYPES\" --prefix-colors \"cyan,magenta\" \"pnpm test:watch\" \"pnpm typecheck:watch\"",
     "test:e2e": "playwright test --workers=1",
     "test:e2e:delete": "E2E_BASE_URL=http://localhost:8082 playwright test e2e/delete-expense.spec.ts --workers=1",
     "test:e2e:budget-indicators": "E2E_BASE_URL=http://localhost:8082 playwright test e2e/budget-indicators.spec.ts --workers=1",
@@ -31,6 +34,7 @@
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",
+    "concurrently": "^10.0.3",
     "@clerk/expo": "^3.3.1",
     "@eslint/js": "^10.0.1",
     "@expo-google-fonts/inter": "^0.4.0",

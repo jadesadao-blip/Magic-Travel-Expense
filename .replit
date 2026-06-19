@@ -72,6 +72,10 @@ args = "test-dates"
 task = "workflow.run"
 args = "check-all"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "Check All (Watch)"
+
 [[workflows.workflow]]
 name = "Check Watch (api-server)"
 author = "agent"
@@ -225,6 +229,17 @@ args = "pnpm run check-all"
 
 [workflows.workflow.metadata]
 isValidation = true
+
+[[workflows.workflow]]
+name = "Check All (Watch)"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "pnpm run dev:check-all"
+
+[workflows.workflow.metadata]
+outputType = "console"
 
 
 [agent]
