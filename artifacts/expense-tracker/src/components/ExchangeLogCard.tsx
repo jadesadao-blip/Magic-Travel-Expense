@@ -260,6 +260,8 @@ export function ExchangeFormBody({
   const [liveRate, setLiveRate] = useState<number | null>(null);
   const [rateFetching, setRateFetching] = useState(false);
   const [rateStr, setRateStr] = useState("");
+  const [rateLastUpdated, setRateLastUpdated] = useState<Date | null>(null);
+  const [secondsAgo, setSecondsAgo] = useState<number>(0);
   const rateAutoRef = useRef(true);
   const didInitRef = useRef(false);
   const fetchSeqRef = useRef(0);
@@ -294,6 +296,10 @@ export function ExchangeFormBody({
     }
     setLiveRate(result.rate);
     setRateFetching(false);
+    if (result.rate !== null) {
+      setRateLastUpdated(new Date());
+      setSecondsAgo(0);
+    }
   }, []);
 
   // Initialise on mount (seed rate from existing amounts when editing) and
@@ -320,6 +326,8 @@ export function ExchangeFormBody({
     setRateStr("");
     setLiveRate(null);
     setRateFetching(false);
+    setRateLastUpdated(null);
+    setSecondsAgo(0);
     loadLiveRate(fromCurrency, toCurrency);
   }, [fromCurrency, toCurrency, loadLiveRate]);
 
@@ -333,6 +341,15 @@ export function ExchangeFormBody({
     }, 60_000);
     return () => clearInterval(id);
   }, [fromCurrency, toCurrency, loadLiveRate]);
+
+  // Tick the "Updated Xs ago" counter every second while a rate is loaded.
+  useEffect(() => {
+    if (rateLastUpdated === null) return;
+    const id = setInterval(() => {
+      setSecondsAgo(Math.round((Date.now() - rateLastUpdated.getTime()) / 1000));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [rateLastUpdated]);
 
   // Cancel any pending retry and invalidate in-flight fetches on unmount.
   useEffect(() => {
@@ -523,6 +540,15 @@ export function ExchangeFormBody({
               <span data-testid="exchange-rate-hint" className="text-[11px] text-muted-foreground/60">
                 ອັດຕາຕະຫຼາດ: {fmtAmt(marketDisplayRate, perCur)}
               </span>
+              {rateLastUpdated !== null && (
+                <span
+                  data-testid="exchange-rate-updated-at"
+                  className="text-[11px] text-muted-foreground/40"
+                  title={rateLastUpdated.toLocaleTimeString()}
+                >
+                  · {secondsAgo < 5 ? "ຫາກໆນີ້" : `${secondsAgo}s ກ່ອນ`}
+                </span>
+              )}
               <button
                 type="button"
                 onClick={handleResetRate}
