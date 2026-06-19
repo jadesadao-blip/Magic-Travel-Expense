@@ -13,7 +13,8 @@ import type { TripDetail, Expense } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useQueryClient } from "@tanstack/react-query";
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
+import { withInFlightGuard } from "@/utils/withInFlightGuard";
 import {
   ActivityIndicator,
   Image,
@@ -61,6 +62,13 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
   const { mutateAsync: createExpense, isPending: isCreating } = useCreateExpense();
   const { mutateAsync: updateExpense, isPending: isUpdating } = useUpdateExpense();
   const isSubmitting = isCreating || isUpdating;
+
+  // submitBodyRef holds the latest render's submit logic so the guarded
+  // handler (below) always sees fresh component state without needing to be
+  // recreated on every render.
+  const submitBodyRef = useRef<() => Promise<void>>(async () => {});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const handleSubmit = useMemo(() => withInFlightGuard(() => submitBodyRef.current()), []);
 
   const existingAttachment = expense?.attachments?.[0] ?? null;
 
@@ -236,9 +244,8 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
     }
   };
 
-  const handleSubmit = async () => {
-    if (isSubmitting) return;
-
+  // Update the ref every render so handleSubmit always sees fresh state.
+  submitBodyRef.current = async () => {
     if (!description.trim()) {
       showAlert("ຂໍ້ຜິດພາດ", "ກະລຸນາໃສ່ຄຳອະທິບາຍ");
       return;
