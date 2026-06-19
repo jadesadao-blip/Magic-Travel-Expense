@@ -14,6 +14,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   ActivityIndicator,
+  Animated,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -112,6 +113,26 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
   const autoFilledRef = useRef(false);
   const fetchSeqRef = useRef(0);
 
+  const toastOpacity = useRef(new Animated.Value(0)).current;
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showRatesUpdatedToast = useCallback(() => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastOpacity.setValue(0);
+    Animated.timing(toastOpacity, {
+      toValue: 1,
+      duration: 200,
+      useNativeDriver: true,
+    }).start();
+    toastTimerRef.current = setTimeout(() => {
+      Animated.timing(toastOpacity, {
+        toValue: 0,
+        duration: 300,
+        useNativeDriver: true,
+      }).start();
+    }, 2000);
+  }, [toastOpacity]);
+
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
   useEffect(() => {
@@ -130,7 +151,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
     }
   }, [log]);
 
-  const loadLiveRate = useCallback(async (from: string, to: string) => {
+  const loadLiveRate = useCallback(async (from: string, to: string, isIntervalRefresh = false) => {
     if (from === to) return;
     const seq = ++fetchSeqRef.current;
     setRateFetching(true);
@@ -141,7 +162,10 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
     setRateFetchedAt(result.fetchedAt);
     setRateFetching(false);
     setRateFetchFailed(result.rate === null);
-  }, []);
+    if (isIntervalRefresh && result.rate !== null) {
+      showRatesUpdatedToast();
+    }
+  }, [showRatesUpdatedToast]);
 
   useEffect(() => {
     if (isEditMode) return;
@@ -151,9 +175,9 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
     setRateFetchedAt(null);
     setRateFetching(false);
     setRateFetchFailed(false);
-    loadLiveRate(fromCurrency, toCurrency);
+    loadLiveRate(fromCurrency, toCurrency, false);
     const intervalId = setInterval(() => {
-      loadLiveRate(fromCurrency, toCurrency);
+      loadLiveRate(fromCurrency, toCurrency, true);
     }, 60_000);
     return () => clearInterval(intervalId);
   }, [fromCurrency, toCurrency, loadLiveRate, isEditMode]);
@@ -179,6 +203,12 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
     return "";
   }
 
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
   const reset = () => {
     setExchangeDate(todayString());
     setFromCurrency("USD");
@@ -198,6 +228,8 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
     setRateFetching(false);
     setRateFetchFailed(false);
     autoFilledRef.current = false;
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastOpacity.setValue(0);
   };
 
   const handleClose = () => {
@@ -363,6 +395,15 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
           testID="exchange-log-sheet"
         >
           <View style={s.handle} />
+
+          <Animated.View
+            style={[s.ratesUpdatedToast, { opacity: toastOpacity }]}
+            pointerEvents="none"
+            testID="rates-updated-toast"
+          >
+            <Feather name="check-circle" size={13} color="#fff" />
+            <Text style={s.ratesUpdatedToastText}>ອັດຕາອັບໂຫຼດແລ້ວ</Text>
+          </Animated.View>
 
           <View style={s.sheetHeader}>
             <Text style={s.sheetTitle}>
@@ -894,6 +935,29 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 16,
       color: colors.primaryForeground,
+    },
+    ratesUpdatedToast: {
+      position: "absolute",
+      top: 52,
+      alignSelf: "center",
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      backgroundColor: "rgba(34,197,94,0.92)",
+      borderRadius: 20,
+      paddingHorizontal: 14,
+      paddingVertical: 7,
+      zIndex: 100,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.18,
+      shadowRadius: 4,
+      elevation: 6,
+    },
+    ratesUpdatedToastText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 13,
+      color: "#fff",
     },
   });
 }
