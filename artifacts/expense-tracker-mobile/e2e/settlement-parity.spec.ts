@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { signInAs, getClerkToken } from "./session";
 import { getUserIdByEmail, createSignInTicket } from "./clerk-backend";
 import { installExpoMetroProxy } from "./metro-proxy";
+import { todayString } from "@workspace/dates";
 
 /**
  * E2E coverage: a CLEARED trip's settlement summary shows the SAME stored
@@ -66,10 +67,6 @@ function toIso(daysFromToday: number): string {
   d.setUTCDate(d.getUTCDate() + daysFromToday);
   d.setUTCHours(0, 0, 0, 0);
   return d.toISOString();
-}
-
-function todayString(): string {
-  return new Date().toISOString().split("T")[0];
 }
 
 // ---------------------------------------------------------------------------

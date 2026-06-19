@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { signInAs, getClerkToken } from "./session";
 import { installExpoMetroProxy } from "./metro-proxy";
+import { todayString } from "@workspace/dates";
 
 /**
  * E2E coverage: settlement banner on the mobile trip detail screen for a
@@ -63,10 +64,6 @@ function toIso(daysFromToday: number): string {
   d.setUTCDate(d.getUTCDate() + daysFromToday);
   d.setUTCHours(0, 0, 0, 0);
   return d.toISOString();
-}
-
-function todayString(): string {
-  return new Date().toISOString().split("T")[0];
 }
 
 async function apiPost<T>(token: string, path: string, body: unknown): Promise<T> {
