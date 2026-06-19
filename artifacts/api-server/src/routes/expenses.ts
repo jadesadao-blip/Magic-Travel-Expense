@@ -247,29 +247,39 @@ router.post(
       }
     }
 
-    const [expense] = await db
-      .insert(dailyExpensesTable)
-      .values({
-        tripId: trip.id,
-        categoryId: data.categoryId ?? null,
-        advanceCashSubCategoryId: data.advanceCashSubCategoryId ?? null,
-        expenseDate: toDateOnly(data.expenseDate),
-        description: data.description,
-        amountPaid: data.amountPaid,
-        currency: data.currency,
-        exchangeRate: data.exchangeRate,
-        amountLak,
-        budgetAmount: data.budgetAmount ?? null,
-        isNoBill: data.isNoBill ?? false,
-        remark: data.remark ?? null,
-        roomType: data.roomType ?? null,
-        roomOccupants: data.roomOccupants ? (data.roomOccupants as unknown as typeof dailyExpensesTable.$inferInsert["roomOccupants"]) : null,
-        splitMethod: postSplitDetails ? postSplitMethod : null,
-        splitDetails: postSplitDetails as unknown as typeof dailyExpensesTable.$inferInsert["splitDetails"],
-        recordedBy: createUser.fullName,
-        recordedByUserId: createUser.id,
-      })
-      .returning();
+    let expense: typeof dailyExpensesTable.$inferSelect;
+    try {
+      [expense] = await db
+        .insert(dailyExpensesTable)
+        .values({
+          tripId: trip.id,
+          categoryId: data.categoryId ?? null,
+          advanceCashSubCategoryId: data.advanceCashSubCategoryId ?? null,
+          expenseDate: toDateOnly(data.expenseDate),
+          description: data.description,
+          amountPaid: data.amountPaid,
+          currency: data.currency,
+          exchangeRate: data.exchangeRate,
+          amountLak,
+          budgetAmount: data.budgetAmount ?? null,
+          isNoBill: data.isNoBill ?? false,
+          remark: data.remark ?? null,
+          roomType: data.roomType ?? null,
+          roomOccupants: data.roomOccupants ? (data.roomOccupants as unknown as typeof dailyExpensesTable.$inferInsert["roomOccupants"]) : null,
+          splitMethod: postSplitDetails ? postSplitMethod : null,
+          splitDetails: postSplitDetails as unknown as typeof dailyExpensesTable.$inferInsert["splitDetails"],
+          recordedBy: createUser.fullName,
+          recordedByUserId: createUser.id,
+        })
+        .returning();
+    } catch (err) {
+      const pgCode = (err as { code?: string })?.code;
+      if (pgCode === "23505") {
+        res.status(409).json({ error: "ລາຍຈ່າຍນີ້ຖືກບັນທຶກແລ້ວ — ກະລຸນາໂຫຼດໜ້າໃໝ່" });
+        return;
+      }
+      throw err;
+    }
 
     let attachments: AttachmentRow[] = [];
     if (data.attachments && data.attachments.length > 0) {

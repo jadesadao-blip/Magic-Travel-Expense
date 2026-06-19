@@ -96,6 +96,16 @@ const state = vi.hoisted(() => ({
   // What the DELETE … RETURNING returns (null → 404)
   deletedId: null as number | null,
 
+  // When true, the SECOND call to db.insert(advanceCashRecordsTable).values()
+  // throws a PostgreSQL-style 23505 unique_violation error, simulating two
+  // concurrent POST requests racing on the DB.
+  secondInsertThrows23505: false,
+
+  // When true, the .where() select mock cycles through slots using modulo-3
+  // (trip / SUM / givenBy) so that a second concurrent request's trip lookup
+  // still receives the tripRow even after Req1 has already consumed calls 1-3.
+  concurrentTripLookupMode: false,
+
   // Call counters reset in beforeEach
   selectCallCount: 0,
   insertCallCount: 0,
@@ -180,17 +190,24 @@ vi.mock("@workspace/db", () => ({
               state.selectCallCount++;
               const n = state.selectCallCount;
 
-              if (n === 1) {
+              // In concurrent mode, map call n to a slot via modulo-3 so that
+              // a second concurrent request's trip lookup (call #4) lands on
+              // slot 1 (trip) rather than falling through to the default [].
+              const slot = state.concurrentTripLookupMode
+                ? ((n - 1) % 3) + 1
+                : n;
+
+              if (slot === 1) {
                 // Trip lookup
                 return Promise.resolve(
                   state.tripRow ? [state.tripRow] : [],
                 );
               }
-              if (n === 2) {
+              if (slot === 2) {
                 // SUM(amountLak) for recalcAdvanceAmount
                 return Promise.resolve([{ total: state.sumTotal }]);
               }
-              if (n === 3) {
+              if (slot === 3) {
                 // givenBy user fullName (POST only)
                 return Promise.resolve(
                   state.givenByName
@@ -223,6 +240,11 @@ vi.mock("@workspace/db", () => ({
         values: function (values: unknown) {
           state.insertCallCount++;
           state.insertedValues = values;
+          if (state.secondInsertThrows23505 && state.insertCallCount >= 2) {
+            const err = new Error("duplicate key value violates unique constraint");
+            (err as any).code = "23505";
+            return { returning: () => Promise.reject(err) };
+          }
           return {
             returning: function () {
               return Promise.resolve(
@@ -387,6 +409,8 @@ function resetState() {
   state.sumTotal = 0;
   state.givenByName = null;
   state.deletedId = null;
+  state.secondInsertThrows23505 = false;
+  state.concurrentTripLookupMode = false;
   state.requestingUser = {
     id: 1,
     role: "FINANCE",
@@ -915,5 +939,67 @@ describe("DELETE /api/trips/:tripId/advance-cash/:advanceId", () => {
 
     expect(res.status).toBe(400);
     expect(state.deleteCallCount).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/trips/:tripId/advance-cash — concurrent-request race-condition guard
+// ---------------------------------------------------------------------------
+//
+// The route catches PostgreSQL error code 23505 (unique_violation) from the
+// insert and returns 409, preventing a double-submission from persisting a
+// duplicate record.  These tests simulate two concurrent POST requests and
+// verify that exactly one succeeds (201) while the racing duplicate is
+// rejected (409).
+
+describe("POST /api/trips/:tripId/advance-cash — concurrent-request race-condition guard", () => {
+  const ROUTE = "/api/trips/10/advance-cash";
+  const BODY = { amount: 500, currency: "USD", exchangeRate: 21000 };
+
+  beforeEach(() => {
+    resetState();
+    state.tripRow = makeTripRow({ status: "ACTIVE" });
+    state.createdRecord = makeCreatedRecord();
+    state.sumTotal = 10500000;
+    state.givenByName = "Finance User";
+    // Enable modulo-3 slot routing so that a second concurrent request's trip
+    // lookup (call #4) still returns the tripRow rather than falling through.
+    state.concurrentTripLookupMode = true;
+  });
+
+  it("returns 201 for the first request and 409 for the concurrent duplicate that hits a 23505 error", async () => {
+    state.secondInsertThrows23505 = true;
+
+    const [res1, res2] = await Promise.all([
+      request(app).post(ROUTE).send(BODY),
+      request(app).post(ROUTE).send(BODY),
+    ]);
+
+    const statuses = [res1.status, res2.status].sort();
+    expect(statuses).toEqual([201, 409]);
+  });
+
+  it("the 409 response body contains an error field", async () => {
+    state.secondInsertThrows23505 = true;
+
+    const [res1, res2] = await Promise.all([
+      request(app).post(ROUTE).send(BODY),
+      request(app).post(ROUTE).send(BODY),
+    ]);
+
+    const conflict = res1.status === 409 ? res1 : res2;
+    expect(conflict.status).toBe(409);
+    expect(conflict.body).toHaveProperty("error");
+  });
+
+  it("the advance-cash insert is attempted exactly twice — first succeeds, second throws 23505", async () => {
+    state.secondInsertThrows23505 = true;
+
+    await Promise.all([
+      request(app).post(ROUTE).send(BODY),
+      request(app).post(ROUTE).send(BODY),
+    ]);
+
+    expect(state.insertCallCount).toBe(2);
   });
 });

@@ -163,19 +163,29 @@ router.post(
       resolvedGivenAt = parsed;
     }
 
-    const [created] = await db
-      .insert(advanceCashRecordsTable)
-      .values({
-        tripId,
-        amount,
-        currency: currency.trim().toUpperCase(),
-        exchangeRate: rate,
-        amountLak,
-        givenById: resolvedGivenById,
-        givenAt: resolvedGivenAt,
-        note: typeof note === "string" && note.trim() ? note.trim() : null,
-      })
-      .returning();
+    let created: typeof advanceCashRecordsTable.$inferSelect;
+    try {
+      [created] = await db
+        .insert(advanceCashRecordsTable)
+        .values({
+          tripId,
+          amount,
+          currency: currency.trim().toUpperCase(),
+          exchangeRate: rate,
+          amountLak,
+          givenById: resolvedGivenById,
+          givenAt: resolvedGivenAt,
+          note: typeof note === "string" && note.trim() ? note.trim() : null,
+        })
+        .returning();
+    } catch (err) {
+      const pgCode = (err as { code?: string })?.code;
+      if (pgCode === "23505") {
+        res.status(409).json({ error: "ລາຍການນີ້ຖືກບັນທຶກແລ້ວ — ກະລຸນາໂຫຼດໜ້າໃໝ່" });
+        return;
+      }
+      throw err;
+    }
 
     await recalcAdvanceAmount(tripId);
 

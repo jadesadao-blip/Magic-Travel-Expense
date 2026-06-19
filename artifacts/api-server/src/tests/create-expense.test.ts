@@ -72,6 +72,17 @@ const state = vi.hoisted(() => ({
   // Simulated sum of existing no-bill expenses returned by the aggregate query.
   noBillCurrentTotalLak: 0,
 
+  // When true, the SECOND call to db.insert(dailyExpensesTable).values()
+  // throws a PostgreSQL-style 23505 unique_violation error, simulating two
+  // concurrent POST requests racing on the DB.
+  secondInsertThrows23505: false,
+
+  // When true, the .where() select mock always returns [state.tripRow] for any
+  // call count, so a second concurrent request's trip lookup (which arrives at
+  // call #2 after Req1 completed call #1) still receives the tripRow.
+  // Only enable in concurrent-test describe blocks.
+  concurrentTripLookupMode: false,
+
   // Call counters reset in beforeEach
   selectCallCount: 0,
   insertCallCount: 0,
@@ -139,13 +150,13 @@ vi.mock("../lib/tripPermissions", () => ({
 // Drizzle mock — handles the call sequence for POST /trips/:tripId/expenses:
 //
 //   select #1  → loadTrip (tripsTable)
+//   select #2  → validateCategoryOwnership (budgetCategoriesTable)  (only when categoryId set)
+//   (per-diem block check SELECT is skipped — perDiemEnabled is never set in makeTripRow)
 //   insert #1  → dailyExpensesTable INSERT … RETURNING
 //   insert #2  → attachmentsTable INSERT … RETURNING  (only when attachments sent)
-//   select #2  → validateCategoryOwnership (budgetCategoriesTable)  (only when categoryId set)
-//   select #3  → per-diem block check: category name lookup (budgetCategoriesTable) (only when categoryId set)
-//   select #4  → categoryName (budgetCategoriesTable)  (only when categoryId set)
-//   select #5  → spentByCategories (.groupBy) — budget warning check  (only when categoryId set)
-//   select #6  → budget category row (allocatedAmount/rateSnapshot) (only when categoryId set)
+//   select #3  → categoryName (budgetCategoriesTable)  (only when categoryId set)
+//   select #4  → spentByCategories (.groupBy) — budget warning check  (only when categoryId set)
+//   select #5  → budget category row (allocatedAmount/rateSnapshot) (only when categoryId set)
 //
 // Additional selects from attachmentsByExpenses are not triggered by POST.
 vi.mock("@workspace/db", () => ({
@@ -159,25 +170,27 @@ vi.mock("@workspace/db", () => ({
               // Resolve the data for this call so it can be used by both
               // direct awaiting and .groupBy() chaining.
               let result: unknown[];
-              if (state.selectCallCount === 1) {
+              // In concurrent mode, always return the tripRow for ANY call
+              // that would normally be a trip lookup. The concurrent test only
+              // uses VALID_BODY (no categoryId, no noBillLimit), so each
+              // request makes exactly 1 select (trip lookup). A second
+              // concurrent request's lookup arrives at call #2+, which would
+              // normally fall through to wrong data.
+              if (state.concurrentTripLookupMode) {
+                result = state.tripRow ? [state.tripRow] : [];
+              } else if (state.selectCallCount === 1) {
                 // loadTrip
                 result = state.tripRow ? [state.tripRow] : [];
               } else if (state.hasCategoryId && state.selectCallCount === 2) {
                 // validateCategoryOwnership — return a row to signal valid ownership
                 result = [{ tripId: 10 }];
               } else if (state.hasCategoryId && state.selectCallCount === 3) {
-                // per-diem block check: category name lookup (non-per-diem name
-                // so the manual-per-diem guard does not trigger)
-                result = state.categoryName
-                  ? [{ categoryName: state.categoryName }]
-                  : [];
-              } else if (state.hasCategoryId && state.selectCallCount === 4) {
-                // categoryName lookup
+                // categoryName lookup (first select after expense insert)
                 result = state.categoryName ? [{ name: state.categoryName }] : [];
-              } else if (state.hasCategoryId && state.selectCallCount === 5) {
-                // spentByCategories — configurable via state.spentCategoryRows
+              } else if (state.hasCategoryId && state.selectCallCount === 4) {
+                // spentByCategories — configurable via state.spentCategoryRows (used via .groupBy())
                 result = state.spentCategoryRows;
-              } else if (state.hasCategoryId && state.selectCallCount === 6) {
+              } else if (state.hasCategoryId && state.selectCallCount === 5) {
                 // budget category allocation lookup
                 result = state.categoryName
                   ? [{ categoryName: state.categoryName, allocatedAmount: 500000, rateSnapshot: 1 }]
@@ -211,6 +224,11 @@ vi.mock("@workspace/db", () => ({
               returning: () =>
                 Promise.resolve(state.expenseRow ? [state.expenseRow] : []),
             };
+          }
+          if (state.insertCallCount === 2 && state.secondInsertThrows23505) {
+            const err = new Error("duplicate key value violates unique constraint");
+            (err as any).code = "23505";
+            return { returning: () => Promise.reject(err) };
           }
           if (state.insertCallCount === 2) {
             state.insertedAttachmentValues = values;
@@ -321,6 +339,8 @@ describe("POST /api/trips/:tripId/expenses", () => {
     state.insertedAttachmentValues = null;
     state.hasNoBillLimit = false;
     state.noBillCurrentTotalLak = 0;
+    state.secondInsertThrows23505 = false;
+    state.concurrentTripLookupMode = false;
   });
 
   // -------------------------------------------------------------------------
@@ -690,5 +710,74 @@ describe("POST /api/trips/:tripId/expenses", () => {
 
     expect(res.status).toBe(201);
     expect(res.body.isNoBill).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/trips/:tripId/expenses — concurrent-request race-condition guard
+// ---------------------------------------------------------------------------
+//
+// The route catches PostgreSQL error code 23505 (unique_violation) from the
+// expense insert and returns 409, preventing a double-submission from
+// persisting a duplicate expense.  These tests simulate two concurrent POST
+// requests and verify that exactly one succeeds (201) while the racing
+// duplicate is rejected (409).
+
+describe("POST /api/trips/:tripId/expenses — concurrent-request race-condition guard", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.selectCallCount = 0;
+    state.insertCallCount = 0;
+    state.requestingUser = { id: 1, role: "EMPLOYEE" };
+    state.tripRow = makeTripRow(1);
+    state.expenseRow = makeExpenseRow();
+    state.attachmentRows = [];
+    state.categoryName = null;
+    state.hasCategoryId = false;
+    state.spentCategoryRows = [];
+    state.insertedExpenseValues = null;
+    state.insertedAttachmentValues = null;
+    state.hasNoBillLimit = false;
+    state.noBillCurrentTotalLak = 0;
+    state.secondInsertThrows23505 = false;
+    // Enable concurrent trip-lookup mode so that a second concurrent request's
+    // trip lookup (arriving at call #2+) still receives the tripRow.
+    state.concurrentTripLookupMode = true;
+  });
+
+  it("returns 201 for the first request and 409 for the concurrent duplicate that hits a 23505 error", async () => {
+    state.secondInsertThrows23505 = true;
+
+    const [res1, res2] = await Promise.all([
+      request(app).post(BASE_ROUTE).send(VALID_BODY),
+      request(app).post(BASE_ROUTE).send(VALID_BODY),
+    ]);
+
+    const statuses = [res1.status, res2.status].sort();
+    expect(statuses).toEqual([201, 409]);
+  });
+
+  it("the 409 response body contains an error field", async () => {
+    state.secondInsertThrows23505 = true;
+
+    const [res1, res2] = await Promise.all([
+      request(app).post(BASE_ROUTE).send(VALID_BODY),
+      request(app).post(BASE_ROUTE).send(VALID_BODY),
+    ]);
+
+    const conflict = res1.status === 409 ? res1 : res2;
+    expect(conflict.status).toBe(409);
+    expect(conflict.body).toHaveProperty("error");
+  });
+
+  it("the expense insert is attempted exactly twice — first succeeds, second throws 23505", async () => {
+    state.secondInsertThrows23505 = true;
+
+    await Promise.all([
+      request(app).post(BASE_ROUTE).send(VALID_BODY),
+      request(app).post(BASE_ROUTE).send(VALID_BODY),
+    ]);
+
+    expect(state.insertCallCount).toBe(2);
   });
 });
