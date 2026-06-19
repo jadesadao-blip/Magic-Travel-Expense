@@ -421,6 +421,48 @@ describe("POST /api/trips/:tripId/status — approve/reject role guard", () => {
   });
 
   // -------------------------------------------------------------------------
+  // ADMIN — override when a different specific approverId is assigned
+  //
+  // When approverId is set to another user, isAssignedApprover becomes false
+  // for the ADMIN (their id 99 ≠ approverId 42).  The blanket override on
+  // line 627 of trips.ts must still set allowed = true.
+  // -------------------------------------------------------------------------
+
+  it("returns 200 when an ADMIN approves a SUBMITTED trip that has a different assigned approver", async () => {
+    state.requestingUser = { ...state.requestingUser, role: "ADMIN", id: 99 };
+    // approverId 42 is NOT the requesting user (99)
+    state.tripWithOwner = {
+      trip: makeSubmittedTrip({ approverId: 42 }),
+      ownerName: "Trip Owner",
+    };
+    state.updatedTripRow = makeSubmittedTrip({ status: "APPROVED", approverId: 42 });
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "APPROVED" });
+
+    expect(res.status).toBe(200);
+    expect(state.updateCallCount).toBe(1);
+  });
+
+  it("returns 200 when an ADMIN rejects a SUBMITTED trip that has a different assigned approver", async () => {
+    state.requestingUser = { ...state.requestingUser, role: "ADMIN", id: 99 };
+    // approverId 42 is NOT the requesting user (99)
+    state.tripWithOwner = {
+      trip: makeSubmittedTrip({ approverId: 42 }),
+      ownerName: "Trip Owner",
+    };
+    state.updatedTripRow = makeSubmittedTrip({ status: "REJECTED", approverId: 42, rejectionNote: "Overridden" });
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "REJECTED", reason: "Overridden" });
+
+    expect(res.status).toBe(200);
+    expect(state.updateCallCount).toBe(1);
+  });
+
+  // -------------------------------------------------------------------------
   // SUPER_ADMIN — isSuperAdmin bypass allows any transition
   // -------------------------------------------------------------------------
 
