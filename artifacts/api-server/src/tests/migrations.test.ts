@@ -231,7 +231,7 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     "deleted_at",
     "deleted_by_id",
   ],
-  // migration 0001 (+ 0004)
+  // migration 0001 (+ 0004 + 0007)
   users: [
     "phone",
     "avatar_url",
@@ -240,6 +240,9 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     "gender",
     "employee_level_id",
     "manager_id",
+    // push-only columns backfilled by migration 0007
+    "position",
+    "default_exchange_rates",
   ],
   // migrations 0002, 0003, 0004
   trips: [
@@ -256,6 +259,8 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
   master_categories: ["suggestions_mode", "sub_item_suggestions"],
   // migration 0005
   export_logs: ["user_id", "exported_at", "filters", "trip_count", "expense_count"],
+  // migration 0007 — push-only columns backfilled
+  budget_categories: ["sub_item", "currency", "rate_snapshot"],
   // migration 0006 — the primary regression target
   trip_settlements: [
     "advance_usd",
@@ -385,6 +390,17 @@ describe("database migrations", () => {
   it("applies migration 0005: creates export_logs table", async () => {
     const tables = await getTablesInPublic(pool);
     expect(tables).toContain("export_logs");
+  });
+
+  it("applies migration 0007: adds push-only columns to budget_categories and users", async () => {
+    const budgetCols = await getColumnsForTable(pool, "budget_categories");
+    expect(budgetCols, "budget_categories.sub_item should exist after migration 0007").toContain("sub_item");
+    expect(budgetCols, "budget_categories.currency should exist after migration 0007").toContain("currency");
+    expect(budgetCols, "budget_categories.rate_snapshot should exist after migration 0007").toContain("rate_snapshot");
+
+    const userCols = await getColumnsForTable(pool, "users");
+    expect(userCols, "users.position should exist after migration 0007").toContain("position");
+    expect(userCols, "users.default_exchange_rates should exist after migration 0007").toContain("default_exchange_rates");
   });
 
   it("applies migration 0006: adds all multi-currency settlement columns to trip_settlements", async () => {
