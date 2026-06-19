@@ -15,7 +15,11 @@
  *    cannot satisfy this requirement.
  * 3. Assert every expected table and key column exists, including the 0006
  *    multi-currency settlement columns.
- * 4. DROP the disposable database unconditionally on teardown.
+ * 4. Drift-detect: derive the complete expected schema from the Drizzle
+ *    TypeScript table definitions and fail if any table or column present in
+ *    the schema is absent from the migrated database.  This catches push-only
+ *    additions that were never captured in a migration file.
+ * 5. DROP the disposable database unconditionally on teardown.
  *
  * NOTE: This test hits a real Postgres instance via DATABASE_URL and requires
  * CREATEDB privilege (which the postgres superuser has).
@@ -25,6 +29,9 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import * as pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { getTableName, getTableColumns, is } from "drizzle-orm";
+import { PgTable } from "drizzle-orm/pg-core";
+import * as schema from "@workspace/db/schema";
 import path from "path";
 import { fileURLToPath } from "url";
 
@@ -128,6 +135,9 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     "recorded_by_user_id",
     "deleted_at",
     "deleted_by_id",
+    // push-only columns backfilled by migration 0008:
+    "is_auto_generated",
+    "participant_user_id",
   ],
   // migration 0001 (+ 0004 + 0007)
   users: [
@@ -142,6 +152,8 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     "position",
     "default_exchange_rates",
   ],
+  // migration 0008 — push-only columns backfilled
+  exchange_logs: ["direction"],
   // migrations 0002, 0003, 0004
   trips: [
     "plan_edited",
@@ -288,6 +300,15 @@ describe("database migrations", () => {
     expect(tables).toContain("export_logs");
   });
 
+  it("applies migration 0008: adds push-only is_auto_generated / participant_user_id to daily_expenses and direction to exchange_logs", async () => {
+    const dailyCols = await getColumnsForTable(pool, "daily_expenses");
+    expect(dailyCols, "daily_expenses.is_auto_generated should exist after migration 0008").toContain("is_auto_generated");
+    expect(dailyCols, "daily_expenses.participant_user_id should exist after migration 0008").toContain("participant_user_id");
+
+    const exchangeCols = await getColumnsForTable(pool, "exchange_logs");
+    expect(exchangeCols, "exchange_logs.direction should exist after migration 0008").toContain("direction");
+  });
+
   it("applies migration 0007: adds push-only columns to budget_categories and users", async () => {
     const budgetCols = await getColumnsForTable(pool, "budget_categories");
     expect(budgetCols, "budget_categories.sub_item should exist after migration 0007").toContain("sub_item");
@@ -340,6 +361,70 @@ describe("database migrations", () => {
           `Column "${table}.${col}" should exist after running all migrations`,
         ).toContain(col);
       }
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // Schema drift detection
+  //
+  // Derive the complete expected schema directly from the Drizzle TypeScript
+  // table definitions and verify that every table and column declared there is
+  // reachable from the full migration chain.  This guards against push-only
+  // additions that were applied to a live DB but never committed to a migration
+  // file — those columns would be absent from any fresh deployment.
+  // -------------------------------------------------------------------------
+
+  it("no schema drift: every table and column in the Drizzle schema is present after running all migrations", async () => {
+    // Build the expected schema from the Drizzle TypeScript table definitions.
+    const expectedSchema: Map<string, string[]> = new Map();
+    for (const value of Object.values(schema)) {
+      if (!is(value, PgTable)) continue;
+      const tableName = getTableName(value);
+      const columns = getTableColumns(value);
+      const columnNames = Object.values(columns).map((col) => col.name);
+      expectedSchema.set(tableName, columnNames);
+    }
+
+    // Introspect the actual database after running all migrations.
+    const actualTables = await getTablesInPublic(pool);
+
+    const missingTables: string[] = [];
+    const missingColumns: string[] = [];
+
+    for (const [tableName, expectedCols] of expectedSchema) {
+      if (!actualTables.has(tableName)) {
+        missingTables.push(tableName);
+        continue;
+      }
+      const actualCols = await getColumnsForTable(pool, tableName);
+      for (const col of expectedCols) {
+        if (!actualCols.has(col)) {
+          missingColumns.push(`${tableName}.${col}`);
+        }
+      }
+    }
+
+    const errors: string[] = [];
+    if (missingTables.length > 0) {
+      errors.push(
+        `Tables present in Drizzle schema but absent from the migrated DB (add a migration to create them):\n` +
+          missingTables.map((t) => `  - ${t}`).join("\n"),
+      );
+    }
+    if (missingColumns.length > 0) {
+      errors.push(
+        `Columns present in Drizzle schema but absent from the migrated DB (add a migration to add them):\n` +
+          missingColumns.map((c) => `  - ${c}`).join("\n"),
+      );
+    }
+
+    if (errors.length > 0) {
+      throw new Error(
+        `Schema drift detected — the migration chain does not produce the schema that Drizzle expects.\n\n` +
+          errors.join("\n\n") +
+          `\n\nFix: capture every push-only change in a new SQL migration file under lib/db/drizzle/ ` +
+          `and register it in lib/db/drizzle/meta/_journal.json.`,
+      );
     }
   });
 });
