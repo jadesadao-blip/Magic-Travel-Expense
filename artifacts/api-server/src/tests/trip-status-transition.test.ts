@@ -565,6 +565,31 @@ describe("POST /api/trips/:tripId/status — approve/reject role guard", () => {
   });
 
   // -------------------------------------------------------------------------
+  // SUPER_ADMIN — undo approval: reject a trip that is already in APPROVED state
+  //
+  // The isSuperAdmin bypass on line 627 of trips.ts applies to any allowed
+  // transition, including APPROVED→REJECTED.  This test exercises that path
+  // so both the ADMIN and SUPER_ADMIN override branches are covered.
+  // -------------------------------------------------------------------------
+
+  it("returns 200 when a SUPER_ADMIN rejects an already-APPROVED trip", async () => {
+    state.requestingUser = { ...state.requestingUser, role: "SUPER_ADMIN" };
+    // Trip is already APPROVED (not SUBMITTED)
+    state.tripWithOwner = {
+      trip: makeSubmittedTrip({ status: "APPROVED" }),
+      ownerName: "Trip Owner",
+    };
+    state.updatedTripRow = makeSubmittedTrip({ status: "REJECTED", rejectionNote: "Undo approval" });
+
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "REJECTED", reason: "Undo approval" });
+
+    expect(res.status).toBe(200);
+    expect(state.updateCallCount).toBe(1);
+  });
+
+  // -------------------------------------------------------------------------
   // Validation: REJECTED requires a non-empty reason regardless of role
   // -------------------------------------------------------------------------
 
