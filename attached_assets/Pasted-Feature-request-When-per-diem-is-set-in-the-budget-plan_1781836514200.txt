@@ -1,0 +1,97 @@
+Feature request: When per diem (ອັດຕາກິນ) is set in the budget plan,
+automatically create expense records for each participant — no manual entry needed.
+
+═══════════════════════════════════════════════════════
+WHY
+═══════════════════════════════════════════════════════
+
+Per diem is a fixed pre-approved payment to employees.
+There is no receipt (ບໍ່ມີໃບບິນ). The amount is already 
+calculated in the budget plan (rate × days, with 70% rule
+applied for females when L8 President is present).
+
+Requiring employees to manually record per diem as an expense 
+is redundant and error-prone. The system should auto-create it.
+
+═══════════════════════════════════════════════════════
+WHEN TO TRIGGER
+═══════════════════════════════════════════════════════
+
+Trigger auto-creation when:
+  - Trip status changes from DRAFT → ACTIVE
+  - OR when Finance/Admin confirms the budget plan
+  - Only if per diem amount > 0 for that participant
+
+Do NOT re-create if expense already exists for that participant's per diem.
+(Check before insert — idempotent)
+
+═══════════════════════════════════════════════════════
+WHAT TO CREATE
+═══════════════════════════════════════════════════════
+
+For each participant with per diem > 0, auto-insert into daily_expenses:
+
+{
+  trip_id: trip.id,
+  category: "ອັດຕາກິນ",          // or use the budget category ID for per diem
+  description: "ອັດຕາກິນ [full_name] — [rate] USD/ວັນ × [days] ວັນ",
+  amount_usd: perDiemTotal,        // e.g. 60 × 3 × 0.70 = 126
+  amount_lak: perDiemTotal × exchangeRate,
+  currency: "USD",
+  expense_date: trip.start_date,   // use trip start date
+  has_receipt: false,              // ບໍ່ມີໃບບິນ
+  no_bill_reason: "ອັດຕາກິນຕາມລະດັບ — ຈ່າຍໂດຍອັດຕະໂນມັດ",
+  is_auto_generated: true,         // flag to distinguish from manual entries
+  participant_user_id: participant.user_id,
+  created_by: "SYSTEM"
+}
+
+═══════════════════════════════════════════════════════
+RULES
+═══════════════════════════════════════════════════════
+
+1. Per diem amount uses the SAME calculation as the budget plan:
+   - baseRate = rate from ອັດຕາ Per Diem table (by level + destination type)
+   - days = (trip.end_date - trip.start_date) + 1  ← inclusive
+   - female70 = if L8 President in trip AND participant is female → × 0.70
+   - total = baseRate × days × female70
+
+2. External participants (non-employee): 
+   - Use their manually set rate from budget plan
+   - Same auto-create logic applies
+
+3. If budget plan per diem is later edited:
+   - Delete old auto-generated expense for that participant
+   - Re-create with new amount
+   - Show warning: "ອັດຕາກິນຖືກອັບເດດໂດຍອັດຕະໂນມັດ"
+
+4. Employees CANNOT manually add another "ອັດຕາກິນ" expense:
+   - If category = per diem AND is_auto_generated already exists → block
+   - Show: "ອັດຕາກິນຖືກສ້າງໂດຍອັດຕະໂນມັດຈາກແຜນງົບ"
+
+5. In the expense list UI:
+   - Auto-generated per diem rows show a special badge: "ອັດຕາ AUTO"
+   - Cannot be deleted by employee (only Admin/Finance can override)
+   - Show lock icon 🔒 on these rows
+
+═══════════════════════════════════════════════════════
+DISPLAY IN EXPENSE LIST
+═══════════════════════════════════════════════════════
+
+Current (broken): Per diem shows K 0 in actual expenses
+After fix:
+
+  ✈ ຄ່າປີ້ຍົນ           300 USD   K 6,600,000   [ບໍ່ມີໃບບິນ]
+  🍽 ອັດຕາກິນ Ms Omo    $98.00    K 2,156,000   [AUTO][ບໍ່ມີໃບບິນ]
+  🍽 ອັດຕາກິນ Ms Monekeo $84.00   K 1,848,000   [AUTO][ບໍ່ມີໃບບິນ]
+
+═══════════════════════════════════════════════════════
+VERIFY AFTER
+═══════════════════════════════════════════════════════
+
+1. Create a trip with 3 participants → set budget plan with per diem
+2. Move trip to ACTIVE
+3. Check expense list → should show per diem rows automatically
+4. Check budget summary: actual spent should now include per diem
+5. Confirm employees cannot add duplicate per diem manually
+6. Edit per diem rate in budget plan → auto expense should update

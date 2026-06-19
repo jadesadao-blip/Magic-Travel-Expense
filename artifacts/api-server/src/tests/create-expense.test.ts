@@ -142,9 +142,10 @@ vi.mock("../lib/tripPermissions", () => ({
 //   insert #1  → dailyExpensesTable INSERT … RETURNING
 //   insert #2  → attachmentsTable INSERT … RETURNING  (only when attachments sent)
 //   select #2  → validateCategoryOwnership (budgetCategoriesTable)  (only when categoryId set)
-//   select #3  → categoryName (budgetCategoriesTable)  (only when categoryId set)
-//   select #4  → spentByCategories (.groupBy) — budget warning check  (only when categoryId set)
-//   select #5  → budget category row (allocatedAmount/rateSnapshot) (only when categoryId set)
+//   select #3  → per-diem block check: category name lookup (budgetCategoriesTable) (only when categoryId set)
+//   select #4  → categoryName (budgetCategoriesTable)  (only when categoryId set)
+//   select #5  → spentByCategories (.groupBy) — budget warning check  (only when categoryId set)
+//   select #6  → budget category row (allocatedAmount/rateSnapshot) (only when categoryId set)
 //
 // Additional selects from attachmentsByExpenses are not triggered by POST.
 vi.mock("@workspace/db", () => ({
@@ -165,12 +166,18 @@ vi.mock("@workspace/db", () => ({
                 // validateCategoryOwnership — return a row to signal valid ownership
                 result = [{ tripId: 10 }];
               } else if (state.hasCategoryId && state.selectCallCount === 3) {
+                // per-diem block check: category name lookup (non-per-diem name
+                // so the manual-per-diem guard does not trigger)
+                result = state.categoryName
+                  ? [{ categoryName: state.categoryName }]
+                  : [];
+              } else if (state.hasCategoryId && state.selectCallCount === 4) {
                 // categoryName lookup
                 result = state.categoryName ? [{ name: state.categoryName }] : [];
-              } else if (state.hasCategoryId && state.selectCallCount === 4) {
+              } else if (state.hasCategoryId && state.selectCallCount === 5) {
                 // spentByCategories — configurable via state.spentCategoryRows
                 result = state.spentCategoryRows;
-              } else if (state.hasCategoryId && state.selectCallCount === 5) {
+              } else if (state.hasCategoryId && state.selectCallCount === 6) {
                 // budget category allocation lookup
                 result = state.categoryName
                   ? [{ categoryName: state.categoryName, allocatedAmount: 500000, rateSnapshot: 1 }]
@@ -186,6 +193,7 @@ vi.mock("@workspace/db", () => ({
               const p = Promise.resolve(result);
               return Object.assign(p, {
                 groupBy: () => Promise.resolve(result),
+                limit: () => Promise.resolve(result),
               });
             },
           };
@@ -261,6 +269,7 @@ function makeTripRow(ownerId = 1) {
     baseCurrency: "LAK",
     status: "ACTIVE",
     exchangeRates: [],
+    perDiemEnabled: true,
     createdAt: "2025-06-01T00:00:00Z",
   };
 }

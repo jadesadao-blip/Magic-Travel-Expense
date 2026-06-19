@@ -223,6 +223,14 @@ vi.mock("@workspace/db", () => ({
         },
       };
     },
+
+    // The status route wraps the trip UPDATE + history INSERT (+ settlement
+    // writes for CLEARED) in db.transaction(). Invoke the callback with the
+    // same db mock as the transaction handle so the chained update/insert
+    // stubs above are reused.
+    transaction: async function (cb: (tx: unknown) => unknown) {
+      return cb(this);
+    },
   },
 
   tripsTable: {},

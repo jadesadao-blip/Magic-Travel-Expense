@@ -23,6 +23,10 @@ import {
   canInviteCollaborator,
   getCollaboratorList,
 } from "../lib/tripPermissions";
+import {
+  generatePerDiemExpenses,
+  deletePerDiemExpenses,
+} from "../lib/perDiemExpenseGenerator";
 import { calculateTripSettlement } from "../services/settlementCalculator";
 import { buildTripLedger } from "../services/ledgerBuilder";
 import {
@@ -491,6 +495,14 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
     }
   }
 
+  // When an already-activated trip's budget plan is edited, the per-diem
+  // amounts may have changed — drop the auto-generated per-diem rows and
+  // recreate them from the new plan so actuals stay in sync.
+  if (isPlanMutation && updated.status === "ACTIVE") {
+    await deletePerDiemExpenses(updated.id);
+    await generatePerDiemExpenses(updated.id);
+  }
+
   const categories = await db
     .select()
     .from(budgetCategoriesTable)
@@ -689,6 +701,12 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
         changedByName: user.fullName,
         note: status === "REJECTED" ? (reason ?? null) : null,
       });
+
+      // Auto-create per-diem (ອັດຕາກິນ) expense rows when the trip is activated.
+      // Idempotent: participants that already have an auto row are skipped.
+      if (currentStatus === "DRAFT" && status === "ACTIVE") {
+        await generatePerDiemExpenses(txUpdated.id, tx);
+      }
 
       // When transitioning to CLEARED, create (or replace) a settlement record.
       // Reuse the figures computed during settlement validation above.

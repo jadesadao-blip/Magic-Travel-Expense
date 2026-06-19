@@ -1,0 +1,66 @@
+Fix 3 bugs found in trip expense recording:
+
+═══════════════════════════════════════════════════════
+BUG 1: VND (or any exchanged currency) missing from 
+expense currency dropdown
+═══════════════════════════════════════════════════════
+
+When a user adds to the exchange log (e.g. USD → VND),
+the VND currency should become available in the 
+"Add Expense" currency dropdown.
+
+Current: dropdown only shows LAK + USD (hardcoded)
+Fix: dropdown should show LAK + USD + any currency 
+     that exists in the trip's exchange_logs table
+
+Logic:
+  availableCurrencies = ['LAK', 'USD', 
+    ...trip.exchangeLogs.map(e => e.toCurrency).unique()
+  ]
+
+When user selects VND as currency:
+- Show VND amount field
+- Auto-convert to LAK using the exchange rate from 
+  the trip's exchange log (most recent rate for that pair)
+- Example: 50,000 VND × (1/26,316) = ~$1.90 USD
+
+═══════════════════════════════════════════════════════
+BUG 2: Budget summary highlights LAK even when 
+plan was created in USD
+═══════════════════════════════════════════════════════
+
+When the trip advance (ງົບແຮ) is in USD and budget 
+categories are set in USD:
+- The budget summary "ສະຫຼຸບລາຍຈ່າຍຕາມໝວດໝູ່" should 
+  display amounts in the SAME currency as the plan
+- Do not force display to LAK if plan is in USD
+- Show: "ລາຍຈ່າຍຈິງ K 0 / ງົບ $500 USD" 
+  NOT: "ລາຍຈ່າຍຈິງ K 0 / ງົບ K 11,000,000"
+- The "ເທົ່າກັບ" (≈) conversion to LAK is fine as 
+  secondary/small text, but USD should be primary
+
+═══════════════════════════════════════════════════════
+BUG 3: Clean up test/seed data in exchange log
+═══════════════════════════════════════════════════════
+
+There is a test exchange log entry with description "ດດດ"
+that was created as seed/test data. 
+Remove all seed/test data from the production database
+that has placeholder names like "ດດດ", "test", "xxx", 
+or similar dummy values.
+
+Also: the description field in exchange log should 
+have a placeholder hint like "ເຊັ່ນ: ແລກທີ່ທະນາຄານ BCEL"
+so users know what to enter.
+
+═══════════════════════════════════════════════════════
+VERIFY AFTER FIX
+═══════════════════════════════════════════════════════
+
+1. Exchange $2,000 → VND in exchange log
+2. Click + Add Expense → currency dropdown should now 
+   show VND as an option
+3. Select VND → enter amount → should auto-convert to LAK
+4. Budget summary should show USD amounts prominently 
+   (not forced to LAK) when plan was created in USD
+5. No "ດດດ" test entries visible in exchange log
