@@ -55,6 +55,16 @@ const state = vi.hoisted(() => ({
   // Call counters reset in beforeEach
   selectCallCount: 0,
   updateCallCount: 0,
+
+  // Pre-populated queue for tx.execute() calls (advisory lock).
+  // Each shift() provides the result for the next execute call.
+  // Empty queue → default: [{ acquired: true }] (lock always succeeds).
+  executeQueue: [] as Record<string, unknown>[][],
+
+  // Artificial delay (ms) before resolving tx.execute — used for the
+  // concurrent-request test so that a second request arrives while the
+  // first still holds the advisory lock.
+  executeDelay: 0,
 }));
 
 // ---------------------------------------------------------------------------
@@ -146,40 +156,35 @@ vi.mock("../lib/tripData", () => ({
 }));
 
 // Drizzle mock:
-//   select #1  → loadTripWithOwner: .from().innerJoin().where()
-//   update #1  → tripsTable UPDATE … RETURNING
-//   select #2  → budgetCategoriesTable SELECT … orderBy()
+//   loadTripWithOwner → .from().innerJoin().where()  (always returns tripWithOwner)
+//   tripsTable UPDATE → .update().set().where().returning()
+//   categories SELECT → .from().where().orderBy()    (always returns categoryRows)
 vi.mock("@workspace/db", () => ({
   db: {
     select: function (_fields?: unknown) {
       return {
         from: function (_table: unknown) {
           return {
+            // loadTripWithOwner path: always return tripWithOwner (no counter
+            // needed — only loadTripWithOwner uses innerJoin in this handler).
             innerJoin: function (_other: unknown, _on: unknown) {
               return {
                 where: function () {
                   state.selectCallCount++;
-                  if (state.selectCallCount === 1) {
-                    // loadTripWithOwner
-                    return Promise.resolve(
-                      state.tripWithOwner ? [state.tripWithOwner] : [],
-                    );
-                  }
-                  return Promise.resolve([]);
+                  return Promise.resolve(
+                    state.tripWithOwner ? [state.tripWithOwner] : [],
+                  );
                 },
               };
             },
+            // categories SELECT path
             where: function () {
               state.selectCallCount++;
-              if (state.selectCallCount === 2) {
-                // categories SELECT
-                return {
-                  orderBy: function () {
-                    return Promise.resolve(state.categoryRows);
-                  },
-                };
-              }
-              return { orderBy: () => Promise.resolve([]) };
+              return {
+                orderBy: function () {
+                  return Promise.resolve(state.categoryRows);
+                },
+              };
             },
           };
         },
@@ -204,6 +209,42 @@ vi.mock("@workspace/db", () => ({
           };
         },
       };
+    },
+
+    // db.transaction — runs the callback with a tx object that delegates back
+    // to the same mock methods so existing counters (updateCallCount, etc.)
+    // continue to work.
+    transaction: async function (callback: (tx: unknown) => Promise<unknown>) {
+      const self = this as any;
+      const tx = {
+        // tx.execute: used for pg_try_advisory_xact_lock inside the transaction.
+        // Returns { rows: [...] } to match the QueryResult shape.
+        // Honours executeDelay so a second request can arrive while the first
+        // is still awaiting the advisory-lock result.
+        execute: function (_query: unknown) {
+          const next = state.executeQueue.shift();
+          const rows = next ?? [{ acquired: true }];
+          if (state.executeDelay > 0) {
+            return new Promise<{ rows: typeof rows }>((resolve) =>
+              setTimeout(() => resolve({ rows }), state.executeDelay),
+            );
+          }
+          return Promise.resolve({ rows });
+        },
+        update: function (t: unknown) {
+          return self.update(t);
+        },
+        select: function (f?: unknown) {
+          return self.select(f);
+        },
+        delete: function (_t: unknown) {
+          return { where: () => Promise.resolve() };
+        },
+        insert: function (_t: unknown) {
+          return { values: () => Promise.resolve() };
+        },
+      };
+      return callback(tx);
     },
   },
 
@@ -268,6 +309,8 @@ describe("PATCH /api/trips/:tripId", () => {
     vi.clearAllMocks();
     state.selectCallCount = 0;
     state.updateCallCount = 0;
+    state.executeQueue = [];
+    state.executeDelay = 0;
     state.tripWithOwner = { trip: makeTripRow(), ownerName: "Test User" };
     state.updatedTripRow = makeTripRow({ tripName: "Updated Trip" });
     state.categoryRows = [];
@@ -465,5 +508,41 @@ describe("PATCH /api/trips/:tripId", () => {
     expect(res.status).toBe(400);
     expect(state.selectCallCount).toBe(0);
     expect(state.updateCallCount).toBe(0);
+  });
+
+  // -------------------------------------------------------------------------
+  // Concurrent-request guard
+  // -------------------------------------------------------------------------
+
+  it("returns 409 for the second of two simultaneous PATCH requests on the same trip", async () => {
+    // Slow down req1's pg_try_advisory_xact_lock resolution so that req2
+    // arrives and calls tx.execute while req1 is still awaiting its lock result.
+    //
+    // executeQueue order (consumed by tx.execute in arrival order):
+    //   [0] req1 → pg_try_advisory_xact_lock  → acquired: true  (delayed 50ms)
+    //   [1] req2 → pg_try_advisory_xact_lock  → acquired: false → 409
+    state.executeDelay = 50;
+    state.executeQueue = [
+      [{ acquired: true }],
+      [{ acquired: false }],
+    ];
+
+    const [res1, res2] = await Promise.all([
+      request(app).patch(PATCH_ROUTE).send({ tripName: "Concurrent A" }),
+      // Small yield so req1 enters the handler and acquires the lock first,
+      // then req2 races in and finds the lock held.
+      new Promise<ReturnType<typeof request.prototype.send>>((resolve) =>
+        setTimeout(
+          () => resolve(request(app).patch(PATCH_ROUTE).send({ tripName: "Concurrent B" })),
+          10,
+        ),
+      ),
+    ]);
+
+    const statuses = [res1.status, res2.status].sort();
+    expect(statuses).toEqual([200, 409]);
+
+    const conflictRes = res1.status === 409 ? res1 : res2;
+    expect(conflictRes.body.error).toMatch(/concurrent/i);
   });
 });

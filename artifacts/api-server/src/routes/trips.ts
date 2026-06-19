@@ -407,7 +407,8 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
-  const row = await loadTripWithOwner(params.data.tripId);
+  const { tripId } = params.data;
+  const row = await loadTripWithOwner(tripId);
   if (!row) {
     res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
     return;
@@ -453,46 +454,77 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
   }
 
   const existingSpentMap = isPlanMutation
-    ? await spentByTrips([params.data.tripId])
+    ? await spentByTrips([tripId])
     : new Map<number, number>();
-  const hasExpenses = (existingSpentMap.get(params.data.tripId) ?? 0) > 0;
+  const hasExpenses = (existingSpentMap.get(tripId) ?? 0) > 0;
 
-  const [updated] = await db
-    .update(tripsTable)
-    .set({
-      ...restUpdate,
-      ...(startDate !== undefined ? { startDate: toDateOnly(startDate) } : {}),
-      ...(endDate !== undefined ? { endDate: toDateOnly(endDate) } : {}),
-      ...(isPlanMutation && hasExpenses ? { planEdited: true } : {}),
-      ...(newParticipants !== undefined ? { participants: newParticipants as unknown as typeof tripsTable.$inferInsert["participants"] } : {}),
-      ...(canSetLimit && noBillLimitLakInput !== undefined ? { noBillLimitLak: noBillLimitLakInput ?? null } : {}),
-    })
-    .where(eq(tripsTable.id, params.data.tripId))
-    .returning();
-
-  if (replaceCategories != null) {
-    await db
-      .delete(budgetCategoriesTable)
-      .where(eq(budgetCategoriesTable.tripId, updated.id));
-    if (replaceCategories.length > 0) {
-      const rates = (updated.exchangeRates ?? []) as {
-        currency: string;
-        rate: number;
-      }[];
-      await db.insert(budgetCategoriesTable).values(
-        replaceCategories.map((c) => {
-          const currency = c.currency ?? "LAK";
-          return {
-            tripId: updated.id,
-            categoryName: c.categoryName,
-            subItem: c.subItem ?? null,
-            allocatedAmount: c.allocatedAmount,
-            currency,
-            rateSnapshot: lakRate(currency, rates),
-          };
-        }),
+  // Wrap the UPDATE (and category changes) in a transaction so that
+  // pg_try_advisory_xact_lock runs on the same connection — safe with a pool.
+  // The lock is released automatically when the transaction commits/rolls back.
+  // If two concurrent requests race, the second finds the lock contended and
+  // we surface a 409 via a sentinel error code.
+  let updated: typeof tripsTable.$inferSelect;
+  try {
+    [updated] = await db.transaction(async (tx) => {
+      const lockResult = await tx.execute(
+        sql`SELECT pg_try_advisory_xact_lock(${tripId}::bigint) AS acquired`,
       );
+      if (!(lockResult.rows[0] as { acquired: boolean }).acquired) {
+        const err = new Error("concurrent trip update") as Error & { code: string };
+        err.code = "CONCURRENT_UPDATE";
+        throw err;
+      }
+
+      const [txUpdated] = await tx
+        .update(tripsTable)
+        .set({
+          ...restUpdate,
+          ...(startDate !== undefined ? { startDate: toDateOnly(startDate) } : {}),
+          ...(endDate !== undefined ? { endDate: toDateOnly(endDate) } : {}),
+          ...(isPlanMutation && hasExpenses ? { planEdited: true } : {}),
+          ...(newParticipants !== undefined ? { participants: newParticipants as unknown as typeof tripsTable.$inferInsert["participants"] } : {}),
+          ...(canSetLimit && noBillLimitLakInput !== undefined ? { noBillLimitLak: noBillLimitLakInput ?? null } : {}),
+        })
+        .where(eq(tripsTable.id, tripId))
+        .returning();
+
+      if (replaceCategories != null) {
+        await tx
+          .delete(budgetCategoriesTable)
+          .where(eq(budgetCategoriesTable.tripId, txUpdated.id));
+        if (replaceCategories.length > 0) {
+          const rates = (txUpdated.exchangeRates ?? []) as {
+            currency: string;
+            rate: number;
+          }[];
+          await tx.insert(budgetCategoriesTable).values(
+            replaceCategories.map((c) => {
+              const currency = c.currency ?? "LAK";
+              return {
+                tripId: txUpdated.id,
+                categoryName: c.categoryName,
+                subItem: c.subItem ?? null,
+                allocatedAmount: c.allocatedAmount,
+                currency,
+                rateSnapshot: lakRate(currency, rates),
+              };
+            }),
+          );
+        }
+      }
+
+      return [txUpdated];
+    });
+  } catch (err: unknown) {
+    // Sentinel thrown when pg_try_advisory_xact_lock returns false: two concurrent
+    // plan-edit requests raced for this trip.
+    if ((err as { code?: string })?.code === "CONCURRENT_UPDATE") {
+      res.status(409).json({
+        error: "A concurrent update is already in progress for this trip. Please try again.",
+      });
+      return;
     }
+    throw err;
   }
 
   // When an already-activated trip's budget plan is edited, the per-diem
