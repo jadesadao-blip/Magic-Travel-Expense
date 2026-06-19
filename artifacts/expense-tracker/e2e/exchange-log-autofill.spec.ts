@@ -616,6 +616,46 @@ test("attaching a receipt in the edit-exchange dialog persists the thumb in the 
   }
 });
 
+test("rate-freshness label appears as 'ຫາກໆນີ້' then ticks to a seconds count", async ({
+  page,
+}) => {
+  test.setTimeout(30_000);
+  await signInAs(page, EMPLOYEE_EMAIL);
+
+  const { tripId, tripName } = await createActiveTrip(page);
+
+  try {
+    // Return a fake live rate instantly so the hint renders without a real
+    // network round-trip and `rateLastUpdated` is set to roughly now.
+    await page.route("**/api/live-rate**", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ rate: 25000, fetchedAt: Date.now() }),
+      }),
+    );
+
+    await openAddExchangeDialog(page, tripId, tripName);
+
+    // The market-rate hint must appear first.
+    await expect(page.getByTestId("exchange-rate-hint")).toBeVisible({
+      timeout: 10_000,
+    });
+
+    // The freshness label must initially read "ຫາກໆນີ້" (< 5 s elapsed).
+    const updatedAt = page.getByTestId("exchange-rate-updated-at");
+    await expect(updatedAt).toBeVisible({ timeout: 5_000 });
+    await expect(updatedAt).toContainText("ຫາກໆນີ້");
+
+    // After the 5-second threshold the component ticks to "Xs ກ່ອນ".
+    // We poll with a generous timeout so the test is not fragile to a
+    // one-second scheduling hiccup.
+    await expect(updatedAt).toContainText(/\d+s ກ່ອນ/, { timeout: 12_000 });
+  } finally {
+    await apiFetch(page, "DELETE", `/trips/${tripId}`);
+  }
+});
+
 test("deleting an exchange log removes it from the list", async ({ page }) => {
   await signInAs(page, EMPLOYEE_EMAIL);
 
