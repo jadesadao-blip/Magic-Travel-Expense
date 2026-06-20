@@ -72,6 +72,10 @@ args = "mobile-e2e"
 task = "workflow.run"
 args = "Mobile Unit Tests (watch)"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "e2e-over-budget-badge"
+
 [[workflows.workflow]]
 name = "typecheck-api-server"
 author = "agent"
@@ -225,6 +229,17 @@ args = "pnpm --filter @workspace/expense-tracker-mobile test:watch"
 
 [workflows.workflow.metadata]
 outputType = "console"
+
+[[workflows.workflow]]
+name = "e2e-over-budget-badge"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "cd artifacts/expense-tracker-mobile && pnpm run test:e2e:over-budget-badge"
+
+[workflows.workflow.metadata]
+isValidation = true
 
 
 [agent]

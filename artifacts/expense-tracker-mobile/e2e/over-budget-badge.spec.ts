@@ -1,12 +1,16 @@
 import { test, expect, type Page } from "@playwright/test";
 import { signInAs, getClerkToken } from "./session";
-import { toIso, checkMetroAvailable } from "./helpers";
+import { toIso } from "./helpers";
 
 /**
- * E2E coverage for the per-expense "ເກີນງົບ" over-budget badge in the mobile
- * trip-detail screen (artifacts/expense-tracker-mobile/app/(home)/trip/[id].tsx).
+ * E2E coverage for the per-expense "ເກີນງົບ" over-budget badge in the web
+ * trip-detail screen (artifacts/expense-tracker/src/pages/trips/detail.tsx).
  *
- * The badge is rendered by ExpenseRow when:
+ * These tests target /trips/:id (Vite web app route). In Replit,
+ * REPLIT_DEV_DOMAIN resolves to the Vite web app, so no E2E_BASE_URL
+ * override or Expo Metro server is needed.
+ *
+ * The badge is rendered when:
  *   exp.categoryId != null && overBudgetCategoryIds.has(exp.categoryId)
  *
  * overBudgetCategoryIds is derived from trip.categories where:
@@ -17,9 +21,9 @@ import { toIso, checkMetroAvailable } from "./helpers";
  *   2. Badge does not appear when the category is under budget.
  *   3. Badge does not appear when the expense has no category assigned.
  *
- * testIDs:
- *   expense-row-${id}              — the Pressable row itself
- *   expense-over-budget-badge-${id} — the badge View (only rendered when over-budget)
+ * testIDs (data-testid in detail.tsx):
+ *   expense-row-${id}               — the clickable row
+ *   expense-over-budget-badge-${id} — the badge (only rendered when over-budget)
  */
 
 const EMPLOYEE_EMAIL = "magic.employee@example.com";
@@ -178,21 +182,9 @@ async function deleteTrip(
 // ---------------------------------------------------------------------------
 
 let sharedToken = "";
-let metroAvailable = false;
 
 test.describe("Over-Budget Badge", () => {
   test.use({ storageState: STORAGE_STATE_PATH });
-
-  test.beforeAll(async () => {
-    metroAvailable = await checkMetroAvailable();
-  });
-
-  test.beforeEach(async ({}, testInfo) => {
-    testInfo.skip(
-      !metroAvailable,
-      "Expo Metro dev server not running — start Metro or set E2E_BASE_URL=http://localhost:8082",
-    );
-  });
 
   test.beforeAll(async ({ browser }) => {
     const ctx = await browser.newContext({ storageState: undefined });
@@ -226,7 +218,7 @@ test.describe("Over-Budget Badge", () => {
           categoryId,
         );
 
-        await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+        await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
         const row = page.getByTestId(`expense-row-${expenseId}`);
         await expect(row).toBeVisible({ timeout: 20_000 });
@@ -262,7 +254,7 @@ test.describe("Over-Budget Badge", () => {
           categoryId,
         );
 
-        await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+        await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
         const row = page.getByTestId(`expense-row-${expenseId}`);
         await expect(row).toBeVisible({ timeout: 20_000 });
@@ -294,7 +286,7 @@ test.describe("Over-Budget Badge", () => {
           null,
         );
 
-        await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+        await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
         const row = page.getByTestId(`expense-row-${expenseId}`);
         await expect(row).toBeVisible({ timeout: 20_000 });
