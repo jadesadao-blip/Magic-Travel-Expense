@@ -14,8 +14,12 @@ import { getUserIdByEmail, createSignInTicket } from "./clerk-backend";
  * and exposes window.Clerk in the same way the web app does, so the same
  * ticket exchange approach works.
  */
-export async function signInWithTicket(page: Page, ticket: string) {
-  await page.goto("/sign-in", { waitUntil: "domcontentloaded" });
+export async function signInWithTicket(
+  page: Page,
+  ticket: string,
+  signInUrl = "/sign-in",
+) {
+  await page.goto(signInUrl, { waitUntil: "domcontentloaded" });
 
   await page.waitForFunction(
     () =>
@@ -54,10 +58,14 @@ export async function signInWithTicket(page: Page, ticket: string) {
   expect(status).toBe("complete");
 }
 
-export async function signInAs(page: Page, email: string) {
+export async function signInAs(
+  page: Page,
+  email: string,
+  signInUrl?: string,
+) {
   const userId = await getUserIdByEmail(email);
   const ticket = await createSignInTicket(userId);
-  await signInWithTicket(page, ticket);
+  await signInWithTicket(page, ticket, signInUrl);
 }
 
 /**

@@ -27,7 +27,7 @@ import type { Page } from "@playwright/test";
  */
 export async function installExpoMetroProxy(
   page: Page,
-  metroOrigin = "http://localhost:8082",
+  metroOrigin = `http://localhost:${process.env.METRO_PORT ?? "8082"}`,
 ): Promise<void> {
   await page.route(/pike\.replit\.dev/, async (route) => {
     const req = route.request();

@@ -39,14 +39,12 @@ const API_ORIGIN =
     : "http://localhost:5000");
 
 /**
- * The Expo Metro origin. When REPLIT_EXPO_DEV_DOMAIN is set, that subdomain
- * is used as the context baseURL so that installExpoMetroProxy can intercept
- * and forward requests to Metro (localhost:8082). Falls back to direct Metro
- * localhost when running outside Replit.
+ * The Metro dev server origin, accessed directly (not via the expo subdomain
+ * which maps to the Vite web app instead). In Replit, Metro runs on the port
+ * given by METRO_PORT (.env.local) which defaults to 8082 locally.
  */
-const EXPO_ORIGIN = process.env.REPLIT_EXPO_DEV_DOMAIN
-  ? `https://${process.env.REPLIT_EXPO_DEV_DOMAIN}`
-  : "http://localhost:8082";
+const METRO_PORT = process.env.METRO_PORT ?? "8082";
+const METRO_ORIGIN = `http://localhost:${METRO_PORT}`;
 
 // ---------------------------------------------------------------------------
 // API helpers (Node-side; no CORS constraints)
@@ -114,22 +112,23 @@ async function seedTripWithOverBudgetDay(
 test(
   "mobile summary: daily-breakdown shows over-budget day with ເກີນງົບ badge",
   async ({ browser }) => {
-    // Use the Expo origin as baseURL so relative navigations reach Metro.
-    const mobileContext = await browser.newContext({ baseURL: EXPO_ORIGIN });
+    // Access Metro directly on localhost so navigation isn't subject to the
+    // expo subdomain routing to the Vite web app. installExpoMetroProxy is
+    // still needed to proxy API calls from the Metro page to pike.replit.dev
+    // (adds CORS headers required by Chrome).
+    const mobileContext = await browser.newContext({ ignoreHTTPSErrors: true });
     const mobilePage = await mobileContext.newPage();
-
-    // Route *.expo.pike.replit.dev requests → Metro (localhost:8082).
     await installExpoMetroProxy(mobilePage);
 
-    // Sign in on the Expo Metro surface; window.Clerk is exposed by @clerk/expo
-    // in web mode in the same way as @clerk/react.
-    await signInAs(mobilePage, EMPLOYEE_EMAIL);
+    // Sign in directly on the Metro surface so the Clerk session is on the
+    // same origin (localhost:${METRO_PORT}) as the summary page.
+    await signInAs(mobilePage, EMPLOYEE_EMAIL, `${METRO_ORIGIN}/sign-in`);
     const token = await getClerkToken(mobilePage);
     const { tripId } = await seedTripWithOverBudgetDay(token);
 
     try {
-      // Navigate to the Expo summary screen (proxy routes expo domain → Metro).
-      await mobilePage.goto(`/trip/summary?tripId=${tripId}`, {
+      // Navigate to the Expo summary screen on Metro directly.
+      await mobilePage.goto(`${METRO_ORIGIN}/trip/summary?tripId=${tripId}`, {
         waitUntil: "domcontentloaded",
       });
 

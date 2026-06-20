@@ -34,6 +34,26 @@ import * as path from "path";
  * discover the chromium directory at runtime so the config does not need
  * updating every time `playwright install` downloads a new revision.
  */
+
+// Load .env.local from the artifact directory (gitignored; holds METRO_PORT
+// and EXPO_PUBLIC_* vars for Replit-specific e2e configuration).
+try {
+  const envLocal = fs.readFileSync(path.join(__dirname, ".env.local"), "utf8");
+  for (const line of envLocal.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eq = trimmed.indexOf("=");
+    if (eq < 0) continue;
+    const key = trimmed.slice(0, eq).trim();
+    const val = trimmed.slice(eq + 1).trim();
+    if (key && !(key in process.env)) {
+      process.env[key] = val;
+    }
+  }
+} catch {
+  // .env.local is optional; missing file is fine.
+}
+
 const devDomain = process.env.REPLIT_DEV_DOMAIN;
 const expoDomain = process.env.REPLIT_EXPO_DEV_DOMAIN;
 const baseURL =
