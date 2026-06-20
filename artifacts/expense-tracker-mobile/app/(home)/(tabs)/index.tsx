@@ -148,6 +148,14 @@ function TripCard({ trip, onPress }: { trip: Trip; onPress: () => void }) {
         <View style={[s.progressFill, { width: `${pct * 100}%` as `${number}%`, backgroundColor: barColor }]} />
       </View>
 
+      {trip.totalBudget > 0 && (
+        <Text style={[s.remainingLabel, isOver && s.remainingLabelOver]}>
+          {isOver
+            ? `${formatLak(trip.totalSpent - trip.totalBudget)} ເກີນງົບ`
+            : `${formatLak(trip.totalBudget - trip.totalSpent)} ຍັງໃຊ້ໄດ້`}
+        </Text>
+      )}
+
       <View style={s.footer}>
         <Text style={s.dates}>
           {trip.startDate} → {trip.endDate}
@@ -467,11 +475,21 @@ function cardStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontSize: 12,
       color: colors.mutedForeground,
     },
+    remainingLabel: {
+      fontFamily: "NotoSansLao_600SemiBold",
+      fontSize: 11,
+      color: colors.mutedForeground,
+      marginTop: 4,
+      marginBottom: 6,
+    },
+    remainingLabelOver: {
+      color: colors.destructive,
+    },
     overBudgetBadge: {
       flexDirection: "row",
       alignItems: "center",
       gap: 4,
-      marginTop: 6,
+      marginTop: 2,
       alignSelf: "flex-start",
       backgroundColor: `${colors.destructive}1A`,
       borderRadius: 6,
