@@ -337,7 +337,76 @@ test(
 );
 
 // ---------------------------------------------------------------------------
-// 5. Dismiss the Android action sheet without taking action
+// 5. Double-submit guard (withInFlightGuard)
+// ---------------------------------------------------------------------------
+
+test(
+  "submitting the exchange-log form twice in quick succession only creates one entry",
+  async ({ page }) => {
+    await signInAs(page, EMPLOYEE_EMAIL);
+    const token = await getClerkToken(page);
+    const { tripId } = await seedTrip(page, token);
+
+    try {
+      await page.goto(`/trip/exchange-log?tripId=${tripId}`, {
+        waitUntil: "domcontentloaded",
+      });
+
+      // Intercept POST requests to count how many actually reach the server.
+      // Add an 800 ms delay so the in-flight guard has time to block the
+      // second synchronous click before the first request resolves.
+      let postCount = 0;
+      await page.route(`**/api/trips/${tripId}/exchange-logs`, async (route) => {
+        if (route.request().method() === "POST") {
+          postCount++;
+          await new Promise<void>((resolve) => setTimeout(resolve, 800));
+        }
+        await route.continue();
+      });
+
+      await expect(page.getByTestId("add-exchange-log-fab")).toBeVisible({
+        timeout: 20_000,
+      });
+      await page.getByTestId("add-exchange-log-fab").click();
+
+      const sheet = page.getByTestId("exchange-log-sheet");
+      await expect(sheet).toBeVisible({ timeout: 10_000 });
+
+      // Fill in from-amount and to-amount (USD → LAK defaults).
+      await page.getByTestId("exchange-from-amount").fill("50");
+      await page.getByTestId("exchange-to-amount").fill("925000");
+
+      // Fire two synchronous clicks on the submit button from within the
+      // browser JS context.  React has not yet re-rendered with
+      // `disabled={isSubmitting}`, so both clicks reach the Pressable's
+      // onPress handler — but withInFlightGuard sets `inFlight = true`
+      // synchronously on the first invocation, making the second a no-op.
+      await page.evaluate(() => {
+        const btn = document.querySelector(
+          '[data-testid="exchange-log-submit"]',
+        ) as HTMLElement | null;
+        if (!btn) throw new Error("submit button not found");
+        btn.click();
+        btn.click();
+      });
+
+      // Wait for the sheet to close (first request succeeded).
+      await expect(sheet).toBeHidden({ timeout: 15_000 });
+
+      // Despite two rapid clicks, exactly one POST must have reached the server.
+      expect(postCount).toBe(1);
+
+      // Exactly one "USD → LAK" row must appear in the list.
+      const rows = page.getByText("USD → LAK");
+      await expect(rows).toHaveCount(1, { timeout: 10_000 });
+    } finally {
+      await deleteTrip(page, token, tripId);
+    }
+  },
+);
+
+// ---------------------------------------------------------------------------
+// 6. Dismiss the Android action sheet without taking action
 // ---------------------------------------------------------------------------
 
 test(
