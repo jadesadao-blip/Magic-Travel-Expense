@@ -194,7 +194,7 @@ export default function TripDetail() {
   });
 
   const { data: timeline, isLoading: isLoadingTimeline } = useGetTripTimeline(tripId, {
-    query: { enabled: !!tripId, queryKey: getGetTripTimelineQueryKey(tripId) },
+    query: { enabled: !!tripId, queryKey: getGetTripTimelineQueryKey(tripId), refetchInterval: 30_000 },
   });
 
   const subCatSpending = useMemo(() => {
