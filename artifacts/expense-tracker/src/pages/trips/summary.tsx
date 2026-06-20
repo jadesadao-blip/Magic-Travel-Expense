@@ -384,7 +384,20 @@ export default function TripSummary() {
         </div>
 
         {/* Per Diem Section */}
-        <PerDiemSection tripId={tripId} />
+        <ErrorBoundary
+          resetKey={String(tripId)}
+          fallback={
+            <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-5 flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-semibold text-destructive mb-0.5">ບໍ່ສາມາດສະແດງຄ່າເບ້ຍລ້ຽງໄດ້</p>
+                <p className="text-xs text-muted-foreground">ເກີດຂໍ້ຜິດພາດໃນການຄຳນວນຄ່າເບ້ຍລ້ຽງ. ຂໍ້ມູນສ່ວນອື່ນຍັງຄົງຖືກຕ້ອງ.</p>
+              </div>
+            </div>
+          }
+        >
+          <PerDiemSection tripId={tripId} />
+        </ErrorBoundary>
 
         {/* No-bill Summary */}
         {summary.noBillSummary && summary.noBillSummary.count > 0 && (

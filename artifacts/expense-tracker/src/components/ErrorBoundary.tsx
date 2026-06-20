@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 interface ErrorBoundaryProps {
   children: React.ReactNode;
   resetKey?: string;
+  fallback?: React.ReactNode;
 }
 
 interface ErrorBoundaryState {
@@ -41,6 +42,8 @@ export default class ErrorBoundary extends React.Component<
 
   render() {
     if (!this.state.hasError) return this.props.children;
+
+    if (this.props.fallback != null) return this.props.fallback;
 
     return (
       <div className="flex flex-col items-center justify-center py-24 text-center px-6">
