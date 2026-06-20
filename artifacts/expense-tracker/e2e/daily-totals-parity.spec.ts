@@ -128,6 +128,76 @@ function parseRenderedLak(text: string): number {
 }
 
 // ---------------------------------------------------------------------------
+// Seeding — multi-currency day
+// ---------------------------------------------------------------------------
+
+/**
+ * Creates a 2-day trip that includes a THB exchange-rate entry (645 LAK/THB)
+ * and seeds TWO expenses on day 1 (today):
+ *   - 50,000 LAK  (currency LAK, exchangeRate 1)   → amountLak = 50,000
+ *   - 100 THB     (currency THB, exchangeRate 645)  → amountLak = 64,500
+ *
+ * Expected day-1 totalLak = 114,500.
+ *
+ * Day 2 is left empty so the summary only returns one day with expenses,
+ * keeping assertions focused on the conversion path.
+ */
+async function seedTripWithMultiCurrencyDay(
+  page: Page,
+): Promise<{ tripId: number; expectedTotalLak: number }> {
+  const tripName = `Multi-Currency Parity Web E2E ${Date.now()}`;
+  const todayStr = todayString();
+
+  const THB_RATE = 645; // 1 THB = 645 LAK
+  const LAK_AMOUNT = 50_000;
+  const THB_AMOUNT = 100;
+  const expectedTotalLak = LAK_AMOUNT + THB_AMOUNT * THB_RATE; // 114,500
+
+  const createRes = await apiFetch<{ id: number }>(page, "POST", "/trips", {
+    tripName,
+    destination: "Vientiane",
+    startDate: toIso(0),
+    endDate: toIso(1),
+    baseCurrency: "LAK",
+    // Include THB in the trip's rate table so the exchange log is consistent.
+    exchangeRates: [{ currency: "THB", rate: THB_RATE }],
+    categories: [
+      // ເງິນແຮ triggers ExchangeLogCard (and therefore the daily-breakdown).
+      { categoryName: "ເງິນແຮ", allocatedAmount: 0, currency: "LAK" },
+      // Budget large enough that neither expense is "over budget".
+      { categoryName: "ອາຫານ", allocatedAmount: 500_000 },
+    ],
+  });
+  expect(createRes.status, "Create trip should return 201").toBe(201);
+  const tripId = createRes.json!.id;
+  expect(tripId, "Created trip should have a numeric id").toBeTruthy();
+
+  // Day 1, expense A: LAK-denominated.
+  const expARes = await apiFetch(page, "POST", `/trips/${tripId}/expenses`, {
+    expenseDate: todayStr,
+    description: "Multi-currency parity — LAK expense",
+    amountPaid: LAK_AMOUNT,
+    currency: "LAK",
+    exchangeRate: 1,
+    categoryId: null,
+  });
+  expect(expARes.status, "LAK expense should be created").toBe(201);
+
+  // Day 1, expense B: THB-denominated (converted to LAK via exchangeRate).
+  const expBRes = await apiFetch(page, "POST", `/trips/${tripId}/expenses`, {
+    expenseDate: todayStr,
+    description: "Multi-currency parity — THB expense",
+    amountPaid: THB_AMOUNT,
+    currency: "THB",
+    exchangeRate: THB_RATE,
+    categoryId: null,
+  });
+  expect(expBRes.status, "THB expense should be created").toBe(201);
+
+  return { tripId, expectedTotalLak };
+}
+
+// ---------------------------------------------------------------------------
 // Suite
 // ---------------------------------------------------------------------------
 
@@ -224,6 +294,95 @@ test.describe("Daily totals — parity with API", () => {
               ).toBeHidden();
             }
           }
+        } finally {
+          await apiFetch(page, "DELETE", `/trips/${tripId}`);
+        }
+      } finally {
+        await context.close();
+      }
+    },
+  );
+
+  test(
+    "rendered daily-row LAK total matches API totalLak when the day mixes LAK and THB expenses",
+    async ({ browser }) => {
+      const context = await browser.newContext();
+      const page = await context.newPage();
+
+      try {
+        await signInAs(page, EMPLOYEE_EMAIL);
+        const { tripId, expectedTotalLak } =
+          await seedTripWithMultiCurrencyDay(page);
+
+        try {
+          // ----------------------------------------------------------------
+          // Verify the API computes the correct combined amountLak.
+          // ----------------------------------------------------------------
+          const summaryRes = await apiFetch<TripSummaryPartial>(
+            page,
+            "GET",
+            `/trips/${tripId}/summary`,
+          );
+          expect(summaryRes.status, "Summary API should return 200").toBe(200);
+
+          const apiDays = (summaryRes.json!.days ?? []).filter(
+            (d) => d.totalLak > 0,
+          );
+          expect(
+            apiDays.length,
+            "API should report exactly 1 day with expenses",
+          ).toBe(1);
+
+          const [day1] = apiDays;
+          // Sanity-check: API must reflect the exact converted total.
+          expect(
+            day1.totalLak,
+            `API totalLak should equal LAK + THB×rate = ${expectedTotalLak}`,
+          ).toBe(expectedTotalLak);
+
+          // ----------------------------------------------------------------
+          // Navigate to the trip detail page.
+          // ----------------------------------------------------------------
+          await page.goto(`/trips/${tripId}`, {
+            waitUntil: "domcontentloaded",
+          });
+
+          const breakdown = page.getByTestId("daily-breakdown");
+          await expect(
+            breakdown,
+            "daily-breakdown should be visible",
+          ).toBeVisible({ timeout: 25_000 });
+
+          // ----------------------------------------------------------------
+          // Verify the rendered row total matches the API value within ±1 LAK.
+          // ----------------------------------------------------------------
+          const row = breakdown.locator(
+            `[data-testid="daily-row-${day1.dayNumber}"]`,
+          );
+          await expect(
+            row,
+            `daily-row-${day1.dayNumber} should be visible`,
+          ).toBeVisible({ timeout: 10_000 });
+
+          const rowText = (await row.textContent()) ?? "";
+          const rendered = parseRenderedLak(rowText);
+
+          expect(
+            rendered,
+            `daily-row-${day1.dayNumber} should contain a parseable ₭ amount`,
+          ).not.toBeNaN();
+
+          // Within ±1 LAK to accommodate integer rounding at the LAK scale.
+          expect(
+            Math.abs(rendered - day1.totalLak),
+            `UI shows ₭${rendered} but API reports totalLak=${day1.totalLak} (expected ${expectedTotalLak} from LAK+THB conversion)`,
+          ).toBeLessThanOrEqual(1);
+
+          // The total is well under the 500,000 LAK budget, so no ເກີນ badge.
+          await expect(
+            row.getByText("ເກີນ"),
+            "day is under budget — ເກີນ badge should be hidden",
+          ).toBeHidden();
         } finally {
           await apiFetch(page, "DELETE", `/trips/${tripId}`);
         }
