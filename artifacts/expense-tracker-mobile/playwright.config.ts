@@ -95,6 +95,7 @@ export default defineConfig({
   timeout: 60_000,
   globalTimeout: 600_000,
   expect: { timeout: 15_000 },
+  workers: 4,
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
