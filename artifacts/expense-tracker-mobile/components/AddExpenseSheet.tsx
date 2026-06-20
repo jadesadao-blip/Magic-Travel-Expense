@@ -527,16 +527,14 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
                       )}
                     </View>
                   )}
-                  {!scanning && <FormFields />}
+                  {!scanning && FormFields()}
                 </>
               )}
 
               {mode === "MANUAL" && (
                 <>
-                  {isEditMode && (
-                    <ReceiptSection />
-                  )}
-                  <FormFields />
+                  {isEditMode && ReceiptSection()}
+                  {FormFields()}
                 </>
               )}
             </ScrollView>
