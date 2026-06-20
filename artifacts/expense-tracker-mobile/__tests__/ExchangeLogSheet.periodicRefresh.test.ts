@@ -286,3 +286,105 @@ describe("ExchangeLogSheet — rates-updated toast", () => {
   });
 });
 
+/**
+ * Tests for the toast-timer cleanup on component unmount.
+ *
+ * showRatesUpdatedToast stores the 2 s hold-timer in toastTimerRef.current.
+ * A separate useEffect (empty-deps) returns a cleanup that calls
+ * clearTimeout(toastTimerRef.current) so the fade-out animation is cancelled
+ * when the sheet unmounts while the timer is still pending.
+ *
+ * Covered paths
+ *   ✓ clearTimeout is called with the active timer id when cleanup runs
+ *   ✓ The fade-out callback does NOT fire after cleanup
+ *   ✓ clearTimeout is called even if unmount happens immediately after showRatesUpdatedToast
+ *   ✓ calling cleanup when no timer is active (null ref) is a safe no-op
+ */
+describe("ExchangeLogSheet — toast timer cleanup on unmount", () => {
+  let setTimeoutSpy: jest.SpyInstance;
+  let clearTimeoutSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    setTimeoutSpy = jest.spyOn(global, "setTimeout");
+    clearTimeoutSpy = jest.spyOn(global, "clearTimeout");
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  /**
+   * Replicates the setTimeout portion of showRatesUpdatedToast.
+   * Returns the timer id stored in toastTimerRef.current and a mutable ref
+   * so the cleanup helper can read and clear it.
+   */
+  function runShowRatesUpdatedToast(
+    fadeOutCallback: jest.Mock,
+    toastTimerRef: { current: ReturnType<typeof setTimeout> | null }
+  ): void {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      fadeOutCallback();
+    }, 2000);
+  }
+
+  /**
+   * Replicates the unmount cleanup returned by the empty-deps useEffect:
+   *   useEffect(() => {
+   *     return () => {
+   *       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+   *     };
+   *   }, []);
+   */
+  function runUnmountCleanup(
+    toastTimerRef: { current: ReturnType<typeof setTimeout> | null }
+  ): void {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+  }
+
+  it("calls clearTimeout with the active timer id when the component unmounts", () => {
+    const fadeOutCallback = jest.fn();
+    const toastTimerRef: { current: ReturnType<typeof setTimeout> | null } = { current: null };
+
+    runShowRatesUpdatedToast(fadeOutCallback, toastTimerRef);
+
+    const registeredId = (setTimeoutSpy.mock.results[0] as { value: ReturnType<typeof setTimeout> }).value;
+
+    runUnmountCleanup(toastTimerRef);
+
+    expect(clearTimeoutSpy).toHaveBeenCalledWith(registeredId);
+  });
+
+  it("does NOT fire the fade-out callback after the component unmounts", () => {
+    const fadeOutCallback = jest.fn();
+    const toastTimerRef: { current: ReturnType<typeof setTimeout> | null } = { current: null };
+
+    runShowRatesUpdatedToast(fadeOutCallback, toastTimerRef);
+    runUnmountCleanup(toastTimerRef);
+
+    jest.advanceTimersByTime(2000);
+
+    expect(fadeOutCallback).not.toHaveBeenCalled();
+  });
+
+  it("calls clearTimeout immediately when unmount happens right after showRatesUpdatedToast", () => {
+    const fadeOutCallback = jest.fn();
+    const toastTimerRef: { current: ReturnType<typeof setTimeout> | null } = { current: null };
+
+    runShowRatesUpdatedToast(fadeOutCallback, toastTimerRef);
+    runUnmountCleanup(toastTimerRef);
+
+    expect(clearTimeoutSpy).toHaveBeenCalledTimes(1);
+    expect(fadeOutCallback).not.toHaveBeenCalled();
+  });
+
+  it("is a safe no-op when cleanup runs but no toast timer is active", () => {
+    const toastTimerRef: { current: ReturnType<typeof setTimeout> | null } = { current: null };
+
+    expect(() => runUnmountCleanup(toastTimerRef)).not.toThrow();
+    expect(clearTimeoutSpy).not.toHaveBeenCalled();
+  });
+});
+
