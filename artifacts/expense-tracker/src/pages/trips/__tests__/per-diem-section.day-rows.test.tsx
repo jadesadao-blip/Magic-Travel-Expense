@@ -665,7 +665,11 @@ describe("PerDiemSection — half-day toggle mutation", () => {
 
     await vi.waitFor(() =>
       expect(mockToast).toHaveBeenCalledWith(
-        expect.objectContaining({ variant: "destructive" }),
+        expect.objectContaining({
+          variant: "destructive",
+          title: "ຜິດພາດ",
+          description: "ບໍ່ສາມາດອັບເດດໄດ້",
+        }),
       ),
     );
     expect(mockInvalidateQueries).not.toHaveBeenCalled();
@@ -684,10 +688,38 @@ describe("PerDiemSection — half-day toggle mutation", () => {
 
     await vi.waitFor(() =>
       expect(mockToast).toHaveBeenCalledWith(
-        expect.objectContaining({ variant: "destructive" }),
+        expect.objectContaining({
+          variant: "destructive",
+          title: "ຜິດພາດ",
+          description: "ບໍ່ສາມາດອັບເດດໄດ້",
+        }),
       ),
     );
     expect(mockInvalidateQueries).not.toHaveBeenCalled();
+  });
+
+  it("toggle button is not left disabled after mutateAsync rejects", async () => {
+    mockPatchMutateAsync.mockRejectedValueOnce(new Error("network error"));
+    renderForToggle(
+      makeSummary({
+        byUser: [makeByUser({ records: [makeRecord({ id: 88, isHalfDay: false })] })],
+      }),
+    );
+    expandUser("1");
+
+    fireEvent.click(screen.getByTestId("per-diem-halfday-88"));
+
+    await vi.waitFor(() =>
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: "destructive",
+          title: "ຜິດພາດ",
+          description: "ບໍ່ສາມາດອັບເດດໄດ້",
+        }),
+      ),
+    );
+
+    expect(screen.getByTestId("per-diem-halfday-88")).not.toBeDisabled();
   });
 });
 
