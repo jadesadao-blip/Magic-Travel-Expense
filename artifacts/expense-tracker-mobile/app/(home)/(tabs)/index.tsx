@@ -163,6 +163,39 @@ function TripCard({ trip, onPress }: { trip: Trip; onPress: () => void }) {
         <Text style={s.currency}>{trip.baseCurrency}</Text>
       </View>
 
+      {trip.topCategory && !trip.topCategory.over && (
+        <View
+          style={[
+            s.topCategoryBadge,
+            trip.topCategory.pct >= 80
+              ? { backgroundColor: `${colors.warning}1A` }
+              : { backgroundColor: `${colors.primary}1A` },
+          ]}
+        >
+          <Text
+            style={[
+              s.topCategoryText,
+              trip.topCategory.pct >= 80
+                ? { color: colors.warning }
+                : { color: colors.primary },
+            ]}
+            numberOfLines={1}
+          >
+            {trip.topCategory.categoryName}
+          </Text>
+          <Text
+            style={[
+              s.topCategoryPct,
+              trip.topCategory.pct >= 80
+                ? { color: colors.warning }
+                : { color: colors.primary },
+            ]}
+          >
+            {trip.topCategory.pct}%
+          </Text>
+        </View>
+      )}
+
       {trip.hasOverBudget && (
         <View style={s.overBudgetBadge}>
           <Feather name="alert-triangle" size={11} color={colors.destructive} />
@@ -500,6 +533,25 @@ function cardStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontFamily: "NotoSansLao_600SemiBold",
       fontSize: 11,
       color: colors.destructive,
+    },
+    topCategoryBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      marginTop: 6,
+      alignSelf: "flex-start",
+      borderRadius: 6,
+      paddingHorizontal: 7,
+      paddingVertical: 3,
+    },
+    topCategoryText: {
+      fontFamily: "NotoSansLao_600SemiBold",
+      fontSize: 11,
+      flexShrink: 1,
+    },
+    topCategoryPct: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 11,
     },
   });
 }
