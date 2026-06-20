@@ -11,7 +11,8 @@ import type { ExchangeLog } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useQueryClient } from "@tanstack/react-query";
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { withInFlightGuard } from "@/utils/withInFlightGuard";
 import {
   ActivityIndicator,
   Animated,
@@ -65,6 +66,11 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
   const { mutateAsync: updateLog, isPending: isUpdating } = useUpdateExchangeLog();
   const { mutateAsync: requestUpload } = useRequestUploadUrl();
   const isSubmitting = isCreating || isUpdating;
+
+  // submitBodyRef holds the latest render's submit logic so the guarded
+  // handleSubmit (created once via useMemo) always sees fresh state.
+  const submitBodyRef = useRef<() => Promise<void>>(async () => {});
+  const handleSubmit = useMemo(() => withInFlightGuard(() => submitBodyRef.current()), []);
 
   const [exchangeDate, setExchangeDate] = useState(log?.exchangeDate ?? todayString());
   const [fromCurrency, setFromCurrency] = useState(log?.fromCurrency ?? "USD");
@@ -316,7 +322,8 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
     }
   };
 
-  const handleSubmit = async () => {
+  // Update the ref every render so handleSubmit always sees fresh state.
+  submitBodyRef.current = async () => {
     const fAmt = Number(fromAmount);
     const tAmt = Number(toAmount);
 
