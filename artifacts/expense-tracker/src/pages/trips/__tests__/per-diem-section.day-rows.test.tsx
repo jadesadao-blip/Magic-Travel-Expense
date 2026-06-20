@@ -902,6 +902,25 @@ describe("PerDiemSection — rate edit flow", () => {
       }),
     );
   });
+
+  it("shows a destructive toast and keeps the input open when mutateAsync rejects", async () => {
+    mockPatchMutateAsync.mockRejectedValue(new Error("server error"));
+
+    fireEvent.click(screen.getByTestId("per-diem-rate-80"));
+
+    fireEvent.change(screen.getByTestId("per-diem-rate-input-80"), {
+      target: { value: "200000" },
+    });
+    fireEvent.click(screen.getByTestId("per-diem-rate-save-80"));
+
+    await waitFor(() =>
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({ variant: "destructive" }),
+      ),
+    );
+
+    expect(screen.getByTestId("per-diem-rate-input-80")).toBeInTheDocument();
+  });
 });
 
 // ---------------------------------------------------------------------------
