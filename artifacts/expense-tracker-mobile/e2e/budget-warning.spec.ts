@@ -9,8 +9,10 @@ import { toIso } from "./helpers";
  * returns a `budgetWarning` payload and AddExpenseSheet calls showAlert(),
  * which on web fires window.alert() — captured by Playwright as a dialog event.
  *
- * Test flow
- * ---------
+ * Two test paths are covered:
+ *
+ * CREATE path
+ * -----------
  * 1. Create a 1-day trip with a single "ອາຫານ" category allocated 100 000 LAK.
  * 2. Seed a prior expense of 90 000 LAK against that category (90% consumed).
  * 3. Open the Expo trip-detail screen (/trip/:id) and tap the FAB.
@@ -18,6 +20,18 @@ import { toIso } from "./helpers";
  * 5. Fill in description, 20 000 LAK amount, required remark, and category.
  * 6. Submit — category total becomes 110 000 / 100 000 LAK (+10%).
  * 7. Assert the budget-warning alert fires and mentions "ເກີນງົບ" and the
+ *    category name "ອາຫານ".
+ *
+ * EDIT path
+ * ---------
+ * 1. Create the same trip + category; seed ONE expense of 90 000 LAK (90%).
+ * 2. Long-press the expense row — accept the Edit confirm, dismiss the Delete
+ *    confirm — so AddExpenseSheet opens in edit mode (isEditMode=true).
+ *    AddExpenseSheet initialises directly in MANUAL mode when isEditMode=true,
+ *    so all form fields are immediately visible without a mode-switch tap.
+ * 3. Change the amount from 90 000 to 110 000 LAK.
+ * 4. Submit — category total becomes 110 000 / 100 000 LAK (+10%).
+ * 5. Assert the budget-warning alert fires and mentions "ເກີນງົບ" and the
  *    category name "ອາຫານ".
  *
  * Runs against the Expo Metro dev server:
@@ -77,7 +91,21 @@ async function seedExpense(
   categoryId: number,
   amountPaid: number,
 ): Promise<void> {
-  await page.evaluate(
+  await seedExpenseWithId(page, token, tripId, categoryId, amountPaid);
+}
+
+/**
+ * Seeds an expense and returns its ID so the test can target its row by
+ * `expense-row-${expenseId}`.
+ */
+async function seedExpenseWithId(
+  page: Page,
+  token: string,
+  tripId: number,
+  categoryId: number,
+  amountPaid: number,
+): Promise<number> {
+  return page.evaluate(
     async ({ token, apiOrigin, tripId, categoryId, amountPaid, expenseDate }) => {
       const res = await fetch(`${apiOrigin}/api/trips/${tripId}/expenses`, {
         method: "POST",
@@ -86,7 +114,7 @@ async function seedExpense(
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          description: "Prior expense",
+          description: "Budget test expense",
           expenseDate,
           amountPaid,
           currency: "LAK",
@@ -99,6 +127,8 @@ async function seedExpense(
         throw new Error(
           `POST /api/trips/${tripId}/expenses failed: ${res.status}`,
         );
+      const json = (await res.json()) as { id: number };
+      return json.id;
     },
     {
       token,
@@ -109,6 +139,24 @@ async function seedExpense(
       expenseDate: toIso(0),
     },
   );
+}
+
+/**
+ * Simulate a long-press by holding the pointer down longer than the
+ * component's delayLongPress (400 ms).
+ */
+async function longPress(
+  page: Page,
+  locator: ReturnType<Page["getByTestId"]>,
+): Promise<void> {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error("Could not get bounding box for long-press target");
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.waitForTimeout(500);
+  await page.mouse.up();
 }
 
 async function deleteTrip(
@@ -200,6 +248,103 @@ test(
       ]);
 
       // The alert text in web mode is "${title}: ${message}" (see utils/alert.ts).
+      // Expected shape: "⚠️ ເກີນງົບ: ອາຫານ: ໃຊ້ 110,000 ₭ / ງົບ 100,000 ₭ (+10%)"
+      expect(alertMessage).toContain("ເກີນງົບ");
+      expect(alertMessage).toContain("ອາຫານ");
+    } finally {
+      await deleteTrip(page, token, tripId);
+    }
+  },
+);
+
+test(
+  "fires a budget-overage alert when editing an expense pushes a category over its budget",
+  async ({ page }) => {
+    await signInAs(page, EMPLOYEE_EMAIL);
+    const token = await getClerkToken(page);
+    const { tripId, categoryId } = await seedBudgetTrip(page, token);
+
+    try {
+      // Seed a single expense of 90 000 LAK (90 % of the 100 000 LAK budget).
+      // This is the expense we will edit — increasing its amount past the limit.
+      const expenseId = await seedExpenseWithId(
+        page,
+        token,
+        tripId,
+        categoryId,
+        90_000,
+      );
+
+      // Navigate to the Expo trip-detail screen.
+      await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+
+      // The expense row must be visible before we interact with it.
+      const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
+      await expect(expenseRow).toBeVisible({ timeout: 20_000 });
+
+      // Force the Android code path so handleLongPressMenu renders the
+      // AndroidActionSheet with real DOM buttons instead of firing web
+      // confirm() dialogs. The web branch only asks about deletion, offering
+      // no Edit path via dialogs. Setting __testPlatform = "android" makes
+      // setAndroidSheet() run, which renders the ["ແກ້ໄຂ", "ລຶບ", "ຍົກເລີກ"]
+      // action sheet as clickable DOM buttons.
+      await page.evaluate(() => {
+        (globalThis as unknown as Record<string, string>).__testPlatform =
+          "android";
+      });
+
+      // Long-press the expense row to open the Android action sheet.
+      await longPress(page, expenseRow);
+
+      // Tap the Edit button to open AddExpenseSheet in edit mode.
+      const editButton = page.getByRole("button", { name: "ແກ້ໄຂ" });
+      await expect(editButton).toBeVisible({ timeout: 5_000 });
+      // Allow the opening animation to settle before clicking.
+      await page.waitForTimeout(350);
+      await editButton.click();
+
+      // AddExpenseSheet opens directly in MANUAL mode when isEditMode=true
+      // (mode initialises to "MANUAL" — no "ບໍ່ມີໃບບິນ" tap needed).
+      await expect(page.getByText("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ")).toBeVisible({
+        timeout: 10_000,
+      });
+
+      const amountInput = page.locator('[placeholder="0.00"]');
+      await expect(amountInput).toBeVisible({ timeout: 5_000 });
+
+      // Change the amount to 110 000 LAK — pushes the category total to
+      // 110 000 / 100 000 LAK (+10 %). The budget warning is the only dialog
+      // that fires after submit (no confirm menus are involved at this stage).
+      await amountInput.fill("110000");
+
+      // Register a one-shot dialog handler before submitting.
+      const dialogPromise = new Promise<string>((resolve) => {
+        page.once("dialog", async (dialog) => {
+          const msg = dialog.message();
+          await dialog.dismiss();
+          resolve(msg);
+        });
+      });
+
+      // Submit the edited expense.
+      await page.getByText("ບັນທຶກ").click();
+
+      // Wait up to 15 s for the budget-warning alert to fire.
+      const alertMessage = await Promise.race([
+        dialogPromise,
+        new Promise<never>((_, reject) =>
+          setTimeout(
+            () =>
+              reject(
+                new Error(
+                  "Budget-warning alert (edit path) did not appear within 15 s",
+                ),
+              ),
+            15_000,
+          ),
+        ),
+      ]);
+
       // Expected shape: "⚠️ ເກີນງົບ: ອາຫານ: ໃຊ້ 110,000 ₭ / ງົບ 100,000 ₭ (+10%)"
       expect(alertMessage).toContain("ເກີນງົບ");
       expect(alertMessage).toContain("ອາຫານ");
