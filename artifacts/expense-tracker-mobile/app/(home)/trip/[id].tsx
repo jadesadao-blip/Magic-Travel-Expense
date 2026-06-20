@@ -574,11 +574,14 @@ function ExpenseRow({
         ) : null}
       </View>
       <View>
-        <Text style={s.amount}>
+        <Text
+          style={s.amount}
+          testID={expense.currency === "LAK" ? `expense-amount-lak-${expense.id}` : undefined}
+        >
           {formatAmount(expense.amountPaid, expense.currency)}
         </Text>
         {expense.currency !== "LAK" && (
-          <Text style={s.lak}>{formatLak(expense.amountLak)}</Text>
+          <Text testID={`expense-amount-lak-${expense.id}`} style={s.lak}>{formatLak(expense.amountLak)}</Text>
         )}
       </View>
     </Pressable>
@@ -858,7 +861,7 @@ export default function TripDetailScreen() {
           <View style={s.overviewRow}>
             <View>
               <Text style={s.overviewLabel}>ໃຊ້ຈ່າຍແລ້ວ</Text>
-              <Text style={s.overviewSpent}>{formatLak(trip.totalSpent)}</Text>
+              <Text testID="trip-total-lak" style={s.overviewSpent}>{formatLak(trip.totalSpent)}</Text>
             </View>
             <View style={{ alignItems: "flex-end" }}>
               <Text style={s.overviewLabel}>ງົບປະມານ</Text>

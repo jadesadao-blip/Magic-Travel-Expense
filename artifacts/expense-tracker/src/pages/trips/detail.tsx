@@ -1092,6 +1092,7 @@ export default function TripDetail() {
             <p className={`text-[15px] font-num font-extrabold tabular-nums leading-tight truncate ${isOverBudget ? "text-destructive" : "text-foreground"}`}>
               {formatMoneyCompact(trip.totalSpent)}
             </p>
+            <span data-testid="trip-total-lak" className="sr-only">{Math.round(trip.totalSpent)}</span>
             <p className="text-[10px] text-muted-foreground mt-0.5 font-medium">ຈ່າຍໄປແລ້ວ</p>
           </div>
           <div>
@@ -1827,7 +1828,7 @@ export default function TripDetail() {
                                       {exp.amountPaid.toLocaleString()} {exp.currency}
                                     </p>
                                   )}
-                                  <p className={`font-num font-bold text-sm tabular-nums leading-tight ${amountColor}`}>
+                                  <p data-testid={`expense-amount-lak-${exp.id}`} className={`font-num font-bold text-sm tabular-nums leading-tight ${amountColor}`}>
                                     {formatMoney(exp.amountLak)}
                                   </p>
                                 </div>
