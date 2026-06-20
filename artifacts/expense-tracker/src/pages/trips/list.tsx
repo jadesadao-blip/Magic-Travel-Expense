@@ -378,6 +378,7 @@ export default function TripsList() {
             const spent = trip.totalSpent ?? 0;
             const budget = trip.totalBudget ?? 0;
             const pct = budget > 0 ? Math.min((spent / budget) * 100, 100) : 0;
+            const budgetPct = budget > 0 ? Math.round((spent / budget) * 100) : 0;
             const over = spent > budget;
             const isDeleting = deletingId === trip.id;
 
@@ -456,10 +457,16 @@ export default function TripsList() {
                         </div>
 
                         {budget > 0 && (
-                          <div className={`text-[11px] font-num font-semibold tabular-nums ${over ? "text-destructive" : "text-muted-foreground"}`}>
-                            {over
-                              ? `${formatMoney(spent - budget)} ເກີນງົບ`
-                              : `${formatMoney(budget - spent)} ຍັງໃຊ້ໄດ້`}
+                          <div className={`flex items-center gap-1.5 text-[11px] font-num font-semibold tabular-nums ${over ? "text-destructive" : "text-muted-foreground"}`}>
+                            <span>
+                              {over
+                                ? `${formatMoney(spent - budget)} ເກີນງົບ`
+                                : `${formatMoney(budget - spent)} ຍັງໃຊ້ໄດ້`}
+                            </span>
+                            <span className="text-[10px] font-bold opacity-60">·</span>
+                            <span className="text-[10px] font-bold tabular-nums">
+                              {budgetPct}% {over ? "ເກີນ" : "ຂອງງົບ"}
+                            </span>
                           </div>
                         )}
 
