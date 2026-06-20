@@ -959,4 +959,101 @@ describe("PerDiemSection — generate button", () => {
     expect(btn.querySelector('[data-testid="icon-loader"]')).toBeNull();
     expect(btn.querySelector('[data-testid="icon-refresh"]')).not.toBeNull();
   });
+
+  it("button is disabled mid-flight while a slow mutateAsync is in progress", async () => {
+    let resolveGenerate!: (v: { generated: number }) => void;
+    const slowPromise = new Promise<{ generated: number }>((res) => {
+      resolveGenerate = res;
+    });
+    mockGenerateMutateAsync.mockReturnValue(slowPromise);
+
+    mockUseGetTripPerDiem.mockReturnValue({
+      data: makeSummary({ byUser: [] }),
+      isLoading: false,
+      error: null,
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <PerDiemSection tripId={10} />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId("button-generate-per-diem"));
+
+    mockUseGeneratePerDiem.mockReturnValue({
+      mutateAsync: mockGenerateMutateAsync,
+      isPending: true,
+    });
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <PerDiemSection tripId={10} />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByTestId("button-generate-per-diem")).toBeDisabled();
+
+    resolveGenerate({ generated: 2 });
+    await slowPromise;
+  });
+
+  it("button is re-enabled after mutateAsync resolves and isPending returns to false", async () => {
+    let resolveGenerate!: (v: { generated: number }) => void;
+    const slowPromise = new Promise<{ generated: number }>((res) => {
+      resolveGenerate = res;
+    });
+    mockGenerateMutateAsync.mockReturnValue(slowPromise);
+
+    mockUseGetTripPerDiem.mockReturnValue({
+      data: makeSummary({ byUser: [] }),
+      isLoading: false,
+      error: null,
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <PerDiemSection tripId={10} />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId("button-generate-per-diem"));
+
+    mockUseGeneratePerDiem.mockReturnValue({
+      mutateAsync: mockGenerateMutateAsync,
+      isPending: true,
+    });
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <PerDiemSection tripId={10} />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByTestId("button-generate-per-diem")).toBeDisabled();
+
+    resolveGenerate({ generated: 2 });
+    await slowPromise;
+
+    mockUseGeneratePerDiem.mockReturnValue({
+      mutateAsync: mockGenerateMutateAsync,
+      isPending: false,
+    });
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <PerDiemSection tripId={10} />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByTestId("button-generate-per-diem")).not.toBeDisabled();
+  });
 });
