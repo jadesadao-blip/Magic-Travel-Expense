@@ -96,6 +96,10 @@ const state = vi.hoisted(() => ({
   // #6 when hasNoBillLimit shifts the count).
   spentCategoryRows: [] as Array<{ categoryId: number | null; total: number }>,
 
+  // allocatedAmount returned by the budget category allocation select.
+  // Defaults to 500 000; set to 0 to exercise the zero-allocation branch.
+  categoryAllocatedAmount: 500000,
+
   // Call counters reset in beforeEach
   selectCallCount: 0,
   updateCallCount: 0,
@@ -231,7 +235,7 @@ vi.mock("@workspace/db", () => ({
                   result = state.categoryName
                     ? [{
                         categoryName: state.categoryName,
-                        allocatedAmount: 500000,
+                        allocatedAmount: state.categoryAllocatedAmount,
                         rateSnapshot: 1,
                       }]
                     : [];
@@ -389,6 +393,7 @@ describe("PATCH /api/expenses/:expenseId", () => {
     state.concurrentMode = false;
     state.hasCategoryId = false;
     state.spentCategoryRows = [];
+    state.categoryAllocatedAmount = 500000;
   });
 
   // -------------------------------------------------------------------------
@@ -868,6 +873,32 @@ describe("PATCH /api/expenses/:expenseId", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.budgetWarning.overagePercent).toBe(0.6);
+  });
+
+  it("reports overagePercent=100 when the category has zero allocation and any spend exists", async () => {
+    // Edge case: allocatedAmount = 0 → the normal formula (overage / allocated * 100)
+    // would divide by zero; the handler's special branch must return 100 instead.
+    state.existingExpenseRow = makeExpenseRow({ categoryId: 5 });
+    state.updatedExpenseRow = makeExpenseRow({ categoryId: 5, description: "Zero-budget item" });
+    state.hasCategoryId = true;
+    state.categoryName = "Miscellaneous";
+    state.categoryAllocatedAmount = 0;
+    // Any non-zero spend against a zero allocation is 100 % over
+    state.spentCategoryRows = [{ categoryId: 5, total: 50000 }];
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ description: "Zero-budget item" });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty("budgetWarning");
+    expect(res.body.budgetWarning).toMatchObject({
+      categoryName: "Miscellaneous",
+      allocatedLak: 0,
+      actualLak: 50000,
+      overageAmountLak: 50000,
+      overagePercent: 100,
+    });
   });
 });
 
