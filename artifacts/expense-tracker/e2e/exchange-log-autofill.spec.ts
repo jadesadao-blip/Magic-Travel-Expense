@@ -70,11 +70,28 @@ async function openAddExchangeDialog(
   ).toBeVisible({ timeout: 5_000 });
 }
 
+
 // A minimal valid 1×1 PNG used as the mock receipt image.
 const PNG_1X1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
   "base64",
 );
+
+/**
+ * Intercept GET /api/live-rate and return an instant fake rate of 25 000 so
+ * tests never wait for the real external network call (which can take ≥15 s).
+ */
+async function mockLiveRate(
+  page: Parameters<typeof createTrip>[0],
+): Promise<void> {
+  await page.route("**/api/live-rate**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ rate: 25000, fetchedAt: Date.now() }),
+    }),
+  );
+}
 
 /** Wire three mocks every receipt-upload test needs.
  *  1. POST /api/storage/uploads/request-url → fake { uploadURL, objectPath }
@@ -98,15 +115,7 @@ async function setupReceiptUploadMocks(
   await page.route("**/fake-exchange-upload", (route) =>
     route.fulfill({ status: 200, body: "" }),
   );
-  // Return a fast fake live rate so the hint appears immediately without the
-  // network hop (the live-rate endpoint can take up to 15 s in CI).
-  await page.route("**/api/live-rate**", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ rate: 25000, fetchedAt: Date.now() }),
-    }),
-  );
+  await mockLiveRate(page);
 }
 
 test.describe("Exchange log autofill", () => {
@@ -136,6 +145,7 @@ test.describe("Exchange log autofill", () => {
     const { tripId, tripName } = await createActiveTrip(page);
 
     try {
+      await mockLiveRate(page);
       await openAddExchangeDialog(page, tripId, tripName);
 
       // The OUT direction toggle should be active by default.
@@ -166,6 +176,7 @@ test.describe("Exchange log autofill", () => {
     const { tripId, tripName } = await createActiveTrip(page);
 
     try {
+      await mockLiveRate(page);
       await openAddExchangeDialog(page, tripId, tripName);
 
       // Wait for the live-rate autofill to settle before interacting.
@@ -243,6 +254,7 @@ test.describe("Exchange log autofill", () => {
     const { tripId, tripName } = await createActiveTrip(page);
 
     try {
+      await mockLiveRate(page);
       await openAddExchangeDialog(page, tripId, tripName);
 
       // Wait for the initial OUT-direction live rate.
@@ -290,6 +302,7 @@ test.describe("Exchange log autofill", () => {
     const note = `E2E-SAVE-${Date.now()}`;
 
     try {
+      await mockLiveRate(page);
       await openAddExchangeDialog(page, tripId, tripName);
 
       // Wait for the live-rate autofill to settle before interacting so our
@@ -359,6 +372,8 @@ test.describe("Exchange log autofill", () => {
       );
       expect(created.status).toBe(201);
 
+      await mockLiveRate(page);
+
       // Navigate to the trip page; the seeded entry must be visible.
       await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
       await expect(page.getByRole("heading", { name: tripName })).toBeVisible();
@@ -411,6 +426,7 @@ test.describe("Exchange log autofill", () => {
     const { tripId, tripName } = await createActiveTrip(page);
 
     try {
+      await mockLiveRate(page);
       await openAddExchangeDialog(page, tripId, tripName);
 
       // The dialog renders five <select> elements in order:
@@ -444,6 +460,8 @@ test.describe("Exchange log autofill", () => {
     const { tripId, tripName } = await createActiveTrip(page);
 
     try {
+      await mockLiveRate(page);
+
       // Simulate the server's ±2% rate cross-check rejection so we can verify
       // that the client surfaces server errors as destructive toasts without
       // needing to craft a geometrically inconsistent payload.
