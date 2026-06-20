@@ -12,10 +12,19 @@
  *  - 200 with cached: true on a subsequent request for the same currency pair
  *    (fetch is NOT called a second time)
  *
- * The global `fetch` is stubbed per-test — no real network calls are made.
- * The rateCache inside liveRate.ts is module-level, so each test uses a
- * distinct currency pair to avoid cross-test contamination, except the
- * cache-hit test which intentionally calls twice with the same pair.
+ * Unit tests (all describe blocks except the last):
+ *   The global `fetch` is stubbed per-test — no real network calls are made.
+ *   The rateCache inside liveRate.ts is module-level, so each test uses a
+ *   distinct currency pair to avoid cross-test contamination, except the
+ *   cache-hit test which intentionally calls twice with the same pair.
+ *
+ * Smoke tests (final describe block — "real upstream, no fetch stub"):
+ *   fetch is NOT stubbed; the route contacts the live CDN for real.
+ *   The DB layer remains mocked throughout.
+ *   Run with RUN_LIVE_RATE_SMOKE=1 (e.g. `pnpm test:smoke`) for strict
+ *   assertions that require a numeric rate — this catches upstream/API-key
+ *   failures in CI.  Without that env var the shape assertions are permissive
+ *   so the suite remains green even when the CDN is momentarily unavailable.
  */
 
 import type { DbMockModule } from "./helpers/dbMock";
@@ -421,4 +430,108 @@ describe("GET /api/live-rate — cache behaviour", () => {
     // fetch should not be called at all — the entry is still warm
     expect(fetchMock).not.toHaveBeenCalled();
   });
+});
+
+// ---------------------------------------------------------------------------
+// Smoke tests — real upstream fetch, no fetch stub
+//
+// These tests do NOT stub globalThis.fetch, so the route hits the live CDN
+// (https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/…) for real.
+// The DB layer is still mocked (module-level vi.mock above), so no DB is needed.
+//
+// Two assertion modes:
+//
+//   Strict mode  (RUN_LIVE_RATE_SMOKE=1, e.g. via `pnpm test:smoke`)
+//     Requires rate > 0 and a numeric fetchedAt.  Fails the test when the CDN
+//     is unreachable.  Use this in a dedicated CI step to catch upstream /
+//     API-key failures early.
+//
+//   Permissive mode  (default, no env var set)
+//     Accepts rate:null when both CDN URLs are unreachable so the normal test
+//     suite stays green during momentary CDN blips.  Still asserts the response
+//     shape is well-formed (correct types, no 4xx/5xx).
+// ---------------------------------------------------------------------------
+
+const STRICT_SMOKE = Boolean(process.env.RUN_LIVE_RATE_SMOKE);
+
+describe("GET /api/live-rate — smoke test (real upstream, no fetch stub)", () => {
+  it(
+    "returns a well-formed response for USD→LAK with a positive numeric rate and a numeric fetchedAt timestamp",
+    async () => {
+      const res = await request(app).get("/api/live-rate?from=USD&to=LAK");
+
+      expect(res.status).toBe(200);
+
+      // `cached` must always be a boolean
+      expect(typeof res.body.cached).toBe("boolean");
+
+      if (STRICT_SMOKE) {
+        // Strict mode: upstream must return a live rate.  Failure here means
+        // the currency CDN is down or unreachable from this environment.
+        expect(
+          typeof res.body.rate,
+          `RUN_LIVE_RATE_SMOKE=1: expected a numeric rate from the live CDN but got: ${JSON.stringify(res.body)}`,
+        ).toBe("number");
+        expect(res.body.rate).toBeGreaterThan(0);
+
+        expect(typeof res.body.fetchedAt).toBe("number");
+        expect(res.body.fetchedAt).toBeGreaterThan(0);
+
+        // Sanity-check the magnitude: 1 USD should be worth far more than 1 LAK
+        // and well under 1 000 000 LAK (current real-world range ~8 000–22 000).
+        expect(res.body.rate).toBeGreaterThan(1_000);
+        expect(res.body.rate).toBeLessThan(1_000_000);
+      } else {
+        // Permissive mode: accept null when CDN is unreachable.
+        if (res.body.rate === null) {
+          expect(res.body.fetchedAt).toBeNull();
+        } else {
+          expect(typeof res.body.rate).toBe("number");
+          expect(res.body.rate).toBeGreaterThan(0);
+          expect(typeof res.body.fetchedAt).toBe("number");
+          expect(res.body.fetchedAt).toBeGreaterThan(0);
+          expect(res.body.rate).toBeGreaterThan(1_000);
+          expect(res.body.rate).toBeLessThan(1_000_000);
+        }
+      }
+    },
+    15_000, // allow up to 15 s for the real network round-trip
+  );
+
+  it(
+    "second call for the same currency pair is served from the DB cache (cached:true) without a second upstream fetch",
+    async () => {
+      // Seed state.dbCache as if a previous fetch already cached the pair.
+      // This mirrors what the route does after a successful live fetch.
+      const seedRate = 17_800;
+      const seedFetchedAt = new Date();
+      state.dbCache.set("SGD:LAK", {
+        fromCurrency: "SGD",
+        toCurrency: "LAK",
+        rate: seedRate,
+        fetchedAt: seedFetchedAt,
+        updatedAt: seedFetchedAt,
+      });
+
+      // Track whether the real fetch is called — it must not be, because the
+      // cache entry is fresh (well within the 30-minute TTL).
+      const realFetch = globalThis.fetch;
+      let fetchCallCount = 0;
+      vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => {
+        fetchCallCount++;
+        return realFetch(...args);
+      });
+
+      const res = await request(app).get("/api/live-rate?from=SGD&to=LAK");
+
+      expect(res.status).toBe(200);
+      expect(res.body.cached).toBe(true);
+      expect(res.body.rate).toBe(seedRate);
+      expect(res.body.fetchedAt).toBe(seedFetchedAt.getTime());
+
+      // The upstream must not have been contacted — we served from DB cache.
+      expect(fetchCallCount).toBe(0);
+    },
+    10_000,
+  );
 });
