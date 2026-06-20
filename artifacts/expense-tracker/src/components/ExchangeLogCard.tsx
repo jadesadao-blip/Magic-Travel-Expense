@@ -1275,7 +1275,7 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
                     </div>
                   )}
                   {isExpanded && (
-                    <div className="mb-1 ml-8 rounded-md bg-muted/20 border border-border/30 overflow-hidden">
+                    <div className="mb-1 ml-8 rounded-md bg-muted/20 border border-border/30 overflow-hidden" data-testid={`daily-row-panel-${day.dayNumber}`}>
                       {day.expenses.length === 0 ? (
                         <p className="px-3 py-2 text-[11px] text-muted-foreground/60 italic">ບໍ່ມີລາຍຈ່າຍ</p>
                       ) : (

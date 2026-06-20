@@ -122,8 +122,15 @@ export async function openAddExpenseModal(page: Page): Promise<void> {
  * Adds a standard (no-receipt) expense via the global FAB on the trip detail
  * page that is already open in `page`.
  *
- * Fills `description` and `amount`, picks the **first** available budget
- * category, saves, and waits for the modal to close.
+ * Fills `description` and `amount`, picks a budget category, saves, and waits
+ * for the modal to close.
+ *
+ * @param categoryText - Optional exact category name to select (e.g. "ອາຫານ").
+ *   When the trip contains an advance-cash category ("ເງິນແຮ" / "V.*") you
+ *   MUST pass a non-advance-cash name here — picking the advance-cash option
+ *   opens a sub-category picker that prevents the form from saving with a
+ *   simple click.  When omitted the first available option is selected, which
+ *   preserves backward compatibility for trips with only regular categories.
  *
  * Uses `fab-add-expense-global` (not `btn-add-expense`) so the helper works for
  * trips in any status — see `openAddExpenseModal` for the full explanation.
@@ -132,6 +139,7 @@ export async function addExpenseViaFab(
   page: Page,
   description: string,
   amount: string,
+  categoryText?: string,
 ): Promise<void> {
   await openAddExpenseModal(page);
 
@@ -139,7 +147,11 @@ export async function addExpenseViaFab(
   await page.getByTestId("input-amount").fill(amount);
 
   await page.getByTestId("select-category").click();
-  await page.getByRole("option").first().click();
+  if (categoryText) {
+    await page.getByRole("option", { name: categoryText }).click();
+  } else {
+    await page.getByRole("option").first().click();
+  }
 
   await page.getByTestId("button-save-expense").click();
   await expect(page.getByTestId("button-save-expense")).toBeHidden({
