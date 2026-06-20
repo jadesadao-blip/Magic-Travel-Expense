@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useRoute, useLocation } from "wouter";
+import ErrorBoundary from "@/components/ErrorBoundary";
 import { differenceInCalendarDays, format } from "date-fns";
 import { parseLocalDate } from "@/lib/date";
 import {
@@ -58,7 +59,7 @@ function getCurrencySymbol(c: string): string {
 export default function TripSummary() {
   const [, params] = useRoute("/trips/:id/summary");
   const tripId = Number(params?.id);
-  const [, setLocation] = useLocation();
+  const [location, setLocation] = useLocation();
   const { toast } = useToast();
 
   const { data: summary, isLoading } = useGetTripSummary(tripId, {
@@ -151,7 +152,7 @@ export default function TripSummary() {
   const canExport = isOwner || isManager || isFinance;
 
   return (
-    <>
+    <ErrorBoundary resetKey={location}>
       <div className="space-y-6 pb-20 print:hidden">
         {/* Header */}
         <div className="flex items-center gap-3">
@@ -560,6 +561,6 @@ export default function TripSummary() {
 
       {/* Printable Report */}
       <PrintableReport summary={summary} trip={trip ?? null} />
-    </>
+    </ErrorBoundary>
   );
 }
