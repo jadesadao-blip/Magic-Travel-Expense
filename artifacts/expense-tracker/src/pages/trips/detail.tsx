@@ -443,7 +443,12 @@ export default function TripDetail() {
           toast({ title: "ລຶບສຳເລັດ", description: "ແຜນການເດີນທາງຖືກລຶບແລ້ວ." });
           setLocation("/trips");
         },
-        onError: () => {
+        onError: (err: unknown) => {
+          const status = (err as { status?: number }).status;
+          if (err instanceof TypeError || status == null) {
+            toast({ variant: "destructive", title: "ບໍ່ມີການເຊື່ອມຕໍ່", description: "ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ ແລ້ວລອງໃໝ່ອີກຄັ້ງ." });
+            return;
+          }
           toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດລຶບໄດ້." });
         },
       },
