@@ -41,6 +41,7 @@ const mocks = vi.hoisted(() => ({
   scanFn: vi.fn(),
   uploadFn: vi.fn(),
   createFn: vi.fn(),
+  toastFn: vi.fn(),
 }));
 
 vi.mock("@workspace/api-client-react", async () => {
@@ -66,17 +67,19 @@ vi.mock("@workspace/api-client-react", async () => {
       isPending: false,
       mutateAsync: (vars: unknown) => mocks.uploadFn(vars),
     }),
-    // Accepts mutation callbacks so the success path can be exercised in tests.
+    // Accepts mutation callbacks so the success/error paths can be exercised in
+    // tests.  The resolved value is forwarded to onSuccess so that callers can
+    // inspect budgetWarning (and any other response fields) in their handler.
     useCreateExpense: (opts?: {
       mutation?: {
-        onSuccess?: () => void;
+        onSuccess?: (data: unknown) => void;
         onError?: (e: unknown) => void;
       };
     }) => ({
       isPending: false,
       mutate: (vars: unknown) => {
         Promise.resolve(mocks.createFn(vars)).then(
-          () => opts?.mutation?.onSuccess?.(),
+          (data) => opts?.mutation?.onSuccess?.(data),
           (e: unknown) => opts?.mutation?.onError?.(e),
         );
       },
@@ -94,6 +97,10 @@ vi.mock("@workspace/api-client-react", async () => {
 vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
   useQuery: () => ({ data: [], isLoading: false }),
+}));
+
+vi.mock("@/hooks/use-toast", () => ({
+  useToast: () => ({ toast: mocks.toastFn }),
 }));
 
 import ExpenseEntryModal from "./ExpenseEntryModal";
@@ -556,5 +563,108 @@ describe("ExpenseEntryModal date field — timezone round-trip (TZ=America/New_Y
     expect(d.getUTCFullYear()).toBe(2026);
     expect(d.getUTCMonth()).toBe(0);
     expect(d.getUTCDate()).toBe(15);
+  });
+});
+
+describe("ExpenseEntryModal — budget warning toast", () => {
+  /**
+   * When the create-expense API returns a `budgetWarning` object the component
+   * must fire a second, destructive toast (in addition to the success toast) so
+   * the user sees the overage immediately.  When the field is absent no warning
+   * toast should appear.
+   */
+
+  it("fires a destructive budget-warning toast when the response contains budgetWarning", async () => {
+    const user = userEvent.setup();
+    mocks.createFn.mockResolvedValue({
+      budgetWarning: {
+        categoryName: "Food",
+        allocatedLak: 1_000_000,
+        actualLak: 1_200_000,
+        overagePercent: 20,
+      },
+    });
+
+    renderModal();
+    await user.type(screen.getByTestId("input-amount"), "100");
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    await waitFor(() => {
+      const calls = mocks.toastFn.mock.calls.map((c: unknown[]) => c[0] as Record<string, unknown>);
+      const warning = calls.find(
+        (c) => c.variant === "destructive" && String(c.title).includes("ເກີນງົບ"),
+      );
+      expect(warning).toBeDefined();
+    });
+
+    const calls = mocks.toastFn.mock.calls.map((c: unknown[]) => c[0] as Record<string, unknown>);
+    const warning = calls.find(
+      (c) => c.variant === "destructive" && String(c.title).includes("ເກີນງົບ"),
+    );
+    expect(warning!.title).toContain("Food");
+    expect(warning!.duration).toBe(Infinity);
+  });
+
+  it("includes the overage percentage in the warning toast description", async () => {
+    const user = userEvent.setup();
+    mocks.createFn.mockResolvedValue({
+      budgetWarning: {
+        categoryName: "Transport",
+        allocatedLak: 500_000,
+        actualLak: 750_000,
+        overagePercent: 50,
+      },
+    });
+
+    renderModal();
+    await user.type(screen.getByTestId("input-amount"), "100");
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    await waitFor(() => {
+      const calls = mocks.toastFn.mock.calls.map((c: unknown[]) => c[0] as Record<string, unknown>);
+      const warning = calls.find(
+        (c) => c.variant === "destructive" && String(c.title).includes("ເກີນງົບ"),
+      );
+      expect(String(warning?.description)).toContain("50%");
+    });
+  });
+
+  it("does NOT fire a budget-warning toast when budgetWarning is absent from the response", async () => {
+    const user = userEvent.setup();
+    mocks.createFn.mockResolvedValue({});
+
+    renderModal();
+    await user.type(screen.getByTestId("input-amount"), "100");
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    // Wait for the success toast to confirm the save path ran.
+    await waitFor(() => {
+      expect(mocks.toastFn).toHaveBeenCalled();
+    });
+
+    const calls = mocks.toastFn.mock.calls.map((c: unknown[]) => c[0] as Record<string, unknown>);
+    const warning = calls.find(
+      (c) => c.variant === "destructive" && String(c.title).includes("ເກີນງົບ"),
+    );
+    expect(warning).toBeUndefined();
+  });
+
+  it("does NOT fire a budget-warning toast when budgetWarning is null", async () => {
+    const user = userEvent.setup();
+    mocks.createFn.mockResolvedValue({ budgetWarning: null });
+
+    renderModal();
+    await user.type(screen.getByTestId("input-amount"), "100");
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    await waitFor(() => {
+      expect(mocks.toastFn).toHaveBeenCalled();
+    });
+
+    const calls = mocks.toastFn.mock.calls.map((c: unknown[]) => c[0] as Record<string, unknown>);
+    const warning = calls.find(
+      (c) => c.variant === "destructive" && String(c.title).includes("ເກີນງົບ"),
+    );
+    expect(warning).toBeUndefined();
   });
 });
