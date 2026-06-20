@@ -152,6 +152,13 @@ function TripCard({ trip, onPress }: { trip: Trip; onPress: () => void }) {
         </Text>
         <Text style={s.currency}>{trip.baseCurrency}</Text>
       </View>
+
+      {trip.hasOverBudget && (
+        <View style={s.overBudgetBadge}>
+          <Feather name="alert-triangle" size={11} color={colors.destructive} />
+          <Text style={s.overBudgetText}>ເກີນງົບ</Text>
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -415,6 +422,22 @@ function cardStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 12,
       color: colors.mutedForeground,
+    },
+    overBudgetBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      marginTop: 6,
+      alignSelf: "flex-start",
+      backgroundColor: `${colors.destructive}1A`,
+      borderRadius: 6,
+      paddingHorizontal: 7,
+      paddingVertical: 3,
+    },
+    overBudgetText: {
+      fontFamily: "NotoSansLao_600SemiBold",
+      fontSize: 11,
+      color: colors.destructive,
     },
   });
 }

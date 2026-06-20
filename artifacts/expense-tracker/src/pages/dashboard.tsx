@@ -280,18 +280,23 @@ export default function Dashboard() {
       </div>
 
       {(summary.tripsWithOverBudget ?? 0) > 0 && (
-        <div className="rounded-xl bg-destructive/10 border border-destructive/30 p-3 md:p-5 flex flex-col gap-2 md:gap-3">
-          <div className="flex items-center gap-1.5">
-            <AlertTriangle className="w-3 h-3 md:w-4 md:h-4 text-destructive shrink-0" />
-            <span className="text-[10px] md:text-xs font-semibold text-destructive uppercase tracking-wide truncate">
-              ເກີນງົບ
-            </span>
+        <Link href="/trips">
+          <div className="rounded-xl bg-destructive/10 border border-destructive/30 p-3 md:p-5 flex flex-col gap-2 md:gap-3 hover:border-destructive/60 transition-colors cursor-pointer">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <AlertTriangle className="w-3 h-3 md:w-4 md:h-4 text-destructive shrink-0" />
+                <span className="text-[10px] md:text-xs font-semibold text-destructive uppercase tracking-wide truncate">
+                  ເກີນງົບ
+                </span>
+              </div>
+              <ChevronRight className="w-3.5 h-3.5 text-destructive/60 shrink-0" />
+            </div>
+            <div className="text-base md:text-xl font-num font-bold tabular-nums text-destructive leading-none">
+              {summary.tripsWithOverBudget}
+            </div>
+            <p className="text-[10px] md:text-sm text-destructive/70 leading-tight">ທຣິບທີ່ເກີນງົບໝວດ — ກົດເພື່ອເບິ່ງ</p>
           </div>
-          <div className="text-base md:text-xl font-num font-bold tabular-nums text-destructive leading-none">
-            {summary.tripsWithOverBudget}
-          </div>
-          <p className="text-[10px] md:text-sm text-destructive/70 leading-tight">ທຣິບທີ່ເກີນງົບໝວດ</p>
-        </div>
+        </Link>
       )}
 
       {/* ── Action Center: Rejected Trips ── */}
