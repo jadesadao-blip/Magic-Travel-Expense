@@ -274,6 +274,16 @@ export default function TripDetail() {
     return m;
   }, [trip]);
 
+  const overBudgetCategoryIds = useMemo(() => {
+    const s = new Set<number>();
+    (trip?.categories ?? []).forEach((cat) => {
+      if (cat.spentAmount > cat.allocatedAmountLak) {
+        s.add(cat.id);
+      }
+    });
+    return s;
+  }, [trip]);
+
   function transition(
     status: string,
     reason?: string,
@@ -1779,6 +1789,15 @@ export default function TripDetail() {
                                 >
                                   {categoryLabel(exp.categoryId, exp.categoryName)}
                                 </Badge>
+                                {exp.categoryId != null && overBudgetCategoryIds.has(exp.categoryId) && (
+                                  <Badge
+                                    variant="outline"
+                                    className="text-[10px] px-1.5 py-0 border-destructive/40 text-destructive bg-destructive/10"
+                                    data-testid={`expense-over-budget-badge-${exp.id}`}
+                                  >
+                                    ເກີນງົບ
+                                  </Badge>
+                                )}
                                 {exp.isNoBill && (
                                   <Badge
                                     variant="secondary"

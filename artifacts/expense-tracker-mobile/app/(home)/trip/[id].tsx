@@ -381,6 +381,7 @@ function ExpenseRow({
   categoryColor,
   testID,
   dailyBudget,
+  isOverBudget,
 }: {
   expense: Expense;
   onPress: () => void;
@@ -389,6 +390,7 @@ function ExpenseRow({
   categoryColor?: string;
   testID?: string;
   dailyBudget?: number;
+  isOverBudget?: boolean;
 }) {
   const colors = useColors();
 
@@ -520,6 +522,23 @@ function ExpenseRow({
             <Text style={s.sub} numberOfLines={1}>
               {expense.remark}
             </Text>
+            {isOverBudget && (
+              <View
+                testID={`expense-over-budget-badge-${expense.id}`}
+                style={{
+                  backgroundColor: colors.destructive + "22",
+                  borderRadius: 4,
+                  paddingHorizontal: 5,
+                  paddingVertical: 1,
+                  borderWidth: 1,
+                  borderColor: colors.destructive + "66",
+                }}
+              >
+                <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 9, color: colors.destructive }}>
+                  ເກີນງົບ
+                </Text>
+              </View>
+            )}
           </View>
         ) : expense.categoryName ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
@@ -534,6 +553,23 @@ function ExpenseRow({
               />
             )}
             <Text style={s.sub}>{expense.categoryName}</Text>
+            {isOverBudget && (
+              <View
+                testID={`expense-over-budget-badge-${expense.id}`}
+                style={{
+                  backgroundColor: colors.destructive + "22",
+                  borderRadius: 4,
+                  paddingHorizontal: 5,
+                  paddingVertical: 1,
+                  borderWidth: 1,
+                  borderColor: colors.destructive + "66",
+                }}
+              >
+                <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 9, color: colors.destructive }}>
+                  ເກີນງົບ
+                </Text>
+              </View>
+            )}
           </View>
         ) : null}
       </View>
@@ -755,6 +791,16 @@ export default function TripDetailScreen() {
     [trip],
   );
 
+  const overBudgetCategoryIds = useMemo(() => {
+    const s = new Set<number>();
+    (trip?.categories ?? []).forEach((cat) => {
+      if (cat.spentAmount > cat.allocatedAmountLak) {
+        s.add(cat.id);
+      }
+    });
+    return s;
+  }, [trip]);
+
   const isLoading = tripLoading || timelineLoading;
 
   if (isLoading) {
@@ -930,9 +976,27 @@ export default function TripDetailScreen() {
 
                   return (
                     <View key={cat.id} style={s.catCard}>
-                      <Text style={s.catName} numberOfLines={1}>
-                        {cat.categoryName}
-                      </Text>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 2 }}>
+                        <Text style={[s.catName, { marginBottom: 0, flex: 1 }]} numberOfLines={1}>
+                          {cat.categoryName}
+                        </Text>
+                        {catOver && (
+                          <View
+                            style={{
+                              backgroundColor: colors.destructive + "22",
+                              borderRadius: 4,
+                              paddingHorizontal: 5,
+                              paddingVertical: 1,
+                              borderWidth: 1,
+                              borderColor: colors.destructive + "66",
+                            }}
+                          >
+                            <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 9, color: colors.destructive }}>
+                              ເກີນ
+                            </Text>
+                          </View>
+                        )}
+                      </View>
                       <Text style={s.catSpent}>
                         {Math.round(cat.spentAmount).toLocaleString("en-US")}
                       </Text>
@@ -1038,6 +1102,7 @@ export default function TripDetailScreen() {
                         categoryColor={exp.categoryId != null ? categoryColorMap.get(exp.categoryId) : undefined}
                         testID={`expense-row-${exp.id}`}
                         dailyBudget={hasbudget ? day.dailyBudget : undefined}
+                        isOverBudget={exp.categoryId != null && overBudgetCategoryIds.has(exp.categoryId)}
                       />
                     ))}
                   </View>
