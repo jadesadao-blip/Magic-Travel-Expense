@@ -898,6 +898,7 @@ export default function TripSummaryScreen() {
                               </Text>
                             )}
                           </View>
+                          <Text style={s.dayExpenseChevron}>›</Text>
                         </TouchableOpacity>
                       ))
                     )}
@@ -1184,6 +1185,13 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
     },
     dayExpenseRight: {
       alignItems: "flex-end",
+    },
+    dayExpenseChevron: {
+      fontSize: 16,
+      color: colors.mutedForeground,
+      opacity: 0.5,
+      marginLeft: 4,
+      alignSelf: "center",
     },
     dayExpenseAmount: {
       fontFamily: "NotoSansLao_700Bold",

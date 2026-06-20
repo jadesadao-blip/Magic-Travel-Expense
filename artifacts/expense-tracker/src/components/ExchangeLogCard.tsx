@@ -1330,7 +1330,7 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
                               key={exp.id}
                               type="button"
                               onClick={() => setEditingExpense(exp as unknown as Expense)}
-                              className="w-full flex items-start justify-between gap-2 px-3 py-1.5 text-left hover:bg-muted/30 transition-colors cursor-pointer"
+                              className="group w-full flex items-start justify-between gap-2 px-3 py-1.5 text-left hover:bg-muted/30 transition-colors cursor-pointer"
                               aria-label={`ແກ້ໄຂ: ${exp.description}`}
                             >
                               <div className="min-w-0 flex-1">
@@ -1351,6 +1351,13 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
                                   </p>
                                 )}
                               </div>
+                              <svg
+                                className="shrink-0 w-3 h-3 self-center text-muted-foreground/40 opacity-0 group-hover:opacity-100 transition-opacity"
+                                fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}
+                                aria-hidden="true"
+                              >
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536M9 13l6.586-6.586a2 2 0 012.828 2.828L11.828 15.828a2 2 0 01-1.414.586H7v-3a2 2 0 01.586-1.414z" />
+                              </svg>
                             </button>
                           ))}
                         </div>
