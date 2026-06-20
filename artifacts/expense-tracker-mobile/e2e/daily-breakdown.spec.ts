@@ -1,0 +1,169 @@
+import { test, expect } from "@playwright/test";
+import { signInAs, getClerkToken } from "./session";
+import { installExpoMetroProxy } from "./metro-proxy";
+import { todayString } from "@workspace/dates";
+import { toIso } from "./helpers";
+
+/**
+ * E2E coverage: the daily spending breakdown on the Expo mobile summary screen.
+ *
+ * Surface under test:
+ *   artifacts/expense-tracker-mobile/app/(home)/trip/summary.tsx
+ *   Expo Metro route: /trip/summary?tripId=…
+ *
+ * The test opens a browser context whose baseURL is the EXPO origin
+ * (REPLIT_EXPO_DEV_DOMAIN / localhost:8082). installExpoMetroProxy routes
+ * all *.expo.pike.replit.dev requests to the Metro dev server (localhost:8082),
+ * so relative navigations go directly to the Expo app.
+ *
+ * Seeding:
+ *   - 2-day trip (today → tomorrow), "ອາຫານ" category allocated 200,000 LAK
+ *   - dailyBudget = 200,000 / 2 = 100,000 LAK
+ *   - Day 1 expense: 150,000 LAK → over the daily budget → shows "ເກີນງົບ" badge
+ *
+ * Assertions:
+ *   1. testID="daily-breakdown" container is visible
+ *   2. At least one testID="daily-row-*" row is present
+ *   3. The over-budget badge text "ເກີນງົບ" (mobile label) is visible
+ *
+ * Auth: magic.employee@example.com — can create trips and add expenses.
+ * The seeded trip is deleted in a finally block to keep the database clean.
+ */
+
+const EMPLOYEE_EMAIL = "magic.employee@example.com";
+
+const API_ORIGIN =
+  process.env.API_ORIGIN ??
+  (process.env.REPLIT_DEV_DOMAIN
+    ? `https://${process.env.REPLIT_DEV_DOMAIN}`
+    : "http://localhost:5000");
+
+/**
+ * The Expo Metro origin. When REPLIT_EXPO_DEV_DOMAIN is set, that subdomain
+ * is used as the context baseURL so that installExpoMetroProxy can intercept
+ * and forward requests to Metro (localhost:8082). Falls back to direct Metro
+ * localhost when running outside Replit.
+ */
+const EXPO_ORIGIN = process.env.REPLIT_EXPO_DEV_DOMAIN
+  ? `https://${process.env.REPLIT_EXPO_DEV_DOMAIN}`
+  : "http://localhost:8082";
+
+// ---------------------------------------------------------------------------
+// API helpers (Node-side; no CORS constraints)
+// ---------------------------------------------------------------------------
+
+async function apiPost<T>(token: string, path: string, body: unknown): Promise<T> {
+  const res = await fetch(`${API_ORIGIN}${path}`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`POST ${path} failed: ${res.status} ${text}`);
+  return (text ? JSON.parse(text) : null) as T;
+}
+
+async function deleteTrip(token: string, tripId: number): Promise<void> {
+  await fetch(`${API_ORIGIN}/api/trips/${tripId}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Seeding
+// ---------------------------------------------------------------------------
+
+async function seedTripWithOverBudgetDay(
+  token: string,
+): Promise<{ tripId: number }> {
+  const trip = await apiPost<{ id: number }>(token, "/api/trips", {
+    tripName: `Daily Breakdown Mobile E2E ${Date.now()}`,
+    destination: "Vientiane",
+    startDate: toIso(0),
+    endDate: toIso(1),
+    baseCurrency: "LAK",
+    exchangeRates: [],
+    categories: [
+      { categoryName: "ອາຫານ", allocatedAmount: 200_000, currency: "LAK" },
+    ],
+  });
+  const tripId = trip.id;
+  expect(tripId, "Created trip should have a numeric id").toBeTruthy();
+
+  // Day 1 expense: 150,000 LAK — exceeds the 100,000 daily budget.
+  await apiPost(token, `/api/trips/${tripId}/expenses`, {
+    expenseDate: todayString(),
+    description: "Daily breakdown mobile e2e over-budget expense",
+    amountPaid: 150_000,
+    currency: "LAK",
+    exchangeRate: 1,
+    categoryId: null,
+  });
+
+  return { tripId };
+}
+
+// ---------------------------------------------------------------------------
+// Test
+// ---------------------------------------------------------------------------
+
+test(
+  "mobile summary: daily-breakdown shows over-budget day with ເກີນງົບ badge",
+  async ({ browser }) => {
+    // Use the Expo origin as baseURL so relative navigations reach Metro.
+    const mobileContext = await browser.newContext({ baseURL: EXPO_ORIGIN });
+    const mobilePage = await mobileContext.newPage();
+
+    // Route *.expo.pike.replit.dev requests → Metro (localhost:8082).
+    await installExpoMetroProxy(mobilePage);
+
+    // Sign in on the Expo Metro surface; window.Clerk is exposed by @clerk/expo
+    // in web mode in the same way as @clerk/react.
+    await signInAs(mobilePage, EMPLOYEE_EMAIL);
+    const token = await getClerkToken(mobilePage);
+    const { tripId } = await seedTripWithOverBudgetDay(token);
+
+    try {
+      // Navigate to the Expo summary screen (proxy routes expo domain → Metro).
+      await mobilePage.goto(`/trip/summary?tripId=${tripId}`, {
+        waitUntil: "domcontentloaded",
+      });
+
+      // -----------------------------------------------------------------------
+      // 1. The daily-breakdown container must be visible.
+      //    React Native Web converts testID="daily-breakdown" → data-testid.
+      // -----------------------------------------------------------------------
+      const breakdown = mobilePage.getByTestId("daily-breakdown");
+      await expect(
+        breakdown,
+        "daily-breakdown card should be visible on the mobile summary screen",
+      ).toBeVisible({ timeout: 30_000 });
+
+      // -----------------------------------------------------------------------
+      // 2. At least one daily-row-* row must be present.
+      // -----------------------------------------------------------------------
+      const firstRow = mobilePage
+        .locator('[data-testid^="daily-row-"]')
+        .first();
+      await expect(
+        firstRow,
+        "at least one daily-row-* row should be visible",
+      ).toBeVisible({ timeout: 10_000 });
+
+      // -----------------------------------------------------------------------
+      // 3. The mobile over-budget badge "ເກີນງົບ" must be visible.
+      // -----------------------------------------------------------------------
+      await expect(
+        breakdown.getByText("ເກີນງົບ"),
+        'over-budget badge "ເກີນງົບ" should be visible for the over-budget day',
+      ).toBeVisible({ timeout: 10_000 });
+    } finally {
+      await deleteTrip(token, tripId);
+      await mobileContext.close();
+    }
+  },
+);
