@@ -328,7 +328,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
               ? [{ fileType: existingAttachment.fileType, fileUrl: existingAttachment.fileUrl }]
               : undefined;
 
-        await updateExpense({
+        const updateResult = await updateExpense({
           expenseId: expense.id,
           data: {
             description: description.trim(),
@@ -342,6 +342,9 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
             attachments: updatedAttachments,
           },
         });
+        if (updateResult?.budgetWarning) {
+          budgetWarning = updateResult.budgetWarning;
+        }
       } else {
         const result = await createExpense({
           tripId: trip.id,

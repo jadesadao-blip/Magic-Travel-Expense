@@ -219,12 +219,21 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
 
   const updateExpense = useUpdateExpense({
     mutation: {
-      onSuccess: () => {
+      onSuccess: (data) => {
         queryClient.invalidateQueries({ queryKey: getGetTripQueryKey(trip.id) });
         queryClient.invalidateQueries({ queryKey: getGetTripTimelineQueryKey(trip.id) });
         queryClient.invalidateQueries({ queryKey: getGetTripSummaryQueryKey(trip.id) });
         queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
         toast({ title: "ບັນທຶກສຳເລັດ", description: "ແກ້ໄຂລາຍຈ່າຍແລ້ວ." });
+        if (data?.budgetWarning) {
+          const w = data.budgetWarning;
+          toast({
+            variant: "destructive",
+            title: `⚠️ ເກີນງົບ: ${w.categoryName}`,
+            description: `ໃຊ້ ${formatMoney(w.actualLak)} / ງົບ ${formatMoney(w.allocatedLak)} (+${w.overagePercent}%)`,
+            duration: Infinity,
+          });
+        }
         onOpenChange(false);
       },
       onError: (err: unknown) => {
