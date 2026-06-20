@@ -984,6 +984,33 @@ export default function TripDetail() {
         </div>
       )}
 
+      {/* ── Over-budget warning banner ── */}
+      {(() => {
+        const overBudgetCats = (trip.categories ?? []).filter(
+          (cat) => cat.spentAmount > cat.allocatedAmountLak,
+        );
+        if (overBudgetCats.length === 0) return null;
+        return (
+          <div
+            data-testid="over-budget-banner"
+            className="rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 space-y-1.5"
+          >
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-destructive shrink-0" />
+              <p className="text-sm font-bold text-destructive">ໝວດໝູ່ຕໍ່ໄປນີ້ເກີນງົບ</p>
+            </div>
+            <ul className="space-y-0.5 pl-6">
+              {overBudgetCats.map((cat) => (
+                <li key={cat.id} className="text-xs text-destructive/90 list-disc">
+                  {cat.categoryName ?? "ໝວດທີ່ຖືກລຶບ"}
+                  {cat.subItem ? ` (${cat.subItem})` : ""}
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })()}
+
       {/* Settlement banner – shown persistently when trip is CLEARED */}
       {status === "CLEARED" && (() => {
         const direction =

@@ -957,6 +957,68 @@ export default function TripDetailScreen() {
           />
         )}
 
+        {(() => {
+          const overBudgetCats = (trip.categories ?? []).filter(
+            (cat) => cat.spentAmount > cat.allocatedAmountLak,
+          );
+          if (overBudgetCats.length === 0) return null;
+          return (
+            <View
+              testID="over-budget-banner"
+              style={{
+                marginHorizontal: 16,
+                marginBottom: 12,
+                backgroundColor: colors.destructive + "12",
+                borderRadius: colors.radius,
+                borderWidth: 1,
+                borderColor: colors.destructive + "55",
+                paddingHorizontal: 14,
+                paddingVertical: 12,
+              }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                <Feather name="alert-triangle" size={16} color={colors.destructive} />
+                <Text
+                  style={{
+                    fontFamily: "NotoSansLao_700Bold",
+                    fontSize: 13,
+                    color: colors.destructive,
+                  }}
+                >
+                  ໝວດໝູ່ຕໍ່ໄປນີ້ເກີນງົບ
+                </Text>
+              </View>
+              {overBudgetCats.map((cat) => (
+                <View
+                  key={cat.id}
+                  style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 2 }}
+                >
+                  <View
+                    style={{
+                      width: 4,
+                      height: 4,
+                      borderRadius: 2,
+                      backgroundColor: colors.destructive,
+                      marginLeft: 4,
+                    }}
+                  />
+                  <Text
+                    style={{
+                      fontFamily: "NotoSansLao_400Regular",
+                      fontSize: 12,
+                      color: colors.destructive,
+                      flex: 1,
+                    }}
+                  >
+                    {cat.categoryName ?? "ໝວດທີ່ຖືກລຶບ"}
+                    {cat.subItem ? ` (${cat.subItem})` : ""}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          );
+        })()}
+
         {trip.categories && trip.categories.length > 0 && (
           <View style={{ paddingHorizontal: 16, marginBottom: 16 }}>
             <Text style={s.sectionTitle}>ໝວດໝູ່ງົບ</Text>
