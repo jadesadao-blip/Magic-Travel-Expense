@@ -229,4 +229,24 @@ describe("AddExpenseSheet — budget warning alert (edit mode)", () => {
     expect(title).toContain("ເກີນງົບ");
     expect(title).toContain("ໝວດໝູ່");
   });
+
+  it("shows budget-warning alert with overagePercent=100 for a zero-allocation category", () => {
+    // The API returns overagePercent=100 when allocatedLak=0 — any spend on a
+    // category with no budget allocation is treated as 100% over budget.  The
+    // alert must render correctly in edit mode too: title must name the category
+    // and body must display "100%".
+    handleBudgetWarning({
+      categoryName: "Miscellaneous",
+      allocatedLak: 0,
+      actualLak: 50_000,
+      overagePercent: 100,
+    });
+
+    expect(mockShowAlert).toHaveBeenCalledTimes(1);
+    const [title, body] = mockShowAlert.mock.calls[0];
+    expect(title).toContain("ເກີນງົບ");
+    expect(title).toContain("Miscellaneous");
+    expect(body).toContain("100%");
+    expect(body).toContain("₭");
+  });
 });
