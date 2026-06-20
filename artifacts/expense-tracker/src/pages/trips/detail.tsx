@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { useRefetchIndicator } from "@/hooks/use-refetch-indicator";
 import { useRoute, useLocation, Link } from "wouter";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import {
@@ -189,9 +190,15 @@ export default function TripDetail() {
     [advanceCashSubCats],
   );
 
-  const { data: trip, isLoading: isLoadingTrip } = useGetTrip(tripId, {
+  const {
+    data: trip,
+    isLoading: isLoadingTrip,
+    isFetching: isFetchingTrip,
+  } = useGetTrip(tripId, {
     query: { enabled: !!tripId, queryKey: getGetTripQueryKey(tripId), refetchInterval: 30_000 },
   });
+
+  const justRefetched = useRefetchIndicator(isFetchingTrip, isLoadingTrip);
 
   const { data: timeline, isLoading: isLoadingTimeline } = useGetTripTimeline(tripId, {
     query: { enabled: !!tripId, queryKey: getGetTripTimelineQueryKey(tripId), refetchInterval: 30_000 },
@@ -682,6 +689,12 @@ export default function TripDetail() {
                   {trip.tripName}
                 </h1>
                 <StatusBadge status={status} />
+                <span
+                  aria-label="ອັບເດດໃໝ່"
+                  className={`inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0 transition-opacity duration-700 ${
+                    justRefetched ? "opacity-100" : "opacity-0"
+                  }`}
+                />
                 {trip.planEdited && (
                   <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold border bg-amber-500/15 text-amber-600 border-amber-500/40 dark:text-amber-400 shrink-0">
                     <AlertTriangle className="w-2.5 h-2.5" />
