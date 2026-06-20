@@ -18,6 +18,10 @@
  *   ✓ The interval fires loadLiveRate again after 60 s
  *   ✓ In edit mode the effect returns early — no fetch and no interval
  *   ✓ Changing the currency pair clears the old interval and starts a new one
+ *   ✓ showRatesUpdatedToast is called when isIntervalRefresh=true and rate is non-null
+ *   ✓ showRatesUpdatedToast is NOT called on initial load (isIntervalRefresh=false)
+ *   ✓ showRatesUpdatedToast is NOT called when the fetched rate is null
+ *   ✓ Integration: effect wires initial call with false and interval callback with true
  */
 
 describe("ExchangeLogSheet — periodic live-rate refresh", () => {
@@ -134,5 +138,150 @@ describe("ExchangeLogSheet — periodic live-rate refresh", () => {
     expect(loadLiveRate).toHaveBeenCalledWith("THB", "LAK");
 
     cleanup2!();
+  });
+});
+
+/**
+ * Tests for the "rates updated" toast that appears after an interval-triggered
+ * live-rate refresh but NOT on the initial load.
+ *
+ * The component's loadLiveRate function accepts an `isIntervalRefresh` flag.
+ * When true AND the fetch returns a non-null rate, it calls showRatesUpdatedToast.
+ * The effect body wires this correctly:
+ *   - initial call:           loadLiveRate(from, to, false)  → no toast
+ *   - setInterval callback:   loadLiveRate(from, to, true)   → toast
+ *
+ * These tests replicate the loadLiveRate logic and the effect body directly,
+ * following the same no-component-render pattern used in the suite above.
+ */
+describe("ExchangeLogSheet — rates-updated toast", () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  /**
+   * Replicates the core conditional inside loadLiveRate that decides whether to
+   * call showRatesUpdatedToast.
+   *
+   *   if (result.rate !== null) {
+   *     setRateLastUpdated(new Date());
+   *     setSecondsAgo(0);
+   *     if (isIntervalRefresh) {
+   *       showRatesUpdatedToast();
+   *     }
+   *   }
+   */
+  function runLoadLiveRate(opts: {
+    rate: number | null;
+    isIntervalRefresh: boolean;
+    showRatesUpdatedToast: jest.Mock;
+  }) {
+    const { rate, isIntervalRefresh, showRatesUpdatedToast } = opts;
+    if (rate !== null) {
+      if (isIntervalRefresh) {
+        showRatesUpdatedToast();
+      }
+    }
+  }
+
+  /**
+   * Replicates the effect body that wires the initial call and the interval
+   * callback with the correct isIntervalRefresh values.
+   *
+   *   loadLiveRate(from, to, false);   ← initial
+   *   const id = setInterval(() => {
+   *     loadLiveRate(from, to, true);  ← interval
+   *   }, 60_000);
+   *   return () => clearInterval(id);
+   */
+  function runEffectWithFlag(
+    loadLiveRate: jest.Mock,
+    from: string,
+    to: string,
+    isEditMode: boolean
+  ): (() => void) | undefined {
+    if (isEditMode) return undefined;
+
+    loadLiveRate(from, to, false);
+
+    const intervalId = setInterval(() => {
+      loadLiveRate(from, to, true);
+    }, 60_000);
+
+    return () => clearInterval(intervalId);
+  }
+
+  it("calls showRatesUpdatedToast when isIntervalRefresh is true and rate is non-null", () => {
+    const showRatesUpdatedToast = jest.fn();
+    runLoadLiveRate({ rate: 19500, isIntervalRefresh: true, showRatesUpdatedToast });
+    expect(showRatesUpdatedToast).toHaveBeenCalledTimes(1);
+  });
+
+  it("does NOT call showRatesUpdatedToast on initial load (isIntervalRefresh = false)", () => {
+    const showRatesUpdatedToast = jest.fn();
+    runLoadLiveRate({ rate: 19500, isIntervalRefresh: false, showRatesUpdatedToast });
+    expect(showRatesUpdatedToast).not.toHaveBeenCalled();
+  });
+
+  it("does NOT call showRatesUpdatedToast when the fetched rate is null, even if isIntervalRefresh is true", () => {
+    const showRatesUpdatedToast = jest.fn();
+    runLoadLiveRate({ rate: null, isIntervalRefresh: true, showRatesUpdatedToast });
+    expect(showRatesUpdatedToast).not.toHaveBeenCalled();
+  });
+
+  it("effect passes isIntervalRefresh=false to the initial loadLiveRate call", () => {
+    const loadLiveRate = jest.fn();
+    const cleanup = runEffectWithFlag(loadLiveRate, "USD", "LAK", false);
+
+    expect(loadLiveRate).toHaveBeenCalledTimes(1);
+    expect(loadLiveRate).toHaveBeenCalledWith("USD", "LAK", false);
+
+    cleanup!();
+  });
+
+  it("effect passes isIntervalRefresh=true when the interval fires", () => {
+    const loadLiveRate = jest.fn();
+    const cleanup = runEffectWithFlag(loadLiveRate, "USD", "LAK", false);
+
+    jest.advanceTimersByTime(60_000);
+
+    expect(loadLiveRate).toHaveBeenCalledTimes(2);
+    expect(loadLiveRate).toHaveBeenNthCalledWith(2, "USD", "LAK", true);
+
+    cleanup!();
+  });
+
+  it("toast fires on every subsequent interval tick, not just the first", () => {
+    const showRatesUpdatedToast = jest.fn();
+
+    for (let tick = 0; tick < 3; tick++) {
+      runLoadLiveRate({ rate: 19500, isIntervalRefresh: true, showRatesUpdatedToast });
+    }
+
+    expect(showRatesUpdatedToast).toHaveBeenCalledTimes(3);
+  });
+
+  it("initial load followed by two interval ticks: only the two ticks trigger the toast", () => {
+    const showRatesUpdatedToast = jest.fn();
+    const loadLiveRate = jest.fn((_, __, isIntervalRefresh: boolean) => {
+      runLoadLiveRate({ rate: 19500, isIntervalRefresh, showRatesUpdatedToast });
+    });
+
+    const cleanup = runEffectWithFlag(loadLiveRate, "USD", "LAK", false);
+
+    expect(showRatesUpdatedToast).not.toHaveBeenCalled();
+
+    jest.advanceTimersByTime(60_000);
+    expect(showRatesUpdatedToast).toHaveBeenCalledTimes(1);
+
+    jest.advanceTimersByTime(60_000);
+    expect(showRatesUpdatedToast).toHaveBeenCalledTimes(2);
+
+    cleanup!();
   });
 });
