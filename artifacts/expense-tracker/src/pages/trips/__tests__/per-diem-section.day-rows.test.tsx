@@ -55,6 +55,7 @@ const mockGenerateMutateAsync = vi.fn();
 const mockPatchMutateAsync = vi.fn();
 const mockInvalidateQueries = vi.fn();
 const mockToast = vi.fn();
+const mockUseGeneratePerDiem = vi.fn();
 
 // ---------------------------------------------------------------------------
 // Module mocks
@@ -62,7 +63,7 @@ const mockToast = vi.fn();
 
 vi.mock("@workspace/api-client-react", () => ({
   useGetTripPerDiem: (...args: unknown[]) => mockUseGetTripPerDiem(...args),
-  useGeneratePerDiem: () => ({ mutateAsync: mockGenerateMutateAsync, isPending: false }),
+  useGeneratePerDiem: () => mockUseGeneratePerDiem(),
   usePatchPerDiemRecord: () => ({
     mutateAsync: mockPatchMutateAsync,
     isPending: false,
@@ -96,6 +97,17 @@ vi.mock("lucide-react", () => ({
 // Import component AFTER mocks are registered.
 // ---------------------------------------------------------------------------
 import PerDiemSection from "@/components/PerDiemSection";
+
+// ---------------------------------------------------------------------------
+// File-level default: every test gets a non-pending generate mutation unless
+// the describe block overrides it.
+// ---------------------------------------------------------------------------
+beforeEach(() => {
+  mockUseGeneratePerDiem.mockReturnValue({
+    mutateAsync: mockGenerateMutateAsync,
+    isPending: false,
+  });
+});
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -916,5 +928,35 @@ describe("PerDiemSection — generate button", () => {
         expect.objectContaining({ variant: "destructive" }),
       ),
     );
+  });
+
+  it("disables the generate button while isPending is true", () => {
+    mockUseGeneratePerDiem.mockReturnValue({
+      mutateAsync: mockGenerateMutateAsync,
+      isPending: true,
+    });
+    renderSection(makeSummary({ byUser: [] }));
+
+    const btn = screen.getByTestId("button-generate-per-diem");
+    expect(btn).toBeDisabled();
+  });
+
+  it("shows the loader icon inside the generate button while isPending is true", () => {
+    mockUseGeneratePerDiem.mockReturnValue({
+      mutateAsync: mockGenerateMutateAsync,
+      isPending: true,
+    });
+    renderSection(makeSummary({ byUser: [] }));
+
+    const btn = screen.getByTestId("button-generate-per-diem");
+    expect(btn.querySelector('[data-testid="icon-loader"]')).not.toBeNull();
+  });
+
+  it("hides the loader icon and shows the refresh icon when isPending is false", () => {
+    renderSection(makeSummary({ byUser: [] }));
+
+    const btn = screen.getByTestId("button-generate-per-diem");
+    expect(btn.querySelector('[data-testid="icon-loader"]')).toBeNull();
+    expect(btn.querySelector('[data-testid="icon-refresh"]')).not.toBeNull();
   });
 });
