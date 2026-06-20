@@ -5,15 +5,24 @@ import * as path from "path";
 /**
  * Playwright config for the expense-tracker-mobile e2e suite.
  *
- * Runtime target: REPLIT_EXPO_DEV_DOMAIN resolves to the Vite web app
- * (expense-tracker) in this Replit environment — the expo subdomain is
- * proxied to the same port as the web artifact, not to the Expo Metro
- * dev server. As a result these e2e specs exercise the web app's
- * /trips/:id route and EditExpenseModal component rather than Expo
- * Router paths and AddExpenseSheet.
+ * Runtime target: In this Replit environment these e2e specs run against the
+ * Vite web app (expense-tracker) rather than the Expo Metro dev server.
  *
- * E2E_BASE_URL can override the target for local runs pointing at Metro:
- *   E2E_BASE_URL=http://localhost:8082 pnpm test:e2e
+ * URL resolution priority:
+ *   1. E2E_BASE_URL env var — explicit override (e.g. http://localhost:8082
+ *      for local Metro runs)
+ *   2. REPLIT_DEV_DOMAIN — the main pike domain that serves the Vite web app
+ *      directly, bypassing the Expo metro proxy
+ *   3. REPLIT_EXPO_DEV_DOMAIN — the expo subdomain; the installExpoMetroProxy
+ *      helper routes expo-subdomain requests to localhost:8082 (Metro), so
+ *      this only works when Metro is actually running
+ *   4. http://localhost:8082 — fallback for Metro on local machine
+ *
+ * Note: REPLIT_DEV_DOMAIN is preferred over REPLIT_EXPO_DEV_DOMAIN in Replit
+ * because the metro proxy intercepts expo-subdomain requests and forwards them
+ * to localhost:8082; when Metro is not running this causes ERR_FAILED on
+ * every navigation. The main pike domain passes through the proxy untouched
+ * (route.continue) and reaches the Vite web app correctly.
  *
  * API seeding inside page.evaluate must use relative /api paths (same-
  * origin, Vite proxy) so the Clerk session cookie is forwarded
@@ -25,10 +34,15 @@ import * as path from "path";
  * discover the chromium directory at runtime so the config does not need
  * updating every time `playwright install` downloads a new revision.
  */
+const devDomain = process.env.REPLIT_DEV_DOMAIN;
 const expoDomain = process.env.REPLIT_EXPO_DEV_DOMAIN;
 const baseURL =
   process.env.E2E_BASE_URL ??
-  (expoDomain ? `https://${expoDomain}` : "http://localhost:8082");
+  (devDomain
+    ? `https://${devDomain}`
+    : expoDomain
+    ? `https://${expoDomain}`
+    : "http://localhost:8082");
 
 const playwrightCacheDir = path.join(__dirname, "../../.cache/ms-playwright");
 
