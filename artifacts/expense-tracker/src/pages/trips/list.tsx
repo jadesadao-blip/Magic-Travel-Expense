@@ -419,25 +419,27 @@ export default function TripsList() {
                           </span>
                         </div>
 
-                        {trip.topCategory && (
+                        {/* Show topCategory pill only when it is NOT over budget (informational) */}
+                        {trip.topCategory && !trip.topCategory.over && (
                           <div className={`flex items-center gap-1.5 px-2 py-1 rounded-lg w-fit max-w-full ${
-                            trip.topCategory.over
-                              ? "bg-destructive/10 text-destructive"
-                              : trip.topCategory.pct >= 80
+                            trip.topCategory.pct >= 80
                               ? "bg-warning/10 text-warning"
                               : "bg-primary/10 text-primary"
                           }`}>
-                            {trip.topCategory.over && <AlertTriangle className="w-3 h-3 shrink-0" />}
                             <span className="text-[10px] font-semibold truncate">{trip.topCategory.categoryName}</span>
                             <span className="text-[10px] font-num font-bold tabular-nums shrink-0">{trip.topCategory.pct}%</span>
                           </div>
                         )}
 
-                        {/* Over-budget badge */}
+                        {/* Over-budget badge — include category name when available */}
                         {trip.hasOverBudget && (
-                          <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-destructive/10 text-destructive w-fit">
+                          <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-destructive/10 text-destructive w-fit max-w-full">
                             <AlertTriangle className="w-3 h-3 shrink-0" />
-                            <span className="text-[10px] font-semibold">ເກີນງົບໝວດໝູ່</span>
+                            <span className="text-[10px] font-semibold truncate">
+                              {trip.topCategory?.over
+                                ? `ເກີນງົບ · ${trip.topCategory.categoryName}`
+                                : "ເກີນງົບໝວດໝູ່"}
+                            </span>
                           </div>
                         )}
 

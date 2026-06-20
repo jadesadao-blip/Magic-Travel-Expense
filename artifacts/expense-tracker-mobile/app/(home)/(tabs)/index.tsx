@@ -156,7 +156,11 @@ function TripCard({ trip, onPress }: { trip: Trip; onPress: () => void }) {
       {trip.hasOverBudget && (
         <View style={s.overBudgetBadge}>
           <Feather name="alert-triangle" size={11} color={colors.destructive} />
-          <Text style={s.overBudgetText}>ເກີນງົບ</Text>
+          <Text style={s.overBudgetText} numberOfLines={1}>
+            {trip.topCategory?.over
+              ? `ເກີນງົບ · ${trip.topCategory.categoryName}`
+              : "ເກີນງົບ"}
+          </Text>
         </View>
       )}
     </Pressable>
