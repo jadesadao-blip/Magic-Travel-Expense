@@ -1,5 +1,5 @@
 /**
- * Double-tap guard tests for ExpenseEntryModal.
+ * Double-tap guard and save-failure error-message tests for ExpenseEntryModal.
  *
  * WHY THESE TESTS EXIST
  * ─────────────────────
@@ -11,7 +11,14 @@
  * flight. Without this guard a rapid double-tap on the Save button would call
  * the API twice and create duplicate expenses.
  *
- * These tests verify the guard by:
+ * A separate onError callback branches on the error type to show the
+ * appropriate toast:
+ *   • TypeError (or any error with no .status) → "ບໍ່ມີການເຊື່ອມຕໍ່"
+ *   • 409 CONCURRENT_LOCK → "ກຳລັງບັນທຶກຢູ່"
+ *   • 409 other → "ຄຳຂໍຊ້ຳກັນ"
+ *   • generic server error → "ຜິດພາດ"
+ *
+ * The double-tap tests verify the guard by:
  *   1. Rendering the modal with a createExpense mock whose isPending is
  *      driven by real React state (it goes true as soon as mutate() is called
  *      and stays true until the underlying promise settles).
@@ -40,6 +47,7 @@ const mocks = vi.hoisted(() => ({
   createFn: vi.fn(),
   uploadFn: vi.fn(),
   scanFn: vi.fn(),
+  toastFn: vi.fn(),
 }));
 
 vi.mock("@workspace/api-client-react", async () => {
@@ -100,6 +108,10 @@ vi.mock("@workspace/api-client-react", async () => {
 vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
   useQuery: () => ({ data: [], isLoading: false }),
+}));
+
+vi.mock("@/hooks/use-toast", () => ({
+  useToast: () => ({ toast: mocks.toastFn }),
 }));
 
 import ExpenseEntryModal from "../ExpenseEntryModal";
@@ -236,6 +248,102 @@ describe("ExpenseEntryModal — double-tap Save guard", () => {
 
     await waitFor(() => {
       expect(mocks.createFn).toHaveBeenCalledTimes(2);
+    });
+  });
+});
+
+describe("ExpenseEntryModal — save failure error messages", () => {
+  it("shows the offline toast when createExpense rejects with a TypeError", async () => {
+    const user = userEvent.setup();
+    mocks.createFn.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+    renderModal();
+    await user.type(screen.getByTestId("input-amount"), "100");
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    await waitFor(() => {
+      expect(mocks.toastFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: "destructive",
+          title: "ບໍ່ມີການເຊື່ອມຕໍ່",
+        }),
+      );
+    });
+  });
+
+  it("shows the offline toast when the error has no .status (plain object, no network)", async () => {
+    const user = userEvent.setup();
+    mocks.createFn.mockRejectedValueOnce({ message: "Network error" });
+
+    renderModal();
+    await user.type(screen.getByTestId("input-amount"), "100");
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    await waitFor(() => {
+      expect(mocks.toastFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: "destructive",
+          title: "ບໍ່ມີການເຊື່ອມຕໍ່",
+        }),
+      );
+    });
+  });
+
+  it("shows a generic error toast when createExpense rejects with a server error", async () => {
+    const user = userEvent.setup();
+    mocks.createFn.mockRejectedValueOnce({ status: 500, data: { error: "Internal server error" } });
+
+    renderModal();
+    await user.type(screen.getByTestId("input-amount"), "100");
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    await waitFor(() => {
+      expect(mocks.toastFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: "destructive",
+          title: "ຜິດພາດ",
+          description: "Internal server error",
+        }),
+      );
+    });
+  });
+
+  it("shows a concurrent-lock toast on 409 CONCURRENT_LOCK", async () => {
+    const user = userEvent.setup();
+    mocks.createFn.mockRejectedValueOnce({
+      status: 409,
+      data: { code: "CONCURRENT_LOCK" },
+    });
+
+    renderModal();
+    await user.type(screen.getByTestId("input-amount"), "100");
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    await waitFor(() => {
+      expect(mocks.toastFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: "destructive",
+          title: "ກຳລັງບັນທຶກຢູ່",
+        }),
+      );
+    });
+  });
+
+  it("shows a duplicate-request toast on 409 without CONCURRENT_LOCK", async () => {
+    const user = userEvent.setup();
+    mocks.createFn.mockRejectedValueOnce({ status: 409, data: { code: "OTHER" } });
+
+    renderModal();
+    await user.type(screen.getByTestId("input-amount"), "100");
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    await waitFor(() => {
+      expect(mocks.toastFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: "destructive",
+          title: "ຄຳຂໍຊ້ຳກັນ",
+        }),
+      );
     });
   });
 });
