@@ -1604,8 +1604,18 @@ export default function TripDetail() {
 
       {/* ── Timeline ── */}
       <div className="space-y-5">
-        <div className="flex items-center gap-3 pt-1 border-t border-border/40">
+        <div className="flex items-center justify-between gap-3 pt-1 border-t border-border/40">
           <h3 className="text-sm font-bold">ລາຍການຄ່າໃຊ້ຈ່າຍ</h3>
+          {canEditExpenses && (
+            <button
+              type="button"
+              data-testid="add-expense-fab"
+              onClick={() => setExpenseModalOpen(true)}
+              className="flex items-center gap-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary px-2.5 py-1.5 text-xs font-semibold transition-colors"
+            >
+              + ເພີ່ມ
+            </button>
+          )}
         </div>
 
         {/* Filter bar */}

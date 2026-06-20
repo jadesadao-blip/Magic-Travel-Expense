@@ -437,6 +437,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
   return (
     <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(true) : resetAndClose())}>
       <DialogContent
+        data-testid="add-expense-sheet"
         className="max-w-lg max-h-[92dvh] overflow-y-auto p-0 border border-border bg-card"
         onPointerDownOutside={(e) => e.preventDefault()}
         onInteractOutside={(e) => e.preventDefault()}

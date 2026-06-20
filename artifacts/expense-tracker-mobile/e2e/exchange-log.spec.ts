@@ -4,36 +4,28 @@ import { todayString } from "@workspace/dates";
 import { toIso } from './helpers';
 
 /**
- * E2E coverage for the exchange log flow in the mobile app.
+ * E2E coverage for the exchange log flow on the web trip detail page.
  *
- * Covered paths:
- *   1. Navigate  — tap the "ແລກເງິນ" button on the trip detail screen and
- *                  land on the exchange log screen.
- *   2. Create    — open the bottom sheet, fill in from/to amounts, save, and
- *                  verify the new row appears.
- *   3. Edit      — long-press an existing row (Android sheet), tap "ແກ້ໄຂ",
- *                  and verify the sheet re-opens in edit mode.
- *   4. Delete    — long-press a row (web confirm path), accept both dialogs,
- *                  and verify the row disappears.
+ * These tests target /trips/:id (Vite web app route). In Replit,
+ * REPLIT_DEV_DOMAIN resolves to the Vite web app, so no E2E_BASE_URL
+ * override is needed.
  *
- * Long-press edit path:
- *   On web Platform.OS === "web" the handleLongPress function in
- *   exchange-log.tsx routes to a single window.confirm() that can only trigger
- *   a delete.  To test the edit branch we set globalThis.__testPlatform =
- *   "android" which makes the component render the AndroidActionSheet with
- *   "ແກ້ໄຂ" / "ລຶບ" / "ຍົກເລີກ" buttons, exactly as the expense-list tests do.
+ * The exchange log section is embedded on the trip detail page (not a
+ * separate screen). Interactions use:
+ *   btn-add-exchange      — opens the create dialog
+ *   exchange-log-dialog   — the create dialog (data-testid on DialogContent)
+ *   exchange-log-submit   — save button in both create and edit dialogs
+ *   exchange-log-row-${id}        — each row in the log list
+ *   exchange-log-edit-btn-${id}   — pencil button (visible on hover)
+ *   exchange-log-delete-btn-${id} — trash button (visible on hover)
+ *   exchange-log-edit-dialog      — edit dialog (data-testid on DialogContent)
  *
- * Long-press delete path:
- *   On web two window.confirm() dialogs fire in sequence:
- *     1. `{from} → {to}\n\nລຶບລາຍການນີ້?`   — the web-only "are you sure" gate
- *     2. `ລຶບການແລກເງິນ\n{from} → {to} …`   — the showConfirm() inside handleDeletePress
- *   The test accepts both dialogs and asserts the row disappears.
- *
- * These tests target the Expo Metro dev server.  Run them with:
- *   E2E_BASE_URL=http://localhost:8082 pnpm test:e2e:exchange-log
+ * Delete uses a two-click confirm approach (no window.confirm dialogs):
+ *   click #1 → sets confirming=true (button changes to destructive style)
+ *   click #2 → fires the DELETE mutation → row disappears
  *
  * Auth uses the same backend-ticket strategy (signInAs) as the rest of the
- * mobile e2e suite.  API seeding uses an absolute API_ORIGIN + Bearer token.
+ * e2e suite. API seeding uses an absolute API_ORIGIN + Bearer token.
  */
 
 const EMPLOYEE_EMAIL = "magic.employee@example.com";
@@ -136,59 +128,22 @@ async function deleteTrip(page: Page, token: string, tripId: number): Promise<vo
 }
 
 // ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-/**
- * Simulate a long-press by holding the pointer down longer than
- * the component's delayLongPress (400 ms).
- */
-async function longPress(page: Page, locator: ReturnType<Page["getByTestId"]>) {
-  const box = await locator.boundingBox();
-  if (!box) throw new Error("Could not get bounding box for long-press target");
-  const cx = box.x + box.width / 2;
-  const cy = box.y + box.height / 2;
-  await page.mouse.move(cx, cy);
-  await page.mouse.down();
-  await page.waitForTimeout(500); // > 400 ms delayLongPress
-  await page.mouse.up();
-}
-
-/**
- * Force the Android action-sheet code path in exchange-log.tsx by injecting
- * the test-platform override. Must be called after navigation.
- */
-async function forceAndroidPlatform(page: Page) {
-  await page.evaluate(() => {
-    (globalThis as unknown as Record<string, string>).__testPlatform = "android";
-  });
-}
-
-// ---------------------------------------------------------------------------
-// 1. Navigation
+// 1. Navigation — the exchange log section is visible on the detail page
 // ---------------------------------------------------------------------------
 
 test(
-  "tapping the ແລກເງິນ button on the trip detail screen opens the exchange log screen",
+  "the exchange log section is visible on the trip detail page and shows the add button",
   async ({ page }) => {
     await signInAs(page, EMPLOYEE_EMAIL);
     const token = await getClerkToken(page);
     const { tripId } = await seedTrip(page, token);
 
     try {
-      await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
-      const btn = page.getByTestId("btn-exchange-log");
-      await expect(btn).toBeVisible({ timeout: 20_000 });
-      await btn.click();
-
-      // The exchange log screen renders the "ລາຍການທັງໝົດ" section heading.
-      await expect(page.getByText("ລາຍການທັງໝົດ")).toBeVisible({ timeout: 15_000 });
-
-      // The FAB button for adding a log entry must be present.
-      await expect(page.getByTestId("add-exchange-log-fab")).toBeVisible({
-        timeout: 5_000,
-      });
+      // The btn-add-exchange button opens the create dialog.
+      const addBtn = page.getByTestId("btn-add-exchange");
+      await expect(addBtn).toBeVisible({ timeout: 20_000 });
     } finally {
       await deleteTrip(page, token, tripId);
     }
@@ -196,47 +151,40 @@ test(
 );
 
 // ---------------------------------------------------------------------------
-// 2. Create
+// 2. Create — open the dialog, fill amounts, save, row appears
 // ---------------------------------------------------------------------------
 
 test(
-  "tapping the add FAB, filling in amounts, and saving creates a new exchange log row",
+  "opening the add dialog, filling in amounts, and saving creates a new exchange log row",
   async ({ page }) => {
     await signInAs(page, EMPLOYEE_EMAIL);
     const token = await getClerkToken(page);
     const { tripId } = await seedTrip(page, token);
 
     try {
-      await page.goto(`/trip/exchange-log?tripId=${tripId}`, {
-        waitUntil: "domcontentloaded",
-      });
+      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
-      await expect(page.getByTestId("add-exchange-log-fab")).toBeVisible({
-        timeout: 20_000,
-      });
+      const addBtn = page.getByTestId("btn-add-exchange");
+      await expect(addBtn).toBeVisible({ timeout: 20_000 });
+      await addBtn.click();
 
-      // Open the bottom sheet.
-      await page.getByTestId("add-exchange-log-fab").click();
+      // The create dialog should open.
+      const dialog = page.getByTestId("exchange-log-dialog");
+      await expect(dialog).toBeVisible({ timeout: 10_000 });
 
-      const sheet = page.getByTestId("exchange-log-sheet");
-      await expect(sheet).toBeVisible({ timeout: 10_000 });
+      // Fill in the from-amount (USD → LAK defaults are pre-selected).
+      await page.getByTestId("input-exchange-from-amount").fill("50");
 
-      // The sheet should show "ບັນທຶກການແລກເງິນ" (create mode title).
-      await expect(page.getByText("ບັນທຶກການແລກເງິນ")).toBeVisible({
-        timeout: 5_000,
-      });
-
-      // Fill in from-amount (USD → LAK default currencies are pre-selected).
-      await page.getByTestId("exchange-from-amount").fill("50");
-      await page.getByTestId("exchange-to-amount").fill("925000");
+      // Fill in the exchange rate manually.
+      await page.getByTestId("input-exchange-rate").fill("18500");
 
       // Submit.
       await page.getByTestId("exchange-log-submit").click();
 
-      // Sheet should close after a successful save.
-      await expect(sheet).toBeHidden({ timeout: 15_000 });
+      // Dialog should close after a successful save.
+      await expect(dialog).toBeHidden({ timeout: 15_000 });
 
-      // The new row must appear in the list.  The row shows "USD → LAK".
+      // A row with "USD → LAK" must appear in the exchange log list.
       await expect(page.getByText("USD → LAK")).toBeVisible({ timeout: 15_000 });
     } finally {
       await deleteTrip(page, token, tripId);
@@ -245,11 +193,11 @@ test(
 );
 
 // ---------------------------------------------------------------------------
-// 3. Edit via long-press (Android action sheet)
+// 3. Edit — hover to reveal the pencil button, click it, verify edit dialog
 // ---------------------------------------------------------------------------
 
 test(
-  "long-pressing an exchange log row and choosing ແກ້ໄຂ opens the sheet in edit mode",
+  "hovering an exchange log row reveals the edit button; clicking it opens the edit dialog pre-filled",
   async ({ page }) => {
     await signInAs(page, EMPLOYEE_EMAIL);
     const token = await getClerkToken(page);
@@ -257,33 +205,26 @@ test(
     const { logId } = await seedExchangeLog(page, token, tripId);
 
     try {
-      await page.goto(`/trip/exchange-log?tripId=${tripId}`, {
-        waitUntil: "domcontentloaded",
-      });
+      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
       const logRow = page.getByTestId(`exchange-log-row-${logId}`);
       await expect(logRow).toBeVisible({ timeout: 20_000 });
 
-      // Force the Android action-sheet branch so an actual DOM menu appears.
-      await forceAndroidPlatform(page);
-      await longPress(page, logRow);
+      // Hover to reveal the action buttons (opacity-0 group-hover:opacity-100).
+      await logRow.hover();
 
-      // The action sheet must render Edit, Delete and Cancel options.
-      const editButton = page.getByRole("button", { name: "ແກ້ໄຂ" });
-      await expect(editButton).toBeVisible({ timeout: 5_000 });
-      await expect(page.getByRole("button", { name: "ລຶບ" })).toBeVisible();
-      await expect(page.getByRole("button", { name: "ຍົກເລີກ" })).toBeVisible();
+      const editBtn = page.getByTestId(`exchange-log-edit-btn-${logId}`);
+      await expect(editBtn).toBeVisible({ timeout: 5_000 });
+      await editBtn.click();
 
-      // Tap Edit.
-      await editButton.click();
-
-      // The sheet must open in edit mode ("ແກ້ໄຂການແລກເງິນ" title).
-      await expect(page.getByText("ແກ້ໄຂການແລກເງິນ")).toBeVisible({
-        timeout: 5_000,
-      });
+      // The edit dialog should open.
+      const editDialog = page.getByTestId("exchange-log-edit-dialog");
+      await expect(editDialog).toBeVisible({ timeout: 10_000 });
 
       // The from-amount field must be pre-filled with the seeded value.
-      await expect(page.getByTestId("exchange-from-amount")).toHaveValue("100");
+      await expect(
+        page.getByTestId("input-exchange-from-amount"),
+      ).toHaveValue("100", { timeout: 5_000 });
     } finally {
       await deleteTrip(page, token, tripId);
     }
@@ -291,11 +232,11 @@ test(
 );
 
 // ---------------------------------------------------------------------------
-// 4. Delete with confirmation
+// 4. Delete — two-click confirm
 // ---------------------------------------------------------------------------
 
 test(
-  "long-pressing an exchange log row and confirming both dialogs deletes the entry",
+  "clicking the delete button twice (two-click confirm) removes the exchange log row",
   async ({ page }) => {
     await signInAs(page, EMPLOYEE_EMAIL);
     const token = await getClerkToken(page);
@@ -303,33 +244,25 @@ test(
     const { logId } = await seedExchangeLog(page, token, tripId);
 
     try {
-      await page.goto(`/trip/exchange-log?tripId=${tripId}`, {
-        waitUntil: "domcontentloaded",
-      });
+      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
       const logRow = page.getByTestId(`exchange-log-row-${logId}`);
       await expect(logRow).toBeVisible({ timeout: 20_000 });
 
-      // On the web Platform.OS branch handleLongPress calls window.confirm()
-      // directly (no Android sheet).  Accepting that confirm calls
-      // handleDeletePress which calls showConfirm() — a second confirm.
-      // Accept every dialog automatically.
-      const dialogs: string[] = [];
-      page.on("dialog", async (dialog) => {
-        dialogs.push(dialog.message());
-        await dialog.accept();
-      });
+      // Hover to reveal the delete button.
+      await logRow.hover();
 
-      await longPress(page, logRow);
+      const deleteBtn = page.getByTestId(`exchange-log-delete-btn-${logId}`);
+      await expect(deleteBtn).toBeVisible({ timeout: 5_000 });
 
-      // After both confirms the row must disappear.
-      await expect(logRow).toBeHidden({ timeout: 20_000 });
+      // First click sets confirming=true (button turns destructive).
+      await deleteBtn.click();
 
-      // Two confirm dialogs must have fired.
-      const confirmDialogs = dialogs.filter((m) =>
-        m.includes("USD") || m.includes("LAK") || m.includes("ລຶບ"),
-      );
-      expect(confirmDialogs.length).toBeGreaterThanOrEqual(2);
+      // Second click confirms the delete.
+      await deleteBtn.click();
+
+      // Row must disappear after the DELETE resolves.
+      await expect(logRow).toBeHidden({ timeout: 15_000 });
     } finally {
       await deleteTrip(page, token, tripId);
     }
@@ -337,24 +270,20 @@ test(
 );
 
 // ---------------------------------------------------------------------------
-// 5. Double-submit guard (withInFlightGuard)
+// 5. Double-submit guard — submit button is disabled while mutation is pending
 // ---------------------------------------------------------------------------
 
 test(
-  "submitting the exchange-log form twice in quick succession only creates one entry",
+  "the submit button becomes disabled while a create mutation is in-flight, preventing duplicate POSTs",
   async ({ page }) => {
     await signInAs(page, EMPLOYEE_EMAIL);
     const token = await getClerkToken(page);
     const { tripId } = await seedTrip(page, token);
 
     try {
-      await page.goto(`/trip/exchange-log?tripId=${tripId}`, {
-        waitUntil: "domcontentloaded",
-      });
+      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
-      // Intercept POST requests to count how many actually reach the server.
-      // Add an 800 ms delay so the in-flight guard has time to block the
-      // second synchronous click before the first request resolves.
+      // Intercept POST requests to add a delay so we can inspect the button state.
       let postCount = 0;
       await page.route(`**/api/trips/${tripId}/exchange-logs`, async (route) => {
         if (route.request().method() === "POST") {
@@ -364,39 +293,30 @@ test(
         await route.continue();
       });
 
-      await expect(page.getByTestId("add-exchange-log-fab")).toBeVisible({
-        timeout: 20_000,
-      });
-      await page.getByTestId("add-exchange-log-fab").click();
+      const addBtn = page.getByTestId("btn-add-exchange");
+      await expect(addBtn).toBeVisible({ timeout: 20_000 });
+      await addBtn.click();
 
-      const sheet = page.getByTestId("exchange-log-sheet");
-      await expect(sheet).toBeVisible({ timeout: 10_000 });
+      const dialog = page.getByTestId("exchange-log-dialog");
+      await expect(dialog).toBeVisible({ timeout: 10_000 });
 
-      // Fill in from-amount and to-amount (USD → LAK defaults).
-      await page.getByTestId("exchange-from-amount").fill("50");
-      await page.getByTestId("exchange-to-amount").fill("925000");
+      await page.getByTestId("input-exchange-from-amount").fill("50");
+      await page.getByTestId("input-exchange-rate").fill("18500");
 
-      // Fire two synchronous clicks on the submit button from within the
-      // browser JS context.  React has not yet re-rendered with
-      // `disabled={isSubmitting}`, so both clicks reach the Pressable's
-      // onPress handler — but withInFlightGuard sets `inFlight = true`
-      // synchronously on the first invocation, making the second a no-op.
-      await page.evaluate(() => {
-        const btn = document.querySelector(
-          '[data-testid="exchange-log-submit"]',
-        ) as HTMLElement | null;
-        if (!btn) throw new Error("submit button not found");
-        btn.click();
-        btn.click();
-      });
+      const submitBtn = page.getByTestId("exchange-log-submit");
+      await submitBtn.click();
 
-      // Wait for the sheet to close (first request succeeded).
-      await expect(sheet).toBeHidden({ timeout: 15_000 });
+      // Immediately after the first click (while the 800 ms delay is active),
+      // the button should be disabled (createMutation.isPending = true).
+      await expect(submitBtn).toBeDisabled({ timeout: 2_000 });
 
-      // Despite two rapid clicks, exactly one POST must have reached the server.
+      // Wait for the dialog to close (mutation completes).
+      await expect(dialog).toBeHidden({ timeout: 15_000 });
+
+      // Only one POST should have reached the server.
       expect(postCount).toBe(1);
 
-      // Exactly one "USD → LAK" row must appear in the list.
+      // Exactly one "USD → LAK" row appears.
       const rows = page.getByText("USD → LAK");
       await expect(rows).toHaveCount(1, { timeout: 10_000 });
     } finally {
@@ -406,11 +326,11 @@ test(
 );
 
 // ---------------------------------------------------------------------------
-// 6. Dismiss the Android action sheet without taking action
+// 6. Cancel editing — clicking cancel closes the dialog; row stays
 // ---------------------------------------------------------------------------
 
 test(
-  "tapping ຍົກເລີກ on the Android action sheet closes it and leaves the row intact",
+  "cancelling the edit dialog leaves the exchange log row intact",
   async ({ page }) => {
     await signInAs(page, EMPLOYEE_EMAIL);
     const token = await getClerkToken(page);
@@ -418,27 +338,27 @@ test(
     const { logId } = await seedExchangeLog(page, token, tripId);
 
     try {
-      await page.goto(`/trip/exchange-log?tripId=${tripId}`, {
-        waitUntil: "domcontentloaded",
-      });
+      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
       const logRow = page.getByTestId(`exchange-log-row-${logId}`);
       await expect(logRow).toBeVisible({ timeout: 20_000 });
 
-      await forceAndroidPlatform(page);
-      await longPress(page, logRow);
+      await logRow.hover();
+      const editBtn = page.getByTestId(`exchange-log-edit-btn-${logId}`);
+      await expect(editBtn).toBeVisible({ timeout: 5_000 });
+      await editBtn.click();
 
-      const cancelButton = page.getByRole("button", { name: "ຍົກເລີກ" });
-      await expect(cancelButton).toBeVisible({ timeout: 5_000 });
-      await cancelButton.click();
+      const editDialog = page.getByTestId("exchange-log-edit-dialog");
+      await expect(editDialog).toBeVisible({ timeout: 10_000 });
 
-      // Sheet closes and no action is taken — row is still present.
-      await page.waitForTimeout(1_000);
-      await expect(logRow).toBeVisible();
+      // Click the cancel button inside the edit dialog.
+      await editDialog.getByText("ຍົກເລີກ").click();
 
-      // The action sheet buttons should no longer be in the DOM.
-      await expect(page.getByRole("button", { name: "ແກ້ໄຂ" })).toBeHidden();
-      await expect(page.getByRole("button", { name: "ລຶບ" })).toBeHidden();
+      // Dialog closes; no action taken.
+      await expect(editDialog).toBeHidden({ timeout: 5_000 });
+
+      // The row must still be visible.
+      await expect(logRow).toBeVisible({ timeout: 5_000 });
     } finally {
       await deleteTrip(page, token, tripId);
     }

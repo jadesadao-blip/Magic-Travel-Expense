@@ -754,7 +754,7 @@ function AddExchangeForm({ tripId, onSave, onCancel }: AddExchangeFormProps) {
         <Button variant="ghost" onClick={onCancel} disabled={createMutation.isPending}>
           ຍົກເລີກ
         </Button>
-        <Button onClick={handleSave} disabled={createMutation.isPending || uploading}>
+        <Button data-testid="exchange-log-submit" onClick={handleSave} disabled={createMutation.isPending || uploading}>
           {createMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : null}
           ບັນທຶກ
         </Button>
@@ -843,7 +843,7 @@ function EditExchangeForm({ tripId, log, onSave, onCancel }: EditExchangeFormPro
         <Button variant="ghost" onClick={onCancel} disabled={updateMutation.isPending}>
           ຍົກເລີກ
         </Button>
-        <Button onClick={handleSave} disabled={updateMutation.isPending || uploading}>
+        <Button data-testid="exchange-log-submit" onClick={handleSave} disabled={updateMutation.isPending || uploading}>
           {updateMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : null}
           ບັນທຶກການແກ້ໄຂ
         </Button>
@@ -885,7 +885,7 @@ function ExchangeLogEntry({ log, tripId, isLocked, canBypassLock = false, onDele
 
   return (
     <>
-      <div className="flex items-center gap-3 py-2.5 px-3 hover:bg-muted/10 rounded-lg group">
+      <div data-testid={`exchange-log-row-${log.id}`} className="flex items-center gap-3 py-2.5 px-3 hover:bg-muted/10 rounded-lg group">
         <div className="w-16 shrink-0 flex flex-col gap-0.5">
           <span className="text-[11px] text-muted-foreground font-mono tabular-nums">
             {format(new Date(log.exchangeDate.includes("T") ? log.exchangeDate : log.exchangeDate + "T00:00:00"), "dd/MM")}
@@ -931,6 +931,7 @@ function ExchangeLogEntry({ log, tripId, isLocked, canBypassLock = false, onDele
               {confirming ? (
                 <button
                   type="button"
+                  data-testid={`exchange-log-cancel-delete-${log.id}`}
                   onClick={() => setConfirming(false)}
                   className="p-1.5 rounded-lg text-muted-foreground/40 hover:text-foreground hover:bg-muted/20 transition-colors"
                   title="ຍົກເລີກ"
@@ -940,6 +941,7 @@ function ExchangeLogEntry({ log, tripId, isLocked, canBypassLock = false, onDele
               ) : (
                 <button
                   type="button"
+                  data-testid={`exchange-log-edit-btn-${log.id}`}
                   onClick={() => setEditOpen(true)}
                   className="p-1.5 rounded-lg text-muted-foreground/40 hover:text-primary hover:bg-primary/10 transition-colors opacity-0 group-hover:opacity-100"
                   title="ແກ້ໄຂ"
@@ -949,6 +951,7 @@ function ExchangeLogEntry({ log, tripId, isLocked, canBypassLock = false, onDele
               )}
               <button
                 type="button"
+                data-testid={`exchange-log-delete-btn-${log.id}`}
                 onClick={handleDelete}
                 disabled={deleteMutation.isPending}
                 className={`p-1.5 rounded-lg transition-colors ${
@@ -968,7 +971,7 @@ function ExchangeLogEntry({ log, tripId, isLocked, canBypassLock = false, onDele
       </div>
 
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent className="max-w-sm">
+        <DialogContent data-testid="exchange-log-edit-dialog" className="max-w-sm">
           <DialogHeader>
             <DialogTitle>ແກ້ໄຂການແລກປ່ຽນເງິນ</DialogTitle>
           </DialogHeader>
@@ -1280,7 +1283,7 @@ export default function ExchangeLogCard({ tripId, isLocked, canBypassLock = fals
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-sm">
+        <DialogContent data-testid="exchange-log-dialog" className="max-w-sm">
           <DialogHeader>
             <DialogTitle>ເພີ່ມການແລກປ່ຽນເງິນ</DialogTitle>
           </DialogHeader>
