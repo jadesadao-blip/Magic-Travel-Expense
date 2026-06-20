@@ -183,3 +183,137 @@ describe("ExchangeLogSheet — rates-updated toast (component render)", () => {
     expect(fadeInCalls(timingSpy)).toHaveLength(0);
   });
 });
+
+/**
+ * Tests for the showRatesUpdatedToast debounce / reset path.
+ *
+ * The component clears the pending 2 s fade-out hold timer and resets the
+ * Animated.Value to 0 before starting each new fade-in animation.  Two
+ * conditions must hold:
+ *
+ *   1. clearTimeout is called with the hold-timer ID when a second refresh
+ *      fires while the first toast's hold timer is still pending.
+ *   2. opacity is set to 0 before the fade-in starts, so no flash appears.
+ *
+ * Strategy: spy on setInterval to accelerate the 60 s refresh period to 1 s.
+ * That way two interval ticks fire within the 2 s hold window, giving us a
+ * genuinely pending hold timer when the second showRatesUpdatedToast fires —
+ * the same code path that protects against rapid real-world refreshes.
+ */
+describe("ExchangeLogSheet — showRatesUpdatedToast debounce / reset (component render)", () => {
+  let timingSpy: jest.SpyInstance;
+  let setValueSpy: jest.SpyInstance;
+  let clearTimeoutSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+
+    // Replace the 60 s refresh interval with 1 s so two ticks land inside
+    // the 2 s hold window, exercising the debounce path with a live timer.
+    const fakeSetInterval = global.setInterval.bind(global) as typeof global.setInterval;
+    jest.spyOn(global, "setInterval").mockImplementation(
+      (fn: TimerHandler, delay?: number, ...args: unknown[]) =>
+        fakeSetInterval(fn as Parameters<typeof fakeSetInterval>[0], delay === 60_000 ? 1_000 : delay, ...args)
+    );
+
+    timingSpy = jest.spyOn(Animated, "timing");
+    setValueSpy = jest.spyOn(Animated.Value.prototype, "setValue");
+    clearTimeoutSpy = jest.spyOn(global, "clearTimeout");
+
+    mockCustomFetch().mockResolvedValue({ rate: 19500, fetchedAt: Date.now() });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  it("calls clearTimeout with the pending hold-timer ID when a second refresh fires before the fade-out starts", async () => {
+    // Spy on setTimeout so we can capture the hold-timer ID registered by
+    // the first showRatesUpdatedToast call.
+    const fakeSetTimeout = global.setTimeout.bind(global) as typeof global.setTimeout;
+    const setTimeoutSpy = jest
+      .spyOn(global, "setTimeout")
+      .mockImplementation((fn: TimerHandler, delay?: number, ...args: unknown[]) =>
+        fakeSetTimeout(fn as Parameters<typeof fakeSetTimeout>[0], delay, ...args)
+      );
+
+    await act(async () => {
+      renderSheet();
+      await flushPromises();
+    });
+
+    setTimeoutSpy.mockClear();
+
+    // First interval tick (t=1 s) → showRatesUpdatedToast #1
+    // The 2 s hold timer is now PENDING (fires at t=3 s).
+    await act(async () => {
+      jest.advanceTimersByTime(1_000);
+      await flushPromises();
+    });
+
+    // Capture the hold-timer ID registered by the first toast (2000 ms delay).
+    const holdTimerCall = setTimeoutSpy.mock.calls.find(([, delay]) => delay === 2000);
+    expect(holdTimerCall).toBeDefined();
+    const holdTimerIdx = setTimeoutSpy.mock.calls.indexOf(holdTimerCall!);
+    const holdTimerId = setTimeoutSpy.mock.results[holdTimerIdx].value as ReturnType<typeof setTimeout>;
+
+    // Isolate clearTimeout calls so we only see those from showRatesUpdatedToast.
+    clearTimeoutSpy.mockClear();
+
+    // Second interval tick (t=2 s) → showRatesUpdatedToast #2.
+    // The first hold timer is still PENDING (fires at t=3 s) — clearTimeout
+    // must be called with exactly that timer's ID to cancel it.
+    await act(async () => {
+      jest.advanceTimersByTime(1_000);
+      await flushPromises();
+    });
+
+    expect(clearTimeoutSpy).toHaveBeenCalledWith(holdTimerId);
+  });
+
+  it("resets opacity to 0 before each new fade-in so there is no visible flash", async () => {
+    await act(async () => {
+      renderSheet();
+      await flushPromises();
+    });
+
+    setValueSpy.mockClear();
+    timingSpy.mockClear();
+
+    // First interval tick → first showRatesUpdatedToast
+    await act(async () => {
+      jest.advanceTimersByTime(1_000);
+      await flushPromises();
+    });
+
+    // Second interval tick (hold timer still pending) → second showRatesUpdatedToast
+    await act(async () => {
+      jest.advanceTimersByTime(1_000);
+      await flushPromises();
+    });
+
+    // Collect the indices of every setValue(0) and every fade-in timing call.
+    const fadeInIndices = timingSpy.mock.calls.reduce<number[]>((acc, call, i) => {
+      if ((call[1] as { toValue: number }).toValue === 1) acc.push(i);
+      return acc;
+    }, []);
+
+    const setValueZeroIndices = setValueSpy.mock.calls.reduce<number[]>((acc, call, i) => {
+      if ((call[0] as number) === 0) acc.push(i);
+      return acc;
+    }, []);
+
+    // Two toasts must have fired two fade-ins and two opacity resets.
+    expect(fadeInIndices).toHaveLength(2);
+    expect(setValueZeroIndices).toHaveLength(2);
+
+    // For each toast, the opacity reset (setValue 0) must precede its fade-in.
+    // mock.invocationCallOrder gives a globally-comparable call sequence number.
+    for (let toast = 0; toast < 2; toast++) {
+      const resetOrder = setValueSpy.mock.invocationCallOrder[setValueZeroIndices[toast]];
+      const fadeInOrder = timingSpy.mock.invocationCallOrder[fadeInIndices[toast]];
+      expect(resetOrder).toBeLessThan(fadeInOrder);
+    }
+  });
+});
