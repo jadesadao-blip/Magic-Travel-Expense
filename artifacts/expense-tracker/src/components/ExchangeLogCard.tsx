@@ -1213,7 +1213,7 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
           <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">
             ການໃຊ້ຈ່າຍລາຍວັນ
           </p>
-          <div className="flex flex-col">
+          <div className="flex flex-col gap-0.5">
             {days.map((day) => {
               const isOver = day.dailyBudget > 0 && day.totalLak > day.dailyBudget;
               const isExpanded = expandedDays.has(day.dayNumber);
@@ -1225,13 +1225,18 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
                   return day.date;
                 }
               })();
+              const pct = day.dailyBudget > 0 ? Math.min(day.totalLak / day.dailyBudget, 1) : 0;
+              const barColor = isOver
+                ? "bg-rose-500"
+                : pct > 0.85
+                ? "bg-amber-400"
+                : "bg-emerald-400";
               return (
-                <div key={day.dayNumber}>
+                <div key={day.dayNumber} className="flex flex-col" data-testid={`daily-row-${day.dayNumber}`}>
                   <button
                     type="button"
                     onClick={() => toggleDay(day.dayNumber)}
                     className={`w-full flex items-center gap-1 text-[11px] py-1 text-left transition-colors hover:bg-muted/30 rounded-sm -mx-1 px-1 ${isOver ? "text-rose-400" : "text-foreground/80"}`}
-                    data-testid={`daily-row-${day.dayNumber}`}
                     aria-expanded={isExpanded}
                   >
                     <span className="text-muted-foreground/70 tabular-nums w-8 shrink-0">
@@ -1253,6 +1258,14 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
                       <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
                     </svg>
                   </button>
+                  {day.dailyBudget > 0 && (
+                    <div className="h-1 w-full rounded-full bg-border/40 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${barColor}`}
+                        style={{ width: `${pct * 100}%` }}
+                      />
+                    </div>
+                  )}
                   {isExpanded && (
                     <div className="mb-1 ml-8 rounded-md bg-muted/20 border border-border/30 overflow-hidden">
                       {day.expenses.length === 0 ? (

@@ -566,6 +566,27 @@ export default function TripSummaryScreen() {
                     )}
                   </View>
                 </View>
+                {day.dailyBudget > 0 && (() => {
+                  const pct = Math.min(day.totalLak / day.dailyBudget, 1);
+                  const barColor = isOver
+                    ? colors.destructive
+                    : pct > 0.85
+                    ? colors.warning
+                    : colors.success;
+                  return (
+                    <View style={[s.progressBg, { marginHorizontal: 4, marginBottom: 4 }]}>
+                      <View
+                        style={[
+                          s.progressFill,
+                          {
+                            width: `${pct * 100}%` as `${number}%`,
+                            backgroundColor: barColor,
+                          },
+                        ]}
+                      />
+                    </View>
+                  );
+                })()}
               </View>
             );
           })}
