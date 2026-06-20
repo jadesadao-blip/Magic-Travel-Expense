@@ -461,6 +461,7 @@ describe("PerDiemSection — half-day toggle mutation", () => {
   beforeEach(() => {
     mockPatchMutateAsync.mockClear();
     mockInvalidateQueries.mockClear();
+    mockToast.mockClear();
     mockPatchMutateAsync.mockResolvedValue({});
     mockInvalidateQueries.mockResolvedValue(undefined);
   });
@@ -636,6 +637,44 @@ describe("PerDiemSection — half-day toggle mutation", () => {
         queryKey: ["tripPerDiem", 10],
       }),
     );
+  });
+
+  it("fires a destructive toast when mutateAsync rejects (false→true)", async () => {
+    mockPatchMutateAsync.mockRejectedValueOnce(new Error("network error"));
+    renderForToggle(
+      makeSummary({
+        byUser: [makeByUser({ records: [makeRecord({ id: 86, isHalfDay: false })] })],
+      }),
+    );
+    expandUser("1");
+
+    fireEvent.click(screen.getByTestId("per-diem-halfday-86"));
+
+    await vi.waitFor(() =>
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({ variant: "destructive" }),
+      ),
+    );
+    expect(mockInvalidateQueries).not.toHaveBeenCalled();
+  });
+
+  it("fires a destructive toast when mutateAsync rejects (true→false)", async () => {
+    mockPatchMutateAsync.mockRejectedValueOnce(new Error("network error"));
+    renderForToggle(
+      makeSummary({
+        byUser: [makeByUser({ records: [makeRecord({ id: 87, isHalfDay: true })] })],
+      }),
+    );
+    expandUser("1");
+
+    fireEvent.click(screen.getByTestId("per-diem-halfday-87"));
+
+    await vi.waitFor(() =>
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({ variant: "destructive" }),
+      ),
+    );
+    expect(mockInvalidateQueries).not.toHaveBeenCalled();
   });
 });
 
