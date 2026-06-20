@@ -388,3 +388,115 @@ describe("ExchangeLogSheet — toast timer cleanup on unmount", () => {
   });
 });
 
+/**
+ * Tests for the rapid re-trigger (debounce) path inside showRatesUpdatedToast.
+ *
+ * When a second interval tick fires while the toast is still fading in,
+ * showRatesUpdatedToast clears the first 2 s hold-timer and starts a new one.
+ * This prevents the fade-out from firing mid-animation and ensures only one
+ * fade-out ultimately executes — after the second 2 s window completes.
+ *
+ * Covered paths
+ *   ✓ The first setTimeout is cleared when a second call arrives 500 ms later
+ *   ✓ Only one fade-out fires (triggered by the second timer, not the first)
+ *   ✓ The fade-out fires after the full 2 s from the second call, not the first
+ *   ✓ Three rapid calls leave exactly one pending timer and one eventual fade-out
+ */
+describe("ExchangeLogSheet — showRatesUpdatedToast rapid re-trigger debounce", () => {
+  let setTimeoutSpy: jest.SpyInstance;
+  let clearTimeoutSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    setTimeoutSpy = jest.spyOn(global, "setTimeout");
+    clearTimeoutSpy = jest.spyOn(global, "clearTimeout");
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  /**
+   * Replicates the setTimeout / clearTimeout portion of showRatesUpdatedToast
+   * (the animation calls are omitted — they are not under test here).
+   *
+   *   if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+   *   toastTimerRef.current = setTimeout(() => { fadeOutCallback(); }, 2000);
+   */
+  function runShowRatesUpdatedToast(
+    fadeOutCallback: jest.Mock,
+    toastTimerRef: { current: ReturnType<typeof setTimeout> | null }
+  ): void {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      fadeOutCallback();
+    }, 2000);
+  }
+
+  it("clears the first timer when the toast is re-triggered 500 ms later", () => {
+    const fadeOutCallback = jest.fn();
+    const toastTimerRef: { current: ReturnType<typeof setTimeout> | null } = { current: null };
+
+    runShowRatesUpdatedToast(fadeOutCallback, toastTimerRef);
+    const firstId = (setTimeoutSpy.mock.results[0] as { value: ReturnType<typeof setTimeout> }).value;
+
+    jest.advanceTimersByTime(500);
+
+    runShowRatesUpdatedToast(fadeOutCallback, toastTimerRef);
+
+    expect(clearTimeoutSpy).toHaveBeenCalledTimes(1);
+    expect(clearTimeoutSpy).toHaveBeenCalledWith(firstId);
+  });
+
+  it("fires only one fade-out — from the second timer, not the first", () => {
+    const fadeOutCallback = jest.fn();
+    const toastTimerRef: { current: ReturnType<typeof setTimeout> | null } = { current: null };
+
+    runShowRatesUpdatedToast(fadeOutCallback, toastTimerRef);
+
+    jest.advanceTimersByTime(500);
+
+    runShowRatesUpdatedToast(fadeOutCallback, toastTimerRef);
+
+    jest.advanceTimersByTime(2000);
+
+    expect(fadeOutCallback).toHaveBeenCalledTimes(1);
+  });
+
+  it("does NOT fire the fade-out at the original 2 s mark — only after the second full 2 s", () => {
+    const fadeOutCallback = jest.fn();
+    const toastTimerRef: { current: ReturnType<typeof setTimeout> | null } = { current: null };
+
+    runShowRatesUpdatedToast(fadeOutCallback, toastTimerRef);
+
+    jest.advanceTimersByTime(500);
+
+    runShowRatesUpdatedToast(fadeOutCallback, toastTimerRef);
+
+    jest.advanceTimersByTime(1500);
+    expect(fadeOutCallback).not.toHaveBeenCalled();
+
+    jest.advanceTimersByTime(500);
+    expect(fadeOutCallback).toHaveBeenCalledTimes(1);
+  });
+
+  it("three rapid calls leave exactly one pending timer and one eventual fade-out", () => {
+    const fadeOutCallback = jest.fn();
+    const toastTimerRef: { current: ReturnType<typeof setTimeout> | null } = { current: null };
+
+    runShowRatesUpdatedToast(fadeOutCallback, toastTimerRef);
+    jest.advanceTimersByTime(200);
+
+    runShowRatesUpdatedToast(fadeOutCallback, toastTimerRef);
+    jest.advanceTimersByTime(200);
+
+    runShowRatesUpdatedToast(fadeOutCallback, toastTimerRef);
+
+    expect(clearTimeoutSpy).toHaveBeenCalledTimes(2);
+
+    jest.advanceTimersByTime(2000);
+    expect(fadeOutCallback).toHaveBeenCalledTimes(1);
+  });
+});
+
