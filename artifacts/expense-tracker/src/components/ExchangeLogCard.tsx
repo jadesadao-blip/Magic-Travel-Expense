@@ -1289,6 +1289,11 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
                       D{day.dayNumber}
                     </span>
                     <span className="flex-1 text-muted-foreground/60 text-[10px]">{dateLabel}</span>
+                    {day.expenses.length > 0 && (
+                      <span className="text-[9px] text-muted-foreground/50 tabular-nums shrink-0">
+                        {day.expenses.length}x
+                      </span>
+                    )}
                     <span className={`font-num tabular-nums font-semibold ${isOver ? "text-rose-400" : "text-foreground"}`}>
                       ₭{fmtAmt(day.totalLak, "LAK")}
                     </span>

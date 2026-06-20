@@ -914,6 +914,9 @@ export default function TripSummaryScreen() {
                   <Text style={s.dayLabel}>ວັນທີ {day.dayNumber}</Text>
                   <Text style={s.dayDate}>{day.date}</Text>
                   <View style={s.dayRight}>
+                    {day.expenses.length > 0 && (
+                      <Text style={s.dayCount}>{day.expenses.length} ລາຍການ</Text>
+                    )}
                     <Text style={s.dayAmount}>
                       ₭ {Math.round(day.totalLak).toLocaleString("en-US")}
                     </Text>
@@ -1208,6 +1211,11 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       flexDirection: "row",
       alignItems: "center",
       gap: 6,
+    },
+    dayCount: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
     },
     dayAmount: {
       fontFamily: "NotoSansLao_700Bold",
