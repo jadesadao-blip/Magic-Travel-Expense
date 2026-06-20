@@ -1,5 +1,8 @@
 import {
   getGetSettlementPreviewQueryKey,
+  getGetTripQueryKey,
+  getGetTripSummaryQueryKey,
+  useDeleteExpense,
   useGetSettlementPreview,
   useGetTrip,
   useGetTripSummary,
@@ -7,11 +10,13 @@ import {
 } from "@workspace/api-client-react";
 import { AddExpenseSheet } from "@/components/AddExpenseSheet";
 import { formatLocalDate, parseLocalDate } from "@/utils/date";
+import { useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import { ChevronDown } from "lucide-react-native";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Animated,
   Platform,
   ScrollView,
@@ -20,6 +25,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { Swipeable } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 
@@ -143,6 +149,7 @@ export default function TripSummaryScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { tripId } = useLocalSearchParams<{ tripId: string }>();
+  const queryClient = useQueryClient();
 
   const { data: summary, isLoading } = useGetTripSummary(Number(tripId));
   const { data: trip } = useGetTrip(Number(tripId));
@@ -156,6 +163,54 @@ export default function TripSummaryScreen() {
   const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
   const [expandedDays, setExpandedDays] = useState<Set<number>>(new Set());
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+  const [deletingExpenseId, setDeletingExpenseId] = useState<number | null>(null);
+
+  const { mutate: deleteExpense } = useDeleteExpense({
+    mutation: {
+      onSuccess: () => {
+        setDeletingExpenseId(null);
+        queryClient.invalidateQueries({ queryKey: getGetTripSummaryQueryKey(Number(tripId)) });
+        queryClient.invalidateQueries({ queryKey: getGetTripQueryKey(Number(tripId)) });
+        queryClient.invalidateQueries({ queryKey: getGetSettlementPreviewQueryKey(Number(tripId)) });
+      },
+      onError: () => {
+        setDeletingExpenseId(null);
+        if (Platform.OS === "web") {
+          window.alert("ບໍ່ສາມາດລຶບລາຍຈ່າຍໄດ້");
+        } else {
+          Alert.alert("ຂໍ້ຜິດພາດ", "ບໍ່ສາມາດລຶບລາຍຈ່າຍໄດ້");
+        }
+      },
+    },
+  });
+
+  function handleDeletePress(expense: Expense) {
+    if (Platform.OS === "web") {
+      const confirmed = window.confirm(
+        `ທ່ານຕ້ອງການລຶບ "${expense.description}" ແທ້ບໍ?`
+      );
+      if (confirmed) {
+        setDeletingExpenseId(expense.id);
+        deleteExpense({ expenseId: expense.id });
+      }
+      return;
+    }
+    Alert.alert(
+      "ລຶບລາຍຈ່າຍ",
+      `ທ່ານຕ້ອງການລຶບ "${expense.description}" ແທ້ບໍ?`,
+      [
+        { text: "ຍົກເລີກ", style: "cancel" },
+        {
+          text: "ລຶບ",
+          style: "destructive",
+          onPress: () => {
+            setDeletingExpenseId(expense.id);
+            deleteExpense({ expenseId: expense.id });
+          },
+        },
+      ]
+    );
+  }
 
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
   const s = makeStyles(colors);
@@ -872,34 +927,49 @@ export default function TripSummaryScreen() {
                       <Text style={s.dayNoExpenses}>ບໍ່ມີລາຍຈ່າຍ</Text>
                     ) : (
                       day.expenses.map((exp, ei) => (
-                        <TouchableOpacity
+                        <Swipeable
                           key={exp.id}
-                          activeOpacity={0.7}
-                          onPress={() => setEditingExpense(exp as unknown as Expense)}
-                          style={[s.dayExpenseRow, ei > 0 && s.dayExpenseRowBorder]}
-                          accessibilityRole="button"
-                          accessibilityLabel={`ແກ້ໄຂ: ${exp.description}`}
+                          enabled={!isCleared}
+                          renderRightActions={() => (
+                            <TouchableOpacity
+                              style={s.swipeDeleteAction}
+                              onPress={() => handleDeletePress(exp as unknown as Expense)}
+                              disabled={deletingExpenseId === exp.id}
+                              accessibilityRole="button"
+                              accessibilityLabel={`ລຶບ: ${exp.description}`}
+                            >
+                              <Text style={s.swipeDeleteText}>ລຶບ</Text>
+                            </TouchableOpacity>
+                          )}
                         >
-                          <View style={s.dayExpenseLeft}>
-                            <Text style={s.dayExpenseCat}>
-                              {exp.categoryName ?? "ບໍ່ມີໝວດ"}
-                            </Text>
-                            <Text style={s.dayExpenseDesc} numberOfLines={1}>
-                              {exp.description}
-                            </Text>
-                          </View>
-                          <View style={s.dayExpenseRight}>
-                            <Text style={s.dayExpenseAmount}>
-                              {getCurrencySymbol(exp.currency)}{formatAmountDecimals(exp.amountPaid, exp.currency)} {exp.currency}
-                            </Text>
-                            {exp.currency !== "LAK" && (
-                              <Text style={s.dayExpenseLak}>
-                                ≈ ₭ {Math.round(exp.amountLak).toLocaleString("en-US")}
+                          <TouchableOpacity
+                            activeOpacity={0.7}
+                            onPress={() => setEditingExpense(exp as unknown as Expense)}
+                            style={[s.dayExpenseRow, ei > 0 && s.dayExpenseRowBorder]}
+                            accessibilityRole="button"
+                            accessibilityLabel={`ແກ້ໄຂ: ${exp.description}`}
+                          >
+                            <View style={s.dayExpenseLeft}>
+                              <Text style={s.dayExpenseCat}>
+                                {exp.categoryName ?? "ບໍ່ມີໝວດ"}
                               </Text>
-                            )}
-                          </View>
-                          <Text style={s.dayExpenseChevron}>›</Text>
-                        </TouchableOpacity>
+                              <Text style={s.dayExpenseDesc} numberOfLines={1}>
+                                {exp.description}
+                              </Text>
+                            </View>
+                            <View style={s.dayExpenseRight}>
+                              <Text style={s.dayExpenseAmount}>
+                                {getCurrencySymbol(exp.currency)}{formatAmountDecimals(exp.amountPaid, exp.currency)} {exp.currency}
+                              </Text>
+                              {exp.currency !== "LAK" && (
+                                <Text style={s.dayExpenseLak}>
+                                  ≈ ₭ {Math.round(exp.amountLak).toLocaleString("en-US")}
+                                </Text>
+                              )}
+                            </View>
+                            <Text style={s.dayExpenseChevron}>›</Text>
+                          </TouchableOpacity>
+                        </Swipeable>
                       ))
                     )}
                   </View>
@@ -1163,6 +1233,7 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       justifyContent: "space-between",
       alignItems: "flex-start",
       paddingVertical: 8,
+      backgroundColor: colors.card,
     },
     dayExpenseRowBorder: {
       borderTopWidth: 1,
@@ -1192,6 +1263,17 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       opacity: 0.5,
       marginLeft: 4,
       alignSelf: "center",
+    },
+    swipeDeleteAction: {
+      backgroundColor: "#EF4444",
+      justifyContent: "center",
+      alignItems: "center",
+      width: 80,
+    },
+    swipeDeleteText: {
+      color: "#FFFFFF",
+      fontFamily: "NotoSansLao_600SemiBold",
+      fontSize: 14,
     },
     dayExpenseAmount: {
       fontFamily: "NotoSansLao_700Bold",
