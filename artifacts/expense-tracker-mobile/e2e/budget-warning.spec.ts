@@ -276,6 +276,7 @@ test(
       // Expected shape: "⚠️ ເກີນງົບ: ອາຫານ: ໃຊ້ 110,000 ₭ / ງົບ 100,000 ₭ (+10%)"
       expect(alertMessage).toContain("ເກີນງົບ");
       expect(alertMessage).toContain("ອາຫານ");
+      expect(alertMessage).toContain("+10%");
     } finally {
       await deleteTrip(page, token, tripId);
     }
@@ -381,6 +382,7 @@ test(
       // Expected shape: "⚠️ ເກີນງົບ: ອາຫານ: ໃຊ້ 110,000 ₭ / ງົບ 100,000 ₭ (+10%)"
       expect(alertMessage).toContain("ເກີນງົບ");
       expect(alertMessage).toContain("ອາຫານ");
+      expect(alertMessage).toContain("+10%");
     } finally {
       await deleteTrip(page, token, tripId);
     }
