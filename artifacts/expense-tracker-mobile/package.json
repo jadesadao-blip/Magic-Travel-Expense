@@ -24,7 +24,8 @@
     "test:e2e:settlement-parity": "playwright test e2e/settlement-parity.spec.ts --workers=1",
     "test:e2e:settlement-preview-parity": "E2E_BASE_URL=http://localhost:8082 playwright test e2e/settlement-preview-parity.spec.ts --workers=1",
     "test:e2e:settlement-banner": "playwright test e2e/settlement-banner.spec.ts --workers=1",
-    "test:e2e:budget-warning": "E2E_BASE_URL=http://localhost:8082 playwright test e2e/budget-warning.spec.ts --workers=1"
+    "test:e2e:budget-warning": "E2E_BASE_URL=http://localhost:8082 playwright test e2e/budget-warning.spec.ts --workers=1",
+    "test:e2e:add-expense-double-submit": "E2E_BASE_URL=http://localhost:8082 playwright test e2e/add-expense-double-submit.spec.ts --workers=1"
   },
   "jest": {
     "preset": "jest-expo",
