@@ -296,6 +296,43 @@ export default function TripSummaryScreen() {
             {formatAmount(summary.totalSpent)} {currency}
           </Text>
         </View>
+        {summary.totalBudget > 0 && (() => {
+          const pct = Math.min(summary.totalSpent / summary.totalBudget, 1);
+          const isOver = summary.totalSpent > summary.totalBudget;
+          const diff = Math.abs(summary.totalBudget - summary.totalSpent);
+          const barColor = isOver
+            ? colors.destructive
+            : pct > 0.85
+            ? colors.warning
+            : colors.success;
+          return (
+            <>
+              <View style={[s.progressBg, { marginTop: 8, marginBottom: 2 }]}>
+                <View
+                  style={[
+                    s.progressFill,
+                    {
+                      width: `${pct * 100}%` as `${number}%`,
+                      backgroundColor: barColor,
+                    },
+                  ]}
+                />
+              </View>
+              <Text
+                style={[
+                  s.dailyDate,
+                  { marginBottom: 4, fontSize: 11 },
+                  isOver ? { color: colors.destructive } : { color: colors.mutedForeground },
+                ]}
+                testID="trip-budget-remaining"
+              >
+                {isOver
+                  ? `₭ ${formatAmount(diff)} ເກີນງົບ`
+                  : `₭ ${formatAmount(diff)} ຍັງເຫຼືອ`}
+              </Text>
+            </>
+          );
+        })()}
         <View style={s.divider} />
         <View style={s.row}>
           <Text style={s.rowLabel}>ເງິນທົດລອງທັງໝົດ</Text>

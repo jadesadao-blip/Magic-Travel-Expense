@@ -1094,15 +1094,53 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
   const days = summaryData?.days ?? [];
   const hasSettlement = view && (view.advanceUsd > 0 || view.advanceFcy > 0);
   const hasDays = days.length > 0;
+  const totalBudget = summaryData?.totalBudget ?? 0;
+  const totalSpent = summaryData?.totalSpent ?? 0;
+  const hasBudget = totalBudget > 0;
 
-  if (!hasSettlement && !hasDays) return null;
+  if (!hasSettlement && !hasDays && !hasBudget) return null;
 
   const { fcyCode } = view ?? { fcyCode: "FCY" };
   const fcySym = getCurrencySymbol(fcyCode);
   const usdSym = "$";
 
+  const budgetPct = hasBudget ? Math.min(totalSpent / totalBudget, 1) : 0;
+  const budgetOver = hasBudget && totalSpent > totalBudget;
+  const budgetRemaining = totalBudget - totalSpent;
+  const budgetBarColor = budgetOver
+    ? "bg-rose-500"
+    : budgetPct > 0.85
+    ? "bg-amber-400"
+    : "bg-emerald-400";
+
   return (
     <div className="border-b border-border/30" data-testid="settlement-card">
+      {hasBudget && (
+        <div className="px-4 py-3 border-b border-border/20 bg-muted/5" data-testid="trip-budget-summary">
+          <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+            ງົບປະມານທັງໝົດ
+          </p>
+          <div className="flex items-center justify-between text-[11px] mb-1">
+            <span className="text-muted-foreground/70">
+              ₭{fmtAmt(totalSpent, "LAK")} / ₭{fmtAmt(totalBudget, "LAK")}
+            </span>
+            <span
+              className={`font-semibold tabular-nums font-num ${budgetOver ? "text-rose-400" : "text-muted-foreground/70"}`}
+              data-testid="trip-budget-remaining"
+            >
+              {budgetOver
+                ? `₭${fmtAmt(totalSpent - totalBudget, "LAK")} ເກີນງົບ`
+                : `₭${fmtAmt(budgetRemaining, "LAK")} ຍັງເຫຼືອ`}
+            </span>
+          </div>
+          <div className="h-1.5 w-full rounded-full bg-border/40 overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all ${budgetBarColor}`}
+              style={{ width: `${budgetPct * 100}%` }}
+            />
+          </div>
+        </div>
+      )}
       {view && hasSettlement && (
         <div className="px-4 py-3 border-b border-border/20 bg-primary/3">
           <p
