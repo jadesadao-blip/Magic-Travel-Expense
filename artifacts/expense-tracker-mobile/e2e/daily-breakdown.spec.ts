@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { signInAs, getClerkToken } from "./session";
 import { installExpoMetroProxy } from "./metro-proxy";
 import { todayString } from "@workspace/dates";
-import { toIso } from "./helpers";
+import { toIso, checkMetroAvailable } from "./helpers";
 
 /**
  * E2E coverage: the daily spending breakdown on the Expo mobile summary screen.
@@ -111,9 +111,22 @@ async function seedTripWithOverBudgetDay(
 // ---------------------------------------------------------------------------
 
 let sharedToken = "";
+let metroAvailable = false;
 
 test.describe("Daily Breakdown", () => {
+  test.beforeAll(async () => {
+    metroAvailable = await checkMetroAvailable();
+  });
+
+  test.beforeEach(async ({}, testInfo) => {
+    testInfo.skip(
+      !metroAvailable,
+      "Expo Metro dev server not running — start Metro or set E2E_BASE_URL=http://localhost:8082",
+    );
+  });
+
   test.beforeAll(async ({ browser }) => {
+    if (!metroAvailable) return;
     // Sign in on the Metro surface so the Clerk session is on the same origin
     // (localhost:${METRO_PORT}) as the summary page.
     const ctx = await browser.newContext({

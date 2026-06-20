@@ -60,6 +60,9 @@ async function apiFetch<T>(
  * ACTIVE status (required by the advance-cash POST endpoint).
  */
 async function seedTrip(page: Page): Promise<{ tripId: number }> {
+  // Navigate to a valid HTTP origin first so relative-URL fetches work
+  // (page starts at about:blank when using storageState without explicit goto).
+  await page.goto("/", { waitUntil: "domcontentloaded" });
   const tripName = `Advance Cash Footer E2E ${Date.now()}`;
   const createRes = await apiFetch<{ id: number }>(page, "POST", "/trips", {
     tripName,

@@ -32,3 +32,4 @@
 - [lib/dates must be built after creation](lib-dates-rebuild.md) — new workspace lib packages need `cd lib/<pkg> && npx tsc -p tsconfig.json` AND `pnpm install` (to link symlink) before Vite/TS can resolve them; dist/ is not auto-generated on merge.
 - [RNW evaluate input setter](rnw-evaluate-input-setter.md) — use page.evaluate + native prototype setter + bubbling "input" event; multiline TextInput is a textarea, use HTMLTextAreaElement.prototype not HTMLInputElement.prototype.
 - [create-trip test db mock select](api-trip-mock-select.md) — db mock needs select().from().where().orderBy() chain; serializeCategory mock must include subItem/currency/allocatedAmountLak or GetTripResponse.parse() throws 500.
+- [Metro e2e skip pattern](metro-e2e-skip-pattern.md) — checkMetroAvailable() + beforeAll/beforeEach skip; apiFetch needs page.goto("/") first or about:blank → "Failed to parse URL".

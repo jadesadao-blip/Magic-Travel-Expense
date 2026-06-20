@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { signInAs } from "./session";
-import { toIso } from './helpers';
+import { toIso, checkMetroAvailable } from './helpers';
 
 /**
  * E2E coverage for the expense edit flow — two interaction paths:
@@ -71,6 +71,9 @@ async function seedTripAndExpense(
   description?: string,
   amountPaid = 75_000,
 ): Promise<{ tripId: number; expenseId: number; description: string }> {
+  // Navigate to a valid HTTP origin so relative-URL fetches work
+  // (page starts at about:blank when using storageState without explicit goto).
+  await page.goto("/", { waitUntil: "domcontentloaded" });
   const tripName = `Mobile Edit E2E ${Date.now()}`;
   const desc = description ?? `Edit Test Expense ${Date.now()}`;
 
@@ -139,6 +142,18 @@ test.describe("Edit Expense", () => {
   // PATH A — Long-press menu tests (Expo web build / Metro dev server)
   // ---------------------------------------------------------------------------
 
+  test.describe("PATH A — Metro dev server only", () => {
+    let metroAvailable = false;
+    test.beforeAll(async () => {
+      metroAvailable = await checkMetroAvailable();
+    });
+    test.beforeEach(async ({}, testInfo) => {
+      testInfo.skip(
+        !metroAvailable,
+        "Expo Metro dev server not running — start Metro or set E2E_BASE_URL=http://localhost:8082",
+      );
+    });
+
   test(
     "long-pressing an expense row and accepting the Edit confirm opens the edit form pre-populated with the expense description",
     async ({ page }) => {
@@ -205,6 +220,8 @@ test.describe("Edit Expense", () => {
       await expect(page.getByText("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ")).toBeHidden();
     },
   );
+
+  }); // end PATH A — Metro dev server only
 
   // ---------------------------------------------------------------------------
   // PATH B — Tap-to-edit tests (web app at REPLIT_EXPO_DEV_DOMAIN)
@@ -381,6 +398,9 @@ test.describe("Edit Expense", () => {
   test("editing the category and saving is reflected in the expense timeline", async ({
     page,
   }) => {
+    // Navigate to a valid HTTP origin so relative-URL fetches work
+    // (page starts at about:blank when using storageState without explicit goto).
+    await page.goto("/", { waitUntil: "domcontentloaded" });
     const CATEGORY_NAME = "ອາຫານ";
     const description = `Category-edit check ${Date.now()}`;
 
@@ -461,6 +481,9 @@ test.describe("Edit Expense", () => {
   test("editing the currency and saving is reflected in the expense timeline", async ({
     page,
   }) => {
+    // Navigate to a valid HTTP origin so relative-URL fetches work
+    // (page starts at about:blank when using storageState without explicit goto).
+    await page.goto("/", { waitUntil: "domcontentloaded" });
     const description = `Currency-edit check ${Date.now()}`;
 
     // Seed a trip with a USD exchange rate so USD appears in the currency picker.

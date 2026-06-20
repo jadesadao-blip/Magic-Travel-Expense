@@ -64,6 +64,10 @@ args = "api-migration-test"
 task = "workflow.run"
 args = "test:e2e:expense-list-parity"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "mobile-e2e"
+
 [[workflows.workflow]]
 name = "typecheck-api-server"
 author = "agent"
@@ -192,6 +196,17 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "cd artifacts/expense-tracker-mobile && pnpm test:e2e:expense-list-parity"
+
+[workflows.workflow.metadata]
+isValidation = true
+
+[[workflows.workflow]]
+name = "mobile-e2e"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "pnpm --filter expense-tracker-mobile exec playwright test --workers=1"
 
 [workflows.workflow.metadata]
 isValidation = true

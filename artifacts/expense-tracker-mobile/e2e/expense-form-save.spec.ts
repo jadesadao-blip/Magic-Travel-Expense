@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { signInAs, getClerkToken } from "./session";
-import { toIso } from "./helpers";
+import { toIso, checkMetroAvailable } from "./helpers";
 
 /**
  * E2E coverage for the expense form save flow — end-to-end.
@@ -149,9 +149,21 @@ async function deleteTrip(
 const STORAGE_STATE_PATH = "/tmp/mobile-expense-form-save-storageState.json";
 
 let sharedToken = "";
+let metroAvailable = false;
 
 test.describe("Expense Form Save", () => {
   test.use({ storageState: STORAGE_STATE_PATH });
+
+  test.beforeAll(async () => {
+    metroAvailable = await checkMetroAvailable();
+  });
+
+  test.beforeEach(async ({}, testInfo) => {
+    testInfo.skip(
+      !metroAvailable,
+      "Expo Metro dev server not running — start Metro or set E2E_BASE_URL=http://localhost:8082",
+    );
+  });
 
   test.beforeAll(async ({ browser }) => {
     const ctx = await browser.newContext({ storageState: undefined });

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { signInAs, getClerkToken } from "./session";
-import { toIso } from './helpers';
+import { toIso, checkMetroAvailable } from './helpers';
 
 /**
  * E2E coverage for currency-chip reset in AddExpenseSheet when switching
@@ -142,9 +142,21 @@ async function seedData(page: Page, token: string): Promise<SeedResult> {
 const STORAGE_STATE_PATH = "/tmp/mobile-currency-reset-storageState.json";
 
 let sharedToken = "";
+let metroAvailable = false;
 
 test.describe("Currency Chip Reset", () => {
   test.use({ storageState: STORAGE_STATE_PATH });
+
+  test.beforeAll(async () => {
+    metroAvailable = await checkMetroAvailable();
+  });
+
+  test.beforeEach(async ({}, testInfo) => {
+    testInfo.skip(
+      !metroAvailable,
+      "Expo Metro dev server not running — start Metro or set E2E_BASE_URL=http://localhost:8082",
+    );
+  });
 
   test.beforeAll(async ({ browser }) => {
     const ctx = await browser.newContext({ storageState: undefined });

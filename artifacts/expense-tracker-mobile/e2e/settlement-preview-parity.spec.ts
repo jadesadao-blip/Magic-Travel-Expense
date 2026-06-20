@@ -3,7 +3,7 @@ import { signInAs, getClerkToken } from "./session";
 import { getUserIdByEmail, createSignInTicket } from "./clerk-backend";
 import { installExpoMetroProxy } from "./metro-proxy";
 import { todayString } from "@workspace/dates";
-import { toIso } from "./helpers";
+import { toIso, checkMetroAvailable } from "./helpers";
 
 /**
  * E2E coverage: the LIVE settlement preview rendered on an ACTIVE trip shows
@@ -318,9 +318,21 @@ async function signInAtWebOrigin(page: Page, email: string): Promise<void> {
 // ---------------------------------------------------------------------------
 
 let sharedToken = "";
+let metroAvailable = false;
 
 test.describe("Settlement Preview Parity", () => {
   test.use({ storageState: STORAGE_STATE_PATH });
+
+  test.beforeAll(async () => {
+    metroAvailable = await checkMetroAvailable();
+  });
+
+  test.beforeEach(async ({}, testInfo) => {
+    testInfo.skip(
+      !metroAvailable,
+      "Expo Metro dev server not running — start Metro or set E2E_BASE_URL=http://localhost:8082",
+    );
+  });
 
   test.beforeAll(async ({ browser }) => {
     const ctx = await browser.newContext({ storageState: undefined });

@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { signInAs, getClerkToken } from "./session";
 import { installExpoMetroProxy } from "./metro-proxy";
-import { toIso } from "./helpers";
+import { toIso, checkMetroAvailable } from "./helpers";
 import { todayString } from "@workspace/dates";
 
 /**
@@ -99,6 +99,17 @@ async function seedTripWithExpense(
 // ---------------------------------------------------------------------------
 // Test
 // ---------------------------------------------------------------------------
+
+let metroAvailable = false;
+test.beforeAll(async () => {
+  metroAvailable = await checkMetroAvailable();
+});
+test.beforeEach(async ({}, testInfo) => {
+  testInfo.skip(
+    !metroAvailable,
+    "Expo Metro dev server not running — start Metro or set E2E_BASE_URL=http://localhost:8082",
+  );
+});
 
 test(
   "mobile summary: tapping an expense row in the expanded day accordion opens AddExpenseSheet pre-filled with the correct description",
