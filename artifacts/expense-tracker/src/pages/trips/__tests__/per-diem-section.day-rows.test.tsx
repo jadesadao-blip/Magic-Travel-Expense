@@ -21,7 +21,7 @@
 
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type {
@@ -48,11 +48,12 @@ function formatRate(val: number): string {
 }
 
 // ---------------------------------------------------------------------------
-// Controlled spies — defined before vi.mock so the factory closure captures them.
+// Controlled spies — defined before vi.mock so the factory closures capture them.
 // ---------------------------------------------------------------------------
 const mockUseGetTripPerDiem = vi.fn();
 const mockPatchMutateAsync = vi.fn();
 const mockInvalidateQueries = vi.fn();
+const mockToast = vi.fn();
 
 // ---------------------------------------------------------------------------
 // Module mocks
@@ -79,7 +80,7 @@ vi.mock("@tanstack/react-query", async (importOriginal) => {
 });
 
 vi.mock("@/hooks/use-toast", () => ({
-  useToast: () => ({ toast: vi.fn() }),
+  useToast: () => ({ toast: mockToast }),
 }));
 
 vi.mock("lucide-react", () => ({
@@ -678,5 +679,126 @@ describe("PerDiemSection — multiple user panels", () => {
 
     expect(screen.getByTestId("per-diem-user-1").textContent).toContain(formatMoney(300_000));
     expect(screen.getByTestId("per-diem-user-2").textContent).toContain(formatMoney(180_000));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tests: rate edit flow
+// ---------------------------------------------------------------------------
+
+describe("PerDiemSection — rate edit flow", () => {
+  beforeEach(() => {
+    mockPatchMutateAsync.mockResolvedValue({});
+    mockToast.mockClear();
+    mockPatchMutateAsync.mockClear();
+    renderSection(
+      makeSummary({
+        byUser: [
+          makeByUser({
+            records: [makeRecord({ id: 80, rateUsed: 150_000 })],
+          }),
+        ],
+      }),
+    );
+    expandUser("1");
+  });
+
+  it("clicking the rate button enters edit mode and pre-fills the current rate", () => {
+    fireEvent.click(screen.getByTestId("per-diem-rate-80"));
+
+    const input = screen.getByTestId(
+      "per-diem-rate-input-80",
+    ) as HTMLInputElement;
+    expect(input).toBeInTheDocument();
+    expect(input.value).toBe("150000");
+  });
+
+  it("typing a new rate and clicking save calls mutateAsync with the new rateUsed", async () => {
+    fireEvent.click(screen.getByTestId("per-diem-rate-80"));
+
+    fireEvent.change(screen.getByTestId("per-diem-rate-input-80"), {
+      target: { value: "200000" },
+    });
+    fireEvent.click(screen.getByTestId("per-diem-rate-save-80"));
+
+    await waitFor(() =>
+      expect(mockPatchMutateAsync).toHaveBeenCalledWith({
+        recordId: 80,
+        data: { rateUsed: 200_000 },
+      }),
+    );
+  });
+
+  it("pressing Enter in the input also calls mutateAsync with the new value", async () => {
+    fireEvent.click(screen.getByTestId("per-diem-rate-80"));
+
+    fireEvent.change(screen.getByTestId("per-diem-rate-input-80"), {
+      target: { value: "175000" },
+    });
+    fireEvent.keyDown(screen.getByTestId("per-diem-rate-input-80"), {
+      key: "Enter",
+    });
+
+    await waitFor(() =>
+      expect(mockPatchMutateAsync).toHaveBeenCalledWith({
+        recordId: 80,
+        data: { rateUsed: 175_000 },
+      }),
+    );
+  });
+
+  it("pressing Escape dismisses the edit without calling mutateAsync", () => {
+    fireEvent.click(screen.getByTestId("per-diem-rate-80"));
+
+    fireEvent.keyDown(screen.getByTestId("per-diem-rate-input-80"), {
+      key: "Escape",
+    });
+
+    expect(screen.queryByTestId("per-diem-rate-input-80")).toBeNull();
+    expect(mockPatchMutateAsync).not.toHaveBeenCalled();
+  });
+
+  it("rejects a non-numeric (empty) rate — shows toast and does not call mutateAsync", () => {
+    fireEvent.click(screen.getByTestId("per-diem-rate-80"));
+
+    fireEvent.change(screen.getByTestId("per-diem-rate-input-80"), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByTestId("per-diem-rate-save-80"));
+
+    expect(mockPatchMutateAsync).not.toHaveBeenCalled();
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({ variant: "destructive" }),
+    );
+  });
+
+  it("rejects a negative rate — shows toast and does not call mutateAsync", () => {
+    fireEvent.click(screen.getByTestId("per-diem-rate-80"));
+
+    fireEvent.change(screen.getByTestId("per-diem-rate-input-80"), {
+      target: { value: "-500" },
+    });
+    fireEvent.click(screen.getByTestId("per-diem-rate-save-80"));
+
+    expect(mockPatchMutateAsync).not.toHaveBeenCalled();
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({ variant: "destructive" }),
+    );
+  });
+
+  it("zero is a valid rate and calls mutateAsync with rateUsed: 0", async () => {
+    fireEvent.click(screen.getByTestId("per-diem-rate-80"));
+
+    fireEvent.change(screen.getByTestId("per-diem-rate-input-80"), {
+      target: { value: "0" },
+    });
+    fireEvent.click(screen.getByTestId("per-diem-rate-save-80"));
+
+    await waitFor(() =>
+      expect(mockPatchMutateAsync).toHaveBeenCalledWith({
+        recordId: 80,
+        data: { rateUsed: 0 },
+      }),
+    );
   });
 });
