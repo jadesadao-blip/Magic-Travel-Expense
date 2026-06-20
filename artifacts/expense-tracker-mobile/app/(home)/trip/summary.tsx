@@ -3,7 +3,9 @@ import {
   useGetSettlementPreview,
   useGetTrip,
   useGetTripSummary,
+  type Expense,
 } from "@workspace/api-client-react";
+import { AddExpenseSheet } from "@/components/AddExpenseSheet";
 import { formatLocalDate, parseLocalDate } from "@/utils/date";
 import { useLocalSearchParams } from "expo-router";
 import { ChevronDown } from "lucide-react-native";
@@ -153,6 +155,7 @@ export default function TripSummaryScreen() {
   });
   const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
   const [expandedDays, setExpandedDays] = useState<Set<number>>(new Set());
+  const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
 
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
   const s = makeStyles(colors);
@@ -259,8 +262,9 @@ export default function TripSummaryScreen() {
   }
 
   return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
     <ScrollView
-      style={{ flex: 1, backgroundColor: colors.background }}
+      style={{ flex: 1 }}
       contentContainerStyle={{
         paddingHorizontal: 16,
         paddingTop: 16,
@@ -817,7 +821,14 @@ export default function TripSummaryScreen() {
                       <Text style={s.dayNoExpenses}>ບໍ່ມີລາຍຈ່າຍ</Text>
                     ) : (
                       day.expenses.map((exp, ei) => (
-                        <View key={exp.id} style={[s.dayExpenseRow, ei > 0 && s.dayExpenseRowBorder]}>
+                        <TouchableOpacity
+                          key={exp.id}
+                          activeOpacity={0.7}
+                          onPress={() => setEditingExpense(exp as unknown as Expense)}
+                          style={[s.dayExpenseRow, ei > 0 && s.dayExpenseRowBorder]}
+                          accessibilityRole="button"
+                          accessibilityLabel={`ແກ້ໄຂ: ${exp.description}`}
+                        >
                           <View style={s.dayExpenseLeft}>
                             <Text style={s.dayExpenseCat}>
                               {exp.categoryName ?? "ບໍ່ມີໝວດ"}
@@ -836,7 +847,7 @@ export default function TripSummaryScreen() {
                               </Text>
                             )}
                           </View>
-                        </View>
+                        </TouchableOpacity>
                       ))
                     )}
                   </View>
@@ -847,6 +858,15 @@ export default function TripSummaryScreen() {
         </View>
       )}
     </ScrollView>
+    {editingExpense && trip && (
+      <AddExpenseSheet
+        visible={true}
+        trip={trip}
+        expense={editingExpense}
+        onClose={() => setEditingExpense(null)}
+      />
+    )}
+    </View>
   );
 }
 

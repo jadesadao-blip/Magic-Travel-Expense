@@ -36,9 +36,11 @@ vi.mock("@workspace/api-client-react", async () => {
     useGetSettlementPreview: vi.fn(),
     useListExchangeLogs: vi.fn(),
     useRequestUploadUrl: vi.fn(),
+    useGetTrip: vi.fn().mockReturnValue({ data: undefined }),
     getGetTripSummaryQueryKey: (id: number) => ["tripSummary", id],
     getGetSettlementPreviewQueryKey: (id: number) => ["settlementPreview", id],
     getListExchangeLogsQueryKey: (id: number) => ["exchangeLogs", id],
+    getGetTripQueryKey: (id: number) => ["trip", id],
   };
 });
 

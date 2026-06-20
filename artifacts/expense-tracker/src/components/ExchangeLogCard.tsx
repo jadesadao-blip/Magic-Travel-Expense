@@ -15,8 +15,11 @@ import {
   getGetSettlementPreviewQueryKey,
   useGetTripSummary,
   getGetTripSummaryQueryKey,
+  useGetTrip,
+  getGetTripQueryKey,
 } from "@workspace/api-client-react";
-import type { ExchangeLog, ExchangeLogSummaryItem } from "@workspace/api-client-react";
+import type { ExchangeLog, ExchangeLogSummaryItem, Expense, TripDetail } from "@workspace/api-client-react";
+import EditExpenseModal from "@/components/EditExpenseModal";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import {
@@ -1017,6 +1020,11 @@ interface SettlementView {
 
 function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus?: string }) {
   const [expandedDays, setExpandedDays] = useState<Set<number>>(new Set());
+  const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+
+  const { data: trip } = useGetTrip(tripId, {
+    query: { queryKey: getGetTripQueryKey(tripId) },
+  });
 
   function toggleDay(dayNumber: number) {
     setExpandedDays((prev) => {
@@ -1273,7 +1281,13 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
                       ) : (
                         <div className="divide-y divide-border/20">
                           {day.expenses.map((exp) => (
-                            <div key={exp.id} className="flex items-start justify-between gap-2 px-3 py-1.5">
+                            <button
+                              key={exp.id}
+                              type="button"
+                              onClick={() => setEditingExpense(exp as unknown as Expense)}
+                              className="w-full flex items-start justify-between gap-2 px-3 py-1.5 text-left hover:bg-muted/30 transition-colors cursor-pointer"
+                              aria-label={`ແກ້ໄຂ: ${exp.description}`}
+                            >
                               <div className="min-w-0 flex-1">
                                 {exp.categoryName && (
                                   <p className="text-[9px] font-semibold text-muted-foreground/60 uppercase tracking-wide mb-0.5">
@@ -1292,7 +1306,7 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
                                   </p>
                                 )}
                               </div>
-                            </div>
+                            </button>
                           ))}
                         </div>
                       )}
@@ -1303,6 +1317,14 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
             })}
           </div>
         </div>
+      )}
+      {editingExpense && trip && (
+        <EditExpenseModal
+          trip={trip as TripDetail}
+          expense={editingExpense}
+          open={!!editingExpense}
+          onOpenChange={(open) => { if (!open) setEditingExpense(null); }}
+        />
       )}
     </div>
   );
