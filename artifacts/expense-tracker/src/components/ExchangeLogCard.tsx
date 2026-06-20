@@ -1293,7 +1293,7 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
                       ₭{fmtAmt(day.totalLak, "LAK")}
                     </span>
                     {isOver && (
-                      <span className="ml-1 text-[9px] font-bold rounded px-1 py-0.5 bg-rose-500/15 text-rose-400 uppercase tracking-wide">
+                      <span data-testid="over-budget-badge" className="ml-1 text-[9px] font-bold rounded px-1 py-0.5 bg-rose-500/15 text-rose-400 uppercase tracking-wide">
                         ເກີນ
                       </span>
                     )}

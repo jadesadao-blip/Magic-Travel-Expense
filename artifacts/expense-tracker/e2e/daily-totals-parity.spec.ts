@@ -284,12 +284,12 @@ test.describe("Daily totals — parity with API", () => {
               apiDay.dailyBudget > 0 && apiDay.totalLak > apiDay.dailyBudget;
             if (isOver) {
               await expect(
-                row.getByText("ເກີນ"),
+                row.getByTestId("over-budget-badge"),
                 `day ${apiDay.dayNumber} is over budget — ເກີນ badge should be visible`,
               ).toBeVisible({ timeout: 5_000 });
             } else {
               await expect(
-                row.getByText("ເກີນ"),
+                row.getByTestId("over-budget-badge"),
                 `day ${apiDay.dayNumber} is under budget — ເກີນ badge should be hidden`,
               ).toBeHidden();
             }
