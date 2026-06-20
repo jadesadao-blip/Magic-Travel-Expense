@@ -577,18 +577,32 @@ export default function TripSummaryScreen() {
                     : pct > 0.85
                     ? colors.warning
                     : colors.success;
+                  const diff = Math.abs(day.dailyBudget - day.totalLak);
                   return (
-                    <View style={[s.progressBg, { marginHorizontal: 4, marginBottom: 4 }]}>
-                      <View
+                    <>
+                      <View style={[s.progressBg, { marginHorizontal: 4, marginBottom: 2 }]}>
+                        <View
+                          style={[
+                            s.progressFill,
+                            {
+                              width: `${pct * 100}%` as `${number}%`,
+                              backgroundColor: barColor,
+                            },
+                          ]}
+                        />
+                      </View>
+                      <Text
                         style={[
-                          s.progressFill,
-                          {
-                            width: `${pct * 100}%` as `${number}%`,
-                            backgroundColor: barColor,
-                          },
+                          s.dailyDate,
+                          { marginHorizontal: 4, marginBottom: 4, fontSize: 10 },
+                          isOver ? { color: colors.destructive } : { color: colors.mutedForeground },
                         ]}
-                      />
-                    </View>
+                      >
+                        {isOver
+                          ? `₭ ${formatAmount(diff)} ເກີນງົບ`
+                          : `₭ ${formatAmount(diff)} ຍັງເຫຼືອ`}
+                      </Text>
+                    </>
                   );
                 })()}
               </View>

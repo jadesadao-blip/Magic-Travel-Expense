@@ -1267,12 +1267,19 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
                     </svg>
                   </button>
                   {day.dailyBudget > 0 && (
-                    <div className="h-1 w-full rounded-full bg-border/40 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all ${barColor}`}
-                        style={{ width: `${pct * 100}%` }}
-                      />
-                    </div>
+                    <>
+                      <div className="h-1 w-full rounded-full bg-border/40 overflow-hidden mb-0.5">
+                        <div
+                          className={`h-full rounded-full transition-all ${barColor}`}
+                          style={{ width: `${pct * 100}%` }}
+                        />
+                      </div>
+                      <p className={`text-[9px] tabular-nums ${isOver ? "text-rose-400" : "text-muted-foreground/60"}`}>
+                        {isOver
+                          ? `₭${fmtAmt(day.totalLak - day.dailyBudget, "LAK")} ເກີນງົບ`
+                          : `₭${fmtAmt(day.dailyBudget - day.totalLak, "LAK")} ຍັງເຫຼືອ`}
+                      </p>
+                    </>
                   )}
                   {isExpanded && (
                     <div className="mb-1 ml-8 rounded-md bg-muted/20 border border-border/30 overflow-hidden" data-testid={`daily-row-panel-${day.dayNumber}`}>
