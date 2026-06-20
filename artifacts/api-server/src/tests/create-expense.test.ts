@@ -69,6 +69,10 @@ const state = vi.hoisted(() => ({
   // Default empty → no prior spend on the category.
   spentCategoryRows: [] as Array<{ categoryId: number | null; total: number }>,
 
+  // allocatedAmount returned by the budget category allocation select (#5).
+  // Defaults to 500 000; set to 0 to exercise the zero-allocation branch.
+  categoryAllocatedAmount: 500000,
+
   // Set to true when the test needs the no-bill aggregate SELECT (#2 in the
   // no-categoryId path) to be intercepted and return noBillCurrentTotalLak.
   hasNoBillLimit: false,
@@ -203,7 +207,7 @@ vi.mock("@workspace/db", () => ({
               } else if (state.hasCategoryId && state.selectCallCount === 5) {
                 // budget category allocation lookup
                 result = state.categoryName
-                  ? [{ categoryName: state.categoryName, allocatedAmount: 500000, rateSnapshot: 1 }]
+                  ? [{ categoryName: state.categoryName, allocatedAmount: state.categoryAllocatedAmount, rateSnapshot: 1 }]
                   : [];
               } else if (state.hasNoBillLimit && state.selectCallCount === 2) {
                 // noBillAggregate — sum of existing no-bill expenses for this trip
@@ -350,6 +354,7 @@ describe("POST /api/trips/:tripId/expenses", () => {
     state.hasCategoryId = false;
     state.categoryOwnershipFails = false;
     state.spentCategoryRows = [];
+    state.categoryAllocatedAmount = 500000;
     state.insertedExpenseValues = null;
     state.insertedAttachmentValues = null;
     state.hasNoBillLimit = false;
@@ -676,6 +681,23 @@ describe("POST /api/trips/:tripId/expenses", () => {
 
     expect(res.status).toBe(201);
     expect(res.body.budgetWarning.overagePercent).toBe(0.6);
+  });
+
+  it("reports overagePercent=100 when the category has zero allocated budget (zero-allocation edge case)", async () => {
+    state.expenseRow = makeExpenseRow({ categoryId: 5 });
+    state.categoryName = "Placeholder";
+    state.hasCategoryId = true;
+    // allocatedAmount = 0 → any spend is 100 % over budget
+    state.categoryAllocatedAmount = 0;
+    state.spentCategoryRows = [{ categoryId: 5, total: 50000 }];
+
+    const res = await request(app)
+      .post(BASE_ROUTE)
+      .send({ ...VALID_BODY, categoryId: 5 });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toHaveProperty("budgetWarning");
+    expect(res.body.budgetWarning.overagePercent).toBe(100);
   });
 
   // -------------------------------------------------------------------------
