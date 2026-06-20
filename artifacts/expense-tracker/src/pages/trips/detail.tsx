@@ -190,7 +190,7 @@ export default function TripDetail() {
   );
 
   const { data: trip, isLoading: isLoadingTrip } = useGetTrip(tripId, {
-    query: { enabled: !!tripId, queryKey: getGetTripQueryKey(tripId) },
+    query: { enabled: !!tripId, queryKey: getGetTripQueryKey(tripId), refetchInterval: 30_000 },
   });
 
   const { data: timeline, isLoading: isLoadingTimeline } = useGetTripTimeline(tripId, {
