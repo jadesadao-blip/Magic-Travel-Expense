@@ -1116,8 +1116,8 @@ export default function TripDetail() {
                 style={{ width: `${budgetPct}%` }}
               />
             </div>
-            <p className="text-[10px] text-muted-foreground mt-1">
-              {trip.totalBudget > 0 ? `${budgetPct}% ຂອງງົບ` : "ຍັງບໍ່ມີງົບ"}
+            <p className={`text-[11px] font-bold tabular-nums mt-1 ${trip.totalBudget > 0 ? (isOverBudget ? "text-destructive" : "text-primary") : "text-muted-foreground"}`}>
+              {trip.totalBudget > 0 ? `${budgetPct}% ${isOverBudget ? "ເກີນ" : "ຂອງງົບ"}` : "ຍັງບໍ່ມີງົບ"}
             </p>
           </div>
         </div>
