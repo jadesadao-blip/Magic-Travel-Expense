@@ -48,9 +48,11 @@ function formatRate(val: number): string {
 }
 
 // ---------------------------------------------------------------------------
-// Controlled spy — defined before vi.mock so the factory closure captures it.
+// Controlled spies — defined before vi.mock so the factory closure captures them.
 // ---------------------------------------------------------------------------
 const mockUseGetTripPerDiem = vi.fn();
+const mockPatchMutateAsync = vi.fn();
+const mockInvalidateQueries = vi.fn();
 
 // ---------------------------------------------------------------------------
 // Module mocks
@@ -60,7 +62,7 @@ vi.mock("@workspace/api-client-react", () => ({
   useGetTripPerDiem: (...args: unknown[]) => mockUseGetTripPerDiem(...args),
   useGeneratePerDiem: () => ({ mutateAsync: vi.fn(), isPending: false }),
   usePatchPerDiemRecord: () => ({
-    mutateAsync: vi.fn(),
+    mutateAsync: mockPatchMutateAsync,
     isPending: false,
     variables: undefined,
   }),
@@ -72,7 +74,7 @@ vi.mock("@tanstack/react-query", async (importOriginal) => {
     await importOriginal<typeof import("@tanstack/react-query")>();
   return {
     ...original,
-    useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+    useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
   };
 });
 
@@ -447,6 +449,192 @@ describe("PerDiemSection — day-row half-day toggle", () => {
 
     expect(container42.querySelector('[data-testid="per-diem-halfday-42"]')?.textContent).toContain("½");
     expect(container43.querySelector('[data-testid="per-diem-halfday-43"]')?.textContent).toContain("ເຕັມ");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tests: half-day toggle mutation
+// ---------------------------------------------------------------------------
+
+describe("PerDiemSection — half-day toggle mutation", () => {
+  beforeEach(() => {
+    mockPatchMutateAsync.mockClear();
+    mockInvalidateQueries.mockClear();
+    mockPatchMutateAsync.mockResolvedValue({});
+    mockInvalidateQueries.mockResolvedValue(undefined);
+  });
+
+  /**
+   * Helper: renders a single-record section, expands it, and returns rerender.
+   * `mockUseGetTripPerDiem` is set to return `initialSummary` before render;
+   * after clicking the toggle the caller can call `updateMock(newSummary)` and
+   * then `rerender(...)` to simulate the query returning refreshed data.
+   */
+  function renderForToggle(initialSummary: PerDiemSummary) {
+    mockUseGetTripPerDiem.mockReturnValue({
+      data: initialSummary,
+      isLoading: false,
+      error: null,
+    });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const ui = (
+      <QueryClientProvider client={queryClient}>
+        <PerDiemSection tripId={10} />
+      </QueryClientProvider>
+    );
+    const result = render(ui);
+    return { ...result, queryClient, ui };
+  }
+
+  it("calls patchMutation.mutateAsync with { recordId, data: { isHalfDay: true } } when toggling false→true", async () => {
+    renderForToggle(
+      makeSummary({
+        byUser: [makeByUser({ records: [makeRecord({ id: 80, isHalfDay: false })] })],
+      }),
+    );
+    expandUser("1");
+
+    fireEvent.click(screen.getByTestId("per-diem-halfday-80"));
+
+    await vi.waitFor(() => {
+      expect(mockPatchMutateAsync).toHaveBeenCalledWith({
+        recordId: 80,
+        data: { isHalfDay: true },
+      });
+    });
+  });
+
+  it("shows '½' after toggling false→true once the query returns updated data", async () => {
+    const initialSummary = makeSummary({
+      byUser: [makeByUser({ records: [makeRecord({ id: 80, isHalfDay: false })] })],
+    });
+    const updatedSummary = makeSummary({
+      byUser: [makeByUser({ records: [makeRecord({ id: 80, isHalfDay: true })] })],
+    });
+
+    const { rerender } = renderForToggle(initialSummary);
+    expandUser("1");
+
+    expect(screen.getByTestId("per-diem-halfday-80").textContent).toContain("ເຕັມ");
+
+    fireEvent.click(screen.getByTestId("per-diem-halfday-80"));
+    await vi.waitFor(() => expect(mockPatchMutateAsync).toHaveBeenCalledTimes(1));
+
+    mockUseGetTripPerDiem.mockReturnValue({
+      data: updatedSummary,
+      isLoading: false,
+      error: null,
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <PerDiemSection tripId={10} />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByTestId("per-diem-halfday-80").textContent).toContain("½");
+  });
+
+  it("calls patchMutation.mutateAsync with { recordId, data: { isHalfDay: false } } when toggling true→false", async () => {
+    renderForToggle(
+      makeSummary({
+        byUser: [makeByUser({ records: [makeRecord({ id: 81, isHalfDay: true })] })],
+      }),
+    );
+    expandUser("1");
+
+    fireEvent.click(screen.getByTestId("per-diem-halfday-81"));
+
+    await vi.waitFor(() => {
+      expect(mockPatchMutateAsync).toHaveBeenCalledWith({
+        recordId: 81,
+        data: { isHalfDay: false },
+      });
+    });
+  });
+
+  it("shows 'ເຕັມ' after toggling true→false once the query returns updated data", async () => {
+    const initialSummary = makeSummary({
+      byUser: [makeByUser({ records: [makeRecord({ id: 81, isHalfDay: true })] })],
+    });
+    const updatedSummary = makeSummary({
+      byUser: [makeByUser({ records: [makeRecord({ id: 81, isHalfDay: false })] })],
+    });
+
+    const { rerender } = renderForToggle(initialSummary);
+    expandUser("1");
+
+    expect(screen.getByTestId("per-diem-halfday-81").textContent).toContain("½");
+
+    fireEvent.click(screen.getByTestId("per-diem-halfday-81"));
+    await vi.waitFor(() => expect(mockPatchMutateAsync).toHaveBeenCalledTimes(1));
+
+    mockUseGetTripPerDiem.mockReturnValue({
+      data: updatedSummary,
+      isLoading: false,
+      error: null,
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <PerDiemSection tripId={10} />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByTestId("per-diem-halfday-81").textContent).toContain("ເຕັມ");
+  });
+
+  it("calls mutateAsync exactly once per click", async () => {
+    renderForToggle(
+      makeSummary({
+        byUser: [makeByUser({ records: [makeRecord({ id: 82, isHalfDay: false })] })],
+      }),
+    );
+    expandUser("1");
+
+    fireEvent.click(screen.getByTestId("per-diem-halfday-82"));
+
+    await vi.waitFor(() => expect(mockPatchMutateAsync).toHaveBeenCalledTimes(1));
+  });
+
+  it("calls the correct recordId when multiple records are present and the second is clicked", async () => {
+    const records = [
+      makeRecord({ id: 83, isHalfDay: false }),
+      makeRecord({ id: 84, isHalfDay: true }),
+    ];
+    renderForToggle(makeSummary({ byUser: [makeByUser({ records })] }));
+    expandUser("1");
+
+    fireEvent.click(screen.getByTestId("per-diem-halfday-84"));
+
+    await vi.waitFor(() => {
+      expect(mockPatchMutateAsync).toHaveBeenCalledWith({
+        recordId: 84,
+        data: { isHalfDay: false },
+      });
+    });
+    expect(mockPatchMutateAsync).not.toHaveBeenCalledWith(
+      expect.objectContaining({ recordId: 83 }),
+    );
+  });
+
+  it("invalidates the per-diem query key after a successful toggle", async () => {
+    renderForToggle(
+      makeSummary({
+        byUser: [makeByUser({ records: [makeRecord({ id: 85, isHalfDay: false })] })],
+      }),
+    );
+    expandUser("1");
+
+    fireEvent.click(screen.getByTestId("per-diem-halfday-85"));
+
+    await vi.waitFor(() =>
+      expect(mockInvalidateQueries).toHaveBeenCalledWith({
+        queryKey: ["tripPerDiem", 10],
+      }),
+    );
   });
 });
 
