@@ -73,12 +73,18 @@ export default function AdminSidebar({
             <span className="text-sm font-medium truncate flex-1">{item.label}</span>
           )}
           {!collapsed && badge > 0 && (
-            <span className="ml-auto min-w-[20px] h-5 flex items-center justify-center rounded-full bg-primary text-primary-foreground text-[10px] font-bold px-1.5 leading-none">
+            <span
+              data-testid={item.badge ? `nav-badge-${item.badge}` : undefined}
+              className="ml-auto min-w-[20px] h-5 flex items-center justify-center rounded-full bg-primary text-primary-foreground text-[10px] font-bold px-1.5 leading-none"
+            >
               {badge > 99 ? "99+" : badge}
             </span>
           )}
           {collapsed && badge > 0 && (
-            <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-primary" />
+            <span
+              data-testid={item.badge ? `nav-badge-${item.badge}` : undefined}
+              className="absolute top-1 right-1 w-2 h-2 rounded-full bg-primary"
+            />
           )}
         </div>
       </Link>

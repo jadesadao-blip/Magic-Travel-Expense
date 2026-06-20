@@ -457,6 +457,84 @@ test("approvals queue reflects external approval after page reload without full 
 });
 
 // ---------------------------------------------------------------------------
+// Sidebar badge — same-session update after approve
+// ---------------------------------------------------------------------------
+
+/**
+ * Verifies that the sidebar approvals badge (nav-badge-approvals_pending) drops
+ * immediately after an ADMIN approves a SUBMITTED trip from the trip detail page
+ * — without any page.goto() or page.reload() in between.
+ *
+ * The badge is driven by the same React Query cache key (getListTripsQueryKey)
+ * that the approve mutation invalidates.  A regression here means the mutation
+ * is no longer invalidating that key, or the sidebar is using a different key,
+ * causing stale badge counts until the 30-second refetchInterval fires.
+ */
+test("sidebar approvals badge drops immediately after approving a trip in the same session", async ({
+  page,
+}) => {
+  await signInAs(page, ADMIN_EMAIL);
+  await ensureProfileComplete(page);
+  const { tripId } = await seedSubmittedTrip(page);
+
+  try {
+    // Navigate to the trip detail page.  The sidebar is always mounted in the
+    // AdminLayout so the badge is visible as soon as the page renders.
+    await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+
+    // Wait for the Approve button to confirm the page rendered with SUBMITTED status.
+    await expect(
+      page.getByTestId("btn-approve-trip"),
+      "Approve button should be visible on the SUBMITTED trip detail page",
+    ).toBeVisible({ timeout: 20_000 });
+
+    // Read the current sidebar badge count.  The badge element is only rendered
+    // when count > 0; if there happen to be zero other pending trips the seeded
+    // trip itself must have made it at least 1.
+    const badgeLocator = page.getByTestId("nav-badge-approvals_pending");
+    await expect(
+      badgeLocator,
+      "Sidebar approvals badge should be visible (seeded trip is SUBMITTED)",
+    ).toBeVisible({ timeout: 15_000 });
+
+    const badgeTextBefore = await badgeLocator.innerText();
+    const countBefore = parseInt(badgeTextBefore.trim(), 10);
+    expect(
+      countBefore,
+      `Sidebar badge should be a positive integer, got "${badgeTextBefore}"`,
+    ).toBeGreaterThanOrEqual(1);
+
+    // ── Approve the trip ─────────────────────────────────────────────────────
+    await page.getByTestId("btn-approve-trip").click();
+
+    // Wait for the trip status badge to update.  This confirms the mutation
+    // completed and React Query finished invalidating / re-fetching.
+    await expect(
+      page.getByTestId("trip-status-badge").filter({ hasText: "ລໍຖ້າສະສາງ" }),
+      "Trip status badge should switch to APPROVED after clicking Approve",
+    ).toBeVisible({ timeout: 20_000 });
+
+    // ── Assert the sidebar badge dropped — no page.goto() / reload ───────────
+    if (countBefore === 1) {
+      // When this was the only pending trip the badge should vanish entirely
+      // (it is not rendered when count === 0).
+      await expect(
+        badgeLocator,
+        "Sidebar approvals badge should disappear when no pending trips remain",
+      ).toBeHidden({ timeout: 15_000 });
+    } else {
+      // When other pending trips still exist the badge should show count-1.
+      await expect(
+        badgeLocator,
+        `Sidebar approvals badge should drop from ${countBefore} to ${countBefore - 1}`,
+      ).toHaveText(String(countBefore - 1), { timeout: 15_000 });
+    }
+  } finally {
+    await apiFetch(page, "DELETE", `/trips/${tripId}`);
+  }
+});
+
+// ---------------------------------------------------------------------------
 // Reject-from-queue flow
 // ---------------------------------------------------------------------------
 
