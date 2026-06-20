@@ -1019,6 +1019,7 @@ interface SettlementView {
 }
 
 function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus?: string }) {
+  const queryClient = useQueryClient();
   const [expandedDays, setExpandedDays] = useState<Set<number>>(new Set());
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
 
@@ -1380,7 +1381,12 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
           trip={trip as TripDetail}
           expense={editingExpense}
           open={!!editingExpense}
-          onOpenChange={(open) => { if (!open) setEditingExpense(null); }}
+          onOpenChange={(open) => {
+            if (!open) {
+              setEditingExpense(null);
+              queryClient.invalidateQueries({ queryKey: getGetTripSummaryQueryKey(tripId) });
+            }
+          }}
         />
       )}
     </div>
