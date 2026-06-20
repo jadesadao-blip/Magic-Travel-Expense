@@ -225,14 +225,28 @@ export default function TripDetail() {
   const addCollaboratorMutation = useAddTripCollaborator({
     mutation: {
       onSuccess: () => { refetchCollaborators(); setInviteDialogOpen(false); setInviteSearch(""); setInviteUserId(null); },
-      onError: (e: unknown) => { toast({ variant: "destructive", title: "ຜິດພາດ", description: (e as Error)?.message ?? "ເພີ່ມ collaborator ບໍ່ສຳເລັດ" }); },
+      onError: (err: unknown) => {
+        const status = (err as { status?: number }).status;
+        if (err instanceof TypeError || status == null) {
+          toast({ variant: "destructive", title: "ບໍ່ມີການເຊື່ອມຕໍ່", description: "ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ ແລ້ວລອງໃໝ່ອີກຄັ້ງ." });
+          return;
+        }
+        toast({ variant: "destructive", title: "ຜິດພາດ", description: "ເພີ່ມ collaborator ບໍ່ສຳເລັດ" });
+      },
     },
   });
 
   const removeCollaboratorMutation = useRemoveTripCollaborator({
     mutation: {
       onSuccess: () => { refetchCollaborators(); },
-      onError: () => { toast({ variant: "destructive", title: "ຜິດພາດ", description: "ລຶບ collaborator ບໍ່ສຳເລັດ" }); },
+      onError: (err: unknown) => {
+        const status = (err as { status?: number }).status;
+        if (err instanceof TypeError || status == null) {
+          toast({ variant: "destructive", title: "ບໍ່ມີການເຊື່ອມຕໍ່", description: "ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ ແລ້ວລອງໃໝ່ອີກຄັ້ງ." });
+          return;
+        }
+        toast({ variant: "destructive", title: "ຜິດພາດ", description: "ລຶບ collaborator ບໍ່ສຳເລັດ" });
+      },
     },
   });
 
