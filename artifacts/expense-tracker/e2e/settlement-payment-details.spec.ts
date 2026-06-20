@@ -1,4 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
+import * as path from "path";
+import * as os from "os";
 import { signInAs } from "./session";
 import { apiFetch, toIso } from "./helpers";
 
@@ -31,10 +33,21 @@ import { apiFetch, toIso } from "./helpers";
  *
  * Auth: magic.superadmin@example.com — SUPER_ADMIN bypasses per-status locks.
  *
+ * Auth uses the backend-ticket path (signInAs) to bypass Clerk's
+ * `needs_client_trust` guard in headless automation.  A single sign-in is
+ * performed in beforeAll and saved as a Playwright storageState snapshot; all
+ * tests in this suite reuse that snapshot so the Clerk ticket exchange only
+ * happens once.
+ *
  * The seeded trip is deleted in a finally block to keep the database clean.
  */
 
 const SUPER_ADMIN_EMAIL = "magic.superadmin@example.com";
+
+const STORAGE_STATE_PATH = path.join(
+  os.tmpdir(),
+  "settlement-payment-details-clerk-state.json",
+);
 
 // ---------------------------------------------------------------------------
 // Seed helpers
@@ -107,150 +120,160 @@ async function openSettlementCard(page: Page, tripId: number): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Scenario 1: CASH — with bankReference AND paymentNote
+// Suite
 // ---------------------------------------------------------------------------
 
-test(
-  "web: settlement-payment-method shows CASH label and both ref/note rows render",
-  async ({ page }) => {
+test.describe("Settlement payment details", () => {
+  test.use({ storageState: STORAGE_STATE_PATH });
+
+  test.beforeAll(async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
     await signInAs(page, SUPER_ADMIN_EMAIL);
+    await context.storageState({ path: STORAGE_STATE_PATH });
+    await context.close();
+  });
 
-    const tripId = await seedClearedTrip(page, {
-      label: "CASH",
-      paymentMethod: "CASH",
-      bankReference: "REF-WEB-CASH-001",
-      paymentNote: "Cash payment web e2e note",
-    });
+  // ---------------------------------------------------------------------------
+  // Scenario 1: CASH — with bankReference AND paymentNote
+  // ---------------------------------------------------------------------------
 
-    try {
-      await openSettlementCard(page, tripId);
-
-      // Payment method label
-      const methodEl = page.getByTestId("settlement-payment-method");
-      await expect(methodEl, "CASH payment method should be visible").toBeVisible({
-        timeout: 10_000,
+  test(
+    "web: settlement-payment-method shows CASH label and both ref/note rows render",
+    async ({ page }) => {
+      const tripId = await seedClearedTrip(page, {
+        label: "CASH",
+        paymentMethod: "CASH",
+        bankReference: "REF-WEB-CASH-001",
+        paymentNote: "Cash payment web e2e note",
       });
-      await expect(methodEl, "CASH label should read ເງິນສົດ").toHaveText("ເງິນສົດ");
 
-      // Bank reference — must be visible with the seeded value.
-      const refEl = page.getByTestId("settlement-bank-reference");
-      await expect(refEl, "bank reference row should be visible").toBeVisible({
-        timeout: 10_000,
+      try {
+        await openSettlementCard(page, tripId);
+
+        // Payment method label
+        const methodEl = page.getByTestId("settlement-payment-method");
+        await expect(methodEl, "CASH payment method should be visible").toBeVisible({
+          timeout: 10_000,
+        });
+        await expect(methodEl, "CASH label should read ເງິນສົດ").toHaveText("ເງິນສົດ");
+
+        // Bank reference — must be visible with the seeded value.
+        const refEl = page.getByTestId("settlement-bank-reference");
+        await expect(refEl, "bank reference row should be visible").toBeVisible({
+          timeout: 10_000,
+        });
+        await expect(refEl, "bank reference text should match seeded value").toHaveText(
+          "REF-WEB-CASH-001",
+        );
+
+        // Payment note — must be visible with the seeded value.
+        const noteEl = page.getByTestId("settlement-payment-note");
+        await expect(noteEl, "payment note row should be visible").toBeVisible({
+          timeout: 10_000,
+        });
+        await expect(noteEl, "payment note text should match seeded value").toHaveText(
+          "Cash payment web e2e note",
+        );
+      } finally {
+        await apiFetch(page, "DELETE", `/trips/${tripId}`);
+      }
+    },
+  );
+
+  // ---------------------------------------------------------------------------
+  // Scenario 2: BANK_TRANSFER — with bankReference, WITHOUT paymentNote
+  // ---------------------------------------------------------------------------
+
+  test(
+    "web: settlement-payment-method shows BANK_TRANSFER label; ref visible, note absent",
+    async ({ page }) => {
+      const tripId = await seedClearedTrip(page, {
+        label: "BANK_TRANSFER",
+        paymentMethod: "BANK_TRANSFER",
+        bankReference: "TXN-WEB-BT-007",
       });
-      await expect(refEl, "bank reference text should match seeded value").toHaveText(
-        "REF-WEB-CASH-001",
-      );
 
-      // Payment note — must be visible with the seeded value.
-      const noteEl = page.getByTestId("settlement-payment-note");
-      await expect(noteEl, "payment note row should be visible").toBeVisible({
-        timeout: 10_000,
+      try {
+        await openSettlementCard(page, tripId);
+
+        // Payment method label
+        const methodEl = page.getByTestId("settlement-payment-method");
+        await expect(methodEl, "BANK_TRANSFER method should be visible").toBeVisible({
+          timeout: 10_000,
+        });
+        await expect(methodEl, "BANK_TRANSFER label should read ໂອນທະນາຄານ").toHaveText(
+          "ໂອນທະນາຄານ",
+        );
+
+        // Bank reference — must be visible.
+        const refEl = page.getByTestId("settlement-bank-reference");
+        await expect(refEl, "bank reference row should be visible").toBeVisible({
+          timeout: 10_000,
+        });
+        await expect(refEl, "bank reference text should match seeded value").toHaveText(
+          "TXN-WEB-BT-007",
+        );
+
+        // Payment note — must NOT be rendered when not set.
+        await expect(
+          page.getByTestId("settlement-payment-note"),
+          "payment note row must be absent when no note was set",
+        ).not.toBeVisible();
+      } finally {
+        await apiFetch(page, "DELETE", `/trips/${tripId}`);
+      }
+    },
+  );
+
+  // ---------------------------------------------------------------------------
+  // Scenario 3: SALARY_DEDUCTION — no bankReference (paymentNote required by API)
+  //
+  // The API rejects SALARY_DEDUCTION without a paymentNote (validation guard),
+  // so a note is provided here. The test verifies the SALARY_DEDUCTION label
+  // renders and the bank-reference row is absent when no reference is set.
+  // ---------------------------------------------------------------------------
+
+  test(
+    "web: settlement-payment-method shows SALARY_DEDUCTION label; bank-reference row absent",
+    async ({ page }) => {
+      const tripId = await seedClearedTrip(page, {
+        label: "SALARY_DEDUCTION",
+        paymentMethod: "SALARY_DEDUCTION",
+        // paymentNote is required by the API for SALARY_DEDUCTION
+        paymentNote: "ຫັກເງິນເດືອນ web e2e",
       });
-      await expect(noteEl, "payment note text should match seeded value").toHaveText(
-        "Cash payment web e2e note",
-      );
-    } finally {
-      await apiFetch(page, "DELETE", `/trips/${tripId}`);
-    }
-  },
-);
 
-// ---------------------------------------------------------------------------
-// Scenario 2: BANK_TRANSFER — with bankReference, WITHOUT paymentNote
-// ---------------------------------------------------------------------------
+      try {
+        await openSettlementCard(page, tripId);
 
-test(
-  "web: settlement-payment-method shows BANK_TRANSFER label; ref visible, note absent",
-  async ({ page }) => {
-    await signInAs(page, SUPER_ADMIN_EMAIL);
+        // Payment method label
+        const methodEl = page.getByTestId("settlement-payment-method");
+        await expect(methodEl, "SALARY_DEDUCTION method should be visible").toBeVisible({
+          timeout: 10_000,
+        });
+        await expect(
+          methodEl,
+          "SALARY_DEDUCTION label should read ຫັກຈາກເງິນເດືອນ",
+        ).toHaveText("ຫັກຈາກເງິນເດືອນ");
 
-    const tripId = await seedClearedTrip(page, {
-      label: "BANK_TRANSFER",
-      paymentMethod: "BANK_TRANSFER",
-      bankReference: "TXN-WEB-BT-007",
-    });
+        // Bank reference — must NOT be rendered when no reference was set.
+        await expect(
+          page.getByTestId("settlement-bank-reference"),
+          "bank reference row must be absent when no reference was set",
+        ).not.toBeVisible();
 
-    try {
-      await openSettlementCard(page, tripId);
-
-      // Payment method label
-      const methodEl = page.getByTestId("settlement-payment-method");
-      await expect(methodEl, "BANK_TRANSFER method should be visible").toBeVisible({
-        timeout: 10_000,
-      });
-      await expect(methodEl, "BANK_TRANSFER label should read ໂອນທະນາຄານ").toHaveText(
-        "ໂອນທະນາຄານ",
-      );
-
-      // Bank reference — must be visible.
-      const refEl = page.getByTestId("settlement-bank-reference");
-      await expect(refEl, "bank reference row should be visible").toBeVisible({
-        timeout: 10_000,
-      });
-      await expect(refEl, "bank reference text should match seeded value").toHaveText(
-        "TXN-WEB-BT-007",
-      );
-
-      // Payment note — must NOT be rendered when not set.
-      await expect(
-        page.getByTestId("settlement-payment-note"),
-        "payment note row must be absent when no note was set",
-      ).not.toBeVisible();
-    } finally {
-      await apiFetch(page, "DELETE", `/trips/${tripId}`);
-    }
-  },
-);
-
-// ---------------------------------------------------------------------------
-// Scenario 3: SALARY_DEDUCTION — no bankReference (paymentNote required by API)
-//
-// The API rejects SALARY_DEDUCTION without a paymentNote (validation guard),
-// so a note is provided here. The test verifies the SALARY_DEDUCTION label
-// renders and the bank-reference row is absent when no reference is set.
-// ---------------------------------------------------------------------------
-
-test(
-  "web: settlement-payment-method shows SALARY_DEDUCTION label; bank-reference row absent",
-  async ({ page }) => {
-    await signInAs(page, SUPER_ADMIN_EMAIL);
-
-    const tripId = await seedClearedTrip(page, {
-      label: "SALARY_DEDUCTION",
-      paymentMethod: "SALARY_DEDUCTION",
-      // paymentNote is required by the API for SALARY_DEDUCTION
-      paymentNote: "ຫັກເງິນເດືອນ web e2e",
-    });
-
-    try {
-      await openSettlementCard(page, tripId);
-
-      // Payment method label
-      const methodEl = page.getByTestId("settlement-payment-method");
-      await expect(methodEl, "SALARY_DEDUCTION method should be visible").toBeVisible({
-        timeout: 10_000,
-      });
-      await expect(
-        methodEl,
-        "SALARY_DEDUCTION label should read ຫັກຈາກເງິນເດືອນ",
-      ).toHaveText("ຫັກຈາກເງິນເດືອນ");
-
-      // Bank reference — must NOT be rendered when no reference was set.
-      await expect(
-        page.getByTestId("settlement-bank-reference"),
-        "bank reference row must be absent when no reference was set",
-      ).not.toBeVisible();
-
-      // Payment note — must be visible since it was provided (required by API).
-      const noteEl = page.getByTestId("settlement-payment-note");
-      await expect(noteEl, "payment note row should be visible").toBeVisible({
-        timeout: 10_000,
-      });
-      await expect(noteEl, "payment note text should match seeded value").toHaveText(
-        "ຫັກເງິນເດືອນ web e2e",
-      );
-    } finally {
-      await apiFetch(page, "DELETE", `/trips/${tripId}`);
-    }
-  },
-);
+        // Payment note — must be visible since it was provided (required by API).
+        const noteEl = page.getByTestId("settlement-payment-note");
+        await expect(noteEl, "payment note row should be visible").toBeVisible({
+          timeout: 10_000,
+        });
+        await expect(noteEl, "payment note text should match seeded value").toHaveText(
+          "ຫັກເງິນເດືອນ web e2e",
+        );
+      } finally {
+        await apiFetch(page, "DELETE", `/trips/${tripId}`);
+      }
+    },
+  );
+});

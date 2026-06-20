@@ -1,34 +1,26 @@
 import { test, expect, type Page } from "@playwright/test";
+import * as path from "path";
+import * as os from "os";
 import { signInAs } from "./session";
 import { todayString } from "@workspace/dates";
 
 /**
  * E2E coverage for the over-budget toast notification in the expense entry flow.
  *
- * When an expense pushes a category past its allocated budget, the API returns
- * a `budgetWarning` object in the 201 response. `ExpenseEntryModal` detects this
- * and fires a second "destructive" toast whose title is "⚠️ ເກີນງົບ: {categoryName}".
- *
- * Strategy
- * --------
- * 1. Sign in as a seeded employee.
- * 2. Create a trip via the API with a single category budgeted at 100,000 LAK.
- * 3. Open the global FAB → expense modal on the trip detail page.
- * 4. Submit a 200,000 LAK expense against that category (2× the budget).
- * 5. Assert:
- *    a) The modal closes (save succeeded).
- *    b) The budget warning toast title "⚠️ ເກີນງົບ: ການເດີນທາງ" is visible.
- *    c) The overage percentage (+100%) is shown in the toast description.
- *
- * Note: the toast title text is the specific selector used — the page also shows
- * a small "ເກີນງົບ" badge in the category budget bar, so we target the full
- * "⚠️ ເກີນງົບ: {name}" string which is unique to the toast component.
- *
  * Auth uses the backend-ticket path (signInAs) to bypass Clerk's
- * needs_client_trust guard in headless automation.
+ * needs_client_trust guard in headless automation.  A single sign-in is
+ * performed in beforeAll and saved as a Playwright storageState snapshot; all
+ * tests in this suite reuse that snapshot so the Clerk ticket exchange only
+ * happens once.
  */
 
 const EMPLOYEE_EMAIL = "magic.employee@example.com";
+
+const STORAGE_STATE_PATH = path.join(
+  os.tmpdir(),
+  "budget-warning-toast-clerk-state.json",
+);
+
 const CATEGORY_NAME = "ການເດີນທາງ";
 const CATEGORY_BUDGET = 100_000;
 const OVER_BUDGET_AMOUNT = 200_000;
@@ -112,95 +104,101 @@ async function openModalAndSelectCategory(page: Page): Promise<void> {
   await categoryOption.click();
 }
 
-test(
-  "submitting an over-budget expense shows the budget warning toast",
-  async ({ page }) => {
+test.describe("Budget warning toast", () => {
+  test.use({ storageState: STORAGE_STATE_PATH });
+
+  test.beforeAll(async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
     await signInAs(page, EMPLOYEE_EMAIL);
+    await context.storageState({ path: STORAGE_STATE_PATH });
+    await context.close();
+  });
 
-    const { tripId } = await createTripWithSmallBudget(page);
+  test(
+    "submitting an over-budget expense shows the budget warning toast",
+    async ({ page }) => {
+      const { tripId } = await createTripWithSmallBudget(page);
 
-    try {
-      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+      try {
+        await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
-      await openModalAndSelectCategory(page);
+        await openModalAndSelectCategory(page);
 
-      await page.getByTestId("input-amount").fill(String(OVER_BUDGET_AMOUNT));
-      await page.getByTestId("input-description").fill("Over-budget transport expense");
-      await page.getByTestId("button-save-expense").click();
+        await page.getByTestId("input-amount").fill(String(OVER_BUDGET_AMOUNT));
+        await page.getByTestId("input-description").fill("Over-budget transport expense");
+        await page.getByTestId("button-save-expense").click();
 
-      await expect(page.getByTestId("button-save-expense")).toBeHidden({
-        timeout: 20_000,
-      });
+        await expect(page.getByTestId("button-save-expense")).toBeHidden({
+          timeout: 20_000,
+        });
 
-      await expect(page.getByText(TOAST_TITLE, { exact: true }).first()).toBeVisible({
-        timeout: 10_000,
-      });
-    } finally {
-      await apiFetch(page, "DELETE", `/trips/${tripId}`);
-    }
-  },
-);
+        await expect(page.getByText(TOAST_TITLE, { exact: true }).first()).toBeVisible({
+          timeout: 10_000,
+        });
+      } finally {
+        await apiFetch(page, "DELETE", `/trips/${tripId}`);
+      }
+    },
+  );
 
-test(
-  "budget warning toast includes the overage percentage in the description",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
+  test(
+    "budget warning toast includes the overage percentage in the description",
+    async ({ page }) => {
+      const { tripId } = await createTripWithSmallBudget(page);
 
-    const { tripId } = await createTripWithSmallBudget(page);
+      try {
+        await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
-    try {
-      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+        await openModalAndSelectCategory(page);
 
-      await openModalAndSelectCategory(page);
+        await page.getByTestId("input-amount").fill(String(OVER_BUDGET_AMOUNT));
+        await page.getByTestId("input-description").fill("Over-budget transport expense 2");
+        await page.getByTestId("button-save-expense").click();
 
-      await page.getByTestId("input-amount").fill(String(OVER_BUDGET_AMOUNT));
-      await page.getByTestId("input-description").fill("Over-budget transport expense 2");
-      await page.getByTestId("button-save-expense").click();
+        await expect(page.getByTestId("button-save-expense")).toBeHidden({
+          timeout: 20_000,
+        });
 
-      await expect(page.getByTestId("button-save-expense")).toBeHidden({
-        timeout: 20_000,
-      });
+        await expect(page.getByText(TOAST_TITLE, { exact: true }).first()).toBeVisible({
+          timeout: 10_000,
+        });
 
-      await expect(page.getByText(TOAST_TITLE, { exact: true }).first()).toBeVisible({
-        timeout: 10_000,
-      });
+        await expect(page.getByText(/\+100%/).first()).toBeVisible({ timeout: 5_000 });
+      } finally {
+        await apiFetch(page, "DELETE", `/trips/${tripId}`);
+      }
+    },
+  );
 
-      await expect(page.getByText(/\+100%/).first()).toBeVisible({ timeout: 5_000 });
-    } finally {
-      await apiFetch(page, "DELETE", `/trips/${tripId}`);
-    }
-  },
-);
+  test(
+    "no budget warning toast when expense is within the category budget",
+    async ({ page }) => {
+      const { tripId } = await createTripWithSmallBudget(page);
 
-test(
-  "no budget warning toast when expense is within the category budget",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
+      try {
+        await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
-    const { tripId } = await createTripWithSmallBudget(page);
+        await openModalAndSelectCategory(page);
 
-    try {
-      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+        await page.getByTestId("input-amount").fill("50000");
+        await page.getByTestId("input-description").fill("Under-budget transport expense");
+        await page.getByTestId("button-save-expense").click();
 
-      await openModalAndSelectCategory(page);
+        await expect(page.getByTestId("button-save-expense")).toBeHidden({
+          timeout: 20_000,
+        });
 
-      await page.getByTestId("input-amount").fill("50000");
-      await page.getByTestId("input-description").fill("Under-budget transport expense");
-      await page.getByTestId("button-save-expense").click();
+        await expect(page.getByText("ບັນທຶກສຳເລັດ").first()).toBeVisible({
+          timeout: 10_000,
+        });
 
-      await expect(page.getByTestId("button-save-expense")).toBeHidden({
-        timeout: 20_000,
-      });
-
-      await expect(page.getByText("ບັນທຶກສຳເລັດ").first()).toBeVisible({
-        timeout: 10_000,
-      });
-
-      await expect(
-        page.getByText(TOAST_TITLE, { exact: true }).first(),
-      ).toBeHidden({ timeout: 5_000 });
-    } finally {
-      await apiFetch(page, "DELETE", `/trips/${tripId}`);
-    }
-  },
-);
+        await expect(
+          page.getByText(TOAST_TITLE, { exact: true }).first(),
+        ).toBeHidden({ timeout: 5_000 });
+      } finally {
+        await apiFetch(page, "DELETE", `/trips/${tripId}`);
+      }
+    },
+  );
+});

@@ -1,5 +1,6 @@
 import path from "path";
 import { test, expect, type Page } from "@playwright/test";
+import * as os from "os";
 import { signInAs } from "./session";
 
 /**
@@ -13,21 +14,19 @@ const BUDGET_XLSX_FIXTURE = path.resolve(__dirname, "fixtures", "budget.xlsx");
  * E2E coverage for the budget file upload and parse-plan polling flow in
  * CreateTripModal: file upload → 202 jobId → polling → COMPLETED / FAILED.
  *
- * Why this suite uses route mocks rather than hitting real endpoints:
- *   1. The parse-plan flow calls Gemini, which is slow, non-deterministic, and
- *      costs real money per test run.
- *   2. We need full control over the job-status sequence (PENDING → PROCESSING
- *      → COMPLETED/FAILED) to exercise every UI branch.
- *   3. The actual network path (request-url → PUT → parse-plan → poll) is
- *      already covered by the api-server integration tests; the goal here is to
- *      guard the *UI state machine* in CreateTripModal.
- *
- * Auth uses the backend-ticket path (signInAs) for the same reason as every
- * other suite: Clerk's front-end password flow returns `needs_client_trust` in
- * a headless browser and cannot complete in CI.
+ * Auth uses the backend-ticket path (signInAs) to bypass Clerk's
+ * `needs_client_trust` guard in headless automation.  A single sign-in is
+ * performed in beforeAll and saved as a Playwright storageState snapshot; all
+ * tests in this suite reuse that snapshot so the Clerk ticket exchange only
+ * happens once.
  */
 
 const EMPLOYEE_EMAIL = "magic.employee@example.com";
+
+const STORAGE_STATE_PATH = path.join(
+  os.tmpdir(),
+  "budget-upload-clerk-state.json",
+);
 
 // A minimal valid 1 × 1 PNG used as the mock "budget" file.
 const PNG_1X1 = Buffer.from(
@@ -37,16 +36,6 @@ const PNG_1X1 = Buffer.from(
 
 const FAKE_JOB_ID = 9991;
 
-/**
- * Wire up the three mocks that every upload-flow test needs:
- *   1. POST /api/storage/uploads/request-url → fake { uploadURL, objectPath }
- *   2. PUT  /fake-gcs-upload                 → 200 OK (simulates GCS)
- *   3. POST /api/ai/parse-plan               → 202 { jobId, status: PENDING }
- *   4. GET  /api/ai/jobs/:jobId              → sequential responses from `pollSequence`
- *
- * `pollSequence` controls exactly what the polling hook receives on each call.
- * The last entry is reused for any calls beyond the array length.
- */
 async function setupUploadMocks(
   page: Page,
   pollSequence: object[],
@@ -87,10 +76,6 @@ async function setupUploadMocks(
   });
 }
 
-/**
- * Navigate to the dashboard, open CreateTripModal, and advance to the Upload
- * step so the file input is visible. Returns the dialog locator.
- */
 async function openUploadStep(page: Page) {
   await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
   await page.waitForURL("**/dashboard", { timeout: 20_000 });
@@ -107,279 +92,242 @@ async function openUploadStep(page: Page) {
   return dialog;
 }
 
-// ---------------------------------------------------------------------------
-// Test 1: PENDING → PROCESSING badge transitions appear
-// ---------------------------------------------------------------------------
-test("shows PENDING then PROCESSING status badges while the job is in-progress", async ({
-  page,
-}) => {
-  await signInAs(page, EMPLOYEE_EMAIL);
+test.describe("Budget file upload", () => {
+  test.use({ storageState: STORAGE_STATE_PATH });
 
-  // Poll sequence: PENDING on first call, PROCESSING on all subsequent calls
-  // so the test can observe both states before the modal auto-closes.
-  await setupUploadMocks(page, [
-    {
-      jobId: FAKE_JOB_ID,
-      type: "parse-plan",
-      tripId: null,
-      status: "PENDING",
-      result: null,
-      errorMsg: null,
-      startedAt: null,
-      completedAt: null,
-      createdAt: new Date().toISOString(),
-    },
-    {
-      jobId: FAKE_JOB_ID,
-      type: "parse-plan",
-      tripId: null,
-      status: "PROCESSING",
-      result: null,
-      errorMsg: null,
-      startedAt: new Date().toISOString(),
-      completedAt: null,
-      createdAt: new Date().toISOString(),
-    },
-  ]);
-
-  const dialog = await openUploadStep(page);
-
-  // Trigger the upload flow by providing a file to the hidden input.
-  await page.locator('[role="dialog"] input[type="file"]').setInputFiles({
-    name: "budget.pdf",
-    mimeType: "application/pdf",
-    buffer: PNG_1X1,
+  test.beforeAll(async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await signInAs(page, EMPLOYEE_EMAIL);
+    await context.storageState({ path: STORAGE_STATE_PATH });
+    await context.close();
   });
 
-  // PENDING badge: pollingStatus defaults to "PENDING" immediately when jobId
-  // is set (jobData is undefined until the first poll resolves), so this badge
-  // appears without waiting for a network round-trip.
-  // Both JobProgressDisplay (inside the button) and JobStatusBadge (below it)
-  // show the same label text; .first() picks either — what matters is that at
-  // least one is visible.
-  await expect(dialog.getByText("ກຳລັງລໍຖ້າ...").first()).toBeVisible({ timeout: 10_000 });
-
-  // PROCESSING badge: appears after the second poll response arrives.
-  await expect(dialog.getByText("ກຳລັງວິເຄາະໄຟລ໌...").first()).toBeVisible({ timeout: 15_000 });
-
-  // The upload button must be disabled while processing is in progress
-  // (its `disabled` prop is tied to the `uploading` state).
-  const uploadBtn = dialog.locator("button.border-dashed");
-  await expect(uploadBtn).toBeDisabled({ timeout: 5_000 });
-});
-
-// ---------------------------------------------------------------------------
-// Test 2: COMPLETED → preview step is shown (categories are listed)
-// ---------------------------------------------------------------------------
-test("on COMPLETED shows the preview step with parsed categories", async ({
-  page,
-}) => {
-  await signInAs(page, EMPLOYEE_EMAIL);
-
-  const SUGGESTED_NAME = `AI Plan ${Date.now()}`;
-
-  await setupUploadMocks(page, [
-    {
-      jobId: FAKE_JOB_ID,
-      type: "parse-plan",
-      tripId: null,
-      status: "COMPLETED",
-      result: {
-        suggestedName: SUGGESTED_NAME,
-        baseCurrency: "LAK",
-        categories: [
-          { categoryName: "ອາຫານ", allocatedAmount: 3_000_000 },
-          { categoryName: "ທີ່ພັກ", allocatedAmount: 5_000_000 },
-        ],
+  // ---------------------------------------------------------------------------
+  // Test 1: PENDING → PROCESSING badge transitions appear
+  // ---------------------------------------------------------------------------
+  test("shows PENDING then PROCESSING status badges while the job is in-progress", async ({
+    page,
+  }) => {
+    await setupUploadMocks(page, [
+      {
+        jobId: FAKE_JOB_ID,
+        type: "parse-plan",
+        tripId: null,
+        status: "PENDING",
+        result: null,
+        errorMsg: null,
+        startedAt: null,
+        completedAt: null,
+        createdAt: new Date().toISOString(),
       },
-      errorMsg: null,
-      startedAt: new Date().toISOString(),
-      completedAt: new Date().toISOString(),
-      createdAt: new Date().toISOString(),
-    },
-  ]);
-
-  const dialog = await openUploadStep(page);
-
-  // Use the real .xlsx fixture so the file-input path receives an authentic
-  // Excel binary (not just renamed synthetic bytes).
-  await page.locator('[role="dialog"] input[type="file"]').setInputFiles(BUDGET_XLSX_FIXTURE);
-
-  // Once the COMPLETED job response is received the modal advances to the
-  // preview step — it no longer navigates directly to /trips/new.
-  await expect(dialog).toContainText("ກວດສອບໝວດໝູ່", { timeout: 20_000 });
-
-  // Both parsed categories must appear as rows in the preview list.
-  await expect(dialog.getByText("ອາຫານ")).toBeVisible({ timeout: 10_000 });
-  await expect(dialog.getByText("ທີ່ພັກ")).toBeVisible();
-
-  // The "ສ້າງແຜນ" confirmation button must be enabled and show the category count.
-  const confirmBtn = dialog.getByRole("button", { name: /ສ້າງແຜນ/ });
-  await expect(confirmBtn).toBeEnabled();
-  await expect(confirmBtn).toContainText("2");
-
-  // The user is still on the dashboard — navigation has NOT happened yet.
-  expect(page.url()).not.toContain("/trips/new");
-});
-
-// ---------------------------------------------------------------------------
-// Test 3 (full preview flow): upload → preview → remove one → confirm → /trips/new
-// ---------------------------------------------------------------------------
-test("preview step: removing a category updates the list, then confirming navigates to /trips/new", async ({
-  page,
-}) => {
-  await signInAs(page, EMPLOYEE_EMAIL);
-
-  const SUGGESTED_NAME = `Preview Plan ${Date.now()}`;
-
-  await setupUploadMocks(page, [
-    {
-      jobId: FAKE_JOB_ID,
-      type: "parse-plan",
-      tripId: null,
-      status: "COMPLETED",
-      result: {
-        suggestedName: SUGGESTED_NAME,
-        baseCurrency: "LAK",
-        categories: [
-          { categoryName: "ອາຫານ", allocatedAmount: 2_000_000 },
-          { categoryName: "ທີ່ພັກ", allocatedAmount: 4_000_000 },
-          { categoryName: "ຂົນສົ່ງ", allocatedAmount: 1_500_000 },
-        ],
+      {
+        jobId: FAKE_JOB_ID,
+        type: "parse-plan",
+        tripId: null,
+        status: "PROCESSING",
+        result: null,
+        errorMsg: null,
+        startedAt: new Date().toISOString(),
+        completedAt: null,
+        createdAt: new Date().toISOString(),
       },
-      errorMsg: null,
-      startedAt: new Date().toISOString(),
-      completedAt: new Date().toISOString(),
-      createdAt: new Date().toISOString(),
-    },
-  ]);
+    ]);
 
-  const dialog = await openUploadStep(page);
+    const dialog = await openUploadStep(page);
 
-  // Trigger the upload with the real .xlsx fixture so an authentic Excel
-  // binary is handed to the file input (not renamed synthetic bytes).
-  await page.locator('[role="dialog"] input[type="file"]').setInputFiles(BUDGET_XLSX_FIXTURE);
+    await page.locator('[role="dialog"] input[type="file"]').setInputFiles({
+      name: "budget.pdf",
+      mimeType: "application/pdf",
+      buffer: PNG_1X1,
+    });
 
-  // Wait for the preview step to appear.
-  await expect(dialog).toContainText("ກວດສອບໝວດໝູ່", { timeout: 20_000 });
+    await expect(dialog.getByText("ກຳລັງລໍຖ້າ...").first()).toBeVisible({ timeout: 10_000 });
+    await expect(dialog.getByText("ກຳລັງວິເຄາະໄຟລ໌...").first()).toBeVisible({ timeout: 15_000 });
 
-  // All three categories must be visible.
-  await expect(dialog.getByText("ອາຫານ")).toBeVisible({ timeout: 10_000 });
-  await expect(dialog.getByText("ທີ່ພັກ")).toBeVisible();
-  await expect(dialog.getByText("ຂົນສົ່ງ")).toBeVisible();
-
-  // The confirm button shows the count of 3.
-  await expect(dialog.getByRole("button", { name: /ສ້າງແຜນ/ })).toContainText("3");
-
-  // Remove the "ທີ່ພັກ" category via its accessible delete button.
-  await dialog.getByRole("button", { name: /ລຶບ ທີ່ພັກ/ }).click();
-
-  // "ທີ່ພັກ" must disappear immediately; the other two must remain.
-  await expect(dialog.getByText("ທີ່ພັກ")).not.toBeVisible({ timeout: 5_000 });
-  await expect(dialog.getByText("ອາຫານ")).toBeVisible();
-  await expect(dialog.getByText("ຂົນສົ່ງ")).toBeVisible();
-
-  // The confirm button now shows 2 remaining categories.
-  await expect(dialog.getByRole("button", { name: /ສ້າງແຜນ/ })).toContainText("2");
-
-  // Click "ສ້າງແຜນ" to confirm and proceed.
-  await dialog.getByRole("button", { name: /ສ້າງແຜນ/ }).click();
-
-  // The app must navigate to /trips/new.
-  await page.waitForURL("**/trips/new", { timeout: 20_000 });
-
-  // sessionStorage must contain the prefill data with source="upload" and the
-  // 2 remaining categories (the removed one must NOT be present).
-  const prefillJson = await page.evaluate(() =>
-    sessionStorage.getItem("trip_prefill"),
-  );
-  expect(prefillJson).not.toBeNull();
-  const prefill = JSON.parse(prefillJson!);
-  expect(prefill.source).toBe("upload");
-  expect(prefill.categories).toHaveLength(2);
-  const names = prefill.categories.map((c: { categoryName: string }) => c.categoryName);
-  expect(names).toContain("ອາຫານ");
-  expect(names).toContain("ຂົນສົ່ງ");
-  expect(names).not.toContain("ທີ່ພັກ");
-});
-
-// ---------------------------------------------------------------------------
-// Test 3: FAILED → error message shown inside the modal
-// ---------------------------------------------------------------------------
-test("on FAILED shows the parse-error alert inside the upload step", async ({
-  page,
-}) => {
-  await signInAs(page, EMPLOYEE_EMAIL);
-
-  await setupUploadMocks(page, [
-    {
-      jobId: FAKE_JOB_ID,
-      type: "parse-plan",
-      tripId: null,
-      status: "FAILED",
-      result: null,
-      errorMsg: "Unsupported file format",
-      startedAt: new Date().toISOString(),
-      completedAt: new Date().toISOString(),
-      createdAt: new Date().toISOString(),
-    },
-  ]);
-
-  const dialog = await openUploadStep(page);
-
-  await page.locator('[role="dialog"] input[type="file"]').setInputFiles({
-    name: "bad-file.pdf",
-    mimeType: "application/pdf",
-    buffer: PNG_1X1,
+    const uploadBtn = dialog.locator("button.border-dashed");
+    await expect(uploadBtn).toBeDisabled({ timeout: 5_000 });
   });
 
-  // The error alert inside the dialog must become visible.
-  await expect(
-    dialog.getByText(/ບໍ່ສາມາດອ່ານໄຟລ໌/),
-  ).toBeVisible({ timeout: 15_000 });
+  // ---------------------------------------------------------------------------
+  // Test 2: COMPLETED → preview step is shown (categories are listed)
+  // ---------------------------------------------------------------------------
+  test("on COMPLETED shows the preview step with parsed categories", async ({
+    page,
+  }) => {
+    const SUGGESTED_NAME = `AI Plan ${Date.now()}`;
 
-  // The modal must NOT navigate away — the user stays on the upload step.
-  expect(page.url()).not.toContain("/trips/new");
+    await setupUploadMocks(page, [
+      {
+        jobId: FAKE_JOB_ID,
+        type: "parse-plan",
+        tripId: null,
+        status: "COMPLETED",
+        result: {
+          suggestedName: SUGGESTED_NAME,
+          baseCurrency: "LAK",
+          categories: [
+            { categoryName: "ອາຫານ", allocatedAmount: 3_000_000 },
+            { categoryName: "ທີ່ພັກ", allocatedAmount: 5_000_000 },
+          ],
+        },
+        errorMsg: null,
+        startedAt: new Date().toISOString(),
+        completedAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+      },
+    ]);
 
-  // The "enter manually" fallback button must be re-enabled after the failure.
-  const manualBtn = dialog.getByRole("button", { name: /ປ້ອນຂໍ້ມູນດ້ວຍຕົນເອງ/ });
-  await expect(manualBtn).toBeEnabled({ timeout: 5_000 });
-});
+    const dialog = await openUploadStep(page);
 
-// ---------------------------------------------------------------------------
-// Test 4: request-upload-url failure → error shown without leaving the modal
-// ---------------------------------------------------------------------------
-test("shows error alert when the initial upload request fails", async ({
-  page,
-}) => {
-  await signInAs(page, EMPLOYEE_EMAIL);
+    await page.locator('[role="dialog"] input[type="file"]').setInputFiles(BUDGET_XLSX_FIXTURE);
 
-  // Make the very first API call fail — the upload should short-circuit.
-  await page.route("**/api/storage/uploads/request-url", (route) =>
-    route.fulfill({
-      status: 500,
-      contentType: "application/json",
-      body: JSON.stringify({ error: "Storage unavailable" }),
-    }),
-  );
+    await expect(dialog).toContainText("ກວດສອບໝວດໝູ່", { timeout: 20_000 });
 
-  const dialog = await openUploadStep(page);
+    await expect(dialog.getByText("ອາຫານ")).toBeVisible({ timeout: 10_000 });
+    await expect(dialog.getByText("ທີ່ພັກ")).toBeVisible();
 
-  await page.locator('[role="dialog"] input[type="file"]').setInputFiles({
-    name: "budget.pdf",
-    mimeType: "application/pdf",
-    buffer: PNG_1X1,
+    const confirmBtn = dialog.getByRole("button", { name: /ສ້າງແຜນ/ });
+    await expect(confirmBtn).toBeEnabled();
+    await expect(confirmBtn).toContainText("2");
+
+    expect(page.url()).not.toContain("/trips/new");
   });
 
-  // The parse-failed alert must appear inside the dialog.
-  await expect(
-    dialog.getByText(/ບໍ່ສາມາດອ່ານໄຟລ໌/),
-  ).toBeVisible({ timeout: 15_000 });
+  // ---------------------------------------------------------------------------
+  // Test 3 (full preview flow): upload → preview → remove one → confirm → /trips/new
+  // ---------------------------------------------------------------------------
+  test("preview step: removing a category updates the list, then confirming navigates to /trips/new", async ({
+    page,
+  }) => {
+    const SUGGESTED_NAME = `Preview Plan ${Date.now()}`;
 
-  // The user is still on the upload step — no navigation happened.
-  expect(page.url()).not.toContain("/trips/new");
+    await setupUploadMocks(page, [
+      {
+        jobId: FAKE_JOB_ID,
+        type: "parse-plan",
+        tripId: null,
+        status: "COMPLETED",
+        result: {
+          suggestedName: SUGGESTED_NAME,
+          baseCurrency: "LAK",
+          categories: [
+            { categoryName: "ອາຫານ", allocatedAmount: 2_000_000 },
+            { categoryName: "ທີ່ພັກ", allocatedAmount: 4_000_000 },
+            { categoryName: "ຂົນສົ່ງ", allocatedAmount: 1_500_000 },
+          ],
+        },
+        errorMsg: null,
+        startedAt: new Date().toISOString(),
+        completedAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+      },
+    ]);
 
-  // The "enter manually" fallback is available so the user is not stuck.
-  const manualBtn = dialog.getByRole("button", { name: /ປ້ອນຂໍ້ມູນດ້ວຍຕົນເອງ/ });
-  await expect(manualBtn).toBeEnabled({ timeout: 5_000 });
+    const dialog = await openUploadStep(page);
+
+    await page.locator('[role="dialog"] input[type="file"]').setInputFiles(BUDGET_XLSX_FIXTURE);
+
+    await expect(dialog).toContainText("ກວດສອບໝວດໝູ່", { timeout: 20_000 });
+
+    await expect(dialog.getByText("ອາຫານ")).toBeVisible({ timeout: 10_000 });
+    await expect(dialog.getByText("ທີ່ພັກ")).toBeVisible();
+    await expect(dialog.getByText("ຂົນສົ່ງ")).toBeVisible();
+
+    await expect(dialog.getByRole("button", { name: /ສ້າງແຜນ/ })).toContainText("3");
+
+    await dialog.getByRole("button", { name: /ລຶບ ທີ່ພັກ/ }).click();
+
+    await expect(dialog.getByText("ທີ່ພັກ")).not.toBeVisible({ timeout: 5_000 });
+    await expect(dialog.getByText("ອາຫານ")).toBeVisible();
+    await expect(dialog.getByText("ຂົນສົ່ງ")).toBeVisible();
+
+    await expect(dialog.getByRole("button", { name: /ສ້າງແຜນ/ })).toContainText("2");
+
+    await dialog.getByRole("button", { name: /ສ້າງແຜນ/ }).click();
+
+    await page.waitForURL("**/trips/new", { timeout: 20_000 });
+
+    const prefillJson = await page.evaluate(() =>
+      sessionStorage.getItem("trip_prefill"),
+    );
+    expect(prefillJson).not.toBeNull();
+    const prefill = JSON.parse(prefillJson!);
+    expect(prefill.source).toBe("upload");
+    expect(prefill.categories).toHaveLength(2);
+    const names = prefill.categories.map((c: { categoryName: string }) => c.categoryName);
+    expect(names).toContain("ອາຫານ");
+    expect(names).toContain("ຂົນສົ່ງ");
+    expect(names).not.toContain("ທີ່ພັກ");
+  });
+
+  // ---------------------------------------------------------------------------
+  // Test 3: FAILED → error message shown inside the modal
+  // ---------------------------------------------------------------------------
+  test("on FAILED shows the parse-error alert inside the upload step", async ({
+    page,
+  }) => {
+    await setupUploadMocks(page, [
+      {
+        jobId: FAKE_JOB_ID,
+        type: "parse-plan",
+        tripId: null,
+        status: "FAILED",
+        result: null,
+        errorMsg: "Unsupported file format",
+        startedAt: new Date().toISOString(),
+        completedAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+
+    const dialog = await openUploadStep(page);
+
+    await page.locator('[role="dialog"] input[type="file"]').setInputFiles({
+      name: "bad-file.pdf",
+      mimeType: "application/pdf",
+      buffer: PNG_1X1,
+    });
+
+    await expect(
+      dialog.getByText(/ບໍ່ສາມາດອ່ານໄຟລ໌/),
+    ).toBeVisible({ timeout: 15_000 });
+
+    expect(page.url()).not.toContain("/trips/new");
+
+    const manualBtn = dialog.getByRole("button", { name: /ປ້ອນຂໍ້ມູນດ້ວຍຕົນເອງ/ });
+    await expect(manualBtn).toBeEnabled({ timeout: 5_000 });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Test 4: request-upload-url failure → error shown without leaving the modal
+  // ---------------------------------------------------------------------------
+  test("shows error alert when the initial upload request fails", async ({
+    page,
+  }) => {
+    await page.route("**/api/storage/uploads/request-url", (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "Storage unavailable" }),
+      }),
+    );
+
+    const dialog = await openUploadStep(page);
+
+    await page.locator('[role="dialog"] input[type="file"]').setInputFiles({
+      name: "budget.pdf",
+      mimeType: "application/pdf",
+      buffer: PNG_1X1,
+    });
+
+    await expect(
+      dialog.getByText(/ບໍ່ສາມາດອ່ານໄຟລ໌/),
+    ).toBeVisible({ timeout: 15_000 });
+
+    expect(page.url()).not.toContain("/trips/new");
+
+    const manualBtn = dialog.getByRole("button", { name: /ປ້ອນຂໍ້ມູນດ້ວຍຕົນເອງ/ });
+    await expect(manualBtn).toBeEnabled({ timeout: 5_000 });
+  });
 });

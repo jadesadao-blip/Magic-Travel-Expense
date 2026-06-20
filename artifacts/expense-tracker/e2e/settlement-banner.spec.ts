@@ -1,4 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
+import * as path from "path";
+import * as os from "os";
 import { signInAs } from "./session";
 import { apiFetch, toIso } from "./helpers";
 import { todayString } from "@workspace/dates";
@@ -8,16 +10,14 @@ import { todayString } from "@workspace/dates";
  * on the web trip detail page (/trips/:id) for a CLEARED trip.
  *
  * Flow:
- *   1. Sign in as SUPER_ADMIN (needed to drive a trip straight to CLEARED while
- *      bypassing normal per-status locks).
- *   2. Seed a CLEARED trip with a multi-currency settlement via the API.
- *   3. Navigate to /trips/:id on the web app.
- *   4. Assert settlement-card is visible with the stored header text and
+ *   1. Open a trip, seed a CLEARED trip with a multi-currency settlement via the API.
+ *   2. Navigate to /trips/:id on the web app.
+ *   3. Assert settlement-card is visible with the stored header text and
  *      data-stored="true".
- *   5. Assert advance/exchanged/remaining USD figures match the stored settlement.
- *   6. Assert advance/spent/remaining FCY figures match the stored settlement.
- *   7. Assert the settlement direction badge and FCY code attribute are correct.
- *   8. Assert numbers match what GET /api/trips/:id/summary returns.
+ *   4. Assert advance/exchanged/remaining USD figures match the stored settlement.
+ *   5. Assert advance/spent/remaining FCY figures match the stored settlement.
+ *   6. Assert the settlement direction badge and FCY code attribute are correct.
+ *   7. Assert numbers match what GET /api/trips/:id/summary returns.
  *
  * Seeding composition (same as settlement-parity.spec.ts / settlement-banner.spec.ts
  * in the mobile suite):
@@ -30,10 +30,21 @@ import { todayString } from "@workspace/dates";
  *
  * Auth: magic.superadmin@example.com — SUPER_ADMIN role.
  *
+ * Auth uses the backend-ticket path (signInAs) to bypass Clerk's
+ * `needs_client_trust` guard in headless automation.  A single sign-in is
+ * performed in beforeAll and saved as a Playwright storageState snapshot; all
+ * tests in this suite reuse that snapshot so the Clerk ticket exchange only
+ * happens once.
+ *
  * The seeded trip is deleted in a finally block to keep the database clean.
  */
 
 const SUPER_ADMIN_EMAIL = "magic.superadmin@example.com";
+
+const STORAGE_STATE_PATH = path.join(
+  os.tmpdir(),
+  "settlement-banner-clerk-state.json",
+);
 
 // ---------------------------------------------------------------------------
 // Stored settlement shape (subset of GET /api/trips/:id/summary → settlement)
@@ -56,7 +67,6 @@ interface StoredSettlement {
 // ---------------------------------------------------------------------------
 // Seeding
 // ---------------------------------------------------------------------------
-
 
 async function seedClearedTrip(
   page: Page,
@@ -186,96 +196,107 @@ function expectClose(actual: number, expected: number, label: string): void {
 }
 
 // ---------------------------------------------------------------------------
-// Test
+// Suite
 // ---------------------------------------------------------------------------
 
-test(
-  "web trip detail page shows correct settlement banner for a CLEARED trip",
-  async ({ page }) => {
+test.describe("Settlement banner", () => {
+  test.use({ storageState: STORAGE_STATE_PATH });
+
+  test.beforeAll(async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
     await signInAs(page, SUPER_ADMIN_EMAIL);
-    const { tripId, settlement } = await seedClearedTrip(page);
+    await context.storageState({ path: STORAGE_STATE_PATH });
+    await context.close();
+  });
 
-    try {
-      // Navigate to the web trip detail page.
-      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+  test(
+    "web trip detail page shows correct settlement banner for a CLEARED trip",
+    async ({ page }) => {
+      const { tripId, settlement } = await seedClearedTrip(page);
 
-      // ------------------------------------------------------------------
-      // 1. Settlement card must be present with the stored-settlement header.
-      // ------------------------------------------------------------------
-      const card = page.getByTestId("settlement-card");
-      await expect(card, "settlement-card should be visible on CLEARED trip").toBeVisible({
-        timeout: 25_000,
-      });
+      try {
+        // Navigate to the web trip detail page.
+        await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
-      const title = page.getByTestId("settlement-title");
-      await expect(title, "settlement title should be visible").toBeVisible({
-        timeout: 10_000,
-      });
-      await expect(title, "settlement title should show stored header text").toHaveText(
-        "ສະຫຼຸບການສະສາງ",
-      );
-      await expect(
-        title,
-        "settlement title should be marked as stored (not live preview)",
-      ).toHaveAttribute("data-stored", "true");
+        // ------------------------------------------------------------------
+        // 1. Settlement card must be present with the stored-settlement header.
+        // ------------------------------------------------------------------
+        const card = page.getByTestId("settlement-card");
+        await expect(card, "settlement-card should be visible on CLEARED trip").toBeVisible({
+          timeout: 25_000,
+        });
 
-      // ------------------------------------------------------------------
-      // 2. USD row: advance / exchanged / remaining.
-      // ------------------------------------------------------------------
-      const advanceUsd = await readMoney(page, "settlement-advance-usd");
-      expectClose(advanceUsd, settlement.advanceUsd, "advanceUsd");
+        const title = page.getByTestId("settlement-title");
+        await expect(title, "settlement title should be visible").toBeVisible({
+          timeout: 10_000,
+        });
+        await expect(title, "settlement title should show stored header text").toHaveText(
+          "ສະຫຼຸບການສະສາງ",
+        );
+        await expect(
+          title,
+          "settlement title should be marked as stored (not live preview)",
+        ).toHaveAttribute("data-stored", "true");
 
-      const exchangedUsd = await readMoney(page, "settlement-exchanged-usd");
-      expectClose(exchangedUsd, settlement.exchangedUsd, "exchangedUsd");
+        // ------------------------------------------------------------------
+        // 2. USD row: advance / exchanged / remaining.
+        // ------------------------------------------------------------------
+        const advanceUsd = await readMoney(page, "settlement-advance-usd");
+        expectClose(advanceUsd, settlement.advanceUsd, "advanceUsd");
 
-      const remainingUsd = await readMoney(page, "settlement-remaining-usd");
-      expectClose(remainingUsd, settlement.remainingUsd, "remainingUsd");
+        const exchangedUsd = await readMoney(page, "settlement-exchanged-usd");
+        expectClose(exchangedUsd, settlement.exchangedUsd, "exchangedUsd");
 
-      // ------------------------------------------------------------------
-      // 3. FCY row: advance / spent / remaining.
-      // ------------------------------------------------------------------
-      const advanceFcy = await readMoney(page, "settlement-advance-fcy");
-      expectClose(advanceFcy, settlement.advanceFcy, "advanceFcy");
+        const remainingUsd = await readMoney(page, "settlement-remaining-usd");
+        expectClose(remainingUsd, settlement.remainingUsd, "remainingUsd");
 
-      const spentFcy = await readMoney(page, "settlement-spent-fcy");
-      expectClose(spentFcy, settlement.spentFcy, "spentFcy");
+        // ------------------------------------------------------------------
+        // 3. FCY row: advance / spent / remaining.
+        // ------------------------------------------------------------------
+        const advanceFcy = await readMoney(page, "settlement-advance-fcy");
+        expectClose(advanceFcy, settlement.advanceFcy, "advanceFcy");
 
-      const remainingFcy = await readMoney(page, "settlement-remaining-fcy");
-      expectClose(remainingFcy, settlement.remainingFcy, "remainingFcy");
+        const spentFcy = await readMoney(page, "settlement-spent-fcy");
+        expectClose(spentFcy, settlement.spentFcy, "spentFcy");
 
-      // ------------------------------------------------------------------
-      // 4. Stored-only fields: netExpenseUsd, returnedUsd, closingRate.
-      // ------------------------------------------------------------------
-      const netExpenseUsd = await readMoney(page, "settlement-net-expense-usd");
-      expectClose(netExpenseUsd, settlement.netExpenseUsd ?? 0, "netExpenseUsd");
+        const remainingFcy = await readMoney(page, "settlement-remaining-fcy");
+        expectClose(remainingFcy, settlement.remainingFcy, "remainingFcy");
 
-      const returnedUsd = await readMoney(page, "settlement-returned-usd");
-      expectClose(returnedUsd, settlement.returnedUsd ?? 0, "returnedUsd");
+        // ------------------------------------------------------------------
+        // 4. Stored-only fields: netExpenseUsd, returnedUsd, closingRate.
+        // ------------------------------------------------------------------
+        const netExpenseUsd = await readMoney(page, "settlement-net-expense-usd");
+        expectClose(netExpenseUsd, settlement.netExpenseUsd ?? 0, "netExpenseUsd");
 
-      if ((settlement.closingRate ?? 0) > 0) {
-        const closingRate = await readMoney(page, "settlement-closing-rate");
-        expectClose(closingRate, settlement.closingRate ?? 0, "closingRate");
+        const returnedUsd = await readMoney(page, "settlement-returned-usd");
+        expectClose(returnedUsd, settlement.returnedUsd ?? 0, "returnedUsd");
+
+        if ((settlement.closingRate ?? 0) > 0) {
+          const closingRate = await readMoney(page, "settlement-closing-rate");
+          expectClose(closingRate, settlement.closingRate ?? 0, "closingRate");
+        }
+
+        // ------------------------------------------------------------------
+        // 5. FCY currency code attribute.
+        // ------------------------------------------------------------------
+        await expect(
+          page.getByTestId("settlement-fcy-code"),
+          "FCY code attribute should match stored fcyCode",
+        ).toHaveAttribute("data-fcy", settlement.fcyCode);
+
+        // ------------------------------------------------------------------
+        // 6. Settlement direction badge.
+        // ------------------------------------------------------------------
+        const expectedDirection =
+          (settlement.settlementAmount ?? 0) > 0 ? "REIMBURSE" : "RETURN";
+        await expect(
+          page.getByTestId("settlement-direction"),
+          "direction badge should match stored settlementAmount sign",
+        ).toHaveAttribute("data-direction", expectedDirection);
+      } finally {
+        await apiFetch(page, "DELETE", `/trips/${tripId}`);
       }
-
-      // ------------------------------------------------------------------
-      // 5. FCY currency code attribute.
-      // ------------------------------------------------------------------
-      await expect(
-        page.getByTestId("settlement-fcy-code"),
-        "FCY code attribute should match stored fcyCode",
-      ).toHaveAttribute("data-fcy", settlement.fcyCode);
-
-      // ------------------------------------------------------------------
-      // 6. Settlement direction badge.
-      // ------------------------------------------------------------------
-      const expectedDirection =
-        (settlement.settlementAmount ?? 0) > 0 ? "REIMBURSE" : "RETURN";
-      await expect(
-        page.getByTestId("settlement-direction"),
-        "direction badge should match stored settlementAmount sign",
-      ).toHaveAttribute("data-direction", expectedDirection);
-    } finally {
-      await apiFetch(page, "DELETE", `/trips/${tripId}`);
-    }
-  },
-);
+    },
+  );
+});

@@ -1,4 +1,6 @@
 import { test, expect } from "@playwright/test";
+import * as path from "path";
+import * as os from "os";
 import { signInAs } from "./session";
 import { apiFetch, toIso, openAddExpenseModal, addExpenseViaFab } from "./helpers";
 
@@ -20,7 +22,11 @@ import { apiFetch, toIso, openAddExpenseModal, addExpenseViaFab } from "./helper
  *      img hides (CSS opacity → 0) while the expense row stays intact.
  *
  * Auth uses the backend-ticket path (signInAs) to bypass Clerk's
- * `needs_client_trust` guard in headless automation.
+ * `needs_client_trust` guard in headless automation.  A single sign-in is
+ * performed in beforeAll and saved as a Playwright storageState snapshot; all
+ * tests in this suite reuse that snapshot so the Clerk ticket exchange only
+ * happens once.  The DEV quick-login guard is also checked in beforeAll — the
+ * suite is skipped entirely if the DEV panel is absent (non-dev build).
  *
  * Profile guard: the employee user must have a `department` set or the app
  * redirects to /onboarding before reaching any trip page.  A PATCH /me call
@@ -29,6 +35,11 @@ import { apiFetch, toIso, openAddExpenseModal, addExpenseViaFab } from "./helper
 
 const EMPLOYEE_EMAIL = "magic.employee@example.com";
 
+const STORAGE_STATE_PATH = path.join(
+  os.tmpdir(),
+  "summary-thumbnails-clerk-state.json",
+);
+
 // Minimal valid 1×1 PNG — identical to the one used in receipt-upload.spec.ts.
 const PNG_1X1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
@@ -36,25 +47,15 @@ const PNG_1X1 = Buffer.from(
 );
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Shared setup helper
+// Shared setup helper (called per-test; creates a fresh trip each time)
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Sign in as the employee, ensure the profile is complete, stub the AI scan,
- * create a fresh trip with one image-receipt expense and one no-receipt expense,
- * and return the trip ID and the resolved expense objects.
+ * Stub the AI scan, create a fresh trip with one image-receipt expense and one
+ * no-receipt expense, and return the trip ID and the resolved expense objects.
+ * Sign-in is already handled by the shared storageState from beforeAll.
  */
 async function setupTripWithExpenses(page: Parameters<Parameters<typeof test>[1]>[0]) {
-  // DEV-only guard — skip on production bundles.
-  await page.goto("/sign-in", { waitUntil: "domcontentloaded" });
-  try {
-    await page.getByText(/DEV ·/).waitFor({ state: "visible", timeout: 10_000 });
-  } catch {
-    test.skip(true, "DEV quick-login panel not rendered — non-dev build.");
-  }
-
-  await signInAs(page, EMPLOYEE_EMAIL);
-
   // Ensure the employee profile is complete so the app does not redirect to
   // /onboarding before reaching the trip page.  Idempotent.
   await apiFetch(page, "PATCH", "/me", { department: "Finance" });
@@ -125,83 +126,111 @@ async function setupTripWithExpenses(page: Parameters<Parameters<typeof test>[1]
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Test 1: positive path — thumbnail visible; fallback icon visible
+// Suite
 // ─────────────────────────────────────────────────────────────────────────────
 
-test("summary page shows receipt thumbnail for image attachment and fallback icon when no receipt", async ({
-  page,
-}) => {
-  const { tripId, expenseWithReceipt, expenseNoReceipt } =
-    await setupTripWithExpenses(page);
+test.describe("Summary receipt thumbnails", () => {
+  test.use({ storageState: STORAGE_STATE_PATH });
 
-  try {
-    await page.goto(`/trips/${tripId}/summary`, { waitUntil: "domcontentloaded" });
-
-    // Both row containers must be present.
-    await expect(
-      page.getByTestId(`summary-expense-row-${expenseWithReceipt.id}`),
-    ).toBeVisible({ timeout: 15_000 });
-    await expect(
-      page.getByTestId(`summary-expense-row-${expenseNoReceipt.id}`),
-    ).toBeVisible();
-
-    // Expense WITH image receipt → the <img> thumbnail renders visibly.
-    await expect(
-      page.getByTestId(`summary-receipt-thumbnail-${expenseWithReceipt.id}`),
-    ).toBeVisible();
-
-    // Expense WITHOUT receipt → no img thumbnail, but the fallback icon container
-    // is present and visible (bg-muted Receipt icon, data-testid=summary-receipt-fallback-*).
-    await expect(
-      page.getByTestId(`summary-receipt-thumbnail-${expenseNoReceipt.id}`),
-    ).toHaveCount(0);
-    await expect(
-      page.getByTestId(`summary-receipt-fallback-${expenseNoReceipt.id}`),
-    ).toBeVisible();
-  } finally {
-    try {
-      await apiFetch(page, "DELETE", `/trips/${tripId}`);
-    } catch {
-      // context may already be closed
+  test.beforeAll(async ({ browser }) => {
+    // DEV-only guard — skip on production bundles.
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.goto("/sign-in", { waitUntil: "domcontentloaded" });
+    const devPanelVisible = await page
+      .getByText(/DEV ·/)
+      .waitFor({ state: "visible", timeout: 10_000 })
+      .then(() => true)
+      .catch(() => false);
+    if (!devPanelVisible) {
+      await context.close();
+      test.skip(true, "DEV quick-login panel not rendered — non-dev build.");
+      return;
     }
-  }
-});
+    await signInAs(page, EMPLOYEE_EMAIL);
+    await context.storageState({ path: STORAGE_STATE_PATH });
+    await context.close();
+  });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Test 2: onError path — broken image URL hides the thumbnail
-// ─────────────────────────────────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────────────────
+  // Test 1: positive path — thumbnail visible; fallback icon visible
+  // ─────────────────────────────────────────────────────────────────────────
 
-test("summary page hides thumbnail and shows fallback icon when receipt image fails to load", async ({
-  page,
-}) => {
-  const { tripId, expenseWithReceipt } = await setupTripWithExpenses(page);
+  test("summary page shows receipt thumbnail for image attachment and fallback icon when no receipt", async ({
+    page,
+  }) => {
+    const { tripId, expenseWithReceipt, expenseNoReceipt } =
+      await setupTripWithExpenses(page);
 
-  try {
-    // Intercept all object-storage requests to simulate a broken image URL.
-    // The route is registered before navigation so every image request during
-    // the page load gets a 404 response.
-    await page.route("**/api/storage/**", (route) =>
-      route.fulfill({ status: 404, body: "not found" }),
-    );
-
-    await page.goto(`/trips/${tripId}/summary`, { waitUntil: "domcontentloaded" });
-
-    // The expense row must still render (no crash from a failed image).
-    await expect(
-      page.getByTestId(`summary-expense-row-${expenseWithReceipt.id}`),
-    ).toBeVisible({ timeout: 15_000 });
-
-    // The onError handler sets opacity: 0 on the failed <img>.
-    // `toHaveCSS` checks the computed style, catching both inline and applied styles.
-    const thumbnail = page.getByTestId(
-      `summary-receipt-thumbnail-${expenseWithReceipt.id}`,
-    );
-    await expect(thumbnail).toHaveCSS("opacity", "0");
-  } finally {
     try {
-      await apiFetch(page, "DELETE", `/trips/${tripId}`);
-    } catch {
-      // context may already be closed
+      await page.goto(`/trips/${tripId}/summary`, { waitUntil: "domcontentloaded" });
+
+      // Both row containers must be present.
+      await expect(
+        page.getByTestId(`summary-expense-row-${expenseWithReceipt.id}`),
+      ).toBeVisible({ timeout: 15_000 });
+      await expect(
+        page.getByTestId(`summary-expense-row-${expenseNoReceipt.id}`),
+      ).toBeVisible();
+
+      // Expense WITH image receipt → the <img> thumbnail renders visibly.
+      await expect(
+        page.getByTestId(`summary-receipt-thumbnail-${expenseWithReceipt.id}`),
+      ).toBeVisible();
+
+      // Expense WITHOUT receipt → no img thumbnail, but the fallback icon container
+      // is present and visible (bg-muted Receipt icon, data-testid=summary-receipt-fallback-*).
+      await expect(
+        page.getByTestId(`summary-receipt-thumbnail-${expenseNoReceipt.id}`),
+      ).toHaveCount(0);
+      await expect(
+        page.getByTestId(`summary-receipt-fallback-${expenseNoReceipt.id}`),
+      ).toBeVisible();
+    } finally {
+      try {
+        await apiFetch(page, "DELETE", `/trips/${tripId}`);
+      } catch {
+        // context may already be closed
+      }
     }
-  }
+  });
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Test 2: onError path — broken image URL hides the thumbnail
+  // ─────────────────────────────────────────────────────────────────────────
+
+  test("summary page hides thumbnail and shows fallback icon when receipt image fails to load", async ({
+    page,
+  }) => {
+    const { tripId, expenseWithReceipt } = await setupTripWithExpenses(page);
+
+    try {
+      // Intercept all object-storage requests to simulate a broken image URL.
+      // The route is registered before navigation so every image request during
+      // the page load gets a 404 response.
+      await page.route("**/api/storage/**", (route) =>
+        route.fulfill({ status: 404, body: "not found" }),
+      );
+
+      await page.goto(`/trips/${tripId}/summary`, { waitUntil: "domcontentloaded" });
+
+      // The expense row must still render (no crash from a failed image).
+      await expect(
+        page.getByTestId(`summary-expense-row-${expenseWithReceipt.id}`),
+      ).toBeVisible({ timeout: 15_000 });
+
+      // The onError handler sets opacity: 0 on the failed <img>.
+      // `toHaveCSS` checks the computed style, catching both inline and applied styles.
+      const thumbnail = page.getByTestId(
+        `summary-receipt-thumbnail-${expenseWithReceipt.id}`,
+      );
+      await expect(thumbnail).toHaveCSS("opacity", "0");
+    } finally {
+      try {
+        await apiFetch(page, "DELETE", `/trips/${tripId}`);
+      } catch {
+        // context may already be closed
+      }
+    }
+  });
 });
