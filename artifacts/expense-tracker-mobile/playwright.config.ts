@@ -73,6 +73,7 @@ const chromiumExecutable = findChromiumExecutable();
 export default defineConfig({
   testDir: "./e2e",
   timeout: 60_000,
+  globalTimeout: 600_000,
   expect: { timeout: 15_000 },
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
