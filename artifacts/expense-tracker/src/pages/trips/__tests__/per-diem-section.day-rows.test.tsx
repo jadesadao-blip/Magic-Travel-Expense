@@ -51,6 +51,7 @@ function formatRate(val: number): string {
 // Controlled spies — defined before vi.mock so the factory closures capture them.
 // ---------------------------------------------------------------------------
 const mockUseGetTripPerDiem = vi.fn();
+const mockGenerateMutateAsync = vi.fn();
 const mockPatchMutateAsync = vi.fn();
 const mockInvalidateQueries = vi.fn();
 const mockToast = vi.fn();
@@ -61,7 +62,7 @@ const mockToast = vi.fn();
 
 vi.mock("@workspace/api-client-react", () => ({
   useGetTripPerDiem: (...args: unknown[]) => mockUseGetTripPerDiem(...args),
-  useGeneratePerDiem: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useGeneratePerDiem: () => ({ mutateAsync: mockGenerateMutateAsync, isPending: false }),
   usePatchPerDiemRecord: () => ({
     mutateAsync: mockPatchMutateAsync,
     isPending: false,
@@ -855,6 +856,65 @@ describe("PerDiemSection — rate edit flow", () => {
       expect(mockInvalidateQueries).toHaveBeenCalledWith({
         queryKey: ["tripPerDiem", 10],
       }),
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tests: generate button
+// ---------------------------------------------------------------------------
+
+describe("PerDiemSection — generate button", () => {
+  beforeEach(() => {
+    mockGenerateMutateAsync.mockClear();
+    mockInvalidateQueries.mockClear();
+    mockToast.mockClear();
+  });
+
+  it("button is not rendered when enabled=false", () => {
+    renderSection(makeSummary({ enabled: false, byUser: [] }));
+    expect(screen.queryByTestId("button-generate-per-diem")).toBeNull();
+  });
+
+  it("calls generateMutation.mutateAsync with { tripId: 10 } when clicked", async () => {
+    mockGenerateMutateAsync.mockResolvedValue({ generated: 3 });
+    renderSection(makeSummary({ byUser: [] }));
+
+    fireEvent.click(screen.getByTestId("button-generate-per-diem"));
+
+    await waitFor(() =>
+      expect(mockGenerateMutateAsync).toHaveBeenCalledWith({ tripId: 10 }),
+    );
+  });
+
+  it("shows the success toast with the generated count on success", async () => {
+    mockGenerateMutateAsync.mockResolvedValue({ generated: 5 });
+    renderSection(makeSummary({ byUser: [] }));
+
+    fireEvent.click(screen.getByTestId("button-generate-per-diem"));
+
+    await waitFor(() =>
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          description: "ສ້າງ 5 ລາຍການ",
+        }),
+      ),
+    );
+    expect(mockToast).not.toHaveBeenCalledWith(
+      expect.objectContaining({ variant: "destructive" }),
+    );
+  });
+
+  it("shows the destructive toast when generateMutation.mutateAsync rejects", async () => {
+    mockGenerateMutateAsync.mockRejectedValue(new Error("server error"));
+    renderSection(makeSummary({ byUser: [] }));
+
+    fireEvent.click(screen.getByTestId("button-generate-per-diem"));
+
+    await waitFor(() =>
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({ variant: "destructive" }),
+      ),
     );
   });
 });
