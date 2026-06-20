@@ -107,9 +107,7 @@ export default function Onboarding() {
     <div className="min-h-screen bg-background flex flex-col items-center justify-center px-4 py-10">
       <div className="w-full max-w-md space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
         <div className="flex flex-col items-center gap-4">
-          <div className="w-16 h-16 bg-primary rounded-sm shadow-[0_0_24px_-2px_hsl(var(--primary)/0.6)] flex items-center justify-center">
-            <span className="text-primary-foreground font-black text-2xl">MT</span>
-          </div>
+          <img src="/logo.png" alt="Magic Travel Expense Manager" className="h-20 w-20 rounded-2xl" />
           <div className="text-center space-y-1">
             <h1 className="text-2xl font-bold tracking-tight">ຕື່ມຂໍ້ມູນໂປຣໄຟລ໌</h1>
             <p className="text-sm text-muted-foreground">
