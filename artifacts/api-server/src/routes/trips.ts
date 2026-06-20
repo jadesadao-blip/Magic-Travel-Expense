@@ -364,7 +364,7 @@ router.post("/trips", requireAuth, async (req, res): Promise<void> => {
     .status(201)
     .json(
       GetTripResponse.parse(
-        buildTripDetail(trip, req.appUser!.fullName, budgetMap.get(trip.id) ?? 0, 0, serializedCategories),
+        buildTripDetail(trip, req.appUser!.fullName, budgetMap.get(trip.id) ?? 0, 0, serializedCategories, "OWNER"),
       ),
     );
 });
@@ -375,8 +375,9 @@ function buildTripDetail(
   totalBudget: number,
   totalSpent: number,
   categories: ReturnType<typeof serializeCategory>[],
+  myRole?: "OWNER" | "EDITOR" | "VIEWER" | null,
 ) {
-  return { ...serializeTrip(trip, ownerName, totalBudget, totalSpent), categories };
+  return { ...serializeTrip(trip, ownerName, totalBudget, totalSpent), categories, myRole: myRole ?? null };
 }
 
 router.get("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
@@ -422,6 +423,7 @@ router.get("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
         totalBudget,
         tripSpent.get(row.trip.id) ?? 0,
         serializedCategories,
+        viewRole,
       ),
     ),
   );

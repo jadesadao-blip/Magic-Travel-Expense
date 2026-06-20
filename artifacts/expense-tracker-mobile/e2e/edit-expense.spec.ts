@@ -235,9 +235,11 @@ test("tapping an expense row opens the edit modal pre-filled with the expense's 
       description,
     );
 
-    // Amount field is pre-filled with the seeded amount.
+    // Amount field is pre-filled with the seeded amount. The input formats the
+    // value with commas (e.g. 123000 → "123,000"), so match against the
+    // formatted string rather than the raw number.
     await expect(page.getByTestId("input-amount")).toHaveValue(
-      String(amountPaid),
+      amountPaid.toLocaleString("en-US"),
     );
 
     // Close the modal before cleanup.
@@ -260,7 +262,9 @@ test("closing the edit modal without saving leaves the expense unchanged", async
 
     const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
     await expect(expenseRow).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText(description)).toBeVisible();
+    // The description may appear in multiple places (e.g. expense row AND a
+    // trip-ledger card), so scope the assertion to the expense row itself.
+    await expect(expenseRow.getByText(description)).toBeVisible();
 
     // Open the edit modal.
     await expenseRow.click();
@@ -279,8 +283,9 @@ test("closing the edit modal without saving leaves the expense unchanged", async
       timeout: 10_000,
     });
 
-    // The timeline still shows the original description.
-    await expect(page.getByText(description)).toBeVisible({ timeout: 10_000 });
+    // The timeline still shows the original description (scoped to the expense
+    // row to avoid strict-mode failures when description text appears elsewhere).
+    await expect(expenseRow.getByText(description)).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText("This edit should not persist")).toBeHidden();
 
     // Verify via the API that the expense is truly unchanged.
@@ -338,8 +343,10 @@ test("editing description and amount then saving is reflected in the timeline", 
     // The modal closes on a successful save.
     await expect(saveButton).toBeHidden({ timeout: 20_000 });
 
-    // The timeline row now shows the updated description.
-    await expect(page.getByText(updatedDescription)).toBeVisible({
+    // The timeline row now shows the updated description. Scope to the expense
+    // row to avoid strict-mode failures when description text also appears in
+    // other page components (e.g. TripLedgerCard).
+    await expect(expenseRow.getByText(updatedDescription)).toBeVisible({
       timeout: 15_000,
     });
     await expect(page.getByText(originalDescription)).toBeHidden();
@@ -362,6 +369,163 @@ test("editing description and amount then saving is reflected in the timeline", 
     expect(expense, "updated expense must exist in timeline API").toBeTruthy();
     expect(expense!.description).toBe(updatedDescription);
     expect(expense!.amountPaid).toBe(Number(updatedAmount));
+  } finally {
+    await apiFetch(page, "DELETE", `/trips/${tripId}`);
+  }
+});
+
+test("editing the category and saving is reflected in the expense timeline", async ({
+  page,
+}) => {
+  await signInAs(page, EMPLOYEE_EMAIL);
+
+  const CATEGORY_NAME = "ອາຫານ";
+  const description = `Category-edit check ${Date.now()}`;
+
+  // Seed a trip with one category so the picker has an option to select.
+  const tripRes = await apiFetch<{
+    id: number;
+    categories: Array<{ id: number }>;
+  }>(page, "POST", "/trips", {
+    tripName: `Category Edit E2E ${Date.now()}`,
+    destination: "Vientiane",
+    startDate: toIso(-5),
+    endDate: toIso(5),
+    baseCurrency: "LAK",
+    exchangeRates: [],
+    categories: [
+      { categoryName: CATEGORY_NAME, allocatedAmount: 500_000, currency: "LAK" },
+    ],
+  });
+  expect(tripRes.status).toBe(201);
+  const tripId = tripRes.json!.id;
+  const categoryId = tripRes.json!.categories[0].id;
+
+  // Seed an expense with no category.
+  const expenseRes = await apiFetch<{ id: number }>(
+    page,
+    "POST",
+    `/trips/${tripId}/expenses`,
+    {
+      description,
+      expenseDate: toIso(0),
+      amountPaid: 50_000,
+      currency: "LAK",
+      exchangeRate: 1,
+      isNoBill: false,
+    },
+  );
+  expect(expenseRes.status).toBe(201);
+  const expenseId = expenseRes.json!.id;
+
+  try {
+    await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+
+    const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
+    await expect(expenseRow).toBeVisible({ timeout: 20_000 });
+
+    // Open the edit modal.
+    await expenseRow.click();
+    await expect(page.getByText("ແກ້ໄຂລາຍຈ່າຍ")).toBeVisible({
+      timeout: 10_000,
+    });
+
+    // Open the category select and pick the category.
+    await page.getByTestId("select-category").click();
+    await page.getByRole("option", { name: CATEGORY_NAME }).click();
+
+    // Save.
+    const saveButton = page.getByTestId("button-save-expense");
+    await saveButton.click();
+    await expect(saveButton).toBeHidden({ timeout: 20_000 });
+
+    // Verify via the timeline API that categoryId is persisted.
+    const timelineRes = await apiFetch<
+      Array<{
+        expenses: Array<{ id: number; categoryId: number | null }>;
+      }>
+    >(page, "GET", `/trips/${tripId}/timeline`);
+    expect(timelineRes.status).toBe(200);
+    const expense = timelineRes
+      .json!.flatMap((d) => d.expenses)
+      .find((e) => e.id === expenseId);
+    expect(expense, "updated expense must exist in timeline API").toBeTruthy();
+    expect(expense!.categoryId).toBe(categoryId);
+  } finally {
+    await apiFetch(page, "DELETE", `/trips/${tripId}`);
+  }
+});
+
+test("editing the currency and saving is reflected in the expense timeline", async ({
+  page,
+}) => {
+  await signInAs(page, EMPLOYEE_EMAIL);
+
+  const description = `Currency-edit check ${Date.now()}`;
+
+  // Seed a trip with a USD exchange rate so USD appears in the currency picker.
+  const tripRes = await apiFetch<{ id: number }>(page, "POST", "/trips", {
+    tripName: `Currency Edit E2E ${Date.now()}`,
+    destination: "Overseas",
+    startDate: toIso(-5),
+    endDate: toIso(5),
+    baseCurrency: "LAK",
+    exchangeRates: [{ currency: "USD", rate: 20_000 }],
+    categories: [],
+  });
+  expect(tripRes.status).toBe(201);
+  const tripId = tripRes.json!.id;
+
+  // Seed an expense in LAK.
+  const expenseRes = await apiFetch<{ id: number }>(
+    page,
+    "POST",
+    `/trips/${tripId}/expenses`,
+    {
+      description,
+      expenseDate: toIso(0),
+      amountPaid: 100_000,
+      currency: "LAK",
+      exchangeRate: 1,
+      isNoBill: false,
+    },
+  );
+  expect(expenseRes.status).toBe(201);
+  const expenseId = expenseRes.json!.id;
+
+  try {
+    await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+
+    const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
+    await expect(expenseRow).toBeVisible({ timeout: 20_000 });
+
+    // Open the edit modal.
+    await expenseRow.click();
+    await expect(page.getByText("ແກ້ໄຂລາຍຈ່າຍ")).toBeVisible({
+      timeout: 10_000,
+    });
+
+    // Open the currency select and switch to USD.
+    await page.getByTestId("select-currency").click();
+    await page.getByRole("option", { name: "USD" }).click();
+
+    // Save.
+    const saveButton = page.getByTestId("button-save-expense");
+    await saveButton.click();
+    await expect(saveButton).toBeHidden({ timeout: 20_000 });
+
+    // Verify via the timeline API that currency is persisted as USD.
+    const timelineRes = await apiFetch<
+      Array<{
+        expenses: Array<{ id: number; currency: string }>;
+      }>
+    >(page, "GET", `/trips/${tripId}/timeline`);
+    expect(timelineRes.status).toBe(200);
+    const expense = timelineRes
+      .json!.flatMap((d) => d.expenses)
+      .find((e) => e.id === expenseId);
+    expect(expense, "updated expense must exist in timeline API").toBeTruthy();
+    expect(expense!.currency).toBe("USD");
   } finally {
     await apiFetch(page, "DELETE", `/trips/${tripId}`);
   }
