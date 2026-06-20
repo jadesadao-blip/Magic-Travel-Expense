@@ -1290,6 +1290,19 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
                       D{day.dayNumber}
                     </span>
                     <span className="flex-1 text-muted-foreground/60 text-[10px]">{dateLabel}</span>
+                    {day.expenses.length > 0 && (() => {
+                      const totals = day.expenses.reduce<Record<string, number>>((acc, exp) => {
+                        const k = exp.categoryName ?? "ອື່ນໆ";
+                        acc[k] = (acc[k] ?? 0) + exp.amountLak;
+                        return acc;
+                      }, {});
+                      const top = Object.entries(totals).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([name]) => name);
+                      return top.map((name) => (
+                        <span key={name} className="shrink-0 text-[8px] font-medium px-1 py-0.5 rounded bg-muted/60 text-muted-foreground/70 leading-none max-w-[52px] truncate">
+                          {name}
+                        </span>
+                      ));
+                    })()}
                     {day.expenses.length > 0 && (
                       <span className="text-[9px] text-muted-foreground/50 tabular-nums shrink-0">
                         {day.expenses.length}x

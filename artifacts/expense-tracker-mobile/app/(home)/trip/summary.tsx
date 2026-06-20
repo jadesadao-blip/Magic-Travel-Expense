@@ -913,6 +913,21 @@ export default function TripSummaryScreen() {
                 >
                   <Text style={s.dayLabel}>ວັນທີ {day.dayNumber}</Text>
                   <Text style={s.dayDate}>{day.date}</Text>
+                  {day.expenses.length > 0 && (() => {
+                    const totals = day.expenses.reduce<Record<string, number>>((acc, exp) => {
+                      const k = exp.categoryName ?? "ອື່ນໆ";
+                      acc[k] = (acc[k] ?? 0) + exp.amountLak;
+                      return acc;
+                    }, {});
+                    const top = Object.entries(totals).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([name]) => name);
+                    return (
+                      <View style={s.dayCategoryChips}>
+                        {top.map((name) => (
+                          <Text key={name} style={s.dayCategoryChip} numberOfLines={1}>{name}</Text>
+                        ))}
+                      </View>
+                    );
+                  })()}
                   <View style={s.dayRight}>
                     {day.expenses.length > 0 && (
                       <Text style={s.dayCount}>{day.expenses.length} ລາຍການ</Text>
@@ -1221,6 +1236,22 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontFamily: "NotoSansLao_400Regular",
       fontSize: 11,
       color: colors.mutedForeground,
+    },
+    dayCategoryChips: {
+      flexDirection: "row",
+      gap: 4,
+      alignItems: "center",
+    },
+    dayCategoryChip: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 9,
+      color: colors.mutedForeground,
+      backgroundColor: colors.muted,
+      paddingHorizontal: 5,
+      paddingVertical: 2,
+      borderRadius: 4,
+      overflow: "hidden",
+      maxWidth: 56,
     },
     dayAmount: {
       fontFamily: "NotoSansLao_700Bold",
