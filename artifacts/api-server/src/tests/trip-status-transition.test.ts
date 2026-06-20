@@ -721,6 +721,32 @@ describe("POST /api/trips/:tripId/status — APPROVED → CLEARED", () => {
   });
 
   // -------------------------------------------------------------------------
+  // Validation: BANK_TRANSFER requires a bankReference
+  // -------------------------------------------------------------------------
+
+  it("returns 400 when BANK_TRANSFER is submitted without a bankReference", async () => {
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "BANK_TRANSFER" });
+
+    expect(res.status).toBe(400);
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  // -------------------------------------------------------------------------
+  // Validation: SALARY_DEDUCTION requires a paymentNote
+  // -------------------------------------------------------------------------
+
+  it("returns 400 when SALARY_DEDUCTION is submitted without a paymentNote", async () => {
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({ status: "CLEARED", paymentMethod: "SALARY_DEDUCTION" });
+
+    expect(res.status).toBe(400);
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  // -------------------------------------------------------------------------
   // Access control: non-FINANCE EMPLOYEE cannot clear
   // -------------------------------------------------------------------------
 
