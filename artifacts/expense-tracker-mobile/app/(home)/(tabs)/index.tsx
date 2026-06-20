@@ -111,6 +111,7 @@ function TripCard({ trip, onPress }: { trip: Trip; onPress: () => void }) {
   const colors = useColors();
   const s = cardStyles(colors);
   const pct = trip.totalBudget > 0 ? Math.min(trip.totalSpent / trip.totalBudget, 1) : 0;
+  const budgetPct = trip.totalBudget > 0 ? Math.round((trip.totalSpent / trip.totalBudget) * 100) : 0;
   const isOver = trip.totalSpent > trip.totalBudget;
 
   const barColor = isOver
@@ -149,11 +150,17 @@ function TripCard({ trip, onPress }: { trip: Trip; onPress: () => void }) {
       </View>
 
       {trip.totalBudget > 0 && (
-        <Text style={[s.remainingLabel, isOver && s.remainingLabelOver]}>
-          {isOver
-            ? `${formatLak(trip.totalSpent - trip.totalBudget)} ເກີນງົບ`
-            : `${formatLak(trip.totalBudget - trip.totalSpent)} ຍັງໃຊ້ໄດ້`}
-        </Text>
+        <View style={s.remainingRow}>
+          <Text style={[s.remainingLabel, isOver && s.remainingLabelOver]}>
+            {isOver
+              ? `${formatLak(trip.totalSpent - trip.totalBudget)} ເກີນງົບ`
+              : `${formatLak(trip.totalBudget - trip.totalSpent)} ຍັງໃຊ້ໄດ້`}
+          </Text>
+          <Text style={s.remainingSep}>·</Text>
+          <Text style={[s.remainingPct, isOver && s.remainingLabelOver]}>
+            {budgetPct}% {isOver ? "ເກີນ" : "ຂອງງົບ"}
+          </Text>
+        </View>
       )}
 
       <View style={s.footer}>
@@ -508,15 +515,31 @@ function cardStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontSize: 12,
       color: colors.mutedForeground,
     },
+    remainingRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      marginTop: 4,
+      marginBottom: 6,
+    },
     remainingLabel: {
       fontFamily: "NotoSansLao_600SemiBold",
       fontSize: 11,
       color: colors.mutedForeground,
-      marginTop: 4,
-      marginBottom: 6,
     },
     remainingLabelOver: {
       color: colors.destructive,
+    },
+    remainingSep: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 10,
+      color: colors.mutedForeground,
+      opacity: 0.6,
+    },
+    remainingPct: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 10,
+      color: colors.mutedForeground,
     },
     overBudgetBadge: {
       flexDirection: "row",
