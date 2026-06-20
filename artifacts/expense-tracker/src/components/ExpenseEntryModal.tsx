@@ -194,7 +194,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
           const actual = formatMoney(w.actualLak);
           toast({
             variant: "destructive",
-            title: `⚠️ ເກີນງົບ: ${w.categoryName}`,
+            title: `⚠️ ເກີນງົບ: ${w.categoryName ?? "ໝວດໝູ່"}`,
             description: `ໃຊ້ ${actual} / ງົບ ${allocated} (+${w.overagePercent}%)`,
             duration: Infinity,
           });

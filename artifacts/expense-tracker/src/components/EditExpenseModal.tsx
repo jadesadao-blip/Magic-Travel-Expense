@@ -229,7 +229,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
           const w = data.budgetWarning;
           toast({
             variant: "destructive",
-            title: `⚠️ ເກີນງົບ: ${w.categoryName}`,
+            title: `⚠️ ເກີນງົບ: ${w.categoryName ?? "ໝວດໝູ່"}`,
             description: `ໃຊ້ ${formatMoney(w.actualLak)} / ງົບ ${formatMoney(w.allocatedLak)} (+${w.overagePercent}%)`,
             duration: Infinity,
           });

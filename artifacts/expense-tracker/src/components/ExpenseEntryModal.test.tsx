@@ -667,4 +667,56 @@ describe("ExpenseEntryModal — budget warning toast", () => {
     );
     expect(warning).toBeUndefined();
   });
+
+  it("falls back to generic label when categoryName is null", async () => {
+    const user = userEvent.setup();
+    mocks.createFn.mockResolvedValue({
+      budgetWarning: {
+        categoryName: null,
+        allocatedLak: 1_000_000,
+        actualLak: 1_300_000,
+        overagePercent: 30,
+      },
+    });
+
+    renderModal();
+    await user.type(screen.getByTestId("input-amount"), "100");
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    await waitFor(() => {
+      const calls = mocks.toastFn.mock.calls.map((c: unknown[]) => c[0] as Record<string, unknown>);
+      const warning = calls.find(
+        (c) => c.variant === "destructive" && String(c.title).includes("ເກີນງົບ"),
+      );
+      expect(warning).toBeDefined();
+      expect(String(warning!.title)).toContain("ໝວດໝູ່");
+      expect(String(warning!.title)).not.toContain("undefined");
+      expect(String(warning!.title)).not.toContain("null");
+    });
+  });
+
+  it("falls back to generic label when categoryName is undefined", async () => {
+    const user = userEvent.setup();
+    mocks.createFn.mockResolvedValue({
+      budgetWarning: {
+        allocatedLak: 800_000,
+        actualLak: 900_000,
+        overagePercent: 12,
+      },
+    });
+
+    renderModal();
+    await user.type(screen.getByTestId("input-amount"), "100");
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    await waitFor(() => {
+      const calls = mocks.toastFn.mock.calls.map((c: unknown[]) => c[0] as Record<string, unknown>);
+      const warning = calls.find(
+        (c) => c.variant === "destructive" && String(c.title).includes("ເກີນງົບ"),
+      );
+      expect(warning).toBeDefined();
+      expect(String(warning!.title)).toContain("ໝວດໝູ່");
+      expect(String(warning!.title)).not.toContain("undefined");
+    });
+  });
 });
