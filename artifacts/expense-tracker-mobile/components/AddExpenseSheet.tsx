@@ -483,6 +483,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
                   </Pressable>
 
                   <Pressable
+                    testID="mode-no-bill"
                     style={({ pressed }) => [
                       s.modeBtn,
                       s.modeNoBill,
@@ -543,6 +544,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
 
           {mode !== "SELECT" && !scanning && (
             <Pressable
+              testID="add-expense-submit"
               style={({ pressed }) => [
                 s.submitBtn,
                 isSubmitting && s.disabled,
@@ -665,6 +667,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
           <View style={{ flex: 2 }}>
             <Text style={s.label}>ຈຳນວນ *</Text>
             <TextInput
+              testID="expense-amount-input"
               style={[s.input, focusedField === "amount" && s.inputFocused]}
               value={amount}
               onChangeText={setAmount}
