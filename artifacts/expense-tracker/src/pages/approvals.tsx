@@ -18,7 +18,7 @@ const formatMoney = (val: number) =>
 
 export default function ApprovalsPage() {
   const { data: tripsPage, isLoading } = useListTrips(undefined, {
-    query: { queryKey: getListTripsQueryKey() },
+    query: { queryKey: getListTripsQueryKey(), refetchInterval: 30_000 },
   });
 
   const submittedTrips = (tripsPage?.data ?? [] as Trip[]).filter((t: Trip) => t.status === "SUBMITTED");
