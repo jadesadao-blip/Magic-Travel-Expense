@@ -226,7 +226,7 @@ export default function TripDetail() {
 
   const { data: collaborators = [], refetch: refetchCollaborators } = useGetTripCollaborators(
     tripId,
-    { query: { queryKey: getGetTripCollaboratorsQueryKey(tripId), enabled: !!tripId } },
+    { query: { queryKey: getGetTripCollaboratorsQueryKey(tripId), enabled: !!tripId, refetchInterval: 30_000 } },
   );
 
   const addCollaboratorMutation = useAddTripCollaborator({
@@ -265,6 +265,7 @@ export default function TripDetail() {
   const { data: statusHistory = [] } = useQuery<TripStatusHistoryItem[]>({
     queryKey: ["trip-status-history", tripId],
     enabled: !!tripId,
+    refetchInterval: 30_000,
     queryFn: async () => {
       const res = await fetch(`/api/trips/${tripId}/history`);
       if (!res.ok) throw new Error(`history: ${res.status}`);
