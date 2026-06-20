@@ -213,7 +213,13 @@ test(
       await descInput.fill("Over-budget expense");
 
       // Fill in amount — 20 000 LAK pushes the total to 110 000 (110 %).
-      await page.locator('[placeholder="0.00"]').fill("20000");
+      await page.evaluate((value) => {
+        const el = document.querySelector('[placeholder="0.00"]') as HTMLInputElement | null;
+        if (!el) throw new Error("amount input not found");
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+        setter?.call(el, value);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      }, "20000");
 
       // The remark field is required when isNoBill=true.
       await page.locator('[placeholder="ລະບຸເຫດຜົນທີ່ບໍ່ມີໃບບິນ"]').fill("test reason");
@@ -314,10 +320,24 @@ test(
       await expect(amountInput).toBeVisible({ timeout: 5_000 });
 
       // Change the amount to 110 000 LAK — pushes the category total to
+<<<<<<< HEAD
       // 110 000 / 100 000 LAK (+10 %). FormFields is now called as a plain
       // function so inputs no longer remount on parent state changes — standard
       // fill() reliably triggers onChangeText.
       await amountInput.fill("110000");
+=======
+      // 110 000 / 100 000 LAK (+10 %). Use the React native-input-setter
+      // pattern to reliably trigger onChangeText in React Native Web controlled
+      // inputs (fill/pressSequentially can silently fail due to FormFields
+      // remounting on every parent state change).
+      await page.evaluate((value) => {
+        const el = document.querySelector('[placeholder="0.00"]') as HTMLInputElement | null;
+        if (!el) throw new Error("amount input not found");
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+        setter?.call(el, value);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      }, "110000");
+>>>>>>> ed45c7c (Guard against missing category name on mobile budget warning)
 
       // Register a one-shot dialog handler before submitting.
       const dialogPromise = new Promise<string>((resolve) => {

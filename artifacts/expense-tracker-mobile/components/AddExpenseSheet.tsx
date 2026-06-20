@@ -382,7 +382,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
         const w = budgetWarning;
         const fmt = (v: number) => new Intl.NumberFormat("en-LA", { maximumFractionDigits: 0 }).format(v) + " ₭";
         showAlert(
-          `⚠️ ເກີນງົບ: ${w.categoryName}`,
+          `⚠️ ເກີນງົບ: ${w.categoryName ?? "ໝວດໝູ່"}`,
           `ໃຊ້ ${fmt(w.actualLak)} / ງົບ ${fmt(w.allocatedLak)} (+${w.overagePercent}%)`
         );
       }

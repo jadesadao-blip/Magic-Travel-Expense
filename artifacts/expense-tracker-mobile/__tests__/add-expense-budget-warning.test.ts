@@ -33,10 +33,13 @@
  *   ✓ Shows formatted LAK amounts in the alert body
  *   ✓ Does NOT show a budget-warning alert when budgetWarning is absent
  *   ✓ Does NOT show a budget-warning alert when budgetWarning is null
+ *   ✓ Falls back to "ໝວດໝູ່" in title when categoryName is null
+ *   ✓ Falls back to "ໝວດໝູ່" in title when categoryName is undefined
  *
  * Covered scenarios (edit mode)
  *   ✓ Shows warning alert with category name in title when budgetWarning present
  *   ✓ Does NOT show a budget-warning alert when budgetWarning is absent
+ *   ✓ Falls back to "ໝວດໝູ່" in title when categoryName is null
  */
 
 import { showAlert } from "../utils/alert";
@@ -54,7 +57,7 @@ const mockShowAlert = showAlert as jest.MockedFunction<typeof showAlert>;
 // ---------------------------------------------------------------------------
 
 type BudgetWarning = {
-  categoryName: string;
+  categoryName: string | null | undefined;
   allocatedLak: number;
   actualLak: number;
   overagePercent: number;
@@ -66,7 +69,7 @@ function handleBudgetWarning(budgetWarning: BudgetWarning | null | undefined): v
     const fmt = (v: number) =>
       new Intl.NumberFormat("en-LA", { maximumFractionDigits: 0 }).format(v) + " ₭";
     showAlert(
-      `⚠️ ເກີນງົບ: ${w.categoryName}`,
+      `⚠️ ເກີນງົບ: ${w.categoryName ?? "ໝວດໝູ່"}`,
       `ໃຊ້ ${fmt(w.actualLak)} / ງົບ ${fmt(w.allocatedLak)} (+${w.overagePercent}%)`
     );
   }
@@ -154,6 +157,34 @@ describe("AddExpenseSheet — budget warning alert (create mode)", () => {
     expect(body).toContain("100%");
     expect(body).toContain("₭");
   });
+
+  it('falls back to "ໝວດໝູ່" in the alert title when categoryName is null', () => {
+    handleBudgetWarning({
+      categoryName: null,
+      allocatedLak: 1_000_000,
+      actualLak: 1_200_000,
+      overagePercent: 20,
+    });
+
+    expect(mockShowAlert).toHaveBeenCalledTimes(1);
+    const [title] = mockShowAlert.mock.calls[0];
+    expect(title).toContain("ເກີນງົບ");
+    expect(title).toContain("ໝວດໝູ່");
+  });
+
+  it('falls back to "ໝວດໝູ່" in the alert title when categoryName is undefined', () => {
+    handleBudgetWarning({
+      categoryName: undefined,
+      allocatedLak: 1_000_000,
+      actualLak: 1_200_000,
+      overagePercent: 20,
+    });
+
+    expect(mockShowAlert).toHaveBeenCalledTimes(1);
+    const [title] = mockShowAlert.mock.calls[0];
+    expect(title).toContain("ເກີນງົບ");
+    expect(title).toContain("ໝວດໝູ່");
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -183,5 +214,19 @@ describe("AddExpenseSheet — budget warning alert (edit mode)", () => {
     handleBudgetWarning(undefined);
 
     expect(mockShowAlert).not.toHaveBeenCalled();
+  });
+
+  it('falls back to "ໝວດໝູ່" in the alert title when categoryName is null', () => {
+    handleBudgetWarning({
+      categoryName: null,
+      allocatedLak: 3_000_000,
+      actualLak: 3_600_000,
+      overagePercent: 20,
+    });
+
+    expect(mockShowAlert).toHaveBeenCalledTimes(1);
+    const [title] = mockShowAlert.mock.calls[0];
+    expect(title).toContain("ເກີນງົບ");
+    expect(title).toContain("ໝວດໝູ່");
   });
 });
