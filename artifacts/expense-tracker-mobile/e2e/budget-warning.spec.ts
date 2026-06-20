@@ -320,12 +320,6 @@ test(
       await expect(amountInput).toBeVisible({ timeout: 5_000 });
 
       // Change the amount to 110 000 LAK — pushes the category total to
-<<<<<<< HEAD
-      // 110 000 / 100 000 LAK (+10 %). FormFields is now called as a plain
-      // function so inputs no longer remount on parent state changes — standard
-      // fill() reliably triggers onChangeText.
-      await amountInput.fill("110000");
-=======
       // 110 000 / 100 000 LAK (+10 %). Use the React native-input-setter
       // pattern to reliably trigger onChangeText in React Native Web controlled
       // inputs (fill/pressSequentially can silently fail due to FormFields
@@ -337,7 +331,6 @@ test(
         setter?.call(el, value);
         el.dispatchEvent(new Event("input", { bubbles: true }));
       }, "110000");
->>>>>>> ed45c7c (Guard against missing category name on mobile budget warning)
 
       // Register a one-shot dialog handler before submitting.
       const dialogPromise = new Promise<string>((resolve) => {

@@ -196,61 +196,74 @@ export default function TripSummary() {
         </Card>
 
         {/* Advance Cash Disbursements */}
-        {(summary.advanceCashRecords ?? []).length > 0 && (
-          <div className="space-y-3">
-            <button
-              className="w-full flex items-center justify-between"
-              onClick={() => setAdvanceOpen((o) => !o)}
-            >
-              <h3 className="font-bold flex items-center gap-2">
-                <Banknote className="w-4 h-4 text-muted-foreground" />
-                ເງິນທົດລອງ
-              </h3>
-              {advanceOpen ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
-            </button>
+        <ErrorBoundary
+          resetKey={String(tripId)}
+          fallback={
+            <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-5 flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-semibold text-destructive mb-0.5">ບໍ່ສາມາດສະແດງເງິນທົດລອງໄດ້</p>
+                <p className="text-xs text-muted-foreground">ເກີດຂໍ້ຜິດພາດໃນການສະແດງລາຍການເງິນທົດລອງ. ຂໍ້ມູນສ່ວນອື່ນຍັງຄົງຖືກຕ້ອງ.</p>
+              </div>
+            </div>
+          }
+        >
+          {(summary.advanceCashRecords ?? []).length > 0 && (
+            <div className="space-y-3">
+              <button
+                className="w-full flex items-center justify-between"
+                onClick={() => setAdvanceOpen((o) => !o)}
+              >
+                <h3 className="font-bold flex items-center gap-2">
+                  <Banknote className="w-4 h-4 text-muted-foreground" />
+                  ເງິນທົດລອງ
+                </h3>
+                {advanceOpen ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
+              </button>
 
-            {advanceOpen && (
-              <div className="bg-card rounded-xl border border-border/50 overflow-hidden">
-                {(summary.advanceCashRecords ?? []).map((rec, i) => (
-                  <div
-                    key={rec.id}
-                    className={`flex items-start justify-between gap-3 px-4 py-3 ${i > 0 ? "border-t border-border/30" : ""}`}
-                  >
-                    <div className="flex-1 min-w-0">
-                      <div className="text-sm font-medium">{rec.givenByName ?? "—"}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {format(parseLocalDate(rec.givenAt), "dd/MM/yyyy")}
-                        {rec.note && <span> · {rec.note}</span>}
+              {advanceOpen && (
+                <div className="bg-card rounded-xl border border-border/50 overflow-hidden">
+                  {(summary.advanceCashRecords ?? []).map((rec, i) => (
+                    <div
+                      key={rec.id}
+                      className={`flex items-start justify-between gap-3 px-4 py-3 ${i > 0 ? "border-t border-border/30" : ""}`}
+                    >
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-medium">{rec.givenByName ?? "—"}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {format(parseLocalDate(rec.givenAt), "dd/MM/yyyy")}
+                          {rec.note && <span> · {rec.note}</span>}
+                        </div>
+                      </div>
+                      <div className="font-num font-bold text-sm tabular-nums text-right shrink-0">
+                        {rec.currency !== "LAK" ? (
+                          <>
+                            <div>{fmtOrig(rec.amount, rec.currency)}</div>
+                            <div className="text-xs font-normal text-muted-foreground">= {formatMoney(rec.amountLak)}</div>
+                          </>
+                        ) : formatMoney(rec.amountLak)}
                       </div>
                     </div>
-                    <div className="font-num font-bold text-sm tabular-nums text-right shrink-0">
-                      {rec.currency !== "LAK" ? (
-                        <>
-                          <div>{fmtOrig(rec.amount, rec.currency)}</div>
-                          <div className="text-xs font-normal text-muted-foreground">= {formatMoney(rec.amountLak)}</div>
-                        </>
-                      ) : formatMoney(rec.amountLak)}
-                    </div>
-                  </div>
-                ))}
-                {(summary.advanceCashRecords ?? []).length >= 2 && (
-                  <div
-                    data-testid="advance-cash-total-row"
-                    className="flex items-center justify-between px-4 py-3 border-t border-border/50 bg-muted/30"
-                  >
-                    <span className="text-sm font-bold">ລວມທັງໝົດ</span>
-                    <span
-                      data-testid="advance-cash-total-value"
-                      className="font-num font-bold text-sm tabular-nums"
+                  ))}
+                  {(summary.advanceCashRecords ?? []).length >= 2 && (
+                    <div
+                      data-testid="advance-cash-total-row"
+                      className="flex items-center justify-between px-4 py-3 border-t border-border/50 bg-muted/30"
                     >
-                      {formatMoney(summary.totalAdvanceLak ?? 0)}
-                    </span>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+                      <span className="text-sm font-bold">ລວມທັງໝົດ</span>
+                      <span
+                        data-testid="advance-cash-total-value"
+                        className="font-num font-bold text-sm tabular-nums"
+                      >
+                        {formatMoney(summary.totalAdvanceLak ?? 0)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </ErrorBoundary>
 
         {/* ── Trip Context ── */}
         <div className="space-y-3">
@@ -400,137 +413,163 @@ export default function TripSummary() {
         </ErrorBoundary>
 
         {/* No-bill Summary */}
-        {summary.noBillSummary && summary.noBillSummary.count > 0 && (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="font-bold flex items-center gap-2">
-                <FileX className="w-4 h-4 text-muted-foreground" />
-                ຄ່າໃຊ້ຈ່າຍບໍ່ມີໃບບິນ
-              </h3>
-              {summary.noBillSummary.isOverLimit && (
-                <div className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-destructive/10 text-destructive">
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  <span className="text-xs font-bold">ເກີນວົງເງິນ</span>
-                </div>
-              )}
+        <ErrorBoundary
+          resetKey={String(tripId)}
+          fallback={
+            <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-5 flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-semibold text-destructive mb-0.5">ບໍ່ສາມາດສະແດງລາຍການບໍ່ມີໃບບິນໄດ້</p>
+                <p className="text-xs text-muted-foreground">ເກີດຂໍ້ຜິດພາດໃນການສະແດງຄ່າໃຊ້ຈ່າຍບໍ່ມີໃບບິນ. ຂໍ້ມູນສ່ວນອື່ນຍັງຄົງຖືກຕ້ອງ.</p>
+              </div>
             </div>
+          }
+        >
+          {summary.noBillSummary && summary.noBillSummary.count > 0 && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold flex items-center gap-2">
+                  <FileX className="w-4 h-4 text-muted-foreground" />
+                  ຄ່າໃຊ້ຈ່າຍບໍ່ມີໃບບິນ
+                </h3>
+                {summary.noBillSummary.isOverLimit && (
+                  <div className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-destructive/10 text-destructive">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    <span className="text-xs font-bold">ເກີນວົງເງິນ</span>
+                  </div>
+                )}
+              </div>
 
-            <div className={`rounded-xl border p-4 space-y-3 ${summary.noBillSummary.isOverLimit ? "border-destructive/40 bg-destructive/5" : "border-border/50 bg-card"}`}>
-              {/* Stats row */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <div className="text-xs text-muted-foreground mb-0.5">ຈຳນວນລາຍການ</div>
-                  <div className="font-num font-bold tabular-nums text-sm">{summary.noBillSummary.count} ລາຍການ</div>
-                </div>
-                <div>
-                  <div className="text-xs text-muted-foreground mb-0.5">ລວມທັງໝົດ</div>
-                  <div className={`font-num font-bold tabular-nums text-sm ${summary.noBillSummary.isOverLimit ? "text-destructive" : ""}`}>
-                    {formatMoney(summary.noBillSummary.totalAmountLak)}
+              <div className={`rounded-xl border p-4 space-y-3 ${summary.noBillSummary.isOverLimit ? "border-destructive/40 bg-destructive/5" : "border-border/50 bg-card"}`}>
+                {/* Stats row */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <div className="text-xs text-muted-foreground mb-0.5">ຈຳນວນລາຍການ</div>
+                    <div className="font-num font-bold tabular-nums text-sm">{summary.noBillSummary.count} ລາຍການ</div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-muted-foreground mb-0.5">ລວມທັງໝົດ</div>
+                    <div className={`font-num font-bold tabular-nums text-sm ${summary.noBillSummary.isOverLimit ? "text-destructive" : ""}`}>
+                      {formatMoney(summary.noBillSummary.totalAmountLak)}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              {/* Cap indicator */}
-              {summary.noBillSummary.limitLak != null && (
-                <div className="flex items-center justify-between py-2 border-t border-border/50">
-                  <span className="text-xs text-muted-foreground">ວົງເງິນສູງສຸດ</span>
-                  <span className={`text-sm font-num font-bold tabular-nums ${summary.noBillSummary.isOverLimit ? "text-destructive" : "text-foreground"}`}>
-                    {formatMoney(summary.noBillSummary.limitLak)}
-                  </span>
-                </div>
-              )}
+                {/* Cap indicator */}
+                {summary.noBillSummary.limitLak != null && (
+                  <div className="flex items-center justify-between py-2 border-t border-border/50">
+                    <span className="text-xs text-muted-foreground">ວົງເງິນສູງສຸດ</span>
+                    <span className={`text-sm font-num font-bold tabular-nums ${summary.noBillSummary.isOverLimit ? "text-destructive" : "text-foreground"}`}>
+                      {formatMoney(summary.noBillSummary.limitLak)}
+                    </span>
+                  </div>
+                )}
 
-              {/* Individual expense rows */}
-              {summary.noBillSummary.expenses.length > 0 && (
-                <div className="space-y-2 pt-1 border-t border-border/50">
-                  {summary.noBillSummary.expenses.map((exp) => (
-                    <div key={exp.id} className="flex items-start justify-between gap-3">
-                      <div className="flex-1 min-w-0">
-                        <div className="text-sm font-medium truncate">{exp.description || "—"}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {format(parseLocalDate(exp.expenseDate), "dd/MM/yyyy")}
-                          {exp.recordedBy && <span> · {exp.recordedBy}</span>}
-                          {exp.remark && <span> · {exp.remark}</span>}
+                {/* Individual expense rows */}
+                {summary.noBillSummary.expenses.length > 0 && (
+                  <div className="space-y-2 pt-1 border-t border-border/50">
+                    {summary.noBillSummary.expenses.map((exp) => (
+                      <div key={exp.id} className="flex items-start justify-between gap-3">
+                        <div className="flex-1 min-w-0">
+                          <div className="text-sm font-medium truncate">{exp.description || "—"}</div>
+                          <div className="text-xs text-muted-foreground">
+                            {format(parseLocalDate(exp.expenseDate), "dd/MM/yyyy")}
+                            {exp.recordedBy && <span> · {exp.recordedBy}</span>}
+                            {exp.remark && <span> · {exp.remark}</span>}
+                          </div>
+                        </div>
+                        <div className="font-num font-bold text-sm tabular-nums whitespace-nowrap shrink-0">
+                          {formatMoney(exp.amountLak)}
                         </div>
                       </div>
-                      <div className="font-num font-bold text-sm tabular-nums whitespace-nowrap shrink-0">
-                        {formatMoney(exp.amountLak)}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </ErrorBoundary>
 
         {/* Expense Detail by Day */}
-        {summary.days.length > 0 && (
-          <div className="space-y-4">
-            <h3 className="font-bold">ລາຍລະອຽດຄ່າໃຊ້ຈ່າຍ</h3>
-            {summary.days.map(day => (
-              <div key={day.dayNumber} className="space-y-2">
-                <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wide px-1">
-                  ມື້ທີ {day.dayNumber} — {formatMoney(day.totalLak)}
-                </div>
-                {day.expenses.map(exp => {
-                  const firstAttachment = exp.attachments && exp.attachments.length > 0 ? exp.attachments[0] : null;
-                  const isImageReceipt = firstAttachment?.fileType?.startsWith("image/");
-                  return (
-                    <div
-                      key={exp.id}
-                      className="flex items-start gap-3 p-3 bg-card rounded-xl border border-border/50"
-                      data-testid={`summary-expense-row-${exp.id}`}
-                    >
-                      {isImageReceipt ? (
-                        <div className="shrink-0 w-8 h-8 rounded-lg overflow-hidden mt-0.5 bg-primary/10 relative">
-                          <div className="absolute inset-0 flex items-center justify-center text-primary">
+        <ErrorBoundary
+          resetKey={String(tripId)}
+          fallback={
+            <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-5 flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-semibold text-destructive mb-0.5">ບໍ່ສາມາດສະແດງລາຍລະອຽດຄ່າໃຊ້ຈ່າຍໄດ້</p>
+                <p className="text-xs text-muted-foreground">ເກີດຂໍ້ຜິດພາດໃນການສະແດງລາຍການຄ່າໃຊ້ຈ່າຍຕາມວັນ. ຂໍ້ມູນສ່ວນອື່ນຍັງຄົງຖືກຕ້ອງ.</p>
+              </div>
+            </div>
+          }
+        >
+          {summary.days.length > 0 && (
+            <div className="space-y-4">
+              <h3 className="font-bold">ລາຍລະອຽດຄ່າໃຊ້ຈ່າຍ</h3>
+              {summary.days.map(day => (
+                <div key={day.dayNumber} className="space-y-2">
+                  <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wide px-1">
+                    ມື້ທີ {day.dayNumber} — {formatMoney(day.totalLak)}
+                  </div>
+                  {day.expenses.map(exp => {
+                    const firstAttachment = exp.attachments && exp.attachments.length > 0 ? exp.attachments[0] : null;
+                    const isImageReceipt = firstAttachment?.fileType?.startsWith("image/");
+                    return (
+                      <div
+                        key={exp.id}
+                        className="flex items-start gap-3 p-3 bg-card rounded-xl border border-border/50"
+                        data-testid={`summary-expense-row-${exp.id}`}
+                      >
+                        {isImageReceipt ? (
+                          <div className="shrink-0 w-8 h-8 rounded-lg overflow-hidden mt-0.5 bg-primary/10 relative">
+                            <div className="absolute inset-0 flex items-center justify-center text-primary">
+                              <Receipt className="w-4 h-4" />
+                            </div>
+                            <img
+                              data-testid={`summary-receipt-thumbnail-${exp.id}`}
+                              src={storageUrl(firstAttachment!.fileUrl)}
+                              alt="ໃບບິນ"
+                              className="relative w-full h-full object-cover"
+                              onError={(e) => { (e.currentTarget as HTMLImageElement).style.opacity = "0"; }}
+                            />
+                          </div>
+                        ) : (
+                          <div
+                            className={`shrink-0 w-8 h-8 rounded-lg flex items-center justify-center mt-0.5 ${
+                              firstAttachment
+                                ? "bg-primary/10 text-primary"
+                                : "bg-muted text-muted-foreground"
+                            }`}
+                            data-testid={firstAttachment ? `summary-receipt-thumbnail-${exp.id}` : `summary-receipt-fallback-${exp.id}`}
+                          >
                             <Receipt className="w-4 h-4" />
                           </div>
-                          <img
-                            data-testid={`summary-receipt-thumbnail-${exp.id}`}
-                            src={storageUrl(firstAttachment!.fileUrl)}
-                            alt="ໃບບິນ"
-                            className="relative w-full h-full object-cover"
-                            onError={(e) => { (e.currentTarget as HTMLImageElement).style.opacity = "0"; }}
-                          />
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <div className="text-sm font-medium truncate flex items-center gap-1.5">
+                            {exp.isAutoGenerated && (
+                              <Lock className="w-3 h-3 text-amber-500 shrink-0" data-testid={`summary-auto-lock-${exp.id}`} />
+                            )}
+                            <span className="truncate">{exp.description || "—"}</span>
+                          </div>
+                          <div className="text-xs text-muted-foreground">{exp.categoryName ?? "—"}</div>
                         </div>
-                      ) : (
-                        <div
-                          className={`shrink-0 w-8 h-8 rounded-lg flex items-center justify-center mt-0.5 ${
-                            firstAttachment
-                              ? "bg-primary/10 text-primary"
-                              : "bg-muted text-muted-foreground"
-                          }`}
-                          data-testid={firstAttachment ? `summary-receipt-thumbnail-${exp.id}` : `summary-receipt-fallback-${exp.id}`}
-                        >
-                          <Receipt className="w-4 h-4" />
+                        <div className="font-num font-bold text-sm tabular-nums whitespace-nowrap shrink-0 text-right">
+                          {exp.currency !== "LAK" ? (
+                            <>
+                              <div>{fmtOrig(exp.amountPaid, exp.currency)}</div>
+                              <div className="text-xs font-normal text-muted-foreground">= {formatMoney(exp.amountLak)}</div>
+                            </>
+                          ) : formatMoney(exp.amountLak)}
                         </div>
-                      )}
-                      <div className="flex-1 min-w-0">
-                        <div className="text-sm font-medium truncate flex items-center gap-1.5">
-                          {exp.isAutoGenerated && (
-                            <Lock className="w-3 h-3 text-amber-500 shrink-0" data-testid={`summary-auto-lock-${exp.id}`} />
-                          )}
-                          <span className="truncate">{exp.description || "—"}</span>
-                        </div>
-                        <div className="text-xs text-muted-foreground">{exp.categoryName ?? "—"}</div>
                       </div>
-                      <div className="font-num font-bold text-sm tabular-nums whitespace-nowrap shrink-0 text-right">
-                        {exp.currency !== "LAK" ? (
-                          <>
-                            <div>{fmtOrig(exp.amountPaid, exp.currency)}</div>
-                            <div className="text-xs font-normal text-muted-foreground">= {formatMoney(exp.amountLak)}</div>
-                          </>
-                        ) : formatMoney(exp.amountLak)}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-        )}
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          )}
+        </ErrorBoundary>
 
         {/* Action Buttons */}
         <div className="flex flex-col gap-3 mt-6">
