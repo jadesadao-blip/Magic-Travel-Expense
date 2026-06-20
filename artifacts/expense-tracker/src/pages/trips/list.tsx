@@ -455,6 +455,14 @@ export default function TripsList() {
                           </span>
                         </div>
 
+                        {budget > 0 && (
+                          <div className={`text-[11px] font-num font-semibold tabular-nums ${over ? "text-destructive" : "text-muted-foreground"}`}>
+                            {over
+                              ? `${formatMoney(spent - budget)} ເກີນງົບ`
+                              : `${formatMoney(budget - spent)} ຍັງໃຊ້ໄດ້`}
+                          </div>
+                        )}
+
                         {/* Show topCategory pill only when it is NOT over budget (informational) */}
                         {trip.topCategory && !trip.topCategory.over && (
                           <div className={`flex items-center gap-1.5 px-2 py-1 rounded-lg w-fit max-w-full ${
