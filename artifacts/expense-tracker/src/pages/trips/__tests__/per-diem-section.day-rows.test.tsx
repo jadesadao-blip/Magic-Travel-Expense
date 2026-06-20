@@ -689,8 +689,10 @@ describe("PerDiemSection — multiple user panels", () => {
 describe("PerDiemSection — rate edit flow", () => {
   beforeEach(() => {
     mockPatchMutateAsync.mockResolvedValue({});
+    mockInvalidateQueries.mockResolvedValue(undefined);
     mockToast.mockClear();
     mockPatchMutateAsync.mockClear();
+    mockInvalidateQueries.mockClear();
     renderSection(
       makeSummary({
         byUser: [
@@ -798,6 +800,21 @@ describe("PerDiemSection — rate edit flow", () => {
       expect(mockPatchMutateAsync).toHaveBeenCalledWith({
         recordId: 80,
         data: { rateUsed: 0 },
+      }),
+    );
+  });
+
+  it("invalidates the per-diem query key after a successful rate save", async () => {
+    fireEvent.click(screen.getByTestId("per-diem-rate-80"));
+
+    fireEvent.change(screen.getByTestId("per-diem-rate-input-80"), {
+      target: { value: "200000" },
+    });
+    fireEvent.click(screen.getByTestId("per-diem-rate-save-80"));
+
+    await waitFor(() =>
+      expect(mockInvalidateQueries).toHaveBeenCalledWith({
+        queryKey: ["tripPerDiem", 10],
       }),
     );
   });
