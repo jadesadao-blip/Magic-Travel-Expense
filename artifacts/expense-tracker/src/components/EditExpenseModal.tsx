@@ -269,6 +269,12 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
         onOpenChange(false);
       },
       onError: (err: unknown) => {
+        const status = (err as { status?: number }).status;
+        if (err instanceof TypeError || status == null) {
+          toast({ variant: "destructive", title: "ບໍ່ມີການເຊື່ອມຕໍ່", description: "ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ ແລ້ວລອງໃໝ່ອີກຄັ້ງ." });
+          setDeleteConfirm(false);
+          return;
+        }
         const msg =
           (err as { data?: { error?: string } })?.data?.error || "ບໍ່ສາມາດລຶບໄດ້.";
         toast({ variant: "destructive", title: "ຜິດພາດ", description: msg });

@@ -409,4 +409,36 @@ describe("EditExpenseModal — delete-expense failure error toast", () => {
       );
     });
   });
+
+  it("shows a no-connection toast when deleteExpense rejects with a TypeError", async () => {
+    const user = userEvent.setup();
+    mocks.deleteFn.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+    await triggerDelete(user);
+
+    await waitFor(() => {
+      expect(mocks.toastFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: "destructive",
+          title: "ບໍ່ມີການເຊື່ອມຕໍ່",
+        }),
+      );
+    });
+  });
+
+  it("shows a no-connection toast when deleteExpense rejects with a status-less error", async () => {
+    const user = userEvent.setup();
+    mocks.deleteFn.mockRejectedValueOnce({ data: { error: "Network gone" } });
+
+    await triggerDelete(user);
+
+    await waitFor(() => {
+      expect(mocks.toastFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: "destructive",
+          title: "ບໍ່ມີການເຊື່ອມຕໍ່",
+        }),
+      );
+    });
+  });
 });
