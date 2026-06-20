@@ -127,9 +127,12 @@ vi.mock("../lib/tripData", () => ({
     id: cat.id,
     tripId: cat.tripId,
     categoryName: cat.categoryName,
+    subItem: cat.subItem ?? null,
+    currency: cat.currency ?? "LAK",
     allocatedAmount: cat.allocatedAmount,
+    allocatedAmountLak: cat.allocatedAmount * (cat.rateSnapshot ?? 1),
     spentAmount: spent,
-    remaining: cat.allocatedAmount - spent,
+    remaining: cat.allocatedAmount * (cat.rateSnapshot ?? 1) - spent,
   }),
   serializeExpense: vi.fn(),
   attachmentsByExpenses: async () => new Map(),
@@ -173,6 +176,29 @@ vi.mock("@workspace/db", () => ({
           return {
             returning: () => Promise.resolve([]),
             onConflictDoNothing: () => Promise.resolve(),
+          };
+        },
+      };
+    },
+    select: function () {
+      return {
+        from: function () {
+          return {
+            where: function () {
+              return {
+                orderBy: function () {
+                  // Return whatever categories were inserted, adding synthetic ids
+                  const cats = state.insertedCategoryValues;
+                  if (!Array.isArray(cats)) return Promise.resolve([]);
+                  return Promise.resolve(
+                    cats.map((c: Record<string, unknown>, i: number) => ({
+                      id: 100 + i,
+                      ...c,
+                    })),
+                  );
+                },
+              };
+            },
           };
         },
       };

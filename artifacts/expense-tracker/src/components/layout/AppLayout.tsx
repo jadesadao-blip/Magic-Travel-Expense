@@ -78,9 +78,7 @@ function TopNavLayout({ children }: AppLayoutProps) {
       {/* Top Header - Desktop only */}
       <header className="hidden md:flex h-16 items-center px-8 border-b bg-card">
         <div className="flex items-center gap-2 text-primary font-bold text-xl">
-          <div className="w-8 h-8 rounded bg-primary text-primary-foreground flex items-center justify-center text-sm">
-            MT
-          </div>
+          <img src="/logo.png" alt="MTE" className="h-8 w-8 rounded-lg" />
           MagicTravel
         </div>
         <nav className="ml-10 flex gap-6">

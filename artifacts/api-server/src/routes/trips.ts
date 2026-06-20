@@ -329,11 +329,23 @@ router.post("/trips", requireAuth, async (req, res): Promise<void> => {
   }
 
   const budgetMap = await budgetByTrips([trip.id]);
+
+  const insertedCategories = await db
+    .select()
+    .from(budgetCategoriesTable)
+    .where(eq(budgetCategoriesTable.tripId, trip.id))
+    .orderBy(asc(budgetCategoriesTable.id));
+
+  const tripRates = trip.exchangeRates ?? [];
+  const serializedCategories = insertedCategories.map((c) =>
+    serializeCategory(c, 0, tripRates),
+  );
+
   res
     .status(201)
     .json(
       GetTripResponse.parse(
-        buildTripDetail(trip, req.appUser!.fullName, budgetMap.get(trip.id) ?? 0, 0, []),
+        buildTripDetail(trip, req.appUser!.fullName, budgetMap.get(trip.id) ?? 0, 0, serializedCategories),
       ),
     );
 });

@@ -207,16 +207,41 @@ test(
       const descInput = page.getByTestId("expense-description-input");
       await expect(descInput).toBeVisible({ timeout: 5_000 });
 
-      // Fill in description.
-      await descInput.fill("Over-budget expense");
+      // Use the React native-input-setter pattern to reliably trigger
+      // onChangeText in React Native Web controlled inputs. Simply calling
+      // fill() or pressSequentially() can silently fail because the inline
+      // FormFields component re-mounts on every parent state change, which
+      // replaces the DOM element before React processes the event.
+      await page.evaluate((value) => {
+        const el = document.querySelector('[data-testid="expense-description-input"]') as HTMLInputElement | null;
+        if (!el) throw new Error("expense-description-input not found");
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+        setter?.call(el, value);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      }, "Over-budget expense");
 
       // Fill in amount — 20 000 LAK pushes the total to 110 000 (110 %).
-      await page.locator('[placeholder="0.00"]').fill("20000");
+      await page.evaluate((value) => {
+        const el = document.querySelector('[placeholder="0.00"]') as HTMLInputElement | null;
+        if (!el) throw new Error("amount input not found");
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+        setter?.call(el, value);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      }, "20000");
 
       // The remark field is required when isNoBill=true (validation line ~314).
-      await page
-        .locator('[placeholder="ລະບຸເຫດຜົນທີ່ບໍ່ມີໃບບິນ"]')
-        .fill("test reason");
+      // It uses multiline={true} so RNW renders it as a <textarea>; use the
+      // HTMLTextAreaElement setter so the call is not an illegal invocation.
+      await page.evaluate((value) => {
+        const el = document.querySelector('[placeholder="ລະບຸເຫດຜົນທີ່ບໍ່ມີໃບບິນ"]') as HTMLTextAreaElement | HTMLInputElement | null;
+        if (!el) throw new Error("remark input not found");
+        const proto = el instanceof HTMLTextAreaElement
+          ? HTMLTextAreaElement.prototype
+          : HTMLInputElement.prototype;
+        const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+        setter?.call(el, value);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      }, "test reason");
 
       // Select the category.
       await page.getByTestId(`category-chip-${categoryId}`).click();
@@ -313,9 +338,17 @@ test(
       await expect(amountInput).toBeVisible({ timeout: 5_000 });
 
       // Change the amount to 110 000 LAK — pushes the category total to
-      // 110 000 / 100 000 LAK (+10 %). The budget warning is the only dialog
-      // that fires after submit (no confirm menus are involved at this stage).
-      await amountInput.fill("110000");
+      // 110 000 / 100 000 LAK (+10 %). Use the React native-input-setter
+      // pattern to reliably trigger onChangeText in React Native Web controlled
+      // inputs (fill/pressSequentially can silently fail due to FormFields
+      // remounting on every parent state change).
+      await page.evaluate((value) => {
+        const el = document.querySelector('[placeholder="0.00"]') as HTMLInputElement | null;
+        if (!el) throw new Error("amount input not found");
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+        setter?.call(el, value);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      }, "110000");
 
       // Register a one-shot dialog handler before submitting.
       const dialogPromise = new Promise<string>((resolve) => {
