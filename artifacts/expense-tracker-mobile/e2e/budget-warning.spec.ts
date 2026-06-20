@@ -175,190 +175,207 @@ async function deleteTrip(
   );
 }
 
-test(
-  "fires a budget-overage alert when an expense pushes a category over its budget",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
-    const { tripId, categoryId } = await seedBudgetTrip(page, token);
+// ---------------------------------------------------------------------------
+// Shared session
+// ---------------------------------------------------------------------------
 
-    try {
-      // 90 000 LAK seeds 90 % of the 100 000 LAK budget.
-      await seedExpense(page, token, tripId, categoryId, 90_000);
+const STORAGE_STATE_PATH = "/tmp/mobile-budget-warning-storageState.json";
 
-      // Navigate to the Expo trip-detail screen.
-      await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+let sharedToken = "";
 
-      // FAB being visible confirms the timeline has fully loaded.
-      const fab = page.getByTestId("add-expense-fab");
-      await expect(fab).toBeVisible({ timeout: 20_000 });
+test.describe("Budget Warning Alert", () => {
+  test.use({ storageState: STORAGE_STATE_PATH });
 
-      // Open AddExpenseSheet.
-      await fab.click();
-      await expect(page.getByTestId("add-expense-sheet")).toBeVisible({
-        timeout: 10_000,
-      });
+  test.beforeAll(async ({ browser }) => {
+    const ctx = await browser.newContext({ storageState: undefined });
+    const p = await ctx.newPage();
+    await signInAs(p, EMPLOYEE_EMAIL);
+    sharedToken = await getClerkToken(p);
+    await ctx.storageState({ path: STORAGE_STATE_PATH });
+    await ctx.close();
+  });
 
-      // AddExpenseSheet opens in SELECT mode — switch to MANUAL by tapping
-      // the "ບໍ່ມີໃບບິນ" (no-bill / manual entry) option.
-      await page.getByText("ບໍ່ມີໃບບິນ").click();
+  test(
+    "fires a budget-overage alert when an expense pushes a category over its budget",
+    async ({ page }) => {
+      const { tripId, categoryId } = await seedBudgetTrip(page, sharedToken);
 
-      // Wait for MANUAL mode form fields to appear.
-      const descInput = page.getByTestId("expense-description-input");
-      await expect(descInput).toBeVisible({ timeout: 5_000 });
+      try {
+        // 90 000 LAK seeds 90 % of the 100 000 LAK budget.
+        await seedExpense(page, sharedToken, tripId, categoryId, 90_000);
 
-      // FormFields is now called as a plain function (not a JSX component), so
-      // it no longer remounts on every parent state change — standard fill()
-      // reliably triggers onChangeText without needing the native-setter workaround.
-      await descInput.fill("Over-budget expense");
+        // Navigate to the Expo trip-detail screen.
+        await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
 
-      // Fill in amount — 20 000 LAK pushes the total to 110 000 (110 %).
-      await page.evaluate((value) => {
-        const el = document.querySelector('[placeholder="0.00"]') as HTMLInputElement | null;
-        if (!el) throw new Error("amount input not found");
-        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
-        setter?.call(el, value);
-        el.dispatchEvent(new Event("input", { bubbles: true }));
-      }, "20000");
+        // FAB being visible confirms the timeline has fully loaded.
+        const fab = page.getByTestId("add-expense-fab");
+        await expect(fab).toBeVisible({ timeout: 20_000 });
 
-      // The remark field is required when isNoBill=true.
-      await page.locator('[placeholder="ລະບຸເຫດຜົນທີ່ບໍ່ມີໃບບິນ"]').fill("test reason");
-
-      // Select the category.
-      await page.getByTestId(`category-chip-${categoryId}`).click();
-
-      // Register a one-shot dialog handler before submitting so we cannot miss it.
-      const dialogPromise = new Promise<string>((resolve) => {
-        page.once("dialog", async (dialog) => {
-          const msg = dialog.message();
-          await dialog.dismiss();
-          resolve(msg);
+        // Open AddExpenseSheet.
+        await fab.click();
+        await expect(page.getByTestId("add-expense-sheet")).toBeVisible({
+          timeout: 10_000,
         });
-      });
 
-      // Submit the expense.
-      await page.getByText("ບັນທຶກ").click();
+        // AddExpenseSheet opens in SELECT mode — switch to MANUAL by tapping
+        // the "ບໍ່ມີໃບບິນ" (no-bill / manual entry) option.
+        await page.getByText("ບໍ່ມີໃບບິນ").click();
 
-      // Wait up to 15 s for the budget-warning alert to fire.
-      const alertMessage = await Promise.race([
-        dialogPromise,
-        new Promise<never>((_, reject) =>
-          setTimeout(
-            () =>
-              reject(
-                new Error("Budget-warning alert did not appear within 15 s"),
-              ),
-            15_000,
-          ),
-        ),
-      ]);
+        // Wait for MANUAL mode form fields to appear.
+        const descInput = page.getByTestId("expense-description-input");
+        await expect(descInput).toBeVisible({ timeout: 5_000 });
 
-      // The alert text in web mode is "${title}: ${message}" (see utils/alert.ts).
-      // Expected shape: "⚠️ ເກີນງົບ: ອາຫານ: ໃຊ້ 110,000 ₭ / ງົບ 100,000 ₭ (+10%)"
-      expect(alertMessage).toContain("ເກີນງົບ");
-      expect(alertMessage).toContain("ອາຫານ");
-      expect(alertMessage).toContain("+10%");
-    } finally {
-      await deleteTrip(page, token, tripId);
-    }
-  },
-);
+        // FormFields is now called as a plain function (not a JSX component), so
+        // it no longer remounts on every parent state change — standard fill()
+        // reliably triggers onChangeText without needing the native-setter workaround.
+        await descInput.fill("Over-budget expense");
 
-test(
-  "fires a budget-overage alert when editing an expense pushes a category over its budget",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
-    const { tripId, categoryId } = await seedBudgetTrip(page, token);
+        // Fill in amount — 20 000 LAK pushes the total to 110 000 (110 %).
+        await page.evaluate((value) => {
+          const el = document.querySelector('[placeholder="0.00"]') as HTMLInputElement | null;
+          if (!el) throw new Error("amount input not found");
+          const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+          setter?.call(el, value);
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+        }, "20000");
 
-    try {
-      // Seed a single expense of 90 000 LAK (90 % of the 100 000 LAK budget).
-      // This is the expense we will edit — increasing its amount past the limit.
-      const expenseId = await seedExpenseWithId(
-        page,
-        token,
-        tripId,
-        categoryId,
-        90_000,
-      );
+        // The remark field is required when isNoBill=true.
+        await page.locator('[placeholder="ລະບຸເຫດຜົນທີ່ບໍ່ມີໃບບິນ"]').fill("test reason");
 
-      // Navigate to the Expo trip-detail screen.
-      await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+        // Select the category.
+        await page.getByTestId(`category-chip-${categoryId}`).click();
 
-      // The expense row must be visible before we interact with it.
-      const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
-      await expect(expenseRow).toBeVisible({ timeout: 20_000 });
-
-      // Force the Android code path so handleLongPressMenu renders the
-      // AndroidActionSheet with real DOM buttons instead of firing web
-      // confirm() dialogs. The web branch only asks about deletion, offering
-      // no Edit path via dialogs. Setting __testPlatform = "android" makes
-      // setAndroidSheet() run, which renders the ["ແກ້ໄຂ", "ລຶບ", "ຍົກເລີກ"]
-      // action sheet as clickable DOM buttons.
-      await page.evaluate(() => {
-        (globalThis as unknown as Record<string, string>).__testPlatform =
-          "android";
-      });
-
-      // Long-press the expense row to open the Android action sheet.
-      await longPress(page, expenseRow);
-
-      // Tap the Edit button to open AddExpenseSheet in edit mode.
-      const editButton = page.getByRole("button", { name: "ແກ້ໄຂ" });
-      await expect(editButton).toBeVisible({ timeout: 5_000 });
-      // Allow the opening animation to settle before clicking.
-      await page.waitForTimeout(350);
-      await editButton.click();
-
-      // AddExpenseSheet opens directly in MANUAL mode when isEditMode=true
-      // (mode initialises to "MANUAL" — no "ບໍ່ມີໃບບິນ" tap needed).
-      await expect(page.getByText("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ")).toBeVisible({
-        timeout: 10_000,
-      });
-
-      const amountInput = page.locator('[placeholder="0.00"]');
-      await expect(amountInput).toBeVisible({ timeout: 5_000 });
-
-      // Change the amount to 110 000 LAK — pushes the category total to
-      // 110 000 / 100 000 LAK (+10 %). FormFields is now called as a plain
-      // function so inputs no longer remount on parent state changes — standard
-      // fill() reliably triggers onChangeText.
-      await amountInput.fill("110000");
-
-      // Register a one-shot dialog handler before submitting.
-      const dialogPromise = new Promise<string>((resolve) => {
-        page.once("dialog", async (dialog) => {
-          const msg = dialog.message();
-          await dialog.dismiss();
-          resolve(msg);
+        // Register a one-shot dialog handler before submitting so we cannot miss it.
+        const dialogPromise = new Promise<string>((resolve) => {
+          page.once("dialog", async (dialog) => {
+            const msg = dialog.message();
+            await dialog.dismiss();
+            resolve(msg);
+          });
         });
-      });
 
-      // Submit the edited expense.
-      await page.getByText("ບັນທຶກ").click();
+        // Submit the expense.
+        await page.getByText("ບັນທຶກ").click();
 
-      // Wait up to 15 s for the budget-warning alert to fire.
-      const alertMessage = await Promise.race([
-        dialogPromise,
-        new Promise<never>((_, reject) =>
-          setTimeout(
-            () =>
-              reject(
-                new Error(
-                  "Budget-warning alert (edit path) did not appear within 15 s",
+        // Wait up to 15 s for the budget-warning alert to fire.
+        const alertMessage = await Promise.race([
+          dialogPromise,
+          new Promise<never>((_, reject) =>
+            setTimeout(
+              () =>
+                reject(
+                  new Error("Budget-warning alert did not appear within 15 s"),
                 ),
-              ),
-            15_000,
+              15_000,
+            ),
           ),
-        ),
-      ]);
+        ]);
 
-      // Expected shape: "⚠️ ເກີນງົບ: ອາຫານ: ໃຊ້ 110,000 ₭ / ງົບ 100,000 ₭ (+10%)"
-      expect(alertMessage).toContain("ເກີນງົບ");
-      expect(alertMessage).toContain("ອາຫານ");
-      expect(alertMessage).toContain("+10%");
-    } finally {
-      await deleteTrip(page, token, tripId);
-    }
-  },
-);
+        // The alert text in web mode is "${title}: ${message}" (see utils/alert.ts).
+        // Expected shape: "⚠️ ເກີນງົບ: ອາຫານ: ໃຊ້ 110,000 ₭ / ງົບ 100,000 ₭ (+10%)"
+        expect(alertMessage).toContain("ເກີນງົບ");
+        expect(alertMessage).toContain("ອາຫານ");
+        expect(alertMessage).toContain("+10%");
+      } finally {
+        await deleteTrip(page, sharedToken, tripId);
+      }
+    },
+  );
+
+  test(
+    "fires a budget-overage alert when editing an expense pushes a category over its budget",
+    async ({ page }) => {
+      const { tripId, categoryId } = await seedBudgetTrip(page, sharedToken);
+
+      try {
+        // Seed a single expense of 90 000 LAK (90 % of the 100 000 LAK budget).
+        // This is the expense we will edit — increasing its amount past the limit.
+        const expenseId = await seedExpenseWithId(
+          page,
+          sharedToken,
+          tripId,
+          categoryId,
+          90_000,
+        );
+
+        // Navigate to the Expo trip-detail screen.
+        await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+
+        // The expense row must be visible before we interact with it.
+        const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
+        await expect(expenseRow).toBeVisible({ timeout: 20_000 });
+
+        // Force the Android code path so handleLongPressMenu renders the
+        // AndroidActionSheet with real DOM buttons instead of firing web
+        // confirm() dialogs. The web branch only asks about deletion, offering
+        // no Edit path via dialogs. Setting __testPlatform = "android" makes
+        // setAndroidSheet() run, which renders the ["ແກ້ໄຂ", "ລຶບ", "ຍົກເລີກ"]
+        // action sheet as clickable DOM buttons.
+        await page.evaluate(() => {
+          (globalThis as unknown as Record<string, string>).__testPlatform =
+            "android";
+        });
+
+        // Long-press the expense row to open the Android action sheet.
+        await longPress(page, expenseRow);
+
+        // Tap the Edit button to open AddExpenseSheet in edit mode.
+        const editButton = page.getByRole("button", { name: "ແກ້ໄຂ" });
+        await expect(editButton).toBeVisible({ timeout: 5_000 });
+        // Allow the opening animation to settle before clicking.
+        await page.waitForTimeout(350);
+        await editButton.click();
+
+        // AddExpenseSheet opens directly in MANUAL mode when isEditMode=true
+        // (mode initialises to "MANUAL" — no "ບໍ່ມີໃບບິນ" tap needed).
+        await expect(page.getByText("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ")).toBeVisible({
+          timeout: 10_000,
+        });
+
+        const amountInput = page.locator('[placeholder="0.00"]');
+        await expect(amountInput).toBeVisible({ timeout: 5_000 });
+
+        // Change the amount to 110 000 LAK — pushes the category total to
+        // 110 000 / 100 000 LAK (+10 %). FormFields is now called as a plain
+        // function so inputs no longer remount on parent state changes — standard
+        // fill() reliably triggers onChangeText.
+        await amountInput.fill("110000");
+
+        // Register a one-shot dialog handler before submitting.
+        const dialogPromise = new Promise<string>((resolve) => {
+          page.once("dialog", async (dialog) => {
+            const msg = dialog.message();
+            await dialog.dismiss();
+            resolve(msg);
+          });
+        });
+
+        // Submit the edited expense.
+        await page.getByText("ບັນທຶກ").click();
+
+        // Wait up to 15 s for the budget-warning alert to fire.
+        const alertMessage = await Promise.race([
+          dialogPromise,
+          new Promise<never>((_, reject) =>
+            setTimeout(
+              () =>
+                reject(
+                  new Error(
+                    "Budget-warning alert (edit path) did not appear within 15 s",
+                  ),
+                ),
+              15_000,
+            ),
+          ),
+        ]);
+
+        // Expected shape: "⚠️ ເກີນງົບ: ອາຫານ: ໃຊ້ 110,000 ₭ / ງົບ 100,000 ₭ (+10%)"
+        expect(alertMessage).toContain("ເກີນງົບ");
+        expect(alertMessage).toContain("ອາຫານ");
+        expect(alertMessage).toContain("+10%");
+      } finally {
+        await deleteTrip(page, sharedToken, tripId);
+      }
+    },
+  );
+});

@@ -130,238 +130,247 @@ async function deleteTrip(page: Page, token: string, tripId: number): Promise<vo
 }
 
 // ---------------------------------------------------------------------------
-// 1. Navigation — the exchange log section is visible on the detail page
+// Shared session
 // ---------------------------------------------------------------------------
 
-test(
-  "the exchange log section is visible on the trip detail page and shows the add button",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
-    const { tripId } = await seedTrip(page, token);
+const STORAGE_STATE_PATH = "/tmp/mobile-exchange-log-storageState.json";
 
-    try {
-      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+let sharedToken = "";
 
-      // The btn-add-exchange button opens the create dialog.
-      const addBtn = page.getByTestId("btn-add-exchange");
-      await expect(addBtn).toBeVisible({ timeout: 20_000 });
-    } finally {
-      await deleteTrip(page, token, tripId);
-    }
-  },
-);
+test.describe("Exchange Log", () => {
+  test.use({ storageState: STORAGE_STATE_PATH });
 
-// ---------------------------------------------------------------------------
-// 2. Create — open the dialog, fill amounts, save, row appears
-// ---------------------------------------------------------------------------
+  test.beforeAll(async ({ browser }) => {
+    const ctx = await browser.newContext({ storageState: undefined });
+    const p = await ctx.newPage();
+    await signInAs(p, EMPLOYEE_EMAIL);
+    sharedToken = await getClerkToken(p);
+    await ctx.storageState({ path: STORAGE_STATE_PATH });
+    await ctx.close();
+  });
 
-test(
-  "opening the add dialog, filling in amounts, and saving creates a new exchange log row",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
-    const { tripId } = await seedTrip(page, token);
+  // ---------------------------------------------------------------------------
+  // 1. Navigation — the exchange log section is visible on the detail page
+  // ---------------------------------------------------------------------------
 
-    try {
-      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+  test(
+    "the exchange log section is visible on the trip detail page and shows the add button",
+    async ({ page }) => {
+      const { tripId } = await seedTrip(page, sharedToken);
 
-      const addBtn = page.getByTestId("btn-add-exchange");
-      await expect(addBtn).toBeVisible({ timeout: 20_000 });
-      await addBtn.click();
+      try {
+        await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
-      // The create dialog should open.
-      const dialog = page.getByTestId("exchange-log-dialog");
-      await expect(dialog).toBeVisible({ timeout: 10_000 });
+        // The btn-add-exchange button opens the create dialog.
+        const addBtn = page.getByTestId("btn-add-exchange");
+        await expect(addBtn).toBeVisible({ timeout: 20_000 });
+      } finally {
+        await deleteTrip(page, sharedToken, tripId);
+      }
+    },
+  );
 
-      // Fill in the from-amount (USD → LAK defaults are pre-selected).
-      await page.getByTestId("input-exchange-from-amount").fill("50");
+  // ---------------------------------------------------------------------------
+  // 2. Create — open the dialog, fill amounts, save, row appears
+  // ---------------------------------------------------------------------------
 
-      // Fill in the exchange rate manually.
-      await page.getByTestId("input-exchange-rate").fill("18500");
+  test(
+    "opening the add dialog, filling in amounts, and saving creates a new exchange log row",
+    async ({ page }) => {
+      const { tripId } = await seedTrip(page, sharedToken);
 
-      // Submit.
-      await page.getByTestId("exchange-log-submit").click();
+      try {
+        await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
-      // Dialog should close after a successful save.
-      await expect(dialog).toBeHidden({ timeout: 15_000 });
+        const addBtn = page.getByTestId("btn-add-exchange");
+        await expect(addBtn).toBeVisible({ timeout: 20_000 });
+        await addBtn.click();
 
-      // A new exchange log row must appear in the list.
-      await expect(page.locator('[data-testid^="exchange-log-row-"]').first()).toBeVisible({ timeout: 15_000 });
-    } finally {
-      await deleteTrip(page, token, tripId);
-    }
-  },
-);
+        // The create dialog should open.
+        const dialog = page.getByTestId("exchange-log-dialog");
+        await expect(dialog).toBeVisible({ timeout: 10_000 });
 
-// ---------------------------------------------------------------------------
-// 3. Edit — hover to reveal the pencil button, click it, verify edit dialog
-// ---------------------------------------------------------------------------
+        // Fill in the from-amount (USD → LAK defaults are pre-selected).
+        await page.getByTestId("input-exchange-from-amount").fill("50");
 
-test(
-  "hovering an exchange log row reveals the edit button; clicking it opens the edit dialog pre-filled",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
-    const { tripId } = await seedTrip(page, token);
-    const { logId } = await seedExchangeLog(page, token, tripId);
+        // Fill in the exchange rate manually.
+        await page.getByTestId("input-exchange-rate").fill("18500");
 
-    try {
-      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+        // Submit.
+        await page.getByTestId("exchange-log-submit").click();
 
-      const logRow = page.getByTestId(`exchange-log-row-${logId}`);
-      await expect(logRow).toBeVisible({ timeout: 20_000 });
+        // Dialog should close after a successful save.
+        await expect(dialog).toBeHidden({ timeout: 15_000 });
 
-      // Hover to reveal the action buttons (opacity-0 group-hover:opacity-100).
-      await logRow.hover();
+        // A new exchange log row must appear in the list.
+        await expect(page.locator('[data-testid^="exchange-log-row-"]').first()).toBeVisible({ timeout: 15_000 });
+      } finally {
+        await deleteTrip(page, sharedToken, tripId);
+      }
+    },
+  );
 
-      const editBtn = page.getByTestId(`exchange-log-edit-btn-${logId}`);
-      await expect(editBtn).toBeVisible({ timeout: 5_000 });
-      await editBtn.click();
+  // ---------------------------------------------------------------------------
+  // 3. Edit — hover to reveal the pencil button, click it, verify edit dialog
+  // ---------------------------------------------------------------------------
 
-      // The edit dialog should open.
-      const editDialog = page.getByTestId("exchange-log-edit-dialog");
-      await expect(editDialog).toBeVisible({ timeout: 10_000 });
+  test(
+    "hovering an exchange log row reveals the edit button; clicking it opens the edit dialog pre-filled",
+    async ({ page }) => {
+      const { tripId } = await seedTrip(page, sharedToken);
+      const { logId } = await seedExchangeLog(page, sharedToken, tripId);
 
-      // The from-amount field must be pre-filled with the seeded value.
-      await expect(
-        page.getByTestId("input-exchange-from-amount"),
-      ).toHaveValue("100", { timeout: 5_000 });
-    } finally {
-      await deleteTrip(page, token, tripId);
-    }
-  },
-);
+      try {
+        await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
-// ---------------------------------------------------------------------------
-// 4. Delete — two-click confirm
-// ---------------------------------------------------------------------------
+        const logRow = page.getByTestId(`exchange-log-row-${logId}`);
+        await expect(logRow).toBeVisible({ timeout: 20_000 });
 
-test(
-  "clicking the delete button twice (two-click confirm) removes the exchange log row",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
-    const { tripId } = await seedTrip(page, token);
-    const { logId } = await seedExchangeLog(page, token, tripId);
+        // Hover to reveal the action buttons (opacity-0 group-hover:opacity-100).
+        await logRow.hover();
 
-    try {
-      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+        const editBtn = page.getByTestId(`exchange-log-edit-btn-${logId}`);
+        await expect(editBtn).toBeVisible({ timeout: 5_000 });
+        await editBtn.click();
 
-      const logRow = page.getByTestId(`exchange-log-row-${logId}`);
-      await expect(logRow).toBeVisible({ timeout: 20_000 });
+        // The edit dialog should open.
+        const editDialog = page.getByTestId("exchange-log-edit-dialog");
+        await expect(editDialog).toBeVisible({ timeout: 10_000 });
 
-      // Hover to reveal the delete button.
-      await logRow.hover();
+        // The from-amount field must be pre-filled with the seeded value.
+        await expect(
+          page.getByTestId("input-exchange-from-amount"),
+        ).toHaveValue("100", { timeout: 5_000 });
+      } finally {
+        await deleteTrip(page, sharedToken, tripId);
+      }
+    },
+  );
 
-      const deleteBtn = page.getByTestId(`exchange-log-delete-btn-${logId}`);
-      await expect(deleteBtn).toBeVisible({ timeout: 5_000 });
+  // ---------------------------------------------------------------------------
+  // 4. Delete — two-click confirm
+  // ---------------------------------------------------------------------------
 
-      // First click sets confirming=true (button turns destructive).
-      await deleteBtn.click();
+  test(
+    "clicking the delete button twice (two-click confirm) removes the exchange log row",
+    async ({ page }) => {
+      const { tripId } = await seedTrip(page, sharedToken);
+      const { logId } = await seedExchangeLog(page, sharedToken, tripId);
 
-      // Second click confirms the delete.
-      await deleteBtn.click();
+      try {
+        await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
-      // Row must disappear after the DELETE resolves.
-      await expect(logRow).toBeHidden({ timeout: 15_000 });
-    } finally {
-      await deleteTrip(page, token, tripId);
-    }
-  },
-);
+        const logRow = page.getByTestId(`exchange-log-row-${logId}`);
+        await expect(logRow).toBeVisible({ timeout: 20_000 });
 
-// ---------------------------------------------------------------------------
-// 5. Double-submit guard — submit button is disabled while mutation is pending
-// ---------------------------------------------------------------------------
+        // Hover to reveal the delete button.
+        await logRow.hover();
 
-test(
-  "the submit button becomes disabled while a create mutation is in-flight, preventing duplicate POSTs",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
-    const { tripId } = await seedTrip(page, token);
+        const deleteBtn = page.getByTestId(`exchange-log-delete-btn-${logId}`);
+        await expect(deleteBtn).toBeVisible({ timeout: 5_000 });
 
-    try {
-      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+        // First click sets confirming=true (button turns destructive).
+        await deleteBtn.click();
 
-      // Intercept POST requests to add a delay so we can inspect the button state.
-      let postCount = 0;
-      await page.route(`**/api/trips/${tripId}/exchange-logs`, async (route) => {
-        if (route.request().method() === "POST") {
-          postCount++;
-          await new Promise<void>((resolve) => setTimeout(resolve, 800));
-        }
-        await route.continue();
-      });
+        // Second click confirms the delete.
+        await deleteBtn.click();
 
-      const addBtn = page.getByTestId("btn-add-exchange");
-      await expect(addBtn).toBeVisible({ timeout: 20_000 });
-      await addBtn.click();
+        // Row must disappear after the DELETE resolves.
+        await expect(logRow).toBeHidden({ timeout: 15_000 });
+      } finally {
+        await deleteTrip(page, sharedToken, tripId);
+      }
+    },
+  );
 
-      const dialog = page.getByTestId("exchange-log-dialog");
-      await expect(dialog).toBeVisible({ timeout: 10_000 });
+  // ---------------------------------------------------------------------------
+  // 5. Double-submit guard — submit button is disabled while mutation is pending
+  // ---------------------------------------------------------------------------
 
-      await page.getByTestId("input-exchange-from-amount").fill("50");
-      await page.getByTestId("input-exchange-rate").fill("18500");
+  test(
+    "the submit button becomes disabled while a create mutation is in-flight, preventing duplicate POSTs",
+    async ({ page }) => {
+      const { tripId } = await seedTrip(page, sharedToken);
 
-      const submitBtn = page.getByTestId("exchange-log-submit");
-      await submitBtn.click();
+      try {
+        await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
-      // Immediately after the first click (while the 800 ms delay is active),
-      // the button should be disabled (createMutation.isPending = true).
-      await expect(submitBtn).toBeDisabled({ timeout: 2_000 });
+        // Intercept POST requests to add a delay so we can inspect the button state.
+        let postCount = 0;
+        await page.route(`**/api/trips/${tripId}/exchange-logs`, async (route) => {
+          if (route.request().method() === "POST") {
+            postCount++;
+            await new Promise<void>((resolve) => setTimeout(resolve, 800));
+          }
+          await route.continue();
+        });
 
-      // Wait for the dialog to close (mutation completes).
-      await expect(dialog).toBeHidden({ timeout: 15_000 });
+        const addBtn = page.getByTestId("btn-add-exchange");
+        await expect(addBtn).toBeVisible({ timeout: 20_000 });
+        await addBtn.click();
 
-      // Only one POST should have reached the server.
-      expect(postCount).toBe(1);
+        const dialog = page.getByTestId("exchange-log-dialog");
+        await expect(dialog).toBeVisible({ timeout: 10_000 });
 
-      // Exactly one exchange log row appears.
-      await expect(page.locator('[data-testid^="exchange-log-row-"]')).toHaveCount(1, { timeout: 10_000 });
-    } finally {
-      await deleteTrip(page, token, tripId);
-    }
-  },
-);
+        await page.getByTestId("input-exchange-from-amount").fill("50");
+        await page.getByTestId("input-exchange-rate").fill("18500");
 
-// ---------------------------------------------------------------------------
-// 6. Cancel editing — clicking cancel closes the dialog; row stays
-// ---------------------------------------------------------------------------
+        const submitBtn = page.getByTestId("exchange-log-submit");
+        await submitBtn.click();
 
-test(
-  "cancelling the edit dialog leaves the exchange log row intact",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
-    const { tripId } = await seedTrip(page, token);
-    const { logId } = await seedExchangeLog(page, token, tripId);
+        // Immediately after the first click (while the 800 ms delay is active),
+        // the button should be disabled (createMutation.isPending = true).
+        await expect(submitBtn).toBeDisabled({ timeout: 2_000 });
 
-    try {
-      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+        // Wait for the dialog to close (mutation completes).
+        await expect(dialog).toBeHidden({ timeout: 15_000 });
 
-      const logRow = page.getByTestId(`exchange-log-row-${logId}`);
-      await expect(logRow).toBeVisible({ timeout: 20_000 });
+        // Only one POST should have reached the server.
+        expect(postCount).toBe(1);
 
-      await logRow.hover();
-      const editBtn = page.getByTestId(`exchange-log-edit-btn-${logId}`);
-      await expect(editBtn).toBeVisible({ timeout: 5_000 });
-      await editBtn.click();
+        // Exactly one exchange log row appears.
+        await expect(page.locator('[data-testid^="exchange-log-row-"]')).toHaveCount(1, { timeout: 10_000 });
+      } finally {
+        await deleteTrip(page, sharedToken, tripId);
+      }
+    },
+  );
 
-      const editDialog = page.getByTestId("exchange-log-edit-dialog");
-      await expect(editDialog).toBeVisible({ timeout: 10_000 });
+  // ---------------------------------------------------------------------------
+  // 6. Cancel editing — clicking cancel closes the dialog; row stays
+  // ---------------------------------------------------------------------------
 
-      // Click the cancel button inside the edit dialog.
-      await editDialog.getByText("ຍົກເລີກ").click();
+  test(
+    "cancelling the edit dialog leaves the exchange log row intact",
+    async ({ page }) => {
+      const { tripId } = await seedTrip(page, sharedToken);
+      const { logId } = await seedExchangeLog(page, sharedToken, tripId);
 
-      // Dialog closes; no action taken.
-      await expect(editDialog).toBeHidden({ timeout: 5_000 });
+      try {
+        await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
-      // The row must still be visible.
-      await expect(logRow).toBeVisible({ timeout: 5_000 });
-    } finally {
-      await deleteTrip(page, token, tripId);
-    }
-  },
-);
+        const logRow = page.getByTestId(`exchange-log-row-${logId}`);
+        await expect(logRow).toBeVisible({ timeout: 20_000 });
+
+        await logRow.hover();
+        const editBtn = page.getByTestId(`exchange-log-edit-btn-${logId}`);
+        await expect(editBtn).toBeVisible({ timeout: 5_000 });
+        await editBtn.click();
+
+        const editDialog = page.getByTestId("exchange-log-edit-dialog");
+        await expect(editDialog).toBeVisible({ timeout: 10_000 });
+
+        // Click the cancel button inside the edit dialog.
+        await editDialog.getByText("ຍົກເລີກ").click();
+
+        // Dialog closes; no action taken.
+        await expect(editDialog).toBeHidden({ timeout: 5_000 });
+
+        // The row must still be visible.
+        await expect(logRow).toBeVisible({ timeout: 5_000 });
+      } finally {
+        await deleteTrip(page, sharedToken, tripId);
+      }
+    },
+  );
+});

@@ -115,201 +115,214 @@ async function deleteTrip(
 }
 
 // ---------------------------------------------------------------------------
-// Happy path
+// Shared session
 // ---------------------------------------------------------------------------
 
-test(
-  "clicking an expense row opens EditExpenseModal and confirming delete removes the expense",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
-    const { tripId } = await seedTrip(page, token);
+const STORAGE_STATE_PATH = "/tmp/mobile-delete-expense-storageState.json";
 
-    try {
-      const { expenseId, description } = await seedExpense(page, token, tripId);
+let sharedToken = "";
 
-      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+test.describe("Delete Expense", () => {
+  test.use({ storageState: STORAGE_STATE_PATH });
 
-      const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
-      await expect(expenseRow).toBeVisible({ timeout: 20_000 });
+  test.beforeAll(async ({ browser }) => {
+    const ctx = await browser.newContext({ storageState: undefined });
+    const p = await ctx.newPage();
+    await signInAs(p, EMPLOYEE_EMAIL);
+    sharedToken = await getClerkToken(p);
+    await ctx.storageState({ path: STORAGE_STATE_PATH });
+    await ctx.close();
+  });
 
-      await expenseRow.click();
+  // ---------------------------------------------------------------------------
+  // Happy path
+  // ---------------------------------------------------------------------------
 
-      const deleteBtn = page.getByTestId("button-delete-expense");
-      await expect(deleteBtn).toBeVisible({ timeout: 10_000 });
-      await deleteBtn.click();
+  test(
+    "clicking an expense row opens EditExpenseModal and confirming delete removes the expense",
+    async ({ page }) => {
+      const { tripId } = await seedTrip(page, sharedToken);
 
-      const confirmBtn = page.getByTestId("button-delete-confirm");
-      await expect(confirmBtn).toBeVisible({ timeout: 5_000 });
-      await confirmBtn.click();
+      try {
+        const { expenseId, description } = await seedExpense(page, sharedToken, tripId);
 
-      await expect(expenseRow).toBeHidden({ timeout: 20_000 });
-    } finally {
-      await deleteTrip(page, token, tripId);
-    }
-  },
-);
+        await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
-// ---------------------------------------------------------------------------
-// Cancelling the delete dialog leaves the row intact
-// ---------------------------------------------------------------------------
+        const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
+        await expect(expenseRow).toBeVisible({ timeout: 20_000 });
 
-test(
-  "cancelling the delete confirmation inside EditExpenseModal leaves the expense row on the timeline",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
-    const { tripId } = await seedTrip(page, token);
+        await expenseRow.click();
 
-    try {
-      const { expenseId, description } = await seedExpense(page, token, tripId);
+        const deleteBtn = page.getByTestId("button-delete-expense");
+        await expect(deleteBtn).toBeVisible({ timeout: 10_000 });
+        await deleteBtn.click();
 
-      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+        const confirmBtn = page.getByTestId("button-delete-confirm");
+        await expect(confirmBtn).toBeVisible({ timeout: 5_000 });
+        await confirmBtn.click();
 
-      const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
-      await expect(expenseRow).toBeVisible({ timeout: 20_000 });
+        await expect(expenseRow).toBeHidden({ timeout: 20_000 });
+      } finally {
+        await deleteTrip(page, sharedToken, tripId);
+      }
+    },
+  );
 
-      await expenseRow.click();
+  // ---------------------------------------------------------------------------
+  // Cancelling the delete dialog leaves the row intact
+  // ---------------------------------------------------------------------------
 
-      const deleteBtn = page.getByTestId("button-delete-expense");
-      await expect(deleteBtn).toBeVisible({ timeout: 10_000 });
-      await deleteBtn.click();
+  test(
+    "cancelling the delete confirmation inside EditExpenseModal leaves the expense row on the timeline",
+    async ({ page }) => {
+      const { tripId } = await seedTrip(page, sharedToken);
 
-      const cancelBtn = page.getByTestId("button-delete-cancel");
-      await expect(cancelBtn).toBeVisible({ timeout: 5_000 });
-      await cancelBtn.click();
+      try {
+        const { expenseId, description } = await seedExpense(page, sharedToken, tripId);
 
-      await page.keyboard.press("Escape");
-      await page.waitForTimeout(800);
+        await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
-      await expect(expenseRow).toBeVisible();
-    } finally {
-      await deleteTrip(page, token, tripId);
-    }
-  },
-);
+        const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
+        await expect(expenseRow).toBeVisible({ timeout: 20_000 });
 
-// ---------------------------------------------------------------------------
-// Error path
-// ---------------------------------------------------------------------------
+        await expenseRow.click();
 
-test(
-  "when the delete API call fails the expense row remains visible",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
-    const { tripId } = await seedTrip(page, token);
+        const deleteBtn = page.getByTestId("button-delete-expense");
+        await expect(deleteBtn).toBeVisible({ timeout: 10_000 });
+        await deleteBtn.click();
 
-    try {
-      const { expenseId, description } = await seedExpense(page, token, tripId);
+        const cancelBtn = page.getByTestId("button-delete-cancel");
+        await expect(cancelBtn).toBeVisible({ timeout: 5_000 });
+        await cancelBtn.click();
 
-      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(800);
 
-      const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
-      await expect(expenseRow).toBeVisible({ timeout: 20_000 });
+        await expect(expenseRow).toBeVisible();
+      } finally {
+        await deleteTrip(page, sharedToken, tripId);
+      }
+    },
+  );
 
-      await page.route(`**\/api\/expenses\/${expenseId}`, async (route) => {
-        if (route.request().method() === "DELETE") {
-          await route.fulfill({
-            status: 500,
-            contentType: "application/json",
-            body: JSON.stringify({ error: "Internal Server Error" }),
-          });
-        } else {
-          await route.continue();
-        }
-      });
+  // ---------------------------------------------------------------------------
+  // Error path
+  // ---------------------------------------------------------------------------
 
-      await expenseRow.click();
+  test(
+    "when the delete API call fails the expense row remains visible",
+    async ({ page }) => {
+      const { tripId } = await seedTrip(page, sharedToken);
 
-      const deleteBtn = page.getByTestId("button-delete-expense");
-      await expect(deleteBtn).toBeVisible({ timeout: 10_000 });
-      await deleteBtn.click();
+      try {
+        const { expenseId, description } = await seedExpense(page, sharedToken, tripId);
 
-      const confirmBtn = page.getByTestId("button-delete-confirm");
-      await expect(confirmBtn).toBeVisible({ timeout: 5_000 });
-      await confirmBtn.click();
+        await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
-      await page.waitForTimeout(3_000);
-      await page.keyboard.press("Escape");
-      await page.waitForTimeout(500);
+        const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
+        await expect(expenseRow).toBeVisible({ timeout: 20_000 });
 
-      await expect(expenseRow).toBeVisible({ timeout: 5_000 });
-    } finally {
-      await deleteTrip(page, token, tripId);
-    }
-  },
-);
+        await page.route(`**\/api\/expenses\/${expenseId}`, async (route) => {
+          if (route.request().method() === "DELETE") {
+            await route.fulfill({
+              status: 500,
+              contentType: "application/json",
+              body: JSON.stringify({ error: "Internal Server Error" }),
+            });
+          } else {
+            await route.continue();
+          }
+        });
 
-// ---------------------------------------------------------------------------
-// Other rows and FAB remain interactive while delete is in-flight
-// ---------------------------------------------------------------------------
+        await expenseRow.click();
 
-test(
-  "the FAB and sibling expense rows remain interactive while a delete is in-flight",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
-    const { tripId } = await seedTrip(page, token);
+        const deleteBtn = page.getByTestId("button-delete-expense");
+        await expect(deleteBtn).toBeVisible({ timeout: 10_000 });
+        await deleteBtn.click();
 
-    try {
-      const { expenseId: expenseId1 } = await seedExpense(
-        page, token, tripId, `First Expense ${Date.now()}`,
-      );
-      const { expenseId: expenseId2 } = await seedExpense(
-        page, token, tripId, `Second Expense ${Date.now()}`,
-      );
+        const confirmBtn = page.getByTestId("button-delete-confirm");
+        await expect(confirmBtn).toBeVisible({ timeout: 5_000 });
+        await confirmBtn.click();
 
-      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+        await page.waitForTimeout(3_000);
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(500);
 
-      const row1 = page.getByTestId(`expense-row-${expenseId1}`);
-      const row2 = page.getByTestId(`expense-row-${expenseId2}`);
-      const fab = page.getByTestId("add-expense-fab");
+        await expect(expenseRow).toBeVisible({ timeout: 5_000 });
+      } finally {
+        await deleteTrip(page, sharedToken, tripId);
+      }
+    },
+  );
 
-      await expect(row1).toBeVisible({ timeout: 20_000 });
-      await expect(row2).toBeVisible({ timeout: 10_000 });
-      await expect(fab).toBeVisible({ timeout: 5_000 });
+  // ---------------------------------------------------------------------------
+  // Other rows and FAB remain interactive while delete is in-flight
+  // ---------------------------------------------------------------------------
 
-      // Intercept the DELETE and add a delay so the in-flight state persists
-      // long enough for us to interact with the FAB and sibling row.
-      await page.route(`**\/api\/expenses\/${expenseId1}`, async (route) => {
-        if (route.request().method() === "DELETE") {
-          await new Promise<void>((resolve) => setTimeout(resolve, 2_000));
-          await route.continue();
-        } else {
-          await route.continue();
-        }
-      });
+  test(
+    "the FAB and sibling expense rows remain interactive while a delete is in-flight",
+    async ({ page }) => {
+      const { tripId } = await seedTrip(page, sharedToken);
 
-      await row1.click();
-      const deleteBtn = page.getByTestId("button-delete-expense");
-      await expect(deleteBtn).toBeVisible({ timeout: 10_000 });
-      await deleteBtn.click();
-      const confirmBtn = page.getByTestId("button-delete-confirm");
-      await expect(confirmBtn).toBeVisible({ timeout: 5_000 });
-      await confirmBtn.click();
+      try {
+        const { expenseId: expenseId1 } = await seedExpense(
+          page, sharedToken, tripId, `First Expense ${Date.now()}`,
+        );
+        const { expenseId: expenseId2 } = await seedExpense(
+          page, sharedToken, tripId, `Second Expense ${Date.now()}`,
+        );
 
-      // Give the modal a moment to close after confirming.
-      await page.waitForTimeout(300);
+        await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
-      // FAB must still be visible and clickable.
-      await expect(fab).toBeVisible({ timeout: 3_000 });
-      await fab.click();
-      const expenseSheet = page.getByTestId("add-expense-sheet");
-      await expect(expenseSheet).toBeVisible({ timeout: 5_000 });
-      await page.keyboard.press("Escape");
-      await expect(expenseSheet).toBeHidden({ timeout: 3_000 });
+        const row1 = page.getByTestId(`expense-row-${expenseId1}`);
+        const row2 = page.getByTestId(`expense-row-${expenseId2}`);
+        const fab = page.getByTestId("add-expense-fab");
 
-      // Sibling row must still be clickable.
-      await row2.click();
-      const editModal = page.getByTestId("button-delete-expense");
-      await expect(editModal).toBeVisible({ timeout: 10_000 });
-      await page.keyboard.press("Escape");
+        await expect(row1).toBeVisible({ timeout: 20_000 });
+        await expect(row2).toBeVisible({ timeout: 10_000 });
+        await expect(fab).toBeVisible({ timeout: 5_000 });
 
-      // After the delayed DELETE resolves, row1 must disappear.
-      await expect(row1).toBeHidden({ timeout: 10_000 });
-    } finally {
-      await deleteTrip(page, token, tripId);
-    }
-  },
-);
+        // Intercept the DELETE and add a delay so the in-flight state persists
+        // long enough for us to interact with the FAB and sibling row.
+        await page.route(`**\/api\/expenses\/${expenseId1}`, async (route) => {
+          if (route.request().method() === "DELETE") {
+            await new Promise<void>((resolve) => setTimeout(resolve, 2_000));
+            await route.continue();
+          } else {
+            await route.continue();
+          }
+        });
+
+        await row1.click();
+        const deleteBtn = page.getByTestId("button-delete-expense");
+        await expect(deleteBtn).toBeVisible({ timeout: 10_000 });
+        await deleteBtn.click();
+        const confirmBtn = page.getByTestId("button-delete-confirm");
+        await expect(confirmBtn).toBeVisible({ timeout: 5_000 });
+        await confirmBtn.click();
+
+        // Give the modal a moment to close after confirming.
+        await page.waitForTimeout(300);
+
+        // FAB must still be visible and clickable.
+        await expect(fab).toBeVisible({ timeout: 3_000 });
+        await fab.click();
+        const expenseSheet = page.getByTestId("add-expense-sheet");
+        await expect(expenseSheet).toBeVisible({ timeout: 5_000 });
+        await page.keyboard.press("Escape");
+        await expect(expenseSheet).toBeHidden({ timeout: 3_000 });
+
+        // Sibling row must still be clickable.
+        await row2.click();
+        const editModal = page.getByTestId("button-delete-expense");
+        await expect(editModal).toBeVisible({ timeout: 10_000 });
+        await page.keyboard.press("Escape");
+
+        // After the delayed DELETE resolves, row1 must disappear.
+        await expect(row1).toBeHidden({ timeout: 10_000 });
+      } finally {
+        await deleteTrip(page, sharedToken, tripId);
+      }
+    },
+  );
+});

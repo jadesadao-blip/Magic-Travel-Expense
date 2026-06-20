@@ -23,6 +23,7 @@ import { toIso } from "./helpers";
  */
 
 const EMPLOYEE_EMAIL = "magic.employee@example.com";
+const STORAGE_STATE_PATH = "/tmp/mobile-over-budget-badge-storageState.json";
 
 const API_ORIGIN =
   process.env.API_ORIGIN ??
@@ -173,114 +174,124 @@ async function deleteTrip(
 }
 
 // ---------------------------------------------------------------------------
-// Scenario 1 — Over budget: badge visible
+// Shared session
 // ---------------------------------------------------------------------------
 
-test(
-  "shows the over-budget badge on an expense row when its category exceeds the allocated budget",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
+let sharedToken = "";
 
-    const { tripId, categoryId } = await seedTripWithCategory(
-      page,
-      token,
-      100_000,
-    );
+test.describe("Over-Budget Badge", () => {
+  test.use({ storageState: STORAGE_STATE_PATH });
 
-    try {
-      // 120 000 LAK exceeds the 100 000 LAK budget → category is over-budget.
-      const expenseId = await seedExpense(
+  test.beforeAll(async ({ browser }) => {
+    const ctx = await browser.newContext({ storageState: undefined });
+    const p = await ctx.newPage();
+    await signInAs(p, EMPLOYEE_EMAIL);
+    sharedToken = await getClerkToken(p);
+    await ctx.storageState({ path: STORAGE_STATE_PATH });
+    await ctx.close();
+  });
+
+  // ---------------------------------------------------------------------------
+  // Scenario 1 — Over budget: badge visible
+  // ---------------------------------------------------------------------------
+
+  test(
+    "shows the over-budget badge on an expense row when its category exceeds the allocated budget",
+    async ({ page }) => {
+      const { tripId, categoryId } = await seedTripWithCategory(
         page,
-        token,
-        tripId,
-        120_000,
-        categoryId,
+        sharedToken,
+        100_000,
       );
 
-      await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+      try {
+        // 120 000 LAK exceeds the 100 000 LAK budget → category is over-budget.
+        const expenseId = await seedExpense(
+          page,
+          sharedToken,
+          tripId,
+          120_000,
+          categoryId,
+        );
 
-      const row = page.getByTestId(`expense-row-${expenseId}`);
-      await expect(row).toBeVisible({ timeout: 20_000 });
+        await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
 
-      const badge = page.getByTestId(`expense-over-budget-badge-${expenseId}`);
-      await expect(badge).toBeVisible({ timeout: 5_000 });
-    } finally {
-      await deleteTrip(page, token, tripId);
-    }
-  },
-);
+        const row = page.getByTestId(`expense-row-${expenseId}`);
+        await expect(row).toBeVisible({ timeout: 20_000 });
 
-// ---------------------------------------------------------------------------
-// Scenario 2 — Under budget: badge absent
-// ---------------------------------------------------------------------------
+        const badge = page.getByTestId(`expense-over-budget-badge-${expenseId}`);
+        await expect(badge).toBeVisible({ timeout: 5_000 });
+      } finally {
+        await deleteTrip(page, sharedToken, tripId);
+      }
+    },
+  );
 
-test(
-  "does not show the over-budget badge when the category is within its allocated budget",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
+  // ---------------------------------------------------------------------------
+  // Scenario 2 — Under budget: badge absent
+  // ---------------------------------------------------------------------------
 
-    const { tripId, categoryId } = await seedTripWithCategory(
-      page,
-      token,
-      100_000,
-    );
-
-    try {
-      // 50 000 LAK is 50 % of the 100 000 LAK budget — well within limit.
-      const expenseId = await seedExpense(
+  test(
+    "does not show the over-budget badge when the category is within its allocated budget",
+    async ({ page }) => {
+      const { tripId, categoryId } = await seedTripWithCategory(
         page,
-        token,
-        tripId,
-        50_000,
-        categoryId,
+        sharedToken,
+        100_000,
       );
 
-      await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+      try {
+        // 50 000 LAK is 50 % of the 100 000 LAK budget — well within limit.
+        const expenseId = await seedExpense(
+          page,
+          sharedToken,
+          tripId,
+          50_000,
+          categoryId,
+        );
 
-      const row = page.getByTestId(`expense-row-${expenseId}`);
-      await expect(row).toBeVisible({ timeout: 20_000 });
+        await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
 
-      const badge = page.getByTestId(`expense-over-budget-badge-${expenseId}`);
-      await expect(badge).toBeHidden({ timeout: 5_000 });
-    } finally {
-      await deleteTrip(page, token, tripId);
-    }
-  },
-);
+        const row = page.getByTestId(`expense-row-${expenseId}`);
+        await expect(row).toBeVisible({ timeout: 20_000 });
 
-// ---------------------------------------------------------------------------
-// Scenario 3 — No category: badge absent even with high spend
-// ---------------------------------------------------------------------------
+        const badge = page.getByTestId(`expense-over-budget-badge-${expenseId}`);
+        await expect(badge).toBeHidden({ timeout: 5_000 });
+      } finally {
+        await deleteTrip(page, sharedToken, tripId);
+      }
+    },
+  );
 
-test(
-  "does not show the over-budget badge when the expense has no category assigned",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
+  // ---------------------------------------------------------------------------
+  // Scenario 3 — No category: badge absent even with high spend
+  // ---------------------------------------------------------------------------
 
-    const tripId = await seedTripWithoutCategory(page, token);
+  test(
+    "does not show the over-budget badge when the expense has no category assigned",
+    async ({ page }) => {
+      const tripId = await seedTripWithoutCategory(page, sharedToken);
 
-    try {
-      // Large amount but no category to compare against.
-      const expenseId = await seedExpense(
-        page,
-        token,
-        tripId,
-        500_000,
-        null,
-      );
+      try {
+        // Large amount but no category to compare against.
+        const expenseId = await seedExpense(
+          page,
+          sharedToken,
+          tripId,
+          500_000,
+          null,
+        );
 
-      await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+        await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
 
-      const row = page.getByTestId(`expense-row-${expenseId}`);
-      await expect(row).toBeVisible({ timeout: 20_000 });
+        const row = page.getByTestId(`expense-row-${expenseId}`);
+        await expect(row).toBeVisible({ timeout: 20_000 });
 
-      const badge = page.getByTestId(`expense-over-budget-badge-${expenseId}`);
-      await expect(badge).toBeHidden({ timeout: 5_000 });
-    } finally {
-      await deleteTrip(page, token, tripId);
-    }
-  },
-);
+        const badge = page.getByTestId(`expense-over-budget-badge-${expenseId}`);
+        await expect(badge).toBeHidden({ timeout: 5_000 });
+      } finally {
+        await deleteTrip(page, sharedToken, tripId);
+      }
+    },
+  );
+});

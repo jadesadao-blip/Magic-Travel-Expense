@@ -27,6 +27,7 @@ import { toIso } from './helpers';
  */
 
 const SUPER_ADMIN_EMAIL = "magic.superadmin@example.com";
+const STORAGE_STATE_PATH = "/tmp/mobile-settlement-parity-storageState.json";
 
 const API_ORIGIN =
   process.env.API_ORIGIN ??
@@ -261,21 +262,38 @@ async function assertWebMatchesStored(
 }
 
 // ---------------------------------------------------------------------------
-// Test
+// Shared session
 // ---------------------------------------------------------------------------
 
-test(
-  "cleared-trip settlement shows the correct stored figures on the web trip detail page",
-  async ({ page }) => {
-    await signInAs(page, SUPER_ADMIN_EMAIL);
-    const token = await getClerkToken(page);
-    const { tripId, settlement } = await seedClearedTrip(token);
+let sharedToken = "";
 
-    try {
-      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
-      await assertWebMatchesStored(page, settlement);
-    } finally {
-      await deleteTrip(token, tripId);
-    }
-  },
-);
+test.describe("Settlement Parity", () => {
+  test.use({ storageState: STORAGE_STATE_PATH });
+
+  test.beforeAll(async ({ browser }) => {
+    const ctx = await browser.newContext({ storageState: undefined });
+    const p = await ctx.newPage();
+    await signInAs(p, SUPER_ADMIN_EMAIL);
+    sharedToken = await getClerkToken(p);
+    await ctx.storageState({ path: STORAGE_STATE_PATH });
+    await ctx.close();
+  });
+
+  // ---------------------------------------------------------------------------
+  // Test
+  // ---------------------------------------------------------------------------
+
+  test(
+    "cleared-trip settlement shows the correct stored figures on the web trip detail page",
+    async ({ page }) => {
+      const { tripId, settlement } = await seedClearedTrip(sharedToken);
+
+      try {
+        await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+        await assertWebMatchesStored(page, settlement);
+      } finally {
+        await deleteTrip(sharedToken, tripId);
+      }
+    },
+  );
+});

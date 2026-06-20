@@ -104,206 +104,219 @@ async function openExchangeLogDialog(page: Page, tripId: number) {
 }
 
 // ---------------------------------------------------------------------------
-// 1. Happy path — rate fetched, received amount computed, timestamp visible
+// Shared session
 // ---------------------------------------------------------------------------
 
-test(
-  "entering a from-amount auto-updates the received display using the fetched live rate, and the timestamp badge is shown",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
-    const { tripId } = await seedTrip(page, token);
+const STORAGE_STATE_PATH = "/tmp/mobile-exchange-log-autofill-storageState.json";
 
-    const MOCK_FETCHED_AT = Date.now();
+let sharedToken = "";
 
-    await page.route("**/api/live-rate**", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ rate: MOCK_RATE, fetchedAt: MOCK_FETCHED_AT, cached: false }),
-      });
-    });
+test.describe("Exchange Log Autofill", () => {
+  test.use({ storageState: STORAGE_STATE_PATH });
 
-    try {
-      const dialog = await openExchangeLogDialog(page, tripId);
+  test.beforeAll(async ({ browser }) => {
+    const ctx = await browser.newContext({ storageState: undefined });
+    const p = await ctx.newPage();
+    await signInAs(p, EMPLOYEE_EMAIL);
+    sharedToken = await getClerkToken(p);
+    await ctx.storageState({ path: STORAGE_STATE_PATH });
+    await ctx.close();
+  });
 
-      // The default currency pair is USD → LAK. The dialog triggers a rate
-      // fetch on mount. Wait for the market-rate hint to appear.
-      const hint = page.getByTestId("exchange-rate-hint");
-      await expect(hint).toBeVisible({ timeout: 15_000 });
-      await expect(hint).toContainText("ອັດຕາຕະຫຼາດ");
-      // The timestamp badge ("ຫາກໆນີ້") appears alongside the hint.
-      const timestamp = page.getByTestId("exchange-rate-updated-at");
-      await expect(timestamp).toBeVisible({ timeout: 5_000 });
+  // ---------------------------------------------------------------------------
+  // 1. Happy path — rate fetched, received amount computed, timestamp visible
+  // ---------------------------------------------------------------------------
 
-      // Enter a from-amount. The rate is pre-filled from the fetch result.
-      // Clear and fill the rate input to ensure it matches the mock rate.
-      await page.getByTestId("input-exchange-rate").fill(String(MOCK_RATE));
+  test(
+    "entering a from-amount auto-updates the received display using the fetched live rate, and the timestamp badge is shown",
+    async ({ page }) => {
+      const { tripId } = await seedTrip(page, sharedToken);
 
-      // Enter from-amount.
-      await page.getByTestId("input-exchange-from-amount").fill("10");
+      const MOCK_FETCHED_AT = Date.now();
 
-      // The computed received amount should reflect 10 × 18_500 = 185_000.
-      const received = page.getByTestId("exchange-received-amount");
-      await expect(received).toBeVisible({ timeout: 5_000 });
-      const receivedText = await received.textContent();
-      expect(receivedText?.replace(/[^0-9]/g, "")).toContain("185000");
-
-      // Dialog must still be open.
-      await expect(dialog).toBeVisible();
-    } finally {
-      await deleteTrip(page, token, tripId);
-    }
-  },
-);
-
-// ---------------------------------------------------------------------------
-// 2. Error path — live-rate returns 500; fallback prompt shown
-// ---------------------------------------------------------------------------
-
-test(
-  "when the live-rate endpoint returns a server error the fallback prompt is shown and no timestamp badge appears",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
-    const { tripId } = await seedTrip(page, token);
-
-    page.on("dialog", (dialog) => dialog.accept());
-
-    await page.route("**/api/live-rate**", async (route) => {
-      await route.fulfill({
-        status: 500,
-        contentType: "application/json",
-        body: JSON.stringify({ error: "upstream currency API unavailable" }),
-      });
-    });
-
-    try {
-      const dialog = await openExchangeLogDialog(page, tripId);
-
-      // Timestamp badge must NOT appear (rate fetch failed).
-      await expect(page.getByTestId("exchange-rate-updated-at")).toBeHidden({
-        timeout: 10_000,
-      });
-
-      // The dialog must still be open — no crash.
-      await expect(dialog).toBeVisible();
-
-      // The fallback prompt must appear.
-      const fallback = page.getByTestId("exchange-rate-fallback");
-      await expect(fallback).toBeVisible({ timeout: 10_000 });
-
-      // Submit button must remain enabled so the user can still save manually.
-      await expect(page.getByTestId("exchange-log-submit")).toBeEnabled();
-    } finally {
-      await deleteTrip(page, token, tripId);
-    }
-  },
-);
-
-// ---------------------------------------------------------------------------
-// 3. Fallback disappears when currencies change and the next fetch succeeds
-// ---------------------------------------------------------------------------
-
-test(
-  "the exchange-rate-fallback prompt disappears when the user changes currencies and the new fetch succeeds",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
-    const { tripId } = await seedTrip(page, token);
-
-    page.on("dialog", (dialog) => dialog.accept());
-
-    let callCount = 0;
-    const MOCK_FETCHED_AT = Date.now();
-    await page.route("**/api/live-rate**", async (route) => {
-      callCount++;
-      // Fail the first two calls so the fallback appears:
-      //   call 1 = initial fetch (fails, schedules 3s retry while spinner stays)
-      //   call 2 = retry (fails with isRetry=true, sets rateFetching=false → fallback visible)
-      // call 3+ = user changes currency → new fetch succeeds → fallback disappears
-      if (callCount <= 2) {
-        await route.fulfill({
-          status: 500,
-          contentType: "application/json",
-          body: JSON.stringify({ error: "upstream currency API unavailable" }),
-        });
-      } else {
+      await page.route("**/api/live-rate**", async (route) => {
         await route.fulfill({
           status: 200,
           contentType: "application/json",
           body: JSON.stringify({ rate: MOCK_RATE, fetchedAt: MOCK_FETCHED_AT, cached: false }),
         });
+      });
+
+      try {
+        const dialog = await openExchangeLogDialog(page, tripId);
+
+        // The default currency pair is USD → LAK. The dialog triggers a rate
+        // fetch on mount. Wait for the market-rate hint to appear.
+        const hint = page.getByTestId("exchange-rate-hint");
+        await expect(hint).toBeVisible({ timeout: 15_000 });
+        await expect(hint).toContainText("ອັດຕາຕະຫຼາດ");
+        // The timestamp badge ("ຫາກໆນີ້") appears alongside the hint.
+        const timestamp = page.getByTestId("exchange-rate-updated-at");
+        await expect(timestamp).toBeVisible({ timeout: 5_000 });
+
+        // Enter a from-amount. The rate is pre-filled from the fetch result.
+        // Clear and fill the rate input to ensure it matches the mock rate.
+        await page.getByTestId("input-exchange-rate").fill(String(MOCK_RATE));
+
+        // Enter from-amount.
+        await page.getByTestId("input-exchange-from-amount").fill("10");
+
+        // The computed received amount should reflect 10 × 18_500 = 185_000.
+        const received = page.getByTestId("exchange-received-amount");
+        await expect(received).toBeVisible({ timeout: 5_000 });
+        const receivedText = await received.textContent();
+        expect(receivedText?.replace(/[^0-9]/g, "")).toContain("185000");
+
+        // Dialog must still be open.
+        await expect(dialog).toBeVisible();
+      } finally {
+        await deleteTrip(page, sharedToken, tripId);
       }
-    });
+    },
+  );
 
-    try {
-      await openExchangeLogDialog(page, tripId);
+  // ---------------------------------------------------------------------------
+  // 2. Error path — live-rate returns 500; fallback prompt shown
+  // ---------------------------------------------------------------------------
 
-      // Wait for the fallback to appear (first fetch failed).
-      const fallback = page.getByTestId("exchange-rate-fallback");
-      await expect(fallback).toBeVisible({ timeout: 10_000 });
+  test(
+    "when the live-rate endpoint returns a server error the fallback prompt is shown and no timestamp badge appears",
+    async ({ page }) => {
+      const { tripId } = await seedTrip(page, sharedToken);
 
-      // Change the toCurrency via the select dropdown to trigger a new rate fetch.
-      // Use combobox.nth(4): 0-2 = date selects, 3 = fromCurrency, 4 = toCurrency.
-      await page
-        .getByTestId("exchange-log-dialog")
-        .getByRole("combobox")
-        .nth(4)
-        .selectOption("THB");
+      page.on("dialog", (dialog) => dialog.accept());
 
-      // The fallback must now be hidden (new fetch succeeds).
-      await expect(fallback).toBeHidden({ timeout: 10_000 });
-
-      // The timestamp badge should appear once the successful fetch resolves.
-      await expect(page.getByTestId("exchange-rate-updated-at")).toBeVisible({
-        timeout: 10_000,
+      await page.route("**/api/live-rate**", async (route) => {
+        await route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "upstream currency API unavailable" }),
+        });
       });
-    } finally {
-      await deleteTrip(page, token, tripId);
-    }
-  },
-);
 
-// ---------------------------------------------------------------------------
-// 4. Rate-freshness counter — "ຫາກໆນີ້" transitions to "Xs ກ່ອນ" after ~6 s
-// ---------------------------------------------------------------------------
+      try {
+        const dialog = await openExchangeLogDialog(page, tripId);
 
-test(
-  "rate-freshness counter shows 'ຫາກໆນີ້' immediately after fetch and transitions to 'Xs ກ່ອນ' after ~6 s",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
-    const { tripId } = await seedTrip(page, token);
+        // Timestamp badge must NOT appear (rate fetch failed).
+        await expect(page.getByTestId("exchange-rate-updated-at")).toBeHidden({
+          timeout: 10_000,
+        });
 
-    await page.route("**/api/live-rate**", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          rate: MOCK_RATE,
-          fetchedAt: Date.now(),
-          cached: false,
-        }),
+        // The dialog must still be open — no crash.
+        await expect(dialog).toBeVisible();
+
+        // The fallback prompt must appear.
+        const fallback = page.getByTestId("exchange-rate-fallback");
+        await expect(fallback).toBeVisible({ timeout: 10_000 });
+
+        // Submit button must remain enabled so the user can still save manually.
+        await expect(page.getByTestId("exchange-log-submit")).toBeEnabled();
+      } finally {
+        await deleteTrip(page, sharedToken, tripId);
+      }
+    },
+  );
+
+  // ---------------------------------------------------------------------------
+  // 3. Fallback disappears when currencies change and the next fetch succeeds
+  // ---------------------------------------------------------------------------
+
+  test(
+    "the exchange-rate-fallback prompt disappears when the user changes currencies and the new fetch succeeds",
+    async ({ page }) => {
+      const { tripId } = await seedTrip(page, sharedToken);
+
+      page.on("dialog", (dialog) => dialog.accept());
+
+      let callCount = 0;
+      const MOCK_FETCHED_AT = Date.now();
+      await page.route("**/api/live-rate**", async (route) => {
+        callCount++;
+        // Fail the first two calls so the fallback appears:
+        //   call 1 = initial fetch (fails, schedules 3s retry while spinner stays)
+        //   call 2 = retry (fails with isRetry=true, sets rateFetching=false → fallback visible)
+        // call 3+ = user changes currency → new fetch succeeds → fallback disappears
+        if (callCount <= 2) {
+          await route.fulfill({
+            status: 500,
+            contentType: "application/json",
+            body: JSON.stringify({ error: "upstream currency API unavailable" }),
+          });
+        } else {
+          await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ rate: MOCK_RATE, fetchedAt: MOCK_FETCHED_AT, cached: false }),
+          });
+        }
       });
-    });
 
-    try {
-      await openExchangeLogDialog(page, tripId);
+      try {
+        await openExchangeLogDialog(page, tripId);
 
-      const timestamp = page.getByTestId("exchange-rate-updated-at");
-      await expect(timestamp).toBeVisible({ timeout: 15_000 });
+        // Wait for the fallback to appear (first fetch failed).
+        const fallback = page.getByTestId("exchange-rate-fallback");
+        await expect(fallback).toBeVisible({ timeout: 10_000 });
 
-      // Immediately after the fetch resolves, secondsAgo < 5 → "ຫາກໆນີ້".
-      await expect(timestamp).toContainText("ຫາກໆນີ້", { timeout: 5_000 });
+        // Change the toCurrency via the select dropdown to trigger a new rate fetch.
+        // Use combobox.nth(4): 0-2 = date selects, 3 = fromCurrency, 4 = toCurrency.
+        await page
+          .getByTestId("exchange-log-dialog")
+          .getByRole("combobox")
+          .nth(4)
+          .selectOption("THB");
 
-      // After ~6 s the interval should transition to "Ns ກ່ອນ".
-      await expect(timestamp).toContainText("ກ່ອນ", { timeout: 12_000 });
+        // The fallback must now be hidden (new fetch succeeds).
+        await expect(fallback).toBeHidden({ timeout: 10_000 });
 
-      const label = await timestamp.textContent();
-      expect(label).toMatch(/\d+s ກ່ອນ/);
-    } finally {
-      await deleteTrip(page, token, tripId);
-    }
-  },
-);
+        // The timestamp badge should appear once the successful fetch resolves.
+        await expect(page.getByTestId("exchange-rate-updated-at")).toBeVisible({
+          timeout: 10_000,
+        });
+      } finally {
+        await deleteTrip(page, sharedToken, tripId);
+      }
+    },
+  );
+
+  // ---------------------------------------------------------------------------
+  // 4. Rate-freshness counter — "ຫາກໆນີ້" transitions to "Xs ກ່ອນ" after ~6 s
+  // ---------------------------------------------------------------------------
+
+  test(
+    "rate-freshness counter shows 'ຫາກໆນີ້' immediately after fetch and transitions to 'Xs ກ່ອນ' after ~6 s",
+    async ({ page }) => {
+      const { tripId } = await seedTrip(page, sharedToken);
+
+      await page.route("**/api/live-rate**", async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            rate: MOCK_RATE,
+            fetchedAt: Date.now(),
+            cached: false,
+          }),
+        });
+      });
+
+      try {
+        await openExchangeLogDialog(page, tripId);
+
+        const timestamp = page.getByTestId("exchange-rate-updated-at");
+        await expect(timestamp).toBeVisible({ timeout: 15_000 });
+
+        // Immediately after the fetch resolves, secondsAgo < 5 → "ຫາກໆນີ້".
+        await expect(timestamp).toContainText("ຫາກໆນີ້", { timeout: 5_000 });
+
+        // After ~6 s the interval should transition to "Ns ກ່ອນ".
+        await expect(timestamp).toContainText("ກ່ອນ", { timeout: 12_000 });
+
+        const label = await timestamp.textContent();
+        expect(label).toMatch(/\d+s ກ່ອນ/);
+      } finally {
+        await deleteTrip(page, sharedToken, tripId);
+      }
+    },
+  );
+});

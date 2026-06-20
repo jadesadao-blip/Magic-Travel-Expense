@@ -46,6 +46,7 @@ import { toIso } from "./helpers";
  */
 
 const SUPER_ADMIN_EMAIL = "magic.superadmin@example.com";
+const STORAGE_STATE_PATH = "/tmp/mobile-settlement-preview-parity-storageState.json";
 
 const API_ORIGIN =
   process.env.API_ORIGIN ??
@@ -313,61 +314,79 @@ async function signInAtWebOrigin(page: Page, email: string): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Test
+// Shared session
 // ---------------------------------------------------------------------------
 
-test(
-  "active-trip live settlement preview shows identical computed figures on mobile and web",
-  async ({ browser }) => {
-    // --- Mobile context: proxy expo.pike → Metro and API → Node side. -------
-    const mobileContext = await browser.newContext();
-    const mobilePage = await mobileContext.newPage();
-    await installExpoMetroProxy(mobilePage);
+let sharedToken = "";
 
-    // Sign in on the Metro surface and mint a bearer token for Node-side seeding.
-    await signInAs(mobilePage, SUPER_ADMIN_EMAIL);
-    const token = await getClerkToken(mobilePage);
-    const { tripId, preview } = await seedActiveTrip(token);
+test.describe("Settlement Preview Parity", () => {
+  test.use({ storageState: STORAGE_STATE_PATH });
 
-    let webContext: Awaited<ReturnType<typeof browser.newContext>> | undefined;
-    try {
-      // --- Mobile surface (Expo Metro /trip/summary?tripId=…) ---------------
-      await mobilePage.goto(`/trip/summary?tripId=${tripId}`, {
-        waitUntil: "domcontentloaded",
-      });
-      const mobileValues = await assertSurfaceMatchesPreview(
-        mobilePage,
-        preview,
-        "mobile",
-      );
+  test.beforeAll(async ({ browser }) => {
+    const ctx = await browser.newContext({ storageState: undefined });
+    const p = await ctx.newPage();
+    await installExpoMetroProxy(p);
+    await signInAs(p, SUPER_ADMIN_EMAIL);
+    sharedToken = await getClerkToken(p);
+    await ctx.storageState({ path: STORAGE_STATE_PATH });
+    await ctx.close();
+  });
 
-      // --- Web surface (Vite /trips/:id → BalanceSummaryCard) ---------------
-      // A separate context (no proxy) renders the real Vite web app; Clerk
-      // sessions are per-origin so it signs in independently.
-      webContext = await browser.newContext();
-      const webPage = await webContext.newPage();
-      await signInAtWebOrigin(webPage, SUPER_ADMIN_EMAIL);
-      await webPage.goto(`${WEB_ORIGIN}/trips/${tripId}`, {
-        waitUntil: "domcontentloaded",
-      });
-      const webValues = await assertSurfaceMatchesPreview(
-        webPage,
-        preview,
-        "web",
-      );
+  // ---------------------------------------------------------------------------
+  // Test
+  // ---------------------------------------------------------------------------
 
-      // --- Cross-check: web and mobile render the same numbers --------------
-      for (const key of Object.keys(mobileValues)) {
-        expectClose(
-          webValues[key],
-          mobileValues[key],
-          `web↔mobile parity for ${key}`,
+  test(
+    "active-trip live settlement preview shows identical computed figures on mobile and web",
+    async ({ browser }) => {
+      // --- Mobile context: proxy expo.pike → Metro and API → Node side. -------
+      const mobileContext = await browser.newContext({ storageState: STORAGE_STATE_PATH });
+      const mobilePage = await mobileContext.newPage();
+      await installExpoMetroProxy(mobilePage);
+
+      // Seed the trip via Node-side bearer token.
+      const { tripId, preview } = await seedActiveTrip(sharedToken);
+
+      let webContext: Awaited<ReturnType<typeof browser.newContext>> | undefined;
+      try {
+        // --- Mobile surface (Expo Metro /trip/summary?tripId=…) ---------------
+        await mobilePage.goto(`/trip/summary?tripId=${tripId}`, {
+          waitUntil: "domcontentloaded",
+        });
+        const mobileValues = await assertSurfaceMatchesPreview(
+          mobilePage,
+          preview,
+          "mobile",
         );
+
+        // --- Web surface (Vite /trips/:id → BalanceSummaryCard) ---------------
+        // A separate context (no proxy) renders the real Vite web app; Clerk
+        // sessions are per-origin so it signs in independently.
+        webContext = await browser.newContext();
+        const webPage = await webContext.newPage();
+        await signInAtWebOrigin(webPage, SUPER_ADMIN_EMAIL);
+        await webPage.goto(`${WEB_ORIGIN}/trips/${tripId}`, {
+          waitUntil: "domcontentloaded",
+        });
+        const webValues = await assertSurfaceMatchesPreview(
+          webPage,
+          preview,
+          "web",
+        );
+
+        // --- Cross-check: web and mobile render the same numbers --------------
+        for (const key of Object.keys(mobileValues)) {
+          expectClose(
+            webValues[key],
+            mobileValues[key],
+            `web↔mobile parity for ${key}`,
+          );
+        }
+      } finally {
+        await deleteTrip(sharedToken, tripId);
+        await webContext?.close();
+        await mobileContext.close();
       }
-    } finally {
-      await deleteTrip(token, tripId);
-      await webContext?.close();
-      await mobileContext.close();
-    }
-  },
-);
+    },
+  );
+});

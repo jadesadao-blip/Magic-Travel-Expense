@@ -34,6 +34,7 @@ import { toIso } from "./helpers";
  */
 
 const SUPER_ADMIN_EMAIL = "magic.superadmin@example.com";
+const STORAGE_STATE_PATH = "/tmp/mobile-expense-list-parity-storageState.json";
 
 const API_ORIGIN =
   process.env.API_ORIGIN ??
@@ -273,54 +274,72 @@ async function signInAtWebOrigin(page: Page, email: string): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Test
+// Shared session
 // ---------------------------------------------------------------------------
 
-test(
-  "expense-list totals match between mobile and web for the same trip",
-  async ({ browser }) => {
-    // --- Mobile context: proxy expo.pike → Metro; API → Node side. ----------
-    const mobileContext = await browser.newContext();
-    const mobilePage = await mobileContext.newPage();
-    await installExpoMetroProxy(mobilePage);
+let sharedToken = "";
 
-    // Sign in and seed the trip via the Node-side API.
-    await signInAs(mobilePage, SUPER_ADMIN_EMAIL);
-    const token = await getClerkToken(mobilePage);
-    const seeded = await seedActiveTrip(token);
-    const { tripId } = seeded;
+test.describe("Expense List Parity", () => {
+  test.use({ storageState: STORAGE_STATE_PATH });
 
-    let webContext: Awaited<ReturnType<typeof browser.newContext>> | undefined;
-    try {
-      // --- Mobile surface: /trip/:id ----------------------------------------
-      await mobilePage.goto(`/trip/${tripId}`, {
-        waitUntil: "domcontentloaded",
-      });
-      const mobileValues = await assertSurfaceMatchesApi(mobilePage, seeded, "mobile");
+  test.beforeAll(async ({ browser }) => {
+    const ctx = await browser.newContext({ storageState: undefined });
+    const p = await ctx.newPage();
+    await installExpoMetroProxy(p);
+    await signInAs(p, SUPER_ADMIN_EMAIL);
+    sharedToken = await getClerkToken(p);
+    await ctx.storageState({ path: STORAGE_STATE_PATH });
+    await ctx.close();
+  });
 
-      // --- Web surface: /trips/:id ------------------------------------------
-      // Separate context (no proxy) hits the real Vite web app.
-      // Clerk sessions are per-origin so it signs in independently.
-      webContext = await browser.newContext();
-      const webPage = await webContext.newPage();
-      await signInAtWebOrigin(webPage, SUPER_ADMIN_EMAIL);
-      await webPage.goto(`${WEB_ORIGIN}/trips/${tripId}`, {
-        waitUntil: "domcontentloaded",
-      });
-      const webValues = await assertSurfaceMatchesApi(webPage, seeded, "web");
+  // ---------------------------------------------------------------------------
+  // Test
+  // ---------------------------------------------------------------------------
 
-      // --- Cross-surface parity check ---------------------------------------
-      for (const key of Object.keys(mobileValues)) {
-        expectClose(
-          webValues[key],
-          mobileValues[key],
-          `web↔mobile parity for ${key}`,
-        );
+  test(
+    "expense-list totals match between mobile and web for the same trip",
+    async ({ browser }) => {
+      // --- Mobile context: proxy expo.pike → Metro; API → Node side. ----------
+      const mobileContext = await browser.newContext({ storageState: STORAGE_STATE_PATH });
+      const mobilePage = await mobileContext.newPage();
+      await installExpoMetroProxy(mobilePage);
+
+      // Seed the trip via the Node-side API.
+      const seeded = await seedActiveTrip(sharedToken);
+      const { tripId } = seeded;
+
+      let webContext: Awaited<ReturnType<typeof browser.newContext>> | undefined;
+      try {
+        // --- Mobile surface: /trip/:id ----------------------------------------
+        await mobilePage.goto(`/trip/${tripId}`, {
+          waitUntil: "domcontentloaded",
+        });
+        const mobileValues = await assertSurfaceMatchesApi(mobilePage, seeded, "mobile");
+
+        // --- Web surface: /trips/:id ------------------------------------------
+        // Separate context (no proxy) hits the real Vite web app.
+        // Clerk sessions are per-origin so it signs in independently.
+        webContext = await browser.newContext();
+        const webPage = await webContext.newPage();
+        await signInAtWebOrigin(webPage, SUPER_ADMIN_EMAIL);
+        await webPage.goto(`${WEB_ORIGIN}/trips/${tripId}`, {
+          waitUntil: "domcontentloaded",
+        });
+        const webValues = await assertSurfaceMatchesApi(webPage, seeded, "web");
+
+        // --- Cross-surface parity check ---------------------------------------
+        for (const key of Object.keys(mobileValues)) {
+          expectClose(
+            webValues[key],
+            mobileValues[key],
+            `web↔mobile parity for ${key}`,
+          );
+        }
+      } finally {
+        await deleteTrip(sharedToken, tripId);
+        await webContext?.close();
+        await mobileContext.close();
       }
-    } finally {
-      await deleteTrip(token, tripId);
-      await webContext?.close();
-      await mobileContext.close();
-    }
-  },
-);
+    },
+  );
+});

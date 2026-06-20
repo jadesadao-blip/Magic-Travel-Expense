@@ -31,6 +31,7 @@ import { toIso } from "./helpers";
  */
 
 const EMPLOYEE_EMAIL = "magic.employee@example.com";
+const STORAGE_STATE_PATH = "/tmp/mobile-daily-breakdown-storageState.json";
 
 const API_ORIGIN =
   process.env.API_ORIGIN ??
@@ -106,63 +107,85 @@ async function seedTripWithOverBudgetDay(
 }
 
 // ---------------------------------------------------------------------------
-// Test
+// Shared session
 // ---------------------------------------------------------------------------
 
-test(
-  "mobile summary: daily-breakdown shows over-budget day with ເກີນງົບ badge",
-  async ({ browser }) => {
-    // Access Metro directly on localhost so navigation isn't subject to the
-    // expo subdomain routing to the Vite web app. installExpoMetroProxy is
-    // still needed to proxy API calls from the Metro page to pike.replit.dev
-    // (adds CORS headers required by Chrome).
-    const mobileContext = await browser.newContext({ ignoreHTTPSErrors: true });
-    const mobilePage = await mobileContext.newPage();
-    await installExpoMetroProxy(mobilePage);
+let sharedToken = "";
 
-    // Sign in directly on the Metro surface so the Clerk session is on the
-    // same origin (localhost:${METRO_PORT}) as the summary page.
-    await signInAs(mobilePage, EMPLOYEE_EMAIL, `${METRO_ORIGIN}/sign-in`);
-    const token = await getClerkToken(mobilePage);
-    const { tripId } = await seedTripWithOverBudgetDay(token);
+test.describe("Daily Breakdown", () => {
+  test.beforeAll(async ({ browser }) => {
+    // Sign in on the Metro surface so the Clerk session is on the same origin
+    // (localhost:${METRO_PORT}) as the summary page.
+    const ctx = await browser.newContext({
+      storageState: undefined,
+      ignoreHTTPSErrors: true,
+    });
+    const p = await ctx.newPage();
+    await installExpoMetroProxy(p);
+    await signInAs(p, EMPLOYEE_EMAIL, `${METRO_ORIGIN}/sign-in`);
+    sharedToken = await getClerkToken(p);
+    await ctx.storageState({ path: STORAGE_STATE_PATH });
+    await ctx.close();
+  });
 
-    try {
-      // Navigate to the Expo summary screen on Metro directly.
-      await mobilePage.goto(`${METRO_ORIGIN}/trip/summary?tripId=${tripId}`, {
-        waitUntil: "domcontentloaded",
+  // ---------------------------------------------------------------------------
+  // Test
+  // ---------------------------------------------------------------------------
+
+  test(
+    "mobile summary: daily-breakdown shows over-budget day with ເກີນງົບ badge",
+    async ({ browser }) => {
+      // Access Metro directly on localhost so navigation isn't subject to the
+      // expo subdomain routing to the Vite web app. installExpoMetroProxy is
+      // still needed to proxy API calls from the Metro page to pike.replit.dev
+      // (adds CORS headers required by Chrome).
+      const mobileContext = await browser.newContext({
+        storageState: STORAGE_STATE_PATH,
+        ignoreHTTPSErrors: true,
       });
+      const mobilePage = await mobileContext.newPage();
+      await installExpoMetroProxy(mobilePage);
 
-      // -----------------------------------------------------------------------
-      // 1. The daily-breakdown container must be visible.
-      //    React Native Web converts testID="daily-breakdown" → data-testid.
-      // -----------------------------------------------------------------------
-      const breakdown = mobilePage.getByTestId("daily-breakdown");
-      await expect(
-        breakdown,
-        "daily-breakdown card should be visible on the mobile summary screen",
-      ).toBeVisible({ timeout: 30_000 });
+      const { tripId } = await seedTripWithOverBudgetDay(sharedToken);
 
-      // -----------------------------------------------------------------------
-      // 2. At least one daily-row-* row must be present.
-      // -----------------------------------------------------------------------
-      const firstRow = mobilePage
-        .locator('[data-testid^="daily-row-"]')
-        .first();
-      await expect(
-        firstRow,
-        "at least one daily-row-* row should be visible",
-      ).toBeVisible({ timeout: 10_000 });
+      try {
+        // Navigate to the Expo summary screen on Metro directly.
+        await mobilePage.goto(`${METRO_ORIGIN}/trip/summary?tripId=${tripId}`, {
+          waitUntil: "domcontentloaded",
+        });
 
-      // -----------------------------------------------------------------------
-      // 3. The mobile over-budget badge "ເກີນງົບ" must be visible.
-      // -----------------------------------------------------------------------
-      await expect(
-        breakdown.getByText("ເກີນງົບ"),
-        'over-budget badge "ເກີນງົບ" should be visible for the over-budget day',
-      ).toBeVisible({ timeout: 10_000 });
-    } finally {
-      await deleteTrip(token, tripId);
-      await mobileContext.close();
-    }
-  },
-);
+        // -----------------------------------------------------------------------
+        // 1. The daily-breakdown container must be visible.
+        //    React Native Web converts testID="daily-breakdown" → data-testid.
+        // -----------------------------------------------------------------------
+        const breakdown = mobilePage.getByTestId("daily-breakdown");
+        await expect(
+          breakdown,
+          "daily-breakdown card should be visible on the mobile summary screen",
+        ).toBeVisible({ timeout: 30_000 });
+
+        // -----------------------------------------------------------------------
+        // 2. At least one daily-row-* row must be present.
+        // -----------------------------------------------------------------------
+        const firstRow = mobilePage
+          .locator('[data-testid^="daily-row-"]')
+          .first();
+        await expect(
+          firstRow,
+          "at least one daily-row-* row should be visible",
+        ).toBeVisible({ timeout: 10_000 });
+
+        // -----------------------------------------------------------------------
+        // 3. The mobile over-budget badge "ເກີນງົບ" must be visible.
+        // -----------------------------------------------------------------------
+        await expect(
+          breakdown.getByText("ເກີນງົບ"),
+          'over-budget badge "ເກີນງົບ" should be visible for the over-budget day',
+        ).toBeVisible({ timeout: 10_000 });
+      } finally {
+        await deleteTrip(sharedToken, tripId);
+        await mobileContext.close();
+      }
+    },
+  );
+});

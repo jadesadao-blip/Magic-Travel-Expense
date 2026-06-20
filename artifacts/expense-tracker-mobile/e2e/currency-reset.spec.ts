@@ -135,54 +135,71 @@ async function seedData(page: Page, token: string): Promise<SeedResult> {
   return { tripId, expenseIdA, expenseIdB };
 }
 
-// ── test ─────────────────────────────────────────────────────────────────────
+// ---------------------------------------------------------------------------
+// Shared session
+// ---------------------------------------------------------------------------
 
-test(
-  "currency chip resets correctly when switching from expense A (USD) to expense B (LAK)",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
-    const { tripId, expenseIdA, expenseIdB } = await seedData(page, token);
+const STORAGE_STATE_PATH = "/tmp/mobile-currency-reset-storageState.json";
 
-    // Navigate to the trip detail screen.
-    await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+let sharedToken = "";
 
-    const rowA = page.getByTestId(`expense-row-${expenseIdA}`);
-    const rowB = page.getByTestId(`expense-row-${expenseIdB}`);
-    const sheet = page.getByTestId("add-expense-sheet");
+test.describe("Currency Chip Reset", () => {
+  test.use({ storageState: STORAGE_STATE_PATH });
 
-    await expect(rowA).toBeVisible({ timeout: 20_000 });
-    await expect(rowB).toBeVisible({ timeout: 10_000 });
+  test.beforeAll(async ({ browser }) => {
+    const ctx = await browser.newContext({ storageState: undefined });
+    const p = await ctx.newPage();
+    await signInAs(p, EMPLOYEE_EMAIL);
+    sharedToken = await getClerkToken(p);
+    await ctx.storageState({ path: STORAGE_STATE_PATH });
+    await ctx.close();
+  });
 
-    // ── open expense A (USD) ──────────────────────────────────────────────────
-    await rowA.click();
-    await expect(sheet).toBeVisible({ timeout: 10_000 });
-    // The edit-mode title confirms the sheet opened for an existing expense.
-    await expect(page.getByText("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ")).toBeVisible({ timeout: 5_000 });
+  test(
+    "currency chip resets correctly when switching from expense A (USD) to expense B (LAK)",
+    async ({ page }) => {
+      const { tripId, expenseIdA, expenseIdB } = await seedData(page, sharedToken);
 
-    const usdChip = page.getByTestId("currency-chip-USD");
-    const lakChip = page.getByTestId("currency-chip-LAK");
+      // Navigate to the trip detail screen.
+      await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
 
-    await expect(usdChip).toBeVisible({ timeout: 5_000 });
-    await expect(usdChip).toHaveAttribute("aria-selected", "true");
-    await expect(lakChip).toHaveAttribute("aria-selected", "false");
+      const rowA = page.getByTestId(`expense-row-${expenseIdA}`);
+      const rowB = page.getByTestId(`expense-row-${expenseIdB}`);
+      const sheet = page.getByTestId("add-expense-sheet");
 
-    // ── dismiss the sheet ─────────────────────────────────────────────────────
-    // Use the X close button rather than Escape: in edit mode the amount
-    // TextInput is auto-focused and consumes the Escape key before it
-    // reaches the Modal's onRequestClose handler.
-    await page.getByTestId("close-expense-sheet").click();
-    await expect(sheet).toBeHidden({ timeout: 5_000 });
+      await expect(rowA).toBeVisible({ timeout: 20_000 });
+      await expect(rowB).toBeVisible({ timeout: 10_000 });
 
-    // ── open expense B (LAK) ──────────────────────────────────────────────────
-    await rowB.click();
-    await expect(sheet).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByText("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ")).toBeVisible({ timeout: 5_000 });
+      // ── open expense A (USD) ──────────────────────────────────────────────────
+      await rowA.click();
+      await expect(sheet).toBeVisible({ timeout: 10_000 });
+      // The edit-mode title confirms the sheet opened for an existing expense.
+      await expect(page.getByText("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ")).toBeVisible({ timeout: 5_000 });
 
-    // After switching to expense B (LAK), the LAK chip must now be selected and
-    // the USD chip from expense A must NOT be — confirming the state was reset
-    // on remount, not carried over.
-    await expect(lakChip).toHaveAttribute("aria-selected", "true");
-    await expect(usdChip).toHaveAttribute("aria-selected", "false");
-  },
-);
+      const usdChip = page.getByTestId("currency-chip-USD");
+      const lakChip = page.getByTestId("currency-chip-LAK");
+
+      await expect(usdChip).toBeVisible({ timeout: 5_000 });
+      await expect(usdChip).toHaveAttribute("aria-selected", "true");
+      await expect(lakChip).toHaveAttribute("aria-selected", "false");
+
+      // ── dismiss the sheet ─────────────────────────────────────────────────────
+      // Use the X close button rather than Escape: in edit mode the amount
+      // TextInput is auto-focused and consumes the Escape key before it
+      // reaches the Modal's onRequestClose handler.
+      await page.getByTestId("close-expense-sheet").click();
+      await expect(sheet).toBeHidden({ timeout: 5_000 });
+
+      // ── open expense B (LAK) ──────────────────────────────────────────────────
+      await rowB.click();
+      await expect(sheet).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByText("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ")).toBeVisible({ timeout: 5_000 });
+
+      // After switching to expense B (LAK), the LAK chip must now be selected and
+      // the USD chip from expense A must NOT be — confirming the state was reset
+      // on remount, not carried over.
+      await expect(lakChip).toHaveAttribute("aria-selected", "true");
+      await expect(usdChip).toHaveAttribute("aria-selected", "false");
+    },
+  );
+});

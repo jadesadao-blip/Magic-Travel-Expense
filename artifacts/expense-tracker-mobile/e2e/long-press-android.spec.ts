@@ -131,159 +131,172 @@ async function forceAndroidPlatform(page: Page) {
 }
 
 // ---------------------------------------------------------------------------
-// Sheet renders with the correct options
+// Shared session
 // ---------------------------------------------------------------------------
 
-test(
-  "long-press on Android shows the action sheet with Edit, Delete and Cancel buttons",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
-    const { tripId, expenseId } = await seedTripAndExpense(page, token);
+const STORAGE_STATE_PATH = "/tmp/mobile-long-press-android-storageState.json";
 
-    await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+let sharedToken = "";
 
-    const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
-    await expect(expenseRow).toBeVisible({ timeout: 20_000 });
+test.describe("Long Press Android Action Sheet", () => {
+  test.use({ storageState: STORAGE_STATE_PATH });
 
-    await forceAndroidPlatform(page);
-    await longPress(page, expenseRow);
+  test.beforeAll(async ({ browser }) => {
+    const ctx = await browser.newContext({ storageState: undefined });
+    const p = await ctx.newPage();
+    await signInAs(p, EMPLOYEE_EMAIL);
+    sharedToken = await getClerkToken(p);
+    await ctx.storageState({ path: STORAGE_STATE_PATH });
+    await ctx.close();
+  });
 
-    // The action sheet renders three buttons as actual DOM elements.
-    await expect(page.getByRole("button", { name: "ແກ້ໄຂ" })).toBeVisible({
-      timeout: 5_000,
-    });
-    await expect(page.getByRole("button", { name: "ລຶບ" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "ຍົກເລີກ" })).toBeVisible();
-  },
-);
+  // ---------------------------------------------------------------------------
+  // Sheet renders with the correct options
+  // ---------------------------------------------------------------------------
 
-// ---------------------------------------------------------------------------
-// Edit option
-// ---------------------------------------------------------------------------
+  test(
+    "long-press on Android shows the action sheet with Edit, Delete and Cancel buttons",
+    async ({ page }) => {
+      const { tripId, expenseId } = await seedTripAndExpense(page, sharedToken);
 
-test(
-  "tapping Edit on the Android action sheet opens the edit form",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
-    const { tripId, expenseId, description } = await seedTripAndExpense(
-      page,
-      token,
-    );
+      await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
 
-    await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+      const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
+      await expect(expenseRow).toBeVisible({ timeout: 20_000 });
 
-    const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
-    await expect(expenseRow).toBeVisible({ timeout: 20_000 });
+      await forceAndroidPlatform(page);
+      await longPress(page, expenseRow);
 
-    await forceAndroidPlatform(page);
-    await longPress(page, expenseRow);
+      // The action sheet renders three buttons as actual DOM elements.
+      await expect(page.getByRole("button", { name: "ແກ້ໄຂ" })).toBeVisible({
+        timeout: 5_000,
+      });
+      await expect(page.getByRole("button", { name: "ລຶບ" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "ຍົກເລີກ" })).toBeVisible();
+    },
+  );
 
-    const editButton = page.getByRole("button", { name: "ແກ້ໄຂ" });
-    await expect(editButton).toBeVisible({ timeout: 5_000 });
-    await editButton.click();
+  // ---------------------------------------------------------------------------
+  // Edit option
+  // ---------------------------------------------------------------------------
 
-    // The edit form header "ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ" must appear, and the expense
-    // description must still be visible inside the open form.
-    await expect(page.getByText("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ")).toBeVisible({
-      timeout: 5_000,
-    });
-    // The description text appears in the pre-filled input.
-    await expect(page.getByText(description).first()).toBeVisible();
-  },
-);
+  test(
+    "tapping Edit on the Android action sheet opens the edit form",
+    async ({ page }) => {
+      const { tripId, expenseId, description } = await seedTripAndExpense(
+        page,
+        sharedToken,
+      );
 
-// ---------------------------------------------------------------------------
-// Delete option
-// ---------------------------------------------------------------------------
+      await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
 
-test(
-  "tapping Delete on the Android action sheet confirms and removes the expense",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
-    const { tripId, expenseId, description } = await seedTripAndExpense(
-      page,
-      token,
-    );
+      const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
+      await expect(expenseRow).toBeVisible({ timeout: 20_000 });
 
-    await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+      await forceAndroidPlatform(page);
+      await longPress(page, expenseRow);
 
-    const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
-    await expect(expenseRow).toBeVisible({ timeout: 20_000 });
+      const editButton = page.getByRole("button", { name: "ແກ້ໄຂ" });
+      await expect(editButton).toBeVisible({ timeout: 5_000 });
+      await editButton.click();
 
-    // Track whether the DELETE API call is made — this proves the full chain
-    // (action-sheet button → deferred callback → confirm → mutation) ran.
-    let deleteRequestFired = false;
-    await page.route(`**\/api\/expenses\/${expenseId}`, async (route) => {
-      if (route.request().method() === "DELETE") deleteRequestFired = true;
-      await route.continue();
-    });
+      // The edit form header "ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ" must appear, and the expense
+      // description must still be visible inside the open form.
+      await expect(page.getByText("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ")).toBeVisible({
+        timeout: 5_000,
+      });
+      // The description text appears in the pre-filled input.
+      await expect(page.getByText(description).first()).toBeVisible();
+    },
+  );
 
-    // react-native-web ships `Alert.alert` as a complete no-op stub, so
-    // handleDeletePress → Alert.alert(...) silently does nothing on web.
-    // We set globalThis.__testSkipDeleteConfirm so handleDeletePress skips
-    // the dialog and fires the delete mutation directly. This flag is only
-    // ever set by test code and is never present in production builds.
-    await page.evaluate(() => {
-      (globalThis as unknown as Record<string, unknown>).__testSkipDeleteConfirm =
-        true;
-    });
+  // ---------------------------------------------------------------------------
+  // Delete option
+  // ---------------------------------------------------------------------------
 
-    await forceAndroidPlatform(page);
-    await longPress(page, expenseRow);
+  test(
+    "tapping Delete on the Android action sheet confirms and removes the expense",
+    async ({ page }) => {
+      const { tripId, expenseId, description } = await seedTripAndExpense(
+        page,
+        sharedToken,
+      );
 
-    const deleteButton = page.getByRole("button", { name: "ລຶບ" });
-    await expect(deleteButton).toBeVisible({ timeout: 5_000 });
+      await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
 
-    // Allow the opening animation (225 ms) to settle so the action sheet is
-    // no longer in its `isAnimating` guard when the button is pressed.
-    await page.waitForTimeout(350);
-    await deleteButton.click();
+      const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
+      await expect(expenseRow).toBeVisible({ timeout: 20_000 });
 
-    // The expense row disappears once DELETE succeeds and queries are invalidated.
-    await expect(expenseRow).toBeHidden({ timeout: 20_000 });
-    await expect(page.getByText(description)).toBeHidden();
+      // Track whether the DELETE API call is made — this proves the full chain
+      // (action-sheet button → deferred callback → confirm → mutation) ran.
+      let deleteRequestFired = false;
+      await page.route(`**\/api\/expenses\/${expenseId}`, async (route) => {
+        if (route.request().method() === "DELETE") deleteRequestFired = true;
+        await route.continue();
+      });
 
-    // Confirm the DELETE HTTP call was actually made (proves the full chain).
-    expect(deleteRequestFired).toBe(true);
-  },
-);
+      // react-native-web ships `Alert.alert` as a complete no-op stub, so
+      // handleDeletePress → Alert.alert(...) silently does nothing on web.
+      // We set globalThis.__testSkipDeleteConfirm so handleDeletePress skips
+      // the dialog and fires the delete mutation directly. This flag is only
+      // ever set by test code and is never present in production builds.
+      await page.evaluate(() => {
+        (globalThis as unknown as Record<string, unknown>).__testSkipDeleteConfirm =
+          true;
+      });
 
-// ---------------------------------------------------------------------------
-// Cancel option
-// ---------------------------------------------------------------------------
+      await forceAndroidPlatform(page);
+      await longPress(page, expenseRow);
 
-test(
-  "tapping Cancel on the Android action sheet dismisses it without any action",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
-    const { tripId, expenseId, description } = await seedTripAndExpense(
-      page,
-      token,
-    );
+      const deleteButton = page.getByRole("button", { name: "ລຶບ" });
+      await expect(deleteButton).toBeVisible({ timeout: 5_000 });
 
-    await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+      // Allow the opening animation (225 ms) to settle so the action sheet is
+      // no longer in its `isAnimating` guard when the button is pressed.
+      await page.waitForTimeout(350);
+      await deleteButton.click();
 
-    const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
-    await expect(expenseRow).toBeVisible({ timeout: 20_000 });
+      // The expense row disappears once DELETE succeeds and queries are invalidated.
+      await expect(expenseRow).toBeHidden({ timeout: 20_000 });
+      await expect(page.getByText(description)).toBeHidden();
 
-    await forceAndroidPlatform(page);
-    await longPress(page, expenseRow);
+      // Confirm the DELETE HTTP call was actually made (proves the full chain).
+      expect(deleteRequestFired).toBe(true);
+    },
+  );
 
-    const cancelButton = page.getByRole("button", { name: "ຍົກເລີກ" });
-    await expect(cancelButton).toBeVisible({ timeout: 5_000 });
-    await cancelButton.click();
+  // ---------------------------------------------------------------------------
+  // Cancel option
+  // ---------------------------------------------------------------------------
 
-    // After Cancel the sheet closes and no dialogs appear. The row stays.
-    await page.waitForTimeout(1_000);
-    await expect(expenseRow).toBeVisible();
-    await expect(page.getByText(description)).toBeVisible();
+  test(
+    "tapping Cancel on the Android action sheet dismisses it without any action",
+    async ({ page }) => {
+      const { tripId, expenseId, description } = await seedTripAndExpense(
+        page,
+        sharedToken,
+      );
 
-    // The action sheet buttons should no longer be in the DOM.
-    await expect(page.getByRole("button", { name: "ແກ້ໄຂ" })).toBeHidden();
-    await expect(page.getByRole("button", { name: "ລຶບ" })).toBeHidden();
-  },
-);
+      await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+
+      const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
+      await expect(expenseRow).toBeVisible({ timeout: 20_000 });
+
+      await forceAndroidPlatform(page);
+      await longPress(page, expenseRow);
+
+      const cancelButton = page.getByRole("button", { name: "ຍົກເລີກ" });
+      await expect(cancelButton).toBeVisible({ timeout: 5_000 });
+      await cancelButton.click();
+
+      // After Cancel the sheet closes and no dialogs appear. The row stays.
+      await page.waitForTimeout(1_000);
+      await expect(expenseRow).toBeVisible();
+      await expect(page.getByText(description)).toBeVisible();
+
+      // The action sheet buttons should no longer be in the DOM.
+      await expect(page.getByRole("button", { name: "ແກ້ໄຂ" })).toBeHidden();
+      await expect(page.getByRole("button", { name: "ລຶບ" })).toBeHidden();
+    },
+  );
+});

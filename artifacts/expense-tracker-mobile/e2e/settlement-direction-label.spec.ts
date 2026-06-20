@@ -39,6 +39,7 @@ import { todayString } from "@workspace/dates";
  */
 
 const SUPER_ADMIN_EMAIL = "magic.superadmin@example.com";
+const STORAGE_STATE_PATH = "/tmp/mobile-settlement-direction-label-storageState.json";
 
 const API_ORIGIN =
   process.env.API_ORIGIN ??
@@ -147,131 +148,145 @@ async function seedActiveTrip(
 }
 
 // ---------------------------------------------------------------------------
-// Tests
+// Shared session
 // ---------------------------------------------------------------------------
 
-test(
-  "settlement-direction-label shows RETURN when advance exceeds total spent",
-  async ({ browser }) => {
-    const ctx = await browser.newContext();
-    const page = await ctx.newPage();
-    await installExpoMetroProxy(page);
-    await signInAs(page, SUPER_ADMIN_EMAIL);
-    const token = await getClerkToken(page);
+let sharedToken = "";
 
-    // advance 2,000,000 LAK, spent 500,000 LAK → RETURN
-    const { tripId, direction } = await seedActiveTrip(token, {
-      advanceUsd: 100,
-      expenseLak: 500_000,
-    });
+test.describe("Settlement Direction Label", () => {
+  test.use({ storageState: STORAGE_STATE_PATH });
 
-    try {
-      expect(direction, "seeded trip should have RETURN direction").toBe("RETURN");
+  test.beforeAll(async ({ browser }) => {
+    const ctx = await browser.newContext({ storageState: undefined });
+    const p = await ctx.newPage();
+    await installExpoMetroProxy(p);
+    await signInAs(p, SUPER_ADMIN_EMAIL);
+    sharedToken = await getClerkToken(p);
+    await ctx.storageState({ path: STORAGE_STATE_PATH });
+    await ctx.close();
+  });
 
-      await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+  // ---------------------------------------------------------------------------
+  // Tests
+  // ---------------------------------------------------------------------------
 
-      const label = page.getByTestId("settlement-direction-label");
-      await expect(label, "settlement-direction-label should be visible for an ACTIVE trip").toBeVisible({
-        timeout: 25_000,
+  test(
+    "settlement-direction-label shows RETURN when advance exceeds total spent",
+    async ({ browser }) => {
+      const ctx = await browser.newContext({ storageState: STORAGE_STATE_PATH });
+      const page = await ctx.newPage();
+      await installExpoMetroProxy(page);
+
+      // advance 2,000,000 LAK, spent 500,000 LAK → RETURN
+      const { tripId, direction } = await seedActiveTrip(sharedToken, {
+        advanceUsd: 100,
+        expenseLak: 500_000,
       });
 
-      const expectedText = DIRECTION_LABEL[direction];
-      await expect(
-        label,
-        `settlement-direction-label text should match ${direction} ("${expectedText}")`,
-      ).toContainText(expectedText, { timeout: 10_000 });
-    } finally {
-      await deleteTrip(token, tripId);
-      await ctx.close();
-    }
-  },
-);
+      try {
+        expect(direction, "seeded trip should have RETURN direction").toBe("RETURN");
 
-test(
-  "settlement-direction-label shows REIMBURSE when total spent exceeds advance",
-  async ({ browser }) => {
-    const ctx = await browser.newContext();
-    const page = await ctx.newPage();
-    await installExpoMetroProxy(page);
-    await signInAs(page, SUPER_ADMIN_EMAIL);
-    const token = await getClerkToken(page);
+        await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
 
-    // advance 1,000,000 LAK, spent 2,000,000 LAK → REIMBURSE
-    const { tripId, direction } = await seedActiveTrip(token, {
-      advanceUsd: 50,
-      expenseLak: 2_000_000,
-    });
+        const label = page.getByTestId("settlement-direction-label");
+        await expect(label, "settlement-direction-label should be visible for an ACTIVE trip").toBeVisible({
+          timeout: 25_000,
+        });
 
-    try {
-      expect(direction, "seeded trip should have REIMBURSE direction").toBe("REIMBURSE");
+        const expectedText = DIRECTION_LABEL[direction];
+        await expect(
+          label,
+          `settlement-direction-label text should match ${direction} ("${expectedText}")`,
+        ).toContainText(expectedText, { timeout: 10_000 });
+      } finally {
+        await deleteTrip(sharedToken, tripId);
+        await ctx.close();
+      }
+    },
+  );
 
-      await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+  test(
+    "settlement-direction-label shows REIMBURSE when total spent exceeds advance",
+    async ({ browser }) => {
+      const ctx = await browser.newContext({ storageState: STORAGE_STATE_PATH });
+      const page = await ctx.newPage();
+      await installExpoMetroProxy(page);
 
-      const label = page.getByTestId("settlement-direction-label");
-      await expect(label, "settlement-direction-label should be visible for an ACTIVE trip").toBeVisible({
-        timeout: 25_000,
+      // advance 1,000,000 LAK, spent 2,000,000 LAK → REIMBURSE
+      const { tripId, direction } = await seedActiveTrip(sharedToken, {
+        advanceUsd: 50,
+        expenseLak: 2_000_000,
       });
 
-      const expectedText = DIRECTION_LABEL[direction];
-      await expect(
-        label,
-        `settlement-direction-label text should match ${direction} ("${expectedText}")`,
-      ).toContainText(expectedText, { timeout: 10_000 });
-    } finally {
-      await deleteTrip(token, tripId);
-      await ctx.close();
-    }
-  },
-);
+      try {
+        expect(direction, "seeded trip should have REIMBURSE direction").toBe("REIMBURSE");
 
-test(
-  "settlement-direction-label disappears after the trip is submitted",
-  async ({ browser }) => {
-    const ctx = await browser.newContext();
-    const page = await ctx.newPage();
-    await installExpoMetroProxy(page);
-    await signInAs(page, SUPER_ADMIN_EMAIL);
-    const token = await getClerkToken(page);
+        await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
 
-    // advance 2,000,000 LAK, spent 500,000 LAK → RETURN (label should be visible pre-submit)
-    const { tripId, direction } = await seedActiveTrip(token, {
-      advanceUsd: 100,
-      expenseLak: 500_000,
-    });
+        const label = page.getByTestId("settlement-direction-label");
+        await expect(label, "settlement-direction-label should be visible for an ACTIVE trip").toBeVisible({
+          timeout: 25_000,
+        });
 
-    try {
-      expect(direction, "seeded trip should have RETURN direction").toBe("RETURN");
+        const expectedText = DIRECTION_LABEL[direction];
+        await expect(
+          label,
+          `settlement-direction-label text should match ${direction} ("${expectedText}")`,
+        ).toContainText(expectedText, { timeout: 10_000 });
+      } finally {
+        await deleteTrip(sharedToken, tripId);
+        await ctx.close();
+      }
+    },
+  );
 
-      await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+  test(
+    "settlement-direction-label disappears after the trip is submitted",
+    async ({ browser }) => {
+      const ctx = await browser.newContext({ storageState: STORAGE_STATE_PATH });
+      const page = await ctx.newPage();
+      await installExpoMetroProxy(page);
 
-      // 1. Confirm the label is visible on the ACTIVE trip.
-      const label = page.getByTestId("settlement-direction-label");
-      await expect(
-        label,
-        "settlement-direction-label should be visible for an ACTIVE trip before submission",
-      ).toBeVisible({ timeout: 25_000 });
-
-      // 2. Submit the trip by tapping the submit button.
-      const submitBtn = page.getByTestId("btn-submit-trip");
-      await expect(submitBtn, "btn-submit-trip should be visible before submission").toBeVisible({
-        timeout: 10_000,
+      // advance 2,000,000 LAK, spent 500,000 LAK → RETURN (label should be visible pre-submit)
+      const { tripId, direction } = await seedActiveTrip(sharedToken, {
+        advanceUsd: 100,
+        expenseLak: 500_000,
       });
-      await submitBtn.click();
 
-      // 3. Wait for the submit button itself to disappear (status → SUBMITTED).
-      await expect(
-        submitBtn,
-        "btn-submit-trip should disappear after trip is submitted",
-      ).not.toBeVisible({ timeout: 20_000 });
+      try {
+        expect(direction, "seeded trip should have RETURN direction").toBe("RETURN");
 
-      // 4. Assert the direction label is no longer rendered (isSubmittable is false).
-      await expect(
-        label,
-        "settlement-direction-label should not be visible after the trip is submitted",
-      ).not.toBeVisible({ timeout: 10_000 });
-    } finally {
-      await deleteTrip(token, tripId);
-      await ctx.close();
-    }
-  },
-);
+        await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+
+        // 1. Confirm the label is visible on the ACTIVE trip.
+        const label = page.getByTestId("settlement-direction-label");
+        await expect(
+          label,
+          "settlement-direction-label should be visible for an ACTIVE trip before submission",
+        ).toBeVisible({ timeout: 25_000 });
+
+        // 2. Submit the trip by tapping the submit button.
+        const submitBtn = page.getByTestId("btn-submit-trip");
+        await expect(submitBtn, "btn-submit-trip should be visible before submission").toBeVisible({
+          timeout: 10_000,
+        });
+        await submitBtn.click();
+
+        // 3. Wait for the submit button itself to disappear (status → SUBMITTED).
+        await expect(
+          submitBtn,
+          "btn-submit-trip should disappear after trip is submitted",
+        ).not.toBeVisible({ timeout: 20_000 });
+
+        // 4. Assert the direction label is no longer rendered (isSubmittable is false).
+        await expect(
+          label,
+          "settlement-direction-label should not be visible after the trip is submitted",
+        ).not.toBeVisible({ timeout: 10_000 });
+      } finally {
+        await deleteTrip(sharedToken, tripId);
+        await ctx.close();
+      }
+    },
+  );
+});

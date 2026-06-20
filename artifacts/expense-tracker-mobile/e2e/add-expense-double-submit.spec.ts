@@ -124,153 +124,170 @@ async function seedExpense(
 }
 
 // ---------------------------------------------------------------------------
-// Double-submit guard test — create path
+// Shared session
 // ---------------------------------------------------------------------------
 
-test(
-  "submitting the add-expense form twice in quick succession only creates one expense",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
-    const { tripId } = await seedTrip(page, token);
+const STORAGE_STATE_PATH = "/tmp/mobile-add-expense-double-submit-storageState.json";
 
-    try {
-      await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+let sharedToken = "";
 
-      // Intercept POST requests to count how many reach the server and add a
-      // delay so withInFlightGuard has time to block the second click before
-      // the first request resolves.
-      let postCount = 0;
-      await page.route(`**/api/trips/${tripId}/expenses`, async (route) => {
-        if (route.request().method() === "POST") {
-          postCount++;
-          await new Promise<void>((resolve) => setTimeout(resolve, 800));
-        }
-        await route.continue();
-      });
+test.describe("Add Expense Double Submit Guard", () => {
+  test.use({ storageState: STORAGE_STATE_PATH });
 
-      // Open the AddExpenseSheet via the FAB.
-      const fab = page.getByTestId("add-expense-fab");
-      await expect(fab).toBeVisible({ timeout: 20_000 });
-      await fab.click();
+  test.beforeAll(async ({ browser }) => {
+    const ctx = await browser.newContext({ storageState: undefined });
+    const p = await ctx.newPage();
+    await signInAs(p, EMPLOYEE_EMAIL);
+    sharedToken = await getClerkToken(p);
+    await ctx.storageState({ path: STORAGE_STATE_PATH });
+    await ctx.close();
+  });
 
-      const sheet = page.getByTestId("add-expense-sheet");
-      await expect(sheet).toBeVisible({ timeout: 10_000 });
+  // ---------------------------------------------------------------------------
+  // Double-submit guard test — create path
+  // ---------------------------------------------------------------------------
 
-      // The sheet opens in SELECT mode — switch to MANUAL via "ບໍ່ມີໃບບິນ".
-      const noBillBtn = page.getByTestId("mode-no-bill");
-      await expect(noBillBtn).toBeVisible({ timeout: 5_000 });
-      await noBillBtn.click();
+  test(
+    "submitting the add-expense form twice in quick succession only creates one expense",
+    async ({ page }) => {
+      const { tripId } = await seedTrip(page, sharedToken);
 
-      // The submit button must now be visible (MANUAL mode).
-      const submitBtn = page.getByTestId("add-expense-submit");
-      await expect(submitBtn).toBeVisible({ timeout: 5_000 });
+      try {
+        await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
 
-      // Fill in required fields.
-      await page.getByTestId("expense-description-input").fill("Double Submit Test");
-      await page.getByTestId("expense-amount-input").fill("50000");
+        // Intercept POST requests to count how many reach the server and add a
+        // delay so withInFlightGuard has time to block the second click before
+        // the first request resolves.
+        let postCount = 0;
+        await page.route(`**/api/trips/${tripId}/expenses`, async (route) => {
+          if (route.request().method() === "POST") {
+            postCount++;
+            await new Promise<void>((resolve) => setTimeout(resolve, 800));
+          }
+          await route.continue();
+        });
 
-      // Fire two synchronous clicks from within the browser JS context.
-      // React has not yet re-rendered with `disabled={isSubmitting}`, so both
-      // clicks reach the Pressable's onPress handler — but withInFlightGuard
-      // sets `inFlight = true` synchronously on the first invocation, making
-      // the second a no-op.
-      await page.evaluate(() => {
-        const btn = document.querySelector(
-          '[data-testid="add-expense-submit"]',
-        ) as HTMLElement | null;
-        if (!btn) throw new Error("add-expense-submit button not found");
-        btn.click();
-        btn.click();
-      });
+        // Open the AddExpenseSheet via the FAB.
+        const fab = page.getByTestId("add-expense-fab");
+        await expect(fab).toBeVisible({ timeout: 20_000 });
+        await fab.click();
 
-      // Wait for the sheet to close (first request succeeded).
-      await expect(sheet).toBeHidden({ timeout: 15_000 });
+        const sheet = page.getByTestId("add-expense-sheet");
+        await expect(sheet).toBeVisible({ timeout: 10_000 });
 
-      // Despite two rapid clicks, exactly one POST must have reached the server.
-      expect(postCount).toBe(1);
+        // The sheet opens in SELECT mode — switch to MANUAL via "ບໍ່ມີໃບບິນ".
+        const noBillBtn = page.getByTestId("mode-no-bill");
+        await expect(noBillBtn).toBeVisible({ timeout: 5_000 });
+        await noBillBtn.click();
 
-      // Confirm via the API that exactly one expense was created.
-      const count = await countExpensesViaApi(page, token, tripId);
-      expect(count).toBe(1);
-    } finally {
-      await deleteTrip(page, token, tripId);
-    }
-  },
-);
+        // The submit button must now be visible (MANUAL mode).
+        const submitBtn = page.getByTestId("add-expense-submit");
+        await expect(submitBtn).toBeVisible({ timeout: 5_000 });
 
-// ---------------------------------------------------------------------------
-// Double-submit guard test — edit path
-// ---------------------------------------------------------------------------
+        // Fill in required fields.
+        await page.getByTestId("expense-description-input").fill("Double Submit Test");
+        await page.getByTestId("expense-amount-input").fill("50000");
 
-test(
-  "submitting the edit-expense form twice in quick succession only patches once",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
-    const { tripId } = await seedTrip(page, token);
+        // Fire two synchronous clicks from within the browser JS context.
+        // React has not yet re-rendered with `disabled={isSubmitting}`, so both
+        // clicks reach the Pressable's onPress handler — but withInFlightGuard
+        // sets `inFlight = true` synchronously on the first invocation, making
+        // the second a no-op.
+        await page.evaluate(() => {
+          const btn = document.querySelector(
+            '[data-testid="add-expense-submit"]',
+          ) as HTMLElement | null;
+          if (!btn) throw new Error("add-expense-submit button not found");
+          btn.click();
+          btn.click();
+        });
 
-    try {
-      // Seed one expense so the edit sheet has something to load.
-      const { expenseId } = await seedExpense(page, token, tripId);
+        // Wait for the sheet to close (first request succeeded).
+        await expect(sheet).toBeHidden({ timeout: 15_000 });
 
-      await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+        // Despite two rapid clicks, exactly one POST must have reached the server.
+        expect(postCount).toBe(1);
 
-      // Wait for the expense row to appear in the timeline.
-      const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
-      await expect(expenseRow).toBeVisible({ timeout: 20_000 });
+        // Confirm via the API that exactly one expense was created.
+        const count = await countExpensesViaApi(page, sharedToken, tripId);
+        expect(count).toBe(1);
+      } finally {
+        await deleteTrip(page, sharedToken, tripId);
+      }
+    },
+  );
 
-      // Intercept PATCH requests and add an 800 ms delay so withInFlightGuard
-      // has time to block the second click before the first resolves.
-      let patchCount = 0;
-      await page.route(`**/api/expenses/${expenseId}`, async (route) => {
-        if (route.request().method() === "PATCH") {
-          patchCount++;
-          await new Promise<void>((resolve) => setTimeout(resolve, 800));
-        }
-        await route.continue();
-      });
+  // ---------------------------------------------------------------------------
+  // Double-submit guard test — edit path
+  // ---------------------------------------------------------------------------
 
-      // Tap the expense row — onPress calls setEditingExpense which opens
-      // AddExpenseSheet in edit mode (MANUAL mode, no SELECT step).
-      await expenseRow.click();
+  test(
+    "submitting the edit-expense form twice in quick succession only patches once",
+    async ({ page }) => {
+      const { tripId } = await seedTrip(page, sharedToken);
 
-      const sheet = page.getByTestId("add-expense-sheet");
-      await expect(sheet).toBeVisible({ timeout: 10_000 });
+      try {
+        // Seed one expense so the edit sheet has something to load.
+        const { expenseId } = await seedExpense(page, sharedToken, tripId);
 
-      // In edit mode the sheet starts in MANUAL mode, so the submit button
-      // is immediately visible without any mode-selection step.
-      const submitBtn = page.getByTestId("add-expense-submit");
-      await expect(submitBtn).toBeVisible({ timeout: 5_000 });
+        await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
 
-      // Mutate the description so the PATCH body passes server validation.
-      await page.getByTestId("expense-description-input").fill("Updated via double-submit test");
+        // Wait for the expense row to appear in the timeline.
+        const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
+        await expect(expenseRow).toBeVisible({ timeout: 20_000 });
 
-      // Fire two synchronous clicks from within the browser JS context.
-      // React has not yet re-rendered with `disabled={isSubmitting}`, so both
-      // clicks reach the Pressable's onPress handler — but withInFlightGuard
-      // sets `inFlight = true` synchronously on the first invocation, making
-      // the second a no-op.
-      await page.evaluate(() => {
-        const btn = document.querySelector(
-          '[data-testid="add-expense-submit"]',
-        ) as HTMLElement | null;
-        if (!btn) throw new Error("add-expense-submit button not found");
-        btn.click();
-        btn.click();
-      });
+        // Intercept PATCH requests and add an 800 ms delay so withInFlightGuard
+        // has time to block the second click before the first resolves.
+        let patchCount = 0;
+        await page.route(`**/api/expenses/${expenseId}`, async (route) => {
+          if (route.request().method() === "PATCH") {
+            patchCount++;
+            await new Promise<void>((resolve) => setTimeout(resolve, 800));
+          }
+          await route.continue();
+        });
 
-      // Wait for the sheet to close (first PATCH succeeded).
-      await expect(sheet).toBeHidden({ timeout: 15_000 });
+        // Tap the expense row — onPress calls setEditingExpense which opens
+        // AddExpenseSheet in edit mode (MANUAL mode, no SELECT step).
+        await expenseRow.click();
 
-      // Despite two rapid clicks, exactly one PATCH must have reached the server.
-      expect(patchCount).toBe(1);
+        const sheet = page.getByTestId("add-expense-sheet");
+        await expect(sheet).toBeVisible({ timeout: 10_000 });
 
-      // The expense still exists and was not duplicated.
-      const count = await countExpensesViaApi(page, token, tripId);
-      expect(count).toBe(1);
-    } finally {
-      await deleteTrip(page, token, tripId);
-    }
-  },
-);
+        // In edit mode the sheet starts in MANUAL mode, so the submit button
+        // is immediately visible without any mode-selection step.
+        const submitBtn = page.getByTestId("add-expense-submit");
+        await expect(submitBtn).toBeVisible({ timeout: 5_000 });
+
+        // Mutate the description so the PATCH body passes server validation.
+        await page.getByTestId("expense-description-input").fill("Updated via double-submit test");
+
+        // Fire two synchronous clicks from within the browser JS context.
+        // React has not yet re-rendered with `disabled={isSubmitting}`, so both
+        // clicks reach the Pressable's onPress handler — but withInFlightGuard
+        // sets `inFlight = true` synchronously on the first invocation, making
+        // the second a no-op.
+        await page.evaluate(() => {
+          const btn = document.querySelector(
+            '[data-testid="add-expense-submit"]',
+          ) as HTMLElement | null;
+          if (!btn) throw new Error("add-expense-submit button not found");
+          btn.click();
+          btn.click();
+        });
+
+        // Wait for the sheet to close (first PATCH succeeded).
+        await expect(sheet).toBeHidden({ timeout: 15_000 });
+
+        // Despite two rapid clicks, exactly one PATCH must have reached the server.
+        expect(patchCount).toBe(1);
+
+        // The expense still exists and was not duplicated.
+        const count = await countExpensesViaApi(page, sharedToken, tripId);
+        expect(count).toBe(1);
+      } finally {
+        await deleteTrip(page, sharedToken, tripId);
+      }
+    },
+  );
+});

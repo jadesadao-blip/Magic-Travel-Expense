@@ -25,6 +25,7 @@ import { toIso } from './helpers';
  */
 
 const FINANCE_EMAIL = "magic.finance@example.com";
+const STORAGE_STATE_PATH = "/tmp/mobile-advance-cash-footer-storageState.json";
 
 /**
  * Make an authenticated same-origin API call from inside the signed-in page.
@@ -145,77 +146,91 @@ async function deleteTrip(page: Page, tripId: number): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Scenario 1 — Two advance records: footer is visible with the correct total
+// Shared session
 // ---------------------------------------------------------------------------
 
-test(
-  "shows the advance-cash total footer with the correct LAK sum when there are 2 or more records",
-  async ({ page }) => {
-    await signInAs(page, FINANCE_EMAIL);
-    const { tripId } = await seedTrip(page);
+test.describe("Advance Cash Footer", () => {
+  test.use({ storageState: STORAGE_STATE_PATH });
 
-    try {
-      await seedAdvanceRecord(page, tripId, 5_000_000);
-      await seedAdvanceRecord(page, tripId, 3_000_000);
+  test.beforeAll(async ({ browser }) => {
+    const ctx = await browser.newContext({ storageState: undefined });
+    const p = await ctx.newPage();
+    await signInAs(p, FINANCE_EMAIL);
+    await ctx.storageState({ path: STORAGE_STATE_PATH });
+    await ctx.close();
+  });
 
-      // Verify the summary API returns the correct data before navigating.
-      await assertSummaryApiOk(page, tripId);
+  // ---------------------------------------------------------------------------
+  // Scenario 1 — Two advance records: footer is visible with the correct total
+  // ---------------------------------------------------------------------------
 
-      await page.goto(`/trips/${tripId}/summary`, {
-        waitUntil: "domcontentloaded",
-      });
+  test(
+    "shows the advance-cash total footer with the correct LAK sum when there are 2 or more records",
+    async ({ page }) => {
+      const { tripId } = await seedTrip(page);
 
-      // Wait for the advance-cash total footer row — it only appears once the
-      // React Query response is rendered (2+ records case).
-      const footerRow = page.getByTestId("advance-cash-total-row");
-      const footerValue = page.getByTestId("advance-cash-total-value");
+      try {
+        await seedAdvanceRecord(page, tripId, 5_000_000);
+        await seedAdvanceRecord(page, tripId, 3_000_000);
 
-      await expect(footerRow).toBeVisible({ timeout: 25_000 });
-      await expect(footerValue).toBeVisible({ timeout: 5_000 });
+        // Verify the summary API returns the correct data before navigating.
+        await assertSummaryApiOk(page, tripId);
 
-      await expect(footerRow).toContainText("ລວມທັງໝົດ");
-      await expect(footerValue).toContainText("8,000,000");
-    } finally {
-      await deleteTrip(page, tripId);
-    }
-  },
-);
+        await page.goto(`/trips/${tripId}/summary`, {
+          waitUntil: "domcontentloaded",
+        });
 
-// ---------------------------------------------------------------------------
-// Scenario 2 — One advance record: footer is absent
-// ---------------------------------------------------------------------------
+        // Wait for the advance-cash total footer row — it only appears once the
+        // React Query response is rendered (2+ records case).
+        const footerRow = page.getByTestId("advance-cash-total-row");
+        const footerValue = page.getByTestId("advance-cash-total-value");
 
-test(
-  "does not render the advance-cash total footer when there is only 1 record",
-  async ({ page }) => {
-    await signInAs(page, FINANCE_EMAIL);
-    const { tripId } = await seedTrip(page);
+        await expect(footerRow).toBeVisible({ timeout: 25_000 });
+        await expect(footerValue).toBeVisible({ timeout: 5_000 });
 
-    try {
-      await seedAdvanceRecord(page, tripId, 5_000_000);
+        await expect(footerRow).toContainText("ລວມທັງໝົດ");
+        await expect(footerValue).toContainText("8,000,000");
+      } finally {
+        await deleteTrip(page, tripId);
+      }
+    },
+  );
 
-      // Verify the summary API is accessible before navigating.
-      await assertSummaryApiOk(page, tripId);
+  // ---------------------------------------------------------------------------
+  // Scenario 2 — One advance record: footer is absent
+  // ---------------------------------------------------------------------------
 
-      await page.goto(`/trips/${tripId}/summary`, {
-        waitUntil: "domcontentloaded",
-      });
+  test(
+    "does not render the advance-cash total footer when there is only 1 record",
+    async ({ page }) => {
+      const { tripId } = await seedTrip(page);
 
-      // Wait for the "ເງິນທົດລອງ" advance-cash section heading to appear —
-      // this confirms the React Query data has loaded and the summary card is
-      // rendered before asserting the footer is absent.
-      await expect(page.getByText("ເງິນທົດລອງ").first()).toBeVisible({
-        timeout: 25_000,
-      });
+      try {
+        await seedAdvanceRecord(page, tripId, 5_000_000);
 
-      await expect(
-        page.getByTestId("advance-cash-total-row"),
-      ).toBeHidden({ timeout: 5_000 });
-      await expect(
-        page.getByTestId("advance-cash-total-value"),
-      ).toBeHidden({ timeout: 5_000 });
-    } finally {
-      await deleteTrip(page, tripId);
-    }
-  },
-);
+        // Verify the summary API is accessible before navigating.
+        await assertSummaryApiOk(page, tripId);
+
+        await page.goto(`/trips/${tripId}/summary`, {
+          waitUntil: "domcontentloaded",
+        });
+
+        // Wait for the "ເງິນທົດລອງ" advance-cash section heading to appear —
+        // this confirms the React Query data has loaded and the summary card is
+        // rendered before asserting the footer is absent.
+        await expect(page.getByText("ເງິນທົດລອງ").first()).toBeVisible({
+          timeout: 25_000,
+        });
+
+        await expect(
+          page.getByTestId("advance-cash-total-row"),
+        ).toBeHidden({ timeout: 5_000 });
+        await expect(
+          page.getByTestId("advance-cash-total-value"),
+        ).toBeHidden({ timeout: 5_000 });
+      } finally {
+        await deleteTrip(page, tripId);
+      }
+    },
+  );
+});

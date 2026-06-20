@@ -143,129 +143,142 @@ async function deleteTrip(
 }
 
 // ---------------------------------------------------------------------------
-// Tests
+// Shared session
 // ---------------------------------------------------------------------------
 
-test(
-  "filling in description, amount, and remark then saving creates the expense in the timeline",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
-    const { tripId, categoryId } = await seedTrip(page, token);
+const STORAGE_STATE_PATH = "/tmp/mobile-expense-form-save-storageState.json";
 
-    try {
-      await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+let sharedToken = "";
 
-      // FAB visibility confirms the timeline has fully rendered.
-      const fab = page.getByTestId("add-expense-fab");
-      await expect(fab).toBeVisible({ timeout: 20_000 });
+test.describe("Expense Form Save", () => {
+  test.use({ storageState: STORAGE_STATE_PATH });
 
-      // Open AddExpenseSheet.
-      await fab.click();
-      await expect(page.getByTestId("add-expense-sheet")).toBeVisible({
-        timeout: 10_000,
-      });
+  test.beforeAll(async ({ browser }) => {
+    const ctx = await browser.newContext({ storageState: undefined });
+    const p = await ctx.newPage();
+    await signInAs(p, EMPLOYEE_EMAIL);
+    sharedToken = await getClerkToken(p);
+    await ctx.storageState({ path: STORAGE_STATE_PATH });
+    await ctx.close();
+  });
 
-      // The sheet opens in SELECT mode — switch to MANUAL by tapping
-      // "ບໍ່ມີໃບບິນ" (no-bill / manual entry).
-      await page.getByTestId("mode-no-bill").click();
+  test(
+    "filling in description, amount, and remark then saving creates the expense in the timeline",
+    async ({ page }) => {
+      const { tripId, categoryId } = await seedTrip(page, sharedToken);
 
-      // Wait for MANUAL mode fields to appear.
-      const descInput = page.getByTestId("expense-description-input");
-      await expect(descInput).toBeVisible({ timeout: 5_000 });
+      try {
+        await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
 
-      // Fill description — standard fill() works reliably because FormFields
-      // is called as a plain function (not a JSX component), so it no longer
-      // remounts on every parent state change.
-      await descInput.fill("Lunch at the market");
+        // FAB visibility confirms the timeline has fully rendered.
+        const fab = page.getByTestId("add-expense-fab");
+        await expect(fab).toBeVisible({ timeout: 20_000 });
 
-      // Fill amount.
-      const amountInput = page.getByTestId("expense-amount-input");
-      await amountInput.fill("35000");
+        // Open AddExpenseSheet.
+        await fab.click();
+        await expect(page.getByTestId("add-expense-sheet")).toBeVisible({
+          timeout: 10_000,
+        });
 
-      // Fill remark — required when isNoBill=true.
-      await page
-        .locator('[placeholder="ລະບຸເຫດຜົນທີ່ບໍ່ມີໃບບິນ"]')
-        .fill("no receipt available");
+        // The sheet opens in SELECT mode — switch to MANUAL by tapping
+        // "ບໍ່ມີໃບບິນ" (no-bill / manual entry).
+        await page.getByTestId("mode-no-bill").click();
 
-      // Select the category chip so the form passes validation.
-      await page.getByTestId(`category-chip-${categoryId}`).click();
+        // Wait for MANUAL mode fields to appear.
+        const descInput = page.getByTestId("expense-description-input");
+        await expect(descInput).toBeVisible({ timeout: 5_000 });
 
-      // Submit the expense.
-      await page.getByTestId("add-expense-submit").click();
+        // Fill description — standard fill() works reliably because FormFields
+        // is called as a plain function (not a JSX component), so it no longer
+        // remounts on every parent state change.
+        await descInput.fill("Lunch at the market");
 
-      // The sheet should close after a successful save.
-      await expect(page.getByTestId("add-expense-sheet")).toBeHidden({
-        timeout: 15_000,
-      });
+        // Fill amount.
+        const amountInput = page.getByTestId("expense-amount-input");
+        await amountInput.fill("35000");
 
-      // The new expense row should appear in the timeline with the description
-      // text that was typed — confirming the save actually persisted.
-      await expect(
-        page.getByText("Lunch at the market", { exact: false }),
-      ).toBeVisible({ timeout: 10_000 });
-    } finally {
-      await deleteTrip(page, token, tripId);
-    }
-  },
-);
+        // Fill remark — required when isNoBill=true.
+        await page
+          .locator('[placeholder="ລະບຸເຫດຜົນທີ່ບໍ່ມີໃບບິນ"]')
+          .fill("no receipt available");
 
-test(
-  "filling in description, amount, and remark then saving an edited expense updates the timeline",
-  async ({ page }) => {
-    await signInAs(page, EMPLOYEE_EMAIL);
-    const token = await getClerkToken(page);
-    const { tripId, categoryId } = await seedTrip(page, token);
+        // Select the category chip so the form passes validation.
+        await page.getByTestId(`category-chip-${categoryId}`).click();
 
-    try {
-      // Seed an expense to edit.
-      const expenseId = await seedExpense(page, token, tripId, categoryId);
+        // Submit the expense.
+        await page.getByTestId("add-expense-submit").click();
 
-      await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+        // The sheet should close after a successful save.
+        await expect(page.getByTestId("add-expense-sheet")).toBeHidden({
+          timeout: 15_000,
+        });
 
-      // Wait for the seeded expense row to be visible.
-      const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
-      await expect(expenseRow).toBeVisible({ timeout: 20_000 });
+        // The new expense row should appear in the timeline with the description
+        // text that was typed — confirming the save actually persisted.
+        await expect(
+          page.getByText("Lunch at the market", { exact: false }),
+        ).toBeVisible({ timeout: 10_000 });
+      } finally {
+        await deleteTrip(page, sharedToken, tripId);
+      }
+    },
+  );
 
-      // Tap the expense row — onPress opens AddExpenseSheet in edit mode
-      // (MANUAL mode from the start; no SELECT step needed).
-      await expenseRow.click();
+  test(
+    "filling in description, amount, and remark then saving an edited expense updates the timeline",
+    async ({ page }) => {
+      const { tripId, categoryId } = await seedTrip(page, sharedToken);
 
-      const sheet = page.getByTestId("add-expense-sheet");
-      await expect(sheet).toBeVisible({ timeout: 10_000 });
+      try {
+        // Seed an expense to edit.
+        const expenseId = await seedExpense(page, sharedToken, tripId, categoryId);
 
-      // In edit mode the submit button is immediately present.
-      await expect(page.getByTestId("add-expense-submit")).toBeVisible({
-        timeout: 5_000,
-      });
+        await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
 
-      // Update the description — standard fill() works because FormFields no
-      // longer remounts; no native prototype setter workaround is required.
-      const descInput = page.getByTestId("expense-description-input");
-      await descInput.fill("Updated dinner expense");
+        // Wait for the seeded expense row to be visible.
+        const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
+        await expect(expenseRow).toBeVisible({ timeout: 20_000 });
 
-      // Update the amount.
-      const amountInput = page.getByTestId("expense-amount-input");
-      await amountInput.fill("75000");
+        // Tap the expense row — onPress opens AddExpenseSheet in edit mode
+        // (MANUAL mode from the start; no SELECT step needed).
+        await expenseRow.click();
 
-      // Update the remark field.
-      const remarkLocator = page.locator(
-        '[placeholder="ໝາຍເຫດເພີ່ມເຕີມ (ຖ້າມີ)"]',
-      );
-      await remarkLocator.fill("updated via e2e test");
+        const sheet = page.getByTestId("add-expense-sheet");
+        await expect(sheet).toBeVisible({ timeout: 10_000 });
 
-      // Submit the edited expense.
-      await page.getByTestId("add-expense-submit").click();
+        // In edit mode the submit button is immediately present.
+        await expect(page.getByTestId("add-expense-submit")).toBeVisible({
+          timeout: 5_000,
+        });
 
-      // The sheet should close after a successful save.
-      await expect(sheet).toBeHidden({ timeout: 15_000 });
+        // Update the description — standard fill() works because FormFields no
+        // longer remounts; no native prototype setter workaround is required.
+        const descInput = page.getByTestId("expense-description-input");
+        await descInput.fill("Updated dinner expense");
 
-      // The timeline should now show the updated description.
-      await expect(
-        page.getByText("Updated dinner expense", { exact: false }),
-      ).toBeVisible({ timeout: 10_000 });
-    } finally {
-      await deleteTrip(page, token, tripId);
-    }
-  },
-);
+        // Update the amount.
+        const amountInput = page.getByTestId("expense-amount-input");
+        await amountInput.fill("75000");
+
+        // Update the remark field.
+        const remarkLocator = page.locator(
+          '[placeholder="ໝາຍເຫດເພີ່ມເຕີມ (ຖ້າມີ)"]',
+        );
+        await remarkLocator.fill("updated via e2e test");
+
+        // Submit the edited expense.
+        await page.getByTestId("add-expense-submit").click();
+
+        // The sheet should close after a successful save.
+        await expect(sheet).toBeHidden({ timeout: 15_000 });
+
+        // The timeline should now show the updated description.
+        await expect(
+          page.getByText("Updated dinner expense", { exact: false }),
+        ).toBeVisible({ timeout: 10_000 });
+      } finally {
+        await deleteTrip(page, sharedToken, tripId);
+      }
+    },
+  );
+});
