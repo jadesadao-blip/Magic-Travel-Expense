@@ -1718,10 +1718,14 @@ export default function TripDetail() {
                   {/* Day header — sticky */}
                   <div className="flex justify-between items-center sticky top-[68px] bg-background/95 py-2 z-10 backdrop-blur-sm border-b border-border/20">
                     <div className="flex items-center gap-2">
-                      <span
-                        className={`inline-block w-2 h-2 rounded-full shrink-0 ${statusConfig.dot}`}
-                        data-testid={`day-status-dot-${day.dayNumber}`}
-                      />
+                      {day.dailyBudget > 0 ? (
+                        <span
+                          className={`inline-block w-2 h-2 rounded-full shrink-0 ${statusConfig.dot}`}
+                          data-testid={`day-status-dot-${day.dayNumber}`}
+                        />
+                      ) : (
+                        <span className="inline-block w-2 h-2 rounded-full shrink-0 bg-muted-foreground/40" />
+                      )}
                       <Badge variant="secondary" className="font-bold text-xs">ມື້ທີ {day.dayNumber}</Badge>
                       <span className="text-[10px] text-muted-foreground">
                         {format(parseLocalDate(day.date), "dd/MM/yyyy")}

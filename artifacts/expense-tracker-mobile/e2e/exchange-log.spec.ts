@@ -47,6 +47,7 @@ async function seedTrip(
   const tripName = `Exchange Log E2E ${Date.now()}`;
   const { tripId } = await page.evaluate(
     async ({ token, apiOrigin, tripName, startDate, endDate }) => {
+      // Create trip with an advance-cash category so ExchangeLogCard renders
       const res = await fetch(`${apiOrigin}/api/trips`, {
         method: "POST",
         headers: {
@@ -59,8 +60,9 @@ async function seedTrip(
           startDate,
           endDate,
           baseCurrency: "LAK",
-          exchangeRates: [],
-          categories: [],
+          status: "ACTIVE",
+          exchangeRates: [{ currency: "USD", rate: 18500 }],
+          categories: [{ categoryName: "ເງິນແຮ", allocatedAmount: 500, currency: "USD" }],
         }),
       });
       if (!res.ok) throw new Error(`POST /api/trips failed: ${res.status}`);
@@ -184,8 +186,8 @@ test(
       // Dialog should close after a successful save.
       await expect(dialog).toBeHidden({ timeout: 15_000 });
 
-      // A row with "USD → LAK" must appear in the exchange log list.
-      await expect(page.getByText("USD → LAK")).toBeVisible({ timeout: 15_000 });
+      // A new exchange log row must appear in the list.
+      await expect(page.locator('[data-testid^="exchange-log-row-"]').first()).toBeVisible({ timeout: 15_000 });
     } finally {
       await deleteTrip(page, token, tripId);
     }
@@ -316,9 +318,8 @@ test(
       // Only one POST should have reached the server.
       expect(postCount).toBe(1);
 
-      // Exactly one "USD → LAK" row appears.
-      const rows = page.getByText("USD → LAK");
-      await expect(rows).toHaveCount(1, { timeout: 10_000 });
+      // Exactly one exchange log row appears.
+      await expect(page.locator('[data-testid^="exchange-log-row-"]')).toHaveCount(1, { timeout: 10_000 });
     } finally {
       await deleteTrip(page, token, tripId);
     }

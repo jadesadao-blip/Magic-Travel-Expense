@@ -187,9 +187,11 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
     expense?.roomOccupants?.map((o) => ({ userId: o.userId ?? null, userName: o.userName })) ?? [],
   );
   const [occupantsOpen, setOccupantsOpen] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
 
   if (expense && expense.id !== lastExpenseId) {
     setLastExpenseId(expense.id);
+    setDeleteConfirm(false);
     setMode(expense.isNoBill ? "nobill" : "scan");
     setCategoryId(expense.categoryId != null ? String(expense.categoryId) : "");
     setAdvanceCashSubCategoryId(expense.advanceCashSubCategoryId ?? null);
@@ -211,8 +213,6 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
     );
     setOccupantsOpen(false);
   }
-
-  const [deleteConfirm, setDeleteConfirm] = useState(false);
 
   const requestUpload = useRequestUploadUrl();
   const scanReceipt = useScanReceipt();
@@ -974,7 +974,11 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                     </button>
                     <button
                       type="button"
-                      onClick={() => expense && deleteExpense.mutate({ expenseId: expense.id })}
+                      onClick={() => {
+                        if (!expense) return;
+                        onOpenChange(false);
+                        deleteExpense.mutate({ expenseId: expense.id });
+                      }}
                       disabled={deleteExpense.isPending}
                       data-testid="button-delete-confirm"
                       className="flex-1 flex items-center justify-center gap-2 py-2 rounded-xl bg-red-500 hover:bg-red-600 text-white text-sm font-bold transition-all disabled:opacity-50"

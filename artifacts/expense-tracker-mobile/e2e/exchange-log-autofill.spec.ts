@@ -61,8 +61,9 @@ async function seedTrip(page: Page, token: string): Promise<{ tripId: number }> 
           startDate,
           endDate,
           baseCurrency: "LAK",
-          exchangeRates: [],
-          categories: [],
+          status: "ACTIVE",
+          exchangeRates: [{ currency: "USD", rate: 18500 }],
+          categories: [{ categoryName: "ເງິນແຮ", allocatedAmount: 500, currency: "USD" }],
         }),
       });
       if (!res.ok) throw new Error(`POST /api/trips failed: ${res.status}`);
@@ -127,10 +128,13 @@ test(
       const dialog = await openExchangeLogDialog(page, tripId);
 
       // The default currency pair is USD → LAK. The dialog triggers a rate
-      // fetch on mount. Wait for the timestamp badge to appear.
+      // fetch on mount. Wait for the market-rate hint to appear.
+      const hint = page.getByTestId("exchange-rate-hint");
+      await expect(hint).toBeVisible({ timeout: 15_000 });
+      await expect(hint).toContainText("ອັດຕາຕະຫຼາດ");
+      // The timestamp badge ("ຫາກໆນີ້") appears alongside the hint.
       const timestamp = page.getByTestId("exchange-rate-updated-at");
-      await expect(timestamp).toBeVisible({ timeout: 15_000 });
-      await expect(timestamp).toContainText("ອັດຕາຕະຫຼາດ");
+      await expect(timestamp).toBeVisible({ timeout: 5_000 });
 
       // Enter a from-amount. The rate is pre-filled from the fetch result.
       // Clear and fill the rate input to ensure it matches the mock rate.
@@ -214,7 +218,11 @@ test(
     const MOCK_FETCHED_AT = Date.now();
     await page.route("**/api/live-rate**", async (route) => {
       callCount++;
-      if (callCount === 1) {
+      // Fail the first two calls so the fallback appears:
+      //   call 1 = initial fetch (fails, schedules 3s retry while spinner stays)
+      //   call 2 = retry (fails with isRetry=true, sets rateFetching=false → fallback visible)
+      // call 3+ = user changes currency → new fetch succeeds → fallback disappears
+      if (callCount <= 2) {
         await route.fulfill({
           status: 500,
           contentType: "application/json",
@@ -236,10 +244,13 @@ test(
       const fallback = page.getByTestId("exchange-rate-fallback");
       await expect(fallback).toBeVisible({ timeout: 10_000 });
 
-      // Change the from-currency to trigger a new rate fetch.
-      // The currency chips are rendered inside the dialog.
-      const thbChips = page.getByTestId("exchange-log-dialog").getByText("THB");
-      await thbChips.first().click();
+      // Change the toCurrency via the select dropdown to trigger a new rate fetch.
+      // Use combobox.nth(4): 0-2 = date selects, 3 = fromCurrency, 4 = toCurrency.
+      await page
+        .getByTestId("exchange-log-dialog")
+        .getByRole("combobox")
+        .nth(4)
+        .selectOption("THB");
 
       // The fallback must now be hidden (new fetch succeeds).
       await expect(fallback).toBeHidden({ timeout: 10_000 });

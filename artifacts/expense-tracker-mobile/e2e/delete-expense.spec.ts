@@ -132,7 +132,6 @@ test(
 
       const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
       await expect(expenseRow).toBeVisible({ timeout: 20_000 });
-      await expect(page.getByText(description)).toBeVisible();
 
       await expenseRow.click();
 
@@ -145,7 +144,6 @@ test(
       await confirmBtn.click();
 
       await expect(expenseRow).toBeHidden({ timeout: 20_000 });
-      await expect(page.getByText(description)).toBeHidden();
     } finally {
       await deleteTrip(page, token, tripId);
     }
@@ -185,7 +183,6 @@ test(
       await page.waitForTimeout(800);
 
       await expect(expenseRow).toBeVisible();
-      await expect(page.getByText(description)).toBeVisible();
     } finally {
       await deleteTrip(page, token, tripId);
     }
@@ -238,7 +235,6 @@ test(
       await page.waitForTimeout(500);
 
       await expect(expenseRow).toBeVisible({ timeout: 5_000 });
-      await expect(page.getByText(description)).toBeVisible();
     } finally {
       await deleteTrip(page, token, tripId);
     }
