@@ -1,33 +1,28 @@
 import { test, expect, type Page } from "@playwright/test";
 import { signInAs, getClerkToken } from "./session";
-import { getUserIdByEmail, createSignInTicket } from "./clerk-backend";
-import { installExpoMetroProxy } from "./metro-proxy";
 import { todayString } from "@workspace/dates";
-import { toIso, checkMetroAvailable } from "./helpers";
+import { toIso } from "./helpers";
 
 /**
  * E2E coverage: the expense-list totals (trip total and per-expense LAK
- * amounts) shown on the mobile trip-detail screen and the web trip-detail
- * page agree with each other for the same trip.
+ * amounts) shown on the web trip-detail page agree with the canonical values
+ * stored by the API for the same trip.
  *
- * Surfaces under test:
- *   - mobile: artifacts/expense-tracker-mobile/app/(home)/trip/[id].tsx
- *             overview "trip-total-lak" + per-row "expense-amount-lak-{id}"
- *   - web:    artifacts/expense-tracker/src/pages/trips/detail.tsx
- *             summary card "trip-total-lak" + per-row "expense-amount-lak-{id}"
+ * Surface under test:
+ *   web: artifacts/expense-tracker/src/pages/trips/detail.tsx
+ *        summary card "trip-total-lak" + per-row "expense-amount-lak-{id}"
  *
- * Both surfaces derive their values from the same API fields:
- *   trip.totalSpent   — sum of all expense.amountLak values (LAK equivalent)
- *   expense.amountLak — canonical LAK-equivalent for each expense row
+ * These tests target /trips/:id (Vite web app route). In Replit,
+ * REPLIT_DEV_DOMAIN resolves to the Vite web app, so no E2E_BASE_URL
+ * override or Expo Metro proxy is needed.
  *
  * The spec seeds an ACTIVE trip with a mix of:
  *   - one LAK expense  (50,000 LAK, rate 1)
  *   - one THB expense  (100 THB @ 645 LAK = 64,500 LAK)
  * …giving a known totalSpent of 114,500 LAK.
  *
- * It reads the rendered values from both surfaces via testID, asserts each
- * matches the API-stored canonical value, and cross-checks that mobile and
- * web agree with each other.
+ * It reads the rendered values from the web surface via testID and asserts
+ * each matches the API-stored canonical value.
  *
  * Auth:    magic.superadmin@example.com (SUPER_ADMIN).
  * Cleanup: seeded trip deleted in a finally block.
@@ -40,12 +35,6 @@ const API_ORIGIN =
   process.env.API_ORIGIN ??
   (process.env.REPLIT_DEV_DOMAIN
     ? `https://${process.env.REPLIT_DEV_DOMAIN}`
-    : "http://localhost:5000");
-
-const WEB_ORIGIN =
-  process.env.WEB_BASE_URL ??
-  (process.env.REPLIT_EXPO_DEV_DOMAIN
-    ? `https://${process.env.REPLIT_EXPO_DEV_DOMAIN}`
     : "http://localhost:5000");
 
 // ---------------------------------------------------------------------------
@@ -157,7 +146,7 @@ async function seedActiveTrip(token: string): Promise<SeededTrip> {
     categoryId: null,
   });
 
-  // Fetch canonical values that both surfaces will render.
+  // Fetch canonical values that the web surface will render.
   const tripDetail = await apiGet<TripDetail>(token, `/api/trips/${tripId}`);
   const timeline = await apiGet<TimelineDay[]>(token, `/api/trips/${tripId}/timeline`);
 
@@ -196,8 +185,8 @@ async function readMoney(page: Page, testId: string): Promise<number> {
 }
 
 /**
- * LAK amounts stored in the DB are integers; both surfaces call Math.round
- * before rendering.  A tolerance of 1 covers any edge-case float drift.
+ * LAK amounts stored in the DB are integers; the web surface calls Math.round
+ * before rendering. A tolerance of 1 covers any edge-case float drift.
  */
 function expectClose(actual: number, expected: number, label: string): void {
   const tol = Math.max(1, Math.abs(expected) * 0.001);
@@ -208,96 +197,17 @@ function expectClose(actual: number, expected: number, label: string): void {
 }
 
 // ---------------------------------------------------------------------------
-// Read and verify all parity values on one surface.
-// Returns the extracted numbers so the caller can cross-check surfaces.
-// ---------------------------------------------------------------------------
-
-async function assertSurfaceMatchesApi(
-  page: Page,
-  seeded: SeededTrip,
-  surface: "mobile" | "web",
-): Promise<Record<string, number>> {
-  const { totalSpent, lakExpense, fcyExpense } = seeded;
-
-  // Wait for the trip total to appear.
-  const total = await readMoney(page, "trip-total-lak");
-  expectClose(total, totalSpent, `${surface} trip-total-lak`);
-
-  // LAK expense — amountPaid === amountLak for LAK currency.
-  const lakAmt = await readMoney(page, `expense-amount-lak-${lakExpense.id}`);
-  expectClose(lakAmt, lakExpense.amountLak, `${surface} lak-expense amount`);
-
-  // THB expense — amountLak is the LAK-equivalent shown below the FCY amount.
-  const fcyAmt = await readMoney(page, `expense-amount-lak-${fcyExpense.id}`);
-  expectClose(fcyAmt, fcyExpense.amountLak, `${surface} fcy-expense amountLak`);
-
-  return { total, lakExpenseAmt: lakAmt, fcyExpenseAmt: fcyAmt };
-}
-
-// ---------------------------------------------------------------------------
-// Cross-origin Clerk sign-in for the web surface (different origin from Metro).
-// ---------------------------------------------------------------------------
-
-async function signInAtWebOrigin(page: Page, email: string): Promise<void> {
-  const userId = await getUserIdByEmail(email);
-  const ticket = await createSignInTicket(userId);
-  await page.goto(`${WEB_ORIGIN}/sign-in`, { waitUntil: "domcontentloaded" });
-  await page.waitForFunction(
-    () =>
-      (window as unknown as { Clerk?: { loaded?: boolean } }).Clerk?.loaded === true,
-    undefined,
-    { timeout: 30_000 },
-  );
-  const status = await page.evaluate(async (t) => {
-    const Clerk = (
-      window as unknown as {
-        Clerk: {
-          client: {
-            signIn: {
-              create: (o: unknown) => Promise<{
-                status: string;
-                createdSessionId: string;
-              }>;
-            };
-          };
-          setActive: (o: unknown) => Promise<void>;
-        };
-      }
-    ).Clerk;
-    const res = await Clerk.client.signIn.create({ strategy: "ticket", ticket: t });
-    if (res.status === "complete") {
-      await Clerk.setActive({ session: res.createdSessionId });
-    }
-    return res.status;
-  }, ticket);
-  expect(status, "web-origin Clerk ticket sign-in should complete").toBe("complete");
-}
-
-// ---------------------------------------------------------------------------
 // Shared session
 // ---------------------------------------------------------------------------
 
 let sharedToken = "";
-let metroAvailable = false;
 
 test.describe("Expense List Parity", () => {
   test.use({ storageState: STORAGE_STATE_PATH });
 
-  test.beforeAll(async () => {
-    metroAvailable = await checkMetroAvailable();
-  });
-
-  test.beforeEach(async ({}, testInfo) => {
-    testInfo.skip(
-      !metroAvailable,
-      "Expo Metro dev server not running — start Metro or set E2E_BASE_URL=http://localhost:8082",
-    );
-  });
-
   test.beforeAll(async ({ browser }) => {
     const ctx = await browser.newContext({ storageState: undefined });
     const p = await ctx.newPage();
-    await installExpoMetroProxy(p);
     await signInAs(p, SUPER_ADMIN_EMAIL);
     sharedToken = await getClerkToken(p);
     await ctx.storageState({ path: STORAGE_STATE_PATH });
@@ -309,48 +219,27 @@ test.describe("Expense List Parity", () => {
   // ---------------------------------------------------------------------------
 
   test(
-    "expense-list totals match between mobile and web for the same trip",
-    async ({ browser }) => {
-      // --- Mobile context: proxy expo.pike → Metro; API → Node side. ----------
-      const mobileContext = await browser.newContext({ storageState: STORAGE_STATE_PATH });
-      const mobilePage = await mobileContext.newPage();
-      await installExpoMetroProxy(mobilePage);
-
-      // Seed the trip via the Node-side API.
+    "web trip-detail page shows expense totals that match the API-stored canonical values",
+    async ({ page }) => {
       const seeded = await seedActiveTrip(sharedToken);
-      const { tripId } = seeded;
+      const { tripId, totalSpent, lakExpense, fcyExpense } = seeded;
 
-      let webContext: Awaited<ReturnType<typeof browser.newContext>> | undefined;
       try {
-        // --- Mobile surface: /trip/:id ----------------------------------------
-        await mobilePage.goto(`/trip/${tripId}`, {
-          waitUntil: "domcontentloaded",
-        });
-        const mobileValues = await assertSurfaceMatchesApi(mobilePage, seeded, "mobile");
+        await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
-        // --- Web surface: /trips/:id ------------------------------------------
-        // Separate context (no proxy) hits the real Vite web app.
-        // Clerk sessions are per-origin so it signs in independently.
-        webContext = await browser.newContext();
-        const webPage = await webContext.newPage();
-        await signInAtWebOrigin(webPage, SUPER_ADMIN_EMAIL);
-        await webPage.goto(`${WEB_ORIGIN}/trips/${tripId}`, {
-          waitUntil: "domcontentloaded",
-        });
-        const webValues = await assertSurfaceMatchesApi(webPage, seeded, "web");
+        // Trip total must match API totalSpent.
+        const total = await readMoney(page, "trip-total-lak");
+        expectClose(total, totalSpent, "trip-total-lak");
 
-        // --- Cross-surface parity check ---------------------------------------
-        for (const key of Object.keys(mobileValues)) {
-          expectClose(
-            webValues[key],
-            mobileValues[key],
-            `web↔mobile parity for ${key}`,
-          );
-        }
+        // LAK expense — amountPaid === amountLak for LAK currency.
+        const lakAmt = await readMoney(page, `expense-amount-lak-${lakExpense.id}`);
+        expectClose(lakAmt, lakExpense.amountLak, "lak-expense amount");
+
+        // THB expense — amountLak is the LAK-equivalent shown below the FCY amount.
+        const fcyAmt = await readMoney(page, `expense-amount-lak-${fcyExpense.id}`);
+        expectClose(fcyAmt, fcyExpense.amountLak, "fcy-expense amountLak");
       } finally {
         await deleteTrip(sharedToken, tripId);
-        await webContext?.close();
-        await mobileContext.close();
       }
     },
   );

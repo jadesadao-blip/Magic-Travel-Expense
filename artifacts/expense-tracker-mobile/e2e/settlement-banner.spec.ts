@@ -1,22 +1,19 @@
 import { test, expect, type Page } from "@playwright/test";
 import { signInAs, getClerkToken } from "./session";
-import { installExpoMetroProxy } from "./metro-proxy";
 import { todayString } from "@workspace/dates";
 import { toIso } from './helpers';
 
 /**
- * E2E coverage: settlement banner on the mobile trip detail screen for a
- * CLEARED trip, and the navigation to the summary settlement card.
+ * E2E coverage: settlement banner on the trip detail page for a CLEARED trip.
  *
- * In the Replit environment, REPLIT_EXPO_DEV_DOMAIN is proxied to the Vite
- * web app (expense-tracker), not Expo Metro. Tests therefore run against
- * /trips/:id (web route) rather than the Expo /trip/:id route.
+ * These tests target /trips/:id (Vite web app route). In Replit,
+ * REPLIT_DEV_DOMAIN resolves to the Vite web app, so no E2E_BASE_URL
+ * override is needed and no Expo Metro proxy is required.
  *
  * The web app shows the settlement card (settlement-card) directly on the
- * /trips/:id detail page for a CLEARED trip — there is no separate banner
- * step or btn-view-full-settlement navigation as there would be in the Expo
- * Metro UI. The test verifies all settlement figures match the stored
- * settlement row returned by GET /api/trips/:id/summary.
+ * /trips/:id detail page for a CLEARED trip. The test verifies all settlement
+ * figures match the stored settlement row returned by
+ * GET /api/trips/:id/summary.
  *
  * Seeding composition (same as settlement-parity.spec.ts):
  *   advance:      USD 1,000 @ 21,500 LAK
@@ -205,7 +202,6 @@ test.describe("Settlement Banner", () => {
   test.beforeAll(async ({ browser }) => {
     const ctx = await browser.newContext({ storageState: undefined });
     const p = await ctx.newPage();
-    await installExpoMetroProxy(p);
     await signInAs(p, SUPER_ADMIN_EMAIL);
     sharedToken = await getClerkToken(p);
     await ctx.storageState({ path: STORAGE_STATE_PATH });
@@ -217,35 +213,23 @@ test.describe("Settlement Banner", () => {
   // ---------------------------------------------------------------------------
 
   test(
-    "cleared-trip settlement banner shows correct figures and navigates to summary card",
-    async ({ browser }) => {
-      const mobileContext = await browser.newContext({ storageState: STORAGE_STATE_PATH });
-      const mobilePage = await mobileContext.newPage();
-      await installExpoMetroProxy(mobilePage);
-
+    "cleared-trip settlement banner shows correct figures on the web trip detail page",
+    async ({ page }) => {
       const { tripId, settlement } = await seedClearedTrip(sharedToken);
 
       try {
-        // ------------------------------------------------------------------
         // Navigate to the web trip detail page (/trips/:id).
-        // In this Replit environment, REPLIT_EXPO_DEV_DOMAIN resolves to the
-        // Vite web app, so the web route is used instead of the Expo Metro
-        // route (/trip/:id).
-        // ------------------------------------------------------------------
-        await mobilePage.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+        await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
-        // ------------------------------------------------------------------
-        // Assert the settlement card is visible with the stored header.
         // The web app shows the settlement-card directly on the detail page
         // for CLEARED trips — no separate banner+navigation step.
-        // ------------------------------------------------------------------
-        const settlementCard = mobilePage.getByTestId("settlement-card");
+        const settlementCard = page.getByTestId("settlement-card");
         await expect(
           settlementCard,
           "settlement-card should be visible on CLEARED trip",
         ).toBeVisible({ timeout: 25_000 });
 
-        const title = mobilePage.getByTestId("settlement-title");
+        const title = page.getByTestId("settlement-title");
         await expect(title, "settlement title should be visible").toBeVisible({
           timeout: 10_000,
         });
@@ -257,50 +241,41 @@ test.describe("Settlement Banner", () => {
           "true",
         );
 
-        // ------------------------------------------------------------------
         // USD row: advance / exchanged / remaining.
-        // ------------------------------------------------------------------
-        const advanceUsd = await readMoney(mobilePage, "settlement-advance-usd");
+        const advanceUsd = await readMoney(page, "settlement-advance-usd");
         expectClose(advanceUsd, settlement.advanceUsd, "advanceUsd");
 
-        const exchangedUsd = await readMoney(mobilePage, "settlement-exchanged-usd");
+        const exchangedUsd = await readMoney(page, "settlement-exchanged-usd");
         expectClose(exchangedUsd, settlement.exchangedUsd, "exchangedUsd");
 
-        const remainingUsd = await readMoney(mobilePage, "settlement-remaining-usd");
+        const remainingUsd = await readMoney(page, "settlement-remaining-usd");
         expectClose(remainingUsd, settlement.remainingUsd, "remainingUsd");
 
-        // ------------------------------------------------------------------
         // FCY row: advance / spent / remaining.
-        // ------------------------------------------------------------------
-        const advanceFcy = await readMoney(mobilePage, "settlement-advance-fcy");
+        const advanceFcy = await readMoney(page, "settlement-advance-fcy");
         expectClose(advanceFcy, settlement.advanceFcy, "advanceFcy");
 
-        const spentFcy = await readMoney(mobilePage, "settlement-spent-fcy");
+        const spentFcy = await readMoney(page, "settlement-spent-fcy");
         expectClose(spentFcy, settlement.spentFcy, "spentFcy");
 
-        const remainingFcy = await readMoney(mobilePage, "settlement-remaining-fcy");
+        const remainingFcy = await readMoney(page, "settlement-remaining-fcy");
         expectClose(remainingFcy, settlement.remainingFcy, "remainingFcy");
 
-        // ------------------------------------------------------------------
         // FCY currency code attribute.
-        // ------------------------------------------------------------------
         await expect(
-          mobilePage.getByTestId("settlement-fcy-code"),
+          page.getByTestId("settlement-fcy-code"),
           "FCY code attribute should match stored fcyCode",
         ).toHaveAttribute("data-fcy", settlement.fcyCode);
 
-        // ------------------------------------------------------------------
         // Settlement direction badge.
-        // ------------------------------------------------------------------
         const expectedDirection =
           (settlement.settlementAmount ?? 0) > 0 ? "REIMBURSE" : "RETURN";
         await expect(
-          mobilePage.getByTestId("settlement-direction"),
+          page.getByTestId("settlement-direction"),
           "direction badge should match stored settlementAmount sign",
         ).toHaveAttribute("data-direction", expectedDirection);
       } finally {
         await deleteTrip(sharedToken, tripId);
-        await mobileContext.close();
       }
     },
   );
