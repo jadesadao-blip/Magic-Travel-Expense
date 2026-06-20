@@ -417,6 +417,18 @@ export default function TripSummaryScreen() {
             </View>
           )}
 
+          {!settlementView.isStored &&
+            (settlementView.remainingUsd < 0 ||
+              settlementView.remainingFcy < 0) && (
+              <View
+                style={s.negativeWarning}
+                testID="settlement-negative-warning"
+              >
+                <Text style={s.negativeWarningText}>
+                  ⚠️ ຍອດຄົງເຫຼືອຕິດລົບ — ທ່ານອາດຕ້ອງສົ່ງເງິນຄືນໃຫ້ບໍລິສັດ. ກວດສອບລາຍຈ່າຍກ່ອນປິດການເດີນທາງ.
+                </Text>
+              </View>
+            )}
           {settlementView.isStored && (
             <View style={[s.settlementBlock, s.settlementStoredBlock]}>
               <Text style={s.settlementGroupLabel}>ສະສາງ</Text>
@@ -879,6 +891,21 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       paddingTop: 12,
       borderTopWidth: 1,
       borderTopColor: colors.border,
+    },
+    negativeWarning: {
+      marginTop: 10,
+      paddingTop: 10,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 6,
+    },
+    negativeWarningText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.warning,
+      flex: 1,
     },
     settlementGroupLabel: {
       fontFamily: "NotoSansLao_500Medium",

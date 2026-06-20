@@ -1108,6 +1108,17 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
           </div>
         )}
       </div>
+      {!view.isStored && (view.remainingUsd < 0 || view.remainingFcy < 0) && (
+        <div
+          className="mt-2 pt-2 border-t border-border/30 flex items-start gap-1.5 text-[11px] text-amber-400"
+          data-testid="settlement-negative-warning"
+        >
+          <span className="shrink-0">⚠️</span>
+          <span>
+            ຍອດຄົງເຫຼືອຕິດລົບ — ທ່ານອາດຕ້ອງສົ່ງເງິນຄືນໃຫ້ບໍລິສັດ. ກວດສອບລາຍຈ່າຍກ່ອນປິດການເດີນທາງ.
+          </span>
+        </div>
+      )}
       {view.isStored && (
         <div className="mt-2 pt-2 border-t border-border/30 flex flex-col gap-1.5">
           <div className="flex items-center gap-2 text-[11px] flex-wrap">
