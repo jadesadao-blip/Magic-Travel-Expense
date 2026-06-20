@@ -14,7 +14,8 @@
     "test": "vitest run",
     "test:smoke": "RUN_LIVE_RATE_SMOKE=1 vitest run src/tests/live-rate.test.ts",
     "test:watch": "vitest --watch",
-    "dev:check": "concurrently --restart-tries -1 --restart-after 2000 --names \"TESTS,TYPES\" --prefix-colors \"cyan,magenta\" \"pnpm test:watch\" \"pnpm typecheck:watch\""
+    "dev:check": "concurrently --restart-tries -1 --restart-after 2000 --names \"TESTS,TYPES\" --prefix-colors \"cyan,magenta\" \"pnpm test:watch\" \"pnpm typecheck:watch\"",
+    "test:ci": "pnpm run check && pnpm run test"
   },
   "dependencies": {
     "@clerk/express": "^1.7.42",

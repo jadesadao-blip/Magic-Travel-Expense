@@ -30,7 +30,8 @@
     "test:e2e:edit-expense": "E2E_BASE_URL=http://localhost:8082 playwright test e2e/edit-expense.spec.ts --workers=1",
     "test:e2e:edit-expense:web": "playwright test e2e/edit-expense.spec.ts --workers=1",
     "test:e2e:expense-form-save": "E2E_BASE_URL=http://localhost:8082 playwright test e2e/expense-form-save.spec.ts --workers=1",
-    "test:e2e:all": "playwright test e2e/delete-expense.spec.ts e2e/budget-indicators.spec.ts e2e/exchange-log.spec.ts e2e/exchange-log-autofill.spec.ts e2e/settlement-parity.spec.ts --workers=1 --timeout=90000"
+    "test:e2e:all": "playwright test e2e/delete-expense.spec.ts e2e/budget-indicators.spec.ts e2e/exchange-log.spec.ts e2e/exchange-log-autofill.spec.ts e2e/settlement-parity.spec.ts --workers=1 --timeout=90000",
+    "test:ci": "pnpm run check && pnpm run test:e2e:all"
   },
   "jest": {
     "preset": "jest-expo",
