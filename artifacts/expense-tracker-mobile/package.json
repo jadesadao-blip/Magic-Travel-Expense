@@ -22,7 +22,8 @@
     "test:e2e:exchange-log": "E2E_BASE_URL=http://localhost:8082 playwright test e2e/exchange-log.spec.ts --workers=1",
     "test:e2e:exchange-log-autofill": "E2E_BASE_URL=http://localhost:8082 playwright test e2e/exchange-log-autofill.spec.ts --workers=1",
     "test:e2e:settlement-parity": "E2E_BASE_URL=http://localhost:8082 playwright test e2e/settlement-parity.spec.ts --workers=1",
-    "test:e2e:settlement-banner": "playwright test e2e/settlement-banner.spec.ts --workers=1"
+    "test:e2e:settlement-banner": "playwright test e2e/settlement-banner.spec.ts --workers=1",
+    "test:e2e:budget-warning": "E2E_BASE_URL=http://localhost:8082 playwright test e2e/budget-warning.spec.ts --workers=1"
   },
   "jest": {
     "preset": "jest-expo",

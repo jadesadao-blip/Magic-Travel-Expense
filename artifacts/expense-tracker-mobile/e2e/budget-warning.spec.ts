@@ -1,0 +1,210 @@
+import { test, expect, type Page } from "@playwright/test";
+import { signInAs, getClerkToken } from "./session";
+import { toIso } from "./helpers";
+
+/**
+ * E2E coverage for the budget-overage alert in the mobile app.
+ *
+ * When a new expense pushes a category over its allocated budget the API
+ * returns a `budgetWarning` payload and AddExpenseSheet calls showAlert(),
+ * which on web fires window.alert() — captured by Playwright as a dialog event.
+ *
+ * Test flow
+ * ---------
+ * 1. Create a 1-day trip with a single "ອາຫານ" category allocated 100 000 LAK.
+ * 2. Seed a prior expense of 90 000 LAK against that category (90% consumed).
+ * 3. Open the Expo trip-detail screen (/trip/:id) and tap the FAB.
+ * 4. Tap "ບໍ່ມີໃບບິນ" to switch from SELECT → MANUAL mode (form fields render).
+ * 5. Fill in description, 20 000 LAK amount, required remark, and category.
+ * 6. Submit — category total becomes 110 000 / 100 000 LAK (+10%).
+ * 7. Assert the budget-warning alert fires and mentions "ເກີນງົບ" and the
+ *    category name "ອາຫານ".
+ *
+ * Runs against the Expo Metro dev server:
+ *   E2E_BASE_URL=http://localhost:8082 pnpm test:e2e:budget-warning
+ */
+
+const EMPLOYEE_EMAIL = "magic.employee@example.com";
+
+const API_ORIGIN =
+  process.env.API_ORIGIN ??
+  (process.env.REPLIT_DEV_DOMAIN
+    ? `https://${process.env.REPLIT_DEV_DOMAIN}`
+    : "http://localhost:5000");
+
+async function seedBudgetTrip(
+  page: Page,
+  token: string,
+): Promise<{ tripId: number; categoryId: number }> {
+  const tripName = `Budget Warning E2E ${Date.now()}`;
+  const today = toIso(0);
+
+  return page.evaluate(
+    async ({ token, apiOrigin, tripName, today }) => {
+      const res = await fetch(`${apiOrigin}/api/trips`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          tripName,
+          destination: "Vientiane",
+          startDate: today,
+          endDate: today,
+          baseCurrency: "LAK",
+          exchangeRates: [],
+          categories: [
+            { categoryName: "ອາຫານ", allocatedAmount: 100_000, currency: "LAK" },
+          ],
+        }),
+      });
+      if (!res.ok) throw new Error(`POST /api/trips failed: ${res.status}`);
+      const json = (await res.json()) as {
+        id: number;
+        categories: Array<{ id: number }>;
+      };
+      return { tripId: json.id, categoryId: json.categories[0].id };
+    },
+    { token, apiOrigin: API_ORIGIN, tripName, today },
+  );
+}
+
+async function seedExpense(
+  page: Page,
+  token: string,
+  tripId: number,
+  categoryId: number,
+  amountPaid: number,
+): Promise<void> {
+  await page.evaluate(
+    async ({ token, apiOrigin, tripId, categoryId, amountPaid, expenseDate }) => {
+      const res = await fetch(`${apiOrigin}/api/trips/${tripId}/expenses`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          description: "Prior expense",
+          expenseDate,
+          amountPaid,
+          currency: "LAK",
+          exchangeRate: 1,
+          isNoBill: false,
+          categoryId,
+        }),
+      });
+      if (!res.ok)
+        throw new Error(
+          `POST /api/trips/${tripId}/expenses failed: ${res.status}`,
+        );
+    },
+    {
+      token,
+      apiOrigin: API_ORIGIN,
+      tripId,
+      categoryId,
+      amountPaid,
+      expenseDate: toIso(0),
+    },
+  );
+}
+
+async function deleteTrip(
+  page: Page,
+  token: string,
+  tripId: number,
+): Promise<void> {
+  await page.evaluate(
+    async ({ token, apiOrigin, tripId }) => {
+      await fetch(`${apiOrigin}/api/trips/${tripId}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    },
+    { token, apiOrigin: API_ORIGIN, tripId },
+  );
+}
+
+test(
+  "fires a budget-overage alert when an expense pushes a category over its budget",
+  async ({ page }) => {
+    await signInAs(page, EMPLOYEE_EMAIL);
+    const token = await getClerkToken(page);
+    const { tripId, categoryId } = await seedBudgetTrip(page, token);
+
+    try {
+      // 90 000 LAK seeds 90 % of the 100 000 LAK budget.
+      await seedExpense(page, token, tripId, categoryId, 90_000);
+
+      // Navigate to the Expo trip-detail screen.
+      await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+
+      // FAB being visible confirms the timeline has fully loaded.
+      const fab = page.getByTestId("add-expense-fab");
+      await expect(fab).toBeVisible({ timeout: 20_000 });
+
+      // Open AddExpenseSheet.
+      await fab.click();
+      await expect(page.getByTestId("add-expense-sheet")).toBeVisible({
+        timeout: 10_000,
+      });
+
+      // AddExpenseSheet opens in SELECT mode — switch to MANUAL by tapping
+      // the "ບໍ່ມີໃບບິນ" (no-bill / manual entry) option.
+      await page.getByText("ບໍ່ມີໃບບິນ").click();
+
+      // Wait for MANUAL mode form fields to appear.
+      const descInput = page.getByTestId("expense-description-input");
+      await expect(descInput).toBeVisible({ timeout: 5_000 });
+
+      // Fill in description.
+      await descInput.fill("Over-budget expense");
+
+      // Fill in amount — 20 000 LAK pushes the total to 110 000 (110 %).
+      await page.locator('[placeholder="0.00"]').fill("20000");
+
+      // The remark field is required when isNoBill=true (validation line ~314).
+      await page
+        .locator('[placeholder="ລະບຸເຫດຜົນທີ່ບໍ່ມີໃບບິນ"]')
+        .fill("test reason");
+
+      // Select the category.
+      await page.getByTestId(`category-chip-${categoryId}`).click();
+
+      // Register a one-shot dialog handler before submitting so we cannot miss it.
+      const dialogPromise = new Promise<string>((resolve) => {
+        page.once("dialog", async (dialog) => {
+          const msg = dialog.message();
+          await dialog.dismiss();
+          resolve(msg);
+        });
+      });
+
+      // Submit the expense.
+      await page.getByText("ບັນທຶກ").click();
+
+      // Wait up to 15 s for the budget-warning alert to fire.
+      const alertMessage = await Promise.race([
+        dialogPromise,
+        new Promise<never>((_, reject) =>
+          setTimeout(
+            () =>
+              reject(
+                new Error("Budget-warning alert did not appear within 15 s"),
+              ),
+            15_000,
+          ),
+        ),
+      ]);
+
+      // The alert text in web mode is "${title}: ${message}" (see utils/alert.ts).
+      // Expected shape: "⚠️ ເກີນງົບ: ອາຫານ: ໃຊ້ 110,000 ₭ / ງົບ 100,000 ₭ (+10%)"
+      expect(alertMessage).toContain("ເກີນງົບ");
+      expect(alertMessage).toContain("ອາຫານ");
+    } finally {
+      await deleteTrip(page, token, tripId);
+    }
+  },
+);
