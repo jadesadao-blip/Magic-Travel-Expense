@@ -269,6 +269,53 @@ export function serializeExpense(
 }
 
 /**
+ * Returns distinct trip IDs where at least one budget category has
+ * actualLak > allocatedLak.  Used for server-side hasOverBudget filtering.
+ */
+export async function getOverBudgetTripIds(): Promise<number[]> {
+  const cats = await db
+    .select({
+      id: budgetCategoriesTable.id,
+      tripId: budgetCategoriesTable.tripId,
+      allocatedAmount: budgetCategoriesTable.allocatedAmount,
+      rateSnapshot: budgetCategoriesTable.rateSnapshot,
+    })
+    .from(budgetCategoriesTable);
+
+  if (cats.length === 0) return [];
+
+  const allTripIds = [...new Set(cats.map((c) => c.tripId))];
+
+  const expRows = await db
+    .select({
+      tripId: dailyExpensesTable.tripId,
+      categoryId: dailyExpensesTable.categoryId,
+      total: sql<number>`coalesce(sum(${dailyExpensesTable.amountLak}), 0)`,
+    })
+    .from(dailyExpensesTable)
+    .where(and(inArray(dailyExpensesTable.tripId, allTripIds), isNull(dailyExpensesTable.deletedAt)))
+    .groupBy(dailyExpensesTable.tripId, dailyExpensesTable.categoryId);
+
+  const spentMap = new Map<string, number>();
+  for (const r of expRows) {
+    if (r.categoryId != null) {
+      spentMap.set(`${r.tripId}:${r.categoryId}`, Number(r.total));
+    }
+  }
+
+  const overBudgetIds = new Set<number>();
+  for (const cat of cats) {
+    const allocatedLak = Number(cat.allocatedAmount) * (cat.rateSnapshot ?? 1);
+    const actualLak = spentMap.get(`${cat.tripId}:${cat.id}`) ?? 0;
+    if (actualLak > allocatedLak) {
+      overBudgetIds.add(cat.tripId);
+    }
+  }
+
+  return [...overBudgetIds];
+}
+
+/**
  * For each trip, returns true if any budget category has actualLak > allocatedLak.
  * Uses a single pair of queries (no N+1).
  */

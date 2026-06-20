@@ -65,6 +65,7 @@ import {
   spentByCategories,
   topCategoryByTrips,
   hasOverBudgetByTrips,
+  getOverBudgetTripIds,
   noBillCountByTrips,
   serializeTrip,
   serializeCategory,
@@ -112,6 +113,7 @@ function parseListTripsQuery(q: Record<string, string | undefined>) {
   const sortByRaw = q.sortBy ?? "";
   const sortBy = VALID_SORT_FIELDS.includes(sortByRaw) ? sortByRaw : "created_at";
   const sortOrder: "asc" | "desc" = q.sortOrder === "asc" ? "asc" : "desc";
+  const hasOverBudget = q.hasOverBudget === "1" || q.hasOverBudget === "true";
   return {
     page,
     limit,
@@ -123,6 +125,7 @@ function parseListTripsQuery(q: Record<string, string | undefined>) {
     searchQ: q.q ?? null,
     sortBy,
     sortOrder,
+    hasOverBudget,
   };
 }
 
@@ -134,14 +137,30 @@ router.get("/trips", requireAuth, async (req, res): Promise<void> => {
     return;
   }
 
-  const { page, limit, statusFilter, from, to, department, ownerId, searchQ, sortBy, sortOrder } = parsed;
+  const { page, limit, statusFilter, from, to, department, ownerId, searchQ, sortBy, sortOrder, hasOverBudget } = parsed;
   const canSeeAll = canSeeAllTrips(user) || user.role === "MANAGER";
   const offset = (page - 1) * limit;
+
+  // When filtering by over-budget, pre-fetch the matching trip IDs
+  let overBudgetTripIds: number[] | null = null;
+  if (hasOverBudget) {
+    overBudgetTripIds = await getOverBudgetTripIds();
+    // If none are over budget, return empty immediately
+    if (overBudgetTripIds.length === 0) {
+      res.json({
+        data: [],
+        pagination: { page, limit, total: 0, totalPages: 1, hasNext: false, hasPrev: false },
+        filters: { hasOverBudget: true },
+      });
+      return;
+    }
+  }
 
   const conditions = [isNull(tripsTable.deletedAt)];
   // For non-admin users: only show trips where user has a collaborator row
   if (!canSeeAll) conditions.push(isNotNull(tripCollaboratorsTable.role));
-  if (statusFilter && statusFilter.length > 0) conditions.push(inArray(tripsTable.status, statusFilter));
+  if (overBudgetTripIds !== null) conditions.push(inArray(tripsTable.id, overBudgetTripIds));
+  if (!hasOverBudget && statusFilter && statusFilter.length > 0) conditions.push(inArray(tripsTable.status, statusFilter));
   if (from) conditions.push(gte(tripsTable.startDate, from));
   if (to) conditions.push(lte(tripsTable.startDate, to));
   if (canSeeAll && department) conditions.push(eq(usersTable.department, department));

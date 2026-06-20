@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { getListTripsQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey } from "@workspace/api-client-react";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -73,7 +73,11 @@ function StatusBadge({ status }: { status: string }) {
 
 export default function TripsList() {
   const { data: user } = useGetCurrentUser({ query: { queryKey: getGetCurrentUserQueryKey() } });
+  const [, setLocation] = useLocation();
   const [tab, setTab] = useState<TripStatus>("all");
+  const [overBudgetOnly, setOverBudgetOnly] = useState(
+    () => new URLSearchParams(window.location.search).get("overBudget") === "1"
+  );
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
   const [searchInput, setSearchInput] = useState("");
@@ -105,6 +109,21 @@ export default function TripsList() {
     setTab(newTab);
     setPage(1);
     setSelectedIds(new Set());
+  }
+
+  function handleOverBudgetToggle() {
+    const next = !overBudgetOnly;
+    setOverBudgetOnly(next);
+    setPage(1);
+    setSelectedIds(new Set());
+    const params = new URLSearchParams(window.location.search);
+    if (next) {
+      params.set("overBudget", "1");
+    } else {
+      params.delete("overBudget");
+    }
+    const qs = params.toString();
+    setLocation(`/trips${qs ? `?${qs}` : ""}`, { replace: true });
   }
 
   function handleDepartmentChange(val: string) {
@@ -162,9 +181,10 @@ export default function TripsList() {
   const { data, isLoading } = useTrips({
     page,
     limit,
-    status: STATUS_PARAM[tab],
-    q: effectiveSearch,
-    department: (canSeeAll && department) ? department : undefined,
+    status: overBudgetOnly ? undefined : STATUS_PARAM[tab],
+    q: overBudgetOnly ? undefined : effectiveSearch,
+    department: (canSeeAll && department && !overBudgetOnly) ? department : undefined,
+    hasOverBudget: overBudgetOnly || undefined,
   });
 
   const trips = data?.data ?? [];
@@ -285,19 +305,35 @@ export default function TripsList() {
             key={t.value}
             onClick={() => handleTabChange(t.value)}
             className={`shrink-0 flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
-              tab === t.value
+              !overBudgetOnly && tab === t.value
                 ? "bg-primary text-black"
                 : "bg-card border border-border text-muted-foreground hover:text-foreground"
             }`}
           >
             {t.label}
-            {tab === t.value && pagination && (
+            {!overBudgetOnly && tab === t.value && pagination && (
               <span className="text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded-full bg-black/15 text-black">
                 {pagination.total}
               </span>
             )}
           </button>
         ))}
+        <button
+          onClick={handleOverBudgetToggle}
+          className={`shrink-0 flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
+            overBudgetOnly
+              ? "bg-destructive text-white"
+              : "bg-card border border-destructive/40 text-destructive hover:bg-destructive/10"
+          }`}
+        >
+          <AlertTriangle className="w-3 h-3 shrink-0" />
+          ເກີນງົບ
+          {overBudgetOnly && pagination && (
+            <span className="text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded-full bg-white/20 text-white">
+              {pagination.total}
+            </span>
+          )}
+        </button>
       </div>
 
       {/* Bulk actions bar */}

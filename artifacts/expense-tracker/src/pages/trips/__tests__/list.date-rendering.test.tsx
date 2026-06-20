@@ -32,6 +32,7 @@ vi.mock("wouter", () => ({
   Link: ({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) => (
     <a href={href} className={className}>{children}</a>
   ),
+  useLocation: () => ["/trips", vi.fn()],
 }));
 
 vi.mock("@workspace/api-client-react", () => ({

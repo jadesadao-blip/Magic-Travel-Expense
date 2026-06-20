@@ -9,6 +9,7 @@ import {
   Platform,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -17,7 +18,7 @@ import { SkeletonBone } from "@/components/SkeletonBone";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 
-type TripStatus = "ALL" | "DRAFT" | "ACTIVE" | "SUBMITTED" | "APPROVED" | "CLEARED" | "REJECTED";
+type TripStatus = "ALL" | "DRAFT" | "ACTIVE" | "SUBMITTED" | "APPROVED" | "CLEARED" | "REJECTED" | "OVER_BUDGET";
 
 const FILTERS: { label: string; value: TripStatus }[] = [
   { label: "ທັງໝົດ", value: "ALL" },
@@ -25,6 +26,7 @@ const FILTERS: { label: string; value: TripStatus }[] = [
   { label: "ລໍຖ້າອະນຸມັດ", value: "SUBMITTED" },
   { label: "ສະສາງສຳເລັດ", value: "CLEARED" },
   { label: "ຕ້ອງແກ້ໄຂ", value: "REJECTED" },
+  { label: "ເກີນງົບ", value: "OVER_BUDGET" },
 ];
 
 function formatLak(amount: number): string {
@@ -194,6 +196,8 @@ export default function TripsScreen() {
   const filtered =
     filter === "ALL"
       ? allTrips
+      : filter === "OVER_BUDGET"
+      ? allTrips.filter((t) => t.hasOverBudget)
       : allTrips.filter((t) => t.status === filter);
 
   const s = makeStyles(colors);
@@ -211,24 +215,46 @@ export default function TripsScreen() {
         </Pressable>
       </View>
 
-      <View style={s.filterBar}>
-        {FILTERS.map((f) => (
-          <Pressable
-            key={f.value}
-            style={[s.filterChip, filter === f.value && s.filterChipActive]}
-            onPress={() => setFilter(f.value)}
-          >
-            <Text
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={s.filterScroll}
+        contentContainerStyle={s.filterBar}
+      >
+        {FILTERS.map((f) => {
+          const isOverBudgetChip = f.value === "OVER_BUDGET";
+          const isActive = filter === f.value;
+          return (
+            <Pressable
+              key={f.value}
               style={[
-                s.filterText,
-                filter === f.value && s.filterTextActive,
+                s.filterChip,
+                isActive && (isOverBudgetChip ? s.filterChipOverBudgetActive : s.filterChipActive),
+                !isActive && isOverBudgetChip && s.filterChipOverBudget,
               ]}
+              onPress={() => setFilter(f.value)}
             >
-              {f.label}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+              {isOverBudgetChip && (
+                <Feather
+                  name="alert-triangle"
+                  size={11}
+                  color={isActive ? "#fff" : colors.destructive}
+                  style={{ marginRight: 3 }}
+                />
+              )}
+              <Text
+                style={[
+                  s.filterText,
+                  isActive && (isOverBudgetChip ? s.filterTextOverBudgetActive : s.filterTextActive),
+                  !isActive && isOverBudgetChip && s.filterTextOverBudget,
+                ]}
+              >
+                {f.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
 
       {isLoading ? (
         <TripListSkeleton />
@@ -307,13 +333,18 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       alignItems: "center",
       justifyContent: "center",
     },
+    filterScroll: {
+      flexGrow: 0,
+      marginBottom: 4,
+    },
     filterBar: {
       flexDirection: "row",
       paddingHorizontal: 16,
       gap: 8,
-      marginBottom: 4,
     },
     filterChip: {
+      flexDirection: "row",
+      alignItems: "center",
       paddingHorizontal: 12,
       paddingVertical: 6,
       borderRadius: 2,
@@ -325,12 +356,21 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       backgroundColor: colors.primary,
       borderColor: colors.primary,
     },
+    filterChipOverBudget: {
+      borderColor: `${colors.destructive}66`,
+    },
+    filterChipOverBudgetActive: {
+      backgroundColor: colors.destructive,
+      borderColor: colors.destructive,
+    },
     filterText: {
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 12,
       color: colors.mutedForeground,
     },
     filterTextActive: { color: colors.primaryForeground },
+    filterTextOverBudget: { color: colors.destructive },
+    filterTextOverBudgetActive: { color: "#fff" },
     emptyState: {
       paddingTop: 60,
       alignItems: "center",

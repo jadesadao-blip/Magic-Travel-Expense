@@ -280,7 +280,7 @@ export default function Dashboard() {
       </div>
 
       {(summary.tripsWithOverBudget ?? 0) > 0 && (
-        <Link href="/trips">
+        <Link href="/trips?overBudget=1">
           <div className="rounded-xl bg-destructive/10 border border-destructive/30 p-3 md:p-5 flex flex-col gap-2 md:gap-3 hover:border-destructive/60 transition-colors cursor-pointer">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
