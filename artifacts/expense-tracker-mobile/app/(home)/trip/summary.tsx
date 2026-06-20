@@ -948,7 +948,8 @@ export default function TripSummaryScreen() {
                           <TouchableOpacity
                             activeOpacity={0.7}
                             onPress={() => setEditingExpense(exp as unknown as Expense)}
-                            style={[s.dayExpenseRow, ei > 0 && s.dayExpenseRowBorder]}
+                            style={[s.dayExpenseRow, ei > 0 && s.dayExpenseRowBorder, deletingExpenseId === exp.id && s.dayExpenseRowDeleting]}
+                            disabled={deletingExpenseId === exp.id}
                             accessibilityRole="button"
                             accessibilityLabel={`ແກ້ໄຂ: ${exp.description}`}
                           >
@@ -970,7 +971,11 @@ export default function TripSummaryScreen() {
                                 </Text>
                               )}
                             </View>
-                            <Text style={s.dayExpenseChevron}>›</Text>
+                            {deletingExpenseId === exp.id ? (
+                              <ActivityIndicator size="small" color={colors.mutedForeground} style={s.dayExpenseDeleteSpinner} />
+                            ) : (
+                              <Text style={s.dayExpenseChevron}>›</Text>
+                            )}
                           </TouchableOpacity>
                         </Swipeable>
                       ))
@@ -1246,6 +1251,13 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
     dayExpenseRowBorder: {
       borderTopWidth: 1,
       borderTopColor: colors.border,
+    },
+    dayExpenseRowDeleting: {
+      opacity: 0.4,
+    },
+    dayExpenseDeleteSpinner: {
+      marginLeft: 4,
+      alignSelf: "center",
     },
     dayExpenseLeft: {
       flex: 1,
