@@ -7,27 +7,205 @@ on:
     branches: ["**"]
 
 jobs:
-  ci:
-    name: Full CI check
+  # ── Step 1: detect which parts of the monorepo changed ──────────────────────
+  detect-changes:
     runs-on: ubuntu-latest
-
+    outputs:
+      libs: ${{ steps.filter.outputs.libs }}
+      api-server: ${{ steps.filter.outputs.api-server }}
+      expense-tracker: ${{ steps.filter.outputs.expense-tracker }}
+      expense-tracker-mobile: ${{ steps.filter.outputs.expense-tracker-mobile }}
+      mockup-sandbox: ${{ steps.filter.outputs.mockup-sandbox }}
+      scripts: ${{ steps.filter.outputs.scripts }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v4
         with:
-          version: latest
+          fetch-depth: 0
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            libs:
+              - 'lib/**'
+              - 'tsconfig*.json'
+              - 'package.json'
+              - 'pnpm-workspace.yaml'
+              - 'pnpm-lock.yaml'
+            api-server:
+              - 'artifacts/api-server/**'
+              - 'lib/api-spec/**'
+              - 'lib/api-zod/**'
+              - 'lib/db/**'
+              - 'lib/integrations-gemini-ai/**'
+              - 'pnpm-lock.yaml'
+            expense-tracker:
+              - 'artifacts/expense-tracker/**'
+              - 'lib/api-client-react/**'
+              - 'lib/api-spec/**'
+              - 'lib/dates/**'
+              - 'pnpm-lock.yaml'
+            expense-tracker-mobile:
+              - 'artifacts/expense-tracker-mobile/**'
+              - 'lib/api-client-react/**'
+              - 'lib/api-spec/**'
+              - 'lib/dates/**'
+              - 'pnpm-lock.yaml'
+            mockup-sandbox:
+              - 'artifacts/mockup-sandbox/**'
+              - 'pnpm-lock.yaml'
+            scripts:
+              - 'scripts/**'
+              - 'artifacts/api-server/**'
+              - 'lib/db/**'
+              - 'pnpm-lock.yaml'
+
+  # ── Step 2: typecheck shared libs ───────────────────────────────────────────
+  check-libs:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.libs == 'true'
+    name: Typecheck shared libs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: pnpm
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile
 
-      - name: Run CI checks
-        run: pnpm test:ci
+      - name: Typecheck shared libs
+        run: pnpm run typecheck:libs
+
+  # ── Step 3a: check API server ────────────────────────────────────────────────
+  check-api-server:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.api-server == 'true'
+    name: Check API server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build lib dependencies
+        run: pnpm run typecheck:libs
+
+      - name: Typecheck, lint, and test
+        run: pnpm --filter @workspace/api-server run test:ci
+
+  # ── Step 3b: check web app ───────────────────────────────────────────────────
+  check-expense-tracker:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.expense-tracker == 'true'
+    name: Check web app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build lib dependencies
+        run: pnpm run typecheck:libs
+
+      - name: Typecheck, lint, and test
+        run: pnpm --filter @workspace/expense-tracker run test:ci
+
+  # ── Step 3c: check mobile app ────────────────────────────────────────────────
+  check-expense-tracker-mobile:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.expense-tracker-mobile == 'true'
+    name: Check mobile app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build lib dependencies
+        run: pnpm run typecheck:libs
+
+      - name: Typecheck, lint, and test
+        run: pnpm --filter @workspace/expense-tracker-mobile run test:ci
+
+  # ── Step 3d: check mockup sandbox ───────────────────────────────────────────
+  check-mockup-sandbox:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.mockup-sandbox == 'true'
+    name: Check mockup sandbox
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build lib dependencies
+        run: pnpm run typecheck:libs
+
+      - name: Typecheck
+        run: pnpm --filter @workspace/mockup-sandbox run typecheck
+
+  # ── Step 3e: check scripts package ──────────────────────────────────────────
+  check-scripts:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.scripts == 'true'
+    name: Check scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Typecheck + lint + test
+        run: pnpm --filter @workspace/scripts run check
