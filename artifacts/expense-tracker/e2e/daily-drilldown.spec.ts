@@ -33,12 +33,6 @@ import { apiFetch, createTrip, addExpenseViaFab } from "./helpers";
  *   inside beforeAll.  Passing `{ storageState: undefined }` overrides it so
  *   the context is created without trying to read a file that doesn't exist
  *   yet on the first run.
- *
- * NOTE on page reload after addExpenseViaFab:
- *   The FAB modal does not invalidate `useGetTripSummary`, so BalanceSummaryCard
- *   would otherwise see `days: []` from its initial mount and return null.
- *   A full page reload forces React Query to re-fetch with the new expense data.
- *   (A follow-up task exists to fix this cache coherence issue at source.)
  */
 
 const EMPLOYEE_EMAIL = "magic.employee@example.com";
@@ -78,14 +72,6 @@ test.describe("Daily expense drill-down", () => {
       const description = `Daily drill-down ${Date.now()}`;
       await addExpenseViaFab(page, description, "75000", "ອາຫານ");
 
-      await expect(page.getByText(description).first()).toBeVisible({
-        timeout: 15_000,
-      });
-
-      // Reload so useGetTripSummary re-fetches with the newly created expense.
-      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
-
-      // Wait for the expense list to confirm data is loaded.
       await expect(page.getByText(description).first()).toBeVisible({
         timeout: 15_000,
       });
@@ -144,13 +130,6 @@ test.describe("Daily expense drill-down", () => {
 
       await addExpenseViaFab(page, descB, "200000", "ອາຫານ");
       await expect(page.getByText(descB).first()).toBeVisible({
-        timeout: 15_000,
-      });
-
-      // Reload so useGetTripSummary re-fetches with both expenses.
-      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
-
-      await expect(page.getByText(descA).first()).toBeVisible({
         timeout: 15_000,
       });
 
