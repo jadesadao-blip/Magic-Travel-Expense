@@ -719,4 +719,35 @@ describe("ExpenseEntryModal — budget warning toast", () => {
       expect(String(warning!.title)).not.toContain("undefined");
     });
   });
+
+  it("shows budget-warning toast with overagePercent=100 for a zero-allocation category", async () => {
+    // The API returns overagePercent=100 when the category has allocatedLak=0
+    // (any spend is 100% over a zero budget).  The toast must still render
+    // correctly — the percentage must be shown as "100%" and the title must
+    // name the category.
+    const user = userEvent.setup();
+    mocks.createFn.mockResolvedValue({
+      budgetWarning: {
+        categoryName: "Miscellaneous",
+        allocatedLak: 0,
+        actualLak: 50_000,
+        overagePercent: 100,
+      },
+    });
+
+    renderModal();
+    await user.type(screen.getByTestId("input-amount"), "50");
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    await waitFor(() => {
+      const calls = mocks.toastFn.mock.calls.map((c: unknown[]) => c[0] as Record<string, unknown>);
+      const warning = calls.find(
+        (c) => c.variant === "destructive" && String(c.title).includes("ເກີນງົບ"),
+      );
+      expect(warning).toBeDefined();
+      expect(String(warning!.title)).toContain("Miscellaneous");
+      expect(String(warning!.description)).toContain("100%");
+      expect(warning!.duration).toBe(Infinity);
+    });
+  });
 });
