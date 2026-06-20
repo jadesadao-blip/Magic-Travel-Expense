@@ -536,6 +536,42 @@ export default function TripSummaryScreen() {
         </View>
       )}
 
+      {summary.days && summary.days.length > 0 && (
+        <View style={s.card} testID="daily-breakdown">
+          <Text style={s.sectionTitle}>ການໃຊ້ຈ່າຍລາຍວັນ</Text>
+          {summary.days.map((day, idx) => {
+            const isOver = day.dailyBudget > 0 && day.totalLak > day.dailyBudget;
+            return (
+              <View key={day.dayNumber}>
+                {idx > 0 && <View style={s.divider} />}
+                <View
+                  style={[
+                    s.dailyRow,
+                    isOver && { backgroundColor: colors.destructive + "18" },
+                  ]}
+                  testID={`daily-row-${day.dayNumber}`}
+                >
+                  <View style={s.dailyLeft}>
+                    <Text style={[s.dailyDayLabel, isOver && { color: colors.destructive }]}>
+                      ວັນທີ {day.dayNumber}
+                    </Text>
+                    <Text style={s.dailyDate}>{formatLocalDate(day.date)}</Text>
+                  </View>
+                  <View style={s.dailyRight}>
+                    <Text style={[s.dailyAmount, isOver && { color: colors.destructive }]}>
+                      ₭ {formatAmount(day.totalLak)}
+                    </Text>
+                    {isOver && (
+                      <Text style={s.dailyOverBadge}>ເກີນງົບ</Text>
+                    )}
+                  </View>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      )}
+
       {summary.categories.length > 0 && (
         <View style={s.card}>
           <Text style={s.sectionTitle}>ໝວດໝູ່ງົບ</Text>
@@ -950,6 +986,42 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontSize: 11,
       color: colors.destructive,
       marginTop: 3,
+    },
+    dailyRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingVertical: 8,
+      paddingHorizontal: 6,
+      borderRadius: 6,
+    },
+    dailyLeft: {
+      flex: 1,
+    },
+    dailyDayLabel: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 13,
+      color: colors.foreground,
+    },
+    dailyDate: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
+      marginTop: 1,
+    },
+    dailyRight: {
+      alignItems: "flex-end",
+    },
+    dailyAmount: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 13,
+      color: colors.foreground,
+    },
+    dailyOverBadge: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 10,
+      color: colors.destructive,
+      marginTop: 2,
     },
     dayRow: {
       flexDirection: "row",

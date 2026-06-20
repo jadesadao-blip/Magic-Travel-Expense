@@ -1023,8 +1023,9 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
   const { data: previewData } = useGetSettlementPreview(tripId, {
     query: { queryKey: getGetSettlementPreviewQueryKey(tripId), enabled: !isCleared },
   });
+  // Always fetch summary so we have the daily breakdown regardless of trip status.
   const { data: summaryData } = useGetTripSummary(tripId, {
-    query: { queryKey: getGetTripSummaryQueryKey(tripId), enabled: isCleared },
+    query: { queryKey: getGetTripSummaryQueryKey(tripId) },
   });
 
   const stored = isCleared ? summaryData?.settlement ?? null : null;
@@ -1071,120 +1072,169 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
     };
   }
 
-  if (!view || (view.advanceUsd === 0 && view.advanceFcy === 0)) return null;
+  const days = summaryData?.days ?? [];
+  const hasSettlement = view && (view.advanceUsd > 0 || view.advanceFcy > 0);
+  const hasDays = days.length > 0;
 
-  const { fcyCode } = view;
+  if (!hasSettlement && !hasDays) return null;
+
+  const { fcyCode } = view ?? { fcyCode: "FCY" };
   const fcySym = getCurrencySymbol(fcyCode);
   const usdSym = "$";
 
   return (
-    <div className="px-4 py-3 border-b border-border/30 bg-primary/3" data-testid="settlement-card">
-      <p
-        className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2"
-        data-testid="settlement-title"
-        data-stored={view.isStored ? "true" : "false"}
-      >
-        {view.isStored ? "ສະຫຼຸບການສະສາງ" : "ຍອດຄົງເຫຼືອ"}
-      </p>
-      <div className="flex flex-col gap-1.5">
-        {view.advanceUsd > 0 && (
-          <div className="flex items-center gap-2 text-[11px] flex-wrap">
-            <span className="text-muted-foreground/60">💵 USD:</span>
-            <span className="text-foreground/80">ໄດ້ <span className="font-bold text-foreground" data-testid="settlement-advance-usd">{usdSym}{fmtAmt(view.advanceUsd, "USD")}</span></span>
-            <span className="text-muted-foreground/40">·</span>
-            <span className="text-foreground/80">ແລກໄປ <span className="font-bold text-amber-400" data-testid="settlement-exchanged-usd">{usdSym}{fmtAmt(view.exchangedUsd, "USD")}</span></span>
-            <span className="text-muted-foreground/40">·</span>
-            <span className="text-foreground/80">ຍັງເຫຼືອ <span className="font-bold text-emerald-400" data-testid="settlement-remaining-usd">{usdSym}{fmtAmt(view.remainingUsd, "USD")}</span></span>
-          </div>
-        )}
-        {view.advanceFcy > 0 && (
-          <div className="flex items-center gap-2 text-[11px] flex-wrap" data-testid="settlement-fcy-code" data-fcy={fcyCode}>
-            <span className="text-muted-foreground/60">🌏 {fcyCode}:</span>
-            <span className="text-foreground/80">ໄດ້ <span className="font-bold text-foreground" data-testid="settlement-advance-fcy">{fcySym}{fmtAmt(view.advanceFcy, fcyCode)}</span></span>
-            <span className="text-muted-foreground/40">·</span>
-            <span className="text-foreground/80">ໃຊ້ <span className="font-bold text-amber-400" data-testid="settlement-spent-fcy">{fcySym}{fmtAmt(view.spentFcy, fcyCode)}</span></span>
-            <span className="text-muted-foreground/40">·</span>
-            <span className="text-foreground/80">ຍັງເຫຼືອ <span className="font-bold text-emerald-400" data-testid="settlement-remaining-fcy">{fcySym}{fmtAmt(view.remainingFcy, fcyCode)}</span></span>
-          </div>
-        )}
-      </div>
-      {!view.isStored && (view.remainingUsd < 0 || view.remainingFcy < 0) && (
-        <div
-          className="mt-2 pt-2 border-t border-border/30 flex items-start gap-1.5 text-[11px] text-amber-400"
-          data-testid="settlement-negative-warning"
-        >
-          <span className="shrink-0">⚠️</span>
-          <span>
-            ຍອດຄົງເຫຼືອຕິດລົບ — ທ່ານອາດຕ້ອງສົ່ງເງິນຄືນໃຫ້ບໍລິສັດ. ກວດສອບລາຍຈ່າຍກ່ອນປິດການເດີນທາງ.
-          </span>
-        </div>
-      )}
-      {view.isStored && (
-        <div className="mt-2 pt-2 border-t border-border/30 flex flex-col gap-1.5">
-          <div className="flex items-center gap-2 text-[11px] flex-wrap">
-            <span className="text-muted-foreground/60">ສະສາງ:</span>
-            <span className="text-foreground/80">
-              ໃຊ້ຈ່າຍສຸດທິ <span className="font-bold text-foreground" data-testid="settlement-net-expense-usd">{usdSym}{fmtAmt(view.netExpenseUsd ?? 0, "USD")}</span>
-            </span>
-            <span className="text-muted-foreground/40">·</span>
-            <span className="text-foreground/80">
-              ສົ່ງຄືນ <span className="font-bold text-emerald-400" data-testid="settlement-returned-usd">{usdSym}{fmtAmt(view.returnedUsd ?? 0, "USD")}</span>
-            </span>
-            {view.closingRate != null && view.closingRate > 0 && (
-              <>
+    <div className="border-b border-border/30" data-testid="settlement-card">
+      {view && hasSettlement && (
+        <div className="px-4 py-3 border-b border-border/20 bg-primary/3">
+          <p
+            className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2"
+            data-testid="settlement-title"
+            data-stored={view.isStored ? "true" : "false"}
+          >
+            {view.isStored ? "ສະຫຼຸບການສະສາງ" : "ຍອດຄົງເຫຼືອ"}
+          </p>
+          <div className="flex flex-col gap-1.5">
+            {view.advanceUsd > 0 && (
+              <div className="flex items-center gap-2 text-[11px] flex-wrap">
+                <span className="text-muted-foreground/60">💵 USD:</span>
+                <span className="text-foreground/80">ໄດ້ <span className="font-bold text-foreground" data-testid="settlement-advance-usd">{usdSym}{fmtAmt(view.advanceUsd, "USD")}</span></span>
                 <span className="text-muted-foreground/40">·</span>
-                <span className="text-muted-foreground/60">
-                  ອັດຕາປິດ: <span data-testid="settlement-closing-rate">{fmtAmt(view.closingRate, "USD")}</span>
-                </span>
-              </>
+                <span className="text-foreground/80">ແລກໄປ <span className="font-bold text-amber-400" data-testid="settlement-exchanged-usd">{usdSym}{fmtAmt(view.exchangedUsd, "USD")}</span></span>
+                <span className="text-muted-foreground/40">·</span>
+                <span className="text-foreground/80">ຍັງເຫຼືອ <span className="font-bold text-emerald-400" data-testid="settlement-remaining-usd">{usdSym}{fmtAmt(view.remainingUsd, "USD")}</span></span>
+              </div>
+            )}
+            {view.advanceFcy > 0 && (
+              <div className="flex items-center gap-2 text-[11px] flex-wrap" data-testid="settlement-fcy-code" data-fcy={fcyCode}>
+                <span className="text-muted-foreground/60">🌏 {fcyCode}:</span>
+                <span className="text-foreground/80">ໄດ້ <span className="font-bold text-foreground" data-testid="settlement-advance-fcy">{fcySym}{fmtAmt(view.advanceFcy, fcyCode)}</span></span>
+                <span className="text-muted-foreground/40">·</span>
+                <span className="text-foreground/80">ໃຊ້ <span className="font-bold text-amber-400" data-testid="settlement-spent-fcy">{fcySym}{fmtAmt(view.spentFcy, fcyCode)}</span></span>
+                <span className="text-muted-foreground/40">·</span>
+                <span className="text-foreground/80">ຍັງເຫຼືອ <span className="font-bold text-emerald-400" data-testid="settlement-remaining-fcy">{fcySym}{fmtAmt(view.remainingFcy, fcyCode)}</span></span>
+              </div>
             )}
           </div>
-          {(view.settlementDirection === "REIMBURSE" || view.settlementDirection === "RETURN") && (
+          {!view.isStored && (view.remainingUsd < 0 || view.remainingFcy < 0) && (
             <div
-              className="text-[11px] font-semibold"
-              data-testid="settlement-direction"
-              data-direction={view.settlementDirection}
+              className="mt-2 pt-2 border-t border-border/30 flex items-start gap-1.5 text-[11px] text-amber-400"
+              data-testid="settlement-negative-warning"
             >
-              {view.settlementDirection === "REIMBURSE" ? (
-                <span className="text-amber-400">ບໍລິສັດຈ່າຍຄືນໃຫ້</span>
-              ) : (
-                <span className="text-emerald-400">ສົ່ງເງິນຄືນບໍລິສັດ</span>
+              <span className="shrink-0">⚠️</span>
+              <span>
+                ຍອດຄົງເຫຼືອຕິດລົບ — ທ່ານອາດຕ້ອງສົ່ງເງິນຄືນໃຫ້ບໍລິສັດ. ກວດສອບລາຍຈ່າຍກ່ອນປິດການເດີນທາງ.
+              </span>
+            </div>
+          )}
+          {view.isStored && (
+            <div className="mt-2 pt-2 border-t border-border/30 flex flex-col gap-1.5">
+              <div className="flex items-center gap-2 text-[11px] flex-wrap">
+                <span className="text-muted-foreground/60">ສະສາງ:</span>
+                <span className="text-foreground/80">
+                  ໃຊ້ຈ່າຍສຸດທິ <span className="font-bold text-foreground" data-testid="settlement-net-expense-usd">{usdSym}{fmtAmt(view.netExpenseUsd ?? 0, "USD")}</span>
+                </span>
+                <span className="text-muted-foreground/40">·</span>
+                <span className="text-foreground/80">
+                  ສົ່ງຄືນ <span className="font-bold text-emerald-400" data-testid="settlement-returned-usd">{usdSym}{fmtAmt(view.returnedUsd ?? 0, "USD")}</span>
+                </span>
+                {view.closingRate != null && view.closingRate > 0 && (
+                  <>
+                    <span className="text-muted-foreground/40">·</span>
+                    <span className="text-muted-foreground/60">
+                      ອັດຕາປິດ: <span data-testid="settlement-closing-rate">{fmtAmt(view.closingRate, "USD")}</span>
+                    </span>
+                  </>
+                )}
+              </div>
+              {(view.settlementDirection === "REIMBURSE" || view.settlementDirection === "RETURN") && (
+                <div
+                  className="text-[11px] font-semibold"
+                  data-testid="settlement-direction"
+                  data-direction={view.settlementDirection}
+                >
+                  {view.settlementDirection === "REIMBURSE" ? (
+                    <span className="text-amber-400">ບໍລິສັດຈ່າຍຄືນໃຫ້</span>
+                  ) : (
+                    <span className="text-emerald-400">ສົ່ງເງິນຄືນບໍລິສັດ</span>
+                  )}
+                </div>
+              )}
+              {view.paymentMethod && (
+                <div className="flex items-center gap-2 text-[11px]">
+                  <span className="text-muted-foreground/60">ວິທີຊຳລະ:</span>
+                  <span
+                    className="font-semibold text-foreground"
+                    data-testid="settlement-payment-method"
+                  >
+                    {PAYMENT_METHOD_LABELS[view.paymentMethod] ?? view.paymentMethod}
+                  </span>
+                </div>
+              )}
+              {view.bankReference && (
+                <div className="flex items-center gap-2 text-[11px]">
+                  <span className="text-muted-foreground/60">ເລກອ້າງອີງ:</span>
+                  <span
+                    className="font-medium text-foreground/80"
+                    data-testid="settlement-bank-reference"
+                  >
+                    {view.bankReference}
+                  </span>
+                </div>
+              )}
+              {view.paymentNote && (
+                <div className="flex items-center gap-2 text-[11px]">
+                  <span className="text-muted-foreground/60">ໝາຍເຫດ:</span>
+                  <span
+                    className="font-medium text-foreground/80"
+                    data-testid="settlement-payment-note"
+                  >
+                    {view.paymentNote}
+                  </span>
+                </div>
               )}
             </div>
           )}
-          {view.paymentMethod && (
-            <div className="flex items-center gap-2 text-[11px]">
-              <span className="text-muted-foreground/60">ວິທີຊຳລະ:</span>
-              <span
-                className="font-semibold text-foreground"
-                data-testid="settlement-payment-method"
-              >
-                {PAYMENT_METHOD_LABELS[view.paymentMethod] ?? view.paymentMethod}
-              </span>
-            </div>
-          )}
-          {view.bankReference && (
-            <div className="flex items-center gap-2 text-[11px]">
-              <span className="text-muted-foreground/60">ເລກອ້າງອີງ:</span>
-              <span
-                className="font-medium text-foreground/80"
-                data-testid="settlement-bank-reference"
-              >
-                {view.bankReference}
-              </span>
-            </div>
-          )}
-          {view.paymentNote && (
-            <div className="flex items-center gap-2 text-[11px]">
-              <span className="text-muted-foreground/60">ໝາຍເຫດ:</span>
-              <span
-                className="font-medium text-foreground/80"
-                data-testid="settlement-payment-note"
-              >
-                {view.paymentNote}
-              </span>
-            </div>
-          )}
+        </div>
+      )}
+
+      {hasDays && (
+        <div className="px-4 py-3 bg-muted/5" data-testid="daily-breakdown">
+          <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+            ການໃຊ້ຈ່າຍລາຍວັນ
+          </p>
+          <div className="flex flex-col gap-1">
+            {days.map((day) => {
+              const isOver = day.dailyBudget > 0 && day.totalLak > day.dailyBudget;
+              const dateLabel = (() => {
+                try {
+                  const d = new Date(`${day.date}T00:00:00`);
+                  return format(d, "d MMM");
+                } catch {
+                  return day.date;
+                }
+              })();
+              return (
+                <div
+                  key={day.dayNumber}
+                  className={`flex items-center justify-between text-[11px] py-0.5 ${isOver ? "text-rose-400" : "text-foreground/80"}`}
+                  data-testid={`daily-row-${day.dayNumber}`}
+                >
+                  <span className="text-muted-foreground/70 tabular-nums w-8 shrink-0">
+                    D{day.dayNumber}
+                  </span>
+                  <span className="flex-1 text-muted-foreground/60 text-[10px]">{dateLabel}</span>
+                  <span className={`font-num tabular-nums font-semibold ${isOver ? "text-rose-400" : "text-foreground"}`}>
+                    ₭{fmtAmt(day.totalLak, "LAK")}
+                  </span>
+                  {isOver && (
+                    <span className="ml-1.5 text-[9px] font-bold rounded px-1 py-0.5 bg-rose-500/15 text-rose-400 uppercase tracking-wide">
+                      ເກີນ
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>
