@@ -320,17 +320,10 @@ test(
       await expect(amountInput).toBeVisible({ timeout: 5_000 });
 
       // Change the amount to 110 000 LAK — pushes the category total to
-      // 110 000 / 100 000 LAK (+10 %). Use the React native-input-setter
-      // pattern to reliably trigger onChangeText in React Native Web controlled
-      // inputs (fill/pressSequentially can silently fail due to FormFields
-      // remounting on every parent state change).
-      await page.evaluate((value) => {
-        const el = document.querySelector('[placeholder="0.00"]') as HTMLInputElement | null;
-        if (!el) throw new Error("amount input not found");
-        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
-        setter?.call(el, value);
-        el.dispatchEvent(new Event("input", { bubbles: true }));
-      }, "110000");
+      // 110 000 / 100 000 LAK (+10 %). FormFields is now called as a plain
+      // function so inputs no longer remount on parent state changes — standard
+      // fill() reliably triggers onChangeText.
+      await amountInput.fill("110000");
 
       // Register a one-shot dialog handler before submitting.
       const dialogPromise = new Promise<string>((resolve) => {
