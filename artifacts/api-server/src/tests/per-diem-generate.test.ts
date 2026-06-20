@@ -243,4 +243,38 @@ describe("POST /api/trips/:tripId/per-diem/generate — status guard", () => {
     expect(res.status).toBe(404);
     expect(state.generateCallCount).toBe(0);
   });
+
+  it("returns 403 and does not generate when user is not the trip owner and lacks canSeeAllTrips role", async () => {
+    state.tripRow = makeTripRow({ ownerId: 1, status: "ACTIVE", perDiemEnabled: true });
+    state.requestingUser = {
+      id: 99,
+      role: "EMPLOYEE",
+      clerkUserId: "other_clerk_user",
+      fullName: "Other User",
+      email: null,
+    };
+
+    const res = await request(app).post(GENERATE_ROUTE).send();
+
+    expect(res.status).toBe(403);
+    expect(res.body).toHaveProperty("error");
+    expect(state.generateCallCount).toBe(0);
+  });
+
+  it("returns 201 when a PRESIDENT user (canSeeAllTrips) generates for a trip they do not own", async () => {
+    state.tripRow = makeTripRow({ ownerId: 1, status: "ACTIVE", perDiemEnabled: true });
+    state.requestingUser = {
+      id: 99,
+      role: "PRESIDENT",
+      clerkUserId: "president_clerk_user",
+      fullName: "President User",
+      email: null,
+    };
+
+    const res = await request(app).post(GENERATE_ROUTE).send();
+
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ generated: 3 });
+    expect(state.generateCallCount).toBe(1);
+  });
 });
