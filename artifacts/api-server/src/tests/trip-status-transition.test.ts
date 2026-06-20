@@ -67,6 +67,8 @@ const state = vi.hoisted(() => ({
   advanceTotalLak: 0,
   // When true the first non-join where() resolves to the advance cash aggregate
   clearedMode: false,
+  // Captures every payload passed to insert().values() in order
+  insertValuesList: [] as unknown[],
 }));
 
 // ---------------------------------------------------------------------------
@@ -256,8 +258,9 @@ vi.mock("@workspace/db", () => ({
 
     insert: function (_table: unknown) {
       return {
-        values: function (_vals: unknown) {
+        values: function (vals: unknown) {
           state.insertCallCount++;
+          state.insertValuesList.push(vals);
           return Promise.resolve([]);
         },
       };
@@ -347,6 +350,7 @@ describe("POST /api/trips/:tripId/status — approve/reject role guard", () => {
     state.nonJoinSelectCount = 0;
     state.advanceTotalLak = 0;
     state.clearedMode = false;
+    state.insertValuesList = [];
     state.collabRole = null;
     state.tripWithOwner = {
       trip: makeSubmittedTrip(),
@@ -679,6 +683,7 @@ describe("POST /api/trips/:tripId/status — APPROVED → CLEARED", () => {
     state.nonJoinSelectCount = 0;
     state.advanceTotalLak = 0;
     state.clearedMode = true;
+    state.insertValuesList = [];
     state.collabRole = null;
     state.tripWithOwner = {
       trip: makeApprovedTrip(),
@@ -759,5 +764,49 @@ describe("POST /api/trips/:tripId/status — APPROVED → CLEARED", () => {
 
     expect(res.status).toBe(403);
     expect(state.updateCallCount).toBe(0);
+  });
+
+  // -------------------------------------------------------------------------
+  // Persistence: BANK_TRANSFER bankReference is written to the settlement row
+  // -------------------------------------------------------------------------
+
+  it("returns 200 and persists bankReference when BANK_TRANSFER is submitted with a valid bankReference", async () => {
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({
+        status: "CLEARED",
+        paymentMethod: "BANK_TRANSFER",
+        bankReference: "REF-001",
+      });
+
+    expect(res.status).toBe(200);
+    expect(state.updateCallCount).toBe(1);
+    // insertValuesList[0] = tripStatusHistory, insertValuesList[1] = tripSettlements
+    const settlementInsert = state.insertValuesList[1] as Record<string, unknown>;
+    expect(settlementInsert).toBeDefined();
+    expect(settlementInsert.paymentMethod).toBe("BANK_TRANSFER");
+    expect(settlementInsert.bankReference).toBe("REF-001");
+  });
+
+  // -------------------------------------------------------------------------
+  // Persistence: SALARY_DEDUCTION paymentNote is written to the settlement row
+  // -------------------------------------------------------------------------
+
+  it("returns 200 and persists paymentNote when SALARY_DEDUCTION is submitted with a valid paymentNote", async () => {
+    const res = await request(app)
+      .post(STATUS_ROUTE)
+      .send({
+        status: "CLEARED",
+        paymentMethod: "SALARY_DEDUCTION",
+        paymentNote: "Deduct from July salary",
+      });
+
+    expect(res.status).toBe(200);
+    expect(state.updateCallCount).toBe(1);
+    // insertValuesList[0] = tripStatusHistory, insertValuesList[1] = tripSettlements
+    const settlementInsert = state.insertValuesList[1] as Record<string, unknown>;
+    expect(settlementInsert).toBeDefined();
+    expect(settlementInsert.paymentMethod).toBe("SALARY_DEDUCTION");
+    expect(settlementInsert.paymentNote).toBe("Deduct from July salary");
   });
 });
