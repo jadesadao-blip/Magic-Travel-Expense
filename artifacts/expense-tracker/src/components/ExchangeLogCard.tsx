@@ -1016,6 +1016,17 @@ interface SettlementView {
 }
 
 function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus?: string }) {
+  const [expandedDays, setExpandedDays] = useState<Set<number>>(new Set());
+
+  function toggleDay(dayNumber: number) {
+    setExpandedDays((prev) => {
+      const next = new Set(prev);
+      if (next.has(dayNumber)) next.delete(dayNumber);
+      else next.add(dayNumber);
+      return next;
+    });
+  }
+
   // For a cleared trip, show the figures that were locked in at clearing time
   // (the stored settlement record). For any other status, use the live preview.
   const isCleared = tripStatus === "CLEARED";
@@ -1202,9 +1213,10 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
           <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">
             ການໃຊ້ຈ່າຍລາຍວັນ
           </p>
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col">
             {days.map((day) => {
               const isOver = day.dailyBudget > 0 && day.totalLak > day.dailyBudget;
+              const isExpanded = expandedDays.has(day.dayNumber);
               const dateLabel = (() => {
                 try {
                   const d = new Date(`${day.date}T00:00:00`);
@@ -1214,22 +1226,64 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
                 }
               })();
               return (
-                <div
-                  key={day.dayNumber}
-                  className={`flex items-center justify-between text-[11px] py-0.5 ${isOver ? "text-rose-400" : "text-foreground/80"}`}
-                  data-testid={`daily-row-${day.dayNumber}`}
-                >
-                  <span className="text-muted-foreground/70 tabular-nums w-8 shrink-0">
-                    D{day.dayNumber}
-                  </span>
-                  <span className="flex-1 text-muted-foreground/60 text-[10px]">{dateLabel}</span>
-                  <span className={`font-num tabular-nums font-semibold ${isOver ? "text-rose-400" : "text-foreground"}`}>
-                    ₭{fmtAmt(day.totalLak, "LAK")}
-                  </span>
-                  {isOver && (
-                    <span className="ml-1.5 text-[9px] font-bold rounded px-1 py-0.5 bg-rose-500/15 text-rose-400 uppercase tracking-wide">
-                      ເກີນ
+                <div key={day.dayNumber}>
+                  <button
+                    type="button"
+                    onClick={() => toggleDay(day.dayNumber)}
+                    className={`w-full flex items-center gap-1 text-[11px] py-1 text-left transition-colors hover:bg-muted/30 rounded-sm -mx-1 px-1 ${isOver ? "text-rose-400" : "text-foreground/80"}`}
+                    data-testid={`daily-row-${day.dayNumber}`}
+                    aria-expanded={isExpanded}
+                  >
+                    <span className="text-muted-foreground/70 tabular-nums w-8 shrink-0">
+                      D{day.dayNumber}
                     </span>
+                    <span className="flex-1 text-muted-foreground/60 text-[10px]">{dateLabel}</span>
+                    <span className={`font-num tabular-nums font-semibold ${isOver ? "text-rose-400" : "text-foreground"}`}>
+                      ₭{fmtAmt(day.totalLak, "LAK")}
+                    </span>
+                    {isOver && (
+                      <span className="ml-1 text-[9px] font-bold rounded px-1 py-0.5 bg-rose-500/15 text-rose-400 uppercase tracking-wide">
+                        ເກີນ
+                      </span>
+                    )}
+                    <svg
+                      className={`ml-1 w-3 h-3 shrink-0 text-muted-foreground/50 transition-transform duration-150 ${isExpanded ? "rotate-180" : ""}`}
+                      fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </button>
+                  {isExpanded && (
+                    <div className="mb-1 ml-8 rounded-md bg-muted/20 border border-border/30 overflow-hidden">
+                      {day.expenses.length === 0 ? (
+                        <p className="px-3 py-2 text-[11px] text-muted-foreground/60 italic">ບໍ່ມີລາຍຈ່າຍ</p>
+                      ) : (
+                        <div className="divide-y divide-border/20">
+                          {day.expenses.map((exp) => (
+                            <div key={exp.id} className="flex items-start justify-between gap-2 px-3 py-1.5">
+                              <div className="min-w-0 flex-1">
+                                {exp.categoryName && (
+                                  <p className="text-[9px] font-semibold text-muted-foreground/60 uppercase tracking-wide mb-0.5">
+                                    {exp.categoryName}
+                                  </p>
+                                )}
+                                <p className="text-[11px] text-foreground/80 truncate">{exp.description}</p>
+                              </div>
+                              <div className="shrink-0 text-right">
+                                <p className="text-[11px] font-num font-semibold tabular-nums text-foreground">
+                                  ₭{fmtAmt(exp.amountLak, "LAK")}
+                                </p>
+                                {exp.currency !== "LAK" && (
+                                  <p className="text-[10px] text-muted-foreground/60 tabular-nums">
+                                    {getCurrencySymbol(exp.currency)}{fmtAmt(exp.amountPaid, exp.currency)}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
               );
