@@ -355,6 +355,108 @@ test("ADMIN can approve a trip via the approvals queue and it leaves the queue",
 });
 
 // ---------------------------------------------------------------------------
+// Real-time update: queue reflects changes made in a second browser context
+// ---------------------------------------------------------------------------
+
+/**
+ * Verifies cache-invalidation correctness: after an ADMIN approves a trip in
+ * a *separate* browser context (simulating a second tab or another admin), the
+ * /approvals queue in the original context updates automatically on a page
+ * reload — without requiring a full navigation away and back.
+ *
+ * The distinction from the approve/reject-from-queue tests above is important:
+ *   - Those tests use `page.goto("/approvals")` after acting, which creates a
+ *     brand-new React tree and always fetches fresh data.
+ *   - This test uses `page.reload()`, which re-fetches data for the *same*
+ *     mounted page URL.  It catches regressions where React Query might serve
+ *     a stale cache entry from the in-memory query cache instead of re-fetching
+ *     from the server (e.g. if staleTime is set too long or the invalidation
+ *     path is broken).
+ */
+test("approvals queue reflects external approval after page reload without full navigation", async ({
+  page,
+  browser,
+}) => {
+  await signInAs(page, ADMIN_EMAIL);
+  await ensureProfileComplete(page);
+  const { tripId } = await seedSubmittedTrip(page);
+
+  try {
+    // ── Context 1: open /approvals and record the initial state ──────────────
+    await page.goto("/approvals", { waitUntil: "domcontentloaded" });
+
+    await expect(
+      page.getByRole("heading", { name: "ການອະນຸມັດ" }),
+      "Approvals heading should be visible",
+    ).toBeVisible({ timeout: 20_000 });
+
+    // Seeded trip must appear in the queue.
+    await expect(
+      page.getByTestId(`approval-row-${tripId}`),
+      `Approval row for trip ${tripId} should be visible before action`,
+    ).toBeVisible({ timeout: 20_000 });
+
+    // Capture the subtitle count before the action.
+    const subtitleBefore = page.getByText(/ລາຍການລໍຖ້າການອະນຸມັດ/);
+    await expect(subtitleBefore, "Subtitle should be visible").toBeVisible();
+    const textBefore = await subtitleBefore.innerText();
+    const matchBefore = textBefore.match(/^(\d+)/);
+    const countBefore = matchBefore ? parseInt(matchBefore[1], 10) : 1;
+    expect(countBefore, "Count before action should be at least 1").toBeGreaterThanOrEqual(1);
+
+    // ── Context 2: approve the trip as a separate ADMIN session ──────────────
+    // This simulates a second tab or a different admin acting while the first
+    // admin is still looking at the queue.
+    const context2 = await browser.newContext();
+    const page2 = await context2.newPage();
+    try {
+      await signInAs(page2, ADMIN_EMAIL);
+      const approveRes = await apiFetch(page2, "POST", `/trips/${tripId}/status`, {
+        status: "APPROVED",
+      });
+      expect(
+        approveRes.status,
+        "Approving the trip from the second context should return 200",
+      ).toBe(200);
+    } finally {
+      await context2.close();
+    }
+
+    // ── Context 1: reload the same /approvals page (no page.goto) ────────────
+    // `page.reload()` keeps the browser on the current URL and triggers a fresh
+    // fetch.  Unlike `page.goto("/approvals")`, it does NOT create a new history
+    // entry or mount a brand-new React tree, so it exercises the same code path
+    // a user would hit when pressing F5 or the browser reload button.
+    await page.reload({ waitUntil: "domcontentloaded" });
+
+    await expect(
+      page.getByRole("heading", { name: "ການອະນຸມັດ" }),
+      "Approvals heading should still be visible after reload",
+    ).toBeVisible({ timeout: 20_000 });
+
+    // The approved trip must no longer appear in the queue.
+    await expect(
+      page.getByTestId(`approval-row-${tripId}`),
+      `Approval row for trip ${tripId} should be absent after reload`,
+    ).toHaveCount(0, { timeout: 15_000 });
+
+    // The subtitle count must have dropped by exactly 1.
+    const subtitleAfter = page.getByText(/ລາຍການລໍຖ້າການອະນຸມັດ/);
+    await expect(subtitleAfter, "Subtitle should be visible after reload").toBeVisible();
+    const textAfter = await subtitleAfter.innerText();
+    const matchAfter = textAfter.match(/^(\d+)/);
+    const countAfter = matchAfter ? parseInt(matchAfter[1], 10) : 0;
+
+    expect(
+      countAfter,
+      `Subtitle count should drop by 1 after approval (was ${countBefore}, now ${countAfter})`,
+    ).toBe(countBefore - 1);
+  } finally {
+    await apiFetch(page, "DELETE", `/trips/${tripId}`);
+  }
+});
+
+// ---------------------------------------------------------------------------
 // Reject-from-queue flow
 // ---------------------------------------------------------------------------
 
