@@ -685,6 +685,94 @@ test.describe("Exchange log autofill", () => {
     }
   });
 
+  test("server error on edit save shows a destructive toast and leaves the dialog open", async ({
+    page,
+  }) => {
+    const { tripId, tripName } = await createActiveTrip(page);
+    const note = `E2E-EDIT-ERR-${Date.now()}`;
+
+    try {
+      // Seed a known exchange log so the edit dialog can be opened.
+      const created = await apiFetch<{ id: number }>(
+        page,
+        "POST",
+        `/trips/${tripId}/exchange-logs`,
+        {
+          direction: "OUT",
+          exchangeDate: toIso(0),
+          fromCurrency: "USD",
+          fromAmount: 100,
+          toCurrency: "VND",
+          toAmount: 2_500_000,
+          exchangeRate: 25_000,
+          notes: note,
+        },
+      );
+      expect(created.status).toBe(201);
+      const logId = created.json!.id;
+
+      await mockLiveRate(page);
+
+      // Navigate to the trip page; the seeded entry must be visible.
+      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+      await expect(page.getByRole("heading", { name: tripName })).toBeVisible();
+      const row = page.getByText(`· ${note}`);
+      await expect(row).toBeVisible({ timeout: 15_000 });
+
+      // Intercept the PATCH request BEFORE opening the dialog so the route
+      // handler is already in place when the user clicks save.
+      await page.route(
+        `**/trips/${tripId}/exchange-logs/${logId}`,
+        (route) => {
+          if (route.request().method() === "PATCH") {
+            route.fulfill({
+              status: 400,
+              contentType: "application/json",
+              body: JSON.stringify({
+                error:
+                  "toAmount ຕ້ອງຢູ່ໃນຂອບ ±2% ຂອງ fromAmount × exchangeRate",
+              }),
+            });
+          } else {
+            route.continue();
+          }
+        },
+      );
+
+      // Open the edit dialog.
+      await row.hover();
+      await page.getByTitle("ແກ້ໄຂ").click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog.getByText("ແກ້ໄຂການແລກປ່ຽນເງິນ")).toBeVisible({
+        timeout: 5_000,
+      });
+
+      // Make a trivial change so the save button is responsive (change from-amount).
+      const fromInput = page.getByTestId("input-exchange-from-amount");
+      await fromInput.fill("200");
+      await page.getByTestId("input-exchange-rate").fill("25000");
+
+      // Click save — the intercepted PATCH returns 400.
+      await page
+        .getByRole("button", { name: "ບັນທຶກການແກ້ໄຂ", exact: true })
+        .click();
+
+      // The edit form's onError handler shows "ແກ້ໄຂລົ້ມເຫລວ" for server errors.
+      await expect(page.getByText("ແກ້ໄຂລົ້ມເຫລວ").first()).toBeVisible({
+        timeout: 10_000,
+      });
+      // The server error message must also appear in the toast description.
+      await expect(page.getByText(/±2%/).first()).toBeVisible({
+        timeout: 5_000,
+      });
+
+      // The edit dialog must remain open — no update was persisted.
+      await expect(dialog.getByText("ແກ້ໄຂການແລກປ່ຽນເງິນ")).toBeVisible();
+    } finally {
+      await apiFetch(page, "DELETE", `/trips/${tripId}`);
+    }
+  });
+
   test("deleting an exchange log removes it from the list", async ({ page }) => {
     const { tripId, tripName } = await createActiveTrip(page);
 
