@@ -400,8 +400,8 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
       toast({ variant: "destructive", title: "ກະລຸນາປ້ອນຈຳນວນເງິນ" });
       return;
     }
-    if (mode === "nobill" && !remark.trim()) {
-      toast({ variant: "destructive", title: "ກະລຸນາປ້ອນໝາຍເຫດ", description: "ລາຍການບໍ່ມີບິນຕ້ອງມີໝາຍເຫດ." });
+    if (!description.trim()) {
+      toast({ variant: "destructive", title: "ກະລຸນາປ້ອນເນື້ອໃນ", description: "ກະລຸນາລະບຸເນື້ອໃນ / ລາຍການຍ່ອຍ." });
       return;
     }
     if (isAdvanceCashSelected && !advanceCashSubCategoryId && !advanceCashSubCategoryCustom.trim()) {
@@ -864,7 +864,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
 
             {/* Sub-item detail */}
             <div className="space-y-1.5">
-              <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">ເນື້ອໃນ / ລາຍການຍ່ອຍ</Label>
+              <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">ເນື້ອໃນ / ລາຍການຍ່ອຍ <span className="text-red-400">*</span></Label>
               <Textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
@@ -969,12 +969,12 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
             {/* Remark */}
             <div className="space-y-1.5">
               <Label className="text-xs text-white/50">
-                ໝາຍເຫດ {mode === "nobill" && <span className="text-red-400">*</span>}
+                ໝາຍເຫດ
               </Label>
               <Textarea
                 value={remark}
                 onChange={(e) => setRemark(e.target.value)}
-                placeholder={mode === "nobill" ? "ເຫດຜົນ (ບັງຄັບ)" : "ໝາຍເຫດ (ບໍ່ບັງຄັບ)"}
+                placeholder="ໝາຍເຫດ (ບໍ່ບັງຄັບ)"
                 rows={2}
                 className="expense-modal-input resize-none"
                 data-testid="input-remark"
