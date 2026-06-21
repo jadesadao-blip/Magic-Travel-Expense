@@ -1950,7 +1950,7 @@ export default function TripDetail() {
             <h3 className="text-sm font-bold">ປະຫວັດສະຖານະ</h3>
           </div>
           <div className="space-y-0 divide-y divide-border/20">
-            {statusHistory.map((item) => {
+            {statusHistory.map((item, idx) => {
               const statusLabels: Record<string, string> = {
                 DRAFT:     "ຮ່າງ",
                 ACTIVE:    "ກຳລັງເດີນທາງ",
@@ -1976,7 +1976,7 @@ export default function TripDetail() {
                 catch { return item.createdAt; }
               })();
               return (
-                <div key={item.id} className="py-3 first:pt-0 last:pb-0 space-y-1.5">
+                <div key={item.id} className={`py-3 first:pt-0 last:pb-0 space-y-1.5 rounded-sm${idx === statusHistory.length - 1 ? " animate-status-entry-in" : ""}`}>
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className={`text-xs font-semibold ${fromColor}`}>{fromLabel}</span>
                     <ArrowRight className="w-3 h-3 text-muted-foreground/50 shrink-0" />
