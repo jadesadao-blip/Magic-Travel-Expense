@@ -3,7 +3,7 @@ import { logger } from "./lib/logger";
 import path from "path";
 import { vitestWatcher } from "./lib/vitest-watcher";
 import { startOrphanPurgeScheduler, startCleanupOrphanedFilesScheduler, startAiJobsCleanupScheduler } from "./lib/orphanPurgeScheduler";
-import { runStartupSeed } from "./lib/startupSeed";
+import { runStartupSeed, cleanupLegacyAdvanceCashCategories } from "./lib/startupSeed";
 import { runMigrations } from "./lib/runMigrations";
 import { getMigrationStatus } from "./lib/migrationStatus";
 
@@ -24,6 +24,15 @@ if (Number.isNaN(port) || port <= 0) {
 async function start() {
   // Apply pending migrations before accepting any traffic.
   await runMigrations();
+
+  // One-time pre-traffic data cleanup of legacy duplicate advance-cash
+  // sub-categories. Runs before app.listen so no request can race the
+  // repoint-then-delete. Non-fatal: never block startup over a cleanup error.
+  try {
+    await cleanupLegacyAdvanceCashCategories();
+  } catch (err) {
+    logger.error({ err }, "Legacy advance-cash cleanup failed (non-fatal)");
+  }
 
   app.listen(port, (err) => {
     if (err) {

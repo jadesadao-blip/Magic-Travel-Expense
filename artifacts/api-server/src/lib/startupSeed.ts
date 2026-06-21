@@ -10,6 +10,7 @@ import {
   employeeLevelsTable,
   advanceCashSubCategoriesTable,
   overseasAllowancesTable,
+  dailyExpensesTable,
 } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import { logger } from "./logger";
@@ -154,6 +155,63 @@ async function seedAdvanceCashCategories(): Promise<void> {
   }
 }
 
+/**
+ * One-time idempotent cleanup of legacy bilingual advance-cash sub-categories
+ * (e.g. "ຄ່າອາຫານ (Meals)") that were seeded by an earlier version and now
+ * duplicate the canonical Lao-only names. Any expenses referencing a stale row
+ * are repointed to its canonical equivalent before the stale row is removed.
+ * After the duplicates are gone this is a harmless no-op on every boot.
+ *
+ * Runs PRE-TRAFFIC (before the server accepts requests) so no concurrent
+ * expense insert can race between the repoint and delete steps, which would
+ * otherwise be silently nulled by the ON DELETE SET NULL foreign key.
+ */
+const LEGACY_DUPLICATE_NAMES: Record<string, string> = {
+  "ຄ່າອາຫານ (Meals)": "ຄ່າອາຫານ",
+  "ຄ່າເດີນທາງ (Transport)": "ຄ່າເດີນທາງ",
+  "ຄ່າຮັບຮອງ (VIP)": "ຄ່າຮັບຮອງ",
+  "ຄ່າລົງທະບຽນ (Registration)": "ຄ່າລົງທະບຽນ",
+  "ຄ່າທິບ (Tips)": "ຄ່າທິບ",
+  "ອື່ນໆ (Miscellaneous)": "ຄ່າອື່ນໆ",
+};
+
+export async function cleanupLegacyAdvanceCashCategories(): Promise<void> {
+  for (const [staleName, canonicalName] of Object.entries(LEGACY_DUPLICATE_NAMES)) {
+    const [stale] = await db
+      .select({ id: advanceCashSubCategoriesTable.id })
+      .from(advanceCashSubCategoriesTable)
+      .where(eq(advanceCashSubCategoriesTable.name, staleName));
+    if (!stale) continue;
+
+    // Ensure the canonical replacement exists before removing the stale row,
+    // so a stale row is never deleted without a destination to repoint to.
+    const [existingCanonical] = await db
+      .select({ id: advanceCashSubCategoriesTable.id })
+      .from(advanceCashSubCategoriesTable)
+      .where(eq(advanceCashSubCategoriesTable.name, canonicalName));
+
+    let canonicalId = existingCanonical?.id;
+    if (canonicalId == null) {
+      const [inserted] = await db
+        .insert(advanceCashSubCategoriesTable)
+        .values({ name: canonicalName, isActive: true })
+        .returning({ id: advanceCashSubCategoriesTable.id });
+      canonicalId = inserted.id;
+    }
+
+    // Repoint expenses then delete the stale row atomically.
+    await db.transaction(async (tx) => {
+      await tx
+        .update(dailyExpensesTable)
+        .set({ advanceCashSubCategoryId: canonicalId })
+        .where(eq(dailyExpensesTable.advanceCashSubCategoryId, stale.id));
+      await tx
+        .delete(advanceCashSubCategoriesTable)
+        .where(eq(advanceCashSubCategoriesTable.id, stale.id));
+    });
+  }
+}
+
 // ── 4. Overseas Allowances ──────────────────────────────────────────────────
 
 const OVERSEAS_ALLOWANCES = [
@@ -214,6 +272,7 @@ export async function runStartupSeed(): Promise<void> {
     await seedDomesticLevels();
     await seedCompanyUsers();
     await seedAdvanceCashCategories();
+    await cleanupLegacyAdvanceCashCategories();
     await seedOverseasAllowances();
 
     logger.info("Startup seed complete ✓");

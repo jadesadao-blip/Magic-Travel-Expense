@@ -37,3 +37,4 @@
 - [RNW evaluate input setter](rnw-evaluate-input-setter.md) — use page.evaluate + native prototype setter + bubbling "input" event; multiline TextInput is a textarea, use HTMLTextAreaElement.prototype not HTMLInputElement.prototype.
 - [create-trip test db mock select](api-trip-mock-select.md) — db mock needs select().from().where().orderBy() chain; serializeCategory mock must include subItem/currency/allocatedAmountLak or GetTripResponse.parse() throws 500.
 - [Metro e2e skip pattern](metro-e2e-skip-pattern.md) — checkMetroAvailable() + beforeAll/beforeEach skip; apiFetch needs page.goto("/") first or about:blank → "Failed to parse URL".
+- [Advance-cash sub-category dedup](advance-cash-subcategory-dedup.md) — canonical names are Lao-only; legacy bilingual dupes; FK ON DELETE SET NULL cleanup must run pre-traffic + transactional (repoint then delete).
