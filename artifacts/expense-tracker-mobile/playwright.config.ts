@@ -33,6 +33,12 @@ import * as path from "path";
  * fine once libudev / system-d libs are present (installed via Nix). We
  * discover the chromium directory at runtime so the config does not need
  * updating every time `playwright install` downloads a new revision.
+ *
+ * webServer: Playwright starts the API server (port 8080) and the Vite web
+ * app (port 25762) automatically if they are not already listening.
+ * reuseExistingServer:true means already-running workflows are reused as-is,
+ * so the suite works whether or not the Replit workflows have been started
+ * manually.
  */
 
 // Load .env.local from the artifact directory (gitignored; holds METRO_PORT
@@ -65,6 +71,14 @@ const baseURL =
     : "http://localhost:8082");
 
 const playwrightCacheDir = path.join(__dirname, "../../.cache/ms-playwright");
+
+// Ports used by the Replit artifact system for these two services.
+// The [[ports]] entries in .replit lock these in: localPort 8080 (API) and
+// localPort 25762 (web). Both values must match the PORT env var that the
+// artifact workflows use; see artifacts/api-server/src/index.ts and
+// artifacts/expense-tracker/vite.config.ts.
+const API_PORT = process.env.E2E_API_PORT ?? "8080";
+const WEB_PORT = process.env.E2E_WEB_PORT ?? "25762";
 
 function findChromiumExecutable(): string {
   try {
@@ -105,6 +119,34 @@ export default defineConfig({
     ignoreHTTPSErrors: true,
     trace: "on-first-retry",
   },
+  // Start the API server and Vite web app before any tests run.
+  // reuseExistingServer:true makes this a no-op when the Replit workflows are
+  // already running, so the suite works in both "workflows started" and
+  // "fresh environment" states.
+  webServer: [
+    {
+      // API server: build (esbuild, ~1 s) then start (migrations, ~2 s).
+      // The dev script is: export NODE_ENV=development && pnpm run build && pnpm run start
+      command: `PORT=${API_PORT} pnpm --filter @workspace/api-server run dev`,
+      url: `http://localhost:${API_PORT}/api/healthz`,
+      reuseExistingServer: true,
+      timeout: 120_000,
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+    {
+      // Vite web app: fast start (~1 s). The artifact system assigns port 25762
+      // (see [[ports]] localPort=25762 in .replit). In the Replit environment
+      // the artifact router proxies REPLIT_DEV_DOMAIN requests to this port, so
+      // tests using baseURL=https://<devDomain> will reach this server.
+      command: `PORT=${WEB_PORT} pnpm --filter @workspace/expense-tracker run dev`,
+      url: `http://localhost:${WEB_PORT}/`,
+      reuseExistingServer: true,
+      timeout: 60_000,
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  ],
   projects: [
     {
       name: "chromium",
