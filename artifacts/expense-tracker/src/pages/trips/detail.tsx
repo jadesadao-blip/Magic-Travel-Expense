@@ -1159,7 +1159,7 @@ export default function TripDetail() {
                 style={{ width: `${budgetPct}%` }}
               />
             </div>
-            <p className={`text-[11px] font-bold tabular-nums mt-1 ${trip.totalBudget > 0 ? (isOverBudget ? "text-destructive" : "text-primary") : "text-muted-foreground"}`}>
+            <p data-testid="budget-pct-label" className={`text-[11px] font-bold tabular-nums mt-1 ${trip.totalBudget > 0 ? (isOverBudget ? "text-destructive" : "text-primary") : "text-muted-foreground"}`}>
               {trip.totalBudget > 0 ? `${budgetPct}% ${isOverBudget ? "ເກີນ" : "ຂອງງົບ"}` : "ຍັງບໍ່ມີງົບ"}
             </p>
           </div>
@@ -1193,7 +1193,7 @@ export default function TripDetail() {
               : <TrendingUp className="w-3.5 h-3.5 text-destructive" />}
           </div>
           <div className="min-w-0">
-            <p className={`text-[15px] font-num font-extrabold tabular-nums leading-tight truncate ${budgetRemaining >= 0 ? "text-emerald-500" : "text-destructive"}`}>
+            <p data-testid="budget-remaining-label" className={`text-[15px] font-num font-extrabold tabular-nums leading-tight truncate ${budgetRemaining >= 0 ? "text-emerald-500" : "text-destructive"}`}>
               {formatMoneyCompact(Math.abs(budgetRemaining))}
             </p>
             <p className="text-[10px] text-muted-foreground mt-0.5 font-medium">ຍັງເຫຼືອ</p>

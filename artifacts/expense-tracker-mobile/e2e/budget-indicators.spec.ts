@@ -253,7 +253,71 @@ describeMetroOnly("Budget Indicators", (ctx) => {
   );
 
   // ---------------------------------------------------------------------------
-  // Scenario 4 — No budget set: no indicators rendered
+  // Scenario 4 — budget-pct-label: under-budget (green)
+  // ---------------------------------------------------------------------------
+
+  test(
+    "budget-pct-label shows correct percentage and ຂອງງົບ label when under budget",
+    async ({ page }) => {
+      const { tripId, dailyBudget } = await seedBudgetTrip(page, sharedToken);
+
+      try {
+        // Spend 50 % of the total budget
+        await seedExpense(page, sharedToken, tripId, dailyBudget / 2);
+
+        await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+
+        const pctLabel = page.getByTestId("budget-pct-label");
+        const remainingLabel = page.getByTestId("budget-remaining-label");
+
+        await expect(pctLabel).toBeVisible({ timeout: 20_000 });
+        await expect(remainingLabel).toBeVisible({ timeout: 5_000 });
+
+        // Must show "50% ຂອງງົບ" (not ເກີນ)
+        await expect(pctLabel).toHaveText(/50%\s*ຂອງງົບ/);
+
+        // Remaining card shows the unspent portion: 50,000 LAK → "50K₭"
+        await expect(remainingLabel).toContainText("50K₭");
+      } finally {
+        await deleteTrip(page, sharedToken, tripId);
+      }
+    },
+  );
+
+  // ---------------------------------------------------------------------------
+  // Scenario 5 — budget-pct-label: over-budget (red)
+  // ---------------------------------------------------------------------------
+
+  test(
+    "budget-pct-label shows 100% ເກີນ and overrun amount when spending exceeds budget",
+    async ({ page }) => {
+      const { tripId, dailyBudget } = await seedBudgetTrip(page, sharedToken);
+
+      try {
+        // Spend 120 % of the total budget
+        await seedExpense(page, sharedToken, tripId, dailyBudget * 1.2);
+
+        await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+
+        const pctLabel = page.getByTestId("budget-pct-label");
+        const remainingLabel = page.getByTestId("budget-remaining-label");
+
+        await expect(pctLabel).toBeVisible({ timeout: 20_000 });
+        await expect(remainingLabel).toBeVisible({ timeout: 5_000 });
+
+        // Percentage is capped at 100 and the suffix switches to ເກີນ
+        await expect(pctLabel).toHaveText(/100%\s*ເກີນ/);
+
+        // Remaining card shows the overrun amount: 20,000 LAK → "20K₭"
+        await expect(remainingLabel).toContainText("20K₭");
+      } finally {
+        await deleteTrip(page, sharedToken, tripId);
+      }
+    },
+  );
+
+  // ---------------------------------------------------------------------------
+  // Scenario 6 — No budget set: no indicators rendered
   // ---------------------------------------------------------------------------
 
   test(
