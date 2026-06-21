@@ -2320,6 +2320,7 @@ export default function TripDetail() {
             className="min-h-[100px]"
             value={rejectionNoteInput}
             onChange={(e) => setRejectionNoteInput(e.target.value)}
+            autoFocus
           />
           <DialogFooter className="flex gap-2 sm:gap-2">
             <Button
