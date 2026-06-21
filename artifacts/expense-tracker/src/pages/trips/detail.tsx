@@ -916,9 +916,9 @@ export default function TripDetail() {
         </div>
       )}
 
-      {/* Owner: REJECTED — red warning banner + acknowledge to resubmit */}
-      {isOwner && status === "REJECTED" && (
-        <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 space-y-3">
+      {/* REJECTED — banner visible to all viewers; action button only for owners */}
+      {status === "REJECTED" && (
+        <div data-testid="rejection-banner" className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 space-y-3">
           <div className="flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 text-destructive shrink-0" />
             <p className="text-sm font-bold text-destructive">ໃບຄຳຮ້ອງຖືກຕີກັບ — ຕ້ອງແກ້ໄຂ</p>
@@ -926,21 +926,23 @@ export default function TripDetail() {
           {trip.rejectionNote ? (
             <div className="rounded-lg bg-destructive/10 border border-destructive/25 px-3 py-2">
               <p className="text-[11px] font-semibold text-destructive uppercase tracking-wide mb-1">ຄຳເຫັນຈາກຜູ້ອະນຸມັດ</p>
-              <p className="text-sm text-foreground leading-snug">{trip.rejectionNote}</p>
+              <p data-testid="rejection-note-text" className="text-sm text-foreground leading-snug">{trip.rejectionNote}</p>
             </div>
           ) : (
             <p className="text-xs text-muted-foreground">
               ກະລຸນາແກ້ໄຂລາຍການ ຫຼື ຂໍ້ມູນ ແລ້ວຍື່ນຂໍອະນຸມັດໃໝ່ອີກຄັ້ງ.
             </p>
           )}
-          <Button
-            className="w-full flex items-center gap-2"
-            onClick={() => transition("ACTIVE")}
-            disabled={isPending}
-          >
-            <RotateCcw className="w-4 h-4" />
-            ຮັບຊາບ ແລະ ໄປແກ້ໄຂ
-          </Button>
+          {isOwner && (
+            <Button
+              className="w-full flex items-center gap-2"
+              onClick={() => transition("ACTIVE")}
+              disabled={isPending}
+            >
+              <RotateCcw className="w-4 h-4" />
+              ຮັບຊາບ ແລະ ໄປແກ້ໄຂ
+            </Button>
+          )}
         </div>
       )}
 
