@@ -2197,10 +2197,8 @@ export default function TripDetail() {
                         <button
                           key={exp.id}
                           type="button"
-                          onClick={() => canEditExpenses && setReassignExpense(exp)}
-                          className={`w-full text-left p-3.5 bg-card rounded-xl border border-border/40 transition-colors ${
-                            !canEditExpenses ? "cursor-default opacity-80" : "hover:border-border hover:bg-muted/30 cursor-pointer active:scale-[0.99]"
-                          }`}
+                          onClick={() => setReassignExpense(exp)}
+                          className="w-full text-left p-3.5 bg-card rounded-xl border border-border/40 transition-colors hover:border-border hover:bg-muted/30 cursor-pointer active:scale-[0.99]"
                           data-testid={`expense-row-${exp.id}`}
                         >
                           <div className="flex items-start gap-3">
@@ -2499,23 +2497,22 @@ export default function TripDetail() {
 
       {/* ── Modals ── */}
       {canEditExpenses && (
-        <>
-          <ExpenseEntryModal
-            trip={trip}
-            open={expenseModalOpen}
-            onOpenChange={setExpenseModalOpen}
-          />
-          <EditExpenseModal
-            trip={trip}
-            expense={reassignExpense}
-            canDeleteAuto={canManageAll || isFinance}
-            open={reassignExpense !== null}
-            onOpenChange={(o) => {
-              if (!o) setReassignExpense(null);
-            }}
-          />
-        </>
+        <ExpenseEntryModal
+          trip={trip}
+          open={expenseModalOpen}
+          onOpenChange={setExpenseModalOpen}
+        />
       )}
+      <EditExpenseModal
+        trip={trip}
+        expense={reassignExpense}
+        canDeleteAuto={canManageAll || isFinance}
+        readOnly={!canEditExpenses}
+        open={reassignExpense !== null}
+        onOpenChange={(o) => {
+          if (!o) setReassignExpense(null);
+        }}
+      />
 
       {/* ── Settlement / Clearing Dialog ── */}
       <Dialog open={clearDialogOpen} onOpenChange={setClearDialogOpen}>
