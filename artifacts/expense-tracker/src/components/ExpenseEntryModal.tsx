@@ -80,6 +80,22 @@ function isAccommodation(name: string | null | undefined): boolean {
   return name === "ຄ່າທີ່ພັກ";
 }
 
+// Per-person categories (flight / visa / transport) where an expense is recorded
+// against one or more travellers. These get a participant name picker so the user
+// can record whose ticket it is — or everyone at once — instead of free-typing.
+const PERSON_PICK_KEYWORDS = [
+  "ຄ່າປີ້ຍົນ", "ຄ່າປີ້", "flight", "ticket",
+  "ຄ່າວີຊາ", "visa",
+  "ຄ່າເດີນທາງ", "transport", "travel",
+];
+
+function isPersonPick(name: string | null | undefined): boolean {
+  if (!name) return false;
+  if (isAccommodation(name) || isAdvanceCash(name)) return false;
+  const lower = name.toLowerCase();
+  return PERSON_PICK_KEYWORDS.some((k) => lower.includes(k.toLowerCase()));
+}
+
 type RoomOccupant = { userId: number | null; userName: string };
 
 interface Props {
@@ -402,6 +418,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
   const selectedCategory = trip.categories?.find((c) => String(c.id) === categoryId);
   const isAdvanceCashSelected = isAdvanceCash(selectedCategory?.categoryName);
   const isAccommodationSelected = isAccommodation(selectedCategory?.categoryName);
+  const isPersonPickSelected = isPersonPick(selectedCategory?.categoryName);
   const currentAdvanceBalance = advanceCash - (trip.totalSpent ?? 0);
   const exceedsAdvance =
     advanceCash > 0 && amountLak > 0 && amountLak > currentAdvanceBalance;
@@ -440,21 +457,42 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
     });
   }
 
+  const allParticipants = trip.participants ?? [];
+  const allPeopleSelected =
+    allParticipants.length > 0 && roomOccupants.length === allParticipants.length;
+
+  function toggleSelectAllPeople() {
+    setRoomOccupants((prev) =>
+      prev.length === allParticipants.length
+        ? []
+        : allParticipants.map((p) => ({ userId: p.userId ?? null, userName: p.userName })),
+    );
+  }
+
   function handleSubmit() {
     if (isBusy) return;
     if (!amountPaid || parseFloat(amountPaid) <= 0) {
       toast({ variant: "destructive", title: "ກະລຸນາປ້ອນຈຳນວນເງິນ" });
       return;
     }
+    const pickedNames = roomOccupants.map((o) => o.userName).join(", ");
     const effectiveDescription =
       description.trim() ||
       (isAccommodationSelected
         ? roomOccupants.length > 0
-          ? `ຄ່າທີ່ພັກ — ${roomOccupants.map((o) => o.userName).join(", ")}`
+          ? `ຄ່າທີ່ພັກ — ${pickedNames}`
           : "ຄ່າທີ່ພັກ"
-        : "");
+        : isPersonPickSelected && roomOccupants.length > 0
+          ? `${selectedCategory?.categoryName ?? ""} — ${pickedNames}`.trim()
+          : "");
     if (!effectiveDescription) {
-      toast({ variant: "destructive", title: "ກະລຸນາປ້ອນເນື້ອໃນ", description: "ກະລຸນາລະບຸເນື້ອໃນ / ລາຍການຍ່ອຍ." });
+      toast({
+        variant: "destructive",
+        title: "ກະລຸນາປ້ອນເນື້ອໃນ",
+        description: isPersonPickSelected
+          ? "ກະລຸນາເລືອກຊື່ຄົນ ຫຼື ປ້ອນເນື້ອໃນ / ລາຍການຍ່ອຍ."
+          : "ກະລຸນາລະບຸເນື້ອໃນ / ລາຍການຍ່ອຍ.",
+      });
       return;
     }
     if (isAdvanceCashSelected && !advanceCashSubCategoryId && !advanceCashSubCategoryCustom.trim()) {
@@ -916,9 +954,74 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
               </div>
             )}
 
+            {/* Per-person picker (flight / visa / transport) */}
+            {isPersonPickSelected && (
+              <div className="rounded-xl border border-[#E8FF00]/15 bg-[#E8FF00]/5 p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Users className="w-4 h-4 text-[#E8FF00]" />
+                    <p className="text-xs text-[#E8FF00] uppercase tracking-wide font-medium">ຄ່າໃຊ້ຈ່າຍຂອງໃຜ</p>
+                  </div>
+                  {allParticipants.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={toggleSelectAllPeople}
+                      data-testid="people-select-all"
+                      className="text-[11px] px-2.5 py-1 rounded-full border border-[#E8FF00]/40 text-[#E8FF00]/90 hover:bg-[#E8FF00]/10 transition-colors"
+                    >
+                      {allPeopleSelected ? "ລ້າງທັງໝົດ" : "ເລືອກທຸກຄົນ"}
+                    </button>
+                  )}
+                </div>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setOccupantsOpen((o) => !o)}
+                    data-testid="people-trigger"
+                    className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl border border-white/15 bg-white/5 text-sm text-left text-white/80 hover:border-white/25 transition-all"
+                  >
+                    <span className={roomOccupants.length === 0 ? "text-white/30" : ""}>
+                      {roomOccupants.length === 0
+                        ? "ເລືອກຊື່ຄົນ..."
+                        : roomOccupants.map((o) => o.userName).join(", ")}
+                    </span>
+                    <ChevronDown className={`w-4 h-4 text-white/40 transition-transform ${occupantsOpen ? "rotate-180" : ""}`} />
+                  </button>
+                  {occupantsOpen && allParticipants.length > 0 && (
+                    <div className="absolute top-full mt-1 left-0 right-0 z-50 rounded-xl border border-white/10 bg-[#111] shadow-xl overflow-hidden max-h-56 overflow-y-auto">
+                      {allParticipants.map((p) => {
+                        const selected = roomOccupants.some(
+                          (o) => (p.userId != null && o.userId === p.userId) || o.userName === p.userName,
+                        );
+                        return (
+                          <button
+                            key={p.userId ?? p.userName}
+                            type="button"
+                            onClick={() => toggleOccupant({ userId: p.userId ?? null, userName: p.userName })}
+                            className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-left hover:bg-white/5 transition-colors"
+                          >
+                            <div className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${selected ? "bg-[#E8FF00] border-[#E8FF00]" : "border-white/20"}`}>
+                              {selected && <Check className="w-2.5 h-2.5 text-black" />}
+                            </div>
+                            <span className="flex-1 text-white/80">{p.userName}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {occupantsOpen && allParticipants.length === 0 && (
+                    <div className="absolute top-full mt-1 left-0 right-0 z-50 rounded-xl border border-white/10 bg-[#111] px-3 py-3 text-xs text-white/30">
+                      ບໍ່ມີຂໍ້ມູນຜູ້ເດີນທາງ — ກະລຸນາສ້າງແຜນການໃໝ່ພ້ອມຜູ້ເດີນທາງ
+                    </div>
+                  )}
+                </div>
+                <p className="text-[11px] text-white/40">ເລືອກວ່າຄ່າໃຊ້ຈ່າຍນີ້ແມ່ນຂອງໃຜ — ຫຼື ກົດ “ເລືອກທຸກຄົນ” ເພື່ອບັນທຶກໃຫ້ຄົບ.</p>
+              </div>
+            )}
+
             {/* Sub-item detail */}
             <div className="space-y-1.5">
-              <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">ເນື້ອໃນ / ລາຍການຍ່ອຍ {isAccommodationSelected ? <span className="text-white/30 normal-case">(ບໍ່ບັງຄັບ)</span> : <span className="text-red-400">*</span>}</Label>
+              <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">ເນື້ອໃນ / ລາຍການຍ່ອຍ {(isAccommodationSelected || isPersonPickSelected) ? <span className="text-white/30 normal-case">(ບໍ່ບັງຄັບ)</span> : <span className="text-red-400">*</span>}</Label>
               <Textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}

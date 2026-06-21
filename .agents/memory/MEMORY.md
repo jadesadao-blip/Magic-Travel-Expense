@@ -41,3 +41,4 @@
 - [Advance-cash sub-category dedup](advance-cash-subcategory-dedup.md) — canonical names are Lao-only; legacy bilingual dupes; FK ON DELETE SET NULL cleanup must run pre-traffic + transactional (repoint then delete).
 - [Expense attachments update preserve](expense-attachments-update-preserve.md) — update route delete-then-reinserts ALL attachments when data.attachments present; edit form sends undefined unless changed, else full keep-array ([] clears).
 - [Flight/visa budget wiped on edit](flight-visa-edit-amount-wipe.md) — flight/visa have no auto-calc rate; edit-mode loads rows with fresh UUIDs not `${p.id}-auto`, so amount lookup must fall back to participant name or budget silently resets to ₭0.
+- [Expense modal per-person picker](expense-modal-person-pick.md) — flight/visa/transport expenses use a participant multi-select (reuses roomOccupants, +select-all); blank description auto-derives `category — names`; occupants only sent to server for accommodation.

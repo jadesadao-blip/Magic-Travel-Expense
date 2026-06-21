@@ -1,0 +1,10 @@
+---
+name: Expense modal per-person picker (flight/visa/transport)
+description: Why flight/visa/travel expenses get a participant name picker in ExpenseEntryModal and how the description is auto-derived.
+---
+
+In the actual-expense entry modal, the "description / sub-item" field is REQUIRED for ordinary categories. Flight (ຄ່າປີ້ຍົນ), visa (ຄ່າວີຊາ) and transport (ຄ່າເດີນທາງ) expenses are per-person, so the modal shows a participant multi-select (with a "record everyone" / select-all toggle) instead of forcing free-text. When the description is blank, it is auto-derived as `${categoryName} — name1, name2` from the picked travellers, which satisfies the required-description validation.
+
+**Why:** Users reported they could not save flight/travel expenses (validation: "string must contain at least 1 character" on `description`) and had no way to record whose ticket it was or log everyone in one entry.
+
+**How to apply:** Category detection is keyword-based (isPersonPick), explicitly excluding accommodation and advance-cash (which have their own pickers). The picker reuses the accommodation `roomOccupants` state, but `roomOccupants`/`roomType` are only sent to the server when accommodation is selected — so flight/visa entries never leak occupant/room fields. Accommodation already had this pattern; this extends it. Switching category resets the selection.

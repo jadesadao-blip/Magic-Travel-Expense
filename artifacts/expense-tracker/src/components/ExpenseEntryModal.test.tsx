@@ -255,6 +255,68 @@ describe("ExpenseEntryModal save validation", () => {
     expect(mocks.createFn).toHaveBeenCalledTimes(1);
   });
 
+  it("auto-fills the description from picked travellers for a flight category and saves", async () => {
+    const user = userEvent.setup();
+    const flightTrip = {
+      id: 2,
+      name: "Flight Trip",
+      startDate: "2026-01-01T00:00:00.000Z",
+      endDate: "2026-12-31T00:00:00.000Z",
+      baseCurrency: "THB",
+      exchangeRates: [{ currency: "THB", rate: 600 }],
+      categories: [{ id: 20, categoryName: "ຄ່າປີ້ຍົນໄປ-ກັບ" }],
+      participants: [
+        { userId: 1, userName: "Mr Phou", role: "EMPLOYEE", accommodationRate: 0 },
+        { userId: 2, userName: "Ms Noy", role: "EMPLOYEE", accommodationRate: 0 },
+      ],
+    } as unknown as TripDetail;
+
+    render(<ExpenseEntryModal trip={flightTrip} open={true} onOpenChange={() => {}} />);
+
+    // Select everyone via the "record everyone" toggle, then enter an amount.
+    await user.click(screen.getByTestId("people-select-all"));
+    await user.type(screen.getByTestId("input-amount"), "500");
+
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    expect(mocks.createFn).toHaveBeenCalledTimes(1);
+    expect(mocks.createFn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tripId: 2,
+        data: expect.objectContaining({
+          description: "ຄ່າປີ້ຍົນໄປ-ກັບ — Mr Phou, Ms Noy",
+          amountPaid: 500,
+        }),
+      }),
+    );
+    // Accommodation-only fields must NOT leak into a flight payload even though
+    // the person picker reuses the roomOccupants state.
+    const payload = mocks.createFn.mock.calls[0][0].data;
+    expect(payload.roomType).toBeUndefined();
+    expect(payload.roomOccupants).toBeUndefined();
+  });
+
+  it("blocks a flight expense when no traveller is picked and no description is typed", async () => {
+    const user = userEvent.setup();
+    const flightTrip = {
+      id: 3,
+      name: "Flight Trip",
+      startDate: "2026-01-01T00:00:00.000Z",
+      endDate: "2026-12-31T00:00:00.000Z",
+      baseCurrency: "THB",
+      exchangeRates: [{ currency: "THB", rate: 600 }],
+      categories: [{ id: 30, categoryName: "ຄ່າປີ້ຍົນໄປ-ກັບ" }],
+      participants: [{ userId: 1, userName: "Mr Phou", role: "EMPLOYEE", accommodationRate: 0 }],
+    } as unknown as TripDetail;
+
+    render(<ExpenseEntryModal trip={flightTrip} open={true} onOpenChange={() => {}} />);
+
+    await user.type(screen.getByTestId("input-amount"), "500");
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    expect(mocks.createFn).not.toHaveBeenCalled();
+  });
+
   it("does not call the create-expense mutation when the amount is missing", async () => {
     const user = userEvent.setup();
 
