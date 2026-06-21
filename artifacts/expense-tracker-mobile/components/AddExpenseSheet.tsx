@@ -46,6 +46,12 @@ interface Props {
 
 const CURRENCIES = ["LAK", "USD", "THB", "EUR", "CNY", "KRW", "JPY", "VND", "SGD"];
 
+type RoomOccupant = { userId: number | null; userName: string };
+
+function isAccommodation(categoryName: string | null | undefined): boolean {
+  return categoryName === "ຄ່າທີ່ພັກ";
+}
+
 export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -114,6 +120,9 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
   const [isNoBill, setIsNoBill] = useState(expense?.isNoBill ?? false);
   const [remark, setRemark] = useState(expense?.remark ?? "");
   const [focusedField, setFocusedField] = useState<string | null>(null);
+  const [roomOccupants, setRoomOccupants] = useState<RoomOccupant[]>(
+    expense?.roomOccupants?.map((o) => ({ userId: o.userId ?? null, userName: o.userName })) ?? []
+  );
 
   const [liveRate, setLiveRate] = useState<number | null>(null);
   const [rateFetching, setRateFetching] = useState(false);
@@ -171,6 +180,36 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
   const s = makeStyles(colors);
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
+  const selectedCatName = useMemo(
+    () => trip.categories?.find((c) => c.id === categoryId)?.categoryName ?? null,
+    [categoryId, trip.categories]
+  );
+  const isAccommodationSelected = isAccommodation(selectedCatName);
+  const allParticipants = trip.participants ?? [];
+  const allOccupantsSelected =
+    allParticipants.length > 0 && roomOccupants.length === allParticipants.length;
+
+  function toggleOccupant(p: RoomOccupant) {
+    setRoomOccupants((prev) => {
+      const exists = prev.some(
+        (o) => (p.userId != null && o.userId === p.userId) || o.userName === p.userName
+      );
+      if (exists)
+        return prev.filter(
+          (o) => !((p.userId != null && o.userId === p.userId) || o.userName === p.userName)
+        );
+      return [...prev, p];
+    });
+  }
+
+  function toggleSelectAllOccupants() {
+    setRoomOccupants((prev) =>
+      prev.length === allParticipants.length
+        ? []
+        : allParticipants.map((p) => ({ userId: p.userId ?? null, userName: p.userName }))
+    );
+  }
+
   const reset = () => {
     setMode("SELECT");
     setScanning(false);
@@ -186,6 +225,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
     setIsNoBill(false);
     setRemark("");
     setFocusedField(null);
+    setRoomOccupants([]);
     setLiveRate(null);
     setRateLastUpdated(null);
     setSecondsAgo(0);
@@ -312,7 +352,10 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
       showAlert("ຂໍ້ຜິດພາດ", "ກະລຸນາໃສ່ຈຳນວນທີ່ຖືກຕ້ອງ");
       return;
     }
-
+    if (isAccommodationSelected && roomOccupants.length === 0) {
+      showAlert("ຂໍ້ຜິດພາດ", "ກະລຸນາເລືອກຜູ້ພັກຢູ່ຫ້ອງນີ້");
+      return;
+    }
 
     try {
       let budgetWarning: { categoryName: string; allocatedLak: number; actualLak: number; overagePercent: number } | undefined;
@@ -337,6 +380,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
             categoryId: categoryId ?? null,
             isNoBill,
             remark: remark.trim() || undefined,
+            roomOccupants: isAccommodationSelected && roomOccupants.length > 0 ? roomOccupants : null,
             attachments: updatedAttachments,
           },
         });
@@ -355,6 +399,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
             categoryId: categoryId ?? null,
             isNoBill,
             remark: remark.trim() || undefined,
+            roomOccupants: isAccommodationSelected && roomOccupants.length > 0 ? roomOccupants : null,
             attachments: objectPath
               ? [{ fileType: "image/jpeg", fileUrl: objectPath }]
               : [],
@@ -796,6 +841,58 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
           </View>
         )}
 
+        {isAccommodationSelected && (
+          <View>
+            <View style={s.occupantHeader}>
+              <Text style={s.label}>ຜູ້ພັກ *</Text>
+              {allParticipants.length > 0 && (
+                <Pressable
+                  testID="occupants-select-all"
+                  onPress={toggleSelectAllOccupants}
+                  style={({ pressed }) => [s.selectAllBtn, pressed && { opacity: 0.7 }]}
+                >
+                  <Text style={s.selectAllText}>
+                    {allOccupantsSelected ? "ລ້າງທັງໝົດ" : "ເລືອກທຸກຄົນ"}
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+            {allParticipants.length === 0 ? (
+              <Text style={s.occupantEmpty}>ບໍ່ມີຜູ້ເຂົ້າຮ່ວມ</Text>
+            ) : (
+              <View style={s.occupantList}>
+                {allParticipants.map((p) => {
+                  const isSelected = roomOccupants.some(
+                    (o) =>
+                      (p.userId != null && o.userId === p.userId) ||
+                      o.userName === p.userName
+                  );
+                  return (
+                    <Pressable
+                      key={p.userId ?? p.userName}
+                      testID={`occupant-chip-${p.userName}`}
+                      onPress={() =>
+                        toggleOccupant({ userId: p.userId ?? null, userName: p.userName })
+                      }
+                      style={({ pressed }) => [
+                        s.occupantChip,
+                        isSelected && s.occupantChipActive,
+                        pressed && { opacity: 0.8 },
+                      ]}
+                    >
+                      <Text
+                        style={[s.occupantChipText, isSelected && s.occupantChipTextActive]}
+                      >
+                        {p.userName}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+          </View>
+        )}
+
         {!isNoBill && (
           <View>
             <Text style={s.label}>ໝາຍເຫດ</Text>
@@ -1047,6 +1144,54 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 13,
       color: colors.foreground,
+    },
+    occupantHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: 8,
+    },
+    selectAllBtn: {
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.primary + "66",
+    },
+    selectAllText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 12,
+      color: colors.primary,
+    },
+    occupantList: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+    },
+    occupantChip: {
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: colors.radius,
+      backgroundColor: colors.secondary,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    occupantChipActive: {
+      backgroundColor: colors.primary + "1A",
+      borderColor: colors.primary,
+    },
+    occupantChipText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 13,
+      color: colors.foreground,
+    },
+    occupantChipTextActive: {
+      color: colors.primary,
+    },
+    occupantEmpty: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 13,
+      color: colors.mutedForeground,
     },
   });
 }
