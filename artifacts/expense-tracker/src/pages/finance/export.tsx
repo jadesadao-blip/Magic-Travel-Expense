@@ -2,6 +2,8 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useLocation } from "wouter";
 import { useGetCurrentUser } from "@workspace/api-client-react";
 import { ArrowLeft, ShieldAlert, FileSpreadsheet, Search, Download, Calendar, Tag, History, RotateCcw, User, X } from "lucide-react";
+import { useLastRefreshed } from "@/hooks/use-refetch-indicator";
+import { RefreshIndicator } from "@/components/RefreshIndicator";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -96,6 +98,7 @@ export default function FinanceExportPage() {
   const [history, setHistory] = useState<ExportLog[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historyUpdatedAt, setHistoryUpdatedAt] = useState(0);
   const [historyUserId, setHistoryUserId] = useState<string>("");
   const [historyDateFrom, setHistoryDateFrom] = useState("");
   const [historyDateTo, setHistoryDateTo] = useState("");
@@ -108,6 +111,8 @@ export default function FinanceExportPage() {
 
   const isAdmin =
     currentUser?.role === "ADMIN" || currentUser?.role === "SUPER_ADMIN";
+
+  const historyRefreshIndicator = useLastRefreshed(historyLoading, historyUpdatedAt);
 
   const fetchHistory = useCallback(async (opts?: { userId?: string; since?: string }) => {
     setHistoryLoading(true);
@@ -128,6 +133,7 @@ export default function FinanceExportPage() {
       }
       const data = await res.json() as ExportLog[];
       setHistory(data);
+      setHistoryUpdatedAt(Date.now());
     } catch (err) {
       setHistoryError(err instanceof Error ? err.message : "ໂຫຼດປະຫວັດບໍ່ສຳເລັດ");
     } finally {
@@ -412,6 +418,7 @@ export default function FinanceExportPage() {
           <CardTitle className="text-sm font-semibold flex items-center gap-2">
             <History className="w-4 h-4 text-primary" />
             ປະຫວັດການສົ່ງອອກ
+            <RefreshIndicator {...historyRefreshIndicator} />
           </CardTitle>
           <div className="space-y-2 mt-2">
             {isAdmin && (

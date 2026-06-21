@@ -5,6 +5,8 @@ import { useGetCurrentUser } from "@workspace/api-client-react";
 import { ArrowLeft, ShieldAlert, Wallet, TrendingUp, Clock, CheckCircle } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { parseLocalDate } from "@/lib/date";
+import { useLastRefreshed } from "@/hooks/use-refetch-indicator";
+import { RefreshIndicator } from "@/components/RefreshIndicator";
 
 interface CurrencyLine {
   currency: string;
@@ -108,11 +110,13 @@ export default function AdvancesPage() {
     currentUser?.role === "FINANCE" ||
     currentUser?.role === "ADMIN";
 
-  const { data: entries = [], isLoading } = useQuery<AdvanceEntry[]>({
+  const { data: entries = [], isLoading, isFetching, dataUpdatedAt } = useQuery<AdvanceEntry[]>({
     queryKey: ["/api/advances"],
     queryFn: fetchAdvances,
     enabled: canAccess,
+    refetchInterval: 30_000,
   });
+  const refreshIndicator = useLastRefreshed(isFetching, dataUpdatedAt ?? 0);
 
   if (userLoading) {
     return (
@@ -152,10 +156,11 @@ export default function AdvancesPage() {
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
-        <div>
+        <div className="flex-1">
           <h1 className="text-xl font-bold">ລາຍການຜູ້ເບີກເງິນ</h1>
           <p className="text-xs text-muted-foreground">ຕິດຕາມເງິນສົດຂອງບໍລິສັດທີ່ຢູ່ກັບພະນັກງານ</p>
         </div>
+        <RefreshIndicator {...refreshIndicator} />
       </div>
 
       {/* Summary Cards */}
