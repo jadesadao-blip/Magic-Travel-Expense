@@ -48,6 +48,7 @@ import {
   Check,
   ChevronDown,
   X,
+  Upload,
 } from "lucide-react";
 
 function getCurrencySymbol(c: string): string {
@@ -262,7 +263,23 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
     setExchangeRate(rate && rate > 0 ? String(rate) : "1");
   }
 
-  async function handleFile(file: File) {
+  function clearAttachment() {
+    setAttachment(null);
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(null);
+    setPreviewIsPdf(false);
+    setFileName("");
+    setScanFailed(false);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  function switchMode(next: Mode) {
+    if (next === mode) return;
+    setMode(next);
+    clearAttachment();
+  }
+
+  async function handleFile(file: File, doScan = true) {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl(URL.createObjectURL(file));
     setPreviewIsPdf(file.type.toLowerCase().includes("pdf"));
@@ -281,6 +298,14 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
       if (!putRes.ok) throw new Error("upload failed");
 
       setAttachment({ fileType: file.type, fileUrl: uploadInfo.objectPath });
+
+      if (!doScan) {
+        toast({
+          title: "ອັບໂຫຼດສຳເລັດ",
+          description: "ຮູບພາບຫຼັກຖານຖືກແນບແລ້ວ.",
+        });
+        return;
+      }
 
       try {
         const scan = await scanReceipt.mutateAsync({
@@ -400,7 +425,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
         exchangeRate: parseFloat(exchangeRate) || 1,
         isNoBill: mode === "nobill",
         remark: remark.trim() || undefined,
-        attachments: mode === "scan" && attachment ? [attachment] : undefined,
+        attachments: attachment ? [attachment] : undefined,
         roomType: isAccommodationSelected ? roomType : undefined,
         roomOccupants: isAccommodationSelected && roomOccupants.length > 0 ? roomOccupants : undefined,
       },
@@ -476,7 +501,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => setMode("scan")}
+                onClick={() => switchMode("scan")}
                 data-testid="tab-scan"
                 className={`flex items-center justify-center gap-2 py-2.5 rounded-xl border text-sm font-medium transition-all ${
                   mode === "scan"
@@ -488,7 +513,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
               </button>
               <button
                 type="button"
-                onClick={() => setMode("nobill")}
+                onClick={() => switchMode("nobill")}
                 data-testid="tab-nobill"
                 className={`flex items-center justify-center gap-2 py-2.5 rounded-xl border text-sm font-medium transition-all ${
                   mode === "nobill"
@@ -500,20 +525,22 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
               </button>
             </div>
 
+            {/* Shared hidden file input — scan mode runs OCR, no-bill mode is evidence only */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*,application/pdf"
+              className="hidden"
+              data-testid="input-receipt-file"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handleFile(f, mode === "scan");
+              }}
+            />
+
             {/* Receipt upload zone */}
             {mode === "scan" && (
               <div>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*,application/pdf"
-                  className="hidden"
-                  data-testid="input-receipt-file"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) handleFile(f);
-                  }}
-                />
                 {previewUrl ? (
                   <div className="relative">
                     {previewIsPdf ? (
@@ -578,6 +605,59 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                   >
                     <Camera className="w-7 h-7" />
                     <span className="text-sm">ຖ່າຍຮູບ ຫຼື ເລືອກໄຟລ໌ (ຮູບ/PDF)</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Evidence upload zone (no-bill) — optional photo as supporting proof */}
+            {mode === "nobill" && (
+              <div>
+                {previewUrl ? (
+                  <div className="relative">
+                    {previewIsPdf ? (
+                      <div className="w-full h-36 rounded-xl border border-white/10 bg-white/5 flex flex-col items-center justify-center gap-2 px-3">
+                        <FileText className="w-9 h-9 text-[#E8FF00]" />
+                        <span className="text-xs text-white/50 truncate max-w-full">
+                          {fileName || "ເອກະສານ PDF"}
+                        </span>
+                      </div>
+                    ) : (
+                      <img
+                        src={previewUrl}
+                        alt="evidence"
+                        className="w-full h-36 object-cover rounded-xl border border-white/10"
+                      />
+                    )}
+                    {uploading && (
+                      <div className="absolute inset-0 bg-black/60 rounded-xl flex items-center justify-center text-white gap-2 text-sm">
+                        <Spinner className="w-5 h-5" /> ກຳລັງອັບໂຫຼດ...
+                      </div>
+                    )}
+                    {!uploading && attachment && (
+                      <div className="absolute top-2 right-2 bg-[#E8FF00] text-black rounded-full p-0.5">
+                        <CheckCircle2 className="w-4 h-4" />
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={uploading}
+                      className="w-full mt-2 py-2 rounded-xl border border-[#E8FF00]/30 bg-[#E8FF00]/5 text-[#E8FF00]/70 text-sm hover:bg-[#E8FF00]/10 transition-all disabled:opacity-50"
+                    >
+                      ເລືອກໄຟລ໌ໃໝ່
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    data-testid="button-upload-evidence"
+                    className="w-full h-28 border-2 border-dashed border-[#E8FF00]/25 rounded-xl flex flex-col items-center justify-center gap-2 text-[#E8FF00]/50 hover:border-[#E8FF00]/50 hover:bg-[#E8FF00]/5 hover:text-[#E8FF00]/70 transition-all"
+                  >
+                    <Upload className="w-7 h-7" />
+                    <span className="text-sm">ອັບໂຫຼດຮູບພາບ ຫຼື ໄຟລ໌ (ຫຼັກຖານອື່ນໆ)</span>
+                    <span className="text-[11px] text-white/30">ບໍ່ບັງຄັບ</span>
                   </button>
                 )}
               </div>
@@ -836,29 +916,6 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                     />
                   </div>
                 </div>
-              </div>
-
-              {/* Exchange rate row */}
-              {currency !== "LAK" && (
-                <div className="space-y-1.5">
-                  <Label className="text-xs text-white/50">ອັດຕາແລກປ່ຽນ (1 {currency} = ? ₭)</Label>
-                  <Input
-                    type="number"
-                    inputMode="decimal"
-                    value={exchangeRate}
-                    onChange={(e) => setExchangeRate(e.target.value)}
-                    className="expense-modal-input"
-                    data-testid="input-rate"
-                  />
-                </div>
-              )}
-
-              {/* LAK equivalent */}
-              <div className="flex justify-between items-center px-3 py-2 rounded-lg bg-white/5">
-                <span className="text-xs text-white/40">ລວມເປັນກີບ</span>
-                <span className="text-sm font-bold text-white" data-testid="text-amount-lak">
-                  {formatMoney(amountLak)}
-                </span>
               </div>
 
               {/* Advance Cash balance — only shown when trip has Category V */}
