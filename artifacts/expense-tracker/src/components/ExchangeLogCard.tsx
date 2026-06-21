@@ -1485,6 +1485,7 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
             if (!open) {
               setEditingExpense(null);
               queryClient.invalidateQueries({ queryKey: getGetTripSummaryQueryKey(tripId) });
+              queryClient.invalidateQueries({ queryKey: getGetSettlementPreviewQueryKey(tripId) });
             }
           }}
         />
