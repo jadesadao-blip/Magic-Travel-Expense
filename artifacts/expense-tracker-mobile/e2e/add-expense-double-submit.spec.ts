@@ -1,6 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { signInAs, getClerkToken } from "./session";
-import { toIso, checkMetroAvailable } from "./helpers";
+import { toIso, describeMetroOnly } from "./helpers";
 
 /**
  * E2E coverage for the double-submit guard on AddExpenseSheet — both the
@@ -20,8 +19,6 @@ import { toIso, checkMetroAvailable } from "./helpers";
  * Run with:
  *   E2E_BASE_URL=http://localhost:8082 pnpm test:e2e:add-expense-double-submit
  */
-
-const EMPLOYEE_EMAIL = "magic.employee@example.com";
 
 const API_ORIGIN =
   process.env.API_ORIGIN ??
@@ -127,34 +124,7 @@ async function seedExpense(
 // Shared session
 // ---------------------------------------------------------------------------
 
-const STORAGE_STATE_PATH = "/tmp/mobile-add-expense-double-submit-storageState.json";
-
-let sharedToken = "";
-let metroAvailable = false;
-
-test.describe("Add Expense Double Submit Guard", () => {
-  test.use({ storageState: STORAGE_STATE_PATH });
-
-  test.beforeAll(async () => {
-    metroAvailable = await checkMetroAvailable();
-  });
-
-  test.beforeEach(async ({}, testInfo) => {
-    testInfo.skip(
-      !metroAvailable,
-      "Expo Metro dev server not running — start Metro or set E2E_BASE_URL=http://localhost:8082",
-    );
-  });
-
-  test.beforeAll(async ({ browser }) => {
-    if (!metroAvailable) return;
-    const ctx = await browser.newContext({ storageState: undefined });
-    const p = await ctx.newPage();
-    await signInAs(p, EMPLOYEE_EMAIL);
-    sharedToken = await getClerkToken(p);
-    await ctx.storageState({ path: STORAGE_STATE_PATH });
-    await ctx.close();
-  });
+describeMetroOnly("Add Expense Double Submit Guard", (ctx) => {
 
   // ---------------------------------------------------------------------------
   // Double-submit guard test — create path
@@ -163,7 +133,7 @@ test.describe("Add Expense Double Submit Guard", () => {
   test(
     "submitting the add-expense form twice in quick succession only creates one expense",
     async ({ page }) => {
-      const { tripId } = await seedTrip(page, sharedToken);
+      const { tripId } = await seedTrip(page, ctx.token);
 
       try {
         await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
@@ -222,10 +192,10 @@ test.describe("Add Expense Double Submit Guard", () => {
         expect(postCount).toBe(1);
 
         // Confirm via the API that exactly one expense was created.
-        const count = await countExpensesViaApi(page, sharedToken, tripId);
+        const count = await countExpensesViaApi(page, ctx.token, tripId);
         expect(count).toBe(1);
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );
@@ -237,11 +207,11 @@ test.describe("Add Expense Double Submit Guard", () => {
   test(
     "submitting the edit-expense form twice in quick succession only patches once",
     async ({ page }) => {
-      const { tripId } = await seedTrip(page, sharedToken);
+      const { tripId } = await seedTrip(page, ctx.token);
 
       try {
         // Seed one expense so the edit sheet has something to load.
-        const { expenseId } = await seedExpense(page, sharedToken, tripId);
+        const { expenseId } = await seedExpense(page, ctx.token, tripId);
 
         await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
 
@@ -296,10 +266,10 @@ test.describe("Add Expense Double Submit Guard", () => {
         expect(patchCount).toBe(1);
 
         // The expense still exists and was not duplicated.
-        const count = await countExpensesViaApi(page, sharedToken, tripId);
+        const count = await countExpensesViaApi(page, ctx.token, tripId);
         expect(count).toBe(1);
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );

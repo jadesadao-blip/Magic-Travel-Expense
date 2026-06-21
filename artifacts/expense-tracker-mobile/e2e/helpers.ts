@@ -1,4 +1,6 @@
+import { test, type Page } from "@playwright/test";
 import { todayString } from "@workspace/dates";
+import { signInAs, getClerkToken } from "./session";
 
 /**
  * Returns an ISO-8601 date string offset from today by `daysFromToday`.
@@ -38,4 +40,110 @@ export async function checkMetroAvailable(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * Shared context object passed to the `fn` callback of `describeMetroOnly`.
+ * `token` is populated by the sign-in `beforeAll` and available to every test.
+ * `storageStatePath` is the path used for `test.use({ storageState })` so
+ * tests that create their own browser contexts can reuse the same saved state.
+ */
+export interface MetroCtx {
+  token: string;
+  storageStatePath: string;
+}
+
+/**
+ * Options for `describeMetroOnly`.
+ */
+export interface DescribeMetroOptions {
+  /** Clerk email to sign in as. Defaults to `magic.employee@example.com`. */
+  email?: string;
+  /**
+   * Override the sign-in URL (e.g. `http://localhost:8082/sign-in` for specs
+   * that target the Metro dev server directly instead of the proxied origin).
+   */
+  signInUrl?: string;
+  /** Pass `true` when the sign-in context must ignore HTTPS cert errors. */
+  ignoreHTTPSErrors?: boolean;
+  /**
+   * Optional async hook called on the sign-in page *before* `signInAs`.
+   * Use it to install route intercepts such as `installExpoMetroProxy`.
+   */
+  beforeSignIn?: (page: Page) => Promise<void>;
+}
+
+/**
+ * Drop-in replacement for `test.describe` in Metro-only e2e specs.
+ *
+ * Automatically wires up the three-step Metro guard so individual specs never
+ * need to repeat the boilerplate:
+ *
+ *   1. `beforeAll` — checks whether the Metro dev server is reachable.
+ *   2. `beforeEach` — skips the test with an informative message when Metro
+ *      is not available.
+ *   3. `beforeAll` — signs in via the backend-ticket strategy and saves the
+ *      Clerk storage state for the describe block.
+ *
+ * Usage:
+ * ```ts
+ * describeMetroOnly("My Suite", (ctx) => {
+ *   test("does something", async ({ page }) => {
+ *     // ctx.token — Bearer token for API calls
+ *     // ctx.storageStatePath — path to the saved Clerk storage state
+ *   });
+ * });
+ * ```
+ */
+export function describeMetroOnly(
+  label: string,
+  fn: (ctx: MetroCtx) => void,
+  options: DescribeMetroOptions = {},
+): void {
+  const {
+    email = "magic.employee@example.com",
+    signInUrl,
+    ignoreHTTPSErrors = false,
+    beforeSignIn,
+  } = options;
+
+  const slug = label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  const storageStatePath = `/tmp/metro-${slug}-storageState.json`;
+
+  const ctx: MetroCtx = { token: "", storageStatePath };
+  let metroAvailable = false;
+
+  test.describe(label, () => {
+    test.use({ storageState: storageStatePath });
+
+    test.beforeAll(async () => {
+      metroAvailable = await checkMetroAvailable();
+    });
+
+    test.beforeEach(async ({}, testInfo) => {
+      testInfo.skip(
+        !metroAvailable,
+        "Expo Metro dev server not running — start Metro or set E2E_BASE_URL=http://localhost:8082",
+      );
+    });
+
+    test.beforeAll(async ({ browser }) => {
+      if (!metroAvailable) return;
+      const bCtx = await browser.newContext({
+        storageState: undefined,
+        ...(ignoreHTTPSErrors ? { ignoreHTTPSErrors: true } : {}),
+      });
+      const p = await bCtx.newPage();
+      if (beforeSignIn) await beforeSignIn(p);
+      await signInAs(p, email, signInUrl);
+      ctx.token = await getClerkToken(p);
+      await bCtx.storageState({ path: storageStatePath });
+      await bCtx.close();
+    });
+
+    fn(ctx);
+  });
 }

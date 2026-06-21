@@ -1,6 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { signInAs, getClerkToken } from "./session";
-import { toIso, checkMetroAvailable } from "./helpers";
+import { toIso, describeMetroOnly } from "./helpers";
 
 /**
  * E2E coverage for the expense form save flow — end-to-end.
@@ -30,8 +29,6 @@ import { toIso, checkMetroAvailable } from "./helpers";
  * Runs against the Expo Metro dev server:
  *   E2E_BASE_URL=http://localhost:8082 pnpm test:e2e:expense-form-save
  */
-
-const EMPLOYEE_EMAIL = "magic.employee@example.com";
 
 const API_ORIGIN =
   process.env.API_ORIGIN ??
@@ -146,39 +143,12 @@ async function deleteTrip(
 // Shared session
 // ---------------------------------------------------------------------------
 
-const STORAGE_STATE_PATH = "/tmp/mobile-expense-form-save-storageState.json";
-
-let sharedToken = "";
-let metroAvailable = false;
-
-test.describe("Expense Form Save", () => {
-  test.use({ storageState: STORAGE_STATE_PATH });
-
-  test.beforeAll(async () => {
-    metroAvailable = await checkMetroAvailable();
-  });
-
-  test.beforeEach(async ({}, testInfo) => {
-    testInfo.skip(
-      !metroAvailable,
-      "Expo Metro dev server not running — start Metro or set E2E_BASE_URL=http://localhost:8082",
-    );
-  });
-
-  test.beforeAll(async ({ browser }) => {
-    if (!metroAvailable) return;
-    const ctx = await browser.newContext({ storageState: undefined });
-    const p = await ctx.newPage();
-    await signInAs(p, EMPLOYEE_EMAIL);
-    sharedToken = await getClerkToken(p);
-    await ctx.storageState({ path: STORAGE_STATE_PATH });
-    await ctx.close();
-  });
+describeMetroOnly("Expense Form Save", (ctx) => {
 
   test(
     "filling in description, amount, and remark then saving creates the expense in the timeline",
     async ({ page }) => {
-      const { tripId, categoryId } = await seedTrip(page, sharedToken);
+      const { tripId, categoryId } = await seedTrip(page, ctx.token);
 
       try {
         await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
@@ -232,7 +202,7 @@ test.describe("Expense Form Save", () => {
           page.getByText("Lunch at the market", { exact: false }),
         ).toBeVisible({ timeout: 10_000 });
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );
@@ -240,11 +210,11 @@ test.describe("Expense Form Save", () => {
   test(
     "filling in description, amount, and remark then saving an edited expense updates the timeline",
     async ({ page }) => {
-      const { tripId, categoryId } = await seedTrip(page, sharedToken);
+      const { tripId, categoryId } = await seedTrip(page, ctx.token);
 
       try {
         // Seed an expense to edit.
-        const expenseId = await seedExpense(page, sharedToken, tripId, categoryId);
+        const expenseId = await seedExpense(page, ctx.token, tripId, categoryId);
 
         await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
 
@@ -290,7 +260,7 @@ test.describe("Expense Form Save", () => {
           page.getByText("Updated dinner expense", { exact: false }),
         ).toBeVisible({ timeout: 10_000 });
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );

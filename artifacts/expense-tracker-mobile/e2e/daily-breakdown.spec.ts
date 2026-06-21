@@ -1,8 +1,7 @@
 import { test, expect } from "@playwright/test";
-import { signInAs, getClerkToken } from "./session";
 import { installExpoMetroProxy } from "./metro-proxy";
 import { todayString } from "@workspace/dates";
-import { toIso, checkMetroAvailable } from "./helpers";
+import { toIso, describeMetroOnly } from "./helpers";
 
 /**
  * E2E coverage: the daily spending breakdown on the Expo mobile summary screen.
@@ -29,9 +28,6 @@ import { toIso, checkMetroAvailable } from "./helpers";
  * Auth: magic.employee@example.com — can create trips and add expenses.
  * The seeded trip is deleted in a finally block to keep the database clean.
  */
-
-const EMPLOYEE_EMAIL = "magic.employee@example.com";
-const STORAGE_STATE_PATH = "/tmp/mobile-daily-breakdown-storageState.json";
 
 const API_ORIGIN =
   process.env.API_ORIGIN ??
@@ -110,36 +106,8 @@ async function seedTripWithOverBudgetDay(
 // Shared session
 // ---------------------------------------------------------------------------
 
-let sharedToken = "";
-let metroAvailable = false;
+describeMetroOnly("Daily Breakdown", (ctx) => {
 
-test.describe("Daily Breakdown", () => {
-  test.beforeAll(async () => {
-    metroAvailable = await checkMetroAvailable();
-  });
-
-  test.beforeEach(async ({}, testInfo) => {
-    testInfo.skip(
-      !metroAvailable,
-      "Expo Metro dev server not running — start Metro or set E2E_BASE_URL=http://localhost:8082",
-    );
-  });
-
-  test.beforeAll(async ({ browser }) => {
-    if (!metroAvailable) return;
-    // Sign in on the Metro surface so the Clerk session is on the same origin
-    // (localhost:${METRO_PORT}) as the summary page.
-    const ctx = await browser.newContext({
-      storageState: undefined,
-      ignoreHTTPSErrors: true,
-    });
-    const p = await ctx.newPage();
-    await installExpoMetroProxy(p);
-    await signInAs(p, EMPLOYEE_EMAIL, `${METRO_ORIGIN}/sign-in`);
-    sharedToken = await getClerkToken(p);
-    await ctx.storageState({ path: STORAGE_STATE_PATH });
-    await ctx.close();
-  });
 
   // ---------------------------------------------------------------------------
   // Test
@@ -153,13 +121,13 @@ test.describe("Daily Breakdown", () => {
       // still needed to proxy API calls from the Metro page to pike.replit.dev
       // (adds CORS headers required by Chrome).
       const mobileContext = await browser.newContext({
-        storageState: STORAGE_STATE_PATH,
+        storageState: ctx.storageStatePath,
         ignoreHTTPSErrors: true,
       });
       const mobilePage = await mobileContext.newPage();
       await installExpoMetroProxy(mobilePage);
 
-      const { tripId } = await seedTripWithOverBudgetDay(sharedToken);
+      const { tripId } = await seedTripWithOverBudgetDay(ctx.token);
 
       try {
         // Navigate to the Expo summary screen on Metro directly.
@@ -196,9 +164,9 @@ test.describe("Daily Breakdown", () => {
           'over-budget badge "ເກີນງົບ" should be visible for the over-budget day',
         ).toBeVisible({ timeout: 10_000 });
       } finally {
-        await deleteTrip(sharedToken, tripId);
+        await deleteTrip(ctx.token, tripId);
         await mobileContext.close();
       }
     },
   );
-});
+}, { signInUrl: `${METRO_ORIGIN}/sign-in`, ignoreHTTPSErrors: true, beforeSignIn: installExpoMetroProxy });

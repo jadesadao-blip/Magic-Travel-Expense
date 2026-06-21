@@ -1,6 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { signInAs, getClerkToken } from "./session";
-import { toIso, checkMetroAvailable } from './helpers';
+import { toIso, describeMetroOnly } from "./helpers";
 
 /**
  * E2E coverage for the Android long-press action sheet on the trip detail screen.
@@ -20,8 +19,6 @@ import { toIso, checkMetroAvailable } from './helpers';
  * Auth and seeding follow the same backend-ticket pattern as the rest of the
  * mobile e2e suite.
  */
-
-const EMPLOYEE_EMAIL = "magic.employee@example.com";
 
 const API_ORIGIN =
   process.env.API_ORIGIN ??
@@ -134,34 +131,7 @@ async function forceAndroidPlatform(page: Page) {
 // Shared session
 // ---------------------------------------------------------------------------
 
-const STORAGE_STATE_PATH = "/tmp/mobile-long-press-android-storageState.json";
-
-let sharedToken = "";
-let metroAvailable = false;
-
-test.describe("Long Press Android Action Sheet", () => {
-  test.use({ storageState: STORAGE_STATE_PATH });
-
-  test.beforeAll(async () => {
-    metroAvailable = await checkMetroAvailable();
-  });
-
-  test.beforeEach(async ({}, testInfo) => {
-    testInfo.skip(
-      !metroAvailable,
-      "Expo Metro dev server not running — start Metro or set E2E_BASE_URL=http://localhost:8082",
-    );
-  });
-
-  test.beforeAll(async ({ browser }) => {
-    if (!metroAvailable) return;
-    const ctx = await browser.newContext({ storageState: undefined });
-    const p = await ctx.newPage();
-    await signInAs(p, EMPLOYEE_EMAIL);
-    sharedToken = await getClerkToken(p);
-    await ctx.storageState({ path: STORAGE_STATE_PATH });
-    await ctx.close();
-  });
+describeMetroOnly("Long Press Android Action Sheet", (ctx) => {
 
   // ---------------------------------------------------------------------------
   // Sheet renders with the correct options
@@ -170,7 +140,7 @@ test.describe("Long Press Android Action Sheet", () => {
   test(
     "long-press on Android shows the action sheet with Edit, Delete and Cancel buttons",
     async ({ page }) => {
-      const { tripId, expenseId } = await seedTripAndExpense(page, sharedToken);
+      const { tripId, expenseId } = await seedTripAndExpense(page, ctx.token);
 
       await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
 
@@ -198,7 +168,7 @@ test.describe("Long Press Android Action Sheet", () => {
     async ({ page }) => {
       const { tripId, expenseId, description } = await seedTripAndExpense(
         page,
-        sharedToken,
+        ctx.token,
       );
 
       await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
@@ -232,7 +202,7 @@ test.describe("Long Press Android Action Sheet", () => {
     async ({ page }) => {
       const { tripId, expenseId, description } = await seedTripAndExpense(
         page,
-        sharedToken,
+        ctx.token,
       );
 
       await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
@@ -287,7 +257,7 @@ test.describe("Long Press Android Action Sheet", () => {
     async ({ page }) => {
       const { tripId, expenseId, description } = await seedTripAndExpense(
         page,
-        sharedToken,
+        ctx.token,
       );
 
       await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });

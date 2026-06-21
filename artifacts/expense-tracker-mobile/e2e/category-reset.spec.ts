@@ -1,6 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { signInAs, getClerkToken } from "./session";
-import { toIso, checkMetroAvailable } from './helpers';
+import { toIso, describeMetroOnly } from "./helpers";
 
 /**
  * E2E coverage for category-chip reset in AddExpenseSheet when switching
@@ -31,8 +30,6 @@ import { toIso, checkMetroAvailable } from './helpers';
  * in headless Chromium on this Clerk instance, so the ticket path is the
  * only reliable approach — see e2e/session.ts).
  */
-
-const EMPLOYEE_EMAIL = "magic.employee@example.com";
 
 const API_ORIGIN =
   process.env.API_ORIGIN ??
@@ -162,41 +159,14 @@ async function seedData(page: Page, token: string): Promise<SeedResult> {
 // Shared session
 // ---------------------------------------------------------------------------
 
-const STORAGE_STATE_PATH = "/tmp/mobile-category-reset-storageState.json";
-
-let sharedToken = "";
-let metroAvailable = false;
-
-test.describe("Category Chip Reset", () => {
-  test.use({ storageState: STORAGE_STATE_PATH });
-
-  test.beforeAll(async () => {
-    metroAvailable = await checkMetroAvailable();
-  });
-
-  test.beforeEach(async ({}, testInfo) => {
-    testInfo.skip(
-      !metroAvailable,
-      "Expo Metro dev server not running — start Metro or set E2E_BASE_URL=http://localhost:8082",
-    );
-  });
-
-  test.beforeAll(async ({ browser }) => {
-    if (!metroAvailable) return;
-    const ctx = await browser.newContext({ storageState: undefined });
-    const p = await ctx.newPage();
-    await signInAs(p, EMPLOYEE_EMAIL);
-    sharedToken = await getClerkToken(p);
-    await ctx.storageState({ path: STORAGE_STATE_PATH });
-    await ctx.close();
-  });
+describeMetroOnly("Category Chip Reset", (ctx) => {
 
   test(
     "category chip resets correctly when switching from expense A (with category) to expense B (no category)",
     async ({ page }) => {
       const { tripId, categoryId, expenseIdA, expenseIdB } = await seedData(
         page,
-        sharedToken,
+        ctx.token,
       );
 
       // Navigate to the trip detail screen.

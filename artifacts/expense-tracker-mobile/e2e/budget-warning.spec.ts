@@ -1,6 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { signInAs, getClerkToken } from "./session";
-import { toIso, checkMetroAvailable } from "./helpers";
+import { toIso, describeMetroOnly } from "./helpers";
 
 /**
  * E2E coverage for the budget-overage alert in the mobile app.
@@ -37,8 +36,6 @@ import { toIso, checkMetroAvailable } from "./helpers";
  * Runs against the Expo Metro dev server:
  *   E2E_BASE_URL=http://localhost:8082 pnpm test:e2e:budget-warning
  */
-
-const EMPLOYEE_EMAIL = "magic.employee@example.com";
 
 const API_ORIGIN =
   process.env.API_ORIGIN ??
@@ -179,43 +176,16 @@ async function deleteTrip(
 // Shared session
 // ---------------------------------------------------------------------------
 
-const STORAGE_STATE_PATH = "/tmp/mobile-budget-warning-storageState.json";
-
-let sharedToken = "";
-let metroAvailable = false;
-
-test.describe("Budget Warning Alert", () => {
-  test.use({ storageState: STORAGE_STATE_PATH });
-
-  test.beforeAll(async () => {
-    metroAvailable = await checkMetroAvailable();
-  });
-
-  test.beforeEach(async ({}, testInfo) => {
-    testInfo.skip(
-      !metroAvailable,
-      "Expo Metro dev server not running — start Metro or set E2E_BASE_URL=http://localhost:8082",
-    );
-  });
-
-  test.beforeAll(async ({ browser }) => {
-    if (!metroAvailable) return;
-    const ctx = await browser.newContext({ storageState: undefined });
-    const p = await ctx.newPage();
-    await signInAs(p, EMPLOYEE_EMAIL);
-    sharedToken = await getClerkToken(p);
-    await ctx.storageState({ path: STORAGE_STATE_PATH });
-    await ctx.close();
-  });
+describeMetroOnly("Budget Warning Alert", (ctx) => {
 
   test(
     "fires a budget-overage alert when an expense pushes a category over its budget",
     async ({ page }) => {
-      const { tripId, categoryId } = await seedBudgetTrip(page, sharedToken);
+      const { tripId, categoryId } = await seedBudgetTrip(page, ctx.token);
 
       try {
         // 90 000 LAK seeds 90 % of the 100 000 LAK budget.
-        await seedExpense(page, sharedToken, tripId, categoryId, 90_000);
+        await seedExpense(page, ctx.token, tripId, categoryId, 90_000);
 
         // Navigate to the Expo trip-detail screen.
         await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
@@ -290,7 +260,7 @@ test.describe("Budget Warning Alert", () => {
         expect(alertMessage).toContain("ອາຫານ");
         expect(alertMessage).toContain("+10%");
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );
@@ -298,14 +268,14 @@ test.describe("Budget Warning Alert", () => {
   test(
     "fires a budget-overage alert when editing an expense pushes a category over its budget",
     async ({ page }) => {
-      const { tripId, categoryId } = await seedBudgetTrip(page, sharedToken);
+      const { tripId, categoryId } = await seedBudgetTrip(page, ctx.token);
 
       try {
         // Seed a single expense of 90 000 LAK (90 % of the 100 000 LAK budget).
         // This is the expense we will edit — increasing its amount past the limit.
         const expenseId = await seedExpenseWithId(
           page,
-          sharedToken,
+          ctx.token,
           tripId,
           categoryId,
           90_000,
@@ -387,7 +357,7 @@ test.describe("Budget Warning Alert", () => {
         expect(alertMessage).toContain("ອາຫານ");
         expect(alertMessage).toContain("+10%");
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );

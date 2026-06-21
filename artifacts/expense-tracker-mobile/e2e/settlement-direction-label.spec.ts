@@ -1,8 +1,7 @@
 import { test, expect } from "@playwright/test";
-import { signInAs, getClerkToken } from "./session";
 import { installExpoMetroProxy } from "./metro-proxy";
 import { todayString } from "@workspace/dates";
-import { checkMetroAvailable } from "./helpers";
+import { describeMetroOnly } from "./helpers";
 
 /**
  * E2E coverage: settlement-direction-label on the mobile trip detail screen
@@ -40,7 +39,6 @@ import { checkMetroAvailable } from "./helpers";
  */
 
 const SUPER_ADMIN_EMAIL = "magic.superadmin@example.com";
-const STORAGE_STATE_PATH = "/tmp/mobile-settlement-direction-label-storageState.json";
 
 const API_ORIGIN =
   process.env.API_ORIGIN ??
@@ -152,33 +150,8 @@ async function seedActiveTrip(
 // Shared session
 // ---------------------------------------------------------------------------
 
-let sharedToken = "";
-let metroAvailable = false;
+describeMetroOnly("Settlement Direction Label", (ctx) => {
 
-test.describe("Settlement Direction Label", () => {
-  test.use({ storageState: STORAGE_STATE_PATH });
-
-  test.beforeAll(async () => {
-    metroAvailable = await checkMetroAvailable();
-  });
-
-  test.beforeEach(async ({}, testInfo) => {
-    testInfo.skip(
-      !metroAvailable,
-      "Expo Metro dev server not running — start Metro or set E2E_BASE_URL=http://localhost:8082",
-    );
-  });
-
-  test.beforeAll(async ({ browser }) => {
-    if (!metroAvailable) return;
-    const ctx = await browser.newContext({ storageState: undefined });
-    const p = await ctx.newPage();
-    await installExpoMetroProxy(p);
-    await signInAs(p, SUPER_ADMIN_EMAIL);
-    sharedToken = await getClerkToken(p);
-    await ctx.storageState({ path: STORAGE_STATE_PATH });
-    await ctx.close();
-  });
 
   // ---------------------------------------------------------------------------
   // Tests
@@ -187,12 +160,12 @@ test.describe("Settlement Direction Label", () => {
   test(
     "settlement-direction-label shows RETURN when advance exceeds total spent",
     async ({ browser }) => {
-      const ctx = await browser.newContext({ storageState: STORAGE_STATE_PATH });
-      const page = await ctx.newPage();
+      const bCtx = await browser.newContext({ storageState: ctx.storageStatePath });
+      const page = await bCtx.newPage();
       await installExpoMetroProxy(page);
 
       // advance 2,000,000 LAK, spent 500,000 LAK → RETURN
-      const { tripId, direction } = await seedActiveTrip(sharedToken, {
+      const { tripId, direction } = await seedActiveTrip(ctx.token, {
         advanceUsd: 100,
         expenseLak: 500_000,
       });
@@ -213,8 +186,8 @@ test.describe("Settlement Direction Label", () => {
           `settlement-direction-label text should match ${direction} ("${expectedText}")`,
         ).toContainText(expectedText, { timeout: 10_000 });
       } finally {
-        await deleteTrip(sharedToken, tripId);
-        await ctx.close();
+        await deleteTrip(ctx.token, tripId);
+        await bCtx.close();
       }
     },
   );
@@ -222,12 +195,12 @@ test.describe("Settlement Direction Label", () => {
   test(
     "settlement-direction-label shows REIMBURSE when total spent exceeds advance",
     async ({ browser }) => {
-      const ctx = await browser.newContext({ storageState: STORAGE_STATE_PATH });
-      const page = await ctx.newPage();
+      const bCtx = await browser.newContext({ storageState: ctx.storageStatePath });
+      const page = await bCtx.newPage();
       await installExpoMetroProxy(page);
 
       // advance 1,000,000 LAK, spent 2,000,000 LAK → REIMBURSE
-      const { tripId, direction } = await seedActiveTrip(sharedToken, {
+      const { tripId, direction } = await seedActiveTrip(ctx.token, {
         advanceUsd: 50,
         expenseLak: 2_000_000,
       });
@@ -248,8 +221,8 @@ test.describe("Settlement Direction Label", () => {
           `settlement-direction-label text should match ${direction} ("${expectedText}")`,
         ).toContainText(expectedText, { timeout: 10_000 });
       } finally {
-        await deleteTrip(sharedToken, tripId);
-        await ctx.close();
+        await deleteTrip(ctx.token, tripId);
+        await bCtx.close();
       }
     },
   );
@@ -257,12 +230,12 @@ test.describe("Settlement Direction Label", () => {
   test(
     "settlement-direction-label disappears after the trip is submitted",
     async ({ browser }) => {
-      const ctx = await browser.newContext({ storageState: STORAGE_STATE_PATH });
-      const page = await ctx.newPage();
+      const bCtx = await browser.newContext({ storageState: ctx.storageStatePath });
+      const page = await bCtx.newPage();
       await installExpoMetroProxy(page);
 
       // advance 2,000,000 LAK, spent 500,000 LAK → RETURN (label should be visible pre-submit)
-      const { tripId, direction } = await seedActiveTrip(sharedToken, {
+      const { tripId, direction } = await seedActiveTrip(ctx.token, {
         advanceUsd: 100,
         expenseLak: 500_000,
       });
@@ -298,9 +271,9 @@ test.describe("Settlement Direction Label", () => {
           "settlement-direction-label should not be visible after the trip is submitted",
         ).not.toBeVisible({ timeout: 10_000 });
       } finally {
-        await deleteTrip(sharedToken, tripId);
-        await ctx.close();
+        await deleteTrip(ctx.token, tripId);
+        await bCtx.close();
       }
     },
   );
-});
+}, { email: SUPER_ADMIN_EMAIL, beforeSignIn: installExpoMetroProxy });

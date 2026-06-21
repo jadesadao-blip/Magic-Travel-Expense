@@ -1,9 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
-import { signInAs, getClerkToken } from "./session";
 import { getUserIdByEmail, createSignInTicket } from "./clerk-backend";
 import { installExpoMetroProxy } from "./metro-proxy";
 import { todayString } from "@workspace/dates";
-import { toIso, checkMetroAvailable } from "./helpers";
+import { toIso, describeMetroOnly } from "./helpers";
 
 /**
  * E2E coverage: the LIVE settlement preview rendered on an ACTIVE trip shows
@@ -46,7 +45,6 @@ import { toIso, checkMetroAvailable } from "./helpers";
  */
 
 const SUPER_ADMIN_EMAIL = "magic.superadmin@example.com";
-const STORAGE_STATE_PATH = "/tmp/mobile-settlement-preview-parity-storageState.json";
 
 const API_ORIGIN =
   process.env.API_ORIGIN ??
@@ -317,33 +315,8 @@ async function signInAtWebOrigin(page: Page, email: string): Promise<void> {
 // Shared session
 // ---------------------------------------------------------------------------
 
-let sharedToken = "";
-let metroAvailable = false;
+describeMetroOnly("Settlement Preview Parity", (ctx) => {
 
-test.describe("Settlement Preview Parity", () => {
-  test.use({ storageState: STORAGE_STATE_PATH });
-
-  test.beforeAll(async () => {
-    metroAvailable = await checkMetroAvailable();
-  });
-
-  test.beforeEach(async ({}, testInfo) => {
-    testInfo.skip(
-      !metroAvailable,
-      "Expo Metro dev server not running — start Metro or set E2E_BASE_URL=http://localhost:8082",
-    );
-  });
-
-  test.beforeAll(async ({ browser }) => {
-    if (!metroAvailable) return;
-    const ctx = await browser.newContext({ storageState: undefined });
-    const p = await ctx.newPage();
-    await installExpoMetroProxy(p);
-    await signInAs(p, SUPER_ADMIN_EMAIL);
-    sharedToken = await getClerkToken(p);
-    await ctx.storageState({ path: STORAGE_STATE_PATH });
-    await ctx.close();
-  });
 
   // ---------------------------------------------------------------------------
   // Test
@@ -353,12 +326,12 @@ test.describe("Settlement Preview Parity", () => {
     "active-trip live settlement preview shows identical computed figures on mobile and web",
     async ({ browser }) => {
       // --- Mobile context: proxy expo.pike → Metro and API → Node side. -------
-      const mobileContext = await browser.newContext({ storageState: STORAGE_STATE_PATH });
+      const mobileContext = await browser.newContext({ storageState: ctx.storageStatePath });
       const mobilePage = await mobileContext.newPage();
       await installExpoMetroProxy(mobilePage);
 
       // Seed the trip via Node-side bearer token.
-      const { tripId, preview } = await seedActiveTrip(sharedToken);
+      const { tripId, preview } = await seedActiveTrip(ctx.token);
 
       let webContext: Awaited<ReturnType<typeof browser.newContext>> | undefined;
       try {
@@ -396,10 +369,10 @@ test.describe("Settlement Preview Parity", () => {
           );
         }
       } finally {
-        await deleteTrip(sharedToken, tripId);
+        await deleteTrip(ctx.token, tripId);
         await webContext?.close();
         await mobileContext.close();
       }
     },
   );
-});
+}, { email: SUPER_ADMIN_EMAIL, beforeSignIn: installExpoMetroProxy });
