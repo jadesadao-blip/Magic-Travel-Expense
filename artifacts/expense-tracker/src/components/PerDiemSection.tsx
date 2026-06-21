@@ -33,7 +33,7 @@ export default function PerDiemSection({ tripId }: PerDiemSectionProps) {
   const [editingRecord, setEditingRecord] = useState<number | null>(null);
   const [editRate, setEditRate] = useState<string>("");
 
-  const { data, isLoading, error } = useGetTripPerDiem(tripId, {
+  const { data, isLoading, isError } = useGetTripPerDiem(tripId, {
     query: { enabled: !!tripId, queryKey: getGetTripPerDiemQueryKey(tripId) },
   });
 
@@ -109,7 +109,19 @@ export default function PerDiemSection({ tripId }: PerDiemSectionProps) {
     );
   }
 
-  if (error || !data) {
+  if (isError) {
+    return (
+      <div className="space-y-3" data-testid="per-diem-error">
+        <h3 className="font-bold">Per Diem</h3>
+        <div className="bg-destructive/10 border border-destructive/30 rounded-xl p-4 text-center">
+          <p className="text-sm text-destructive font-medium">ໂຫຼດຂໍ້ມູນ per diem ບໍ່ສຳເລັດ</p>
+          <p className="text-xs text-muted-foreground mt-1">ກະລຸນາລອງໃໝ່ພາຍຫຼັງ</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!data) {
     return null;
   }
 

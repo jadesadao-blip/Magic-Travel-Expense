@@ -218,6 +218,7 @@ export default function AdvancesPage() {
 
           {!isLoading && isError && (
             <div
+              role="alert"
               data-testid="advances-error"
               className="py-16 flex flex-col items-center justify-center text-center px-4"
             >
