@@ -85,6 +85,13 @@ export interface DescribeMetroOptions {
  *   3. `beforeAll` — signs in via the backend-ticket strategy and saves the
  *      Clerk storage state for the describe block.
  *
+ * The browser context (and each test page) is pinned to the Metro dev server
+ * base URL (`http://localhost:{METRO_PORT}`) regardless of the global Playwright
+ * `baseURL`. This is critical: without it the global baseURL (the Vite web app)
+ * would be used, sign-in cookies would be saved for the wrong origin, and every
+ * navigation would land on the web app rather than the Expo bundle — causing
+ * every test to time out waiting for Metro-specific testIDs.
+ *
  * Usage:
  * ```ts
  * describeMetroOnly("My Suite", (ctx) => {
@@ -113,11 +120,17 @@ export function describeMetroOnly(
     .replace(/^-+|-+$/g, "");
   const storageStatePath = `/tmp/metro-${slug}-storageState.json`;
 
+  const metroPort = process.env.METRO_PORT ?? "8082";
+  const metroBaseUrl = `http://localhost:${metroPort}`;
+
   const ctx: MetroCtx = { token: "", storageStatePath };
   let metroAvailable = false;
 
   test.describe(label, () => {
-    test.use({ storageState: storageStatePath });
+    // Pin the baseURL to the Metro dev server for every test in this block.
+    // If Metro is not running, `beforeEach` skips the test before any
+    // navigation occurs, so the override is harmless when Metro is absent.
+    test.use({ storageState: storageStatePath, baseURL: metroBaseUrl });
 
     test.beforeAll(async () => {
       metroAvailable = await checkMetroAvailable();
@@ -132,12 +145,16 @@ export function describeMetroOnly(
 
     test.beforeAll(async ({ browser }) => {
       if (!metroAvailable) return;
+      // Create a sign-in context pinned to the Metro origin so that cookies
+      // are saved for localhost:8082, not for the web-app domain.
       const bCtx = await browser.newContext({
         storageState: undefined,
+        baseURL: metroBaseUrl,
         ...(ignoreHTTPSErrors ? { ignoreHTTPSErrors: true } : {}),
       });
       const p = await bCtx.newPage();
       if (beforeSignIn) await beforeSignIn(p);
+      // Default sign-in URL resolves to http://localhost:{METRO_PORT}/sign-in
       await signInAs(p, email, signInUrl);
       ctx.token = await getClerkToken(p);
       await bCtx.storageState({ path: storageStatePath });
