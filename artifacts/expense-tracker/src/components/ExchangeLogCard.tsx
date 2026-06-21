@@ -1297,9 +1297,12 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
 
       {hasDays && (
         <div className="px-4 py-3 bg-muted/5" data-testid="daily-breakdown">
-          <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">
-            ການໃຊ້ຈ່າຍລາຍວັນ
-          </p>
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
+              ການໃຊ້ຈ່າຍລາຍວັນ
+            </p>
+            <RefreshIndicator {...summaryRefresh} />
+          </div>
           <div className="flex flex-col gap-0.5">
             {days.map((day) => {
               const isOver = day.dailyBudget > 0 && day.totalLak > day.dailyBudget;
