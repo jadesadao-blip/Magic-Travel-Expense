@@ -5,6 +5,20 @@ import { signInAs } from "./session";
 import { apiFetch, createTrip, addExpenseViaFab, toIso } from "./helpers";
 
 /**
+ * Intercept GET /api/live-rate and return an instant fake rate of 16 500 so
+ * the exchange form auto-fills predictably without any real network call.
+ */
+async function mockLiveRateAt16500(page: Parameters<typeof createTrip>[0]) {
+  await page.route("**/api/live-rate**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ rate: 16_500, fetchedAt: Date.now() }),
+    }),
+  );
+}
+
+/**
  * E2E regression for Task #878: trip-summary invalidation after EditExpenseModal
  * closes so the BalanceSummaryCard day accordion live-refreshes.
  *
@@ -384,6 +398,169 @@ test.describe("Settlement preview live-refresh after expense edit", () => {
 
       // Sanity: old spent figure must no longer appear.
       await expect(spentEl).not.toContainText("60,000");
+    } finally {
+      await apiFetch(page, "DELETE", `/trips/${tripId}`);
+    }
+  });
+});
+
+/**
+ * E2E regression: settlement preview (ຍອດຄົງເຫຼືອ) live-refresh when an
+ * exchange log entry is CREATED or DELETED via the ExchangeLogCard UI.
+ *
+ * Path under test (ExchangeLogCard.tsx):
+ *
+ *   const invalidate = () => {
+ *     queryClient.invalidateQueries({ queryKey: getListExchangeLogsQueryKey(tripId) });
+ *     queryClient.invalidateQueries({ queryKey: getGetSettlementPreviewQueryKey(tripId) });
+ *   };
+ *   // called after onSave() (AddExchangeForm) and onDeleted() (ExchangeLogEntry)
+ *
+ * Without the getGetSettlementPreviewQueryKey invalidation the settlement card
+ * stays stale (advance_fcy = 0) after a log is created, and remains visible
+ * (advance_fcy > 0) after a log is deleted — until the user manually reloads.
+ *
+ * Setup:
+ *   1. Create a DRAFT trip with "ເງິນແຮ" + "ອາຫານ" categories and activate it
+ *      (exchange-log endpoint requires ACTIVE status).
+ *   2. Navigate to the trip detail page.
+ *   3. Open the add-exchange dialog and create an OUT log (100 USD → 1 650 000 LAK
+ *      at a mocked live rate of 16 500).
+ *   4. Assert settlement-advance-fcy = 1 650 000 WITHOUT a page reload.
+ *   5. Delete the log entry via the two-click confirm flow in ExchangeLogEntry.
+ *   6. Assert the FCY settlement row (settlement-fcy-code) disappears WITHOUT
+ *      a page reload.
+ */
+
+const EXCHANGE_LOG_REFRESH_STORAGE_STATE_PATH = path.join(
+  os.tmpdir(),
+  "exchange-log-refresh-clerk-state.json",
+);
+
+const EXCHANGE_LOG_REFRESH_TRIP_CATEGORIES = [
+  { categoryName: "ເງິນແຮ", allocatedAmount: 2_000_000 },
+  { categoryName: "ອາຫານ", allocatedAmount: 5_000_000 },
+];
+
+test.describe("Settlement preview live-refresh when exchange log is added or deleted", () => {
+  test.use({ storageState: EXCHANGE_LOG_REFRESH_STORAGE_STATE_PATH });
+
+  test.beforeAll(async ({ browser }) => {
+    const context = await browser.newContext({ storageState: undefined });
+    const page = await context.newPage();
+    await signInAs(page, EMPLOYEE_EMAIL);
+    await context.storageState({ path: EXCHANGE_LOG_REFRESH_STORAGE_STATE_PATH });
+    await context.close();
+  });
+
+  test("creating an OUT exchange log shows advance_fcy in settlement card; deleting it removes the FCY row — both without a page reload", async ({
+    page,
+  }) => {
+    await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+
+    // Mock the live rate before any navigation so the form gets an instant
+    // predictable rate of 16 500 (100 USD × 16 500 = 1 650 000 LAK).
+    await mockLiveRateAt16500(page);
+
+    const { tripId, tripName } = await createTrip(page, {
+      prefix: "E2E ExchLog Refresh",
+      categories: EXCHANGE_LOG_REFRESH_TRIP_CATEGORIES,
+      navigate: false,
+    });
+
+    try {
+      // Activate the trip so the exchange-log endpoint accepts requests.
+      const activateRes = await apiFetch(page, "POST", `/trips/${tripId}/status`, {
+        status: "ACTIVE",
+      });
+      expect(activateRes.status).toBe(200);
+
+      // Navigate to the trip detail page. ExchangeLogCard renders because the
+      // trip has an "ເງິນແຮ" (advance cash) category.
+      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+      await expect(page.getByRole("heading", { name: tripName })).toBeVisible({
+        timeout: 15_000,
+      });
+
+      // Before any exchange log exists, the FCY settlement row must be absent
+      // (advance_fcy = 0 → the conditional `{view.advanceFcy > 0}` block hides it).
+      await expect(page.getByTestId("settlement-fcy-code")).toBeHidden();
+
+      // ── STEP 1: Create an OUT exchange log via the UI ─────────────────────
+
+      await page.getByTestId("btn-add-exchange").click();
+      await expect(page.getByTestId("exchange-log-dialog")).toBeVisible({
+        timeout: 5_000,
+      });
+
+      const dialog = page.getByTestId("exchange-log-dialog");
+
+      // The form defaults to OUT direction (USD → VND). Change toCurrency to
+      // LAK. The dialog contains: 3 date selects, fromCurrency select, toCurrency
+      // select — indices 0–4.
+      await dialog.locator("select").nth(4).selectOption("LAK");
+
+      // Fill the from-amount (100 USD).
+      await dialog.getByTestId("input-exchange-from-amount").fill("100");
+
+      // Wait for the mocked live-rate hint to appear, confirming the rate field
+      // has been auto-filled with 16 500 by the mock.
+      await expect(dialog.getByTestId("exchange-rate-hint")).toBeVisible({
+        timeout: 10_000,
+      });
+
+      // Submit the exchange log.
+      await dialog.getByTestId("exchange-log-submit").click();
+
+      // The dialog must close after a successful save.
+      await expect(page.getByTestId("exchange-log-dialog")).toBeHidden({
+        timeout: 15_000,
+      });
+
+      // KEY ASSERTION (create): settlement-fcy-code row must now appear and
+      // settlement-advance-fcy must show 1 650 000 WITHOUT a page reload.
+      // This passes only if invalidate() in onSave() triggers a
+      // getGetSettlementPreviewQueryKey refetch that BalanceSummaryCard picks up.
+      const fcyRow = page.getByTestId("settlement-fcy-code");
+      await expect(fcyRow).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByTestId("settlement-advance-fcy")).toContainText(
+        "1,650,000",
+        { timeout: 15_000 },
+      );
+
+      // ── STEP 2: Delete the exchange log via the UI ────────────────────────
+
+      // Find the first exchange-log row to locate its id-suffixed delete button.
+      const logRow = page.locator("[data-testid^='exchange-log-row-']").first();
+      await expect(logRow).toBeVisible({ timeout: 10_000 });
+
+      // Hover over the row to reveal the opacity-0 delete button via
+      // the CSS `group-hover:opacity-100` rule, then click normally.
+      await logRow.hover();
+      const deleteBtn = page.locator("[data-testid^='exchange-log-delete-btn-']").first();
+      await expect(deleteBtn).toBeVisible({ timeout: 5_000 });
+
+      // First click: sets confirming=true (button turns red / "ຄລິກອີກຄັ້ງ…").
+      await deleteBtn.click();
+
+      // After the first click React sets confirming=true, which makes the cancel
+      // button (exchange-log-cancel-delete-*) appear. Wait for it so we know the
+      // state update has been flushed before the second click.
+      await expect(
+        page.locator("[data-testid^='exchange-log-cancel-delete-']").first(),
+      ).toBeVisible({ timeout: 5_000 });
+
+      // Second click on the delete button: executes the actual delete mutation.
+      await deleteBtn.click();
+
+      // The log row must disappear from the list.
+      await expect(logRow).toBeHidden({ timeout: 15_000 });
+
+      // KEY ASSERTION (delete): settlement-fcy-code row must disappear WITHOUT
+      // a page reload. advance_fcy returns to 0 after the log is removed, so
+      // BalanceSummaryCard's `{view.advanceFcy > 0}` conditional unmounts the row.
+      // This passes only if invalidate() in onDeleted() triggers the refetch.
+      await expect(fcyRow).toBeHidden({ timeout: 15_000 });
     } finally {
       await apiFetch(page, "DELETE", `/trips/${tripId}`);
     }
