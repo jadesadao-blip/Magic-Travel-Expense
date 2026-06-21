@@ -19,8 +19,14 @@ When an L8 president is on an overseas trip, every FEMALE participant's per-diem
 
 **How to apply:** the durable fix is a real gender data pipeline — gender must flow DB → users-list API → participant mapping → edit-mode restore. A courtesy-title (Ms/Mrs/Miss) name heuristic exists only as a fallback for genuinely UNSPECIFIED records, not as the primary signal. Accommodation gender grouping (L1–L6 shared rooms) depends on the same pipeline.
 
-## External participants
-External/non-employee participants (no employee level) have a **manually editable** per-diem row: no auto-calc, no lock, no 70% rule, and their typed amount/currency must survive the auto-calc effect re-running on participant/date changes.
+## External / consultant participants (ແຂກພາຍນອກ / ທີ່ປຶກສາ)
+A guest has `userId == null` and carries its own `isExternalGuest` + `perDiemRate` + `levelNumber` on the participant record (no employee row). These three fields must persist save→reload: they live on the TripParticipant type (lib/db), openapi.yaml, both generated api-zod + api-client-react, and serializeTrip — and must be sent in BOTH the create and update payloads from new.tsx.
+
+Per-diem behaviour depends on whether the guest picked a level-equivalent:
+- **Level chosen** (`levelNumber != null && rate > 0`): auto-calc rate × days like an employee, but **never** the 70% president rule and never gender reduction. Mirrored server-side in perDiemExpenseGenerator + perDiemGenerator (which previously skipped `userId == null` entirely).
+- **No level**: stays a manually editable row (no auto-calc/lock), and the typed amount/currency must survive the auto-calc effect re-running.
+
+**Server idempotency:** perDiemGenerator keys records by userId; guests all share `null`, so the key must fall back to `name:${userName}` or multiple guests collide on one row.
 
 ## Zero rates
-Employee per-diem rows must always render an explicit amount (0.00 when reference data is missing/loading), never a blank field — a blank row reads as forgotten rather than as a deliberate zero.
+An employee whose resolved daily meal rate is **0** (e.g. the level's meal rate was deleted) must be **skipped** (no per-diem line emitted), NOT rendered as a 0.00 row. **Why:** a 0-allocation per-diem category line makes budgetOverage treat it as 100% over and falsely flags the whole trip over-budget. The fix is plan-side (don't create the line); leave budgetOverage's 0-alloc→100% logic alone.

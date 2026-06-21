@@ -139,6 +139,10 @@ export interface TripParticipant {
   accommodationRate: number;
   /** @nullable */
   levelNumber?: number | null;
+  /** @nullable */
+  perDiemRate?: number | null;
+  /** @nullable */
+  isExternalGuest?: boolean | null;
 }
 
 export interface Trip {

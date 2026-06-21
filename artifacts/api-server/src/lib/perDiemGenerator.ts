@@ -28,6 +28,9 @@ type Participant = {
   userName: string;
   role: string;
   accommodationRate: number;
+  levelNumber?: number | null;
+  perDiemRate?: number | null;
+  isExternalGuest?: boolean | null;
 };
 
 export async function generatePerDiemRecords(tripId: number): Promise<number> {
@@ -111,16 +114,25 @@ export async function generatePerDiemRecords(tripId: number): Promise<number> {
   for (const participant of participants) {
     const uid = participant.userId;
     const userName = participant.userName;
+    const isGuest = uid == null;
     const userRow = uid != null ? userMap.get(uid) : null;
     const levelId = userRow?.employeeLevelId ?? null;
     const level = levelId != null ? levelMap.get(levelId) : null;
-    const levelNumber =
-      level ? (level as { levelNumber?: number }).levelNumber ?? 0 : 0;
+    // Employees take their level from the DB; external / consultant guests
+    // carry their level-equivalent rate on the participant record itself.
+    const levelNumber = level
+      ? (level as { levelNumber?: number }).levelNumber ?? 0
+      : isGuest
+        ? participant.levelNumber ?? 0
+        : 0;
     const gender = ((userRow?.gender ?? "UNSPECIFIED") || "UNSPECIFIED") as Gender;
+    const guestRate = participant.perDiemRate ?? 0;
 
     for (const day of days) {
-      const key = `${uid ?? "null"}_${day}`;
+      // Guests share a null userId, so key by name to avoid collisions.
+      const key = `${uid ?? `name:${userName}`}_${day}`;
       if (existingKeys.has(key)) continue;
+      existingKeys.add(key);
 
       let rateUsed = 0;
       let rateSource: "EMPLOYEE_LEVEL" | "OVERSEAS_ALLOWANCE" = "EMPLOYEE_LEVEL";
@@ -173,6 +185,13 @@ export async function generatePerDiemRecords(tripId: number): Promise<number> {
         amountLak = result.dailyRate * result.multiplier;
         accommodationRateHint =
           (level as { accommodationRate?: number }).accommodationRate ?? 0;
+      } else if (isGuest && guestRate > 0) {
+        // External / consultant guest: use the carried level-equivalent LAK
+        // rate (no employee record, no 70% president rule).
+        rateSource = "EMPLOYEE_LEVEL";
+        rateUsed = guestRate;
+        amountLak = guestRate;
+        accommodationRateHint = participant.accommodationRate ?? 0;
       }
 
       inserts.push({

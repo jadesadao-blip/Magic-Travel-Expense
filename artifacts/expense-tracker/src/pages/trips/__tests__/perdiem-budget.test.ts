@@ -10,9 +10,10 @@
  *     domestically every non-president gets 70% of their daily rate; overseas
  *     every female participant gets 70% (incl. the Ms/Mrs/Miss courtesy-title
  *     fallback when the gender field is missing).
- *  3. External-guest rows — participants with no employee level stay editable
+ *  3. External-guest rows — participants with no chosen level stay editable
  *     (autoCalc: false) with any previously-entered amount preserved, and are
- *     never touched by the 70% rule.
+ *     never touched by the 70% rule. Guests who DO pick a level-equivalent
+ *     auto-calc rate × days like an employee (but still skip the 70% rule).
  *
  * The functions under test are pure, so no DOM / network mocking is required.
  */
@@ -36,7 +37,7 @@ function makeParticipant(overrides: Partial<Participant> = {}): Participant {
     role: overrides.role ?? "EMPLOYEE",
     perDiemRate: overrides.perDiemRate ?? 100_000,
     accommodationRate: overrides.accommodationRate ?? 0,
-    levelNumber: overrides.levelNumber ?? 3,
+    levelNumber: overrides.levelNumber === undefined ? 3 : overrides.levelNumber,
     isExternalGuest: overrides.isExternalGuest,
     gender: overrides.gender,
   };
@@ -219,6 +220,28 @@ describe("getAutoSubItems — external-guest rows", () => {
     );
     const guest = items.find((i) => i.id === "guest-auto")!;
     expect(guest.autoCalc).toBe(false);
+    expect(guest.reducedByPresident).toBeUndefined();
+  });
+
+  it("auto-calculates a guest who picked a level-equivalent (rate × days, no 70% rule)", () => {
+    const participants = [
+      makeParticipant({ id: "pres", userName: "President", levelNumber: 8, perDiemRate: 200_000 }),
+      makeParticipant({
+        id: "guest",
+        userId: null,
+        userName: "Consultant",
+        isExternalGuest: true,
+        levelNumber: 3,
+        perDiemRate: 100_000,
+      }),
+    ];
+    const items = getAutoSubItems(
+      PER_DIEM_CATEGORY, participants, 3, "domestic", "", [],
+    );
+    const guest = items.find((i) => i.id === "guest-auto")!;
+    expect(guest.autoCalc).toBe(true);
+    // 3 days × 100,000 with no president reduction.
+    expect(amountOf(guest)).toBe(300_000);
     expect(guest.reducedByPresident).toBeUndefined();
   });
 });

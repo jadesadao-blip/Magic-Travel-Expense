@@ -21,6 +21,9 @@ type Participant = {
   userName: string;
   role: string;
   accommodationRate: number;
+  levelNumber?: number | null;
+  perDiemRate?: number | null;
+  isExternalGuest?: boolean | null;
 };
 
 function inclusiveDays(startDate: string, endDate: string): number {
@@ -158,19 +161,23 @@ export async function generatePerDiemExpenses(
 
   for (const participant of participants) {
     const uid = participant.userId;
-    // External participants have no per-diem rate source; skip (handled as 0).
-    if (uid == null) continue;
-    if (existingParticipantIds.has(uid)) continue;
+    const isGuest = uid == null;
+    if (!isGuest && existingParticipantIds.has(uid)) continue;
 
-    const userRow = userMap.get(uid);
+    const userRow = !isGuest ? userMap.get(uid) : null;
     const levelId = userRow?.employeeLevelId ?? null;
     const level = levelId != null ? levelMap.get(levelId) : null;
+    // Employees take their level from the DB; external / consultant guests
+    // carry their level-equivalent rate on the participant record itself.
     const levelNumber = level
       ? (level as { levelNumber?: number }).levelNumber ?? 0
-      : 0;
+      : isGuest
+        ? participant.levelNumber ?? 0
+        : 0;
     const gender = ((userRow?.gender ?? "UNSPECIFIED") ||
       "UNSPECIFIED") as Gender;
     const userName = participant.userName || userRow?.fullName || "";
+    const guestRate = participant.perDiemRate ?? 0;
 
     let amountPaid = 0;
     let amountLak = 0;
@@ -183,11 +190,12 @@ export async function generatePerDiemExpenses(
       hasOverseas && levelNumber > 0 ? overseasByLevel.get(levelNumber) : null;
 
     if (overseas) {
+      // Guests are not subject to the 70% president rule.
       const result = calculatePerDiem({
         tripType: "overseas",
         employeeLevel: levelNumber,
-        gender,
-        tripHasPresident,
+        gender: isGuest ? "UNSPECIFIED" : gender,
+        tripHasPresident: isGuest ? false : tripHasPresident,
         numberOfDays: days,
         mealRateUsd: (overseas.mealRate as number) ?? 0,
       });
@@ -212,6 +220,14 @@ export async function generatePerDiemExpenses(
       exchangeRate = 1;
       amountPaid = result.totalAmount; // LAK
       amountLak = result.totalAmount;
+    } else if (isGuest && guestRate > 0) {
+      // Domestic external guest: use the carried level-equivalent LAK rate.
+      dailyRate = guestRate;
+      multiplier = 1;
+      currency = "LAK";
+      exchangeRate = 1;
+      amountPaid = guestRate * days;
+      amountLak = guestRate * days;
     }
 
     if (amountPaid <= 0) continue;

@@ -162,22 +162,39 @@ export function getAutoSubItems(
   // Per-diem: check President 70% rule
   const hasPresident = participants.some(p => (p.levelNumber ?? 0) === 8);
 
-  return participants.map((p) => {
+  return participants.flatMap((p): SubItem[] => {
     const stableId = `${p.id}-auto`;
     const existing = existingSubItems?.find((s) => s.id === stableId);
     const isExternal = p.isExternalGuest === true || p.userId === null;
 
-    // External / non-employee participants have no level → manually-editable
-    // per-diem (rate × days set by the user). No 70% rule, not locked.
+    // External / consultant participants carry their own level-equivalent
+    // per-diem rate (no employee record). When a level-equivalent rate is set,
+    // auto-calc rate × days like an employee (but never the 70% president rule).
+    // Without a chosen level / rate they stay manually editable.
     if (isExternal) {
-      return {
+      let guestRate = p.perDiemRate;
+      if (isOverseas && p.levelNumber != null) {
+        const dbMeal = getOverseasMealRateFromDb(overseasDbRows, destination, p.levelNumber);
+        if (dbMeal !== null) guestRate = dbMeal;
+      }
+      if (p.levelNumber != null && guestRate > 0) {
+        return [{
+          id: stableId,
+          description: p.userName || "—",
+          rawAmount: formatCurrencyDisplay(tripDays * guestRate),
+          currency: defaultCurrency,
+          autoCalc: true,
+          managerException: false,
+        }];
+      }
+      return [{
         id: stableId,
         description: p.userName || "—",
         rawAmount: existing?.rawAmount ?? "",
         currency: existing?.currency ?? defaultCurrency,
         autoCalc: false,
         managerException: false,
-      };
+      }];
     }
 
     const isPresident = (p.levelNumber ?? 0) === 8;
@@ -194,6 +211,10 @@ export function getAutoSubItems(
       dailyRate = p.perDiemRate;
     }
 
+    // A removed/absent level meal rate (0) must NOT create a 0-value per-diem
+    // line — that would falsely flag the trip as over-budget. Skip it instead.
+    if (dailyRate <= 0) return [];
+
     // Overseas: when an L8 president is present, ALL female participants get 70%
     // (including a female president herself), per the business rule.
     // Domestic: all non-presidents get 70%
@@ -209,17 +230,15 @@ export function getAutoSubItems(
     const femaleLabel = isOverseas && applyReduction ? " · 70%" : "";
     const desc = `${p.userName || "—"}${femaleLabel}`;
 
-    return {
+    return [{
       id: stableId,
-      // Always render an explicit amount (0.00 when the rate is missing) so an
-      // employee row never appears blank/forgotten — it shows a clear zero.
       description: desc,
       rawAmount: formatCurrencyDisplay(amount),
       currency: defaultCurrency,
       autoCalc: true,
       managerException: false,
       reducedByPresident: applyReduction || undefined,
-    };
+    }];
   });
 }
 
@@ -574,6 +593,8 @@ export default function TripNew() {
           role: string;
           accommodationRate: number;
           levelNumber: number | null;
+          perDiemRate?: number | null;
+          isExternalGuest?: boolean | null;
         }>
       ).map((p) => {
         const emp = employeeList.find((e) => e.id === p.userId);
@@ -582,10 +603,10 @@ export default function TripNew() {
           userId: p.userId,
           userName: p.userName,
           role: emp?.role ?? p.role,
-          perDiemRate: emp?.perDiemRate ?? 0,
+          perDiemRate: emp?.perDiemRate ?? p.perDiemRate ?? 0,
           accommodationRate: emp?.accommodationRate ?? p.accommodationRate,
           levelNumber: emp?.levelNumber ?? p.levelNumber,
-          isExternalGuest: p.userId === null,
+          isExternalGuest: p.isExternalGuest ?? p.userId === null,
           gender: emp?.gender,
         };
       });
@@ -830,6 +851,15 @@ export default function TripNew() {
           exchangeRates,
           replaceCategories: categories,
           noBillLimitLak: parsedNoBillLimit,
+          participants: participants.map((p) => ({
+            userId: p.userId ?? null,
+            userName: p.userName,
+            role: p.role,
+            accommodationRate: p.accommodationRate,
+            levelNumber: p.levelNumber ?? null,
+            perDiemRate: p.perDiemRate ?? null,
+            isExternalGuest: p.isExternalGuest ?? p.userId === null,
+          })),
         },
       });
     } else {
@@ -849,6 +879,9 @@ export default function TripNew() {
             userName: p.userName,
             role: p.role,
             accommodationRate: p.accommodationRate,
+            levelNumber: p.levelNumber ?? null,
+            perDiemRate: p.perDiemRate ?? null,
+            isExternalGuest: p.isExternalGuest ?? p.userId === null,
           })),
         },
       });

@@ -21,6 +21,9 @@ export type TripParticipant = {
   userName: string;
   role: string;
   accommodationRate: number;
+  levelNumber?: number | null;
+  perDiemRate?: number | null;
+  isExternalGuest?: boolean | null;
 };
 
 export const tripsTable = pgTable(

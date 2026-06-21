@@ -143,8 +143,8 @@ describe("TripSummary — advance cash totals", () => {
 
     render(<TripSummary />);
 
-    expect(screen.getByText("ເງິນລ່ວງໜ້າທັງໝົດ")).toBeInTheDocument();
-    expect(screen.getByText("ເງິນລ່ວງໜ້າຄົງເຫຼືອ")).toBeInTheDocument();
+    expect(screen.getByText("ເງິນແຮ")).toBeInTheDocument();
+    expect(screen.getByText("ຍັງເຫຼືອ")).toBeInTheDocument();
 
     expect(screen.getByText("14,000,000 ₭")).toBeInTheDocument();
     expect(screen.getByText("6,000,000 ₭")).toBeInTheDocument();
@@ -155,8 +155,8 @@ describe("TripSummary — advance cash totals", () => {
 
     render(<TripSummary />);
 
-    expect(screen.getByText("ເງິນລ່ວງໜ້າທັງໝົດ")).toBeInTheDocument();
-    expect(screen.getByText("ເງິນລ່ວງໜ້າຄົງເຫຼືອ")).toBeInTheDocument();
+    expect(screen.getByText("ເງິນແຮ")).toBeInTheDocument();
+    expect(screen.getByText("ຍັງເຫຼືອ")).toBeInTheDocument();
 
     const zeroBadges = screen.getAllByText("0 ₭");
     expect(zeroBadges.length).toBeGreaterThanOrEqual(2);
@@ -183,8 +183,8 @@ describe("TripSummary — advance cash totals", () => {
 
     render(<TripSummary />);
 
-    expect(screen.getByText("ເງິນລ່ວງໜ້າທັງໝົດ")).toBeInTheDocument();
-    expect(screen.getByText("ເງິນລ່ວງໜ້າຄົງເຫຼືອ")).toBeInTheDocument();
+    expect(screen.getByText("ເງິນແຮ")).toBeInTheDocument();
+    expect(screen.getByText("ຍັງເຫຼືອ")).toBeInTheDocument();
 
     const zeroBadges = screen.getAllByText("0 ₭");
     expect(zeroBadges.length).toBeGreaterThanOrEqual(2);

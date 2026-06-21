@@ -1802,3 +1802,7 @@ components:
           type: number
         levelNumber:
           type: ["integer", "null"]
+        perDiemRate:
+          type: ["number", "null"]
+        isExternalGuest:
+          type: ["boolean", "null"]

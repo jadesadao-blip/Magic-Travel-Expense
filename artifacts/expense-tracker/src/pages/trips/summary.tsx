@@ -47,6 +47,7 @@ type ParticipantWithLevel = {
   role: string;
   accommodationRate: number;
   levelNumber?: number | null;
+  isExternalGuest?: boolean | null;
 };
 
 function getCurrencySymbol(c: string): string {
@@ -224,19 +225,19 @@ export default function TripSummary() {
             </div>
             <div className="grid grid-cols-2 gap-4 text-sm mt-6 pt-4 border-t border-border/50">
               <div>
-                <div className="text-muted-foreground mb-1">ງົບປະມານລວມ</div>
+                <div className="text-muted-foreground mb-1">ເງິນທັງໝົດ</div>
                 <div className="font-num font-bold tabular-nums">{formatMoney(summary.totalBudget)}</div>
+              </div>
+              <div>
+                <div className="text-muted-foreground mb-1">ເງິນແຮ</div>
+                <div className="font-num font-bold tabular-nums">{formatMoney(summary.totalAdvanceLak ?? 0)}</div>
               </div>
               <div>
                 <div className="text-muted-foreground mb-1">ຈ່າຍໄປແລ້ວ</div>
                 <div className="font-num font-bold tabular-nums">{formatMoney(summary.totalSpent)}</div>
               </div>
               <div>
-                <div className="text-muted-foreground mb-1">ເງິນລ່ວງໜ້າທັງໝົດ</div>
-                <div className="font-num font-bold tabular-nums">{formatMoney(summary.totalAdvanceLak ?? 0)}</div>
-              </div>
-              <div>
-                <div className="text-muted-foreground mb-1">ເງິນລ່ວງໜ້າຄົງເຫຼືອ</div>
+                <div className="text-muted-foreground mb-1">ຍັງເຫຼືອ</div>
                 <div className={`font-num font-bold tabular-nums ${(summary.remainingAdvanceLak ?? 0) < 0 ? "text-warning" : "text-success"}`}>
                   {formatMoney(summary.remainingAdvanceLak ?? 0)}
                 </div>
@@ -354,16 +355,25 @@ export default function TripSummary() {
                 <span className="text-xs text-muted-foreground">ຜູ້ເດີນທາງ ({participants.length} ທ່ານ)</span>
               </div>
               <div className="space-y-2">
-                {participants.map((p, i) => (
-                  <div key={i} className="flex items-center justify-between">
-                    <span className="text-sm font-medium">{p.userName}</span>
-                    {p.levelNumber != null && (
-                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary">
-                        P{p.levelNumber}
-                      </span>
-                    )}
-                  </div>
-                ))}
+                {participants.map((p, i) => {
+                  const isGuest = p.isExternalGuest === true || p.userId === null;
+                  return (
+                    <div key={i} className="flex items-center justify-between">
+                      <span className="text-sm font-medium">{p.userName}</span>
+                      {isGuest ? (
+                        <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                          ແຂກພາຍນອກ
+                        </span>
+                      ) : (
+                        p.levelNumber != null && (
+                          <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary">
+                            P{p.levelNumber}
+                          </span>
+                        )
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
