@@ -182,6 +182,7 @@ test.describe("Category Chip Reset", () => {
   });
 
   test.beforeAll(async ({ browser }) => {
+    if (!metroAvailable) return;
     const ctx = await browser.newContext({ storageState: undefined });
     const p = await ctx.newPage();
     await signInAs(p, EMPLOYEE_EMAIL);

@@ -335,6 +335,7 @@ test.describe("Settlement Preview Parity", () => {
   });
 
   test.beforeAll(async ({ browser }) => {
+    if (!metroAvailable) return;
     const ctx = await browser.newContext({ storageState: undefined });
     const p = await ctx.newPage();
     await installExpoMetroProxy(p);

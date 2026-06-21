@@ -147,6 +147,7 @@ test.describe("Add Expense Double Submit Guard", () => {
   });
 
   test.beforeAll(async ({ browser }) => {
+    if (!metroAvailable) return;
     const ctx = await browser.newContext({ storageState: undefined });
     const p = await ctx.newPage();
     await signInAs(p, EMPLOYEE_EMAIL);
