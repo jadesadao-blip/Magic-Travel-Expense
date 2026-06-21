@@ -381,3 +381,107 @@ describe("TripsList — error state", () => {
     expect(screen.getByTestId("trips-error")).toHaveAttribute("role", "alert");
   });
 });
+
+// ---------------------------------------------------------------------------
+// Tests: Error classification — network vs server vs unknown
+// ---------------------------------------------------------------------------
+
+describe("TripsList — error classification", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("shows connectivity hint when the fetch throws a TypeError (offline)", () => {
+    mockUseTrips.mockReturnValue({
+      data: null,
+      isLoading: false,
+      isError: true,
+      error: new TypeError("Failed to fetch"),
+      refetch: vi.fn(),
+    });
+    renderList();
+    expect(screen.getByTestId("trips-error-hint")).toHaveTextContent(
+      "ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ ແລ້ວລອງໃໝ່.",
+    );
+  });
+
+  it("shows server error hint when the fetch returns a 500 status error", () => {
+    mockUseTrips.mockReturnValue({
+      data: null,
+      isLoading: false,
+      isError: true,
+      error: Object.assign(new Error("HTTP 500 Internal Server Error"), { status: 500 }),
+      refetch: vi.fn(),
+    });
+    renderList();
+    expect(screen.getByTestId("trips-error-hint")).toHaveTextContent(
+      "ເຊີບເວີມີບັນຫາ. ກະລຸນາລອງໃໝ່ໃນໄວໆນີ້.",
+    );
+  });
+
+  it("shows server error hint when the fetch returns a 503 status error", () => {
+    mockUseTrips.mockReturnValue({
+      data: null,
+      isLoading: false,
+      isError: true,
+      error: Object.assign(new Error("HTTP 503 Service Unavailable"), { status: 503 }),
+      refetch: vi.fn(),
+    });
+    renderList();
+    expect(screen.getByTestId("trips-error-hint")).toHaveTextContent(
+      "ເຊີບເວີມີບັນຫາ. ກະລຸນາລອງໃໝ່ໃນໄວໆນີ້.",
+    );
+  });
+
+  it("shows generic hint for non-network non-5xx errors (e.g. 404)", () => {
+    mockUseTrips.mockReturnValue({
+      data: null,
+      isLoading: false,
+      isError: true,
+      error: Object.assign(new Error("HTTP 404 Not Found"), { status: 404 }),
+      refetch: vi.fn(),
+    });
+    renderList();
+    expect(screen.getByTestId("trips-error-hint")).toHaveTextContent(
+      "ເກີດຄວາມຜິດພາດໃນການດຶງຂໍ້ມູນການເດີນທາງ. ກະລຸນາລອງໃໝ່ອີກຄັ້ງ.",
+    );
+  });
+
+  it("shows generic hint when no error object is provided", () => {
+    mockUseTrips.mockReturnValue({
+      data: null,
+      isLoading: false,
+      isError: true,
+      error: undefined,
+      refetch: vi.fn(),
+    });
+    renderList();
+    expect(screen.getByTestId("trips-error-hint")).toHaveTextContent(
+      "ເກີດຄວາມຜິດພາດໃນການດຶງຂໍ້ມູນການເດີນທາງ. ກະລຸນາລອງໃໝ່ອີກຄັ້ງ.",
+    );
+  });
+
+  it("retains the retry button regardless of error kind (network error)", () => {
+    mockUseTrips.mockReturnValue({
+      data: null,
+      isLoading: false,
+      isError: true,
+      error: new TypeError("Failed to fetch"),
+      refetch: vi.fn(),
+    });
+    renderList();
+    expect(screen.getByTestId("trips-retry-button")).toBeInTheDocument();
+  });
+
+  it("retains the retry button regardless of error kind (server error)", () => {
+    mockUseTrips.mockReturnValue({
+      data: null,
+      isLoading: false,
+      isError: true,
+      error: Object.assign(new Error("HTTP 500"), { status: 500 }),
+      refetch: vi.fn(),
+    });
+    renderList();
+    expect(screen.getByTestId("trips-retry-button")).toBeInTheDocument();
+  });
+});

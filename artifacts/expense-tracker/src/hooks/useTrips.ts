@@ -31,7 +31,10 @@ export function useTrips(params: TripsParams = {}) {
     queryKey: ["/api/trips", params],
     queryFn: async ({ signal }) => {
       const res = await fetch(url, { credentials: "include", signal });
-      if (!res.ok) throw new Error("Failed to fetch trips");
+      if (!res.ok) {
+        const err = Object.assign(new Error("Failed to fetch trips"), { status: res.status });
+        throw err;
+      }
       return res.json() as Promise<TripsListResult>;
     },
     staleTime: 30_000,

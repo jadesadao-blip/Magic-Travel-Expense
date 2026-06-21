@@ -282,7 +282,7 @@ export default function TripsList() {
     ? (debouncedSearch || destFilter)
     : (debouncedSearch || undefined);
 
-  const { data, isLoading, isError, isFetching, dataUpdatedAt, refetch } = useTrips({
+  const { data, isLoading, isError, error, isFetching, dataUpdatedAt, refetch } = useTrips({
     page,
     limit,
     status: overBudgetOnly ? undefined : STATUS_PARAM[tab],
@@ -332,6 +332,19 @@ export default function TripsList() {
   }
 
   if (isError) {
+    const isNetworkError = error instanceof TypeError;
+    const isServerError =
+      !isNetworkError &&
+      error != null &&
+      typeof error === "object" &&
+      "status" in error &&
+      typeof (error as { status: unknown }).status === "number" &&
+      (error as { status: number }).status >= 500;
+    const errorHint = isNetworkError
+      ? "ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ ແລ້ວລອງໃໝ່."
+      : isServerError
+        ? "ເຊີບເວີມີບັນຫາ. ກະລຸນາລອງໃໝ່ໃນໄວໆນີ້."
+        : "ເກີດຄວາມຜິດພາດໃນການດຶງຂໍ້ມູນການເດີນທາງ. ກະລຸນາລອງໃໝ່ອີກຄັ້ງ.";
     return (
       <div
         role="alert"
@@ -342,8 +355,8 @@ export default function TripsList() {
           <FileX className="w-8 h-8 text-destructive" />
         </div>
         <h3 className="text-base font-bold mb-1.5 text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</h3>
-        <p className="text-sm text-muted-foreground max-w-xs">
-          ເກີດຄວາມຜິດພາດໃນການດຶງຂໍ້ມູນການເດີນທາງ. ກະລຸນາລອງໃໝ່ອີກຄັ້ງ.
+        <p className="text-sm text-muted-foreground max-w-xs" data-testid="trips-error-hint">
+          {errorHint}
         </p>
         <Button
           variant="outline"
