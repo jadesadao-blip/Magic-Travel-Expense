@@ -815,6 +815,9 @@ export default function TripDetailScreen() {
         const toStatus = (variables as { data: { status: string } }).data.status;
         showStatusToast(STATUS_LABELS[toStatus] ?? toStatus);
       },
+      onError: () => {
+        Alert.alert("ຂໍ້ຜິດພາດ", "ບໍ່ສາມາດປ່ຽນສະຖານະໄດ້");
+      },
     },
   });
 

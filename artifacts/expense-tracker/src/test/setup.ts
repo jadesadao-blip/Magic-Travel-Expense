@@ -9,9 +9,13 @@ afterEach(() => {
 if (!URL.createObjectURL) {
   URL.createObjectURL = vi.fn(() => "blob:mock");
 }
+if (!URL.revokeObjectURL) {
+  URL.revokeObjectURL = vi.fn();
+}
 
 // jsdom does not implement EventSource (SSE). Stub it so components that open
 // SSE connections during tests don't throw ReferenceError.
+// Must be a class/constructor — arrow functions can't be new-called.
 if (typeof globalThis.EventSource === "undefined") {
   class MockEventSource {
     static CONNECTING = 0;
@@ -27,9 +31,6 @@ if (typeof globalThis.EventSource === "undefined") {
     constructor(url: string, init?: EventSourceInit) { void url; void init; }
   }
   globalThis.EventSource = MockEventSource as unknown as typeof EventSource;
-}
-if (!URL.revokeObjectURL) {
-  URL.revokeObjectURL = vi.fn();
 }
 
 // jsdom lacks the pointer-capture and scroll APIs that Radix UI primitives
