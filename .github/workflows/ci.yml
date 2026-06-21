@@ -7,273 +7,117 @@ on:
     branches: ["**"]
 
 jobs:
-  # ── Step 1: detect which parts of the monorepo changed ──────────────────────
-  detect-changes:
+  ci:
+    name: Lint, type-check & test
     runs-on: ubuntu-latest
-    outputs:
-      libs: ${{ steps.filter.outputs.libs }}
-      api-server: ${{ steps.filter.outputs.api-server }}
-      expense-tracker: ${{ steps.filter.outputs.expense-tracker }}
-      expense-tracker-mobile: ${{ steps.filter.outputs.expense-tracker-mobile }}
-      mockup-sandbox: ${{ steps.filter.outputs.mockup-sandbox }}
-      scripts: ${{ steps.filter.outputs.scripts }}
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
         with:
+          # Full history so github.event.before (multi-commit push base) and
+          # origin/<base_ref> (PR base) are always resolvable.
           fetch-depth: 0
 
-      - uses: dorny/paths-filter@v3
-        id: filter
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
         with:
-          filters: |
-            libs:
-              - 'lib/**'
-              - 'tsconfig*.json'
-              - 'package.json'
-              - 'pnpm-workspace.yaml'
-              - 'pnpm-lock.yaml'
-            api-server:
-              - 'artifacts/api-server/**'
-              - 'lib/api-spec/**'
-              - 'lib/api-zod/**'
-              - 'lib/db/**'
-              - 'lib/integrations-gemini-ai/**'
-              - 'pnpm-lock.yaml'
-            expense-tracker:
-              - 'artifacts/expense-tracker/**'
-              - 'lib/api-client-react/**'
-              - 'lib/api-spec/**'
-              - 'lib/dates/**'
-              - 'pnpm-lock.yaml'
-            expense-tracker-mobile:
-              - 'artifacts/expense-tracker-mobile/**'
-              - 'lib/api-client-react/**'
-              - 'lib/api-spec/**'
-              - 'lib/dates/**'
-              - 'pnpm-lock.yaml'
-            mockup-sandbox:
-              - 'artifacts/mockup-sandbox/**'
-              - 'pnpm-lock.yaml'
-            scripts:
-              - 'scripts/**'
-              - 'artifacts/api-server/**'
-              - 'lib/db/**'
-              - 'pnpm-lock.yaml'
+          version: 9
 
-  # ── Step 2: typecheck shared libs ───────────────────────────────────────────
-  check-libs:
-    needs: detect-changes
-    if: needs.detect-changes.outputs.libs == 'true'
-    name: Typecheck shared libs
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
-          version: 10
+          node-version: 22
+          cache: pnpm
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
-      - name: Get pnpm store directory
-        shell: bash
-        run: echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-
-      - uses: actions/cache@v4
-        with:
-          path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
-
-      - run: pnpm install --frozen-lockfile
-
-      - name: Typecheck shared libs
+      # Lib packages use TypeScript project references and must be compiled
+      # before downstream artifact type-checks can succeed. Even when no lib
+      # files changed, the compiled .d.ts files in dist/ do not exist in a
+      # fresh CI environment, so this step always runs as a required build
+      # prerequisite — not as a quality check.
+      - name: Build shared lib packages
         run: pnpm run typecheck:libs
 
-  # ── Step 3a: check API server ────────────────────────────────────────────────
-  check-api-server:
-    needs: detect-changes
-    if: needs.detect-changes.outputs.api-server == 'true'
-    name: Check API server
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+      # Compute the pnpm --filter selector and store it in $GITHUB_OUTPUT.
+      #
+      # pnpm filter semantics (verified against the live workspace):
+      #   "...[BASE]" — leading dots = "include dependents"
+      #                 Selects packages changed since BASE PLUS every workspace
+      #                 package that depends on them.
+      #                 Example: if lib/db changed, api-server is also selected
+      #                 because api-server depends on lib/db.
+      #   "[BASE]..." — trailing dots = "include dependencies" (wrong direction
+      #                 for CI; would select things the changed package USES, not
+      #                 the packages that consume it).
+      #
+      # Base selection:
+      #   pull_request → origin/<base_ref> (target branch tip)
+      #   push         → github.event.before — the commit SHA *before* the
+      #                  entire push; captures every commit in a multi-commit
+      #                  push (HEAD~1 only sees the very last commit)
+      #   new branch / initial push → before is all-zeros; no valid base;
+      #                  has_base=false triggers the full-workspace fallback below
+      - name: Determine changed-package filter
+        id: changed
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            BASE="origin/${BASE_REF}"
+            HAS_BASE=true
+          elif [ "$BEFORE_SHA" = "0000000000000000000000000000000000000000" ] || \
+               ! git rev-parse --verify "$BEFORE_SHA" >/dev/null 2>&1; then
+            BASE=""
+            HAS_BASE=false
+            echo "No resolvable base commit; all packages will be checked"
+          else
+            BASE="$BEFORE_SHA"
+            HAS_BASE=true
+          fi
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
+          if [ "$HAS_BASE" = "true" ]; then
+            # ...[BASE] = changed packages + dependents (packages that USE them)
+            FILTER="...[${BASE}]"
+            echo "Checking packages changed since ${BASE} and their dependents"
+            echo "filter=${FILTER}" >> "$GITHUB_OUTPUT"
+          fi
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
+          echo "has_base=${HAS_BASE}" >> "$GITHUB_OUTPUT"
 
-      - name: Get pnpm store directory
-        shell: bash
-        run: echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+      # --- Filtered run (normal case: base commit is known) -------------------
 
-      - uses: actions/cache@v4
-        with:
-          path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
+      # --if-present silently skips packages that have no "check" script.
+      # Every package that produces code has a "check" script (typecheck +
+      # lint). mockup-sandbox previously only had "typecheck"; a "check" alias
+      # was added so it is not silently skipped when it changes.
+      - name: Lint & type-check (changed packages + dependents)
+        if: steps.changed.outputs.has_base == 'true'
+        run: pnpm --filter "${{ steps.changed.outputs.filter }}" --if-present run check
 
-      - run: pnpm install --frozen-lockfile
+      # Unit tests for the affected set. End-to-end tests require a live
+      # application stack (database, API server, Clerk auth) and are covered
+      # by the e2e-expense-tracker / e2e-expense-tracker-mobile jobs below.
+      - name: Unit tests (changed packages + dependents)
+        if: steps.changed.outputs.has_base == 'true'
+        run: pnpm --filter "${{ steps.changed.outputs.filter }}" --if-present run test
 
-      - name: Build lib dependencies
-        run: pnpm run typecheck:libs
+      # --- Full run (fallback: new branch or initial push) --------------------
 
-      - name: Typecheck, lint, and test
-        run: pnpm --filter @workspace/api-server run test:ci
+      - name: Lint & type-check (all packages — no base commit)
+        if: steps.changed.outputs.has_base == 'false'
+        run: pnpm run check-all
 
-  # ── Step 3b: check web app ───────────────────────────────────────────────────
-  check-expense-tracker:
-    needs: detect-changes
-    if: needs.detect-changes.outputs.expense-tracker == 'true'
-    name: Check web app
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+      - name: Unit tests (all packages — no base commit)
+        if: steps.changed.outputs.has_base == 'false'
+        run: pnpm -r --if-present run test
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - name: Get pnpm store directory
-        shell: bash
-        run: echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-
-      - uses: actions/cache@v4
-        with:
-          path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
-
-      - run: pnpm install --frozen-lockfile
-
-      - name: Build lib dependencies
-        run: pnpm run typecheck:libs
-
-      - name: Typecheck, lint, and test
-        run: pnpm --filter @workspace/expense-tracker run test:ci
-
-  # ── Step 3c: check mobile app ────────────────────────────────────────────────
-  check-expense-tracker-mobile:
-    needs: detect-changes
-    if: needs.detect-changes.outputs.expense-tracker-mobile == 'true'
-    name: Check mobile app
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - name: Get pnpm store directory
-        shell: bash
-        run: echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-
-      - uses: actions/cache@v4
-        with:
-          path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
-
-      - run: pnpm install --frozen-lockfile
-
-      - name: Build lib dependencies
-        run: pnpm run typecheck:libs
-
-      - name: Typecheck, lint, and test
-        run: pnpm --filter @workspace/expense-tracker-mobile run test:ci
-
-  # ── Step 3d: check mockup sandbox ───────────────────────────────────────────
-  check-mockup-sandbox:
-    needs: detect-changes
-    if: needs.detect-changes.outputs.mockup-sandbox == 'true'
-    name: Check mockup sandbox
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - name: Get pnpm store directory
-        shell: bash
-        run: echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-
-      - uses: actions/cache@v4
-        with:
-          path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
-
-      - run: pnpm install --frozen-lockfile
-
-      - name: Build lib dependencies
-        run: pnpm run typecheck:libs
-
-      - name: Typecheck
-        run: pnpm --filter @workspace/mockup-sandbox run typecheck
-
-  # ── Step 3e: check scripts package ──────────────────────────────────────────
-  check-scripts:
-    needs: detect-changes
-    if: needs.detect-changes.outputs.scripts == 'true'
-    name: Check scripts
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - name: Get pnpm store directory
-        shell: bash
-        run: echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-
-      - uses: actions/cache@v4
-        with:
-          path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
-
-      - run: pnpm install --frozen-lockfile
-
-      - name: Typecheck + lint + test
-        run: pnpm --filter @workspace/scripts run check
-
-  # ── Step 4a: E2E — web app ───────────────────────────────────────────────────
+  # ── E2E — web app ────────────────────────────────────────────────────────────
   e2e-expense-tracker:
-    needs: detect-changes
-    if: needs.detect-changes.outputs.expense-tracker == 'true' || needs.detect-changes.outputs.api-server == 'true'
     name: E2E — web app
     runs-on: ubuntu-latest
     services:
@@ -302,11 +146,11 @@ jobs:
 
       - uses: pnpm/action-setup@v4
         with:
-          version: 10
+          version: 9
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
@@ -370,10 +214,8 @@ jobs:
           path: artifacts/expense-tracker/playwright-report/
           retention-days: 7
 
-  # ── Step 4b: E2E — mobile app ────────────────────────────────────────────────
+  # ── E2E — mobile app ─────────────────────────────────────────────────────────
   e2e-expense-tracker-mobile:
-    needs: detect-changes
-    if: needs.detect-changes.outputs.expense-tracker-mobile == 'true' || needs.detect-changes.outputs.api-server == 'true'
     name: E2E — mobile app
     runs-on: ubuntu-latest
     services:
@@ -403,11 +245,11 @@ jobs:
 
       - uses: pnpm/action-setup@v4
         with:
-          version: 10
+          version: 9
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
