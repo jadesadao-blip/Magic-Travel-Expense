@@ -278,9 +278,12 @@ export default function TripsList() {
     }
   }
 
-  const effectiveSearch = destFilter !== "all"
-    ? (debouncedSearch || destFilter)
-    : (debouncedSearch || undefined);
+  // The search box and destination dropdown are independent filters that
+  // compose with AND: `q` (free-text search across name/destination/code) and
+  // `destination` (exact destination match) are sent as separate params so the
+  // server narrows by both at once. They no longer share a single slot.
+  const effectiveSearch = debouncedSearch || undefined;
+  const effectiveDest = destFilter !== "all" ? destFilter : undefined;
 
   const { data, isLoading, isError, error, isFetching, dataUpdatedAt, refetch } = useTrips({
     page,
@@ -288,6 +291,7 @@ export default function TripsList() {
     status: overBudgetOnly ? undefined : STATUS_PARAM[tab],
     q: overBudgetOnly ? undefined : effectiveSearch,
     department: (canSeeAll && department && !overBudgetOnly) ? department : undefined,
+    destination: overBudgetOnly ? undefined : effectiveDest,
     hasOverBudget: overBudgetOnly || undefined,
   });
 

@@ -7,6 +7,7 @@ export interface TripsParams {
   status?: string;
   q?: string;
   department?: string;
+  destination?: string;
   hasOverBudget?: boolean;
 }
 
@@ -23,6 +24,7 @@ export function useTrips(params: TripsParams = {}) {
   if (params.status) sp.set("status", params.status);
   if (params.q) sp.set("q", params.q);
   if (params.department) sp.set("department", params.department);
+  if (params.destination) sp.set("destination", params.destination);
   if (params.hasOverBudget) sp.set("hasOverBudget", "1");
   const qs = sp.toString();
   const url = `/api/trips${qs ? `?${qs}` : ""}`;

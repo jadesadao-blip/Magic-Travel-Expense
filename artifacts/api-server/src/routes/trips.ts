@@ -122,6 +122,7 @@ function parseListTripsQuery(q: Record<string, string | undefined>) {
     from: q.from ?? null,
     to: q.to ?? null,
     department: q.department ?? null,
+    destination: q.destination ?? null,
     ownerId: q.ownerId ? parseInt(q.ownerId) || null : null,
     searchQ: q.q ?? null,
     sortBy,
@@ -138,7 +139,7 @@ router.get("/trips", requireAuth, async (req, res): Promise<void> => {
     return;
   }
 
-  const { page, limit, statusFilter, from, to, department, ownerId, searchQ, sortBy, sortOrder, hasOverBudget } = parsed;
+  const { page, limit, statusFilter, from, to, department, destination, ownerId, searchQ, sortBy, sortOrder, hasOverBudget } = parsed;
   const canSeeAll = canSeeAllTrips(user) || user.role === "MANAGER";
   const offset = (page - 1) * limit;
 
@@ -165,6 +166,7 @@ router.get("/trips", requireAuth, async (req, res): Promise<void> => {
   if (from) conditions.push(gte(tripsTable.startDate, from));
   if (to) conditions.push(lte(tripsTable.startDate, to));
   if (canSeeAll && department) conditions.push(eq(usersTable.department, department));
+  if (destination) conditions.push(eq(tripsTable.destination, destination));
   if (canSeeAll && ownerId) conditions.push(eq(tripsTable.ownerId, ownerId));
   if (searchQ) {
     const pattern = `%${searchQ}%`;
@@ -243,6 +245,7 @@ router.get("/trips", requireAuth, async (req, res): Promise<void> => {
       ...(from ? { from } : {}),
       ...(to ? { to } : {}),
       ...(department && canSeeAll ? { department } : {}),
+      ...(destination ? { destination } : {}),
       ...(searchQ ? { q: searchQ } : {}),
     },
   });

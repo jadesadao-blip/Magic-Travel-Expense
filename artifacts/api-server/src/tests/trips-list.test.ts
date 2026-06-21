@@ -577,6 +577,58 @@ describe("GET /api/trips", () => {
   });
 
   // -------------------------------------------------------------------------
+  // Destination filter (composes with search via AND)
+  // -------------------------------------------------------------------------
+
+  it("adds an exact eq(destination) condition when ?destination= is provided", async () => {
+    state.tripRows = [];
+    state.countTotal = 0;
+
+    await request(app).get(`${LIST_ROUTE}?destination=${encodeURIComponent("ໄທ (Thailand)")}`);
+
+    expect(
+      hasCondition(state.capturedCondition, (c) =>
+        c.__op === "eq" && c.col === "destination" && c.val === "ໄທ (Thailand)",
+      ),
+    ).toBe(true);
+  });
+
+  it("does not add a destination condition when ?destination is absent", async () => {
+    state.tripRows = [];
+    state.countTotal = 0;
+
+    await request(app).get(LIST_ROUTE);
+
+    expect(
+      hasCondition(state.capturedCondition, (c) => c.__op === "eq" && c.col === "destination"),
+    ).toBe(false);
+  });
+
+  it("composes ?q (ilike) AND ?destination (eq) so both conditions are present together", async () => {
+    state.tripRows = [];
+    state.countTotal = 0;
+
+    await request(app).get(
+      `${LIST_ROUTE}?q=Combo&destination=${encodeURIComponent("ໄທ (Thailand)")}`,
+    );
+
+    // The free-text search remains an OR-ilike across columns…
+    expect(
+      hasCondition(state.capturedCondition, (c) =>
+        c.__op === "or" &&
+        Array.isArray(c.args) &&
+        c.args.some((a: any) => a.__op === "ilike" && a.col === "tripName" && a.pattern === "%Combo%"),
+      ),
+    ).toBe(true);
+    // …and the destination filter is an independent exact-match condition.
+    expect(
+      hasCondition(state.capturedCondition, (c) =>
+        c.__op === "eq" && c.col === "destination" && c.val === "ໄທ (Thailand)",
+      ),
+    ).toBe(true);
+  });
+
+  // -------------------------------------------------------------------------
   // Date range filter
   // -------------------------------------------------------------------------
 

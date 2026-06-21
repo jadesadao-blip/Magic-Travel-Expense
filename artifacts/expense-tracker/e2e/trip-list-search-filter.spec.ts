@@ -203,4 +203,80 @@ test.describe("Trip list — search and destination filter", () => {
       await deleteTrip(page, vientId);
     }
   });
+
+  // --------------------------------------------------------------------------
+  // Combined state — search box AND destination dropdown compose with AND
+  // --------------------------------------------------------------------------
+  //
+  // The two controls are independent server-side filters that AND together:
+  //   input-trip-search  → `q`           (ilike across name/destination/code)
+  //   select-dest-filter → `destination` (exact destination match)
+  //
+  // To prove the controls genuinely compose (and that neither silently
+  // overrides the other) the three seed trips deliberately overlap on a SHARED
+  // search prefix and on a SHARED destination so that no single control can
+  // isolate the target on its own:
+  //
+  //   both     — name matches the shared search prefix AND destination = Thailand
+  //   nameOnly — name matches the shared search prefix, destination = Vientiane
+  //   destOnly — name does NOT match the search prefix, destination = Thailand
+  //
+  // Because the search prefix alone matches {both, nameOnly} and the
+  // destination alone matches {both, destOnly}, only true AND-composition
+  // (`q` AND `destination`) can narrow the result down to `both`.  The
+  // search-only trip (`nameOnly`) MUST disappear once the destination is also
+  // applied — that is the override edge case this test guards against.
+  test("combined search + destination composes with AND, then falls back to destination-only when search is cleared", async ({ page }) => {
+    const suffix = Date.now();
+    const prefix = `Combo-${suffix}`;
+    const bothName     = `${prefix}-Both`;       // matches search + Thailand
+    const nameOnlyName = `${prefix}-NameOnly`;   // matches search, dest Vientiane
+    const destOnlyName = `Other-${suffix}-Dest`; // dest Thailand, name skips prefix
+
+    const bothId     = await seedTrip(page, bothName,     "ໄທ (Thailand)");
+    const nameOnlyId = await seedTrip(page, nameOnlyName, "Vientiane");
+    const destOnlyId = await seedTrip(page, destOnlyName, "ໄທ (Thailand)");
+
+    try {
+      await gotoTrips(page);
+
+      const searchInput = page.getByTestId("input-trip-search");
+      const destSelect = page.getByTestId("select-dest-filter");
+      await expect(searchInput).toBeVisible({ timeout: 10_000 });
+      await expect(destSelect).toBeVisible({ timeout: 10_000 });
+
+      // 1) Search only: the shared prefix matches BOTH the Thailand `both` trip
+      //    and the Vientiane `nameOnly` trip; the `destOnly` trip is excluded.
+      await searchInput.fill(prefix);
+      await expect(page.getByTestId(`trip-card-${bothId}`)).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId(`trip-card-${nameOnlyId}`)).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId(`trip-card-${destOnlyId}`)).toBeHidden({ timeout: 5_000 });
+
+      // 2) Add the destination filter: now BOTH conditions apply, so only the
+      //    `both` trip survives. `nameOnly` (matches search but not destination)
+      //    disappears — proving the destination filter is NOT overridden by the
+      //    active search. `destOnly` (matches destination but not search) also
+      //    stays hidden.
+      await destSelect.selectOption({ value: "ໄທ (Thailand)" });
+      await expect(page.getByTestId(`trip-card-${bothId}`)).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId(`trip-card-${nameOnlyId}`)).toBeHidden({ timeout: 5_000 });
+      await expect(page.getByTestId(`trip-card-${destOnlyId}`)).toBeHidden({ timeout: 5_000 });
+
+      // 3) Clear just the search box (destination stays on Thailand). The
+      //    intermediate result is the destination-only filter: both Thailand
+      //    trips show, and the Vientiane `nameOnly` trip stays hidden.
+      const clearBtn = page.getByTestId("btn-search-clear");
+      await expect(clearBtn).toBeVisible({ timeout: 5_000 });
+      await clearBtn.click();
+      await expect(searchInput).toHaveValue("");
+
+      await expect(page.getByTestId(`trip-card-${bothId}`)).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId(`trip-card-${destOnlyId}`)).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId(`trip-card-${nameOnlyId}`)).toBeHidden({ timeout: 5_000 });
+    } finally {
+      await deleteTrip(page, bothId);
+      await deleteTrip(page, nameOnlyId);
+      await deleteTrip(page, destOnlyId);
+    }
+  });
 });
