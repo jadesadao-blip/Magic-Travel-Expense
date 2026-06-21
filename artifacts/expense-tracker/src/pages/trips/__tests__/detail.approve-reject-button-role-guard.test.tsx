@@ -14,7 +14,7 @@
 
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
 /* ── Wouter ─────────────────────────────────────────────────────────────── */
@@ -269,7 +269,7 @@ describe("TripDetail — Approve action fires transition mutation", () => {
     });
   });
 
-  it("calls transition mutate with APPROVED when Approve button is clicked", () => {
+  it("calls transition mutate with APPROVED when Approve button is clicked (PRESIDENT)", () => {
     setUser("PRESIDENT");
     render(<TripDetail />);
     fireEvent.click(screen.getByTestId("btn-approve-trip"));
@@ -277,6 +277,123 @@ describe("TripDetail — Approve action fires transition mutation", () => {
     const [callArgs] = mockTransitionMutate.mock.calls[0] as [{ tripId: number; data: { status: string } }, unknown];
     expect(callArgs.tripId).toBe(42);
     expect(callArgs.data.status).toBe("APPROVED");
+  });
+
+  it("calls transition mutate with APPROVED when Approve button is clicked (ADMIN)", () => {
+    setUser("ADMIN");
+    render(<TripDetail />);
+    fireEvent.click(screen.getByTestId("btn-approve-trip"));
+    expect(mockTransitionMutate).toHaveBeenCalledOnce();
+    const [callArgs] = mockTransitionMutate.mock.calls[0] as [{ tripId: number; data: { status: string } }, unknown];
+    expect(callArgs.tripId).toBe(42);
+    expect(callArgs.data.status).toBe("APPROVED");
+  });
+
+  it("calls transition mutate with APPROVED when Approve button is clicked (SUPER_ADMIN)", () => {
+    setUser("SUPER_ADMIN");
+    render(<TripDetail />);
+    fireEvent.click(screen.getByTestId("btn-approve-trip"));
+    expect(mockTransitionMutate).toHaveBeenCalledOnce();
+    const [callArgs] = mockTransitionMutate.mock.calls[0] as [{ tripId: number; data: { status: string } }, unknown];
+    expect(callArgs.tripId).toBe(42);
+    expect(callArgs.data.status).toBe("APPROVED");
+  });
+});
+
+/* ── Approve button: confirmation-step–aware interaction ─────────────────── */
+/*
+ * These tests exercise the full approve interaction flow in a way that is
+ * resilient to a confirmation dialog being added in the future.
+ *
+ * Pattern: click btn-approve-trip, then — if btn-confirm-approve is present
+ * (i.e. a dialog was added) — click it too, and assert the mutation fired
+ * exactly once with the correct payload.
+ *
+ * Today the button calls the mutation immediately (no dialog), so
+ * btn-confirm-approve will not appear and the conditional click is skipped.
+ * If a confirmation dialog is added later, the optional click will engage it
+ * automatically and the assertions will still pass — confirming the dialog
+ * flow wires the mutation correctly.
+ */
+
+/** Click btn-approve-trip and, if a confirmation button appears, click through it. */
+function clickApproveAndConfirm(approveBtn: HTMLElement): void {
+  fireEvent.click(approveBtn);
+  const confirmBtn = screen.queryByTestId("btn-confirm-approve");
+  if (confirmBtn) {
+    fireEvent.click(confirmBtn);
+  }
+}
+
+describe("TripDetail — Approve button confirmation-step–aware interaction", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockTransitionMutate.mockReset();
+    mockUseGetTrip.mockReturnValue({
+      data: makeSubmittedTrip(),
+      isLoading: false,
+    });
+  });
+
+  it("clicking Approve (and confirming if a dialog appears) fires the mutation with APPROVED — PRESIDENT", () => {
+    setUser("PRESIDENT");
+    render(<TripDetail />);
+    clickApproveAndConfirm(screen.getByTestId("btn-approve-trip"));
+    expect(mockTransitionMutate).toHaveBeenCalledOnce();
+    const [callArgs] = mockTransitionMutate.mock.calls[0] as [{ tripId: number; data: { status: string } }, unknown];
+    expect(callArgs.tripId).toBe(42);
+    expect(callArgs.data.status).toBe("APPROVED");
+  });
+
+  it("clicking Approve (and confirming if a dialog appears) fires the mutation with APPROVED — ADMIN", () => {
+    setUser("ADMIN");
+    render(<TripDetail />);
+    // ADMIN is both isManager and isFinance; two approve buttons may appear — click the first.
+    const [firstApproveBtn] = screen.getAllByTestId("btn-approve-trip");
+    clickApproveAndConfirm(firstApproveBtn);
+    expect(mockTransitionMutate).toHaveBeenCalledOnce();
+    const [callArgs] = mockTransitionMutate.mock.calls[0] as [{ tripId: number; data: { status: string } }, unknown];
+    expect(callArgs.tripId).toBe(42);
+    expect(callArgs.data.status).toBe("APPROVED");
+  });
+
+  it("clicking Approve (and confirming if a dialog appears) fires the mutation with APPROVED — SUPER_ADMIN", () => {
+    setUser("SUPER_ADMIN");
+    render(<TripDetail />);
+    clickApproveAndConfirm(screen.getByTestId("btn-approve-trip"));
+    expect(mockTransitionMutate).toHaveBeenCalledOnce();
+    const [callArgs] = mockTransitionMutate.mock.calls[0] as [{ tripId: number; data: { status: string } }, unknown];
+    expect(callArgs.tripId).toBe(42);
+    expect(callArgs.data.status).toBe("APPROVED");
+  });
+
+  it("approving does not open the rejection-note dialog", () => {
+    setUser("SUPER_ADMIN");
+    render(<TripDetail />);
+    expect(screen.queryByTestId("rejection-note-input")).not.toBeInTheDocument();
+    clickApproveAndConfirm(screen.getByTestId("btn-approve-trip"));
+    expect(screen.queryByTestId("rejection-note-input")).not.toBeInTheDocument();
+  });
+
+  it("mutate is called with the correct tripId and status for every manager role", () => {
+    const managerRoles = ["PRESIDENT", "ADMIN", "SUPER_ADMIN"] as const;
+    for (const role of managerRoles) {
+      vi.clearAllMocks();
+      mockTransitionMutate.mockReset();
+      setUser(role);
+      render(<TripDetail />);
+      // ADMIN may render two Approve buttons; always click the first.
+      const [firstApproveBtn] = screen.getAllByTestId("btn-approve-trip");
+      clickApproveAndConfirm(firstApproveBtn);
+      expect(mockTransitionMutate, `${role} should fire mutate`).toHaveBeenCalledOnce();
+      const [callArgs] = mockTransitionMutate.mock.calls[0] as [
+        { tripId: number; data: { status: string } },
+        unknown,
+      ];
+      expect(callArgs.tripId, `${role}: tripId`).toBe(42);
+      expect(callArgs.data.status, `${role}: status`).toBe("APPROVED");
+      cleanup();
+    }
   });
 });
 
