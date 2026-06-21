@@ -37,6 +37,7 @@ const FILTERS: { label: string; value: TripStatus }[] = [
   { label: "ທັງໝົດ", value: "ALL" },
   { label: "ກຳລັງເດີນທາງ", value: "ACTIVE" },
   { label: "ລໍຖ້າອະນຸມັດ", value: "SUBMITTED" },
+  { label: "ອະນຸມັດແລ້ວ", value: "APPROVED" },
   { label: "ສະສາງສຳເລັດ", value: "CLEARED" },
   { label: "ຕ້ອງແກ້ໄຂ", value: "REJECTED" },
   { label: "ເກີນງົບ", value: "OVER_BUDGET" },

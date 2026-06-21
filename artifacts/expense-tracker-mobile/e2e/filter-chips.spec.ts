@@ -405,20 +405,12 @@ describeMetroOnly(
     });
 
     // --------------------------------------------------------------------------
-    // APPROVED chip — NOT present in the FILTERS constant (index.tsx)
-    //
-    // As of 2026-06-21 the FILTERS array is:
-    //   ALL | ACTIVE | SUBMITTED | CLEARED | REJECTED | OVER_BUDGET
-    // APPROVED is intentionally omitted because the workflow jumps quickly from
-    // SUBMITTED → APPROVED → CLEARED and the Finance team clears trips without
-    // users needing to filter by APPROVED separately.
-    //
-    // If an APPROVED chip is ever added, the test below can be un-skipped.
+    // APPROVED chip — trips waiting to be cleared by finance staff.
     // Seeding path: DRAFT → ACTIVE → SUBMITTED → APPROVED
     // SUPER_ADMIN can force this transition without a real manager account.
     // --------------------------------------------------------------------------
 
-    test.skip("APPROVED chip shows APPROVED trips and hides ACTIVE trips", async ({
+    test("APPROVED chip shows APPROVED trips and hides ACTIVE trips", async ({
       page,
     }) => {
       const suffix = Date.now();
