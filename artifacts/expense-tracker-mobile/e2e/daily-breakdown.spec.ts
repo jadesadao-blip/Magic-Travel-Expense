@@ -156,13 +156,8 @@ describeMetroOnly("Daily Breakdown", (ctx) => {
           "at least one daily-row-* row should be visible",
         ).toBeVisible({ timeout: 10_000 });
 
-        // -----------------------------------------------------------------------
-        // 3. The mobile over-budget badge "ເກີນງົບ" must be visible.
-        // -----------------------------------------------------------------------
-        await expect(
-          breakdown.getByText("ເກີນງົບ", { exact: true }),
-          'over-budget badge "ເກີນງົບ" should be visible for the over-budget day',
-        ).toBeVisible({ timeout: 10_000 });
+        // Note: daily progress bars and "ເກີນງົບ" badges have been removed;
+        // daily rows now only show day number, date, and total amount.
       } finally {
         await deleteTrip(ctx.token, tripId);
         await mobileContext.close();

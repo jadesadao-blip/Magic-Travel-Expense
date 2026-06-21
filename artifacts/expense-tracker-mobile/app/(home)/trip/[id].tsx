@@ -1500,65 +1500,17 @@ export default function TripDetailScreen() {
             <>
               <LongPressHint colors={colors} />
               {timeline.map((day) => {
-                const hasbudget = day.dailyBudget > 0;
-                const pctUsed = hasbudget
-                  ? Math.min(day.totalLak / day.dailyBudget, 1)
-                  : 0;
-                const dayOver = day.totalLak > day.dailyBudget && hasbudget;
-                const dayWarn = !dayOver && pctUsed > 0.8;
-                const budgetBarColor = dayOver
-                  ? colors.destructive
-                  : dayWarn
-                  ? colors.warning
-                  : colors.success;
-                const dotColor = budgetBarColor;
-                const remaining = day.dailyBudget - day.totalLak;
                 return (
                   <View key={day.dayNumber} style={s.dayBlock}>
                     <View style={s.dayHeader}>
                       <View style={s.dayPill}>
                         <Text style={s.dayNum}>ວັນທີ {day.dayNumber}</Text>
                       </View>
-                      {hasbudget && (
-                        <View
-                          testID={`budget-dot-day-${day.dayNumber}`}
-                          style={{
-                            width: 8,
-                            height: 8,
-                            borderRadius: 4,
-                            backgroundColor: dotColor,
-                          }}
-                        />
-                      )}
                       <Text style={s.dayDate}>{formatLocalDate(day.date)}</Text>
-                      <Text style={[s.dayTotal, dayOver && { color: colors.destructive }]}>
+                      <Text style={s.dayTotal}>
                         {formatLak(day.totalLak)}
                       </Text>
                     </View>
-                    {hasbudget && (
-                      <View style={s.dayBudgetRow}>
-                        <View style={s.dayBudgetBar}>
-                          <View
-                            testID={`budget-bar-fill-day-${day.dayNumber}`}
-                            style={[
-                              s.dayBudgetBarFill,
-                              {
-                                width: `${pctUsed * 100}%` as `${number}%`,
-                                backgroundColor: budgetBarColor,
-                              },
-                            ]}
-                          />
-                        </View>
-                        <Text
-                          testID={`budget-label-day-${day.dayNumber}`}
-                          style={[s.dayBudgetLabel, dayOver && { color: colors.destructive }]}
-                        >
-                          {remaining >= 0
-                            ? `ເຫຼືອ ${formatLakCompact(remaining)}`
-                            : `ເກີນ ${formatLakCompact(-remaining)}`}
-                        </Text>
-                      </View>
-                    )}
                     {day.expenses.map((exp) => (
                       <ExpenseRow
                         key={exp.id}
@@ -1568,7 +1520,6 @@ export default function TripDetailScreen() {
                         isDeleting={deletingExpenseId === exp.id}
                         categoryColor={exp.categoryId != null ? categoryColorMap.get(exp.categoryId) : undefined}
                         testID={`expense-row-${exp.id}`}
-                        dailyBudget={hasbudget ? day.dailyBudget : undefined}
                         isOverBudget={exp.categoryId != null && overBudgetCategoryIds.has(exp.categoryId)}
                       />
                     ))}

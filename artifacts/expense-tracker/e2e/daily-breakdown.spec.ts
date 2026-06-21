@@ -110,13 +110,8 @@ test.describe("Daily breakdown — web", () => {
             "at least one daily-row-* row should be visible",
           ).toBeVisible({ timeout: 10_000 });
 
-          // ------------------------------------------------------------------
-          // 3. The over-budget badge "ເກີນ" must be visible.
-          // ------------------------------------------------------------------
-          await expect(
-            breakdown.getByText("ເກີນ"),
-            'over-budget badge "ເກີນ" should be visible for the over-budget day',
-          ).toBeVisible({ timeout: 10_000 });
+          // Note: daily progress bars and "ເກີນ" badges have been removed;
+          // daily rows now only show day number, date, and total amount.
         } finally {
           await apiFetch(page, "DELETE", `/trips/${tripId}`);
         }

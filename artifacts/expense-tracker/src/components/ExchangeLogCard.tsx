@@ -1353,7 +1353,6 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
           </div>
           <div className="flex flex-col gap-0.5">
             {days.map((day) => {
-              const isOver = day.dailyBudget > 0 && day.totalLak > day.dailyBudget;
               const isExpanded = expandedDays.has(day.dayNumber);
               const activeCategory = dayActiveCategory.get(day.dayNumber) ?? null;
               const dateLabel = (() => {
@@ -1364,12 +1363,6 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
                   return day.date;
                 }
               })();
-              const pct = day.dailyBudget > 0 ? Math.min(day.totalLak / day.dailyBudget, 1) : 0;
-              const barColor = isOver
-                ? "bg-rose-500"
-                : pct > 0.85
-                ? "bg-amber-400"
-                : "bg-emerald-400";
               const visibleExpenses = activeCategory
                 ? day.expenses.filter((exp) => (exp.categoryName ?? "ອື່ນໆ") === activeCategory)
                 : day.expenses;
@@ -1378,7 +1371,7 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
                   <button
                     type="button"
                     onClick={() => toggleDay(day.dayNumber)}
-                    className={`w-full flex items-center gap-1 text-[11px] py-1 text-left transition-colors hover:bg-muted/30 rounded-sm -mx-1 px-1 ${isOver ? "text-rose-400" : "text-foreground/80"}`}
+                    className="w-full flex items-center gap-1 text-[11px] py-1 text-left transition-colors hover:bg-muted/30 rounded-sm -mx-1 px-1 text-foreground/80"
                     aria-expanded={isExpanded}
                   >
                     <span className="text-muted-foreground/70 tabular-nums w-8 shrink-0">
@@ -1419,14 +1412,9 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
                         {day.expenses.length}x
                       </span>
                     )}
-                    <span className={`font-num tabular-nums font-semibold ${isOver ? "text-rose-400" : "text-foreground"}`}>
+                    <span className="font-num tabular-nums font-semibold text-foreground">
                       ₭{fmtAmt(day.totalLak, "LAK")}
                     </span>
-                    {isOver && (
-                      <span data-testid="over-budget-badge" className="ml-1 text-[9px] font-bold rounded px-1 py-0.5 bg-rose-500/15 text-rose-400 uppercase tracking-wide">
-                        ເກີນ
-                      </span>
-                    )}
                     <svg
                       className={`ml-1 w-3 h-3 shrink-0 text-muted-foreground/50 transition-transform duration-150 ${isExpanded ? "rotate-180" : ""}`}
                       fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}
@@ -1434,21 +1422,6 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
                       <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
                     </svg>
                   </button>
-                  {day.dailyBudget > 0 && (
-                    <>
-                      <div className="h-1 w-full rounded-full bg-border/40 overflow-hidden mb-0.5">
-                        <div
-                          className={`h-full rounded-full transition-all ${barColor}`}
-                          style={{ width: `${pct * 100}%` }}
-                        />
-                      </div>
-                      <p className={`text-[9px] tabular-nums ${isOver ? "text-rose-400" : "text-muted-foreground/60"}`}>
-                        {isOver
-                          ? `₭${fmtAmt(day.totalLak - day.dailyBudget, "LAK")} ເກີນງົບ`
-                          : `₭${fmtAmt(day.dailyBudget - day.totalLak, "LAK")} ຍັງເຫຼືອ`}
-                      </p>
-                    </>
-                  )}
                   {isExpanded && (
                     <div className="mb-1 ml-8 rounded-md bg-muted/20 border border-border/30 overflow-hidden" data-testid={`daily-row-panel-${day.dayNumber}`}>
                       {activeCategory && (
