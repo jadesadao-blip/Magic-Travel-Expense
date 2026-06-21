@@ -17,7 +17,8 @@
     "test:e2e": "playwright test",
     "test:e2e:tz": "TZ=America/New_York playwright test",
     "playwright:install": "playwright install chromium --with-deps",
-    "test:ci": "pnpm run check && pnpm run test:e2e"
+    "test:ci": "pnpm run check && pnpm run test",
+    "test:e2e:ci": "pnpm run test:e2e"
   },
   "devDependencies": {
     "@clerk/clerk-react": "^5.2.0",

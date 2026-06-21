@@ -269,3 +269,204 @@ jobs:
 
       - name: Typecheck + lint + test
         run: pnpm --filter @workspace/scripts run check
+
+  # ── Step 4a: E2E — web app ───────────────────────────────────────────────────
+  e2e-expense-tracker:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.expense-tracker == 'true' || needs.detect-changes.outputs.api-server == 'true'
+    name: E2E — web app
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: expense_tracker_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/expense_tracker_e2e
+      CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+      VITE_CLERK_PUBLISHABLE_KEY: ${{ secrets.VITE_CLERK_PUBLISHABLE_KEY }}
+      E2E_BASE_URL: http://localhost:5000
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.cache/ms-playwright
+      TZ: America/New_York
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build lib dependencies
+        run: pnpm run typecheck:libs
+
+      - name: Build API server
+        run: pnpm --filter @workspace/api-server run build
+
+      - name: Start API server (background)
+        run: PORT=5001 pnpm --filter @workspace/api-server run start > /tmp/api-server.log 2>&1 &
+
+      - name: Wait for API server
+        run: |
+          echo "Waiting for API server on port 5001..."
+          timeout 60 bash -c 'until curl -sf http://localhost:5001/health > /dev/null; do echo "  still waiting..."; sleep 3; done'
+          echo "API server ready."
+
+      - name: Seed test users
+        run: pnpm --filter @workspace/scripts run seed-test-users
+
+      - name: Start Vite dev server (background)
+        run: PORT=5000 VITE_API_PROXY_TARGET=http://localhost:5001 pnpm --filter @workspace/expense-tracker run dev > /tmp/vite.log 2>&1 &
+
+      - name: Wait for Vite dev server
+        run: |
+          echo "Waiting for Vite dev server on port 5000..."
+          timeout 60 bash -c 'until curl -sf http://localhost:5000 > /dev/null; do echo "  still waiting..."; sleep 3; done'
+          echo "Vite dev server ready."
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('**/pnpm-lock.yaml') }}
+
+      - name: Install Playwright Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm --filter @workspace/expense-tracker exec playwright install chromium --with-deps
+
+      - name: Install Playwright system dependencies (cached)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm --filter @workspace/expense-tracker exec playwright install-deps chromium
+
+      - name: Run web e2e tests
+        run: pnpm --filter @workspace/expense-tracker run test:e2e:ci
+
+      - name: Print server logs on failure
+        if: failure()
+        run: |
+          echo "=== API Server Log ===" && cat /tmp/api-server.log || true
+          echo "=== Vite Dev Server Log ===" && cat /tmp/vite.log || true
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-web
+          path: artifacts/expense-tracker/playwright-report/
+          retention-days: 7
+
+  # ── Step 4b: E2E — mobile app ────────────────────────────────────────────────
+  e2e-expense-tracker-mobile:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.expense-tracker-mobile == 'true' || needs.detect-changes.outputs.api-server == 'true'
+    name: E2E — mobile app
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: expense_tracker_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/expense_tracker_e2e
+      CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+      VITE_CLERK_PUBLISHABLE_KEY: ${{ secrets.VITE_CLERK_PUBLISHABLE_KEY }}
+      E2E_BASE_URL: http://localhost:5000
+      API_ORIGIN: http://localhost:5000
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.cache/ms-playwright
+      TZ: America/New_York
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build lib dependencies
+        run: pnpm run typecheck:libs
+
+      - name: Build API server
+        run: pnpm --filter @workspace/api-server run build
+
+      - name: Start API server (background)
+        run: PORT=5001 pnpm --filter @workspace/api-server run start > /tmp/api-server.log 2>&1 &
+
+      - name: Wait for API server
+        run: |
+          echo "Waiting for API server on port 5001..."
+          timeout 60 bash -c 'until curl -sf http://localhost:5001/health > /dev/null; do echo "  still waiting..."; sleep 3; done'
+          echo "API server ready."
+
+      - name: Seed test users
+        run: pnpm --filter @workspace/scripts run seed-test-users
+
+      - name: Start Vite dev server (background)
+        run: PORT=5000 VITE_API_PROXY_TARGET=http://localhost:5001 pnpm --filter @workspace/expense-tracker run dev > /tmp/vite.log 2>&1 &
+
+      - name: Wait for Vite dev server
+        run: |
+          echo "Waiting for Vite dev server on port 5000..."
+          timeout 60 bash -c 'until curl -sf http://localhost:5000 > /dev/null; do echo "  still waiting..."; sleep 3; done'
+          echo "Vite dev server ready."
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('**/pnpm-lock.yaml') }}
+
+      - name: Install Playwright Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm --filter @workspace/expense-tracker-mobile exec playwright install chromium --with-deps
+
+      - name: Install Playwright system dependencies (cached)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm --filter @workspace/expense-tracker-mobile exec playwright install-deps chromium
+
+      - name: Run mobile e2e tests
+        run: pnpm --filter @workspace/expense-tracker-mobile run test:e2e:ci
+
+      - name: Print server logs on failure
+        if: failure()
+        run: |
+          echo "=== API Server Log ===" && cat /tmp/api-server.log || true
+          echo "=== Vite Dev Server Log ===" && cat /tmp/vite.log || true
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-mobile
+          path: artifacts/expense-tracker-mobile/playwright-report/
+          retention-days: 7
