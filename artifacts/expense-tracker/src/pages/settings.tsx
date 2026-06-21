@@ -129,7 +129,7 @@ function PasswordInput({
 }
 
 export default function Settings() {
-  const { data: user, isLoading } = useGetCurrentUser({
+  const { data: user, isLoading, isError, refetch } = useGetCurrentUser({
     query: { queryKey: getGetCurrentUserQueryKey() },
   });
   const { user: clerkUser } = useUser();
@@ -301,6 +301,21 @@ export default function Settings() {
           </div>
         </div>
         <Skeleton className="h-60 rounded-2xl" />
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div data-testid="settings-error" className="flex flex-col items-center justify-center py-20 gap-3 text-center">
+        <p className="text-sm font-semibold text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+        <button
+          data-testid="settings-retry-button"
+          onClick={() => refetch()}
+          className="text-sm px-4 py-1.5 rounded border border-border hover:bg-muted"
+        >
+          ລອງໃໝ່
+        </button>
       </div>
     );
   }

@@ -40,7 +40,7 @@ function DomesticTab({ canEdit }: { canEdit: boolean }) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
-  const { data: rows = [], isLoading } = useQuery<DomesticRow[]>({
+  const { data: rows = [], isLoading, isError, refetch } = useQuery<DomesticRow[]>({
     queryKey: ["/api/domestic-allowances"],
     queryFn: async () => {
       const res = await fetch("/api/domestic-allowances");
@@ -90,6 +90,21 @@ function DomesticTab({ canEdit }: { canEdit: boolean }) {
   }
 
   if (isLoading) return <p className="text-sm text-muted-foreground text-center py-8">ກຳລັງໂຫລດ…</p>;
+
+  if (isError) {
+    return (
+      <div data-testid="allowances-domestic-error" className="flex flex-col items-center justify-center py-10 gap-3 text-center">
+        <p className="text-sm font-semibold text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+        <button
+          data-testid="allowances-domestic-retry-button"
+          onClick={() => refetch()}
+          className="text-sm px-4 py-1.5 rounded border border-border hover:bg-muted"
+        >
+          ລອງໃໝ່
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="overflow-x-auto">
@@ -163,7 +178,7 @@ function OverseasTab({ canEdit }: { canEdit: boolean }) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
-  const { data: rows = [], isLoading } = useQuery<OverseasRow[]>({
+  const { data: rows = [], isLoading, isError, refetch } = useQuery<OverseasRow[]>({
     queryKey: ["overseas-allowances"],
     queryFn: async () => {
       const res = await fetch("/api/overseas-allowances");
@@ -230,6 +245,21 @@ function OverseasTab({ canEdit }: { canEdit: boolean }) {
   }
 
   if (isLoading) return <p className="text-sm text-muted-foreground text-center py-8">ກຳລັງໂຫລດ…</p>;
+
+  if (isError) {
+    return (
+      <div data-testid="allowances-overseas-error" className="flex flex-col items-center justify-center py-10 gap-3 text-center">
+        <p className="text-sm font-semibold text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+        <button
+          data-testid="allowances-overseas-retry-button"
+          onClick={() => refetch()}
+          className="text-sm px-4 py-1.5 rounded border border-border hover:bg-muted"
+        >
+          ລອງໃໝ່
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="overflow-x-auto">

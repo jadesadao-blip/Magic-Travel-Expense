@@ -96,7 +96,7 @@ export default function AdminTemplates() {
   const queryClient = useQueryClient();
 
   const { data: user, isLoading: userLoading } = useGetCurrentUser();
-  const { data: templates, isLoading } = useQuery<TripTemplate[]>({
+  const { data: templates, isLoading, isError, refetch } = useQuery<TripTemplate[]>({
     queryKey: TEMPLATES_QUERY_KEY,
     queryFn: fetchTemplates,
     enabled: !!user,
@@ -267,7 +267,20 @@ export default function AdminTemplates() {
             <p className="text-sm text-muted-foreground py-4 text-center">ກຳລັງໂຫຼດ...</p>
           )}
 
-          {!isLoading && (!templates || templates.length === 0) && (
+          {!isLoading && isError && (
+            <div data-testid="templates-error" className="flex flex-col items-center justify-center py-10 gap-3 text-center">
+              <p className="text-sm font-semibold text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+              <button
+                data-testid="templates-retry-button"
+                onClick={() => refetch()}
+                className="text-sm px-4 py-1.5 rounded border border-border hover:bg-muted"
+              >
+                ລອງໃໝ່
+              </button>
+            </div>
+          )}
+
+          {!isLoading && !isError && (!templates || templates.length === 0) && (
             <div className="flex flex-col items-center gap-3 py-10 text-center">
               <LayoutTemplate className="w-10 h-10 text-muted-foreground/50" />
               <p className="text-sm text-muted-foreground">

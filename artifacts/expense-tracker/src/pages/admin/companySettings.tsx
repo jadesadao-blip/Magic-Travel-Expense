@@ -12,7 +12,7 @@ export default function AdminCompanySettings() {
 
   const isAdmin = currentUser?.role === "ADMIN" || currentUser?.role === "SUPER_ADMIN";
 
-  const { data: settings, isLoading } = useQuery<Record<string, string>>({
+  const { data: settings, isLoading, isError, refetch } = useQuery<Record<string, string>>({
     queryKey: ["/api/admin/company-settings"],
     queryFn: async () => {
       const res = await fetch("/api/admin/company-settings");
@@ -69,6 +69,21 @@ export default function AdminCompanySettings() {
 
   if (isLoading) {
     return <div className="p-6 text-muted-foreground">ກຳລັງໂຫຼດ…</div>;
+  }
+
+  if (isError) {
+    return (
+      <div data-testid="company-settings-error" className="flex flex-col items-center justify-center py-20 gap-3 text-center">
+        <p className="text-sm font-semibold text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+        <button
+          data-testid="company-settings-retry-button"
+          onClick={() => refetch()}
+          className="text-sm px-4 py-1.5 rounded border border-border hover:bg-muted"
+        >
+          ລອງໃໝ່
+        </button>
+      </div>
+    );
   }
 
   function handleSave() {

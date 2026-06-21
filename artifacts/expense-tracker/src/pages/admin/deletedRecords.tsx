@@ -267,6 +267,17 @@ export default function AdminDeletedRecords() {
 
           {tripsQuery.isLoading ? (
             <p className="text-sm text-muted-foreground text-center py-8">ກຳລັງໂຫຼດ...</p>
+          ) : tripsQuery.isError ? (
+            <div data-testid="deleted-trips-error" className="flex flex-col items-center justify-center py-10 gap-3 text-center">
+              <p className="text-sm font-semibold text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+              <button
+                data-testid="deleted-trips-retry-button"
+                onClick={() => tripsQuery.refetch()}
+                className="text-sm px-4 py-1.5 rounded border border-border hover:bg-muted"
+              >
+                ລອງໃໝ່
+              </button>
+            </div>
           ) : deletedTrips.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 gap-3 text-center">
               <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center">
@@ -351,6 +362,17 @@ export default function AdminDeletedRecords() {
 
           {expensesQuery.isLoading ? (
             <p className="text-sm text-muted-foreground text-center py-8">ກຳລັງໂຫຼດ...</p>
+          ) : expensesQuery.isError ? (
+            <div data-testid="deleted-expenses-error" className="flex flex-col items-center justify-center py-10 gap-3 text-center">
+              <p className="text-sm font-semibold text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+              <button
+                data-testid="deleted-expenses-retry-button"
+                onClick={() => expensesQuery.refetch()}
+                className="text-sm px-4 py-1.5 rounded border border-border hover:bg-muted"
+              >
+                ລອງໃໝ່
+              </button>
+            </div>
           ) : deletedExpenses.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 gap-3 text-center">
               <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center">

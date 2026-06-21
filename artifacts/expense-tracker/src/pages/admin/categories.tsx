@@ -29,7 +29,7 @@ export default function AdminCategories() {
     queryClient.invalidateQueries({ queryKey: getListMasterCategoriesAdminQueryKey() });
   };
 
-  const { data: categories, isLoading } = useListMasterCategoriesAdmin();
+  const { data: categories, isLoading, isError, refetch } = useListMasterCategoriesAdmin();
 
   const createMut = useCreateMasterCategory({
     mutation: { onSuccess: invalidateAll },
@@ -189,7 +189,20 @@ export default function AdminCategories() {
 
           {isLoading && <p className="text-sm text-muted-foreground py-4 text-center">ກຳລັງໂຫຼດ...</p>}
 
-          {!isLoading && active.length === 0 && (
+          {!isLoading && isError && (
+            <div data-testid="categories-error" className="flex flex-col items-center justify-center py-10 gap-3 text-center">
+              <p className="text-sm font-semibold text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+              <button
+                data-testid="categories-retry-button"
+                onClick={() => refetch()}
+                className="text-sm px-4 py-1.5 rounded border border-border hover:bg-muted"
+              >
+                ລອງໃໝ່
+              </button>
+            </div>
+          )}
+
+          {!isLoading && !isError && active.length === 0 && (
             <p className="text-sm text-muted-foreground text-center py-6">
               ຍັງບໍ່ມີໝວດໝູ່. ເພີ່ມໝວດໝູ່ທຳອິດຂ້າງເທິງ.
             </p>

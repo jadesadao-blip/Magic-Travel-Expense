@@ -125,13 +125,13 @@ export default function AdminLevels() {
   const { data: currentUser, isLoading: userLoading } = useGetCurrentUser();
   const isAdmin = currentUser?.role === "ADMIN" || currentUser?.role === "SUPER_ADMIN";
 
-  const { data: levels, isLoading } = useQuery<EmployeeLevel[]>({
+  const { data: levels, isLoading, isError, refetch } = useQuery<EmployeeLevel[]>({
     queryKey: ["/api/employee-levels"],
     queryFn: fetchLevels,
     enabled: isAdmin,
   });
 
-  const { data: overseasRates, isLoading: overseasLoading } = useQuery<OverseasCountryRates[]>({
+  const { data: overseasRates, isLoading: overseasLoading, isError: overseasError, refetch: overseasRefetch } = useQuery<OverseasCountryRates[]>({
     queryKey: ["/api/admin/per-diem-rates", "overseas"],
     queryFn: fetchOverseasRates,
     enabled: isAdmin && activeTab === "overseas",
@@ -349,6 +349,19 @@ export default function AdminLevels() {
               <p className="text-sm text-muted-foreground py-6 text-center">ກຳລັງໂຫຼດ...</p>
             )}
 
+            {!isLoading && isError && (
+              <div data-testid="levels-error" className="flex flex-col items-center justify-center py-10 gap-3 text-center">
+                <p className="text-sm font-semibold text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+                <button
+                  data-testid="levels-retry-button"
+                  onClick={() => refetch()}
+                  className="text-sm px-4 py-1.5 rounded border border-border hover:bg-muted"
+                >
+                  ລອງໃໝ່
+                </button>
+              </div>
+            )}
+
             {/* Add-level inline form */}
             {showAddForm && (
               <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_1fr_auto] gap-2 md:gap-3 items-end p-3 rounded-xl border-2 border-primary/40 bg-primary/5">
@@ -405,14 +418,14 @@ export default function AdminLevels() {
               </div>
             )}
 
-            {!isLoading && (!levels || levels.length === 0) && !showAddForm && (
+            {!isLoading && !isError && (!levels || levels.length === 0) && !showAddForm && (
               <div className="flex flex-col items-center gap-3 py-10">
                 <Layers className="w-10 h-10 text-muted-foreground" />
                 <p className="text-sm text-muted-foreground">ຍັງບໍ່ມີລະດັບ — ກົດ "ເພີ່ມລະດັບ" ດ້ານເທິງ</p>
               </div>
             )}
 
-            {!isLoading && levels && levels.length > 0 && (
+            {!isLoading && !isError && levels && levels.length > 0 && (
               <div className="space-y-2">
                 <div className="hidden md:grid md:grid-cols-[140px_1fr_1fr_auto] gap-3 px-3 pb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide border-b border-border">
                   <span>ລະດັບ</span>
@@ -523,7 +536,20 @@ export default function AdminLevels() {
               <p className="text-sm text-muted-foreground py-6 text-center">ກຳລັງໂຫຼດ...</p>
             )}
 
-            {!overseasLoading && (!overseasRates || overseasRates.length === 0) && (
+            {!overseasLoading && overseasError && (
+              <div data-testid="overseas-rates-error" className="flex flex-col items-center justify-center py-10 gap-3 text-center">
+                <p className="text-sm font-semibold text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+                <button
+                  data-testid="overseas-rates-retry-button"
+                  onClick={() => overseasRefetch()}
+                  className="text-sm px-4 py-1.5 rounded border border-border hover:bg-muted"
+                >
+                  ລອງໃໝ່
+                </button>
+              </div>
+            )}
+
+            {!overseasLoading && !overseasError && (!overseasRates || overseasRates.length === 0) && (
               <div className="flex flex-col items-center gap-3 py-10">
                 <Globe className="w-10 h-10 text-muted-foreground" />
                 <p className="text-sm text-muted-foreground">ຍັງບໍ່ມີຂໍ້ມູນ</p>

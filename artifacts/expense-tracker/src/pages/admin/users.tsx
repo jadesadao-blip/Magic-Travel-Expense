@@ -149,7 +149,7 @@ export default function AdminUsers() {
   const isAdmin = currentUser?.role === "ADMIN" || currentUser?.role === "SUPER_ADMIN";
   const isSuperAdmin = currentUser?.role === "SUPER_ADMIN";
 
-  const { data: users, isLoading } = useQuery<AdminUser[]>({
+  const { data: users, isLoading, isError, refetch } = useQuery<AdminUser[]>({
     queryKey: ["/api/admin/users"],
     queryFn: fetchAdminUsers,
     enabled: isAdmin,
@@ -356,7 +356,20 @@ export default function AdminUsers() {
               <p className="text-sm text-muted-foreground py-6 text-center">ກຳລັງໂຫຼດ...</p>
             )}
 
-            {!isLoading && (!users || users.length === 0) && (
+            {!isLoading && isError && (
+              <div data-testid="users-error" className="flex flex-col items-center justify-center py-10 gap-3 text-center">
+                <p className="text-sm font-semibold text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+                <button
+                  data-testid="users-retry-button"
+                  onClick={() => refetch()}
+                  className="text-sm px-4 py-1.5 rounded border border-border hover:bg-muted"
+                >
+                  ລອງໃໝ່
+                </button>
+              </div>
+            )}
+
+            {!isLoading && !isError && (!users || users.length === 0) && (
               <div className="flex flex-col items-center gap-3 py-10">
                 <Users className="w-10 h-10 text-muted-foreground" />
                 <p className="text-sm text-muted-foreground">ຍັງບໍ່ມີຜູ້ໃຊ້</p>

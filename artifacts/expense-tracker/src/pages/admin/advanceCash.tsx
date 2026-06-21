@@ -67,7 +67,7 @@ export default function AdminAdvanceCash() {
 
   const { data: currentUser, isLoading: userLoading } = useGetCurrentUser();
 
-  const { data: items, isLoading } = useQuery<SubCategory[]>({
+  const { data: items, isLoading, isError, refetch } = useQuery<SubCategory[]>({
     queryKey: [QK],
     queryFn: fetchAll,
     enabled: currentUser?.role === "ADMIN",
@@ -204,7 +204,20 @@ export default function AdminAdvanceCash() {
             <p className="text-sm text-muted-foreground py-6 text-center">ກຳລັງໂຫຼດ...</p>
           )}
 
-          {!isLoading && (
+          {!isLoading && isError && (
+            <div data-testid="advance-cash-error" className="flex flex-col items-center justify-center py-10 gap-3 text-center">
+              <p className="text-sm font-semibold text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+              <button
+                data-testid="advance-cash-retry-button"
+                onClick={() => refetch()}
+                className="text-sm px-4 py-1.5 rounded border border-border hover:bg-muted"
+              >
+                ລອງໃໝ່
+              </button>
+            </div>
+          )}
+
+          {!isLoading && !isError && (
             <div className="space-y-2">
               {showAdd && (
                 <div className="flex items-center gap-2 p-3 rounded-xl border-2 border-primary/40 bg-primary/5">

@@ -86,7 +86,7 @@ export default function AdminAuditTrail() {
   const isAdmin =
     currentUser?.role === "ADMIN" || currentUser?.role === "SUPER_ADMIN";
 
-  const { data: logs = [], isLoading: logsLoading } = useQuery<ExportLog[]>({
+  const { data: logs = [], isLoading: logsLoading, isError: logsError, refetch: logsRefetch } = useQuery<ExportLog[]>({
     queryKey: ["/api/export/history"],
     queryFn: fetchExportHistory,
     enabled: isAdmin,
@@ -212,6 +212,17 @@ export default function AdminAuditTrail() {
           {logsLoading ? (
             <div className="flex items-center justify-center py-8">
               <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : logsError ? (
+            <div data-testid="audit-trail-error" className="flex flex-col items-center justify-center py-10 gap-3 text-center">
+              <p className="text-sm font-semibold text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+              <button
+                data-testid="audit-trail-retry-button"
+                onClick={() => logsRefetch()}
+                className="text-sm px-4 py-1.5 rounded border border-border hover:bg-muted"
+              >
+                ລອງໃໝ່
+              </button>
             </div>
           ) : filtered.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 gap-3 text-center">
