@@ -42,3 +42,4 @@
 - [Expense attachments update preserve](expense-attachments-update-preserve.md) — update route delete-then-reinserts ALL attachments when data.attachments present; edit form sends undefined unless changed, else full keep-array ([] clears).
 - [Flight/visa budget wiped on edit](flight-visa-edit-amount-wipe.md) — flight/visa have no auto-calc rate; edit-mode loads rows with fresh UUIDs not `${p.id}-auto`, so amount lookup must fall back to participant name or budget silently resets to ₭0.
 - [Expense modal per-person picker](expense-modal-person-pick.md) — flight/visa/transport expenses use a participant multi-select (reuses roomOccupants, +select-all); blank description auto-derives `category — names`; occupants only sent to server for accommodation.
+- [expense-tracker web vitest pool](expense-tracker-vitest-pool.md) — use forks+isolate+maxWorkers 6 (vmForks/vmThreads OOM); verify long runs via the test-expense-tracker workflow, not bash (session reaps >110s runs).
