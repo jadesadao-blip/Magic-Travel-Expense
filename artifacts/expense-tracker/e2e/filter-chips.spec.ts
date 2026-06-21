@@ -32,6 +32,7 @@ import { apiFetch, toIso } from "./helpers";
  */
 
 const EMPLOYEE_EMAIL = "magic.employee@example.com";
+const ADMIN_EMAIL = "magic.admin@example.com";
 
 interface TripJson {
   id: number;
@@ -333,6 +334,62 @@ test.describe("Filter chips — web trips list", () => {
     } finally {
       await deleteTripWeb(page, overBudgetId);
       await deleteTripWeb(page, normalId);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// APPROVED chip — requires manager/admin to approve a SUBMITTED trip.
+//
+// Strategy: sign in as ADMIN (who can create, submit, and approve a trip in a
+// single session), advance DRAFT→ACTIVE→SUBMITTED→APPROVED, then verify the
+// APPROVED filter chip shows the trip and the ACTIVE chip hides it.
+// ---------------------------------------------------------------------------
+
+test.describe("Filter chips — APPROVED chip (manager approval flow)", () => {
+  test.beforeEach(async ({ page }) => {
+    await signInAs(page, ADMIN_EMAIL);
+  });
+
+  test("APPROVED chip shows APPROVED trips and hides ACTIVE trips", async ({ page }) => {
+    const suffix = Date.now();
+
+    const { tripId: approvedId } = await seedTripWeb(
+      page,
+      `WebFilterApproved-Approved-${suffix}`,
+    );
+    await advanceStatusWeb(page, approvedId, "ACTIVE");
+    await advanceStatusWeb(page, approvedId, "SUBMITTED");
+    await advanceStatusWeb(page, approvedId, "APPROVED");
+
+    const { tripId: activeId } = await seedTripWeb(
+      page,
+      `WebFilterApproved-Active-${suffix}`,
+    );
+    await advanceStatusWeb(page, activeId, "ACTIVE");
+
+    try {
+      await gotoTrips(page);
+      await page.getByTestId("filter-chip-approved").click();
+
+      await expect(page.getByTestId(`trip-card-${approvedId}`)).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(page.getByTestId(`trip-card-${activeId}`)).toBeHidden({
+        timeout: 5_000,
+      });
+
+      await page.getByTestId("filter-chip-active").click();
+
+      await expect(page.getByTestId(`trip-card-${activeId}`)).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(page.getByTestId(`trip-card-${approvedId}`)).toBeHidden({
+        timeout: 5_000,
+      });
+    } finally {
+      await deleteTripWeb(page, approvedId);
+      await deleteTripWeb(page, activeId);
     }
   });
 });
