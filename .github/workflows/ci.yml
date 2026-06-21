@@ -118,8 +118,12 @@ jobs:
       # Every package that produces code has a "check" script (typecheck +
       # lint). mockup-sandbox previously only had "typecheck"; a "check" alias
       # was added so it is not silently skipped when it changes.
+      - name: Lint & type-check (changed packages + dependents, api-server cached)
+        if: steps.changed.outputs.has_base == 'true' && steps.api-server-cache.outputs.cache-hit == 'true'
+        run: pnpm --filter "${{ steps.changed.outputs.filter }}" --filter "!@workspace/api-server" --if-present run check
+
       - name: Lint & type-check (changed packages + dependents)
-        if: steps.changed.outputs.has_base == 'true'
+        if: steps.changed.outputs.has_base == 'true' && steps.api-server-cache.outputs.cache-hit != 'true'
         run: pnpm --filter "${{ steps.changed.outputs.filter }}" --if-present run check
 
       # Unit tests for the affected set. End-to-end tests require a live
