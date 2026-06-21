@@ -195,6 +195,13 @@ export default function TripSummary() {
   const grandSpent = summary.categories.reduce((s, c) => s + c.spentAmount, 0);
   const grandRemaining = summary.categories.reduce((s, c) => s + c.remaining, 0);
 
+  const displayCurrency = trip?.baseCurrency ?? "LAK";
+  const displayRate = (trip?.exchangeRates ?? []).find((r) => r.currency === displayCurrency)?.rate ?? 0;
+  const toDisplay = (lak: number) => (displayRate > 0 ? lak / displayRate : 0);
+  const useDisplay = displayCurrency !== "LAK" && displayRate > 0;
+  const fmtDisplay = (lak: number) =>
+    useDisplay ? fmtOrig(toDisplay(lak), displayCurrency) : formatMoney(lak);
+
   const isOwner = trip?.ownerId === currentUser?.id;
   const isSuperAdmin = currentUser?.role === "SUPER_ADMIN";
   const isManager = currentUser?.role === "PRESIDENT" || currentUser?.role === "ADMIN" || isSuperAdmin;
@@ -220,27 +227,36 @@ export default function TripSummary() {
         <Card className={`${summary.balanceType === "REFUND" ? "bg-success/10 border-success/20" : summary.balanceType === "REIMBURSE" ? "bg-warning/10 border-warning/20" : "bg-muted"}`}>
           <CardContent className="p-6">
             <p className="text-sm font-medium mb-2">{getBalanceTypeLao(summary.balanceType)}</p>
-            <div className={`text-4xl font-num font-black tabular-nums mb-4 ${summary.balanceType === "REFUND" ? "text-success" : summary.balanceType === "REIMBURSE" ? "text-warning" : "text-foreground"}`}>
-              {formatMoney(Math.abs(summary.balance))}
+            <div className="mb-4">
+              <div className={`text-4xl font-num font-black tabular-nums ${summary.balanceType === "REFUND" ? "text-success" : summary.balanceType === "REIMBURSE" ? "text-warning" : "text-foreground"}`}>
+                {useDisplay ? fmtOrig(toDisplay(Math.abs(summary.balance)), displayCurrency) : formatMoney(Math.abs(summary.balance))}
+              </div>
+              {useDisplay && (
+                <div className="text-sm text-muted-foreground/70 mt-1">≈ {formatMoney(Math.abs(summary.balance))}</div>
+              )}
             </div>
             <div className="grid grid-cols-2 gap-4 text-sm mt-6 pt-4 border-t border-border/50">
               <div>
                 <div className="text-muted-foreground mb-1">ເງິນທັງໝົດ</div>
-                <div className="font-num font-bold tabular-nums">{formatMoney(summary.totalBudget)}</div>
+                <div className="font-num font-bold tabular-nums">{fmtDisplay(summary.totalBudget)}</div>
+                {useDisplay && <div className="text-xs text-muted-foreground/70">≈ {formatMoney(summary.totalBudget)}</div>}
               </div>
               <div>
                 <div className="text-muted-foreground mb-1">ເງິນແຮ</div>
-                <div className="font-num font-bold tabular-nums">{formatMoney(summary.totalAdvanceLak ?? 0)}</div>
+                <div className="font-num font-bold tabular-nums">{fmtDisplay(summary.totalAdvanceLak ?? 0)}</div>
+                {useDisplay && <div className="text-xs text-muted-foreground/70">≈ {formatMoney(summary.totalAdvanceLak ?? 0)}</div>}
               </div>
               <div>
                 <div className="text-muted-foreground mb-1">ຈ່າຍໄປແລ້ວ</div>
-                <div className="font-num font-bold tabular-nums">{formatMoney(summary.totalSpent)}</div>
+                <div className="font-num font-bold tabular-nums">{fmtDisplay(summary.totalSpent)}</div>
+                {useDisplay && <div className="text-xs text-muted-foreground/70">≈ {formatMoney(summary.totalSpent)}</div>}
               </div>
               <div>
                 <div className="text-muted-foreground mb-1">ຍັງເຫຼືອ</div>
                 <div className={`font-num font-bold tabular-nums ${(summary.remainingAdvanceLak ?? 0) < 0 ? "text-warning" : "text-success"}`}>
-                  {formatMoney(summary.remainingAdvanceLak ?? 0)}
+                  {fmtDisplay(summary.remainingAdvanceLak ?? 0)}
                 </div>
+                {useDisplay && <div className="text-xs text-muted-foreground/70">≈ {formatMoney(summary.remainingAdvanceLak ?? 0)}</div>}
               </div>
             </div>
           </CardContent>
@@ -302,12 +318,17 @@ export default function TripSummary() {
                       className="flex items-center justify-between px-4 py-3 border-t border-border/50 bg-muted/30"
                     >
                       <span className="text-sm font-bold">ລວມທັງໝົດ</span>
-                      <span
+                      <div
                         data-testid="advance-cash-total-value"
-                        className="font-num font-bold text-sm tabular-nums"
+                        className="font-num font-bold text-sm tabular-nums text-right"
                       >
-                        {formatMoney(summary.totalAdvanceLak ?? 0)}
-                      </span>
+                        {useDisplay ? (
+                          <>
+                            <div>{fmtOrig(toDisplay(summary.totalAdvanceLak ?? 0), displayCurrency)}</div>
+                            <div className="text-xs font-normal text-muted-foreground">≈ {formatMoney(summary.totalAdvanceLak ?? 0)}</div>
+                          </>
+                        ) : formatMoney(summary.totalAdvanceLak ?? 0)}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -468,10 +489,29 @@ export default function TripSummary() {
               <tfoot>
                 <tr className="bg-muted/40 border-t-2 border-border">
                   <td className="px-3 py-2.5 font-bold text-xs uppercase tracking-wide">ລວມທັງໝົດ</td>
-                  <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm">{formatMoney(grandBudget)}</td>
-                  <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm">{formatMoney(grandSpent)}</td>
+                  <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm">
+                    {useDisplay ? (
+                      <div>
+                        <div>{fmtOrig(toDisplay(grandBudget), displayCurrency)}</div>
+                        <div className="text-xs font-normal text-muted-foreground/70">≈ {formatMoney(grandBudget)}</div>
+                      </div>
+                    ) : formatMoney(grandBudget)}
+                  </td>
+                  <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm">
+                    {useDisplay ? (
+                      <div>
+                        <div>{fmtOrig(toDisplay(grandSpent), displayCurrency)}</div>
+                        <div className="text-xs font-normal text-muted-foreground/70">≈ {formatMoney(grandSpent)}</div>
+                      </div>
+                    ) : formatMoney(grandSpent)}
+                  </td>
                   <td className={`px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm ${grandRemaining < 0 ? "text-destructive" : "text-success"}`}>
-                    {formatMoney(grandRemaining)}
+                    {useDisplay ? (
+                      <div>
+                        <div>{fmtOrig(toDisplay(grandRemaining), displayCurrency)}</div>
+                        <div className="text-xs font-normal text-muted-foreground/70 font-normal">≈ {formatMoney(grandRemaining)}</div>
+                      </div>
+                    ) : formatMoney(grandRemaining)}
                   </td>
                 </tr>
               </tfoot>
@@ -533,8 +573,9 @@ export default function TripSummary() {
                   <div>
                     <div className="text-xs text-muted-foreground mb-0.5">ລວມທັງໝົດ</div>
                     <div className={`font-num font-bold tabular-nums text-sm ${summary.noBillSummary.isOverLimit ? "text-destructive" : ""}`}>
-                      {formatMoney(summary.noBillSummary.totalAmountLak)}
+                      {fmtDisplay(summary.noBillSummary.totalAmountLak)}
                     </div>
+                    {useDisplay && <div className="text-xs text-muted-foreground/70">≈ {formatMoney(summary.noBillSummary.totalAmountLak)}</div>}
                   </div>
                 </div>
 
@@ -592,7 +633,13 @@ export default function TripSummary() {
               {summary.days.map(day => (
                 <div key={day.dayNumber} className="space-y-2">
                   <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wide px-1">
-                    ມື້ທີ {day.dayNumber} — {formatMoney(day.totalLak)}
+                    ມື້ທີ {day.dayNumber} —{" "}
+                    {useDisplay ? (
+                      <>
+                        {fmtOrig(toDisplay(day.totalLak), displayCurrency)}{" "}
+                        <span className="font-normal opacity-60">≈ {formatMoney(day.totalLak)}</span>
+                      </>
+                    ) : formatMoney(day.totalLak)}
                   </div>
                   {day.expenses.map(exp => {
                     const firstAttachment = exp.attachments && exp.attachments.length > 0 ? exp.attachments[0] : null;
