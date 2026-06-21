@@ -114,6 +114,12 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: [["list"]],
+  // globalSetup pre-builds the API server (esbuild) before Playwright starts
+  // the webServer processes.  This separates the build phase from the serve
+  // phase so that build failures surface as a clear setup error rather than a
+  // timeout inside webServer, and ensures dist/ is always present on
+  // cold-start (clean checkout / no pre-built dist).
+  globalSetup: "./e2e/global-setup.js",
   use: {
     baseURL,
     ignoreHTTPSErrors: true,
@@ -125,12 +131,14 @@ export default defineConfig({
   // "fresh environment" states.
   webServer: [
     {
-      // API server: build (esbuild, ~1 s) then start (migrations, ~2 s).
-      // The dev script is: export NODE_ENV=development && pnpm run build && pnpm run start
-      command: `PORT=${API_PORT} pnpm --filter @workspace/api-server run dev`,
+      // API server: globalSetup has already compiled dist/, so we only need to
+      // run `start` here (node dist/index.mjs + DB migrations, ~2 s).
+      // Using `start` instead of `dev` avoids a redundant esbuild invocation
+      // inside the webServer process and makes cold-start port-ready faster.
+      command: `NODE_ENV=development PORT=${API_PORT} pnpm --filter @workspace/api-server run start`,
       url: `http://localhost:${API_PORT}/api/healthz`,
       reuseExistingServer: true,
-      timeout: 120_000,
+      timeout: 60_000,
       stdout: "pipe",
       stderr: "pipe",
     },
