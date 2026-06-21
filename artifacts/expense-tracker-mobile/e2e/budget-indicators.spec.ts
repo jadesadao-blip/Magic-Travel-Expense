@@ -317,7 +317,75 @@ describeMetroOnly("Budget Indicators", (ctx) => {
   );
 
   // ---------------------------------------------------------------------------
-  // Scenario 6 — No budget set: no indicators rendered
+  // Scenario 6 — Real-time update: budget labels refresh without a page reload
+  // ---------------------------------------------------------------------------
+
+  test(
+    "budget-pct-label and budget-remaining-label update in real time after an expense is added while already on the detail page",
+    async ({ page }) => {
+      const { tripId, dailyBudget } = await seedBudgetTrip(page, ctx.token);
+
+      try {
+        // Navigate to the detail page BEFORE any expense exists.
+        await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+
+        const pctLabel = page.getByTestId("budget-pct-label");
+        const remainingLabel = page.getByTestId("budget-remaining-label");
+
+        // Wait for the page to finish loading — initially 0% spent.
+        await expect(pctLabel).toBeVisible({ timeout: 20_000 });
+        await expect(pctLabel).toHaveText(/0%\s*ຂອງງົບ/);
+        await expect(remainingLabel).toContainText("100K₭");
+
+        // Seed an expense via fetch from inside the browser context (no reload).
+        await page.evaluate(
+          async ({ token, apiOrigin, tripId, amountPaid, expenseDate }) => {
+            const res = await fetch(`${apiOrigin}/api/trips/${tripId}/expenses`, {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${token}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                description: "Real-time budget test",
+                expenseDate,
+                amountPaid,
+                currency: "LAK",
+                exchangeRate: 1,
+                isNoBill: false,
+              }),
+            });
+            if (!res.ok)
+              throw new Error(
+                `POST /api/trips/${tripId}/expenses failed: ${res.status}`,
+              );
+          },
+          {
+            token: ctx.token,
+            apiOrigin: API_ORIGIN,
+            tripId,
+            amountPaid: dailyBudget / 2,
+            expenseDate: toIso(0),
+          },
+        );
+
+        // Trigger React Query's refetchOnWindowFocus by simulating a focus event.
+        await page.evaluate(() => {
+          document.dispatchEvent(new Event("visibilitychange"));
+          window.dispatchEvent(new Event("focus"));
+        });
+
+        // Labels must update to reflect the new 50% spending — no page reload.
+        await expect(pctLabel).toHaveText(/50%\s*ຂອງງົບ/, { timeout: 15_000 });
+        await expect(remainingLabel).toContainText("50K₭", { timeout: 5_000 });
+      } finally {
+        await deleteTrip(page, ctx.token, tripId);
+      }
+    },
+  );
+
+  // ---------------------------------------------------------------------------
+  // Scenario 7 — No budget set: no indicators rendered
   // ---------------------------------------------------------------------------
 
   test(
