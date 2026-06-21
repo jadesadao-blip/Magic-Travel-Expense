@@ -53,6 +53,7 @@
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",
+    "metro-cache": "^0.83.7",
     "concurrently": "^10.0.3",
     "@clerk/expo": "^3.3.1",
     "@eslint/js": "^10.0.1",

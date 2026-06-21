@@ -412,6 +412,14 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: pnpm --filter @workspace/expense-tracker-mobile exec playwright install-deps chromium
 
+      - name: Cache Metro transform cache
+        uses: actions/cache@v4
+        with:
+          path: artifacts/expense-tracker-mobile/.metro-cache
+          key: metro-cache-${{ runner.os }}-${{ hashFiles('artifacts/expense-tracker-mobile/package.json', 'artifacts/expense-tracker-mobile/metro.config.js', 'pnpm-lock.yaml') }}
+          restore-keys: |
+            metro-cache-${{ runner.os }}-
+
       - name: Run mobile e2e tests
         run: pnpm --filter @workspace/expense-tracker-mobile run test:e2e:ci
 
