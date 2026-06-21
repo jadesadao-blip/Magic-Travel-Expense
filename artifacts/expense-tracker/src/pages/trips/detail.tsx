@@ -1398,7 +1398,10 @@ export default function TripDetail() {
       {(advanceByCurrency.length > 0 || tripExchangeRates.length > 0) && (
         <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-amber-500">ເງິນແຮຕາມສະກຸນ</h3>
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-bold text-amber-500">ເງິນແຮຕາມສະກຸນ</h3>
+              <RefreshIndicator {...tripRefresh} />
+            </div>
             <span className="text-[10px] font-semibold text-amber-500/70 uppercase tracking-wide">ເງິນສົດທີ່ຕ້ອງກຽມ</span>
           </div>
           {advanceByCurrency.length > 0 && (
