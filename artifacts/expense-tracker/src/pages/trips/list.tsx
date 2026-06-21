@@ -17,6 +17,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { DESTINATION_LIST } from "@/constants/destinations";
 import { useToast } from "@/hooks/use-toast";
+import { useLastRefreshed } from "@/hooks/use-refetch-indicator";
+import { RefreshIndicator } from "@/components/RefreshIndicator";
 
 const formatMoney = (val: number) =>
   new Intl.NumberFormat("en-LA", {
@@ -280,7 +282,7 @@ export default function TripsList() {
     ? (debouncedSearch || destFilter)
     : (debouncedSearch || undefined);
 
-  const { data, isLoading } = useTrips({
+  const { data, isLoading, isFetching, dataUpdatedAt } = useTrips({
     page,
     limit,
     status: overBudgetOnly ? undefined : STATUS_PARAM[tab],
@@ -291,6 +293,8 @@ export default function TripsList() {
 
   const trips = data?.data ?? [];
   const pagination = data?.pagination;
+
+  const refreshIndicator = useLastRefreshed(isFetching, dataUpdatedAt ?? 0);
 
   async function handleDelete() {
     if (!deleteTarget) return;
@@ -333,7 +337,10 @@ export default function TripsList() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">ການເດີນທາງ</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight">ການເດີນທາງ</h1>
+            <RefreshIndicator {...refreshIndicator} />
+          </div>
           <p className="text-sm text-muted-foreground mt-0.5">
             {pagination ? `${pagination.total} ລາຍການທັງໝົດ` : "—"}
           </p>
