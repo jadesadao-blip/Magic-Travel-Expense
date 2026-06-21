@@ -39,3 +39,4 @@
 - [Metro e2e skip pattern](metro-e2e-skip-pattern.md) — checkMetroAvailable() + beforeAll/beforeEach skip; apiFetch needs page.goto("/") first or about:blank → "Failed to parse URL".
 - [Per-diem budget vs actual parity](perdiem-budget-actual-parity.md) — auto per-diem false "over budget" comes from web budget & server actual using DIFFERENT female detection; both must use isFemaleParticipant (gender + Ms/Mrs/Miss); domestic divergence still open.
 - [Advance-cash sub-category dedup](advance-cash-subcategory-dedup.md) — canonical names are Lao-only; legacy bilingual dupes; FK ON DELETE SET NULL cleanup must run pre-traffic + transactional (repoint then delete).
+- [Expense attachments update preserve](expense-attachments-update-preserve.md) — update route delete-then-reinserts ALL attachments when data.attachments present; edit form sends undefined unless changed, else full keep-array ([] clears).

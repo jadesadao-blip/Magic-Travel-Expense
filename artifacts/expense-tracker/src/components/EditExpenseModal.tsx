@@ -18,6 +18,7 @@ import {
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { parseLocalDate } from "@/lib/date";
 import { buildCurrencyRates, availableCurrencies } from "@/lib/exchangeRates";
+import { storageUrl } from "@/lib/storage";
 import {
   Dialog,
   DialogContent,
@@ -44,6 +45,8 @@ import {
   CheckCircle2,
   FileText,
   AlertTriangle,
+  Upload,
+  X,
   Save,
   DollarSign,
   Pencil,
@@ -54,6 +57,25 @@ import {
   ChevronDown,
   Lock,
 } from "lucide-react";
+
+const MAX_ATTACHMENTS = 5;
+type AttItem = {
+  attachment: AttachmentInput;
+  previewUrl: string;
+  isPdf: boolean;
+  fileName: string;
+};
+
+function mapExistingAttachments(
+  expense: { attachments?: { fileType: string; fileUrl: string }[] | null } | null | undefined,
+): AttItem[] {
+  return (expense?.attachments ?? []).map((a) => ({
+    attachment: { fileType: a.fileType, fileUrl: a.fileUrl },
+    previewUrl: storageUrl(a.fileUrl),
+    isPdf: a.fileType.toLowerCase().includes("pdf"),
+    fileName: a.fileUrl.split("/").pop() ?? "ໄຟລ໌ແນບ",
+  }));
+}
 
 interface SubCat { id: number; name: string; isActive: boolean; }
 
@@ -103,6 +125,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const attachInputRef = useRef<HTMLInputElement>(null);
 
   const minDate = toDateInput(parseLocalDate(trip.startDate));
   const maxDate = toDateInput(parseLocalDate(trip.endDate));
@@ -173,12 +196,12 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
   const [expenseDate, setExpenseDate] = useState(initialDateValue(expense));
   const [remark, setRemark] = useState(expense?.remark ?? "");
 
-  const existingAttachment = expense?.attachments?.[0] ?? null;
-  const [newAttachment, setNewAttachment] = useState<AttachmentInput | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [previewIsPdf, setPreviewIsPdf] = useState(false);
-  const [fileName, setFileName] = useState("");
+  const [attachments, setAttachments] = useState<AttItem[]>(
+    () => mapExistingAttachments(expense),
+  );
+  const [attachmentsDirty, setAttachmentsDirty] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const [scanFailed, setScanFailed] = useState(false);
   const [roomType, setRoomType] = useState<"single" | "shared">(
     (expense?.roomType as "single" | "shared") ?? "single",
@@ -202,10 +225,11 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
     setExchangeRate(expense.exchangeRate != null ? String(expense.exchangeRate) : "1");
     setExpenseDate(initialDateValue(expense));
     setRemark(expense.remark ?? "");
-    setNewAttachment(null);
-    setPreviewUrl(null);
-    setPreviewIsPdf(false);
-    setFileName("");
+    setAttachments((prev) => {
+      prev.forEach((a) => { if (a.previewUrl.startsWith("blob:")) URL.revokeObjectURL(a.previewUrl); });
+      return mapExistingAttachments(expense);
+    });
+    setAttachmentsDirty(false);
     setScanFailed(false);
     setRoomType((expense.roomType as "single" | "shared") ?? "single");
     setRoomOccupants(
@@ -289,39 +313,89 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
     setExchangeRate(rate && rate > 0 ? String(rate) : "1");
   }
 
-  async function handleFile(file: File) {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setPreviewUrl(URL.createObjectURL(file));
-    setPreviewIsPdf(file.type.toLowerCase().includes("pdf"));
-    setFileName(file.name);
-    setScanFailed(false);
+  function isAllowedFile(f: File): boolean {
+    return f.type.startsWith("image/") || f.type.toLowerCase().includes("pdf");
+  }
+
+  function removeAttachment(index: number) {
+    setAttachments((prev) => {
+      const item = prev[index];
+      if (item && item.previewUrl.startsWith("blob:")) URL.revokeObjectURL(item.previewUrl);
+      const next = prev.filter((_, i) => i !== index);
+      if (next.length === 0) setScanFailed(false);
+      return next;
+    });
+    setAttachmentsDirty(true);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    if (attachInputRef.current) attachInputRef.current.value = "";
+  }
+
+  async function runScan(objectPath: string) {
+    setScanning(true);
+    try {
+      const scan = await scanReceipt.mutateAsync({ data: { objectPath } });
+      if (scan.amount != null) setAmountPaid(String(scan.amount));
+      if (scan.currency) applyCurrency(scan.currency.toUpperCase());
+      if (scan.date) setExpenseDate(clampDate(scan.date, minDate, maxDate));
+      if (scan.merchant && !description) setDescription(scan.merchant);
+      setScanFailed(false);
+      toast({ title: "ສະແກນສຳເລັດ", description: "ກວດກາ ແລະ ແກ້ໄຂຂໍ້ມູນຕາມຕ້ອງການ." });
+    } catch {
+      setScanFailed(true);
+    } finally {
+      setScanning(false);
+    }
+  }
+
+  async function handleFiles(fileList: FileList | null, doScan: boolean) {
+    if (!fileList || fileList.length === 0) return;
+    const picked = Array.from(fileList);
+    const room = MAX_ATTACHMENTS - attachments.length;
+    if (room <= 0) {
+      toast({ variant: "destructive", title: `ແນບໄຟລ໌ໄດ້ສູງສຸດ ${MAX_ATTACHMENTS} ໄຟລ໌` });
+      return;
+    }
+    const allowed = picked.filter(isAllowedFile);
+    if (allowed.length < picked.length) {
+      toast({ variant: "destructive", title: "ຮອງຮັບສະເພາະ ຮູບພາບ ແລະ PDF" });
+    }
+    const toUpload = allowed.slice(0, room);
+    if (allowed.length > room) {
+      toast({ title: `ແນບໄດ້ສູງສຸດ ${MAX_ATTACHMENTS} ໄຟລ໌`, description: `ເພີ່ມໄດ້ອີກ ${room} ໄຟລ໌ເທົ່ານັ້ນ.` });
+    }
+    if (toUpload.length === 0) return;
+
+    const wasEmpty = attachments.length === 0;
+    const uploaded: AttItem[] = [];
     setUploading(true);
     try {
-      const uploadInfo = await requestUpload.mutateAsync({
-        data: { name: file.name, size: file.size, contentType: file.type },
-      });
-      const putRes = await fetch(uploadInfo.uploadURL, {
-        method: "PUT",
-        headers: { "Content-Type": file.type },
-        body: file,
-      });
-      if (!putRes.ok) throw new Error("upload failed");
-
-      setNewAttachment({ fileType: file.type, fileUrl: uploadInfo.objectPath });
-
-      try {
-        const scan = await scanReceipt.mutateAsync({
-          data: { objectPath: uploadInfo.objectPath },
+      for (const file of toUpload) {
+        const uploadInfo = await requestUpload.mutateAsync({
+          data: { name: file.name, size: file.size, contentType: file.type },
         });
-        if (scan.amount != null) setAmountPaid(String(scan.amount));
-        if (scan.currency) applyCurrency(scan.currency.toUpperCase());
-        if (scan.date) setExpenseDate(clampDate(scan.date, minDate, maxDate));
-        if (scan.merchant && !description) setDescription(scan.merchant);
-        toast({ title: "ສະແກນສຳເລັດ", description: "ກວດກາ ແລະ ແກ້ໄຂຂໍ້ມູນຕາມຕ້ອງການ." });
-      } catch {
-        setScanFailed(true);
+        const putRes = await fetch(uploadInfo.uploadURL, {
+          method: "PUT",
+          headers: { "Content-Type": file.type },
+          body: file,
+        });
+        if (!putRes.ok) throw new Error("upload failed");
+        uploaded.push({
+          attachment: { fileType: file.type, fileUrl: uploadInfo.objectPath },
+          previewUrl: URL.createObjectURL(file),
+          isPdf: file.type.toLowerCase().includes("pdf"),
+          fileName: file.name,
+        });
+      }
+      setAttachments((prev) => [...prev, ...uploaded]);
+      setAttachmentsDirty(true);
+
+      if (doScan && wasEmpty && uploaded.length > 0) {
+        await runScan(uploaded[0].attachment.fileUrl);
+      } else {
+        toast({ title: "ອັບໂຫຼດສຳເລັດ", description: `ແນບ ${uploaded.length} ໄຟລ໌ແລ້ວ.` });
       }
     } catch {
+      uploaded.forEach((a) => URL.revokeObjectURL(a.previewUrl));
       toast({
         variant: "destructive",
         title: "ອັບໂຫຼດບໍ່ສຳເລັດ",
@@ -333,19 +407,9 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
   }
 
   async function handleRetryScan() {
-    const path = newAttachment?.fileUrl ?? existingAttachment?.fileUrl ?? null;
-    if (!path) return;
-    try {
-      const scan = await scanReceipt.mutateAsync({ data: { objectPath: path } });
-      if (scan.amount != null) setAmountPaid(String(scan.amount));
-      if (scan.currency) applyCurrency(scan.currency.toUpperCase());
-      if (scan.date) setExpenseDate(clampDate(scan.date, minDate, maxDate));
-      if (scan.merchant && !description) setDescription(scan.merchant);
-      setScanFailed(false);
-      toast({ title: "ສະແກນສຳເລັດ", description: "ກວດກາ ແລະ ແກ້ໄຂຂໍ້ມູນຕາມຕ້ອງການ." });
-    } catch {
-      setScanFailed(true);
-    }
+    const first = attachments[0];
+    if (!first) return;
+    await runScan(first.attachment.fileUrl);
   }
 
   const amountLak = useMemo(() => {
@@ -425,12 +489,6 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
       return;
     }
 
-    const attachmentToSend: AttachmentInput | undefined = newAttachment
-      ? newAttachment
-      : existingAttachment
-        ? { fileType: existingAttachment.fileType, fileUrl: existingAttachment.fileUrl }
-        : undefined;
-
     const isAC = isAdvanceCash(selectedCatName);
 
     if (isAC && !advanceCashSubCategoryId) {
@@ -455,18 +513,53 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
         budgetAmount: budgetAmount ? parseFloat(budgetAmount) : undefined,
         isNoBill: mode === "nobill",
         remark: remark.trim() || undefined,
-        attachments: attachmentToSend ? [attachmentToSend] : undefined,
+        attachments: attachmentsDirty ? attachments.map((a) => a.attachment) : undefined,
         roomType: isAccommodationSelected ? roomType : null,
         roomOccupants: isAccommodationSelected && roomOccupants.length > 0 ? roomOccupants : null,
       },
     });
   }
 
-  const isBusy = uploading || updateExpense.isPending || deleteExpense.isPending;
+  const isBusy = uploading || scanning || updateExpense.isPending || deleteExpense.isPending;
 
-  const hasExistingAttachment = existingAttachment != null && newAttachment == null;
-  const showingNewPreview = previewUrl != null;
-  const hasAnyAttachment = hasExistingAttachment || showingNewPreview;
+  const hasAnyAttachment = attachments.length > 0;
+
+  function renderAttachmentGrid(showScannedBadge: boolean) {
+    return (
+      <div className="grid grid-cols-3 gap-2">
+        {attachments.map((a, i) => (
+          <div
+            key={`${a.attachment.fileUrl}-${i}`}
+            className="relative aspect-square rounded-xl border border-white/10 overflow-hidden bg-white/5"
+          >
+            {a.isPdf ? (
+              <div className="w-full h-full flex flex-col items-center justify-center gap-1 px-1.5 text-center">
+                <FileText className="w-7 h-7 text-[#E8FF00]" />
+                <span className="text-[9px] text-white/50 truncate max-w-full leading-tight">{a.fileName}</span>
+              </div>
+            ) : (
+              <img src={a.previewUrl} alt="receipt" className="w-full h-full object-cover" />
+            )}
+            {showScannedBadge && i === 0 && (
+              <div className="absolute bottom-1 left-1 bg-[#E8FF00] text-black rounded-full p-0.5" title="ໃບບິນທີ່ສະແກນ">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => removeAttachment(i)}
+              disabled={uploading}
+              aria-label="ລຶບໄຟລ໌"
+              data-testid={`button-remove-attachment-${i}`}
+              className="absolute top-1 right-1 bg-black/70 text-white rounded-full p-0.5 hover:bg-red-500/80 transition-colors disabled:opacity-50"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        ))}
+      </div>
+    );
+  }
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) { setDeleteConfirm(false); onOpenChange(false); } }}>
@@ -522,101 +615,120 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
               </button>
             </div>
 
-            {/* Attachment area */}
-            {mode === "scan" && (
-              <div>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*,application/pdf"
-                  className="hidden"
-                  data-testid="input-receipt-file"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) handleFile(f);
-                  }}
-                />
+            {/* Hidden file inputs */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*,application/pdf"
+              className="hidden"
+              data-testid="input-receipt-file"
+              onChange={(e) => {
+                handleFiles(e.target.files, true);
+              }}
+            />
+            <input
+              ref={attachInputRef}
+              type="file"
+              accept="image/*,application/pdf"
+              multiple
+              className="hidden"
+              data-testid="input-attach-files"
+              onChange={(e) => {
+                handleFiles(e.target.files, false);
+              }}
+            />
 
-                {showingNewPreview ? (
-                  <div className="relative">
-                    {previewIsPdf ? (
-                      <div className="w-full h-36 rounded-xl border border-white/10 bg-white/5 flex flex-col items-center justify-center gap-2 px-3">
-                        <FileText className="w-9 h-9 text-[#E8FF00]" />
-                        <span className="text-xs text-white/50 truncate max-w-full">{fileName || "ເອກະສານ PDF"}</span>
-                      </div>
-                    ) : (
-                      <img src={previewUrl!} alt="receipt" className="w-full h-36 object-cover rounded-xl border border-white/10" />
-                    )}
-                    {uploading && (
-                      <div className="absolute inset-0 bg-black/60 rounded-xl flex items-center justify-center text-white gap-2 text-sm">
-                        <Spinner className="w-5 h-5" /> ກຳລັງສະແກນ...
-                      </div>
-                    )}
-                    {!uploading && newAttachment && (
-                      <div className="absolute top-2 right-2 bg-[#E8FF00] text-black rounded-full p-0.5">
-                        <CheckCircle2 className="w-4 h-4" />
-                      </div>
-                    )}
+            {/* Attachment area (with bill) */}
+            {mode === "scan" && (
+              <div className="space-y-2">
+                {attachments.length > 0 && renderAttachmentGrid(true)}
+
+                {attachments.length === 0 ? (
+                  <div className="space-y-2">
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      disabled={uploading}
-                      className="w-full mt-2 py-2 rounded-xl border border-[#E8FF00]/30 bg-[#E8FF00]/5 text-[#E8FF00]/70 text-sm hover:bg-[#E8FF00]/10 transition-all disabled:opacity-50"
+                      className="w-full h-24 border-2 border-dashed border-[#E8FF00]/25 rounded-xl flex flex-col items-center justify-center gap-1.5 text-[#E8FF00]/50 hover:border-[#E8FF00]/50 hover:bg-[#E8FF00]/5 hover:text-[#E8FF00]/70 transition-all"
                     >
-                      ເລືອກໄຟລ໌ໃໝ່
+                      <Camera className="w-6 h-6" />
+                      <span className="text-sm">ຖ່າຍຮູບ ຫຼື ສະແກນບິນ (AI)</span>
                     </button>
-                    {scanFailed && !uploading && (
-                      <div className="mt-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400" data-testid="scan-failed-notice">
-                        <div className="flex items-start gap-2">
-                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                          <span>ສະແກນໃບບິນບໍ່ສຳເລັດ — ກະລຸນາປ້ອນຂໍ້ມູນດ້ວຍຕົນເອງ.</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={handleRetryScan}
-                          disabled={scanReceipt.isPending}
-                          data-testid="button-retry-scan"
-                          className="mt-2 w-full py-1.5 rounded-lg border border-red-500/30 text-red-400 text-sm hover:bg-red-500/10 transition-all disabled:opacity-50"
-                        >
-                          {scanReceipt.isPending ? (
-                            <span className="flex items-center justify-center gap-1.5"><Spinner className="w-3.5 h-3.5" /> ກຳລັງສະແກນ...</span>
-                          ) : (
-                            "ສະແກນຄືນໃໝ່"
-                          )}
-                        </button>
-                      </div>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => attachInputRef.current?.click()}
+                      data-testid="button-upload-files"
+                      className="w-full py-2.5 rounded-xl border border-[#E8FF00]/30 bg-[#E8FF00]/5 text-[#E8FF00]/70 text-sm hover:bg-[#E8FF00]/10 transition-all flex items-center justify-center gap-2"
+                    >
+                      <Upload className="w-4 h-4" /> ອັບໂຫຼດໄຟລ໌ແນບ (ບໍ່ສະແກນ)
+                    </button>
+                    <p className="text-center text-[11px] text-white/30">ຮູບພາບ ຫຼື PDF · ສູງສຸດ {MAX_ATTACHMENTS} ໄຟລ໌</p>
                   </div>
-                ) : hasExistingAttachment ? (
-                  <div className="relative">
-                    <div className="w-full h-20 rounded-xl border border-white/10 bg-white/5 flex items-center gap-3 px-4">
-                      <Receipt className="w-6 h-6 text-[#E8FF00] shrink-0" />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs text-white/60 truncate">ໃບບິນທີ່ແນບໄວ້</p>
-                        <p className="text-xs text-white/30 truncate">{existingAttachment!.fileUrl.split("/").pop()}</p>
-                      </div>
-                      <div className="bg-[#E8FF00] text-black rounded-full p-0.5">
-                        <CheckCircle2 className="w-4 h-4" />
-                      </div>
+                ) : attachments.length < MAX_ATTACHMENTS ? (
+                  <button
+                    type="button"
+                    onClick={() => attachInputRef.current?.click()}
+                    disabled={uploading}
+                    data-testid="button-upload-files"
+                    className="w-full py-2 rounded-xl border border-[#E8FF00]/30 bg-[#E8FF00]/5 text-[#E8FF00]/70 text-sm hover:bg-[#E8FF00]/10 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+                  >
+                    <Upload className="w-4 h-4" /> ເພີ່ມໄຟລ໌ແນບ ({attachments.length}/{MAX_ATTACHMENTS})
+                  </button>
+                ) : (
+                  <p className="text-center text-[11px] text-white/40">ແນບຄົບ {MAX_ATTACHMENTS} ໄຟລ໌ແລ້ວ</p>
+                )}
+
+                {scanFailed && !uploading && !scanning && (
+                  <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400" data-testid="scan-failed-notice">
+                    <div className="flex items-start gap-2">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>ສະແກນໃບບິນບໍ່ສຳເລັດ — ກະລຸນາປ້ອນຂໍ້ມູນດ້ວຍຕົນເອງ.</span>
                     </div>
                     <button
                       type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={uploading}
-                      className="w-full mt-2 py-2 rounded-xl border border-[#E8FF00]/30 bg-[#E8FF00]/5 text-[#E8FF00]/70 text-sm hover:bg-[#E8FF00]/10 transition-all disabled:opacity-50"
+                      onClick={handleRetryScan}
+                      disabled={scanReceipt.isPending}
+                      data-testid="button-retry-scan"
+                      className="mt-2 w-full py-1.5 rounded-lg border border-red-500/30 text-red-400 text-sm hover:bg-red-500/10 transition-all disabled:opacity-50"
                     >
-                      ແທນທີ່ໄຟລ໌ (ສະແກນໃໝ່)
+                      {scanReceipt.isPending ? (
+                        <span className="flex items-center justify-center gap-1.5"><Spinner className="w-3.5 h-3.5" /> ກຳລັງສະແກນ...</span>
+                      ) : (
+                        "ສະແກນຄືນໃໝ່"
+                      )}
                     </button>
                   </div>
-                ) : (
+                )}
+              </div>
+            )}
+
+            {/* Evidence area (no-bill) — optional supporting documents */}
+            {mode === "nobill" && (
+              <div className="space-y-2">
+                {attachments.length > 0 && renderAttachmentGrid(false)}
+
+                {attachments.length === 0 ? (
                   <button
                     type="button"
-                    onClick={() => fileInputRef.current?.click()}
+                    onClick={() => attachInputRef.current?.click()}
+                    data-testid="button-upload-evidence"
                     className="w-full h-28 border-2 border-dashed border-[#E8FF00]/25 rounded-xl flex flex-col items-center justify-center gap-2 text-[#E8FF00]/50 hover:border-[#E8FF00]/50 hover:bg-[#E8FF00]/5 hover:text-[#E8FF00]/70 transition-all"
                   >
-                    <Camera className="w-7 h-7" />
-                    <span className="text-sm">ຖ່າຍຮູບ ຫຼື ເລືອກໄຟລ໌ (ຮູບ/PDF)</span>
+                    <Upload className="w-7 h-7" />
+                    <span className="text-sm">ອັບໂຫຼດຮູບພາບ ຫຼື ໄຟລ໌ (ຫຼັກຖານອື່ນໆ)</span>
+                    <span className="text-[11px] text-white/30">ບໍ່ບັງຄັບ · ສູງສຸດ {MAX_ATTACHMENTS} ໄຟລ໌</span>
                   </button>
+                ) : attachments.length < MAX_ATTACHMENTS ? (
+                  <button
+                    type="button"
+                    onClick={() => attachInputRef.current?.click()}
+                    disabled={uploading}
+                    data-testid="button-upload-evidence"
+                    className="w-full py-2 rounded-xl border border-[#E8FF00]/30 bg-[#E8FF00]/5 text-[#E8FF00]/70 text-sm hover:bg-[#E8FF00]/10 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+                  >
+                    <Upload className="w-4 h-4" /> ເພີ່ມໄຟລ໌ ({attachments.length}/{MAX_ATTACHMENTS})
+                  </button>
+                ) : (
+                  <p className="text-center text-[11px] text-white/40">ແນບຄົບ {MAX_ATTACHMENTS} ໄຟລ໌ແລ້ວ</p>
                 )}
               </div>
             )}
