@@ -190,3 +190,31 @@ describe("statusColor — default (unknown or unhandled status)", () => {
     expect(statusColor("UNKNOWN_STATUS", customColors)).toBe("#9ca3af");
   });
 });
+
+// ---------------------------------------------------------------------------
+// Tests — case sensitivity across all named statuses
+// Verifies the switch is strict: lowercase variants must NOT match any named
+// case and must fall through to the default (colors.mutedForeground).
+// ---------------------------------------------------------------------------
+
+describe("statusColor — case sensitivity", () => {
+  it('does not match "active" (lowercase) — falls through to mutedForeground', () => {
+    expect(statusColor("active", COLORS)).toBe(COLORS.mutedForeground);
+  });
+
+  it('does not match "submitted" (lowercase) — falls through to mutedForeground', () => {
+    expect(statusColor("submitted", COLORS)).toBe(COLORS.mutedForeground);
+  });
+
+  it('does not match "approved" (lowercase) — falls through to mutedForeground', () => {
+    expect(statusColor("approved", COLORS)).toBe(COLORS.mutedForeground);
+  });
+
+  it('does not match "cleared" (lowercase) — falls through to mutedForeground', () => {
+    expect(statusColor("cleared", COLORS)).toBe(COLORS.mutedForeground);
+  });
+
+  it('does not match "rejected" (lowercase) — falls through to mutedForeground', () => {
+    expect(statusColor("rejected", COLORS)).toBe(COLORS.mutedForeground);
+  });
+});
