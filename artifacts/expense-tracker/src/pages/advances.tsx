@@ -110,7 +110,7 @@ export default function AdvancesPage() {
     currentUser?.role === "FINANCE" ||
     currentUser?.role === "ADMIN";
 
-  const { data: entries = [], isLoading, isFetching, dataUpdatedAt } = useQuery<AdvanceEntry[]>({
+  const { data: entries = [], isLoading, isError, error, isFetching, dataUpdatedAt } = useQuery<AdvanceEntry[]>({
     queryKey: ["/api/advances"],
     queryFn: fetchAdvances,
     enabled: canAccess,
@@ -215,7 +215,17 @@ export default function AdvancesPage() {
             </div>
           )}
 
-          {!isLoading && entries.length === 0 && (
+          {!isLoading && isError && (
+            <div className="flex flex-col items-center gap-3 py-16 text-center px-4" role="alert">
+              <ShieldAlert className="w-10 h-10 text-destructive/60" />
+              <p className="text-sm font-semibold text-foreground">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+              <p className="text-xs text-muted-foreground">
+                {error instanceof Error ? error.message : "ເກີດຂໍ້ຜິດພາດ, ກະລຸນາລອງໃໝ່"}
+              </p>
+            </div>
+          )}
+
+          {!isLoading && !isError && entries.length === 0 && (
             <div className="flex flex-col items-center gap-3 py-16 text-center px-4">
               <CheckCircle className="w-10 h-10 text-emerald-500/60" />
               <p className="text-sm font-semibold text-foreground">ບໍ່ມີລາຍການ Advance ທີ່ຄ້າງຢູ່</p>
@@ -223,7 +233,7 @@ export default function AdvancesPage() {
             </div>
           )}
 
-          {!isLoading && entries.length > 0 && (
+          {!isLoading && !isError && entries.length > 0 && (
             <div className="divide-y divide-border/50">
               {entries.map((entry) => {
                 const initials = getInitials(entry.employee.fullName);

@@ -181,3 +181,51 @@ describe("AdvancesPage — RefreshIndicator in page header", () => {
     expect(screen.getByText("ບໍ່ມີສິດເຂົ້າເຖິງ")).toBeInTheDocument();
   });
 });
+
+describe("AdvancesPage — useQuery error path", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupAdminUser();
+    mockUseLastRefreshed.mockReturnValue({ isFetching: false, secondsAgo: 0 });
+  });
+
+  function setupErrorQuery(errorMessage: string) {
+    mockUseQuery.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      error: new Error(errorMessage),
+      isFetching: false,
+      dataUpdatedAt: 0,
+    });
+  }
+
+  it("shows an error heading when the query fails", () => {
+    setupErrorQuery("Server error");
+    render(<AdvancesPage />);
+
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.getByText("ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ")).toBeInTheDocument();
+  });
+
+  it("displays the Error message returned from the query", () => {
+    setupErrorQuery("HTTP 503");
+    render(<AdvancesPage />);
+
+    expect(screen.getByText("HTTP 503")).toBeInTheDocument();
+  });
+
+  it("does not show the empty-state when the query errors", () => {
+    setupErrorQuery("Server error");
+    render(<AdvancesPage />);
+
+    expect(screen.queryByText("ບໍ່ມີລາຍການ Advance ທີ່ຄ້າງຢູ່")).not.toBeInTheDocument();
+  });
+
+  it("still renders the page header (heading + refresh indicator) when error occurs", () => {
+    setupErrorQuery("Server error");
+    render(<AdvancesPage />);
+
+    expect(screen.getByText("ລາຍການຜູ້ເບີກເງິນ")).toBeInTheDocument();
+  });
+});
