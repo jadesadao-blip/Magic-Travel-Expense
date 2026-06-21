@@ -21,7 +21,33 @@ const fs = require("fs");
  * generating conflicting ESM/CJS shims that cause "exports is not defined"
  * errors at runtime.
  */
+/**
+ * Paths for storageState snapshots used by individual test suites.
+ * Each file must exist (even if empty) before Playwright validates
+ * `test.use({ storageState })` at context-creation time — which happens
+ * before any `beforeAll` hook can write the real session.
+ *
+ * We initialise them here with a valid empty state so a clean /tmp never
+ * triggers an ENOENT inside Playwright's context setup code.
+ */
+const STORAGE_STATE_PATHS = [
+  path.join(require("os").tmpdir(), "exchange-log-clerk-state.json"),
+];
+
+const EMPTY_STORAGE_STATE = JSON.stringify({ cookies: [], origins: [] });
+
+function ensureStorageStateFiles() {
+  for (const p of STORAGE_STATE_PATHS) {
+    if (!fs.existsSync(p)) {
+      fs.writeFileSync(p, EMPTY_STORAGE_STATE, "utf8");
+      console.log(`[global-setup] Initialised empty storage state: ${p}`);
+    }
+  }
+}
+
 async function globalSetup() {
+  ensureStorageStateFiles();
+
   const workspaceRoot = path.resolve(__dirname, "../../..");
   const apiServerDir = path.resolve(workspaceRoot, "artifacts/api-server");
 
