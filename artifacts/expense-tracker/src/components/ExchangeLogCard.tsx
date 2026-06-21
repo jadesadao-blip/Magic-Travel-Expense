@@ -1062,7 +1062,7 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
     isFetching: isPreviewFetching,
     dataUpdatedAt: previewUpdatedAt,
   } = useGetSettlementPreview(tripId, {
-    query: { queryKey: getGetSettlementPreviewQueryKey(tripId), enabled: !isCleared },
+    query: { queryKey: getGetSettlementPreviewQueryKey(tripId), enabled: !isCleared, refetchInterval: 30_000 },
   });
   // Always fetch summary so we have the daily breakdown regardless of trip status.
   const { data: summaryData } = useGetTripSummary(tripId, {
@@ -1553,7 +1553,7 @@ export default function ExchangeLogCard({ tripId, isLocked, canBypassLock = fals
     isFetching: isLogsFetching,
     dataUpdatedAt: logsUpdatedAt,
   } = useListExchangeLogs(tripId, {
-    query: { enabled: !!tripId, queryKey: getListExchangeLogsQueryKey(tripId) },
+    query: { enabled: !!tripId, queryKey: getListExchangeLogsQueryKey(tripId), refetchInterval: 30_000 },
   });
   const logs = logsData?.logs ?? [];
   const summary = logsData?.summary ?? [];
