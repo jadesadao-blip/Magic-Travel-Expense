@@ -131,8 +131,15 @@ jobs:
 
       # --- Full run (fallback: new branch or initial push) --------------------
 
+      # When the api-server dist was restored from cache, its type-check already
+      # ran (and passed) in a previous CI run whose key matched.  Skip it here
+      # so new-branch / initial-push runs don't redundantly re-check it.
+      - name: Lint & type-check (all packages except api-server — no base commit, api-server cached)
+        if: steps.changed.outputs.has_base == 'false' && steps.api-server-cache.outputs.cache-hit == 'true'
+        run: pnpm -r --filter "!@workspace/api-server" --if-present --parallel run check
+
       - name: Lint & type-check (all packages — no base commit)
-        if: steps.changed.outputs.has_base == 'false'
+        if: steps.changed.outputs.has_base == 'false' && steps.api-server-cache.outputs.cache-hit != 'true'
         run: pnpm run check-all
 
       - name: Unit tests (all packages — no base commit)
