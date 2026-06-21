@@ -1347,10 +1347,11 @@ export default function TripDetailScreen() {
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
               <View style={{ flexDirection: "row", gap: 8 }}>
                 {trip.categories.map((cat) => {
-                  const catPct =
+                  const catPctRaw =
                     cat.allocatedAmount > 0
-                      ? Math.min(cat.spentAmount / cat.allocatedAmount, 1)
+                      ? cat.spentAmount / cat.allocatedAmount
                       : 0;
+                  const catPct = Math.min(catPctRaw, 1);
                   const catOver = cat.spentAmount > cat.allocatedAmount;
                   const catBar = catOver
                     ? colors.destructive
@@ -1398,6 +1399,20 @@ export default function TripDetailScreen() {
                           ]}
                         />
                       </View>
+                      {cat.allocatedAmount > 0 && (
+                        <Text
+                          style={{
+                            fontFamily: "NotoSansLao_400Regular",
+                            fontSize: 10,
+                            marginTop: 3,
+                            color: catOver ? colors.destructive : colors.primary,
+                          }}
+                        >
+                          {catOver
+                            ? `${Math.round((catPctRaw - 1) * 100)}% ເກີນ`
+                            : `${Math.round(catPctRaw * 100)}% ຂອງງົບ`}
+                        </Text>
+                      )}
                     </View>
                   );
                 })}
