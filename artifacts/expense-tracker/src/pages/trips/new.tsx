@@ -697,13 +697,42 @@ export default function TripNew() {
             let autoRooms = autoAssignRooms(participants, tripNights, destType);
             if (destType === "international") {
               // Overseas room amounts are manual. When the participant set
-              // changes, rooms are re-assigned but any amount the user typed for
-              // a room whose occupants (and thus deterministic id) are unchanged
-              // must survive — only brand-new rooms start blank.
-              autoRooms = autoRooms.map((r) => {
-                const prevRoom = block.subItems.find((s) => s.id === r.id);
-                return prevRoom?.rawAmount ? { ...r, rawAmount: prevRoom.rawAmount } : r;
+              // changes, rooms are re-assigned. Strategy:
+              //  1. Rooms whose occupant set (and thus deterministic id) is
+              //     unchanged carry their typed amount forward as-is.
+              //  2. Amounts from rooms that no longer exist ("orphaned") are
+              //     summed and distributed evenly across the new rooms that
+              //     didn't get a direct carry-over, so the planner's trip-level
+              //     total is never silently discarded.
+              const prevItems = block.subItems;
+              const matchedPrevIds = new Set<string>();
+
+              const firstPass = autoRooms.map((r) => {
+                const prevRoom = prevItems.find((s) => s.id === r.id);
+                if (prevRoom?.rawAmount) {
+                  matchedPrevIds.add(prevRoom.id);
+                  return { ...r, rawAmount: prevRoom.rawAmount };
+                }
+                return r;
               });
+
+              const orphanedTotal = prevItems
+                .filter((s) => !matchedPrevIds.has(s.id) && s.rawAmount)
+                .reduce((sum, s) => {
+                  const v = parseFloat((s.rawAmount ?? "").replace(/,/g, "")) || 0;
+                  return sum + v;
+                }, 0);
+
+              const unmatched = firstPass.filter((r) => !r.rawAmount);
+              if (orphanedTotal > 0 && unmatched.length > 0) {
+                const perRoom = (orphanedTotal / unmatched.length).toFixed(2);
+                const unmatchedIds = new Set(unmatched.map((r) => r.id));
+                autoRooms = firstPass.map((r) =>
+                  unmatchedIds.has(r.id) ? { ...r, rawAmount: perRoom } : r,
+                );
+              } else {
+                autoRooms = firstPass;
+              }
             }
             const roomsChanged =
               autoRooms.length !== block.subItems.length ||
