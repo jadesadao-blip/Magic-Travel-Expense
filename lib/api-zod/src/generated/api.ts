@@ -276,6 +276,7 @@ export const GetTripResponse = zod.object({
   "rejectionNote": zod.string().nullish(),
   "noBillLimitLak": zod.number().nullish(),
   "noBillCount": zod.number().optional(),
+  "perDiemEnabled": zod.boolean().optional(),
   "topCategory": zod.object({
   "categoryName": zod.string(),
   "pct": zod.number(),

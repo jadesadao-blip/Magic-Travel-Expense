@@ -168,6 +168,7 @@ export interface Trip {
   /** @nullable */
   noBillLimitLak?: number | null;
   noBillCount?: number;
+  perDiemEnabled?: boolean;
   topCategory?: TripTopCategory;
   participants?: TripParticipant[];
   /** Role of the current authenticated user on this trip */

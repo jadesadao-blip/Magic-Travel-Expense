@@ -174,6 +174,7 @@ export function serializeTrip(
     rejectionNote: trip.rejectionNote ?? null,
     noBillLimitLak: trip.noBillLimitLak ?? null,
     noBillCount: noBillCount ?? 0,
+    perDiemEnabled: trip.perDiemEnabled,
     participants: (trip.participants as { userId: number | null; userName: string; role: string; accommodationRate: number; levelNumber?: number | null; perDiemRate?: number | null; isExternalGuest?: boolean | null }[] | null) ?? undefined,
   };
 }

@@ -155,11 +155,12 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
     if (!trip.categories) return [];
     const seen = new Set<string>();
     return trip.categories.filter((c) => {
+      if (trip.perDiemEnabled && c.categoryName.toLowerCase().includes("ອັດຕາກິນ")) return false;
       if (seen.has(c.categoryName)) return false;
       seen.add(c.categoryName);
       return true;
     });
-  }, [trip.categories]);
+  }, [trip.categories, trip.perDiemEnabled]);
 
   const defaultCategoryId = useMemo(() => {
     const vCat = displayCategories.find((c) => isAdvanceCash(c.categoryName));
