@@ -870,6 +870,61 @@ describe("GET /api/trips/:tripId/summary", () => {
   });
 
   // -------------------------------------------------------------------------
+  // budgetSummary same-name grouping — prevents double-counting
+  // -------------------------------------------------------------------------
+
+  it("budgetSummary merges same-name category rows so individually-over rows that balance out are not flagged", async () => {
+    // Two "Accommodation" rows (one per participant): one under, one over.
+    // Individually: row 2 is over budget. Merged: 400 000 vs 400 000 → balanced.
+    state.categoryRows = [
+      makeCategoryRow(1, "Accommodation", 200000),
+      makeCategoryRow(2, "Accommodation", 200000),
+    ];
+    state.spentByCategoryRows = [
+      { categoryId: 1, total: 150000 }, // under
+      { categoryId: 2, total: 250000 }, // over individually, but balanced when merged
+    ];
+    state.spentByTripRows = [{ tripId: 10, total: 400000 }];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    const bs = res.body.budgetSummary;
+    expect(bs.totalAllocatedLak).toBe(400000);
+    expect(bs.totalActualLak).toBe(400000);
+    // Merged group is exactly at budget — must NOT appear in overBudgetCategories
+    expect(bs.overBudgetCount).toBe(0);
+    expect(bs.overBudgetCategories).toHaveLength(0);
+  });
+
+  it("budgetSummary flags same-name rows as over budget when merged totals exceed allocation", async () => {
+    // Two "Accommodation" rows: combined 450 000 spent vs 400 000 allocated → 12.5 % over
+    state.categoryRows = [
+      makeCategoryRow(1, "Accommodation", 200000),
+      makeCategoryRow(2, "Accommodation", 200000),
+    ];
+    state.spentByCategoryRows = [
+      { categoryId: 1, total: 150000 },
+      { categoryId: 2, total: 300000 },
+    ];
+    state.spentByTripRows = [{ tripId: 10, total: 450000 }];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    const bs = res.body.budgetSummary;
+    expect(bs.overBudgetCount).toBe(1);
+    expect(bs.overBudgetCategories).toHaveLength(1);
+    expect(bs.overBudgetCategories[0]).toMatchObject({
+      categoryName: "Accommodation",
+      allocatedLak: 400000,
+      actualLak: 450000,
+      overageAmountLak: 50000,
+      overagePercent: 12.5,
+    });
+  });
+
+  // -------------------------------------------------------------------------
   // noBillSummary in GET /api/trips/:tripId/summary
   // -------------------------------------------------------------------------
 

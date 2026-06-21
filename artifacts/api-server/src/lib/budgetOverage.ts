@@ -85,11 +85,28 @@ export function computeBudgetWarning(
 export function computeBudgetSummary(
   categories: CategoryBudgetInput[],
 ): BudgetSummary {
+  // Merge rows that share the same categoryName before computing totals and
+  // overage — prevents double-counting when the same category name appears
+  // multiple times (e.g. one accommodation row per participant).
+  const grouped = new Map<string, { allocatedLak: number; actualLak: number }>();
+  for (const cat of categories) {
+    const existing = grouped.get(cat.categoryName);
+    if (existing) {
+      existing.allocatedLak += cat.allocatedLak;
+      existing.actualLak += cat.actualLak;
+    } else {
+      grouped.set(cat.categoryName, {
+        allocatedLak: cat.allocatedLak,
+        actualLak: cat.actualLak,
+      });
+    }
+  }
+
   let totalAllocatedLak = 0;
   let totalActualLak = 0;
   const overBudgetCategories: BudgetSummaryCategory[] = [];
 
-  for (const cat of categories) {
+  for (const [categoryName, cat] of grouped) {
     totalAllocatedLak += cat.allocatedLak;
     totalActualLak += cat.actualLak;
     if (cat.actualLak > cat.allocatedLak) {
@@ -99,7 +116,7 @@ export function computeBudgetSummary(
           ? Math.round((overageAmountLak / cat.allocatedLak) * 10000) / 100
           : 100;
       overBudgetCategories.push({
-        categoryName: cat.categoryName,
+        categoryName,
         allocatedLak: cat.allocatedLak,
         actualLak: cat.actualLak,
         overageAmountLak,

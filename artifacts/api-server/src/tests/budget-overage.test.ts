@@ -266,4 +266,67 @@ describe("computeBudgetSummary", () => {
     const names = summary.overBudgetCategories.map((c) => c.categoryName);
     expect(names).toEqual(["B", "C", "A"]);
   });
+
+  // -------------------------------------------------------------------------
+  // Same-name grouping — prevents double-counting per-participant rows
+  // -------------------------------------------------------------------------
+
+  it("merges two inputs that share a categoryName into one grouped entry", () => {
+    // Two Accommodation rows (one per participant): allocations and actuals sum
+    const summary = computeBudgetSummary([
+      { categoryName: "Accommodation", allocatedLak: 200000, actualLak: 150000 },
+      { categoryName: "Accommodation", allocatedLak: 200000, actualLak: 250000 },
+    ]);
+
+    // Totals should reflect the merged view
+    expect(summary.totalAllocatedLak).toBe(400000);
+    expect(summary.totalActualLak).toBe(400000);
+    // Combined: 400 000 spent vs 400 000 allocated → exactly at budget, not over
+    expect(summary.overBudgetCount).toBe(0);
+    expect(summary.overBudgetCategories).toHaveLength(0);
+  });
+
+  it("correctly flags a same-name group as over budget when merged totals exceed allocation", () => {
+    // Two Accommodation rows: combined 450 000 spent vs 400 000 allocated → 12.5% over
+    const summary = computeBudgetSummary([
+      { categoryName: "Accommodation", allocatedLak: 200000, actualLak: 150000 },
+      { categoryName: "Accommodation", allocatedLak: 200000, actualLak: 300000 },
+    ]);
+
+    expect(summary.overBudgetCount).toBe(1);
+    expect(summary.overBudgetCategories).toHaveLength(1);
+    expect(summary.overBudgetCategories[0]).toMatchObject({
+      categoryName: "Accommodation",
+      allocatedLak: 400000,
+      actualLak: 450000,
+      overageAmountLak: 50000,
+      overagePercent: 12.5,
+    });
+  });
+
+  it("treats groups with different names independently even if they have the same amounts", () => {
+    const summary = computeBudgetSummary([
+      { categoryName: "Meals", allocatedLak: 100000, actualLak: 120000 },
+      { categoryName: "Transport", allocatedLak: 100000, actualLak: 120000 },
+    ]);
+
+    expect(summary.overBudgetCount).toBe(2);
+    expect(summary.overBudgetCategories.map((c) => c.categoryName)).toEqual(
+      expect.arrayContaining(["Meals", "Transport"]),
+    );
+  });
+
+  it("merges three inputs sharing a name and uses the summed values for overage calculation", () => {
+    // Three per-participant Accommodation rows — only the merged total matters
+    const summary = computeBudgetSummary([
+      { categoryName: "Accommodation", allocatedLak: 100000, actualLak: 80000 },
+      { categoryName: "Accommodation", allocatedLak: 100000, actualLak: 90000 },
+      { categoryName: "Accommodation", allocatedLak: 100000, actualLak: 110000 },
+    ]);
+
+    // Total allocated: 300 000, total actual: 280 000 → under budget
+    expect(summary.totalAllocatedLak).toBe(300000);
+    expect(summary.totalActualLak).toBe(280000);
+    expect(summary.overBudgetCount).toBe(0);
+  });
 });
