@@ -11,14 +11,18 @@ import React, { useMemo, useState, useRef, useCallback, useEffect } from "react"
 import {
   ActionSheetIOS,
   ActivityIndicator,
+  Alert,
   Animated,
   FlatList,
+  KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { SkeletonBone } from "@/components/SkeletonBone";
@@ -406,6 +410,10 @@ export default function TripsScreen() {
   const [clearSheetTripId, setClearSheetTripId] = useState<number | null>(null);
   const [clearSheetVisible, setClearSheetVisible] = useState(false);
 
+  const [rejectSheetTripId, setRejectSheetTripId] = useState<number | null>(null);
+  const [rejectSheetVisible, setRejectSheetVisible] = useState(false);
+  const [rejectNote, setRejectNote] = useState("");
+
   const { mutate: transitionStatus, isPending: isTransitioning } = useTransitionTripStatus({
     mutation: {
       onSuccess: (_data, variables) => {
@@ -421,7 +429,53 @@ export default function TripsScreen() {
   }
 
   function handleReject(tripId: number) {
-    transitionStatus({ tripId, data: { status: "REJECTED" } });
+    const effectivePlatform =
+      typeof globalThis !== "undefined" &&
+      (globalThis as unknown as Record<string, string>).__testPlatform
+        ? (globalThis as unknown as Record<string, string>).__testPlatform
+        : Platform.OS;
+
+    if (effectivePlatform === "ios") {
+      Alert.prompt(
+        "ເຫດຜົນໃນການຕີກັບ",
+        "ກະລຸນາໃສ່ເຫດຜົນ (ຖ້າຕ້ອງການ)",
+        [
+          { text: "ຍົກເລີກ", style: "cancel" },
+          {
+            text: "ຕີກັບ",
+            style: "destructive",
+            onPress: (note?: string) => {
+              transitionStatus({
+                tripId,
+                data: { status: "REJECTED", reason: note?.trim() || undefined },
+              });
+            },
+          },
+        ],
+        "plain-text",
+        "",
+      );
+    } else {
+      setRejectNote("");
+      setRejectSheetTripId(tripId);
+      setRejectSheetVisible(true);
+    }
+  }
+
+  function handleRejectConfirm() {
+    if (!rejectSheetTripId) return;
+    const tripId = rejectSheetTripId;
+    const note = rejectNote.trim() || undefined;
+    setRejectSheetVisible(false);
+    setRejectSheetTripId(null);
+    setRejectNote("");
+    transitionStatus({ tripId, data: { status: "REJECTED", reason: note } });
+  }
+
+  function handleRejectCancel() {
+    setRejectSheetVisible(false);
+    setRejectSheetTripId(null);
+    setRejectNote("");
   }
 
   function handleClear(tripId: number) {
@@ -617,6 +671,139 @@ export default function TripsScreen() {
         cancelButtonIndex={0}
         onPress={handleClearSheetSelect}
       />
+
+      <Modal
+        transparent
+        visible={rejectSheetVisible}
+        animationType="slide"
+        onRequestClose={handleRejectCancel}
+        statusBarTranslucent
+      >
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
+          <Pressable
+            style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.45)" }}
+            onPress={handleRejectCancel}
+          />
+          <View
+            style={{
+              backgroundColor: colors.card,
+              borderTopLeftRadius: 16,
+              borderTopRightRadius: 16,
+              borderTopWidth: 1,
+              borderLeftWidth: 1,
+              borderRightWidth: 1,
+              borderColor: colors.border,
+              paddingTop: 12,
+              paddingHorizontal: 20,
+              paddingBottom: insets.bottom + 16,
+            }}
+          >
+            <View
+              style={{
+                alignSelf: "center",
+                width: 36,
+                height: 4,
+                borderRadius: 2,
+                backgroundColor: colors.border,
+                marginBottom: 16,
+              }}
+            />
+            <Text
+              style={{
+                fontFamily: "NotoSansLao_700Bold",
+                fontSize: 16,
+                color: colors.foreground,
+                marginBottom: 6,
+              }}
+            >
+              ເຫດຜົນໃນການຕີກັບ
+            </Text>
+            <Text
+              style={{
+                fontFamily: "NotoSansLao_400Regular",
+                fontSize: 13,
+                color: colors.mutedForeground,
+                marginBottom: 12,
+              }}
+            >
+              ກະລຸນາໃສ່ເຫດຜົນ (ຖ້າຕ້ອງການ)
+            </Text>
+            <TextInput
+              testID="reject-note-input"
+              value={rejectNote}
+              onChangeText={setRejectNote}
+              placeholder="ເຫດຜົນ..."
+              placeholderTextColor={colors.mutedForeground}
+              multiline
+              numberOfLines={3}
+              style={{
+                backgroundColor: colors.background,
+                borderWidth: 1,
+                borderColor: colors.border,
+                borderRadius: colors.radius,
+                paddingHorizontal: 12,
+                paddingVertical: 10,
+                fontFamily: "NotoSansLao_400Regular",
+                fontSize: 14,
+                color: colors.foreground,
+                minHeight: 80,
+                textAlignVertical: "top",
+                marginBottom: 16,
+              }}
+              autoFocus
+            />
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <Pressable
+                testID="reject-cancel-btn"
+                onPress={handleRejectCancel}
+                style={({ pressed }) => ({
+                  flex: 1,
+                  paddingVertical: 13,
+                  borderRadius: colors.radius,
+                  backgroundColor: colors.secondary,
+                  alignItems: "center",
+                  opacity: pressed ? 0.7 : 1,
+                })}
+              >
+                <Text
+                  style={{
+                    fontFamily: "NotoSansLao_500Medium",
+                    fontSize: 15,
+                    color: colors.foreground,
+                  }}
+                >
+                  ຍົກເລີກ
+                </Text>
+              </Pressable>
+              <Pressable
+                testID="reject-confirm-btn"
+                onPress={handleRejectConfirm}
+                style={({ pressed }) => ({
+                  flex: 1,
+                  paddingVertical: 13,
+                  borderRadius: colors.radius,
+                  backgroundColor: colors.destructive,
+                  alignItems: "center",
+                  opacity: pressed ? 0.7 : 1,
+                })}
+              >
+                <Text
+                  style={{
+                    fontFamily: "NotoSansLao_500Medium",
+                    fontSize: 15,
+                    color: "#fff",
+                  }}
+                >
+                  ຕີກັບ
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }
