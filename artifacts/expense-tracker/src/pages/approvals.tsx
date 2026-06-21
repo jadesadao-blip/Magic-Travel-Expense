@@ -3,9 +3,10 @@ import { Link } from "wouter";
 import { useListTrips, getListTripsQueryKey } from "@workspace/api-client-react";
 import type { Trip } from "@workspace/api-client-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
 import { format } from "date-fns";
 import { parseLocalDate } from "@/lib/date";
-import { CheckCircle, MapPin, Calendar, User } from "lucide-react";
+import { CheckCircle, MapPin, Calendar, User, FileX, Loader2 } from "lucide-react";
 import { useLastRefreshed } from "@/hooks/use-refetch-indicator";
 import { RefreshIndicator } from "@/components/RefreshIndicator";
 
@@ -19,7 +20,7 @@ const formatMoney = (val: number) =>
     .replace("LAK", "₭");
 
 export default function ApprovalsPage() {
-  const { data: tripsPage, isLoading, isFetching, dataUpdatedAt } = useListTrips(undefined, {
+  const { data: tripsPage, isLoading, isError, isFetching, dataUpdatedAt, refetch } = useListTrips(undefined, {
     query: { queryKey: getListTripsQueryKey(), refetchInterval: 30_000 },
   });
   const refreshIndicator = useLastRefreshed(isFetching, dataUpdatedAt ?? 0);
@@ -34,6 +35,40 @@ export default function ApprovalsPage() {
         {[1, 2, 3].map((i) => (
           <Skeleton key={i} className="h-28 w-full rounded-xl" />
         ))}
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div
+        data-testid="approvals-error"
+        className="py-16 flex flex-col items-center justify-center text-center px-4 border border-dashed border-destructive/40 rounded-xl bg-destructive/5"
+      >
+        <div className="w-16 h-16 rounded-full bg-destructive/10 flex items-center justify-center mb-4">
+          <FileX className="w-8 h-8 text-destructive" />
+        </div>
+        <h3 className="text-base font-bold mb-1.5 text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</h3>
+        <p className="text-sm text-muted-foreground max-w-xs">
+          ເກີດຄວາມຜິດພາດໃນການດຶງຂໍ້ມູນລາຍການ. ກະລຸນາລອງໃໝ່ອີກຄັ້ງ.
+        </p>
+        <Button
+          variant="outline"
+          size="sm"
+          className="mt-4"
+          onClick={() => refetch()}
+          disabled={isFetching}
+          data-testid="approvals-retry-button"
+        >
+          {isFetching ? (
+            <>
+              <Loader2 className="w-3 h-3 animate-spin mr-1.5" />
+              ກຳລັງໂຫຼດ…
+            </>
+          ) : (
+            "ລອງໃໝ່"
+          )}
+        </Button>
       </div>
     );
   }

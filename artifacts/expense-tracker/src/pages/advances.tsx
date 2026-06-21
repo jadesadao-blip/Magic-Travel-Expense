@@ -2,8 +2,9 @@ import React from "react";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { useGetCurrentUser } from "@workspace/api-client-react";
-import { ArrowLeft, ShieldAlert, Wallet, TrendingUp, Clock, CheckCircle } from "lucide-react";
+import { ArrowLeft, ShieldAlert, Wallet, TrendingUp, Clock, CheckCircle, FileX, Loader2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { parseLocalDate } from "@/lib/date";
 import { useLastRefreshed } from "@/hooks/use-refetch-indicator";
 import { RefreshIndicator } from "@/components/RefreshIndicator";
@@ -110,7 +111,7 @@ export default function AdvancesPage() {
     currentUser?.role === "FINANCE" ||
     currentUser?.role === "ADMIN";
 
-  const { data: entries = [], isLoading, isError, error, isFetching, dataUpdatedAt } = useQuery<AdvanceEntry[]>({
+  const { data: entries = [], isLoading, isError, error, isFetching, dataUpdatedAt, refetch } = useQuery<AdvanceEntry[]>({
     queryKey: ["/api/advances"],
     queryFn: fetchAdvances,
     enabled: canAccess,
@@ -216,12 +217,34 @@ export default function AdvancesPage() {
           )}
 
           {!isLoading && isError && (
-            <div className="flex flex-col items-center gap-3 py-16 text-center px-4" role="alert">
-              <ShieldAlert className="w-10 h-10 text-destructive/60" />
-              <p className="text-sm font-semibold text-foreground">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
-              <p className="text-xs text-muted-foreground">
-                {error instanceof Error ? error.message : "ເກີດຂໍ້ຜິດພາດ, ກະລຸນາລອງໃໝ່"}
+            <div
+              data-testid="advances-error"
+              className="py-16 flex flex-col items-center justify-center text-center px-4"
+            >
+              <div className="w-16 h-16 rounded-full bg-destructive/10 flex items-center justify-center mb-4">
+                <FileX className="w-8 h-8 text-destructive" />
+              </div>
+              <h3 className="text-base font-bold mb-1.5 text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</h3>
+              <p className="text-sm text-muted-foreground max-w-xs">
+                {error instanceof Error ? error.message : "ເກີດຄວາມຜິດພາດໃນການດຶງຂໍ້ມູນ Advance. ກະລຸນາລອງໃໝ່ອີກຄັ້ງ."}
               </p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-4"
+                onClick={() => refetch()}
+                disabled={isFetching}
+                data-testid="advances-retry-button"
+              >
+                {isFetching ? (
+                  <>
+                    <Loader2 className="w-3 h-3 animate-spin mr-1.5" />
+                    ກຳລັງໂຫຼດ…
+                  </>
+                ) : (
+                  "ລອງໃໝ່"
+                )}
+              </Button>
             </div>
           )}
 
