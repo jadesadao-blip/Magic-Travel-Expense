@@ -1608,7 +1608,14 @@ export default function TripDetailScreen() {
               </Text>
             </View>
             {[...statusHistory]
-              .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+              .sort((a, b) => {
+                const safeTs = (v: string | null | undefined): number => {
+                  if (v == null) return 0;
+                  const ms = new Date(v).getTime();
+                  return isNaN(ms) ? 0 : ms;
+                };
+                return safeTs(a.createdAt) - safeTs(b.createdAt);
+              })
               .map((item, idx, sorted) => (
               <View key={item.id}>
                 {idx > 0 && (

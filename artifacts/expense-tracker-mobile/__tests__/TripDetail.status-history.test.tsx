@@ -406,6 +406,103 @@ describe("TripDetailPage — status history panel (empty history)", () => {
   });
 });
 
+describe("TripDetailPage — status history sort with missing/invalid timestamps", () => {
+  /**
+   * Verifies that the sort is safe when one or more entries have a null,
+   * undefined, or non-date createdAt value.  The bad entry should not crash
+   * the component and should be placed predictably (treated as epoch 0, so
+   * it appears before entries with a real timestamp).
+   */
+  const VALID_ENTRY = {
+    id: 20,
+    tripId: 42,
+    fromStatus: "DRAFT",
+    toStatus: "ACTIVE",
+    changedByName: "Valid User",
+    createdAt: "2026-06-10T10:00:00",
+    note: null,
+  };
+  const NULL_ENTRY = {
+    id: 21,
+    tripId: 42,
+    fromStatus: "ACTIVE",
+    toStatus: "SUBMITTED",
+    changedByName: "Null User",
+    createdAt: null as unknown as string,
+    note: null,
+  };
+  const INVALID_ENTRY = {
+    id: 22,
+    tripId: 42,
+    fromStatus: "SUBMITTED",
+    toStatus: "APPROVED",
+    changedByName: "Invalid User",
+    createdAt: "not-a-date",
+    note: null,
+  };
+
+  let renderer: ReturnType<typeof create>;
+
+  beforeAll(() => {
+    const noopAnimation = { start: jest.fn() };
+    jest
+      .spyOn(Animated, "timing")
+      .mockReturnValue(noopAnimation as unknown as Animated.CompositeAnimation);
+    jest
+      .spyOn(Animated, "parallel")
+      .mockReturnValue(noopAnimation as unknown as Animated.CompositeAnimation);
+  });
+
+  afterAll(() => {
+    jest.restoreAllMocks();
+  });
+
+  beforeEach(async () => {
+    mockCurrentTrip = MOCK_TRIP;
+    // Supply entries in an order that forces the safe sort to handle bad values.
+    mockCurrentHistory = [VALID_ENTRY, NULL_ENTRY, INVALID_ENTRY] as typeof HISTORY_ITEMS;
+    jest.clearAllMocks();
+    await act(async () => {
+      renderer = create(<TripDetailPage />);
+      await flushPromises();
+    });
+  });
+
+  it("does not crash when one entry has a null createdAt", () => {
+    const historyPanels = renderer.root.findAllByProps({
+      testID: "trip-status-history",
+    });
+    expect(historyPanels.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("renders all three entries including those with bad timestamps", () => {
+    const texts = collectTexts(renderer);
+    expect(texts).toContain("Valid User");
+    expect(texts).toContain("Null User");
+    expect(texts).toContain("Invalid User");
+  });
+
+  it("places the null-timestamp entry before the valid-timestamp entry (epoch fallback)", () => {
+    const texts = collectTexts(renderer);
+    const nullIdx = texts.indexOf("Null User");
+    const validIdx = texts.indexOf("Valid User");
+    expect(nullIdx).toBeGreaterThanOrEqual(0);
+    expect(validIdx).toBeGreaterThanOrEqual(0);
+    // null → epoch 0, so it sorts before the 2026 entry
+    expect(nullIdx).toBeLessThan(validIdx);
+  });
+
+  it("places the invalid-timestamp entry before the valid-timestamp entry (epoch fallback)", () => {
+    const texts = collectTexts(renderer);
+    const invalidIdx = texts.indexOf("Invalid User");
+    const validIdx = texts.indexOf("Valid User");
+    expect(invalidIdx).toBeGreaterThanOrEqual(0);
+    expect(validIdx).toBeGreaterThanOrEqual(0);
+    // "not-a-date" → NaN → epoch 0, so it sorts before the 2026 entry
+    expect(invalidIdx).toBeLessThan(validIdx);
+  });
+});
+
 describe("TripDetailPage — rejection banner", () => {
   let renderer: ReturnType<typeof create>;
 
