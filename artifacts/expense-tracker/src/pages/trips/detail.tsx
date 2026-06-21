@@ -2020,7 +2020,10 @@ export default function TripDetail() {
             </div>
           </div>
           <div className="space-y-0 divide-y divide-border/20">
-            {statusHistory.map((item, idx) => {
+            {statusHistory
+              .slice()
+              .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+              .map((item, idx, arr) => {
               const statusLabels: Record<string, string> = {
                 DRAFT:     "ຮ່າງ",
                 ACTIVE:    "ກຳລັງເດີນທາງ",
@@ -2046,7 +2049,7 @@ export default function TripDetail() {
                 catch { return item.createdAt; }
               })();
               return (
-                <div key={item.id} className={`py-3 first:pt-0 last:pb-0 space-y-1.5 rounded-sm${idx === statusHistory.length - 1 ? " animate-status-entry-in" : ""}`}>
+                <div key={item.id} data-testid={`history-item-${item.id}`} className={`py-3 first:pt-0 last:pb-0 space-y-1.5 rounded-sm${idx === arr.length - 1 ? " animate-status-entry-in" : ""}`}>
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className={`text-xs font-semibold ${fromColor}`}>{fromLabel}</span>
                     <ArrowRight className="w-3 h-3 text-muted-foreground/50 shrink-0" />
