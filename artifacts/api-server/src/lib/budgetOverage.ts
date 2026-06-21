@@ -1,9 +1,18 @@
+export type BudgetWarningRow = {
+  subItem: string | null;
+  allocatedLak: number;
+  actualLak: number;
+  overageAmountLak: number;
+  overagePercent: number;
+};
+
 export type BudgetWarning = {
   categoryName: string;
   allocatedLak: number;
   actualLak: number;
   overageAmountLak: number;
   overagePercent: number;
+  rows: BudgetWarningRow[];
 };
 
 export type BudgetSummaryCategory = {
@@ -28,8 +37,15 @@ export type CategoryBudgetInput = {
   actualLak: number;
 };
 
+export type CategoryBudgetRowInput = {
+  subItem: string | null;
+  allocatedLak: number;
+  actualLak: number;
+};
+
 export function computeBudgetWarning(
   input: CategoryBudgetInput,
+  rows?: CategoryBudgetRowInput[],
 ): BudgetWarning | null {
   if (input.actualLak <= input.allocatedLak) return null;
   const overageAmountLak = input.actualLak - input.allocatedLak;
@@ -37,12 +53,32 @@ export function computeBudgetWarning(
     input.allocatedLak > 0
       ? Math.round((overageAmountLak / input.allocatedLak) * 10000) / 100
       : 100;
+
+  const warningRows: BudgetWarningRow[] = (rows ?? [])
+    .filter((r) => r.actualLak > r.allocatedLak)
+    .map((r) => {
+      const rowOverage = r.actualLak - r.allocatedLak;
+      const rowOveragePct =
+        r.allocatedLak > 0
+          ? Math.round((rowOverage / r.allocatedLak) * 10000) / 100
+          : 100;
+      return {
+        subItem: r.subItem,
+        allocatedLak: r.allocatedLak,
+        actualLak: r.actualLak,
+        overageAmountLak: rowOverage,
+        overagePercent: rowOveragePct,
+      };
+    })
+    .sort((a, b) => b.overagePercent - a.overagePercent);
+
   return {
     categoryName: input.categoryName,
     allocatedLak: input.allocatedLak,
     actualLak: input.actualLak,
     overageAmountLak,
     overagePercent,
+    rows: warningRows,
   };
 }
 

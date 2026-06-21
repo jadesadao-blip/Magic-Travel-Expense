@@ -220,7 +220,20 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
           toast({
             variant: "destructive",
             title: `⚠️ ເກີນງົບ: ${w.categoryName ?? "ໝວດໝູ່"}`,
-            description: `ໃຊ້ ${actual} / ງົບ ${allocated} (+${w.overagePercent}%)`,
+            description: (
+              <div className="space-y-1">
+                <p>{`ໃຊ້ ${actual} / ງົບ ${allocated} (+${w.overagePercent}%)`}</p>
+                {w.rows && w.rows.length > 0 && (
+                  <ul className="mt-1 space-y-0.5 text-xs opacity-90">
+                    {w.rows.map((r, i) => (
+                      <li key={i}>
+                        {`• ${r.subItem ?? "ລາຍການ"}: ໃຊ້ ${formatMoney(r.actualLak)} / ງົບ ${formatMoney(r.allocatedLak)} (+${r.overagePercent}%)`}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ),
             duration: Infinity,
           });
         }

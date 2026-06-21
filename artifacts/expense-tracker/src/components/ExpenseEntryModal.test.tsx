@@ -30,9 +30,15 @@
  */
 
 import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, within, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+
+function descriptionText(description: unknown): string {
+  if (React.isValidElement(description)) return renderToStaticMarkup(description);
+  return String(description);
+}
 
 // ---------------------------------------------------------------------------
 // Shared mock handles — hoisted so the vi.mock factory below can reference them.
@@ -687,7 +693,7 @@ describe("ExpenseEntryModal — budget warning toast", () => {
       const warning = calls.find(
         (c) => c.variant === "destructive" && String(c.title).includes("ເກີນງົບ"),
       );
-      expect(String(warning?.description)).toContain("50%");
+      expect(descriptionText(warning?.description)).toContain("50%");
     });
   });
 
@@ -808,7 +814,7 @@ describe("ExpenseEntryModal — budget warning toast", () => {
       );
       expect(warning).toBeDefined();
       expect(String(warning!.title)).toContain("Miscellaneous");
-      expect(String(warning!.description)).toContain("100%");
+      expect(descriptionText(warning!.description)).toContain("100%");
       expect(warning!.duration).toBe(Infinity);
     });
   });

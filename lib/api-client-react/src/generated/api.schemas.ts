@@ -332,6 +332,13 @@ export interface Expense {
     actualLak: number;
     overageAmountLak: number;
     overagePercent: number;
+    rows: {
+      subItem: string | null;
+      allocatedLak: number;
+      actualLak: number;
+      overageAmountLak: number;
+      overagePercent: number;
+    }[];
   };
 }
 

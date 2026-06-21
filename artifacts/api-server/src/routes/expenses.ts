@@ -328,6 +328,7 @@ router.post(
       const sameName = await db
         .select({
           id: budgetCategoriesTable.id,
+          subItem: budgetCategoriesTable.subItem,
           allocatedAmount: budgetCategoriesTable.allocatedAmount,
           rateSnapshot: budgetCategoriesTable.rateSnapshot,
         })
@@ -339,15 +340,14 @@ router.post(
           ),
         );
       if (sameName.length > 0) {
-        const allocatedLak = sameName.reduce(
-          (sum, r) => sum + Number(r.allocatedAmount) * (r.rateSnapshot ?? 1),
-          0,
-        );
-        const actualLak = sameName.reduce(
-          (sum, r) => sum + (catSpentMap.get(r.id) ?? 0),
-          0,
-        );
-        const warning = computeBudgetWarning({ categoryName: cName, allocatedLak, actualLak });
+        const rowInputs = sameName.map((r) => ({
+          subItem: r.subItem ?? null,
+          allocatedLak: Number(r.allocatedAmount) * (r.rateSnapshot ?? 1),
+          actualLak: catSpentMap.get(r.id) ?? 0,
+        }));
+        const allocatedLak = rowInputs.reduce((sum, r) => sum + r.allocatedLak, 0);
+        const actualLak = rowInputs.reduce((sum, r) => sum + r.actualLak, 0);
+        const warning = computeBudgetWarning({ categoryName: cName, allocatedLak, actualLak }, rowInputs);
         if (warning) responseBody.budgetWarning = warning;
       }
     }
@@ -570,6 +570,7 @@ router.patch(
       const sameName = await db
         .select({
           id: budgetCategoriesTable.id,
+          subItem: budgetCategoriesTable.subItem,
           allocatedAmount: budgetCategoriesTable.allocatedAmount,
           rateSnapshot: budgetCategoriesTable.rateSnapshot,
         })
@@ -581,15 +582,14 @@ router.patch(
           ),
         );
       if (sameName.length > 0) {
-        const allocatedLak = sameName.reduce(
-          (sum, r) => sum + Number(r.allocatedAmount) * (r.rateSnapshot ?? 1),
-          0,
-        );
-        const actualLak = sameName.reduce(
-          (sum, r) => sum + (catSpentMap.get(r.id) ?? 0),
-          0,
-        );
-        const warning = computeBudgetWarning({ categoryName: cName, allocatedLak, actualLak });
+        const rowInputs = sameName.map((r) => ({
+          subItem: r.subItem ?? null,
+          allocatedLak: Number(r.allocatedAmount) * (r.rateSnapshot ?? 1),
+          actualLak: catSpentMap.get(r.id) ?? 0,
+        }));
+        const allocatedLak = rowInputs.reduce((sum, r) => sum + r.allocatedLak, 0);
+        const actualLak = rowInputs.reduce((sum, r) => sum + r.actualLak, 0);
+        const warning = computeBudgetWarning({ categoryName: cName, allocatedLak, actualLak }, rowInputs);
         if (warning) patchResponseBody.budgetWarning = warning;
       }
     }
