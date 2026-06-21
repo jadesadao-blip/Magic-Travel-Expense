@@ -1,10 +1,17 @@
-import { useInfiniteListTrips } from "@workspace/api-client-react";
+import {
+  useInfiniteListTrips,
+  useGetCurrentUser,
+  useTransitionTripStatus,
+  getInfiniteListTripsQueryKey,
+} from "@workspace/api-client-react";
 import type { Trip } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useRef, useCallback, useEffect } from "react";
 import {
+  ActionSheetIOS,
   ActivityIndicator,
+  Animated,
   FlatList,
   Platform,
   Pressable,
@@ -17,6 +24,8 @@ import {
 import { SkeletonBone } from "@/components/SkeletonBone";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
+import { useQueryClient } from "@tanstack/react-query";
+import { AndroidActionSheet } from "@/components/AndroidActionSheet";
 
 type TripStatus = "ALL" | "DRAFT" | "ACTIVE" | "SUBMITTED" | "APPROVED" | "CLEARED" | "REJECTED" | "OVER_BUDGET";
 
@@ -27,6 +36,21 @@ const FILTERS: { label: string; value: TripStatus }[] = [
   { label: "ສະສາງສຳເລັດ", value: "CLEARED" },
   { label: "ຕ້ອງແກ້ໄຂ", value: "REJECTED" },
   { label: "ເກີນງົບ", value: "OVER_BUDGET" },
+];
+
+const STATUS_LABELS: Record<string, string> = {
+  DRAFT:     "ຮ່າງ",
+  ACTIVE:    "ກຳລັງເດີນທາງ",
+  SUBMITTED: "ລໍຖ້າອະນຸມັດ",
+  APPROVED:  "ອະນຸມັດແລ້ວ",
+  CLEARED:   "ສະສາງສຳເລັດ",
+  REJECTED:  "ຕີກັບ",
+};
+
+const PAYMENT_OPTIONS = [
+  { label: "ເງິນສົດ", value: "CASH" as const },
+  { label: "ໂອນທະນາຄານ", value: "BANK_TRANSFER" as const },
+  { label: "ຫັກເງິນເດືອນ", value: "SALARY_DEDUCTION" as const },
 ];
 
 function formatLak(amount: number): string {
@@ -107,7 +131,25 @@ function TripListSkeleton() {
   );
 }
 
-function TripCard({ trip, onPress }: { trip: Trip; onPress: () => void }) {
+function TripCard({
+  trip,
+  onPress,
+  isManager,
+  isFinance,
+  onApprove,
+  onReject,
+  onClear,
+  isTransitioning,
+}: {
+  trip: Trip;
+  onPress: () => void;
+  isManager: boolean;
+  isFinance: boolean;
+  onApprove?: (tripId: number) => void;
+  onReject?: (tripId: number) => void;
+  onClear?: (tripId: number) => void;
+  isTransitioning?: boolean;
+}) {
   const colors = useColors();
   const s = cardStyles(colors);
   const pct = trip.totalBudget > 0 ? Math.min(trip.totalSpent / trip.totalBudget, 1) : 0;
@@ -119,6 +161,9 @@ function TripCard({ trip, onPress }: { trip: Trip; onPress: () => void }) {
     : pct > 0.85
     ? colors.warning
     : colors.success;
+
+  const showApproveReject = isManager && trip.status === "SUBMITTED";
+  const showClear = isFinance && trip.status === "APPROVED";
 
   return (
     <Pressable
@@ -213,7 +258,117 @@ function TripCard({ trip, onPress }: { trip: Trip; onPress: () => void }) {
           </Text>
         </View>
       )}
+
+      {(showApproveReject || showClear) && (
+        <View style={s.actionRow}>
+          {showApproveReject && (
+            <>
+              <Pressable
+                testID={`btn-approve-trip-${trip.id}`}
+                style={({ pressed }) => [
+                  s.actionBtn,
+                  s.actionBtnApprove,
+                  (pressed || isTransitioning) && { opacity: 0.7 },
+                ]}
+                onPress={(e) => {
+                  e.stopPropagation?.();
+                  onApprove?.(trip.id);
+                }}
+                disabled={isTransitioning}
+              >
+                {isTransitioning ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Feather name="check" size={13} color="#fff" />
+                )}
+                <Text style={s.actionBtnText}>ອະນຸມັດ</Text>
+              </Pressable>
+              <Pressable
+                testID={`btn-reject-trip-${trip.id}`}
+                style={({ pressed }) => [
+                  s.actionBtn,
+                  s.actionBtnReject,
+                  (pressed || isTransitioning) && { opacity: 0.7 },
+                ]}
+                onPress={(e) => {
+                  e.stopPropagation?.();
+                  onReject?.(trip.id);
+                }}
+                disabled={isTransitioning}
+              >
+                <Feather name="x" size={13} color="#fff" />
+                <Text style={s.actionBtnText}>ຕີກັບ</Text>
+              </Pressable>
+            </>
+          )}
+          {showClear && (
+            <Pressable
+              testID={`btn-clear-trip-${trip.id}`}
+              style={({ pressed }) => [
+                s.actionBtn,
+                s.actionBtnClear,
+                (pressed || isTransitioning) && { opacity: 0.7 },
+              ]}
+              onPress={(e) => {
+                e.stopPropagation?.();
+                onClear?.(trip.id);
+              }}
+              disabled={isTransitioning}
+            >
+              {isTransitioning ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <Feather name="check-circle" size={13} color="#fff" />
+              )}
+              <Text style={s.actionBtnText}>ສະສາງ</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
     </Pressable>
+  );
+}
+
+function StatusToast({
+  message,
+  opacity,
+}: {
+  message: string | null;
+  opacity: Animated.Value;
+}) {
+  const colors = useColors();
+  if (!message) return null;
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        bottom: 110,
+        left: 24,
+        right: 24,
+        opacity,
+        backgroundColor: colors.foreground,
+        borderRadius: colors.radius,
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        zIndex: 100,
+      }}
+    >
+      <Feather name="check-circle" size={16} color={colors.background} />
+      <Text
+        style={{
+          fontFamily: "NotoSansLao_500Medium",
+          fontSize: 14,
+          color: colors.background,
+          flex: 1,
+        }}
+      >
+        {message}
+      </Text>
+    </Animated.View>
   );
 }
 
@@ -221,7 +376,98 @@ export default function TripsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [filter, setFilter] = useState<TripStatus>("ALL");
+
+  const { data: currentUser } = useGetCurrentUser();
+  const isSuperAdmin = currentUser?.role === "SUPER_ADMIN";
+  const isManager = currentUser?.role === "PRESIDENT" || currentUser?.role === "ADMIN" || isSuperAdmin;
+  const isFinance = currentUser?.role === "FINANCE" || currentUser?.role === "ADMIN" || isSuperAdmin;
+
+  const toastOpacity = useRef(new Animated.Value(0)).current;
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = useCallback(
+    (label: string) => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      setToastMessage(label);
+      toastOpacity.setValue(0);
+      Animated.timing(toastOpacity, { toValue: 1, duration: 200, useNativeDriver: true }).start();
+      toastTimerRef.current = setTimeout(() => {
+        Animated.timing(toastOpacity, { toValue: 0, duration: 300, useNativeDriver: true }).start();
+      }, 3000);
+    },
+    [toastOpacity],
+  );
+
+  useEffect(() => () => { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); }, []);
+
+  const [clearSheetTripId, setClearSheetTripId] = useState<number | null>(null);
+  const [clearSheetVisible, setClearSheetVisible] = useState(false);
+
+  const { mutate: transitionStatus, isPending: isTransitioning } = useTransitionTripStatus({
+    mutation: {
+      onSuccess: (_data, variables) => {
+        queryClient.invalidateQueries({ queryKey: getInfiniteListTripsQueryKey() });
+        const toStatus = (variables as { data: { status: string } }).data.status;
+        showToast(STATUS_LABELS[toStatus] ?? toStatus);
+      },
+    },
+  });
+
+  function handleApprove(tripId: number) {
+    transitionStatus({ tripId, data: { status: "APPROVED" } });
+  }
+
+  function handleReject(tripId: number) {
+    transitionStatus({ tripId, data: { status: "REJECTED" } });
+  }
+
+  function handleClear(tripId: number) {
+    setClearSheetTripId(tripId);
+    const effectivePlatform =
+      typeof globalThis !== "undefined" &&
+      (globalThis as unknown as Record<string, string>).__testPlatform
+        ? (globalThis as unknown as Record<string, string>).__testPlatform
+        : Platform.OS;
+
+    if (effectivePlatform === "ios") {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          title: "ເລືອກວິທີການຈ່າຍເງິນ",
+          options: ["ຍົກເລີກ", "ເງິນສົດ", "ໂອນທະນາຄານ", "ຫັກເງິນເດືອນ"],
+          cancelButtonIndex: 0,
+        },
+        (idx) => {
+          if (idx === 0) { setClearSheetTripId(null); return; }
+          const method = PAYMENT_OPTIONS[idx - 1]?.value;
+          if (method) {
+            transitionStatus({ tripId, data: { status: "CLEARED", paymentMethod: method } });
+          }
+          setClearSheetTripId(null);
+        },
+      );
+    } else {
+      setClearSheetVisible(true);
+    }
+  }
+
+  function handleClearSheetSelect(index: number) {
+    setClearSheetVisible(false);
+    if (index === 0 || !clearSheetTripId) {
+      setClearSheetTripId(null);
+      return;
+    }
+    const method = PAYMENT_OPTIONS[index - 1]?.value;
+    if (method && clearSheetTripId) {
+      transitionStatus({
+        tripId: clearSheetTripId,
+        data: { status: "CLEARED", paymentMethod: method },
+      });
+    }
+    setClearSheetTripId(null);
+  }
 
   const {
     data: paginatedData,
@@ -315,6 +561,12 @@ export default function TripsScreen() {
             <TripCard
               trip={item}
               onPress={() => router.push(`/(home)/trip/${item.id}` as never)}
+              isManager={isManager}
+              isFinance={isFinance}
+              onApprove={handleApprove}
+              onReject={handleReject}
+              onClear={handleClear}
+              isTransitioning={isTransitioning}
             />
           )}
           contentContainerStyle={{
@@ -355,6 +607,16 @@ export default function TripsScreen() {
           }
         />
       )}
+
+      <StatusToast message={toastMessage} opacity={toastOpacity} />
+
+      <AndroidActionSheet
+        visible={clearSheetVisible}
+        title="ເລືອກວິທີການຈ່າຍເງິນ"
+        options={["ຍົກເລີກ", "ເງິນສົດ", "ໂອນທະນາຄານ", "ຫັກເງິນເດືອນ"]}
+        cancelButtonIndex={0}
+        onPress={handleClearSheetSelect}
+      />
     </View>
   );
 }
@@ -576,6 +838,38 @@ function cardStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
     topCategoryPct: {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 11,
+    },
+    actionRow: {
+      flexDirection: "row",
+      gap: 8,
+      marginTop: 10,
+      paddingTop: 10,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.border,
+    },
+    actionBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: colors.radius,
+      flex: 1,
+      justifyContent: "center",
+    },
+    actionBtnApprove: {
+      backgroundColor: colors.success,
+    },
+    actionBtnReject: {
+      backgroundColor: colors.destructive,
+    },
+    actionBtnClear: {
+      backgroundColor: "#ca8a04",
+    },
+    actionBtnText: {
+      fontFamily: "NotoSansLao_600SemiBold",
+      fontSize: 13,
+      color: "#fff",
     },
   });
 }
