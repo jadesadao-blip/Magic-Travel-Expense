@@ -42,15 +42,31 @@ _Populate as you build — explicit user instructions worth remembering across s
 
 The web app's Playwright suite lives in `artifacts/expense-tracker/e2e/`.
 
-```bash
-# 1. Install the Playwright Chromium browser (once per environment / after Playwright upgrades)
-pnpm --filter @workspace/expense-tracker playwright:install
+### One-liner (fresh clone / clean environment)
 
-# 2. Run the suite (the dev server must already be running)
-pnpm --filter @workspace/expense-tracker test:e2e
+```bash
+# From a fresh clone, this single command does everything:
+#   1. Installs all workspace dependencies (pnpm install)
+#   2. Installs the Playwright Chromium browser
+#   3. Seeds the test users into Clerk + the app DB
+#   4. Builds shared libs + the API server (via globalSetup)
+#   5. Starts the API server and Vite dev server
+#   6. Runs the full Playwright suite
+pnpm run e2e
 ```
 
-The `e2e-expense-tracker` workflow runs both steps automatically.
+### Step-by-step (incremental / already seeded)
+
+```bash
+# Install the Playwright Chromium browser (once per environment / after Playwright upgrades)
+pnpm --filter @workspace/expense-tracker run playwright:install
+
+# Seed test users (once, or after --reset to restore the known-good password)
+pnpm run dev:seed
+
+# Run the suite — builds and starts servers automatically via globalSetup + webServer
+pnpm --filter @workspace/expense-tracker run test:e2e
+```
 
 **NixOS note:** `playwright.config.ts` auto-detects the Nix-installed system Chromium
 (`chromium-browser` / `chromium`) and prefers it over Playwright's downloaded binary.

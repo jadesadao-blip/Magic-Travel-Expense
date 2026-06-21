@@ -19,7 +19,8 @@
     "dev:full": "pnpm -r --filter \"./artifacts/**\" --parallel --if-present run dev:full",
     "test:ci": "pnpm run typecheck && pnpm run check-all && pnpm -r --filter \"./artifacts/**\" --if-present run test:ci",
     "dev:seed": "pnpm --filter @workspace/scripts run seed-test-users",
-    "dev:seed:reset": "pnpm --filter @workspace/scripts run seed-test-users -- --reset"
+    "dev:seed:reset": "pnpm --filter @workspace/scripts run seed-test-users -- --reset",
+    "e2e": "pnpm install --frozen-lockfile && pnpm --filter @workspace/expense-tracker run playwright:install && pnpm run dev:seed && pnpm --filter @workspace/expense-tracker run test:e2e"
   },
   "private": true,
   "devDependencies": {
