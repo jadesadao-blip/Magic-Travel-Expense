@@ -14,8 +14,6 @@ import { calculatePerDiem, isFemaleParticipant, type Gender } from "./perDiem";
 
 type Executor = Pick<typeof db, "select" | "insert" | "delete">;
 
-const PER_DIEM_CATEGORY = "ອັດຕາກິນຂອງພະນັກງານ";
-
 type Participant = {
   userId: number | null;
   userName: string;
@@ -75,7 +73,7 @@ export async function generatePerDiemExpenses(
   const days = inclusiveDays(tripRow.startDate, tripRow.endDate);
   if (days <= 0) return 0;
 
-  // Per-diem budget category for this trip (match by canonical name, then alias).
+  // Per-diem budget category for this trip (substring match on "ອັດຕາກິນ").
   const categoryRows = await executor
     .select({
       id: budgetCategoriesTable.id,
@@ -83,9 +81,9 @@ export async function generatePerDiemExpenses(
     })
     .from(budgetCategoriesTable)
     .where(eq(budgetCategoriesTable.tripId, tripId));
-  const perDiemCategory =
-    categoryRows.find((c) => c.categoryName === PER_DIEM_CATEGORY) ??
-    categoryRows.find((c) => c.categoryName.toLowerCase().includes("ອັດຕາກິນ"));
+  const perDiemCategory = categoryRows.find((c) =>
+    c.categoryName.toLowerCase().includes("ອັດຕາກິນ"),
+  );
   const categoryId = perDiemCategory?.id ?? null;
 
   // USD -> LAK rate from the trip's configured exchange rates.
