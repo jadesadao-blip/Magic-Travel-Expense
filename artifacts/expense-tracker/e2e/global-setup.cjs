@@ -33,6 +33,7 @@ const { buildSharedLibs } = require("../../../e2e/shared/buildSharedLibs");
  */
 const STORAGE_STATE_PATHS = [
   path.join(require("os").tmpdir(), "exchange-log-clerk-state.json"),
+  path.join(require("os").tmpdir(), "undo-approval-clerk-state.json"),
 ];
 
 const EMPTY_STORAGE_STATE = JSON.stringify({ cookies: [], origins: [] });
