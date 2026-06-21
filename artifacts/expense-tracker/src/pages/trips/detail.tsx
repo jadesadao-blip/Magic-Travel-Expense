@@ -1450,6 +1450,12 @@ export default function TripDetail() {
         </div>
       )}
 
+      {/* ── Budget / Ledger cards section header ── */}
+      <div className="flex items-center gap-2 pt-1 border-t border-border/40">
+        <h3 className="text-sm font-bold">ສ່ວນທຸລະກຳ</h3>
+        <RefreshIndicator {...tripRefresh} />
+      </div>
+
       {/* ── Exchange Log ── */}
       {advanceCats.length > 0 && (
         <ExchangeLogCard tripId={tripId} isLocked={isLocked} canBypassLock={isSuperAdmin} tripStatus={status} />
