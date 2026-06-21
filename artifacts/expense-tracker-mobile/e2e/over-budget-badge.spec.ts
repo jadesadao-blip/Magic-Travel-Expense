@@ -1,6 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { signInAs, getClerkToken } from "./session";
-import { toIso } from "./helpers";
+import { toIso, describeMetroOnly } from "./helpers";
 
 /**
  * E2E coverage for the per-expense "ເກີນງົບ" over-budget badge in the web
@@ -25,9 +24,6 @@ import { toIso } from "./helpers";
  *   expense-row-${id}               — the clickable row
  *   expense-over-budget-badge-${id} — the badge (only rendered when over-budget)
  */
-
-const EMPLOYEE_EMAIL = "magic.employee@example.com";
-const STORAGE_STATE_PATH = "/tmp/mobile-over-budget-badge-storageState.json";
 
 const API_ORIGIN =
   process.env.API_ORIGIN ??
@@ -178,23 +174,10 @@ async function deleteTrip(
 }
 
 // ---------------------------------------------------------------------------
-// Shared session
+// Tests
 // ---------------------------------------------------------------------------
 
-let sharedToken = "";
-
-test.describe("Over-Budget Badge", () => {
-  test.use({ storageState: STORAGE_STATE_PATH });
-
-  test.beforeAll(async ({ browser }) => {
-    const ctx = await browser.newContext({ storageState: undefined });
-    const p = await ctx.newPage();
-    await signInAs(p, EMPLOYEE_EMAIL);
-    sharedToken = await getClerkToken(p);
-    await ctx.storageState({ path: STORAGE_STATE_PATH });
-    await ctx.close();
-  });
-
+describeMetroOnly("Over-Budget Badge", (ctx) => {
   // ---------------------------------------------------------------------------
   // Scenario 1 — Over budget: badge visible
   // ---------------------------------------------------------------------------
@@ -204,7 +187,7 @@ test.describe("Over-Budget Badge", () => {
     async ({ page }) => {
       const { tripId, categoryId } = await seedTripWithCategory(
         page,
-        sharedToken,
+        ctx.token,
         100_000,
       );
 
@@ -212,7 +195,7 @@ test.describe("Over-Budget Badge", () => {
         // 120 000 LAK exceeds the 100 000 LAK budget → category is over-budget.
         const expenseId = await seedExpense(
           page,
-          sharedToken,
+          ctx.token,
           tripId,
           120_000,
           categoryId,
@@ -226,7 +209,7 @@ test.describe("Over-Budget Badge", () => {
         const badge = page.getByTestId(`expense-over-budget-badge-${expenseId}`);
         await expect(badge).toBeVisible({ timeout: 5_000 });
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );
@@ -240,7 +223,7 @@ test.describe("Over-Budget Badge", () => {
     async ({ page }) => {
       const { tripId, categoryId } = await seedTripWithCategory(
         page,
-        sharedToken,
+        ctx.token,
         100_000,
       );
 
@@ -248,7 +231,7 @@ test.describe("Over-Budget Badge", () => {
         // 50 000 LAK is 50 % of the 100 000 LAK budget — well within limit.
         const expenseId = await seedExpense(
           page,
-          sharedToken,
+          ctx.token,
           tripId,
           50_000,
           categoryId,
@@ -262,7 +245,7 @@ test.describe("Over-Budget Badge", () => {
         const badge = page.getByTestId(`expense-over-budget-badge-${expenseId}`);
         await expect(badge).toBeHidden({ timeout: 5_000 });
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );
@@ -274,13 +257,13 @@ test.describe("Over-Budget Badge", () => {
   test(
     "does not show the over-budget badge when the expense has no category assigned",
     async ({ page }) => {
-      const tripId = await seedTripWithoutCategory(page, sharedToken);
+      const tripId = await seedTripWithoutCategory(page, ctx.token);
 
       try {
         // Large amount but no category to compare against.
         const expenseId = await seedExpense(
           page,
-          sharedToken,
+          ctx.token,
           tripId,
           500_000,
           null,
@@ -294,7 +277,7 @@ test.describe("Over-Budget Badge", () => {
         const badge = page.getByTestId(`expense-over-budget-badge-${expenseId}`);
         await expect(badge).toBeHidden({ timeout: 5_000 });
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );

@@ -1,6 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { signInAs, getClerkToken } from "./session";
-import { toIso } from './helpers';
+import { toIso, describeMetroOnly } from './helpers';
 
 /**
  * E2E coverage for the live-rate auto-fill feature of the web ExchangeLogCard
@@ -34,8 +33,6 @@ import { toIso } from './helpers';
  * The mock returns a USD→LAK rate of 18 500 where a rate is needed, so a
  * from-amount of 10 USD auto-fills the received display to 185 000 LAK.
  */
-
-const EMPLOYEE_EMAIL = "magic.employee@example.com";
 
 const API_ORIGIN =
   process.env.API_ORIGIN ??
@@ -104,25 +101,10 @@ async function openExchangeLogDialog(page: Page, tripId: number) {
 }
 
 // ---------------------------------------------------------------------------
-// Shared session
+// Tests
 // ---------------------------------------------------------------------------
 
-const STORAGE_STATE_PATH = "/tmp/mobile-exchange-log-autofill-storageState.json";
-
-let sharedToken = "";
-
-test.describe("Exchange Log Autofill", () => {
-  test.use({ storageState: STORAGE_STATE_PATH });
-
-  test.beforeAll(async ({ browser }) => {
-    const ctx = await browser.newContext({ storageState: undefined });
-    const p = await ctx.newPage();
-    await signInAs(p, EMPLOYEE_EMAIL);
-    sharedToken = await getClerkToken(p);
-    await ctx.storageState({ path: STORAGE_STATE_PATH });
-    await ctx.close();
-  });
-
+describeMetroOnly("Exchange Log Autofill", (ctx) => {
   // ---------------------------------------------------------------------------
   // 1. Happy path — rate fetched, received amount computed, timestamp visible
   // ---------------------------------------------------------------------------
@@ -130,7 +112,7 @@ test.describe("Exchange Log Autofill", () => {
   test(
     "entering a from-amount auto-updates the received display using the fetched live rate, and the timestamp badge is shown",
     async ({ page }) => {
-      const { tripId } = await seedTrip(page, sharedToken);
+      const { tripId } = await seedTrip(page, ctx.token);
 
       const MOCK_FETCHED_AT = Date.now();
 
@@ -170,7 +152,7 @@ test.describe("Exchange Log Autofill", () => {
         // Dialog must still be open.
         await expect(dialog).toBeVisible();
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );
@@ -182,7 +164,7 @@ test.describe("Exchange Log Autofill", () => {
   test(
     "when the live-rate endpoint returns a server error the fallback prompt is shown and no timestamp badge appears",
     async ({ page }) => {
-      const { tripId } = await seedTrip(page, sharedToken);
+      const { tripId } = await seedTrip(page, ctx.token);
 
       page.on("dialog", (dialog) => dialog.accept());
 
@@ -212,7 +194,7 @@ test.describe("Exchange Log Autofill", () => {
         // Submit button must remain enabled so the user can still save manually.
         await expect(page.getByTestId("exchange-log-submit")).toBeEnabled();
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );
@@ -224,7 +206,7 @@ test.describe("Exchange Log Autofill", () => {
   test(
     "the exchange-rate-fallback prompt disappears when the user changes currencies and the new fetch succeeds",
     async ({ page }) => {
-      const { tripId } = await seedTrip(page, sharedToken);
+      const { tripId } = await seedTrip(page, ctx.token);
 
       page.on("dialog", (dialog) => dialog.accept());
 
@@ -274,7 +256,7 @@ test.describe("Exchange Log Autofill", () => {
           timeout: 10_000,
         });
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );
@@ -286,7 +268,7 @@ test.describe("Exchange Log Autofill", () => {
   test(
     "rate-freshness counter shows 'ຫາກໆນີ້' immediately after fetch and transitions to 'Xs ກ່ອນ' after ~6 s",
     async ({ page }) => {
-      const { tripId } = await seedTrip(page, sharedToken);
+      const { tripId } = await seedTrip(page, ctx.token);
 
       await page.route("**/api/live-rate**", async (route) => {
         await route.fulfill({
@@ -315,7 +297,7 @@ test.describe("Exchange Log Autofill", () => {
         const label = await timestamp.textContent();
         expect(label).toMatch(/\d+s ກ່ອນ/);
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );

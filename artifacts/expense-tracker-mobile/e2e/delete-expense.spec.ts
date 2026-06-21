@@ -1,6 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { signInAs, getClerkToken } from "./session";
-import { toIso } from './helpers';
+import { toIso, describeMetroOnly } from './helpers';
 
 /**
  * E2E coverage for the expense deletion flow on the web app (/trips/:id).
@@ -19,8 +18,6 @@ import { toIso } from './helpers';
  * the rest of the e2e suite. API seeding uses an absolute API_ORIGIN +
  * Bearer token.
  */
-
-const EMPLOYEE_EMAIL = "magic.employee@example.com";
 
 const API_ORIGIN =
   process.env.API_ORIGIN ??
@@ -115,25 +112,10 @@ async function deleteTrip(
 }
 
 // ---------------------------------------------------------------------------
-// Shared session
+// Tests
 // ---------------------------------------------------------------------------
 
-const STORAGE_STATE_PATH = "/tmp/mobile-delete-expense-storageState.json";
-
-let sharedToken = "";
-
-test.describe("Delete Expense", () => {
-  test.use({ storageState: STORAGE_STATE_PATH });
-
-  test.beforeAll(async ({ browser }) => {
-    const ctx = await browser.newContext({ storageState: undefined });
-    const p = await ctx.newPage();
-    await signInAs(p, EMPLOYEE_EMAIL);
-    sharedToken = await getClerkToken(p);
-    await ctx.storageState({ path: STORAGE_STATE_PATH });
-    await ctx.close();
-  });
-
+describeMetroOnly("Delete Expense", (ctx) => {
   // ---------------------------------------------------------------------------
   // Happy path
   // ---------------------------------------------------------------------------
@@ -141,10 +123,10 @@ test.describe("Delete Expense", () => {
   test(
     "clicking an expense row opens EditExpenseModal and confirming delete removes the expense",
     async ({ page }) => {
-      const { tripId } = await seedTrip(page, sharedToken);
+      const { tripId } = await seedTrip(page, ctx.token);
 
       try {
-        const { expenseId, description } = await seedExpense(page, sharedToken, tripId);
+        const { expenseId, description } = await seedExpense(page, ctx.token, tripId);
 
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
@@ -163,7 +145,7 @@ test.describe("Delete Expense", () => {
 
         await expect(expenseRow).toBeHidden({ timeout: 20_000 });
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );
@@ -175,10 +157,10 @@ test.describe("Delete Expense", () => {
   test(
     "cancelling the delete confirmation inside EditExpenseModal leaves the expense row on the timeline",
     async ({ page }) => {
-      const { tripId } = await seedTrip(page, sharedToken);
+      const { tripId } = await seedTrip(page, ctx.token);
 
       try {
-        const { expenseId, description } = await seedExpense(page, sharedToken, tripId);
+        const { expenseId, description } = await seedExpense(page, ctx.token, tripId);
 
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
@@ -200,7 +182,7 @@ test.describe("Delete Expense", () => {
 
         await expect(expenseRow).toBeVisible();
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );
@@ -212,10 +194,10 @@ test.describe("Delete Expense", () => {
   test(
     "when the delete API call fails the expense row remains visible",
     async ({ page }) => {
-      const { tripId } = await seedTrip(page, sharedToken);
+      const { tripId } = await seedTrip(page, ctx.token);
 
       try {
-        const { expenseId, description } = await seedExpense(page, sharedToken, tripId);
+        const { expenseId, description } = await seedExpense(page, ctx.token, tripId);
 
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
@@ -250,7 +232,7 @@ test.describe("Delete Expense", () => {
 
         await expect(expenseRow).toBeVisible({ timeout: 5_000 });
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );
@@ -262,14 +244,14 @@ test.describe("Delete Expense", () => {
   test(
     "the FAB and sibling expense rows remain interactive while a delete is in-flight",
     async ({ page }) => {
-      const { tripId } = await seedTrip(page, sharedToken);
+      const { tripId } = await seedTrip(page, ctx.token);
 
       try {
         const { expenseId: expenseId1 } = await seedExpense(
-          page, sharedToken, tripId, `First Expense ${Date.now()}`,
+          page, ctx.token, tripId, `First Expense ${Date.now()}`,
         );
         const { expenseId: expenseId2 } = await seedExpense(
-          page, sharedToken, tripId, `Second Expense ${Date.now()}`,
+          page, ctx.token, tripId, `Second Expense ${Date.now()}`,
         );
 
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
@@ -321,7 +303,7 @@ test.describe("Delete Expense", () => {
         // After the delayed DELETE resolves, row1 must disappear.
         await expect(row1).toBeHidden({ timeout: 10_000 });
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );

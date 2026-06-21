@@ -1,7 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
-import { signInAs, getClerkToken } from "./session";
 import { todayString } from "@workspace/dates";
-import { toIso } from './helpers';
+import { toIso, describeMetroOnly } from './helpers';
 
 /**
  * E2E coverage: a CLEARED trip's settlement summary shows the correct stored
@@ -27,7 +26,6 @@ import { toIso } from './helpers';
  */
 
 const SUPER_ADMIN_EMAIL = "magic.superadmin@example.com";
-const STORAGE_STATE_PATH = "/tmp/mobile-settlement-parity-storageState.json";
 
 const API_ORIGIN =
   process.env.API_ORIGIN ??
@@ -262,38 +260,21 @@ async function assertWebMatchesStored(
 }
 
 // ---------------------------------------------------------------------------
-// Shared session
+// Tests
 // ---------------------------------------------------------------------------
 
-let sharedToken = "";
-
-test.describe("Settlement Parity", () => {
-  test.use({ storageState: STORAGE_STATE_PATH });
-
-  test.beforeAll(async ({ browser }) => {
-    const ctx = await browser.newContext({ storageState: undefined });
-    const p = await ctx.newPage();
-    await signInAs(p, SUPER_ADMIN_EMAIL);
-    sharedToken = await getClerkToken(p);
-    await ctx.storageState({ path: STORAGE_STATE_PATH });
-    await ctx.close();
-  });
-
-  // ---------------------------------------------------------------------------
-  // Test
-  // ---------------------------------------------------------------------------
-
+describeMetroOnly("Settlement Parity", (ctx) => {
   test(
     "cleared-trip settlement shows the correct stored figures on the web trip detail page",
     async ({ page }) => {
-      const { tripId, settlement } = await seedClearedTrip(sharedToken);
+      const { tripId, settlement } = await seedClearedTrip(ctx.token);
 
       try {
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
         await assertWebMatchesStored(page, settlement);
       } finally {
-        await deleteTrip(sharedToken, tripId);
+        await deleteTrip(ctx.token, tripId);
       }
     },
   );
-});
+}, { email: SUPER_ADMIN_EMAIL });

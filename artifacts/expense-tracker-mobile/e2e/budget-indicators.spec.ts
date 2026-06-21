@@ -1,6 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { signInAs, getClerkToken } from "./session";
-import { toIso } from './helpers';
+import { toIso, describeMetroOnly } from './helpers';
 
 /**
  * E2E coverage for the budget-indicator row in the web trip-detail timeline.
@@ -19,8 +18,6 @@ import { toIso } from './helpers';
  *   spent / budget > 0.8   → "warning" (bg-amber-500)
  *   otherwise              → "good"    (bg-emerald-500)
  */
-
-const EMPLOYEE_EMAIL = "magic.employee@example.com";
 
 const API_ORIGIN =
   process.env.API_ORIGIN ??
@@ -121,25 +118,10 @@ async function deleteTrip(
 }
 
 // ---------------------------------------------------------------------------
-// Shared session
+// Tests
 // ---------------------------------------------------------------------------
 
-const STORAGE_STATE_PATH = "/tmp/mobile-budget-indicators-storageState.json";
-
-let sharedToken = "";
-
-test.describe("Budget Indicators", () => {
-  test.use({ storageState: STORAGE_STATE_PATH });
-
-  test.beforeAll(async ({ browser }) => {
-    const ctx = await browser.newContext({ storageState: undefined });
-    const p = await ctx.newPage();
-    await signInAs(p, EMPLOYEE_EMAIL);
-    sharedToken = await getClerkToken(p);
-    await ctx.storageState({ path: STORAGE_STATE_PATH });
-    await ctx.close();
-  });
-
+describeMetroOnly("Budget Indicators", (ctx) => {
   // ---------------------------------------------------------------------------
   // Scenario 1 — Under 80 %: good status, remaining label, narrow bar
   // ---------------------------------------------------------------------------
@@ -147,10 +129,10 @@ test.describe("Budget Indicators", () => {
   test(
     "shows a good-status dot and remaining-budget label when spending is under 80% of the daily budget",
     async ({ page }) => {
-      const { tripId } = await seedBudgetTrip(page, sharedToken);
+      const { tripId } = await seedBudgetTrip(page, ctx.token);
 
       try {
-        await seedExpense(page, sharedToken, tripId, 50_000);
+        await seedExpense(page, ctx.token, tripId, 50_000);
 
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
@@ -179,7 +161,7 @@ test.describe("Budget Indicators", () => {
         // Label must be visible — it shows remaining compact money.
         await expect(label).toBeVisible();
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );
@@ -191,10 +173,10 @@ test.describe("Budget Indicators", () => {
   test(
     "shows a warning-status dot when spending is between 80% and 100% of the daily budget",
     async ({ page }) => {
-      const { tripId } = await seedBudgetTrip(page, sharedToken);
+      const { tripId } = await seedBudgetTrip(page, ctx.token);
 
       try {
-        await seedExpense(page, sharedToken, tripId, 85_000);
+        await seedExpense(page, ctx.token, tripId, 85_000);
 
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
@@ -222,7 +204,7 @@ test.describe("Budget Indicators", () => {
 
         await expect(label).toBeVisible();
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );
@@ -234,10 +216,10 @@ test.describe("Budget Indicators", () => {
   test(
     "shows an over-budget-status dot when spending exceeds the daily budget",
     async ({ page }) => {
-      const { tripId } = await seedBudgetTrip(page, sharedToken);
+      const { tripId } = await seedBudgetTrip(page, ctx.token);
 
       try {
-        await seedExpense(page, sharedToken, tripId, 120_000);
+        await seedExpense(page, ctx.token, tripId, 120_000);
 
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
@@ -265,7 +247,7 @@ test.describe("Budget Indicators", () => {
 
         await expect(label).toBeVisible();
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );
@@ -302,11 +284,11 @@ test.describe("Budget Indicators", () => {
           const json = (await res.json()) as { id: number };
           return { tripId: json.id };
         },
-        { token: sharedToken, apiOrigin: API_ORIGIN, tripName, today },
+        { token: ctx.token, apiOrigin: API_ORIGIN, tripName, today },
       );
 
       try {
-        const { expenseId } = await seedExpense(page, sharedToken, tripId, 50_000);
+        const { expenseId } = await seedExpense(page, ctx.token, tripId, 50_000);
 
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
@@ -324,7 +306,7 @@ test.describe("Budget Indicators", () => {
           page.getByTestId("day-remaining-1"),
         ).toBeHidden({ timeout: 5_000 });
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );

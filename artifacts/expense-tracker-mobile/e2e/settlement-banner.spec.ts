@@ -1,7 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
-import { signInAs, getClerkToken } from "./session";
 import { todayString } from "@workspace/dates";
-import { toIso } from './helpers';
+import { toIso, describeMetroOnly } from './helpers';
 
 /**
  * E2E coverage: settlement banner on the trip detail page for a CLEARED trip.
@@ -28,7 +27,6 @@ import { toIso } from './helpers';
  */
 
 const SUPER_ADMIN_EMAIL = "magic.superadmin@example.com";
-const STORAGE_STATE_PATH = "/tmp/mobile-settlement-banner-storageState.json";
 
 const API_ORIGIN =
   process.env.API_ORIGIN ??
@@ -191,31 +189,14 @@ function expectClose(actual: number, expected: number, label: string): void {
 }
 
 // ---------------------------------------------------------------------------
-// Shared session
+// Tests
 // ---------------------------------------------------------------------------
 
-let sharedToken = "";
-
-test.describe("Settlement Banner", () => {
-  test.use({ storageState: STORAGE_STATE_PATH });
-
-  test.beforeAll(async ({ browser }) => {
-    const ctx = await browser.newContext({ storageState: undefined });
-    const p = await ctx.newPage();
-    await signInAs(p, SUPER_ADMIN_EMAIL);
-    sharedToken = await getClerkToken(p);
-    await ctx.storageState({ path: STORAGE_STATE_PATH });
-    await ctx.close();
-  });
-
-  // ---------------------------------------------------------------------------
-  // Test
-  // ---------------------------------------------------------------------------
-
+describeMetroOnly("Settlement Banner", (ctx) => {
   test(
     "cleared-trip settlement banner shows correct figures on the web trip detail page",
     async ({ page }) => {
-      const { tripId, settlement } = await seedClearedTrip(sharedToken);
+      const { tripId, settlement } = await seedClearedTrip(ctx.token);
 
       try {
         // Navigate to the web trip detail page (/trips/:id).
@@ -275,8 +256,8 @@ test.describe("Settlement Banner", () => {
           "direction badge should match stored settlementAmount sign",
         ).toHaveAttribute("data-direction", expectedDirection);
       } finally {
-        await deleteTrip(sharedToken, tripId);
+        await deleteTrip(ctx.token, tripId);
       }
     },
   );
-});
+}, { email: SUPER_ADMIN_EMAIL });

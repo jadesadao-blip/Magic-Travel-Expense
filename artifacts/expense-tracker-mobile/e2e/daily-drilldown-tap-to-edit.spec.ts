@@ -1,7 +1,6 @@
 import { test, expect } from "@playwright/test";
-import { signInAs, getClerkToken } from "./session";
 import { installExpoMetroProxy } from "./metro-proxy";
-import { toIso, checkMetroAvailable } from "./helpers";
+import { toIso, describeMetroOnly } from "./helpers";
 import { todayString } from "@workspace/dates";
 
 /**
@@ -97,113 +96,111 @@ async function seedTripWithExpense(
 }
 
 // ---------------------------------------------------------------------------
-// Test
+// Tests
 // ---------------------------------------------------------------------------
 
-let metroAvailable = false;
-test.beforeAll(async () => {
-  metroAvailable = await checkMetroAvailable();
-});
-test.beforeEach(async ({}, testInfo) => {
-  testInfo.skip(
-    !metroAvailable,
-    "Expo Metro dev server not running — start Metro or set E2E_BASE_URL=http://localhost:8082",
-  );
-});
+describeMetroOnly(
+  "Daily Drilldown Tap to Edit",
+  (ctx) => {
+    test(
+      "mobile summary: tapping an expense row in the expanded day accordion opens AddExpenseSheet pre-filled with the correct description",
+      async ({ browser }) => {
+        const mobileContext = await browser.newContext({
+          ignoreHTTPSErrors: true,
+          storageState: ctx.storageStatePath,
+        });
+        const mobilePage = await mobileContext.newPage();
+        await installExpoMetroProxy(mobilePage);
 
-test(
-  "mobile summary: tapping an expense row in the expanded day accordion opens AddExpenseSheet pre-filled with the correct description",
-  async ({ browser }) => {
-    const mobileContext = await browser.newContext({ ignoreHTTPSErrors: true });
-    const mobilePage = await mobileContext.newPage();
-    await installExpoMetroProxy(mobilePage);
+        const description = `Tap edit drill-down ${Date.now()}`;
+        const { tripId } = await seedTripWithExpense(ctx.token, description);
 
-    // Sign in on the Metro origin so the Clerk session cookie is on the same
-    // origin as the summary page.
-    await signInAs(mobilePage, EMPLOYEE_EMAIL, `${METRO_ORIGIN}/sign-in`);
-    const token = await getClerkToken(mobilePage);
+        try {
+          // Navigate to the Expo summary screen on Metro.
+          await mobilePage.goto(
+            `${METRO_ORIGIN}/trip/summary?tripId=${tripId}`,
+            { waitUntil: "domcontentloaded" },
+          );
 
-    const description = `Tap edit drill-down ${Date.now()}`;
-    const { tripId } = await seedTripWithExpense(token, description);
+          // ------------------------------------------------------------------
+          // 1. Find the "ສະຫຼຸບຕາມວັນ" section and wait for it to render.
+          //    The section has no testID, so locate it by its heading text.
+          // ------------------------------------------------------------------
+          await expect(
+            mobilePage.getByText("ສະຫຼຸບຕາມວັນ"),
+            '"ສະຫຼຸບຕາມວັນ" section heading should be visible',
+          ).toBeVisible({ timeout: 30_000 });
 
-    try {
-      // Navigate to the Expo summary screen on Metro.
-      await mobilePage.goto(
-        `${METRO_ORIGIN}/trip/summary?tripId=${tripId}`,
-        { waitUntil: "domcontentloaded" },
-      );
+          // ------------------------------------------------------------------
+          // 2. The day toggle buttons have aria-expanded (from accessibilityState).
+          //    Find the first collapsed day toggle and click to expand it.
+          //    The toggle buttons for the advance-cash section also carry
+          //    aria-expanded; filter to the first button after the "ສະຫຼຸບຕາມວັນ"
+          //    heading by using the heading text as an anchor.
+          // ------------------------------------------------------------------
+          // Locate all buttons with aria-expanded="false" and click the first one
+          // that follows the day-section heading (day toggles are role="button"
+          // with accessibilityState.expanded and accessibilityRole="button").
+          const dayToggle = mobilePage
+            .locator('button[aria-expanded="false"]')
+            .last();
+          await expect(
+            dayToggle,
+            "at least one unexpanded day toggle should be present",
+          ).toBeVisible({ timeout: 10_000 });
 
-      // ------------------------------------------------------------------
-      // 1. Find the "ສະຫຼຸບຕາມວັນ" section and wait for it to render.
-      //    The section has no testID, so locate it by its heading text.
-      // ------------------------------------------------------------------
-      await expect(
-        mobilePage.getByText("ສະຫຼຸບຕາມວັນ"),
-        '"ສະຫຼຸບຕາມວັນ" section heading should be visible',
-      ).toBeVisible({ timeout: 30_000 });
+          await dayToggle.click();
 
-      // ------------------------------------------------------------------
-      // 2. The day toggle buttons have aria-expanded (from accessibilityState).
-      //    Find the first collapsed day toggle and click to expand it.
-      //    The toggle buttons for the advance-cash section also carry
-      //    aria-expanded; filter to the first button after the "ສະຫຼຸບຕາມວັນ"
-      //    heading by using the heading text as an anchor.
-      // ------------------------------------------------------------------
-      // Locate all buttons with aria-expanded="false" and click the first one
-      // that follows the day-section heading (day toggles are role="button"
-      // with accessibilityState.expanded and accessibilityRole="button").
-      const dayToggle = mobilePage
-        .locator('button[aria-expanded="false"]')
-        .last();
-      await expect(
-        dayToggle,
-        "at least one unexpanded day toggle should be present",
-      ).toBeVisible({ timeout: 10_000 });
+          // After expanding, the expense row should appear.
+          await expect(dayToggle).toHaveAttribute("aria-expanded", "true");
 
-      await dayToggle.click();
+          // ------------------------------------------------------------------
+          // 3. The expense row button has aria-label="ແກ້ໄຂ: {description}".
+          //    Click it to open AddExpenseSheet in edit mode.
+          // ------------------------------------------------------------------
+          const expenseRow = mobilePage.getByRole("button", {
+            name: `ແກ້ໄຂ: ${description}`,
+          });
+          await expect(
+            expenseRow,
+            "expense row button with correct aria-label should be visible",
+          ).toBeVisible({ timeout: 10_000 });
 
-      // After expanding, the expense row should appear.
-      await expect(dayToggle).toHaveAttribute("aria-expanded", "true");
+          await expenseRow.click();
 
-      // ------------------------------------------------------------------
-      // 3. The expense row button has aria-label="ແກ້ໄຂ: {description}".
-      //    Click it to open AddExpenseSheet in edit mode.
-      // ------------------------------------------------------------------
-      const expenseRow = mobilePage.getByRole("button", {
-        name: `ແກ້ໄຂ: ${description}`,
-      });
-      await expect(
-        expenseRow,
-        "expense row button with correct aria-label should be visible",
-      ).toBeVisible({ timeout: 10_000 });
+          // ------------------------------------------------------------------
+          // 4. AddExpenseSheet must open in edit mode.
+          //    Sheet title is "ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ" and description input is
+          //    pre-filled with the seeded description.
+          // ------------------------------------------------------------------
+          await expect(
+            mobilePage.getByText("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ"),
+            'AddExpenseSheet edit title "ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ" should be visible',
+          ).toBeVisible({ timeout: 10_000 });
 
-      await expenseRow.click();
+          const descriptionInput = mobilePage.getByTestId(
+            "expense-description-input",
+          );
+          await expect(
+            descriptionInput,
+            "description input should be visible",
+          ).toBeVisible({ timeout: 5_000 });
 
-      // ------------------------------------------------------------------
-      // 4. AddExpenseSheet must open in edit mode.
-      //    Sheet title is "ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ" and description input is
-      //    pre-filled with the seeded description.
-      // ------------------------------------------------------------------
-      await expect(
-        mobilePage.getByText("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ"),
-        'AddExpenseSheet edit title "ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ" should be visible',
-      ).toBeVisible({ timeout: 10_000 });
-
-      const descriptionInput = mobilePage.getByTestId(
-        "expense-description-input",
-      );
-      await expect(
-        descriptionInput,
-        "description input should be visible",
-      ).toBeVisible({ timeout: 5_000 });
-
-      await expect(
-        descriptionInput,
-        "description input should be pre-filled with the seeded description",
-      ).toHaveValue(description);
-    } finally {
-      await deleteTrip(token, tripId);
-      await mobileContext.close();
-    }
+          await expect(
+            descriptionInput,
+            "description input should be pre-filled with the seeded description",
+          ).toHaveValue(description);
+        } finally {
+          await deleteTrip(ctx.token, tripId);
+          await mobileContext.close();
+        }
+      },
+    );
+  },
+  {
+    email: EMPLOYEE_EMAIL,
+    signInUrl: `${METRO_ORIGIN}/sign-in`,
+    ignoreHTTPSErrors: true,
+    beforeSignIn: installExpoMetroProxy,
   },
 );

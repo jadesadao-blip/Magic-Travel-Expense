@@ -1,7 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
-import { signInAs, getClerkToken } from "./session";
 import { todayString } from "@workspace/dates";
-import { toIso } from "./helpers";
+import { toIso, describeMetroOnly } from "./helpers";
 
 /**
  * E2E coverage: the expense-list totals (trip total and per-expense LAK
@@ -29,7 +28,6 @@ import { toIso } from "./helpers";
  */
 
 const SUPER_ADMIN_EMAIL = "magic.superadmin@example.com";
-const STORAGE_STATE_PATH = "/tmp/mobile-expense-list-parity-storageState.json";
 
 const API_ORIGIN =
   process.env.API_ORIGIN ??
@@ -197,31 +195,14 @@ function expectClose(actual: number, expected: number, label: string): void {
 }
 
 // ---------------------------------------------------------------------------
-// Shared session
+// Tests
 // ---------------------------------------------------------------------------
 
-let sharedToken = "";
-
-test.describe("Expense List Parity", () => {
-  test.use({ storageState: STORAGE_STATE_PATH });
-
-  test.beforeAll(async ({ browser }) => {
-    const ctx = await browser.newContext({ storageState: undefined });
-    const p = await ctx.newPage();
-    await signInAs(p, SUPER_ADMIN_EMAIL);
-    sharedToken = await getClerkToken(p);
-    await ctx.storageState({ path: STORAGE_STATE_PATH });
-    await ctx.close();
-  });
-
-  // ---------------------------------------------------------------------------
-  // Test
-  // ---------------------------------------------------------------------------
-
+describeMetroOnly("Expense List Parity", (ctx) => {
   test(
     "web trip-detail page shows expense totals that match the API-stored canonical values",
     async ({ page }) => {
-      const seeded = await seedActiveTrip(sharedToken);
+      const seeded = await seedActiveTrip(ctx.token);
       const { tripId, totalSpent, lakExpense, fcyExpense } = seeded;
 
       try {
@@ -239,8 +220,8 @@ test.describe("Expense List Parity", () => {
         const fcyAmt = await readMoney(page, `expense-amount-lak-${fcyExpense.id}`);
         expectClose(fcyAmt, fcyExpense.amountLak, "fcy-expense amountLak");
       } finally {
-        await deleteTrip(sharedToken, tripId);
+        await deleteTrip(ctx.token, tripId);
       }
     },
   );
-});
+}, { email: SUPER_ADMIN_EMAIL });
