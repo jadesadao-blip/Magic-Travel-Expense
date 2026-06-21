@@ -1,0 +1,81 @@
+Make the following changes to the trip detail page.
+Read all 4 changes carefully before starting. 
+Complete them in order.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+CHANGE 1: Replace 3 top cards with 4 cards
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Remove the current 3 cards (Spent / Budget / Remaining).
+Add 4 new cards:
+
+Card 1 — ແຜນທັງໝົດ
+  Value: SUM of all budget_categories.allocated_amount per currency
+  Format: stack each currency on its own line
+  Bottom: "≈ K xxx" in small grey text
+
+Card 2 — ເງິນແຮ  
+  Value: SUM of advance_cash_records per currency
+  Format: stack per currency, LAK small below
+  If no disbursement yet: show planned amount + ⚠️ "ຍັງບໍ່ໄດ້ຮັບ"
+
+Card 3 — ໃຊ້ໄປ
+  Value: SUM of daily_expenses.amount_paid grouped by currency
+  Format: stack per currency, LAK small below
+  Show "XX% ຂອງເງິນແຮ" underneath
+
+Card 4 — ຄົງເຫຼືອ
+  Value: Advance − Spent per currency
+  Green if positive, red if negative
+  LAK total small below
+
+Rule for all 4 cards:
+  - 1 currency → show that currency large
+  - 2-3 currencies → stack each on own line
+  - LAK equivalent always small grey at bottom
+  - Max 3 lines then "+N more"
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+CHANGE 2: Currency display in expense list 
+          and category summary
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+In expense list items AND category summary rows:
+  PRIMARY (large):   original currency (USD/VND/CNY)
+  SECONDARY (small grey below): ≈ K xxx LAK
+
+Before: K 8,800,000 (large)    400 USD (small)
+After:  $400.00 USD (large)    ≈ K 8,800,000 (small grey)
+
+If expense is already in LAK: show LAK large, no secondary line.
+
+Apply to:
+- Each expense item row
+- Category summary rows  
+- Daily total rows (ມື້ທີ 1, ມື້ທີ 2...)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+CHANGE 3: Remove advance from category summary
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+In "ສະຫຼຸບລາຍຈ່າຍຕາມໝວດໝູ່" section:
+Remove the "ກຸ້ມແຮ" (advance cash) row entirely.
+Advance is already shown in the top cards and 
+advance card section — showing it a third time here 
+is redundant.
+Keep all other category rows unchanged.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+CHANGE 4: Consolidate over-budget warning
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Currently over-budget appears in 3 places:
+  (a) Red banner at top
+  (b) Top card "ຈ່າຍໄປ" (being replaced by Change 1)
+  (c) Category summary red bar
+
+After Change 1 removes the old top cards, only 
+(a) and (c) remain — this is acceptable.
+No additional change needed here.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Do not change: exchange log, cash ledger table 
+(ສະສາງເງິນແຮ), advance card, budget plan section,
+expense filters, status buttons, or any other section.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
