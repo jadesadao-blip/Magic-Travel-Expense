@@ -186,7 +186,7 @@ function TripCard({
       </View>
 
       <View style={s.amounts}>
-        <Text style={s.spent}>{formatLak(trip.totalSpent)}</Text>
+        <Text style={s.spent} testID={`trip-card-spent-${trip.id}`}>{formatLak(trip.totalSpent)}</Text>
         <Text style={s.budget}>/ {formatLak(trip.totalBudget)}</Text>
       </View>
 
