@@ -1,5 +1,7 @@
 import { defineConfig } from "@playwright/test";
 import { execSync } from "child_process";
+import * as fs from "fs";
+import * as path from "path";
 
 /**
  * Playwright config for the expense-tracker e2e suite.
@@ -14,6 +16,18 @@ import { execSync } from "child_process";
  * NixOS note: Playwright's downloaded Chromium crashes immediately on NixOS
  * due to missing shared libraries. We detect and use the Nix-installed system
  * Chromium instead, which has all its deps properly linked in the Nix store.
+ *
+ * webServer: Playwright starts the API server (port 8080) and the Vite web
+ * app (port 25762) automatically if they are not already listening.
+ * reuseExistingServer:true means already-running workflows are reused as-is,
+ * so the suite works whether or not the Replit workflows have been started
+ * manually.
+ *
+ * globalSetup pre-builds the API server (esbuild) before Playwright starts
+ * the webServer processes.  This separates the build phase from the serve
+ * phase so that build failures surface as a clear setup error rather than a
+ * timeout inside webServer, and ensures dist/ is always present on
+ * cold-start (clean checkout / no pre-built dist).
  */
 
 const devDomain = process.env.REPLIT_DEV_DOMAIN;
@@ -21,12 +35,43 @@ const baseURL =
   process.env.E2E_BASE_URL ??
   (devDomain ? `https://${devDomain}` : "http://localhost:5000");
 
-function systemChromiumPath(): string | undefined {
+// Ports used by the Replit artifact system for these two services.
+// The [[ports]] entries in .replit lock these in: localPort 8080 (API) and
+// localPort 25762 (web). Both values must match the PORT env var that the
+// artifact workflows use; see artifacts/api-server/src/index.ts and
+// artifacts/expense-tracker/vite.config.ts.
+const API_PORT = process.env.E2E_API_PORT ?? "8080";
+const WEB_PORT = process.env.E2E_WEB_PORT ?? "25762";
+
+const playwrightCacheDir = path.join(__dirname, "../../.cache/ms-playwright");
+
+function findChromiumExecutable(): string | undefined {
+  // Prefer an explicit env override (set by CI or the user).
   const envPath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
   if (envPath) return envPath;
-  // Try common system-Chromium names on PATH (NixOS ships "chromium-browser";
-  // other distros ship "chromium"). Fall back to undefined so Playwright uses
-  // its own downloaded binary on environments where neither exists.
+
+  // Try the Playwright cache dir first (the full chromium build works on NixOS;
+  // headless-shell crashes with SIGSEGV, so we skip entries with "headless").
+  try {
+    const entries = fs.readdirSync(playwrightCacheDir);
+    const sorted = entries
+      .filter((e) => e.startsWith("chromium-") && !e.includes("headless"))
+      .sort();
+    const chromiumDir = sorted[sorted.length - 1];
+    if (chromiumDir) {
+      return path.join(
+        playwrightCacheDir,
+        chromiumDir,
+        "chrome-linux64",
+        "chrome",
+      );
+    }
+  } catch {
+    // Cache dir not found — fall through.
+  }
+
+  // Fall back to system Chromium on PATH (NixOS ships "chromium-browser";
+  // other distros ship "chromium").
   for (const name of ["chromium-browser", "chromium"]) {
     try {
       const p = execSync(`which ${name} 2>/dev/null`, {
@@ -37,25 +82,63 @@ function systemChromiumPath(): string | undefined {
       // not on PATH, try next
     }
   }
+
   return undefined;
 }
 
-const chromiumExecutablePath = systemChromiumPath();
+const chromiumExecutablePath = findChromiumExecutable();
 
 export default defineConfig({
   testDir: "./e2e",
   timeout: 60_000,
+  globalTimeout: 600_000,
   expect: { timeout: 15_000 },
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   workers: 1,
   reporter: [["list"]],
+  // globalSetup pre-builds the API server (esbuild) before Playwright starts
+  // the webServer processes.  This separates the build phase from the serve
+  // phase so that build failures surface as a clear setup error rather than a
+  // timeout inside webServer, and ensures dist/ is always present on
+  // cold-start (clean checkout / no pre-built dist).
+  globalSetup: "./e2e/global-setup.js",
   use: {
     baseURL,
     ignoreHTTPSErrors: true,
     trace: "on-first-retry",
   },
+  // Start the API server and Vite web app before any tests run.
+  // reuseExistingServer:true makes this a no-op when the Replit workflows are
+  // already running, so the suite works in both "workflows started" and
+  // "fresh environment" states.
+  webServer: [
+    {
+      // API server: globalSetup has already compiled dist/, so we only need to
+      // run `start` here (node dist/index.mjs + DB migrations, ~2 s).
+      // Using `start` instead of `dev` avoids a redundant esbuild invocation
+      // inside the webServer process and makes cold-start port-ready faster.
+      command: `NODE_ENV=development PORT=${API_PORT} pnpm --filter @workspace/api-server run start`,
+      url: `http://localhost:${API_PORT}/api/healthz`,
+      reuseExistingServer: true,
+      timeout: 60_000,
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+    {
+      // Vite web app: fast start (~1 s). The artifact system assigns port 25762
+      // (see [[ports]] localPort=25762 in .replit). In the Replit environment
+      // the artifact router proxies REPLIT_DEV_DOMAIN requests to this port, so
+      // tests using baseURL=https://<devDomain> will reach this server.
+      command: `PORT=${WEB_PORT} pnpm --filter @workspace/expense-tracker run dev`,
+      url: `http://localhost:${WEB_PORT}/`,
+      reuseExistingServer: true,
+      timeout: 60_000,
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  ],
   projects: [
     {
       name: "chromium",
