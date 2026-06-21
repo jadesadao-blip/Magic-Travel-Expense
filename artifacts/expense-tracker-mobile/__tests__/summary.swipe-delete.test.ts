@@ -107,6 +107,7 @@ jest.mock("@workspace/api-client-react", () => ({
   getGetTripSummaryQueryKey: (id: number) => ["trip-summary", id],
   getGetTripQueryKey: (id: number) => ["trip", id],
   getGetSettlementPreviewQueryKey: (id: number) => ["settlement-preview", id],
+  getInfiniteListTripsQueryKey: () => ["trips-infinite"],
 }));
 
 jest.mock("@tanstack/react-query", () => ({
@@ -342,15 +343,16 @@ describe("TripSummaryScreen — deleteExpense callbacks (rendered)", () => {
     expect(capturedMutationOptions.onSuccess).toBeDefined();
   });
 
-  it("onSuccess: clears deletingExpenseId and invalidates all three query keys", async () => {
+  it("onSuccess: clears deletingExpenseId and invalidates all four query keys", async () => {
     await renderSummary();
     act(() => {
       capturedMutationOptions.onSuccess?.();
     });
-    expect(mockInvalidateQueries).toHaveBeenCalledTimes(3);
+    expect(mockInvalidateQueries).toHaveBeenCalledTimes(4);
     expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ["trip-summary", 42] });
     expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ["trip", 42] });
     expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ["settlement-preview", 42] });
+    expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ["trips-infinite"] });
   });
 
   it("onSuccess: invalidates the trip summary query key", async () => {
