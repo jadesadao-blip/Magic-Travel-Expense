@@ -192,6 +192,116 @@ describe("statusColor — default (unknown or unhandled status)", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Tests — theme-aware: badge color tracks color tokens when theme changes
+//
+// The three token-driven statuses (SUBMITTED → warning, CLEARED → success,
+// REJECTED → destructive) must return the value from whichever colors object
+// is passed in.  A real useColors() switch between light and dark palettes
+// is equivalent to calling statusColor with a different colors object, so
+// these tests prove the badge colour would update correctly at runtime.
+//
+// LIGHT palette tokens (from constants/colors.ts colors.light):
+//   warning      #FF7A1A
+//   success      #00F072
+//   destructive  #E81A1A
+//   mutedForeground #A1A1A1
+//
+// DARK palette tokens (hypothetical — used only to show the badge tracks
+// the token; no dark key exists yet in constants/colors.ts):
+//   warning      #f59e0b
+//   success      #22c55e
+//   destructive  #dc2626
+//   mutedForeground #6b7280
+// ---------------------------------------------------------------------------
+
+describe("statusColor — theme-aware token updates (light vs dark palette)", () => {
+  const lightColors: ColorsStub = {
+    warning: "#FF7A1A",
+    success: "#00F072",
+    destructive: "#E81A1A",
+    mutedForeground: "#A1A1A1",
+  };
+
+  const darkColors: ColorsStub = {
+    warning: "#f59e0b",
+    success: "#22c55e",
+    destructive: "#dc2626",
+    mutedForeground: "#6b7280",
+  };
+
+  // SUBMITTED
+  it("SUBMITTED returns light warning token in light theme", () => {
+    expect(statusColor("SUBMITTED", lightColors)).toBe("#FF7A1A");
+  });
+
+  it("SUBMITTED returns dark warning token in dark theme", () => {
+    expect(statusColor("SUBMITTED", darkColors)).toBe("#f59e0b");
+  });
+
+  it("SUBMITTED badge colour differs between light and dark themes", () => {
+    expect(statusColor("SUBMITTED", lightColors)).not.toBe(
+      statusColor("SUBMITTED", darkColors)
+    );
+  });
+
+  // CLEARED
+  it("CLEARED returns light success token in light theme", () => {
+    expect(statusColor("CLEARED", lightColors)).toBe("#00F072");
+  });
+
+  it("CLEARED returns dark success token in dark theme", () => {
+    expect(statusColor("CLEARED", darkColors)).toBe("#22c55e");
+  });
+
+  it("CLEARED badge colour differs between light and dark themes", () => {
+    expect(statusColor("CLEARED", lightColors)).not.toBe(
+      statusColor("CLEARED", darkColors)
+    );
+  });
+
+  // REJECTED
+  it("REJECTED returns light destructive token in light theme", () => {
+    expect(statusColor("REJECTED", lightColors)).toBe("#E81A1A");
+  });
+
+  it("REJECTED returns dark destructive token in dark theme", () => {
+    expect(statusColor("REJECTED", darkColors)).toBe("#dc2626");
+  });
+
+  it("REJECTED badge colour differs between light and dark themes", () => {
+    expect(statusColor("REJECTED", lightColors)).not.toBe(
+      statusColor("REJECTED", darkColors)
+    );
+  });
+
+  // default / mutedForeground
+  it("unknown status returns light mutedForeground token in light theme", () => {
+    expect(statusColor("DRAFT", lightColors)).toBe("#A1A1A1");
+  });
+
+  it("unknown status returns dark mutedForeground token in dark theme", () => {
+    expect(statusColor("DRAFT", darkColors)).toBe("#6b7280");
+  });
+
+  it("unknown status badge colour differs between light and dark themes", () => {
+    expect(statusColor("DRAFT", lightColors)).not.toBe(
+      statusColor("DRAFT", darkColors)
+    );
+  });
+
+  // Hardcoded statuses must be unaffected by the theme
+  it("ACTIVE always returns #3b82f6 regardless of theme palette", () => {
+    expect(statusColor("ACTIVE", lightColors)).toBe("#3b82f6");
+    expect(statusColor("ACTIVE", darkColors)).toBe("#3b82f6");
+  });
+
+  it("APPROVED always returns #ca8a04 regardless of theme palette", () => {
+    expect(statusColor("APPROVED", lightColors)).toBe("#ca8a04");
+    expect(statusColor("APPROVED", darkColors)).toBe("#ca8a04");
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Tests — case sensitivity across all named statuses
 // Verifies the switch is strict: lowercase variants must NOT match any named
 // case and must fall through to the default (colors.mutedForeground).
