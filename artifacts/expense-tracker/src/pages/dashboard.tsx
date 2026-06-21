@@ -160,7 +160,7 @@ export default function Dashboard() {
 
   if (summaryError || !summary) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4 text-center px-4">
+      <div data-testid="dashboard-error" className="flex flex-col items-center justify-center min-h-[60vh] gap-4 text-center px-4">
         <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center">
           <AlertTriangle className="w-6 h-6 text-destructive" />
         </div>
@@ -169,6 +169,7 @@ export default function Dashboard() {
           <p className="text-sm text-muted-foreground">ກະລຸນາກວດສອບການເຊື່ອມຕໍ່ ຫຼື ລອງໃໝ່</p>
         </div>
         <button
+          data-testid="dashboard-retry-button"
           onClick={() => refetchSummary()}
           className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors"
         >

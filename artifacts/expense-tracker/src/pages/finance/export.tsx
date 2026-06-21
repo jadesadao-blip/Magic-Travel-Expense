@@ -492,9 +492,16 @@ export default function FinanceExportPage() {
               <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
             </div>
           ) : historyError ? (
-            <p data-testid="history-error" className="text-sm text-destructive text-center py-4">
-              {historyError}
-            </p>
+            <div data-testid="history-error" className="flex flex-col items-center gap-3 py-4 text-center">
+              <p className="text-sm text-destructive">{historyError}</p>
+              <button
+                data-testid="history-retry-button"
+                onClick={() => fetchHistory({ userId: historyUserId || undefined, since: historyDateFrom || undefined })}
+                className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+              >
+                ລອງໃໝ່
+              </button>
+            </div>
           ) : history.length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-4">
               ຍັງບໍ່ມີປະຫວັດການດາວໂຫຼດ
