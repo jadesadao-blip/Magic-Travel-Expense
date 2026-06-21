@@ -40,9 +40,9 @@ _Populate as you build — explicit user instructions worth remembering across s
 
 ## Running e2e tests
 
-The web app's Playwright suite lives in `artifacts/expense-tracker/e2e/`.
+### Web app (`artifacts/expense-tracker/e2e/`)
 
-### One-liner (fresh clone / clean environment)
+#### One-liner (fresh clone / clean environment)
 
 ```bash
 # From a fresh clone, this single command does everything:
@@ -55,7 +55,7 @@ The web app's Playwright suite lives in `artifacts/expense-tracker/e2e/`.
 pnpm run e2e
 ```
 
-### Step-by-step (incremental / already seeded)
+#### Step-by-step (incremental / already seeded)
 
 ```bash
 # Install the Playwright Chromium browser (once per environment / after Playwright upgrades)
@@ -66,6 +66,34 @@ pnpm run dev:seed
 
 # Run the suite — builds and starts servers automatically via globalSetup + webServer
 pnpm --filter @workspace/expense-tracker run test:e2e
+```
+
+### Mobile app (`artifacts/expense-tracker-mobile/e2e/`)
+
+#### One-liner (fresh clone / clean environment)
+
+```bash
+# From a fresh clone, this single command does everything:
+#   1. Installs all workspace dependencies (pnpm install)
+#   2. Installs the Playwright Chromium browser
+#   3. Seeds the test users into Clerk + the app DB
+#   4. Builds shared libs + the API server (via globalSetup)
+#   5. Starts the API server and Vite dev server (mobile suite runs against the web app)
+#   6. Runs the full mobile Playwright suite
+pnpm run e2e:mobile
+```
+
+#### Step-by-step (incremental / already seeded)
+
+```bash
+# Install the Playwright Chromium browser (once per environment / after Playwright upgrades)
+pnpm --filter @workspace/expense-tracker-mobile run playwright:install
+
+# Seed test users (once, or after --reset to restore the known-good password)
+pnpm run dev:seed
+
+# Run the suite — builds and starts servers automatically via globalSetup + webServer
+pnpm --filter @workspace/expense-tracker-mobile run test:e2e:ci
 ```
 
 **NixOS note:** `playwright.config.ts` auto-detects the Nix-installed system Chromium
