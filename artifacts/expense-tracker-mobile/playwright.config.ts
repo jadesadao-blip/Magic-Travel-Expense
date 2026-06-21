@@ -79,6 +79,14 @@ const playwrightCacheDir = path.join(__dirname, "../../.cache/ms-playwright");
 // artifacts/expense-tracker/vite.config.ts.
 const API_PORT = process.env.E2E_API_PORT ?? "8080";
 const WEB_PORT = process.env.E2E_WEB_PORT ?? "25762";
+const METRO_PORT = process.env.METRO_PORT ?? "8082";
+
+// When PLAYWRIGHT_WITH_METRO=true, Playwright will start the Expo Metro dev
+// server automatically before running tests.  This is used by the
+// `test:e2e:metro` script so that filter-chips and long-press-android tests
+// can run against a live Metro bundle in CI.  reuseExistingServer:true means
+// an already-running Metro workflow is reused without a redundant restart.
+const withMetro = process.env.PLAYWRIGHT_WITH_METRO === "true";
 
 function findChromiumExecutable(): string {
   try {
@@ -129,6 +137,10 @@ export default defineConfig({
   // reuseExistingServer:true makes this a no-op when the Replit workflows are
   // already running, so the suite works in both "workflows started" and
   // "fresh environment" states.
+  //
+  // When PLAYWRIGHT_WITH_METRO=true a third entry starts the Expo Metro dev
+  // server on METRO_PORT (default 8082) so that filter-chips.spec.ts and
+  // long-press-android.spec.ts can run against the Expo web bundle in CI.
   webServer: [
     {
       // API server: globalSetup has already compiled dist/, so we only need to
@@ -154,6 +166,24 @@ export default defineConfig({
       stdout: "pipe",
       stderr: "pipe",
     },
+    // Metro Expo dev server — only started when PLAYWRIGHT_WITH_METRO=true.
+    // start.sh reads CLERK_PUBLISHABLE_KEY, REPLIT_DEV_DOMAIN, and REPL_ID
+    // from the environment and exports them as EXPO_PUBLIC_* vars before
+    // calling `expo start --port $PORT`.  Metro can take 60–120 s on first
+    // boot, so the timeout is generous; reuseExistingServer:true reuses an
+    // already-running instance (e.g. the Expo Metro Dev workflow in Replit).
+    ...(withMetro
+      ? [
+          {
+            command: `PORT=${METRO_PORT} pnpm --filter @workspace/expense-tracker-mobile run dev`,
+            url: `http://localhost:${METRO_PORT}/`,
+            reuseExistingServer: true,
+            timeout: 180_000,
+            stdout: "pipe" as const,
+            stderr: "pipe" as const,
+          },
+        ]
+      : []),
   ],
   projects: [
     {
