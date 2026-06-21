@@ -105,9 +105,24 @@ async function getOrCreateAppUser(clerkUserId: string): Promise<User> {
   const assignedRole = isBootstrapAdmin ? "ADMIN" : isPresident ? "PRESIDENT" : "EMPLOYEE";
   const assignedStatus = isBootstrapAdmin ? "ACTIVE" : "PENDING";
 
+  // If the only name we could derive was the email address (no real first/last
+  // name from Clerk), store a neutral placeholder and flag the account so the
+  // frontend prompts the user to enter their real name on first login.
+  const fellBackToEmail = fullName.includes("@");
+  const createdFullName = fellBackToEmail ? "ຜູ້ໃຊ້ໃໝ່" : fullName;
+  const needsProfileUpdate = fellBackToEmail;
+
   const [created] = await db
     .insert(usersTable)
-    .values({ clerkUserId, fullName, email, phone, role: assignedRole, status: assignedStatus })
+    .values({
+      clerkUserId,
+      fullName: createdFullName,
+      email,
+      phone,
+      role: assignedRole,
+      status: assignedStatus,
+      needsProfileUpdate,
+    })
     .onConflictDoNothing()
     .returning();
 

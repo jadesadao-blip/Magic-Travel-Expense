@@ -1,0 +1,98 @@
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  useGetCurrentUser,
+  useUpdateCurrentUser,
+  getGetCurrentUserQueryKey,
+} from "@workspace/api-client-react";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
+import { UserCircle2 } from "lucide-react";
+
+/**
+ * One-time, non-dismissable prompt shown when a user was auto-provisioned
+ * without a real name (needsProfileUpdate flag). Collects first/last name,
+ * saves them as the full name, and the backend clears the flag on save.
+ */
+export default function ProfileSetupGate() {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const { data: user } = useGetCurrentUser({
+    query: { queryKey: getGetCurrentUserQueryKey(), retry: false },
+  });
+  const updateMutation = useUpdateCurrentUser();
+
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+
+  if (!user || !user.needsProfileUpdate) {
+    return null;
+  }
+
+  const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
+  const canSave = firstName.trim().length > 0 && lastName.trim().length > 0;
+
+  const handleSave = async () => {
+    if (!canSave) return;
+    try {
+      const updated = await updateMutation.mutateAsync({ data: { fullName } });
+      queryClient.setQueryData(getGetCurrentUserQueryKey(), updated);
+      toast({ title: "ບັນທຶກຊື່ສຳເລັດ" });
+    } catch (err) {
+      toast({
+        variant: "destructive",
+        title: "ບັນທຶກບໍ່ສຳເລັດ",
+        description: err instanceof Error ? err.message : undefined,
+      });
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4">
+      <div className="w-full max-w-sm rounded-2xl border border-border bg-background p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+        <div className="flex flex-col items-center text-center gap-2 mb-5">
+          <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
+            <UserCircle2 className="w-6 h-6 text-primary" />
+          </div>
+          <h2 className="text-lg font-bold">ກະລຸນາໃສ່ຊື່ ແລະ ນາມສະກຸນຂອງທ່ານ</h2>
+          <p className="text-xs text-muted-foreground">
+            ພວກເຮົາຕ້ອງການຊື່ຈິງຂອງທ່ານ ເພື່ອສະແດງໃນລະບົບ.
+          </p>
+        </div>
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+              ຊື່ *
+            </label>
+            <input
+              type="text"
+              value={firstName}
+              onChange={(e) => setFirstName(e.target.value)}
+              className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
+              placeholder="ຊື່"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+              ນາມສະກຸນ *
+            </label>
+            <input
+              type="text"
+              value={lastName}
+              onChange={(e) => setLastName(e.target.value)}
+              className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
+              placeholder="ນາມສະກຸນ"
+            />
+          </div>
+        </div>
+        <Button
+          className="w-full mt-5"
+          disabled={!canSave || updateMutation.isPending}
+          onClick={handleSave}
+        >
+          {updateMutation.isPending ? "ກຳລັງບັນທຶກ..." : "ບັນທຶກ"}
+        </Button>
+      </div>
+    </div>
+  );
+}

@@ -10,6 +10,7 @@ import { useGetCurrentUser, getGetCurrentUserQueryKey, setAuthTokenGetter } from
 import AppLayout from "@/components/layout/AppLayout";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import GlobalAddExpense from "@/components/GlobalAddExpense";
+import ProfileSetupGate from "@/components/ProfileSetupGate";
 import Dashboard from "@/pages/dashboard";
 import Settings from "@/pages/settings";
 import Onboarding from "@/pages/onboarding";
@@ -228,6 +229,12 @@ function OnboardingGuard({ children }: { children: React.ReactNode }) {
         <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
       </div>
     );
+  }
+
+  // Users auto-provisioned without a real name must enter it first. This
+  // takes precedence over the onboarding redirect so the prompt always shows.
+  if (user && user.needsProfileUpdate) {
+    return <ProfileSetupGate />;
   }
 
   if (user && needsOnboarding(user)) {

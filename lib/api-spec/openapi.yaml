@@ -841,6 +841,8 @@ components:
           enum: [EMPLOYEE, PRESIDENT, FINANCE, ADMIN, SUPER_ADMIN]
         status:
           type: ["string", "null"]
+        needsProfileUpdate:
+          type: boolean
         department:
           type: ["string", "null"]
         position:

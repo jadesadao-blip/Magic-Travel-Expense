@@ -58,6 +58,7 @@ export interface CurrentUser {
   role: CurrentUserRole;
   /** @nullable */
   status?: string | null;
+  needsProfileUpdate?: boolean;
   /** @nullable */
   department?: string | null;
   /** @nullable */

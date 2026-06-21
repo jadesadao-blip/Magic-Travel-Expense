@@ -35,6 +35,7 @@ function serializeUser(user: typeof usersTable.$inferSelect) {
     email: user.email,
     role: user.role,
     status: user.status as "PENDING" | "ACTIVE" | "DEACTIVATED",
+    needsProfileUpdate: user.needsProfileUpdate ?? false,
     department: user.department,
     position: user.position,
     phone: user.phone ?? null,
@@ -73,6 +74,10 @@ router.patch("/me", requireAuth, async (req: Request, res: Response): Promise<vo
   const updateData: Partial<typeof usersTable.$inferInsert> = { ...rest };
   if (resolvedAvatarUrl !== undefined) {
     updateData.avatarUrl = resolvedAvatarUrl;
+  }
+  // Submitting a real name clears the "needs profile update" prompt flag.
+  if (rest.fullName !== undefined && rest.fullName.trim() !== "") {
+    updateData.needsProfileUpdate = false;
   }
 
   const [updated] = await db
@@ -155,12 +160,14 @@ router.get("/admin/users", requireAuth, requireAdmin, async (req, res): Promise<
   const query = db
     .select({
       id: usersTable.id,
+      clerkUserId: usersTable.clerkUserId,
       employeeCode: usersTable.employeeCode,
       fullName: usersTable.fullName,
       email: usersTable.email,
       role: usersTable.role,
       status: usersTable.status,
       department: usersTable.department,
+      position: usersTable.position,
       createdAt: usersTable.createdAt,
       employeeLevelId: usersTable.employeeLevelId,
       levelName: employeeLevelsTable.levelName,
@@ -174,12 +181,14 @@ router.get("/admin/users", requireAuth, requireAdmin, async (req, res): Promise<
     : await db
         .select({
           id: usersTable.id,
+          clerkUserId: usersTable.clerkUserId,
           employeeCode: usersTable.employeeCode,
           fullName: usersTable.fullName,
           email: usersTable.email,
           role: usersTable.role,
           status: usersTable.status,
           department: usersTable.department,
+          position: usersTable.position,
           createdAt: usersTable.createdAt,
           employeeLevelId: usersTable.employeeLevelId,
           levelName: employeeLevelsTable.levelName,
@@ -434,6 +443,161 @@ router.patch(
       return;
     }
     res.json(updated);
+  },
+);
+
+// Full edit of a user's profile (SUPER_ADMIN only). Lets an admin set the
+// real Gmail of pre-seeded employees before they log in, so the email-linking
+// logic in auth.ts links them automatically on first sign-in.
+router.patch(
+  "/admin/users/:userId",
+  requireAuth,
+  requireAdmin,
+  async (req: Request, res: Response): Promise<void> => {
+    if (req.appUser!.role !== "SUPER_ADMIN") {
+      res.status(403).json({ error: "Super Admin ເທົ່ານັ້ນ" });
+      return;
+    }
+    const userId = Number(req.params.userId);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      res.status(400).json({ error: "Invalid userId" });
+      return;
+    }
+    const body = req.body as {
+      fullName?: unknown;
+      email?: unknown;
+      role?: unknown;
+      employeeLevelId?: unknown;
+      department?: unknown;
+      position?: unknown;
+      status?: unknown;
+    };
+
+    const updateData: Partial<typeof usersTable.$inferInsert> = {};
+
+    if (body.fullName !== undefined) {
+      if (typeof body.fullName !== "string" || body.fullName.trim() === "") {
+        res.status(400).json({ error: "fullName must be a non-empty string" });
+        return;
+      }
+      updateData.fullName = body.fullName.trim();
+    }
+
+    if (body.email !== undefined) {
+      if (typeof body.email !== "string" || body.email.trim() === "") {
+        res.status(400).json({ error: "email must be a non-empty string" });
+        return;
+      }
+      const normalizedEmail = body.email.trim().toLowerCase();
+      // Reject duplicates (case-insensitive), excluding the user being edited.
+      const [dup] = await db
+        .select({ id: usersTable.id })
+        .from(usersTable)
+        .where(and(ilike(usersTable.email, normalizedEmail), ne(usersTable.id, userId)));
+      if (dup) {
+        res.status(409).json({ error: "ອີເມວນີ້ມີຢູ່ໃນລະບົບແລ້ວ" });
+        return;
+      }
+      updateData.email = normalizedEmail;
+    }
+
+    if (body.role !== undefined) {
+      if (typeof body.role !== "string" || !SUPER_ADMIN_ASSIGNABLE_ROLES.has(body.role)) {
+        res.status(400).json({ error: "role must be EMPLOYEE, PRESIDENT, FINANCE, ADMIN, or SUPER_ADMIN" });
+        return;
+      }
+      updateData.role = body.role;
+    }
+
+    if (body.employeeLevelId !== undefined) {
+      const levelId =
+        body.employeeLevelId === null ? null : Number(body.employeeLevelId);
+      if (levelId !== null && (!Number.isInteger(levelId) || levelId <= 0)) {
+        res.status(400).json({ error: "employeeLevelId must be a positive integer or null" });
+        return;
+      }
+      updateData.employeeLevelId = levelId;
+    }
+
+    if (body.department !== undefined) {
+      if (body.department !== null && typeof body.department !== "string") {
+        res.status(400).json({ error: "department must be a string or null" });
+        return;
+      }
+      updateData.department = body.department === null ? null : (body.department as string).trim() || null;
+    }
+
+    if (body.position !== undefined) {
+      if (body.position !== null && typeof body.position !== "string") {
+        res.status(400).json({ error: "position must be a string or null" });
+        return;
+      }
+      updateData.position = body.position === null ? null : (body.position as string).trim() || null;
+    }
+
+    if (body.status !== undefined) {
+      if (body.status !== "PENDING" && body.status !== "ACTIVE" && body.status !== "DEACTIVATED") {
+        res.status(400).json({ error: "status must be PENDING, ACTIVE, or DEACTIVATED" });
+        return;
+      }
+      updateData.status = body.status;
+    }
+
+    if (Object.keys(updateData).length === 0) {
+      res.status(400).json({ error: "No fields to update" });
+      return;
+    }
+
+    // Guard: don't allow demoting/deactivating the last admin via this route.
+    const target = await db
+      .select({ id: usersTable.id, role: usersTable.role })
+      .from(usersTable)
+      .where(eq(usersTable.id, userId));
+    if (target.length === 0) {
+      res.status(404).json({ error: "User not found" });
+      return;
+    }
+    const wasAdmin = target[0].role === "ADMIN" || target[0].role === "SUPER_ADMIN";
+    const losesAdmin =
+      (updateData.role !== undefined && updateData.role !== "ADMIN" && updateData.role !== "SUPER_ADMIN") ||
+      updateData.status === "DEACTIVATED";
+    if (wasAdmin && losesAdmin) {
+      const remaining = await db
+        .select({ id: usersTable.id })
+        .from(usersTable)
+        .where(
+          and(
+            or(eq(usersTable.role, "ADMIN"), eq(usersTable.role, "SUPER_ADMIN")),
+            ne(usersTable.id, userId),
+          ),
+        );
+      if (remaining.length === 0) {
+        res.status(409).json({ error: "ບໍ່ສາມາດປ່ຽນ Admin ຄົນສຸດທ້າຍໄດ້" });
+        return;
+      }
+    }
+
+    await db.update(usersTable).set(updateData).where(eq(usersTable.id, userId));
+
+    const [withLevel] = await db
+      .select({
+        id: usersTable.id,
+        clerkUserId: usersTable.clerkUserId,
+        employeeCode: usersTable.employeeCode,
+        fullName: usersTable.fullName,
+        email: usersTable.email,
+        role: usersTable.role,
+        status: usersTable.status,
+        department: usersTable.department,
+        position: usersTable.position,
+        createdAt: usersTable.createdAt,
+        employeeLevelId: usersTable.employeeLevelId,
+        levelName: employeeLevelsTable.levelName,
+      })
+      .from(usersTable)
+      .leftJoin(employeeLevelsTable, eq(usersTable.employeeLevelId, employeeLevelsTable.id))
+      .where(eq(usersTable.id, userId));
+    res.json(withLevel);
   },
 );
 

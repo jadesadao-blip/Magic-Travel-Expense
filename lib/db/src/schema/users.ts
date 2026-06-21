@@ -1,4 +1,4 @@
-import { pgTable, serial, text, timestamp, jsonb, integer } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, timestamp, jsonb, integer, boolean } from "drizzle-orm/pg-core";
 import { type AnyPgColumn } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -18,6 +18,7 @@ export const usersTable = pgTable("users", {
   phone: text("phone"),
   avatarUrl: text("avatar_url"),
   status: text("status").notNull().default("ACTIVE"),
+  needsProfileUpdate: boolean("needs_profile_update").notNull().default(false),
   languagePreference: text("language_preference").default("lo"),
   gender: text("gender").default("UNSPECIFIED"),
   defaultExchangeRates: jsonb("default_exchange_rates").$type<DefaultExchangeRate[]>(),

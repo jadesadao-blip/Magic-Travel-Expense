@@ -6,7 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import {
   ArrowLeft, ShieldAlert, Users, Trash2, CheckCircle2, Clock,
-  UserPlus, X, ShieldCheck, BanIcon,
+  UserPlus, X, ShieldCheck, BanIcon, Pencil,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,12 +34,14 @@ interface EmployeeLevel {
 
 interface AdminUser {
   id: number;
+  clerkUserId: string | null;
   employeeCode: string | null;
   fullName: string;
   email: string | null;
   role: string;
   status: string | null;
   department: string | null;
+  position: string | null;
   createdAt: string;
   employeeLevelId: number | null;
   levelName: string | null;
@@ -135,6 +137,29 @@ async function createUser(body: {
   return res.json();
 }
 
+interface EditUserPayload {
+  fullName: string;
+  email: string;
+  role: AssignableRole;
+  employeeLevelId: number | null;
+  department: string | null;
+  position: string | null;
+  status: "PENDING" | "ACTIVE" | "DEACTIVATED";
+}
+
+async function patchUserFull(userId: number, body: EditUserPayload): Promise<AdminUser> {
+  const res = await fetch(`/api/admin/users/${userId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
 type PendingRole = Record<number, AssignableRole>;
 type PendingLevel = Record<number, number | null>;
 
@@ -166,6 +191,45 @@ export default function AdminUsers() {
   const [confirmDeactivate, setConfirmDeactivate] = useState<AdminUser | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [createForm, setCreateForm] = useState(EMPTY_CREATE);
+  const [editUser, setEditUser] = useState<AdminUser | null>(null);
+  const [editForm, setEditForm] = useState<EditUserPayload | null>(null);
+
+  const openEdit = (user: AdminUser) => {
+    setEditUser(user);
+    setEditForm({
+      fullName: user.fullName,
+      email: user.email ?? "",
+      role: (["EMPLOYEE", "PRESIDENT", "FINANCE", "ADMIN", "SUPER_ADMIN"].includes(user.role)
+        ? user.role
+        : "EMPLOYEE") as AssignableRole,
+      employeeLevelId: user.employeeLevelId,
+      department: user.department,
+      position: user.position,
+      status: (user.status === "ACTIVE" || user.status === "DEACTIVATED"
+        ? user.status
+        : "PENDING") as "PENDING" | "ACTIVE" | "DEACTIVATED",
+    });
+  };
+
+  const closeEdit = () => {
+    setEditUser(null);
+    setEditForm(null);
+  };
+
+  const editMutation = useMutation({
+    mutationFn: ({ userId, body }: { userId: number; body: EditUserPayload }) =>
+      patchUserFull(userId, body),
+    onSuccess: (updated) => {
+      queryClient.setQueryData<AdminUser[]>(["/api/admin/users"], (prev) =>
+        prev?.map((u) => (u.id === updated.id ? { ...u, ...updated } : u)) ?? prev,
+      );
+      toast({ title: "ບັນທຶກຂໍ້ມູນຜູ້ໃຊ້ສຳເລັດ" });
+      closeEdit();
+    },
+    onError: (err: Error) => {
+      toast({ variant: "destructive", title: "ບັນທຶກບໍ່ສຳເລັດ", description: err.message });
+    },
+  });
 
   const statusMutation = useMutation({
     mutationFn: ({ userId, status }: { userId: number; status: "PENDING" | "ACTIVE" }) =>
@@ -524,6 +588,16 @@ export default function AdminUsers() {
 
                       {/* Actions */}
                       <div className="flex gap-2 items-center justify-end pt-1">
+                        {isSuperAdmin && (
+                          <button
+                            onClick={() => openEdit(user)}
+                            disabled={isBusy}
+                            className="w-8 h-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors disabled:opacity-40"
+                            title="ແກ້ໄຂຂໍ້ມູນຜູ້ໃຊ້"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                        )}
                         {!isSelf && !isDeactivated && (!user.status || user.status === "PENDING") && (
                           <button
                             onClick={() => statusMutation.mutate({ userId: user.id, status: "ACTIVE" })}
@@ -662,6 +736,143 @@ export default function AdminUsers() {
               onClick={() => createMutation.mutate(createForm)}
             >
               {createMutation.isPending ? "ກຳລັງສ້າງ..." : "ສ້າງຜູ້ໃຊ້"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit user dialog (SUPER_ADMIN only) */}
+      <Dialog open={editUser !== null} onOpenChange={(open) => { if (!open) closeEdit(); }}>
+        <DialogContent className="max-w-sm max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Pencil className="w-4 h-4" />
+              ແກ້ໄຂຂໍ້ມູນຜູ້ໃຊ້
+            </DialogTitle>
+          </DialogHeader>
+          {editForm && (
+            <div className="space-y-3 py-2">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ຊື່ເຕັມ *</label>
+                <input
+                  type="text"
+                  value={editForm.fullName}
+                  onChange={(e) => setEditForm((f) => f && { ...f, fullName: e.target.value })}
+                  className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
+                  placeholder="ຊື່ ແລະ ນາມສະກຸນ"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ອີເມວ *</label>
+                <input
+                  type="email"
+                  value={editForm.email}
+                  onChange={(e) => setEditForm((f) => f && { ...f, email: e.target.value })}
+                  className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
+                  placeholder="user@example.com"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ບົດບາດ *</label>
+                <select
+                  value={editForm.role}
+                  onChange={(e) => setEditForm((f) => f && { ...f, role: e.target.value as AssignableRole })}
+                  className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
+                >
+                  {roleOptions.map((r) => (
+                    <option key={r} value={r}>{ROLE_LABELS[r]}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ລະດັບ</label>
+                <select
+                  value={editForm.employeeLevelId == null ? "" : String(editForm.employeeLevelId)}
+                  onChange={(e) => setEditForm((f) => f && { ...f, employeeLevelId: e.target.value === "" ? null : Number(e.target.value) })}
+                  className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
+                >
+                  <option value="">— ບໍ່ມີ —</option>
+                  {(levels ?? []).map((lv) => (
+                    <option key={lv.id} value={String(lv.id)}>{lv.levelName}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ພະແນກ</label>
+                <input
+                  type="text"
+                  value={editForm.department ?? ""}
+                  onChange={(e) => setEditForm((f) => f && { ...f, department: e.target.value === "" ? null : e.target.value })}
+                  className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
+                  placeholder="ພະແນກ"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ຕຳແໜ່ງ</label>
+                <input
+                  type="text"
+                  value={editForm.position ?? ""}
+                  onChange={(e) => setEditForm((f) => f && { ...f, position: e.target.value === "" ? null : e.target.value })}
+                  className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
+                  placeholder="ຕຳແໜ່ງ"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ສະຖານະ</label>
+                <select
+                  value={editForm.status}
+                  onChange={(e) => setEditForm((f) => f && { ...f, status: e.target.value as "PENDING" | "ACTIVE" | "DEACTIVATED" })}
+                  className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
+                >
+                  <option value="PENDING">PENDING</option>
+                  <option value="ACTIVE">ACTIVE</option>
+                  <option value="DEACTIVATED">DEACTIVATED</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Clerk User ID</label>
+                <input
+                  type="text"
+                  value={editUser?.clerkUserId ?? "—"}
+                  readOnly
+                  disabled
+                  className="w-full text-sm bg-muted border border-border rounded-lg px-3 py-2 text-muted-foreground font-mono cursor-not-allowed"
+                />
+              </div>
+            </div>
+          )}
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={closeEdit}
+              disabled={editMutation.isPending}
+            >
+              <X className="w-3.5 h-3.5 mr-1" />
+              ຍົກເລີກ
+            </Button>
+            <Button
+              size="sm"
+              disabled={
+                editMutation.isPending ||
+                !editForm ||
+                !editForm.fullName.trim() ||
+                !editForm.email.trim()
+              }
+              onClick={() => {
+                if (editUser && editForm) {
+                  editMutation.mutate({
+                    userId: editUser.id,
+                    body: {
+                      ...editForm,
+                      fullName: editForm.fullName.trim(),
+                      email: editForm.email.trim(),
+                    },
+                  });
+                }
+              }}
+            >
+              {editMutation.isPending ? "ກຳລັງບັນທຶກ..." : "ບັນທຶກ"}
             </Button>
           </DialogFooter>
         </DialogContent>

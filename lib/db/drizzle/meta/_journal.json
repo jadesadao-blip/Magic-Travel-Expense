@@ -71,6 +71,13 @@
       "when": 1750435200000,
       "tag": "0008_push_only_columns_2",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1750521600000,
+      "tag": "0009_needs_profile_update",
+      "breakpoints": true
     }
   ]
 }
