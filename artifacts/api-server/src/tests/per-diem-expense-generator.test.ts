@@ -1,0 +1,346 @@
+/**
+ * Unit tests for generatePerDiemExpenses() in perDiemExpenseGenerator.ts.
+ *
+ * Specifically covers the per-diem budget-category lookup, which uses a
+ * substring match (`includes("ອັດຕາກິນ")`) so that alias category names like
+ * "ອັດຕາກິນຊ່ວຍພະນັກງານ" resolve correctly alongside the canonical name.
+ *
+ * DB call sequence for a domestic trip with one employee participant:
+ *   select #1  → tripsTable by id (with .limit(1))
+ *   select #2  → budgetCategoriesTable WHERE tripId  (category lookup)
+ *   select #3  → usersTable WHERE id IN (userIds)   ─┐ Promise.all
+ *   (overseas  → skipped; countryCode is null)       ─┘
+ *   select #4  → employeeLevelsTable WHERE id IN (levelIds)
+ *   select #5  → dailyExpensesTable (idempotency check)
+ *
+ * All DB interactions are stubbed via vi.mock("@workspace/db").
+ * No real Postgres calls are made.
+ */
+
+import type { DbMockModule } from "./helpers/dbMock";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+// ---------------------------------------------------------------------------
+// Hoisted shared state (created before vi.mock factories run)
+// ---------------------------------------------------------------------------
+
+const state = vi.hoisted(() => ({
+  selectQueue: [] as unknown[][],
+  insertedValues: null as unknown,
+  insertCallCount: 0,
+}));
+
+// ---------------------------------------------------------------------------
+// Mock @workspace/db — queue-based select stub
+// ---------------------------------------------------------------------------
+
+vi.mock("@workspace/db", () => ({
+  db: {
+    select: (_fields?: unknown) => ({
+      from: (_table: unknown) => ({
+        where: (..._args: unknown[]) => {
+          const result = state.selectQueue.shift() ?? [];
+          const p = Promise.resolve(result);
+          return Object.assign(p, {
+            limit: (_n: number) => Promise.resolve(result),
+          });
+        },
+      }),
+    }),
+
+    insert: (_table: unknown) => ({
+      values: (vals: unknown) => {
+        state.insertCallCount++;
+        state.insertedValues = vals;
+        return Promise.resolve();
+      },
+    }),
+
+    delete: (_table: unknown) => ({
+      where: (..._args: unknown[]) => Promise.resolve(),
+    }),
+  },
+
+  tripsTable: {},
+  usersTable: {},
+  employeeLevelsTable: {},
+  overseasAllowancesTable: {},
+  budgetCategoriesTable: {},
+  dailyExpensesTable: {},
+  perDiemRecordsTable: {},
+  attachmentsTable: {},
+  masterCategoriesTable: {},
+  advanceCashRecordsTable: {},
+  advanceCashSubCategoriesTable: {},
+  tripStatusHistoryTable: {},
+  tripSettlementsTable: {},
+  tripCollaboratorsTable: {},
+  tripTemplatesTable: {},
+  tripCodeSequencesTable: {},
+  exchangeLogsTable: {},
+  exchangeRateCacheTable: {},
+  exportLogsTable: {},
+  notificationsTable: {},
+  aiJobsTable: {},
+  companySettingsTable: {},
+} satisfies DbMockModule));
+
+// ---------------------------------------------------------------------------
+// Mock drizzle-orm operators (imported directly by perDiemExpenseGenerator)
+// ---------------------------------------------------------------------------
+
+vi.mock("drizzle-orm", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("drizzle-orm")>();
+  return {
+    ...actual,
+    eq: (..._args: unknown[]) => ({ __op: "eq" }),
+    and: (..._args: unknown[]) => ({ __op: "and" }),
+    isNull: (..._args: unknown[]) => ({ __op: "isNull" }),
+    inArray: (..._args: unknown[]) => ({ __op: "inArray" }),
+  };
+});
+
+// ---------------------------------------------------------------------------
+// Mock destination lookup — always return null (forces domestic path)
+// ---------------------------------------------------------------------------
+
+vi.mock("../constants/destinations", () => ({
+  getCountryCode: (_destination: string) => null,
+}));
+
+// ---------------------------------------------------------------------------
+// Import the function under test AFTER all mocks are in place
+// ---------------------------------------------------------------------------
+
+import { generatePerDiemExpenses } from "../lib/perDiemExpenseGenerator";
+
+// ---------------------------------------------------------------------------
+// Fixture helpers
+// ---------------------------------------------------------------------------
+
+function makeTripRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 10,
+    ownerId: 1,
+    tripName: "Test Domestic Trip",
+    destination: "Vientiane",
+    startDate: "2025-06-01",
+    endDate: "2025-06-03", // 3 inclusive days
+    baseCurrency: "LAK",
+    status: "ACTIVE",
+    perDiemEnabled: true,
+    participants: [
+      { userId: 1, userName: "ທ. ສົມສັກ", role: "EMPLOYEE", accommodationRate: 0 },
+    ],
+    exchangeRates: [],
+    ...overrides,
+  };
+}
+
+function makeUserRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 1,
+    fullName: "ທ. ສົມສັກ",
+    employeeLevelId: 11,
+    gender: "MALE",
+    ...overrides,
+  };
+}
+
+function makeLevelRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 11,
+    levelName: "Officer",
+    levelNumber: 3,
+    perDiemRate: 150_000,
+    accommodationRate: 50_000,
+    ...overrides,
+  };
+}
+
+/**
+ * Push the standard 5-call queue for a domestic trip with one user participant.
+ * Overseas allowances are always empty (getCountryCode returns null → skipped).
+ *
+ * Queue slots:
+ *   [0] trip row          → select #1 (via .limit(1))
+ *   [1] budget categories → select #2 (via .where() only)
+ *   [2] user rows         → select #3 (Promise.all leg 1)
+ *   [3] level rows        → select #4
+ *   [4] existing rows     → select #5 (idempotency)
+ */
+function queueDomestic(options: {
+  tripRow?: object;
+  categories?: object[];
+  userRow?: object;
+  levelRow?: object;
+  existingRows?: object[];
+}) {
+  const {
+    tripRow = makeTripRow(),
+    categories = [],
+    userRow = makeUserRow(),
+    levelRow = makeLevelRow(),
+    existingRows = [],
+  } = options;
+
+  state.selectQueue = [
+    [tripRow],
+    categories,
+    [userRow],
+    [levelRow],
+    existingRows,
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("generatePerDiemExpenses() — budget category lookup", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.selectQueue = [];
+    state.insertedValues = null;
+    state.insertCallCount = 0;
+  });
+
+  // -------------------------------------------------------------------------
+  // Alias name match ("ອັດຕາກິນ" substring in a longer alias)
+  // -------------------------------------------------------------------------
+
+  it("sets categoryId from an alias budget category name containing 'ອັດຕາກິນ'", async () => {
+    const aliasCategory = {
+      id: 99,
+      categoryName: "ອັດຕາກິນຊ່ວຍພະນັກງານ", // alias — not the old canonical form
+    };
+
+    queueDomestic({ categories: [aliasCategory] });
+
+    const count = await generatePerDiemExpenses(10);
+
+    expect(count).toBe(1);
+    expect(state.insertCallCount).toBe(1);
+
+    const inserts = state.insertedValues as Array<{ categoryId: number | null }>;
+    expect(inserts).toHaveLength(1);
+    expect(inserts[0].categoryId).toBe(99);
+  });
+
+  // -------------------------------------------------------------------------
+  // Canonical name match
+  // -------------------------------------------------------------------------
+
+  it("sets categoryId from the canonical budget category name 'ອັດຕາກິນຂອງພະນັກງານ'", async () => {
+    const canonicalCategory = {
+      id: 88,
+      categoryName: "ອັດຕາກິນຂອງພະນັກງານ",
+    };
+
+    queueDomestic({ categories: [canonicalCategory] });
+
+    const count = await generatePerDiemExpenses(10);
+
+    expect(count).toBe(1);
+    expect(state.insertCallCount).toBe(1);
+
+    const inserts = state.insertedValues as Array<{ categoryId: number | null }>;
+    expect(inserts).toHaveLength(1);
+    expect(inserts[0].categoryId).toBe(88);
+  });
+
+  // -------------------------------------------------------------------------
+  // First matching category wins when multiple present
+  // -------------------------------------------------------------------------
+
+  it("uses the first category whose name contains 'ອັດຕາກິນ' when multiple categories exist", async () => {
+    const categories = [
+      { id: 1, categoryName: "ທ່ອງທ່ຽວ" },                    // no match
+      { id: 77, categoryName: "ອັດຕາກິນຊ່ວຍພະນັກງານ" },       // first match
+      { id: 78, categoryName: "ອັດຕາກິນຂອງພະນັກງານ" },        // second match
+    ];
+
+    queueDomestic({ categories });
+
+    await generatePerDiemExpenses(10);
+
+    const inserts = state.insertedValues as Array<{ categoryId: number | null }>;
+    expect(inserts[0].categoryId).toBe(77);
+  });
+
+  // -------------------------------------------------------------------------
+  // No matching category → categoryId stays null (not an error)
+  // -------------------------------------------------------------------------
+
+  it("sets categoryId to null when no budget category name contains 'ອັດຕາກິນ'", async () => {
+    const unrelatedCategories = [
+      { id: 10, categoryName: "ທ່ອງທ່ຽວ" },
+      { id: 11, categoryName: "ທີ່ພັກ" },
+    ];
+
+    queueDomestic({ categories: unrelatedCategories });
+
+    const count = await generatePerDiemExpenses(10);
+
+    expect(count).toBe(1);
+    expect(state.insertCallCount).toBe(1);
+
+    const inserts = state.insertedValues as Array<{ categoryId: number | null }>;
+    expect(inserts[0].categoryId).toBeNull();
+  });
+
+  it("sets categoryId to null when the trip has no budget categories at all", async () => {
+    queueDomestic({ categories: [] });
+
+    const count = await generatePerDiemExpenses(10);
+
+    expect(count).toBe(1);
+
+    const inserts = state.insertedValues as Array<{ categoryId: number | null }>;
+    expect(inserts[0].categoryId).toBeNull();
+  });
+
+  // -------------------------------------------------------------------------
+  // Smoke-check: correct expense fields are populated alongside categoryId
+  // -------------------------------------------------------------------------
+
+  it("populates tripId, amountLak, currency, and isAutoGenerated on the inserted row", async () => {
+    queueDomestic({
+      categories: [{ id: 55, categoryName: "ອັດຕາກິນຊ່ວຍພະນັກງານ" }],
+      levelRow: makeLevelRow({ perDiemRate: 200_000 }),
+    });
+
+    await generatePerDiemExpenses(10);
+
+    const inserts = state.insertedValues as Array<Record<string, unknown>>;
+    const row = inserts[0];
+
+    expect(row.tripId).toBe(10);
+    expect(row.currency).toBe("LAK");
+    expect(row.amountLak).toBeGreaterThan(0);
+    expect(row.isAutoGenerated).toBe(true);
+    expect(row.categoryId).toBe(55);
+  });
+
+  // -------------------------------------------------------------------------
+  // Early-exit paths (no category-lookup side-effects)
+  // -------------------------------------------------------------------------
+
+  it("returns 0 without touching the DB beyond the trip row when perDiemEnabled is false", async () => {
+    state.selectQueue = [[makeTripRow({ perDiemEnabled: false })]];
+
+    const count = await generatePerDiemExpenses(10);
+
+    expect(count).toBe(0);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 0 without inserting when the trip has no participants", async () => {
+    state.selectQueue = [[makeTripRow({ participants: [] })]];
+
+    const count = await generatePerDiemExpenses(10);
+
+    expect(count).toBe(0);
+    expect(state.insertCallCount).toBe(0);
+  });
+});
