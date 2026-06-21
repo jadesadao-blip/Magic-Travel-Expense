@@ -1462,11 +1462,11 @@ export default function TripDetail() {
       {/* ── Section 3: Travelers + Schedule ── */}
       {(() => {
         const fromParticipants = trip.participants && trip.participants.length > 0
-          ? (trip.participants as Array<{ userId: number | null; userName: string; role: string; accommodationRate: number; levelNumber?: number | null }>)
+          ? (trip.participants as Array<{ userId: number | null; userName: string; role: string; accommodationRate: number; levelNumber?: number | null; isExternalGuest?: boolean | null }>)
           : null;
         const travelers = fromParticipants
-          ? fromParticipants.map((p) => ({ name: p.userName, level: p.levelNumber ?? null, role: p.role }))
-          : participantNames.map((n) => ({ name: n, level: null as number | null, role: "" }));
+          ? fromParticipants.map((p) => ({ name: p.userName, level: p.levelNumber ?? null, role: p.role, isExternal: p.isExternalGuest ?? false }))
+          : participantNames.map((n) => ({ name: n, level: null as number | null, role: "", isExternal: false }));
 
         return (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1502,6 +1502,10 @@ export default function TripDetail() {
                                 style={{ color: lvColor, borderColor: lvColor + "50", backgroundColor: lvColor + "15" }}
                               >
                                 L{t.level}
+                              </span>
+                            ) : t.isExternal ? (
+                              <span className="shrink-0 text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/30">
+                                ແຂກພາຍນອກ
                               </span>
                             ) : (
                               <span className="shrink-0 text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground border border-border/40">
