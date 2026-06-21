@@ -3,23 +3,38 @@
  * on the trip detail screen when the /api/trips/:id/history endpoint returns data,
  * and that the from→to status labels are displayed correctly.
  *
+ * Also verifies the inverse: when the API returns [] the panel is NOT rendered.
+ *
  * Strategy
  * --------
  * We mock:
  *   - useGetTrip   → returns a loaded ACTIVE trip so the component renders past
  *                    the skeleton/error guards
  *   - useQuery     → intercepts the ["trip-status-history", tripId] call and
- *                    returns two history items
+ *                    returns mockHistoryData (swapped per suite)
  *   - All other hooks needed by the screen so render completes without errors
  *
  * Assertions
- *   ✓ testID="trip-status-history" panel is present in the rendered tree
+ *   ✓ testID="trip-status-history" panel is present when history items exist
  *   ✓ fromStatus label "ຮ່າງ" (DRAFT) is visible
  *   ✓ toStatus label "ກຳລັງເດີນທາງ" (ACTIVE) is visible
- *   ✓ second entry fromStatus "ກຳລັງເດີນທາງ" and toStatus "ລໍຖ້າອະນຸມັດ" are visible
+ *   ✓ second entry toStatus "ລໍຖ້າອະນຸມັດ" (SUBMITTED) is visible
+ *   ✓ panel is absent when the API returns an empty history array
  */
 
 // ── module mocks (must precede any component import) ──────────────────────────
+
+// Mutable reference captured by the useQuery mock factory below.
+// Each suite assigns the value it needs in beforeEach.
+let mockHistoryData: Array<{
+  id: number;
+  tripId: number;
+  fromStatus: string;
+  toStatus: string;
+  changedByName: string;
+  createdAt: string;
+  note: null | string;
+}> = [];
 
 const HISTORY_ITEMS = [
   {
@@ -79,7 +94,7 @@ jest.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: jest.fn() }),
   useQuery: ({ queryKey }: { queryKey: unknown[] }) => {
     if (Array.isArray(queryKey) && queryKey[0] === "trip-status-history") {
-      return { data: HISTORY_ITEMS };
+      return { data: mockHistoryData };
     }
     return { data: [] };
   },
@@ -185,7 +200,7 @@ function collectTexts(node: ReturnType<typeof create>): string[] {
 
 // ── tests ─────────────────────────────────────────────────────────────────────
 
-describe("TripDetailPage — status history panel", () => {
+describe("TripDetailPage — status history panel (history present)", () => {
   let renderer: ReturnType<typeof create>;
 
   beforeAll(() => {
@@ -204,6 +219,7 @@ describe("TripDetailPage — status history panel", () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockHistoryData = HISTORY_ITEMS;
     await act(async () => {
       renderer = create(<TripDetailPage />);
       await flushPromises();
@@ -231,5 +247,39 @@ describe("TripDetailPage — status history panel", () => {
   it("displays the changedByName for history entries", () => {
     const texts = collectTexts(renderer);
     expect(texts).toContain("Test Manager");
+  });
+});
+
+describe("TripDetailPage — status history panel (empty history)", () => {
+  let renderer: ReturnType<typeof create>;
+
+  beforeAll(() => {
+    const noopAnimation = { start: jest.fn() };
+    jest
+      .spyOn(Animated, "timing")
+      .mockReturnValue(noopAnimation as unknown as Animated.CompositeAnimation);
+    jest
+      .spyOn(Animated, "parallel")
+      .mockReturnValue(noopAnimation as unknown as Animated.CompositeAnimation);
+  });
+
+  afterAll(() => {
+    jest.restoreAllMocks();
+  });
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    mockHistoryData = [];
+    await act(async () => {
+      renderer = create(<TripDetailPage />);
+      await flushPromises();
+    });
+  });
+
+  it("does not render the trip-status-history panel when history is empty", () => {
+    const historyPanels = renderer.root.findAllByProps({
+      testID: "trip-status-history",
+    });
+    expect(historyPanels.length).toBe(0);
   });
 });
