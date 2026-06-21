@@ -466,6 +466,18 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
     });
   }
 
+  const allParticipants = trip.participants ?? [];
+  const allOccupantsSelected =
+    allParticipants.length > 0 && roomOccupants.length === allParticipants.length;
+
+  function toggleSelectAllOccupants() {
+    setRoomOccupants((prev) =>
+      prev.length === allParticipants.length
+        ? []
+        : allParticipants.map((p) => ({ userId: p.userId ?? null, userName: p.userName })),
+    );
+  }
+
   const formatMoney = (val: number) =>
     new Intl.NumberFormat("en-LA", { maximumFractionDigits: 0 }).format(val) + " ₭";
 
@@ -814,9 +826,21 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
 
                 {/* Occupant multi-select */}
                 <div className="space-y-1.5">
-                  <Label className="text-xs text-white/50 flex items-center gap-1.5">
-                    <Users className="w-3 h-3" /> ຜູ້ພັກຢູ່ຫ້ອງນີ້ <span className="text-red-400">*</span>
-                  </Label>
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs text-white/50 flex items-center gap-1.5">
+                      <Users className="w-3 h-3" /> ຜູ້ພັກຢູ່ຫ້ອງນີ້ <span className="text-red-400">*</span>
+                    </Label>
+                    {allParticipants.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={toggleSelectAllOccupants}
+                        data-testid="occupants-select-all"
+                        className="text-[11px] px-2.5 py-1 rounded-full border border-[#E8FF00]/40 text-[#E8FF00]/90 hover:bg-[#E8FF00]/10 transition-colors"
+                      >
+                        {allOccupantsSelected ? "ລ້າງທັງໝົດ" : "ເລືອກທຸກຄົນ"}
+                      </button>
+                    )}
+                  </div>
                   <div className="relative">
                     <button
                       type="button"
