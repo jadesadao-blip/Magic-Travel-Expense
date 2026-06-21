@@ -9,9 +9,12 @@
  *     - Everyone else (level 1-6 / unknown) shares a ("shared") room, grouped
  *       by gender, max 2 per room. An odd person out gets a shared room alone.
  *  2. Nightly rate (`computeRoomSubItemAmount`):
- *     - amount = NIGHTS × the highest-level occupant's accommodationRate.
- *     - Currency follows the destination: LAK domestic / USD overseas.
- *     - When no rate is available the manual amount is preserved untouched.
+ *     - DOMESTIC: amount = NIGHTS × the highest-level occupant's
+ *       accommodationRate, in LAK.
+ *     - OVERSEAS: amount is a MANUAL trip total the planner types — never
+ *       auto-filled from a rate. The currency is USD and any typed amount is
+ *       preserved across occupant changes.
+ *     - When no rate is available (domestic) the manual amount is preserved.
  *
  * The functions under test are pure, so no DOM / network mocking is required.
  */
@@ -161,12 +164,31 @@ describe("computeRoomSubItemAmount — nightly rate calculation", () => {
     expect(result.currency).toBe("LAK");
   });
 
-  it("uses USD currency for overseas trips (same rate value)", () => {
+  it("leaves overseas room amounts blank/manual (no rate × nights auto-fill)", () => {
     const participants = [
       makeParticipant({ id: "a", levelNumber: 4, accommodationRate: 120 }),
     ];
+    // A fresh overseas room (no typed amount) must stay blank — the planner
+    // enters the whole-trip total per room by hand. Currency is still USD.
     const result = computeRoomSubItemAmount(room(["a"]), participants, 3, "international");
-    expect(amountOf(result)).toBe(360);
+    expect(result.rawAmount).toBe("");
+    expect(result.currency).toBe("USD");
+  });
+
+  it("preserves a manually-entered overseas amount when occupants change", () => {
+    const participants = [
+      makeParticipant({ id: "a", levelNumber: 4, accommodationRate: 120 }),
+      makeParticipant({ id: "b", levelNumber: 6, accommodationRate: 999 }),
+    ];
+    // Even with occupants that have a rate, an overseas room never recomputes —
+    // the typed total survives untouched.
+    const result = computeRoomSubItemAmount(
+      room(["a", "b"], { rawAmount: "1,500.00" }),
+      participants,
+      3,
+      "international",
+    );
+    expect(result.rawAmount).toBe("1,500.00");
     expect(result.currency).toBe("USD");
   });
 

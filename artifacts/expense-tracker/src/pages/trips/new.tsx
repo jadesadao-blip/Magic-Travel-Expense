@@ -293,6 +293,11 @@ export function computeRoomSubItemAmount(
   const isOverseas = destType === "international";
   const currency = isOverseas ? "USD" as const : "LAK" as const;
 
+  // Overseas accommodation is a MANUAL trip total: hotel costs abroad vary, so
+  // the planner types the full per-room total themselves (in USD). Never
+  // auto-fill or overwrite it from a nightly rate — just preserve what's there.
+  if (isOverseas) return { rawAmount: room.rawAmount || "", currency };
+
   const occupants = (room.roomOccupantIds ?? [])
     .filter(id => id !== "")
     .map(id => participants.find(p => p.id === id))
@@ -689,7 +694,17 @@ export default function TripNew() {
             assignedIds.size === validIds.length && validIds.every((id) => assignedIds.has(id));
 
           if (!sameSet) {
-            const autoRooms = autoAssignRooms(participants, tripNights, destType);
+            let autoRooms = autoAssignRooms(participants, tripNights, destType);
+            if (destType === "international") {
+              // Overseas room amounts are manual. When the participant set
+              // changes, rooms are re-assigned but any amount the user typed for
+              // a room whose occupants (and thus deterministic id) are unchanged
+              // must survive — only brand-new rooms start blank.
+              autoRooms = autoRooms.map((r) => {
+                const prevRoom = block.subItems.find((s) => s.id === r.id);
+                return prevRoom?.rawAmount ? { ...r, rawAmount: prevRoom.rawAmount } : r;
+              });
+            }
             const roomsChanged =
               autoRooms.length !== block.subItems.length ||
               autoRooms.some(
@@ -770,6 +785,32 @@ export default function TripNew() {
     } else {
       setBlocks((prev) => [...prev, emptyBlock(firstFree)]);
     }
+  }
+
+  // Switch the trip between domestic and international. Accommodation behaves
+  // differently per destination, so reset its room amounts on a switch:
+  //  - international → blank (manual USD totals the planner types per room)
+  //  - domestic      → restore the auto-computed nightly LAK totals
+  // Room layout (who shares which room) is preserved across the switch.
+  function changeDestType(newType: DestinationType) {
+    setDestType(newType);
+    setSelectedDest("");
+    const tripNights = computeTripNights(startDate, endDate);
+    setBlocks((prev) =>
+      prev.map((block) => {
+        if (block.categoryName !== ACCOMMODATION_CATEGORY) return block;
+        const rooms = block.subItems.map((room) => {
+          if (newType === "international") {
+            return { ...room, rawAmount: "", currency: "USD" as BudgetCurrency };
+          }
+          const { rawAmount, currency } = computeRoomSubItemAmount(
+            room, participants, tripNights, "domestic",
+          );
+          return { ...room, rawAmount, currency };
+        });
+        return { ...block, subItems: rooms };
+      }),
+    );
   }
 
   function updateBlock(idx: number, updated: CategoryBlock) {
@@ -996,7 +1037,7 @@ export default function TripNew() {
               <div className="flex gap-2">
                 <button
                   type="button"
-                  onClick={() => { setDestType("domestic"); setSelectedDest(""); }}
+                  onClick={() => changeDestType("domestic")}
                   className={`flex-1 flex items-center justify-center gap-2 h-10 rounded-xl border text-sm font-semibold transition-all ${
                     destType === "domestic"
                       ? "bg-primary text-primary-foreground border-primary"
@@ -1008,7 +1049,7 @@ export default function TripNew() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => { setDestType("international"); setSelectedDest(""); }}
+                  onClick={() => changeDestType("international")}
                   className={`flex-1 flex items-center justify-center gap-2 h-10 rounded-xl border text-sm font-semibold transition-all ${
                     destType === "international"
                       ? "bg-primary text-primary-foreground border-primary"

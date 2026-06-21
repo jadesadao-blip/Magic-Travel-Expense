@@ -502,26 +502,33 @@ describe("TripNew recompute effect — overseas (USD, DB meal rate, female 70% r
     ).toBeNull();
   });
 
-  it("recomputes accommodation rooms to USD when a participant is ADDED after the block exists", async () => {
+  it("keeps overseas accommodation room amounts blank/manual and preserves typed totals when a participant is ADDED", async () => {
     renderForm();
     await setDates("10/06/2026", "12/06/2026"); // 2 nights
 
     await selectOverseasDest(OVERSEAS_DEST);
 
-    // Build the accommodation block with one female sharer.
+    // Build the accommodation block with one female sharer. Overseas → no
+    // rate × nights auto-fill; the amount is blank for the planner to type.
     await addEmployee(0, 5, "Noy"); // L3 female → shared room
     await addNextBlock(); // accommodation
     await waitFor(() => expect(roomRows()).toHaveLength(1));
-    expect(screen.getByTestId("room-amount-0")).toHaveValue("400,000.00"); // 2 × 200,000
+    expect(screen.getByTestId("room-amount-0")).toHaveValue("");
 
-    // CHANGE the set — add the president → effect opens a private room.
+    // Type the whole-trip total for this room (in USD).
+    const roomAmount = screen.getByTestId("room-amount-0");
+    await userEvent.clear(roomAmount);
+    await userEvent.type(roomAmount, "1500");
+    await userEvent.tab();
+    expect(roomAmount).toHaveValue("1,500.00");
+
+    // CHANGE the set — add the president → effect opens a NEW private room.
     await addEmployee(1, 3, "Director"); // L8 → private room
     await waitFor(() => expect(roomRows()).toHaveLength(2));
 
-    // Room rate uses the highest-level occupant's accommodationRate × nights,
-    // and the currency flips to USD when the trip is overseas. (Each room row
-    // also has native occupant <select> comboboxes, so target the Radix
-    // currency trigger specifically — it's the only <button> combobox.)
+    // The currency stays USD on every room. (Each room row also has native
+    // occupant <select> comboboxes, so target the Radix currency trigger
+    // specifically — it's the only <button> combobox.)
     roomRows().forEach((row) => {
       const currencyTrigger = within(row)
         .getAllByRole("combobox")
@@ -533,7 +540,34 @@ describe("TripNew recompute effect — overseas (USD, DB meal rate, female 70% r
       .getAllByTestId(/^room-amount-\d+$/)
       .map((i) => (i as HTMLInputElement).value)
       .sort();
-    // President private: 2 × 500,000 = 1,000,000 ; female shared: 2 × 200,000 = 400,000.
-    expect(amounts).toEqual(["1,000,000.00", "400,000.00"].sort());
+    // The female's room (unchanged occupants) keeps its manual 1,500.00 total;
+    // the brand-new president room starts blank — never auto-computed.
+    expect(amounts).toEqual(["", "1,500.00"].sort());
+  });
+
+  it("clears auto-computed room amounts switching domestic → international, and restores them switching back", async () => {
+    renderForm();
+    await setDates("10/06/2026", "12/06/2026"); // 2 nights
+
+    await addEmployee(0, 1, "Somchai"); // L3, accommodationRate 200,000
+    await addNextBlock(); // accommodation (domestic)
+    await waitFor(() => expect(roomRows()).toHaveLength(1));
+    // Domestic: auto-filled 2 nights × 200,000.
+    expect(screen.getByTestId("room-amount-0")).toHaveValue("400,000.00");
+
+    // Switch to international → the auto-computed total is cleared to blank
+    // (manual USD) so no stale domestic total is left behind.
+    await userEvent.click(screen.getByRole("button", { name: /ຕ່າງປະເທດ/ }));
+    await waitFor(() => expect(screen.getByTestId("room-amount-0")).toHaveValue(""));
+    const currencyTrigger = within(screen.getByTestId("room-row-0"))
+      .getAllByRole("combobox")
+      .find((el) => el.tagName === "BUTTON");
+    expect(currencyTrigger).toHaveTextContent("USD");
+
+    // Switch back to domestic → the auto-computed nightly LAK total returns.
+    await userEvent.click(screen.getByRole("button", { name: /ພາຍໃນ/ }));
+    await waitFor(() =>
+      expect(screen.getByTestId("room-amount-0")).toHaveValue("400,000.00"),
+    );
   });
 });

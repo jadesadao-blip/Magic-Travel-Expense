@@ -12,7 +12,6 @@ import {
 import { type BudgetCurrency } from "@workspace/api-client-react";
 import { parseCurrencyInput, formatCurrencyDisplay, formatCurrencyBlur, emptySubItem } from "./currencyFormat";
 import type { SubItem, CategoryBlock, Participant } from "./tripTypes";
-import { getOverseasRates } from "./allowanceMatrix";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 
@@ -47,6 +46,11 @@ interface Props {
 }
 
 function computeRoomAmount(room: SubItem, props: AccommodationProps): string {
+  // Overseas accommodation is a manual per-room trip total entered by the
+  // planner (in USD). Changing a room's occupants must never auto-fill or
+  // overwrite that typed amount — preserve whatever is already there.
+  if (props.isOverseas) return room.rawAmount;
+
   const occupants = (room.roomOccupantIds ?? [])
     .filter(id => id !== "")
     .map(id => props.participants.find(p => p.id === id))
@@ -54,12 +58,7 @@ function computeRoomAmount(room: SubItem, props: AccommodationProps): string {
 
   if (occupants.length === 0) return "";
 
-  const maxRate = props.isOverseas
-    ? Math.max(0, ...occupants.map(p => {
-        const r = getOverseasRates(props.destination, p.levelNumber ?? 0);
-        return r ? r.hotel : 0;
-      }))
-    : Math.max(0, ...occupants.map(p => p.accommodationRate));
+  const maxRate = Math.max(0, ...occupants.map(p => p.accommodationRate));
 
   return maxRate > 0 ? formatCurrencyDisplay(props.tripDays * maxRate) : "";
 }
