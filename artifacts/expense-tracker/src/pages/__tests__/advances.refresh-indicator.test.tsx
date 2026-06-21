@@ -189,7 +189,7 @@ describe("AdvancesPage — useQuery error path", () => {
     mockUseLastRefreshed.mockReturnValue({ isFetching: false, secondsAgo: 0 });
   });
 
-  function setupErrorQuery(errorMessage: string) {
+  function setupErrorQuery(errorMessage: string, refetch = vi.fn()) {
     mockUseQuery.mockReturnValue({
       data: undefined,
       isLoading: false,
@@ -197,7 +197,9 @@ describe("AdvancesPage — useQuery error path", () => {
       error: new Error(errorMessage),
       isFetching: false,
       dataUpdatedAt: 0,
+      refetch,
     });
+    return refetch;
   }
 
   it("shows an error heading when the query fails", () => {
@@ -227,5 +229,25 @@ describe("AdvancesPage — useQuery error path", () => {
     render(<AdvancesPage />);
 
     expect(screen.getByText("ລາຍການຜູ້ເບີກເງິນ")).toBeInTheDocument();
+  });
+
+  it("renders a 'ລອງໃໝ່' retry button in the error state", () => {
+    setupErrorQuery("Server error");
+    render(<AdvancesPage />);
+
+    const btn = screen.getByTestId("advances-retry-button");
+    expect(btn).toBeInTheDocument();
+    expect(btn).toHaveTextContent("ລອງໃໝ່");
+  });
+
+  it("calls refetch when the retry button is clicked", async () => {
+    const { userEvent } = await import("@testing-library/user-event");
+    const refetch = setupErrorQuery("Server error");
+    render(<AdvancesPage />);
+
+    const btn = screen.getByTestId("advances-retry-button");
+    await userEvent.setup().click(btn);
+
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 });
