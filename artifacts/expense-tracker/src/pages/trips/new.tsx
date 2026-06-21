@@ -183,9 +183,26 @@ export function getAutoSubItems(
     // Without a chosen level / rate they stay manually editable.
     if (isExternal) {
       let guestRate = p.perDiemRate;
-      if (isOverseas && p.levelNumber != null) {
-        const dbMeal = getOverseasMealRateFromDb(overseasDbRows, destination, p.levelNumber);
-        if (dbMeal !== null) guestRate = dbMeal;
+      if (isOverseas) {
+        // Overseas guests must use the country/level overseas meal rate (USD),
+        // never the domestic LAK rate — a LAK number under the USD label inflates
+        // the amount ~thousands×. Without a level or a matching overseas rate,
+        // keep the row editable and preserve any previously-entered amount.
+        const dbMeal =
+          p.levelNumber != null
+            ? getOverseasMealRateFromDb(overseasDbRows, destination, p.levelNumber)
+            : null;
+        if (dbMeal === null) {
+          return [{
+            id: stableId,
+            description: p.userName || "—",
+            rawAmount: existing?.rawAmount ?? "",
+            currency: existing?.currency ?? defaultCurrency,
+            autoCalc: false,
+            managerException: false,
+          }];
+        }
+        guestRate = dbMeal;
       }
       if (p.levelNumber != null && guestRate > 0) {
         return [{
@@ -216,7 +233,22 @@ export function getAutoSubItems(
     let dailyRate: number;
     if (isOverseas) {
       const dbMeal = getOverseasMealRateFromDb(overseasDbRows, destination, p.levelNumber ?? 0);
-      dailyRate = dbMeal !== null ? dbMeal : p.perDiemRate;
+      // No overseas meal rate for this country/level (allowances not yet loaded,
+      // an unsupported country, or a participant with no level). Do NOT fall back
+      // to the domestic LAK rate — it would be shown under the USD label and
+      // inflate the amount ~thousands× (e.g. 800,000 LAK → "800,000 USD"). Keep
+      // the row editable with any previously-entered amount preserved instead.
+      if (dbMeal === null) {
+        return [{
+          id: stableId,
+          description: p.userName || "—",
+          rawAmount: existing?.rawAmount ?? "",
+          currency: existing?.currency ?? defaultCurrency,
+          autoCalc: false,
+          managerException: false,
+        }];
+      }
+      dailyRate = dbMeal;
     } else {
       dailyRate = p.perDiemRate;
     }

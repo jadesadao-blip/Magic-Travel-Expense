@@ -502,6 +502,8 @@ export default function TripDetail() {
           role: string;
           accommodationRate: number;
           levelNumber?: number | null;
+          perDiemRate?: number | null;
+          isExternalGuest?: boolean | null;
         }> | undefined ?? []
       ).map((p) => ({
         userId: p.userId ?? null,
@@ -509,6 +511,8 @@ export default function TripDetail() {
         role: p.role,
         accommodationRate: p.accommodationRate,
         levelNumber: p.levelNumber ?? null,
+        perDiemRate: p.perDiemRate ?? null,
+        isExternalGuest: p.isExternalGuest ?? null,
       })),
     };
     sessionStorage.setItem(TRIP_PREFILL_KEY, JSON.stringify(prefillData));

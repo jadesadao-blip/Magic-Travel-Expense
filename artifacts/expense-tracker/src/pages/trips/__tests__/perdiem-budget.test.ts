@@ -163,6 +163,60 @@ describe("getAutoSubItems — per-diem 70% president reduction", () => {
   });
 });
 
+describe("getAutoSubItems — overseas missing rate (no LAK-as-USD inflation)", () => {
+  it("never applies the domestic LAK rate under the USD label when no overseas rate exists", () => {
+    // Regression: an overseas trip whose country/level has no overseas_allowances
+    // row used to fall back to the participant's domestic LAK per-diem rate while
+    // still labelling the line USD — e.g. 800,000 LAK/day × 3 → "2,400,000 USD".
+    const participants = [
+      makeParticipant({ id: "p1", userName: "Mr Phou", levelNumber: 8, perDiemRate: 800_000 }),
+    ];
+    const items = getAutoSubItems(
+      // Country absent from dbRows (and not in the hardcoded matrix).
+      PER_DIEM_CATEGORY, participants, 3, "international", "ຫວຽດນາມ (Vietnam)", [],
+    );
+    const row = items.find((i) => i.id === "p1-auto")!;
+    // The row must stay editable and blank — never the inflated LAK amount.
+    expect(row.rawAmount).toBe("");
+    expect(row.autoCalc).toBe(false);
+    expect(row.currency).toBe("USD");
+    expect(amountOf(row)).not.toBe(2_400_000);
+  });
+
+  it("preserves a previously-entered amount when the overseas rate is missing (edit-mode)", () => {
+    const participants = [
+      makeParticipant({ id: "p1", userName: "Mr Phou", levelNumber: 8, perDiemRate: 800_000 }),
+    ];
+    const existing: SubItem[] = [
+      { id: "abcdef00-0000-0000-0000-000000000001", description: "Mr Phou", rawAmount: "300", currency: "USD", autoCalc: false },
+    ];
+    const items = getAutoSubItems(
+      PER_DIEM_CATEGORY, participants, 3, "international", "ຫວຽດນາມ (Vietnam)", [], existing,
+    );
+    const row = items.find((i) => i.id === "p1-auto")!;
+    expect(row.rawAmount).toBe("300");
+    expect(row.currency).toBe("USD");
+    expect(row.autoCalc).toBe(false);
+  });
+
+  it("still auto-calculates the correct USD amount when the overseas rate IS present", () => {
+    const dbRows: OverseasAllowanceRow[] = [
+      { id: 1, country: "ຫວຽດນາມ (Vietnam)", level: 8, mealRate: 100 },
+    ];
+    const participants = [
+      makeParticipant({ id: "p1", userName: "Mr Phou", levelNumber: 8, perDiemRate: 800_000 }),
+    ];
+    const items = getAutoSubItems(
+      PER_DIEM_CATEGORY, participants, 3, "international", "ຫວຽດນາມ (Vietnam)", dbRows,
+    );
+    const row = items.find((i) => i.id === "p1-auto")!;
+    // 3 days × 100 USD = 300 USD, NOT the 800,000 LAK rate.
+    expect(amountOf(row)).toBe(300);
+    expect(row.currency).toBe("USD");
+    expect(row.autoCalc).toBe(true);
+  });
+});
+
 describe("getAutoSubItems — external-guest rows", () => {
   it("keeps external guests editable and never auto-calculates them", () => {
     const participants = [
@@ -222,6 +276,53 @@ describe("getAutoSubItems — external-guest rows", () => {
     const guest = items.find((i) => i.id === "guest-auto")!;
     expect(guest.autoCalc).toBe(false);
     expect(guest.reducedByPresident).toBeUndefined();
+  });
+
+  it("overseas: never inflates a guest's LAK rate under USD when no overseas rate exists", () => {
+    // An external guest with a LAK-based level-equivalent rate on an overseas
+    // trip whose country/level has no overseas_allowances row must NOT auto-calc
+    // (that would render the LAK rate as USD). It stays editable instead.
+    const participants = [
+      makeParticipant({
+        id: "guest",
+        userId: null,
+        userName: "Consultant",
+        isExternalGuest: true,
+        levelNumber: 3,
+        perDiemRate: 800_000,
+      }),
+    ];
+    const items = getAutoSubItems(
+      PER_DIEM_CATEGORY, participants, 3, "international", "ຫວຽດນາມ (Vietnam)", [],
+    );
+    const guest = items.find((i) => i.id === "guest-auto")!;
+    expect(guest.autoCalc).toBe(false);
+    expect(guest.rawAmount).toBe("");
+    expect(amountOf(guest)).not.toBe(2_400_000);
+  });
+
+  it("overseas: auto-calculates a guest from the overseas USD rate when present", () => {
+    const dbRows: OverseasAllowanceRow[] = [
+      { id: 1, country: "ຫວຽດນາມ (Vietnam)", level: 3, mealRate: 60 },
+    ];
+    const participants = [
+      makeParticipant({
+        id: "guest",
+        userId: null,
+        userName: "Consultant",
+        isExternalGuest: true,
+        levelNumber: 3,
+        perDiemRate: 800_000,
+      }),
+    ];
+    const items = getAutoSubItems(
+      PER_DIEM_CATEGORY, participants, 3, "international", "ຫວຽດນາມ (Vietnam)", dbRows,
+    );
+    const guest = items.find((i) => i.id === "guest-auto")!;
+    // 3 days × 60 USD = 180 USD, NOT the 800,000 LAK rate.
+    expect(amountOf(guest)).toBe(180);
+    expect(guest.currency).toBe("USD");
+    expect(guest.autoCalc).toBe(true);
   });
 
   it("auto-calculates a guest who picked a level-equivalent (rate × days, no 70% rule)", () => {
