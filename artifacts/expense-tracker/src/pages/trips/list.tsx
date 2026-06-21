@@ -408,6 +408,7 @@ export default function TripsList() {
           />
           {searchInput && (
             <button
+              data-testid="btn-search-clear"
               onClick={() => setSearchInput("")}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
             >

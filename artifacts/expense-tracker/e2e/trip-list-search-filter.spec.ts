@@ -102,6 +102,46 @@ test.describe("Trip list — search and destination filter", () => {
   });
 
   // --------------------------------------------------------------------------
+  // Search X button — clearing the query restores the full unfiltered list
+  // --------------------------------------------------------------------------
+
+  test("X clear button resets the search and shows all trips again", async ({ page }) => {
+    const suffix = Date.now();
+    const alphaName = `ClearAlpha-${suffix}`;
+    const betaName  = `ClearBeta-${suffix}`;
+
+    const alphaId = await seedTrip(page, alphaName);
+    const betaId  = await seedTrip(page, betaName);
+
+    try {
+      await gotoTrips(page);
+
+      const searchInput = page.getByTestId("input-trip-search");
+      await expect(searchInput).toBeVisible({ timeout: 10_000 });
+
+      // Filter to show only the alpha trip
+      await searchInput.fill(`ClearAlpha-${suffix}`);
+      await expect(page.getByTestId(`trip-card-${alphaId}`)).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId(`trip-card-${betaId}`)).toBeHidden({ timeout: 5_000 });
+
+      // Click the X clear button
+      const clearBtn = page.getByTestId("btn-search-clear");
+      await expect(clearBtn).toBeVisible({ timeout: 5_000 });
+      await clearBtn.click();
+
+      // Both trips should be visible again
+      await expect(page.getByTestId(`trip-card-${alphaId}`)).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId(`trip-card-${betaId}`)).toBeVisible({ timeout: 10_000 });
+
+      // Search input should be empty
+      await expect(searchInput).toHaveValue("");
+    } finally {
+      await deleteTrip(page, alphaId);
+      await deleteTrip(page, betaId);
+    }
+  });
+
+  // --------------------------------------------------------------------------
   // Destination dropdown — selecting a destination hides the non-matching trip
   // --------------------------------------------------------------------------
 
