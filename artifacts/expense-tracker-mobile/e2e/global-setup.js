@@ -1,5 +1,5 @@
 // @ts-check
-const { execSync } = require("child_process");
+const { execSync, spawn } = require("child_process");
 const path = require("path");
 const fs = require("fs");
 
@@ -30,33 +30,58 @@ const fs = require("fs");
  */
 const SHARED_LIBS = ["lib/db", "lib/dates", "lib/api-zod", "lib/integrations-gemini-ai"];
 
-function buildSharedLibs(workspaceRoot) {
-  for (const lib of SHARED_LIBS) {
-    const libDir = path.resolve(workspaceRoot, lib);
-    const libDist = path.join(libDir, "dist");
-    console.log(`[global-setup] Building shared lib: ${lib}…`);
-    try {
-      execSync("npx tsc -b tsconfig.json", {
-        cwd: libDir,
-        stdio: "inherit",
-        env: { ...process.env, NODE_ENV: "development" },
-      });
-    } catch (err) {
-      if (fs.existsSync(libDist)) {
+function buildOneLib(workspaceRoot, lib) {
+  const libDir = path.resolve(workspaceRoot, lib);
+  const libDist = path.join(libDir, "dist");
+  console.log(`[global-setup] Building shared lib: ${lib}…`);
+  return new Promise((resolve, reject) => {
+    const proc = spawn("npx", ["tsc", "-b", "tsconfig.json"], {
+      cwd: libDir,
+      stdio: "inherit",
+      env: { ...process.env, NODE_ENV: "development" },
+    });
+    proc.on("close", (code) => {
+      if (code === 0) {
+        console.log(`[global-setup] Done: ${lib}`);
+        resolve();
+      } else if (fs.existsSync(libDist)) {
         console.warn(
           `[global-setup] tsc -b failed for ${lib} but dist/ exists — ` +
+            "continuing with stale build.",
+        );
+        resolve();
+      } else {
+        reject(
+          new Error(
+            `[global-setup] tsc -b failed for ${lib} and no dist/ found. ` +
+              "Cannot build the API server.",
+          ),
+        );
+      }
+    });
+    proc.on("error", (err) => {
+      if (fs.existsSync(libDist)) {
+        console.warn(
+          `[global-setup] tsc -b errored for ${lib} but dist/ exists — ` +
             "continuing with stale build. Error: " +
             err.message,
         );
+        resolve();
       } else {
-        throw new Error(
-          `[global-setup] tsc -b failed for ${lib} and no dist/ found. ` +
-            "Cannot build the API server. Original error: " +
-            err.message,
+        reject(
+          new Error(
+            `[global-setup] tsc -b errored for ${lib} and no dist/ found. ` +
+              "Original error: " +
+              err.message,
+          ),
         );
       }
-    }
-  }
+    });
+  });
+}
+
+async function buildSharedLibs(workspaceRoot) {
+  await Promise.all(SHARED_LIBS.map((lib) => buildOneLib(workspaceRoot, lib)));
   console.log("[global-setup] Shared lib builds complete.");
 }
 
@@ -64,7 +89,7 @@ async function globalSetup() {
   const workspaceRoot = path.resolve(__dirname, "../../..");
   const apiServerDir = path.resolve(workspaceRoot, "artifacts/api-server");
 
-  buildSharedLibs(workspaceRoot);
+  await buildSharedLibs(workspaceRoot);
 
   console.log("[global-setup] Building API server…");
 
