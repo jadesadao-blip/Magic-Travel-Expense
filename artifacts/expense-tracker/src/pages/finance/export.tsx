@@ -147,6 +147,13 @@ export default function FinanceExportPage() {
       userId: historyUserId || undefined,
       since: historyDateFrom || undefined,
     });
+    const interval = setInterval(() => {
+      fetchHistory({
+        userId: historyUserId || undefined,
+        since: historyDateFrom || undefined,
+      });
+    }, 60_000);
+    return () => clearInterval(interval);
   }, [canAccess, historyUserId, historyDateFrom, fetchHistory]);
 
   useEffect(() => {
