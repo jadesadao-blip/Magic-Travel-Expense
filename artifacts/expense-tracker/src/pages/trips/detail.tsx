@@ -195,11 +195,13 @@ export default function TripDetail() {
     data: trip,
     isLoading: isLoadingTrip,
     isFetching: isFetchingTrip,
+    dataUpdatedAt: tripUpdatedAt,
   } = useGetTrip(tripId, {
     query: { enabled: !!tripId, queryKey: getGetTripQueryKey(tripId), refetchInterval: 30_000 },
   });
 
   const justRefetched = useRefetchIndicator(isFetchingTrip, isLoadingTrip);
+  const tripRefresh = useLastRefreshed(isFetchingTrip, tripUpdatedAt);
 
   const {
     data: timeline,
@@ -747,6 +749,7 @@ export default function TripDetail() {
                     justRefetched ? "opacity-100" : "opacity-0"
                   }`}
                 />
+                <RefreshIndicator {...tripRefresh} />
                 {trip.planEdited && (
                   <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold border bg-amber-500/15 text-amber-600 border-amber-500/40 dark:text-amber-400 shrink-0">
                     <AlertTriangle className="w-2.5 h-2.5" />
