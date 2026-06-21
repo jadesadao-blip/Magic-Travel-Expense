@@ -366,6 +366,7 @@ export default function TripsList() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
           <input
             type="text"
+            data-testid="input-trip-search"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="ຄົ້ນຫາຊື່ ຫຼື ປາຍທາງ…"
@@ -383,6 +384,7 @@ export default function TripsList() {
         <div className="relative">
           <Globe className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none z-10" />
           <select
+            data-testid="select-dest-filter"
             value={destFilter}
             onChange={(e) => { setDestFilter(e.target.value); setPage(1); }}
             className="pl-9 pr-3 py-2.5 rounded-xl bg-card border border-border text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40 transition-colors appearance-none w-36"
