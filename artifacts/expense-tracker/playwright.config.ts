@@ -104,6 +104,7 @@ export default defineConfig({
   // timeout inside webServer, and ensures dist/ is always present on
   // cold-start (clean checkout / no pre-built dist).
   globalSetup: "./e2e/global-setup.cjs",
+  globalTeardown: "./e2e/global-teardown.cjs",
   use: {
     baseURL,
     ignoreHTTPSErrors: true,
