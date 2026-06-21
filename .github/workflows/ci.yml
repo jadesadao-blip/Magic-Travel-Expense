@@ -34,11 +34,19 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # Lib packages use TypeScript project references and must be compiled
-      # before downstream artifact type-checks can succeed. Even when no lib
-      # files changed, the compiled .d.ts files in dist/ do not exist in a
-      # fresh CI environment, so this step always runs as a required build
-      # prerequisite — not as a quality check.
+      # before downstream artifact type-checks can succeed. The compiled
+      # .d.ts files in dist/ do not exist in a fresh CI environment unless
+      # restored from the cache below, so this step is a required build
+      # prerequisite — not a quality check — and runs only on cache miss.
+      - name: Cache shared lib dist
+        id: lib-cache
+        uses: actions/cache@v4
+        with:
+          path: lib/*/dist
+          key: lib-dist-${{ runner.os }}-${{ hashFiles('lib/*/src/**') }}
+
       - name: Build shared lib packages
+        if: steps.lib-cache.outputs.cache-hit != 'true'
         run: pnpm run typecheck:libs
 
       # Compute the pnpm --filter selector and store it in $GITHUB_OUTPUT.
