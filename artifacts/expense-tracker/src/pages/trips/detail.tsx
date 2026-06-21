@@ -319,6 +319,15 @@ export default function TripDetail() {
     return s;
   }, [trip]);
 
+  const STATUS_LABELS: Record<string, string> = {
+    DRAFT: "ຮ່າງ",
+    ACTIVE: "ກຳລັງເດີນທາງ",
+    SUBMITTED: "ລໍຖ້າອະນຸມັດ",
+    APPROVED: "ລໍຖ້າສະສາງ",
+    CLEARED: "ສະສາງສຳເລັດ",
+    REJECTED: "ຕ້ອງແກ້ໄຂ",
+  };
+
   function transition(
     status: string,
     reason?: string,
@@ -335,6 +344,13 @@ export default function TripDetail() {
           queryClient.invalidateQueries({ queryKey: getGetTripQueryKey(tripId) });
           queryClient.invalidateQueries({ queryKey: getListTripsQueryKey() });
           queryClient.invalidateQueries({ queryKey: ["trip-status-history", tripId] });
+          toast({
+            title: "ສະຖານະອັບເດດແລ້ວ",
+            description: STATUS_LABELS[status] ?? status,
+          });
+        },
+        onError: () => {
+          toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດປ່ຽນສະຖານະໄດ້" });
         },
       },
     );

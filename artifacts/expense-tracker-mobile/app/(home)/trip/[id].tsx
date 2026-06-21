@@ -782,10 +782,29 @@ export default function TripDetailScreen() {
     queryFn: () => customFetch<TripStatusHistoryItem[]>(`/api/trips/${tripId}/history`),
   });
 
+  const toastOpacity = useRef(new Animated.Value(0)).current;
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showStatusToast = useCallback(
+    (label: string) => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      setToastMessage(label);
+      toastOpacity.setValue(0);
+      Animated.timing(toastOpacity, { toValue: 1, duration: 200, useNativeDriver: true }).start();
+      toastTimerRef.current = setTimeout(() => {
+        Animated.timing(toastOpacity, { toValue: 0, duration: 300, useNativeDriver: true }).start();
+      }, 3000);
+    },
+    [toastOpacity],
+  );
+
   const { mutate: transitionStatus, isPending: isTransitioning } = useTransitionTripStatus({
     mutation: {
-      onSuccess: () => {
+      onSuccess: (_data, variables) => {
         queryClient.invalidateQueries({ queryKey: getGetTripQueryKey(tripId) });
+        const toStatus = (variables as { data: { status: string } }).data.status;
+        showStatusToast(STATUS_LABELS[toStatus] ?? toStatus);
       },
     },
   });
@@ -1688,6 +1707,55 @@ export default function TripDetailScreen() {
           }
         }}
       />
+
+      <Animated.View
+        testID="status-toast"
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          bottom: bottomPad + 80,
+          left: 24,
+          right: 24,
+          opacity: toastOpacity,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
+          backgroundColor: colors.foreground,
+          borderRadius: colors.radius,
+          paddingHorizontal: 16,
+          paddingVertical: 12,
+          shadowColor: "#000",
+          shadowOpacity: 0.18,
+          shadowRadius: 8,
+          shadowOffset: { width: 0, height: 2 },
+          elevation: 6,
+        }}
+      >
+        <Feather name="check-circle" size={16} color={colors.background} />
+        <View style={{ flex: 1 }}>
+          <Text
+            style={{
+              fontFamily: "NotoSansLao_700Bold",
+              fontSize: 13,
+              color: colors.background,
+            }}
+          >
+            ສະຖານະອັບເດດແລ້ວ
+          </Text>
+          {toastMessage && (
+            <Text
+              style={{
+                fontFamily: "NotoSansLao_400Regular",
+                fontSize: 12,
+                color: colors.background,
+                opacity: 0.8,
+              }}
+            >
+              {toastMessage}
+            </Text>
+          )}
+        </View>
+      </Animated.View>
 
     </View>
   );
