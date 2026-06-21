@@ -7,6 +7,7 @@ import {
   advanceCashRecordsTable,
   employeeLevelsTable,
   overseasAllowancesTable,
+  exchangeLogsTable,
   type Trip,
 } from "@workspace/db";
 import { eq, asc, and, isNull, inArray } from "drizzle-orm";
@@ -54,6 +55,14 @@ export interface LedgerRow {
   runningBalanceLak: number;
 }
 
+export interface MultiCurrencyLedgerRow {
+  date: string;
+  description: string;
+  kind: "advance" | "exchange" | "expense";
+  deltas: Record<string, number>;
+  snapshot: Record<string, number>;
+}
+
 export interface ExpenseRow {
   date: string;
   description: string;
@@ -92,6 +101,8 @@ export interface TripReportModel {
   sections: SectionGroup[];
   advancesByCurrency: AdvanceByCurrency[];
   ledger: LedgerRow[];
+  multiCurrencyLedger: MultiCurrencyLedgerRow[];
+  ledgerCurrencies: string[];
   expenses: ExpenseRow[];
   noBillExpenses: ExpenseRow[];
   totals: {
@@ -158,7 +169,7 @@ export async function buildTripReportModel(tripId: number): Promise<TripReportMo
   if (!tripRow) throw new Error("Trip not found");
   const { trip, ownerName } = tripRow;
 
-  const [categories, expenseRows, advanceRows] = await Promise.all([
+  const [categories, expenseRows, advanceRows, exchangeLogRows] = await Promise.all([
     db
       .select()
       .from(budgetCategoriesTable)
@@ -175,6 +186,11 @@ export async function buildTripReportModel(tripId: number): Promise<TripReportMo
       .from(advanceCashRecordsTable)
       .where(eq(advanceCashRecordsTable.tripId, tripId))
       .orderBy(asc(advanceCashRecordsTable.givenAt)),
+    db
+      .select()
+      .from(exchangeLogsTable)
+      .where(eq(exchangeLogsTable.tripId, tripId))
+      .orderBy(asc(exchangeLogsTable.exchangeDate), asc(exchangeLogsTable.id)),
   ]);
 
   const convert = makeConverter(trip.exchangeRates ?? []);
@@ -361,6 +377,78 @@ export async function buildTripReportModel(tripId: number): Promise<TripReportMo
     };
   });
 
+  // ── Multi-currency ledger (mirrors TripLedgerCard logic) ───────────────────
+  const mcEvents: MultiCurrencyLedgerRow[] = [];
+
+  // 1. Opening advances (IN) at trip start date.
+  for (const a of advancesByCurrency) {
+    if (a.amount === 0) continue;
+    mcEvents.push({
+      date: trip.startDate,
+      description: `ເງິນແຮທີ່ໄດ້ຮັບ (${a.currency})`,
+      kind: "advance",
+      deltas: { [a.currency]: a.amount },
+      snapshot: {},
+    });
+  }
+
+  // 2. Exchange log entries: fromCurrency OUT, toCurrency IN.
+  for (const log of exchangeLogRows) {
+    const dateStr = typeof log.exchangeDate === "string" ? log.exchangeDate : String(log.exchangeDate);
+    const deltas: Record<string, number> = {};
+    deltas[log.fromCurrency] = (deltas[log.fromCurrency] ?? 0) - log.fromAmount;
+    deltas[log.toCurrency] = (deltas[log.toCurrency] ?? 0) + log.toAmount;
+    mcEvents.push({
+      date: dateStr,
+      description: log.notes?.trim() ? log.notes.trim() : `ແລກ ${log.fromCurrency} → ${log.toCurrency}`,
+      kind: "exchange",
+      deltas,
+      snapshot: {},
+    });
+  }
+
+  // 3. Expenses (OUT) in their native currency.
+  for (const e of expenses) {
+    mcEvents.push({
+      date: e.date,
+      description: e.description || "ຄ່າໃຊ້ຈ່າຍ",
+      kind: "expense",
+      deltas: { [e.currency]: -e.amountPaid },
+      snapshot: {},
+    });
+  }
+
+  // Sort by date then kind weight (advance → exchange → expense).
+  const kindWeight: Record<string, number> = { advance: 0, exchange: 1, expense: 2 };
+  mcEvents.sort((a, b) => {
+    const d = a.date.localeCompare(b.date);
+    if (d !== 0) return d;
+    return (kindWeight[a.kind] ?? 0) - (kindWeight[b.kind] ?? 0);
+  });
+
+  // Collect currencies that actually move.
+  const mcCurSet = new Set<string>();
+  for (const e of mcEvents) {
+    for (const [c, v] of Object.entries(e.deltas)) {
+      if (v !== 0) mcCurSet.add(c);
+    }
+  }
+  const ledgerCurrencies = Array.from(mcCurSet).sort((a, b) => {
+    if (a === "LAK") return 1;
+    if (b === "LAK") return -1;
+    return a.localeCompare(b);
+  });
+
+  // Compute running snapshots per currency.
+  const mcRunning: Record<string, number> = {};
+  for (const c of ledgerCurrencies) mcRunning[c] = 0;
+  const multiCurrencyLedger: MultiCurrencyLedgerRow[] = mcEvents.map((e) => {
+    for (const [c, v] of Object.entries(e.deltas)) {
+      mcRunning[c] = (mcRunning[c] ?? 0) + v;
+    }
+    return { ...e, snapshot: { ...mcRunning } };
+  });
+
   const budgetLak = sections.reduce((s, g) => s + g.budgetLak, 0);
   const actualLak = expenses.reduce((s, e) => s + e.amountLak, 0);
 
@@ -379,6 +467,8 @@ export async function buildTripReportModel(tripId: number): Promise<TripReportMo
     sections,
     advancesByCurrency,
     ledger,
+    multiCurrencyLedger,
+    ledgerCurrencies,
     expenses,
     noBillExpenses,
     totals: {

@@ -105,6 +105,8 @@ function makeModel(over: Partial<TripReportModel> = {}): TripReportModel {
     sections: [],
     advancesByCurrency: [],
     ledger: [],
+    multiCurrencyLedger: [],
+    ledgerCurrencies: [],
     expenses: [],
     noBillExpenses: [],
     totals: { budgetLak: 0, actualLak: 0, remainingLak: 0, advanceLak: 0 },

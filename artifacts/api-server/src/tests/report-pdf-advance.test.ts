@@ -163,6 +163,8 @@ vi.mock("../lib/reportModel", () => ({
   buildTripReportModel: async () => ({
     participants: [],
     advancesByCurrency: [],
+    multiCurrencyLedger: [],
+    ledgerCurrencies: [],
     convert: {
       rateOf: (currency: string) => (currency === "USD" ? 22000 : currency === "LAK" ? 1 : 0),
       toLak: (amount: number, currency: string) => amount * (currency === "USD" ? 22000 : 1),
