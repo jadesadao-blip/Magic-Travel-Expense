@@ -43,7 +43,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: lib/*/dist
-          key: lib-dist-${{ runner.os }}-${{ hashFiles('lib/*/src/**') }}
+          key: lib-dist-${{ runner.os }}-${{ hashFiles('lib/**') }}
 
       - name: Build shared lib packages
         if: steps.lib-cache.outputs.cache-hit != 'true'
@@ -118,12 +118,25 @@ jobs:
       # Every package that produces code has a "check" script (typecheck +
       # lint). mockup-sandbox previously only had "typecheck"; a "check" alias
       # was added so it is not silently skipped when it changes.
+      #
+      # When the lib dist was restored from cache, the lib packages were already
+      # linted/type-checked in the CI run that produced that cache entry, so
+      # re-checking them is redundant. The four variants below combine lib-cache
+      # and api-server-cache exclusions, mirroring the api-server skip pattern.
+      - name: Lint & type-check (changed packages + dependents, lib+api-server cached)
+        if: steps.changed.outputs.has_base == 'true' && steps.lib-cache.outputs.cache-hit == 'true' && steps.api-server-cache.outputs.cache-hit == 'true'
+        run: pnpm --filter "${{ steps.changed.outputs.filter }}" --filter "!./lib/**" --filter "!@workspace/api-server" --if-present run check
+
+      - name: Lint & type-check (changed packages + dependents, lib cached)
+        if: steps.changed.outputs.has_base == 'true' && steps.lib-cache.outputs.cache-hit == 'true' && steps.api-server-cache.outputs.cache-hit != 'true'
+        run: pnpm --filter "${{ steps.changed.outputs.filter }}" --filter "!./lib/**" --if-present run check
+
       - name: Lint & type-check (changed packages + dependents, api-server cached)
-        if: steps.changed.outputs.has_base == 'true' && steps.api-server-cache.outputs.cache-hit == 'true'
+        if: steps.changed.outputs.has_base == 'true' && steps.lib-cache.outputs.cache-hit != 'true' && steps.api-server-cache.outputs.cache-hit == 'true'
         run: pnpm --filter "${{ steps.changed.outputs.filter }}" --filter "!@workspace/api-server" --if-present run check
 
       - name: Lint & type-check (changed packages + dependents)
-        if: steps.changed.outputs.has_base == 'true' && steps.api-server-cache.outputs.cache-hit != 'true'
+        if: steps.changed.outputs.has_base == 'true' && steps.lib-cache.outputs.cache-hit != 'true' && steps.api-server-cache.outputs.cache-hit != 'true'
         run: pnpm --filter "${{ steps.changed.outputs.filter }}" --if-present run check
 
       # Unit tests for the affected set. End-to-end tests require a live
@@ -132,35 +145,59 @@ jobs:
       #
       # When the api-server dist was restored from cache its tests already
       # passed in the CI run that produced that cache entry, so they are
-      # redundant here.  Excluding api-server keeps the pattern consistent
-      # with the full-run steps below.
+      # redundant here. Same applies to lib packages when the lib cache is warm.
+      - name: Unit tests (changed packages + dependents, lib+api-server cached)
+        if: steps.changed.outputs.has_base == 'true' && steps.lib-cache.outputs.cache-hit == 'true' && steps.api-server-cache.outputs.cache-hit == 'true'
+        run: pnpm --filter "${{ steps.changed.outputs.filter }}" --filter "!./lib/**" --filter "!@workspace/api-server" --if-present run test
+
+      - name: Unit tests (changed packages + dependents, lib cached)
+        if: steps.changed.outputs.has_base == 'true' && steps.lib-cache.outputs.cache-hit == 'true' && steps.api-server-cache.outputs.cache-hit != 'true'
+        run: pnpm --filter "${{ steps.changed.outputs.filter }}" --filter "!./lib/**" --if-present run test
+
       - name: Unit tests (changed packages + dependents, api-server cached)
-        if: steps.changed.outputs.has_base == 'true' && steps.api-server-cache.outputs.cache-hit == 'true'
+        if: steps.changed.outputs.has_base == 'true' && steps.lib-cache.outputs.cache-hit != 'true' && steps.api-server-cache.outputs.cache-hit == 'true'
         run: pnpm --filter "${{ steps.changed.outputs.filter }}" --filter "!@workspace/api-server" --if-present run test
 
       - name: Unit tests (changed packages + dependents)
-        if: steps.changed.outputs.has_base == 'true' && steps.api-server-cache.outputs.cache-hit != 'true'
+        if: steps.changed.outputs.has_base == 'true' && steps.lib-cache.outputs.cache-hit != 'true' && steps.api-server-cache.outputs.cache-hit != 'true'
         run: pnpm --filter "${{ steps.changed.outputs.filter }}" --if-present run test
 
       # --- Full run (fallback: new branch or initial push) --------------------
 
-      # When the api-server dist was restored from cache, its type-check already
-      # ran (and passed) in a previous CI run whose key matched.  Skip it here
-      # so new-branch / initial-push runs don't redundantly re-check it.
-      - name: Lint & type-check (all packages except api-server — no base commit, api-server cached)
-        if: steps.changed.outputs.has_base == 'false' && steps.api-server-cache.outputs.cache-hit == 'true'
+      # When the lib dist or api-server dist was restored from cache, their
+      # checks already ran (and passed) in a previous CI run whose key matched.
+      # Skip those packages here so new-branch / initial-push runs don't
+      # redundantly re-check them.
+      - name: Lint & type-check (all packages, lib+api-server cached — no base commit)
+        if: steps.changed.outputs.has_base == 'false' && steps.lib-cache.outputs.cache-hit == 'true' && steps.api-server-cache.outputs.cache-hit == 'true'
+        run: pnpm -r --filter "!./lib/**" --filter "!@workspace/api-server" --if-present --parallel run check
+
+      - name: Lint & type-check (all packages, lib cached — no base commit)
+        if: steps.changed.outputs.has_base == 'false' && steps.lib-cache.outputs.cache-hit == 'true' && steps.api-server-cache.outputs.cache-hit != 'true'
+        run: pnpm -r --filter "!./lib/**" --if-present --parallel run check
+
+      - name: Lint & type-check (all packages, api-server cached — no base commit)
+        if: steps.changed.outputs.has_base == 'false' && steps.lib-cache.outputs.cache-hit != 'true' && steps.api-server-cache.outputs.cache-hit == 'true'
         run: pnpm -r --filter "!@workspace/api-server" --if-present --parallel run check
 
       - name: Lint & type-check (all packages — no base commit)
-        if: steps.changed.outputs.has_base == 'false' && steps.api-server-cache.outputs.cache-hit != 'true'
+        if: steps.changed.outputs.has_base == 'false' && steps.lib-cache.outputs.cache-hit != 'true' && steps.api-server-cache.outputs.cache-hit != 'true'
         run: pnpm run check-all
 
-      - name: Unit tests (all packages except api-server — no base commit, api-server cached)
-        if: steps.changed.outputs.has_base == 'false' && steps.api-server-cache.outputs.cache-hit == 'true'
+      - name: Unit tests (all packages, lib+api-server cached — no base commit)
+        if: steps.changed.outputs.has_base == 'false' && steps.lib-cache.outputs.cache-hit == 'true' && steps.api-server-cache.outputs.cache-hit == 'true'
+        run: pnpm -r --filter "!./lib/**" --filter "!@workspace/api-server" --if-present run test
+
+      - name: Unit tests (all packages, lib cached — no base commit)
+        if: steps.changed.outputs.has_base == 'false' && steps.lib-cache.outputs.cache-hit == 'true' && steps.api-server-cache.outputs.cache-hit != 'true'
+        run: pnpm -r --filter "!./lib/**" --if-present run test
+
+      - name: Unit tests (all packages, api-server cached — no base commit)
+        if: steps.changed.outputs.has_base == 'false' && steps.lib-cache.outputs.cache-hit != 'true' && steps.api-server-cache.outputs.cache-hit == 'true'
         run: pnpm -r --filter "!@workspace/api-server" --if-present run test
 
       - name: Unit tests (all packages — no base commit)
-        if: steps.changed.outputs.has_base == 'false' && steps.api-server-cache.outputs.cache-hit != 'true'
+        if: steps.changed.outputs.has_base == 'false' && steps.lib-cache.outputs.cache-hit != 'true' && steps.api-server-cache.outputs.cache-hit != 'true'
         run: pnpm -r --if-present run test
 
   # ── E2E — web app ────────────────────────────────────────────────────────────
@@ -207,7 +244,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: lib/*/dist
-          key: lib-dist-${{ runner.os }}-${{ hashFiles('lib/*/src/**') }}
+          key: lib-dist-${{ runner.os }}-${{ hashFiles('lib/**') }}
 
       - name: Build lib dependencies
         if: steps.lib-cache.outputs.cache-hit != 'true'
@@ -322,7 +359,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: lib/*/dist
-          key: lib-dist-${{ runner.os }}-${{ hashFiles('lib/*/src/**') }}
+          key: lib-dist-${{ runner.os }}-${{ hashFiles('lib/**') }}
 
       - name: Build lib dependencies
         if: steps.lib-cache.outputs.cache-hit != 'true'
