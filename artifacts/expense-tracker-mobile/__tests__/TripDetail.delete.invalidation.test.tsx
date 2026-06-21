@@ -42,10 +42,12 @@ jest.mock("@workspace/api-client-react", () => ({
   getGetTripQueryKey: (id: number) => ["trip", id],
   getGetTripTimelineQueryKey: (id: number) => ["trip-timeline", id],
   getGetTripSummaryQueryKey: (id: number) => ["trip-summary", id],
+  getInfiniteListTripsQueryKey: () => ["/api/trips", "infinite"],
 }));
 
 jest.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
+  useQuery: () => ({ data: undefined, isPending: false }),
 }));
 
 jest.mock("expo-router", () => ({
