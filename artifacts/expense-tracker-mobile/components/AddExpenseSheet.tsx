@@ -538,6 +538,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
                     onPress={() => {
                       setIsNoBill(true);
                       setMode("MANUAL");
+                      setRemark("");
                     }}
                   >
                     <Feather
