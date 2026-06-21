@@ -566,3 +566,151 @@ test.describe("Settlement preview live-refresh when exchange log is added or del
     }
   });
 });
+
+/**
+ * E2E regression: settlement preview (ຍອດຄົງເຫຼືອ) live-refresh when an
+ * existing exchange log entry is EDITED via the ExchangeLogEntry pencil button.
+ *
+ * Path under test (ExchangeLogCard.tsx):
+ *
+ *   const invalidate = () => {
+ *     queryClient.invalidateQueries({ queryKey: getListExchangeLogsQueryKey(tripId) });
+ *     queryClient.invalidateQueries({ queryKey: getGetSettlementPreviewQueryKey(tripId) });
+ *   };
+ *   // called in ExchangeLogEntry.onEdited() which EditExchangeForm invokes after
+ *   // a successful PATCH /trips/:id/exchange-logs/:logId
+ *
+ * Without the getGetSettlementPreviewQueryKey invalidation after an edit, the
+ * settlement card shows stale advance_fcy until the user manually reloads the
+ * page.
+ *
+ * Setup:
+ *   1. Create a DRAFT trip with "ເງິນແຮ" + "ອາຫານ" categories and activate it.
+ *   2. Seed an OUT exchange log via API: 100 USD → 1 650 000 LAK at 16 500.
+ *   3. Navigate to the trip detail page.
+ *   4. Assert settlement-advance-fcy = 1 650 000 (initial state).
+ *   5. Open the edit dialog by hovering the log row and clicking the pencil.
+ *   6. Change fromAmount 100 → 200 USD (keep rate = 16 500 → toAmount = 3 300 000 LAK).
+ *   7. Save and assert settlement-advance-fcy = 3 300 000 WITHOUT a page reload.
+ */
+
+const EXCHANGE_LOG_EDIT_REFRESH_STORAGE_STATE_PATH = path.join(
+  os.tmpdir(),
+  "exchange-log-edit-refresh-clerk-state.json",
+);
+
+const EXCHANGE_LOG_EDIT_REFRESH_TRIP_CATEGORIES = [
+  { categoryName: "ເງິນແຮ", allocatedAmount: 2_000_000 },
+  { categoryName: "ອາຫານ", allocatedAmount: 5_000_000 },
+];
+
+test.describe("Settlement preview live-refresh when exchange log is edited", () => {
+  test.use({ storageState: EXCHANGE_LOG_EDIT_REFRESH_STORAGE_STATE_PATH });
+
+  test.beforeAll(async ({ browser }) => {
+    const context = await browser.newContext({ storageState: undefined });
+    const page = await context.newPage();
+    await signInAs(page, EMPLOYEE_EMAIL);
+    await context.storageState({ path: EXCHANGE_LOG_EDIT_REFRESH_STORAGE_STATE_PATH });
+    await context.close();
+  });
+
+  test("editing an exchange log fromAmount updates settlement-advance-fcy without a page reload", async ({
+    page,
+  }) => {
+    await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+
+    // Mock the live rate so the edit form auto-fills deterministically at 16 500.
+    await mockLiveRateAt16500(page);
+
+    const { tripId, tripName } = await createTrip(page, {
+      prefix: "E2E ExchLog Edit Refresh",
+      categories: EXCHANGE_LOG_EDIT_REFRESH_TRIP_CATEGORIES,
+      navigate: false,
+    });
+
+    try {
+      // Activate the trip so the exchange-log endpoint accepts requests.
+      const activateRes = await apiFetch(page, "POST", `/trips/${tripId}/status`, {
+        status: "ACTIVE",
+      });
+      expect(activateRes.status).toBe(200);
+
+      // Seed an OUT exchange log: 100 USD → 1 650 000 LAK at 16 500.
+      const logRes = await apiFetch<{ id: number }>(
+        page,
+        "POST",
+        `/trips/${tripId}/exchange-logs`,
+        {
+          direction: "OUT",
+          exchangeDate: toIso(0).split("T")[0],
+          fromCurrency: "USD",
+          fromAmount: 100,
+          toCurrency: "LAK",
+          toAmount: 1_650_000,
+          exchangeRate: 16_500,
+        },
+      );
+      expect(logRes.status).toBe(201);
+
+      // Navigate to the trip detail page.
+      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+      await expect(page.getByRole("heading", { name: tripName })).toBeVisible({
+        timeout: 15_000,
+      });
+
+      // The FCY settlement row must be visible and show the seeded advance amount.
+      const fcyRow = page.getByTestId("settlement-fcy-code");
+      await expect(fcyRow).toBeVisible({ timeout: 15_000 });
+      const advanceFcyEl = page.getByTestId("settlement-advance-fcy");
+      await expect(advanceFcyEl).toContainText("1,650,000", { timeout: 15_000 });
+
+      // ── EDIT the exchange log via the UI ─────────────────────────────────
+
+      // Hover over the log row to reveal the opacity-0 edit pencil button.
+      const logRow = page.locator("[data-testid^='exchange-log-row-']").first();
+      await expect(logRow).toBeVisible({ timeout: 10_000 });
+      await logRow.hover();
+
+      const editBtn = page.locator("[data-testid^='exchange-log-edit-btn-']").first();
+      await expect(editBtn).toBeVisible({ timeout: 5_000 });
+      await editBtn.click();
+
+      // The edit dialog must open.
+      const editDialog = page.getByTestId("exchange-log-edit-dialog");
+      await expect(editDialog).toBeVisible({ timeout: 10_000 });
+
+      // Change fromAmount from 100 to 200 USD.
+      // At rate 16 500 the new toAmount = 200 × 16 500 = 3 300 000 LAK.
+      const fromInput = editDialog.getByTestId("input-exchange-from-amount");
+      await fromInput.clear();
+      await fromInput.fill("200");
+
+      // Keep the rate at 16 500 (the mock returns this, and the field is pre-filled).
+      // Override explicitly so the test is not sensitive to autofill timing.
+      await editDialog.getByTestId("input-exchange-rate").fill("16500");
+
+      // Confirm the derived received amount reflects the new values before saving.
+      await expect(editDialog.getByTestId("exchange-received-amount")).toContainText(
+        "3,300,000",
+        { timeout: 5_000 },
+      );
+
+      // Save the edit.
+      await editDialog.getByTestId("exchange-log-submit").click();
+
+      // The edit dialog must close on success.
+      await expect(editDialog).toBeHidden({ timeout: 15_000 });
+
+      // KEY ASSERTION: settlement-advance-fcy must update to 3 300 000 WITHOUT
+      // a page reload.  This passes only if onEdited() → invalidate() triggers
+      // a getGetSettlementPreviewQueryKey refetch that BalanceSummaryCard picks up.
+      await expect(advanceFcyEl).toContainText("3,300,000", { timeout: 15_000 });
+
+      // Sanity: the old advance amount must no longer appear.
+      await expect(advanceFcyEl).not.toContainText("1,650,000");
+    } finally {
+      await apiFetch(page, "DELETE", `/trips/${tripId}`);
+    }
+  });
+});
