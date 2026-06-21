@@ -434,6 +434,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
 
   const occupantWarnings = useMemo(() => {
     if (!costPerPersonLak || !trip.participants?.length) return [];
+    if (trip.baseCurrency !== "LAK") return [];
     return roomOccupants.flatMap((occ) => {
       const participant = trip.participants!.find(
         (p) => (occ.userId != null && p.userId === occ.userId) || p.userName === occ.userName,
@@ -448,7 +449,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
         rate: participant.accommodationRate,
       }];
     });
-  }, [costPerPersonLak, roomOccupants, trip.participants]);
+  }, [costPerPersonLak, roomOccupants, trip.participants, trip.baseCurrency]);
 
   function toggleOccupant(p: { userId: number | null; userName: string }) {
     setRoomOccupants((prev) => {
