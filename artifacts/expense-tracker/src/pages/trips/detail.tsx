@@ -195,6 +195,7 @@ export default function TripDetail() {
     data: trip,
     isLoading: isLoadingTrip,
     isError: isErrorTrip,
+    error: errorTrip,
     isFetching: isFetchingTrip,
     dataUpdatedAt: tripUpdatedAt,
     refetch: refetchTrip,
@@ -209,6 +210,7 @@ export default function TripDetail() {
     data: timeline,
     isLoading: isLoadingTimeline,
     isError: isErrorTimeline,
+    error: errorTimeline,
     isFetching: isFetchingTimeline,
     dataUpdatedAt: timelineUpdatedAt,
     refetch: refetchTimeline,
@@ -554,6 +556,20 @@ export default function TripDetail() {
   }
 
   if (isErrorTrip || isErrorTimeline) {
+    const activeError = errorTrip ?? errorTimeline;
+    const isNetworkError = activeError instanceof TypeError;
+    const isServerError =
+      !isNetworkError &&
+      activeError != null &&
+      typeof activeError === "object" &&
+      "status" in activeError &&
+      typeof (activeError as { status: unknown }).status === "number" &&
+      (activeError as { status: number }).status >= 500;
+    const errorHint = isNetworkError
+      ? "ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ ແລ້ວລອງໃໝ່."
+      : isServerError
+        ? "ເຊີບເວີມີບັນຫາ. ກະລຸນາລອງໃໝ່ໃນໄວໆນີ້."
+        : "ເກີດຄວາມຜິດພາດໃນການດຶງຂໍ້ມູນການເດີນທາງ. ກະລຸນາລອງໃໝ່ອີກຄັ້ງ.";
     return (
       <div
         data-testid="trip-detail-error"
@@ -563,8 +579,8 @@ export default function TripDetail() {
           <FileX className="w-8 h-8 text-destructive" />
         </div>
         <h3 className="text-base font-bold mb-1.5 text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</h3>
-        <p className="text-sm text-muted-foreground max-w-xs">
-          ເກີດຄວາມຜິດພາດໃນການດຶງຂໍ້ມູນການເດີນທາງ. ກະລຸນາລອງໃໝ່ອີກຄັ້ງ.
+        <p className="text-sm text-muted-foreground max-w-xs" data-testid="trip-detail-error-hint">
+          {errorHint}
         </p>
         <Button
           variant="outline"

@@ -401,3 +401,109 @@ describe("TripDetail — loading state (regression guard)", () => {
     expect(screen.queryByTestId("trip-detail-error")).not.toBeInTheDocument();
   });
 });
+
+// ---------------------------------------------------------------------------
+// Tests: Error classification — network vs server vs unknown
+// ---------------------------------------------------------------------------
+
+describe("TripDetail — error classification", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("shows connectivity hint when the trip fetch throws a TypeError (offline)", () => {
+    mockUseGetTrip.mockReturnValue({
+      ...baseTripOk,
+      isError: true,
+      error: new TypeError("Failed to fetch"),
+    });
+    mockUseGetTripTimeline.mockReturnValue(baseTimelineOk);
+    renderDetail();
+    expect(screen.getByTestId("trip-detail-error-hint")).toHaveTextContent(
+      "ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ ແລ້ວລອງໃໝ່.",
+    );
+  });
+
+  it("shows connectivity hint when the timeline fetch throws a TypeError (offline)", () => {
+    mockUseGetTrip.mockReturnValue(baseTripOk);
+    mockUseGetTripTimeline.mockReturnValue({
+      ...baseTimelineOk,
+      isError: true,
+      error: new TypeError("Network request failed"),
+    });
+    renderDetail();
+    expect(screen.getByTestId("trip-detail-error-hint")).toHaveTextContent(
+      "ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ ແລ້ວລອງໃໝ່.",
+    );
+  });
+
+  it("shows server error hint when the trip fetch returns a 500 status error", () => {
+    mockUseGetTrip.mockReturnValue({
+      ...baseTripOk,
+      isError: true,
+      error: Object.assign(new Error("HTTP 500 Internal Server Error"), { status: 500 }),
+    });
+    mockUseGetTripTimeline.mockReturnValue(baseTimelineOk);
+    renderDetail();
+    expect(screen.getByTestId("trip-detail-error-hint")).toHaveTextContent(
+      "ເຊີບເວີມີບັນຫາ. ກະລຸນາລອງໃໝ່ໃນໄວໆນີ້.",
+    );
+  });
+
+  it("shows server error hint when the timeline fetch returns a 503 status error", () => {
+    mockUseGetTrip.mockReturnValue(baseTripOk);
+    mockUseGetTripTimeline.mockReturnValue({
+      ...baseTimelineOk,
+      isError: true,
+      error: Object.assign(new Error("HTTP 503 Service Unavailable"), { status: 503 }),
+    });
+    renderDetail();
+    expect(screen.getByTestId("trip-detail-error-hint")).toHaveTextContent(
+      "ເຊີບເວີມີບັນຫາ. ກະລຸນາລອງໃໝ່ໃນໄວໆນີ້.",
+    );
+  });
+
+  it("shows generic hint for non-network non-5xx errors (e.g. 404)", () => {
+    mockUseGetTrip.mockReturnValue({
+      ...baseTripOk,
+      isError: true,
+      error: Object.assign(new Error("HTTP 404 Not Found"), { status: 404 }),
+    });
+    mockUseGetTripTimeline.mockReturnValue(baseTimelineOk);
+    renderDetail();
+    expect(screen.getByTestId("trip-detail-error-hint")).toHaveTextContent(
+      "ເກີດຄວາມຜິດພາດໃນການດຶງຂໍ້ມູນການເດີນທາງ. ກະລຸນາລອງໃໝ່ອີກຄັ້ງ.",
+    );
+  });
+
+  it("shows generic hint when no error object is provided (isError=true, error=undefined)", () => {
+    mockUseGetTrip.mockReturnValue({ ...baseTripOk, isError: true });
+    mockUseGetTripTimeline.mockReturnValue(baseTimelineOk);
+    renderDetail();
+    expect(screen.getByTestId("trip-detail-error-hint")).toHaveTextContent(
+      "ເກີດຄວາມຜິດພາດໃນການດຶງຂໍ້ມູນການເດີນທາງ. ກະລຸນາລອງໃໝ່ອີກຄັ້ງ.",
+    );
+  });
+
+  it("retains the retry button regardless of error kind (network error)", () => {
+    mockUseGetTrip.mockReturnValue({
+      ...baseTripOk,
+      isError: true,
+      error: new TypeError("Failed to fetch"),
+    });
+    mockUseGetTripTimeline.mockReturnValue(baseTimelineOk);
+    renderDetail();
+    expect(screen.getByTestId("trip-detail-retry-button")).toBeInTheDocument();
+  });
+
+  it("retains the retry button regardless of error kind (server error)", () => {
+    mockUseGetTrip.mockReturnValue({
+      ...baseTripOk,
+      isError: true,
+      error: Object.assign(new Error("HTTP 500"), { status: 500 }),
+    });
+    mockUseGetTripTimeline.mockReturnValue(baseTimelineOk);
+    renderDetail();
+    expect(screen.getByTestId("trip-detail-retry-button")).toBeInTheDocument();
+  });
+});
