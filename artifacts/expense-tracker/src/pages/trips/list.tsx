@@ -426,6 +426,7 @@ export default function TripsList() {
             <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
             <input
               type="text"
+              data-testid="input-dept-filter"
               value={department}
               onChange={(e) => handleDepartmentChange(e.target.value)}
               placeholder="ພະແນກ…"
