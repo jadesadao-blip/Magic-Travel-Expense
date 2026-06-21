@@ -43,7 +43,7 @@ const baseURL =
 const API_PORT = process.env.E2E_API_PORT ?? "8080";
 const WEB_PORT = process.env.E2E_WEB_PORT ?? "25762";
 
-const playwrightCacheDir = path.join(__dirname, "../../.cache/ms-playwright");
+const playwrightCacheDir = path.join(import.meta.dirname, "../../.cache/ms-playwright");
 
 function findChromiumExecutable(): string | undefined {
   // Prefer an explicit env override (set by CI or the user).
@@ -103,7 +103,7 @@ export default defineConfig({
   // phase so that build failures surface as a clear setup error rather than a
   // timeout inside webServer, and ensures dist/ is always present on
   // cold-start (clean checkout / no pre-built dist).
-  globalSetup: "./e2e/global-setup.js",
+  globalSetup: "./e2e/global-setup.cjs",
   use: {
     baseURL,
     ignoreHTTPSErrors: true,

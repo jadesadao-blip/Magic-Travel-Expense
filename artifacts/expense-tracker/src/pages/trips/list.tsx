@@ -412,6 +412,7 @@ export default function TripsList() {
         {FILTER_TABS.map((t) => (
           <button
             key={t.value}
+            data-testid={`filter-chip-${t.value.toLowerCase()}`}
             onClick={() => handleTabChange(t.value)}
             className={`shrink-0 flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
               !overBudgetOnly && tab === t.value
@@ -428,6 +429,7 @@ export default function TripsList() {
           </button>
         ))}
         <button
+          data-testid="filter-chip-over_budget"
           onClick={handleOverBudgetToggle}
           className={`shrink-0 flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
             overBudgetOnly
@@ -498,7 +500,7 @@ export default function TripsList() {
             const showActionStrip = showApproveReject || showClear;
 
             return (
-              <div key={trip.id} className="relative">
+              <div key={trip.id} data-testid={`trip-card-${trip.id}`} className="relative">
                 <div className={`group rounded-xl bg-card border overflow-hidden transition-all ${
                   isSelected ? "border-destructive ring-1 ring-destructive/40" : "border-border hover:border-primary/40"
                 }`}>
