@@ -112,7 +112,7 @@ test.describe("Edit expense", () => {
     }
   });
 
-  test("switching to no-bill mode and saving shows the ບໍ່ມີບິນ badge on the expense row", async ({
+  test("switching to no-bill mode and saving shows the ບໍ່ມີໃບບິນ badge on the expense row", async ({
     page,
   }) => {
     const { tripId } = await createTrip(page, {
@@ -144,7 +144,7 @@ test.describe("Edit expense", () => {
 
       const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
       await expect(expenseRow).toBeVisible({ timeout: 15_000 });
-      await expect(expenseRow.getByText("ບໍ່ມີບິນ")).toBeVisible();
+      await expect(expenseRow.getByTestId(`expense-receipt-badge-${expenseId}`)).toHaveText("ບໍ່ມີໃບບິນ");
 
       const timeline = await apiFetch<
         Array<{ expenses: Array<{ id: number; isNoBill: boolean }> }>

@@ -162,9 +162,10 @@ export default function TripDetail() {
   const [summarySubmitOpen, setSummarySubmitOpen] = useState(false);
   const [advanceCashExpanded, setAdvanceCashExpanded] = useState(false);
   const [expandedCatKey, setExpandedCatKey] = useState<string | null>(null);
-  const [expFilterMode, setExpFilterMode] = useState<"all" | "category" | "date" | "nobill">("all");
+  const [expFilterMode, setExpFilterMode] = useState<"all" | "category" | "date" | "receipt">("all");
   const [expFilterCategory, setExpFilterCategory] = useState<string | null>(null);
   const [expFilterDay, setExpFilterDay] = useState<number | null>(null);
+  const [expFilterReceipt, setExpFilterReceipt] = useState<"with" | "without" | null>(null);
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
   const [templateName, setTemplateName] = useState("");
   const [templateSaving, setTemplateSaving] = useState(false);
@@ -744,8 +745,6 @@ export default function TripDetail() {
     }));
     return Array.from(set);
   })();
-  const hasNoBillExpenses = (timeline ?? []).some((d) => d.expenses.some((e) => e.isNoBill));
-
   const displayTimeline = (() => {
     const days = timeline ?? [];
     if (expFilterMode === "all") return days;
@@ -753,11 +752,16 @@ export default function TripDetail() {
       return expFilterDay != null ? days.filter((d) => d.dayNumber === expFilterDay) : days;
     }
     if (expFilterMode === "category" && !expFilterCategory) return days;
+    if (expFilterMode === "receipt" && !expFilterReceipt) return days;
     return days
       .map((d) => {
         let expenses = d.expenses;
-        if (expFilterMode === "nobill") expenses = expenses.filter((e) => e.isNoBill);
-        else if (expFilterMode === "category" && expFilterCategory) {
+        if (expFilterMode === "receipt" && expFilterReceipt) {
+          expenses = expenses.filter((e) => {
+            const has = !!(e.attachments && e.attachments.length > 0);
+            return expFilterReceipt === "with" ? has : !has;
+          });
+        } else if (expFilterMode === "category" && expFilterCategory) {
           expenses = expenses.filter((e) => e.categoryName === expFilterCategory);
         }
         return { ...d, expenses };
@@ -1801,8 +1805,8 @@ export default function TripDetail() {
                 { mode: "all", label: "ທັງໝົດ" },
                 { mode: "category", label: "ໝວດ" },
                 { mode: "date", label: "ວັນທີ" },
-                ...(hasNoBillExpenses ? [{ mode: "nobill", label: "ບໍ່ມີໃບບິນ" } as const] : []),
-              ] as { mode: "all" | "category" | "date" | "nobill"; label: string }[]).map((f) => {
+                { mode: "receipt", label: "ໃບບິນ" },
+              ] as { mode: "all" | "category" | "date" | "receipt"; label: string }[]).map((f) => {
                 const active = expFilterMode === f.mode;
                 return (
                   <button
@@ -1811,6 +1815,7 @@ export default function TripDetail() {
                       setExpFilterMode(f.mode);
                       if (f.mode !== "category") setExpFilterCategory(null);
                       if (f.mode !== "date") setExpFilterDay(null);
+                      if (f.mode !== "receipt") setExpFilterReceipt(null);
                     }}
                     className={`shrink-0 px-3 py-1.5 rounded-full text-[11px] font-semibold transition-colors ${
                       active
@@ -1858,6 +1863,29 @@ export default function TripDetail() {
                     }`}
                   >
                     ມື້ {d.dayNumber}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Secondary chips — receipt options */}
+            {expFilterMode === "receipt" && (
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                {([
+                  { value: "with", label: "ມີໃບບິນ" },
+                  { value: "without", label: "ບໍ່ມີໃບບິນ" },
+                ] as { value: "with" | "without"; label: string }[]).map((opt) => (
+                  <button
+                    key={opt.value}
+                    onClick={() => setExpFilterReceipt((c) => (c === opt.value ? null : opt.value))}
+                    data-testid={`exp-filter-receipt-${opt.value}`}
+                    className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-medium border transition-colors ${
+                      expFilterReceipt === opt.value
+                        ? "border-primary text-primary bg-primary/10"
+                        : "border-border/50 text-muted-foreground hover:bg-muted/40"
+                    }`}
+                  >
+                    {opt.label}
                   </button>
                 ))}
               </div>
@@ -2059,14 +2087,17 @@ export default function TripDetail() {
                                     ເກີນງົບ
                                   </Badge>
                                 )}
-                                {exp.isNoBill && (
-                                  <Badge
-                                    variant="secondary"
-                                    className="text-[10px] bg-warning/10 text-warning px-1.5 py-0 border-warning/20"
-                                  >
-                                    ບໍ່ມີບິນ
-                                  </Badge>
-                                )}
+                                <Badge
+                                  variant="outline"
+                                  className={`text-[10px] px-1.5 py-0 ${
+                                    hasReceipt
+                                      ? "border-emerald-500/40 text-emerald-500 bg-emerald-500/10"
+                                      : "border-warning/20 text-warning bg-warning/10"
+                                  }`}
+                                  data-testid={`expense-receipt-badge-${exp.id}`}
+                                >
+                                  {hasReceipt ? "ມີໃບບິນ" : "ບໍ່ມີໃບບິນ"}
+                                </Badge>
                                 {exp.isAutoGenerated && (
                                   <Badge
                                     variant="outline"
