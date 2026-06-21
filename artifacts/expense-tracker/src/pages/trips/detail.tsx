@@ -69,7 +69,7 @@ import {
   MoreVertical, Pencil, Trash2, AlertTriangle, FileText, RotateCcw,
   ChevronDown, ChevronUp, Clock, ArrowRight, LayoutTemplate,
   Download, FileSpreadsheet, Copy, Users2, UserPlus, UserMinus, Shield,
-  CalendarDays, MapPin, Lock, FileX, Loader2,
+  CalendarDays, MapPin, Lock, FileX, Loader2, Wallet,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { categoryLabel } from "@/lib/utils";
@@ -140,6 +140,72 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
+/**
+ * Shared per-currency value display for the summary cards. Applies one rule:
+ * a single currency shows large; 2-3 currencies stack each on their own line;
+ * more than 3 lines collapse to the first 3 + "+N ເພີ່ມເຕີມ"; a small grey LAK
+ * equivalent always sits at the bottom (suppressed when the only line is LAK).
+ * When `colorize` is set, positive values are green and negatives red.
+ */
+function CurrencyStack({
+  items,
+  totalLak,
+  colorize = false,
+  fmtFcy,
+  formatMoneyCompact,
+  testIdPrefix,
+}: {
+  items: { currency: string; amount: number }[];
+  totalLak: number;
+  colorize?: boolean;
+  fmtFcy: (val: number, currency: string) => string;
+  formatMoneyCompact: (val: number) => string;
+  testIdPrefix?: string;
+}) {
+  const effective = items.length > 0 ? items : [{ currency: "LAK", amount: 0 }];
+  const shown = effective.slice(0, 3);
+  const moreCount = effective.length - shown.length;
+  const single = effective.length === 1;
+  const onlyLak = single && effective[0].currency === "LAK";
+
+  const lineColor = (amt: number) =>
+    colorize ? (amt >= 0 ? "text-emerald-500" : "text-destructive") : "text-foreground";
+  const lakColor = colorize
+    ? totalLak >= 0
+      ? "text-emerald-500"
+      : "text-destructive"
+    : "text-muted-foreground";
+
+  const renderVal = (currency: string, amount: number) =>
+    currency === "LAK"
+      ? formatMoneyCompact(amount)
+      : `${fmtFcy(amount, currency)} ${currency}`;
+
+  return (
+    <div className="min-w-0">
+      <div className="space-y-0.5">
+        {shown.map((l) => (
+          <p
+            key={l.currency}
+            data-testid={testIdPrefix ? `${testIdPrefix}-${l.currency}` : undefined}
+            className={`font-num font-extrabold tabular-nums leading-tight truncate ${single ? "text-[15px]" : "text-[13px]"} ${lineColor(l.amount)}`}
+          >
+            {renderVal(l.currency, l.amount)}
+          </p>
+        ))}
+        {moreCount > 0 && (
+          <p className="text-[10px] text-muted-foreground font-medium">+{moreCount} ເພີ່ມເຕີມ</p>
+        )}
+      </div>
+      {!onlyLak && (
+        <p className={`text-[10px] tabular-nums mt-0.5 ${lakColor}`}>
+          ≈ {formatMoneyCompact(totalLak)}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function TripDetail() {
   const [, params] = useRoute("/trips/:id");
   const tripId = Number(params?.id);
@@ -191,6 +257,26 @@ export default function TripDetail() {
     () => new Map(advanceCashSubCats.map((s) => [s.id, s.name])),
     [advanceCashSubCats],
   );
+
+  // Actual disbursed advance cash for the ເງິນແຮ summary card. The GET endpoint
+  // is owner/finance/admin-gated; tolerate 403 by treating it as "no records
+  // visible" and falling back to the planned advance without the warning.
+  const {
+    data: advanceCashData,
+    isSuccess: advanceCashSuccess,
+  } = useQuery<{
+    records: { amount: number; currency: string; amountLak: number }[];
+    totalAdvanceLak: number;
+  }>({
+    queryKey: ["advance-cash-records", tripId],
+    queryFn: async () => {
+      const res = await fetch(`/api/trips/${tripId}/advance-cash`);
+      if (!res.ok) throw new Error(`advance-cash: ${res.status}`);
+      return res.json();
+    },
+    enabled: Number.isFinite(tripId),
+    retry: false,
+  });
 
   const {
     data: trip,
@@ -637,7 +723,6 @@ export default function TripDetail() {
   const isManager = currentUser?.role === "PRESIDENT" || currentUser?.role === "ADMIN" || isSuperAdmin;
   const isFinance = currentUser?.role === "FINANCE" || currentUser?.role === "ADMIN" || isSuperAdmin;
   const isLocked = status === "SUBMITTED" || status === "APPROVED" || status === "CLEARED";
-  const isOverBudget = trip.totalSpent > trip.totalBudget && trip.totalBudget > 0;
   const isPending = transitionMutation.isPending;
   const canExport = isOwner || isManager || isFinance;
   // SUPER_ADMIN can edit/delete expenses on ANY trip regardless of owner or lock
@@ -697,17 +782,79 @@ export default function TripDetail() {
 
   const tripExchangeRates = (trip as unknown as { exchangeRates?: { currency: string; rate: number }[] }).exchangeRates ?? [];
 
-  const budgetPct = trip.totalBudget > 0
-    ? Math.min(Math.round((trip.totalSpent / trip.totalBudget) * 100), 100)
-    : 0;
+  // ── Per-currency aggregations for the 4 summary cards ──
+  type CurAgg = { currency: string; amount: number; amountLak: number };
+  const aggregateByCurrency = (
+    rows: { currency: string; amount: number; amountLak: number }[],
+  ): CurAgg[] => {
+    const m = new Map<string, { amount: number; amountLak: number }>();
+    rows.forEach((r) => {
+      const prev = m.get(r.currency) ?? { amount: 0, amountLak: 0 };
+      m.set(r.currency, {
+        amount: prev.amount + r.amount,
+        amountLak: prev.amountLak + r.amountLak,
+      });
+    });
+    return Array.from(m.entries()).map(([currency, v]) => ({ currency, ...v }));
+  };
 
-  // Primary foreign-currency advance for the budget card (USD preferred).
-  const primaryAdvance =
-    advanceByCurrency.find((a) => a.currency === "USD") ??
-    advanceByCurrency.find((a) => a.currency !== "LAK") ??
-    advanceByCurrency[0] ??
-    null;
-  const budgetRemaining = trip.totalBudget - trip.totalSpent;
+  // Card 1 — total planned budget per currency (all categories, advance included).
+  const budgetByCurrency = aggregateByCurrency(
+    (trip.categories ?? []).map((c) => ({
+      currency: c.currency,
+      amount: c.allocatedAmount,
+      amountLak: c.allocatedAmountLak,
+    })),
+  );
+
+  // Card 3 — total spent per currency, in the expense's own original currency.
+  const spentByCurrency = aggregateByCurrency(
+    (timeline ?? []).flatMap((d) =>
+      d.expenses.map((e) => ({
+        currency: e.currency,
+        amount: e.amountPaid,
+        amountLak: e.amountLak,
+      })),
+    ),
+  );
+
+  // Card 2 — actual disbursed advance cash (falls back to planned advance).
+  // The GET endpoint is owner/finance/admin-gated; tolerate 403 by treating it
+  // as "no records visible" and showing the planned advance without the warning.
+  const disbursedByCurrency = aggregateByCurrency(advanceCashData?.records ?? []);
+  const hasDisbursements = disbursedByCurrency.length > 0;
+  // What the ເງິນແຮ card shows: disbursed if any, otherwise the planned advance.
+  const advanceCardItems = hasDisbursements ? disbursedByCurrency : advanceByCurrency;
+  const advanceCardTotalLak = hasDisbursements
+    ? disbursedByCurrency.reduce((s, c) => s + c.amountLak, 0)
+    : totalAdvance;
+  // Only warn after a SUCCESSFUL empty response — never while loading or on a
+  // 403/error fallback — so we don't flash a false "not yet received" state.
+  const advanceNotReceived =
+    advanceCashSuccess && !hasDisbursements && advanceByCurrency.length > 0;
+
+  // Card 3 — spent as a percentage of advance (disbursed, else planned).
+  const spentVsAdvancePct =
+    advanceCardTotalLak > 0
+      ? Math.round((trip.totalSpent / advanceCardTotalLak) * 100)
+      : 0;
+
+  // Card 4 — advance minus spent, per currency.
+  const balanceByCurrency = (() => {
+    const m = new Map<string, { amount: number; amountLak: number }>();
+    advanceCardItems.forEach((a) => {
+      m.set(a.currency, { amount: a.amount, amountLak: a.amountLak });
+    });
+    spentByCurrency.forEach((s) => {
+      const prev = m.get(s.currency) ?? { amount: 0, amountLak: 0 };
+      m.set(s.currency, {
+        amount: prev.amount - s.amount,
+        amountLak: prev.amountLak - s.amountLak,
+      });
+    });
+    return Array.from(m.entries()).map(([currency, v]) => ({ currency, ...v }));
+  })();
+  const balanceTotalLak = advanceCardTotalLak - trip.totalSpent;
 
   const fmtFcy = (val: number, currency: string) => {
     const sym = getCurrencySymbol(currency);
@@ -1214,69 +1361,101 @@ export default function TripDetail() {
         );
       })()}
 
-      {/* ── 3 Summary Cards ── */}
-      <div className="grid grid-cols-3 gap-2.5">
-        {/* Card 1: Total Spent */}
-        <div className="rounded-xl border border-border/60 bg-card p-3.5 flex flex-col gap-2">
-          <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-            <Receipt className="w-3.5 h-3.5 text-primary" />
-          </div>
-          <div className="min-w-0">
-            <p className={`text-[15px] font-num font-extrabold tabular-nums leading-tight truncate ${isOverBudget ? "text-destructive" : "text-foreground"}`}>
-              {formatMoneyCompact(trip.totalSpent)}
-            </p>
-            <span data-testid="trip-total-lak" className="sr-only">{Math.round(trip.totalSpent)}</span>
-            <p className="text-[10px] text-muted-foreground mt-0.5 font-medium">ຈ່າຍໄປແລ້ວ</p>
-          </div>
-          <div>
-            <div className="w-full h-1 bg-muted rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full ${isOverBudget ? "bg-destructive" : "bg-primary"}`}
-                style={{ width: `${budgetPct}%` }}
-              />
+      {/* ── 4 Summary Cards (per-currency) ── */}
+      <div className="grid grid-cols-2 gap-2.5">
+        {/* Card 1: ແຜນທັງໝົດ (total planned budget) */}
+        <div
+          data-testid="summary-card-plan"
+          className="rounded-xl border border-border/60 bg-card p-3.5 flex flex-col gap-2"
+        >
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+              <Wallet className="w-3.5 h-3.5 text-primary" />
             </div>
-            <p data-testid="budget-pct-label" className={`text-[11px] font-bold tabular-nums mt-1 ${trip.totalBudget > 0 ? (isOverBudget ? "text-destructive" : "text-primary") : "text-muted-foreground"}`}>
-              {trip.totalBudget > 0 ? `${budgetPct}% ${isOverBudget ? "ເກີນ" : "ຂອງງົບ"}` : "ຍັງບໍ່ມີງົບ"}
-            </p>
+            <p className="text-[11px] text-muted-foreground font-semibold">ແຜນທັງໝົດ</p>
           </div>
+          <span data-testid="trip-total-lak" className="sr-only">{Math.round(trip.totalSpent)}</span>
+          <CurrencyStack
+            items={budgetByCurrency}
+            totalLak={trip.totalBudget}
+            fmtFcy={fmtFcy}
+            formatMoneyCompact={formatMoneyCompact}
+            testIdPrefix="card-plan"
+          />
         </div>
 
-        {/* Card 2: Total Budget */}
-        <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3.5 flex flex-col gap-2">
-          <div className="w-7 h-7 rounded-lg bg-amber-500/15 flex items-center justify-center shrink-0">
-            <Banknote className="w-3.5 h-3.5 text-amber-500" />
+        {/* Card 2: ເງິນແຮ (advance / disbursed cash) */}
+        <div
+          data-testid="summary-card-advance"
+          className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3.5 flex flex-col gap-2"
+        >
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-lg bg-amber-500/15 flex items-center justify-center shrink-0">
+              <Banknote className="w-3.5 h-3.5 text-amber-500" />
+            </div>
+            <p className="text-[11px] text-muted-foreground font-semibold">ເງິນແຮ</p>
           </div>
-          <div className="min-w-0">
-            <p className="text-[15px] font-num font-extrabold tabular-nums text-amber-500 leading-tight truncate">
-              {primaryAdvance && primaryAdvance.currency !== "LAK"
-                ? fmtFcy(primaryAdvance.amount, primaryAdvance.currency)
-                : formatMoneyCompact(trip.totalBudget)}
+          <CurrencyStack
+            items={advanceCardItems}
+            totalLak={advanceCardTotalLak}
+            fmtFcy={fmtFcy}
+            formatMoneyCompact={formatMoneyCompact}
+            testIdPrefix="card-advance"
+          />
+          {advanceNotReceived && (
+            <p
+              data-testid="advance-not-received"
+              className="text-[10px] font-semibold text-amber-500 flex items-center gap-1"
+            >
+              <AlertTriangle className="w-3 h-3 shrink-0" /> ຍັງບໍ່ໄດ້ຮັບ
             </p>
-            <p className="text-[10px] text-muted-foreground mt-0.5 font-medium">ງົບທັງໝົດ</p>
+          )}
+        </div>
+
+        {/* Card 3: ໃຊ້ໄປ (total spent) */}
+        <div
+          data-testid="summary-card-spent"
+          className="rounded-xl border border-border/60 bg-card p-3.5 flex flex-col gap-2"
+        >
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+              <Receipt className="w-3.5 h-3.5 text-primary" />
+            </div>
+            <p className="text-[11px] text-muted-foreground font-semibold">ໃຊ້ໄປ</p>
           </div>
-          <p className="text-[10px] text-amber-500/70 font-semibold tabular-nums truncate">
-            {primaryAdvance && primaryAdvance.currency !== "LAK"
-              ? `≈ ${formatMoneyCompact(trip.totalBudget)}`
-              : "ທຶນທີ່ໄດ້ຮັບ"}
+          <CurrencyStack
+            items={spentByCurrency}
+            totalLak={trip.totalSpent}
+            fmtFcy={fmtFcy}
+            formatMoneyCompact={formatMoneyCompact}
+            testIdPrefix="card-spent"
+          />
+          <p data-testid="spent-vs-advance" className="text-[10px] font-semibold text-muted-foreground tabular-nums">
+            {spentVsAdvancePct}% ຂອງເງິນແຮ
           </p>
         </div>
 
-        {/* Card 3: Remaining */}
-        <div className={`rounded-xl border p-3.5 flex flex-col gap-2 ${budgetRemaining >= 0 ? "border-emerald-500/25 bg-emerald-500/5" : "border-destructive/25 bg-destructive/5"}`}>
-          <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${budgetRemaining >= 0 ? "bg-emerald-500/15" : "bg-destructive/15"}`}>
-            {budgetRemaining >= 0
-              ? <TrendingDown className="w-3.5 h-3.5 text-emerald-500" />
-              : <TrendingUp className="w-3.5 h-3.5 text-destructive" />}
+        {/* Card 4: ຄົງເຫຼືອ (advance − spent) */}
+        <div
+          data-testid="summary-card-balance"
+          className={`rounded-xl border p-3.5 flex flex-col gap-2 ${balanceTotalLak >= 0 ? "border-emerald-500/25 bg-emerald-500/5" : "border-destructive/25 bg-destructive/5"}`}
+        >
+          <div className="flex items-center gap-2">
+            <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${balanceTotalLak >= 0 ? "bg-emerald-500/15" : "bg-destructive/15"}`}>
+              {balanceTotalLak >= 0
+                ? <TrendingDown className="w-3.5 h-3.5 text-emerald-500" />
+                : <TrendingUp className="w-3.5 h-3.5 text-destructive" />}
+            </div>
+            <p className="text-[11px] text-muted-foreground font-semibold">ຄົງເຫຼືອ</p>
           </div>
-          <div className="min-w-0">
-            <p data-testid="budget-remaining-label" className={`text-[15px] font-num font-extrabold tabular-nums leading-tight truncate ${budgetRemaining >= 0 ? "text-emerald-500" : "text-destructive"}`}>
-              {formatMoneyCompact(Math.abs(budgetRemaining))}
-            </p>
-            <p className="text-[10px] text-muted-foreground mt-0.5 font-medium">ຍັງເຫຼືອ</p>
-          </div>
-          <p className={`text-[10px] font-semibold ${budgetRemaining >= 0 ? "text-emerald-500" : "text-destructive"}`}>
-            {budgetRemaining >= 0 ? "ຍັງໃຊ້ໄດ້" : "ເກີນງົບ"}
-          </p>
+          <CurrencyStack
+            items={balanceByCurrency}
+            totalLak={balanceTotalLak}
+            colorize
+            fmtFcy={fmtFcy}
+            formatMoneyCompact={formatMoneyCompact}
+            testIdPrefix="card-balance"
+          />
         </div>
       </div>
 
@@ -1611,7 +1790,10 @@ export default function TripDetail() {
                 agg.paidByCur.set(e.currency, (agg.paidByCur.get(e.currency) ?? 0) + e.amountPaid);
               }));
 
-              return groups.map((g, catIdx) => {
+              // The advance-cash ("ກຸ້ມແຮ" / ເງິນແຮ) group is surfaced in its own
+              // summary card and disbursements section, so drop it from the
+              // per-category list to avoid duplicating the figure here.
+              return groups.filter((g) => !g.isAC).map((g, catIdx) => {
                 const rawPct = g.allocLak > 0
                   ? (g.spent / g.allocLak) * 100
                   : (g.spent > 0 ? 101 : 0);
