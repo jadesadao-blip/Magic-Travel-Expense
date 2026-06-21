@@ -22,24 +22,45 @@ const { buildSharedLibs } = require("../../../e2e/shared/buildSharedLibs");
  * generating conflicting ESM/CJS shims that cause "exports is not defined"
  * errors at runtime (the expense-tracker package has "type": "module").
  */
-/**
- * Paths for storageState snapshots used by individual test suites.
- * Each file must exist (even if empty) before Playwright validates
- * `test.use({ storageState })` at context-creation time — which happens
- * before any `beforeAll` hook can write the real session.
- *
- * We initialise them here with a valid empty state so a clean /tmp never
- * triggers an ENOENT inside Playwright's context setup code.
- */
-const STORAGE_STATE_PATHS = [
-  path.join(require("os").tmpdir(), "exchange-log-clerk-state.json"),
-  path.join(require("os").tmpdir(), "undo-approval-clerk-state.json"),
-];
+const os = require("os");
 
 const EMPTY_STORAGE_STATE = JSON.stringify({ cookies: [], origins: [] });
 
+/**
+ * Scans every spec file in the e2e/ directory and extracts all
+ * `"*-clerk-state.json"` filename literals, then maps them to full /tmp paths.
+ *
+ * This replaces the old hand-written STORAGE_STATE_PATHS array so that new
+ * test suites never require a manual global-setup edit to run cleanly on a
+ * fresh /tmp (which would otherwise trigger an ENOENT crash before any
+ * beforeAll hook has a chance to write the real session).
+ */
+function discoverStorageStatePaths() {
+  const e2eDir = __dirname;
+  const specFiles = fs
+    .readdirSync(e2eDir)
+    .filter((f) => f.endsWith(".spec.ts") || f.endsWith(".spec.js"));
+
+  const clerkStatePattern = /"([^"]*-clerk-state\.json)"/g;
+  const seen = new Set();
+
+  for (const file of specFiles) {
+    const content = fs.readFileSync(path.join(e2eDir, file), "utf8");
+    let m;
+    while ((m = clerkStatePattern.exec(content)) !== null) {
+      seen.add(m[1]);
+    }
+    clerkStatePattern.lastIndex = 0;
+  }
+
+  return Array.from(seen).map((filename) =>
+    path.join(os.tmpdir(), filename),
+  );
+}
+
 function ensureStorageStateFiles() {
-  for (const p of STORAGE_STATE_PATHS) {
+  const paths = discoverStorageStatePaths();
+  for (const p of paths) {
     if (!fs.existsSync(p)) {
       fs.writeFileSync(p, EMPTY_STORAGE_STATE, "utf8");
       console.log(`[global-setup] Initialised empty storage state: ${p}`);
