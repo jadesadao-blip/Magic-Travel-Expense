@@ -18,12 +18,24 @@ import type { Page } from "@playwright/test";
  * The fix is to intercept both at the Playwright layer and fulfil them from the
  * Node side (which has neither restriction):
  *
- *  - Requests to `*.expo.pike.replit.dev`           → proxied to Metro (localhost:8082)
- *  - `/api/*` requests to `*.pike.replit.dev`        → fetched server-side, with
- *                                                      permissive CORS headers added
+ *  - API (`/api/*`) requests on `*.expo.pike.replit.dev`  → forwarded to the
+ *                                                            local API server
+ *                                                            (localhost:8080)
+ *  - Non-API requests to `*.expo.pike.replit.dev`          → proxied to Metro
+ *                                                            (localhost:8082)
+ *  - `/api/*` requests to `*.pike.replit.dev` (non-expo)  → fetched server-side,
+ *                                                            with permissive CORS
+ *                                                            headers added
  *
  * The browser still believes it is on the `expo.pike` origin (so the Expo app
  * stops redirecting), while every byte actually comes from Metro / the API.
+ *
+ * Why expo-domain API calls need special treatment:
+ *   When EXPO_PUBLIC_DOMAIN is not set, the Expo app makes API calls using
+ *   relative URLs (e.g. fetch("/api/trips/…")). From the expo subdomain those
+ *   resolve to expo.pike.replit.dev/api/…, which the old proxy forwarded to
+ *   Metro. Metro has no API routes, so every API call returned 404 and the
+ *   summary screen never loaded. The fix routes these to the real API server.
  */
 export async function installExpoMetroProxy(
   page: Page,
@@ -33,9 +45,9 @@ export async function installExpoMetroProxy(
     const req = route.request();
     const u = new URL(req.url());
     const isExpo = u.host.includes("expo.pike.replit.dev");
-    const isApi = !isExpo && u.pathname.startsWith("/api");
+    const isApi = u.pathname.startsWith("/api");
 
-    // Anything on the bare pike domain that is not the API is left untouched.
+    // Anything on the bare pike domain that is not an API call is left untouched.
     if (!isExpo && !isApi) return route.continue();
 
     const origin =
@@ -53,15 +65,29 @@ export async function installExpoMetroProxy(
       return route.fulfill({ status: 204, headers: cors, body: "" });
     }
 
-    const target = isExpo
-      ? `${metroOrigin}${u.pathname}${u.search}`
-      : req.url();
+    // Route API calls on the expo domain to the real API server (localhost),
+    // so that the Expo app's fetch("/api/…") calls succeed even when
+    // EXPO_PUBLIC_DOMAIN is not set (the app falls back to relative URLs
+    // which resolve to the expo subdomain and would otherwise reach Metro
+    // — which has no API routes — and return 404.
+    //
+    // Non-API expo requests (the React Native bundle, assets, etc.) still
+    // go to Metro. Non-expo API calls keep their original URL (real pike
+    // API domain, fetched by Node which has no network restrictions).
+    const apiPort = process.env.E2E_API_PORT ?? "8080";
+    const target =
+      isExpo && isApi
+        ? `http://localhost:${apiPort}${u.pathname}${u.search}`
+        : isExpo
+        ? `${metroOrigin}${u.pathname}${u.search}`
+        : req.url();
 
     try {
       const headers: Record<string, string> = { ...req.headers() };
       delete headers.host;
       const method = req.method();
-      const postBuf = method === "GET" || method === "HEAD" ? null : req.postDataBuffer();
+      const postBuf =
+        method === "GET" || method === "HEAD" ? null : req.postDataBuffer();
       const resp = await fetch(target, {
         method,
         headers,
