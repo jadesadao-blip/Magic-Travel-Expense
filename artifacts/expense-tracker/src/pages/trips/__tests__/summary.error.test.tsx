@@ -402,3 +402,20 @@ describe("TripSummary — error classification (generic hint)", () => {
     expect(screen.getByTestId("trip-summary-retry-button")).toBeInTheDocument();
   });
 });
+
+// ---------------------------------------------------------------------------
+// Tests: Accessibility — role=alert
+// ---------------------------------------------------------------------------
+
+describe("TripSummary — error container accessibility", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("error container has role=alert for accessibility", () => {
+    mockUseGetTripSummary.mockReturnValue({ ...baseSummaryOk, isError: true });
+    mockUseGetTrip.mockReturnValue(baseTripOk);
+    renderSummary();
+    expect(screen.getByTestId("trip-summary-error")).toHaveAttribute("role", "alert");
+  });
+});

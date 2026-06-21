@@ -506,4 +506,11 @@ describe("TripDetail — error classification", () => {
     renderDetail();
     expect(screen.getByTestId("trip-detail-retry-button")).toBeInTheDocument();
   });
+
+  it("error container has role=alert for accessibility", () => {
+    mockUseGetTrip.mockReturnValue({ ...baseTripOk, isError: true });
+    mockUseGetTripTimeline.mockReturnValue(baseTimelineOk);
+    renderDetail();
+    expect(screen.getByTestId("trip-detail-error")).toHaveAttribute("role", "alert");
+  });
 });

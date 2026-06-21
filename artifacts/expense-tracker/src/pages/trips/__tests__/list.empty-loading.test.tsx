@@ -374,4 +374,10 @@ describe("TripsList — error state", () => {
     renderList();
     expect(screen.getByTestId("trips-retry-button")).not.toBeDisabled();
   });
+
+  it("error container has role=alert for accessibility", () => {
+    mockUseTrips.mockReturnValue({ data: null, isLoading: false, isError: true, refetch: vi.fn() });
+    renderList();
+    expect(screen.getByTestId("trips-error")).toHaveAttribute("role", "alert");
+  });
 });

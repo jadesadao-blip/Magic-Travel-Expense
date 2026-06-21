@@ -136,6 +136,7 @@ export default function TripSummary() {
         : "ເກີດຂໍ້ຜິດພາດໃນການໂຫຼດສະຫຼຸບການເດີນທາງ. ກະລຸນາລອງໃໝ່.";
     return (
       <div
+        role="alert"
         data-testid="trip-summary-error"
         className="flex flex-col items-center justify-center py-24 text-center px-6"
       >

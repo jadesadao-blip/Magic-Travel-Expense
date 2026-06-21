@@ -69,7 +69,7 @@ import {
   MoreVertical, Pencil, Trash2, AlertTriangle, FileText, RotateCcw,
   ChevronDown, ChevronUp, Clock, ArrowRight, LayoutTemplate,
   Download, FileSpreadsheet, Copy, Users2, UserPlus, UserMinus, Shield,
-  CalendarDays, MapPin, Lock, FileX,
+  CalendarDays, MapPin, Lock, FileX, Loader2,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { categoryLabel } from "@/lib/utils";
@@ -572,6 +572,7 @@ export default function TripDetail() {
         : "ເກີດຄວາມຜິດພາດໃນການດຶງຂໍ້ມູນການເດີນທາງ. ກະລຸນາລອງໃໝ່ອີກຄັ້ງ.";
     return (
       <div
+        role="alert"
         data-testid="trip-detail-error"
         className="py-16 flex flex-col items-center justify-center text-center px-4 border border-dashed border-destructive/40 rounded-xl bg-destructive/5"
       >
@@ -587,9 +588,17 @@ export default function TripDetail() {
           size="sm"
           className="mt-4"
           onClick={() => { void refetchTrip(); void refetchTimeline(); }}
+          disabled={isFetchingTrip || isFetchingTimeline}
           data-testid="trip-detail-retry-button"
         >
-          ລອງໃໝ່
+          {isFetchingTrip || isFetchingTimeline ? (
+            <>
+              <Loader2 className="w-3 h-3 animate-spin mr-1.5" />
+              ກຳລັງໂຫຼດ…
+            </>
+          ) : (
+            "ລອງໃໝ່"
+          )}
         </Button>
       </div>
     );

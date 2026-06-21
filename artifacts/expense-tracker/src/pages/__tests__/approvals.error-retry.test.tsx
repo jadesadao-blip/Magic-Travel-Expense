@@ -137,6 +137,21 @@ describe("ApprovalsPage — error fallback and retry button", () => {
     expect(screen.getByText("ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ")).toBeInTheDocument();
   });
 
+  it("error container has role=alert for accessibility", () => {
+    mockUseListTrips.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      isFetching: false,
+      dataUpdatedAt: 0,
+      refetch: vi.fn(),
+    });
+
+    render(<ApprovalsPage />);
+
+    expect(screen.getByTestId("approvals-error")).toHaveAttribute("role", "alert");
+  });
+
   it("does not render the error container when the query succeeds", () => {
     mockUseListTrips.mockReturnValue({
       data: { data: [] },

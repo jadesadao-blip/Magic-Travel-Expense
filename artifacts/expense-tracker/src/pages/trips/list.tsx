@@ -334,6 +334,7 @@ export default function TripsList() {
   if (isError) {
     return (
       <div
+        role="alert"
         data-testid="trips-error"
         className="py-16 flex flex-col items-center justify-center text-center px-4 border border-dashed border-destructive/40 rounded-xl bg-destructive/5"
       >

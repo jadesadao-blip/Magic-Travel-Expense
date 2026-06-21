@@ -157,6 +157,12 @@ describe("Dashboard — error fallback and retry button", () => {
     expect(screen.queryByTestId("dashboard-retry-button")).not.toBeInTheDocument();
   });
 
+  it("error container has role=alert for accessibility", () => {
+    setupErrorState();
+    render(<Dashboard />);
+    expect(screen.getByTestId("dashboard-error")).toHaveAttribute("role", "alert");
+  });
+
   it("renders the error container when summary data is undefined even without isError", () => {
     mockUseGetDashboard.mockReturnValue({
       data: undefined,
