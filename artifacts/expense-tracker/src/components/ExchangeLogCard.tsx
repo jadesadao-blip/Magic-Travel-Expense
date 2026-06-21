@@ -1057,6 +1057,11 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
   // (the stored settlement record). For any other status, use the live preview.
   const isCleared = tripStatus === "CLEARED";
 
+  // `enabled: !isCleared` stops the query (and its 30-second poll) for CLEARED
+  // trips. React Query ignores `refetchInterval` whenever `enabled` is false, so
+  // no background requests fire while the trip stays cleared. If the status ever
+  // reverts to a non-CLEARED value mid-session the query re-enables and the
+  // interval resumes automatically — no page reload required.
   const {
     data: previewData,
     isFetching: isPreviewFetching,
