@@ -287,6 +287,17 @@ async function main() {
   await run("users.employee_level_id column", `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "employee_level_id" integer`);
   await run("users.manager_id column", `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "manager_id" integer`);
 
+  // ── later user-column migrations (0001 / 0007 / 0009) ────────────────────────
+  // These were added after the 0004 batch above. migrate-prod must ensure them too,
+  // or seed-all (which selects the full users schema) fails on a missing column.
+  await run("users.employee_code column", `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "employee_code" text`);
+  await run("users.phone column", `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "phone" text`);
+  await run("users.avatar_url column", `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "avatar_url" text`);
+  await run("users.language_preference column", `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "language_preference" text DEFAULT 'lo'`);
+  await run("users.position column", `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "position" text`);
+  await run("users.default_exchange_rates column", `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "default_exchange_rates" jsonb`);
+  await run("users.needs_profile_update column", `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "needs_profile_update" boolean DEFAULT false NOT NULL`);
+
   await run("trips.participants column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "participants" jsonb`);
   await run("trips.approver_id column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "approver_id" integer`);
   await run("trips.advance_amount column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "advance_amount" double precision DEFAULT 0 NOT NULL`);
