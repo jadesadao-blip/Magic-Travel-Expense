@@ -41,6 +41,10 @@ vi.mock("@workspace/api-client-react", () => ({
   }),
   getGetCurrentUserQueryKey: () => ["currentUser"],
   getListTripsQueryKey: () => ["trips"],
+  useTransitionTripStatus: () => ({
+    mutate: vi.fn(),
+    isPending: false,
+  }),
 }));
 
 const mockUseTrips = vi.fn();

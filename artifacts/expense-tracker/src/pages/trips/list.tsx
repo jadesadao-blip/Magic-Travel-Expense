@@ -1,17 +1,22 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link, useLocation } from "wouter";
-import { getListTripsQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey } from "@workspace/api-client-react";
+import { getListTripsQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey, useTransitionTripStatus } from "@workspace/api-client-react";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { format } from "date-fns";
 import { parseLocalDate } from "@/lib/date";
-import { MapPin, Calendar, Plane, AlertTriangle, Trash2, Search, ChevronLeft, ChevronRight, Building2, X, FileX, Globe, Users2, CheckSquare, Square, MoreVertical, Pencil } from "lucide-react";
+import { MapPin, Calendar, Plane, AlertTriangle, Trash2, Search, ChevronLeft, ChevronRight, Building2, X, FileX, Globe, Users2, CheckSquare, Square, MoreVertical, Pencil, CheckCircle, XCircle, Banknote, Loader2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTrips } from "@/hooks/useTrips";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { DESTINATION_LIST } from "@/constants/destinations";
+import { useToast } from "@/hooks/use-toast";
 
 const formatMoney = (val: number) =>
   new Intl.NumberFormat("en-LA", {
@@ -71,6 +76,15 @@ function StatusBadge({ status }: { status: string }) {
   return <Badge variant="secondary" className="text-[10px]">{status}</Badge>;
 }
 
+const STATUS_LABELS: Record<string, string> = {
+  DRAFT: "ຮ່າງ",
+  ACTIVE: "ກຳລັງເດີນທາງ",
+  SUBMITTED: "ລໍຖ້າອະນຸມັດ",
+  APPROVED: "ລໍຖ້າສະສາງ",
+  CLEARED: "ສະສາງສຳເລັດ",
+  REJECTED: "ຕ້ອງແກ້ໄຂ",
+};
+
 export default function TripsList() {
   const { data: user } = useGetCurrentUser({ query: { queryKey: getGetCurrentUserQueryKey() } });
   const [, setLocation] = useLocation();
@@ -88,9 +102,97 @@ export default function TripsList() {
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
   const queryClient = useQueryClient();
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { toast } = useToast();
 
   const isSuperAdmin = user?.role === "SUPER_ADMIN";
   const canSeeAll = user?.role !== "EMPLOYEE";
+  const isManager = user?.role === "PRESIDENT" || user?.role === "ADMIN" || isSuperAdmin;
+  const isFinance = user?.role === "FINANCE" || user?.role === "ADMIN" || isSuperAdmin;
+
+  const transitionMutation = useTransitionTripStatus();
+  const isPending = transitionMutation.isPending;
+
+  const [actionTripId, setActionTripId] = useState<number | null>(null);
+  const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
+  const [rejectionNoteInput, setRejectionNoteInput] = useState("");
+  const [clearDialogOpen, setClearDialogOpen] = useState(false);
+  const [clearPaymentMethod, setClearPaymentMethod] = useState<"CASH" | "BANK_TRANSFER" | "SALARY_DEDUCTION" | "">("");
+  const [clearBankReference, setClearBankReference] = useState("");
+  const [clearPaymentNote, setClearPaymentNote] = useState("");
+  const [clearError, setClearError] = useState<string | null>(null);
+
+  function transition(
+    tripId: number,
+    status: string,
+    reason?: string,
+    extra?: {
+      paymentMethod?: "CASH" | "BANK_TRANSFER" | "SALARY_DEDUCTION";
+      bankReference?: string;
+      paymentNote?: string;
+    },
+  ) {
+    transitionMutation.mutate(
+      { tripId, data: { status: status as never, reason, ...extra } },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getListTripsQueryKey() });
+          toast({ title: "ສະຖານະອັບເດດແລ້ວ", description: STATUS_LABELS[status] ?? status });
+        },
+        onError: () => {
+          toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດປ່ຽນສະຖານະໄດ້" });
+        },
+      },
+    );
+  }
+
+  function openRejectDialog(tripId: number) {
+    setActionTripId(tripId);
+    setRejectionNoteInput("");
+    setRejectDialogOpen(true);
+  }
+
+  function confirmReject() {
+    if (!actionTripId) return;
+    setRejectDialogOpen(false);
+    transition(actionTripId, "REJECTED", rejectionNoteInput.trim() || undefined);
+    setActionTripId(null);
+  }
+
+  function openClearDialog(tripId: number) {
+    setActionTripId(tripId);
+    setClearPaymentMethod("");
+    setClearBankReference("");
+    setClearPaymentNote("");
+    setClearError(null);
+    setClearDialogOpen(true);
+  }
+
+  function confirmClear() {
+    if (!actionTripId) return;
+    const method = clearPaymentMethod;
+    const ref = clearBankReference.trim();
+    const note = clearPaymentNote.trim();
+    if (!method) {
+      setClearError("ກະລຸນາເລືອກວິທີການຈ່າຍເງິນ");
+      return;
+    }
+    if (method === "BANK_TRANSFER" && !ref) {
+      setClearError("ກະລຸນາໃສ່ເລກອ້າງອີງທະນາຄານ");
+      return;
+    }
+    if (method === "SALARY_DEDUCTION" && !note) {
+      setClearError("ກະລຸນາໃສ່ໝາຍເຫດການຫັກເງິນເດືອນ");
+      return;
+    }
+    setClearError(null);
+    setClearDialogOpen(false);
+    transition(actionTripId, "CLEARED", undefined, {
+      paymentMethod: method,
+      bankReference: ref || undefined,
+      paymentNote: note || undefined,
+    });
+    setActionTripId(null);
+  }
 
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [showBulkConfirm, setShowBulkConfirm] = useState(false);
@@ -384,12 +486,16 @@ export default function TripsList() {
 
             const isSelected = selectedIds.has(trip.id);
 
+            const showApproveReject = isManager && trip.status === "SUBMITTED";
+            const showClear = isFinance && trip.status === "APPROVED";
+            const showActionStrip = showApproveReject || showClear;
+
             return (
               <div key={trip.id} className="relative">
-                <Link href={`/trips/${trip.id}`} className="block">
-                  <div className={`group rounded-xl bg-card border overflow-hidden transition-all cursor-pointer active:scale-[0.99] h-full ${
-                    isSelected ? "border-destructive ring-1 ring-destructive/40" : "border-border hover:border-primary/40"
-                  }`}>
+                <div className={`group rounded-xl bg-card border overflow-hidden transition-all ${
+                  isSelected ? "border-destructive ring-1 ring-destructive/40" : "border-border hover:border-primary/40"
+                }`}>
+                <Link href={`/trips/${trip.id}`} className="block cursor-pointer active:scale-[0.99]">
                     <div
                       className={`h-1 w-full ${over ? "bg-destructive" : trip.status === "CLEARED" ? "bg-success" : "bg-primary"}`}
                       style={{ opacity: 0.7 }}
@@ -503,8 +609,51 @@ export default function TripsList() {
                         )}
                       </div>
                     </div>
-                  </div>
-                </Link>
+                  </Link>
+
+                  {/* Inline status action strip */}
+                  {showActionStrip && (
+                    <div
+                      className="border-t border-border/30 px-4 py-3 flex gap-2"
+                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
+                    >
+                      {showApproveReject && (
+                        <>
+                          <Button
+                            size="sm"
+                            className="flex-1 flex items-center justify-center gap-1.5 bg-success text-success-foreground hover:bg-success/90 text-xs h-8"
+                            disabled={isPending}
+                            onClick={() => transition(trip.id, "APPROVED")}
+                          >
+                            {isPending && actionTripId === trip.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle className="w-3 h-3" />}
+                            ອະນຸມັດ
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="flex-1 flex items-center justify-center gap-1.5 border-destructive/50 text-destructive hover:bg-destructive/10 text-xs h-8"
+                            disabled={isPending}
+                            onClick={() => openRejectDialog(trip.id)}
+                          >
+                            <XCircle className="w-3 h-3" />
+                            ຕີກັບ
+                          </Button>
+                        </>
+                      )}
+                      {showClear && (
+                        <Button
+                          size="sm"
+                          className="flex-1 flex items-center justify-center gap-1.5 text-xs h-8"
+                          disabled={isPending}
+                          onClick={() => openClearDialog(trip.id)}
+                        >
+                          {isPending && actionTripId === trip.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Banknote className="w-3 h-3" />}
+                          ສະສາງ
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
 
                 {isSuperAdmin && (
                   <>
@@ -675,6 +824,127 @@ export default function TripsList() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Reject Dialog */}
+      <Dialog open={rejectDialogOpen} onOpenChange={(open) => { if (!open) { setRejectDialogOpen(false); setActionTripId(null); } }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>ຕີກັບ / ຍົກເລີກການອະນຸມັດ</DialogTitle>
+            <DialogDescription>
+              ກະລຸນາໃສ່ <span className="font-semibold text-foreground">ເຫດຜົນໃນການຕີກັບ</span> ເພື່ອໃຫ້ຜູ້ຍື່ນຮູ້ວ່າຕ້ອງແກ້ໄຂຫຍັງ
+            </DialogDescription>
+          </DialogHeader>
+          <Textarea
+            placeholder="ເຊັ່ນ: ໃບບິນບໍ່ຄົບ, ຈຳນວນບໍ່ຖືກຕ້ອງ…"
+            className="min-h-[100px]"
+            value={rejectionNoteInput}
+            onChange={(e) => setRejectionNoteInput(e.target.value)}
+          />
+          <DialogFooter className="flex gap-2 sm:gap-2">
+            <Button
+              variant="outline"
+              className="flex-1"
+              onClick={() => { setRejectDialogOpen(false); setActionTripId(null); }}
+            >
+              ຍົກເລີກ
+            </Button>
+            <Button
+              variant="destructive"
+              className="flex-1"
+              onClick={confirmReject}
+              disabled={isPending || rejectionNoteInput.trim() === ""}
+            >
+              <XCircle className="w-4 h-4 mr-1.5" />
+              ຢືນຢັນຕີກັບ
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Clear / Settlement Dialog */}
+      <Dialog open={clearDialogOpen} onOpenChange={(open) => { if (!open) { setClearDialogOpen(false); setActionTripId(null); } }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>ສະສາງການເດີນທາງ</DialogTitle>
+            <DialogDescription>
+              ກະລຸນາເລືອກ <span className="font-semibold text-foreground">ວິທີການຈ່າຍເງິນ</span> ເພື່ອສະສາງ (ຈຳເປັນ)
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-muted-foreground">ວິທີການຈ່າຍເງິນ</label>
+              <Select
+                value={clearPaymentMethod}
+                onValueChange={(v) => { setClearPaymentMethod(v as "CASH" | "BANK_TRANSFER" | "SALARY_DEDUCTION"); setClearError(null); }}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="ເລືອກວິທີການຈ່າຍເງິນ" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="CASH">ເງິນສົດ</SelectItem>
+                  <SelectItem value="BANK_TRANSFER">ໂອນທະນາຄານ</SelectItem>
+                  <SelectItem value="SALARY_DEDUCTION">ຫັກຈາກເງິນເດືອນ</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {clearPaymentMethod === "BANK_TRANSFER" && (
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-muted-foreground">ເລກອ້າງອີງທະນາຄານ</label>
+                <Input
+                  placeholder="ເຊັ່ນ: TXN123456"
+                  value={clearBankReference}
+                  onChange={(e) => { setClearBankReference(e.target.value); setClearError(null); }}
+                />
+              </div>
+            )}
+
+            {clearPaymentMethod === "SALARY_DEDUCTION" && (
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-muted-foreground">ໝາຍເຫດການຫັກເງິນເດືອນ</label>
+                <Textarea
+                  placeholder="ເຊັ່ນ: ຫັກເດືອນ 06/2026"
+                  className="min-h-[80px]"
+                  value={clearPaymentNote}
+                  onChange={(e) => { setClearPaymentNote(e.target.value); setClearError(null); }}
+                />
+              </div>
+            )}
+
+            {clearPaymentMethod === "CASH" && (
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-muted-foreground">ເລກອ້າງອີງ ຫຼື ໝາຍເຫດ (ຖ້າມີ)</label>
+                <Input
+                  placeholder="ເລກອ້າງອີງ ຫຼື ໝາຍເຫດ"
+                  value={clearBankReference}
+                  onChange={(e) => { setClearBankReference(e.target.value); setClearError(null); }}
+                />
+              </div>
+            )}
+
+            {clearError && (
+              <p className="text-xs font-semibold text-destructive">{clearError}</p>
+            )}
+          </div>
+          <DialogFooter className="flex gap-2 sm:gap-2">
+            <Button
+              variant="outline"
+              className="flex-1"
+              onClick={() => { setClearDialogOpen(false); setActionTripId(null); }}
+            >
+              ຍົກເລີກ
+            </Button>
+            <Button
+              className="flex-1"
+              onClick={confirmClear}
+              disabled={isPending}
+            >
+              <Banknote className="w-4 h-4 mr-1.5" />
+              ຢືນຢັນສະສາງ
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
