@@ -337,7 +337,7 @@ describe("TripDetailPage — status history panel (sort order)", () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     // Supply items newest-first so the component is forced to sort them.
-    mockHistoryData = [NEWEST, MIDDLE, OLDEST];
+    mockCurrentHistory = [NEWEST, MIDDLE, OLDEST];
     await act(async () => {
       renderer = create(<TripDetailPage />);
       await flushPromises();
