@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
 import { desc, eq, asc, inArray, and, gte, lte, ilike, or, count, sql, isNull, isNotNull } from "drizzle-orm";
+import { tripEvents } from "../lib/tripEvents";
 import {
   db,
   tripsTable,
@@ -885,6 +886,9 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
     req.log.error({ err }, "Failed to create notification(s) for status transition");
   }
 
+  // Notify all SSE subscribers (other browsers watching this trip) about the change.
+  tripEvents.notifyStatusChange(updated.id);
+
   const categories = await db
     .select()
     .from(budgetCategoriesTable)
@@ -1312,6 +1316,66 @@ router.get(
       .where(eq(tripStatusHistoryTable.tripId, params.data.tripId))
       .orderBy(asc(tripStatusHistoryTable.createdAt));
     res.json(history);
+  },
+);
+
+// ── Trip Status History SSE ───────────────────────────────────────────────────
+// Pushes a "status-change" event to all connected browsers whenever the trip
+// transitions to a new status.  Clients use this to refetch history instantly
+// instead of waiting for the 10-second poll.
+
+router.get(
+  "/trips/:tripId/history/stream",
+  requireAuth,
+  async (req, res): Promise<void> => {
+    const params = GetTripParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const row = await loadTripWithOwner(params.data.tripId);
+    if (!row) {
+      res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+      return;
+    }
+    const user = req.appUser!;
+    const isOwner = row.trip.ownerId === user.id;
+    const canView =
+      isOwner ||
+      user.role === "MANAGER" ||
+      user.role === "PRESIDENT" ||
+      user.role === "FINANCE" ||
+      user.role === "ADMIN" ||
+      user.role === "SUPER_ADMIN";
+    if (!canView) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+
+    const tripId = params.data.tripId;
+
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+    res.flushHeaders();
+
+    const notify = () => {
+      res.write(`event: status-change\ndata: ${JSON.stringify({ tripId })}\n\n`);
+    };
+
+    tripEvents.onStatusChange(tripId, notify);
+
+    const heartbeat = setInterval(() => {
+      res.write(":ping\n\n");
+    }, 25_000);
+
+    const cleanup = () => {
+      clearInterval(heartbeat);
+      tripEvents.offStatusChange(tripId, notify);
+    };
+
+    req.on("close", cleanup);
   },
 );
 

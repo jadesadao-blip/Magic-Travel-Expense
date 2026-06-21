@@ -286,6 +286,20 @@ export default function TripDetail() {
     return () => clearInterval(id);
   }, [historyUpdatedAt]);
 
+  // SSE subscription: invalidate status history and trip data the moment another
+  // browser approves or rejects the trip, without waiting for the poll interval.
+  useEffect(() => {
+    if (!tripId) return;
+    const es = new EventSource(`/api/trips/${tripId}/history/stream`);
+    es.addEventListener("status-change", () => {
+      queryClient.invalidateQueries({ queryKey: ["trip-status-history", tripId] });
+      queryClient.invalidateQueries({ queryKey: getGetTripQueryKey(tripId) });
+    });
+    return () => {
+      es.close();
+    };
+  }, [tripId, queryClient]);
+
   const formatMoney = (val: number) =>
     new Intl.NumberFormat("en-LA", {
       style: "currency", currency: "LAK", maximumFractionDigits: 0,
