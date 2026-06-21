@@ -49,6 +49,21 @@ jobs:
         if: steps.lib-cache.outputs.cache-hit != 'true'
         run: pnpm run typecheck:libs
 
+      - name: Cache API server dist
+        id: api-server-cache
+        uses: actions/cache@v4
+        with:
+          path: artifacts/api-server/dist
+          key: api-server-dist-${{ runner.os }}-${{ hashFiles('artifacts/api-server/src/**', 'lib/db/src/**') }}
+
+      - name: Type-check API server
+        if: steps.api-server-cache.outputs.cache-hit != 'true'
+        run: pnpm --filter @workspace/api-server run check
+
+      - name: Build API server
+        if: steps.api-server-cache.outputs.cache-hit != 'true'
+        run: pnpm --filter @workspace/api-server run build
+
       # Compute the pnpm --filter selector and store it in $GITHUB_OUTPUT.
       #
       # pnpm filter semantics (verified against the live workspace):
