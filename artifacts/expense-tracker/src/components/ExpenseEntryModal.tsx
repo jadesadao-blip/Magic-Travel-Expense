@@ -475,6 +475,14 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
       toast({ variant: "destructive", title: "ກະລຸນາປ້ອນຈຳນວນເງິນ" });
       return;
     }
+    if (mode === "nobill" && !remark.trim()) {
+      toast({
+        variant: "destructive",
+        title: "ກະລຸນາໃສ່ໝາຍເຫດ",
+        description: "ກະລຸນາໃສ່ໝາຍເຫດສຳລັບລາຍການທີ່ບໍ່ມີໃບບິນ.",
+      });
+      return;
+    }
     const pickedNames = roomOccupants.map((o) => o.userName).join(", ");
     const effectiveDescription =
       description.trim() ||
@@ -482,9 +490,11 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
         ? roomOccupants.length > 0
           ? `ຄ່າທີ່ພັກ — ${pickedNames}`
           : "ຄ່າທີ່ພັກ"
-        : isPersonPickSelected && roomOccupants.length > 0
-          ? `${selectedCategory?.categoryName ?? ""} — ${pickedNames}`.trim()
-          : "");
+        : isPersonPickSelected
+          ? roomOccupants.length > 0
+            ? `${selectedCategory?.categoryName ?? ""} — ${pickedNames}`.trim()
+            : ""
+          : selectedCategory?.categoryName ?? "");
     if (!effectiveDescription) {
       toast({
         variant: "destructive",
@@ -699,7 +709,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                   <p className="text-center text-[11px] text-white/40">ແນບຄົບ {MAX_ATTACHMENTS} ໄຟລ໌ແລ້ວ</p>
                 )}
 
-                {scanFailed && !uploading && !scanning && (
+                {scanFailed && !uploading && (
                   <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400" data-testid="scan-failed-notice">
                     <div className="flex items-start gap-2">
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />

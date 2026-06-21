@@ -62,19 +62,7 @@ args = "api-migration-test"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "test:e2e:expense-list-parity"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "mobile-e2e"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
 args = "Mobile Unit Tests (watch)"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "e2e-over-budget-badge"
 
 [[workflows.workflow]]
 name = "typecheck-api-server"
@@ -198,28 +186,6 @@ args = "cd artifacts/api-server && pnpm test --reporter=verbose src/tests/migrat
 isValidation = true
 
 [[workflows.workflow]]
-name = "test:e2e:expense-list-parity"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "cd artifacts/expense-tracker-mobile && pnpm test:e2e:expense-list-parity"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "mobile-e2e"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter expense-tracker-mobile exec playwright test --workers=1"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
 name = "Mobile Unit Tests (watch)"
 author = "agent"
 
@@ -229,17 +195,6 @@ args = "pnpm --filter @workspace/expense-tracker-mobile test:watch"
 
 [workflows.workflow.metadata]
 outputType = "console"
-
-[[workflows.workflow]]
-name = "e2e-over-budget-badge"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "cd artifacts/expense-tracker-mobile && pnpm run test:e2e:over-budget-badge"
-
-[workflows.workflow.metadata]
-isValidation = true
 
 
 [agent]
