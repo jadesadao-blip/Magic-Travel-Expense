@@ -931,6 +931,7 @@ export default function TripSummaryScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={`ວັນທີ ${day.dayNumber}, ${day.date}, ₭ ${Math.round(day.totalLak).toLocaleString("en-US")}`}
                   accessibilityState={{ expanded: isDayExpanded }}
+                  testID={`day-toggle-${day.dayNumber}`}
                 >
                   <Text style={s.dayLabel}>ວັນທີ {day.dayNumber}</Text>
                   <Text style={s.dayDate}>{day.date}</Text>

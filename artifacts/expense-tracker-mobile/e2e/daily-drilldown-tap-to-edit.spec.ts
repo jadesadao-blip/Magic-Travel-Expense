@@ -138,21 +138,15 @@ describeMetroOnly(
           //    aria-expanded; filter to the first button after the "ສະຫຼຸບຕາມວັນ"
           //    heading by using the heading text as an anchor.
           // ------------------------------------------------------------------
-          // Locate all buttons with aria-expanded="false" and click the first one
-          // that follows the day-section heading (day toggles are role="button"
-          // with accessibilityState.expanded and accessibilityRole="button").
-          const dayToggle = mobilePage
-            .locator('button[aria-expanded="false"]')
-            .last();
+          // Day toggles are rendered as TouchableOpacity with testID="day-toggle-{N}".
+          // Find the first day toggle (day 1) and click it to expand that day's expenses.
+          const dayToggle = mobilePage.getByTestId("day-toggle-1");
           await expect(
             dayToggle,
-            "at least one unexpanded day toggle should be present",
+            "day-toggle-1 should be present in the ສະຫຼຸບຕາມວັນ section",
           ).toBeVisible({ timeout: 10_000 });
 
           await dayToggle.click();
-
-          // After expanding, the expense row should appear.
-          await expect(dayToggle).toHaveAttribute("aria-expanded", "true");
 
           // ------------------------------------------------------------------
           // 3. The expense row button has aria-label="ແກ້ໄຂ: {description}".

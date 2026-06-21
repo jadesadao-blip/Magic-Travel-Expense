@@ -160,7 +160,7 @@ describeMetroOnly("Daily Breakdown", (ctx) => {
         // 3. The mobile over-budget badge "ເກີນງົບ" must be visible.
         // -----------------------------------------------------------------------
         await expect(
-          breakdown.getByText("ເກີນງົບ"),
+          breakdown.getByText("ເກີນງົບ", { exact: true }),
           'over-budget badge "ເກີນງົບ" should be visible for the over-budget day',
         ).toBeVisible({ timeout: 10_000 });
       } finally {

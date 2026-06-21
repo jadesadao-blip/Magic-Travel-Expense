@@ -147,7 +147,7 @@ describeMetroOnly(
         });
 
         try {
-          await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+          await page.goto(`/trip/summary?tripId=${tripId}`, { waitUntil: "domcontentloaded" });
           await expect(
             page.getByTestId("settlement-card"),
             "settlement-card should be visible",
@@ -206,7 +206,7 @@ describeMetroOnly(
         });
 
         try {
-          await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+          await page.goto(`/trip/summary?tripId=${tripId}`, { waitUntil: "domcontentloaded" });
           await expect(
             page.getByTestId("settlement-card"),
             "settlement-card should be visible",
@@ -270,7 +270,7 @@ describeMetroOnly(
         });
 
         try {
-          await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+          await page.goto(`/trip/summary?tripId=${tripId}`, { waitUntil: "domcontentloaded" });
           await expect(
             page.getByTestId("settlement-card"),
             "settlement-card should be visible",
