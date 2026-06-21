@@ -1794,10 +1794,12 @@ export default function TripDetail() {
                 agg.paidByCur.set(e.currency, (agg.paidByCur.get(e.currency) ?? 0) + e.amountPaid);
               }));
 
-              // The advance-cash ("ກຸ້ມແຮ" / ເງິນແຮ) group is surfaced in its own
-              // summary card and disbursements section, so drop it from the
-              // per-category list to avoid duplicating the figure here.
-              return groups.filter((g) => !g.isAC).map((g, catIdx) => {
+              // Advance-cash groups are shown last as a dedicated summary row
+              // (no expand/collapse, no spend badge) so users always see the
+              // budget allocation even if they lack access to the disbursement data.
+              const nonAcGroups = groups.filter((g) => !g.isAC);
+              const acGroups = groups.filter((g) => g.isAC);
+              return [...nonAcGroups, ...acGroups].map((g, catIdx) => {
                 const rawPct = g.allocLak > 0
                   ? (g.spent / g.allocLak) * 100
                   : (g.spent > 0 ? 101 : 0);
@@ -1816,6 +1818,51 @@ export default function TripDetail() {
                   if (g.isAC) setAdvanceCashExpanded((e) => !e);
                   else setExpandedCatKey((k) => (k === g.key ? null : g.key));
                 };
+
+                // ── Advance-cash dedicated row (no badge, no chevron, no expand) ──
+                if (g.isAC) {
+                  const disbursedLak = advanceCashData?.totalAdvanceLak ?? 0;
+                  const acPerc = g.allocLak > 0 ? Math.min((disbursedLak / g.allocLak) * 100, 100) : 0;
+                  const acColor = "#F59E0B";
+                  return (
+                    <div key={g.key} className="px-4 py-3.5 space-y-2.5">
+                      {/* Name row */}
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className="inline-block w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: acColor, boxShadow: `0 0 6px ${acColor}80` }}
+                        />
+                        <span className="font-semibold text-[13px] truncate">{g.name}</span>
+                      </div>
+                      {/* Progress bar */}
+                      <div className="w-full h-2.5 bg-muted/40 rounded-full overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{
+                            width: `${acPerc}%`,
+                            backgroundColor: acColor,
+                            boxShadow: acPerc > 0 ? `0 0 8px ${acColor}60` : "none",
+                          }}
+                        />
+                      </div>
+                      {/* Stats */}
+                      <div className="space-y-0.5">
+                        <div className="text-[11px] text-muted-foreground tabular-nums">
+                          Planned: {fmtFcy(g.allocAmount, g.currency)} {g.currency} ≈ {formatMoney(g.allocLak)}
+                        </div>
+                        {advanceCashSuccess && (
+                          <div className="text-[11px] tabular-nums" style={{ color: acColor }}>
+                            ຈ່າຍຈິງ: {formatMoney(disbursedLak)}
+                          </div>
+                        )}
+                        {advanceNotReceived && (
+                          <div className="text-[11px] text-amber-500 font-semibold">⚠️ ຍັງບໍ່ໄດ້ຮັບ</div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                }
+
                 return (
                   <div key={g.key}>
                     <div
