@@ -13,7 +13,7 @@
 
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -69,6 +69,7 @@ vi.mock("@/components/ui/button", () => ({
     variant,
     size,
     className,
+    ...rest
   }: {
     children: React.ReactNode;
     onClick?: () => void;
@@ -76,8 +77,9 @@ vi.mock("@/components/ui/button", () => ({
     variant?: string;
     size?: string;
     className?: string;
+    [key: string]: unknown;
   }) => (
-    <button onClick={onClick} disabled={disabled} data-variant={variant} data-size={size} className={className}>
+    <button onClick={onClick} disabled={disabled} data-variant={variant} data-size={size} className={className} {...rest}>
       {children}
     </button>
   ),
@@ -300,26 +302,40 @@ describe("TripsList — error state", () => {
   });
 
   it("renders an error message when useTrips returns isError=true", () => {
-    mockUseTrips.mockReturnValue({ data: null, isLoading: false, isError: true });
+    mockUseTrips.mockReturnValue({ data: null, isLoading: false, isError: true, refetch: vi.fn() });
     renderList();
     expect(screen.getByTestId("trips-error")).toBeInTheDocument();
   });
 
   it("renders the error heading text when the fetch fails", () => {
-    mockUseTrips.mockReturnValue({ data: null, isLoading: false, isError: true });
+    mockUseTrips.mockReturnValue({ data: null, isLoading: false, isError: true, refetch: vi.fn() });
     renderList();
     expect(screen.getByText("ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ")).toBeInTheDocument();
   });
 
   it("does not render skeleton placeholders on error", () => {
-    mockUseTrips.mockReturnValue({ data: null, isLoading: false, isError: true });
+    mockUseTrips.mockReturnValue({ data: null, isLoading: false, isError: true, refetch: vi.fn() });
     renderList();
     expect(screen.queryByTestId("skeleton")).not.toBeInTheDocument();
   });
 
   it("does not render the empty-state illustration on error", () => {
-    mockUseTrips.mockReturnValue({ data: null, isLoading: false, isError: true });
+    mockUseTrips.mockReturnValue({ data: null, isLoading: false, isError: true, refetch: vi.fn() });
     renderList();
     expect(screen.queryByText("ຍັງບໍ່ມີລາຍການ")).not.toBeInTheDocument();
+  });
+
+  it("renders a retry button in the error state", () => {
+    mockUseTrips.mockReturnValue({ data: null, isLoading: false, isError: true, refetch: vi.fn() });
+    renderList();
+    expect(screen.getByTestId("trips-retry-button")).toBeInTheDocument();
+  });
+
+  it("calls refetch when the retry button is clicked", () => {
+    const mockRefetch = vi.fn();
+    mockUseTrips.mockReturnValue({ data: null, isLoading: false, isError: true, refetch: mockRefetch });
+    renderList();
+    fireEvent.click(screen.getByTestId("trips-retry-button"));
+    expect(mockRefetch).toHaveBeenCalledTimes(1);
   });
 });

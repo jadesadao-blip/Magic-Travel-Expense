@@ -282,7 +282,7 @@ export default function TripsList() {
     ? (debouncedSearch || destFilter)
     : (debouncedSearch || undefined);
 
-  const { data, isLoading, isError, isFetching, dataUpdatedAt } = useTrips({
+  const { data, isLoading, isError, isFetching, dataUpdatedAt, refetch } = useTrips({
     page,
     limit,
     status: overBudgetOnly ? undefined : STATUS_PARAM[tab],
@@ -344,6 +344,15 @@ export default function TripsList() {
         <p className="text-sm text-muted-foreground max-w-xs">
           ເກີດຄວາມຜິດພາດໃນການດຶງຂໍ້ມູນການເດີນທາງ. ກະລຸນາລອງໃໝ່ອີກຄັ້ງ.
         </p>
+        <Button
+          variant="outline"
+          size="sm"
+          className="mt-4"
+          onClick={() => refetch()}
+          data-testid="trips-retry-button"
+        >
+          ລອງໃໝ່
+        </Button>
       </div>
     );
   }
