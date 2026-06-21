@@ -1,6 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { signInAs } from "./session";
-import { toIso } from './helpers';
+import { toIso, describeMetroOnly } from './helpers';
 
 /**
  * E2E coverage for the advance-cash total footer row on the trip summary page.
@@ -25,7 +24,6 @@ import { toIso } from './helpers';
  */
 
 const FINANCE_EMAIL = "magic.finance@example.com";
-const STORAGE_STATE_PATH = "/tmp/mobile-advance-cash-footer-storageState.json";
 
 /**
  * Make an authenticated same-origin API call from inside the signed-in page.
@@ -149,20 +147,10 @@ async function deleteTrip(page: Page, tripId: number): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Shared session
+// Tests
 // ---------------------------------------------------------------------------
 
-test.describe("Advance Cash Footer", () => {
-  test.use({ storageState: STORAGE_STATE_PATH });
-
-  test.beforeAll(async ({ browser }) => {
-    const ctx = await browser.newContext({ storageState: undefined });
-    const p = await ctx.newPage();
-    await signInAs(p, FINANCE_EMAIL);
-    await ctx.storageState({ path: STORAGE_STATE_PATH });
-    await ctx.close();
-  });
-
+describeMetroOnly("Advance Cash Footer", () => {
   // ---------------------------------------------------------------------------
   // Scenario 1 — Two advance records: footer is visible with the correct total
   // ---------------------------------------------------------------------------
@@ -236,4 +224,4 @@ test.describe("Advance Cash Footer", () => {
       }
     },
   );
-});
+}, { email: FINANCE_EMAIL });

@@ -1,7 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
-import { signInAs, getClerkToken } from "./session";
+import { toIso, describeMetroOnly } from './helpers';
 import { todayString } from "@workspace/dates";
-import { toIso } from './helpers';
 
 /**
  * E2E coverage for the exchange log flow on the web trip detail page.
@@ -27,8 +26,6 @@ import { toIso } from './helpers';
  * Auth uses the same backend-ticket strategy (signInAs) as the rest of the
  * e2e suite. API seeding uses an absolute API_ORIGIN + Bearer token.
  */
-
-const EMPLOYEE_EMAIL = "magic.employee@example.com";
 
 const API_ORIGIN =
   process.env.API_ORIGIN ??
@@ -130,25 +127,10 @@ async function deleteTrip(page: Page, token: string, tripId: number): Promise<vo
 }
 
 // ---------------------------------------------------------------------------
-// Shared session
+// Tests
 // ---------------------------------------------------------------------------
 
-const STORAGE_STATE_PATH = "/tmp/mobile-exchange-log-storageState.json";
-
-let sharedToken = "";
-
-test.describe("Exchange Log", () => {
-  test.use({ storageState: STORAGE_STATE_PATH });
-
-  test.beforeAll(async ({ browser }) => {
-    const ctx = await browser.newContext({ storageState: undefined });
-    const p = await ctx.newPage();
-    await signInAs(p, EMPLOYEE_EMAIL);
-    sharedToken = await getClerkToken(p);
-    await ctx.storageState({ path: STORAGE_STATE_PATH });
-    await ctx.close();
-  });
-
+describeMetroOnly("Exchange Log", (ctx) => {
   // ---------------------------------------------------------------------------
   // 1. Navigation — the exchange log section is visible on the detail page
   // ---------------------------------------------------------------------------
@@ -156,7 +138,7 @@ test.describe("Exchange Log", () => {
   test(
     "the exchange log section is visible on the trip detail page and shows the add button",
     async ({ page }) => {
-      const { tripId } = await seedTrip(page, sharedToken);
+      const { tripId } = await seedTrip(page, ctx.token);
 
       try {
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
@@ -165,7 +147,7 @@ test.describe("Exchange Log", () => {
         const addBtn = page.getByTestId("btn-add-exchange");
         await expect(addBtn).toBeVisible({ timeout: 20_000 });
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );
@@ -177,7 +159,7 @@ test.describe("Exchange Log", () => {
   test(
     "opening the add dialog, filling in amounts, and saving creates a new exchange log row",
     async ({ page }) => {
-      const { tripId } = await seedTrip(page, sharedToken);
+      const { tripId } = await seedTrip(page, ctx.token);
 
       try {
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
@@ -205,7 +187,7 @@ test.describe("Exchange Log", () => {
         // A new exchange log row must appear in the list.
         await expect(page.locator('[data-testid^="exchange-log-row-"]').first()).toBeVisible({ timeout: 15_000 });
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );
@@ -217,8 +199,8 @@ test.describe("Exchange Log", () => {
   test(
     "hovering an exchange log row reveals the edit button; clicking it opens the edit dialog pre-filled",
     async ({ page }) => {
-      const { tripId } = await seedTrip(page, sharedToken);
-      const { logId } = await seedExchangeLog(page, sharedToken, tripId);
+      const { tripId } = await seedTrip(page, ctx.token);
+      const { logId } = await seedExchangeLog(page, ctx.token, tripId);
 
       try {
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
@@ -242,7 +224,7 @@ test.describe("Exchange Log", () => {
           page.getByTestId("input-exchange-from-amount"),
         ).toHaveValue("100", { timeout: 5_000 });
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );
@@ -254,8 +236,8 @@ test.describe("Exchange Log", () => {
   test(
     "clicking the delete button twice (two-click confirm) removes the exchange log row",
     async ({ page }) => {
-      const { tripId } = await seedTrip(page, sharedToken);
-      const { logId } = await seedExchangeLog(page, sharedToken, tripId);
+      const { tripId } = await seedTrip(page, ctx.token);
+      const { logId } = await seedExchangeLog(page, ctx.token, tripId);
 
       try {
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
@@ -278,7 +260,7 @@ test.describe("Exchange Log", () => {
         // Row must disappear after the DELETE resolves.
         await expect(logRow).toBeHidden({ timeout: 15_000 });
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );
@@ -290,7 +272,7 @@ test.describe("Exchange Log", () => {
   test(
     "the submit button becomes disabled while a create mutation is in-flight, preventing duplicate POSTs",
     async ({ page }) => {
-      const { tripId } = await seedTrip(page, sharedToken);
+      const { tripId } = await seedTrip(page, ctx.token);
 
       try {
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
@@ -331,7 +313,7 @@ test.describe("Exchange Log", () => {
         // Exactly one exchange log row appears.
         await expect(page.locator('[data-testid^="exchange-log-row-"]')).toHaveCount(1, { timeout: 10_000 });
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );
@@ -343,8 +325,8 @@ test.describe("Exchange Log", () => {
   test(
     "cancelling the edit dialog leaves the exchange log row intact",
     async ({ page }) => {
-      const { tripId } = await seedTrip(page, sharedToken);
-      const { logId } = await seedExchangeLog(page, sharedToken, tripId);
+      const { tripId } = await seedTrip(page, ctx.token);
+      const { logId } = await seedExchangeLog(page, ctx.token, tripId);
 
       try {
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
@@ -369,7 +351,7 @@ test.describe("Exchange Log", () => {
         // The row must still be visible.
         await expect(logRow).toBeVisible({ timeout: 5_000 });
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );

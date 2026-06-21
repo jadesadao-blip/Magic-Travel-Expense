@@ -1,6 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { signInAs } from "./session";
-import { toIso, checkMetroAvailable } from './helpers';
+import { toIso, describeMetroOnly } from './helpers';
 
 /**
  * E2E coverage for the expense edit flow — two interaction paths:
@@ -33,7 +32,6 @@ import { toIso, checkMetroAvailable } from './helpers';
  */
 
 const EMPLOYEE_EMAIL = "magic.employee@example.com";
-const STORAGE_STATE_PATH = "/tmp/mobile-edit-expense-storageState.json";
 
 /**
  * Make an authenticated same-origin API call from inside the signed-in page.
@@ -124,103 +122,81 @@ async function longPress(page: Page, locator: ReturnType<Page["getByTestId"]>) {
 }
 
 // ---------------------------------------------------------------------------
-// Shared session
+// Tests
 // ---------------------------------------------------------------------------
 
-test.describe("Edit Expense", () => {
-  test.use({ storageState: STORAGE_STATE_PATH });
-
-  test.beforeAll(async ({ browser }) => {
-    const ctx = await browser.newContext({ storageState: undefined });
-    const p = await ctx.newPage();
-    await signInAs(p, EMPLOYEE_EMAIL);
-    await ctx.storageState({ path: STORAGE_STATE_PATH });
-    await ctx.close();
-  });
-
+describeMetroOnly("Edit Expense", () => {
   // ---------------------------------------------------------------------------
   // PATH A — Long-press menu tests (Expo web build / Metro dev server)
   // ---------------------------------------------------------------------------
 
   test.describe("PATH A — Metro dev server only", () => {
-    let metroAvailable = false;
-    test.beforeAll(async () => {
-      metroAvailable = await checkMetroAvailable();
-    });
-    test.beforeEach(async ({}, testInfo) => {
-      testInfo.skip(
-        !metroAvailable,
-        "Expo Metro dev server not running — start Metro or set E2E_BASE_URL=http://localhost:8082",
-      );
-    });
+    test(
+      "long-pressing an expense row and accepting the Edit confirm opens the edit form pre-populated with the expense description",
+      async ({ page }) => {
+        const { tripId, expenseId, description } = await seedTripAndExpense(page);
 
-  test(
-    "long-pressing an expense row and accepting the Edit confirm opens the edit form pre-populated with the expense description",
-    async ({ page }) => {
-      const { tripId, expenseId, description } = await seedTripAndExpense(page);
+        await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
 
-      await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+        const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
+        await expect(expenseRow).toBeVisible({ timeout: 20_000 });
+        await expect(page.getByText(description)).toBeVisible();
 
-      const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
-      await expect(expenseRow).toBeVisible({ timeout: 20_000 });
-      await expect(page.getByText(description)).toBeVisible();
+        // On the Expo web build, handleLongPressMenu calls globalThis.confirm()
+        // for Edit first. Accepting that dialog calls setEditingExpense and opens
+        // AddExpenseSheet in edit mode.
+        const dialogs: Array<{ type: string; message: string }> = [];
+        page.on("dialog", async (dialog) => {
+          dialogs.push({ type: dialog.type(), message: dialog.message() });
+          await dialog.accept();
+        });
 
-      // On the Expo web build, handleLongPressMenu calls globalThis.confirm()
-      // for Edit first. Accepting that dialog calls setEditingExpense and opens
-      // AddExpenseSheet in edit mode.
-      const dialogs: Array<{ type: string; message: string }> = [];
-      page.on("dialog", async (dialog) => {
-        dialogs.push({ type: dialog.type(), message: dialog.message() });
-        await dialog.accept();
-      });
+        await longPress(page, expenseRow);
 
-      await longPress(page, expenseRow);
+        // AddExpenseSheet must appear in edit mode.
+        await expect(page.getByText("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ")).toBeVisible({
+          timeout: 10_000,
+        });
 
-      // AddExpenseSheet must appear in edit mode.
-      await expect(page.getByText("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ")).toBeVisible({
-        timeout: 10_000,
-      });
+        // Exactly one confirm dialog must have fired — the Edit confirm.
+        const confirmDialogs = dialogs.filter((d) => d.type === "confirm");
+        expect(confirmDialogs).toHaveLength(1);
+        expect(confirmDialogs[0].message).toContain("ແກ້ໄຂລາຍຈ່າຍນີ້");
 
-      // Exactly one confirm dialog must have fired — the Edit confirm.
-      const confirmDialogs = dialogs.filter((d) => d.type === "confirm");
-      expect(confirmDialogs).toHaveLength(1);
-      expect(confirmDialogs[0].message).toContain("ແກ້ໄຂລາຍຈ່າຍນີ້");
+        // The description input must be pre-filled with the expense's description.
+        const descriptionInput = page.getByTestId("expense-description-input");
+        await expect(descriptionInput).toBeVisible({ timeout: 5_000 });
+        await expect(descriptionInput).toHaveValue(description);
+      },
+    );
 
-      // The description input must be pre-filled with the expense's description.
-      const descriptionInput = page.getByTestId("expense-description-input");
-      await expect(descriptionInput).toBeVisible({ timeout: 5_000 });
-      await expect(descriptionInput).toHaveValue(description);
-    },
-  );
+    test(
+      "dismissing the Edit confirm from the long-press menu leaves the expense row intact and does not open the edit form",
+      async ({ page }) => {
+        const { tripId, expenseId, description } = await seedTripAndExpense(page);
 
-  test(
-    "dismissing the Edit confirm from the long-press menu leaves the expense row intact and does not open the edit form",
-    async ({ page }) => {
-      const { tripId, expenseId, description } = await seedTripAndExpense(page);
+        await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
 
-      await page.goto(`/trip/${tripId}`, { waitUntil: "domcontentloaded" });
+        const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
+        await expect(expenseRow).toBeVisible({ timeout: 20_000 });
 
-      const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
-      await expect(expenseRow).toBeVisible({ timeout: 20_000 });
+        // Dismiss every dialog: the Edit confirm is dismissed (no edit), and the
+        // subsequent Delete confirm is also dismissed (no delete).
+        page.on("dialog", async (dialog) => {
+          await dialog.dismiss();
+        });
 
-      // Dismiss every dialog: the Edit confirm is dismissed (no edit), and the
-      // subsequent Delete confirm is also dismissed (no delete).
-      page.on("dialog", async (dialog) => {
-        await dialog.dismiss();
-      });
+        await longPress(page, expenseRow);
+        await page.waitForTimeout(1_500);
 
-      await longPress(page, expenseRow);
-      await page.waitForTimeout(1_500);
+        // The row and description text must still be visible — no action was taken.
+        await expect(expenseRow).toBeVisible();
+        await expect(page.getByText(description)).toBeVisible();
 
-      // The row and description text must still be visible — no action was taken.
-      await expect(expenseRow).toBeVisible();
-      await expect(page.getByText(description)).toBeVisible();
-
-      // The edit sheet must NOT have opened.
-      await expect(page.getByText("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ")).toBeHidden();
-    },
-  );
-
+        // The edit sheet must NOT have opened.
+        await expect(page.getByText("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ")).toBeHidden();
+      },
+    );
   }); // end PATH A — Metro dev server only
 
   // ---------------------------------------------------------------------------
@@ -553,4 +529,4 @@ test.describe("Edit Expense", () => {
       await apiFetch(page, "DELETE", `/trips/${tripId}`);
     }
   });
-});
+}, { email: EMPLOYEE_EMAIL });
