@@ -2,6 +2,7 @@
 const { execSync } = require("child_process");
 const path = require("path");
 const fs = require("fs");
+const { buildSharedLibs } = require("../../../e2e/shared/buildSharedLibs");
 
 /**
  * Playwright globalSetup — runs once before any webServer or test starts.
@@ -17,9 +18,9 @@ const fs = require("fs");
  * Playwright skips the webServer command entirely, so the redundant rebuild
  * here is the only overhead — acceptable for correctness.
  *
- * Written as plain CJS (.js) to avoid Playwright's TypeScript transform
+ * Written as plain CJS (.cjs) to avoid Playwright's TypeScript transform
  * generating conflicting ESM/CJS shims that cause "exports is not defined"
- * errors at runtime.
+ * errors at runtime (the expense-tracker package has "type": "module").
  */
 /**
  * Paths for storageState snapshots used by individual test suites.
@@ -50,6 +51,8 @@ async function globalSetup() {
 
   const workspaceRoot = path.resolve(__dirname, "../../..");
   const apiServerDir = path.resolve(workspaceRoot, "artifacts/api-server");
+
+  await buildSharedLibs(workspaceRoot);
 
   console.log("[global-setup] Building API server…");
 
