@@ -1009,6 +1009,7 @@ interface SettlementView {
   spentFcy: number;
   remainingFcy: number;
   fcyCode: string;
+  weightedRate: number;
   isStored: boolean;
   returnedUsd: number | null;
   netExpenseUsd: number | null;
@@ -1095,6 +1096,10 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
       spentFcy: stored.spentFcy ?? 0,
       remainingFcy: stored.remainingFcy ?? 0,
       fcyCode: stored.fcyCode ?? "FCY",
+      weightedRate:
+        (stored.exchangedUsd ?? 0) > 0
+          ? (stored.advanceFcy ?? 0) / (stored.exchangedUsd ?? 0)
+          : 1,
       isStored: true,
       returnedUsd: stored.returnedUsd ?? 0,
       netExpenseUsd: stored.netExpenseUsd ?? 0,
@@ -1114,6 +1119,7 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
       spentFcy: preview.spent_fcy,
       remainingFcy: preview.remaining_fcy,
       fcyCode: preview.fcy_code ?? "FCY",
+      weightedRate: preview.weightedExchangeRate ?? 1,
       isStored: false,
       returnedUsd: null,
       netExpenseUsd: null,
@@ -1210,6 +1216,20 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
                 <span className="text-foreground/80">ໃຊ້ <span className="font-bold text-amber-400" data-testid="settlement-spent-fcy">{fcySym}{fmtAmt(view.spentFcy, fcyCode)}</span></span>
                 <span className="text-muted-foreground/40">·</span>
                 <span className="text-foreground/80">ຍັງເຫຼືອ <span className="font-bold text-emerald-400" data-testid="settlement-remaining-fcy">{fcySym}{fmtAmt(view.remainingFcy, fcyCode)}</span></span>
+              </div>
+            )}
+            {view.advanceFcy > 0 && view.weightedRate > 0 && (
+              <div
+                className="flex items-center gap-2 text-[10px] text-muted-foreground/50 tabular-nums"
+                data-testid="settlement-weighted-rate"
+              >
+                <span>
+                  1{usdSym} ≈ {fmtAmt(view.weightedRate, fcyCode)} {fcyCode}
+                </span>
+                <span className="text-muted-foreground/30">·</span>
+                <span>
+                  ໃຊ້ {fcySym}{fmtAmt(view.spentFcy, fcyCode)} ≈ ${fmtAmt(view.spentFcy / view.weightedRate, "USD")}
+                </span>
               </div>
             )}
           </div>
@@ -1483,6 +1503,17 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
                                     {getCurrencySymbol(exp.currency)}{fmtAmt(exp.amountPaid, exp.currency)}
                                   </p>
                                 )}
+                                {view &&
+                                  exp.currency !== "LAK" &&
+                                  exp.currency === view.fcyCode &&
+                                  view.weightedRate > 0 && (
+                                    <p
+                                      className="text-[9px] text-muted-foreground/40 tabular-nums"
+                                      data-testid="expense-usd-equivalent"
+                                    >
+                                      ≈ ${fmtAmt(exp.amountPaid / view.weightedRate, "USD")}
+                                    </p>
+                                  )}
                               </div>
                               <svg
                                 className="shrink-0 w-3 h-3 self-center text-muted-foreground/40 opacity-0 group-hover:opacity-100 transition-opacity"

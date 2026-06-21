@@ -712,6 +712,7 @@ export interface TripSettlementPreview {
   net_expense_usd: number;
   /** @nullable */
   fcy_code: string | null;
+  weightedExchangeRate: number;
 }
 
 export interface GetSettlementPreview200 {

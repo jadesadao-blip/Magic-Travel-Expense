@@ -300,6 +300,7 @@ describe("BalanceSummaryCard — no direction label on live preview (non-CLEARED
         total_returned_usd: 200,
         net_expense_usd: 800,
         fcy_code: null,
+        weightedExchangeRate: 1,
       },
       ledger: [],
     });

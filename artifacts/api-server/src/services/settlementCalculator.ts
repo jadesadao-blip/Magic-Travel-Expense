@@ -18,6 +18,7 @@ export interface TripSettlementResult {
   total_returned_usd: number;
   net_expense_usd: number;
   fcy_code: string | null;
+  weightedExchangeRate: number;
 }
 
 export async function calculateTripSettlement(tripId: number): Promise<TripSettlementResult> {
@@ -90,6 +91,11 @@ export async function calculateTripSettlement(tripId: number): Promise<TripSettl
   const net_expense_usd = advance_usd - remaining_usd - returned_fcy_as_usd;
   const total_returned_usd = remaining_usd + returned_fcy_as_usd;
 
+  // STEP F: Weighted average rate (FCY per USD) across all OUT exchanges.
+  // weightedRate = SUM(toAmount) / SUM(fromAmount) = advance_fcy / exchanged_usd.
+  // Used for display-only USD equivalents of FCY expenses (not persisted).
+  const weightedRate = exchanged_usd > 0 ? advance_fcy / exchanged_usd : 1;
+
   return {
     advance_usd,
     exchanged_usd,
@@ -102,5 +108,6 @@ export async function calculateTripSettlement(tripId: number): Promise<TripSettl
     total_returned_usd,
     net_expense_usd,
     fcy_code,
+    weightedExchangeRate: weightedRate,
   };
 }
