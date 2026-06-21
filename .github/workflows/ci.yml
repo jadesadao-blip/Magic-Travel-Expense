@@ -142,8 +142,12 @@ jobs:
         if: steps.changed.outputs.has_base == 'false' && steps.api-server-cache.outputs.cache-hit != 'true'
         run: pnpm run check-all
 
+      - name: Unit tests (all packages except api-server — no base commit, api-server cached)
+        if: steps.changed.outputs.has_base == 'false' && steps.api-server-cache.outputs.cache-hit == 'true'
+        run: pnpm -r --filter "!@workspace/api-server" --if-present run test
+
       - name: Unit tests (all packages — no base commit)
-        if: steps.changed.outputs.has_base == 'false'
+        if: steps.changed.outputs.has_base == 'false' && steps.api-server-cache.outputs.cache-hit != 'true'
         run: pnpm -r --if-present run test
 
   # ── E2E — web app ────────────────────────────────────────────────────────────
