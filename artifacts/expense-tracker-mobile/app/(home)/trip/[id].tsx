@@ -1022,6 +1022,141 @@ export default function TripDetailScreen() {
           );
         })()}
 
+        {(() => {
+          if (!trip.categories || trip.categories.length === 0) return null;
+          const groups: {
+            key: string;
+            name: string;
+            spent: number;
+            allocLak: number;
+          }[] = [];
+          const idxMap = new Map<string, number>();
+          trip.categories.forEach((cat) => {
+            let gi = idxMap.get(cat.categoryName);
+            if (gi === undefined) {
+              gi = groups.length;
+              idxMap.set(cat.categoryName, gi);
+              groups.push({ key: cat.categoryName, name: cat.categoryName, spent: 0, allocLak: 0 });
+            }
+            groups[gi].spent += cat.spentAmount;
+            groups[gi].allocLak += cat.allocatedAmountLak;
+          });
+          const totalSpent = groups.reduce((s, g) => s + g.spent, 0);
+          const sortedGroups = [...groups].sort((a, b) => b.spent - a.spent);
+          const maxSpent = sortedGroups[0]?.spent ?? 0;
+          if (totalSpent === 0) return null;
+          return (
+            <View
+              testID="category-breakdown"
+              style={{
+                marginHorizontal: 16,
+                marginBottom: 16,
+                backgroundColor: colors.card,
+                borderRadius: colors.radius,
+                borderWidth: 1,
+                borderColor: colors.border,
+                padding: 16,
+              }}
+            >
+              <Text style={[s.sectionTitle, { marginBottom: 12 }]}>ສະຫຼຸບໝວດໝູ່</Text>
+              {sortedGroups.map((g, idx) => {
+                const pct = totalSpent > 0 ? (g.spent / totalSpent) * 100 : 0;
+                const barWidth = maxSpent > 0 ? (g.spent / maxSpent) * 100 : 0;
+                const isCatOver = g.spent > g.allocLak && g.allocLak > 0;
+                const isCatWarn = !isCatOver && g.allocLak > 0 && g.spent / g.allocLak >= 0.8;
+                const barColor = isCatOver
+                  ? colors.destructive
+                  : isCatWarn
+                  ? colors.warning
+                  : CATEGORY_DOT_COLORS[idx % CATEGORY_DOT_COLORS.length];
+                return (
+                  <View key={g.key} style={{ marginBottom: idx < sortedGroups.length - 1 ? 12 : 0 }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 4, gap: 8 }}>
+                      <View
+                        style={{
+                          width: 8,
+                          height: 8,
+                          borderRadius: 4,
+                          backgroundColor: barColor,
+                          flexShrink: 0,
+                        }}
+                      />
+                      <Text
+                        style={{
+                          fontFamily: "NotoSansLao_500Medium",
+                          fontSize: 13,
+                          color: colors.foreground,
+                          flex: 1,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {g.name}
+                      </Text>
+                      {isCatOver && (
+                        <View
+                          style={{
+                            backgroundColor: colors.destructive + "22",
+                            borderRadius: 4,
+                            paddingHorizontal: 5,
+                            paddingVertical: 1,
+                            borderWidth: 1,
+                            borderColor: colors.destructive + "66",
+                          }}
+                        >
+                          <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 9, color: colors.destructive }}>
+                            ເກີນງົບ
+                          </Text>
+                        </View>
+                      )}
+                      <Text
+                        style={{
+                          fontFamily: "NotoSansLao_700Bold",
+                          fontSize: 13,
+                          color: isCatOver ? colors.destructive : colors.foreground,
+                          textAlign: "right",
+                        }}
+                        testID={`cat-breakdown-amount-${idx + 1}`}
+                      >
+                        {formatLakCompact(g.spent)}
+                      </Text>
+                      <Text
+                        style={{
+                          fontFamily: "NotoSansLao_400Regular",
+                          fontSize: 11,
+                          color: colors.mutedForeground,
+                          width: 36,
+                          textAlign: "right",
+                        }}
+                        testID={`cat-breakdown-pct-${idx + 1}`}
+                      >
+                        {Math.round(pct)}%
+                      </Text>
+                    </View>
+                    <View
+                      style={{
+                        height: 4,
+                        backgroundColor: colors.border,
+                        borderRadius: 2,
+                        overflow: "hidden",
+                      }}
+                    >
+                      <View
+                        testID={`cat-breakdown-bar-${idx + 1}`}
+                        style={{
+                          height: 4,
+                          borderRadius: 2,
+                          width: `${barWidth}%` as `${number}%`,
+                          backgroundColor: barColor,
+                        }}
+                      />
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          );
+        })()}
+
         {trip.categories && trip.categories.length > 0 && (
           <View style={{ paddingHorizontal: 16, marginBottom: 16 }}>
             <Text style={s.sectionTitle}>ໝວດໝູ່ງົບ</Text>
