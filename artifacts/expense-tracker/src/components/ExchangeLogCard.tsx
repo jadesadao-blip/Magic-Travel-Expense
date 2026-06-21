@@ -17,11 +17,8 @@ import {
   getGetSettlementPreviewQueryKey,
   useGetTripSummary,
   getGetTripSummaryQueryKey,
-  useGetTrip,
-  getGetTripQueryKey,
 } from "@workspace/api-client-react";
-import type { ExchangeLog, ExchangeLogSummaryItem, Expense, TripDetail } from "@workspace/api-client-react";
-import EditExpenseModal from "@/components/EditExpenseModal";
+import type { ExchangeLog, ExchangeLogSummaryItem } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import {
@@ -1021,39 +1018,7 @@ interface SettlementView {
   paymentNote: string | null;
 }
 
-function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus?: string }) {
-  const queryClient = useQueryClient();
-  const [expandedDays, setExpandedDays] = useState<Set<number>>(new Set());
-  const [dayActiveCategory, setDayActiveCategory] = useState<Map<number, string>>(new Map());
-  const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
-
-  const { data: trip } = useGetTrip(tripId, {
-    query: { queryKey: getGetTripQueryKey(tripId) },
-  });
-
-  function toggleDay(dayNumber: number) {
-    setExpandedDays((prev) => {
-      const next = new Set(prev);
-      if (next.has(dayNumber)) next.delete(dayNumber);
-      else next.add(dayNumber);
-      return next;
-    });
-  }
-
-  function toggleDayCategory(dayNumber: number, categoryName: string) {
-    setExpandedDays((prev) => {
-      const next = new Set(prev);
-      next.add(dayNumber);
-      return next;
-    });
-    setDayActiveCategory((prev) => {
-      const next = new Map(prev);
-      if (next.get(dayNumber) === categoryName) next.delete(dayNumber);
-      else next.set(dayNumber, categoryName);
-      return next;
-    });
-  }
-
+function BalanceSummaryCard({ tripId, tripStatus, hasExchangeLogs }: { tripId: number; tripStatus?: string; hasExchangeLogs: boolean }) {
   // For a cleared trip, show the figures that were locked in at clearing time
   // (the stored settlement record). For any other status, use the live preview.
   const isCleared = tripStatus === "CLEARED";
@@ -1070,16 +1035,12 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
   } = useGetSettlementPreview(tripId, {
     query: { queryKey: getGetSettlementPreviewQueryKey(tripId), enabled: !isCleared, refetchInterval: 30_000 },
   });
-  // Always fetch summary so we have the daily breakdown regardless of trip status.
+  // Fetch summary for the stored settlement record (cleared trips).
   const {
     data: summaryData,
-    isFetching: isSummaryFetching,
-    dataUpdatedAt: summaryUpdatedAt,
   } = useGetTripSummary(tripId, {
     query: { queryKey: getGetTripSummaryQueryKey(tripId), refetchInterval: 30_000 },
   });
-
-  const summaryRefresh = useLastRefreshed(isSummaryFetching, summaryUpdatedAt ?? 0);
 
   const settlementRefresh = useLastRefreshed(isPreviewFetching, previewUpdatedAt ?? 0);
 
@@ -1132,59 +1093,16 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
     };
   }
 
-  const days = summaryData?.days ?? [];
   const hasSettlement = view && (view.advanceUsd > 0 || view.advanceFcy > 0);
-  const hasDays = days.length > 0;
-  const totalBudget = summaryData?.totalBudget ?? 0;
-  const totalSpent = summaryData?.totalSpent ?? 0;
-  const hasBudget = totalBudget > 0;
 
-  if (!hasSettlement && !hasDays && !hasBudget) return null;
+  if (!hasExchangeLogs && !hasSettlement) return null;
 
   const { fcyCode } = view ?? { fcyCode: "FCY" };
   const fcySym = getCurrencySymbol(fcyCode);
   const usdSym = "$";
 
-  const budgetPct = hasBudget ? Math.min(totalSpent / totalBudget, 1) : 0;
-  const budgetOver = hasBudget && totalSpent > totalBudget;
-  const budgetRemaining = totalBudget - totalSpent;
-  const budgetBarColor = budgetOver
-    ? "bg-rose-500"
-    : budgetPct > 0.85
-    ? "bg-amber-400"
-    : "bg-emerald-400";
-
   return (
     <div className="border-b border-border/30" data-testid="settlement-card">
-      {hasBudget && (
-        <div className="px-4 py-3 border-b border-border/20 bg-muted/5" data-testid="trip-budget-summary">
-          <div className="flex items-center justify-between mb-2">
-            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
-              ງົບປະມານທັງໝົດ
-            </p>
-            <RefreshIndicator {...summaryRefresh} />
-          </div>
-          <div className="flex items-center justify-between text-[11px] mb-1">
-            <span className="text-muted-foreground/70">
-              ₭{fmtAmt(totalSpent, "LAK")} / ₭{fmtAmt(totalBudget, "LAK")}
-            </span>
-            <span
-              className={`font-semibold tabular-nums font-num ${budgetOver ? "text-rose-400" : "text-muted-foreground/70"}`}
-              data-testid="trip-budget-remaining"
-            >
-              {budgetOver
-                ? `₭${fmtAmt(totalSpent - totalBudget, "LAK")} ເກີນງົບ`
-                : `₭${fmtAmt(budgetRemaining, "LAK")} ຍັງເຫຼືອ`}
-            </span>
-          </div>
-          <div className="h-1.5 w-full rounded-full bg-border/40 overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all ${budgetBarColor}`}
-              style={{ width: `${budgetPct * 100}%` }}
-            />
-          </div>
-        </div>
-      )}
       {view && hasSettlement && (
         <div className="px-4 py-3 border-b border-border/20 bg-primary/3">
           <div className="flex items-center justify-between mb-2">
@@ -1343,213 +1261,6 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
         </div>
       )}
 
-      {hasDays && (
-        <div className="px-4 py-3 bg-muted/5" data-testid="daily-breakdown">
-          <div className="flex items-center justify-between mb-2">
-            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
-              ການໃຊ້ຈ່າຍລາຍວັນ
-            </p>
-            <RefreshIndicator {...summaryRefresh} />
-          </div>
-          <div className="flex flex-col gap-0.5">
-            {days.map((day) => {
-              const isExpanded = expandedDays.has(day.dayNumber);
-              const activeCategory = dayActiveCategory.get(day.dayNumber) ?? null;
-              const dateLabel = (() => {
-                try {
-                  const d = new Date(`${day.date}T00:00:00`);
-                  return format(d, "d MMM");
-                } catch {
-                  return day.date;
-                }
-              })();
-              const visibleExpenses = activeCategory
-                ? day.expenses.filter((exp) => (exp.categoryName ?? "ອື່ນໆ") === activeCategory)
-                : day.expenses;
-              return (
-                <div key={day.dayNumber} className="flex flex-col" data-testid={`daily-row-${day.dayNumber}`}>
-                  <button
-                    type="button"
-                    onClick={() => toggleDay(day.dayNumber)}
-                    className="w-full flex items-center gap-1 text-[11px] py-1 text-left transition-colors hover:bg-muted/30 rounded-sm -mx-1 px-1 text-foreground/80"
-                    aria-expanded={isExpanded}
-                  >
-                    <span className="text-muted-foreground/70 tabular-nums w-8 shrink-0">
-                      D{day.dayNumber}
-                    </span>
-                    <span className="flex-1 text-muted-foreground/60 text-[10px]">{dateLabel}</span>
-                    {day.expenses.length > 0 && (() => {
-                      const totals = day.expenses.reduce<Record<string, number>>((acc, exp) => {
-                        const k = exp.categoryName ?? "ອື່ນໆ";
-                        acc[k] = (acc[k] ?? 0) + exp.amountLak;
-                        return acc;
-                      }, {});
-                      const top = Object.entries(totals).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([name]) => name);
-                      return top.map((name) => {
-                        const isActive = activeCategory === name;
-                        return (
-                          <span
-                            key={name}
-                            role="button"
-                            tabIndex={0}
-                            data-testid={`category-chip-${day.dayNumber}-${name}`}
-                            onClick={(e) => { e.stopPropagation(); toggleDayCategory(day.dayNumber, name); }}
-                            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); toggleDayCategory(day.dayNumber, name); }}}
-                            className={`shrink-0 text-[8px] font-medium px-1 py-0.5 rounded leading-none max-w-[52px] truncate cursor-pointer transition-colors select-none ${
-                              isActive
-                                ? "bg-primary/20 text-primary ring-1 ring-primary/40"
-                                : "bg-muted/60 text-muted-foreground/70 hover:bg-muted hover:text-muted-foreground"
-                            }`}
-                            aria-pressed={isActive}
-                          >
-                            {name}
-                          </span>
-                        );
-                      });
-                    })()}
-                    {day.expenses.length > 0 && (
-                      <span className="text-[9px] text-muted-foreground/50 tabular-nums shrink-0">
-                        {day.expenses.length}x
-                      </span>
-                    )}
-                    <span className="font-num tabular-nums font-semibold text-foreground">
-                      ₭{fmtAmt(day.totalLak, "LAK")}
-                    </span>
-                    <svg
-                      className={`ml-1 w-3 h-3 shrink-0 text-muted-foreground/50 transition-transform duration-150 ${isExpanded ? "rotate-180" : ""}`}
-                      fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}
-                    >
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                    </svg>
-                  </button>
-                  {isExpanded && (
-                    <div className="mb-1 ml-8 rounded-md bg-muted/20 border border-border/30 overflow-hidden" data-testid={`daily-row-panel-${day.dayNumber}`}>
-                      {activeCategory && (
-                        <div className="flex items-center gap-1.5 px-3 pt-2 pb-1">
-                          <span className="text-[9px] text-muted-foreground/60">ຟິວເຕີ:</span>
-                          <span className="text-[9px] font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded">
-                            {activeCategory}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setDayActiveCategory((prev) => { const next = new Map(prev); next.delete(day.dayNumber); return next; })}
-                            className="text-[9px] text-muted-foreground/60 hover:text-foreground ml-auto leading-none"
-                            aria-label="ລຶບຟິວເຕີ"
-                          >
-                            ✕ ລຶບຟິວເຕີ
-                          </button>
-                        </div>
-                      )}
-                      {visibleExpenses.length === 0 ? (
-                        <p className="px-3 py-2 text-[11px] text-muted-foreground/60 italic">ບໍ່ມີລາຍຈ່າຍ</p>
-                      ) : (
-                        <>
-                          {(() => {
-                            const CAT_COLORS = ["#E5FF00","#3B82F6","#8B5CF6","#10B981","#F59E0B","#EF4444","#06B6D4","#F97316"];
-                            const totals = day.expenses.reduce<Record<string, number>>((acc, exp) => {
-                              const k = exp.categoryName ?? "ອື່ນໆ";
-                              acc[k] = (acc[k] ?? 0) + exp.amountLak;
-                              return acc;
-                            }, {});
-                            const sorted = Object.entries(totals).sort((a, b) => b[1] - a[1]);
-                            const total = sorted.reduce((s, [, v]) => s + v, 0);
-                            if (total === 0 || sorted.length === 0) return null;
-                            return (
-                              <div className="px-3 pt-2 pb-1.5 border-b border-border/20" data-testid="day-category-chart">
-                                <div className="flex h-2 w-full rounded-full overflow-hidden gap-px">
-                                  {sorted.map(([name, val], i) => (
-                                    <div
-                                      key={name}
-                                      style={{ width: `${(val / total) * 100}%`, backgroundColor: CAT_COLORS[i % CAT_COLORS.length] }}
-                                      className="h-full"
-                                      title={`${name}: ${Math.round((val / total) * 100)}%`}
-                                    />
-                                  ))}
-                                </div>
-                                <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1.5">
-                                  {sorted.map(([name, val], i) => (
-                                    <span key={name} className="flex items-center gap-1 text-[9px] text-muted-foreground/70">
-                                      <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: CAT_COLORS[i % CAT_COLORS.length] }} />
-                                      <span className="truncate max-w-[60px]">{name}</span>
-                                      <span className="tabular-nums text-muted-foreground/50">{Math.round((val / total) * 100)}%</span>
-                                    </span>
-                                  ))}
-                                </div>
-                              </div>
-                            );
-                          })()}
-                        <div className="divide-y divide-border/20">
-                          {visibleExpenses.map((exp) => (
-                            <button
-                              key={exp.id}
-                              type="button"
-                              onClick={() => setEditingExpense(exp as unknown as Expense)}
-                              className="group w-full flex items-start justify-between gap-2 px-3 py-1.5 text-left hover:bg-muted/30 transition-colors cursor-pointer"
-                              aria-label={`ແກ້ໄຂ: ${exp.description}`}
-                            >
-                              <div className="min-w-0 flex-1">
-                                {exp.categoryName && (
-                                  <p className="text-[9px] font-semibold text-muted-foreground/60 uppercase tracking-wide mb-0.5">
-                                    {exp.categoryName}
-                                  </p>
-                                )}
-                                <p className="text-[11px] text-foreground/80 truncate">{exp.description}</p>
-                              </div>
-                              <div className="shrink-0 text-right">
-                                <p className="text-[11px] font-num font-semibold tabular-nums text-foreground">
-                                  ₭{fmtAmt(exp.amountLak, "LAK")}
-                                </p>
-                                {exp.currency !== "LAK" && (
-                                  <p className="text-[10px] text-muted-foreground/60 tabular-nums">
-                                    {getCurrencySymbol(exp.currency)}{fmtAmt(exp.amountPaid, exp.currency)}
-                                  </p>
-                                )}
-                                {view &&
-                                  exp.currency !== "LAK" &&
-                                  exp.currency === view.fcyCode &&
-                                  view.weightedRate > 0 && (
-                                    <p
-                                      className="text-[9px] text-muted-foreground/40 tabular-nums"
-                                      data-testid="expense-usd-equivalent"
-                                    >
-                                      ≈ ${fmtAmt(exp.amountPaid / view.weightedRate, "USD")}
-                                    </p>
-                                  )}
-                              </div>
-                              <svg
-                                className="shrink-0 w-3 h-3 self-center text-muted-foreground/40 opacity-0 group-hover:opacity-100 transition-opacity"
-                                fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}
-                                aria-hidden="true"
-                              >
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536M9 13l6.586-6.586a2 2 0 012.828 2.828L11.828 15.828a2 2 0 01-1.414.586H7v-3a2 2 0 01.586-1.414z" />
-                              </svg>
-                            </button>
-                          ))}
-                        </div>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-      {editingExpense && trip && (
-        <EditExpenseModal
-          trip={trip as TripDetail}
-          expense={editingExpense}
-          open={!!editingExpense}
-          onOpenChange={(open) => {
-            if (!open) {
-              setEditingExpense(null);
-              queryClient.invalidateQueries({ queryKey: getGetTripSummaryQueryKey(tripId) });
-              queryClient.invalidateQueries({ queryKey: getGetSettlementPreviewQueryKey(tripId) });
-            }
-          }}
-        />
-      )}
     </div>
   );
 }
@@ -1649,7 +1360,7 @@ export default function ExchangeLogCard({ tripId, isLocked, canBypassLock = fals
           )}
         </div>
 
-        <BalanceSummaryCard tripId={tripId} tripStatus={tripStatus} />
+        <BalanceSummaryCard tripId={tripId} tripStatus={tripStatus} hasExchangeLogs={logs.length > 0} />
         {!isLoading && summary.length > 0 && (
           <CurrencySummary
             summary={summary}

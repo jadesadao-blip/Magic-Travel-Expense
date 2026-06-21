@@ -1,20 +1,11 @@
 /**
- * Component tests for BalanceSummaryCard trip-level budget remaining display.
+ * Component tests verifying that the budget progress bar was removed from
+ * BalanceSummaryCard / ExchangeLogCard.
  *
- * What is covered:
- *
- *  Under-budget case (totalSpent < totalBudget):
- *   - data-testid="trip-budget-remaining" is present
- *   - Text shows "₭X ຍັງເຫຼືອ" (remaining amount in LAK)
- *   - Element does NOT carry the rose-400 class
- *
- *  Over-budget case (totalSpent > totalBudget):
- *   - data-testid="trip-budget-remaining" is present
- *   - Text shows "₭X ເກີນງົບ" (overrun amount in LAK)
- *   - Element carries the text-rose-400 class for red styling
- *
- *  Zero-budget case (totalBudget = 0):
- *   - The entire budget summary block is absent (no trip-budget-remaining)
+ * The trip-wide budget bar (ງົບປະມານທັງໝົດ) used to render inside
+ * ExchangeLogCard. It was removed because it duplicated a section already
+ * shown elsewhere on the trip detail page. These tests confirm the elements
+ * are absent regardless of budget/spend figures.
  *
  * All data hooks from @workspace/api-client-react are mocked so this suite
  * runs entirely offline without network calls or a real API server.
@@ -37,11 +28,9 @@ vi.mock("@workspace/api-client-react", async () => {
     useGetSettlementPreview: vi.fn(),
     useListExchangeLogs: vi.fn(),
     useRequestUploadUrl: vi.fn(),
-    useGetTrip: vi.fn().mockReturnValue({ data: undefined }),
     getGetTripSummaryQueryKey: (id: number) => ["tripSummary", id],
     getGetSettlementPreviewQueryKey: (id: number) => ["settlementPreview", id],
     getListExchangeLogsQueryKey: (id: number) => ["exchangeLogs", id],
-    getGetTripQueryKey: (id: number) => ["trip", id],
   };
 });
 
@@ -130,90 +119,63 @@ function renderBudget(totalBudget: number, totalSpent: number) {
 }
 
 // ---------------------------------------------------------------------------
-// Tests — under-budget (remaining)
+// Tests — budget bar elements must not appear (removed from ExchangeLogCard)
 // ---------------------------------------------------------------------------
 
-describe("BalanceSummaryCard — budget remaining display (under budget)", () => {
+describe("BalanceSummaryCard — budget bar removed (under budget)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("shows ₭X ຍັງເຫຼືອ when totalSpent < totalBudget", () => {
-    // Budget: 10,000,000 LAK; Spent: 6,000,000 LAK; Remaining: 4,000,000 LAK
+  it("does not render trip-budget-remaining when under budget", () => {
     renderBudget(10_000_000, 6_000_000);
 
-    const el = screen.getByTestId("trip-budget-remaining");
-    expect(el).toBeInTheDocument();
-    expect(el).toHaveTextContent("ຍັງເຫຼືອ");
-    expect(el).not.toHaveTextContent("ເກີນງົບ");
+    expect(screen.queryByTestId("trip-budget-remaining")).not.toBeInTheDocument();
   });
 
-  it("does not apply rose-400 text class when under budget", () => {
+  it("does not render trip-budget-summary block when under budget", () => {
     renderBudget(10_000_000, 6_000_000);
 
-    const el = screen.getByTestId("trip-budget-remaining");
-    expect(el.className).not.toContain("rose");
+    expect(screen.queryByTestId("trip-budget-summary")).not.toBeInTheDocument();
   });
 
-  it("shows the correct remaining amount in the label", () => {
-    // Budget: 5,000,000; Spent: 3,000,000; Remaining: 2,000,000
+  it("does not render trip-budget-remaining for a different under-budget amount", () => {
     renderBudget(5_000_000, 3_000_000);
 
-    const el = screen.getByTestId("trip-budget-remaining");
-    // The remaining value (2,000,000) should appear in the formatted text
-    expect(el.textContent).toMatch(/2[,.]?000[,.]?000/);
-    expect(el).toHaveTextContent("ຍັງເຫຼືອ");
+    expect(screen.queryByTestId("trip-budget-remaining")).not.toBeInTheDocument();
   });
 });
 
-// ---------------------------------------------------------------------------
-// Tests — over-budget
-// ---------------------------------------------------------------------------
-
-describe("BalanceSummaryCard — budget remaining display (over budget)", () => {
+describe("BalanceSummaryCard — budget bar removed (over budget)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("shows ₭X ເກີນງົບ when totalSpent > totalBudget", () => {
-    // Budget: 5,000,000 LAK; Spent: 7,500,000 LAK; Overrun: 2,500,000 LAK
+  it("does not render trip-budget-remaining when over budget", () => {
     renderBudget(5_000_000, 7_500_000);
 
-    const el = screen.getByTestId("trip-budget-remaining");
-    expect(el).toBeInTheDocument();
-    expect(el).toHaveTextContent("ເກີນງົບ");
-    expect(el).not.toHaveTextContent("ຍັງເຫຼືອ");
+    expect(screen.queryByTestId("trip-budget-remaining")).not.toBeInTheDocument();
   });
 
-  it("applies text-rose-400 class when over budget", () => {
+  it("does not render trip-budget-summary block when over budget", () => {
     renderBudget(5_000_000, 7_500_000);
 
-    const el = screen.getByTestId("trip-budget-remaining");
-    expect(el.className).toContain("rose-400");
+    expect(screen.queryByTestId("trip-budget-summary")).not.toBeInTheDocument();
   });
 
-  it("shows the correct overrun amount in the label", () => {
-    // Budget: 4,000,000; Spent: 6,000,000; Overrun: 2,000,000
+  it("does not render trip-budget-remaining for a different over-budget amount", () => {
     renderBudget(4_000_000, 6_000_000);
 
-    const el = screen.getByTestId("trip-budget-remaining");
-    // The overrun value (2,000,000) should appear in the formatted text
-    expect(el.textContent).toMatch(/2[,.]?000[,.]?000/);
-    expect(el).toHaveTextContent("ເກີນງົບ");
+    expect(screen.queryByTestId("trip-budget-remaining")).not.toBeInTheDocument();
   });
 });
 
-// ---------------------------------------------------------------------------
-// Tests — zero-budget (no budget set)
-// ---------------------------------------------------------------------------
-
-describe("BalanceSummaryCard — budget remaining display (no budget)", () => {
+describe("BalanceSummaryCard — budget bar removed (no budget)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
   it("does not render trip-budget-remaining when totalBudget is 0", () => {
-    // When no budget is configured, the entire budget block must be hidden.
     renderBudget(0, 3_000_000);
 
     expect(screen.queryByTestId("trip-budget-remaining")).not.toBeInTheDocument();
