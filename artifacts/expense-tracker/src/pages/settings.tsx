@@ -129,7 +129,7 @@ function PasswordInput({
 }
 
 export default function Settings() {
-  const { data: user, isLoading, isError, refetch } = useGetCurrentUser({
+  const { data: user, isLoading, isError, isFetching, refetch } = useGetCurrentUser({
     query: { queryKey: getGetCurrentUserQueryKey() },
   });
   const { user: clerkUser } = useUser();
@@ -312,9 +312,10 @@ export default function Settings() {
         <button
           data-testid="settings-retry-button"
           onClick={() => refetch()}
-          className="text-sm px-4 py-1.5 rounded border border-border hover:bg-muted"
+          disabled={isFetching}
+          className="text-sm px-4 py-1.5 rounded border border-border hover:bg-muted disabled:opacity-60 disabled:cursor-not-allowed"
         >
-          ລອງໃໝ່
+          {isFetching ? "ກຳລັງໂຫຼດ" : "ລອງໃໝ່"}
         </button>
       </div>
     );

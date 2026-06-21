@@ -127,11 +127,48 @@ describe("SettingsPage — error fallback", () => {
       data: undefined,
       isLoading: false,
       isError: true,
+      isFetching: false,
       refetch: mockRefetch,
     });
     render(<SettingsPage />);
     fireEvent.click(screen.getByTestId("settings-retry-button"));
     expect(mockRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables the retry button while a refetch is in progress", () => {
+    mockUseGetCurrentUser.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      isFetching: true,
+      refetch: vi.fn(),
+    });
+    render(<SettingsPage />);
+    expect(screen.getByTestId("settings-retry-button")).toBeDisabled();
+  });
+
+  it("shows the loading label on the retry button while a refetch is in progress", () => {
+    mockUseGetCurrentUser.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      isFetching: true,
+      refetch: vi.fn(),
+    });
+    render(<SettingsPage />);
+    expect(screen.getByTestId("settings-retry-button")).toHaveTextContent("ກຳລັງໂຫຼດ");
+  });
+
+  it("enables the retry button when no refetch is in progress", () => {
+    mockUseGetCurrentUser.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      isFetching: false,
+      refetch: vi.fn(),
+    });
+    render(<SettingsPage />);
+    expect(screen.getByTestId("settings-retry-button")).not.toBeDisabled();
   });
 
   it("does not render the error container when data loads successfully", () => {

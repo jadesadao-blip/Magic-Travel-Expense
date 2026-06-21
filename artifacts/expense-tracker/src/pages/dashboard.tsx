@@ -96,7 +96,7 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 export default function Dashboard() {
-  const { data: summary, isLoading: summaryLoading, isError: summaryError, refetch: refetchSummary } = useGetDashboard({
+  const { data: summary, isLoading: summaryLoading, isError: summaryError, isFetching: summaryFetching, refetch: refetchSummary } = useGetDashboard({
     query: { queryKey: getGetDashboardQueryKey() },
   });
   const { data: user } = useGetCurrentUser({
@@ -171,9 +171,10 @@ export default function Dashboard() {
         <button
           data-testid="dashboard-retry-button"
           onClick={() => refetchSummary()}
-          className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors"
+          disabled={summaryFetching}
+          className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
         >
-          ລອງໃໝ່
+          {summaryFetching ? "ກຳລັງໂຫຼດ" : "ລອງໃໝ່"}
         </button>
       </div>
     );

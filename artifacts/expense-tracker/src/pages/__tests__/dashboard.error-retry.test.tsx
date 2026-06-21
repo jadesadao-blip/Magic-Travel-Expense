@@ -81,6 +81,7 @@ function setupErrorState(mockRefetch = vi.fn()) {
     data: undefined,
     isLoading: false,
     isError: true,
+    isFetching: false,
     refetch: mockRefetch,
   });
   mockUseGetCurrentUser.mockReturnValue({
@@ -161,6 +162,48 @@ describe("Dashboard — error fallback and retry button", () => {
     setupErrorState();
     render(<Dashboard />);
     expect(screen.getByTestId("dashboard-error")).toHaveAttribute("role", "alert");
+  });
+
+  it("disables the retry button while a refetch is in progress", () => {
+    mockUseGetDashboard.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      isFetching: true,
+      refetch: vi.fn(),
+    });
+    mockUseGetCurrentUser.mockReturnValue({
+      data: { fullName: "Test User", role: "EMPLOYEE", department: "IT", avatarUrl: null },
+    });
+    mockUseListTrips.mockReturnValue({ data: { data: [] }, isLoading: false });
+
+    render(<Dashboard />);
+
+    expect(screen.getByTestId("dashboard-retry-button")).toBeDisabled();
+  });
+
+  it("shows the loading label on the retry button while a refetch is in progress", () => {
+    mockUseGetDashboard.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      isFetching: true,
+      refetch: vi.fn(),
+    });
+    mockUseGetCurrentUser.mockReturnValue({
+      data: { fullName: "Test User", role: "EMPLOYEE", department: "IT", avatarUrl: null },
+    });
+    mockUseListTrips.mockReturnValue({ data: { data: [] }, isLoading: false });
+
+    render(<Dashboard />);
+
+    expect(screen.getByTestId("dashboard-retry-button")).toHaveTextContent("ກຳລັງໂຫຼດ");
+  });
+
+  it("enables the retry button when no refetch is in progress", () => {
+    setupErrorState();
+    render(<Dashboard />);
+    expect(screen.getByTestId("dashboard-retry-button")).not.toBeDisabled();
   });
 
   it("renders the error container when summary data is undefined even without isError", () => {
