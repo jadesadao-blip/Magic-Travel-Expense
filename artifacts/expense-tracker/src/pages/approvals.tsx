@@ -6,6 +6,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
 import { parseLocalDate } from "@/lib/date";
 import { CheckCircle, MapPin, Calendar, User } from "lucide-react";
+import { useLastRefreshed } from "@/hooks/use-refetch-indicator";
+import { RefreshIndicator } from "@/components/RefreshIndicator";
 
 const formatMoney = (val: number) =>
   new Intl.NumberFormat("en-LA", {
@@ -17,9 +19,10 @@ const formatMoney = (val: number) =>
     .replace("LAK", "₭");
 
 export default function ApprovalsPage() {
-  const { data: tripsPage, isLoading } = useListTrips(undefined, {
+  const { data: tripsPage, isLoading, isFetching, dataUpdatedAt } = useListTrips(undefined, {
     query: { queryKey: getListTripsQueryKey(), refetchInterval: 30_000 },
   });
+  const refreshIndicator = useLastRefreshed(isFetching, dataUpdatedAt ?? 0);
 
   const submittedTrips = (tripsPage?.data ?? [] as Trip[]).filter((t: Trip) => t.status === "SUBMITTED");
 
@@ -39,11 +42,14 @@ export default function ApprovalsPage() {
     <div className="space-y-5 pb-24 animate-in fade-in slide-in-from-bottom-4 duration-500">
 
       {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">ການອະນຸມັດ</h1>
-        <p className="text-sm text-muted-foreground mt-0.5">
-          {submittedTrips.length} ລາຍການລໍຖ້າການອະນຸມັດ
-        </p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">ການອະນຸມັດ</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            {submittedTrips.length} ລາຍການລໍຖ້າການອະນຸມັດ
+          </p>
+        </div>
+        <RefreshIndicator {...refreshIndicator} />
       </div>
 
       {submittedTrips.length === 0 ? (

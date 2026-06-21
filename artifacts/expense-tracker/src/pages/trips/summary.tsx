@@ -38,6 +38,8 @@ import { useToast } from "@/hooks/use-toast";
 import PrintableReport from "@/components/PrintableReport";
 import PerDiemSection from "@/components/PerDiemSection";
 import { storageUrl } from "@/lib/storage";
+import { useLastRefreshed } from "@/hooks/use-refetch-indicator";
+import { RefreshIndicator } from "@/components/RefreshIndicator";
 
 type ParticipantWithLevel = {
   userId: number | null;
@@ -62,9 +64,10 @@ export default function TripSummary() {
   const [location, setLocation] = useLocation();
   const { toast } = useToast();
 
-  const { data: summary, isLoading } = useGetTripSummary(tripId, {
+  const { data: summary, isLoading, isFetching, dataUpdatedAt } = useGetTripSummary(tripId, {
     query: { enabled: !!tripId, queryKey: getGetTripSummaryQueryKey(tripId) }
   });
+  const refreshIndicator = useLastRefreshed(isFetching, dataUpdatedAt ?? 0);
 
   const { data: trip } = useGetTrip(tripId, {
     query: { enabled: !!tripId, queryKey: getGetTripQueryKey(tripId) }
@@ -159,10 +162,11 @@ export default function TripSummary() {
           <button onClick={() => setLocation(`/trips/${tripId}`)} className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-muted">
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <div>
+          <div className="flex-1 min-w-0">
             <h1 className="text-xl font-bold">ສະຫຼຸບການເດີນທາງ</h1>
             <p className="text-sm text-muted-foreground">{summary.tripName}</p>
           </div>
+          <RefreshIndicator {...refreshIndicator} />
         </div>
 
         {/* Balance Card */}
