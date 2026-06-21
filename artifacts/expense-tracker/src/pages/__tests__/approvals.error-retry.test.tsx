@@ -137,6 +137,51 @@ describe("ApprovalsPage — error fallback and retry button", () => {
     expect(screen.getByText("ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ")).toBeInTheDocument();
   });
 
+  it("disables the retry button while a refetch is in progress", () => {
+    mockUseListTrips.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      isFetching: true,
+      dataUpdatedAt: 0,
+      refetch: vi.fn(),
+    });
+
+    render(<ApprovalsPage />);
+
+    expect(screen.getByTestId("approvals-retry-button")).toBeDisabled();
+  });
+
+  it("shows the loading label on the retry button while a refetch is in progress", () => {
+    mockUseListTrips.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      isFetching: true,
+      dataUpdatedAt: 0,
+      refetch: vi.fn(),
+    });
+
+    render(<ApprovalsPage />);
+
+    expect(screen.getByTestId("approvals-retry-button")).toHaveTextContent("ກຳລັງໂຫຼດ");
+  });
+
+  it("enables the retry button when no refetch is in progress", () => {
+    mockUseListTrips.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      isFetching: false,
+      dataUpdatedAt: 0,
+      refetch: vi.fn(),
+    });
+
+    render(<ApprovalsPage />);
+
+    expect(screen.getByTestId("approvals-retry-button")).not.toBeDisabled();
+  });
+
   it("error container has role=alert for accessibility", () => {
     mockUseListTrips.mockReturnValue({
       data: undefined,
