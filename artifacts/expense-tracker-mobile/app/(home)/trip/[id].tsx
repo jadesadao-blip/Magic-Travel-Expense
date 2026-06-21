@@ -8,6 +8,7 @@ import {
   getGetTripQueryKey,
   getGetTripTimelineQueryKey,
   getGetTripSummaryQueryKey,
+  customFetch,
 } from "@workspace/api-client-react";
 import type { Expense, TripDetail, TripSummarySettlement } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
@@ -19,6 +20,7 @@ import {
   ActivityIndicator,
   Alert,
   Animated,
+  Easing,
   Platform,
   Pressable,
   RefreshControl,
@@ -28,7 +30,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useColors } from "@/hooks/useColors";
 import { formatLocalDate } from "@/utils/date";
 import { AddExpenseSheet } from "@/components/AddExpenseSheet";
@@ -588,6 +590,146 @@ function ExpenseRow({
   );
 }
 
+interface TripStatusHistoryItem {
+  id: number;
+  tripId: number;
+  fromStatus: string;
+  toStatus: string;
+  changedByName: string;
+  createdAt: string;
+  note?: string | null;
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  DRAFT:     "ຮ່າງ",
+  ACTIVE:    "ກຳລັງເດີນທາງ",
+  SUBMITTED: "ລໍຖ້າອະນຸມັດ",
+  APPROVED:  "ລໍຖ້າສະສາງ",
+  CLEARED:   "ສະສາງສຳເລັດ",
+  REJECTED:  "ຕ້ອງແກ້ໄຂ",
+};
+
+function statusColor(
+  status: string,
+  colors: ReturnType<typeof import("@/hooks/useColors").useColors>,
+): string {
+  switch (status) {
+    case "ACTIVE":    return colors.primary;
+    case "SUBMITTED": return colors.warning;
+    case "APPROVED":  return "#FBBF24";
+    case "CLEARED":   return colors.success;
+    case "REJECTED":  return colors.destructive;
+    default:          return colors.mutedForeground;
+  }
+}
+
+function StatusHistoryEntry({
+  item,
+  isNewest,
+  colors,
+}: {
+  item: TripStatusHistoryItem;
+  isNewest: boolean;
+  colors: ReturnType<typeof import("@/hooks/useColors").useColors>;
+}) {
+  const opacity    = useRef(new Animated.Value(isNewest ? 0 : 1)).current;
+  const translateY = useRef(new Animated.Value(isNewest ? -6 : 0)).current;
+  const bgOpacity  = useRef(new Animated.Value(isNewest ? 1 : 0)).current;
+
+  useEffect(() => {
+    if (!isNewest) return;
+    Animated.parallel([
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: 500,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
+      Animated.timing(translateY, {
+        toValue: 0,
+        duration: 500,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
+      Animated.timing(bgOpacity, {
+        toValue: 0,
+        duration: 800,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: false,
+      }),
+    ]).start();
+  }, []);
+
+  const formattedDate = (() => {
+    try {
+      const raw = item.createdAt.includes("T") ? item.createdAt : item.createdAt + "T00:00:00";
+      const d = new Date(raw);
+      const dd   = String(d.getDate()).padStart(2, "0");
+      const mm   = String(d.getMonth() + 1).padStart(2, "0");
+      const yyyy = d.getFullYear();
+      const hh   = String(d.getHours()).padStart(2, "0");
+      const min  = String(d.getMinutes()).padStart(2, "0");
+      return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
+    } catch {
+      return item.createdAt;
+    }
+  })();
+
+  const fromLabel = STATUS_LABELS[item.fromStatus] ?? item.fromStatus;
+  const toLabel   = STATUS_LABELS[item.toStatus]   ?? item.toStatus;
+  const fromClr   = statusColor(item.fromStatus, colors);
+  const toClr     = statusColor(item.toStatus, colors);
+
+  const bgColor = bgOpacity.interpolate({
+    inputRange:  [0, 1],
+    outputRange: ["rgba(232,255,0,0)", "rgba(232,255,0,0.12)"],
+  });
+
+  return (
+    <Animated.View
+      style={{
+        opacity,
+        transform: [{ translateY }],
+        backgroundColor: bgColor,
+        paddingVertical: 12,
+        borderRadius: colors.radius,
+      }}
+    >
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: 4 }}>
+        <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 12, color: fromClr }}>{fromLabel}</Text>
+        <Feather name="arrow-right" size={12} color={colors.mutedForeground} />
+        <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 12, color: toClr }}>{toLabel}</Text>
+      </View>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+        <Text style={{ fontFamily: "NotoSansLao_500Medium", fontSize: 11, color: colors.foreground + "B3" }}>
+          {item.changedByName}
+        </Text>
+        <Text style={{ fontSize: 11, color: colors.mutedForeground }}>·</Text>
+        <Text style={{ fontFamily: "NotoSansLao_400Regular", fontSize: 11, color: colors.mutedForeground }}>
+          {formattedDate}
+        </Text>
+      </View>
+      {!!item.note && (
+        <View
+          style={{
+            marginTop: 6,
+            borderRadius: colors.radius,
+            backgroundColor: colors.destructive + "14",
+            borderWidth: 1,
+            borderColor: colors.destructive + "33",
+            paddingHorizontal: 10,
+            paddingVertical: 6,
+          }}
+        >
+          <Text style={{ fontFamily: "NotoSansLao_400Regular", fontSize: 11, color: colors.mutedForeground, lineHeight: 16 }}>
+            {item.note}
+          </Text>
+        </View>
+      )}
+    </Animated.View>
+  );
+}
+
 export default function TripDetailScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -631,6 +773,13 @@ export default function TripDetailScreen() {
       queryKey: getGetTripSummaryQueryKey(tripId),
       enabled: isCleared || isSubmittable,
     },
+  });
+
+  const { data: statusHistory = [] } = useQuery<TripStatusHistoryItem[]>({
+    queryKey: ["trip-status-history", tripId],
+    enabled: !!tripId,
+    refetchInterval: 10_000,
+    queryFn: () => customFetch<TripStatusHistoryItem[]>(`/api/trips/${tripId}/history`),
   });
 
   const { mutate: transitionStatus, isPending: isTransitioning } = useTransitionTripStatus({
@@ -1346,6 +1495,49 @@ export default function TripDetailScreen() {
             </>
           )}
         </View>
+
+        {statusHistory.length > 0 && (
+          <View
+            testID="trip-status-history"
+            style={{
+              marginHorizontal: 16,
+              marginTop: 8,
+              marginBottom: 16,
+              borderRadius: colors.radius,
+              borderWidth: 1,
+              borderColor: colors.border,
+              backgroundColor: colors.card,
+              paddingHorizontal: 14,
+              paddingTop: 12,
+              paddingBottom: 4,
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 }}>
+              <Feather name="clock" size={14} color={colors.mutedForeground} />
+              <Text
+                style={{
+                  fontFamily: "NotoSansLao_700Bold",
+                  fontSize: 13,
+                  color: colors.foreground,
+                }}
+              >
+                ປະຫວັດສະຖານະ
+              </Text>
+            </View>
+            {statusHistory.map((item, idx) => (
+              <View key={item.id}>
+                {idx > 0 && (
+                  <View style={{ height: 1, backgroundColor: colors.border + "33", marginVertical: 0 }} />
+                )}
+                <StatusHistoryEntry
+                  item={item}
+                  isNewest={idx === statusHistory.length - 1}
+                  colors={colors}
+                />
+              </View>
+            ))}
+          </View>
+        )}
       </ScrollView>
 
       {(trip.status === "ACTIVE" || trip.status === "DRAFT") && (
