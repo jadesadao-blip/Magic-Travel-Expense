@@ -18,6 +18,11 @@ import { toIso, describeMetroOnly } from "./helpers";
  * These tests target the Expo Metro dev server (/trip/:id route).
  * Run with:
  *   E2E_BASE_URL=http://localhost:8082 pnpm test:e2e:add-expense-double-submit
+ *
+ * Excluded from test:e2e:all: navigates to /trip/:id (Expo Router) and
+ * interacts with AddExpenseSheet (add-expense-fab / add-expense-sheet testIDs)
+ * which only exist in the Expo web rendering served by Metro, not the Vite web
+ * app. Run this suite only when Metro is running at localhost:8082.
  */
 
 const API_ORIGIN =

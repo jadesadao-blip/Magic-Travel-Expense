@@ -27,6 +27,13 @@ import { toIso, describeMetroOnly } from "./helpers";
  * Targets the Expo Metro dev server (/trip/:id route).
  * Run with:
  *   E2E_BASE_URL=http://localhost:8082 pnpm test:e2e:trip-list-refresh
+ *
+ * Excluded from test:e2e:all: navigates to /trip/:id (Expo Router) and
+ * interacts with AddExpenseSheet (add-expense-fab / add-expense-sheet /
+ * mode-no-bill / add-expense-submit testIDs) and the Expo tabs root "/" to
+ * assert trip-card-spent-{id} updates — all of which are Expo web rendering
+ * elements only available via Metro. Run this suite only when Metro is running
+ * at localhost:8082.
  */
 
 const API_ORIGIN =

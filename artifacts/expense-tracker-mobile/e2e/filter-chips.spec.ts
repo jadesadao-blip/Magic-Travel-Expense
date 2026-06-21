@@ -41,6 +41,13 @@ import { toIso, describeMetroOnly } from "./helpers";
  *
  * Run locally:
  *   E2E_BASE_URL=http://localhost:8082 pnpm --filter @workspace/expense-tracker-mobile test:e2e
+ *
+ * Excluded from test:e2e:all: navigates to "/" and checks for filter-chip-*
+ * testIDs (filter-chip-all, filter-chip-active, filter-chip-submitted, etc.)
+ * which are rendered by the Expo Router index screen (TripsScreen) only
+ * available in the Expo web rendering via Metro. The Vite web app at "/" does
+ * not render these chips. Run this suite only when Metro is running at
+ * localhost:8082.
  */
 
 const SUPER_ADMIN_EMAIL = "magic.superadmin@example.com";

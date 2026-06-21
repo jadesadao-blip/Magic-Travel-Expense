@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { toIso, describeMetroOnly } from './helpers';
+import { signInAs } from './session';
 
 /**
  * E2E coverage for the expense edit flow — two interaction paths:
@@ -11,12 +12,15 @@ import { toIso, describeMetroOnly } from './helpers';
  *   Accepting the FIRST confirm is the correct way to trigger Edit from the
  *   long-press menu on the Expo web build. These tests target /trip/:id
  *   (Expo Router) and AddExpenseSheet ("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ").
+ *   Requires the Expo Metro dev server (localhost:8082). Excluded from the
+ *   one-command suite (test:e2e:all) because Metro is not running in the
+ *   standard Replit environment.
  *
  * PATH B — Tap-to-edit (web app, REPLIT_EXPO_DEV_DOMAIN = Vite app):
  *   A simple click on an expense row opens EditExpenseModal pre-filled with
  *   the current values. Saving fires PATCH /api/expenses/:id and React Query
  *   invalidates the timeline. These tests target /trips/:id (web app) and
- *   EditExpenseModal ("ແກ້ໄຂລາຍຈ່າຍ").
+ *   EditExpenseModal ("ແກ້ໄຂລາຍຈ່າຍ"). Runs in the one-command suite.
  *
  * ─── Runtime note ─────────────────────────────────────────────────────────
  * In Replit, REPLIT_EXPO_DEV_DOMAIN resolves to the Vite web app, NOT the
@@ -122,15 +126,16 @@ async function longPress(page: Page, locator: ReturnType<Page["getByTestId"]>) {
 }
 
 // ---------------------------------------------------------------------------
-// Tests
+// PATH A — Long-press menu tests (Expo Metro dev server only)
+//
+// These tests navigate to /trip/:id (Expo Router) and use the AddExpenseSheet
+// component. They require the Expo Metro dev server at localhost:8082.
+// Run individually with:
+//   E2E_BASE_URL=http://localhost:8082 pnpm test:e2e:edit-expense
 // ---------------------------------------------------------------------------
 
-describeMetroOnly("Edit Expense", () => {
-  // ---------------------------------------------------------------------------
-  // PATH A — Long-press menu tests (Expo web build / Metro dev server)
-  // ---------------------------------------------------------------------------
-
-  test.describe("PATH A — Metro dev server only", () => {
+describeMetroOnly("Edit Expense — Metro paths", () => {
+  test.describe("PATH A — Long-press menu (Metro dev server only)", () => {
     test(
       "long-pressing an expense row and accepting the Edit confirm opens the edit form pre-populated with the expense description",
       async ({ page }) => {
@@ -197,11 +202,29 @@ describeMetroOnly("Edit Expense", () => {
         await expect(page.getByText("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ")).toBeHidden();
       },
     );
-  }); // end PATH A — Metro dev server only
+  });
+}, { email: EMPLOYEE_EMAIL });
 
-  // ---------------------------------------------------------------------------
-  // PATH B — Tap-to-edit tests (web app at REPLIT_EXPO_DEV_DOMAIN)
-  // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// PATH B — Tap-to-edit tests (Vite web app at REPLIT_DEV_DOMAIN)
+//
+// These tests navigate to /trips/:id (web app route) and interact with
+// EditExpenseModal. They do NOT require the Expo Metro dev server and are
+// included in the one-command suite (test:e2e:all).
+// ---------------------------------------------------------------------------
+
+const PATH_B_STORAGE_STATE = "/tmp/edit-expense-web-storageState.json";
+
+test.describe("Edit Expense — Web app paths", () => {
+  test.use({ storageState: PATH_B_STORAGE_STATE });
+
+  test.beforeAll(async ({ browser }) => {
+    const bCtx = await browser.newContext({ storageState: undefined });
+    const p = await bCtx.newPage();
+    await signInAs(p, EMPLOYEE_EMAIL);
+    await bCtx.storageState({ path: PATH_B_STORAGE_STATE });
+    await bCtx.close();
+  });
 
   test("tapping an expense row opens the edit modal pre-filled with the expense's values", async ({
     page,
@@ -529,4 +552,4 @@ describeMetroOnly("Edit Expense", () => {
       await apiFetch(page, "DELETE", `/trips/${tripId}`);
     }
   });
-}, { email: EMPLOYEE_EMAIL });
+});
