@@ -162,6 +162,7 @@ export default function TripSummaryScreen() {
   });
   const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
   const [expandedDays, setExpandedDays] = useState<Set<number>>(new Set());
+  const [dayActiveCategory, setDayActiveCategory] = useState<Map<number, string>>(new Map());
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [deletingExpenseId, setDeletingExpenseId] = useState<number | null>(null);
 
@@ -235,6 +236,20 @@ export default function TripSummaryScreen() {
       } else {
         next.add(dayNumber);
       }
+      return next;
+    });
+  }
+
+  function toggleDayCategory(dayNumber: number, categoryName: string) {
+    setExpandedDays((prev) => {
+      const next = new Set(prev);
+      next.add(dayNumber);
+      return next;
+    });
+    setDayActiveCategory((prev) => {
+      const next = new Map(prev);
+      if (next.get(dayNumber) === categoryName) next.delete(dayNumber);
+      else next.set(dayNumber, categoryName);
       return next;
     });
   }
@@ -900,6 +915,10 @@ export default function TripSummaryScreen() {
           <Text style={s.sectionTitle}>ສະຫຼຸບຕາມວັນ</Text>
           {summary.days.map((day, i) => {
             const isDayExpanded = expandedDays.has(day.dayNumber);
+            const activeCategory = dayActiveCategory.get(day.dayNumber) ?? null;
+            const visibleExpenses = activeCategory
+              ? day.expenses.filter((exp) => (exp.categoryName ?? "ອື່ນໆ") === activeCategory)
+              : day.expenses;
             return (
               <View key={day.dayNumber}>
                 {i > 0 && <View style={s.divider} />}
@@ -922,9 +941,27 @@ export default function TripSummaryScreen() {
                     const top = Object.entries(totals).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([name]) => name);
                     return (
                       <View style={s.dayCategoryChips}>
-                        {top.map((name) => (
-                          <Text key={name} style={s.dayCategoryChip} numberOfLines={1}>{name}</Text>
-                        ))}
+                        {top.map((name) => {
+                          const isActive = activeCategory === name;
+                          return (
+                            <TouchableOpacity
+                              key={name}
+                              onPress={(e) => { e.stopPropagation(); toggleDayCategory(day.dayNumber, name); }}
+                              activeOpacity={0.7}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: isActive }}
+                              accessibilityLabel={`ໝວດ ${name}`}
+                              hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                            >
+                              <Text
+                                style={[s.dayCategoryChip, isActive && s.dayCategoryChipActive]}
+                                numberOfLines={1}
+                              >
+                                {name}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
                       </View>
                     );
                   })()}
@@ -974,10 +1011,25 @@ export default function TripSummaryScreen() {
                         </View>
                       );
                     })()}
-                    {day.expenses.length === 0 ? (
+                    {activeCategory && (
+                      <View style={s.dayCategoryFilterBanner}>
+                        <Text style={s.dayCategoryFilterLabel}>ຟິວເຕີ: </Text>
+                        <Text style={s.dayCategoryFilterValue}>{activeCategory}</Text>
+                        <TouchableOpacity
+                          onPress={() => setDayActiveCategory((prev) => { const next = new Map(prev); next.delete(day.dayNumber); return next; })}
+                          accessibilityRole="button"
+                          accessibilityLabel="ລຶບຟິວເຕີ"
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          style={s.dayCategoryFilterClear}
+                        >
+                          <Text style={s.dayCategoryFilterClearText}>✕</Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
+                    {visibleExpenses.length === 0 ? (
                       <Text style={s.dayNoExpenses}>ບໍ່ມີລາຍຈ່າຍ</Text>
                     ) : (
-                      day.expenses.map((exp, ei) => (
+                      visibleExpenses.map((exp, ei) => (
                         <Swipeable
                           key={exp.id}
                           enabled={!isCleared}
@@ -1285,6 +1337,43 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       borderRadius: 4,
       overflow: "hidden",
       maxWidth: 56,
+    },
+    dayCategoryChipActive: {
+      color: colors.primary,
+      backgroundColor: `${colors.primary}22`,
+      borderWidth: 1,
+      borderColor: `${colors.primary}55`,
+    },
+    dayCategoryFilterBanner: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 12,
+      paddingTop: 8,
+      paddingBottom: 4,
+      gap: 4,
+    },
+    dayCategoryFilterLabel: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 10,
+      color: colors.mutedForeground,
+    },
+    dayCategoryFilterValue: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 10,
+      color: colors.primary,
+      backgroundColor: `${colors.primary}18`,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: 4,
+      overflow: "hidden",
+    },
+    dayCategoryFilterClear: {
+      marginLeft: "auto" as unknown as number,
+    },
+    dayCategoryFilterClearText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
     },
     dayAmount: {
       fontFamily: "NotoSansLao_700Bold",

@@ -1021,6 +1021,7 @@ interface SettlementView {
 function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus?: string }) {
   const queryClient = useQueryClient();
   const [expandedDays, setExpandedDays] = useState<Set<number>>(new Set());
+  const [dayActiveCategory, setDayActiveCategory] = useState<Map<number, string>>(new Map());
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
 
   const { data: trip } = useGetTrip(tripId, {
@@ -1032,6 +1033,20 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
       const next = new Set(prev);
       if (next.has(dayNumber)) next.delete(dayNumber);
       else next.add(dayNumber);
+      return next;
+    });
+  }
+
+  function toggleDayCategory(dayNumber: number, categoryName: string) {
+    setExpandedDays((prev) => {
+      const next = new Set(prev);
+      next.add(dayNumber);
+      return next;
+    });
+    setDayActiveCategory((prev) => {
+      const next = new Map(prev);
+      if (next.get(dayNumber) === categoryName) next.delete(dayNumber);
+      else next.set(dayNumber, categoryName);
       return next;
     });
   }
@@ -1264,6 +1279,7 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
             {days.map((day) => {
               const isOver = day.dailyBudget > 0 && day.totalLak > day.dailyBudget;
               const isExpanded = expandedDays.has(day.dayNumber);
+              const activeCategory = dayActiveCategory.get(day.dayNumber) ?? null;
               const dateLabel = (() => {
                 try {
                   const d = new Date(`${day.date}T00:00:00`);
@@ -1278,6 +1294,9 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
                 : pct > 0.85
                 ? "bg-amber-400"
                 : "bg-emerald-400";
+              const visibleExpenses = activeCategory
+                ? day.expenses.filter((exp) => (exp.categoryName ?? "ອື່ນໆ") === activeCategory)
+                : day.expenses;
               return (
                 <div key={day.dayNumber} className="flex flex-col" data-testid={`daily-row-${day.dayNumber}`}>
                   <button
@@ -1297,11 +1316,27 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
                         return acc;
                       }, {});
                       const top = Object.entries(totals).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([name]) => name);
-                      return top.map((name) => (
-                        <span key={name} className="shrink-0 text-[8px] font-medium px-1 py-0.5 rounded bg-muted/60 text-muted-foreground/70 leading-none max-w-[52px] truncate">
-                          {name}
-                        </span>
-                      ));
+                      return top.map((name) => {
+                        const isActive = activeCategory === name;
+                        return (
+                          <span
+                            key={name}
+                            role="button"
+                            tabIndex={0}
+                            data-testid={`category-chip-${day.dayNumber}-${name}`}
+                            onClick={(e) => { e.stopPropagation(); toggleDayCategory(day.dayNumber, name); }}
+                            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); toggleDayCategory(day.dayNumber, name); }}}
+                            className={`shrink-0 text-[8px] font-medium px-1 py-0.5 rounded leading-none max-w-[52px] truncate cursor-pointer transition-colors select-none ${
+                              isActive
+                                ? "bg-primary/20 text-primary ring-1 ring-primary/40"
+                                : "bg-muted/60 text-muted-foreground/70 hover:bg-muted hover:text-muted-foreground"
+                            }`}
+                            aria-pressed={isActive}
+                          >
+                            {name}
+                          </span>
+                        );
+                      });
                     })()}
                     {day.expenses.length > 0 && (
                       <span className="text-[9px] text-muted-foreground/50 tabular-nums shrink-0">
@@ -1340,7 +1375,23 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
                   )}
                   {isExpanded && (
                     <div className="mb-1 ml-8 rounded-md bg-muted/20 border border-border/30 overflow-hidden" data-testid={`daily-row-panel-${day.dayNumber}`}>
-                      {day.expenses.length === 0 ? (
+                      {activeCategory && (
+                        <div className="flex items-center gap-1.5 px-3 pt-2 pb-1">
+                          <span className="text-[9px] text-muted-foreground/60">ຟິວເຕີ:</span>
+                          <span className="text-[9px] font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded">
+                            {activeCategory}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setDayActiveCategory((prev) => { const next = new Map(prev); next.delete(day.dayNumber); return next; })}
+                            className="text-[9px] text-muted-foreground/60 hover:text-foreground ml-auto leading-none"
+                            aria-label="ລຶບຟິວເຕີ"
+                          >
+                            ✕ ລຶບຟິວເຕີ
+                          </button>
+                        </div>
+                      )}
+                      {visibleExpenses.length === 0 ? (
                         <p className="px-3 py-2 text-[11px] text-muted-foreground/60 italic">ບໍ່ມີລາຍຈ່າຍ</p>
                       ) : (
                         <>
@@ -1379,7 +1430,7 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
                             );
                           })()}
                         <div className="divide-y divide-border/20">
-                          {day.expenses.map((exp) => (
+                          {visibleExpenses.map((exp) => (
                             <button
                               key={exp.id}
                               type="button"
