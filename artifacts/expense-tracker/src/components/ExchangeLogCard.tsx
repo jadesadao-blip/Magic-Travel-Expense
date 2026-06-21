@@ -1233,6 +1233,34 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
               </div>
             )}
           </div>
+          {(tripStatus === "SUBMITTED" || tripStatus === "APPROVED") &&
+            view.remainingFcy > 0 && (
+            <div
+              className="mt-3 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2.5 flex flex-col gap-1"
+              data-testid="settlement-remaining-fcy-warning"
+            >
+              <div className="flex items-start gap-1.5 text-[12px] font-semibold text-amber-600 dark:text-amber-400">
+                <span className="shrink-0">⚠️</span>
+                <span>
+                  ຍັງມີເງິນ {fcyCode} ຄ້າງຢູ່:{" "}
+                  <span
+                    className="font-bold tabular-nums font-num"
+                    data-testid="settlement-remaining-fcy-amount"
+                  >
+                    {fmtAmt(view.remainingFcy, fcyCode)} {fcyCode}
+                  </span>
+                </span>
+              </div>
+              {view.weightedRate > 0 && (
+                <p className="pl-5 text-[11px] text-amber-600/80 dark:text-amber-400/70 tabular-nums">
+                  (≈ ${fmtAmt(view.remainingFcy / view.weightedRate, "USD")} USD ຕາມ weighted rate)
+                </p>
+              )}
+              <p className="pl-5 text-[11px] leading-relaxed text-muted-foreground">
+                ກະລຸນາ log ການຄືນເງິນ ຫຼື ການແລກຄືນ ໃນ "ລາຍການແລກປ່ຽນ" ເພື່ອປິດຍອດໃຫ້ຖືກຕ້ອງ
+              </p>
+            </div>
+          )}
           {!view.isStored && (view.remainingUsd < 0 || view.remainingFcy < 0) && (
             <div
               className="mt-2 pt-2 border-t border-border/30 flex items-start gap-1.5 text-[11px] text-amber-400"
