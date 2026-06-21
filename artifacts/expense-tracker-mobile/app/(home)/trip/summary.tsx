@@ -941,6 +941,39 @@ export default function TripSummaryScreen() {
 
                 {isDayExpanded && (
                   <View style={s.dayExpenseList}>
+                    {day.expenses.length > 0 && (() => {
+                      const CAT_COLORS = ["#E5FF00","#3B82F6","#8B5CF6","#10B981","#F59E0B","#EF4444","#06B6D4","#F97316"];
+                      const totals = day.expenses.reduce<Record<string, number>>((acc, exp) => {
+                        const k = exp.categoryName ?? "ອື່ນໆ";
+                        acc[k] = (acc[k] ?? 0) + exp.amountLak;
+                        return acc;
+                      }, {});
+                      const sorted = Object.entries(totals).sort((a, b) => b[1] - a[1]);
+                      const total = sorted.reduce((s, [, v]) => s + v, 0);
+                      if (total === 0) return null;
+                      return (
+                        <View style={s.dayCatChart} accessibilityLabel="ສ່ວນປະກອບໝວດ">
+                          <View style={s.dayCatBar}>
+                            {sorted.map(([name, val], i) => (
+                              <View
+                                key={name}
+                                style={[s.dayCatBarSegment, { flex: val / total, backgroundColor: CAT_COLORS[i % CAT_COLORS.length] }]}
+                                accessibilityLabel={`${name} ${Math.round((val / total) * 100)}%`}
+                              />
+                            ))}
+                          </View>
+                          <View style={s.dayCatLegend}>
+                            {sorted.map(([name, val], i) => (
+                              <View key={name} style={s.dayCatLegendItem}>
+                                <View style={[s.dayCatLegendDot, { backgroundColor: CAT_COLORS[i % CAT_COLORS.length] }]} />
+                                <Text style={s.dayCatLegendText} numberOfLines={1}>{name}</Text>
+                                <Text style={s.dayCatLegendPct}>{Math.round((val / total) * 100)}%</Text>
+                              </View>
+                            ))}
+                          </View>
+                        </View>
+                      );
+                    })()}
                     {day.expenses.length === 0 ? (
                       <Text style={s.dayNoExpenses}>ບໍ່ມີລາຍຈ່າຍ</Text>
                     ) : (
@@ -1257,6 +1290,50 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 13,
       color: colors.foreground,
+    },
+    dayCatChart: {
+      paddingVertical: 8,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+      marginBottom: 4,
+    },
+    dayCatBar: {
+      flexDirection: "row",
+      height: 6,
+      borderRadius: 3,
+      overflow: "hidden",
+      gap: 1,
+    },
+    dayCatBarSegment: {
+      height: "100%",
+    },
+    dayCatLegend: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 6,
+      marginTop: 6,
+    },
+    dayCatLegendItem: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+    },
+    dayCatLegendDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+    },
+    dayCatLegendText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 9,
+      color: colors.mutedForeground,
+      maxWidth: 60,
+    },
+    dayCatLegendPct: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 9,
+      color: colors.mutedForeground,
+      opacity: 0.6,
     },
     dayExpenseList: {
       backgroundColor: colors.muted,

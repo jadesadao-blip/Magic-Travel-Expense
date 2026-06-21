@@ -1343,6 +1343,41 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
                       {day.expenses.length === 0 ? (
                         <p className="px-3 py-2 text-[11px] text-muted-foreground/60 italic">ບໍ່ມີລາຍຈ່າຍ</p>
                       ) : (
+                        <>
+                          {(() => {
+                            const CAT_COLORS = ["#E5FF00","#3B82F6","#8B5CF6","#10B981","#F59E0B","#EF4444","#06B6D4","#F97316"];
+                            const totals = day.expenses.reduce<Record<string, number>>((acc, exp) => {
+                              const k = exp.categoryName ?? "ອື່ນໆ";
+                              acc[k] = (acc[k] ?? 0) + exp.amountLak;
+                              return acc;
+                            }, {});
+                            const sorted = Object.entries(totals).sort((a, b) => b[1] - a[1]);
+                            const total = sorted.reduce((s, [, v]) => s + v, 0);
+                            if (total === 0 || sorted.length === 0) return null;
+                            return (
+                              <div className="px-3 pt-2 pb-1.5 border-b border-border/20" data-testid="day-category-chart">
+                                <div className="flex h-2 w-full rounded-full overflow-hidden gap-px">
+                                  {sorted.map(([name, val], i) => (
+                                    <div
+                                      key={name}
+                                      style={{ width: `${(val / total) * 100}%`, backgroundColor: CAT_COLORS[i % CAT_COLORS.length] }}
+                                      className="h-full"
+                                      title={`${name}: ${Math.round((val / total) * 100)}%`}
+                                    />
+                                  ))}
+                                </div>
+                                <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1.5">
+                                  {sorted.map(([name, val], i) => (
+                                    <span key={name} className="flex items-center gap-1 text-[9px] text-muted-foreground/70">
+                                      <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: CAT_COLORS[i % CAT_COLORS.length] }} />
+                                      <span className="truncate max-w-[60px]">{name}</span>
+                                      <span className="tabular-nums text-muted-foreground/50">{Math.round((val / total) * 100)}%</span>
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          })()}
                         <div className="divide-y divide-border/20">
                           {day.expenses.map((exp) => (
                             <button
@@ -1380,6 +1415,7 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
                             </button>
                           ))}
                         </div>
+                        </>
                       )}
                     </div>
                   )}
