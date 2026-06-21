@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import { useRefetchIndicator } from "@/hooks/use-refetch-indicator";
 import { useRoute, useLocation, Link } from "wouter";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
@@ -68,7 +68,7 @@ import {
   MoreVertical, Pencil, Trash2, AlertTriangle, FileText, RotateCcw,
   ChevronDown, ChevronUp, Clock, ArrowRight, LayoutTemplate,
   Download, FileSpreadsheet, Copy, Users2, UserPlus, UserMinus, Shield,
-  CalendarDays, MapPin, Lock,
+  CalendarDays, MapPin, Lock, Loader2,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { categoryLabel } from "@/lib/utils";
@@ -262,7 +262,11 @@ export default function TripDetail() {
     query: { enabled: debouncedInviteSearch.length >= 2, queryKey: getSearchUsersQueryKey(debouncedInviteSearch) },
   });
 
-  const { data: statusHistory = [] } = useQuery<TripStatusHistoryItem[]>({
+  const {
+    data: statusHistory = [],
+    isFetching: isHistoryFetching,
+    dataUpdatedAt: historyUpdatedAt,
+  } = useQuery<TripStatusHistoryItem[]>({
     queryKey: ["trip-status-history", tripId],
     enabled: !!tripId,
     refetchInterval: 10_000,
@@ -272,6 +276,15 @@ export default function TripDetail() {
       return res.json();
     },
   });
+
+  const [historySecondsAgo, setHistorySecondsAgo] = useState(0);
+  useEffect(() => {
+    if (!historyUpdatedAt) return;
+    const tick = () => setHistorySecondsAgo(Math.floor((Date.now() - historyUpdatedAt) / 1000));
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [historyUpdatedAt]);
 
   const formatMoney = (val: number) =>
     new Intl.NumberFormat("en-LA", {
@@ -1948,6 +1961,17 @@ export default function TripDetail() {
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 text-muted-foreground shrink-0" />
             <h3 className="text-sm font-bold">ປະຫວັດສະຖານະ</h3>
+            <div className="ml-auto flex items-center gap-1.5">
+              {isHistoryFetching ? (
+                <Loader2 className="w-3 h-3 text-muted-foreground/60 animate-spin" />
+              ) : historyUpdatedAt ? (
+                <span className="text-[10px] text-muted-foreground/50 tabular-nums">
+                  {historySecondsAgo < 5
+                    ? "ໄໝ່ສຸດ"
+                    : `${historySecondsAgo}s ago`}
+                </span>
+              ) : null}
+            </div>
           </div>
           <div className="space-y-0 divide-y divide-border/20">
             {statusHistory.map((item, idx) => {
