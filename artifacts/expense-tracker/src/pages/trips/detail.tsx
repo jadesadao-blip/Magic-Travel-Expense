@@ -1590,6 +1590,19 @@ export default function TripDetail() {
                 g.members.push(cat);
               });
 
+              // Aggregate ACTUAL spend per category by the expense's own
+              // currency (daily_expenses.currency) so the summary can show the
+              // real original currency as primary, not an allocation-rate guess.
+              const catExpenseAgg = new Map<string, { paidByCur: Map<string, number> }>();
+              (timeline ?? []).forEach((d) => d.expenses.forEach((e) => {
+                const cat = trip.categories?.find((c) => c.id === e.categoryId);
+                const name = cat?.categoryName;
+                if (!name) return;
+                let agg = catExpenseAgg.get(name);
+                if (!agg) { agg = { paidByCur: new Map() }; catExpenseAgg.set(name, agg); }
+                agg.paidByCur.set(e.currency, (agg.paidByCur.get(e.currency) ?? 0) + e.amountPaid);
+              }));
+
               return groups.map((g, catIdx) => {
                 const rawPct = g.allocLak > 0
                   ? (g.spent / g.allocLak) * 100
@@ -1637,13 +1650,35 @@ export default function TripDetail() {
                             </span>
                           )}
                         </div>
-                        <div className="text-right shrink-0">
-                          <span
-                            className="font-num font-bold tabular-nums text-sm"
-                            style={{ color: isCatOver ? "#EF4444" : neonColor }}
-                          >
-                            {formatMoney(g.spent)}
-                          </span>
+                        <div className="text-right shrink-0 leading-tight">
+                          {(() => {
+                            const paidByCur = catExpenseAgg.get(g.name)?.paidByCur;
+                            const curs = paidByCur ? [...paidByCur.keys()] : [];
+                            const onlyFcy = curs.length === 1 && curs[0] !== "LAK" ? curs[0] : null;
+                            if (onlyFcy) {
+                              return (
+                                <>
+                                  <span
+                                    className="font-num font-bold tabular-nums text-sm block"
+                                    style={{ color: isCatOver ? "#EF4444" : neonColor }}
+                                  >
+                                    {fmtFcy(paidByCur!.get(onlyFcy)!, onlyFcy)} {onlyFcy}
+                                  </span>
+                                  <span className="text-[10px] text-muted-foreground tabular-nums">
+                                    ≈ {formatMoney(g.spent)}
+                                  </span>
+                                </>
+                              );
+                            }
+                            return (
+                              <span
+                                className="font-num font-bold tabular-nums text-sm"
+                                style={{ color: isCatOver ? "#EF4444" : neonColor }}
+                              >
+                                {formatMoney(g.spent)}
+                              </span>
+                            );
+                          })()}
                         </div>
                       </div>
 
@@ -1845,6 +1880,15 @@ export default function TripDetail() {
             {displayTimeline.map((day) => {
               const dayStatus = getDayStatus(day.totalLak, day.dailyBudget);
               const remaining = day.dailyBudget - day.totalLak;
+              // Show the day's foreign-currency total as primary when every
+              // expense that day shares one non-LAK currency; else LAK only.
+              const dayCurrencies = new Set(day.expenses.map((e) => e.currency));
+              const dayOnlyFcy = dayCurrencies.size === 1 && !dayCurrencies.has("LAK")
+                ? [...dayCurrencies][0]
+                : null;
+              const dayPaidFcy = dayOnlyFcy
+                ? day.expenses.reduce((s, e) => s + e.amountPaid, 0)
+                : 0;
               const statusConfig = {
                 good:    { dot: "bg-emerald-500", text: "text-emerald-500", icon: <TrendingDown className="w-3 h-3" /> },
                 warning: { dot: "bg-amber-500",   text: "text-amber-500",   icon: <Minus className="w-3 h-3" /> },
@@ -1871,9 +1915,20 @@ export default function TripDetail() {
                       </span>
                     </div>
                     <div className="flex items-center gap-2 text-xs">
-                      <span className="font-num font-semibold tabular-nums text-foreground">
-                        {formatMoney(day.totalLak)}
-                      </span>
+                      {dayOnlyFcy ? (
+                        <span className="flex flex-col items-end leading-tight">
+                          <span className="font-num font-semibold tabular-nums text-foreground">
+                            {fmtFcy(dayPaidFcy, dayOnlyFcy)} {dayOnlyFcy}
+                          </span>
+                          <span className="text-[10px] text-muted-foreground tabular-nums">
+                            ≈ {formatMoney(day.totalLak)}
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="font-num font-semibold tabular-nums text-foreground">
+                          {formatMoney(day.totalLak)}
+                        </span>
+                      )}
                       {day.dailyBudget > 0 && (
                         <span
                           className={`flex items-center gap-0.5 font-semibold tabular-nums ${statusConfig.text}`}
@@ -1966,14 +2021,20 @@ export default function TripDetail() {
                               <div className="flex justify-between items-start gap-2">
                                 <p className="font-medium text-sm leading-snug pr-1">{exp.description}</p>
                                 <div className="text-right shrink-0">
-                                  {exp.currency !== "LAK" && (
-                                    <p className="text-[11px] text-muted-foreground tabular-nums">
-                                      {exp.amountPaid.toLocaleString()} {exp.currency}
+                                  {exp.currency !== "LAK" ? (
+                                    <>
+                                      <p className={`font-num font-bold text-sm tabular-nums leading-tight ${amountColor}`}>
+                                        {fmtFcy(exp.amountPaid, exp.currency)} {exp.currency}
+                                      </p>
+                                      <p data-testid={`expense-amount-lak-${exp.id}`} className="text-[11px] text-muted-foreground tabular-nums leading-tight">
+                                        ≈ {formatMoney(exp.amountLak)}
+                                      </p>
+                                    </>
+                                  ) : (
+                                    <p data-testid={`expense-amount-lak-${exp.id}`} className={`font-num font-bold text-sm tabular-nums leading-tight ${amountColor}`}>
+                                      {formatMoney(exp.amountLak)}
                                     </p>
                                   )}
-                                  <p data-testid={`expense-amount-lak-${exp.id}`} className={`font-num font-bold text-sm tabular-nums leading-tight ${amountColor}`}>
-                                    {formatMoney(exp.amountLak)}
-                                  </p>
                                 </div>
                               </div>
                               <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
