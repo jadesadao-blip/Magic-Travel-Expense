@@ -17,7 +17,7 @@
 
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
 /* ── Wouter ─────────────────────────────────────────────────────────────── */
@@ -39,12 +39,13 @@ vi.mock("@tanstack/react-query", () => ({
 
 const mockUseGetTrip = vi.fn();
 const mockUseGetCurrentUser = vi.fn();
+const mockTransitionMutate = vi.fn();
 
 vi.mock("@workspace/api-client-react", () => ({
   useGetTrip: (...args: unknown[]) => mockUseGetTrip(...args),
   useGetTripTimeline: () => ({ data: [], isLoading: false, isFetching: false, dataUpdatedAt: 0 }),
   useGetCurrentUser: (...args: unknown[]) => mockUseGetCurrentUser(...args),
-  useTransitionTripStatus: () => ({ mutate: vi.fn(), isPending: false }),
+  useTransitionTripStatus: () => ({ mutate: mockTransitionMutate, isPending: false }),
   useDeleteTrip: () => ({ mutate: vi.fn(), isPending: false }),
   useGetTripCollaborators: () => ({ data: [], refetch: vi.fn(), isFetching: false, dataUpdatedAt: 0 }),
   useAddTripCollaborator: () => ({ mutate: vi.fn() }),
@@ -135,12 +136,22 @@ vi.mock("@/components/ui/tooltip", () => ({
   TooltipTrigger: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   TooltipContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
+let _selectOnValueChange: ((v: string) => void) | undefined;
 vi.mock("@/components/ui/select", () => ({
-  Select: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  SelectTrigger: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  Select: ({ children, onValueChange }: { children: React.ReactNode; onValueChange?: (v: string) => void }) => {
+    _selectOnValueChange = onValueChange;
+    return <div>{children}</div>;
+  },
+  SelectTrigger: ({ children, "data-testid": testid }: { children: React.ReactNode; "data-testid"?: string }) => (
+    <div data-testid={testid}>{children}</div>
+  ),
   SelectValue: ({ placeholder }: { placeholder?: string }) => <span>{placeholder}</span>,
   SelectContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  SelectItem: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  SelectItem: ({ children, value }: { children: React.ReactNode; value?: string }) => (
+    <div role="option" data-value={value} onClick={() => _selectOnValueChange?.(value ?? "")}>
+      {children}
+    </div>
+  ),
 }));
 
 /* ── Utilities ───────────────────────────────────────────────────────────── */
@@ -250,5 +261,66 @@ describe("TripDetail — Clear button role-guard (APPROVED trip)", () => {
     });
     render(<TripDetail />);
     expect(screen.queryByTestId("btn-clear-trip")).not.toBeInTheDocument();
+  });
+});
+
+describe("TripDetail — Clear dialog interaction (APPROVED trip)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockTransitionMutate.mockReset();
+    _selectOnValueChange = undefined;
+    mockUseGetTrip.mockReturnValue({
+      data: makeApprovedTrip(),
+      isLoading: false,
+    });
+  });
+
+  it("shows an inline validation error when confirm is clicked without a payment method", () => {
+    setUser("FINANCE");
+    render(<TripDetail />);
+    fireEvent.click(screen.getByTestId("btn-confirm-clear"));
+    expect(screen.getByTestId("clear-error")).toBeInTheDocument();
+    expect(screen.getByTestId("clear-error")).toHaveTextContent("ກະລຸນາເລືອກວິທີການຈ່າຍເງິນ");
+    expect(mockTransitionMutate).not.toHaveBeenCalled();
+  });
+
+  it("calls transition mutate with CLEARED and paymentMethod CASH when confirmed", () => {
+    setUser("FINANCE");
+    mockUseGetTrip.mockReturnValue({
+      data: { ...makeApprovedTrip(), totalSpent: 0 },
+      isLoading: false,
+    });
+    render(<TripDetail />);
+    fireEvent.click(screen.getAllByRole("option").find((el) => el.getAttribute("data-value") === "CASH")!);
+    fireEvent.click(screen.getByTestId("btn-confirm-clear"));
+    expect(mockTransitionMutate).toHaveBeenCalledOnce();
+    const [callArgs] = mockTransitionMutate.mock.calls[0] as [
+      { tripId: number; data: { status: string; paymentMethod?: string } },
+      unknown,
+    ];
+    expect(callArgs.tripId).toBe(42);
+    expect(callArgs.data.status).toBe("CLEARED");
+    expect(callArgs.data.paymentMethod).toBe("CASH");
+  });
+
+  it("error clears and mutation fires after selecting BANK_TRANSFER and providing reference", () => {
+    setUser("ADMIN");
+    render(<TripDetail />);
+    fireEvent.click(screen.getByTestId("btn-confirm-clear"));
+    expect(screen.getByTestId("clear-error")).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("option").find((el) => el.getAttribute("data-value") === "BANK_TRANSFER")!);
+    fireEvent.change(screen.getByTestId("clear-bank-reference-input"), {
+      target: { value: "TXN123456" },
+    });
+    fireEvent.click(screen.getByTestId("btn-confirm-clear"));
+    expect(screen.queryByTestId("clear-error")).not.toBeInTheDocument();
+    expect(mockTransitionMutate).toHaveBeenCalledOnce();
+    const [callArgs] = mockTransitionMutate.mock.calls[0] as [
+      { tripId: number; data: { status: string; paymentMethod?: string; bankReference?: string } },
+      unknown,
+    ];
+    expect(callArgs.data.status).toBe("CLEARED");
+    expect(callArgs.data.paymentMethod).toBe("BANK_TRANSFER");
+    expect(callArgs.data.bankReference).toBe("TXN123456");
   });
 });

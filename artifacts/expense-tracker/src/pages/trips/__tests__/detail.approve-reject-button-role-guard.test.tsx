@@ -14,7 +14,7 @@
 
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
 /* ── Wouter ─────────────────────────────────────────────────────────────── */
@@ -36,12 +36,13 @@ vi.mock("@tanstack/react-query", () => ({
 
 const mockUseGetTrip = vi.fn();
 const mockUseGetCurrentUser = vi.fn();
+const mockTransitionMutate = vi.fn();
 
 vi.mock("@workspace/api-client-react", () => ({
   useGetTrip: (...args: unknown[]) => mockUseGetTrip(...args),
   useGetTripTimeline: () => ({ data: [], isLoading: false, isFetching: false, dataUpdatedAt: 0 }),
   useGetCurrentUser: (...args: unknown[]) => mockUseGetCurrentUser(...args),
-  useTransitionTripStatus: () => ({ mutate: vi.fn(), isPending: false }),
+  useTransitionTripStatus: () => ({ mutate: mockTransitionMutate, isPending: false }),
   useDeleteTrip: () => ({ mutate: vi.fn(), isPending: false }),
   useGetTripCollaborators: () => ({ data: [], refetch: vi.fn(), isFetching: false, dataUpdatedAt: 0 }),
   useAddTripCollaborator: () => ({ mutate: vi.fn() }),
@@ -254,5 +255,69 @@ describe("TripDetail — Approve/Reject button role-guard (SUBMITTED trip)", () 
     render(<TripDetail />);
     expect(screen.queryByTestId("btn-approve-trip")).not.toBeInTheDocument();
     expect(screen.queryByTestId("btn-reject-trip")).not.toBeInTheDocument();
+  });
+});
+
+describe("TripDetail — Approve action fires transition mutation", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockTransitionMutate.mockReset();
+    mockUseGetTrip.mockReturnValue({
+      data: makeSubmittedTrip(),
+      isLoading: false,
+    });
+  });
+
+  it("calls transition mutate with APPROVED when Approve button is clicked", () => {
+    setUser("PRESIDENT");
+    render(<TripDetail />);
+    fireEvent.click(screen.getByTestId("btn-approve-trip"));
+    expect(mockTransitionMutate).toHaveBeenCalledOnce();
+    const [callArgs] = mockTransitionMutate.mock.calls[0] as [{ tripId: number; data: { status: string } }, unknown];
+    expect(callArgs.tripId).toBe(42);
+    expect(callArgs.data.status).toBe("APPROVED");
+  });
+});
+
+describe("TripDetail — Reject dialog interaction (SUBMITTED trip)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockTransitionMutate.mockReset();
+    mockUseGetTrip.mockReturnValue({
+      data: makeSubmittedTrip(),
+      isLoading: false,
+    });
+  });
+
+  it("confirm button is disabled when rejection note is empty", () => {
+    setUser("PRESIDENT");
+    render(<TripDetail />);
+    expect(screen.getByTestId("btn-confirm-reject")).toBeDisabled();
+  });
+
+  it("confirm button becomes enabled once the note has text", () => {
+    setUser("PRESIDENT");
+    render(<TripDetail />);
+    fireEvent.change(screen.getByTestId("rejection-note-input"), {
+      target: { value: "ໃບບິນບໍ່ຄົບ" },
+    });
+    expect(screen.getByTestId("btn-confirm-reject")).not.toBeDisabled();
+  });
+
+  it("clicking confirm calls transition mutate with REJECTED and the typed note", () => {
+    setUser("ADMIN");
+    render(<TripDetail />);
+    fireEvent.change(screen.getByTestId("rejection-note-input"), {
+      target: { value: "ຈຳນວນບໍ່ຖືກຕ້ອງ" },
+    });
+    fireEvent.click(screen.getByTestId("btn-confirm-reject"));
+    expect(mockTransitionMutate).toHaveBeenCalledOnce();
+    const [callArgs] = mockTransitionMutate.mock.calls[0] as [
+      { tripId: number; data: { status: string; reason?: string } },
+      unknown,
+    ];
+    expect(callArgs.tripId).toBe(42);
+    expect(callArgs.data.status).toBe("REJECTED");
+    expect(callArgs.data.reason).toBe("ຈຳນວນບໍ່ຖືກຕ້ອງ");
   });
 });
