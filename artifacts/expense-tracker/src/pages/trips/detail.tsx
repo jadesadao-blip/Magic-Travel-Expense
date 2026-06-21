@@ -1,5 +1,6 @@
 import React, { useMemo, useState, useEffect } from "react";
-import { useRefetchIndicator } from "@/hooks/use-refetch-indicator";
+import { useRefetchIndicator, useLastRefreshed } from "@/hooks/use-refetch-indicator";
+import { RefreshIndicator } from "@/components/RefreshIndicator";
 import { useRoute, useLocation, Link } from "wouter";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import {
@@ -68,7 +69,7 @@ import {
   MoreVertical, Pencil, Trash2, AlertTriangle, FileText, RotateCcw,
   ChevronDown, ChevronUp, Clock, ArrowRight, LayoutTemplate,
   Download, FileSpreadsheet, Copy, Users2, UserPlus, UserMinus, Shield,
-  CalendarDays, MapPin, Lock, Loader2,
+  CalendarDays, MapPin, Lock,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { categoryLabel } from "@/lib/utils";
@@ -200,9 +201,16 @@ export default function TripDetail() {
 
   const justRefetched = useRefetchIndicator(isFetchingTrip, isLoadingTrip);
 
-  const { data: timeline, isLoading: isLoadingTimeline } = useGetTripTimeline(tripId, {
+  const {
+    data: timeline,
+    isLoading: isLoadingTimeline,
+    isFetching: isFetchingTimeline,
+    dataUpdatedAt: timelineUpdatedAt,
+  } = useGetTripTimeline(tripId, {
     query: { enabled: !!tripId, queryKey: getGetTripTimelineQueryKey(tripId), refetchInterval: 30_000 },
   });
+
+  const timelineRefresh = useLastRefreshed(isFetchingTimeline, timelineUpdatedAt);
 
   const subCatSpending = useMemo(() => {
     const m = new Map<number, number>();
@@ -224,10 +232,17 @@ export default function TripDetail() {
   const transitionMutation = useTransitionTripStatus();
   const deleteMutation = useDeleteTrip();
 
-  const { data: collaborators = [], refetch: refetchCollaborators } = useGetTripCollaborators(
+  const {
+    data: collaborators = [],
+    refetch: refetchCollaborators,
+    isFetching: isFetchingCollaborators,
+    dataUpdatedAt: collaboratorsUpdatedAt,
+  } = useGetTripCollaborators(
     tripId,
     { query: { queryKey: getGetTripCollaboratorsQueryKey(tripId), enabled: !!tripId, refetchInterval: 30_000 } },
   );
+
+  const collaboratorsRefresh = useLastRefreshed(isFetchingCollaborators, collaboratorsUpdatedAt);
 
   const addCollaboratorMutation = useAddTripCollaborator({
     mutation: {
@@ -277,14 +292,7 @@ export default function TripDetail() {
     },
   });
 
-  const [historySecondsAgo, setHistorySecondsAgo] = useState(0);
-  useEffect(() => {
-    if (!historyUpdatedAt) return;
-    const tick = () => setHistorySecondsAgo(Math.floor((Date.now() - historyUpdatedAt) / 1000));
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [historyUpdatedAt]);
+  const historyRefresh = useLastRefreshed(isHistoryFetching, historyUpdatedAt);
 
   // SSE subscription: invalidate status history and trip data the moment another
   // browser approves or rejects the trip, without waiting for the poll interval.
@@ -1322,6 +1330,7 @@ export default function TripDetail() {
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
                 {collaborators.length}
               </span>
+              <RefreshIndicator {...collaboratorsRefresh} />
             </div>
             {canInvite && (
               <button
@@ -1663,7 +1672,10 @@ export default function TripDetail() {
       {/* ── Timeline ── */}
       <div className="space-y-5">
         <div className="flex items-center justify-between gap-3 pt-1 border-t border-border/40">
-          <h3 className="text-sm font-bold">ລາຍການຄ່າໃຊ້ຈ່າຍ</h3>
+          <div className="flex items-center gap-2">
+            <h3 className="text-sm font-bold">ລາຍການຄ່າໃຊ້ຈ່າຍ</h3>
+            <RefreshIndicator {...timelineRefresh} />
+          </div>
           {canEditExpenses && (
             <button
               type="button"
@@ -1992,15 +2004,7 @@ export default function TripDetail() {
             <Clock className="w-4 h-4 text-muted-foreground shrink-0" />
             <h3 className="text-sm font-bold">ປະຫວັດສະຖານະ</h3>
             <div className="ml-auto flex items-center gap-1.5">
-              {isHistoryFetching ? (
-                <Loader2 className="w-3 h-3 text-muted-foreground/60 animate-spin" />
-              ) : historyUpdatedAt ? (
-                <span className="text-[10px] text-muted-foreground/50 tabular-nums">
-                  {historySecondsAgo < 5
-                    ? "ໄໝ່ສຸດ"
-                    : `${historySecondsAgo}s ago`}
-                </span>
-              ) : null}
+              <RefreshIndicator {...historyRefresh} />
             </div>
           </div>
           <div className="space-y-0 divide-y divide-border/20">

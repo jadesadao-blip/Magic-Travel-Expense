@@ -34,3 +34,24 @@ export function useRefetchIndicator(isFetching: boolean, isLoading: boolean): bo
 
   return justRefetched;
 }
+
+/**
+ * Tracks how many seconds ago a query last successfully fetched.
+ * Pair with <RefreshIndicator> to render the spinner + "Xs ago" label.
+ */
+export function useLastRefreshed(
+  isFetching: boolean,
+  dataUpdatedAt: number,
+): { isFetching: boolean; secondsAgo: number } {
+  const [secondsAgo, setSecondsAgo] = useState(0);
+
+  useEffect(() => {
+    if (!dataUpdatedAt) return;
+    const tick = () => setSecondsAgo(Math.floor((Date.now() - dataUpdatedAt) / 1000));
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [dataUpdatedAt]);
+
+  return { isFetching, secondsAgo };
+}

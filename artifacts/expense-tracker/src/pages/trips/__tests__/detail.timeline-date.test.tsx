@@ -63,7 +63,7 @@ vi.mock("@workspace/api-client-react", () => ({
   }),
   useTransitionTripStatus: () => ({ mutate: vi.fn(), isPending: false }),
   useDeleteTrip: () => ({ mutate: vi.fn(), isPending: false }),
-  useGetTripCollaborators: () => ({ data: [], refetch: vi.fn() }),
+  useGetTripCollaborators: () => ({ data: [], refetch: vi.fn(), isFetching: false, dataUpdatedAt: 0 }),
   useAddTripCollaborator: () => ({ mutate: vi.fn() }),
   useRemoveTripCollaborator: () => ({ mutate: vi.fn() }),
   useSearchUsers: () => ({ data: [] }),
@@ -300,7 +300,7 @@ describe("TripDetail timeline — day grouping header date (UTC-5 off-by-one reg
   });
 
   it("shows loading skeletons when timeline data has not arrived yet", () => {
-    mockUseGetTripTimeline.mockReturnValue({ data: undefined, isLoading: true });
+    mockUseGetTripTimeline.mockReturnValue({ data: undefined, isLoading: true, isFetching: false, dataUpdatedAt: 0 });
     render(<TripDetail />);
     // The trip header skeletons appear when either trip or timeline is loading.
     expect(screen.getAllByTestId("skeleton").length).toBeGreaterThan(0);

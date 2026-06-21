@@ -62,7 +62,7 @@ vi.mock("@workspace/api-client-react", () => ({
   }),
   useTransitionTripStatus: () => ({ mutate: vi.fn(), isPending: false }),
   useDeleteTrip: () => ({ mutate: vi.fn(), isPending: false }),
-  useGetTripCollaborators: () => ({ data: [], refetch: vi.fn() }),
+  useGetTripCollaborators: () => ({ data: [], refetch: vi.fn(), isFetching: false, dataUpdatedAt: 0 }),
   useAddTripCollaborator: () => ({ mutate: vi.fn() }),
   useRemoveTripCollaborator: () => ({ mutate: vi.fn() }),
   useSearchUsers: () => ({ data: [] }),

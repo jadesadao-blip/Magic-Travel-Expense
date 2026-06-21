@@ -68,11 +68,11 @@ const mockUseGetCurrentUser = vi.fn();
 
 vi.mock("@workspace/api-client-react", () => ({
   useGetTrip: (...args: unknown[]) => mockUseGetTrip(...args),
-  useGetTripTimeline: () => ({ data: [], isLoading: false }),
+  useGetTripTimeline: () => ({ data: [], isLoading: false, isFetching: false, dataUpdatedAt: 0 }),
   useGetCurrentUser: (...args: unknown[]) => mockUseGetCurrentUser(...args),
   useTransitionTripStatus: () => ({ mutate: vi.fn(), isPending: false }),
   useDeleteTrip: () => ({ mutate: vi.fn(), isPending: false }),
-  useGetTripCollaborators: () => ({ data: [], refetch: vi.fn() }),
+  useGetTripCollaborators: () => ({ data: [], refetch: vi.fn(), isFetching: false, dataUpdatedAt: 0 }),
   useAddTripCollaborator: (options: { mutation?: { onError?: (err: unknown) => void } }) => {
     mocks.addCollaboratorOptions = options;
     return { mutate: vi.fn(), isPending: false };
