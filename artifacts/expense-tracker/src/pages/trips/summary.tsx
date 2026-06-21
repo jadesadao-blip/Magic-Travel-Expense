@@ -64,12 +64,12 @@ export default function TripSummary() {
   const [location, setLocation] = useLocation();
   const { toast } = useToast();
 
-  const { data: summary, isLoading, isFetching, dataUpdatedAt } = useGetTripSummary(tripId, {
+  const { data: summary, isLoading, isFetching, isError: isSummaryError, refetch: refetchSummary, dataUpdatedAt } = useGetTripSummary(tripId, {
     query: { enabled: !!tripId, queryKey: getGetTripSummaryQueryKey(tripId) }
   });
   const refreshIndicator = useLastRefreshed(isFetching, dataUpdatedAt ?? 0);
 
-  const { data: trip } = useGetTrip(tripId, {
+  const { data: trip, isError: isTripError, refetch: refetchTrip } = useGetTrip(tripId, {
     query: { enabled: !!tripId, queryKey: getGetTripQueryKey(tripId) }
   });
 
@@ -118,6 +118,37 @@ export default function TripSummary() {
   };
 
   if (isLoading) return <div className="p-4"><Skeleton className="h-64 w-full" /></div>;
+
+  if (isSummaryError || isTripError) {
+    return (
+      <div
+        data-testid="trip-summary-error"
+        className="flex flex-col items-center justify-center py-24 text-center px-6"
+      >
+        <div className="w-16 h-16 rounded-full bg-destructive/10 flex items-center justify-center mb-4">
+          <AlertTriangle className="w-8 h-8 text-destructive" />
+        </div>
+        <h2 className="text-base font-bold mb-1">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</h2>
+        <p className="text-sm text-muted-foreground mb-6">
+          ເກີດຂໍ້ຜິດພາດໃນການໂຫຼດສະຫຼຸບການເດີນທາງ. ກະລຸນາລອງໃໝ່.
+        </p>
+        <div className="flex gap-3">
+          <Button
+            data-testid="trip-summary-retry-button"
+            variant="outline"
+            onClick={() => { void refetchSummary(); void refetchTrip(); }}
+          >
+            ລອງໃໝ່
+          </Button>
+          <Button variant="ghost" onClick={() => setLocation("/trips")}>
+            <ArrowLeft className="w-4 h-4 mr-1.5" />
+            ກັບໄປລາຍການ
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   if (!summary) {
     return (
       <div className="flex flex-col items-center justify-center py-24 text-center px-6">
