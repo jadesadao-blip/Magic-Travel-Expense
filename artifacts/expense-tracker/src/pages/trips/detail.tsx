@@ -69,7 +69,7 @@ import {
   MoreVertical, Pencil, Trash2, AlertTriangle, FileText, RotateCcw,
   ChevronDown, ChevronUp, Clock, ArrowRight, LayoutTemplate,
   Download, FileSpreadsheet, Copy, Users2, UserPlus, UserMinus, Shield,
-  CalendarDays, MapPin, Lock,
+  CalendarDays, MapPin, Lock, FileX,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { categoryLabel } from "@/lib/utils";
@@ -194,6 +194,7 @@ export default function TripDetail() {
   const {
     data: trip,
     isLoading: isLoadingTrip,
+    isError: isErrorTrip,
     isFetching: isFetchingTrip,
     dataUpdatedAt: tripUpdatedAt,
   } = useGetTrip(tripId, {
@@ -206,6 +207,7 @@ export default function TripDetail() {
   const {
     data: timeline,
     isLoading: isLoadingTimeline,
+    isError: isErrorTimeline,
     isFetching: isFetchingTimeline,
     dataUpdatedAt: timelineUpdatedAt,
   } = useGetTripTimeline(tripId, {
@@ -545,6 +547,23 @@ export default function TripDetail() {
         <Skeleton className="h-16 w-full" />
         <Skeleton className="h-40 w-full" />
         <Skeleton className="h-60 w-full" />
+      </div>
+    );
+  }
+
+  if (isErrorTrip || isErrorTimeline) {
+    return (
+      <div
+        data-testid="trip-detail-error"
+        className="py-16 flex flex-col items-center justify-center text-center px-4 border border-dashed border-destructive/40 rounded-xl bg-destructive/5"
+      >
+        <div className="w-16 h-16 rounded-full bg-destructive/10 flex items-center justify-center mb-4">
+          <FileX className="w-8 h-8 text-destructive" />
+        </div>
+        <h3 className="text-base font-bold mb-1.5 text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</h3>
+        <p className="text-sm text-muted-foreground max-w-xs">
+          ເກີດຄວາມຜິດພາດໃນການດຶງຂໍ້ມູນການເດີນທາງ. ກະລຸນາລອງໃໝ່ອີກຄັ້ງ.
+        </p>
       </div>
     );
   }
