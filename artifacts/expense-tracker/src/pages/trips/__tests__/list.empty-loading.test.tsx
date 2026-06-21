@@ -338,4 +338,40 @@ describe("TripsList — error state", () => {
     fireEvent.click(screen.getByTestId("trips-retry-button"));
     expect(mockRefetch).toHaveBeenCalledTimes(1);
   });
+
+  it("disables the retry button while isFetching is true", () => {
+    mockUseTrips.mockReturnValue({
+      data: null,
+      isLoading: false,
+      isError: true,
+      isFetching: true,
+      refetch: vi.fn(),
+    });
+    renderList();
+    expect(screen.getByTestId("trips-retry-button")).toBeDisabled();
+  });
+
+  it("shows a loading indicator on the retry button while isFetching is true", () => {
+    mockUseTrips.mockReturnValue({
+      data: null,
+      isLoading: false,
+      isError: true,
+      isFetching: true,
+      refetch: vi.fn(),
+    });
+    renderList();
+    expect(screen.getByTestId("trips-retry-button")).toHaveTextContent("ກຳລັງໂຫຼດ");
+  });
+
+  it("enables the retry button when isFetching is false", () => {
+    mockUseTrips.mockReturnValue({
+      data: null,
+      isLoading: false,
+      isError: true,
+      isFetching: false,
+      refetch: vi.fn(),
+    });
+    renderList();
+    expect(screen.getByTestId("trips-retry-button")).not.toBeDisabled();
+  });
 });

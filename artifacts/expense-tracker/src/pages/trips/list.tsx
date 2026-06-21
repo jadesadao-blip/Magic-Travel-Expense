@@ -349,9 +349,17 @@ export default function TripsList() {
           size="sm"
           className="mt-4"
           onClick={() => refetch()}
+          disabled={isFetching}
           data-testid="trips-retry-button"
         >
-          ລອງໃໝ່
+          {isFetching ? (
+            <>
+              <Loader2 className="w-3 h-3 animate-spin mr-1.5" />
+              ກຳລັງໂຫຼດ…
+            </>
+          ) : (
+            "ລອງໃໝ່"
+          )}
         </Button>
       </div>
     );
