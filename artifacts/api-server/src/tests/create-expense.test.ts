@@ -69,9 +69,14 @@ const state = vi.hoisted(() => ({
   // Default empty → no prior spend on the category.
   spentCategoryRows: [] as Array<{ categoryId: number | null; total: number }>,
 
-  // allocatedAmount returned by the budget category allocation select (#5).
+  // allocatedAmount returned by the budget category allocation select (#5) for the
+  // single-category (default) case. Ignored when sameNameCategoryRows is non-null.
   // Defaults to 500 000; set to 0 to exercise the zero-allocation branch.
   categoryAllocatedAmount: 500000,
+
+  // When non-null, overrides the default single-row return for select #5
+  // (all same-name budget categories). Set this in multi-row tests.
+  sameNameCategoryRows: null as null | Array<{ id: number; allocatedAmount: number; rateSnapshot: number }>,
 
   // Set to true when the test needs the no-bill aggregate SELECT (#2 in the
   // no-categoryId path) to be intercepted and return noBillCurrentTotalLak.
@@ -205,10 +210,12 @@ vi.mock("@workspace/db", () => ({
                 // spentByCategories — configurable via state.spentCategoryRows (used via .groupBy())
                 result = state.spentCategoryRows;
               } else if (state.hasCategoryId && state.selectCallCount === 5) {
-                // budget category allocation lookup
-                result = state.categoryName
-                  ? [{ categoryName: state.categoryName, allocatedAmount: state.categoryAllocatedAmount, rateSnapshot: 1 }]
-                  : [];
+                // all same-name budget categories for aggregation (replaces single-row lookup)
+                result = state.sameNameCategoryRows !== null
+                  ? state.sameNameCategoryRows
+                  : state.categoryName
+                    ? [{ id: 5, allocatedAmount: state.categoryAllocatedAmount, rateSnapshot: 1 }]
+                    : [];
               } else if (state.hasNoBillLimit && state.selectCallCount === 2) {
                 // noBillAggregate — sum of existing no-bill expenses for this trip
                 result = [{ total: state.noBillCurrentTotalLak }];
@@ -355,6 +362,7 @@ describe("POST /api/trips/:tripId/expenses", () => {
     state.categoryOwnershipFails = false;
     state.spentCategoryRows = [];
     state.categoryAllocatedAmount = 500000;
+    state.sameNameCategoryRows = null;
     state.insertedExpenseValues = null;
     state.insertedAttachmentValues = null;
     state.hasNoBillLimit = false;
@@ -698,6 +706,62 @@ describe("POST /api/trips/:tripId/expenses", () => {
     expect(res.status).toBe(201);
     expect(res.body).toHaveProperty("budgetWarning");
     expect(res.body.budgetWarning.overagePercent).toBe(100);
+  });
+
+  // -------------------------------------------------------------------------
+  // Budget warning — multi-row same-name aggregation
+  // -------------------------------------------------------------------------
+
+  it("omits budgetWarning when combined spend across same-name categories is within combined budget", async () => {
+    // Two "ຄ່າທີ່ພັກ" rows each with 7 700 000 allocated → combined 15 400 000
+    // Spent: cat 5 = 7 700 000, cat 6 = 4 700 000 → combined 12 400 000 < 15 400 000
+    state.expenseRow = makeExpenseRow({ categoryId: 5 });
+    state.categoryName = "ຄ່າທີ່ພັກ";
+    state.hasCategoryId = true;
+    state.spentCategoryRows = [
+      { categoryId: 5, total: 7700000 },
+      { categoryId: 6, total: 4700000 },
+    ];
+    state.sameNameCategoryRows = [
+      { id: 5, allocatedAmount: 7700000, rateSnapshot: 1 },
+      { id: 6, allocatedAmount: 7700000, rateSnapshot: 1 },
+    ];
+
+    const res = await request(app)
+      .post(BASE_ROUTE)
+      .send({ ...VALID_BODY, categoryId: 5 });
+
+    expect(res.status).toBe(201);
+    expect(res.body).not.toHaveProperty("budgetWarning");
+  });
+
+  it("includes budgetWarning when combined spend across same-name categories exceeds combined budget", async () => {
+    // Two "ຄ່າທີ່ພັກ" rows each with 7 700 000 allocated → combined 15 400 000
+    // Spent: cat 5 = 12 000 000, cat 6 = 5 000 000 → combined 17 000 000 > 15 400 000
+    state.expenseRow = makeExpenseRow({ categoryId: 5 });
+    state.categoryName = "ຄ່າທີ່ພັກ";
+    state.hasCategoryId = true;
+    state.spentCategoryRows = [
+      { categoryId: 5, total: 12000000 },
+      { categoryId: 6, total: 5000000 },
+    ];
+    state.sameNameCategoryRows = [
+      { id: 5, allocatedAmount: 7700000, rateSnapshot: 1 },
+      { id: 6, allocatedAmount: 7700000, rateSnapshot: 1 },
+    ];
+
+    const res = await request(app)
+      .post(BASE_ROUTE)
+      .send({ ...VALID_BODY, categoryId: 5 });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toHaveProperty("budgetWarning");
+    expect(res.body.budgetWarning).toMatchObject({
+      categoryName: "ຄ່າທີ່ພັກ",
+      allocatedLak: 15400000,
+      actualLak: 17000000,
+      overageAmountLak: 1600000,
+    });
   });
 
   // -------------------------------------------------------------------------

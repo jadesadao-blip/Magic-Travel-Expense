@@ -323,24 +323,31 @@ router.post(
       responseBody.warning = { code: "DATE_OUTSIDE_TRIP_RANGE" };
     }
 
-    if (expense.categoryId != null) {
+    if (expense.categoryId != null && cName) {
       const catSpentMap = await spentByCategories(trip.id);
-      const [cat] = await db
+      const sameName = await db
         .select({
-          categoryName: budgetCategoriesTable.categoryName,
+          id: budgetCategoriesTable.id,
           allocatedAmount: budgetCategoriesTable.allocatedAmount,
           rateSnapshot: budgetCategoriesTable.rateSnapshot,
         })
         .from(budgetCategoriesTable)
-        .where(eq(budgetCategoriesTable.id, expense.categoryId));
-      if (cat) {
-        const allocatedLak = Number(cat.allocatedAmount) * (cat.rateSnapshot ?? 1);
-        const actualLak = catSpentMap.get(expense.categoryId) ?? 0;
-        const warning = computeBudgetWarning({
-          categoryName: cat.categoryName,
-          allocatedLak,
-          actualLak,
-        });
+        .where(
+          and(
+            eq(budgetCategoriesTable.tripId, trip.id),
+            eq(budgetCategoriesTable.categoryName, cName),
+          ),
+        );
+      if (sameName.length > 0) {
+        const allocatedLak = sameName.reduce(
+          (sum, r) => sum + Number(r.allocatedAmount) * (r.rateSnapshot ?? 1),
+          0,
+        );
+        const actualLak = sameName.reduce(
+          (sum, r) => sum + (catSpentMap.get(r.id) ?? 0),
+          0,
+        );
+        const warning = computeBudgetWarning({ categoryName: cName, allocatedLak, actualLak });
         if (warning) responseBody.budgetWarning = warning;
       }
     }
@@ -558,24 +565,31 @@ router.patch(
     };
     const patchResponseBody: PatchResponseBody = { ...patchParsed };
 
-    if (updated.categoryId != null) {
+    if (updated.categoryId != null && cName) {
       const catSpentMap = await spentByCategories(trip.id);
-      const [cat] = await db
+      const sameName = await db
         .select({
-          categoryName: budgetCategoriesTable.categoryName,
+          id: budgetCategoriesTable.id,
           allocatedAmount: budgetCategoriesTable.allocatedAmount,
           rateSnapshot: budgetCategoriesTable.rateSnapshot,
         })
         .from(budgetCategoriesTable)
-        .where(eq(budgetCategoriesTable.id, updated.categoryId));
-      if (cat) {
-        const allocatedLak = Number(cat.allocatedAmount) * (cat.rateSnapshot ?? 1);
-        const actualLak = catSpentMap.get(updated.categoryId) ?? 0;
-        const warning = computeBudgetWarning({
-          categoryName: cat.categoryName,
-          allocatedLak,
-          actualLak,
-        });
+        .where(
+          and(
+            eq(budgetCategoriesTable.tripId, trip.id),
+            eq(budgetCategoriesTable.categoryName, cName),
+          ),
+        );
+      if (sameName.length > 0) {
+        const allocatedLak = sameName.reduce(
+          (sum, r) => sum + Number(r.allocatedAmount) * (r.rateSnapshot ?? 1),
+          0,
+        );
+        const actualLak = sameName.reduce(
+          (sum, r) => sum + (catSpentMap.get(r.id) ?? 0),
+          0,
+        );
+        const warning = computeBudgetWarning({ categoryName: cName, allocatedLak, actualLak });
         if (warning) patchResponseBody.budgetWarning = warning;
       }
     }

@@ -96,9 +96,14 @@ const state = vi.hoisted(() => ({
   // #6 when hasNoBillLimit shifts the count).
   spentCategoryRows: [] as Array<{ categoryId: number | null; total: number }>,
 
-  // allocatedAmount returned by the budget category allocation select.
+  // allocatedAmount returned by the budget category allocation select for the
+  // single-category (default) case. Ignored when sameNameCategoryRows is non-null.
   // Defaults to 500 000; set to 0 to exercise the zero-allocation branch.
   categoryAllocatedAmount: 500000,
+
+  // When non-null, overrides the default single-row return for select #6
+  // (all same-name budget categories). Set this in multi-row tests.
+  sameNameCategoryRows: null as null | Array<{ id: number; allocatedAmount: number; rateSnapshot: number }>,
 
   // Call counters reset in beforeEach
   selectCallCount: 0,
@@ -231,14 +236,12 @@ vi.mock("@workspace/db", () => ({
                   // spentByCategories (consumed via .groupBy())
                   result = state.spentCategoryRows;
                 } else if (state.hasCategoryId && state.selectCallCount === budgetAllocCallNum) {
-                  // budget category allocation
-                  result = state.categoryName
-                    ? [{
-                        categoryName: state.categoryName,
-                        allocatedAmount: state.categoryAllocatedAmount,
-                        rateSnapshot: 1,
-                      }]
-                    : [];
+                  // all same-name budget categories for aggregation (replaces single-row lookup)
+                  result = state.sameNameCategoryRows !== null
+                    ? state.sameNameCategoryRows
+                    : state.categoryName
+                      ? [{ id: 5, allocatedAmount: state.categoryAllocatedAmount, rateSnapshot: 1 }]
+                      : [];
                 } else {
                   result = [];
                 }
@@ -394,6 +397,7 @@ describe("PATCH /api/expenses/:expenseId", () => {
     state.hasCategoryId = false;
     state.spentCategoryRows = [];
     state.categoryAllocatedAmount = 500000;
+    state.sameNameCategoryRows = null;
   });
 
   // -------------------------------------------------------------------------
@@ -898,6 +902,64 @@ describe("PATCH /api/expenses/:expenseId", () => {
       actualLak: 50000,
       overageAmountLak: 50000,
       overagePercent: 100,
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Budget warning — multi-row same-name aggregation
+  // -------------------------------------------------------------------------
+
+  it("omits budgetWarning when combined spend across same-name categories is within combined budget (PATCH)", async () => {
+    // Two "ຄ່າທີ່ພັກ" rows each with 7 700 000 allocated → combined 15 400 000
+    // Spent: cat 5 = 7 700 000, cat 6 = 4 700 000 → combined 12 400 000 < 15 400 000
+    state.existingExpenseRow = makeExpenseRow({ categoryId: 5 });
+    state.updatedExpenseRow = makeExpenseRow({ categoryId: 5, description: "Stay" });
+    state.hasCategoryId = true;
+    state.categoryName = "ຄ່າທີ່ພັກ";
+    state.spentCategoryRows = [
+      { categoryId: 5, total: 7700000 },
+      { categoryId: 6, total: 4700000 },
+    ];
+    state.sameNameCategoryRows = [
+      { id: 5, allocatedAmount: 7700000, rateSnapshot: 1 },
+      { id: 6, allocatedAmount: 7700000, rateSnapshot: 1 },
+    ];
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ description: "Stay" });
+
+    expect(res.status).toBe(200);
+    expect(res.body).not.toHaveProperty("budgetWarning");
+  });
+
+  it("includes budgetWarning when combined spend across same-name categories exceeds combined budget (PATCH)", async () => {
+    // Two "ຄ່າທີ່ພັກ" rows each with 7 700 000 allocated → combined 15 400 000
+    // Spent: cat 5 = 12 000 000, cat 6 = 5 000 000 → combined 17 000 000 > 15 400 000
+    state.existingExpenseRow = makeExpenseRow({ categoryId: 5 });
+    state.updatedExpenseRow = makeExpenseRow({ categoryId: 5, description: "Stay" });
+    state.hasCategoryId = true;
+    state.categoryName = "ຄ່າທີ່ພັກ";
+    state.spentCategoryRows = [
+      { categoryId: 5, total: 12000000 },
+      { categoryId: 6, total: 5000000 },
+    ];
+    state.sameNameCategoryRows = [
+      { id: 5, allocatedAmount: 7700000, rateSnapshot: 1 },
+      { id: 6, allocatedAmount: 7700000, rateSnapshot: 1 },
+    ];
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ description: "Stay" });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty("budgetWarning");
+    expect(res.body.budgetWarning).toMatchObject({
+      categoryName: "ຄ່າທີ່ພັກ",
+      allocatedLak: 15400000,
+      actualLak: 17000000,
+      overageAmountLak: 1600000,
     });
   });
 });
