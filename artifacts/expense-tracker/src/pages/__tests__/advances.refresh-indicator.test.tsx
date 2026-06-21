@@ -250,4 +250,36 @@ describe("AdvancesPage — useQuery error path", () => {
 
     expect(refetch).toHaveBeenCalledTimes(1);
   });
+
+  it("disables the retry button while a refetch is in progress", () => {
+    mockUseQuery.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      error: new Error("Server error"),
+      isFetching: true,
+      dataUpdatedAt: 0,
+      refetch: vi.fn(),
+    });
+    render(<AdvancesPage />);
+
+    const btn = screen.getByTestId("advances-retry-button");
+    expect(btn).toBeDisabled();
+  });
+
+  it("shows the loading label on the retry button while a refetch is in progress", () => {
+    mockUseQuery.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      error: new Error("Server error"),
+      isFetching: true,
+      dataUpdatedAt: 0,
+      refetch: vi.fn(),
+    });
+    render(<AdvancesPage />);
+
+    const btn = screen.getByTestId("advances-retry-button");
+    expect(btn).toHaveTextContent("ກຳລັງໂຫຼດ…");
+  });
 });
