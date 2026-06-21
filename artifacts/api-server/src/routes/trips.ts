@@ -1027,13 +1027,17 @@ async function buildTimeline(trip: Trip) {
       categoryName ?? null,
       attMap.get(expense.id) ?? [],
     );
-    const key = expense.expenseDate;
+    // Pre-trip expenses (dayNumber === 0) share a single "pre-trip" group.
+    // In-trip expenses are keyed by date so each calendar day gets its own group.
+    const key = serialized.dayNumber === 0 ? "pre-trip" : expense.expenseDate;
     if (!dayMap.has(key)) {
       dayMap.set(key, {
         dayNumber: serialized.dayNumber,
+        // For the pre-trip group use the first (earliest) expense date encountered.
+        // Expenses are sorted expenseDate ASC so this will always be the earliest.
         date: expense.expenseDate,
         totalLak: 0,
-        dailyBudget,
+        dailyBudget: serialized.dayNumber === 0 ? 0 : dailyBudget,
         expenses: [],
       });
     }

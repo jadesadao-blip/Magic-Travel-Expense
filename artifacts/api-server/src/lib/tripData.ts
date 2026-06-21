@@ -22,7 +22,7 @@ export function dayNumberFor(startDate: string, expenseDate: string): number {
   const start = new Date(`${startDate}T00:00:00Z`).getTime();
   const cur = new Date(`${expenseDate}T00:00:00Z`).getTime();
   const diff = Math.floor((cur - start) / (1000 * 60 * 60 * 24));
-  return diff >= 0 ? diff + 1 : 1;
+  return diff >= 0 ? diff + 1 : 0;
 }
 
 /**

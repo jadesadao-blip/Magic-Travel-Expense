@@ -1890,22 +1890,46 @@ export default function TripDetail() {
                       </div>
 
                       {/* Stats row */}
-                      <div className="flex justify-between items-center">
-                        <span className="text-[10px]" data-testid={`cat-remaining-${catN}`}>
-                          {isCatOver
-                            ? <span className="text-destructive font-semibold">▲ ເກີນ {formatMoney(g.spent - g.allocLak)}</span>
-                            : <span className="text-muted-foreground">ເຫຼືອ {formatMoney(remaining)}</span>}
-                        </span>
-                        <span className="text-[10px] text-muted-foreground/70 tabular-nums font-mono">
-                          {Math.round(rawPct)}% · {g.mixedCurrency || g.currency === "LAK" ? (
-                            formatMoney(g.allocLak)
-                          ) : (
-                            <>
-                              <span className="text-foreground/70 font-semibold">{fmtFcy(g.allocAmount, g.currency)}</span>
-                              <span className="text-muted-foreground/40"> ≈ {formatMoneyCompact(g.allocLak)}</span>
-                            </>
+                      <div className="flex justify-between items-end">
+                        <span data-testid={`cat-remaining-${catN}`}>
+                          {(!g.mixedCurrency && g.currency !== "LAK" && g.allocLak > 0) ? (() => {
+                            const rate = g.allocAmount / g.allocLak;
+                            if (isCatOver) {
+                              const overLak = g.spent - g.allocLak;
+                              const overOrig = overLak * rate;
+                              return (
+                                <span className="flex flex-col items-start leading-tight">
+                                  <span className="text-destructive font-semibold text-[11px]">▲ ເກີນ {fmtFcy(overOrig, g.currency)} {g.currency}</span>
+                                  <span className="text-[9px] text-muted-foreground tabular-nums">≈ {formatMoney(overLak)}</span>
+                                </span>
+                              );
+                            }
+                            const remainingOrig = remaining * rate;
+                            return (
+                              <span className="flex flex-col items-start leading-tight">
+                                <span className="text-muted-foreground text-[11px]">ເຫຼືອ {fmtFcy(remainingOrig, g.currency)} {g.currency}</span>
+                                <span className="text-[9px] text-muted-foreground/60 tabular-nums">≈ {formatMoney(remaining)}</span>
+                              </span>
+                            );
+                          })() : (
+                            <span className="text-[10px]">
+                              {isCatOver
+                                ? <span className="text-destructive font-semibold">▲ ເກີນ {formatMoney(g.spent - g.allocLak)}</span>
+                                : <span className="text-muted-foreground">ເຫຼືອ {formatMoney(remaining)}</span>}
+                            </span>
                           )}
                         </span>
+                        {(!g.mixedCurrency && g.currency !== "LAK") ? (
+                          <span className="flex flex-col items-end leading-tight">
+                            <span className="text-[9px] text-muted-foreground/60 font-mono tabular-nums">{Math.round(rawPct)}%</span>
+                            <span className="text-[11px] text-foreground/80 font-semibold tabular-nums">{fmtFcy(g.allocAmount, g.currency)} {g.currency}</span>
+                            <span className="text-[9px] text-muted-foreground/60 tabular-nums">≈ {formatMoneyCompact(g.allocLak)}</span>
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-muted-foreground/70 tabular-nums font-mono">
+                            {Math.round(rawPct)}% · {formatMoney(g.allocLak)}
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -2052,7 +2076,7 @@ export default function TripDetail() {
                         : "border-border/50 text-muted-foreground hover:bg-muted/40"
                     }`}
                   >
-                    ມື້ {d.dayNumber}
+                    {d.dayNumber === 0 ? "ກ່ອນເດີນທາງ" : `ມື້ ${d.dayNumber}`}
                   </button>
                 ))}
               </div>
@@ -2119,18 +2143,26 @@ export default function TripDetail() {
                   {/* Day header — sticky */}
                   <div className="flex justify-between items-center sticky top-[68px] bg-background/95 py-2 z-10 backdrop-blur-sm border-b border-border/20">
                     <div className="flex items-center gap-2">
-                      {day.dailyBudget > 0 ? (
-                        <span
-                          className={`inline-block w-2 h-2 rounded-full shrink-0 ${statusConfig.dot}`}
-                          data-testid={`day-status-dot-${day.dayNumber}`}
-                        />
+                      {day.dayNumber === 0 ? (
+                        <Badge variant="outline" className="font-bold text-xs text-muted-foreground border-muted-foreground/40">
+                          ຈ່າຍລ່ວງໜ້າ (ກ່ອນເດີນທາງ)
+                        </Badge>
                       ) : (
-                        <span className="inline-block w-2 h-2 rounded-full shrink-0 bg-muted-foreground/40" />
+                        <>
+                          {day.dailyBudget > 0 ? (
+                            <span
+                              className={`inline-block w-2 h-2 rounded-full shrink-0 ${statusConfig.dot}`}
+                              data-testid={`day-status-dot-${day.dayNumber}`}
+                            />
+                          ) : (
+                            <span className="inline-block w-2 h-2 rounded-full shrink-0 bg-muted-foreground/40" />
+                          )}
+                          <Badge variant="secondary" className="font-bold text-xs">ມື້ທີ {day.dayNumber}</Badge>
+                          <span className="text-[10px] text-muted-foreground">
+                            {format(parseLocalDate(day.date), "dd/MM/yyyy")}
+                          </span>
+                        </>
                       )}
-                      <Badge variant="secondary" className="font-bold text-xs">ມື້ທີ {day.dayNumber}</Badge>
-                      <span className="text-[10px] text-muted-foreground">
-                        {format(parseLocalDate(day.date), "dd/MM/yyyy")}
-                      </span>
                     </div>
                     <div className="flex items-center gap-2 text-xs">
                       {dayOnlyFcy ? (
@@ -2147,7 +2179,7 @@ export default function TripDetail() {
                           {formatMoney(day.totalLak)}
                         </span>
                       )}
-                      {day.dailyBudget > 0 && (
+                      {day.dayNumber !== 0 && day.dailyBudget > 0 && (
                         <span
                           className={`flex items-center gap-0.5 font-semibold tabular-nums ${statusConfig.text}`}
                           data-testid={`day-remaining-${day.dayNumber}`}
@@ -2159,8 +2191,8 @@ export default function TripDetail() {
                     </div>
                   </div>
 
-                  {/* Day budget bar */}
-                  {day.dailyBudget > 0 && (
+                  {/* Day budget bar — not shown for pre-trip group */}
+                  {day.dayNumber !== 0 && day.dailyBudget > 0 && (
                     <div
                       className="h-1 w-full bg-muted rounded-full overflow-hidden"
                       data-testid={`day-budget-bar-${day.dayNumber}`}

@@ -415,6 +415,55 @@ describe("GET /api/trips/:tripId/timeline", () => {
     expect([...dayNums].sort((a: number, b: number) => a - b)).toEqual(dayNums);
   });
 
+  // -------------------------------------------------------------------------
+  // Pre-trip grouping — expenses before trip.startDate get dayNumber 0
+  // -------------------------------------------------------------------------
+
+  it("groups pre-trip expenses (before startDate) into dayNumber 0 and places them first", async () => {
+    // Trip starts 2025-06-01; two pre-trip dates (May 29 & May 31) must merge
+    // into a single dayNumber-0 group; the in-trip expense stays in day 1.
+    state.expenseRows = [
+      { expense: makeExpenseRow({ id: 5, expenseDate: "2025-05-29", amountLak: 1000 }), categoryName: null },
+      { expense: makeExpenseRow({ id: 8, expenseDate: "2025-05-31", amountLak: 2000 }), categoryName: null },
+      { expense: makeExpenseRow({ id: 10, expenseDate: "2025-06-01", amountLak: 5000 }), categoryName: null },
+    ];
+
+    const res = await request(app).get(TIMELINE_ROUTE);
+
+    expect(res.status).toBe(200);
+    // Two groups: pre-trip (day 0) and day 1.
+    expect(res.body).toHaveLength(2);
+    expect(res.body[0].dayNumber).toBe(0);
+    expect(res.body[1].dayNumber).toBe(1);
+    // Pre-trip group date is the earliest pre-trip expense date.
+    expect(res.body[0].date.slice(0, 10)).toBe("2025-05-29");
+    // Both pre-trip expenses are merged into the single day-0 group.
+    expect(res.body[0].expenses).toHaveLength(2);
+    expect(res.body[0].expenses.map((e: { id: number }) => e.id)).toEqual([5, 8]);
+    // totalLak is the sum of both pre-trip expenses.
+    expect(res.body[0].totalLak).toBe(3000);
+    // Pre-trip group has no daily budget.
+    expect(res.body[0].dailyBudget).toBe(0);
+    // Day 1 is still the trip start date.
+    expect(res.body[1].date.slice(0, 10)).toBe("2025-06-01");
+    expect(res.body[1].expenses.map((e: { id: number }) => e.id)).toEqual([10]);
+  });
+
+  it("returns only a pre-trip group (dayNumber 0) when all expenses precede startDate", async () => {
+    state.expenseRows = [
+      { expense: makeExpenseRow({ id: 1, expenseDate: "2025-05-28", amountLak: 500 }), categoryName: null },
+      { expense: makeExpenseRow({ id: 2, expenseDate: "2025-05-30", amountLak: 700 }), categoryName: null },
+    ];
+
+    const res = await request(app).get(TIMELINE_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(1);
+    expect(res.body[0].dayNumber).toBe(0);
+    expect(res.body[0].expenses).toHaveLength(2);
+    expect(res.body[0].dailyBudget).toBe(0);
+  });
+
   it("returns an empty array when the trip has no expenses", async () => {
     state.expenseRows = [];
 

@@ -67,9 +67,9 @@ describe("dayNumberFor", () => {
     expect(dayNumberFor("2025-01-01", "2025-01-31")).toBe(31);
   });
 
-  it("clamps to day 1 when the expense date is before the trip start", () => {
-    expect(dayNumberFor("2025-06-10", "2025-06-08")).toBe(1);
-    expect(dayNumberFor("2025-06-10", "2025-01-01")).toBe(1);
+  it("returns 0 (pre-trip) when the expense date is before the trip start", () => {
+    expect(dayNumberFor("2025-06-10", "2025-06-08")).toBe(0);
+    expect(dayNumberFor("2025-06-10", "2025-01-01")).toBe(0);
   });
 
   it("handles month and year boundaries correctly", () => {
