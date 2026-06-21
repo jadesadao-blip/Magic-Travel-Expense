@@ -8,6 +8,7 @@ import {
   getGetTripTimelineQueryKey,
   getGetTripQueryKey,
   getGetTripSummaryQueryKey,
+  getInfiniteListTripsQueryKey,
   customFetch,
 } from "@workspace/api-client-react";
 import type { TripDetail, Expense } from "@workspace/api-client-react";
@@ -373,6 +374,9 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
       queryClient.invalidateQueries({ queryKey: getGetTripQueryKey(trip.id) });
       queryClient.invalidateQueries({
         queryKey: getGetTripSummaryQueryKey(trip.id),
+      });
+      queryClient.invalidateQueries({
+        queryKey: getInfiniteListTripsQueryKey(),
       });
 
       if (!isEditMode) reset();

@@ -2,6 +2,7 @@ import {
   getGetSettlementPreviewQueryKey,
   getGetTripQueryKey,
   getGetTripSummaryQueryKey,
+  getInfiniteListTripsQueryKey,
   useDeleteExpense,
   useGetSettlementPreview,
   useGetTrip,
@@ -173,6 +174,7 @@ export default function TripSummaryScreen() {
         queryClient.invalidateQueries({ queryKey: getGetTripSummaryQueryKey(Number(tripId)) });
         queryClient.invalidateQueries({ queryKey: getGetTripQueryKey(Number(tripId)) });
         queryClient.invalidateQueries({ queryKey: getGetSettlementPreviewQueryKey(Number(tripId)) });
+        queryClient.invalidateQueries({ queryKey: getInfiniteListTripsQueryKey() });
       },
       onError: () => {
         setDeletingExpenseId(null);

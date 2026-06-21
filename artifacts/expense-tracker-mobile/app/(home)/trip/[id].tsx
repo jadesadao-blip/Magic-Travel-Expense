@@ -9,6 +9,7 @@ import {
   getGetTripTimelineQueryKey,
   getGetTripSummaryQueryKey,
   customFetch,
+  getInfiniteListTripsQueryKey,
 } from "@workspace/api-client-react";
 import type { Expense, TripDetail, TripSummarySettlement } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
@@ -820,6 +821,9 @@ export default function TripDetailScreen() {
         queryClient.invalidateQueries({
           queryKey: getGetTripSummaryQueryKey(tripId),
         });
+        queryClient.invalidateQueries({
+          queryKey: getInfiniteListTripsQueryKey(),
+        });
         if (Platform.OS !== "web") {
           Alert.alert("ສຳເລັດ", "ລຶບລາຍຈ່າຍແລ້ວ");
         }
@@ -832,6 +836,9 @@ export default function TripDetailScreen() {
         });
         queryClient.invalidateQueries({
           queryKey: getGetTripSummaryQueryKey(tripId),
+        });
+        queryClient.invalidateQueries({
+          queryKey: getInfiniteListTripsQueryKey(),
         });
         if (Platform.OS === "web") {
           window.alert("ບໍ່ສາມາດລຶບລາຍຈ່າຍໄດ້");
