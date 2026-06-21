@@ -45,11 +45,52 @@ function ensureStorageStateFiles() {
   }
 }
 
+/**
+ * Shared workspace libs (lib/db, lib/dates, lib/api-zod,
+ * lib/integrations-gemini-ai) are TypeScript composite projects whose dist/
+ * must exist before esbuild can bundle the API server.  On a clean checkout
+ * none of the dist/ directories are present, so we pre-build them here with
+ * `tsc -b` (which is incremental and is a no-op when dist/ is already fresh).
+ */
+const SHARED_LIBS = ["lib/db", "lib/dates", "lib/api-zod", "lib/integrations-gemini-ai"];
+
+function buildSharedLibs(workspaceRoot) {
+  for (const lib of SHARED_LIBS) {
+    const libDir = path.resolve(workspaceRoot, lib);
+    const libDist = path.join(libDir, "dist");
+    console.log(`[global-setup] Building shared lib: ${lib}…`);
+    try {
+      execSync("npx tsc -b tsconfig.json", {
+        cwd: libDir,
+        stdio: "inherit",
+        env: { ...process.env, NODE_ENV: "development" },
+      });
+    } catch (err) {
+      if (fs.existsSync(libDist)) {
+        console.warn(
+          `[global-setup] tsc -b failed for ${lib} but dist/ exists — ` +
+            "continuing with stale build. Error: " +
+            err.message,
+        );
+      } else {
+        throw new Error(
+          `[global-setup] tsc -b failed for ${lib} and no dist/ found. ` +
+            "Cannot build the API server. Original error: " +
+            err.message,
+        );
+      }
+    }
+  }
+  console.log("[global-setup] Shared lib builds complete.");
+}
+
 async function globalSetup() {
   ensureStorageStateFiles();
 
   const workspaceRoot = path.resolve(__dirname, "../../..");
   const apiServerDir = path.resolve(workspaceRoot, "artifacts/api-server");
+
+  buildSharedLibs(workspaceRoot);
 
   console.log("[global-setup] Building API server…");
 
