@@ -6,6 +6,7 @@
  *  - Does not render the per-diem data section on error
  *  - Does not render skeleton placeholders on error
  *  - Renders the section heading even on error
+ *  - Renders a retry button that calls refetch when clicked
  *
  * A regression here would silently leave users with a blank per-diem section
  * when the data fetch fails.
@@ -15,7 +16,7 @@
 
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -52,6 +53,28 @@ vi.mock("@/components/ui/skeleton", () => ({
   Skeleton: () => <div data-testid="skeleton" />,
 }));
 
+vi.mock("@/components/ui/button", () => ({
+  Button: ({
+    children,
+    onClick,
+    disabled,
+    variant,
+    className,
+    ...rest
+  }: {
+    children: React.ReactNode;
+    onClick?: () => void;
+    disabled?: boolean;
+    variant?: string;
+    className?: string;
+    [key: string]: unknown;
+  }) => (
+    <button onClick={onClick} disabled={disabled} data-variant={variant} className={className} {...rest}>
+      {children}
+    </button>
+  ),
+}));
+
 vi.mock("date-fns", () => ({
   format: (_d: Date, fmt: string) => fmt,
   parseISO: (s: string) => new Date(s),
@@ -82,6 +105,7 @@ const baseOk = {
   data: undefined,
   isLoading: false,
   isError: false,
+  refetch: vi.fn(),
 };
 
 // ---------------------------------------------------------------------------
@@ -122,6 +146,26 @@ describe("PerDiemSection — error state", () => {
     renderSection();
     expect(screen.queryByTestId("skeleton")).not.toBeInTheDocument();
   });
+
+  it("renders a retry button in the error fallback", () => {
+    mockUseGetTripPerDiem.mockReturnValue({ ...baseOk, isError: true });
+    renderSection();
+    expect(screen.getByTestId("per-diem-retry-button")).toBeInTheDocument();
+  });
+
+  it("retry button label is ລອງໃໝ່", () => {
+    mockUseGetTripPerDiem.mockReturnValue({ ...baseOk, isError: true });
+    renderSection();
+    expect(screen.getByTestId("per-diem-retry-button")).toHaveTextContent("ລອງໃໝ່");
+  });
+
+  it("calls refetch when the retry button is clicked", () => {
+    const refetch = vi.fn().mockResolvedValue(undefined);
+    mockUseGetTripPerDiem.mockReturnValue({ ...baseOk, isError: true, refetch });
+    renderSection();
+    fireEvent.click(screen.getByTestId("per-diem-retry-button"));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("PerDiemSection — loading state (regression guard)", () => {
@@ -134,5 +178,11 @@ describe("PerDiemSection — loading state (regression guard)", () => {
     renderSection();
     expect(screen.getByTestId("skeleton")).toBeInTheDocument();
     expect(screen.queryByTestId("per-diem-error")).not.toBeInTheDocument();
+  });
+
+  it("does not render the retry button while loading", () => {
+    mockUseGetTripPerDiem.mockReturnValue({ ...baseOk, isLoading: true });
+    renderSection();
+    expect(screen.queryByTestId("per-diem-retry-button")).not.toBeInTheDocument();
   });
 });
