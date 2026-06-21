@@ -783,6 +783,13 @@ export default function TripDetailScreen() {
     queryFn: () => customFetch<TripStatusHistoryItem[]>(`/api/trips/${tripId}/history`),
   });
 
+  const latestRejectionNote = useMemo(() => {
+    const entries = statusHistory.filter(
+      (item) => item.toStatus === "REJECTED" && item.note,
+    );
+    return entries.length > 0 ? (entries[entries.length - 1].note ?? null) : null;
+  }, [statusHistory]);
+
   const toastOpacity = useRef(new Animated.Value(0)).current;
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -1130,15 +1137,15 @@ export default function TripDetailScreen() {
         </View>
 
         {trip.status === "REJECTED" && (
-          <View style={s.rejectionBanner}>
+          <View testID="rejection-banner" style={s.rejectionBanner}>
             <View style={s.rejectionHeader}>
               <Feather name="alert-triangle" size={16} color={colors.destructive} />
-              <Text style={s.rejectionTitle}>ໃບຄຳຮ້ອງຖືກຕີກັບ — ຕ້ອງແກ້ໄຂ</Text>
+              <Text style={s.rejectionTitle}>ຕ້ອງແກ້ໄຂ — Needs revision</Text>
             </View>
-            {trip.rejectionNote ? (
+            {latestRejectionNote ? (
               <View style={s.rejectionNoteBox}>
                 <Text style={s.rejectionNoteLabel}>ຄຳເຫັນຈາກຜູ້ອະນຸມັດ</Text>
-                <Text style={s.rejectionNoteText}>{trip.rejectionNote}</Text>
+                <Text testID="rejection-note-text" style={s.rejectionNoteText}>{latestRejectionNote}</Text>
               </View>
             ) : (
               <Text style={s.rejectionHint}>

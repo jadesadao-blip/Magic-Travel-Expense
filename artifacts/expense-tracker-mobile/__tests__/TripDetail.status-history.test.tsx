@@ -5,14 +5,22 @@
  *
  * Also verifies the inverse: when the API returns [] the panel is NOT rendered.
  *
+ * Also verifies that the rejection banner (testID="rejection-banner") appears
+ * with the rejection note text when trip.status === "REJECTED" and the latest
+ * history entry with toStatus==="REJECTED" has a non-null note.
+ *
  * Strategy
  * --------
  * We mock:
- *   - useGetTrip   → returns a loaded ACTIVE trip so the component renders past
+ *   - useGetTrip   → returns a loaded trip so the component renders past
  *                    the skeleton/error guards
  *   - useQuery     → intercepts the ["trip-status-history", tripId] call and
- *                    returns mockHistoryData (swapped per suite)
+ *                    returns mockCurrentHistory (swapped per suite)
  *   - All other hooks needed by the screen so render completes without errors
+ *
+ * A pair of `mock*` variables lets individual describe blocks swap the trip and
+ * history data without re-registering module mocks. Jest allows `mock`-prefixed
+ * variables (case-insensitive) inside jest.mock() factories.
  *
  * Assertions
  *   ✓ testID="trip-status-history" panel is present when history items exist
@@ -20,21 +28,13 @@
  *   ✓ toStatus label "ກຳລັງເດີນທາງ" (ACTIVE) is visible
  *   ✓ second entry toStatus "ລໍຖ້າອະນຸມັດ" (SUBMITTED) is visible
  *   ✓ panel is absent when the API returns an empty history array
+ *   ✓ rejection-banner appears when trip is REJECTED and history has a note
+ *   ✓ rejection note text is displayed inside the banner
+ *   ✓ "Needs revision" heading is shown in the banner
+ *   ✓ no rejection-banner when trip is ACTIVE
  */
 
-// ── module mocks (must precede any component import) ──────────────────────────
-
-// Mutable reference captured by the useQuery mock factory below.
-// Each suite assigns the value it needs in beforeEach.
-let mockHistoryData: Array<{
-  id: number;
-  tripId: number;
-  fromStatus: string;
-  toStatus: string;
-  changedByName: string;
-  createdAt: string;
-  note: null | string;
-}> = [];
+// ── shared constants ──────────────────────────────────────────────────────────
 
 const HISTORY_ITEMS = [
   {
@@ -57,6 +57,19 @@ const HISTORY_ITEMS = [
   },
 ];
 
+const REJECTION_HISTORY_ITEMS = [
+  ...HISTORY_ITEMS,
+  {
+    id: 3,
+    tripId: 42,
+    fromStatus: "SUBMITTED",
+    toStatus: "REJECTED",
+    changedByName: "Approver",
+    createdAt: "2026-06-06T10:00:00",
+    note: "ກະລຸນາຕື່ມໃບຮັບເງິນສຳລັບທຸກລາຍຈ່າຍ",
+  },
+];
+
 const MOCK_TRIP = {
   id: 42,
   tripName: "Test Trip",
@@ -71,8 +84,22 @@ const MOCK_TRIP = {
   hasOverBudget: false,
 };
 
+const REJECTED_TRIP = { ...MOCK_TRIP, status: "REJECTED" };
+
+// ── module mocks (must precede any component import) ──────────────────────────
+//
+// Jest allows variables prefixed with "mock" (case-insensitive) inside
+// jest.mock() factories. We use these as a mutable switch so individual
+// describe blocks can select the trip/history data they need.
+
+/* eslint-disable prefer-const */
+let mockCurrentTrip: typeof MOCK_TRIP | typeof REJECTED_TRIP = MOCK_TRIP;
+let mockCurrentHistory: typeof HISTORY_ITEMS | typeof REJECTION_HISTORY_ITEMS =
+  HISTORY_ITEMS;
+/* eslint-enable prefer-const */
+
 jest.mock("@workspace/api-client-react", () => ({
-  useGetTrip: () => ({ data: MOCK_TRIP, isLoading: false, refetch: jest.fn() }),
+  useGetTrip: () => ({ data: mockCurrentTrip, isLoading: false, refetch: jest.fn() }),
   useGetTripTimeline: () => ({
     data: [],
     isLoading: false,
@@ -94,7 +121,7 @@ jest.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: jest.fn() }),
   useQuery: ({ queryKey }: { queryKey: unknown[] }) => {
     if (Array.isArray(queryKey) && queryKey[0] === "trip-status-history") {
-      return { data: mockHistoryData };
+      return { data: mockCurrentHistory };
     }
     return { data: [] };
   },
@@ -218,8 +245,9 @@ describe("TripDetailPage — status history panel (history present)", () => {
   });
 
   beforeEach(async () => {
+    mockCurrentTrip = MOCK_TRIP;
+    mockCurrentHistory = HISTORY_ITEMS;
     jest.clearAllMocks();
-    mockHistoryData = HISTORY_ITEMS;
     await act(async () => {
       renderer = create(<TripDetailPage />);
       await flushPromises();
@@ -247,6 +275,11 @@ describe("TripDetailPage — status history panel (history present)", () => {
   it("displays the changedByName for history entries", () => {
     const texts = collectTexts(renderer);
     expect(texts).toContain("Test Manager");
+  });
+
+  it("does not render a rejection-banner when trip status is ACTIVE", () => {
+    const banners = renderer.root.findAllByProps({ testID: "rejection-banner" });
+    expect(banners).toHaveLength(0);
   });
 });
 
@@ -356,18 +389,74 @@ describe("TripDetailPage — status history panel (empty history)", () => {
   });
 
   beforeEach(async () => {
+    mockCurrentTrip = MOCK_TRIP;
+    mockCurrentHistory = [];
     jest.clearAllMocks();
-    mockHistoryData = [];
     await act(async () => {
       renderer = create(<TripDetailPage />);
       await flushPromises();
     });
   });
 
-  it("does not render the trip-status-history panel when history is empty", () => {
+  it("does NOT render the trip-status-history panel when history is empty", () => {
     const historyPanels = renderer.root.findAllByProps({
       testID: "trip-status-history",
     });
-    expect(historyPanels.length).toBe(0);
+    expect(historyPanels).toHaveLength(0);
+  });
+});
+
+describe("TripDetailPage — rejection banner", () => {
+  let renderer: ReturnType<typeof create>;
+
+  beforeAll(() => {
+    const noopAnimation = { start: jest.fn() };
+    jest
+      .spyOn(Animated, "timing")
+      .mockReturnValue(noopAnimation as unknown as Animated.CompositeAnimation);
+    jest
+      .spyOn(Animated, "parallel")
+      .mockReturnValue(noopAnimation as unknown as Animated.CompositeAnimation);
+  });
+
+  afterAll(() => {
+    jest.restoreAllMocks();
+    mockCurrentTrip = MOCK_TRIP;
+    mockCurrentHistory = HISTORY_ITEMS;
+  });
+
+  beforeEach(async () => {
+    mockCurrentTrip = REJECTED_TRIP;
+    mockCurrentHistory = REJECTION_HISTORY_ITEMS;
+    jest.clearAllMocks();
+    await act(async () => {
+      renderer = create(<TripDetailPage />);
+      await flushPromises();
+    });
+  });
+
+  it("renders the rejection-banner when trip status is REJECTED", () => {
+    const banners = renderer.root.findAllByProps({ testID: "rejection-banner" });
+    expect(banners.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('shows the "Needs revision" heading text inside the banner', () => {
+    const texts = collectTexts(renderer);
+    const hasNeedsRevision = texts.some((t) => t.includes("Needs revision"));
+    expect(hasNeedsRevision).toBe(true);
+  });
+
+  it("displays the rejection note text from the latest REJECTED history entry", () => {
+    const noteNodes = renderer.root.findAllByProps({
+      testID: "rejection-note-text",
+    });
+    expect(noteNodes.length).toBeGreaterThanOrEqual(1);
+    const noteText = noteNodes[0].props.children as string;
+    expect(noteText).toBe("ກະລຸນາຕື່ມໃບຮັບເງິນສຳລັບທຸກລາຍຈ່າຍ");
+  });
+
+  it("shows the approver name from the rejection history entry", () => {
+    const texts = collectTexts(renderer);
+    expect(texts).toContain("Approver");
   });
 });
