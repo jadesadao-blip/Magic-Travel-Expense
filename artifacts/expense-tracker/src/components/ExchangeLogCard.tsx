@@ -4,6 +4,8 @@ import { formatAmount, getCurrencySymbol, formatNumberInput, parseNumberInput } 
 import {
   ArrowRight, ArrowLeftRight, Plus, Trash2, Receipt, Loader2, RefreshCcw, ImageIcon, Pencil, X,
 } from "lucide-react";
+import { useLastRefreshed } from "@/hooks/use-refetch-indicator";
+import { RefreshIndicator } from "@/components/RefreshIndicator";
 import {
   useListExchangeLogs,
   getListExchangeLogsQueryKey,
@@ -1055,13 +1057,19 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
   // (the stored settlement record). For any other status, use the live preview.
   const isCleared = tripStatus === "CLEARED";
 
-  const { data: previewData } = useGetSettlementPreview(tripId, {
+  const {
+    data: previewData,
+    isFetching: isPreviewFetching,
+    dataUpdatedAt: previewUpdatedAt,
+  } = useGetSettlementPreview(tripId, {
     query: { queryKey: getGetSettlementPreviewQueryKey(tripId), enabled: !isCleared },
   });
   // Always fetch summary so we have the daily breakdown regardless of trip status.
   const { data: summaryData } = useGetTripSummary(tripId, {
     query: { queryKey: getGetTripSummaryQueryKey(tripId) },
   });
+
+  const settlementRefresh = useLastRefreshed(isPreviewFetching, previewUpdatedAt ?? 0);
 
   const stored = isCleared ? summaryData?.settlement ?? null : null;
   const preview = previewData?.settlement ?? null;
@@ -1159,13 +1167,16 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
       )}
       {view && hasSettlement && (
         <div className="px-4 py-3 border-b border-border/20 bg-primary/3">
-          <p
-            className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2"
-            data-testid="settlement-title"
-            data-stored={view.isStored ? "true" : "false"}
-          >
-            {view.isStored ? "ສະຫຼຸບການສະສາງ" : "ຍອດຄົງເຫຼືອ"}
-          </p>
+          <div className="flex items-center justify-between mb-2">
+            <p
+              className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider"
+              data-testid="settlement-title"
+              data-stored={view.isStored ? "true" : "false"}
+            >
+              {view.isStored ? "ສະຫຼຸບການສະສາງ" : "ຍອດຄົງເຫຼືອ"}
+            </p>
+            <RefreshIndicator {...settlementRefresh} />
+          </div>
           <div className="flex flex-col gap-1.5">
             {view.advanceUsd > 0 && (
               <div className="flex items-center gap-2 text-[11px] flex-wrap">
@@ -1536,11 +1547,18 @@ export default function ExchangeLogCard({ tripId, isLocked, canBypassLock = fals
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
 
-  const { data: logsData, isLoading } = useListExchangeLogs(tripId, {
+  const {
+    data: logsData,
+    isLoading,
+    isFetching: isLogsFetching,
+    dataUpdatedAt: logsUpdatedAt,
+  } = useListExchangeLogs(tripId, {
     query: { enabled: !!tripId, queryKey: getListExchangeLogsQueryKey(tripId) },
   });
   const logs = logsData?.logs ?? [];
   const summary = logsData?.summary ?? [];
+
+  const ledgerRefresh = useLastRefreshed(isLogsFetching, logsUpdatedAt ?? 0);
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: getListExchangeLogsQueryKey(tripId) });
@@ -1551,9 +1569,12 @@ export default function ExchangeLogCard({ tripId, isLocked, canBypassLock = fals
     <>
       <div className="rounded-xl border border-border/50 bg-card overflow-hidden">
         <div className="flex items-center justify-between px-4 py-3 border-b border-border/30">
-          <div>
-            <h3 className="text-sm font-bold">💱 ການແລກເງິນ</h3>
-            <p className="text-[10px] text-muted-foreground mt-0.5">Advance Cash Exchange Log</p>
+          <div className="flex items-center gap-2">
+            <div>
+              <h3 className="text-sm font-bold">💱 ການແລກເງິນ</h3>
+              <p className="text-[10px] text-muted-foreground mt-0.5">Advance Cash Exchange Log</p>
+            </div>
+            <RefreshIndicator {...ledgerRefresh} />
           </div>
           {(!isLocked || canBypassLock) && (
             <button
