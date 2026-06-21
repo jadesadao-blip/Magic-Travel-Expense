@@ -146,7 +146,12 @@ export function getAutoSubItems(
   if (isFlightOrVisa) {
     return participants.map((p) => {
       const stableId = `${p.id}-auto`;
-      const existing = existingSubItems?.find((s) => s.id === stableId);
+      // Match by stableId first (normal recalc); fall back to participant name
+      // so manually-entered amounts survive edit-mode, where loaded sub-items
+      // carry a fresh UUID instead of the `${p.id}-auto` id.
+      const existing =
+        existingSubItems?.find((s) => s.id === stableId) ??
+        existingSubItems?.find((s) => s.description === (p.userName || "—"));
       return {
         id: stableId,
         description: p.userName || "—",
@@ -164,7 +169,12 @@ export function getAutoSubItems(
 
   return participants.flatMap((p): SubItem[] => {
     const stableId = `${p.id}-auto`;
-    const existing = existingSubItems?.find((s) => s.id === stableId);
+    // Match by stableId first (normal recalc); fall back to participant name so
+    // manually-entered amounts (external guests without a rate) survive
+    // edit-mode, where loaded sub-items carry a fresh UUID.
+    const existing =
+      existingSubItems?.find((s) => s.id === stableId) ??
+      existingSubItems?.find((s) => s.description === (p.userName || "—"));
     const isExternal = p.isExternalGuest === true || p.userId === null;
 
     // External / consultant participants carry their own level-equivalent

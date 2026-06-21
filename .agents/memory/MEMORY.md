@@ -40,3 +40,4 @@
 - [Per-diem budget vs actual parity](perdiem-budget-actual-parity.md) — auto per-diem false "over budget" comes from web budget & server actual using DIFFERENT female detection; both must use isFemaleParticipant (gender + Ms/Mrs/Miss); domestic divergence still open.
 - [Advance-cash sub-category dedup](advance-cash-subcategory-dedup.md) — canonical names are Lao-only; legacy bilingual dupes; FK ON DELETE SET NULL cleanup must run pre-traffic + transactional (repoint then delete).
 - [Expense attachments update preserve](expense-attachments-update-preserve.md) — update route delete-then-reinserts ALL attachments when data.attachments present; edit form sends undefined unless changed, else full keep-array ([] clears).
+- [Flight/visa budget wiped on edit](flight-visa-edit-amount-wipe.md) — flight/visa have no auto-calc rate; edit-mode loads rows with fresh UUIDs not `${p.id}-auto`, so amount lookup must fall back to participant name or budget silently resets to ₭0.

@@ -28,6 +28,7 @@ import {
 import type { Participant, SubItem } from "../tripTypes";
 
 const PER_DIEM_CATEGORY = "ອັດຕາກິນຂອງພະນັກງານ";
+const FLIGHT_TICKET_CATEGORY = "ຄ່າປີ້ຍົນໄປ-ກັບ";
 
 function makeParticipant(overrides: Partial<Participant> = {}): Participant {
   return {
@@ -243,5 +244,68 @@ describe("getAutoSubItems — external-guest rows", () => {
     // 3 days × 100,000 with no president reduction.
     expect(amountOf(guest)).toBe(300_000);
     expect(guest.reducedByPresident).toBeUndefined();
+  });
+});
+
+describe("getAutoSubItems — flight/visa amount preservation", () => {
+  it("preserves a manually-entered flight amount on a normal recompute (stableId match)", () => {
+    const participants = [makeParticipant({ id: "p1", userName: "Mr Phou" })];
+    const existing: SubItem[] = [
+      { id: "p1-auto", description: "Mr Phou", rawAmount: "200", currency: "USD", autoCalc: false },
+    ];
+    const items = getAutoSubItems(
+      FLIGHT_TICKET_CATEGORY, participants, 3, "international", "Hanoi", [], existing,
+    );
+    const row = items.find((i) => i.id === "p1-auto")!;
+    expect(row.rawAmount).toBe("200");
+  });
+
+  it("preserves a flight amount in edit-mode where the loaded sub-item carries a fresh UUID (name fallback)", () => {
+    // Edit-mode loads saved rows with `crypto.randomUUID()` ids, NOT the
+    // `${p.id}-auto` stableId — so the lookup must fall back to the
+    // participant name or the flight budget is silently wiped to ₭0.
+    const participants = [
+      makeParticipant({ id: "p1", userName: "Mr Phou" }),
+      makeParticipant({ id: "p2", userName: "Ms Noy", gender: "FEMALE" }),
+    ];
+    const existing: SubItem[] = [
+      { id: "11111111-aaaa-bbbb-cccc-000000000001", description: "Mr Phou", rawAmount: "200", currency: "USD", autoCalc: false },
+      { id: "11111111-aaaa-bbbb-cccc-000000000002", description: "Ms Noy", rawAmount: "100", currency: "USD", autoCalc: false },
+    ];
+    const items = getAutoSubItems(
+      FLIGHT_TICKET_CATEGORY, participants, 3, "international", "Hanoi", [], existing,
+    );
+    expect(items.find((i) => i.id === "p1-auto")!.rawAmount).toBe("200");
+    expect(items.find((i) => i.id === "p2-auto")!.rawAmount).toBe("100");
+  });
+
+  it("leaves a flight row blank when no matching existing sub-item is found", () => {
+    const participants = [makeParticipant({ id: "p1", userName: "Mr Phou" })];
+    const existing: SubItem[] = [
+      { id: "99999999-aaaa-bbbb-cccc-000000000009", description: "Somebody Else", rawAmount: "300", currency: "USD", autoCalc: false },
+    ];
+    const items = getAutoSubItems(
+      FLIGHT_TICKET_CATEGORY, participants, 3, "international", "Hanoi", [], existing,
+    );
+    expect(items.find((i) => i.id === "p1-auto")!.rawAmount).toBe("");
+  });
+
+  it("documents the duplicate-name limit: both rows resolve to the first name match in edit-mode", () => {
+    // KNOWN LIMITATION: when two participants share an identical name and the
+    // loaded rows carry UUIDs (edit-mode), the name fallback matches the first
+    // existing row for both. Stable-id matching avoids this in normal recompute.
+    const participants = [
+      makeParticipant({ id: "p1", userName: "John Doe" }),
+      makeParticipant({ id: "p2", userName: "John Doe" }),
+    ];
+    const existing: SubItem[] = [
+      { id: "aaaaaaaa-0000-0000-0000-000000000001", description: "John Doe", rawAmount: "200", currency: "USD", autoCalc: false },
+      { id: "aaaaaaaa-0000-0000-0000-000000000002", description: "John Doe", rawAmount: "100", currency: "USD", autoCalc: false },
+    ];
+    const items = getAutoSubItems(
+      FLIGHT_TICKET_CATEGORY, participants, 3, "international", "Hanoi", [], existing,
+    );
+    expect(items.find((i) => i.id === "p1-auto")!.rawAmount).toBe("200");
+    expect(items.find((i) => i.id === "p2-auto")!.rawAmount).toBe("200");
   });
 });
