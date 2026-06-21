@@ -414,23 +414,46 @@ export default function TripSummary() {
                 </tr>
               </thead>
               <tbody>
-                {summary.categories.map((cat, i) => (
+                {summary.categories.map((cat, i) => {
+                  const rate = cat.allocatedAmount > 0 ? cat.allocatedAmountLak / cat.allocatedAmount : 0;
+                  const showOrig = cat.currency !== "LAK" && rate > 0;
+                  const spentOrig = rate > 0 ? cat.spentAmount / rate : 0;
+                  const remainingOrig = rate > 0 ? cat.remaining / rate : 0;
+                  return (
                   <tr key={cat.id} className={`border-b border-border/30 ${i % 2 === 0 ? "" : "bg-muted/10"}`}>
-                    <td className="px-3 py-2.5 font-medium">{cat.categoryName}</td>
-                    <td className="px-3 py-2.5 text-right font-num tabular-nums text-muted-foreground">
+                    <td className="px-3 py-2.5 font-medium align-top">
+                      <div>{cat.categoryName}</div>
+                      {cat.subItem && (
+                        <div className="text-xs text-muted-foreground font-normal mt-0.5">{cat.subItem}</div>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-num tabular-nums text-muted-foreground align-top">
                       {cat.currency !== "LAK" ? (
                         <div>
                           <div className="font-bold text-foreground">{fmtOrig(cat.allocatedAmount, cat.currency)}</div>
-                          <div className="text-xs text-muted-foreground/70">= {formatMoney(cat.allocatedAmountLak)}</div>
+                          <div className="text-xs text-muted-foreground/70">≈ {formatMoney(cat.allocatedAmountLak)}</div>
                         </div>
                       ) : formatMoney(cat.allocatedAmountLak)}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-num tabular-nums">{formatMoney(cat.spentAmount)}</td>
-                    <td className={`px-3 py-2.5 text-right font-num font-bold tabular-nums ${cat.remaining < 0 ? "text-destructive" : "text-success"}`}>
-                      {formatMoney(cat.remaining)}
+                    <td className="px-3 py-2.5 text-right font-num tabular-nums align-top">
+                      {showOrig ? (
+                        <div>
+                          <div className="font-bold text-foreground">{fmtOrig(spentOrig, cat.currency)}</div>
+                          <div className="text-xs text-muted-foreground/70">≈ {formatMoney(cat.spentAmount)}</div>
+                        </div>
+                      ) : formatMoney(cat.spentAmount)}
+                    </td>
+                    <td className={`px-3 py-2.5 text-right font-num font-bold tabular-nums align-top ${cat.remaining < 0 ? "text-destructive" : "text-success"}`}>
+                      {showOrig ? (
+                        <div>
+                          <div>{fmtOrig(remainingOrig, cat.currency)}</div>
+                          <div className="text-xs text-muted-foreground/70 font-normal">≈ {formatMoney(cat.remaining)}</div>
+                        </div>
+                      ) : formatMoney(cat.remaining)}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
               <tfoot>
                 <tr className="bg-muted/40 border-t-2 border-border">
