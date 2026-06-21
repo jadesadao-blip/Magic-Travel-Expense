@@ -14,7 +14,7 @@
 
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -150,6 +150,7 @@ vi.mock("@/components/ui/button", () => ({
     variant,
     size,
     className,
+    ...rest
   }: {
     children: React.ReactNode;
     onClick?: () => void;
@@ -157,8 +158,9 @@ vi.mock("@/components/ui/button", () => ({
     variant?: string;
     size?: string;
     className?: string;
+    [key: string]: unknown;
   }) => (
-    <button onClick={onClick} disabled={disabled} data-variant={variant} data-size={size} className={className}>
+    <button onClick={onClick} disabled={disabled} data-variant={variant} data-size={size} className={className} {...rest}>
       {children}
     </button>
   ),
@@ -272,6 +274,7 @@ const baseTimelineOk = {
   isError: false,
   isFetching: false,
   dataUpdatedAt: 0,
+  refetch: vi.fn(),
 };
 
 const baseTripOk = {
@@ -280,6 +283,7 @@ const baseTripOk = {
   isError: false,
   isFetching: false,
   dataUpdatedAt: 0,
+  refetch: vi.fn(),
 };
 
 // ---------------------------------------------------------------------------
@@ -311,6 +315,24 @@ describe("TripDetail — trip fetch error", () => {
     renderDetail();
     expect(screen.queryByTestId("skeleton")).not.toBeInTheDocument();
   });
+
+  it("renders a retry button in the error fallback when the trip fetch fails", () => {
+    mockUseGetTrip.mockReturnValue({ ...baseTripOk, isError: true });
+    mockUseGetTripTimeline.mockReturnValue(baseTimelineOk);
+    renderDetail();
+    expect(screen.getByTestId("trip-detail-retry-button")).toBeInTheDocument();
+  });
+
+  it("calls refetch on both queries when the retry button is clicked after trip fetch error", () => {
+    const refetchTrip = vi.fn().mockResolvedValue(undefined);
+    const refetchTimeline = vi.fn().mockResolvedValue(undefined);
+    mockUseGetTrip.mockReturnValue({ ...baseTripOk, isError: true, refetch: refetchTrip });
+    mockUseGetTripTimeline.mockReturnValue({ ...baseTimelineOk, refetch: refetchTimeline });
+    renderDetail();
+    fireEvent.click(screen.getByTestId("trip-detail-retry-button"));
+    expect(refetchTrip).toHaveBeenCalledTimes(1);
+    expect(refetchTimeline).toHaveBeenCalledTimes(1);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -341,6 +363,24 @@ describe("TripDetail — timeline fetch error", () => {
     mockUseGetTripTimeline.mockReturnValue({ ...baseTimelineOk, isError: true });
     renderDetail();
     expect(screen.queryByTestId("skeleton")).not.toBeInTheDocument();
+  });
+
+  it("renders a retry button in the error fallback when the timeline fetch fails", () => {
+    mockUseGetTrip.mockReturnValue(baseTripOk);
+    mockUseGetTripTimeline.mockReturnValue({ ...baseTimelineOk, isError: true });
+    renderDetail();
+    expect(screen.getByTestId("trip-detail-retry-button")).toBeInTheDocument();
+  });
+
+  it("calls refetch on both queries when the retry button is clicked after timeline fetch error", () => {
+    const refetchTrip = vi.fn().mockResolvedValue(undefined);
+    const refetchTimeline = vi.fn().mockResolvedValue(undefined);
+    mockUseGetTrip.mockReturnValue({ ...baseTripOk, refetch: refetchTrip });
+    mockUseGetTripTimeline.mockReturnValue({ ...baseTimelineOk, isError: true, refetch: refetchTimeline });
+    renderDetail();
+    fireEvent.click(screen.getByTestId("trip-detail-retry-button"));
+    expect(refetchTrip).toHaveBeenCalledTimes(1);
+    expect(refetchTimeline).toHaveBeenCalledTimes(1);
   });
 });
 

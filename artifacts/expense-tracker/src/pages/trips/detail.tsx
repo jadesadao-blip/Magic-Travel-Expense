@@ -197,6 +197,7 @@ export default function TripDetail() {
     isError: isErrorTrip,
     isFetching: isFetchingTrip,
     dataUpdatedAt: tripUpdatedAt,
+    refetch: refetchTrip,
   } = useGetTrip(tripId, {
     query: { enabled: !!tripId, queryKey: getGetTripQueryKey(tripId), refetchInterval: 30_000 },
   });
@@ -210,6 +211,7 @@ export default function TripDetail() {
     isError: isErrorTimeline,
     isFetching: isFetchingTimeline,
     dataUpdatedAt: timelineUpdatedAt,
+    refetch: refetchTimeline,
   } = useGetTripTimeline(tripId, {
     query: { enabled: !!tripId, queryKey: getGetTripTimelineQueryKey(tripId), refetchInterval: 30_000 },
   });
@@ -564,6 +566,15 @@ export default function TripDetail() {
         <p className="text-sm text-muted-foreground max-w-xs">
           ເກີດຄວາມຜິດພາດໃນການດຶງຂໍ້ມູນການເດີນທາງ. ກະລຸນາລອງໃໝ່ອີກຄັ້ງ.
         </p>
+        <Button
+          variant="outline"
+          size="sm"
+          className="mt-4"
+          onClick={() => { void refetchTrip(); void refetchTimeline(); }}
+          data-testid="trip-detail-retry-button"
+        >
+          ລອງໃໝ່
+        </Button>
       </div>
     );
   }
