@@ -1505,14 +1505,25 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
   );
 }
 
-function CurrencySummary({ summary }: { summary: ExchangeLogSummaryItem[] }) {
+function CurrencySummary({
+  summary,
+  isFetching,
+  secondsAgo,
+}: {
+  summary: ExchangeLogSummaryItem[];
+  isFetching: boolean;
+  secondsAgo: number;
+}) {
   if (summary.length === 0) return null;
 
   return (
     <div className="px-4 py-3 border-b border-border/30 bg-muted/10">
-      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">
-        ສະຫຼຸບລວມຕາມສະກຸນເງິນ
-      </p>
+      <div className="flex items-center gap-2 mb-2">
+        <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
+          ສະຫຼຸບລວມຕາມສະກຸນເງິນ
+        </p>
+        <RefreshIndicator isFetching={isFetching} secondsAgo={secondsAgo} />
+      </div>
       <div className="flex flex-wrap gap-2">
         {summary.map((item) => {
           const sym = getCurrencySymbol(item.toCurrency);
@@ -1590,7 +1601,13 @@ export default function ExchangeLogCard({ tripId, isLocked, canBypassLock = fals
         </div>
 
         <BalanceSummaryCard tripId={tripId} tripStatus={tripStatus} />
-        {!isLoading && summary.length > 0 && <CurrencySummary summary={summary} />}
+        {!isLoading && summary.length > 0 && (
+          <CurrencySummary
+            summary={summary}
+            isFetching={ledgerRefresh.isFetching}
+            secondsAgo={ledgerRefresh.secondsAgo ?? 0}
+          />
+        )}
 
         {isLoading ? (
           <div className="px-4 py-6 text-center text-sm text-muted-foreground">ກຳລັງໂຫຼດ...</div>
