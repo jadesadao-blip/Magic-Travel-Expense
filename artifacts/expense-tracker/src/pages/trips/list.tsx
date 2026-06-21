@@ -282,7 +282,7 @@ export default function TripsList() {
     ? (debouncedSearch || destFilter)
     : (debouncedSearch || undefined);
 
-  const { data, isLoading, isFetching, dataUpdatedAt } = useTrips({
+  const { data, isLoading, isError, isFetching, dataUpdatedAt } = useTrips({
     page,
     limit,
     status: overBudgetOnly ? undefined : STATUS_PARAM[tab],
@@ -327,6 +327,23 @@ export default function TripsList() {
         {[1, 2, 3].map((i) => (
           <Skeleton key={i} className="h-40 w-full rounded-xl" />
         ))}
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div
+        data-testid="trips-error"
+        className="py-16 flex flex-col items-center justify-center text-center px-4 border border-dashed border-destructive/40 rounded-xl bg-destructive/5"
+      >
+        <div className="w-16 h-16 rounded-full bg-destructive/10 flex items-center justify-center mb-4">
+          <FileX className="w-8 h-8 text-destructive" />
+        </div>
+        <h3 className="text-base font-bold mb-1.5 text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</h3>
+        <p className="text-sm text-muted-foreground max-w-xs">
+          ເກີດຄວາມຜິດພາດໃນການດຶງຂໍ້ມູນການເດີນທາງ. ກະລຸນາລອງໃໝ່ອີກຄັ້ງ.
+        </p>
       </div>
     );
   }

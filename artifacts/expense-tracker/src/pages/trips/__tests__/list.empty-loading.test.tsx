@@ -289,3 +289,37 @@ describe("TripsList — empty state", () => {
     expect(screen.queryByTestId("skeleton")).not.toBeInTheDocument();
   });
 });
+
+// ---------------------------------------------------------------------------
+// Tests: Error state
+// ---------------------------------------------------------------------------
+
+describe("TripsList — error state", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("renders an error message when useTrips returns isError=true", () => {
+    mockUseTrips.mockReturnValue({ data: null, isLoading: false, isError: true });
+    renderList();
+    expect(screen.getByTestId("trips-error")).toBeInTheDocument();
+  });
+
+  it("renders the error heading text when the fetch fails", () => {
+    mockUseTrips.mockReturnValue({ data: null, isLoading: false, isError: true });
+    renderList();
+    expect(screen.getByText("ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ")).toBeInTheDocument();
+  });
+
+  it("does not render skeleton placeholders on error", () => {
+    mockUseTrips.mockReturnValue({ data: null, isLoading: false, isError: true });
+    renderList();
+    expect(screen.queryByTestId("skeleton")).not.toBeInTheDocument();
+  });
+
+  it("does not render the empty-state illustration on error", () => {
+    mockUseTrips.mockReturnValue({ data: null, isLoading: false, isError: true });
+    renderList();
+    expect(screen.queryByText("ຍັງບໍ່ມີລາຍການ")).not.toBeInTheDocument();
+  });
+});
