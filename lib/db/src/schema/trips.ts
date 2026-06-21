@@ -21,6 +21,7 @@ export type TripParticipant = {
   userName: string;
   role: string;
   accommodationRate: number;
+  accommodationRateUsd?: number | null;
   levelNumber?: number | null;
   perDiemRate?: number | null;
   isExternalGuest?: boolean | null;

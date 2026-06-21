@@ -138,6 +138,8 @@ export interface TripParticipant {
   role: string;
   accommodationRate: number;
   /** @nullable */
+  accommodationRateUsd?: number | null;
+  /** @nullable */
   levelNumber?: number | null;
   /** @nullable */
   perDiemRate?: number | null;

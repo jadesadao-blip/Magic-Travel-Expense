@@ -147,6 +147,7 @@ export const GetDashboardResponse = zod.object({
   "userName": zod.string(),
   "role": zod.string(),
   "accommodationRate": zod.number(),
+  "accommodationRateUsd": zod.number().nullish(),
   "levelNumber": zod.number().nullish(),
   "perDiemRate": zod.number().nullish(),
   "isExternalGuest": zod.boolean().nullish()
@@ -198,6 +199,7 @@ export const ListTripsResponseItem = zod.object({
   "userName": zod.string(),
   "role": zod.string(),
   "accommodationRate": zod.number(),
+  "accommodationRateUsd": zod.number().nullish(),
   "levelNumber": zod.number().nullish(),
   "perDiemRate": zod.number().nullish(),
   "isExternalGuest": zod.boolean().nullish()
@@ -236,6 +238,7 @@ export const CreateTripBody = zod.object({
   "userName": zod.string(),
   "role": zod.string(),
   "accommodationRate": zod.number(),
+  "accommodationRateUsd": zod.number().nullish(),
   "levelNumber": zod.number().nullish(),
   "perDiemRate": zod.number().nullish(),
   "isExternalGuest": zod.boolean().nullish()
@@ -287,6 +290,7 @@ export const GetTripResponse = zod.object({
   "userName": zod.string(),
   "role": zod.string(),
   "accommodationRate": zod.number(),
+  "accommodationRateUsd": zod.number().nullish(),
   "levelNumber": zod.number().nullish(),
   "perDiemRate": zod.number().nullish(),
   "isExternalGuest": zod.boolean().nullish()
@@ -341,6 +345,7 @@ export const UpdateTripBody = zod.object({
   "userName": zod.string(),
   "role": zod.string(),
   "accommodationRate": zod.number(),
+  "accommodationRateUsd": zod.number().nullish(),
   "levelNumber": zod.number().nullish(),
   "perDiemRate": zod.number().nullish(),
   "isExternalGuest": zod.boolean().nullish()
@@ -382,6 +387,7 @@ export const UpdateTripResponse = zod.object({
   "userName": zod.string(),
   "role": zod.string(),
   "accommodationRate": zod.number(),
+  "accommodationRateUsd": zod.number().nullish(),
   "levelNumber": zod.number().nullish(),
   "perDiemRate": zod.number().nullish(),
   "isExternalGuest": zod.boolean().nullish()
@@ -527,6 +533,7 @@ export const TransitionTripStatusResponse = zod.object({
   "userName": zod.string(),
   "role": zod.string(),
   "accommodationRate": zod.number(),
+  "accommodationRateUsd": zod.number().nullish(),
   "levelNumber": zod.number().nullish(),
   "perDiemRate": zod.number().nullish(),
   "isExternalGuest": zod.boolean().nullish()

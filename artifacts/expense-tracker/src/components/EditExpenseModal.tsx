@@ -453,14 +453,46 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
     return paid * rate;
   }, [amountPaid, exchangeRate]);
 
+  const isOverseas = trip.baseCurrency !== "LAK";
+  const usdToLakRate = useMemo(() => {
+    if (!isOverseas) return null;
+    const r = (trip.exchangeRates ?? []).find((e) => e.currency === "USD");
+    return r && r.rate > 0 ? r.rate : null;
+  }, [isOverseas, trip.exchangeRates]);
+
   const costPerPersonLak = useMemo(() => {
     if (!isAccommodationSelected || roomOccupants.length === 0 || amountLakEdit <= 0) return null;
     return Math.round(amountLakEdit / roomOccupants.length);
   }, [isAccommodationSelected, roomOccupants.length, amountLakEdit]);
 
+  const costPerPersonUsd = useMemo(() => {
+    if (!isOverseas || !isAccommodationSelected || roomOccupants.length === 0 || amountLakEdit <= 0) return null;
+    if (!usdToLakRate) return null;
+    return amountLakEdit / usdToLakRate / roomOccupants.length;
+  }, [isOverseas, isAccommodationSelected, roomOccupants.length, amountLakEdit, usdToLakRate]);
+
   const occupantWarnings = useMemo(() => {
-    if (!costPerPersonLak || !trip.participants?.length) return [];
-    if (trip.baseCurrency !== "LAK") return [];
+    if (!trip.participants?.length) return [];
+    if (isOverseas) {
+      if (costPerPersonUsd == null) return [];
+      return roomOccupants.flatMap((occ) => {
+        const participant = trip.participants!.find(
+          (p) => (occ.userId != null && p.userId === occ.userId) || p.userName === occ.userName,
+        );
+        if (!participant) return [];
+        if (participant.role === "PRESIDENT") return [];
+        const allowance = participant.accommodationRateUsd ?? null;
+        if (allowance == null || allowance <= 0) return [];
+        if (costPerPersonUsd <= allowance) return [];
+        return [{
+          userName: occ.userName,
+          overUsd: costPerPersonUsd - allowance,
+          rateUsd: allowance,
+          currency: "USD" as const,
+        }];
+      });
+    }
+    if (!costPerPersonLak) return [];
     return roomOccupants.flatMap((occ) => {
       const participant = trip.participants!.find(
         (p) => (occ.userId != null && p.userId === occ.userId) || p.userName === occ.userName,
@@ -473,9 +505,10 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
         userName: occ.userName,
         over: costPerPersonLak - participant.accommodationRate,
         rate: participant.accommodationRate,
+        currency: "LAK" as const,
       }];
     });
-  }, [costPerPersonLak, roomOccupants, trip.participants, trip.baseCurrency]);
+  }, [costPerPersonLak, costPerPersonUsd, isOverseas, roomOccupants, trip.participants]);
 
   function toggleOccupant(p: RoomOccupant) {
     setRoomOccupants((prev) => {
@@ -1162,12 +1195,47 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                 </div>
 
                 {/* Cost per person */}
-                {costPerPersonLak != null && (
-                  <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-white/5 border border-white/10">
-                    <span className="text-xs text-white/50">ຄ່າພັກຕໍ່ຄົນ</span>
-                    <span className="text-sm font-bold text-[#E8FF00]" data-testid="cost-per-person">
-                      {formatMoney(costPerPersonLak)}
-                    </span>
+                {isOverseas ? (
+                  costPerPersonUsd != null && (
+                    <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-white/5 border border-white/10">
+                      <span className="text-xs text-white/50">ຄ່າພັກຕໍ່ຄົນ</span>
+                      <span className="text-sm font-bold text-[#E8FF00]" data-testid="cost-per-person">
+                        ${costPerPersonUsd.toFixed(2)}
+                      </span>
+                    </div>
+                  )
+                ) : (
+                  costPerPersonLak != null && (
+                    <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-white/5 border border-white/10">
+                      <span className="text-xs text-white/50">ຄ່າພັກຕໍ່ຄົນ</span>
+                      <span className="text-sm font-bold text-[#E8FF00]" data-testid="cost-per-person">
+                        {formatMoney(costPerPersonLak)}
+                      </span>
+                    </div>
+                  )
+                )}
+
+                {/* Overseas allowance per occupant (always visible when overseas + occupants selected) */}
+                {isOverseas && roomOccupants.length > 0 && (
+                  <div className="space-y-1">
+                    <p className="text-[10px] text-white/40 uppercase tracking-wide px-0.5">ງົບຄ່າທີ່ພັກ (USD)</p>
+                    {roomOccupants.map((occ) => {
+                      const participant = (trip.participants ?? []).find(
+                        (p) => (occ.userId != null && p.userId === occ.userId) || p.userName === occ.userName,
+                      );
+                      const allowance = participant?.accommodationRateUsd ?? null;
+                      return (
+                        <div key={occ.userName} className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-xs">
+                          <span className="text-white/60">{occ.userName}</span>
+                          <span className="font-medium text-white/80" data-testid={`allowance-${occ.userName}`}>
+                            {allowance != null && allowance > 0 ? `$${allowance.toFixed(2)}/ຄືນ` : "—"}
+                          </span>
+                        </div>
+                      );
+                    })}
+                    {!usdToLakRate && (
+                      <p className="text-[10px] text-white/30 px-0.5 pt-0.5">ຍັງບໍ່ໄດ້ຕັ້ງອັດຕາ USD — ການສຽງທີ່ເກີນງົບຍັງຄຳນວນບໍ່ໄດ້</p>
+                    )}
                   </div>
                 )}
 
@@ -1178,7 +1246,10 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                       <div key={w.userName} className="flex items-start gap-2 px-3 py-2 rounded-lg border border-amber-500/30 bg-amber-500/10 text-xs text-amber-400">
                         <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                         <span>
-                          <span className="font-medium">{w.userName}</span>: ເກີນງົບ +{formatMoney(w.over)} (ງົບ {formatMoney(w.rate)}/ຄືນ)
+                          {w.currency === "USD"
+                            ? <><span className="font-medium">{w.userName}</span>: ເກີນງົບ +${w.overUsd!.toFixed(2)} (ງົບ ${w.rateUsd!.toFixed(2)}/ຄືນ)</>
+                            : <><span className="font-medium">{w.userName}</span>: ເກີນງົບ +{formatMoney(w.over!)} (ງົບ {formatMoney(w.rate!)}/ຄືນ)</>
+                          }
                         </span>
                       </div>
                     ))}

@@ -14,9 +14,11 @@ import {
   advanceCashRecordsTable,
   perDiemRecordsTable,
   tripCollaboratorsTable,
+  overseasAllowancesTable,
   type Trip,
   type User,
 } from "@workspace/db";
+import { getCountryCode } from "../constants/destinations";
 import {
   getTripRole,
   canSubmitTrip,
@@ -419,10 +421,30 @@ router.get("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
   );
   const tripSpent = await spentByTrips([row.trip.id]);
 
+  // Enrich participants with overseas USD accommodation rate when trip has a destination.
+  let enrichedTrip = row.trip;
+  if (row.trip.destination && row.trip.participants?.length) {
+    const countryCode = getCountryCode(row.trip.destination);
+    if (countryCode) {
+      const overseasRows = await db
+        .select()
+        .from(overseasAllowancesTable)
+        .where(eq(overseasAllowancesTable.countryCode, countryCode));
+      if (overseasRows.length > 0) {
+        const overseasByLevel = new Map(overseasRows.map((o) => [o.level, o.accommodationRate]));
+        const enrichedParticipants = (row.trip.participants as { levelNumber?: number | null; [key: string]: unknown }[]).map((p) => ({
+          ...p,
+          accommodationRateUsd: p.levelNumber != null ? (overseasByLevel.get(p.levelNumber) ?? null) : null,
+        }));
+        enrichedTrip = { ...row.trip, participants: enrichedParticipants as typeof row.trip.participants };
+      }
+    }
+  }
+
   res.json(
     GetTripResponse.parse(
       buildTripDetail(
-        row.trip,
+        enrichedTrip,
         row.ownerName,
         totalBudget,
         tripSpent.get(row.trip.id) ?? 0,
