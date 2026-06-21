@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, type Browser } from "@playwright/test";
 import * as path from "path";
 import * as os from "os";
 import { signInAs } from "./session";
@@ -261,6 +261,241 @@ test.describe("undo approval (btn-reject-approved-trip)", () => {
       ).toBeVisible();
     } finally {
       await apiFetch(page, "DELETE", `/trips/${tripId}`);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// FINANCE suite
+//
+// FINANCE has isFinance=true but isManager=false (detail.tsx line 1030).
+// Only the Finance-only panel renders for FINANCE on an APPROVED trip:
+//
+//   {isFinance && !isManager && status === "APPROVED"}  → ONE btn-clear-trip
+//
+// There is NO btn-reject-approved-trip — FINANCE cannot undo approval.
+// This is the third distinct APPROVED-state code path and has no coverage
+// in either the ADMIN or PRESIDENT suites above.
+//
+// Because FINANCE cannot advance a trip to APPROVED (that requires isManager),
+// the trip is seeded by an ADMIN context that forces every status transition.
+// Cleanup also uses the ADMIN context since only ADMIN (or the owner of a
+// DRAFT/ACTIVE trip) may delete; a trip at APPROVED/CLEARED status can only
+// be deleted by ADMIN.
+//
+// Auth: magic.finance@example.com (FINANCE role: isFinance=true, isManager=false)
+// ---------------------------------------------------------------------------
+
+const FINANCE_STORAGE_STATE_PATH = path.join(
+  os.tmpdir(),
+  "undo-approval-finance-clerk-state.json",
+);
+
+const FINANCE_SUITE_ADMIN_STORAGE_STATE_PATH = path.join(
+  os.tmpdir(),
+  "undo-approval-finance-admin-clerk-state.json",
+);
+
+const FINANCE_EMAIL = "magic.finance@example.com";
+
+/**
+ * Creates an APPROVED trip using a temporary ADMIN browser context and returns
+ * the trip id. The trip is owned by the ADMIN user so the only way to delete
+ * it afterwards (at APPROVED/CLEARED status) is also through the ADMIN context.
+ */
+async function seedApprovedTripAsAdmin(browser: Browser): Promise<number> {
+  const adminCtx = await browser.newContext({
+    storageState: FINANCE_SUITE_ADMIN_STORAGE_STATE_PATH,
+  });
+  const adminPage = await adminCtx.newPage();
+  try {
+    await adminPage.goto("/", { waitUntil: "domcontentloaded" });
+    const tripName = `Finance E2E ${Date.now()}`;
+    const createRes = await apiFetch<{ id: number }>(adminPage, "POST", "/trips", {
+      tripName,
+      destination: "Vientiane",
+      startDate: toIso(-5),
+      endDate: toIso(5),
+      baseCurrency: "LAK",
+      exchangeRates: [],
+      categories: [{ categoryName: "ອາຫານ", allocatedAmount: 5_000_000 }],
+    });
+    expect(createRes.status, "Admin create trip should return 201").toBe(201);
+    const tripId = createRes.json!.id;
+    expect(tripId, "Created trip should have an id").toBeTruthy();
+
+    const activeRes = await apiFetch(adminPage, "POST", `/trips/${tripId}/status`, { status: "ACTIVE" });
+    expect(activeRes.status, "ACTIVE transition should succeed").toBe(200);
+    const submitRes = await apiFetch(adminPage, "POST", `/trips/${tripId}/status`, { status: "SUBMITTED" });
+    expect(submitRes.status, "SUBMITTED transition should succeed").toBe(200);
+    const approveRes = await apiFetch(adminPage, "POST", `/trips/${tripId}/status`, { status: "APPROVED" });
+    expect(approveRes.status, "APPROVED transition should succeed").toBe(200);
+
+    return tripId;
+  } finally {
+    await adminCtx.close();
+  }
+}
+
+/**
+ * Deletes a trip using a temporary ADMIN browser context.
+ * Required for APPROVED/CLEARED trips because only ADMIN (not FINANCE) may
+ * delete a trip that is no longer in DRAFT or ACTIVE status.
+ */
+async function deleteTripAsAdmin(browser: Browser, tripId: number): Promise<void> {
+  const adminCtx = await browser.newContext({
+    storageState: FINANCE_SUITE_ADMIN_STORAGE_STATE_PATH,
+  });
+  const adminPage = await adminCtx.newPage();
+  try {
+    await adminPage.goto("/", { waitUntil: "domcontentloaded" });
+    await apiFetch(adminPage, "DELETE", `/trips/${tripId}`);
+  } finally {
+    await adminCtx.close();
+  }
+}
+
+test.describe("undo approval — FINANCE role (isFinance only, no undo)", () => {
+  test.use({ storageState: FINANCE_STORAGE_STATE_PATH });
+
+  test.beforeAll(async ({ browser }) => {
+    // Sign in as ADMIN first — needed to seed APPROVED trips in each test.
+    const adminCtx = await browser.newContext({
+      storageState: { cookies: [], origins: [] },
+    });
+    const adminPage = await adminCtx.newPage();
+    await signInAs(adminPage, ADMIN_EMAIL);
+    await adminCtx.storageState({ path: FINANCE_SUITE_ADMIN_STORAGE_STATE_PATH });
+    await adminCtx.close();
+
+    // Sign in as FINANCE for the actual test pages.
+    const financeCtx = await browser.newContext({
+      storageState: { cookies: [], origins: [] },
+    });
+    const financePage = await financeCtx.newPage();
+    await signInAs(financePage, FINANCE_EMAIL);
+    // Ensure profile is complete so the app does not redirect to onboarding.
+    await financePage.goto("/", { waitUntil: "domcontentloaded" });
+    const profileRes = await apiFetch(financePage, "PATCH", "/me", {
+      fullName: "ທົດສອບ ການເງິນ",
+      department: "Finance",
+    });
+    expect(profileRes.status, "FINANCE profile update should succeed").toBe(200);
+    await financeCtx.storageState({ path: FINANCE_STORAGE_STATE_PATH });
+    await financeCtx.close();
+  });
+
+  // -------------------------------------------------------------------------
+  // Test 1 — FINANCE sees ONLY btn-clear-trip, NO btn-reject-approved-trip
+  // -------------------------------------------------------------------------
+
+  test("FINANCE sees btn-clear-trip and no btn-reject-approved-trip on an APPROVED trip", async ({
+    page,
+    browser,
+  }) => {
+    const tripId = await seedApprovedTripAsAdmin(browser);
+
+    try {
+      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+
+      // Status badge must show APPROVED ("ລໍຖ້າສະສາງ").
+      await expect(
+        page.getByTestId("trip-status-badge").filter({ hasText: "ລໍຖ້າສະສາງ" }),
+        "Status badge should show APPROVED label",
+      ).toBeVisible({ timeout: 20_000 });
+
+      // The Finance-only panel renders exactly ONE btn-clear-trip (not zero, not two).
+      await expect(
+        page.getByTestId("btn-clear-trip"),
+        "Exactly one clear (settle) button should be visible for FINANCE on an APPROVED trip",
+      ).toHaveCount(1, { timeout: 10_000 });
+
+      // btn-reject-approved-trip must NOT be present — FINANCE cannot undo approval.
+      await expect(
+        page.getByTestId("btn-reject-approved-trip"),
+        "Undo-approval button must not be present for FINANCE (isManager=false)",
+      ).toHaveCount(0);
+
+      // Neither SUBMITTED-state button should be present.
+      await expect(
+        page.getByTestId("btn-approve-trip"),
+        "Approve-submitted button should not be present for an APPROVED trip",
+      ).toHaveCount(0);
+
+      await expect(
+        page.getByTestId("btn-reject-trip"),
+        "Reject-submitted button should not be present for an APPROVED trip",
+      ).toHaveCount(0);
+    } finally {
+      await deleteTripAsAdmin(browser, tripId);
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // Test 2 — FINANCE can settle an APPROVED trip → CLEARED
+  // -------------------------------------------------------------------------
+
+  test("FINANCE can settle an APPROVED trip via btn-clear-trip and status transitions to CLEARED", async ({
+    page,
+    browser,
+  }) => {
+    const tripId = await seedApprovedTripAsAdmin(browser);
+
+    try {
+      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+
+      // Wait for the clear button to appear.
+      await expect(
+        page.getByTestId("btn-clear-trip"),
+        "Clear (settle) button should be visible on an APPROVED trip for FINANCE",
+      ).toBeVisible({ timeout: 20_000 });
+
+      // btn-reject-approved-trip must not be present before settling.
+      await expect(
+        page.getByTestId("btn-reject-approved-trip"),
+        "Undo-approval button must not be present for FINANCE",
+      ).toHaveCount(0);
+
+      // Open the clear (settle) dialog.
+      await page.getByTestId("btn-clear-trip").click();
+
+      // The payment-method select must appear inside the dialog.
+      await expect(
+        page.getByTestId("select-payment-method"),
+        "Payment method select should appear in the clear dialog",
+      ).toBeVisible({ timeout: 10_000 });
+
+      // Select CASH as the payment method.
+      await page.getByTestId("select-payment-method").click();
+      await page.getByRole("option", { name: "ເງິນສົດ" }).click();
+
+      // Confirm the settlement.
+      await page.getByTestId("btn-confirm-clear").click();
+
+      // Dialog should close (select disappears).
+      await expect(
+        page.getByTestId("select-payment-method"),
+        "Clear dialog should close after confirmation",
+      ).toBeHidden({ timeout: 20_000 });
+
+      // Status badge should update to CLEARED ("ສະສາງສຳເລັດ").
+      await expect(
+        page.getByTestId("trip-status-badge").filter({ hasText: "ສະສາງສຳເລັດ" }),
+        "Status badge should show CLEARED label after settlement",
+      ).toBeVisible({ timeout: 20_000 });
+
+      // APPROVED-state buttons must be gone after CLEARED.
+      await expect(
+        page.getByTestId("btn-clear-trip"),
+        "Clear (settle) button should disappear after the trip is cleared",
+      ).toHaveCount(0, { timeout: 10_000 });
+
+      await expect(
+        page.getByTestId("btn-reject-approved-trip"),
+        "Undo-approval button should still not be present after CLEARED",
+      ).toHaveCount(0);
+    } finally {
+      await deleteTripAsAdmin(browser, tripId);
     }
   });
 });
