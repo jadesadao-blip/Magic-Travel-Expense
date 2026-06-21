@@ -48,6 +48,22 @@ export function calculatePerDiem(params: PerDiemParams): PerDiemResult {
   };
 }
 
+/**
+ * Decide whether a participant counts as female for the per-diem 70% rule.
+ * Mirrors the budget allocation logic (web getAutoSubItems): the stored gender
+ * is authoritative, with a courtesy-title prefix (Ms / Mrs / Miss) used only as
+ * a fallback when the gender field is missing. Keeping this identical on both
+ * sides ensures the auto-generated per-diem expense always equals the planned
+ * budget, so it can never be falsely flagged as over budget.
+ */
+export function isFemaleParticipant(
+  gender: Gender | string | null | undefined,
+  name: string | null | undefined,
+): boolean {
+  if (gender === "FEMALE") return true;
+  return /^\s*(ms|mrs|miss)\b\.?/i.test(name ?? "");
+}
+
 export function formatPerDiemBreakdown(
   params: PerDiemParams,
   result: PerDiemResult,

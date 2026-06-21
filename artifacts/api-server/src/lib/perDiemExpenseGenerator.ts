@@ -10,7 +10,7 @@ import {
   type InsertDailyExpense,
 } from "@workspace/db";
 import { getCountryCode } from "../constants/destinations";
-import { calculatePerDiem, type Gender } from "./perDiem";
+import { calculatePerDiem, isFemaleParticipant, type Gender } from "./perDiem";
 
 type Executor = Pick<typeof db, "select" | "insert" | "delete">;
 
@@ -190,11 +190,18 @@ export async function generatePerDiemExpenses(
       hasOverseas && levelNumber > 0 ? overseasByLevel.get(levelNumber) : null;
 
     if (overseas) {
-      // Guests are not subject to the 70% president rule.
+      // Guests are not subject to the 70% president rule. Female detection
+      // mirrors the planned budget (stored gender, with a Ms/Mrs/Miss prefix
+      // fallback) so the auto per-diem expense always equals the allocation and
+      // is never falsely flagged over budget.
       const result = calculatePerDiem({
         tripType: "overseas",
         employeeLevel: levelNumber,
-        gender: isGuest ? "UNSPECIFIED" : gender,
+        gender: isGuest
+          ? "UNSPECIFIED"
+          : isFemaleParticipant(gender, userName)
+            ? "FEMALE"
+            : gender,
         tripHasPresident: isGuest ? false : tripHasPresident,
         numberOfDays: days,
         mealRateUsd: (overseas.mealRate as number) ?? 0,
