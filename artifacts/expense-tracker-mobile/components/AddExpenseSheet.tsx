@@ -312,10 +312,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
       showAlert("ຂໍ້ຜິດພາດ", "ກະລຸນາໃສ່ຈຳນວນທີ່ຖືກຕ້ອງ");
       return;
     }
-    if (isNoBill && !remark.trim()) {
-      showAlert("ຂໍ້ຜິດພາດ", "ກ້ອງໃຫ້ໃສ່ເຫດຜົນສຳລັບ 'ບໍ່ມີໃບບິນ'");
-      return;
-    }
+
 
     try {
       let budgetWarning: { categoryName: string; allocatedLak: number; actualLak: number; overagePercent: number } | undefined;
@@ -799,23 +796,23 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
           </View>
         )}
 
-        <View>
-          <Text style={s.label}>
-            {isNoBill ? "ເຫດຜົນ (ບັງຄັບ) *" : "ໝາຍເຫດ"}
-          </Text>
-          <TextInput
-            style={[s.input, s.textArea, focusedField === "remark" && s.inputFocused]}
-            value={remark}
-            onChangeText={setRemark}
-            placeholder={isNoBill ? "ລະບຸເຫດຜົນທີ່ບໍ່ມີໃບບິນ" : "ໝາຍເຫດເພີ່ມເຕີມ (ຖ້າມີ)"}
-            placeholderTextColor={colors.mutedForeground}
-            selectionColor={colors.primary}
-            onFocus={() => setFocusedField("remark")}
-            onBlur={() => setFocusedField(null)}
-            multiline
-            numberOfLines={3}
-          />
-        </View>
+        {!isNoBill && (
+          <View>
+            <Text style={s.label}>ໝາຍເຫດ</Text>
+            <TextInput
+              style={[s.input, s.textArea, focusedField === "remark" && s.inputFocused]}
+              value={remark}
+              onChangeText={setRemark}
+              placeholder="ໝາຍເຫດເພີ່ມເຕີມ (ຖ້າມີ)"
+              placeholderTextColor={colors.mutedForeground}
+              selectionColor={colors.primary}
+              onFocus={() => setFocusedField("remark")}
+              onBlur={() => setFocusedField(null)}
+              multiline
+              numberOfLines={3}
+            />
+          </View>
+        )}
       </View>
     );
   }
