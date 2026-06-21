@@ -275,6 +275,7 @@ export default function TripsScreen() {
           return (
             <Pressable
               key={f.value}
+              testID={`filter-chip-${f.value.toLowerCase()}`}
               style={[
                 s.filterChip,
                 isActive && (isOverBudgetChip ? s.filterChipOverBudgetActive : s.filterChipActive),

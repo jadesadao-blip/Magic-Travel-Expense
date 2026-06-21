@@ -259,11 +259,11 @@ describeMetroOnly("Budget Indicators", (ctx) => {
   test(
     "budget-pct-label shows correct percentage and ຂອງງົບ label when under budget",
     async ({ page }) => {
-      const { tripId, dailyBudget } = await seedBudgetTrip(page, sharedToken);
+      const { tripId, dailyBudget } = await seedBudgetTrip(page, ctx.token);
 
       try {
         // Spend 50 % of the total budget
-        await seedExpense(page, sharedToken, tripId, dailyBudget / 2);
+        await seedExpense(page, ctx.token, tripId, dailyBudget / 2);
 
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
@@ -279,7 +279,7 @@ describeMetroOnly("Budget Indicators", (ctx) => {
         // Remaining card shows the unspent portion: 50,000 LAK → "50K₭"
         await expect(remainingLabel).toContainText("50K₭");
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );
@@ -291,11 +291,11 @@ describeMetroOnly("Budget Indicators", (ctx) => {
   test(
     "budget-pct-label shows 100% ເກີນ and overrun amount when spending exceeds budget",
     async ({ page }) => {
-      const { tripId, dailyBudget } = await seedBudgetTrip(page, sharedToken);
+      const { tripId, dailyBudget } = await seedBudgetTrip(page, ctx.token);
 
       try {
         // Spend 120 % of the total budget
-        await seedExpense(page, sharedToken, tripId, dailyBudget * 1.2);
+        await seedExpense(page, ctx.token, tripId, dailyBudget * 1.2);
 
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
@@ -311,7 +311,7 @@ describeMetroOnly("Budget Indicators", (ctx) => {
         // Remaining card shows the overrun amount: 20,000 LAK → "20K₭"
         await expect(remainingLabel).toContainText("20K₭");
       } finally {
-        await deleteTrip(page, sharedToken, tripId);
+        await deleteTrip(page, ctx.token, tripId);
       }
     },
   );
