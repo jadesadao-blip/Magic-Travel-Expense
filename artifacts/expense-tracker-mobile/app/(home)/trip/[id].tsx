@@ -1566,14 +1566,16 @@ export default function TripDetailScreen() {
                 ປະຫວັດສະຖານະ
               </Text>
             </View>
-            {statusHistory.map((item, idx) => (
+            {[...statusHistory]
+              .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+              .map((item, idx, sorted) => (
               <View key={item.id}>
                 {idx > 0 && (
                   <View style={{ height: 1, backgroundColor: colors.border + "33", marginVertical: 0 }} />
                 )}
                 <StatusHistoryEntry
                   item={item}
-                  isNewest={idx === statusHistory.length - 1}
+                  isNewest={idx === sorted.length - 1}
                   colors={colors}
                 />
               </View>

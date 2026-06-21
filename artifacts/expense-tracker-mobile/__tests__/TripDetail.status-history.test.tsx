@@ -250,6 +250,94 @@ describe("TripDetailPage — status history panel (history present)", () => {
   });
 });
 
+describe("TripDetailPage — status history panel (sort order)", () => {
+  /**
+   * Provides three items whose timestamps are deliberately supplied in
+   * reverse (newest-first) order.  The component must sort them ascending
+   * (oldest → newest) before rendering, so the UI always shows the oldest
+   * transition at the top and the most-recent one at the bottom.
+   */
+  const OLDEST = {
+    id: 10,
+    tripId: 42,
+    fromStatus: "DRAFT",
+    toStatus: "ACTIVE",
+    changedByName: "Alpha User",
+    createdAt: "2026-05-01T08:00:00",
+    note: null,
+  };
+  const MIDDLE = {
+    id: 11,
+    tripId: 42,
+    fromStatus: "ACTIVE",
+    toStatus: "SUBMITTED",
+    changedByName: "Beta User",
+    createdAt: "2026-05-10T12:00:00",
+    note: null,
+  };
+  const NEWEST = {
+    id: 12,
+    tripId: 42,
+    fromStatus: "SUBMITTED",
+    toStatus: "APPROVED",
+    changedByName: "Gamma User",
+    createdAt: "2026-05-20T18:00:00",
+    note: null,
+  };
+
+  let renderer: ReturnType<typeof create>;
+
+  beforeAll(() => {
+    const noopAnimation = { start: jest.fn() };
+    jest
+      .spyOn(Animated, "timing")
+      .mockReturnValue(noopAnimation as unknown as Animated.CompositeAnimation);
+    jest
+      .spyOn(Animated, "parallel")
+      .mockReturnValue(noopAnimation as unknown as Animated.CompositeAnimation);
+  });
+
+  afterAll(() => {
+    jest.restoreAllMocks();
+  });
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    // Supply items newest-first so the component is forced to sort them.
+    mockHistoryData = [NEWEST, MIDDLE, OLDEST];
+    await act(async () => {
+      renderer = create(<TripDetailPage />);
+      await flushPromises();
+    });
+  });
+
+  it("renders all three history entries", () => {
+    const texts = collectTexts(renderer);
+    expect(texts).toContain("Alpha User");
+    expect(texts).toContain("Beta User");
+    expect(texts).toContain("Gamma User");
+  });
+
+  it("renders the oldest entry before the newest entry (ascending sort)", () => {
+    const texts = collectTexts(renderer);
+    const alphaIdx = texts.indexOf("Alpha User");
+    const gammaIdx = texts.indexOf("Gamma User");
+    expect(alphaIdx).toBeGreaterThanOrEqual(0);
+    expect(gammaIdx).toBeGreaterThanOrEqual(0);
+    // Oldest (Alpha) must appear earlier in the text stream than newest (Gamma).
+    expect(alphaIdx).toBeLessThan(gammaIdx);
+  });
+
+  it("renders the middle entry between oldest and newest", () => {
+    const texts = collectTexts(renderer);
+    const alphaIdx = texts.indexOf("Alpha User");
+    const betaIdx  = texts.indexOf("Beta User");
+    const gammaIdx = texts.indexOf("Gamma User");
+    expect(alphaIdx).toBeLessThan(betaIdx);
+    expect(betaIdx).toBeLessThan(gammaIdx);
+  });
+});
+
 describe("TripDetailPage — status history panel (empty history)", () => {
   let renderer: ReturnType<typeof create>;
 
