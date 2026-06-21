@@ -64,12 +64,12 @@ export default function TripSummary() {
   const [location, setLocation] = useLocation();
   const { toast } = useToast();
 
-  const { data: summary, isLoading, isFetching, isError: isSummaryError, refetch: refetchSummary, dataUpdatedAt } = useGetTripSummary(tripId, {
+  const { data: summary, isLoading, isFetching, isError: isSummaryError, error: summaryError, refetch: refetchSummary, dataUpdatedAt } = useGetTripSummary(tripId, {
     query: { enabled: !!tripId, queryKey: getGetTripSummaryQueryKey(tripId) }
   });
   const refreshIndicator = useLastRefreshed(isFetching, dataUpdatedAt ?? 0);
 
-  const { data: trip, isError: isTripError, refetch: refetchTrip } = useGetTrip(tripId, {
+  const { data: trip, isError: isTripError, error: tripError, refetch: refetchTrip } = useGetTrip(tripId, {
     query: { enabled: !!tripId, queryKey: getGetTripQueryKey(tripId) }
   });
 
@@ -120,6 +120,20 @@ export default function TripSummary() {
   if (isLoading) return <div className="p-4"><Skeleton className="h-64 w-full" /></div>;
 
   if (isSummaryError || isTripError) {
+    const activeError = summaryError ?? tripError;
+    const isNetworkError = activeError instanceof TypeError;
+    const isServerError =
+      !isNetworkError &&
+      activeError != null &&
+      typeof activeError === "object" &&
+      "status" in activeError &&
+      typeof (activeError as { status: unknown }).status === "number" &&
+      (activeError as { status: number }).status >= 500;
+    const errorHint = isNetworkError
+      ? "ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ ແລ້ວລອງໃໝ່."
+      : isServerError
+        ? "ເຊີບເວີມີບັນຫາ. ກະລຸນາລອງໃໝ່ໃນໄວໆນີ້."
+        : "ເກີດຂໍ້ຜິດພາດໃນການໂຫຼດສະຫຼຸບການເດີນທາງ. ກະລຸນາລອງໃໝ່.";
     return (
       <div
         data-testid="trip-summary-error"
@@ -129,8 +143,8 @@ export default function TripSummary() {
           <AlertTriangle className="w-8 h-8 text-destructive" />
         </div>
         <h2 className="text-base font-bold mb-1">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</h2>
-        <p className="text-sm text-muted-foreground mb-6">
-          ເກີດຂໍ້ຜິດພາດໃນການໂຫຼດສະຫຼຸບການເດີນທາງ. ກະລຸນາລອງໃໝ່.
+        <p className="text-sm text-muted-foreground mb-6" data-testid="trip-summary-error-hint">
+          {errorHint}
         </p>
         <div className="flex gap-3">
           <Button

@@ -284,3 +284,121 @@ describe("TripSummary — loading state (regression guard)", () => {
     expect(screen.queryByTestId("trip-summary-error")).not.toBeInTheDocument();
   });
 });
+
+// ---------------------------------------------------------------------------
+// Tests: Error classification — network vs server vs generic
+// ---------------------------------------------------------------------------
+
+describe("TripSummary — error classification (connectivity hint)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("shows connectivity hint when useGetTripSummary throws a TypeError (offline)", () => {
+    mockUseGetTripSummary.mockReturnValue({
+      ...baseSummaryOk,
+      isError: true,
+      error: new TypeError("Failed to fetch"),
+    });
+    mockUseGetTrip.mockReturnValue(baseTripOk);
+    renderSummary();
+    expect(screen.getByTestId("trip-summary-error-hint")).toHaveTextContent(
+      "ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ",
+    );
+  });
+
+  it("shows connectivity hint when useGetTrip throws a TypeError (offline)", () => {
+    mockUseGetTripSummary.mockReturnValue(baseSummaryOk);
+    mockUseGetTrip.mockReturnValue({
+      ...baseTripOk,
+      isError: true,
+      error: new TypeError("Network request failed"),
+    });
+    renderSummary();
+    expect(screen.getByTestId("trip-summary-error-hint")).toHaveTextContent(
+      "ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ",
+    );
+  });
+});
+
+describe("TripSummary — error classification (server error hint)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("shows server-error hint when useGetTripSummary returns a 500 error", () => {
+    mockUseGetTripSummary.mockReturnValue({
+      ...baseSummaryOk,
+      isError: true,
+      error: Object.assign(new Error("HTTP 500 Internal Server Error"), { status: 500 }),
+    });
+    mockUseGetTrip.mockReturnValue(baseTripOk);
+    renderSummary();
+    expect(screen.getByTestId("trip-summary-error-hint")).toHaveTextContent(
+      "ເຊີບເວີມີບັນຫາ",
+    );
+  });
+
+  it("shows server-error hint when useGetTrip returns a 503 error", () => {
+    mockUseGetTripSummary.mockReturnValue(baseSummaryOk);
+    mockUseGetTrip.mockReturnValue({
+      ...baseTripOk,
+      isError: true,
+      error: Object.assign(new Error("HTTP 503 Service Unavailable"), { status: 503 }),
+    });
+    renderSummary();
+    expect(screen.getByTestId("trip-summary-error-hint")).toHaveTextContent(
+      "ເຊີບເວີມີບັນຫາ",
+    );
+  });
+});
+
+describe("TripSummary — error classification (generic hint)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("shows generic hint for a non-network non-5xx error (e.g. 404)", () => {
+    mockUseGetTripSummary.mockReturnValue({
+      ...baseSummaryOk,
+      isError: true,
+      error: Object.assign(new Error("HTTP 404 Not Found"), { status: 404 }),
+    });
+    mockUseGetTrip.mockReturnValue(baseTripOk);
+    renderSummary();
+    expect(screen.getByTestId("trip-summary-error-hint")).toHaveTextContent(
+      "ເກີດຂໍ້ຜິດພາດ",
+    );
+  });
+
+  it("shows generic hint when no error object is provided (isError=true, error=undefined)", () => {
+    mockUseGetTripSummary.mockReturnValue({ ...baseSummaryOk, isError: true });
+    mockUseGetTrip.mockReturnValue(baseTripOk);
+    renderSummary();
+    expect(screen.getByTestId("trip-summary-error-hint")).toHaveTextContent(
+      "ເກີດຂໍ້ຜິດພາດ",
+    );
+  });
+
+  it("retains the retry button regardless of error kind (network error)", () => {
+    mockUseGetTripSummary.mockReturnValue({
+      ...baseSummaryOk,
+      isError: true,
+      error: new TypeError("Failed to fetch"),
+    });
+    mockUseGetTrip.mockReturnValue(baseTripOk);
+    renderSummary();
+    expect(screen.getByTestId("trip-summary-retry-button")).toBeInTheDocument();
+  });
+
+  it("retains the retry button regardless of error kind (server error)", () => {
+    mockUseGetTripSummary.mockReturnValue({
+      ...baseSummaryOk,
+      isError: true,
+      error: Object.assign(new Error("HTTP 500"), { status: 500 }),
+    });
+    mockUseGetTrip.mockReturnValue(baseTripOk);
+    renderSummary();
+    expect(screen.getByTestId("trip-summary-retry-button")).toBeInTheDocument();
+  });
+});
