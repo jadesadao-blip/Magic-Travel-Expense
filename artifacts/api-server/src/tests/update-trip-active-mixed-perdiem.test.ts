@@ -1,0 +1,617 @@
+/**
+ * Integration test: editing an ACTIVE trip with a mixed participant array
+ * (regular employee + external guest) regenerates per-diem rows with the
+ * correct amounts for each traveler.
+ *
+ * Covers the post-update regeneration block in PATCH /api/trips/:tripId:
+ *   if (isPlanMutation && updated.status === "ACTIVE") {
+ *     await deletePerDiemExpenses(updated.id);
+ *     await generatePerDiemExpenses(updated.id);
+ *   }
+ *
+ * The real deletePerDiemExpenses / generatePerDiemExpenses
+ * (src/lib/perDiemExpenseGenerator.ts) run against the DB mock — they are NOT
+ * stubbed — so this proves the regenerated auto per-diem rows pick up every
+ * participant's preserved level/rate correctly after an edit.
+ *
+ * What is verified:
+ *  - Domestic trip: employee gets level.perDiemRate × inclusive days (LAK);
+ *    guest gets participant.perDiemRate × inclusive days (LAK).
+ *  - Overseas trip: employee gets overseas allowance mealRate × inclusive days
+ *    (USD, converted to LAK at the trip exchange rate); guest keeps their
+ *    manual LAK rate (not overridden by the overseas lookup).
+ *  - Meals use INCLUSIVE days (start–end inclusive, e.g. Jul 1–4 = 4 days).
+ *    Lodging uses NIGHTS (days − 1 = 3) in the budget-category allocation;
+ *    we assert meals ≠ rate × nights to guard against an off-by-one regression.
+ *  - deletePerDiemExpenses always fires BEFORE generatePerDiemExpenses
+ *    (call-sequence capture asserts the order).
+ *  - Both rows are inserted in one batch after a single delete cycle.
+ *  - A participants-only PATCH (no plan field) does NOT trigger regeneration.
+ *
+ * A plan field (tripName or destination) is sent alongside participants to set
+ * isPlanMutation, because a participants-only PATCH does not trigger
+ * regeneration.
+ *
+ * All DB interactions are stubbed — no real Postgres calls are made. The
+ * dailyExpensesTable insert from the generator is captured for assertions.
+ *
+ * DB call sequence for PATCH /api/trips/:tripId (ACTIVE + plan edit):
+ *   select #1  → loadTripWithOwner (tripsTable innerJoin usersTable)
+ *   update #1  → tripsTable UPDATE … RETURNING (echoes .set() values)
+ *   delete #1  → deletePerDiemExpenses (dailyExpensesTable DELETE)
+ *   select #2  → generatePerDiemExpenses: tripsTable by id (.limit(1))
+ *   select #3  → generatePerDiemExpenses: budgetCategoriesTable (per-diem cat)
+ *   select #4a → generatePerDiemExpenses: usersTable (Promise.all branch)
+ *   select #4b → generatePerDiemExpenses: overseasAllowancesTable (Promise.all)
+ *   select #5  → generatePerDiemExpenses: employeeLevelsTable
+ *   select #6  → generatePerDiemExpenses: dailyExpensesTable (existing rows)
+ *   insert #1  → generatePerDiemExpenses: dailyExpensesTable (new per-diem rows)
+ *   select #7  → budgetCategoriesTable (categories for the response .orderBy())
+ */
+
+import type { DbMockModule } from "./helpers/dbMock";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import request from "supertest";
+
+// ---------------------------------------------------------------------------
+// Hoisted shared state
+// ---------------------------------------------------------------------------
+
+const state = vi.hoisted(() => ({
+  requestingUser: {
+    id: 1,
+    role: "EMPLOYEE" as string,
+    clerkUserId: "test_clerk_user",
+    fullName: "Trip Owner",
+    email: null as string | null,
+  },
+
+  // loadTripWithOwner (innerJoin path)
+  tripWithOwner: null as null | { trip: Record<string, unknown>; ownerName: string },
+
+  // Returned from tripsTable UPDATE … RETURNING; mock merges .set() values on top.
+  updatedTripRow: null as null | Record<string, unknown>,
+
+  // Re-read by generatePerDiemExpenses after the update.
+  generatorTripRow: null as null | Record<string, unknown>,
+
+  // Per-diem budget category rows.
+  categoryRows: [] as Record<string, unknown>[],
+
+  // User rows (looked up by userId[] for employee participants).
+  userRows: [] as Record<string, unknown>[],
+
+  // Employee-level rows (looked up by employeeLevelId[]).
+  levelRows: [] as Record<string, unknown>[],
+
+  // Overseas allowance rows (empty → domestic trip).
+  overseasRows: [] as Record<string, unknown>[],
+
+  // Ordered record of which table operations fired and in what order.
+  // Entries: "delete:dailyExpensesTable" | "insert:dailyExpensesTable"
+  callSequence: [] as string[],
+
+  // Captures from the DB mock.
+  insertedPerDiem: null as Record<string, unknown>[] | null,
+}));
+
+// ---------------------------------------------------------------------------
+// Module mocks
+// ---------------------------------------------------------------------------
+
+vi.mock("pino-http", () => ({
+  default: () => (req: any, _res: any, next: any) => {
+    req.log = { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
+    next();
+  },
+}));
+
+vi.mock("../lib/logger", () => ({
+  logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
+}));
+
+vi.mock("@clerk/express", () => ({
+  clerkMiddleware: () => (_req: any, _res: any, next: any) => next(),
+  getAuth: () => ({ userId: "test_clerk_user" }),
+  clerkClient: {},
+}));
+
+vi.mock("../lib/auth", () => ({
+  requireAuth: (req: any, _res: any, next: any) => {
+    req.appUser = { ...state.requestingUser };
+    next();
+  },
+  canSeeAllTrips: (user: any) =>
+    user.role === "PRESIDENT" || user.role === "FINANCE",
+  isSuperAdmin: (user: any) => user.role === "SUPER_ADMIN",
+  canManageAllTrips: (user: any) =>
+    user.role === "ADMIN" || user.role === "SUPER_ADMIN",
+}));
+
+vi.mock("../lib/tripData", () => ({
+  budgetByTrips: async (tripIds: number[]) => {
+    const map = new Map<number, number>();
+    for (const id of tripIds) map.set(id, 0);
+    return map;
+  },
+  spentByTrips: async (tripIds: number[]) => {
+    const map = new Map<number, number>();
+    for (const id of tripIds) map.set(id, 0);
+    return map;
+  },
+  spentByCategories: async () => new Map<number, number>(),
+  serializeTrip: (trip: any, ownerName: string, totalBudget: number, totalSpent: number) => ({
+    id: trip.id,
+    tripName: trip.tripName,
+    destination: trip.destination,
+    startDate: trip.startDate,
+    endDate: trip.endDate,
+    baseCurrency: trip.baseCurrency,
+    status: trip.status,
+    ownerId: trip.ownerId,
+    ownerName,
+    totalBudget,
+    totalSpent,
+    exchangeRates: trip.exchangeRates ?? [],
+    createdAt: trip.createdAt,
+    planEdited: trip.planEdited ?? false,
+    participants: trip.participants ?? undefined,
+  }),
+  serializeCategory: (cat: any, spent: number) => ({
+    id: cat.id,
+    tripId: cat.tripId,
+    categoryName: cat.categoryName,
+    subItem: cat.subItem ?? null,
+    currency: cat.currency ?? "LAK",
+    allocatedAmount: cat.allocatedAmount ?? 0,
+    allocatedAmountLak: cat.allocatedAmount ?? 0,
+    spentAmount: spent,
+    remaining: (cat.allocatedAmount ?? 0) - spent,
+  }),
+  serializeExpense: vi.fn(),
+  attachmentsByExpenses: async () => new Map(),
+}));
+
+// Drizzle DB mock. select() dispatches by table.__name:
+//   tripsTable  + innerJoin → loadTripWithOwner
+//   tripsTable  + where     → generatePerDiemExpenses trip re-read (.limit(1))
+//   budgetCategoriesTable   → per-diem category (.where) / response (.orderBy)
+//   usersTable              → employee user rows (inArray lookup)
+//   employeeLevelsTable     → employee level rows (inArray lookup)
+//   overseasAllowancesTable → empty (domestic) or configured rows (overseas)
+//   dailyExpensesTable      → existing auto rows (idempotency check)
+//
+// .where() returns a thenable that also exposes .limit() and .orderBy() so the
+// generator's `.limit(1)` and the route's `.orderBy()` both resolve correctly.
+function makeWhereResult(result: unknown[]) {
+  const p = Promise.resolve(result);
+  return Object.assign(p, {
+    limit: (_n: number) => Promise.resolve(result),
+    orderBy: () => Promise.resolve(result),
+  });
+}
+
+vi.mock("@workspace/db", () => ({
+  db: {
+    select: function (_fields?: unknown) {
+      return {
+        from: function (table: any) {
+          const name = table?.__name as string | undefined;
+          return {
+            innerJoin: function () {
+              return {
+                where: function () {
+                  return Promise.resolve(
+                    state.tripWithOwner ? [state.tripWithOwner] : [],
+                  );
+                },
+              };
+            },
+            where: function () {
+              switch (name) {
+                case "tripsTable":
+                  return makeWhereResult(
+                    state.generatorTripRow ? [state.generatorTripRow] : [],
+                  );
+                case "budgetCategoriesTable":
+                  return makeWhereResult(state.categoryRows);
+                case "usersTable":
+                  return makeWhereResult(state.userRows);
+                case "employeeLevelsTable":
+                  return makeWhereResult(state.levelRows);
+                case "overseasAllowancesTable":
+                  return makeWhereResult(state.overseasRows);
+                case "dailyExpensesTable":
+                  return makeWhereResult([]);
+                default:
+                  return makeWhereResult([]);
+              }
+            },
+          };
+        },
+      };
+    },
+
+    update: function (_table: unknown) {
+      return {
+        set: function (values: Record<string, unknown>) {
+          return {
+            where: function () {
+              return {
+                returning: function () {
+                  const base = state.updatedTripRow ?? {};
+                  return Promise.resolve([{ ...base, ...values }]);
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+
+    delete: function (table: any) {
+      return {
+        where: function () {
+          if (table?.__name === "dailyExpensesTable") {
+            state.callSequence.push("delete:dailyExpensesTable");
+          }
+          return Promise.resolve();
+        },
+      };
+    },
+
+    insert: function (table: any) {
+      return {
+        values: function (vals: Record<string, unknown>[]) {
+          if (table?.__name === "dailyExpensesTable") {
+            state.callSequence.push("insert:dailyExpensesTable");
+            state.insertedPerDiem = vals;
+          }
+          return Promise.resolve();
+        },
+      };
+    },
+
+    transaction: async function (callback: (tx: unknown) => Promise<unknown>) {
+      const self = this as any;
+      const tx = {
+        execute: function () {
+          return Promise.resolve({ rows: [{ acquired: true }] });
+        },
+        update: (t: unknown) => self.update(t),
+        select: (f?: unknown) => self.select(f),
+        delete: (t: unknown) => self.delete(t),
+        insert: (t: unknown) => self.insert(t),
+      };
+      return callback(tx);
+    },
+  },
+
+  tripsTable: { __name: "tripsTable" },
+  budgetCategoriesTable: { __name: "budgetCategoriesTable" },
+  dailyExpensesTable: { __name: "dailyExpensesTable" },
+  attachmentsTable: { __name: "attachmentsTable" },
+  usersTable: { __name: "usersTable" },
+  employeeLevelsTable: { __name: "employeeLevelsTable" },
+  overseasAllowancesTable: { __name: "overseasAllowancesTable" },
+  masterCategoriesTable: { __name: "masterCategoriesTable" },
+  advanceCashRecordsTable: { __name: "advanceCashRecordsTable" },
+  advanceCashSubCategoriesTable: { __name: "advanceCashSubCategoriesTable" },
+  perDiemRecordsTable: { __name: "perDiemRecordsTable" },
+  tripStatusHistoryTable: { __name: "tripStatusHistoryTable" },
+  tripSettlementsTable: { __name: "tripSettlementsTable" },
+  tripCollaboratorsTable: { __name: "tripCollaboratorsTable" },
+  tripTemplatesTable: { __name: "tripTemplatesTable" },
+  tripCodeSequencesTable: { __name: "tripCodeSequencesTable" },
+  exchangeLogsTable: { __name: "exchangeLogsTable" },
+  exchangeRateCacheTable: { __name: "exchangeRateCacheTable" },
+  exportLogsTable: { __name: "exportLogsTable" },
+  notificationsTable: { __name: "notificationsTable" },
+  aiJobsTable: { __name: "aiJobsTable" },
+  companySettingsTable: { __name: "companySettingsTable" },
+} satisfies DbMockModule));
+
+// ---------------------------------------------------------------------------
+// Import app AFTER all mocks
+// ---------------------------------------------------------------------------
+
+import app from "../app";
+
+// ---------------------------------------------------------------------------
+// Fixtures
+// ---------------------------------------------------------------------------
+
+// Trip: 4 days inclusive (Jul 1–4, 2025).
+//   Meals  = inclusive days = 4  (what the per-diem generator uses)
+//   Nights = days − 1       = 3  (what lodging budget allocation uses)
+const START_DATE = "2025-07-01";
+const END_DATE = "2025-07-04";
+const INCLUSIVE_DAYS = 4; // Jul 1, Jul 2, Jul 3, Jul 4
+const NIGHTS = INCLUSIVE_DAYS - 1; // 3 — used for lodging budget allocation
+
+// Regular employee linked to a user account. The generator looks up their
+// perDiemRate from employeeLevelsTable (not from the participant record).
+const EMPLOYEE_PARTICIPANT = {
+  userId: 7,
+  userName: "Regular Employee",
+  role: "TRAVELER",
+  accommodationRate: 250000,
+  levelNumber: 3,
+  perDiemRate: null,
+  isExternalGuest: false,
+};
+
+// Employee's DB user row — points to their level.
+const EMPLOYEE_USER_ROW = {
+  id: 7,
+  fullName: "Regular Employee",
+  employeeLevelId: 13, // level ID for L3
+  gender: "MALE",
+};
+
+// Employee's level row — carries the domestic perDiemRate used by the generator.
+const EMPLOYEE_LEVEL_RATE = 150000; // LAK/day
+const EMPLOYEE_LEVEL_ROW = {
+  id: 13,
+  levelName: "Officer",
+  levelNumber: 3,
+  perDiemRate: EMPLOYEE_LEVEL_RATE,
+  accommodationRate: 250000,
+};
+
+// External guest: no userId, manual LAK perDiemRate, levelNumber null.
+const GUEST_PARTICIPANT = {
+  userId: null,
+  userName: "Consultant",
+  role: "GUEST",
+  accommodationRate: 300000,
+  levelNumber: null,
+  perDiemRate: 175000,
+  isExternalGuest: true,
+};
+const GUEST_DAILY_RATE = 175000; // LAK/day
+
+// Overseas-trip constants.
+const USD_RATE = 21000; // 1 USD = 21,000 LAK
+const OVERSEAS_MEAL_RATE_USD = 50; // USD/day for level 3
+
+const PER_DIEM_CATEGORY_NAME = "ອັດຕາກິນ";
+
+function makeBaseTrip(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 10,
+    ownerId: 1,
+    tripName: "Field Visit",
+    destination: "ນະຄອນຫຼວງວຽງຈັນ",
+    startDate: START_DATE,
+    endDate: END_DATE,
+    baseCurrency: "LAK",
+    status: "ACTIVE",
+    perDiemEnabled: true,
+    exchangeRates: [],
+    participants: [EMPLOYEE_PARTICIPANT, GUEST_PARTICIPANT],
+    createdAt: "2025-06-01T00:00:00Z",
+    ...overrides,
+  };
+}
+
+const PATCH_ROUTE = "/api/trips/10";
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("PATCH /api/trips/:tripId — per-diem regeneration for ACTIVE trip with mixed participants", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.callSequence = [];
+    state.insertedPerDiem = null;
+    state.overseasRows = [];
+
+    state.categoryRows = [
+      {
+        id: 1,
+        tripId: 10,
+        categoryName: PER_DIEM_CATEGORY_NAME,
+        subItem: null,
+        currency: "LAK",
+        allocatedAmount: 0,
+      },
+    ];
+    state.userRows = [EMPLOYEE_USER_ROW];
+    state.levelRows = [EMPLOYEE_LEVEL_ROW];
+    state.requestingUser = {
+      id: 1,
+      role: "EMPLOYEE",
+      clerkUserId: "test_clerk_user",
+      fullName: "Trip Owner",
+      email: null,
+    };
+  });
+
+  // -------------------------------------------------------------------------
+  // Operation ordering
+  // -------------------------------------------------------------------------
+
+  it("delete fires before insert — stale rows cleared before new ones are generated", async () => {
+    const tripRow = makeBaseTrip();
+    state.tripWithOwner = { trip: tripRow, ownerName: "Trip Owner" };
+    state.updatedTripRow = tripRow;
+    state.generatorTripRow = { ...tripRow };
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ tripName: "Field Visit (Edited)", participants: [EMPLOYEE_PARTICIPANT, GUEST_PARTICIPANT] });
+
+    expect(res.status).toBe(200);
+
+    // Strict ordering: delete must precede insert.
+    expect(state.callSequence).toEqual([
+      "delete:dailyExpensesTable",
+      "insert:dailyExpensesTable",
+    ]);
+  });
+
+  // -------------------------------------------------------------------------
+  // Domestic trip (LAK) — employee + manual-rate guest
+  // -------------------------------------------------------------------------
+
+  it("domestic: generates one per-diem row per participant (employee + guest)", async () => {
+    const tripRow = makeBaseTrip();
+    state.tripWithOwner = { trip: tripRow, ownerName: "Trip Owner" };
+    state.updatedTripRow = tripRow;
+    state.generatorTripRow = { ...tripRow };
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ tripName: "Field Visit (Edited)", participants: [EMPLOYEE_PARTICIPANT, GUEST_PARTICIPANT] });
+
+    expect(res.status).toBe(200);
+    expect(state.insertedPerDiem).toHaveLength(2);
+  });
+
+  it("domestic: employee per-diem uses level rate × inclusive meal days (not nights)", async () => {
+    const tripRow = makeBaseTrip();
+    state.tripWithOwner = { trip: tripRow, ownerName: "Trip Owner" };
+    state.updatedTripRow = tripRow;
+    state.generatorTripRow = { ...tripRow };
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ tripName: "Field Visit (Edited)", participants: [EMPLOYEE_PARTICIPANT, GUEST_PARTICIPANT] });
+
+    expect(res.status).toBe(200);
+
+    const employeeRow = state.insertedPerDiem!.find(
+      (r) => r.participantUserId === EMPLOYEE_PARTICIPANT.userId,
+    );
+    expect(employeeRow).toBeDefined();
+
+    // Meals use INCLUSIVE days (Jul 1–4 = 4).
+    // Lodging uses NIGHTS (Jul 1–4 = 3 nights); the generator must NOT use nights
+    // for meals — we guard this by asserting the amount ≠ rate × nights.
+    expect(employeeRow!.currency).toBe("LAK");
+    expect(employeeRow!.amountPaid).toBe(EMPLOYEE_LEVEL_RATE * INCLUSIVE_DAYS); // 600 000
+    expect(employeeRow!.amountPaid).not.toBe(EMPLOYEE_LEVEL_RATE * NIGHTS);     // ≠ 450 000
+    expect(employeeRow!.amountLak).toBe(EMPLOYEE_LEVEL_RATE * INCLUSIVE_DAYS);
+    expect(employeeRow!.exchangeRate).toBe(1);
+    expect(employeeRow!.isAutoGenerated).toBe(true);
+    expect(employeeRow!.amountPaid as number).toBeGreaterThan(0);
+  });
+
+  it("domestic: guest per-diem uses carried perDiemRate × inclusive meal days (not nights)", async () => {
+    const tripRow = makeBaseTrip();
+    state.tripWithOwner = { trip: tripRow, ownerName: "Trip Owner" };
+    state.updatedTripRow = tripRow;
+    state.generatorTripRow = { ...tripRow };
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ tripName: "Field Visit (Edited)", participants: [EMPLOYEE_PARTICIPANT, GUEST_PARTICIPANT] });
+
+    expect(res.status).toBe(200);
+
+    const guestRow = state.insertedPerDiem!.find((r) => r.participantUserId === null);
+    expect(guestRow).toBeDefined();
+
+    // Meals: inclusive days = 4.  Lodging (budget category): nights = 3.
+    // Assert the meal row uses inclusive days, not nights.
+    expect(guestRow!.currency).toBe("LAK");
+    expect(guestRow!.amountPaid).toBe(GUEST_DAILY_RATE * INCLUSIVE_DAYS); // 700 000
+    expect(guestRow!.amountPaid).not.toBe(GUEST_DAILY_RATE * NIGHTS);     // ≠ 525 000
+    expect(guestRow!.amountLak).toBe(GUEST_DAILY_RATE * INCLUSIVE_DAYS);
+    expect(guestRow!.exchangeRate).toBe(1);
+    expect(guestRow!.isAutoGenerated).toBe(true);
+    expect(guestRow!.amountPaid as number).toBeGreaterThan(0);
+  });
+
+  it("domestic: employee per-diem uses level rate from DB — not participant-record levelNumber", async () => {
+    // A different rate in the DB proves the generator resolves via the
+    // DB user→level chain, not via a shortcut off the participant row.
+    state.levelRows = [{ ...EMPLOYEE_LEVEL_ROW, perDiemRate: 200000 }];
+
+    const tripRow = makeBaseTrip();
+    state.tripWithOwner = { trip: tripRow, ownerName: "Trip Owner" };
+    state.updatedTripRow = tripRow;
+    state.generatorTripRow = { ...tripRow };
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ tripName: "Field Visit (Edited)", participants: [EMPLOYEE_PARTICIPANT, GUEST_PARTICIPANT] });
+
+    expect(res.status).toBe(200);
+
+    const employeeRow = state.insertedPerDiem!.find(
+      (r) => r.participantUserId === EMPLOYEE_PARTICIPANT.userId,
+    );
+    expect(employeeRow!.amountPaid).toBe(200000 * INCLUSIVE_DAYS);
+    expect(employeeRow!.amountPaid).not.toBe(EMPLOYEE_LEVEL_RATE * INCLUSIVE_DAYS);
+  });
+
+  // -------------------------------------------------------------------------
+  // Overseas trip (USD employee + manual LAK guest)
+  // -------------------------------------------------------------------------
+
+  it("overseas: employee gets USD overseas allowance rate × days; guest keeps manual LAK rate", async () => {
+    const overseasTrip = makeBaseTrip({
+      destination: "ໄທ (Thailand)",
+      exchangeRates: [{ currency: "USD", rate: USD_RATE }],
+    });
+    state.tripWithOwner = { trip: overseasTrip, ownerName: "Trip Owner" };
+    state.updatedTripRow = overseasTrip;
+    state.generatorTripRow = { ...overseasTrip };
+    // Overseas allowance for level 3: 50 USD/day meal rate.
+    state.overseasRows = [
+      { id: 1, countryCode: "TH", level: 3, mealRate: OVERSEAS_MEAL_RATE_USD },
+    ];
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({
+        destination: "ໄທ (Thailand)",
+        participants: [EMPLOYEE_PARTICIPANT, GUEST_PARTICIPANT],
+      });
+
+    expect(res.status).toBe(200);
+    expect(state.insertedPerDiem).toHaveLength(2);
+
+    // Employee → overseas USD per-diem.
+    const employeeRow = state.insertedPerDiem!.find(
+      (r) => r.participantUserId === EMPLOYEE_PARTICIPANT.userId,
+    );
+    expect(employeeRow).toBeDefined();
+    expect(employeeRow!.currency).toBe("USD");
+    expect(employeeRow!.amountPaid).toBe(OVERSEAS_MEAL_RATE_USD * INCLUSIVE_DAYS); // 200 USD
+    expect(employeeRow!.amountLak).toBe(OVERSEAS_MEAL_RATE_USD * INCLUSIVE_DAYS * USD_RATE); // 200 × 21 000
+    expect(employeeRow!.exchangeRate).toBe(USD_RATE);
+    expect(employeeRow!.isAutoGenerated).toBe(true);
+    expect(employeeRow!.amountPaid as number).toBeGreaterThan(0);
+
+    // Guest → manual LAK rate unchanged; overseas lookup does not override it.
+    const guestRow = state.insertedPerDiem!.find((r) => r.participantUserId === null);
+    expect(guestRow).toBeDefined();
+    expect(guestRow!.currency).toBe("LAK");
+    expect(guestRow!.amountPaid).toBe(GUEST_DAILY_RATE * INCLUSIVE_DAYS); // 700 000 LAK
+    expect(guestRow!.amountPaid as number).toBeGreaterThan(0);
+  });
+
+  // -------------------------------------------------------------------------
+  // Guard: participants-only PATCH must NOT trigger regeneration
+  // -------------------------------------------------------------------------
+
+  it("participants-only PATCH (no plan field) does not trigger per-diem regeneration", async () => {
+    const tripRow = makeBaseTrip();
+    state.tripWithOwner = { trip: tripRow, ownerName: "Trip Owner" };
+    state.updatedTripRow = tripRow;
+    state.generatorTripRow = { ...tripRow };
+
+    // Send ONLY participants — no plan field → isPlanMutation is false.
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ participants: [EMPLOYEE_PARTICIPANT, GUEST_PARTICIPANT] });
+
+    expect(res.status).toBe(200);
+    expect(state.callSequence).toEqual([]);
+    expect(state.insertedPerDiem).toBeNull();
+  });
+});
