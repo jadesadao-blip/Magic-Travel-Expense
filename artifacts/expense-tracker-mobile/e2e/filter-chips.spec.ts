@@ -405,6 +405,62 @@ describeMetroOnly(
     });
 
     // --------------------------------------------------------------------------
+    // APPROVED chip — NOT present in the FILTERS constant (index.tsx)
+    //
+    // As of 2026-06-21 the FILTERS array is:
+    //   ALL | ACTIVE | SUBMITTED | CLEARED | REJECTED | OVER_BUDGET
+    // APPROVED is intentionally omitted because the workflow jumps quickly from
+    // SUBMITTED → APPROVED → CLEARED and the Finance team clears trips without
+    // users needing to filter by APPROVED separately.
+    //
+    // If an APPROVED chip is ever added, the test below can be un-skipped.
+    // Seeding path: DRAFT → ACTIVE → SUBMITTED → APPROVED
+    // SUPER_ADMIN can force this transition without a real manager account.
+    // --------------------------------------------------------------------------
+
+    test.skip("APPROVED chip shows APPROVED trips and hides ACTIVE trips", async ({
+      page,
+    }) => {
+      const suffix = Date.now();
+
+      // Seed the APPROVED trip: DRAFT → ACTIVE → SUBMITTED → APPROVED.
+      const { tripId: approvedId } = await seedTrip(
+        page,
+        ctx.token,
+        `FilterApproved-Approved-${suffix}`,
+      );
+      await advanceStatus(page, ctx.token, approvedId, "ACTIVE");
+      await advanceStatus(page, ctx.token, approvedId, "SUBMITTED");
+      await advanceStatus(page, ctx.token, approvedId, "APPROVED");
+
+      // Seed a plain ACTIVE trip to prove it is hidden by the APPROVED filter.
+      const { tripId: activeId } = await seedTrip(
+        page,
+        ctx.token,
+        `FilterApproved-Active-${suffix}`,
+      );
+      await advanceStatus(page, ctx.token, activeId, "ACTIVE");
+
+      try {
+        await gotoHome(page);
+        // This testID only exists once the chip is added to FILTERS in index.tsx.
+        await page.getByTestId("filter-chip-approved").click();
+
+        // The APPROVED trip must be visible under the APPROVED filter.
+        await expect(page.getByTestId(`trip-card-${approvedId}`)).toBeVisible({
+          timeout: 15_000,
+        });
+        // The ACTIVE trip must NOT appear under the APPROVED filter.
+        await expect(page.getByTestId(`trip-card-${activeId}`)).toBeHidden({
+          timeout: 5_000,
+        });
+      } finally {
+        await deleteTrip(page, ctx.token, approvedId);
+        await deleteTrip(page, ctx.token, activeId);
+      }
+    });
+
+    // --------------------------------------------------------------------------
     // OVER_BUDGET chip — trips where hasOverBudget === true
     //
     // Seeding: create a trip with a 50 000 LAK category budget, then add an
