@@ -103,7 +103,7 @@ const state = vi.hoisted(() => ({
 
   // When non-null, overrides the default single-row return for select #6
   // (all same-name budget categories). Set this in multi-row tests.
-  sameNameCategoryRows: null as null | Array<{ id: number; allocatedAmount: number; rateSnapshot: number }>,
+  sameNameCategoryRows: null as null | Array<{ id: number; allocatedAmount: number; rateSnapshot: number; subItem?: string | null }>,
 
   // Call counters reset in beforeEach
   selectCallCount: 0,
@@ -961,6 +961,80 @@ describe("PATCH /api/expenses/:expenseId", () => {
       actualLak: 17000000,
       overageAmountLak: 1600000,
     });
+  });
+
+  // -------------------------------------------------------------------------
+  // Budget warning — per-participant rows (budgetWarning.rows) on PATCH
+  // -------------------------------------------------------------------------
+
+  it("populates budgetWarning.rows with each over-budget participant after a PATCH update", async () => {
+    // Accommodation has two budget rows, one per participant:
+    //   Alice (cat 5): allocated 4 000 000, spent 5 000 000 → over by 1 000 000 (25%)
+    //   Bob   (cat 6): allocated 4 000 000, spent 4 500 000 → over by   500 000 (12.5%)
+    // Combined: allocated 8 000 000, actual 9 500 000 → budgetWarning fires
+    state.existingExpenseRow = makeExpenseRow({ categoryId: 5 });
+    state.updatedExpenseRow = makeExpenseRow({ categoryId: 5, description: "Stay updated" });
+    state.hasCategoryId = true;
+    state.categoryName = "ຄ່າທີ່ພັກ";
+    state.spentCategoryRows = [
+      { categoryId: 5, total: 5000000 },
+      { categoryId: 6, total: 4500000 },
+    ];
+    state.sameNameCategoryRows = [
+      { id: 5, allocatedAmount: 4000000, rateSnapshot: 1, subItem: "Alice" },
+      { id: 6, allocatedAmount: 4000000, rateSnapshot: 1, subItem: "Bob" },
+    ];
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ description: "Stay updated" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.budgetWarning.rows).toHaveLength(2);
+    // Rows are sorted by overagePercent descending: Alice (25%) before Bob (12.5%)
+    expect(res.body.budgetWarning.rows[0]).toMatchObject({
+      subItem: "Alice",
+      allocatedLak: 4000000,
+      actualLak: 5000000,
+      overageAmountLak: 1000000,
+      overagePercent: 25,
+    });
+    expect(res.body.budgetWarning.rows[1]).toMatchObject({
+      subItem: "Bob",
+      allocatedLak: 4000000,
+      actualLak: 4500000,
+      overageAmountLak: 500000,
+      overagePercent: 12.5,
+    });
+  });
+
+  it("only includes participants that individually exceeded their allocation in budgetWarning.rows (PATCH)", async () => {
+    // Accommodation has two budget rows:
+    //   Alice (cat 5): allocated 4 000 000, spent 5 000 000 → over (25%)
+    //   Bob   (cat 6): allocated 4 000 000, spent 3 500 000 → under budget
+    // Combined: allocated 8 000 000, actual 8 500 000 → budgetWarning fires; only Alice in rows
+    state.existingExpenseRow = makeExpenseRow({ categoryId: 5 });
+    state.updatedExpenseRow = makeExpenseRow({ categoryId: 5, description: "Stay updated" });
+    state.hasCategoryId = true;
+    state.categoryName = "ຄ່າທີ່ພັກ";
+    state.spentCategoryRows = [
+      { categoryId: 5, total: 5000000 },
+      { categoryId: 6, total: 3500000 },
+    ];
+    state.sameNameCategoryRows = [
+      { id: 5, allocatedAmount: 4000000, rateSnapshot: 1, subItem: "Alice" },
+      { id: 6, allocatedAmount: 4000000, rateSnapshot: 1, subItem: "Bob" },
+    ];
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ description: "Stay updated" });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty("budgetWarning");
+    expect(res.body.budgetWarning.rows).toHaveLength(1);
+    expect(res.body.budgetWarning.rows[0].subItem).toBe("Alice");
+    expect(res.body.budgetWarning.rows[0].overagePercent).toBe(25);
   });
 });
 
