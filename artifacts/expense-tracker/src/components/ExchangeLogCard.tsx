@@ -1065,9 +1065,15 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
     query: { queryKey: getGetSettlementPreviewQueryKey(tripId), enabled: !isCleared, refetchInterval: 30_000 },
   });
   // Always fetch summary so we have the daily breakdown regardless of trip status.
-  const { data: summaryData } = useGetTripSummary(tripId, {
-    query: { queryKey: getGetTripSummaryQueryKey(tripId) },
+  const {
+    data: summaryData,
+    isFetching: isSummaryFetching,
+    dataUpdatedAt: summaryUpdatedAt,
+  } = useGetTripSummary(tripId, {
+    query: { queryKey: getGetTripSummaryQueryKey(tripId), refetchInterval: 30_000 },
   });
+
+  const summaryRefresh = useLastRefreshed(isSummaryFetching, summaryUpdatedAt ?? 0);
 
   const settlementRefresh = useLastRefreshed(isPreviewFetching, previewUpdatedAt ?? 0);
 
@@ -1141,9 +1147,12 @@ function BalanceSummaryCard({ tripId, tripStatus }: { tripId: number; tripStatus
     <div className="border-b border-border/30" data-testid="settlement-card">
       {hasBudget && (
         <div className="px-4 py-3 border-b border-border/20 bg-muted/5" data-testid="trip-budget-summary">
-          <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">
-            ງົບປະມານທັງໝົດ
-          </p>
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
+              ງົບປະມານທັງໝົດ
+            </p>
+            <RefreshIndicator {...summaryRefresh} />
+          </div>
           <div className="flex items-center justify-between text-[11px] mb-1">
             <span className="text-muted-foreground/70">
               ₭{fmtAmt(totalSpent, "LAK")} / ₭{fmtAmt(totalBudget, "LAK")}
