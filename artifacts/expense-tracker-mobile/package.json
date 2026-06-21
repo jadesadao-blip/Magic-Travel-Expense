@@ -33,7 +33,7 @@
     "test:e2e:expense-form-save": "E2E_BASE_URL=http://localhost:8082 playwright test e2e/expense-form-save.spec.ts --workers=1",
     "test:e2e:over-budget-badge": "playwright test e2e/over-budget-badge.spec.ts --workers=1",
     "test:e2e:all": "playwright test e2e/delete-expense.spec.ts e2e/budget-indicators.spec.ts e2e/exchange-log.spec.ts e2e/exchange-log-autofill.spec.ts e2e/settlement-parity.spec.ts e2e/over-budget-badge.spec.ts --workers=1 --timeout=90000",
-    "test:ci": "pnpm run check && pnpm run test",
+    "test:ci": "pnpm run check && pnpm run test && pnpm run test:e2e:all && pnpm run test:e2e:web",
     "test:e2e:ci": "pnpm run test:e2e:all"
   },
   "jest": {
