@@ -168,4 +168,39 @@ test.describe("Trip list — search and destination filter", () => {
       await deleteTrip(page, vientId);
     }
   });
+
+  // --------------------------------------------------------------------------
+  // Destination dropdown — resetting to "all" restores the full unfiltered list
+  // --------------------------------------------------------------------------
+
+  test("resetting destination dropdown to all restores both trips", async ({ page }) => {
+    const suffix = Date.now();
+    const thaiName  = `ResetDestThai-${suffix}`;
+    const vientName = `ResetDestVient-${suffix}`;
+
+    const thaiId  = await seedTrip(page, thaiName,  "ໄທ (Thailand)");
+    const vientId = await seedTrip(page, vientName, "Vientiane");
+
+    try {
+      await gotoTrips(page);
+
+      const destSelect = page.getByTestId("select-dest-filter");
+      await expect(destSelect).toBeVisible({ timeout: 10_000 });
+
+      // Filter to show only the Thailand trip
+      await destSelect.selectOption({ value: "ໄທ (Thailand)" });
+      await expect(page.getByTestId(`trip-card-${thaiId}`)).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId(`trip-card-${vientId}`)).toBeHidden({ timeout: 5_000 });
+
+      // Reset to "all" (ທຸກປາຍທາງ)
+      await destSelect.selectOption({ value: "all" });
+
+      // Both trips should be visible again
+      await expect(page.getByTestId(`trip-card-${thaiId}`)).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId(`trip-card-${vientId}`)).toBeVisible({ timeout: 10_000 });
+    } finally {
+      await deleteTrip(page, thaiId);
+      await deleteTrip(page, vientId);
+    }
+  });
 });
