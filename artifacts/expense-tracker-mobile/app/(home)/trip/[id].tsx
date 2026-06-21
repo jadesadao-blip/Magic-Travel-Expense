@@ -823,6 +823,7 @@ export default function TripDetailScreen() {
       ? Math.min(trip.totalSpent / trip.totalBudget, 1)
       : 0;
   const isOver = trip.totalSpent > trip.totalBudget;
+  const budgetPct = trip.totalBudget > 0 ? Math.round((trip.totalSpent / trip.totalBudget) * 100) : 0;
   const barColor = isOver
     ? colors.destructive
     : pct > 0.85
@@ -881,6 +882,13 @@ export default function TripDetailScreen() {
               ]}
             />
           </View>
+          {trip.totalBudget > 0 && (
+            <View style={s.overviewPctRow}>
+              <Text style={[s.overviewPctText, isOver && s.overviewPctTextOver]}>
+                {budgetPct}% {isOver ? "ເກີນ" : "ຂອງງົບ"}
+              </Text>
+            </View>
+          )}
           <View style={s.overviewFooter}>
             <Text style={s.overviewFooterText}>
               {trip.startDate} → {trip.endDate}
@@ -1541,6 +1549,19 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       marginBottom: 10,
     },
     progressFill: { height: 4, borderRadius: 2 },
+    overviewPctRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginBottom: 8,
+    },
+    overviewPctText: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 12,
+      color: colors.primary,
+    },
+    overviewPctTextOver: {
+      color: colors.destructive,
+    },
     overviewFooter: {
       flexDirection: "row",
       justifyContent: "space-between",
