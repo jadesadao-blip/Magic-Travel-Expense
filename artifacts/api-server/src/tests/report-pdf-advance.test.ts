@@ -23,7 +23,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const state = vi.hoisted(() => ({
   advanceRows: [] as Array<{ rec: { amountLak: number; amount: number; currency: string; givenAt: string }; givenByName: string | null }>,
-  expenses: [] as Array<{ exp: { amountLak: number; amountPaid: number; currency: string; exchangeRate: number; description: string | null; expenseDate: string } }>,
+  expenses: [] as Array<{ exp: { categoryId?: number | null; amountLak: number; amountPaid: number; currency: string; exchangeRate: number; description: string | null; expenseDate: string }; catName?: string | null }>,
+  categories: [] as Array<{ id: number; tripId: number; categoryName: string; subItem: string | null; currency: string; allocatedAmount: number; rateSnapshot: number }>,
   drawnTexts: [] as string[],
 }));
 
@@ -60,7 +61,7 @@ vi.mock("@workspace/db", () => ({
         }
         if (table.__table === "budgetCategories") {
           return {
-            where: () => ({ orderBy: () => Promise.resolve([]) }),
+            where: () => ({ orderBy: () => Promise.resolve([...state.categories]) }),
           };
         }
         if (table.__table === "dailyExpenses") {
@@ -162,6 +163,11 @@ vi.mock("../lib/reportModel", () => ({
   buildTripReportModel: async () => ({
     participants: [],
     advancesByCurrency: [],
+    convert: {
+      rateOf: (currency: string) => (currency === "USD" ? 22000 : currency === "LAK" ? 1 : 0),
+      toLak: (amount: number, currency: string) => amount * (currency === "USD" ? 22000 : 1),
+      fromLak: (amountLak: number, currency: string) => amountLak / (currency === "USD" ? 22000 : 1),
+    },
   }),
 }));
 
@@ -235,6 +241,7 @@ describe("buildTripPdf — advance cash section", () => {
   beforeEach(() => {
     state.advanceRows = [];
     state.expenses = [];
+    state.categories = [];
     state.drawnTexts = [];
   });
 
@@ -285,6 +292,73 @@ describe("buildTripPdf — advance cash section", () => {
 
     expect(state.drawnTexts).toContain("Advance Remaining (LAK):");
     expect(state.drawnTexts).toContain("-3,000,000");
+  });
+
+  it("shows advance-cash expenses in the DRAWN currency (USD), not the spent currency (VND)", async () => {
+    // Advance cash was drawn in USD ($1 = 22,000 LAK), exchanged to VND, then
+    // spent. The timeline must express the spend in USD, not VND.
+    state.categories = [
+      { id: 1, tripId: 1, categoryName: "ເງິນແຮ", subItem: null, currency: "USD", allocatedAmount: 5000, rateSnapshot: 22000 },
+    ];
+    state.expenses = [
+      { exp: { categoryId: 1, amountLak: 440_000, amountPaid: 500_000, currency: "VND", exchangeRate: 0.88, description: "Meal", expenseDate: "2026-01-02" }, catName: "ເງິນແຮ" },
+    ];
+
+    await buildTripPdf(1);
+
+    // 440,000 LAK ÷ 22,000 = 20.00 USD
+    expect(state.drawnTexts).toContain("20.00");
+    expect(state.drawnTexts).toContain("USD");
+    // The raw VND paid amount must NOT appear for the converted advance-cash row.
+    expect(state.drawnTexts).not.toContain("500,000");
+    // The LAK equivalent is preserved.
+    expect(state.drawnTexts).toContain("440,000");
+  });
+
+  it("leaves non-advance-cash expenses in their original currency", async () => {
+    state.categories = [
+      { id: 2, tripId: 1, categoryName: "ຄ່າທີ່ພັກ", subItem: null, currency: "USD", allocatedAmount: 500, rateSnapshot: 22000 },
+    ];
+    state.expenses = [
+      { exp: { categoryId: 2, amountLak: 220_000, amountPaid: 10, currency: "USD", exchangeRate: 22000, description: "Hotel", expenseDate: "2026-01-02" }, catName: "ຄ່າທີ່ພັກ" },
+    ];
+
+    await buildTripPdf(1);
+
+    // Regular USD expense keeps its recorded amount (10.00), untouched by the
+    // advance-cash conversion logic.
+    expect(state.drawnTexts).toContain("10.00");
+  });
+
+  it("does not re-convert an advance-cash expense already in the drawn currency", async () => {
+    state.categories = [
+      { id: 1, tripId: 1, categoryName: "ເງິນແຮ", subItem: null, currency: "USD", allocatedAmount: 5000, rateSnapshot: 22000 },
+    ];
+    state.expenses = [
+      { exp: { categoryId: 1, amountLak: 220_000, amountPaid: 15, currency: "USD", exchangeRate: 22000, description: "Taxi", expenseDate: "2026-01-02" }, catName: "ເງິນແຮ" },
+    ];
+
+    await buildTripPdf(1);
+
+    // currency already matches drawn currency → keep recorded amountPaid (15.00),
+    // do NOT recompute from amountLak (which would yield 10.00).
+    expect(state.drawnTexts).toContain("15.00");
+    expect(state.drawnTexts).not.toContain("10.00");
+  });
+
+  it("leaves a VND expense in VND when there is no advance-cash category", async () => {
+    state.categories = [
+      { id: 3, tripId: 1, categoryName: "ຄ່າອາຫານ", subItem: null, currency: "LAK", allocatedAmount: 1_000_000, rateSnapshot: 1 },
+    ];
+    state.expenses = [
+      { exp: { categoryId: 3, amountLak: 440_000, amountPaid: 500_000, currency: "VND", exchangeRate: 0.88, description: "Dinner", expenseDate: "2026-01-02" }, catName: "ຄ່າອາຫານ" },
+    ];
+
+    await buildTripPdf(1);
+
+    // No advance-cash category → no conversion; original VND amount shown.
+    expect(state.drawnTexts).toContain("500,000");
+    expect(state.drawnTexts).toContain("VND");
   });
 
   it("draws totalAdvanceLak = 0 and remainingAdvanceLak = 0 when there are no advance records", async () => {

@@ -247,6 +247,20 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   // ── Section 3: Expense Timeline ───────────────────────────────────────────
   sectionHeader(ctx, "3. ລາຍການຄ່າໃຊ້ຈ່າຍ");
 
+  // Advance-cash ("ເງິນແຮ") is drawn in one currency (e.g. USD) and then
+  // exchanged into the local currency (e.g. VND) before being spent. The user
+  // wants those expenses expressed in the DRAWN currency, not the spent one.
+  // Derive the drawn currency from the advance-cash budget category and convert
+  // each such foreign-currency expense back via its LAK value.
+  const isAdvanceCashCat = (name: string | null | undefined): boolean =>
+    !!name && (name === "ເງິນແຮ" || /^V[.\s]/.test(name) || name.includes("ເງິນແຮ"));
+  const acDrawnCurrency = categories.find((c) => isAdvanceCashCat(c.categoryName))?.currency ?? "";
+  const acRate = acDrawnCurrency ? model.convert.rateOf(acDrawnCurrency) : 0;
+  const fmtAmt = (n: number, currency: string): string =>
+    ["LAK", "VND", "KRW", "JPY"].includes(currency)
+      ? n.toLocaleString("en-US", { maximumFractionDigits: 0 })
+      : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
   // Group by date
   const byDate = new Map<string, typeof expenses>();
   for (const e of expenses) {
@@ -278,12 +292,21 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
 
     for (const { exp, catName } of dayExps) {
       ensureSpace(ctx, 12);
+      const showInDrawn =
+        isAdvanceCashCat(catName) &&
+        !!acDrawnCurrency &&
+        acDrawnCurrency !== "LAK" &&
+        exp.currency !== acDrawnCurrency &&
+        acRate > 0;
+      const dispAmount = showInDrawn ? exp.amountLak / acRate : exp.amountPaid;
+      const dispCurrency = showInDrawn ? acDrawnCurrency : exp.currency;
+      const dispRate = showInDrawn ? acRate : exp.exchangeRate;
       const vals = [
         (exp.description ?? "").substring(0, 20),
         (catName ?? "").substring(0, 14),
-        fmt(exp.amountPaid),
-        exp.currency,
-        exp.exchangeRate.toFixed(2),
+        fmtAmt(dispAmount, dispCurrency),
+        dispCurrency,
+        dispRate.toFixed(2),
         fmt(exp.amountLak),
       ];
       let xv = MARGIN + 2;
