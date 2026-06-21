@@ -1054,8 +1054,12 @@ export default function TripNew() {
               <DateField
                 label="ວັນທີເລີ່ມ"
                 value={startDate}
-                onChange={setStartDate}
-                maxDate={endDate}
+                onChange={(v) => {
+                  setStartDate(v);
+                  // Start date is free (past or future). Keep the range valid:
+                  // if the new start is after the current end, push end to match.
+                  if (endDate && v && endDate < v) setEndDate(v);
+                }}
               />
               <DateField
                 label="ວັນທີສິ້ນສຸດ"
