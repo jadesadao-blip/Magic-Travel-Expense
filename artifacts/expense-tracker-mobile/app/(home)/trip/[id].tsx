@@ -883,9 +883,36 @@ export default function TripDetailScreen() {
             />
           </View>
           {trip.totalBudget > 0 && (
-            <View style={s.overviewPctRow}>
-              <Text style={[s.overviewPctText, isOver && s.overviewPctTextOver]}>
+            <View
+              testID="budget-pct-row"
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: 8,
+              }}
+            >
+              <Text
+                testID="budget-pct-label"
+                style={{
+                  fontFamily: "NotoSansLao_700Bold",
+                  fontSize: 12,
+                  color: barColor,
+                }}
+              >
                 {budgetPct}% {isOver ? "ເກີນ" : "ຂອງງົບ"}
+              </Text>
+              <Text
+                testID="budget-remaining-label"
+                style={{
+                  fontFamily: "NotoSansLao_400Regular",
+                  fontSize: 12,
+                  color: isOver ? colors.destructive : colors.success,
+                }}
+              >
+                {isOver
+                  ? `ເກີນ ${formatLakCompact(trip.totalSpent - trip.totalBudget)}`
+                  : `ຍັງເຫຼືອ ${formatLakCompact(trip.totalBudget - trip.totalSpent)}`}
               </Text>
             </View>
           )}
@@ -1549,19 +1576,6 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       marginBottom: 10,
     },
     progressFill: { height: 4, borderRadius: 2 },
-    overviewPctRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      marginBottom: 8,
-    },
-    overviewPctText: {
-      fontFamily: "NotoSansLao_700Bold",
-      fontSize: 12,
-      color: colors.primary,
-    },
-    overviewPctTextOver: {
-      color: colors.destructive,
-    },
     overviewFooter: {
       flexDirection: "row",
       justifyContent: "space-between",
