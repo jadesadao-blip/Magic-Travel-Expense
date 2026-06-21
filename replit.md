@@ -1,5 +1,7 @@
 # [Project name]
 
+[![CI](https://github.com/YOUR_ORG/YOUR_REPO/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/YOUR_ORG/YOUR_REPO/actions/workflows/ci.yml)
+
 _Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
 
 ## Run & Operate
