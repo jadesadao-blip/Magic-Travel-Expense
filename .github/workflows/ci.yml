@@ -125,8 +125,17 @@ jobs:
       # Unit tests for the affected set. End-to-end tests require a live
       # application stack (database, API server, Clerk auth) and are covered
       # by the e2e-expense-tracker / e2e-expense-tracker-mobile jobs below.
+      #
+      # When the api-server dist was restored from cache its tests already
+      # passed in the CI run that produced that cache entry, so they are
+      # redundant here.  Excluding api-server keeps the pattern consistent
+      # with the full-run steps below.
+      - name: Unit tests (changed packages + dependents, api-server cached)
+        if: steps.changed.outputs.has_base == 'true' && steps.api-server-cache.outputs.cache-hit == 'true'
+        run: pnpm --filter "${{ steps.changed.outputs.filter }}" --filter "!@workspace/api-server" --if-present run test
+
       - name: Unit tests (changed packages + dependents)
-        if: steps.changed.outputs.has_base == 'true'
+        if: steps.changed.outputs.has_base == 'true' && steps.api-server-cache.outputs.cache-hit != 'true'
         run: pnpm --filter "${{ steps.changed.outputs.filter }}" --if-present run test
 
       # --- Full run (fallback: new branch or initial push) --------------------
