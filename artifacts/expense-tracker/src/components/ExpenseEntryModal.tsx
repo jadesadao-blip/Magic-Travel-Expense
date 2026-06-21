@@ -446,7 +446,14 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
       toast({ variant: "destructive", title: "ກະລຸນາປ້ອນຈຳນວນເງິນ" });
       return;
     }
-    if (!description.trim()) {
+    const effectiveDescription =
+      description.trim() ||
+      (isAccommodationSelected
+        ? roomOccupants.length > 0
+          ? `ຄ່າທີ່ພັກ — ${roomOccupants.map((o) => o.userName).join(", ")}`
+          : "ຄ່າທີ່ພັກ"
+        : "");
+    if (!effectiveDescription) {
       toast({ variant: "destructive", title: "ກະລຸນາປ້ອນເນື້ອໃນ", description: "ກະລຸນາລະບຸເນື້ອໃນ / ລາຍການຍ່ອຍ." });
       return;
     }
@@ -465,7 +472,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
         categoryId: categoryId ? Number(categoryId) : null,
         advanceCashSubCategoryId: isAdvanceCashSelected ? (advanceCashSubCategoryId ?? null) : null,
         expenseDate: new Date(expenseDate).toISOString(),
-        description: description.trim(),
+        description: effectiveDescription,
         amountPaid: parseFloat(amountPaid),
         currency,
         exchangeRate: parseFloat(exchangeRate) || 1,
@@ -911,7 +918,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
 
             {/* Sub-item detail */}
             <div className="space-y-1.5">
-              <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">ເນື້ອໃນ / ລາຍການຍ່ອຍ <span className="text-red-400">*</span></Label>
+              <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">ເນື້ອໃນ / ລາຍການຍ່ອຍ {isAccommodationSelected ? <span className="text-white/30 normal-case">(ບໍ່ບັງຄັບ)</span> : <span className="text-red-400">*</span>}</Label>
               <Textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}

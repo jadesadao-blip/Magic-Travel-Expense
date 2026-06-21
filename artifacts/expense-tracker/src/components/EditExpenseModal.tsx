@@ -472,7 +472,14 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
   function handleSubmit() {
     if (!expense) return;
     if (isBusy) return;
-    if (!description.trim()) {
+    const effectiveDescription =
+      description.trim() ||
+      (isAccommodationSelected
+        ? roomOccupants.length > 0
+          ? `ຄ່າທີ່ພັກ — ${roomOccupants.map((o) => o.userName).join(", ")}`
+          : "ຄ່າທີ່ພັກ"
+        : "");
+    if (!effectiveDescription) {
       toast({ variant: "destructive", title: "ກະລຸນາປ້ອນລາຍລະອຽດ" });
       return;
     }
@@ -506,7 +513,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
         categoryId: categoryId ? Number(categoryId) : null,
         advanceCashSubCategoryId: isAC ? (advanceCashSubCategoryId ?? null) : null,
         expenseDate: expenseDate,
-        description: description.trim(),
+        description: effectiveDescription,
         amountPaid: parseFloat(amountPaid),
         currency,
         exchangeRate: parseFloat(exchangeRate) || 1,
@@ -886,7 +893,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
 
             {/* Description */}
             <div className="space-y-1.5">
-              <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">ເນື້ອໃນ / ລາຍການ *</Label>
+              <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">ເນື້ອໃນ / ລາຍການ {isAccommodationSelected ? <span className="text-white/30 normal-case">(ບໍ່ບັງຄັບ)</span> : <span className="text-red-400">*</span>}</Label>
               <Textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
