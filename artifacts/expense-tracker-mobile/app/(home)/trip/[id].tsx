@@ -804,6 +804,7 @@ export default function TripDetailScreen() {
     mutation: {
       onSuccess: (_data, variables) => {
         queryClient.invalidateQueries({ queryKey: getGetTripQueryKey(tripId) });
+        queryClient.invalidateQueries({ queryKey: getInfiniteListTripsQueryKey() });
         const toStatus = (variables as { data: { status: string } }).data.status;
         showStatusToast(STATUS_LABELS[toStatus] ?? toStatus);
       },
