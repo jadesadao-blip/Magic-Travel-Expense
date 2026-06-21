@@ -172,7 +172,7 @@ export default function PrintableReport({
       {(summary.totalAdvanceLak != null || summary.advanceAmountLak != null) && (
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px", marginBottom: "20px" }}>
           <div style={{ border: "1px solid #ccc", borderRadius: "4px", padding: "10px 12px" }}>
-            <div style={{ fontSize: "8pt", color: "#666", marginBottom: "4px" }}>ເງິນທົດລອງຈ່າຍລວມ (Total Advance)</div>
+            <div style={{ fontSize: "8pt", color: "#666", marginBottom: "4px" }}>ລວມເງິນລ່ວງໜ້າ (Total Advance)</div>
             <div style={{ fontSize: "13pt", fontWeight: 700 }}>
               {fmtMoney(summary.totalAdvanceLak ?? summary.advanceAmountLak ?? 0)}
             </div>
@@ -182,7 +182,7 @@ export default function PrintableReport({
             <div style={{ fontSize: "13pt", fontWeight: 700 }}>{fmtMoney(summary.totalSpent)}</div>
           </div>
           <div style={{ border: "1px solid #333", borderRadius: "4px", padding: "10px 12px", background: "#f9f9f9" }}>
-            <div style={{ fontSize: "8pt", color: "#666", marginBottom: "4px" }}>ຍອດຄົງເຫຼືອທົດລອງ (Advance Remaining)</div>
+            <div style={{ fontSize: "8pt", color: "#666", marginBottom: "4px" }}>ຍອດຄົງເຫຼືອລ່ວງໜ້າ (Advance Remaining)</div>
             <div style={{
               fontSize: "13pt",
               fontWeight: 700,
@@ -215,7 +215,7 @@ export default function PrintableReport({
         return (
           <>
             <h2 style={{ fontSize: "12pt", fontWeight: 700, margin: "0 0 6px 0", borderBottom: "1px solid #ccc", paddingBottom: "4px" }}>
-              ເງິນທົດລອງ (Advance Cash Disbursements)
+              ເງິນລ່ວງໜ້າ (Advance Cash Disbursements)
             </h2>
             <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: "20px", fontSize: "10pt" }}>
               <thead>

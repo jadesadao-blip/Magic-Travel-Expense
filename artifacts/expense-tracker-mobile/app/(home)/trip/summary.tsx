@@ -407,14 +407,14 @@ export default function TripSummaryScreen() {
         })()}
         <View style={s.divider} />
         <View style={s.row}>
-          <Text style={s.rowLabel}>ເງິນທົດລອງທັງໝົດ</Text>
+          <Text style={s.rowLabel}>ເງິນລ່ວງໜ້າທັງໝົດ</Text>
           <Text style={s.rowValue}>
             ₭ {formatAmount(summary.totalAdvanceLak ?? 0)}
           </Text>
         </View>
         <View style={s.divider} />
         <View style={s.row}>
-          <Text style={s.rowLabel}>ເງິນທົດລອງຄົງເຫຼືອ</Text>
+          <Text style={s.rowLabel}>ເງິນລ່ວງໜ້າຄົງເຫຼືອ</Text>
           <Text style={[s.rowValue, { color: (summary.remainingAdvanceLak ?? 0) < 0 ? colors.warning : colors.success }]}>
             ₭ {formatAmount(summary.remainingAdvanceLak ?? 0)}
           </Text>
@@ -771,7 +771,7 @@ export default function TripSummaryScreen() {
 
       {summary.advanceCashRecords && summary.advanceCashRecords.length > 0 && (
         <View style={s.card}>
-          <Text style={s.sectionTitle}>ເງິນທົດລອງ (Advance Cash)</Text>
+          <Text style={s.sectionTitle}>ເງິນລ່ວງໜ້າ (Advance Cash)</Text>
           {[...summary.advanceCashRecords]
             .sort((a, b) => {
               const dateDiff =
@@ -789,7 +789,7 @@ export default function TripSummaryScreen() {
                   onPress={() => toggleExpand(rec.id)}
                   style={s.advanceRow}
                   accessibilityRole="button"
-                  accessibilityLabel={`ເງິນທົດລອງ ${rec.givenByName ?? "—"}, ₭ ${formatAmount(rec.amountLak)}`}
+                  accessibilityLabel={`ເງິນລ່ວງໜ້າ ${rec.givenByName ?? "—"}, ₭ ${formatAmount(rec.amountLak)}`}
                   accessibilityState={{ expanded: isExpanded }}
                 >
                   <View style={{ flex: 1 }}>

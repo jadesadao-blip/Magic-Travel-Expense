@@ -116,7 +116,7 @@ router.post(
       return;
     }
     if (trip.status !== "ACTIVE" && trip.status !== "APPROVED") {
-      res.status(400).json({ error: "ສາມາດເພີ່ມເງິນທົດລອງໄດ້ສະເພາະການເດີນທາງທີ່ ACTIVE ຫຼື APPROVED ເທົ່ານັ້ນ" });
+      res.status(400).json({ error: "ສາມາດເພີ່ມເງິນລ່ວງໜ້າໄດ້ສະເພາະການເດີນທາງທີ່ ACTIVE ຫຼື APPROVED ເທົ່ານັ້ນ" });
       return;
     }
 

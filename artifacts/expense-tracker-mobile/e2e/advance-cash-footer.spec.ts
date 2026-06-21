@@ -206,10 +206,10 @@ describeMetroOnly("Advance Cash Footer", () => {
           waitUntil: "domcontentloaded",
         });
 
-        // Wait for the "ເງິນທົດລອງ" advance-cash section heading to appear —
+        // Wait for the "ເງິນລ່ວງໜ້າ" advance-cash section heading to appear —
         // this confirms the React Query data has loaded and the summary card is
         // rendered before asserting the footer is absent.
-        await expect(page.getByText("ເງິນທົດລອງ").first()).toBeVisible({
+        await expect(page.getByText("ເງິນລ່ວງໜ້າ").first()).toBeVisible({
           timeout: 25_000,
         });
 

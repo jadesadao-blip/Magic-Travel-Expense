@@ -178,9 +178,9 @@ describe("PrintableReport — advance cash summary section", () => {
 
     render(<PrintableReport summary={summary} />);
 
-    expect(screen.getByText("ເງິນທົດລອງຈ່າຍລວມ (Total Advance)")).toBeInTheDocument();
+    expect(screen.getByText("ລວມເງິນລ່ວງໜ້າ (Total Advance)")).toBeInTheDocument();
     expect(screen.getByText("ໃຊ້ຈ່າຍຈາກທົດລອງ (Spent vs Advance)")).toBeInTheDocument();
-    expect(screen.getByText("ຍອດຄົງເຫຼືອທົດລອງ (Advance Remaining)")).toBeInTheDocument();
+    expect(screen.getByText("ຍອດຄົງເຫຼືອລ່ວງໜ້າ (Advance Remaining)")).toBeInTheDocument();
   });
 
   it("renders totalAdvanceLak formatted correctly in the advance card", () => {
@@ -218,7 +218,7 @@ describe("PrintableReport — advance cash summary section", () => {
 
     render(<PrintableReport summary={summary} />);
 
-    expect(screen.getByText("ເງິນທົດລອງຈ່າຍລວມ (Total Advance)")).toBeInTheDocument();
+    expect(screen.getByText("ລວມເງິນລ່ວງໜ້າ (Total Advance)")).toBeInTheDocument();
     expect(screen.getByText("8,000,000 ₭")).toBeInTheDocument();
   });
 
@@ -231,10 +231,10 @@ describe("PrintableReport — advance cash summary section", () => {
     render(<PrintableReport summary={summary} />);
 
     expect(
-      screen.queryByText("ເງິນທົດລອງຈ່າຍລວມ (Total Advance)"),
+      screen.queryByText("ລວມເງິນລ່ວງໜ້າ (Total Advance)"),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByText("ຍອດຄົງເຫຼືອທົດລອງ (Advance Remaining)"),
+      screen.queryByText("ຍອດຄົງເຫຼືອລ່ວງໜ້າ (Advance Remaining)"),
     ).not.toBeInTheDocument();
   });
 
@@ -248,7 +248,7 @@ describe("PrintableReport — advance cash summary section", () => {
     render(<PrintableReport summary={summary} />);
 
     expect(
-      screen.queryByText("ເງິນທົດລອງຈ່າຍລວມ (Total Advance)"),
+      screen.queryByText("ລວມເງິນລ່ວງໜ້າ (Total Advance)"),
     ).not.toBeInTheDocument();
   });
 
@@ -311,7 +311,7 @@ describe("PrintableReport — advance cash disbursement detail section", () => {
     render(<PrintableReport summary={summary} />);
 
     expect(
-      screen.getByText("ເງິນທົດລອງ (Advance Cash Disbursements)"),
+      screen.getByText("ເງິນລ່ວງໜ້າ (Advance Cash Disbursements)"),
     ).toBeInTheDocument();
   });
 
@@ -362,7 +362,7 @@ describe("PrintableReport — advance cash disbursement detail section", () => {
     render(<PrintableReport summary={summary} />);
 
     expect(
-      screen.queryByText("ເງິນທົດລອງ (Advance Cash Disbursements)"),
+      screen.queryByText("ເງິນລ່ວງໜ້າ (Advance Cash Disbursements)"),
     ).not.toBeInTheDocument();
   });
 
@@ -376,7 +376,7 @@ describe("PrintableReport — advance cash disbursement detail section", () => {
     render(<PrintableReport summary={summary} />);
 
     expect(
-      screen.queryByText("ເງິນທົດລອງ (Advance Cash Disbursements)"),
+      screen.queryByText("ເງິນລ່ວງໜ້າ (Advance Cash Disbursements)"),
     ).not.toBeInTheDocument();
   });
 });

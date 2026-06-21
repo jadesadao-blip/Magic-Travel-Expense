@@ -8,7 +8,7 @@
  *   - A trip with no advance cash records shows 0 ₭ for both fields
  *
  *  Section visibility:
- *   - "ເງິນທົດລອງ" section heading appears when advanceCashRecords is non-empty
+ *   - "ເງິນລ່ວງໜ້າ" section heading appears when advanceCashRecords is non-empty
  *   - Section is absent when advanceCashRecords is an empty array
  *   - Section is absent when advanceCashRecords is undefined
  *   - Record rows (givenByName) are rendered when the section is present
@@ -143,8 +143,8 @@ describe("TripSummary — advance cash totals", () => {
 
     render(<TripSummary />);
 
-    expect(screen.getByText("ເງິນທົດລອງທັງໝົດ")).toBeInTheDocument();
-    expect(screen.getByText("ເງິນທົດລອງຄົງເຫຼືອ")).toBeInTheDocument();
+    expect(screen.getByText("ເງິນລ່ວງໜ້າທັງໝົດ")).toBeInTheDocument();
+    expect(screen.getByText("ເງິນລ່ວງໜ້າຄົງເຫຼືອ")).toBeInTheDocument();
 
     expect(screen.getByText("14,000,000 ₭")).toBeInTheDocument();
     expect(screen.getByText("6,000,000 ₭")).toBeInTheDocument();
@@ -155,8 +155,8 @@ describe("TripSummary — advance cash totals", () => {
 
     render(<TripSummary />);
 
-    expect(screen.getByText("ເງິນທົດລອງທັງໝົດ")).toBeInTheDocument();
-    expect(screen.getByText("ເງິນທົດລອງຄົງເຫຼືອ")).toBeInTheDocument();
+    expect(screen.getByText("ເງິນລ່ວງໜ້າທັງໝົດ")).toBeInTheDocument();
+    expect(screen.getByText("ເງິນລ່ວງໜ້າຄົງເຫຼືອ")).toBeInTheDocument();
 
     const zeroBadges = screen.getAllByText("0 ₭");
     expect(zeroBadges.length).toBeGreaterThanOrEqual(2);
@@ -183,8 +183,8 @@ describe("TripSummary — advance cash totals", () => {
 
     render(<TripSummary />);
 
-    expect(screen.getByText("ເງິນທົດລອງທັງໝົດ")).toBeInTheDocument();
-    expect(screen.getByText("ເງິນທົດລອງຄົງເຫຼືອ")).toBeInTheDocument();
+    expect(screen.getByText("ເງິນລ່ວງໜ້າທັງໝົດ")).toBeInTheDocument();
+    expect(screen.getByText("ເງິນລ່ວງໜ້າຄົງເຫຼືອ")).toBeInTheDocument();
 
     const zeroBadges = screen.getAllByText("0 ₭");
     expect(zeroBadges.length).toBeGreaterThanOrEqual(2);
@@ -202,7 +202,7 @@ describe("TripSummary — advance cash section visibility", () => {
     render(<TripSummary />);
 
     expect(
-      screen.getByRole("heading", { name: /ເງິນທົດລອງ/ })
+      screen.getByRole("heading", { name: /ເງິນລ່ວງໜ້າ/ })
     ).toBeInTheDocument();
   });
 
@@ -221,7 +221,7 @@ describe("TripSummary — advance cash section visibility", () => {
     render(<TripSummary />);
 
     expect(
-      screen.queryByRole("heading", { name: /ເງິນທົດລອງ/ })
+      screen.queryByRole("heading", { name: /ເງິນລ່ວງໜ້າ/ })
     ).not.toBeInTheDocument();
   });
 
@@ -231,7 +231,7 @@ describe("TripSummary — advance cash section visibility", () => {
     render(<TripSummary />);
 
     expect(
-      screen.queryByRole("heading", { name: /ເງິນທົດລອງ/ })
+      screen.queryByRole("heading", { name: /ເງິນລ່ວງໜ້າ/ })
     ).not.toBeInTheDocument();
   });
 });
@@ -255,7 +255,7 @@ describe("TripSummary — advance cash section toggle", () => {
 
     render(<TripSummary />);
 
-    const toggleBtn = screen.getByRole("button", { name: /ເງິນທົດລອງ/ });
+    const toggleBtn = screen.getByRole("button", { name: /ເງິນລ່ວງໜ້າ/ });
     await userEvent.click(toggleBtn);
 
     expect(screen.queryByText("Finance Manager")).not.toBeInTheDocument();
@@ -267,7 +267,7 @@ describe("TripSummary — advance cash section toggle", () => {
 
     render(<TripSummary />);
 
-    const toggleBtn = screen.getByRole("button", { name: /ເງິນທົດລອງ/ });
+    const toggleBtn = screen.getByRole("button", { name: /ເງິນລ່ວງໜ້າ/ });
     await userEvent.click(toggleBtn);
     await userEvent.click(toggleBtn);
 

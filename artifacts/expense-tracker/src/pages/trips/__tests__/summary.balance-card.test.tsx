@@ -397,7 +397,7 @@ describe("TripSummary — remainingAdvanceLak color class", () => {
   it("remainingAdvanceLak >= 0 renders with text-success class", () => {
     renderSummary({ remainingAdvanceLak: 500_000 });
 
-    const remainingLabel = screen.getByText("ເງິນທົດລອງຄົງເຫຼືອ");
+    const remainingLabel = screen.getByText("ເງິນລ່ວງໜ້າຄົງເຫຼືອ");
     const remainingCell = remainingLabel.nextElementSibling as HTMLElement;
     expect(remainingCell).not.toBeNull();
     expect(remainingCell.className).toContain("text-success");
@@ -407,7 +407,7 @@ describe("TripSummary — remainingAdvanceLak color class", () => {
   it("remainingAdvanceLak === 0 renders with text-success class (zero is not negative)", () => {
     renderSummary({ remainingAdvanceLak: 0 });
 
-    const remainingLabel = screen.getByText("ເງິນທົດລອງຄົງເຫຼືອ");
+    const remainingLabel = screen.getByText("ເງິນລ່ວງໜ້າຄົງເຫຼືອ");
     const remainingCell = remainingLabel.nextElementSibling as HTMLElement;
     expect(remainingCell.className).toContain("text-success");
     expect(remainingCell.className).not.toContain("text-warning");
@@ -416,7 +416,7 @@ describe("TripSummary — remainingAdvanceLak color class", () => {
   it("remainingAdvanceLak < 0 renders with text-warning class", () => {
     renderSummary({ remainingAdvanceLak: -300_000 });
 
-    const remainingLabel = screen.getByText("ເງິນທົດລອງຄົງເຫຼືອ");
+    const remainingLabel = screen.getByText("ເງິນລ່ວງໜ້າຄົງເຫຼືອ");
     const remainingCell = remainingLabel.nextElementSibling as HTMLElement;
     expect(remainingCell).not.toBeNull();
     expect(remainingCell.className).toContain("text-warning");

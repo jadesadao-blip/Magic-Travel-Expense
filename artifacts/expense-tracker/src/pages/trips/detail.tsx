@@ -1537,6 +1537,7 @@ export default function TripDetail() {
           totalSpentLak={trip.totalSpent}
           currentUserId={currentUser.id}
           tripStatus={status}
+          plannedAdvanceUsd={advanceByCurrency.find((a) => a.currency === "USD")?.amount ?? 0}
         />
       )}
 

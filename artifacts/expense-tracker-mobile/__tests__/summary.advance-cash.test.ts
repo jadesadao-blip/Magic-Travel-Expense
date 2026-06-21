@@ -1,7 +1,7 @@
 /**
  * Unit tests for the advance-cash section visibility condition in TripSummaryScreen.
  *
- * The mobile summary screen renders the "ເງິນທົດລອງ (Advance Cash)" card only when:
+ * The mobile summary screen renders the "ເງິນລ່ວງໜ້າ (Advance Cash)" card only when:
  *   summary.advanceCashRecords && summary.advanceCashRecords.length > 0
  *
  * Because @testing-library/react-native does not yet support the React 19

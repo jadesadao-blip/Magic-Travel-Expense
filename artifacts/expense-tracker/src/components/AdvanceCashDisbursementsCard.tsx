@@ -48,6 +48,13 @@ function fmtAmt(val: number, currency: string): string {
   }).format(val);
 }
 
+function fmtUsd(val: number): string {
+  return new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(val);
+}
+
 function formatMoneyCompact(val: number): string {
   const abs = Math.abs(val);
   const sign = val < 0 ? "-" : "";
@@ -421,6 +428,7 @@ interface AdvanceCashDisbursementsCardProps {
   totalSpentLak: number;
   currentUserId: number;
   tripStatus: string;
+  plannedAdvanceUsd?: number;
 }
 
 export default function AdvanceCashDisbursementsCard({
@@ -429,6 +437,7 @@ export default function AdvanceCashDisbursementsCard({
   totalSpentLak,
   currentUserId,
   tripStatus,
+  plannedAdvanceUsd = 0,
 }: AdvanceCashDisbursementsCardProps) {
   const queryClient = useQueryClient();
   const [addOpen, setAddOpen] = useState(false);
@@ -459,6 +468,15 @@ export default function AdvanceCashDisbursementsCard({
 
   const canAdd = isFinance && (tripStatus === "ACTIVE" || tripStatus === "APPROVED");
 
+  // Planned (budget) vs actual (disbursed) advance, compared in USD. The actual
+  // figure is the sum of disbursements recorded in USD. Hidden when no USD plan.
+  const actualAdvanceUsd = records
+    .filter((r) => r.currency === "USD")
+    .reduce((sum, r) => sum + r.amount, 0);
+  const showPlanCompare = plannedAdvanceUsd > 0;
+  const advanceDiff = actualAdvanceUsd - plannedAdvanceUsd;
+  const advanceMatches = Math.abs(advanceDiff) < 0.01;
+
   function handleSaved() {
     setAddOpen(false);
     queryClient.invalidateQueries({ queryKey: ["advance-cash-records", tripId] });
@@ -478,7 +496,7 @@ export default function AdvanceCashDisbursementsCard({
           <div className="w-7 h-7 rounded-lg bg-amber-500/15 flex items-center justify-center shrink-0">
             <Banknote className="w-3.5 h-3.5 text-amber-500" />
           </div>
-          <h3 className="text-sm font-bold text-amber-500">ການໂອນເງິນທົດລອງ</h3>
+          <h3 className="text-sm font-bold text-amber-500">ການຈ່າຍເງິນລ່ວງໜ້າ</h3>
         </div>
         {canAdd && (
           <Button
@@ -492,6 +510,51 @@ export default function AdvanceCashDisbursementsCard({
           </Button>
         )}
       </div>
+
+      {/* Planned vs actual (USD) */}
+      {showPlanCompare && (
+        <div
+          data-testid="advance-plan-compare"
+          className="rounded-lg border border-amber-500/20 bg-background/40 px-3 py-2 space-y-1"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] text-muted-foreground font-semibold">ແຜນ:</span>
+            <span
+              data-testid="advance-planned-usd"
+              className="text-[12px] font-num font-bold tabular-nums text-foreground"
+            >
+              ${fmtUsd(plannedAdvanceUsd)} USD
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-[11px] text-muted-foreground font-semibold">ຈ່າຍຈິງ:</span>
+            <div className="flex items-center gap-2">
+              <span
+                data-testid="advance-actual-usd"
+                className="text-[12px] font-num font-bold tabular-nums text-foreground"
+              >
+                ${fmtUsd(actualAdvanceUsd)} USD
+              </span>
+              <span
+                data-testid="advance-plan-status"
+                className={`text-[11px] font-semibold ${
+                  advanceMatches
+                    ? "text-emerald-500"
+                    : advanceDiff < 0
+                      ? "text-amber-500"
+                      : "text-red-500"
+                }`}
+              >
+                {advanceMatches
+                  ? "✅ ຕົງກັນ"
+                  : advanceDiff < 0
+                    ? `⚠️ ຈ່າຍໜ້ອຍກວ່າແຜນ $${fmtUsd(Math.abs(advanceDiff))}`
+                    : `🔴 ຈ່າຍເກີນແຜນ $${fmtUsd(advanceDiff)}`}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Balance summary */}
       <div className={`rounded-lg border px-3 py-2.5 flex items-center justify-between gap-2 ${
@@ -553,7 +616,7 @@ export default function AdvanceCashDisbursementsCard({
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>ເພີ່ມການໂອນເງິນທົດລອງ</DialogTitle>
+            <DialogTitle>ເພີ່ມການຈ່າຍເງິນລ່ວງໜ້າ</DialogTitle>
           </DialogHeader>
           <AddDisbursementForm
             tripId={tripId}

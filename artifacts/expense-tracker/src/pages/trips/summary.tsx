@@ -232,11 +232,11 @@ export default function TripSummary() {
                 <div className="font-num font-bold tabular-nums">{formatMoney(summary.totalSpent)}</div>
               </div>
               <div>
-                <div className="text-muted-foreground mb-1">ເງິນທົດລອງທັງໝົດ</div>
+                <div className="text-muted-foreground mb-1">ເງິນລ່ວງໜ້າທັງໝົດ</div>
                 <div className="font-num font-bold tabular-nums">{formatMoney(summary.totalAdvanceLak ?? 0)}</div>
               </div>
               <div>
-                <div className="text-muted-foreground mb-1">ເງິນທົດລອງຄົງເຫຼືອ</div>
+                <div className="text-muted-foreground mb-1">ເງິນລ່ວງໜ້າຄົງເຫຼືອ</div>
                 <div className={`font-num font-bold tabular-nums ${(summary.remainingAdvanceLak ?? 0) < 0 ? "text-warning" : "text-success"}`}>
                   {formatMoney(summary.remainingAdvanceLak ?? 0)}
                 </div>
@@ -252,8 +252,8 @@ export default function TripSummary() {
             <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-5 flex items-start gap-3">
               <AlertTriangle className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
               <div>
-                <p className="text-sm font-semibold text-destructive mb-0.5">ບໍ່ສາມາດສະແດງເງິນທົດລອງໄດ້</p>
-                <p className="text-xs text-muted-foreground">ເກີດຂໍ້ຜິດພາດໃນການສະແດງລາຍການເງິນທົດລອງ. ຂໍ້ມູນສ່ວນອື່ນຍັງຄົງຖືກຕ້ອງ.</p>
+                <p className="text-sm font-semibold text-destructive mb-0.5">ບໍ່ສາມາດສະແດງເງິນລ່ວງໜ້າໄດ້</p>
+                <p className="text-xs text-muted-foreground">ເກີດຂໍ້ຜິດພາດໃນການສະແດງລາຍການເງິນລ່ວງໜ້າ. ຂໍ້ມູນສ່ວນອື່ນຍັງຄົງຖືກຕ້ອງ.</p>
               </div>
             </div>
           }
@@ -266,7 +266,7 @@ export default function TripSummary() {
               >
                 <h3 className="font-bold flex items-center gap-2">
                   <Banknote className="w-4 h-4 text-muted-foreground" />
-                  ເງິນທົດລອງ
+                  ເງິນລ່ວງໜ້າ
                 </h3>
                 {advanceOpen ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
               </button>
