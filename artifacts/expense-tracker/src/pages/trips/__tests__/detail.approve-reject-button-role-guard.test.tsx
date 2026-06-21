@@ -120,7 +120,8 @@ vi.mock("@/components/ui/alert-dialog", () => ({
   AlertDialogCancel: ({ children }: { children: React.ReactNode }) => <button>{children}</button>,
 }));
 vi.mock("@/components/ui/dialog", () => ({
-  Dialog: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  Dialog: ({ children, open }: { children: React.ReactNode; open?: boolean }) =>
+    open ? <div>{children}</div> : null,
   DialogContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   DialogHeader: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   DialogTitle: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
@@ -292,12 +293,14 @@ describe("TripDetail — Reject dialog interaction (SUBMITTED trip)", () => {
   it("confirm button is disabled when rejection note is empty", () => {
     setUser("PRESIDENT");
     render(<TripDetail />);
+    fireEvent.click(screen.getByTestId("btn-reject-trip"));
     expect(screen.getByTestId("btn-confirm-reject")).toBeDisabled();
   });
 
   it("confirm button becomes enabled once the note has text", () => {
     setUser("PRESIDENT");
     render(<TripDetail />);
+    fireEvent.click(screen.getByTestId("btn-reject-trip"));
     fireEvent.change(screen.getByTestId("rejection-note-input"), {
       target: { value: "ໃບບິນບໍ່ຄົບ" },
     });
@@ -307,6 +310,7 @@ describe("TripDetail — Reject dialog interaction (SUBMITTED trip)", () => {
   it("clicking confirm calls transition mutate with REJECTED and the typed note", () => {
     setUser("ADMIN");
     render(<TripDetail />);
+    fireEvent.click(screen.getByTestId("btn-reject-trip"));
     fireEvent.change(screen.getByTestId("rejection-note-input"), {
       target: { value: "ຈຳນວນບໍ່ຖືກຕ້ອງ" },
     });
@@ -319,5 +323,156 @@ describe("TripDetail — Reject dialog interaction (SUBMITTED trip)", () => {
     expect(callArgs.tripId).toBe(42);
     expect(callArgs.data.status).toBe("REJECTED");
     expect(callArgs.data.reason).toBe("ຈຳນວນບໍ່ຖືກຕ້ອງ");
+  });
+});
+
+/* ── Helpers for APPROVED-trip tests ────────────────────────────────────── */
+
+function makeApprovedTrip(ownerId = 99) {
+  return {
+    id: 42,
+    tripName: "Test Trip",
+    status: "APPROVED",
+    startDate: "2026-01-01",
+    endDate: "2026-01-07",
+    destination: null,
+    projectCode: null,
+    planEdited: false,
+    ownerId,
+    ownerName: "Trip Owner",
+    baseCurrency: "LAK",
+    totalBudget: 1_000_000,
+    totalSpent: 200_000,
+    noBillLimitLak: null,
+    categories: [],
+    participants: [],
+    exchangeRates: [],
+    myRole: "VIEWER",
+  };
+}
+
+/* ── btn-reject-approved-trip role-guard (APPROVED trip) ─────────────────── */
+
+describe("TripDetail — Reject-approved-trip button role-guard (APPROVED trip)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseGetTrip.mockReturnValue({
+      data: makeApprovedTrip(),
+      isLoading: false,
+    });
+  });
+
+  it("shows btn-reject-approved-trip for PRESIDENT on an APPROVED trip", () => {
+    setUser("PRESIDENT");
+    render(<TripDetail />);
+    expect(screen.getByTestId("btn-reject-approved-trip")).toBeInTheDocument();
+  });
+
+  it("shows btn-reject-approved-trip for ADMIN on an APPROVED trip", () => {
+    setUser("ADMIN");
+    render(<TripDetail />);
+    // ADMIN is both isManager and isFinance — two separate sections each render the button
+    expect(screen.getAllByTestId("btn-reject-approved-trip").length).toBeGreaterThan(0);
+  });
+
+  it("does not show btn-reject-approved-trip for EMPLOYEE on an APPROVED trip", () => {
+    setUser("EMPLOYEE");
+    render(<TripDetail />);
+    expect(screen.queryByTestId("btn-reject-approved-trip")).not.toBeInTheDocument();
+  });
+
+  it("does not show btn-reject-approved-trip for FINANCE on an APPROVED trip", () => {
+    setUser("FINANCE");
+    render(<TripDetail />);
+    expect(screen.queryByTestId("btn-reject-approved-trip")).not.toBeInTheDocument();
+  });
+
+  it("does not show btn-reject-approved-trip when trip status is SUBMITTED (even for PRESIDENT)", () => {
+    setUser("PRESIDENT");
+    mockUseGetTrip.mockReturnValue({
+      data: makeSubmittedTrip(),
+      isLoading: false,
+    });
+    render(<TripDetail />);
+    expect(screen.queryByTestId("btn-reject-approved-trip")).not.toBeInTheDocument();
+  });
+});
+
+/* ── btn-reject-approved-trip dialog interaction (APPROVED trip) ─────────── */
+
+describe("TripDetail — Reject-approved-trip dialog interaction (APPROVED trip)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockTransitionMutate.mockReset();
+    mockUseGetTrip.mockReturnValue({
+      data: makeApprovedTrip(),
+      isLoading: false,
+    });
+  });
+
+  it("clicking btn-reject-approved-trip reveals the reject dialog elements", () => {
+    setUser("PRESIDENT");
+    render(<TripDetail />);
+    // Dialog is closed on mount — inputs must not yet be present
+    expect(screen.queryByTestId("rejection-note-input")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("btn-confirm-reject")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("btn-reject-approved-trip"));
+    // Dialog is now open — inputs must be visible
+    expect(screen.getByTestId("rejection-note-input")).toBeInTheDocument();
+    expect(screen.getByTestId("btn-confirm-reject")).toBeInTheDocument();
+  });
+
+  it("confirm button is disabled when rejection note is empty (APPROVED trip)", () => {
+    setUser("PRESIDENT");
+    render(<TripDetail />);
+    fireEvent.click(screen.getByTestId("btn-reject-approved-trip"));
+    expect(screen.getByTestId("btn-confirm-reject")).toBeDisabled();
+  });
+
+  it("confirm button becomes enabled once a note is typed (APPROVED trip)", () => {
+    setUser("PRESIDENT");
+    render(<TripDetail />);
+    fireEvent.click(screen.getByTestId("btn-reject-approved-trip"));
+    fireEvent.change(screen.getByTestId("rejection-note-input"), {
+      target: { value: "ຕ້ອງການຂໍ້ມູນເພີ່ມ" },
+    });
+    expect(screen.getByTestId("btn-confirm-reject")).not.toBeDisabled();
+  });
+
+  it("confirms and calls transition mutate with REJECTED and the typed note (PRESIDENT)", () => {
+    setUser("PRESIDENT");
+    render(<TripDetail />);
+    fireEvent.click(screen.getByTestId("btn-reject-approved-trip"));
+    fireEvent.change(screen.getByTestId("rejection-note-input"), {
+      target: { value: "ໃບບິນບໍ່ຖືກຕ້ອງ" },
+    });
+    fireEvent.click(screen.getByTestId("btn-confirm-reject"));
+    expect(mockTransitionMutate).toHaveBeenCalledOnce();
+    const [callArgs] = mockTransitionMutate.mock.calls[0] as [
+      { tripId: number; data: { status: string; reason?: string } },
+      unknown,
+    ];
+    expect(callArgs.tripId).toBe(42);
+    expect(callArgs.data.status).toBe("REJECTED");
+    expect(callArgs.data.reason).toBe("ໃບບິນບໍ່ຖືກຕ້ອງ");
+  });
+
+  it("confirms and calls transition mutate with REJECTED and the typed note (ADMIN)", () => {
+    setUser("ADMIN");
+    render(<TripDetail />);
+    const rejectBtns = screen.getAllByTestId("btn-reject-approved-trip");
+    fireEvent.click(rejectBtns[0]);
+    fireEvent.change(screen.getByTestId("rejection-note-input"), {
+      target: { value: "ຈຳນວນເງິນບໍ່ຖືກ" },
+    });
+    fireEvent.click(screen.getByTestId("btn-confirm-reject"));
+    expect(mockTransitionMutate).toHaveBeenCalledOnce();
+    const [callArgs] = mockTransitionMutate.mock.calls[0] as [
+      { tripId: number; data: { status: string; reason?: string } },
+      unknown,
+    ];
+    expect(callArgs.tripId).toBe(42);
+    expect(callArgs.data.status).toBe("REJECTED");
+    expect(callArgs.data.reason).toBe("ຈຳນວນເງິນບໍ່ຖືກ");
   });
 });
