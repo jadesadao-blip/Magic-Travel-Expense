@@ -14,6 +14,7 @@
     "migrate-prod": "tsx ./src/migrate-prod.ts",
     "backfill-settlement-breakdown": "tsx ./src/backfill-settlement-breakdown.ts",
     "backfill-perdiem-category": "tsx ./src/backfill-perdiem-category.ts",
+    "backfill-perdiem-lumpsum": "tsx ./src/backfill-perdiem-lumpsum.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "check": "tsc -p tsconfig.json --noEmit && vitest run",
     "test": "vitest run",

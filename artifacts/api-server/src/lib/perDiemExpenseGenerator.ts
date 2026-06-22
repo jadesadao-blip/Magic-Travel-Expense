@@ -237,12 +237,7 @@ export async function generatePerDiemExpenses(
 
     if (amountPaid <= 0) continue;
 
-    const rateLabel =
-      currency === "USD"
-        ? `${dailyRate} USD/ວັນ`
-        : `${Math.round(dailyRate).toLocaleString()} ₭/ວັນ`;
-    const femaleNote = multiplier !== 1 ? ` × ${Math.round(multiplier * 100)}%` : "";
-    const description = `ອັດຕາກິນ ${userName} — ${rateLabel} × ${days} ວັນ${femaleNote}`;
+    const description = `ອັດຕາກິນ (PRE) ${days} ວັນ`;
 
     inserts.push({
       tripId,

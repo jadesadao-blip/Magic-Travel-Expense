@@ -508,7 +508,7 @@ describe("PATCH /api/trips/:tripId — per-diem regeneration uses external-guest
 
     const byName = Object.fromEntries(
       state.insertedPerDiem!.map((r) => [
-        String(r.description).includes("Consultant A") ? "level" : "manual",
+        r.currency === "USD" ? "level" : "manual",
         r,
       ]),
     );
