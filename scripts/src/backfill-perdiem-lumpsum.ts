@@ -6,7 +6,7 @@ import { generatePerDiemExpenses } from "@workspace/api-server/src/lib/perDiemEx
  * One-off, idempotent backfill: delete legacy per-day auto-generated per-diem
  * expenses and regenerate a single lump-sum row per participant.
  *
- * For each ACTIVE trip with per_diem_enabled = true:
+ * For each ACTIVE or SUBMITTED trip with per_diem_enabled = true:
  *   1. Delete all daily_expenses rows where is_auto_generated = true AND
  *      (category_id IS NULL OR category_id matches the trip's '%ອັດຕາກິນ%' category).
  *   2. Call generatePerDiemExpenses(tripId) to insert fresh lump-sum rows.
@@ -26,9 +26,14 @@ export async function backfill(): Promise<BackfillResult> {
   const activeTrips = await db
     .select({ id: tripsTable.id, perDiemEnabled: tripsTable.perDiemEnabled })
     .from(tripsTable)
-    .where(and(eq(tripsTable.status, "ACTIVE"), eq(tripsTable.perDiemEnabled, true)));
+    .where(
+      and(
+        or(eq(tripsTable.status, "ACTIVE"), eq(tripsTable.status, "SUBMITTED")),
+        eq(tripsTable.perDiemEnabled, true),
+      ),
+    );
 
-  console.log(`Found ${activeTrips.length} ACTIVE trip(s) with per_diem_enabled = true.`);
+  console.log(`Found ${activeTrips.length} ACTIVE or SUBMITTED trip(s) with per_diem_enabled = true.`);
 
   let tripsProcessed = 0;
   let rowsDeleted = 0;
