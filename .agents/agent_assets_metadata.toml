@@ -18,6 +18,36 @@ uri = "file://artifacts/expense-tracker-mobile/assets/splash.png"
 type = "image"
 title = "generated_image"
 
+[[generated]]
+id = "EcK12F2decumMtzohNk_q"
+uri = "file://attached_assets/generated_images/play_feature_graphic.png"
+type = "image"
+title = "play store feature graphic"
+
+[[generated]]
+id = "eJ-GaLC9nQkAm47nMtkWY"
+uri = "file://attached_assets/generated_images/screenshot_1_trips.png"
+type = "image"
+title = "screenshot trips dashboard"
+
+[[generated]]
+id = "_pAeHLvU_gi_0L2v2sQLM"
+uri = "file://attached_assets/generated_images/screenshot_2_expenses.png"
+type = "image"
+title = "screenshot expense detail"
+
+[[generated]]
+id = "qwrs1Y54f1LA6imUKduRr"
+uri = "file://attached_assets/generated_images/screenshot_3_exchange.png"
+type = "image"
+title = "screenshot exchange log"
+
+[[generated]]
+id = "hnRjdzfmLSzjVQKc4swLQ"
+uri = "file://attached_assets/generated_images/screenshot_4_budget.png"
+type = "image"
+title = "screenshot budget summary"
+
 [[outputs]]
 id = "o-WFPDMOEe0dKFvAPgEgW"
 uri = "file://artifacts/expense-tracker-mobile/assets/icon.png"
@@ -29,3 +59,33 @@ id = "pem5UK2Yr-dRCmrQU7jk2"
 uri = "file://artifacts/expense-tracker-mobile/assets/splash.png"
 type = "image"
 title = "Splash Screen"
+
+[[outputs]]
+id = "C1JZ0N7mShnj_lBB39II3"
+uri = "file://attached_assets/generated_images/play_feature_graphic.png"
+type = "image"
+title = "Feature Graphic (1024×500)"
+
+[[outputs]]
+id = "poKWpf1PbKv57VqgEDivv"
+uri = "file://attached_assets/generated_images/screenshot_1_trips.png"
+type = "image"
+title = "Screenshot 1 — Trip Dashboard"
+
+[[outputs]]
+id = "diu9Q8eLw2mT_0Als1jT_"
+uri = "file://attached_assets/generated_images/screenshot_2_expenses.png"
+type = "image"
+title = "Screenshot 2 — Expense Detail"
+
+[[outputs]]
+id = "f9cO90fDFqH6xOZnGkYNB"
+uri = "file://attached_assets/generated_images/screenshot_3_exchange.png"
+type = "image"
+title = "Screenshot 3 — Currency Exchange"
+
+[[outputs]]
+id = "5UYEOL6ht4lhVdil24mU_"
+uri = "file://attached_assets/generated_images/screenshot_4_budget.png"
+type = "image"
+title = "Screenshot 4 — Budget Summary"
