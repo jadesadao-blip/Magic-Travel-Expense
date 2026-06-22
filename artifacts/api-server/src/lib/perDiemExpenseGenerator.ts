@@ -181,8 +181,6 @@ export async function generatePerDiemExpenses(
     let amountLak = 0;
     let currency = "LAK";
     let exchangeRate = 1;
-    let dailyRate = 0;
-    let multiplier = 1;
 
     const overseas =
       hasOverseas && levelNumber > 0 ? overseasByLevel.get(levelNumber) : null;
@@ -204,8 +202,6 @@ export async function generatePerDiemExpenses(
         numberOfDays: days,
         mealRateUsd: (overseas.mealRate as number) ?? 0,
       });
-      dailyRate = result.dailyRate;
-      multiplier = result.multiplier;
       currency = "USD";
       exchangeRate = usdRate;
       amountPaid = result.totalAmount; // USD
@@ -219,16 +215,12 @@ export async function generatePerDiemExpenses(
         numberOfDays: days,
         mealRateLak: (level as { perDiemRate?: number }).perDiemRate ?? 0,
       });
-      dailyRate = result.dailyRate;
-      multiplier = result.multiplier;
       currency = "LAK";
       exchangeRate = 1;
       amountPaid = result.totalAmount; // LAK
       amountLak = result.totalAmount;
     } else if (isGuest && guestRate > 0) {
       // Domestic external guest: use the carried level-equivalent LAK rate.
-      dailyRate = guestRate;
-      multiplier = 1;
       currency = "LAK";
       exchangeRate = 1;
       amountPaid = guestRate * days;
