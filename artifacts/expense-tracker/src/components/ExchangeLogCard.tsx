@@ -945,7 +945,7 @@ function ExchangeLogEntry({ log, tripId, isLocked, canBypassLock = false, onDele
                   type="button"
                   data-testid={`exchange-log-edit-btn-${log.id}`}
                   onClick={() => setEditOpen(true)}
-                  className="p-1.5 rounded-lg text-muted-foreground/40 hover:text-primary hover:bg-primary/10 transition-colors opacity-0 group-hover:opacity-100"
+                  className="p-1.5 rounded-lg text-muted-foreground/40 hover:text-primary hover:bg-primary/10 transition-colors sm:opacity-0 sm:group-hover:opacity-100"
                   title="ແກ້ໄຂ"
                 >
                   <Pencil className="w-3.5 h-3.5" />
@@ -959,7 +959,7 @@ function ExchangeLogEntry({ log, tripId, isLocked, canBypassLock = false, onDele
                 className={`p-1.5 rounded-lg transition-colors ${
                   confirming
                     ? "bg-destructive/20 text-destructive"
-                    : "text-muted-foreground/40 hover:text-destructive hover:bg-destructive/10 opacity-0 group-hover:opacity-100"
+                    : "text-muted-foreground/40 hover:text-destructive hover:bg-destructive/10 sm:opacity-0 sm:group-hover:opacity-100"
                 }`}
                 title={confirming ? "ຄລິກອີກຄັ້ງເພື່ອຢືນຢັນ" : "ລຶບ"}
               >
