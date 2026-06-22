@@ -436,7 +436,7 @@ router.get("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
           ...p,
           accommodationRateUsd: p.levelNumber != null ? (overseasByLevel.get(p.levelNumber) ?? null) : null,
         }));
-        enrichedTrip = { ...row.trip, participants: enrichedParticipants as typeof row.trip.participants };
+        enrichedTrip = { ...row.trip, participants: enrichedParticipants as unknown as typeof row.trip.participants };
       }
     }
   }

@@ -8,7 +8,7 @@ import { signInAs } from "./session";
  * Used in tests that require an authentic Excel binary rather than synthetic
  * bytes, so the file-input path exercises realistic MIME/content handling.
  */
-const BUDGET_XLSX_FIXTURE = path.resolve(__dirname, "fixtures", "budget.xlsx");
+const BUDGET_XLSX_FIXTURE = path.resolve(import.meta.dirname, "fixtures", "budget.xlsx");
 
 /**
  * E2E coverage for the budget file upload and parse-plan polling flow in
