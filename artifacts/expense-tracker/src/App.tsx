@@ -32,6 +32,7 @@ import ApprovalsPage from "@/pages/approvals";
 import AdvancesPage from "@/pages/advances";
 import BatchExportPage from "@/pages/batch-export";
 import FinanceExportPage from "@/pages/finance/export";
+import PrivacyPolicy from "@/pages/privacy";
 
 // ---------------------------------------------------------------------------
 // Dev-only components
@@ -373,6 +374,7 @@ function ClerkProviderWithRoutes() {
             <Route path="/" component={HomeRedirect} />
             <Route path="/sign-in/*?" component={SignInPage} />
             <Route path="/sign-up/*?" component={SignUpPage} />
+            <Route path="/privacy" component={PrivacyPolicy} />
             <Route path="*">
               <ClerkLoading>
                 <div className="flex min-h-screen items-center justify-center bg-background">
