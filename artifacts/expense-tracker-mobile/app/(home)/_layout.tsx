@@ -34,6 +34,7 @@ export default function HomeLayout() {
         options={{ title: "ການເດີນທາງໃໝ່", presentation: "modal" }}
       />
       <Stack.Screen name="trip/[id]" options={{ title: "" }} />
+      <Stack.Screen name="trip/exchange-log" options={{ title: "ບັນທຶກແລກເງິນ" }} />
       <Stack.Screen name="trip/summary" options={{ title: "ສະຫຼຸບ" }} />
     </Stack>
   );

@@ -153,7 +153,7 @@ export default function SettingsScreen() {
   const { signOut } = useClerk();
   const queryClient = useQueryClient();
 
-  const { data: user, isLoading } = useGetCurrentUser();
+  const { data: user, isLoading, isError } = useGetCurrentUser();
   const { mutateAsync: updateUser, isPending } = useUpdateCurrentUser();
 
   const [editing, setEditing] = useState(false);
@@ -207,6 +207,17 @@ export default function SettingsScreen() {
     return (
       <View style={[s.loadingContainer, { paddingTop: topPad }]}>
         <ActivityIndicator color={colors.primary} />
+      </View>
+    );
+  }
+
+  if (isError) {
+    return (
+      <View style={[s.loadingContainer, { paddingTop: topPad }]}>
+        <Feather name="wifi-off" size={32} color={colors.mutedForeground} />
+        <Text style={{ color: colors.mutedForeground, fontFamily: "NotoSansLao_400Regular", fontSize: 14, marginTop: 12 }}>
+          ບໍ່ສາມາດໂຫຼດຂໍ້ມູນໄດ້
+        </Text>
       </View>
     );
   }
