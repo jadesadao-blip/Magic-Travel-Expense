@@ -596,6 +596,113 @@ describe("PATCH /api/trips/:tripId — per-diem regeneration for ACTIVE trip wit
   });
 
   // -------------------------------------------------------------------------
+  // Overseas trip — missing USD exchange rate (fallback = 1)
+  // -------------------------------------------------------------------------
+
+  it("overseas: missing USD rate falls back to 1:1 — amountLak equals amountPaid", async () => {
+    // Overseas trip whose exchangeRates array is empty (no USD entry).
+    // The generator falls back to usdRate = 1, so amountLak === amountPaid
+    // (e.g. 200 LAK instead of ~4,200,000 LAK for a real overseas rate).
+    // This test makes the silent fallback visible: if the default ever changes
+    // the assertion will catch it.
+    const overseasTripNoRate = makeBaseTrip({
+      destination: "ໄທ (Thailand)",
+      exchangeRates: [], // <-- no USD rate configured
+    });
+    state.tripWithOwner = { trip: overseasTripNoRate, ownerName: "Trip Owner" };
+    state.updatedTripRow = overseasTripNoRate;
+    state.generatorTripRow = { ...overseasTripNoRate };
+    // Overseas allowance rows exist (destination resolves to TH), so the
+    // employee IS subject to the overseas per-diem path — just without a rate.
+    state.overseasRows = [
+      { id: 1, countryCode: "TH", level: 3, mealRate: OVERSEAS_MEAL_RATE_USD },
+    ];
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({
+        destination: "ໄທ (Thailand)",
+        participants: [EMPLOYEE_PARTICIPANT, GUEST_PARTICIPANT],
+      });
+
+    expect(res.status).toBe(200);
+    expect(state.insertedPerDiem).toHaveLength(2);
+
+    const employeeRow = state.insertedPerDiem!.find(
+      (r) => r.participantUserId === EMPLOYEE_PARTICIPANT.userId,
+    );
+    expect(employeeRow).toBeDefined();
+
+    // With usdRate = 1 (fallback), amountLak must equal amountPaid exactly.
+    // This is the bug: the LAK total is understated by ~21,000× vs. a real rate.
+    expect(employeeRow!.currency).toBe("USD");
+    const expectedPaid = OVERSEAS_MEAL_RATE_USD * INCLUSIVE_DAYS; // 200 USD
+    expect(employeeRow!.amountPaid).toBe(expectedPaid);
+    expect(employeeRow!.amountLak).toBe(expectedPaid * 1); // fallback rate = 1
+    expect(employeeRow!.exchangeRate).toBe(1);
+
+    // The fallback rate must NOT produce the same LAK total as a real USD rate
+    // would — this line documents the magnitude of the silent error.
+    expect(employeeRow!.amountLak).not.toBe(expectedPaid * USD_RATE);
+  });
+
+  it("overseas: missing USD rate triggers a logger.warn so the gap is detectable", async () => {
+    const { logger } = await import("../lib/logger");
+
+    const overseasTripNoRate = makeBaseTrip({
+      destination: "ໄທ (Thailand)",
+      exchangeRates: [],
+    });
+    state.tripWithOwner = { trip: overseasTripNoRate, ownerName: "Trip Owner" };
+    state.updatedTripRow = overseasTripNoRate;
+    state.generatorTripRow = { ...overseasTripNoRate };
+    state.overseasRows = [
+      { id: 1, countryCode: "TH", level: 3, mealRate: OVERSEAS_MEAL_RATE_USD },
+    ];
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({
+        destination: "ໄທ (Thailand)",
+        participants: [EMPLOYEE_PARTICIPANT, GUEST_PARTICIPANT],
+      });
+
+    expect(res.status).toBe(200);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ tripId: 10 }),
+      expect.stringContaining("no USD exchange rate configured"),
+    );
+  });
+
+  it("overseas: trip WITH a USD rate does NOT trigger the missing-rate warning", async () => {
+    const { logger } = await import("../lib/logger");
+
+    const overseasTrip = makeBaseTrip({
+      destination: "ໄທ (Thailand)",
+      exchangeRates: [{ currency: "USD", rate: USD_RATE }],
+    });
+    state.tripWithOwner = { trip: overseasTrip, ownerName: "Trip Owner" };
+    state.updatedTripRow = overseasTrip;
+    state.generatorTripRow = { ...overseasTrip };
+    state.overseasRows = [
+      { id: 1, countryCode: "TH", level: 3, mealRate: OVERSEAS_MEAL_RATE_USD },
+    ];
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({
+        destination: "ໄທ (Thailand)",
+        participants: [EMPLOYEE_PARTICIPANT, GUEST_PARTICIPANT],
+      });
+
+    expect(res.status).toBe(200);
+    expect(logger.warn).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.stringContaining("no USD exchange rate configured"),
+    );
+  });
+
+  // -------------------------------------------------------------------------
   // Guard: participants-only PATCH must NOT trigger regeneration
   // -------------------------------------------------------------------------
 

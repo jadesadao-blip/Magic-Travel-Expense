@@ -11,6 +11,7 @@ import {
 } from "@workspace/db";
 import { getCountryCode } from "../constants/destinations";
 import { calculatePerDiem, isFemaleParticipant, type Gender } from "./perDiem";
+import { logger } from "./logger";
 
 type Executor = Pick<typeof db, "select" | "insert" | "delete">;
 
@@ -87,10 +88,10 @@ export async function generatePerDiemExpenses(
   const categoryId = perDiemCategory?.id ?? null;
 
   // USD -> LAK rate from the trip's configured exchange rates.
-  const usdRate =
-    (tripRow.exchangeRates ?? []).find(
-      (r) => r.currency?.toUpperCase() === "USD",
-    )?.rate ?? 1;
+  const usdEntry = (tripRow.exchangeRates ?? []).find(
+    (r) => r.currency?.toUpperCase() === "USD",
+  );
+  const usdRate = usdEntry?.rate ?? 1;
 
   const destination = tripRow.destination?.trim() ?? null;
   const countryCode = destination ? getCountryCode(destination) : null;
@@ -134,6 +135,16 @@ export async function generatePerDiemExpenses(
   const levelMap = new Map(levelRows.map((l) => [l.id, l]));
   const overseasByLevel = new Map(overseasRows.map((o) => [o.level, o]));
   const hasOverseas = overseasRows.length > 0;
+
+  if (hasOverseas && !usdEntry) {
+    logger.warn(
+      { tripId },
+      "generatePerDiemExpenses: overseas trip has no USD exchange rate configured — " +
+        "USD per-diem amounts will be converted at 1:1 (amountLak = amountPaid). " +
+        "Configure a USD rate on the trip to get accurate LAK totals.",
+    );
+  }
+
   const tripHasPresident = levelRows.some(
     (l) => (l as { levelNumber?: number }).levelNumber === 8,
   );
