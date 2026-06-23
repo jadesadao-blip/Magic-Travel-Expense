@@ -15,7 +15,7 @@ run = "pnpm --filter @workspace/api-server run dev"
 [services.production]
 
 [services.production.build]
-args = ["sh", "-c", "cd artifacts/api-server && pnpm test --reporter=verbose src/tests/migrations.test.ts && cd ../.. && pnpm --filter @workspace/api-server run build && pnpm --filter @workspace/scripts run migrate-prod && pnpm --filter @workspace/scripts run seed-all && pnpm --filter @workspace/scripts run backfill-settlement-breakdown && pnpm --filter @workspace/scripts run backfill-perdiem-lumpsum"]
+args = ["sh", "-c", "cd artifacts/api-server && pnpm test --reporter=verbose src/tests/migrations.test.ts && cd ../.. && pnpm --filter @workspace/api-server run build && pnpm --filter @workspace/scripts run migrate-prod && pnpm --filter @workspace/scripts run seed-all"]
 
 [services.production.build.env]
 NODE_ENV = "production"
