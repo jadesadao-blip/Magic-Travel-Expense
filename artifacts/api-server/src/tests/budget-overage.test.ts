@@ -109,6 +109,69 @@ describe("computeBudgetWarning", () => {
     expect(result!.overagePercent).toBe(100);
     expect(result!.overageAmountLak).toBe(50000);
   });
+
+  // -------------------------------------------------------------------------
+  // rows parameter — filtering, sorting, edge cases
+  // -------------------------------------------------------------------------
+
+  it("returns an empty rows array when the rows argument is omitted", () => {
+    const result = computeBudgetWarning({
+      categoryName: "Food",
+      allocatedLak: 500,
+      actualLak: 600,
+    });
+    expect(result!.rows).toEqual([]);
+  });
+
+  it("returns an empty rows array when an empty rows array is passed", () => {
+    const result = computeBudgetWarning(
+      { categoryName: "Food", allocatedLak: 500, actualLak: 600 },
+      [],
+    );
+    expect(result!.rows).toEqual([]);
+  });
+
+  it("excludes rows where actualLak is at or below allocatedLak", () => {
+    const result = computeBudgetWarning(
+      { categoryName: "Food", allocatedLak: 500, actualLak: 800 },
+      [
+        { subItem: "Lunch", allocatedLak: 300, actualLak: 200 },  // under — excluded
+        { subItem: "Equal", allocatedLak: 100, actualLak: 100 },  // equal — excluded
+        { subItem: "Dinner", allocatedLak: 100, actualLak: 500 }, // over  — included
+      ],
+    );
+    expect(result!.rows).toHaveLength(1);
+    expect(result!.rows[0].subItem).toBe("Dinner");
+  });
+
+  it("assigns row overagePercent=100 when row allocatedLak is 0", () => {
+    const result = computeBudgetWarning(
+      { categoryName: "Misc", allocatedLak: 0, actualLak: 50 },
+      [{ subItem: "Unplanned", allocatedLak: 0, actualLak: 50 }],
+    );
+    expect(result!.rows[0].overagePercent).toBe(100);
+  });
+
+  it("sorts rows by overagePercent DESC", () => {
+    const result = computeBudgetWarning(
+      { categoryName: "Travel", allocatedLak: 1000, actualLak: 2500 },
+      [
+        { subItem: "Hotel", allocatedLak: 500, actualLak: 600 },   // 20%
+        { subItem: "Flight", allocatedLak: 200, actualLak: 600 },  // 200%
+        { subItem: "Taxi", allocatedLak: 300, actualLak: 1300 },   // ~333%
+      ],
+    );
+    const names = result!.rows.map((r) => r.subItem);
+    expect(names).toEqual(["Taxi", "Flight", "Hotel"]);
+  });
+
+  it("preserves a null subItem value on a row", () => {
+    const result = computeBudgetWarning(
+      { categoryName: "Food", allocatedLak: 100, actualLak: 200 },
+      [{ subItem: null, allocatedLak: 100, actualLak: 200 }],
+    );
+    expect(result!.rows[0].subItem).toBeNull();
+  });
 });
 
 // ---------------------------------------------------------------------------
