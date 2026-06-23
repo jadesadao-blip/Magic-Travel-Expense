@@ -1,29 +1,13 @@
 ---
-name: Expo Router +html.tsx — avoid expo-router/html import
-description: +html.tsx must stay named +html.tsx; avoid importing expo-router/html; inline the CSS equivalent instead.
+name: expo-router +html.tsx rules
+description: Rules for app/+html.tsx in Expo Router 6 - no expo-router/html import, keep as +html.tsx (not .web.tsx), inline CSS only.
 ---
 
-## The Rule
-`app/+html.tsx` must keep its exact filename. Do **not** rename it to `+html.web.tsx` — Expo Router's route parser treats `+html.web.tsx` as a regular route (not the special HTML layout), fails because routes can't start with `+`, and renders "Uncaught Error: Invalid route" in the web bundle.
-
-Inside `+html.tsx`, do **not** import from `expo-router/html` (e.g. `ScrollViewStyleReset`). That module uses browser-only APIs (`window`, `document`) that are absent in Hermes/Android. Even though `+html` is web-only in concept, Metro bundles it for ALL platforms (Android + iOS + web) because Expo Router SDK 6.x does not automatically exclude `app/+html.tsx` from native builds.
-
-## Correct Pattern
-Replace `<ScrollViewStyleReset />` with an inline `<style>` tag containing the equivalent CSS:
-```tsx
-// NO import from "expo-router/html" — that module crashes Hermes on Android
-<style dangerouslySetInnerHTML={{ __html: `html,body{height:100%}body>div{display:flex;flex-direction:column;height:100%}` }} />
-```
+## Rule
+- Keep the file named `app/+html.tsx` (NOT `+html.web.tsx`). Renaming to `.web.tsx` causes Expo Router to log "Invalid route ./+html.web.tsx" because the ignore list regex `/^\.\/\+(html|native-intent)\.[tj]sx?$/` only matches `+html.tsx`, not `+html.web.tsx`.
+- Do NOT import `expo-router/html` (ScrollViewStyleReset etc.) — it was bundled in the Android build before Expo Router's ignore list excluded it, causing a module init crash.
+- Use inline `<style dangerouslySetInnerHTML>` for web-only CSS instead.
+- If typed-routes generate a degenerate `.expo/types/router.d.ts`, run `touch app/index.tsx` to force Metro's watcher to regenerate it.
 
 ## Why
-- `ScrollViewStyleReset` from `expo-router/html` accesses browser globals at module-init time.
-- Metro bundles `app/+html.tsx` for Android/iOS/web equally in SDK 6.x.
-- Hermes has no `window` / `document` → uncaught module-init error → Expo Go shows "Something went wrong" before React mounts.
-- The inline CSS is functionally identical.
-
-## Secondary Gotcha — Degenerate Typed Routes
-If Metro regenerates `.expo/types/router.d.ts` in degenerate mode (fallback `RelativePathString` only, no specific routes), `tsc` will fail on all `router.push("/(auth)/sign-in")` style calls. Fix: run `touch app/index.tsx` to trigger the typed-routes watcher to re-scan and regenerate the file correctly.
-
-## How to Verify
-- `grep -c "ScrollViewStyleReset" <android-bundle>` → must be 0.
-- `pnpm --filter @workspace/expense-tracker-mobile run check` → 0 errors.
+Expo Router's route processor ignore list: `[/^\.\/\+(html|native-intent)\.[tj]sx?$/]` — correctly ignores `+html.tsx` from routes and from the Android bundle. The `.web.tsx` extension bypasses this ignore list but causes web route errors.
