@@ -14,7 +14,7 @@
     "typecheck:libs": "tsc --build",
     "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck",
     "test": "pnpm -r --parallel --if-present run test",
-    "check-all": "pnpm -r --if-present --parallel run check",
+    "check-all": "pnpm -r --if-present --parallel run check && pnpm --filter @workspace/expense-tracker run test:e2e",
     "dev:check-all": "pnpm -r --filter \"./artifacts/**\" --parallel --if-present run dev:check",
     "dev:full": "pnpm -r --filter \"./artifacts/**\" --parallel --if-present run dev:full",
     "test:ci": "pnpm run typecheck && pnpm run check-all && pnpm -r --filter \"./artifacts/**\" --if-present run test:ci",
