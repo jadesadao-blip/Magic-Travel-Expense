@@ -1,0 +1,121 @@
+Redesign the entire mobile app UI to be truly native.
+Apply to ALL screens and ALL roles.
+Files: artifacts/expense-tracker-mobile/
+
+━━━ CORE RULES (apply everywhere) ━━━
+
+✅ USE: View, Text, TouchableOpacity, Pressable,
+        FlatList, SectionList, ScrollView,
+        StyleSheet, Modal, ActivityIndicator
+
+❌ REMOVE: className, Tailwind classes, 
+           hamburger menu (≡), sidebar drawer,
+           visible scrollbars (add 
+           showsVerticalScrollIndicator={false}
+           to ALL ScrollView/FlatList),
+           web-style form labels stacked on inputs
+
+━━━ FIX 1: Bottom Tab Bar (ALL roles) ━━━
+
+Exactly 3 tabs for EVERY role:
+  [✈ ການເດີນທາງ]  [⏰ ລໍຖ້າ]  [👤 ໂປຣໄຟລ໌]
+
+Badge on ລໍຖ້າ tab = count of pending actions
+  Manager: SUBMITTED trips waiting approval
+  Finance: APPROVED trips waiting clearance
+  Others: 0 (hide badge)
+
+Remove all role-based tab variations.
+
+━━━ FIX 2: Home/Dashboard ━━━
+
+Remove the separate home screen entirely.
+First tab = Trip list directly.
+
+Header:
+  "ການເດີນທາງ"  [+ ສ້າງ FAB button]
+
+Filter chips (horizontal scroll, no wrap):
+  ທັງໝົດ | ກຳລັງໄປ | ລໍຖ້າ | ອະນຸມັດ | ສຳເລັດ
+
+Trip card (native style):
+  ┌─────────────────────────────┐
+  │ Trip Name          [STATUS] │
+  │ 📍 Destination              │
+  │ 📅 DD/MM – DD/MM/YYYY      │
+  │ ▓▓▓▓▓▓░░░  ₭X / ₭Y        │
+  │ [ອະນຸມັດ] [ຕີກັບ]  ←Manager │
+  │ [ສະສາງ]            ←Finance │
+  └─────────────────────────────┘
+
+━━━ FIX 3: Profile Tab ━━━
+
+Native list style — NOT web form:
+
+  [Avatar 80px circle — centered]
+  [Full Name — 20px bold — centered]
+  [ROLE badge chip — centered]
+  [Department — gray subtitle — centered]
+
+  ──── ຂໍ້ມູນ ────
+  ┌──────────────────────────────┐
+  │ 👤 ຊື່ເຕັມ    BD AIDC      ›│
+  │ 📞 ເບີໂທ      —            ›│  
+  │ 🏢 ພະແນກ     Corp Affairs  ›│
+  │ 🆔 ລະຫັດ     EMP-007       │
+  │ 🎭 ບົດບາດ    FINANCE        │
+  └──────────────────────────────┘
+
+  [Finance/Admin only]:
+  ──── ລາຍງານ ────
+  ┌──────────────────────────────┐
+  │ 📊 Export Excel             ›│
+  │ 📦 Batch Export             ›│
+  └──────────────────────────────┘
+
+  [🔴 ອອກຈາກລະບົບ]
+
+Tapping ›rows → opens bottom sheet to edit.
+
+━━━ FIX 4: Trip Detail ━━━
+
+Header (native stack header):
+  [← ກັບ]    ຊື່ Trip    [⋯]
+
+Remove: ダウンロード/ສະຫຼຸບ buttons from header
+Move to: ⋯ menu (action sheet)
+
+Top summary cards (2×2 grid):
+  [ແຜນທັງໝົດ]  [ກຸ້ມແຮ]
+  [ໃຊ້ໄປ]      [ຄົງເຫຼືອ]
+
+Expense timeline:
+  Section header: "ມື້ທີ 1 — 21/06/2026"
+  Row: [icon] ລາຍການ    ₭150,000
+  Long press → Edit / Delete action sheet
+
+Bottom actions (fixed bottom bar):
+  ACTIVE:    [+ ເພີ່ມລາຍຈ່າຍ]  [ສົ່ງຂໍອະນຸມັດ]
+  SUBMITTED: [ຮໍຖ້າການອະນຸມັດ — disabled]
+  Manager:   [ອະນຸມັດ ✓]  [ຕີກັບ ✗]
+  Finance:   [ສະສາງ 💰]
+  CLEARED:   [ສຳເລັດ ✓ — read only]
+
+━━━ FIX 5: Add Expense Sheet ━━━
+
+Keep as bottom sheet (correct pattern).
+Fix form fields to native style:
+  Label: small gray text above field
+  Input: full-width rounded border box
+  No web-style floating labels
+
+━━━ FIX 6: General ━━━
+
+All screens:
+  backgroundColor: '#0a0a0a' (dark)
+  Text colors: white primary, gray secondary
+  Accent: '#CCFF00' (neon yellow)
+  Card: '#1a1a1a' with border '#2a2a2a'
+  Border radius: 12px for cards, 8px for inputs
+  Font: System default (no web fonts)
+  showsVerticalScrollIndicator={false} everywhere
