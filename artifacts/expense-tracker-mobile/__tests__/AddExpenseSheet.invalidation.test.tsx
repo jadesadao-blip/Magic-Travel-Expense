@@ -8,7 +8,7 @@
  * - Mock @tanstack/react-query so useQueryClient returns a shared spy object.
  * - Render AddExpenseSheet with react-test-renderer.
  * - For CREATE: click the "no-bill" selector button to enter MANUAL mode,
- *   fill in description / amount / remark, then press submit.
+ *   fill in description / amount, then press submit (remark hidden in no-bill mode).
  * - For EDIT: pass an expense prop (component starts in MANUAL mode with
  *   pre-filled values); press submit directly.
  * - Assert invalidateQueries was called with the summary query key.
@@ -184,12 +184,6 @@ describe("AddExpenseSheet — summary invalidation on create", () => {
     });
     act(() => {
       findProps(tree!, { testID: "expense-amount-input" }).onChangeText("150000");
-    });
-
-    // Fill remark — required when isNoBill=true. The remark TextInput is the
-    // only multiline TextInput in the form; find it by the multiline prop.
-    act(() => {
-      findAllByPropValue(tree!, "multiline", true)[0].onChangeText("No receipt available");
     });
 
     // Press submit and flush the resolved mutation promise.

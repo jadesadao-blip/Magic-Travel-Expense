@@ -11,7 +11,7 @@
  * - Mock @tanstack/react-query so useQueryClient returns a shared spy object.
  * - Render AddExpenseSheet with react-test-renderer.
  * - For CREATE: click the "no-bill" selector button to enter MANUAL mode,
- *   fill in description / amount / remark, then press submit.
+ *   fill in description / amount, then press submit (remark hidden in no-bill mode).
  * - For EDIT: pass an expense prop (component starts in MANUAL mode with
  *   pre-filled values); press submit directly.
  * - Assert invalidateQueries was called with the infinite list trips query key.
@@ -180,10 +180,6 @@ describe("AddExpenseSheet — trip list cache invalidation on create", () => {
     act(() => {
       findProps(tree!, { testID: "expense-amount-input" }).onChangeText("80000");
     });
-    act(() => {
-      findAllByPropValue(tree!, "multiline", true)[0].onChangeText("No receipt available");
-    });
-
     await act(async () => {
       findProps(tree!, { testID: "add-expense-submit" }).onPress();
       await flushPromises();
