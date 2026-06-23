@@ -13,6 +13,8 @@ import { describeMetroOnly } from "./helpers";
  *
  * ## Roles under test
  * - EMPLOYEE  (magic.employee@example.com)  — default unprivileged user
+ * - MANAGER   (magic.manager@example.com)   — trip manager role
+ * - FINANCE   (magic.finance@example.com)   — finance / approval role
  * - ADMIN     (magic.admin@example.com)     — top role visible in prod
  *
  * ## Assertions (per role)
@@ -92,6 +94,42 @@ describeMetroOnly(
     });
   },
   // Uses the default EMPLOYEE email (magic.employee@example.com).
+);
+
+// ---------------------------------------------------------------------------
+// MANAGER role
+// ---------------------------------------------------------------------------
+
+describeMetroOnly(
+  "Tab navigation — MANAGER sees exactly 3 tabs",
+  (ctx) => {
+    void ctx;
+    test("bottom tab bar has ການເດີນທາງ, ລໍຖ້າ and ໂປຣໄຟລ໌ — no extras", async ({
+      page,
+    }) => {
+      await gotoHome(page);
+      await assertThreeTabs(page);
+    });
+  },
+  { email: "magic.manager@example.com" },
+);
+
+// ---------------------------------------------------------------------------
+// FINANCE role
+// ---------------------------------------------------------------------------
+
+describeMetroOnly(
+  "Tab navigation — FINANCE sees exactly 3 tabs",
+  (ctx) => {
+    void ctx;
+    test("bottom tab bar has ການເດີນທາງ, ລໍຖ້າ and ໂປຣໄຟລ໌ — no extras", async ({
+      page,
+    }) => {
+      await gotoHome(page);
+      await assertThreeTabs(page);
+    });
+  },
+  { email: "magic.finance@example.com" },
 );
 
 // ---------------------------------------------------------------------------
