@@ -1,4 +1,3 @@
-import { ScrollViewStyleReset } from "expo-router/html";
 import type { PropsWithChildren } from "react";
 
 export default function Root({ children }: PropsWithChildren) {
@@ -11,7 +10,11 @@ export default function Root({ children }: PropsWithChildren) {
           name="viewport"
           content="width=device-width, initial-scale=1, shrink-to-fit=no"
         />
-        <ScrollViewStyleReset />
+        <style
+          dangerouslySetInnerHTML={{
+            __html: `html,body{height:100%}body>div{display:flex;flex-direction:column;height:100%}`,
+          }}
+        />
         <script
           dangerouslySetInnerHTML={{
             __html: `(function(){
