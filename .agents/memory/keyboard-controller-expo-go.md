@@ -20,3 +20,8 @@ This throw at module evaluation time crashes the entire JS bundle load → "Some
 - Remove `<KeyboardProvider>` and its import from `_layout.tsx`.
 - Replace `KeyboardAwareScrollViewCompat.tsx` with a plain `ScrollView` wrapper (no keyboard-controller import).
 - If keyboard-aware behaviour is needed in a screen, gate it: `Platform.OS !== 'web' && nativeModuleIsAvailable` using `TurboModuleRegistry.get("KeyboardController") != null`.
+
+## Additional context: reactCompiler + newArchEnabled
+- `"experiments": { "reactCompiler": true }` in app.json causes Hermes crashes in Expo Go — the React Compiler's output is not compatible with Expo Go's Hermes version. Always set to `false` for Expo Go compatibility.
+- `"newArchEnabled": true` in app.json enables New Architecture for EAS custom builds; in Expo Go it has no effect (Expo Go's native layer is pre-built), but setting it to `false` avoids any confusion.
+- These are in addition to the KeyboardProvider removal as causes of Expo Go crashes.
