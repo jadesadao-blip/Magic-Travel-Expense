@@ -275,48 +275,31 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
   // ── Section VI — Multi-currency cash-clearing ledger ────────────────────────
   ws.addRow([]);
   const nCur = ledgerCurrencies.length;
-  const ledgerLastCol = Math.max(3 + nCur * 3, LAST_COL);
-  const vi = ws.addRow(["VI", "ສະສາງເງິນແຮ"]);
+  const ledgerLastCol = Math.max(2 + nCur * 3, LAST_COL);
+  const vi = ws.addRow(["VI", "ສະສາງກຸ້ມແຮ"]);
   if (ledgerLastCol > 2) ws.mergeCells(vi.number, 2, vi.number, ledgerLastCol);
   vi.getCell(1).font = { bold: true };
   vi.getCell(2).font = { bold: true };
 
   if (nCur === 0) {
-    const r = ws.addRow(["", "", "ບໍ່ມີລາຍການ"]);
-    r.getCell(3).alignment = { horizontal: "left" };
+    const r = ws.addRow(["", "ບໍ່ມີລາຍການ"]);
+    r.getCell(2).alignment = { horizontal: "left" };
   } else {
-    // Top header row: ລ/ດ | ວັນທີ | ລາຍລະອຽດ | [currency group x N]
-    const lhValues: (string | number)[] = ["ລ/ດ", "ວັນທີ", "ລາຍລະອຽດ"];
-    ledgerCurrencies.forEach((c) => { lhValues.push(c, "", ""); });
-    const lh = ws.addRow(lhValues);
-    // Merge the three sub-columns for each currency into one header cell.
-    ledgerCurrencies.forEach((_, i) => {
-      const startCol = 4 + i * 3;
-      ws.mergeCells(lh.number, startCol, lh.number, startCol + 2);
-    });
-    for (let c = 1; c <= 3 + nCur * 3; c++) {
-      const cell = lh.getCell(c);
+    // Single header row: ວັນທີ | ລາຍການ | [CCY ເຂົ້າ | CCY ອອກ | CCY ຍອດ] x N
+    const hValues: (string | number)[] = ["ວັນທີ", "ລາຍການ"];
+    ledgerCurrencies.forEach((c) => { hValues.push(`${c} ເຂົ້າ`, `${c} ອອກ`, `${c} ຍອດ`); });
+    const hRow = ws.addRow(hValues);
+    for (let c = 1; c <= 2 + nCur * 3; c++) {
+      const cell = hRow.getCell(c);
       cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF2E3859" } };
       cell.alignment = { horizontal: "center" };
       cell.border = THIN;
     }
 
-    // Sub-header row: blank | blank | blank | [ເຂົ້າ | ອອກ | ຍອດ] x N
-    const subValues: (string | number)[] = ["", "", ""];
-    ledgerCurrencies.forEach(() => { subValues.push("ເຂົ້າ", "ອອກ", "ຍອດ"); });
-    const sh = ws.addRow(subValues);
-    for (let c = 1; c <= 3 + nCur * 3; c++) {
-      const cell = sh.getCell(c);
-      cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF3A4A70" } };
-      cell.alignment = { horizontal: "center" };
-      cell.border = THIN;
-    }
-
     // Data rows
-    multiCurrencyLedger.forEach((row, i) => {
-      const vals: (string | number | null)[] = [i + 1, row.date, row.description];
+    multiCurrencyLedger.forEach((row) => {
+      const vals: (string | number | null)[] = [row.date, row.description];
       ledgerCurrencies.forEach((c) => {
         const delta = row.deltas[c] ?? 0;
         const inAmt = delta > 0 ? delta : null;
@@ -325,45 +308,45 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
         vals.push(inAmt, outAmt, bal);
       });
       const r = ws.addRow(vals);
-      r.getCell(1).alignment = { horizontal: "center" };
       // Format numeric cells
       ledgerCurrencies.forEach((c, ci) => {
         const isLak = c === "LAK";
         const numFmt = isLak ? LAK_FMT : FCY_FMT;
-        const baseCol = 4 + ci * 3;
+        const baseCol = 3 + ci * 3;
         for (let offset = 0; offset < 3; offset++) {
           const cell = r.getCell(baseCol + offset);
           if (cell.value != null) cell.numFmt = numFmt;
         }
       });
-      for (let c = 1; c <= 3 + nCur * 3; c++) r.getCell(c).border = THIN;
+      for (let c = 1; c <= 2 + nCur * 3; c++) r.getCell(c).border = THIN;
     });
 
     // Summary row: ຍອດຄົງເຫຼືອ with terminal balances
     const lastRow = multiCurrencyLedger[multiCurrencyLedger.length - 1];
-    const summaryVals: (string | number | null)[] = ["", "", "ຍອດຄົງເຫຼືອ"];
+    const summaryVals: (string | number | null)[] = ["ຍອດຄົງເຫຼືອ", ""];
     ledgerCurrencies.forEach((c) => {
       const bal = lastRow?.snapshot[c] ?? 0;
       summaryVals.push(null, null, bal);
     });
     const sr = ws.addRow(summaryVals);
-    sr.getCell(3).font = { bold: true };
-    sr.getCell(3).alignment = { horizontal: "right" };
+    ws.mergeCells(sr.number, 1, sr.number, 2);
+    sr.getCell(1).font = { bold: true };
+    sr.getCell(1).alignment = { horizontal: "right" };
     ledgerCurrencies.forEach((c, ci) => {
       const isLak = c === "LAK";
       const numFmt = isLak ? LAK_FMT : FCY_FMT;
-      const balCell = sr.getCell(3 + ci * 3 + 3);
+      const balCell = sr.getCell(3 + ci * 3 + 2);
       if (balCell.value != null) {
         balCell.numFmt = numFmt;
         balCell.font = { bold: true };
       }
       for (let offset = 0; offset < 3; offset++) {
-        const cell = sr.getCell(4 + ci * 3 + offset);
+        const cell = sr.getCell(3 + ci * 3 + offset);
         cell.border = THIN;
         cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD7DCEC" } };
       }
     });
-    for (let c = 1; c <= 3; c++) {
+    for (let c = 1; c <= 2; c++) {
       sr.getCell(c).border = THIN;
       sr.getCell(c).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD7DCEC" } };
     }
@@ -379,12 +362,11 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
   sig.font = { bold: true };
 
   // ── Column widths ───────────────────────────────────────────────────────────
-  ws.getColumn(1).width = 6;
+  // Col 1 = ວັນທີ (date) for Section VI; col 2 = ລາຍການ (description).
+  ws.getColumn(1).width = 14;
   ws.getColumn(2).width = 46;
-  // Col 3 is description for the ledger; budget table uses cols 3–12.
-  ws.getColumn(3).width = 30;
-  const totalDataCols = Math.max(LAST_COL, 3 + nCur * 3);
-  for (let c = 4; c <= totalDataCols; c++) ws.getColumn(c).width = 14;
+  const totalDataCols = Math.max(LAST_COL, 2 + nCur * 3);
+  for (let c = 3; c <= totalDataCols; c++) ws.getColumn(c).width = 14;
 
   void totals;
 }

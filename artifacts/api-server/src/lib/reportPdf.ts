@@ -410,8 +410,8 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   }
   ctx.y -= 6;
 
-  // ── Section VI: ສະສາງເງິນແຮ (Multi-currency ledger) ─────────────────────────
-  sectionHeader(ctx, "VI. ສະສາງເງິນແຮ");
+  // ── Section VI: ສະສາງກຸ້ມແຮ (Multi-currency ledger) ──────────────────────────
+  sectionHeader(ctx, "VI. ສະສາງກຸ້ມແຮ");
 
   if (model.multiCurrencyLedger.length === 0 || model.ledgerCurrencies.length === 0) {
     ensureSpace(ctx, 14);
@@ -434,28 +434,19 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
       });
     };
 
-    // Header row 1: currency group labels
+    // Single header row: ວັນທີ | ລາຍການ | [CCY ເຂົ້າ | CCY ອອກ | CCY ຍອດ] x N
     ensureSpace(ctx, 16);
     ctx.page.drawRectangle({ x: MARGIN, y: ctx.y - 14, width: COL_WIDTH, height: 16, color: rgb(0.18, 0.22, 0.35) });
     ctx.page.drawText("ວັນທີ", { x: MARGIN + 2, y: ctx.y - 11, size: 7, font: boldFont, color: rgb(1, 1, 1) });
-    ctx.page.drawText("ລາຍລະອຽດ", { x: MARGIN + dateColW + 2, y: ctx.y - 11, size: 7, font: boldFont, color: rgb(1, 1, 1) });
+    ctx.page.drawText("ລາຍການ", { x: MARGIN + dateColW + 2, y: ctx.y - 11, size: 7, font: boldFont, color: rgb(1, 1, 1) });
     model.ledgerCurrencies.forEach((c, i) => {
-      const cx = MARGIN + fixedW + i * perCurW + Math.floor(perCurW / 2) - 10;
-      ctx.page.drawText(c, { x: cx, y: ctx.y - 11, size: 7, font: boldFont, color: rgb(1, 1, 1) });
-    });
-    ctx.y -= 16;
-
-    // Header row 2: sub-column labels (ເຂົ້າ | ອອກ | ຍອດ)
-    ensureSpace(ctx, 14);
-    ctx.page.drawRectangle({ x: MARGIN, y: ctx.y - 12, width: COL_WIDTH, height: 13, color: rgb(0.23, 0.29, 0.44) });
-    model.ledgerCurrencies.forEach((_, i) => {
       const base = MARGIN + fixedW + i * perCurW;
-      const labels = ["ເຂົ້າ", "ອອກ", "ຍອດ"];
+      const labels = [`${c} ເຂົ້າ`, `${c} ອອກ`, `${c} ຍອດ`];
       labels.forEach((lbl, j) => {
-        ctx.page.drawText(lbl, { x: base + j * subColW + 2, y: ctx.y - 9, size: 6, font: boldFont, color: rgb(0.9, 0.9, 0.9) });
+        ctx.page.drawText(lbl, { x: base + j * subColW + 2, y: ctx.y - 11, size: 6, font: boldFont, color: rgb(1, 1, 1) });
       });
     });
-    ctx.y -= 14;
+    ctx.y -= 16;
     drawLine(ctx, MARGIN, ctx.y, MARGIN + COL_WIDTH);
     ctx.y -= 2;
 

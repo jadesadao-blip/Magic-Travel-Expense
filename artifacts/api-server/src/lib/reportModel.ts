@@ -385,7 +385,7 @@ export async function buildTripReportModel(tripId: number): Promise<TripReportMo
     if (a.amount === 0) continue;
     mcEvents.push({
       date: trip.startDate,
-      description: `ເງິນແຮທີ່ໄດ້ຮັບ (${a.currency})`,
+      description: `ກຸ້ມແຮທີ່ໄດ້ຮັບ (${a.currency})`,
       kind: "advance",
       deltas: { [a.currency]: a.amount },
       snapshot: {},
