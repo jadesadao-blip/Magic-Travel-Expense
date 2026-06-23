@@ -595,6 +595,111 @@ describe("PATCH /api/trips/:tripId — per-diem regeneration for ACTIVE trip wit
     expect(guestRow!.amountPaid as number).toBeGreaterThan(0);
   });
 
+  it("overseas: employee whose level has no overseas allowance row is silently skipped; other participants still get rows", async () => {
+    // Set up a second employee whose level IS fully resolved (user row + level row
+    // both present), but whose levelNumber (7) has NO entry in overseasAllowancesTable.
+    //
+    // Generator flow for this employee on an overseas trip:
+    //   1. level    = levelMap.get(17)          → { levelNumber: 7, perDiemRate: 0 }
+    //   2. levelNumber                          → 7
+    //   3. overseas = hasOverseas && 7 > 0
+    //                ? overseasByLevel.get(7)  → undefined  (no TH row for level 7)
+    //                : null                    → undefined (falsy)
+    //   4. if (overseas)        → false   (no overseas allowance row for this level)
+    //   5. else if (level)      → true    (level row was resolved)
+    //      calculatePerDiem({ tripType: "domestic", mealRateLak: 0 })
+    //                          → totalAmount = 0 * days = 0
+    //   6. amountPaid = 0 → `if (amountPaid <= 0) continue` guard fires → SKIP
+    //
+    // The domestic perDiemRate of 0 on the level row is intentional: it models an
+    // employee whose level has no configured overseas allowance AND no domestic
+    // rate, so the generator silently produces $0 and skips them.
+    const SECOND_EMPLOYEE = {
+      userId: 8,
+      userName: "No-Allowance Employee",
+      role: "TRAVELER",
+      accommodationRate: 200000,
+      levelNumber: 7,
+      perDiemRate: null,
+      isExternalGuest: false,
+    };
+    const SECOND_EMPLOYEE_USER_ROW = {
+      id: 8,
+      fullName: "No-Allowance Employee",
+      employeeLevelId: 17, // resolved in levelMap → level row with levelNumber 7
+      gender: "MALE",
+    };
+    // Level row for id 17: levelNumber 7, perDiemRate 0.
+    // This is the key fixture: level resolves, but overseas lookup misses (no TH
+    // row for level 7) and the domestic fall-through also yields 0.
+    const SECOND_EMPLOYEE_LEVEL_ROW = {
+      id: 17,
+      levelName: "Senior Director",
+      levelNumber: 7,
+      perDiemRate: 0, // no domestic rate configured → amountPaid = 0 × days = 0
+      accommodationRate: 0,
+    };
+
+    const overseasTrip = makeBaseTrip({
+      destination: "ໄທ (Thailand)",
+      exchangeRates: [{ currency: "USD", rate: USD_RATE }],
+      participants: [EMPLOYEE_PARTICIPANT, SECOND_EMPLOYEE, GUEST_PARTICIPANT],
+    });
+    state.tripWithOwner = { trip: overseasTrip, ownerName: "Trip Owner" };
+    state.updatedTripRow = overseasTrip;
+    state.generatorTripRow = { ...overseasTrip };
+
+    // Both employees have user rows; both level rows are present in levelRows so
+    // the generator fully resolves each employee's level — proving the skip is
+    // caused by the missing overseas allowance row, not missing level resolution.
+    state.userRows = [EMPLOYEE_USER_ROW, SECOND_EMPLOYEE_USER_ROW];
+    state.levelRows = [EMPLOYEE_LEVEL_ROW, SECOND_EMPLOYEE_LEVEL_ROW];
+
+    // Overseas allowance: only level 3 (EMPLOYEE_PARTICIPANT) has an entry for TH.
+    // Level 7 (SECOND_EMPLOYEE) is absent from overseasAllowancesTable — this is
+    // the root cause of the silent skip.
+    state.overseasRows = [
+      { id: 1, countryCode: "TH", level: 3, mealRate: OVERSEAS_MEAL_RATE_USD },
+    ];
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({
+        destination: "ໄທ (Thailand)",
+        participants: [EMPLOYEE_PARTICIPANT, SECOND_EMPLOYEE, GUEST_PARTICIPANT],
+      });
+
+    expect(res.status).toBe(200);
+
+    // Only 2 inserts: EMPLOYEE_PARTICIPANT (overseas USD) + GUEST_PARTICIPANT
+    // (manual LAK). SECOND_EMPLOYEE is silently skipped — amountPaid = 0 because
+    // their level has no overseas allowance row and their domestic rate is also 0.
+    expect(state.insertedPerDiem).toHaveLength(2);
+
+    // Employee A (level 3, matching overseas allowance) → overseas USD per-diem.
+    const employeeARow = state.insertedPerDiem!.find(
+      (r) => r.participantUserId === EMPLOYEE_PARTICIPANT.userId,
+    );
+    expect(employeeARow).toBeDefined();
+    expect(employeeARow!.currency).toBe("USD");
+    expect(employeeARow!.amountPaid).toBe(OVERSEAS_MEAL_RATE_USD * INCLUSIVE_DAYS);
+    expect(employeeARow!.amountPaid as number).toBeGreaterThan(0);
+
+    // Employee B (level 7, no overseas allowance → domestic fallthrough → 0 LAK)
+    // must produce NO insert row.
+    const employeeBRow = state.insertedPerDiem!.find(
+      (r) => r.participantUserId === SECOND_EMPLOYEE.userId,
+    );
+    expect(employeeBRow).toBeUndefined();
+
+    // Guest → manual LAK rate is unaffected.
+    const guestRow = state.insertedPerDiem!.find((r) => r.participantUserId === null);
+    expect(guestRow).toBeDefined();
+    expect(guestRow!.currency).toBe("LAK");
+    expect(guestRow!.amountPaid).toBe(GUEST_DAILY_RATE * INCLUSIVE_DAYS);
+    expect(guestRow!.amountPaid as number).toBeGreaterThan(0);
+  });
+
   // -------------------------------------------------------------------------
   // Overseas trip — missing USD exchange rate (fallback = 1)
   // -------------------------------------------------------------------------
