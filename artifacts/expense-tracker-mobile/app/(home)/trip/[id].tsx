@@ -39,6 +39,7 @@ import { formatLocalDate } from "@/utils/date";
 import { AddExpenseSheet } from "@/components/AddExpenseSheet";
 import { AndroidActionSheet } from "@/components/AndroidActionSheet";
 import { TripDetailSkeleton } from "@/components/TripDetailSkeleton";
+import { ReceiptViewerModal } from "@/components/ReceiptViewerModal";
 
 const HINT_KEY = "hint_longpress_expense_shown";
 const HINT_DURATION_MS = 4000;
@@ -382,6 +383,7 @@ function ExpenseRow({
   expense,
   onPress,
   onLongPress,
+  onAttachmentPress,
   isDeleting,
   categoryColor,
   testID,
@@ -391,6 +393,7 @@ function ExpenseRow({
   expense: Expense;
   onPress: () => void;
   onLongPress: () => void;
+  onAttachmentPress?: () => void;
   isDeleting?: boolean;
   categoryColor?: string;
   testID?: string;
@@ -578,6 +581,19 @@ function ExpenseRow({
           </View>
         ) : null}
       </View>
+      {onAttachmentPress && (expense.attachments?.length ?? 0) > 0 && (
+        <Pressable
+          onPress={(e) => {
+            e.stopPropagation?.();
+            onAttachmentPress();
+          }}
+          hitSlop={8}
+          testID={`expense-attachment-btn-${expense.id}`}
+          style={{ padding: 4 }}
+        >
+          <Feather name="paperclip" size={13} color={colors.primary} />
+        </Pressable>
+      )}
       <View>
         <Text
           style={s.amount}
@@ -745,6 +761,7 @@ export default function TripDetailScreen() {
   const [sheetVisible, setSheetVisible] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [deletingExpenseId, setDeletingExpenseId] = useState<number | null>(null);
+  const [viewingAttachmentPath, setViewingAttachmentPath] = useState<string | null>(null);
   const [androidSheet, setAndroidSheet] = useState<{
     visible: boolean;
     expense: Expense | null;
@@ -1494,6 +1511,11 @@ export default function TripDetailScreen() {
                         expense={exp}
                         onPress={() => setEditingExpense(exp)}
                         onLongPress={() => handleLongPressMenu(exp)}
+                        onAttachmentPress={
+                          (exp.attachments?.length ?? 0) > 0
+                            ? () => setViewingAttachmentPath(exp.attachments![0].fileUrl)
+                            : undefined
+                        }
                         isDeleting={deletingExpenseId === exp.id}
                         categoryColor={exp.categoryId != null ? categoryColorMap.get(exp.categoryId) : undefined}
                         testID={`expense-row-${exp.id}`}
@@ -1842,6 +1864,11 @@ export default function TripDetailScreen() {
             handleDeletePress(expense);
           }
         }}
+      />
+
+      <ReceiptViewerModal
+        objectPath={viewingAttachmentPath}
+        onClose={() => setViewingAttachmentPath(null)}
       />
 
       <Animated.View
