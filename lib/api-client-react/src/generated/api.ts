@@ -2871,6 +2871,20 @@ export function useGetSettlementPreview<TData = GetSettlementPreview200, TError 
   return { ...query, queryKey: queryOptions.queryKey! };
 }
 
+// ── Expense Attachments ───────────────────────────────────────────────────────
+
+export const deleteExpenseAttachment = async (expenseId: number, attachmentId: number, options?: RequestInit): Promise<void> => {
+  return customFetch<void>(`/api/expenses/${expenseId}/attachments/${attachmentId}`, { ...options, method: 'DELETE' });
+};
+
+export function useDeleteExpenseAttachment<TError = ErrorType<ErrorEnvelope>, TContext = unknown>(
+  options?: { mutation?: UseMutationOptions<Awaited<ReturnType<typeof deleteExpenseAttachment>>, TError, { expenseId: number; attachmentId: number }, TContext>; request?: SecondParameter<typeof customFetch> }
+): UseMutationResult<Awaited<ReturnType<typeof deleteExpenseAttachment>>, TError, { expenseId: number; attachmentId: number }, TContext> {
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteExpenseAttachment>>, { expenseId: number; attachmentId: number }> = ({ expenseId, attachmentId }) =>
+    deleteExpenseAttachment(expenseId, attachmentId, options?.request);
+  return useMutation({ mutationFn, ...options?.mutation });
+}
+
 // ── User Search ─────────────────────────────────────────────────────────────
 
 export const searchUsers = async (q: string, options?: RequestInit): Promise<SearchedUser[]> => {

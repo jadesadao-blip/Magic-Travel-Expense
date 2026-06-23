@@ -4,6 +4,7 @@ import {
   useScanReceipt,
   useRequestUploadUrl,
   useGetStorageObject,
+  useDeleteExpenseAttachment,
   getGetStorageObjectQueryKey,
   getGetTripTimelineQueryKey,
   getGetTripQueryKey,
@@ -30,7 +31,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { showAlert } from "@/utils/alert";
+import { showAlert, showConfirm } from "@/utils/alert";
 import { todayString, formatDateInput } from "@/utils/date";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
@@ -69,6 +70,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
   const { mutateAsync: scanReceipt } = useScanReceipt();
   const { mutateAsync: createExpense, isPending: isCreating } = useCreateExpense();
   const { mutateAsync: updateExpense, isPending: isUpdating } = useUpdateExpense();
+  const { mutateAsync: deleteAttachment } = useDeleteExpenseAttachment();
   const isSubmitting = isCreating || isUpdating;
 
   // submitBodyRef holds the latest render's submit logic so the guarded
@@ -651,14 +653,44 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
                   pressed && { opacity: 0.7 },
                 ]}
                 onPress={() => {
-                  setAttachmentRemoved(true);
-                  setReceiptUri(null);
-                  setObjectPath(null);
+                  showConfirm(
+                    "ລຶບໃບບິນ?",
+                    undefined,
+                    async () => {
+                      if (existingAttachment) {
+                        try {
+                          await deleteAttachment({
+                            expenseId: existingAttachment.expenseId,
+                            attachmentId: existingAttachment.id,
+                          });
+                          queryClient.invalidateQueries({
+                            queryKey: getGetTripQueryKey(trip.id),
+                          });
+                          queryClient.invalidateQueries({
+                            queryKey: getGetTripTimelineQueryKey(trip.id),
+                          });
+                          queryClient.invalidateQueries({
+                            queryKey: getGetTripSummaryQueryKey(trip.id),
+                          });
+                          queryClient.invalidateQueries({
+                            queryKey: getInfiniteListTripsQueryKey(),
+                          });
+                        } catch {
+                          showAlert("ເກີດຂໍ້ຜິດພາດ", "ບໍ່ສາມາດລຶບໃບບິນໄດ້");
+                          return;
+                        }
+                      }
+                      setAttachmentRemoved(true);
+                      setReceiptUri(null);
+                      setObjectPath(null);
+                    },
+                    { destructive: true }
+                  );
                 }}
               >
                 <Feather name="trash-2" size={14} color={colors.destructive} />
                 <Text style={[s.receiptActionText, { color: colors.destructive }]}>
-                  ລຶບ
+                  🗑 ລຶບຮູບ
                 </Text>
               </Pressable>
             </View>

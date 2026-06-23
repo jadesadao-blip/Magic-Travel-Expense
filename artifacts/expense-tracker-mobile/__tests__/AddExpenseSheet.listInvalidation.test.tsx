@@ -36,6 +36,7 @@ jest.mock("@workspace/api-client-react", () => ({
   useScanReceipt: () => ({ mutateAsync: jest.fn() }),
   useRequestUploadUrl: () => ({ mutateAsync: jest.fn() }),
   useGetStorageObject: () => ({ data: null }),
+  useDeleteExpenseAttachment: () => ({ mutateAsync: jest.fn().mockResolvedValue(undefined) }),
   getGetStorageObjectQueryKey: () => ["storage-object"],
   getGetTripTimelineQueryKey: (id: number) => ["trip-timeline", id],
   getGetTripQueryKey: (id: number) => ["trip", id],
@@ -68,7 +69,7 @@ jest.mock("@/hooks/useColors", () => ({
   }),
 }));
 
-jest.mock("@/utils/alert", () => ({ showAlert: jest.fn() }));
+jest.mock("@/utils/alert", () => ({ showAlert: jest.fn(), showConfirm: jest.fn() }));
 
 jest.mock("@/utils/date", () => ({
   todayString: () => "2026-06-20",
