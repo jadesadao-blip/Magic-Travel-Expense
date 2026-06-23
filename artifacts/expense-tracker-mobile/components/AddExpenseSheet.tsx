@@ -1049,7 +1049,7 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
     input: {
       height: 46,
       backgroundColor: colors.input,
-      borderRadius: colors.radius,
+      borderRadius: colors.radiusInput,
       borderWidth: 1,
       borderColor: "rgba(255,255,255,0.12)",
       paddingHorizontal: 12,
@@ -1068,7 +1068,7 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
     currencyPicker: {
       height: 46,
       backgroundColor: colors.input,
-      borderRadius: colors.radius,
+      borderRadius: colors.radiusInput,
       borderWidth: 1,
       borderColor: "rgba(255,255,255,0.12)",
       paddingHorizontal: 12,

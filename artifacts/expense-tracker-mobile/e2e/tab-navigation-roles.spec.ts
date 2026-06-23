@@ -2,23 +2,25 @@ import { test, expect, type Page } from "@playwright/test";
 import { describeMetroOnly } from "./helpers";
 
 /**
- * E2E coverage: every role sees exactly the 2-tab bottom navigation bar
- * (ການເດີນທາງ and ໂປຣໄຟລ໌) with no sidebar, drawer, or extra tabs.
+ * E2E coverage: every role sees exactly the 3-tab bottom navigation bar
+ * (ການເດີນທາງ, ລໍຖ້າ and ໂປຣໄຟລ໌) with no sidebar, drawer, or extra tabs.
  *
  * ## What & Why
- * The navigation was fixed to always show a 2-tab layout regardless of role.
- * Without automated coverage, a future change could accidentally reintroduce
- * role-specific tabs or a sidebar without being caught.
+ * The navigation shows a fixed 3-tab layout regardless of role (trips, the
+ * "waiting" action queue, and profile). Without automated coverage, a future
+ * change could accidentally reintroduce role-specific tabs or a sidebar
+ * without being caught.
  *
  * ## Roles under test
  * - EMPLOYEE  (magic.employee@example.com)  — default unprivileged user
  * - ADMIN     (magic.admin@example.com)     — top role visible in prod
  *
  * ## Assertions (per role)
- * 1. Exactly one element with the text "ການເດີນທາງ" (trips tab label).
- * 2. Exactly one element with the text "ໂປຣໄຟລ໌"   (profile tab label).
- * 3. The tab bar contains exactly 2 tab items (role="tab") — no extras.
- * 4. No sidebar or drawer is present (no element with role="navigation"
+ * 1. The text "ການເດີນທາງ" (trips tab label) is visible.
+ * 2. The text "ລໍຖ້າ"      (waiting tab label) is visible.
+ * 3. The text "ໂປຣໄຟລ໌"   (profile tab label) is visible.
+ * 4. The tab bar contains exactly 3 tab items (role="tab") — no extras.
+ * 5. No sidebar or drawer is present (no element with role="navigation"
  *    other than the bottom tab bar itself).
  *
  * ## testIDs (from _layout.tsx)
@@ -32,6 +34,7 @@ import { describeMetroOnly } from "./helpers";
  */
 
 const TRIPS_TAB_LABEL = "ການເດີນທາງ";
+const WAITING_TAB_LABEL = "ລໍຖ້າ";
 const PROFILE_TAB_LABEL = "ໂປຣໄຟລ໌";
 
 /**
@@ -45,12 +48,15 @@ async function gotoHome(page: Page): Promise<void> {
 }
 
 /**
- * Assert that the bottom tab bar contains exactly the two expected tabs and
+ * Assert that the bottom tab bar contains exactly the three expected tabs and
  * nothing else. Works for both EMPLOYEE and privileged roles.
  */
-async function assertTwoTabs(page: Page): Promise<void> {
-  // Both tab labels must be visible.
+async function assertThreeTabs(page: Page): Promise<void> {
+  // All three tab labels must be visible.
   await expect(page.getByText(TRIPS_TAB_LABEL).first()).toBeVisible({
+    timeout: 10_000,
+  });
+  await expect(page.getByText(WAITING_TAB_LABEL).first()).toBeVisible({
     timeout: 10_000,
   });
   await expect(page.getByText(PROFILE_TAB_LABEL).first()).toBeVisible({
@@ -58,9 +64,9 @@ async function assertTwoTabs(page: Page): Promise<void> {
   });
 
   // The tab bar renders each screen as role="tab" on web (expo-router).
-  // There must be exactly 2 — no more, no less.
+  // There must be exactly 3 — no more, no less.
   const tabs = page.locator('[role="tab"]');
-  await expect(tabs).toHaveCount(2, { timeout: 10_000 });
+  await expect(tabs).toHaveCount(3, { timeout: 10_000 });
 
   // No sidebar or drawer: there must not be an element with role="navigation"
   // that is NOT the tab bar (expo-router wraps the tab bar in role="tablist",
@@ -75,14 +81,14 @@ async function assertTwoTabs(page: Page): Promise<void> {
 // ---------------------------------------------------------------------------
 
 describeMetroOnly(
-  "Tab navigation — EMPLOYEE sees exactly 2 tabs",
+  "Tab navigation — EMPLOYEE sees exactly 3 tabs",
   (ctx) => {
     void ctx; // token unused; we only need the signed-in page context
-    test("bottom tab bar has ການເດີນທາງ and ໂປຣໄຟລ໌ — no extras", async ({
+    test("bottom tab bar has ການເດີນທາງ, ລໍຖ້າ and ໂປຣໄຟລ໌ — no extras", async ({
       page,
     }) => {
       await gotoHome(page);
-      await assertTwoTabs(page);
+      await assertThreeTabs(page);
     });
   },
   // Uses the default EMPLOYEE email (magic.employee@example.com).
@@ -93,14 +99,14 @@ describeMetroOnly(
 // ---------------------------------------------------------------------------
 
 describeMetroOnly(
-  "Tab navigation — ADMIN sees exactly 2 tabs",
+  "Tab navigation — ADMIN sees exactly 3 tabs",
   (ctx) => {
     void ctx;
-    test("bottom tab bar has ການເດີນທາງ and ໂປຣໄຟລ໌ — no extras", async ({
+    test("bottom tab bar has ການເດີນທາງ, ລໍຖ້າ and ໂປຣໄຟລ໌ — no extras", async ({
       page,
     }) => {
       await gotoHome(page);
-      await assertTwoTabs(page);
+      await assertThreeTabs(page);
     });
   },
   { email: "magic.admin@example.com" },

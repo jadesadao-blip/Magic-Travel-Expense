@@ -3,12 +3,14 @@ import {
   useGetCurrentUser,
   useUpdateCurrentUser,
   getGetCurrentUserQueryKey,
+  batchExportExcel,
 } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -19,7 +21,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { showConfirm } from "@/utils/alert";
+import { showAlert, showConfirm } from "@/utils/alert";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 
@@ -53,14 +55,13 @@ function DepartmentPicker({
     trigger: {
       height: 48,
       backgroundColor: colors.input,
-      borderRadius: colors.radius,
+      borderRadius: colors.radiusInput,
       borderWidth: 1,
       borderColor: colors.border,
       paddingHorizontal: 12,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      marginBottom: 8,
     },
     triggerText: {
       fontFamily: "NotoSansLao_400Regular",
@@ -77,6 +78,7 @@ function DepartmentPicker({
       borderTopLeftRadius: 16,
       borderTopRightRadius: 16,
       paddingBottom: 32,
+      maxHeight: "70%",
     },
     sheetTitle: {
       fontFamily: "NotoSansLao_700Bold",
@@ -120,26 +122,28 @@ function DepartmentPicker({
         <Pressable style={s.overlay} onPress={() => setOpen(false)}>
           <Pressable style={s.sheet} onPress={(e) => e.stopPropagation()}>
             <Text style={s.sheetTitle}>ເລືອກພະແນກ</Text>
-            {DEPARTMENTS.map((d) => {
-              const isSelected = d.value === value;
-              return (
-                <TouchableOpacity
-                  key={d.value}
-                  style={s.option}
-                  onPress={() => {
-                    onChange(d.value);
-                    setOpen(false);
-                  }}
-                >
-                  <Text style={[s.optionText, isSelected && s.optionTextSelected]}>
-                    {d.label}
-                  </Text>
-                  {isSelected && (
-                    <Feather name="check" size={16} color={colors.primary} />
-                  )}
-                </TouchableOpacity>
-              );
-            })}
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {DEPARTMENTS.map((d) => {
+                const isSelected = d.value === value;
+                return (
+                  <TouchableOpacity
+                    key={d.value}
+                    style={s.option}
+                    onPress={() => {
+                      onChange(d.value);
+                      setOpen(false);
+                    }}
+                  >
+                    <Text style={[s.optionText, isSelected && s.optionTextSelected]}>
+                      {d.label}
+                    </Text>
+                    {isSelected && (
+                      <Feather name="check" size={16} color={colors.primary} />
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
           </Pressable>
         </Pressable>
       </Modal>
@@ -160,6 +164,7 @@ export default function SettingsScreen() {
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [department, setDepartment] = useState("");
+  const [exporting, setExporting] = useState(false);
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
@@ -171,6 +176,9 @@ export default function SettingsScreen() {
       setDepartment(user.department ?? "");
     }
   }, [user]);
+
+  const isFinance =
+    user?.role === "FINANCE" || user?.role === "ADMIN" || user?.role === "SUPER_ADMIN";
 
   const startEdit = () => {
     setFullName(user?.fullName ?? "");
@@ -192,11 +200,36 @@ export default function SettingsScreen() {
     });
   };
 
+  const handleExport = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const blob = await batchExportExcel();
+      if (typeof document !== "undefined") {
+        const anchor = document.createElement("a");
+        const now = new Date().toISOString().split("T")[0];
+        anchor.href = URL.createObjectURL(blob);
+        anchor.download = `trips_batch_${now}.xlsx`;
+        anchor.click();
+        URL.revokeObjectURL(anchor.href);
+      } else {
+        showAlert("ສຳເລັດ", "ດາວໂຫຼດ Excel ໄດ້ໃນເວີຊັນເວັບ");
+      }
+    } catch {
+      showAlert("ຜິດພາດ", "ດາວໂຫຼດບໍ່ສຳເລັດ ກະລຸນາລອງໃໝ່");
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const roleLabel = (role: string) => {
     switch (role) {
       case "EMPLOYEE": return "ພະນັກງານ";
+      case "MANAGER": return "ຜູ້ຈັດການ";
       case "PRESIDENT": return "ປະທານ";
       case "FINANCE": return "ການເງິນ";
+      case "ADMIN": return "ຜູ້ດູແລລະບົບ";
+      case "SUPER_ADMIN": return "ຜູ້ດູແລສູງສຸດ";
       default: return role;
     }
   };
@@ -215,164 +248,226 @@ export default function SettingsScreen() {
     return (
       <View style={[s.loadingContainer, { paddingTop: topPad }]}>
         <Feather name="wifi-off" size={32} color={colors.mutedForeground} />
-        <Text style={{ color: colors.mutedForeground, fontFamily: "NotoSansLao_400Regular", fontSize: 14, marginTop: 12 }}>
-          ບໍ່ສາມາດໂຫຼດຂໍ້ມູນໄດ້
-        </Text>
+        <Text style={s.errorText}>ບໍ່ສາມາດໂຫຼດຂໍ້ມູນໄດ້</Text>
       </View>
     );
   }
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={{
-        paddingTop: topPad + 16,
-        paddingBottom: bottomPad + 100,
-        paddingHorizontal: 20,
-      }}
-    >
-      <Text style={s.screenTitle}>ໂປຣໄຟລ໌</Text>
+    <View style={[s.container, { paddingTop: topPad }]}>
+      <View style={s.topBar}>
+        <Text style={s.title}>ໂປຣໄຟລ໌</Text>
+      </View>
 
-      <View style={s.card}>
-        <View style={s.avatarRow}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{
+          paddingBottom: bottomPad + 100,
+          paddingHorizontal: 16,
+        }}
+      >
+        <View style={s.profileHeader}>
           <View style={s.avatar}>
             <Text style={s.avatarText}>
               {(user?.fullName ?? "?").charAt(0).toUpperCase()}
             </Text>
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={s.userName}>{user?.fullName}</Text>
-            <Text style={s.userEmail}>{user?.email}</Text>
+          <Text style={s.userName}>{user?.fullName ?? "—"}</Text>
+          <Text style={s.userEmail}>{user?.email ?? ""}</Text>
+          <View style={s.metaRow}>
+            <View style={s.roleBadge}>
+              <Text style={s.roleBadgeText}>{roleLabel(user?.role ?? "")}</Text>
+            </View>
+            {!!user?.department && (
+              <Text style={s.deptText}>{user.department}</Text>
+            )}
           </View>
-          <Pressable onPress={startEdit} style={s.editBtn}>
-            <Feather name="edit-2" size={16} color={colors.primary} />
+        </View>
+
+        <Text style={s.sectionLabel}>ຂໍ້ມູນສ່ວນຕົວ</Text>
+        <View style={s.card}>
+          <View style={s.infoRow}>
+            <Text style={s.infoLabel}>ລະຫັດພະນັກງານ</Text>
+            <Text style={s.infoValue}>{user?.employeeCode ?? "—"}</Text>
+          </View>
+          <View style={s.divider} />
+          <Pressable style={s.infoRowTap} onPress={startEdit} testID="edit-name-row">
+            <Text style={s.infoLabel}>ຊື່ ແລະ ນາມສະກຸນ</Text>
+            <View style={s.infoValueWrap}>
+              <Text style={s.infoValue} numberOfLines={1}>{user?.fullName ?? "—"}</Text>
+              <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
+            </View>
+          </Pressable>
+          <View style={s.divider} />
+          <Pressable style={s.infoRowTap} onPress={startEdit} testID="edit-phone-row">
+            <Text style={s.infoLabel}>ເບີໂທ</Text>
+            <View style={s.infoValueWrap}>
+              <Text style={s.infoValue} numberOfLines={1}>{user?.phone ?? "—"}</Text>
+              <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
+            </View>
+          </Pressable>
+          <View style={s.divider} />
+          <Pressable style={s.infoRowTap} onPress={startEdit} testID="edit-department-row">
+            <Text style={s.infoLabel}>ພະແນກ</Text>
+            <View style={s.infoValueWrap}>
+              <Text style={s.infoValue} numberOfLines={1}>{user?.department ?? "—"}</Text>
+              <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
+            </View>
           </Pressable>
         </View>
 
-        <View style={s.divider} />
+        {isFinance && (
+          <>
+            <Text style={s.sectionLabel}>ລາຍງານ</Text>
+            <View style={s.card}>
+              <Pressable
+                style={({ pressed }) => [s.reportRow, pressed && { opacity: 0.7 }]}
+                onPress={handleExport}
+                disabled={exporting}
+                testID="export-excel-row"
+              >
+                <View style={s.reportIcon}>
+                  <Feather name="file-text" size={18} color={colors.primary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.reportTitle}>ສົ່ງອອກ Excel</Text>
+                  <Text style={s.reportSub}>ດາວໂຫຼດລາຍງານການເດີນທາງລວມ</Text>
+                </View>
+                {exporting ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
+                ) : (
+                  <Feather name="download" size={18} color={colors.mutedForeground} />
+                )}
+              </Pressable>
+            </View>
+          </>
+        )}
 
-        <View style={s.infoRow}>
-          <Text style={s.infoLabel}>ລະຫັດພະນັກງານ</Text>
-          <Text style={s.infoValue}>{user?.employeeCode ?? "—"}</Text>
-        </View>
-        <View style={s.infoRow}>
-          <Text style={s.infoLabel}>ເບີໂທ</Text>
-          <Text style={s.infoValue}>{user?.phone ?? "—"}</Text>
-        </View>
-        <View style={s.infoRow}>
-          <Text style={s.infoLabel}>ພະແນກ</Text>
-          <Text style={s.infoValue}>{user?.department ?? "—"}</Text>
-        </View>
-        <View style={s.infoRow}>
-          <Text style={s.infoLabel}>ບົດບາດ</Text>
-          <View style={s.roleBadge}>
-            <Text style={s.roleBadgeText}>{roleLabel(user?.role ?? "")}</Text>
-          </View>
-        </View>
-      </View>
+        <Pressable
+          style={({ pressed }) => [s.signOutBtn, pressed && { opacity: 0.8 }]}
+          onPress={handleSignOut}
+          testID="sign-out-btn"
+        >
+          <Feather name="log-out" size={18} color={colors.destructive} />
+          <Text style={s.signOutText}>ອອກຈາກລະບົບ</Text>
+        </Pressable>
+      </ScrollView>
 
-      {editing && (
-        <View style={s.card}>
-          <Text style={s.sectionTitle}>ແກ້ໄຂຂໍ້ມູນ</Text>
-
-          <Text style={s.fieldLabel}>ຊື່ ແລະ ນາມສະກຸນ</Text>
-          <TextInput
-            style={s.input}
-            value={fullName}
-            onChangeText={setFullName}
-            placeholder="ຊື່ເຕັມ"
-            placeholderTextColor={colors.mutedForeground}
-          />
-
-          <Text style={s.fieldLabel}>ເບີໂທລະສັບ</Text>
-          <TextInput
-            style={s.input}
-            value={phone}
-            onChangeText={setPhone}
-            placeholder="ເຊັ່ນ: +856 20 XXXX XXXX"
-            placeholderTextColor={colors.mutedForeground}
-            keyboardType="phone-pad"
-          />
-
-          <Text style={s.fieldLabel}>ພະແນກ</Text>
-          <DepartmentPicker value={department} onChange={setDepartment} colors={colors} />
-
-          <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
-            <Pressable
-              style={({ pressed }) => [s.cancelBtn, pressed && { opacity: 0.7 }]}
-              onPress={() => setEditing(false)}
-            >
-              <Text style={s.cancelBtnText}>ຍົກເລີກ</Text>
-            </Pressable>
-            <Pressable
-              style={({ pressed }) => [s.saveBtn, pressed && { opacity: 0.8 }, { flex: 1 }]}
-              onPress={saveEdit}
-              disabled={isPending}
-            >
-              {isPending ? (
-                <ActivityIndicator color={colors.primaryForeground} size="small" />
-              ) : (
-                <Text style={s.saveBtnText}>ບັນທຶກ</Text>
-              )}
-            </Pressable>
-          </View>
-        </View>
-      )}
-
-      <Pressable
-        style={({ pressed }) => [s.signOutBtn, pressed && { opacity: 0.8 }]}
-        onPress={handleSignOut}
+      <Modal
+        visible={editing}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setEditing(false)}
+        statusBarTranslucent
       >
-        <Feather name="log-out" size={18} color={colors.destructive} />
-        <Text style={s.signOutText}>ອອກຈາກລະບົບ</Text>
-      </Pressable>
-    </ScrollView>
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <Pressable
+            style={s.editOverlay}
+            onPress={() => setEditing(false)}
+          />
+          <View style={[s.editSheet, { paddingBottom: insets.bottom + 16 }]}>
+            <View style={s.grabber} />
+            <Text style={s.sheetTitle}>ແກ້ໄຂຂໍ້ມູນ</Text>
+
+            <Text style={s.fieldLabel}>ຊື່ ແລະ ນາມສະກຸນ</Text>
+            <TextInput
+              style={s.input}
+              value={fullName}
+              onChangeText={setFullName}
+              placeholder="ຊື່ເຕັມ"
+              placeholderTextColor={colors.mutedForeground}
+              testID="edit-fullname-input"
+            />
+
+            <Text style={s.fieldLabel}>ເບີໂທລະສັບ</Text>
+            <TextInput
+              style={s.input}
+              value={phone}
+              onChangeText={setPhone}
+              placeholder="ເຊັ່ນ: +856 20 XXXX XXXX"
+              placeholderTextColor={colors.mutedForeground}
+              keyboardType="phone-pad"
+              testID="edit-phone-input"
+            />
+
+            <Text style={s.fieldLabel}>ພະແນກ</Text>
+            <DepartmentPicker value={department} onChange={setDepartment} colors={colors} />
+
+            <View style={s.editActions}>
+              <Pressable
+                style={({ pressed }) => [s.cancelBtn, pressed && { opacity: 0.7 }]}
+                onPress={() => setEditing(false)}
+              >
+                <Text style={s.cancelBtnText}>ຍົກເລີກ</Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [s.saveBtn, pressed && { opacity: 0.8 }, { flex: 1 }]}
+                onPress={saveEdit}
+                disabled={isPending}
+                testID="save-profile-btn"
+              >
+                {isPending ? (
+                  <ActivityIndicator color={colors.primaryForeground} size="small" />
+                ) : (
+                  <Text style={s.saveBtnText}>ບັນທຶກ</Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+    </View>
   );
 }
 
 function styles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>) {
   return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
     loadingContainer: {
       flex: 1,
       backgroundColor: colors.background,
       alignItems: "center",
       justifyContent: "center",
     },
-    screenTitle: {
+    errorText: {
+      color: colors.mutedForeground,
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 14,
+      marginTop: 12,
+    },
+    topBar: {
+      paddingHorizontal: 16,
+      paddingBottom: 12,
+    },
+    title: {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 26,
       color: colors.foreground,
-      marginBottom: 20,
     },
-    card: {
-      backgroundColor: colors.card,
-      borderRadius: colors.radius,
-      borderWidth: 1,
-      borderColor: colors.border,
-      padding: 16,
-      marginBottom: 16,
-    },
-    avatarRow: {
-      flexDirection: "row",
+    profileHeader: {
       alignItems: "center",
-      gap: 12,
+      paddingVertical: 16,
     },
     avatar: {
-      width: 48,
-      height: 48,
-      borderRadius: colors.radius,
+      width: 80,
+      height: 80,
+      borderRadius: 40,
       backgroundColor: colors.primary,
       alignItems: "center",
       justifyContent: "center",
+      marginBottom: 12,
     },
     avatarText: {
       fontFamily: "NotoSansLao_700Bold",
-      fontSize: 20,
+      fontSize: 32,
       color: colors.primaryForeground,
     },
     userName: {
       fontFamily: "NotoSansLao_700Bold",
-      fontSize: 16,
+      fontSize: 18,
       color: colors.foreground,
     },
     userEmail: {
@@ -381,29 +476,17 @@ function styles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>
       color: colors.mutedForeground,
       marginTop: 2,
     },
-    editBtn: { padding: 8 },
-    divider: { height: 1, backgroundColor: colors.border, marginVertical: 12 },
-    infoRow: {
+    metaRow: {
       flexDirection: "row",
-      justifyContent: "space-between",
       alignItems: "center",
-      paddingVertical: 8,
-    },
-    infoLabel: {
-      fontFamily: "NotoSansLao_400Regular",
-      fontSize: 14,
-      color: colors.mutedForeground,
-    },
-    infoValue: {
-      fontFamily: "NotoSansLao_500Medium",
-      fontSize: 14,
-      color: colors.foreground,
+      gap: 8,
+      marginTop: 10,
     },
     roleBadge: {
-      paddingHorizontal: 8,
-      paddingVertical: 3,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
       backgroundColor: colors.accent,
-      borderRadius: 2,
+      borderRadius: 999,
       borderWidth: 1,
       borderColor: colors.primary,
     },
@@ -412,34 +495,154 @@ function styles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>
       fontSize: 12,
       color: colors.primary,
     },
-    sectionTitle: {
-      fontFamily: "NotoSansLao_700Bold",
-      fontSize: 15,
+    deptText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+    },
+    sectionLabel: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      textTransform: "uppercase",
+      marginTop: 20,
+      marginBottom: 8,
+      marginLeft: 4,
+    },
+    card: {
+      backgroundColor: colors.card,
+      borderRadius: colors.radiusCard,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 14,
+    },
+    divider: { height: 1, backgroundColor: colors.border },
+    infoRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      paddingVertical: 14,
+    },
+    infoRowTap: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      paddingVertical: 14,
+      gap: 12,
+    },
+    infoLabel: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 14,
+      color: colors.mutedForeground,
+    },
+    infoValueWrap: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      flexShrink: 1,
+    },
+    infoValue: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 14,
       color: colors.foreground,
+      flexShrink: 1,
+    },
+    reportRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingVertical: 14,
+    },
+    reportIcon: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: colors.accent,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    reportTitle: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 14,
+      color: colors.foreground,
+    },
+    reportSub: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      marginTop: 2,
+    },
+    signOutBtn: {
+      height: 52,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      backgroundColor: colors.card,
+      borderRadius: colors.radiusCard,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginTop: 24,
+    },
+    signOutText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 15,
+      color: colors.destructive,
+    },
+    editOverlay: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.5)",
+    },
+    editSheet: {
+      backgroundColor: colors.card,
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      borderTopWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 20,
+      paddingTop: 8,
+    },
+    grabber: {
+      alignSelf: "center",
+      width: 36,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.border,
       marginBottom: 12,
+    },
+    sheetTitle: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 16,
+      color: colors.foreground,
+      marginBottom: 16,
     },
     fieldLabel: {
       fontFamily: "NotoSansLao_400Regular",
       fontSize: 13,
       color: colors.mutedForeground,
-      marginBottom: 4,
+      marginBottom: 6,
     },
     input: {
       height: 48,
       backgroundColor: colors.input,
-      borderRadius: colors.radius,
+      borderRadius: colors.radiusInput,
       borderWidth: 1,
       borderColor: colors.border,
       paddingHorizontal: 12,
       color: colors.foreground,
       fontFamily: "NotoSansLao_400Regular",
       fontSize: 14,
-      marginBottom: 8,
+      marginBottom: 14,
+    },
+    editActions: {
+      flexDirection: "row",
+      gap: 8,
+      marginTop: 8,
     },
     cancelBtn: {
-      height: 44,
+      height: 48,
       backgroundColor: colors.secondary,
-      borderRadius: colors.radius,
+      borderRadius: colors.radiusInput,
       alignItems: "center",
       justifyContent: "center",
       paddingHorizontal: 20,
@@ -450,9 +653,9 @@ function styles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>
       color: colors.foreground,
     },
     saveBtn: {
-      height: 44,
+      height: 48,
       backgroundColor: colors.primary,
-      borderRadius: colors.radius,
+      borderRadius: colors.radiusInput,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -460,23 +663,6 @@ function styles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 14,
       color: colors.primaryForeground,
-    },
-    signOutBtn: {
-      height: 52,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 8,
-      backgroundColor: colors.card,
-      borderRadius: colors.radius,
-      borderWidth: 1,
-      borderColor: colors.border,
-      marginTop: 8,
-    },
-    signOutText: {
-      fontFamily: "NotoSansLao_500Medium",
-      fontSize: 15,
-      color: colors.destructive,
     },
   });
 }

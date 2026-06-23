@@ -753,6 +753,7 @@ export default function TripDetailScreen() {
   const [rejectNoteInput, setRejectNoteInput] = useState("");
   const [clearModalVisible, setClearModalVisible] = useState(false);
   const [clearPaymentMethod, setClearPaymentMethod] = useState<"CASH" | "BANK_TRANSFER" | "SALARY_DEDUCTION" | "">("");
+  const [menuVisible, setMenuVisible] = useState(false);
 
   const {
     data: trip,
@@ -798,6 +799,21 @@ export default function TripDetailScreen() {
     );
     return entries.length > 0 ? (entries[entries.length - 1].note ?? null) : null;
   }, [statusHistory]);
+
+  useEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <Pressable
+          testID="btn-trip-menu"
+          hitSlop={10}
+          onPress={() => setMenuVisible(true)}
+          style={({ pressed }) => [{ paddingHorizontal: 8, paddingVertical: 4 }, pressed && { opacity: 0.6 }]}
+        >
+          <Feather name="more-horizontal" size={22} color={colors.foreground} />
+        </Pressable>
+      ),
+    });
+  }, [navigation, colors.foreground]);
 
   const toastOpacity = useRef(new Animated.Value(0)).current;
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1050,7 +1066,8 @@ export default function TripDetailScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView
-        contentContainerStyle={{ paddingBottom: bottomPad + 100 }}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: bottomPad + 140 }}
         refreshControl={
           <RefreshControl
             refreshing={isRefetching}
@@ -1076,15 +1093,41 @@ export default function TripDetailScreen() {
         </View>
 
         <View style={s.overview}>
-          <View style={s.overviewRow}>
-            <View>
+          <View style={s.summaryGrid}>
+            <View style={s.summaryCell}>
               <Text style={s.overviewLabel}>ໃຊ້ຈ່າຍແລ້ວ</Text>
               <Text testID="trip-total-lak" style={s.overviewSpent}>{formatLak(trip.totalSpent)}</Text>
             </View>
-            <View style={{ alignItems: "flex-end" }}>
+            <View style={s.summaryCell}>
               <Text style={s.overviewLabel}>ງົບປະມານ</Text>
-              <Text style={s.overviewBudget}>
-                {formatLak(trip.totalBudget)}
+              <Text style={s.overviewBudget}>{formatLak(trip.totalBudget)}</Text>
+            </View>
+            <View style={s.summaryCell}>
+              <Text style={s.overviewLabel}>ການນຳໃຊ້</Text>
+              <Text
+                testID="budget-pct-label"
+                style={{
+                  fontFamily: "NotoSansLao_700Bold",
+                  fontSize: 22,
+                  color: trip.totalBudget > 0 ? barColor : colors.mutedForeground,
+                }}
+              >
+                {budgetPct}% {isOver ? "ເກີນ" : "ຂອງງົບ"}
+              </Text>
+            </View>
+            <View style={s.summaryCell}>
+              <Text style={s.overviewLabel}>{isOver ? "ເກີນງົບ" : "ຍັງເຫຼືອ"}</Text>
+              <Text
+                testID="budget-remaining-label"
+                style={{
+                  fontFamily: "NotoSansLao_700Bold",
+                  fontSize: 22,
+                  color: isOver ? colors.destructive : colors.success,
+                }}
+              >
+                {isOver
+                  ? `ເກີນ ${formatLakCompact(trip.totalSpent - trip.totalBudget)}`
+                  : `ຍັງເຫຼືອ ${formatLakCompact(trip.totalBudget - trip.totalSpent)}`}
               </Text>
             </View>
           </View>
@@ -1099,75 +1142,9 @@ export default function TripDetailScreen() {
               ]}
             />
           </View>
-          {trip.totalBudget > 0 && (
-            <View
-              testID="budget-pct-row"
-              style={{
-                flexDirection: "row",
-                justifyContent: "space-between",
-                alignItems: "center",
-                marginBottom: 8,
-              }}
-            >
-              <Text
-                testID="budget-pct-label"
-                style={{
-                  fontFamily: "NotoSansLao_700Bold",
-                  fontSize: 12,
-                  color: barColor,
-                }}
-              >
-                {budgetPct}% {isOver ? "ເກີນ" : "ຂອງງົບ"}
-              </Text>
-              <Text
-                testID="budget-remaining-label"
-                style={{
-                  fontFamily: "NotoSansLao_400Regular",
-                  fontSize: 12,
-                  color: isOver ? colors.destructive : colors.success,
-                }}
-              >
-                {isOver
-                  ? `ເກີນ ${formatLakCompact(trip.totalSpent - trip.totalBudget)}`
-                  : `ຍັງເຫຼືອ ${formatLakCompact(trip.totalBudget - trip.totalSpent)}`}
-              </Text>
-            </View>
-          )}
-          <View style={s.overviewFooter}>
-            <Text style={s.overviewFooterText}>
-              {trip.startDate} → {trip.endDate}
-            </Text>
-            <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
-              <Pressable
-                style={({ pressed }) => [s.summaryBtn, pressed && { opacity: 0.8 }]}
-                onPress={() =>
-                  router.push({
-                    pathname: "/(home)/trip/exchange-log",
-                    params: { tripId: tripId },
-                  } as never)
-                }
-                testID="btn-exchange-log"
-              >
-                <Feather name="repeat" size={14} color={colors.primary} />
-                <Text style={s.summaryBtnText}>ແລກເງິນ</Text>
-              </Pressable>
-              <Pressable
-                style={({ pressed }) => [
-                  s.summaryBtn,
-                  pressed && { opacity: 0.8 },
-                ]}
-                onPress={() =>
-                  router.push({
-                    pathname: "/(home)/trip/summary",
-                    params: { tripId: tripId },
-                  } as never)
-                }
-              >
-                <Text style={s.summaryBtnText}>ສະຫຼຸບ</Text>
-                <Feather name="arrow-right" size={14} color={colors.primary} />
-              </Pressable>
-            </View>
-          </View>
+          <Text style={s.overviewFooterText}>
+            {trip.startDate} → {trip.endDate}
+          </Text>
         </View>
 
         {trip.status === "REJECTED" && (
@@ -1583,19 +1560,13 @@ export default function TripDetailScreen() {
         )}
       </ScrollView>
 
-      {(trip.status === "ACTIVE" || trip.status === "DRAFT") && (
-        <Pressable
-          style={({ pressed }) => [s.fab, pressed && { opacity: 0.85 }]}
-          onPress={() => setSheetVisible(true)}
-          testID="add-expense-fab"
-        >
-          <Feather name="plus" size={24} color={colors.primaryForeground} />
-          <Text style={s.fabText}>ເພີ່ມຄ່າໃຊ້ຈ່າຍ</Text>
-        </Pressable>
-      )}
+      {(() => {
+        const showActive = trip.status === "ACTIVE" || trip.status === "DRAFT";
+        const showManager = isManager && trip.status === "SUBMITTED";
+        const showClear = isFinance && trip.status === "APPROVED";
+        if (!showActive && !showManager && !showClear) return null;
 
-      {isSubmittable && summary?.settlementDirection && (() => {
-        type Dir = typeof summary.settlementDirection;
+        type Dir = NonNullable<typeof summary>["settlementDirection"];
         const directionConfig: Record<NonNullable<Dir>, {
           bg: string;
           border: string;
@@ -1629,97 +1600,96 @@ export default function TripDetailScreen() {
             label: "ຕ່ຽງກັນ",
           },
         };
-        const cfg = directionConfig[summary.settlementDirection!];
-        if (!cfg) return null;
+        const dirCfg =
+          isSubmittable && summary?.settlementDirection
+            ? directionConfig[summary.settlementDirection]
+            : null;
+
         return (
-          <View
-            testID="settlement-direction-label"
-            style={{
-              position: "absolute",
-              bottom: Platform.OS === "web" ? 34 + 84 + 16 + 62 + 46 + 8 : 84 + 16 + 62 + 46 + 8,
-              right: 20,
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 6,
-              backgroundColor: cfg.bg,
-              borderWidth: 1,
-              borderColor: cfg.border,
-              borderRadius: colors.radius,
-              paddingHorizontal: 12,
-              paddingVertical: 8,
-            }}
-          >
-            <Feather name={cfg.icon} size={16} color={cfg.iconColor} />
-            <Text
-              style={{
-                fontFamily: "NotoSansLao_500Medium",
-                fontSize: 13,
-                color: cfg.textColor,
-              }}
-            >
-              {cfg.label}
-              {(summary.settlementAmount ?? 0) !== 0
-                ? ` · ${formatLakCompact(Math.abs(summary.settlementAmount ?? 0))}`
-                : null}
-            </Text>
+          <View style={[s.bottomBar, { paddingBottom: bottomPad + 12 }]}>
+            {dirCfg && (
+              <View
+                testID="settlement-direction-label"
+                style={[s.settlementStrip, { backgroundColor: dirCfg.bg, borderColor: dirCfg.border }]}
+              >
+                <Feather name={dirCfg.icon} size={16} color={dirCfg.iconColor} />
+                <Text style={{ fontFamily: "NotoSansLao_500Medium", fontSize: 13, color: dirCfg.textColor }}>
+                  {dirCfg.label}
+                  {(summary?.settlementAmount ?? 0) !== 0
+                    ? ` · ${formatLakCompact(Math.abs(summary?.settlementAmount ?? 0))}`
+                    : null}
+                </Text>
+              </View>
+            )}
+
+            {showActive && (
+              <View style={s.bottomBarRow}>
+                <Pressable
+                  testID="btn-submit-trip"
+                  style={({ pressed }) => [
+                    s.barBtnSecondary,
+                    { borderColor: colors.warning + "80" },
+                    pressed && { opacity: 0.85 },
+                    isTransitioning && { opacity: 0.6 },
+                  ]}
+                  onPress={() => transitionStatus({ tripId, data: { status: "SUBMITTED" } })}
+                  disabled={isTransitioning}
+                >
+                  <Feather name="send" size={18} color={colors.warning} />
+                  <Text style={[s.barBtnText, { color: colors.warning }]}>ສົ່ງຂໍອະນຸມັດ</Text>
+                </Pressable>
+                <Pressable
+                  testID="add-expense-fab"
+                  style={({ pressed }) => [s.barBtnPrimary, pressed && { opacity: 0.85 }]}
+                  onPress={() => setSheetVisible(true)}
+                >
+                  <Feather name="plus" size={20} color={colors.primaryForeground} />
+                  <Text style={[s.barBtnText, { color: colors.primaryForeground }]}>ເພີ່ມຄ່າໃຊ້ຈ່າຍ</Text>
+                </Pressable>
+              </View>
+            )}
+
+            {showManager && (
+              <View style={s.bottomBarRow}>
+                <Pressable
+                  testID="btn-reject-trip"
+                  style={({ pressed }) => [s.barBtnSecondary, s.managerBtnReject, pressed && { opacity: 0.8 }, isTransitioning && { opacity: 0.6 }]}
+                  onPress={handleRejectPress}
+                  disabled={isTransitioning}
+                >
+                  <Feather name="x-circle" size={18} color={colors.destructive} />
+                  <Text style={[s.barBtnText, { color: colors.destructive }]}>ປະຕິເສດ</Text>
+                </Pressable>
+                <Pressable
+                  testID="btn-approve-trip"
+                  style={({ pressed }) => [s.barBtnSecondary, s.managerBtnApprove, pressed && { opacity: 0.8 }, isTransitioning && { opacity: 0.6 }]}
+                  onPress={() => transitionStatus({ tripId, data: { status: "APPROVED" } })}
+                  disabled={isTransitioning}
+                >
+                  {isTransitioning ? (
+                    <ActivityIndicator size="small" color={colors.success} />
+                  ) : (
+                    <Feather name="check-circle" size={18} color={colors.success} />
+                  )}
+                  <Text style={[s.barBtnText, { color: colors.success }]}>ອະນຸມັດ</Text>
+                </Pressable>
+              </View>
+            )}
+
+            {showClear && (
+              <Pressable
+                testID="btn-clear-trip"
+                style={({ pressed }) => [s.barBtnPrimary, pressed && { opacity: 0.85 }, isTransitioning && { opacity: 0.6 }]}
+                onPress={() => { setClearPaymentMethod(""); setClearModalVisible(true); }}
+                disabled={isTransitioning}
+              >
+                <Feather name="check-square" size={18} color={colors.primaryForeground} />
+                <Text style={[s.barBtnText, { color: colors.primaryForeground }]}>ສະສາງ</Text>
+              </Pressable>
+            )}
           </View>
         );
       })()}
-
-      {(trip.status === "ACTIVE" || trip.status === "DRAFT") && (
-        <Pressable
-          testID="btn-submit-trip"
-          style={({ pressed }) => [
-            s.submitFab,
-            pressed && { opacity: 0.85 },
-            isTransitioning && { opacity: 0.6 },
-          ]}
-          onPress={() => transitionStatus({ tripId, data: { status: "SUBMITTED" } })}
-          disabled={isTransitioning}
-        >
-          <Feather name="send" size={18} color={colors.warning} />
-          <Text style={s.submitFabText}>ສົ່ງຂໍອະນຸມັດ</Text>
-        </Pressable>
-      )}
-
-      {isManager && trip.status === "SUBMITTED" && (
-        <View style={s.managerActionRow}>
-          <Pressable
-            testID="btn-reject-trip"
-            style={({ pressed }) => [s.managerBtn, s.managerBtnReject, pressed && { opacity: 0.8 }, isTransitioning && { opacity: 0.6 }]}
-            onPress={handleRejectPress}
-            disabled={isTransitioning}
-          >
-            <Feather name="x-circle" size={18} color={colors.destructive} />
-            <Text style={[s.managerBtnText, { color: colors.destructive }]}>ປະຕິເສດ</Text>
-          </Pressable>
-          <Pressable
-            testID="btn-approve-trip"
-            style={({ pressed }) => [s.managerBtn, s.managerBtnApprove, pressed && { opacity: 0.8 }, isTransitioning && { opacity: 0.6 }]}
-            onPress={() => transitionStatus({ tripId, data: { status: "APPROVED" } })}
-            disabled={isTransitioning}
-          >
-            {isTransitioning ? (
-              <ActivityIndicator size="small" color={colors.success} />
-            ) : (
-              <Feather name="check-circle" size={18} color={colors.success} />
-            )}
-            <Text style={[s.managerBtnText, { color: colors.success }]}>ອະນຸມັດ</Text>
-          </Pressable>
-        </View>
-      )}
-
-      {isFinance && trip.status === "APPROVED" && (
-        <Pressable
-          testID="btn-clear-trip"
-          style={({ pressed }) => [s.clearFab, pressed && { opacity: 0.85 }, isTransitioning && { opacity: 0.6 }]}
-          onPress={() => { setClearPaymentMethod(""); setClearModalVisible(true); }}
-          disabled={isTransitioning}
-        >
-          <Feather name="check-square" size={18} color={colors.success} />
-          <Text style={s.clearFabText}>ສະສາງ</Text>
-        </Pressable>
-      )}
 
       {rejectNoteVisible && (
         <Modal transparent animationType="fade" onRequestClose={() => setRejectNoteVisible(false)}>
@@ -1834,6 +1804,27 @@ export default function TripDetailScreen() {
           onClose={() => setEditingExpense(null)}
         />
       )}
+
+      <AndroidActionSheet
+        visible={menuVisible}
+        title={trip.tripName}
+        options={["ສະຫຼຸບ", "ແລກເງິນ", "ຍົກເລີກ"]}
+        cancelButtonIndex={2}
+        onPress={(index) => {
+          setMenuVisible(false);
+          if (index === 0) {
+            router.push({
+              pathname: "/(home)/trip/summary",
+              params: { tripId: tripId },
+            } as never);
+          } else if (index === 1) {
+            router.push({
+              pathname: "/(home)/trip/exchange-log",
+              params: { tripId: tripId },
+            } as never);
+          }
+        }}
+      />
 
       <AndroidActionSheet
         visible={androidSheet.visible}
@@ -1967,10 +1958,15 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       borderColor: colors.border,
       padding: 16,
     },
-    overviewRow: {
+    summaryGrid: {
       flexDirection: "row",
-      justifyContent: "space-between",
+      flexWrap: "wrap",
+      marginBottom: 16,
+    },
+    summaryCell: {
+      width: "50%",
       marginBottom: 12,
+      paddingRight: 8,
     },
     overviewLabel: {
       fontFamily: "NotoSansLao_400Regular",
@@ -1996,21 +1992,11 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       marginBottom: 10,
     },
     progressFill: { height: 4, borderRadius: 2 },
-    overviewFooter: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "center",
-    },
     overviewFooterText: {
       fontFamily: "NotoSansLao_400Regular",
       fontSize: 12,
       color: colors.mutedForeground,
-    },
-    summaryBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
-    summaryBtnText: {
-      fontFamily: "NotoSansLao_500Medium",
-      fontSize: 13,
-      color: colors.primary,
+      marginTop: 10,
     },
     sectionTitle: {
       fontFamily: "NotoSansLao_700Bold",
@@ -2110,41 +2096,59 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       minWidth: 60,
       textAlign: "right",
     },
-    fab: {
+    bottomBar: {
       position: "absolute",
-      bottom: Platform.OS === "web" ? 34 + 84 + 16 : 84 + 16,
-      right: 20,
-      backgroundColor: colors.primary,
-      borderRadius: colors.radius,
-      flexDirection: "row",
-      alignItems: "center",
-      paddingHorizontal: 16,
-      paddingVertical: 14,
-      gap: 8,
-    },
-    fabText: {
-      fontFamily: "NotoSansLao_700Bold",
-      fontSize: 14,
-      color: colors.primaryForeground,
-    },
-    submitFab: {
-      position: "absolute",
-      bottom: Platform.OS === "web" ? 34 + 84 + 16 + 62 : 84 + 16 + 62,
-      right: 20,
+      left: 0,
+      right: 0,
+      bottom: 0,
       backgroundColor: colors.card,
-      borderRadius: colors.radius,
-      borderWidth: 1,
-      borderColor: colors.warning + "80",
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      paddingHorizontal: 16,
+      paddingTop: 12,
+      gap: 10,
+    },
+    settlementStrip: {
       flexDirection: "row",
       alignItems: "center",
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      gap: 8,
+      justifyContent: "center",
+      gap: 6,
+      borderWidth: 1,
+      borderRadius: colors.radiusInput,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
     },
-    submitFabText: {
+    bottomBarRow: {
+      flexDirection: "row",
+      gap: 12,
+    },
+    barBtnPrimary: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      backgroundColor: colors.primary,
+      borderRadius: colors.radiusCard,
+      paddingVertical: 14,
+      paddingHorizontal: 16,
+    },
+    barBtnSecondary: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      backgroundColor: colors.accent,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: colors.radiusCard,
+      paddingVertical: 14,
+      paddingHorizontal: 16,
+    },
+    barBtnText: {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 14,
-      color: colors.warning,
     },
     rejectionBanner: {
       marginHorizontal: 16,
@@ -2208,54 +2212,11 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontSize: 14,
       color: colors.primaryForeground,
     },
-    managerActionRow: {
-      position: "absolute",
-      bottom: Platform.OS === "web" ? 34 + 84 + 16 : 84 + 16,
-      left: 20,
-      right: 20,
-      flexDirection: "row",
-      gap: 12,
-    },
-    managerBtn: {
-      flex: 1,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 8,
-      borderRadius: colors.radius,
-      borderWidth: 1,
-      paddingVertical: 13,
-      paddingHorizontal: 16,
-      backgroundColor: colors.card,
-    },
     managerBtnReject: {
       borderColor: colors.destructive + "80",
     },
     managerBtnApprove: {
       borderColor: colors.success + "80",
-    },
-    managerBtnText: {
-      fontFamily: "NotoSansLao_700Bold",
-      fontSize: 14,
-    },
-    clearFab: {
-      position: "absolute",
-      bottom: Platform.OS === "web" ? 34 + 84 + 16 : 84 + 16,
-      right: 20,
-      backgroundColor: colors.card,
-      borderRadius: colors.radius,
-      borderWidth: 1,
-      borderColor: colors.success + "80",
-      flexDirection: "row",
-      alignItems: "center",
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      gap: 8,
-    },
-    clearFabText: {
-      fontFamily: "NotoSansLao_700Bold",
-      fontSize: 14,
-      color: colors.success,
     },
     modalOverlay: {
       flex: 1,

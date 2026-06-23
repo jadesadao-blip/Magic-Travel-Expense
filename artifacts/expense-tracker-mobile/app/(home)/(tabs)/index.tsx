@@ -35,12 +35,10 @@ type TripStatus = "ALL" | "DRAFT" | "ACTIVE" | "SUBMITTED" | "APPROVED" | "CLEAR
 
 const FILTERS: { label: string; value: TripStatus }[] = [
   { label: "ທັງໝົດ", value: "ALL" },
-  { label: "ກຳລັງເດີນທາງ", value: "ACTIVE" },
-  { label: "ລໍຖ້າອະນຸມັດ", value: "SUBMITTED" },
-  { label: "ອະນຸມັດແລ້ວ", value: "APPROVED" },
-  { label: "ສະສາງສຳເລັດ", value: "CLEARED" },
-  { label: "ຕ້ອງແກ້ໄຂ", value: "REJECTED" },
-  { label: "ເກີນງົບ", value: "OVER_BUDGET" },
+  { label: "ກຳລັງໄປ", value: "ACTIVE" },
+  { label: "ລໍຖ້າ", value: "SUBMITTED" },
+  { label: "ອະນຸມັດ", value: "APPROVED" },
+  { label: "ສຳເລັດ", value: "CLEARED" },
 ];
 
 const STATUS_LABELS: Record<string, string> = {
@@ -555,13 +553,6 @@ export default function TripsScreen() {
     <View style={[s.container, { paddingTop: topPad }]}>
       <View style={s.topBar}>
         <Text style={s.title}>ການເດີນທາງ</Text>
-        <Pressable
-          style={({ pressed }) => [s.newBtn, pressed && { opacity: 0.8 }]}
-          onPress={() => router.push("/(home)/trip/new")}
-          testID="new-trip-btn"
-        >
-          <Feather name="plus" size={20} color={colors.primaryForeground} />
-        </Pressable>
       </View>
 
       <ScrollView
@@ -571,34 +562,15 @@ export default function TripsScreen() {
         contentContainerStyle={s.filterBar}
       >
         {FILTERS.map((f) => {
-          const isOverBudgetChip = f.value === "OVER_BUDGET";
           const isActive = filter === f.value;
           return (
             <Pressable
               key={f.value}
               testID={`filter-chip-${f.value.toLowerCase()}`}
-              style={[
-                s.filterChip,
-                isActive && (isOverBudgetChip ? s.filterChipOverBudgetActive : s.filterChipActive),
-                !isActive && isOverBudgetChip && s.filterChipOverBudget,
-              ]}
+              style={[s.filterChip, isActive && s.filterChipActive]}
               onPress={() => setFilter(f.value)}
             >
-              {isOverBudgetChip && (
-                <Feather
-                  name="alert-triangle"
-                  size={11}
-                  color={isActive ? "#fff" : colors.destructive}
-                  style={{ marginRight: 3 }}
-                />
-              )}
-              <Text
-                style={[
-                  s.filterText,
-                  isActive && (isOverBudgetChip ? s.filterTextOverBudgetActive : s.filterTextActive),
-                  !isActive && isOverBudgetChip && s.filterTextOverBudget,
-                ]}
-              >
+              <Text style={[s.filterText, isActive && s.filterTextActive]}>
                 {f.label}
               </Text>
             </Pressable>
@@ -612,6 +584,7 @@ export default function TripsScreen() {
         <FlatList
           data={filtered}
           keyExtractor={(item) => String(item.id)}
+          showsVerticalScrollIndicator={false}
           renderItem={({ item }) => (
             <TripCard
               trip={item}
@@ -662,6 +635,19 @@ export default function TripsScreen() {
           }
         />
       )}
+
+      <Pressable
+        style={({ pressed }) => [
+          s.fab,
+          { bottom: bottomPad + 76 },
+          pressed && { opacity: 0.85 },
+        ]}
+        onPress={() => router.push("/(home)/trip/new")}
+        testID="new-trip-btn"
+      >
+        <Feather name="plus" size={20} color={colors.primaryForeground} />
+        <Text style={s.fabText}>ສ້າງ</Text>
+      </Pressable>
 
       <StatusToast message={toastMessage} opacity={toastOpacity} />
 
@@ -824,13 +810,26 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontSize: 26,
       color: colors.foreground,
     },
-    newBtn: {
-      width: 40,
-      height: 40,
-      backgroundColor: colors.primary,
-      borderRadius: colors.radius,
+    fab: {
+      position: "absolute",
+      right: 16,
+      flexDirection: "row",
       alignItems: "center",
-      justifyContent: "center",
+      gap: 6,
+      paddingHorizontal: 18,
+      height: 52,
+      backgroundColor: colors.primary,
+      borderRadius: 999,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.3,
+      shadowRadius: 8,
+      elevation: 6,
+    },
+    fabText: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 15,
+      color: colors.primaryForeground,
     },
     filterScroll: {
       flexGrow: 0,
@@ -844,9 +843,9 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
     filterChip: {
       flexDirection: "row",
       alignItems: "center",
-      paddingHorizontal: 12,
-      paddingVertical: 6,
-      borderRadius: 2,
+      paddingHorizontal: 14,
+      paddingVertical: 7,
+      borderRadius: 999,
       backgroundColor: colors.secondary,
       borderWidth: 1,
       borderColor: colors.border,
@@ -855,21 +854,12 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       backgroundColor: colors.primary,
       borderColor: colors.primary,
     },
-    filterChipOverBudget: {
-      borderColor: `${colors.destructive}66`,
-    },
-    filterChipOverBudgetActive: {
-      backgroundColor: colors.destructive,
-      borderColor: colors.destructive,
-    },
     filterText: {
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 12,
       color: colors.mutedForeground,
     },
     filterTextActive: { color: colors.primaryForeground },
-    filterTextOverBudget: { color: colors.destructive },
-    filterTextOverBudgetActive: { color: "#fff" },
     emptyState: {
       paddingTop: 60,
       alignItems: "center",
@@ -893,7 +883,7 @@ function cardStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
   return StyleSheet.create({
     card: {
       backgroundColor: colors.card,
-      borderRadius: colors.radius,
+      borderRadius: colors.radiusCard,
       borderWidth: 1,
       borderColor: colors.border,
       padding: 14,
@@ -918,7 +908,7 @@ function cardStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
     statusBadge: {
       paddingHorizontal: 8,
       paddingVertical: 3,
-      borderRadius: 2,
+      borderRadius: 999,
       borderWidth: 1,
     },
     statusText: {
