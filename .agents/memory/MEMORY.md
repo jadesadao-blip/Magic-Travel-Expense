@@ -44,3 +44,4 @@
 - [Expense modal per-person picker](expense-modal-person-pick.md) — flight/visa/transport expenses use a participant multi-select (reuses roomOccupants, +select-all); blank description auto-derives `category — names`; occupants only sent to server for accommodation.
 - [expense-tracker web vitest pool](expense-tracker-vitest-pool.md) — use forks+isolate+maxWorkers 6 (vmForks/vmThreads OOM); verify long runs via the test-expense-tracker workflow, not bash (session reaps >110s runs).
 - [Expo non-interactive port fallback](expo-noninteractive-port.md) — Metro hangs on port conflict when two workflows run the same start.sh; fix: add --non-interactive to expo start so it auto-accepts fallback port.
+- [Expo Router +html web-only platform extension](expo-router-html-web-extension.md) — files in app/ are bundled for ALL platforms; use +html.web.tsx not +html.tsx or expo-router/html crashes Hermes on Android at startup.
