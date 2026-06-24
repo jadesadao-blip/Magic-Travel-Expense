@@ -125,47 +125,49 @@ export default function Index() {
 
       {__DEV__ && (
         <View style={styles.devSection}>
-          <Text style={styles.devLabel}>DEV · ທົດສອບ ROLE</Text>
-          <View style={styles.devButtons}>
-            {DEV_ROLES.map(({ role, label, lao }) => {
-              const isActive = activeRole === role;
-              const isLoading = devLoading === role;
-              return (
-                <Pressable
-                  key={role}
-                  style={[styles.devButton, isActive && styles.devButtonActive]}
-                  onPress={() => handleDevLogin(role)}
-                  disabled={!!devLoading}
-                  testID={`dev-role-btn-${role}`}
-                >
-                  {isLoading ? (
-                    <ActivityIndicator
-                      size="small"
-                      color={isActive ? BLACK : YELLOW}
-                    />
-                  ) : (
-                    <>
-                      <Text
-                        style={[
-                          styles.devButtonLabel,
-                          isActive && styles.devButtonLabelActive,
-                        ]}
-                      >
-                        {label}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.devButtonLao,
-                          isActive && styles.devButtonLaoActive,
-                        ]}
-                      >
-                        {lao}
-                      </Text>
-                    </>
-                  )}
-                </Pressable>
-              );
-            })}
+          <View style={[styles.devBody, !!devLoading && styles.devBodyDimmed]}>
+            <Text style={styles.devLabel}>DEV · ທົດສອບ ROLE</Text>
+            <View style={styles.devButtons}>
+              {DEV_ROLES.map(({ role, label, lao }) => {
+                const isActive = activeRole === role;
+                const isLoading = devLoading === role;
+                return (
+                  <Pressable
+                    key={role}
+                    style={[styles.devButton, isActive && styles.devButtonActive]}
+                    onPress={() => handleDevLogin(role)}
+                    disabled={!!devLoading}
+                    testID={`dev-role-btn-${role}`}
+                  >
+                    {isLoading ? (
+                      <ActivityIndicator
+                        size="small"
+                        color={isActive ? BLACK : YELLOW}
+                      />
+                    ) : (
+                      <>
+                        <Text
+                          style={[
+                            styles.devButtonLabel,
+                            isActive && styles.devButtonLabelActive,
+                          ]}
+                        >
+                          {label}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.devButtonLao,
+                            isActive && styles.devButtonLaoActive,
+                          ]}
+                        >
+                          {lao}
+                        </Text>
+                      </>
+                    )}
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
           {devLoading ? (
             <Text style={styles.devStatus}>
@@ -234,6 +236,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 24,
     alignItems: "center",
+  },
+  devBody: {
+    alignItems: "center",
+  },
+  devBodyDimmed: {
+    opacity: 0.4,
   },
   devLabel: {
     fontFamily: "Inter_500Medium",
