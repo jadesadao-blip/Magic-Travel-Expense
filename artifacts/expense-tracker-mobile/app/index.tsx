@@ -170,7 +170,9 @@ export default function Index() {
             </Text>
           ) : null}
           {devError ? (
-            <Text style={styles.devError}>{devError}</Text>
+            <Text testID="dev-login-error" style={styles.devError}>
+              {devError}
+            </Text>
           ) : null}
         </View>
       )}

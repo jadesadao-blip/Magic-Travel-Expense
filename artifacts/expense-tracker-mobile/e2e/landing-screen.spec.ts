@@ -127,4 +127,32 @@ test.describe("Landing screen", () => {
       });
     });
   }
+
+  // ---------------------------------------------------------------------------
+  // DEV login error — ticket API failure shows visible feedback
+  // ---------------------------------------------------------------------------
+
+  test("shows error message when ticket API returns 500", async ({ page }) => {
+    await gotoLanding(page);
+
+    // Intercept the ticket endpoint and force a server-error response.
+    await page.route("**/api/dev/sign-in-ticket", (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "internal server error" }),
+      }),
+    );
+
+    // Tap any DEV role button — the first one (EMPLOYEE) is sufficient.
+    await page.getByText("EMPLOYEE").first().click();
+
+    // The error banner must appear with the expected text.
+    await expect(page.getByTestId("dev-login-error")).toBeVisible({
+      timeout: 10_000,
+    });
+    await expect(page.getByTestId("dev-login-error")).toHaveText(
+      "Login failed — run seed-test-users",
+    );
+  });
 });
