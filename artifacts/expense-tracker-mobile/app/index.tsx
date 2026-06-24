@@ -20,6 +20,7 @@ export default function Index() {
     return (
       <View style={styles.container}>
         <ActivityIndicator color="#E8FF00" />
+        <Text style={styles.label}>ກຳລັງກວດສອບ...</Text>
       </View>
     );
   }
