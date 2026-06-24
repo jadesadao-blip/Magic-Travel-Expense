@@ -434,7 +434,7 @@ export default function TripSummary() {
         {/* Category Table with Totals */}
         <div className="space-y-3">
           <h3 className="font-bold">ສະຫຼຸບຕາມໝວດໝູ່</h3>
-          <div className="bg-card rounded-xl border border-border/50 overflow-x-auto">
+          <div data-testid="category-table-container" className="bg-card rounded-xl border border-border/50 overflow-x-auto">
             <table className="w-full text-sm min-w-[480px]">
               <thead>
                 <tr className="border-b border-border/50 bg-muted/30">
