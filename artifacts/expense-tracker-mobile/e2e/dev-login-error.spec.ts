@@ -159,6 +159,41 @@ test.describe("landing screen sign-in button", () => {
     // handleSignIn must not call Linking.openURL when no domain is configured.
     expect(openedUrls).toHaveLength(0);
   });
+
+  test("shows inline hint when EXPO_PUBLIC_DOMAIN is not configured", async ({
+    page,
+  }) => {
+    await installExpoMetroProxy(page);
+
+    // Remove the domain env var before the Expo bundle executes so
+    // handleSignIn's `if (domain)` guard evaluates false and shows the hint.
+    await page.addInitScript(() => {
+      if (typeof process !== "undefined" && process.env) {
+        delete (process.env as Record<string, unknown>).EXPO_PUBLIC_DOMAIN;
+      }
+    });
+
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+
+    const signInBtn = page.getByTestId("sign-in-button");
+    await expect(signInBtn).toBeVisible({ timeout: 20_000 });
+
+    await signInBtn.click();
+
+    // The inline hint must appear promptly — it is synchronous state.
+    const hint = page.getByTestId("sign-in-hint");
+    await expect(hint).toBeVisible({ timeout: 3_000 });
+    await expect(hint).toContainText("Not configured — contact your admin");
+
+    // The hint must be visually distinct from the DEV error banner.
+    // Verify the testID differs (sign-in-hint vs dev-login-error) — both
+    // selectors must not resolve to the same element.
+    const devError = page.getByTestId("dev-login-error");
+    await expect(devError).toHaveCount(0);
+
+    // Auto-clear: the hint disappears after ~4 s (allow 8 s for jitter).
+    await expect(hint).toBeHidden({ timeout: 8_000 });
+  });
 });
 
 test.describe("DEV login error banner", () => {

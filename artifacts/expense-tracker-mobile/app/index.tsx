@@ -31,11 +31,14 @@ export default function Index() {
   const [activeRole, setActiveRole] = useState<string | null>(null);
   const [devLoading, setDevLoading] = useState<string | null>(null);
   const [devError, setDevError] = useState<string | null>(null);
+  const [signInHint, setSignInHint] = useState<string | null>(null);
   const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     return () => {
       if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
+      if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
     };
   }, []);
 
@@ -61,6 +64,10 @@ export default function Index() {
     const domain = process.env.EXPO_PUBLIC_DOMAIN;
     if (domain) {
       Linking.openURL(`https://${domain}`);
+    } else {
+      setSignInHint("Not configured — contact your admin");
+      if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+      hintTimerRef.current = setTimeout(() => setSignInHint(null), 4000);
     }
   }
 
@@ -121,6 +128,12 @@ export default function Index() {
         >
           <Text style={styles.signInText}>ເລີ້ນສູ່ລະບົບ (Sign In)</Text>
         </Pressable>
+
+        {signInHint ? (
+          <Text testID="sign-in-hint" style={styles.signInHint}>
+            {signInHint}
+          </Text>
+        ) : null}
       </View>
 
       {__DEV__ && (
@@ -299,6 +312,13 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: "#FF6B6B",
     marginTop: 10,
+    textAlign: "center",
+  },
+  signInHint: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 13,
+    color: "#FFA040",
+    marginTop: 12,
     textAlign: "center",
   },
 });
