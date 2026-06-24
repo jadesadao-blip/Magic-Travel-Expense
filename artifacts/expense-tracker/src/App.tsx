@@ -53,7 +53,33 @@ const DevTestStatusWidget: React.ComponentType | null = import.meta.env.DEV
   ? React.lazy(() => import("@dev/TestStatusWidget"))
   : null;
 
-const clerkPubKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
+// Inline of @clerk/shared publishableKeyFromHost — resolves pk_live_ key from
+// the production hostname so the app talks to the live Clerk instance, not dev.
+// In dev, the fallback key is pk_test_ so it short-circuits and returns it as-is.
+const _CLERK_DEV_SUFFIXES = [".lcl.dev", ".lclstage.dev", ".lclclerk.com"];
+const _CLERK_DEV_FAPI_RE =
+  /^(([a-z]+)-){2}([0-9]{1,2})\.clerk\.accounts([a-z.]*)(dev|com)$/i;
+function _buildClerkPubKey(frontendApi: string): string {
+  const prefix =
+    _CLERK_DEV_FAPI_RE.test(frontendApi) ||
+    (frontendApi.startsWith("clerk.") &&
+      _CLERK_DEV_SUFFIXES.some((s) => frontendApi.endsWith(s)))
+      ? "pk_test_"
+      : "pk_live_";
+  return `${prefix}${btoa(`${frontendApi}$`).replace(/=+$/, "")}`;
+}
+function _publishableKeyFromHost(host: string, fallbackKey?: string): string {
+  if (fallbackKey && (fallbackKey.startsWith("pk_test_") || fallbackKey.startsWith("test_")))
+    return fallbackKey;
+  const hostname = host.toLowerCase().replace(/:\d+$/, "");
+  if (!hostname) throw new Error("Clerk: host must not be empty.");
+  return _buildClerkPubKey(`clerk.${hostname}`);
+}
+
+const clerkPubKey = _publishableKeyFromHost(
+  window.location.hostname,
+  import.meta.env.VITE_CLERK_PUBLISHABLE_KEY,
+);
 
 const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
