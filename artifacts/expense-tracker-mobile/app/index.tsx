@@ -1,9 +1,20 @@
 import { useAuth } from "@clerk/expo";
 import { Redirect } from "expo-router";
 import { ActivityIndicator, View, StyleSheet } from "react-native";
+import * as Linking from "expo-linking";
+import { useEffect } from "react";
 
 export default function Index() {
   const { isSignedIn, isLoaded } = useAuth();
+
+  useEffect(() => {
+    if (isLoaded && !isSignedIn) {
+      const domain = process.env.EXPO_PUBLIC_DOMAIN;
+      if (domain) {
+        Linking.openURL(`https://${domain}`);
+      }
+    }
+  }, [isLoaded, isSignedIn]);
 
   if (!isLoaded) {
     return (
@@ -17,7 +28,11 @@ export default function Index() {
     return <Redirect href="/(home)/(tabs)" />;
   }
 
-  return <Redirect href="/(auth)/sign-in" />;
+  return (
+    <View style={styles.container}>
+      <ActivityIndicator color="#E8FF00" />
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
