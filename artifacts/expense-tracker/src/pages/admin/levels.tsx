@@ -20,7 +20,7 @@ interface EmployeeLevel {
 
 const ROOM_TYPE_OPTIONS: { value: string; label: string }[] = [
   { value: "SHARED_BY_GENDER", label: "ຫ້ອງລວມ (SHARED)" },
-  { value: "PRIVATE", label: "ຫ້ອງດ່ຽວ (PRIVATE)" },
+  { value: "PRIVATE", label: "ຫ້ອງສ່ວນຕົວ (PRIVATE)" },
 ];
 
 interface OverseasCountryRates {
