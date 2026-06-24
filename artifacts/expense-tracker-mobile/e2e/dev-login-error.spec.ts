@@ -56,6 +56,21 @@ test.describe("landing screen sign-in button", () => {
     const signInBtn = page.getByTestId("sign-in-button");
     await expect(signInBtn).toBeVisible({ timeout: 20_000 });
   });
+
+  test("logo, title, and subtitle are visible on the unauthenticated landing screen", async ({
+    page,
+  }) => {
+    await installExpoMetroProxy(page);
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+
+    const logo = page.getByTestId("landing-logo");
+    const title = page.getByTestId("landing-title");
+    const subtitle = page.getByTestId("landing-subtitle");
+
+    await expect(logo).toBeVisible({ timeout: 20_000 });
+    await expect(title).toBeVisible();
+    await expect(subtitle).toBeVisible();
+  });
 });
 
 test.describe("DEV login error banner", () => {
