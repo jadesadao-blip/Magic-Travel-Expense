@@ -1498,7 +1498,7 @@ export default function TripDetailScreen() {
                   <View key={day.dayNumber} style={s.dayBlock}>
                     <View style={s.dayHeader}>
                       <View style={s.dayPill}>
-                        <Text style={s.dayNum}>ວັນທີ {day.dayNumber}</Text>
+                        <Text style={s.dayNum}>{day.dayNumber === 0 ? "ຈ່າຍລ່ວງໜ້າ (ກ່ອນເດີນທາງ)" : `ວັນທີ ${day.dayNumber}`}</Text>
                       </View>
                       <Text style={s.dayDate}>{formatLocalDate(day.date)}</Text>
                       <Text style={s.dayTotal}>

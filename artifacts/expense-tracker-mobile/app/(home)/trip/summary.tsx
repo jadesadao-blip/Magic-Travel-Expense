@@ -666,7 +666,7 @@ export default function TripSummaryScreen() {
                 >
                   <View style={s.dailyLeft}>
                     <Text style={[s.dailyDayLabel, isOver && { color: colors.destructive }]}>
-                      ວັນທີ {day.dayNumber}
+                      {day.dayNumber === 0 ? "ຈ່າຍລ່ວງໜ້າ (ກ່ອນເດີນທາງ)" : `ວັນທີ ${day.dayNumber}`}
                     </Text>
                     <Text style={s.dailyDate}>{formatLocalDate(day.date)}</Text>
                   </View>
@@ -929,11 +929,11 @@ export default function TripSummaryScreen() {
                   onPress={() => toggleDay(day.dayNumber)}
                   style={s.dayRow}
                   accessibilityRole="button"
-                  accessibilityLabel={`ວັນທີ ${day.dayNumber}, ${day.date}, ₭ ${Math.round(day.totalLak).toLocaleString("en-US")}`}
+                  accessibilityLabel={`${day.dayNumber === 0 ? "ຈ່າຍລ່ວງໜ້າ (ກ່ອນເດີນທາງ)" : `ວັນທີ ${day.dayNumber}`}, ${day.date}, ₭ ${Math.round(day.totalLak).toLocaleString("en-US")}`}
                   accessibilityState={{ expanded: isDayExpanded }}
                   testID={`day-toggle-${day.dayNumber}`}
                 >
-                  <Text style={s.dayLabel}>ວັນທີ {day.dayNumber}</Text>
+                  <Text style={s.dayLabel}>{day.dayNumber === 0 ? "ຈ່າຍລ່ວງໜ້າ (ກ່ອນເດີນທາງ)" : `ວັນທີ ${day.dayNumber}`}</Text>
                   <Text style={s.dayDate}>{day.date}</Text>
                   {day.expenses.length > 0 && (() => {
                     const totals = day.expenses.reduce<Record<string, number>>((acc, exp) => {
