@@ -23,9 +23,18 @@ const formatMoney = (val: number) =>
     .format(val)
     .replace("LAK", "₭");
 
+const HONORIFICS = new Set(["mr", "mrs", "ms", "miss", "dr", "prof", "asst", "assoc"]);
+
+function skipHonorific(parts: string[]): string[] {
+  if (parts.length > 1 && HONORIFICS.has(parts[0].replace(/\.$/, "").toLowerCase())) {
+    return parts.slice(1);
+  }
+  return parts;
+}
+
 function getInitials(name: string) {
-  return name
-    .split(" ")
+  const parts = skipHonorific(name.trim().split(/\s+/));
+  return parts
     .map((w) => w[0])
     .slice(0, 2)
     .join("")
@@ -182,7 +191,9 @@ export default function Dashboard() {
 
   const avatarUrl = user?.avatarUrl ? `/api/me/avatar` : (clerkUser?.imageUrl ?? null);
   const initials = getInitials(user?.fullName || "U");
-  const greeting = user?.fullName?.split(" ")[0] ?? "ທ່ານ";
+  const greeting = user?.fullName
+    ? skipHonorific(user.fullName.trim().split(/\s+/))[0] ?? "ທ່ານ"
+    : "ທ່ານ";
   const roleLabel = user?.role === "PRESIDENT" ? "ປະທານ" : user?.role === "FINANCE" ? "ການເງິນ" : user?.role === "ADMIN" ? "ຜູ້ດູແລ" : "ພະນັກງານ";
   const subtitle = [roleLabel, user?.department].filter(Boolean).join(" · ");
 

@@ -62,9 +62,14 @@ const LANGUAGES = [
   { value: "en", label: "English" },
 ];
 
+const HONORIFICS = new Set(["mr", "mrs", "ms", "miss", "dr", "prof", "asst", "assoc"]);
+
 function getInitials(name: string) {
-  return name
-    .split(" ")
+  const parts = name.trim().split(/\s+/);
+  const meaningful = (parts.length > 1 && HONORIFICS.has(parts[0].replace(/\.$/, "").toLowerCase()))
+    ? parts.slice(1)
+    : parts;
+  return meaningful
     .map((w) => w[0])
     .slice(0, 2)
     .join("")
