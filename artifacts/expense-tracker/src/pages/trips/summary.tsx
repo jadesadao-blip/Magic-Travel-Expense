@@ -489,7 +489,7 @@ export default function TripSummary() {
               <tfoot>
                 <tr className="bg-muted/40 border-t-2 border-border">
                   <td className="px-3 py-2.5 font-bold text-xs uppercase tracking-wide">ລວມທັງໝົດ</td>
-                  <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm">
+                  <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap">
                     {useDisplay ? (
                       <div>
                         <div>{fmtOrig(toDisplay(grandBudget), displayCurrency)}</div>
@@ -497,7 +497,7 @@ export default function TripSummary() {
                       </div>
                     ) : formatMoney(grandBudget)}
                   </td>
-                  <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm">
+                  <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap">
                     {useDisplay ? (
                       <div>
                         <div>{fmtOrig(toDisplay(grandSpent), displayCurrency)}</div>
@@ -505,7 +505,7 @@ export default function TripSummary() {
                       </div>
                     ) : formatMoney(grandSpent)}
                   </td>
-                  <td className={`px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm ${grandRemaining < 0 ? "text-destructive" : "text-success"}`}>
+                  <td className={`px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap ${grandRemaining < 0 ? "text-destructive" : "text-success"}`}>
                     {useDisplay ? (
                       <div>
                         <div>{fmtOrig(toDisplay(grandRemaining), displayCurrency)}</div>
