@@ -1,0 +1,295 @@
+/**
+ * Verifies the "🗑 ລຶບຮູບ" delete-attachment flow on AddExpenseSheet:
+ *
+ *  ✓ Tapping the delete button calls showConfirm with "ລຶບໃບບິນ?"
+ *  ✓ Invoking the confirm callback calls deleteAttachment with the correct
+ *    expenseId + attachmentId
+ *  ✓ After confirm, the receipt preview is no longer rendered (hasReceipt = false)
+ *  ✓ Cancelling (not invoking the confirm callback) leaves the receipt visible
+ *
+ * Strategy
+ * --------
+ * - Render AddExpenseSheet in edit mode with a mock expense that has one attachment.
+ * - Mock FileReader synchronously so the existingReceiptUri state is set immediately
+ *   when the useEffect fires (making hasReceipt = true and the delete button visible).
+ * - Mock showConfirm to capture the onConfirm callback without executing it, so each
+ *   test can choose whether to invoke it.
+ * - tree is hoisted to describe scope and unmounted in afterEach so old renderer
+ *   instances don't accumulate and bleed into subsequent findAllByProps searches.
+ * - Receipt visibility is asserted via the presence of testID="receipt-delete-btn"
+ *   (only rendered when hasReceipt = true). findAllByProps is used so the count
+ *   assertion uses toBeGreaterThan(0) / toBe(0) — Pressable forwards its testID
+ *   through multiple internal host layers, so the count may be > 1 when visible.
+ */
+
+// ── mock variables (names start with "mock" so jest hoisting allows them) ─────
+
+const mockDeleteAttachment = jest.fn();
+const mockInvalidateQueries = jest.fn();
+const mockShowConfirm = jest.fn();
+
+// ── module mocks (must precede any component import) ──────────────────────────
+
+jest.mock("@workspace/api-client-react", () => ({
+  customFetch: () => Promise.resolve({ rate: null, fetchedAt: null }),
+  useCreateExpense: () => ({ mutateAsync: jest.fn(), isPending: false }),
+  useUpdateExpense: () => ({ mutateAsync: jest.fn(), isPending: false }),
+  useScanReceipt: () => ({ mutateAsync: jest.fn() }),
+  useRequestUploadUrl: () => ({ mutateAsync: jest.fn() }),
+  useGetStorageObject: () => ({
+    data: new Blob(["img"], { type: "image/jpeg" }),
+  }),
+  useDeleteExpenseAttachment: () => ({ mutateAsync: mockDeleteAttachment }),
+  getGetStorageObjectQueryKey: () => ["storage-object"],
+  getGetTripTimelineQueryKey: (id: number) => ["trip-timeline", id],
+  getGetTripQueryKey: (id: number) => ["trip", id],
+  getGetTripSummaryQueryKey: (id: number) => ["trip-summary", id],
+  getInfiniteListTripsQueryKey: () => ["trips"],
+}));
+
+jest.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
+}));
+
+jest.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ bottom: 0, top: 0, left: 0, right: 0 }),
+}));
+
+jest.mock("@/hooks/useColors", () => ({
+  useColors: () => ({
+    background: "#ffffff",
+    foreground: "#000000",
+    card: "#ffffff",
+    cardForeground: "#000000",
+    border: "#e5e7eb",
+    primary: "#0ea5e9",
+    primaryForeground: "#ffffff",
+    muted: "#f3f4f6",
+    mutedForeground: "#9ca3af",
+    accent: "#f3f4f6",
+    accentForeground: "#111827",
+    destructive: "#ef4444",
+  }),
+}));
+
+jest.mock("@/utils/alert", () => ({
+  showAlert: jest.fn(),
+  showConfirm: (...args: unknown[]) => mockShowConfirm(...args),
+}));
+
+jest.mock("@/utils/date", () => ({
+  todayString: () => "2026-06-20",
+  formatDateInput: (v: string) => v,
+}));
+
+jest.mock("@/utils/withInFlightGuard", () => ({
+  withInFlightGuard: (fn: () => Promise<void>) => fn,
+}));
+
+jest.mock("expo-image-picker", () => ({
+  requestCameraPermissionsAsync: jest.fn(),
+  launchCameraAsync: jest.fn(),
+  launchImageLibraryAsync: jest.fn(),
+}));
+
+jest.mock("@expo/vector-icons", () => ({
+  Feather: () => null,
+}));
+
+// ── imports (after mocks) ─────────────────────────────────────────────────────
+
+import React from "react";
+import { act, create } from "react-test-renderer";
+import { AddExpenseSheet } from "../components/AddExpenseSheet";
+
+// ── FileReader mock (synchronous, so the useEffect fires immediately) ─────────
+
+beforeAll(() => {
+  (global as unknown as Record<string, unknown>).FileReader = class {
+    result = "data:image/jpeg;base64,mockdata";
+    onload: (() => void) | null = null;
+    readAsDataURL(_blob: Blob) {
+      if (this.onload) this.onload();
+    }
+  };
+});
+
+// ── shared fixtures ───────────────────────────────────────────────────────────
+
+const TRIP_ID = 42;
+const EXPENSE_ID = 99;
+const ATTACHMENT_ID = 7;
+
+const mockTrip = {
+  id: TRIP_ID,
+  name: "Test Trip",
+  baseCurrency: "LAK",
+  categories: [{ id: 1, categoryName: "V.ທົ່ວໄປ", allocatedAmount: 1000000 }],
+} as unknown as Parameters<typeof AddExpenseSheet>[0]["trip"];
+
+const mockExpenseWithAttachment = {
+  id: EXPENSE_ID,
+  description: "Hotel stay",
+  amountPaid: 500000,
+  currency: "LAK",
+  exchangeRate: 1,
+  expenseDate: "2026-06-20",
+  categoryId: 1,
+  isNoBill: false,
+  remark: "",
+  isAutoGenerated: false,
+  attachments: [
+    {
+      id: ATTACHMENT_ID,
+      expenseId: EXPENSE_ID,
+      fileUrl: "receipts/test.jpg",
+    },
+  ],
+} as unknown as Parameters<typeof AddExpenseSheet>[0]["expense"];
+
+async function flushPromises() {
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyProps = Record<string, any>;
+function findProps(
+  tree: ReturnType<typeof create>,
+  query: Record<string, unknown>
+): AnyProps {
+  return tree.root.findByProps(query).props as AnyProps;
+}
+
+/** True when at least one node with testID="receipt-delete-btn" is in the tree. */
+function receiptDeleteBtnCount(tree: ReturnType<typeof create>): number {
+  return tree.root.findAllByProps({ testID: "receipt-delete-btn" }).length;
+}
+
+// ── tests ─────────────────────────────────────────────────────────────────────
+
+describe("AddExpenseSheet — delete attachment", () => {
+  // Hoist tree so afterEach can unmount it — prevents old renderer instances
+  // from accumulating and inflating findAllByProps counts in later tests.
+  let tree: ReturnType<typeof create> | null = null;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockDeleteAttachment.mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    if (tree) {
+      act(() => {
+        tree!.unmount();
+      });
+      tree = null;
+    }
+  });
+
+  it("calls showConfirm with 'ລຶບໃບບິນ?' when the delete button is pressed", async () => {
+    await act(async () => {
+      tree = create(
+        <AddExpenseSheet
+          visible={true}
+          trip={mockTrip}
+          onClose={jest.fn()}
+          expense={mockExpenseWithAttachment}
+        />
+      );
+      await flushPromises();
+    });
+
+    act(() => {
+      findProps(tree!, { testID: "receipt-delete-btn" }).onPress();
+    });
+
+    expect(mockShowConfirm).toHaveBeenCalledTimes(1);
+    expect(mockShowConfirm.mock.calls[0][0]).toBe("ລຶບໃບບິນ?");
+  });
+
+  it("calls deleteAttachment with correct expenseId and attachmentId on confirm", async () => {
+    await act(async () => {
+      tree = create(
+        <AddExpenseSheet
+          visible={true}
+          trip={mockTrip}
+          onClose={jest.fn()}
+          expense={mockExpenseWithAttachment}
+        />
+      );
+      await flushPromises();
+    });
+
+    act(() => {
+      findProps(tree!, { testID: "receipt-delete-btn" }).onPress();
+    });
+
+    const onConfirm: () => Promise<void> = mockShowConfirm.mock.calls[0][2];
+
+    await act(async () => {
+      await onConfirm();
+      await flushPromises();
+    });
+
+    expect(mockDeleteAttachment).toHaveBeenCalledTimes(1);
+    expect(mockDeleteAttachment).toHaveBeenCalledWith({
+      expenseId: EXPENSE_ID,
+      attachmentId: ATTACHMENT_ID,
+    });
+  });
+
+  it("removes the receipt preview after confirm (hasReceipt becomes false)", async () => {
+    await act(async () => {
+      tree = create(
+        <AddExpenseSheet
+          visible={true}
+          trip={mockTrip}
+          onClose={jest.fn()}
+          expense={mockExpenseWithAttachment}
+        />
+      );
+      await flushPromises();
+    });
+
+    expect(receiptDeleteBtnCount(tree!)).toBeGreaterThan(0);
+
+    act(() => {
+      findProps(tree!, { testID: "receipt-delete-btn" }).onPress();
+    });
+
+    const onConfirm: () => Promise<void> = mockShowConfirm.mock.calls[0][2];
+
+    await act(async () => {
+      await onConfirm();
+      await flushPromises();
+    });
+
+    expect(receiptDeleteBtnCount(tree!)).toBe(0);
+  });
+
+  it("leaves the receipt visible when the confirm callback is not invoked (cancel)", async () => {
+    await act(async () => {
+      tree = create(
+        <AddExpenseSheet
+          visible={true}
+          trip={mockTrip}
+          onClose={jest.fn()}
+          expense={mockExpenseWithAttachment}
+        />
+      );
+      await flushPromises();
+    });
+
+    expect(receiptDeleteBtnCount(tree!)).toBeGreaterThan(0);
+
+    act(() => {
+      findProps(tree!, { testID: "receipt-delete-btn" }).onPress();
+    });
+
+    expect(mockShowConfirm).toHaveBeenCalledTimes(1);
+    expect(mockDeleteAttachment).not.toHaveBeenCalled();
+    expect(receiptDeleteBtnCount(tree!)).toBeGreaterThan(0);
+  });
+});

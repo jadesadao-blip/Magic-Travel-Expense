@@ -647,6 +647,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
                 <Text style={s.receiptActionText}>ອັບໂຫຼດ</Text>
               </Pressable>
               <Pressable
+                testID="receipt-delete-btn"
                 style={({ pressed }) => [
                   s.receiptActionBtn,
                   s.receiptRemoveBtn,
