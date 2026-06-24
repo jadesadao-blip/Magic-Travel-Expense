@@ -12,9 +12,16 @@ import { Button } from "@/components/ui/button";
 interface EmployeeLevel {
   id: number;
   levelName: string;
+  levelNumber: number;
   perDiemRate: number;
   accommodationRate: number;
+  roomType: string;
 }
+
+const ROOM_TYPE_OPTIONS: { value: string; label: string }[] = [
+  { value: "SHARED_BY_GENDER", label: "ຫ້ອງລວມ (SHARED)" },
+  { value: "PRIVATE", label: "ຫ້ອງດ່ຽວ (PRIVATE)" },
+];
 
 interface OverseasCountryRates {
   country: string;
@@ -65,11 +72,17 @@ async function fetchOverseasRates(): Promise<OverseasCountryRates[]> {
   return res.json();
 }
 
-async function postLevel(levelName: string, perDiemRate: number, accommodationRate: number): Promise<EmployeeLevel> {
+interface LevelInput {
+  levelName: string;
+  levelNumber: number;
+  roomType: string;
+}
+
+async function postLevel(input: LevelInput): Promise<EmployeeLevel> {
   const res = await fetch("/api/employee-levels", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ levelName, perDiemRate, accommodationRate }),
+    body: JSON.stringify(input),
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
@@ -78,11 +91,11 @@ async function postLevel(levelName: string, perDiemRate: number, accommodationRa
   return res.json();
 }
 
-async function putLevel(id: number, perDiemRate: number, accommodationRate: number): Promise<EmployeeLevel> {
+async function putLevel(id: number, input: LevelInput): Promise<EmployeeLevel> {
   const res = await fetch(`/api/employee-levels/${id}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ perDiemRate, accommodationRate }),
+    body: JSON.stringify(input),
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
@@ -101,15 +114,15 @@ async function deleteLevel(id: number): Promise<void> {
 
 // ── Draft types ───────────────────────────────────────────────────────────────
 
-type DraftRates = Record<number, { perDiem: string; accommodation: string }>;
+type DraftRates = Record<number, { levelNumber: string; roomType: string }>;
 
 interface NewLevelDraft {
   levelName: string;
-  perDiem: string;
-  accommodation: string;
+  levelNumber: string;
+  roomType: string;
 }
 
-const EMPTY_NEW: NewLevelDraft = { levelName: "", perDiem: "", accommodation: "" };
+const EMPTY_NEW: NewLevelDraft = { levelName: "", levelNumber: "", roomType: "SHARED_BY_GENDER" };
 
 type TabId = "domestic" | "overseas";
 
@@ -143,8 +156,7 @@ export default function AdminLevels() {
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
   const createMutation = useMutation({
-    mutationFn: ({ levelName, perDiemRate, accommodationRate }: { levelName: string; perDiemRate: number; accommodationRate: number }) =>
-      postLevel(levelName, perDiemRate, accommodationRate),
+    mutationFn: (input: LevelInput) => postLevel(input),
     onSuccess: (created) => {
       queryClient.setQueryData<EmployeeLevel[]>(["/api/employee-levels"], (prev) =>
         prev ? [...prev, created] : [created],
@@ -159,8 +171,7 @@ export default function AdminLevels() {
   });
 
   const saveMutation = useMutation({
-    mutationFn: ({ id, perDiemRate, accommodationRate }: { id: number; perDiemRate: number; accommodationRate: number }) =>
-      putLevel(id, perDiemRate, accommodationRate),
+    mutationFn: ({ id, ...input }: LevelInput & { id: number }) => putLevel(id, input),
     onSuccess: (updated) => {
       queryClient.setQueryData<EmployeeLevel[]>(["/api/employee-levels"], (prev) =>
         prev?.map((l) => (l.id === updated.id ? updated : l)) ?? prev,
@@ -192,39 +203,39 @@ export default function AdminLevels() {
     },
   });
 
-  const handleChange = (id: number, field: "perDiem" | "accommodation", value: string) => {
+  const handleChange = (id: number, field: "levelNumber" | "roomType", value: string) => {
     setDrafts((prev) => ({
       ...prev,
       [id]: {
-        perDiem: field === "perDiem" ? value : (prev[id]?.perDiem ?? ""),
-        accommodation: field === "accommodation" ? value : (prev[id]?.accommodation ?? ""),
+        levelNumber: field === "levelNumber" ? value : (prev[id]?.levelNumber ?? ""),
+        roomType: field === "roomType" ? value : (prev[id]?.roomType ?? ""),
       },
     }));
   };
 
-  const getPerDiem = (level: EmployeeLevel) =>
-    drafts[level.id]?.perDiem ?? String(level.perDiemRate);
-  const getAccommodation = (level: EmployeeLevel) =>
-    drafts[level.id]?.accommodation ?? String(level.accommodationRate);
+  const getLevelNumber = (level: EmployeeLevel) =>
+    drafts[level.id]?.levelNumber ?? String(level.levelNumber);
+  const getRoomType = (level: EmployeeLevel) =>
+    drafts[level.id]?.roomType ?? level.roomType;
 
   const isDirty = (level: EmployeeLevel) => {
     const d = drafts[level.id];
     if (!d) return false;
     return (
-      d.perDiem !== String(level.perDiemRate) ||
-      d.accommodation !== String(level.accommodationRate)
+      d.levelNumber !== String(level.levelNumber) ||
+      d.roomType !== level.roomType
     );
   };
 
   const handleSave = (level: EmployeeLevel) => {
     const d = drafts[level.id];
-    const perDiemRate = parseFloat(d?.perDiem ?? String(level.perDiemRate));
-    const accommodationRate = parseFloat(d?.accommodation ?? String(level.accommodationRate));
-    if (isNaN(perDiemRate) || isNaN(accommodationRate)) {
-      toast({ variant: "destructive", title: "ກາລຸນາໃສ່ຕົວເລກທີ່ຖືກຕ້ອງ" });
+    const levelNumber = parseInt(d?.levelNumber ?? String(level.levelNumber), 10);
+    const roomType = d?.roomType ?? level.roomType;
+    if (isNaN(levelNumber) || levelNumber < 0) {
+      toast({ variant: "destructive", title: "ກາລຸນາໃສ່ລຳດັບທີ່ຖືກຕ້ອງ" });
       return;
     }
-    saveMutation.mutate({ id: level.id, perDiemRate, accommodationRate });
+    saveMutation.mutate({ id: level.id, levelName: level.levelName, levelNumber, roomType });
   };
 
   const handleCancel = (id: number) => {
@@ -236,17 +247,20 @@ export default function AdminLevels() {
   };
 
   const handleCreate = () => {
-    const perDiemRate = parseFloat(newDraft.perDiem);
-    const accommodationRate = parseFloat(newDraft.accommodation);
     if (!newDraft.levelName.trim()) {
       toast({ variant: "destructive", title: "ກາລຸນາໃສ່ຊື່ລະດັບ" });
       return;
     }
-    if (isNaN(perDiemRate) || isNaN(accommodationRate) || perDiemRate < 0 || accommodationRate < 0) {
-      toast({ variant: "destructive", title: "ກາລຸນາໃສ່ຕົວເລກທີ່ຖືກຕ້ອງ" });
+    const levelNumber = parseInt(newDraft.levelNumber, 10);
+    if (isNaN(levelNumber) || levelNumber < 0) {
+      toast({ variant: "destructive", title: "ກາລຸນາໃສ່ລຳດັບທີ່ຖືກຕ້ອງ" });
       return;
     }
-    createMutation.mutate({ levelName: newDraft.levelName.trim(), perDiemRate, accommodationRate });
+    createMutation.mutate({
+      levelName: newDraft.levelName.trim(),
+      levelNumber,
+      roomType: newDraft.roomType,
+    });
   };
 
   // ── Guards ──────────────────────────────────────────────────────────────────
@@ -288,7 +302,7 @@ export default function AdminLevels() {
             <h1 className="text-xl font-bold">ອັດຕາລະດັບພະນັກງານ</h1>
             <p className="text-xs text-muted-foreground">
               {activeTab === "domestic"
-                ? "ຕັ້ງອັດຕາຄ່າກິນ ແລະ ຄ່າທີ່ພັກຕໍ່ລະດັບ (LAK)"
+                ? "ຈັດການລະດັບ, ລຳດັບ ແລະ ປະເພດຫ້ອງພັກ"
                 : "ອັດຕາຄ່າກິນຕ່າງປະເທດຕໍ່ລະດັບ (USD)"}
             </p>
           </div>
@@ -376,28 +390,28 @@ export default function AdminLevels() {
                   />
                 </div>
                 <div className="flex flex-col gap-0.5">
-                  <label className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">ຄ່າກິນ/ວັນ (LAK)</label>
+                  <label className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">ລຳດັບ</label>
                   <input
                     type="number"
                     min={0}
-                    step={1000}
+                    step={1}
                     placeholder="0"
-                    value={newDraft.perDiem}
-                    onChange={(e) => setNewDraft((d) => ({ ...d, perDiem: e.target.value }))}
+                    value={newDraft.levelNumber}
+                    onChange={(e) => setNewDraft((d) => ({ ...d, levelNumber: e.target.value }))}
                     className="text-sm bg-background border border-border rounded px-3 py-1.5 w-full focus:outline-none focus:ring-1 focus:ring-primary"
                   />
                 </div>
                 <div className="flex flex-col gap-0.5">
-                  <label className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">ຄ່າທີ່ພັກ/ວັນ (LAK)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    step={1000}
-                    placeholder="0"
-                    value={newDraft.accommodation}
-                    onChange={(e) => setNewDraft((d) => ({ ...d, accommodation: e.target.value }))}
+                  <label className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">ປະເພດຫ້ອງພັກ</label>
+                  <select
+                    value={newDraft.roomType}
+                    onChange={(e) => setNewDraft((d) => ({ ...d, roomType: e.target.value }))}
                     className="text-sm bg-background border border-border rounded px-3 py-1.5 w-full focus:outline-none focus:ring-1 focus:ring-primary"
-                  />
+                  >
+                    {ROOM_TYPE_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>{o.label}</option>
+                    ))}
+                  </select>
                 </div>
                 <div className="flex gap-2 items-center justify-end md:pb-0">
                   <button
@@ -429,8 +443,8 @@ export default function AdminLevels() {
               <div className="space-y-2">
                 <div className="hidden md:grid md:grid-cols-[140px_1fr_1fr_auto] gap-3 px-3 pb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide border-b border-border">
                   <span>ລະດັບ</span>
-                  <span>ຄ່າກິນ/ວັນ (LAK)</span>
-                  <span>ຄ່າທີ່ພັກ/ວັນ (LAK)</span>
+                  <span>ລຳດັບ</span>
+                  <span>ປະເພດຫ້ອງພັກ</span>
                   <span></span>
                 </div>
 
@@ -447,29 +461,30 @@ export default function AdminLevels() {
                       <span className="text-sm font-semibold">{level.levelName}</span>
 
                       <div className="flex flex-col gap-0.5">
-                        <label className="text-[10px] text-muted-foreground md:hidden">ຄ່າກິນ/ວັນ (LAK)</label>
+                        <label className="text-[10px] text-muted-foreground md:hidden">ລຳດັບ</label>
                         <input
                           type="number"
                           min={0}
-                          step={1000}
-                          value={getPerDiem(level)}
-                          onChange={(e) => handleChange(level.id, "perDiem", e.target.value)}
+                          step={1}
+                          value={getLevelNumber(level)}
+                          onChange={(e) => handleChange(level.id, "levelNumber", e.target.value)}
                           disabled={saving || deleting}
                           className="text-sm bg-background border border-border rounded px-3 py-1.5 w-full focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
                         />
                       </div>
 
                       <div className="flex flex-col gap-0.5">
-                        <label className="text-[10px] text-muted-foreground md:hidden">ຄ່າທີ່ພັກ/ວັນ (LAK)</label>
-                        <input
-                          type="number"
-                          min={0}
-                          step={1000}
-                          value={getAccommodation(level)}
-                          onChange={(e) => handleChange(level.id, "accommodation", e.target.value)}
+                        <label className="text-[10px] text-muted-foreground md:hidden">ປະເພດຫ້ອງພັກ</label>
+                        <select
+                          value={getRoomType(level)}
+                          onChange={(e) => handleChange(level.id, "roomType", e.target.value)}
                           disabled={saving || deleting}
                           className="text-sm bg-background border border-border rounded px-3 py-1.5 w-full focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
-                        />
+                        >
+                          {ROOM_TYPE_OPTIONS.map((o) => (
+                            <option key={o.value} value={o.value}>{o.label}</option>
+                          ))}
+                        </select>
                       </div>
 
                       <div className="flex gap-2 items-center justify-end">
