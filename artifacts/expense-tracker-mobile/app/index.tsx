@@ -102,11 +102,12 @@ export default function Index() {
           source={appIcon}
           style={styles.logo}
           resizeMode="cover"
+          testID="landing-logo"
         />
 
-        <Text style={styles.title}>Magic Travel Expense Manager</Text>
+        <Text style={styles.title} testID="landing-title">Magic Travel Expense Manager</Text>
 
-        <Text style={styles.subtitle}>
+        <Text style={styles.subtitle} testID="landing-subtitle">
           {"ແຈ້ງບັນທຶກຄ່າໃຊ້ຈ່າຍຕາມເດີນທາງທີ່ໄວ້ໃຈໄດ້. ບັນທຶກທຸກລາຍຈ່າຍຢ່າງຖ້ດເຈນ ແລະ ງ່າຍດາຍ."}
         </Text>
 
@@ -116,6 +117,7 @@ export default function Index() {
             pressed && styles.signInButtonPressed,
           ]}
           onPress={handleSignIn}
+          testID="landing-sign-in-btn"
         >
           <Text style={styles.signInText}>ເລີ້ນສູ່ລະບົບ (Sign In)</Text>
         </Pressable>
@@ -134,6 +136,7 @@ export default function Index() {
                   style={[styles.devButton, isActive && styles.devButtonActive]}
                   onPress={() => handleDevLogin(role)}
                   disabled={!!devLoading}
+                  testID={`dev-role-btn-${role}`}
                 >
                   {isLoading ? (
                     <ActivityIndicator

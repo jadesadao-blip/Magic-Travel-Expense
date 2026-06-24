@@ -71,7 +71,7 @@ test.describe("Landing screen", () => {
   async function gotoLanding(page: Page): Promise<void> {
     await installExpoMetroProxy(page);
     await page.goto("/", { waitUntil: "domcontentloaded" });
-    await expect(page.getByText("Magic Travel Expense Manager")).toBeVisible({
+    await expect(page.getByTestId("landing-title")).toBeVisible({
       timeout: 30_000,
     });
   }
@@ -84,13 +84,13 @@ test.describe("Landing screen", () => {
     await gotoLanding(page);
 
     // English title
-    await expect(page.getByText("Magic Travel Expense Manager")).toBeVisible();
+    await expect(page.getByTestId("landing-title")).toBeVisible();
 
-    // Lao subtitle (first few characters are unique enough)
-    await expect(page.getByText(/ແຈ້ງບັນທຶກ/)).toBeVisible();
+    // Lao subtitle
+    await expect(page.getByTestId("landing-subtitle")).toBeVisible();
 
-    // Sign In button (bilingual label)
-    await expect(page.getByText(/ເລີ້ນສູ່ລະບົບ/)).toBeVisible();
+    // Sign In button
+    await expect(page.getByTestId("landing-sign-in-btn")).toBeVisible();
   });
 
   // ---------------------------------------------------------------------------
@@ -100,8 +100,8 @@ test.describe("Landing screen", () => {
   test("shows all five DEV role buttons in __DEV__ mode", async ({ page }) => {
     await gotoLanding(page);
 
-    for (const { label } of DEV_ROLES) {
-      await expect(page.getByText(label).first()).toBeVisible({
+    for (const { role } of DEV_ROLES) {
+      await expect(page.getByTestId(`dev-role-btn-${role}`)).toBeVisible({
         timeout: 10_000,
       });
     }
@@ -111,14 +111,14 @@ test.describe("Landing screen", () => {
   // DEV login — one test per role
   // ---------------------------------------------------------------------------
 
-  for (const { role, label } of DEV_ROLES) {
+  for (const { role } of DEV_ROLES) {
     test(`DEV ${role} button logs in and redirects to home tab`, async ({
       page,
     }) => {
       await gotoLanding(page);
 
-      // The button label text uniquely identifies the Pressable in the DOM.
-      await page.getByText(label).first().click();
+      // Use testID to click the role button, independent of label wording.
+      await page.getByTestId(`dev-role-btn-${role}`).click();
 
       // After a successful ticket sign-in the app redirects to /(home)/(tabs).
       // The TripsScreen mounts filter-chip-all once the trips list has loaded.
