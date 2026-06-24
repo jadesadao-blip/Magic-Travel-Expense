@@ -10,11 +10,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { parseLocalDate } from "@/lib/date";
 
-interface UserOption {
-  id: number;
-  fullName: string | null;
-  employeeCode: string | null;
-}
 
 const ALL_STATUSES = ["DRAFT", "ACTIVE", "SUBMITTED", "APPROVED", "REJECTED", "CLEARED"];
 
@@ -102,7 +97,6 @@ export default function FinanceExportPage() {
   const [historyUserId, setHistoryUserId] = useState<string>("");
   const [historyDateFrom, setHistoryDateFrom] = useState("");
   const [historyDateTo, setHistoryDateTo] = useState("");
-  const [users, setUsers] = useState<UserOption[]>([]);
 
   const canAccess =
     currentUser?.role === "FINANCE" ||
@@ -151,13 +145,6 @@ export default function FinanceExportPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canAccess, historyDateFrom, fetchHistory]);
 
-  useEffect(() => {
-    if (!isAdmin) return;
-    fetch("/api/users/list")
-      .then((r) => r.json())
-      .then((data: UserOption[]) => setUsers(data))
-      .catch(() => {});
-  }, [isAdmin]);
 
   function toggleStatus(s: string) {
     setSelectedStatuses((prev) =>

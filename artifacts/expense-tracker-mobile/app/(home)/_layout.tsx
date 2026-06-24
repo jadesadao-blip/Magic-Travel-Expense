@@ -1,6 +1,6 @@
 import { useAuth } from "@clerk/expo";
 import { setAuthTokenGetter } from "@workspace/api-client-react";
-import { Redirect, Stack } from "expo-router";
+import { type Href, Redirect, Stack } from "expo-router";
 import { useEffect } from "react";
 import { useColors } from "@/hooks/useColors";
 
@@ -13,7 +13,7 @@ export default function HomeLayout() {
   }, [getToken]);
 
   if (!isLoaded) return null;
-  if (!isSignedIn) return <Redirect href="/(auth)/sign-in" />;
+  if (!isSignedIn) return <Redirect href={"/(auth)/sign-in" as Href} />;
 
   return (
     <Stack
