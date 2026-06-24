@@ -164,6 +164,11 @@ export default function Index() {
               );
             })}
           </View>
+          {devLoading ? (
+            <Text style={styles.devStatus}>
+              {`Signing in as ${devLoading}\u2026`}
+            </Text>
+          ) : null}
           {devError ? (
             <Text style={styles.devError}>{devError}</Text>
           ) : null}
@@ -268,6 +273,13 @@ const styles = StyleSheet.create({
   },
   devButtonLaoActive: {
     color: BLACK,
+  },
+  devStatus: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 12,
+    color: "#AAAAAA",
+    marginTop: 10,
+    textAlign: "center",
   },
   devError: {
     fontFamily: "Inter_500Medium",
