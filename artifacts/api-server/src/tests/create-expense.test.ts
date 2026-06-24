@@ -1039,15 +1039,18 @@ describe("POST /api/trips/:tripId/expenses — in-memory lock guard", () => {
 
   it("returns one 201 and one 409 when two POST requests race for the same trip", async () => {
     // Hold the lock long enough for the second request to arrive mid-handler.
-    state.insertDelay = 50;
+    // Use a large insertDelay (300ms) so the lock is held well beyond req2's
+    // start time, and a large setTimeout (100ms) so req1 has ample time to
+    // acquire the lock even under heavy parallel-worker CPU pressure.
+    state.insertDelay = 300;
 
     const [res1, res2] = await Promise.all([
       request(app).post(BASE_ROUTE).send(VALID_BODY),
-      // Small yield so req1 enters the handler and acquires the lock first.
+      // Delay req2 long enough that req1 has definitely acquired the lock.
       new Promise<ReturnType<typeof request.prototype.send>>((resolve) =>
         setTimeout(
           () => resolve(request(app).post(BASE_ROUTE).send(VALID_BODY)),
-          10,
+          100,
         ),
       ),
     ]);
@@ -1060,14 +1063,14 @@ describe("POST /api/trips/:tripId/expenses — in-memory lock guard", () => {
   });
 
   it("the DB insert is only attempted once when the lock prevents the second request", async () => {
-    state.insertDelay = 50;
+    state.insertDelay = 300;
 
     await Promise.all([
       request(app).post(BASE_ROUTE).send(VALID_BODY),
       new Promise<ReturnType<typeof request.prototype.send>>((resolve) =>
         setTimeout(
           () => resolve(request(app).post(BASE_ROUTE).send(VALID_BODY)),
-          10,
+          100,
         ),
       ),
     ]);
