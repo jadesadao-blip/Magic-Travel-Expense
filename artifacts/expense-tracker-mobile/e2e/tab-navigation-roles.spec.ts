@@ -12,10 +12,11 @@ import { describeMetroOnly } from "./helpers";
  * without being caught.
  *
  * ## Roles under test
- * - EMPLOYEE  (magic.employee@example.com)  — default unprivileged user
- * - MANAGER   (magic.manager@example.com)   — trip manager role
- * - FINANCE   (magic.finance@example.com)   — finance / approval role
- * - ADMIN     (magic.admin@example.com)     — top role visible in prod
+ * - EMPLOYEE    (magic.employee@example.com)    — default unprivileged user
+ * - MANAGER     (magic.manager@example.com)     — trip manager role
+ * - FINANCE     (magic.finance@example.com)     — finance / approval role
+ * - ADMIN       (magic.admin@example.com)       — top role visible in prod
+ * - SUPER_ADMIN (magic.superadmin@example.com)  — seeded test-only super role
  *
  * ## Assertions (per role)
  * 1. The text "ການເດີນທາງ" (trips tab label) is visible.
@@ -148,4 +149,22 @@ describeMetroOnly(
     });
   },
   { email: "magic.admin@example.com" },
+);
+
+// ---------------------------------------------------------------------------
+// SUPER_ADMIN role
+// ---------------------------------------------------------------------------
+
+describeMetroOnly(
+  "Tab navigation — SUPER_ADMIN sees exactly 3 tabs",
+  (ctx) => {
+    void ctx;
+    test("bottom tab bar has ການເດີນທາງ, ລໍຖ້າ and ໂປຣໄຟລ໌ — no extras", async ({
+      page,
+    }) => {
+      await gotoHome(page);
+      await assertThreeTabs(page);
+    });
+  },
+  { email: "magic.superadmin@example.com" },
 );
