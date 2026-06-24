@@ -46,6 +46,8 @@ jest.mock("@workspace/api-client-react", () => ({
   getGetTripTimelineQueryKey: (id: number) => ["trip-timeline", id],
   getGetTripSummaryQueryKey: (id: number) => ["trip-summary", id],
   getInfiniteListTripsQueryKey: () => ["/api/trips", "infinite"],
+  getGetStorageObjectQueryKey: (path: string) => ["storage-object", path],
+  useGetStorageObject: () => ({ data: undefined, isLoading: false, isError: false }),
 }));
 
 jest.mock("@tanstack/react-query", () => ({

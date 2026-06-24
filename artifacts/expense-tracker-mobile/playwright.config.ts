@@ -193,6 +193,7 @@ export default defineConfig({
         viewport: { width: 390, height: 844 },
         launchOptions: {
           executablePath: chromiumExecutable || undefined,
+          args: ["--disable-gpu", "--disable-software-rasterizer", "--disable-dev-shm-usage"],
         },
       },
     },

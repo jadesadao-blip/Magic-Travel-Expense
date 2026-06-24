@@ -154,7 +154,7 @@ export function describeMetroOnly(
       });
       const p = await bCtx.newPage();
       if (beforeSignIn) await beforeSignIn(p);
-      // Default sign-in URL resolves to http://localhost:{METRO_PORT}/sign-in
+      // Default sign-in URL resolves to http://localhost:{METRO_PORT}/ (landing screen)
       await signInAs(p, email, signInUrl);
       ctx.token = await getClerkToken(p);
       await bCtx.storageState({ path: storageStatePath });

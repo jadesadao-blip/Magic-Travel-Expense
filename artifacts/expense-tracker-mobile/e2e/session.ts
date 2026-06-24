@@ -17,7 +17,7 @@ import { getUserIdByEmail, createSignInTicket } from "./clerk-backend";
 export async function signInWithTicket(
   page: Page,
   ticket: string,
-  signInUrl = "/sign-in",
+  signInUrl = "/",
 ) {
   await page.goto(signInUrl, { waitUntil: "domcontentloaded" });
 
