@@ -1,5 +1,6 @@
 import { useAuth, useClerk } from "@clerk/expo";
 import { Redirect } from "expo-router";
+
 import {
   ActivityIndicator,
   View,
@@ -10,7 +11,7 @@ import {
   SafeAreaView,
 } from "react-native";
 import * as Linking from "expo-linking";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import appIcon from "../assets/icon.png";
 
 const YELLOW = "#E8FF00";
@@ -29,6 +30,20 @@ export default function Index() {
   const { client, setActive } = useClerk();
   const [activeRole, setActiveRole] = useState<string | null>(null);
   const [devLoading, setDevLoading] = useState<string | null>(null);
+  const [devError, setDevError] = useState<string | null>(null);
+  const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
+    };
+  }, []);
+
+  function showDevError(msg: string) {
+    setDevError(msg);
+    if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
+    errorTimerRef.current = setTimeout(() => setDevError(null), 4000);
+  }
 
   if (!isLoaded) {
     return (
@@ -63,6 +78,7 @@ export default function Index() {
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         console.warn("[DevLogin] ticket error:", err);
+        showDevError("Login failed — run seed-test-users");
         return;
       }
       const { ticket } = await res.json();
@@ -73,6 +89,7 @@ export default function Index() {
       }
     } catch (e) {
       console.warn("[DevLogin] error:", e);
+      showDevError("Login failed — check API connection");
     } finally {
       setDevLoading(null);
     }
@@ -147,6 +164,9 @@ export default function Index() {
               );
             })}
           </View>
+          {devError ? (
+            <Text style={styles.devError}>{devError}</Text>
+          ) : null}
         </View>
       )}
     </SafeAreaView>
@@ -248,5 +268,12 @@ const styles = StyleSheet.create({
   },
   devButtonLaoActive: {
     color: BLACK,
+  },
+  devError: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 12,
+    color: "#FF6B6B",
+    marginTop: 10,
+    textAlign: "center",
   },
 });
