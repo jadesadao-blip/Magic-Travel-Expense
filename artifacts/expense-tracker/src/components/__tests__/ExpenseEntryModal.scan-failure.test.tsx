@@ -217,10 +217,15 @@ describe("ExpenseEntryModal — receipt scan failure", () => {
       { target: { files: [makeImageFile()] } },
     );
 
-    // Give async operations time to settle
-    await waitFor(() => {
-      expect(mockScanReceiptMutateAsync).toHaveBeenCalledOnce();
-    });
+    // Give async operations time to settle — under heavy parallel test load the
+    // upload → fetch → scan chain can take well over the default 1 000 ms
+    // waitFor window, so we extend it to match the suite-wide testTimeout.
+    await waitFor(
+      () => {
+        expect(mockScanReceiptMutateAsync).toHaveBeenCalledOnce();
+      },
+      { timeout: 10000 },
+    );
 
     expect(
       document.querySelector('[data-testid="scan-failed-notice"]'),

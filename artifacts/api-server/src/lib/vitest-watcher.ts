@@ -39,6 +39,7 @@ class VitestWatcher extends EventEmitter {
         ...process.env,
         FORCE_COLOR: "0",
         NO_COLOR: "1",
+        TZ: "America/New_York",
       },
       stdio: ["pipe", "pipe", "pipe"],
     });
