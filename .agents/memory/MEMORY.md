@@ -50,3 +50,4 @@
 - [Expo non-interactive port fallback](expo-noninteractive-port.md) — Metro hangs on port conflict when two workflows run the same start.sh; fix: add --non-interactive to expo start so it auto-accepts fallback port.
 - [Expo Router +html.tsx rules](expo-router-html-web-extension.md) — keep as +html.tsx (NOT .web.tsx); remove expo-router/html import; +html.web.tsx triggers "Invalid route" on web.
 - [react-native-keyboard-controller Expo Go crash](keyboard-controller-expo-go.md) — crashes at module init in Expo Go (NativeEventEmitter dev-mode check hits Proxy → throws before error reporter); remove KeyboardProvider from _layout.tsx.
+- [Reanimated 4 needs New Architecture](reanimated4-requires-new-arch.md) — newArchEnabled:false crashes Expo Go at module-init (RN$Bridgeless false) while web works (SHOULD_BE_USE_WEB exempt); keep newArchEnabled:true with reanimated 4.
