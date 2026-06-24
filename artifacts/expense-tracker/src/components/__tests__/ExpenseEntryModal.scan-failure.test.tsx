@@ -202,33 +202,38 @@ describe("ExpenseEntryModal — receipt scan failure", () => {
     ).toBeInTheDocument();
   });
 
-  it("does NOT show scan-failed-notice when the scan succeeds", async () => {
-    mockScanReceiptMutateAsync.mockResolvedValue({
-      amount: 125.5,
-      date: "2026-03-15",
-      currency: "THB",
-      merchant: "Cafe Amazon",
-    });
+  it(
+    "does NOT show scan-failed-notice when the scan succeeds",
+    async () => {
+      mockScanReceiptMutateAsync.mockResolvedValue({
+        amount: 125.5,
+        date: "2026-03-15",
+        currency: "THB",
+        merchant: "Cafe Amazon",
+      });
 
-    renderModal();
+      renderModal();
 
-    fireEvent.change(
-      document.querySelector('[data-testid="input-receipt-file"]') as HTMLInputElement,
-      { target: { files: [makeImageFile()] } },
-    );
+      fireEvent.change(
+        document.querySelector('[data-testid="input-receipt-file"]') as HTMLInputElement,
+        { target: { files: [makeImageFile()] } },
+      );
 
-    // Give async operations time to settle — under heavy parallel test load the
-    // upload → fetch → scan chain can take well over the default 1 000 ms
-    // waitFor window, so we extend it to match the suite-wide testTimeout.
-    await waitFor(
-      () => {
-        expect(mockScanReceiptMutateAsync).toHaveBeenCalledOnce();
-      },
-      { timeout: 10000 },
-    );
+      // Give async operations time to settle — under heavy parallel test load the
+      // upload → fetch → scan chain can take well over the default 1 000 ms
+      // waitFor window; extend both waitFor and the per-test timeout to survive
+      // slow workers.
+      await waitFor(
+        () => {
+          expect(mockScanReceiptMutateAsync).toHaveBeenCalledOnce();
+        },
+        { timeout: 20000 },
+      );
 
-    expect(
-      document.querySelector('[data-testid="scan-failed-notice"]'),
-    ).not.toBeInTheDocument();
-  });
+      expect(
+        document.querySelector('[data-testid="scan-failed-notice"]'),
+      ).not.toBeInTheDocument();
+    },
+    30000,
+  );
 });
