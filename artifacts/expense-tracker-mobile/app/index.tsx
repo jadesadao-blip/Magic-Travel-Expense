@@ -8,8 +8,8 @@ import {
   Image,
   Pressable,
   StyleSheet,
-  SafeAreaView,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import * as Linking from "expo-linking";
 import { useState, useEffect, useRef } from "react";
 import appIcon from "../assets/icon.png";
