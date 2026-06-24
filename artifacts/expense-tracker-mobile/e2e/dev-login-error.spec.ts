@@ -113,6 +113,52 @@ test.describe("landing screen sign-in button", () => {
       expect(openedUrls[0]).toBe(`https://${expectedDomain}`);
     }
   });
+
+  test("sign-in button does nothing when EXPO_PUBLIC_DOMAIN is not configured", async ({
+    page,
+  }) => {
+    await installExpoMetroProxy(page);
+
+    // Register the spy and clear the domain env var before the Expo bundle
+    // executes.  In Expo Metro dev mode the env is accessed via a runtime
+    // process.env shim (not fully inlined), so deleting the key here causes
+    // handleSignIn's `if (domain)` guard to evaluate false and skip the
+    // Linking.openURL call entirely.
+    await page.addInitScript(() => {
+      // Spy on window.open — Linking.openURL delegates to this on web.
+      (window as unknown as Record<string, unknown>).__openURLCalls = [];
+      const orig = window.open.bind(window);
+      window.open = (...args: Parameters<typeof window.open>) => {
+        (
+          window as unknown as Record<string, unknown[]>
+        ).__openURLCalls.push(String(args[0] ?? ""));
+        return orig(...args);
+      };
+
+      // Clear the domain so the bundle sees an undefined value.
+      if (typeof process !== "undefined" && process.env) {
+        delete (process.env as Record<string, unknown>).EXPO_PUBLIC_DOMAIN;
+      }
+    });
+
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+
+    const signInBtn = page.getByTestId("sign-in-button");
+    await expect(signInBtn).toBeVisible({ timeout: 20_000 });
+
+    await signInBtn.click();
+
+    // Allow one JS tick for any async side-effects to settle.
+    await page.waitForTimeout(200);
+
+    const openedUrls = await page.evaluate(
+      () =>
+        (window as unknown as Record<string, string[]>).__openURLCalls ?? [],
+    );
+
+    // handleSignIn must not call Linking.openURL when no domain is configured.
+    expect(openedUrls).toHaveLength(0);
+  });
 });
 
 test.describe("DEV login error banner", () => {
