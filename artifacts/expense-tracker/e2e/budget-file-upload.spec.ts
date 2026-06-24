@@ -78,9 +78,9 @@ async function setupUploadMocks(
 
 async function openUploadStep(page: Page) {
   await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
-  await page.waitForURL("**/dashboard", { timeout: 20_000 });
+  await page.waitForURL("**/dashboard", { timeout: 45_000 });
 
-  await expect(page.getByTestId("btn-new-trip")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("btn-new-trip")).toBeVisible({ timeout: 45_000 });
   await page.getByTestId("btn-new-trip").click();
 
   const dialog = page.getByRole("dialog");
@@ -96,7 +96,7 @@ test.describe("Budget file upload", () => {
   test.use({ storageState: STORAGE_STATE_PATH });
 
   test.beforeAll(async ({ browser }) => {
-    const context = await browser.newContext();
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
     await signInAs(page, EMPLOYEE_EMAIL);
     await context.storageState({ path: STORAGE_STATE_PATH });
@@ -182,7 +182,7 @@ test.describe("Budget file upload", () => {
 
     await page.locator('[role="dialog"] input[type="file"]').setInputFiles(BUDGET_XLSX_FIXTURE);
 
-    await expect(dialog).toContainText("ກວດສອບໝວດໝູ່", { timeout: 20_000 });
+    await expect(dialog).toContainText("ກວດສອບໝວດໝູ່", { timeout: 45_000 });
 
     await expect(dialog.getByText("ອາຫານ")).toBeVisible({ timeout: 10_000 });
     await expect(dialog.getByText("ທີ່ພັກ")).toBeVisible();
@@ -228,7 +228,7 @@ test.describe("Budget file upload", () => {
 
     await page.locator('[role="dialog"] input[type="file"]').setInputFiles(BUDGET_XLSX_FIXTURE);
 
-    await expect(dialog).toContainText("ກວດສອບໝວດໝູ່", { timeout: 20_000 });
+    await expect(dialog).toContainText("ກວດສອບໝວດໝູ່", { timeout: 45_000 });
 
     await expect(dialog.getByText("ອາຫານ")).toBeVisible({ timeout: 10_000 });
     await expect(dialog.getByText("ທີ່ພັກ")).toBeVisible();
@@ -246,7 +246,7 @@ test.describe("Budget file upload", () => {
 
     await dialog.getByRole("button", { name: /ສ້າງແຜນ/ }).click();
 
-    await page.waitForURL("**/trips/new", { timeout: 20_000 });
+    await page.waitForURL("**/trips/new", { timeout: 45_000 });
 
     const prefillJson = await page.evaluate(() =>
       sessionStorage.getItem("trip_prefill"),

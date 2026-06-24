@@ -143,18 +143,13 @@ export default function FinanceExportPage() {
 
   useEffect(() => {
     if (!canAccess) return;
-    fetchHistory({
-      userId: historyUserId || undefined,
-      since: historyDateFrom || undefined,
-    });
+    fetchHistory({ since: historyDateFrom || undefined });
     const interval = setInterval(() => {
-      fetchHistory({
-        userId: historyUserId || undefined,
-        since: historyDateFrom || undefined,
-      });
+      fetchHistory({ since: historyDateFrom || undefined });
     }, 60_000);
     return () => clearInterval(interval);
-  }, [canAccess, historyUserId, historyDateFrom, fetchHistory]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canAccess, historyDateFrom, fetchHistory]);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -431,20 +426,14 @@ export default function FinanceExportPage() {
             {isAdmin && (
               <div className="relative">
                 <User className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
-                <select
+                <input
+                  type="text"
                   data-testid="history-user-filter"
                   value={historyUserId}
                   onChange={(e) => setHistoryUserId(e.target.value)}
+                  placeholder="ຄົ້ນຫາຕາມຊື່..."
                   className="w-full pl-8 pr-3 h-8 text-xs rounded-md border border-input bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                >
-                  <option value="">— ທຸກຜູ້ໃຊ້ —</option>
-                  {users.map((u) => (
-                    <option key={u.id} value={String(u.id)}>
-                      {u.fullName ?? ""}
-                      {u.employeeCode ? ` (${u.employeeCode})` : ""}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
             )}
             <div className="grid grid-cols-2 gap-2">
@@ -496,7 +485,7 @@ export default function FinanceExportPage() {
               <p className="text-sm text-destructive">{historyError}</p>
               <button
                 data-testid="history-retry-button"
-                onClick={() => fetchHistory({ userId: historyUserId || undefined, since: historyDateFrom || undefined })}
+                onClick={() => fetchHistory({ since: historyDateFrom || undefined })}
                 className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
               >
                 ລອງໃໝ່
@@ -509,7 +498,8 @@ export default function FinanceExportPage() {
           ) : (() => {
               const filtered = history.filter((log) => {
                 if (isAdmin && historyUserId) {
-                  if (String(log.userId) !== historyUserId) return false;
+                  const name = (log.displayName ?? "").toLowerCase();
+                  if (!name.includes(historyUserId.toLowerCase())) return false;
                 }
                 if (historyDateFrom || historyDateTo) {
                   const d = new Date(log.exportedAt);
@@ -534,6 +524,7 @@ export default function FinanceExportPage() {
                   <div
                     key={log.id}
                     data-testid="export-history-item"
+                    data-filters-from={log.filters.from ?? ""}
                     className="py-3 first:pt-0 last:pb-0 flex items-start justify-between gap-3"
                   >
                     <div className="min-w-0 space-y-1">

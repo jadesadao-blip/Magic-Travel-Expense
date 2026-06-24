@@ -110,7 +110,7 @@ async function deleteTripWeb(
  */
 async function gotoTrips(page: Parameters<typeof apiFetch>[0]): Promise<void> {
   await page.goto("/trips", { waitUntil: "domcontentloaded" });
-  await expect(page.getByTestId("filter-chip-all")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("filter-chip-all")).toBeVisible({ timeout: 45_000 });
 }
 
 // ---------------------------------------------------------------------------

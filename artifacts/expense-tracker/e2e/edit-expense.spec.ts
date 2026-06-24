@@ -50,7 +50,7 @@ test.describe("Edit expense", () => {
   test.use({ storageState: STORAGE_STATE_PATH });
 
   test.beforeAll(async ({ browser }) => {
-    const context = await browser.newContext();
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
     await signInAs(page, EMPLOYEE_EMAIL);
     await context.storageState({ path: STORAGE_STATE_PATH });
@@ -91,9 +91,9 @@ test.describe("Edit expense", () => {
 
       await saveButton.click();
 
-      await expect(saveButton).toBeHidden({ timeout: 20_000 });
+      await expect(saveButton).toBeHidden({ timeout: 45_000 });
 
-      await expect(page.getByText(newDescription)).toBeVisible({
+      await expect(page.getByText(newDescription).first()).toBeVisible({
         timeout: 15_000,
       });
       await expect(page.getByText(/200,000/).first()).toBeVisible();
@@ -140,7 +140,7 @@ test.describe("Edit expense", () => {
       const saveButton = page.getByTestId("button-save-expense");
       await saveButton.click();
 
-      await expect(saveButton).toBeHidden({ timeout: 20_000 });
+      await expect(saveButton).toBeHidden({ timeout: 45_000 });
 
       const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
       await expect(expenseRow).toBeVisible({ timeout: 15_000 });
@@ -228,7 +228,7 @@ test.describe("Edit expense", () => {
 
       await saveButton.click();
 
-      await expect(saveButton).toBeHidden({ timeout: 20_000 });
+      await expect(saveButton).toBeHidden({ timeout: 45_000 });
 
       await expect(page.getByTestId(`expense-row-${expenseId}`)).toBeVisible({
         timeout: 15_000,
@@ -281,7 +281,7 @@ test.describe("Edit expense", () => {
       await expect(page.getByTestId("input-description")).toHaveValue(
         originalDescription,
       );
-      await expect(page.getByTestId("input-amount")).toHaveValue(originalAmount);
+      await expect(page.getByTestId("input-amount")).toHaveValue("123,000");
       await expect(page.getByTestId("input-date")).toHaveValue(todayStr);
     } finally {
       await apiFetch(page, "DELETE", `/trips/${tripId}`);
@@ -318,7 +318,7 @@ test.describe("Edit expense", () => {
       await page.getByRole("option").nth(1).click();
       await page.getByTestId("button-save-expense").click();
       await expect(page.getByTestId("button-save-expense")).toBeHidden({
-        timeout: 20_000,
+        timeout: 45_000,
       });
 
       const timeline = await apiFetch<
@@ -338,7 +338,7 @@ test.describe("Edit expense", () => {
       await expect(page.getByTestId("input-description")).toHaveValue(
         descriptionA,
       );
-      await expect(page.getByTestId("input-amount")).toHaveValue(amountA);
+      await expect(page.getByTestId("input-amount")).toHaveValue("111,000");
       await expect(page.getByTestId("select-category")).toContainText("ອາຫານ");
 
       await page.keyboard.press("Escape");
@@ -353,7 +353,7 @@ test.describe("Edit expense", () => {
       await expect(page.getByTestId("input-description")).toHaveValue(
         descriptionB,
       );
-      await expect(page.getByTestId("input-amount")).toHaveValue(amountB);
+      await expect(page.getByTestId("input-amount")).toHaveValue("999,000");
       await expect(page.getByTestId("select-category")).toContainText("ທ່ອງທ່ຽວ");
     } finally {
       await apiFetch(page, "DELETE", `/trips/${tripId}`);

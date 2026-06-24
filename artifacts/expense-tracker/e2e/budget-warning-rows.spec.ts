@@ -59,23 +59,18 @@ async function apiFetch<T>(
   path: string,
   body?: unknown,
 ): Promise<{ status: number; json: T | null }> {
-  return page.evaluate(
-    async ({ method, path, body }) => {
-      const res = await fetch(`/api${path}`, {
-        method,
-        headers: body ? { "Content-Type": "application/json" } : undefined,
-        body: body ? JSON.stringify(body) : undefined,
-      });
-      let json: unknown = null;
-      try {
-        json = await res.json();
-      } catch {
-        json = null;
-      }
-      return { status: res.status, json } as { status: number; json: T | null };
-    },
-    { method, path, body },
-  );
+  const response = await page.request.fetch(`/api${path}`, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    data: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  let json: T | null = null;
+  try {
+    json = (await response.json()) as T;
+  } catch {
+    json = null;
+  }
+  return { status: response.status(), json };
 }
 
 /**
@@ -173,7 +168,7 @@ test.describe("Budget warning rows (per-participant breakdown)", () => {
         //   overage=110,000    overagePercent=Math.round(110000/80000 * 10000)/100 = 137.5
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
         await expect(page.getByTestId("fab-add-expense-global")).toBeVisible({
-          timeout: 20_000,
+          timeout: 45_000,
         });
         await page.getByTestId("fab-add-expense-global").click();
         await expect(page.getByTestId("button-save-expense")).toBeVisible({
@@ -188,7 +183,7 @@ test.describe("Budget warning rows (per-participant breakdown)", () => {
         await page.getByTestId("button-save-expense").click();
 
         await expect(page.getByTestId("button-save-expense")).toBeHidden({
-          timeout: 20_000,
+          timeout: 45_000,
         });
 
         // 1. The destructive budget-warning toast title must appear.
@@ -252,7 +247,7 @@ test.describe("Budget warning rows (per-participant breakdown)", () => {
         // Group total = 90k + 50k = 140k < 160k → no budget warning fires yet.
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
         await expect(page.getByTestId("fab-add-expense-global")).toBeVisible({
-          timeout: 20_000,
+          timeout: 45_000,
         });
         await page.getByTestId("fab-add-expense-global").click();
         await expect(page.getByTestId("button-save-expense")).toBeVisible({
@@ -267,7 +262,7 @@ test.describe("Budget warning rows (per-participant breakdown)", () => {
         await page.getByTestId("button-save-expense").click();
 
         await expect(page.getByTestId("button-save-expense")).toBeHidden({
-          timeout: 20_000,
+          timeout: 45_000,
         });
 
         // Confirm no warning appeared after the under-budget create.
@@ -303,7 +298,7 @@ test.describe("Budget warning rows (per-participant breakdown)", () => {
         await page.getByTestId("button-save-expense").click();
 
         await expect(page.getByTestId("button-save-expense")).toBeHidden({
-          timeout: 20_000,
+          timeout: 45_000,
         });
 
         // 1. Destructive toast title must appear.

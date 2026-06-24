@@ -127,7 +127,7 @@ test.describe("Settlement payment details", () => {
   test.use({ storageState: STORAGE_STATE_PATH });
 
   test.beforeAll(async ({ browser }) => {
-    const context = await browser.newContext();
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
     await signInAs(page, SUPER_ADMIN_EMAIL);
     await context.storageState({ path: STORAGE_STATE_PATH });

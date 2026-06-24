@@ -39,19 +39,17 @@ const ADMIN_STORAGE_STATE_PATH = path.join(
   "export-history-admin-clerk-state.json",
 );
 
-/** Calls GET /api/export/excel from the browser context (inheriting cookies/auth). */
+/** Calls GET /api/export/excel from the Playwright request context (inheriting cookies/auth). */
 async function triggerExportDownload(
   page: Page,
   opts: { from: string; to: string; status: string },
 ): Promise<void> {
-  await page.evaluate(async ({ from, to, status }) => {
-    const qs = new URLSearchParams({ from, to, status });
-    try {
-      await fetch(`/api/export/excel?${qs}`);
-    } catch {
-      // Ignore fetch errors — we only need the log side-effect.
-    }
-  }, opts);
+  const qs = new URLSearchParams({ from: opts.from, to: opts.to, status: opts.status });
+  try {
+    await page.request.fetch(`/api/export/excel?${qs}`, { failOnStatusCode: false });
+  } catch {
+    // Ignore fetch errors — we only need the log side-effect.
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -62,7 +60,7 @@ test.describe("Finance user export history", () => {
   test.use({ storageState: FINANCE_STORAGE_STATE_PATH });
 
   test.beforeAll(async ({ browser }) => {
-    const context = await browser.newContext();
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
     await signInAs(page, FINANCE_EMAIL);
     await context.storageState({ path: FINANCE_STORAGE_STATE_PATH });
@@ -82,15 +80,14 @@ test.describe("Finance user export history", () => {
     // Navigate to the export page — history is loaded on mount via useEffect.
     await page.goto("/finance/export", { waitUntil: "domcontentloaded" });
 
-    // Wait for at least one history item to be rendered.
-    const historyItem = page
-      .getByTestId("export-history-card")
-      .getByTestId("export-history-item")
-      .first();
-    await expect(historyItem).toBeVisible({ timeout: 15_000 });
+    // Wait for at least one history item to be rendered, then pick by date.
+    const historyCard = page.getByTestId("export-history-card");
+    await expect(historyCard.getByTestId("export-history-item").first()).toBeVisible({ timeout: 15_000 });
+    const historyItem = historyCard.locator(`[data-filters-from="${FROM}"]`);
+    await expect(historyItem.first()).toBeVisible({ timeout: 10_000 });
 
-    // Click the re-run button on the most-recent (first) history entry.
-    await historyItem.getByTestId("rerun-export-btn").click();
+    // Click the re-run button on the matching history entry.
+    await historyItem.first().getByTestId("rerun-export-btn").click();
 
     // applyHistoryFilters sets state: from, to, selectedStatuses.
     // The form inputs should now reflect the filters from that log entry.
@@ -106,28 +103,25 @@ test.describe("Finance user export history", () => {
 
   test("re-run with multiple statuses populates all of them", async ({ page }) => {
     // Create a log with two statuses and a date range.
-    await page.evaluate(async () => {
-      const qs = new URLSearchParams();
-      qs.set("from", "2025-03-01");
-      qs.set("to", "2025-03-31");
-      qs.append("status", "ACTIVE");
-      qs.append("status", "SUBMITTED");
-      try {
-        await fetch(`/api/export/excel?${qs}`);
-      } catch {
-        // ignore
-      }
-    });
+    const qs = new URLSearchParams();
+    qs.set("from", "2025-03-01");
+    qs.set("to", "2025-03-31");
+    qs.append("status", "ACTIVE");
+    qs.append("status", "SUBMITTED");
+    try {
+      await page.request.fetch(`/api/export/excel?${qs}`, { failOnStatusCode: false });
+    } catch {
+      // ignore
+    }
 
     await page.goto("/finance/export", { waitUntil: "domcontentloaded" });
 
-    const historyItem = page
-      .getByTestId("export-history-card")
-      .getByTestId("export-history-item")
-      .first();
-    await expect(historyItem).toBeVisible({ timeout: 15_000 });
+    const historyCard2 = page.getByTestId("export-history-card");
+    await expect(historyCard2.getByTestId("export-history-item").first()).toBeVisible({ timeout: 15_000 });
+    const historyItem = historyCard2.locator(`[data-filters-from="2025-03-01"]`);
+    await expect(historyItem.first()).toBeVisible({ timeout: 10_000 });
 
-    await historyItem.getByTestId("rerun-export-btn").click();
+    await historyItem.first().getByTestId("rerun-export-btn").click();
 
     await expect(page.locator("#from-date")).toHaveValue("2025-03-01");
     await expect(page.locator("#to-date")).toHaveValue("2025-03-31");
@@ -316,7 +310,7 @@ test.describe("Admin user export history", () => {
   test.use({ storageState: ADMIN_STORAGE_STATE_PATH });
 
   test.beforeAll(async ({ browser }) => {
-    const context = await browser.newContext();
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
     await signInAs(page, ADMIN_EMAIL);
     await context.storageState({ path: ADMIN_STORAGE_STATE_PATH });

@@ -30,11 +30,6 @@ import * as path from "path";
  * cold-start (clean checkout / no pre-built dist).
  */
 
-const devDomain = process.env.REPLIT_DEV_DOMAIN;
-const baseURL =
-  process.env.E2E_BASE_URL ??
-  (devDomain ? `https://${devDomain}` : "http://localhost:5000");
-
 // Ports used by the Replit artifact system for these two services.
 // The [[ports]] entries in .replit lock these in: localPort 8080 (API) and
 // localPort 25762 (web). Both values must match the PORT env var that the
@@ -42,6 +37,13 @@ const baseURL =
 // artifacts/expense-tracker/vite.config.ts.
 const API_PORT = process.env.E2E_API_PORT ?? "8080";
 const WEB_PORT = process.env.E2E_WEB_PORT ?? "25762";
+
+// Always use localhost so module requests go directly to Vite (no Replit proxy
+// hop). The Replit proxy adds per-request latency that exceeds Clerk's 90-s
+// initialisation window when dozens of ESM modules are fetched in sequence.
+// API calls are handled by Vite's built-in /api proxy (VITE_API_PROXY_TARGET
+// below). Override with E2E_BASE_URL for CI or custom environments.
+const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:${WEB_PORT}`;
 
 const playwrightCacheDir = path.join(import.meta.dirname, "../../.cache/ms-playwright");
 
@@ -90,9 +92,9 @@ const chromiumExecutablePath = findChromiumExecutable();
 
 export default defineConfig({
   testDir: "./e2e",
-  timeout: 60_000,
-  globalTimeout: 600_000,
-  expect: { timeout: 15_000 },
+  timeout: 120_000,
+  globalTimeout: 5_400_000,
+  expect: { timeout: 30_000 },
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
@@ -128,16 +130,19 @@ export default defineConfig({
       stderr: "pipe",
     },
     {
-      // Vite web app: fast start (~1 s). The artifact system assigns port 25762
-      // (see [[ports]] localPort=25762 in .replit). In the Replit environment
-      // the artifact router proxies REPLIT_DEV_DOMAIN requests to this port, so
-      // tests using baseURL=https://<devDomain> will reach this server.
+      // Vite web app: fast start (~1 s).
+      // VITE_API_PROXY_TARGET makes Vite forward /api and /storage requests to
+      // the API server, so page.request.fetch('/api/...') works without needing
+      // the Replit reverse-proxy (baseURL is http://localhost:PORT).
       command: `PORT=${WEB_PORT} pnpm --filter @workspace/expense-tracker run dev`,
       url: `http://localhost:${WEB_PORT}/`,
       reuseExistingServer: true,
       timeout: 60_000,
       stdout: "pipe",
       stderr: "pipe",
+      env: {
+        VITE_API_PROXY_TARGET: `http://localhost:${API_PORT}`,
+      },
     },
   ],
   projects: [

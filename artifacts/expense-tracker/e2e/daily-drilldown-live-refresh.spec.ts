@@ -65,7 +65,7 @@ test.describe("Daily drill-down live-refresh after edit", () => {
   test.use({ storageState: STORAGE_STATE_PATH });
 
   test.beforeAll(async ({ browser }) => {
-    const context = await browser.newContext({ storageState: undefined });
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
     await signInAs(page, EMPLOYEE_EMAIL);
     await context.storageState({ path: STORAGE_STATE_PATH });
@@ -143,7 +143,7 @@ test.describe("Daily drill-down live-refresh after edit", () => {
       await saveButton.click();
 
       // Modal must close on success.
-      await expect(saveButton).toBeHidden({ timeout: 20_000 });
+      await expect(saveButton).toBeHidden({ timeout: 45_000 });
 
       // KEY ASSERTION: the panel must now show the new amount WITHOUT a page
       // reload.  This passes only if the getGetTripSummaryQueryKey invalidation
@@ -223,7 +223,7 @@ test.describe("Daily drill-down live-refresh after edit", () => {
       await saveButton.click();
 
       // Modal closes on success.
-      await expect(saveButton).toBeHidden({ timeout: 20_000 });
+      await expect(saveButton).toBeHidden({ timeout: 45_000 });
 
       // KEY ASSERTION: updated description appears in the accordion panel
       // without a page reload.
@@ -293,7 +293,7 @@ test.describe("Settlement preview live-refresh after expense edit", () => {
   test.use({ storageState: SETTLEMENT_STORAGE_STATE_PATH });
 
   test.beforeAll(async ({ browser }) => {
-    const context = await browser.newContext({ storageState: undefined });
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
     await signInAs(page, EMPLOYEE_EMAIL);
     await context.storageState({ path: SETTLEMENT_STORAGE_STATE_PATH });
@@ -387,7 +387,7 @@ test.describe("Settlement preview live-refresh after expense edit", () => {
       await saveButton.click();
 
       // Modal must close on success.
-      await expect(saveButton).toBeHidden({ timeout: 20_000 });
+      await expect(saveButton).toBeHidden({ timeout: 45_000 });
 
       // KEY ASSERTION: settlement-spent-fcy must update to 90 000 and
       // settlement-remaining-fcy must update to 1 560 000 WITHOUT a page reload.
@@ -446,7 +446,7 @@ test.describe("Settlement preview live-refresh when exchange log is added or del
   test.use({ storageState: EXCHANGE_LOG_REFRESH_STORAGE_STATE_PATH });
 
   test.beforeAll(async ({ browser }) => {
-    const context = await browser.newContext({ storageState: undefined });
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
     await signInAs(page, EMPLOYEE_EMAIL);
     await context.storageState({ path: EXCHANGE_LOG_REFRESH_STORAGE_STATE_PATH });
@@ -608,7 +608,7 @@ test.describe("Settlement preview live-refresh when exchange log is edited", () 
   test.use({ storageState: EXCHANGE_LOG_EDIT_REFRESH_STORAGE_STATE_PATH });
 
   test.beforeAll(async ({ browser }) => {
-    const context = await browser.newContext({ storageState: undefined });
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
     await signInAs(page, EMPLOYEE_EMAIL);
     await context.storageState({ path: EXCHANGE_LOG_EDIT_REFRESH_STORAGE_STATE_PATH });

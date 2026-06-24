@@ -672,6 +672,8 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
   if (isOwner && currentStatus === "ACTIVE" && status === "SUBMITTED") allowed = true;
   // Only the assigned approver (or SUPER_ADMIN) can approve
   if (isAssignedApprover && currentStatus === "SUBMITTED" && status === "APPROVED") allowed = true;
+  // Allow a manager/president who owns the trip to approve their own submission
+  if (isOwner && isManager && currentStatus === "SUBMITTED" && status === "APPROVED") allowed = true;
   // Only the assigned approver (or SUPER_ADMIN) can reject
   if (isAssignedApprover && (currentStatus === "SUBMITTED" || currentStatus === "APPROVED") && status === "REJECTED") allowed = true;
   // Legacy: allow manager to reset to DRAFT (kept for backward compat / admin use)

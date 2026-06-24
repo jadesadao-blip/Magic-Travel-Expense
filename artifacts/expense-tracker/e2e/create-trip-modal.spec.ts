@@ -24,7 +24,7 @@ test.describe("Create trip modal", () => {
   test.use({ storageState: STORAGE_STATE_PATH });
 
   test.beforeAll(async ({ browser }) => {
-    const context = await browser.newContext();
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
     await signInAs(page, EMPLOYEE_EMAIL);
     await context.storageState({ path: STORAGE_STATE_PATH });
@@ -35,9 +35,9 @@ test.describe("Create trip modal", () => {
     page,
   }) => {
     await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
-    await page.waitForURL("**/dashboard", { timeout: 20_000 });
+    await page.waitForURL("**/dashboard", { timeout: 45_000 });
 
-    await expect(page.getByTestId("btn-new-trip")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("btn-new-trip")).toBeVisible({ timeout: 45_000 });
 
     await page.getByTestId("btn-new-trip").click();
 
@@ -53,24 +53,24 @@ test.describe("Create trip modal", () => {
     page,
   }) => {
     await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
-    await page.waitForURL("**/dashboard", { timeout: 20_000 });
+    await page.waitForURL("**/dashboard", { timeout: 45_000 });
 
-    await expect(page.getByTestId("btn-new-trip")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("btn-new-trip")).toBeVisible({ timeout: 45_000 });
     await page.getByTestId("btn-new-trip").click();
 
     await expect(page.getByRole("dialog")).toBeVisible({ timeout: 10_000 });
 
     await page.getByRole("button", { name: /ປ້ອນຂໍ້ມູນເອງ/ }).click();
 
-    await page.waitForURL("**/trips/new", { timeout: 20_000 });
+    await page.waitForURL("**/trips/new", { timeout: 45_000 });
     await expect(page.getByPlaceholder("ເຊັ່ນ: ໄປວຽກຫຼວງພະບາງ")).toBeVisible();
   });
 
   test("selecting Template shows the template list step", async ({ page }) => {
     await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
-    await page.waitForURL("**/dashboard", { timeout: 20_000 });
+    await page.waitForURL("**/dashboard", { timeout: 45_000 });
 
-    await expect(page.getByTestId("btn-new-trip")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("btn-new-trip")).toBeVisible({ timeout: 45_000 });
     await page.getByTestId("btn-new-trip").click();
 
     await expect(page.getByRole("dialog")).toBeVisible({ timeout: 10_000 });
@@ -92,9 +92,9 @@ test.describe("Create trip modal", () => {
     page,
   }) => {
     await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
-    await page.waitForURL("**/dashboard", { timeout: 20_000 });
+    await page.waitForURL("**/dashboard", { timeout: 45_000 });
 
-    await expect(page.getByTestId("btn-new-trip")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("btn-new-trip")).toBeVisible({ timeout: 45_000 });
     await page.getByTestId("btn-new-trip").click();
 
     await expect(page.getByRole("dialog")).toBeVisible({ timeout: 10_000 });
@@ -114,9 +114,9 @@ test.describe("Create trip modal", () => {
     page,
   }) => {
     await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
-    await page.waitForURL("**/dashboard", { timeout: 20_000 });
+    await page.waitForURL("**/dashboard", { timeout: 45_000 });
 
-    await expect(page.getByTestId("btn-new-trip")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("btn-new-trip")).toBeVisible({ timeout: 45_000 });
     await page.getByTestId("btn-new-trip").click();
 
     await expect(page.getByRole("dialog")).toBeVisible({ timeout: 10_000 });
@@ -139,9 +139,9 @@ test.describe("Create trip modal", () => {
     page,
   }) => {
     await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
-    await page.waitForURL("**/dashboard", { timeout: 20_000 });
+    await page.waitForURL("**/dashboard", { timeout: 45_000 });
 
-    await expect(page.getByTestId("btn-new-trip")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("btn-new-trip")).toBeVisible({ timeout: 45_000 });
     await page.getByTestId("btn-new-trip").click();
 
     await expect(page.getByRole("dialog")).toBeVisible({ timeout: 10_000 });

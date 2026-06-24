@@ -29,7 +29,7 @@ import { apiFetch, createTrip, addExpenseViaFab } from "./helpers";
  * performed in beforeAll and reused across tests via storageState.
  *
  * NOTE on `storageState: undefined` in beforeAll:
- *   `test.use({ storageState })` is inherited by `browser.newContext()` even
+ *   `test.use({ storageState })` is inherited by `browser.newContext({ storageState: { cookies: [], origins: [] } })` even
  *   inside beforeAll.  Passing `{ storageState: undefined }` overrides it so
  *   the context is created without trying to read a file that doesn't exist
  *   yet on the first run.
@@ -51,7 +51,7 @@ test.describe("Daily expense drill-down", () => {
   test.use({ storageState: STORAGE_STATE_PATH });
 
   test.beforeAll(async ({ browser }) => {
-    const context = await browser.newContext({ storageState: undefined });
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
     await signInAs(page, EMPLOYEE_EMAIL);
     await context.storageState({ path: STORAGE_STATE_PATH });

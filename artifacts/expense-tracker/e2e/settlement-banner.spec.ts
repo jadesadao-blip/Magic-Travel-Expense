@@ -182,7 +182,7 @@ function parseMoney(text: string | null): number {
 
 async function readMoney(page: Page, testId: string): Promise<number> {
   const el = page.getByTestId(testId);
-  await expect(el, `${testId} should be visible`).toBeVisible({ timeout: 20_000 });
+  await expect(el, `${testId} should be visible`).toBeVisible({ timeout: 45_000 });
   return parseMoney(await el.innerText());
 }
 
@@ -203,7 +203,7 @@ test.describe("Settlement banner", () => {
   test.use({ storageState: STORAGE_STATE_PATH });
 
   test.beforeAll(async ({ browser }) => {
-    const context = await browser.newContext();
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
     await signInAs(page, SUPER_ADMIN_EMAIL);
     await context.storageState({ path: STORAGE_STATE_PATH });

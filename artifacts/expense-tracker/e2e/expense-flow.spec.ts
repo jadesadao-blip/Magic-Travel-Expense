@@ -28,7 +28,7 @@ test.describe("Expense flow", () => {
   test.use({ storageState: STORAGE_STATE_PATH });
 
   test.beforeAll(async ({ browser }) => {
-    const context = await browser.newContext();
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
     await signInAs(page, EMPLOYEE_EMAIL);
     await context.storageState({ path: STORAGE_STATE_PATH });
@@ -47,7 +47,7 @@ test.describe("Expense flow", () => {
 
     try {
       await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
-      await page.waitForURL("**/dashboard", { timeout: 20_000 });
+      await page.waitForURL("**/dashboard", { timeout: 45_000 });
 
       await page.getByTestId("fab-add-expense-global").click();
 
@@ -67,7 +67,7 @@ test.describe("Expense flow", () => {
       await page.getByRole("option").first().click();
       await page.getByTestId("button-save-expense").click();
 
-      await expect(page.getByTestId("button-save-expense")).toBeHidden({ timeout: 20_000 });
+      await expect(page.getByTestId("button-save-expense")).toBeHidden({ timeout: 45_000 });
     } finally {
       await apiFetch(page, "DELETE", `/trips/${tripId1}`);
       await apiFetch(page, "DELETE", `/trips/${tripId2}`);
@@ -83,7 +83,7 @@ test.describe("Expense flow", () => {
       const description = `Lunch ${Date.now()}`;
       await addExpenseViaFab(page, description, String(EXPENSE_AMOUNT));
 
-      await expect(page.getByText(description)).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByText(description).first()).toBeVisible({ timeout: 45_000 });
       await expect(page.getByText(/ມື້ທີ/).first()).toBeVisible();
       await expect(page.getByText(new RegExp(EXPENSE_AMOUNT_TEXT)).first()).toBeVisible();
 
@@ -92,8 +92,8 @@ test.describe("Expense flow", () => {
       await expect(page.getByText(new RegExp(EXPENSE_AMOUNT_TEXT)).first()).toBeVisible();
 
       await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
-      await page.waitForURL("**/dashboard", { timeout: 20_000 });
-      await expect(page.getByText(tripName)).toBeVisible({ timeout: 20_000 });
+      await page.waitForURL("**/dashboard", { timeout: 45_000 });
+      await expect(page.getByText(tripName)).toBeVisible({ timeout: 45_000 });
     } finally {
       await apiFetch(page, "DELETE", `/trips/${tripId}`);
     }

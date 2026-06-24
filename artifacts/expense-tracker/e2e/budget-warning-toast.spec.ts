@@ -42,23 +42,18 @@ async function apiFetch<T>(
   path: string,
   body?: unknown,
 ): Promise<{ status: number; json: T | null }> {
-  return page.evaluate(
-    async ({ method, path, body }) => {
-      const res = await fetch(`/api${path}`, {
-        method,
-        headers: body ? { "Content-Type": "application/json" } : undefined,
-        body: body ? JSON.stringify(body) : undefined,
-      });
-      let json: unknown = null;
-      try {
-        json = await res.json();
-      } catch {
-        json = null;
-      }
-      return { status: res.status, json } as { status: number; json: T | null };
-    },
-    { method, path, body },
-  );
+  const response = await page.request.fetch(`/api${path}`, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    data: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  let json: T | null = null;
+  try {
+    json = (await response.json()) as T;
+  } catch {
+    json = null;
+  }
+  return { status: response.status(), json };
 }
 
 async function createTripWithSmallBudget(
@@ -91,7 +86,7 @@ async function createTripWithSmallBudget(
 
 async function openModalAndSelectCategory(page: Page): Promise<void> {
   await expect(page.getByTestId("fab-add-expense-global")).toBeVisible({
-    timeout: 20_000,
+    timeout: 45_000,
   });
   await page.getByTestId("fab-add-expense-global").click();
   await expect(page.getByTestId("button-save-expense")).toBeVisible({
@@ -108,7 +103,7 @@ test.describe("Budget warning toast", () => {
   test.use({ storageState: STORAGE_STATE_PATH });
 
   test.beforeAll(async ({ browser }) => {
-    const context = await browser.newContext();
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
     await signInAs(page, EMPLOYEE_EMAIL);
     await context.storageState({ path: STORAGE_STATE_PATH });
@@ -130,7 +125,7 @@ test.describe("Budget warning toast", () => {
         await page.getByTestId("button-save-expense").click();
 
         await expect(page.getByTestId("button-save-expense")).toBeHidden({
-          timeout: 20_000,
+          timeout: 45_000,
         });
 
         await expect(page.getByText(TOAST_TITLE, { exact: true }).first()).toBeVisible({
@@ -157,7 +152,7 @@ test.describe("Budget warning toast", () => {
         await page.getByTestId("button-save-expense").click();
 
         await expect(page.getByTestId("button-save-expense")).toBeHidden({
-          timeout: 20_000,
+          timeout: 45_000,
         });
 
         await expect(page.getByText(TOAST_TITLE, { exact: true }).first()).toBeVisible({
@@ -186,7 +181,7 @@ test.describe("Budget warning toast", () => {
         await page.getByTestId("button-save-expense").click();
 
         await expect(page.getByTestId("button-save-expense")).toBeHidden({
-          timeout: 20_000,
+          timeout: 45_000,
         });
 
         await expect(page.getByText("ບັນທຶກສຳເລັດ").first()).toBeVisible({

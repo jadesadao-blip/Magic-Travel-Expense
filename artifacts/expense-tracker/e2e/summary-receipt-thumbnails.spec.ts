@@ -96,11 +96,11 @@ async function setupTripWithExpenses(page: Parameters<Parameters<typeof test>[1]
     buffer: PNG_1X1,
   });
   await expect(dialog.getByAltText("receipt")).toBeVisible();
-  await expect(page.getByTestId("button-save-expense")).toBeEnabled({ timeout: 20_000 });
+  await expect(page.getByTestId("button-save-expense")).toBeEnabled({ timeout: 45_000 });
   await page.getByTestId("input-description").fill("ຄ່າອາຫານ (ມີໃບບິນ)");
   await page.getByTestId("input-amount").fill("50000");
   await page.getByTestId("button-save-expense").click();
-  await expect(dialog.getByText("ຟອມບັນທຶກງົບປະມານ")).toBeHidden({ timeout: 20_000 });
+  await expect(dialog.getByText("ຟອມບັນທຶກງົບປະມານ")).toBeHidden({ timeout: 45_000 });
 
   // ── Expense 2: no receipt ──────────────────────────────────────────────────
   await addExpenseViaFab(page, "ຄ່າອາຫານ (ບໍ່ມີໃບບິນ)", "30000");
@@ -134,7 +134,7 @@ test.describe("Summary receipt thumbnails", () => {
 
   test.beforeAll(async ({ browser }) => {
     // DEV-only guard — skip on production bundles.
-    const context = await browser.newContext();
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
     await page.goto("/sign-in", { waitUntil: "domcontentloaded" });
     const devPanelVisible = await page

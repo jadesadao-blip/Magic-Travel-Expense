@@ -9,6 +9,7 @@ import {
   getGetTripTimelineQueryKey,
   getGetDashboardQueryKey,
   getGetTripSummaryQueryKey,
+  getGetSettlementPreviewQueryKey,
   getListExchangeLogsQueryKey,
   type TripDetail,
   type AttachmentInput,
@@ -211,6 +212,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
         queryClient.invalidateQueries({ queryKey: getGetTripQueryKey(trip.id) });
         queryClient.invalidateQueries({ queryKey: getGetTripTimelineQueryKey(trip.id) });
         queryClient.invalidateQueries({ queryKey: getGetTripSummaryQueryKey(trip.id) });
+        queryClient.invalidateQueries({ queryKey: getGetSettlementPreviewQueryKey(trip.id) });
         queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
         toast({ title: "ບັນທຶກສຳເລັດ", description: "ເພີ່ມຄ່າໃຊ້ຈ່າຍແລ້ວ." });
         if (data?.budgetWarning) {

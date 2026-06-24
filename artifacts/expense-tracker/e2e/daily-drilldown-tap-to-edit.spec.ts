@@ -44,7 +44,7 @@ test.describe("Daily drill-down tap-to-edit", () => {
   test.use({ storageState: STORAGE_STATE_PATH });
 
   test.beforeAll(async ({ browser }) => {
-    const context = await browser.newContext({ storageState: undefined });
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
     await signInAs(page, EMPLOYEE_EMAIL);
     await context.storageState({ path: STORAGE_STATE_PATH });
@@ -187,7 +187,7 @@ test.describe("Daily drill-down tap-to-edit", () => {
       await saveButton.click();
 
       // Modal closes on success.
-      await expect(saveButton).toBeHidden({ timeout: 20_000 });
+      await expect(saveButton).toBeHidden({ timeout: 45_000 });
 
       // The updated description should now appear in the timeline.
       await expect(

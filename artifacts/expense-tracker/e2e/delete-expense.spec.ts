@@ -27,7 +27,7 @@ test.describe("Delete expense", () => {
   test.use({ storageState: STORAGE_STATE_PATH });
 
   test.beforeAll(async ({ browser }) => {
-    const context = await browser.newContext();
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
     await signInAs(page, EMPLOYEE_EMAIL);
     await context.storageState({ path: STORAGE_STATE_PATH });
@@ -43,7 +43,7 @@ test.describe("Delete expense", () => {
       const description = `Delete Me ${Date.now()}`;
       await addExpenseViaFab(page, description, String(EXPENSE_AMOUNT));
 
-      await expect(page.getByText(description)).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByText(description).first()).toBeVisible({ timeout: 45_000 });
       await expect(
         page.getByText(new RegExp(EXPENSE_AMOUNT_TEXT)).first(),
       ).toBeVisible();
@@ -61,13 +61,13 @@ test.describe("Delete expense", () => {
       await page.getByTestId("button-delete-confirm").click();
 
       await expect(page.getByTestId("button-delete-confirm")).toBeHidden({
-        timeout: 20_000,
+        timeout: 45_000,
       });
 
-      await expect(page.getByText(description)).toBeHidden({ timeout: 20_000 });
+      await expect(page.getByText(description).first()).toBeHidden({ timeout: 45_000 });
 
       await expect(page.getByText("ຍັງບໍ່ມີຄ່າໃຊ້ຈ່າຍ")).toBeVisible({
-        timeout: 20_000,
+        timeout: 45_000,
       });
 
       await expect(

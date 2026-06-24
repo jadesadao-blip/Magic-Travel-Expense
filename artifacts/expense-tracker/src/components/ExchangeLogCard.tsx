@@ -17,6 +17,7 @@ import {
   getGetSettlementPreviewQueryKey,
   useGetTripSummary,
   getGetTripSummaryQueryKey,
+  useGetTrip,
 } from "@workspace/api-client-react";
 import type { ExchangeLog, ExchangeLogSummaryItem } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -26,6 +27,7 @@ import {
 } from "@/components/ui/dialog";
 import { storageUrl } from "@/lib/storage";
 import { useToast } from "@/hooks/use-toast";
+import EditExpenseModal from "@/components/EditExpenseModal";
 
 function parseReceiptUrls(raw: string | null | undefined): string[] {
   if (!raw) return [];
@@ -1042,6 +1044,12 @@ function BalanceSummaryCard({ tripId, tripStatus, hasExchangeLogs }: { tripId: n
     query: { queryKey: getGetTripSummaryQueryKey(tripId), refetchInterval: 30_000 },
   });
 
+  const queryClient = useQueryClient();
+  const { data: tripData } = useGetTrip(tripId);
+  const [expandedDays, setExpandedDays] = useState<Set<number>>(new Set());
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [editingExpense, setEditingExpense] = useState<Record<string, any> | null>(null);
+
   const settlementRefresh = useLastRefreshed(isPreviewFetching, previewUpdatedAt ?? 0);
 
   const stored = isCleared ? summaryData?.settlement ?? null : null;
@@ -1094,8 +1102,9 @@ function BalanceSummaryCard({ tripId, tripStatus, hasExchangeLogs }: { tripId: n
   }
 
   const hasSettlement = view && (view.advanceUsd > 0 || view.advanceFcy > 0);
+  const hasDailyData = summaryData?.days?.some(d => d.expenses.length > 0) ?? false;
 
-  if (!hasExchangeLogs && !hasSettlement) return null;
+  if (!hasExchangeLogs && !hasSettlement && !hasDailyData) return null;
 
   const { fcyCode } = view ?? { fcyCode: "FCY" };
   const fcySym = getCurrencySymbol(fcyCode);
@@ -1261,6 +1270,77 @@ function BalanceSummaryCard({ tripId, tripStatus, hasExchangeLogs }: { tripId: n
         </div>
       )}
 
+      {/* Daily breakdown accordion */}
+      {hasDailyData && (
+        <div data-testid="daily-breakdown" className="px-4 py-3 border-t border-border/20">
+          <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+            ລາຍຈ່າຍລາຍວັນ
+          </p>
+          {summaryData!.days!.filter(d => d.expenses.length > 0).map((day, idx) => {
+            const n = idx + 1;
+            const isExpanded = expandedDays.has(day.dayNumber);
+            return (
+              <div key={day.dayNumber} data-testid={`daily-row-${n}`} className="border-t border-border/10 first:border-t-0">
+                <button
+                  aria-expanded={isExpanded}
+                  onClick={() =>
+                    setExpandedDays(prev => {
+                      const next = new Set(prev);
+                      if (next.has(day.dayNumber)) next.delete(day.dayNumber);
+                      else next.add(day.dayNumber);
+                      return next;
+                    })
+                  }
+                  className="w-full flex items-center justify-between py-2 text-[11px] text-left"
+                >
+                  <span className="font-medium">ມື້ {day.dayNumber} · {day.date}</span>
+                  <span className="flex items-center gap-1">
+                    {day.dailyBudget > 0 && day.totalLak > day.dailyBudget && (
+                      <span data-testid="over-budget-badge" className="text-[9px] font-bold text-destructive border border-destructive/30 rounded px-1 py-0.5">ເກີນ</span>
+                    )}
+                    <span className="font-num font-bold tabular-nums">
+                      ₭{formatAmount(day.totalLak, "LAK")}
+                    </span>
+                  </span>
+                </button>
+                {isExpanded && (
+                  <div data-testid={`daily-row-panel-${n}`} className="pl-3 pb-2 space-y-0.5">
+                    {day.expenses.map(exp => (
+                      <button
+                        key={exp.id}
+                        aria-label={`ແກ້ໄຂ: ${exp.description}`}
+                        onClick={() => setEditingExpense(exp)}
+                        className="w-full flex items-center justify-between py-0.5 px-1 text-[11px] text-left rounded hover:bg-muted/30 transition-colors"
+                      >
+                        <span className="text-foreground/80 truncate">{exp.description}</span>
+                        <span className="font-num tabular-nums text-foreground/60 shrink-0 ml-2">
+                          ₭{formatAmount(exp.amountLak, "LAK")}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {editingExpense !== null && tripData && (
+        <EditExpenseModal
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          trip={tripData as any}
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          expense={editingExpense as any}
+          open={editingExpense !== null}
+          onOpenChange={(open) => {
+            if (!open) {
+              setEditingExpense(null);
+              void queryClient.invalidateQueries({ queryKey: getGetTripSummaryQueryKey(tripId) });
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

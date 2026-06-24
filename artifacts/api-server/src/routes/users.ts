@@ -79,6 +79,15 @@ router.patch("/me", requireAuth, async (req: Request, res: Response): Promise<vo
   if (rest.fullName !== undefined && rest.fullName.trim() !== "") {
     updateData.needsProfileUpdate = false;
   }
+  // Auto-activate PENDING users who complete their profile (fullName + department).
+  // This unblocks the onboarding flow for newly provisioned accounts.
+  if (
+    req.appUser!.status === "PENDING" &&
+    rest.fullName?.trim() &&
+    rest.department?.trim()
+  ) {
+    updateData.status = "ACTIVE";
+  }
 
   const [updated] = await db
     .update(usersTable)

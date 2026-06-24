@@ -119,7 +119,7 @@ test(
 
       await expect(
         page.getByTestId(`expense-over-budget-badge-${overExpenseId}`),
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       await expect(
         page.getByTestId(`expense-over-budget-badge-${overExpenseId}`),
@@ -142,7 +142,7 @@ test(
 
       await expect(
         page.getByTestId(`expense-over-budget-badge-${overExpenseId}`),
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       await expect(
         page.getByTestId(`expense-over-budget-badge-${safeExpenseId}`),
@@ -167,7 +167,7 @@ test(
 
       await expect(
         page.getByTestId(`expense-over-budget-badge-${overExpenseId}`),
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       await expect(
         page.getByTestId(`expense-over-budget-badge-${overExpenseId}`),

@@ -47,8 +47,16 @@ async function signInAndReachDashboard(page: Page) {
   const ticket = await createSignInTicket(testUserId);
   await signInWithTicket(page, ticket);
 
-  // Patch the user profile via the API to satisfy the onboarding gate
-  // (requires fullName + department; the Clerk user already has a name).
+  // Navigate to /dashboard first so the Clerk session cookie is fully flushed
+  // to the browser context.  signInWithTicket ends at /sign-in (it calls
+  // Clerk.setActive in JS but doesn't trigger a page navigation), so
+  // page.request.fetch calls made immediately afterwards may not yet have the
+  // session cookie set.  A full page.goto forces the browser to issue the
+  // auth-token exchange and persist the cookie before we call apiFetch.
+  await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+
+  // Patch the user profile via the API to satisfy the onboarding gate.
+  // The PENDING overlay will be visible at this point — that is expected.
   const res = await apiFetch(page, "PATCH", "/me", {
     fullName: "NoTrips TestUser",
     department: "Finance",
@@ -56,8 +64,12 @@ async function signInAndReachDashboard(page: Page) {
   // 200 = updated, 201 = created; both are success.
   expect([200, 201]).toContain(res.status);
 
+  // Navigate explicitly to /dashboard now that the user is ACTIVE.
+  // We use goto (not reload) because the initial goto above may have redirected
+  // to /onboarding (new users with no department trigger needsOnboarding).
+  // A fresh goto always lands on /dashboard for an ACTIVE user.
   await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
-  await page.waitForURL(/\/dashboard/, { timeout: 20_000 });
+  await page.waitForURL(/\/dashboard/, { timeout: 45_000 });
 }
 
 test("FAB with zero trips shows in-place dialog instead of redirecting", async ({
@@ -107,6 +119,6 @@ test("no-trips dialog CTA navigates to /trips/new", async ({ page }) => {
 
   await page.getByTestId("no-trips-create-trip-cta").click();
 
-  await page.waitForURL("**/trips/new", { timeout: 20_000 });
+  await page.waitForURL("**/trips/new", { timeout: 45_000 });
   await expect(page).toHaveURL(/\/trips\/new/);
 });

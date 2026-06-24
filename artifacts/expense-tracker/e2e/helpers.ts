@@ -20,9 +20,9 @@ export function toIso(daysFromToday: number): string {
 /**
  * Make an authenticated same-origin API call from inside the signed-in page.
  *
- * Runs via `page.evaluate` so the request inherits the browser session's
- * cookies/headers — this is the correct way to call the API as the logged-in
- * user in Playwright tests without having to manage auth tokens separately.
+ * Uses `page.request.fetch()` so the request inherits the browser context's
+ * cookies (including Clerk session) and resolves relative URLs against the
+ * configured `baseURL` — works correctly even when the page is at about:blank.
  */
 export async function apiFetch<T>(
   page: Page,
@@ -30,23 +30,18 @@ export async function apiFetch<T>(
   path: string,
   body?: unknown,
 ): Promise<{ status: number; json: T | null }> {
-  return page.evaluate(
-    async ({ method, path, body }) => {
-      const res = await fetch(`/api${path}`, {
-        method,
-        headers: body ? { "Content-Type": "application/json" } : undefined,
-        body: body ? JSON.stringify(body) : undefined,
-      });
-      let json: unknown = null;
-      try {
-        json = await res.json();
-      } catch {
-        json = null;
-      }
-      return { status: res.status, json } as { status: number; json: T | null };
-    },
-    { method, path, body },
-  );
+  const response = await page.request.fetch(`/api${path}`, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    data: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  let json: T | null = null;
+  try {
+    json = (await response.json()) as T;
+  } catch {
+    json = null;
+  }
+  return { status: response.status(), json };
 }
 
 /**
@@ -155,6 +150,6 @@ export async function addExpenseViaFab(
 
   await page.getByTestId("button-save-expense").click();
   await expect(page.getByTestId("button-save-expense")).toBeHidden({
-    timeout: 20_000,
+    timeout: 45_000,
   });
 }

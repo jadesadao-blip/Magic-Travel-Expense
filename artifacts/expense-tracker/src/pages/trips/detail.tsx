@@ -1926,10 +1926,9 @@ export default function TripDetail() {
                       {/* Progress bar */}
                       <div className="w-full h-2.5 bg-muted/40 rounded-full overflow-hidden">
                         <div
-                          className="h-full rounded-full transition-all duration-500"
+                          className={`h-full rounded-full transition-all duration-500 ${isCatOver ? "bg-destructive" : isCatWarn ? "bg-warning" : "bg-primary"}`}
                           style={{
                             width: `${perc}%`,
-                            backgroundColor: neonColor,
                             boxShadow: perc > 0 ? `0 0 8px ${neonColor}60` : "none",
                           }}
                           data-testid={`cat-bar-fill-${catN}`}

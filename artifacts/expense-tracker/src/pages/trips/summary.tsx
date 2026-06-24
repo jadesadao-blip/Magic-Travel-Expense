@@ -237,7 +237,7 @@ export default function TripSummary() {
             </div>
             <div className="grid grid-cols-2 gap-4 text-sm mt-6 pt-4 border-t border-border/50">
               <div>
-                <div className="text-muted-foreground mb-1">ເງິນທັງໝົດ</div>
+                <div className="text-muted-foreground mb-1">ງົບປະມານລວມ</div>
                 <div className="font-num font-bold tabular-nums">{fmtDisplay(summary.totalBudget)}</div>
                 {useDisplay && <div className="text-xs text-muted-foreground/70">≈ {formatMoney(summary.totalBudget)}</div>}
               </div>

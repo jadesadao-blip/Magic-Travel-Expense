@@ -17,7 +17,7 @@ export async function signInWithTicket(page: Page, ticket: string) {
   await page.waitForFunction(
     () => (window as unknown as { Clerk?: { loaded?: boolean } }).Clerk?.loaded === true,
     undefined,
-    { timeout: 20_000 },
+    { timeout: 90_000 },
   );
   const status = await page.evaluate(async (t) => {
     const Clerk = (window as unknown as {
@@ -51,7 +51,7 @@ export async function signOut(page: Page) {
   await page.waitForFunction(
     () => (window as unknown as { Clerk?: { loaded?: boolean } }).Clerk?.loaded === true,
     undefined,
-    { timeout: 20_000 },
+    { timeout: 90_000 },
   );
   await page.evaluate(async () => {
     const Clerk = (window as unknown as {

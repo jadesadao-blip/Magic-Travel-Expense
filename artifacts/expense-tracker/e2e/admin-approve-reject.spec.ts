@@ -98,7 +98,7 @@ test.describe("ADMIN approve and reject", () => {
   test.use({ storageState: STORAGE_STATE_PATH });
 
   test.beforeAll(async ({ browser }) => {
-    const context = await browser.newContext();
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
     await signInAs(page, ADMIN_EMAIL);
     await context.storageState({ path: STORAGE_STATE_PATH });
@@ -122,7 +122,7 @@ test.describe("ADMIN approve and reject", () => {
       await expect(
         page.getByTestId("btn-approve-trip"),
         "Approve button should be visible on a SUBMITTED trip for ADMIN",
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       await expect(
         page.getByTestId("btn-reject-trip"),
@@ -136,7 +136,7 @@ test.describe("ADMIN approve and reject", () => {
       await expect(
         page.getByTestId("trip-status-badge").filter({ hasText: "ລໍຖ້າສະສາງ" }),
         "Status badge should show APPROVED label after approval",
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       // The SUBMITTED-state approve/reject panel should no longer be present.
       await expect(
@@ -186,7 +186,7 @@ test.describe("ADMIN approve and reject", () => {
       await expect(
         page.getByTestId("btn-reject-trip"),
         "Reject button should be visible on a SUBMITTED trip for ADMIN",
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       // Open the rejection dialog.
       await page.getByTestId("btn-reject-trip").click();
@@ -214,12 +214,12 @@ test.describe("ADMIN approve and reject", () => {
       await expect(
         page.getByTestId("rejection-note-input"),
         "Rejection note dialog should close after submission",
-      ).toBeHidden({ timeout: 20_000 });
+      ).toBeHidden({ timeout: 45_000 });
 
       await expect(
         page.getByTestId("trip-status-badge").filter({ hasText: "ຕ້ອງແກ້ໄຂ" }),
         "Status badge should show REJECTED label after rejection",
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       const historyCard = page.getByTestId("trip-status-history");
       await expect(

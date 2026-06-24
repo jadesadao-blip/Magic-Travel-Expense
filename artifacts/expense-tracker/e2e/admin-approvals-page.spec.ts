@@ -91,7 +91,7 @@ test.describe("ADMIN approvals page", () => {
   test.use({ storageState: STORAGE_STATE_PATH });
 
   test.beforeAll(async ({ browser }) => {
-    const context = await browser.newContext();
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
     await signInAs(page, ADMIN_EMAIL);
     await context.storageState({ path: STORAGE_STATE_PATH });
@@ -110,13 +110,13 @@ test.describe("ADMIN approvals page", () => {
       await expect(
         page.getByRole("heading", { name: "ການອະນຸມັດ" }),
         "Approvals page heading should be visible",
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       const tripRow = page.getByTestId(`approval-row-${tripId}`);
       await expect(
         tripRow,
         `Approval row for trip ${tripId} should be visible in the queue`,
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       await expect(
         tripRow.getByText(tripName),
@@ -131,7 +131,7 @@ test.describe("ADMIN approvals page", () => {
       await expect(
         page.getByTestId("btn-approve-trip"),
         "Approve button should be visible after navigating from the approvals list",
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       await expect(
         page.getByTestId("btn-reject-trip"),
@@ -156,12 +156,12 @@ test.describe("ADMIN approvals page", () => {
       await expect(
         page.getByRole("heading", { name: "ການອະນຸມັດ" }),
         "Approvals page heading should be visible",
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       await expect(
         page.getByTestId(`approval-row-${trip1.tripId}`),
         `Row for trip ${trip1.tripId} should be visible`,
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       await expect(
         page.getByTestId(`approval-row-${trip2.tripId}`),
@@ -170,7 +170,7 @@ test.describe("ADMIN approvals page", () => {
 
       const subtitle = page.getByText(/ລາຍການລໍຖ້າການອະນຸມັດ/);
       await expect(subtitle, "Subtitle should be visible").toBeVisible({
-        timeout: 20_000,
+        timeout: 45_000,
       });
       const subtitleText = await subtitle.innerText();
 
@@ -210,7 +210,7 @@ test.describe("ADMIN approvals page", () => {
     await expect(
       page.getByRole("heading", { name: "ການອະນຸມັດ" }),
       "Approvals page heading should be visible",
-    ).toBeVisible({ timeout: 20_000 });
+    ).toBeVisible({ timeout: 45_000 });
 
     const existingRowIds = await page
       .locator("[data-testid^='approval-row-']")
@@ -234,12 +234,12 @@ test.describe("ADMIN approvals page", () => {
       await expect(
         page.getByRole("heading", { name: "ການອະນຸມັດ" }),
         "Approvals page heading should be visible after reload",
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       await expect(
         page.getByRole("heading", { name: "ບໍ່ມີລາຍການລໍຖ້າ" }),
         "Empty-state heading 'ບໍ່ມີລາຍການລໍຖ້າ' should appear when no trips are pending",
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       await expect(
         page.locator(".bg-success\\/10"),
@@ -275,13 +275,13 @@ test.describe("ADMIN approvals page", () => {
       await expect(
         page.getByRole("heading", { name: "ການອະນຸມັດ" }),
         "Approvals page heading should be visible",
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       const tripRow = page.getByTestId(`approval-row-${tripId}`);
       await expect(
         tripRow,
         `Approval row for trip ${tripId} should be in the queue`,
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       await expect(
         tripRow.getByText(tripName),
@@ -296,20 +296,20 @@ test.describe("ADMIN approvals page", () => {
       await expect(
         page.getByTestId("btn-approve-trip"),
         "Approve button should be visible on the SUBMITTED trip detail page",
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       await page.getByTestId("btn-approve-trip").click();
 
       await expect(
         page.getByTestId("trip-status-badge").filter({ hasText: "ລໍຖ້າສະສາງ" }),
         "Status badge should show APPROVED label after approving from the queue",
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       await page.goto("/approvals", { waitUntil: "domcontentloaded" });
       await expect(
         page.getByRole("heading", { name: "ການອະນຸມັດ" }),
         "Approvals page heading should be visible after navigating back",
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       await expect(
         page.getByTestId(`approval-row-${tripId}`),
@@ -337,12 +337,12 @@ test.describe("ADMIN approvals page", () => {
       await expect(
         page.getByRole("heading", { name: "ການອະນຸມັດ" }),
         "Approvals heading should be visible",
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       await expect(
         page.getByTestId(`approval-row-${tripId}`),
         `Approval row for trip ${tripId} should be visible before action`,
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       const subtitleBefore = page.getByText(/ລາຍການລໍຖ້າການອະນຸມັດ/);
       await expect(subtitleBefore, "Subtitle should be visible").toBeVisible();
@@ -371,7 +371,7 @@ test.describe("ADMIN approvals page", () => {
       await expect(
         page.getByRole("heading", { name: "ການອະນຸມັດ" }),
         "Approvals heading should still be visible after reload",
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       await expect(
         page.getByTestId(`approval-row-${tripId}`),
@@ -422,7 +422,7 @@ test.describe("ADMIN approvals page", () => {
       await expect(
         page.getByTestId("btn-approve-trip"),
         "Approve button should be visible on the SUBMITTED trip detail page",
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       // Read the current sidebar badge count.  The badge element is only rendered
       // when count > 0; if there happen to be zero other pending trips the seeded
@@ -448,7 +448,7 @@ test.describe("ADMIN approvals page", () => {
       await expect(
         page.getByTestId("trip-status-badge").filter({ hasText: "ລໍຖ້າສະສາງ" }),
         "Trip status badge should switch to APPROVED after clicking Approve",
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       // ── Assert the sidebar badge dropped — no page.goto() / reload ────────
       if (countBefore === 1) {
@@ -485,13 +485,13 @@ test.describe("ADMIN approvals page", () => {
       await expect(
         page.getByRole("heading", { name: "ການອະນຸມັດ" }),
         "Approvals page heading should be visible",
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       const tripRow = page.getByTestId(`approval-row-${tripId}`);
       await expect(
         tripRow,
         `Approval row for trip ${tripId} should be in the queue`,
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       await expect(
         tripRow.getByText(tripName),
@@ -506,7 +506,7 @@ test.describe("ADMIN approvals page", () => {
       await expect(
         page.getByTestId("btn-reject-trip"),
         "Reject button should be visible on the SUBMITTED trip detail page",
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       await page.getByTestId("btn-reject-trip").click();
 
@@ -533,18 +533,18 @@ test.describe("ADMIN approvals page", () => {
       await expect(
         page.getByTestId("rejection-note-input"),
         "Rejection note dialog should close after submission",
-      ).toBeHidden({ timeout: 20_000 });
+      ).toBeHidden({ timeout: 45_000 });
 
       await expect(
         page.getByTestId("trip-status-badge").filter({ hasText: "ຕ້ອງແກ້ໄຂ" }),
         "Status badge should show REJECTED label after rejecting from the queue",
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       await page.goto("/approvals", { waitUntil: "domcontentloaded" });
       await expect(
         page.getByRole("heading", { name: "ການອະນຸມັດ" }),
         "Approvals page heading should be visible after navigating back",
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible({ timeout: 45_000 });
 
       await expect(
         page.getByTestId(`approval-row-${tripId}`),

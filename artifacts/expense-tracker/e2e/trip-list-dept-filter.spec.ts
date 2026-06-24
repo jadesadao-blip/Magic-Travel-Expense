@@ -115,7 +115,7 @@ test.describe("Trip list — department filter", () => {
       // ── Navigate to trips list ─────────────────────────────────────────────
       await page.goto("/trips", { waitUntil: "domcontentloaded" });
       await expect(page.getByTestId("filter-chip-all")).toBeVisible({
-        timeout: 20_000,
+        timeout: 45_000,
       });
 
       const deptInput = page.getByTestId("input-dept-filter");

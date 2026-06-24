@@ -96,7 +96,7 @@ test.describe("RefreshIndicator + useRefetchIndicator — trip detail page", () 
   test.use({ storageState: STORAGE_STATE_PATH });
 
   test.beforeAll(async ({ browser }) => {
-    const context = await browser.newContext({ storageState: undefined });
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
     await signInAs(page, EMPLOYEE_EMAIL);
     await context.storageState({ path: STORAGE_STATE_PATH });
@@ -170,7 +170,7 @@ test.describe("RefreshIndicator + useRefetchIndicator — trip detail page", () 
 
       // Modal closes once the update mutation resolves; the invalidation-driven
       // trip refetch (delayed 1 s in Phase 2) starts right after.
-      await expect(saveButton).toBeHidden({ timeout: 20_000 });
+      await expect(saveButton).toBeHidden({ timeout: 45_000 });
 
       // ── Assert: spinner appears while the trip refetch is in-flight ──────────
       await expect(spinner).toBeVisible({ timeout: 5_000 });

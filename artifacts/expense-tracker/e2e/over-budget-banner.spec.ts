@@ -147,7 +147,7 @@ test(
 
       const banner = page.getByTestId("over-budget-banner");
 
-      await expect(banner).toBeVisible({ timeout: 20_000 });
+      await expect(banner).toBeVisible({ timeout: 45_000 });
       await expect(banner).toContainText(OVER_CAT_NAME);
     } finally {
       await apiFetch(page, "DELETE", `/trips/${tripId}`);
@@ -167,7 +167,7 @@ test(
 
       const banner = page.getByTestId("over-budget-banner");
 
-      await expect(banner).toBeVisible({ timeout: 20_000 });
+      await expect(banner).toBeVisible({ timeout: 45_000 });
       await expect(banner).not.toContainText(SAFE_CAT_NAME);
     } finally {
       await apiFetch(page, "DELETE", `/trips/${tripId}`);
@@ -186,7 +186,7 @@ test(
       await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
       await expect(page.getByRole("heading", { name: tripName })).toBeVisible({
-        timeout: 20_000,
+        timeout: 45_000,
       });
 
       await expect(page.getByTestId("over-budget-banner")).not.toBeVisible();
@@ -252,7 +252,7 @@ test(
 
       const banner = page.getByTestId("over-budget-banner");
 
-      await expect(banner).toBeVisible({ timeout: 20_000 });
+      await expect(banner).toBeVisible({ timeout: 45_000 });
       await expect(banner).toContainText(OVER_CAT_NAME);
       await expect(banner).toContainText(SECOND_OVER_CAT);
       await expect(banner).not.toContainText(SAFE_CAT_NAME);

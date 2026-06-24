@@ -54,7 +54,7 @@ test.describe("Receipt upload", () => {
   test.beforeAll(async ({ browser }) => {
     // The DEV quick-login panel (and thus this whole flow) only exists in a dev
     // build — skip on a production bundle so the suite stays dev/CI-only.
-    const context = await browser.newContext();
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
     await page.goto("/sign-in", { waitUntil: "domcontentloaded" });
     const devPanelVisible = await page
@@ -122,7 +122,7 @@ test.describe("Receipt upload", () => {
       // (disabled while uploading) becomes enabled — i.e. the attachment is set.
       await expect(dialog.getByAltText("receipt")).toBeVisible();
       await expect(page.getByTestId("button-save-expense")).toBeEnabled({
-        timeout: 20_000,
+        timeout: 45_000,
       });
 
       // Fill the required fields and save.
@@ -132,7 +132,7 @@ test.describe("Receipt upload", () => {
 
       // Modal closes on success.
       await expect(dialog.getByText("ຟອມບັນທຶກງົບປະມານ")).toBeHidden({
-        timeout: 20_000,
+        timeout: 45_000,
       });
 
       // Resolve the created expense + attachment ids from the timeline API.

@@ -53,23 +53,18 @@ async function apiFetch<T>(
   path: string,
   body?: unknown,
 ): Promise<{ status: number; json: T | null }> {
-  return page.evaluate(
-    async ({ method, path, body }) => {
-      const res = await fetch(`/api${path}`, {
-        method,
-        headers: body ? { "Content-Type": "application/json" } : undefined,
-        body: body ? JSON.stringify(body) : undefined,
-      });
-      let json: unknown = null;
-      try {
-        json = await res.json();
-      } catch {
-        json = null;
-      }
-      return { status: res.status, json } as { status: number; json: T | null };
-    },
-    { method, path, body },
-  );
+  const response = await page.request.fetch(`/api${path}`, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    data: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  let json: T | null = null;
+  try {
+    json = (await response.json()) as T;
+  } catch {
+    json = null;
+  }
+  return { status: response.status(), json };
 }
 
 async function createTrip(page: Page): Promise<number> {
@@ -154,7 +149,7 @@ test.describe("Budget indicators", () => {
   test.use({ storageState: STORAGE_STATE_PATH });
 
   test.beforeAll(async ({ browser }) => {
-    const context = await browser.newContext();
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
     await signInAs(page, EMPLOYEE_EMAIL);
     await context.storageState({ path: STORAGE_STATE_PATH });
@@ -172,7 +167,7 @@ test.describe("Budget indicators", () => {
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
         await expect(page.getByTestId("day-status-dot-1")).toBeVisible({
-          timeout: 20_000,
+          timeout: 45_000,
         });
 
         await expect(page.getByTestId("day-status-dot-1")).toHaveClass(
@@ -201,7 +196,7 @@ test.describe("Budget indicators", () => {
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
         await expect(page.getByTestId("day-status-dot-1")).toBeVisible({
-          timeout: 20_000,
+          timeout: 45_000,
         });
 
         await expect(page.getByTestId("day-remaining-1")).toContainText("500K₭");
@@ -224,7 +219,7 @@ test.describe("Budget indicators", () => {
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
         await expect(page.getByTestId("day-status-dot-1")).toBeVisible({
-          timeout: 20_000,
+          timeout: 45_000,
         });
 
         await expect(
@@ -253,7 +248,7 @@ test.describe("Budget indicators", () => {
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
         await expect(page.getByTestId("day-status-dot-1")).toBeVisible({
-          timeout: 20_000,
+          timeout: 45_000,
         });
 
         await expect(page.getByTestId("day-status-dot-1")).toHaveClass(
@@ -299,7 +294,7 @@ test.describe("Budget indicators", () => {
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
         await expect(page.getByTestId("cat-bar-fill-1")).toBeVisible({
-          timeout: 20_000,
+          timeout: 45_000,
         });
 
         await expect(page.getByTestId("cat-bar-fill-1")).toHaveClass(/bg-primary/);
@@ -325,7 +320,7 @@ test.describe("Budget indicators", () => {
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
         await expect(page.getByTestId("cat-bar-fill-1")).toBeVisible({
-          timeout: 20_000,
+          timeout: 45_000,
         });
 
         await expect(page.getByTestId("cat-remaining-1")).toContainText("500,000");
@@ -349,7 +344,7 @@ test.describe("Budget indicators", () => {
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
         await expect(page.getByTestId("cat-bar-fill-1")).toBeVisible({
-          timeout: 20_000,
+          timeout: 45_000,
         });
 
         await expect(page.getByTestId("cat-bar-fill-1")).toHaveAttribute(
@@ -382,7 +377,7 @@ test.describe("Budget indicators", () => {
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
         await expect(page.getByTestId("cat-bar-fill-1")).toBeVisible({
-          timeout: 20_000,
+          timeout: 45_000,
         });
 
         await expect(page.getByTestId("cat-bar-fill-1")).toHaveClass(/bg-primary/);

@@ -38,7 +38,7 @@ async function signInWithTicket(page: Page, ticket: string) {
   await page.waitForFunction(
     () => (window as unknown as { Clerk?: { loaded?: boolean } }).Clerk?.loaded === true,
     undefined,
-    { timeout: 20_000 },
+    { timeout: 45_000 },
   );
   const status = await page.evaluate(async (t) => {
     const Clerk = (window as unknown as {
@@ -68,7 +68,7 @@ for (const { role, email, label } of TEST_USERS) {
     // The authenticated session lands on the dashboard (not bounced to /sign-in
     // by the route guard).
     await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
-    await page.waitForURL("**/dashboard", { timeout: 20_000 });
+    await page.waitForURL("**/dashboard", { timeout: 45_000 });
     await expect(page.getByTestId("nav-desktop-dashboard")).toBeVisible();
 
     // "Correct role shown": the settings page renders the signed-in user's role.
