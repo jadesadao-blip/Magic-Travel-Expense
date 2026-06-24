@@ -403,6 +403,81 @@ describe("generatePerDiemExpenses() — budget category lookup", () => {
     expect(inserts).toHaveLength(1);
     expect(inserts[0].participantUserId).toBe(2);
   });
+
+  // -------------------------------------------------------------------------
+  // Guest participant idempotency
+  // External guests have userId = null, so existingParticipantIds (a Set<number>)
+  // can never match them. A dedicated flag tracks whether any null row exists.
+  // -------------------------------------------------------------------------
+
+  it("generates a per-diem row for a guest participant when no existing null row is present", async () => {
+    const guestTrip = makeTripRow({
+      participants: [
+        { userId: null, userName: "ທ. ແຂກ", role: "EMPLOYEE", accommodationRate: 0, perDiemRate: 150_000, levelNumber: 3 },
+      ],
+    });
+    // Guest trip: userIds is empty → no usersTable or employeeLevelsTable select;
+    // queue slots are: trip, categories, existingRows.
+    state.selectQueue = [
+      [guestTrip],
+      [{ id: 55, categoryName: "ອັດຕາກິນຊ່ວຍພະນັກງານ" }],
+      [], // existingRows — no prior auto-generated row
+    ];
+
+    const count = await generatePerDiemExpenses(10);
+
+    expect(count).toBe(1);
+    expect(state.insertCallCount).toBe(1);
+
+    const inserts = state.insertedValues as Array<{ participantUserId: number | null }>;
+    expect(inserts).toHaveLength(1);
+    expect(inserts[0].participantUserId).toBeNull();
+  });
+
+  it("skips a guest participant when an existing auto-generated row with participantUserId = null is present", async () => {
+    const guestTrip = makeTripRow({
+      participants: [
+        { userId: null, userName: "ທ. ແຂກ", role: "EMPLOYEE", accommodationRate: 0, perDiemRate: 150_000, levelNumber: 3 },
+      ],
+    });
+    state.selectQueue = [
+      [guestTrip],
+      [{ id: 55, categoryName: "ອັດຕາກິນຊ່ວຍພະນັກງານ" }],
+      [{ participantUserId: null }], // existing guest row → guard should fire
+    ];
+
+    const count = await generatePerDiemExpenses(10);
+
+    expect(count).toBe(0);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("skips all guests but still generates for uncovered employees when a null existing row is present", async () => {
+    const mixedTrip = makeTripRow({
+      participants: [
+        { userId: 1, userName: "ທ. ສົມສັກ", role: "EMPLOYEE", accommodationRate: 0 },
+        { userId: null, userName: "ທ. ແຂກ", role: "EMPLOYEE", accommodationRate: 0, perDiemRate: 150_000, levelNumber: 3 },
+      ],
+    });
+    // userId=1 is present → usersTable + employeeLevelsTable selects fire.
+    // Queue: trip, categories, users, levels, existingRows.
+    state.selectQueue = [
+      [mixedTrip],
+      [{ id: 55, categoryName: "ອັດຕາກິນຊ່ວຍພະນັກງານ" }],
+      [makeUserRow({ id: 1 })],
+      [makeLevelRow({ id: 11 })],
+      [{ participantUserId: null }], // guest already covered; employee (userId=1) is NOT in the set
+    ];
+
+    const count = await generatePerDiemExpenses(10);
+
+    expect(count).toBe(1);
+    expect(state.insertCallCount).toBe(1);
+
+    const inserts = state.insertedValues as Array<{ participantUserId: number | null }>;
+    expect(inserts).toHaveLength(1);
+    expect(inserts[0].participantUserId).toBe(1); // only the employee was inserted
+  });
 });
 
 // ---------------------------------------------------------------------------

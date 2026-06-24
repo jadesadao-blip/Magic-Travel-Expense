@@ -165,13 +165,20 @@ export async function generatePerDiemExpenses(
       .map((r) => r.participantUserId)
       .filter((id): id is number => id != null),
   );
+  // Guests all share participantUserId = null, so we can't distinguish them
+  // individually. If any auto-generated row already exists with null we treat
+  // every guest as covered (inserts are always a single atomic batch).
+  const existingHasGuestRow = existingRows.some(
+    (r) => r.participantUserId == null,
+  );
 
   const inserts: InsertDailyExpense[] = [];
 
   for (const participant of participants) {
     const uid = participant.userId;
     const isGuest = uid == null;
-    if (!isGuest && existingParticipantIds.has(uid)) continue;
+    if (isGuest ? existingHasGuestRow : existingParticipantIds.has(uid))
+      continue;
 
     const userRow = !isGuest ? userMap.get(uid) : null;
     const levelId = userRow?.employeeLevelId ?? null;
