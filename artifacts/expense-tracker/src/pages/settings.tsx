@@ -146,6 +146,14 @@ export default function Settings() {
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
 
+  const [cropModalOpen, setCropModalOpen] = useState(false);
+  const [cropSrc, setCropSrc] = useState<string | null>(null);
+  const [cropOffset, setCropOffset] = useState({ x: 0, y: 0 });
+  const [cropScale, setCropScale] = useState(1);
+  const [cropNatural, setCropNatural] = useState({ w: 1, h: 1 });
+  const [cropFileRef, setCropFileRef] = useState<File | null>(null);
+  const cropDragRef = useRef<{ sx: number; sy: number; ox: number; oy: number } | null>(null);
+
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [department, setDepartment] = useState("");
@@ -173,37 +181,39 @@ export default function Settings() {
     }
   }, [user]);
 
+  const CROP_D = 280;
+
+  function getCropDisplaySize(natW: number, natH: number, scale: number) {
+    const aspect = natW / natH;
+    let dw: number, dh: number;
+    if (aspect >= 1) { dh = CROP_D; dw = dh * aspect; }
+    else { dw = CROP_D; dh = dw / aspect; }
+    dw *= scale; dh *= scale;
+    const cover = Math.max(CROP_D / dw, CROP_D / dh);
+    if (cover > 1) { dw *= cover; dh *= cover; }
+    return { dw, dh };
+  }
+
+  function clampCropOffset(ox: number, oy: number, dw: number, dh: number) {
+    const mx = Math.max(0, (dw - CROP_D) / 2);
+    const my = Math.max(0, (dh - CROP_D) / 2);
+    return { x: Math.max(-mx, Math.min(mx, ox)), y: Math.max(-my, Math.min(my, oy)) };
+  }
+
   const avatarSrc = avatarPreview
     ? avatarPreview
     : user?.avatarUrl
     ? `/api/me/avatar`
     : clerkUser?.imageUrl ?? null;
 
-  async function handleAvatarSelect(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ກະລຸນາເລືອກໄຟລ໌ຮູບພາບ" });
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ຮູບພາບຕ້ອງມີຂະໜາດບໍ່ເກີນ 5MB" });
-      return;
-    }
-
-    const localPreview = URL.createObjectURL(file);
-    setAvatarPreview(localPreview);
+  async function uploadAvatarFile(file: File, previewUrl: string) {
+    setAvatarPreview(previewUrl);
     setAvatarUploading(true);
-
     try {
       const { uploadURL, objectPath } = await requestUpload.mutateAsync({
         data: { name: file.name, size: file.size, contentType: file.type },
       });
-      await fetch(uploadURL, {
-        method: "PUT",
-        body: file,
-        headers: { "Content-Type": file.type },
-      });
+      await fetch(uploadURL, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
       const finalizeRes = await fetch("/api/me/avatar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -218,8 +228,93 @@ export default function Settings() {
       toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດອັບໂຫຼດຮູບໄດ້" });
     } finally {
       setAvatarUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
     }
+  }
+
+  function handleAvatarSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ກະລຸນາເລືອກໄຟລ໌ຮູບພາບ" });
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ຮູບພາບຕ້ອງມີຂະໜາດບໍ່ເກີນ 5MB" });
+      return;
+    }
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      setCropNatural({ w: img.naturalWidth, h: img.naturalHeight });
+      setCropSrc(url);
+      setCropFileRef(file);
+      setCropOffset({ x: 0, y: 0 });
+      setCropScale(1);
+      setCropModalOpen(true);
+    };
+    img.src = url;
+  }
+
+  function handleCropDragStart(e: React.MouseEvent) {
+    cropDragRef.current = { sx: e.clientX, sy: e.clientY, ox: cropOffset.x, oy: cropOffset.y };
+  }
+
+  function handleCropDragMove(e: React.MouseEvent) {
+    if (!cropDragRef.current) return;
+    const { dw, dh } = getCropDisplaySize(cropNatural.w, cropNatural.h, cropScale);
+    const ox = cropDragRef.current.ox + (e.clientX - cropDragRef.current.sx);
+    const oy = cropDragRef.current.oy + (e.clientY - cropDragRef.current.sy);
+    setCropOffset(clampCropOffset(ox, oy, dw, dh));
+  }
+
+  function handleCropTouchStart(e: React.TouchEvent) {
+    const t = e.touches[0];
+    cropDragRef.current = { sx: t.clientX, sy: t.clientY, ox: cropOffset.x, oy: cropOffset.y };
+  }
+
+  function handleCropTouchMove(e: React.TouchEvent) {
+    if (!cropDragRef.current) return;
+    e.preventDefault();
+    const t = e.touches[0];
+    const { dw, dh } = getCropDisplaySize(cropNatural.w, cropNatural.h, cropScale);
+    const ox = cropDragRef.current.ox + (t.clientX - cropDragRef.current.sx);
+    const oy = cropDragRef.current.oy + (t.clientY - cropDragRef.current.sy);
+    setCropOffset(clampCropOffset(ox, oy, dw, dh));
+  }
+
+  function handleCropDragEnd() {
+    cropDragRef.current = null;
+  }
+
+  function closeCropModal() {
+    setCropModalOpen(false);
+    if (cropSrc) { URL.revokeObjectURL(cropSrc); setCropSrc(null); }
+    setCropFileRef(null);
+  }
+
+  async function handleCropConfirm() {
+    if (!cropSrc || !cropFileRef) return;
+    const img = new Image();
+    img.src = cropSrc;
+    await new Promise<void>((res) => { img.onload = () => res(); img.onerror = () => res(); });
+    const OUT = 400;
+    const canvas = document.createElement("canvas");
+    canvas.width = OUT; canvas.height = OUT;
+    const ctx = canvas.getContext("2d")!;
+    ctx.beginPath();
+    ctx.arc(OUT / 2, OUT / 2, OUT / 2, 0, Math.PI * 2);
+    ctx.clip();
+    const { dw, dh } = getCropDisplaySize(cropNatural.w, cropNatural.h, cropScale);
+    const ratio = OUT / CROP_D;
+    ctx.drawImage(img, ((CROP_D - dw) / 2 + cropOffset.x) * ratio, ((CROP_D - dh) / 2 + cropOffset.y) * ratio, dw * ratio, dh * ratio);
+    canvas.toBlob(async (blob) => {
+      if (!blob) return;
+      const previewUrl = URL.createObjectURL(blob);
+      const croppedFile = new File([blob], "avatar.jpg", { type: "image/jpeg" });
+      closeCropModal();
+      await uploadAvatarFile(croppedFile, previewUrl);
+    }, "image/jpeg", 0.92);
   }
 
   async function saveProfile() {
@@ -333,6 +428,7 @@ export default function Settings() {
   const hasPasswordAuth = clerkUser?.passwordEnabled;
 
   return (
+    <>
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-10 max-w-lg">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">ໂປຣໄຟລ໌ຂອງຂ້ອຍ</h1>
@@ -583,5 +679,79 @@ export default function Settings() {
         </div>
       </SectionCard>
     </div>
+
+    {cropModalOpen && cropSrc && (() => {
+      const { dw, dh } = getCropDisplaySize(cropNatural.w, cropNatural.h, cropScale);
+      return (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          onMouseMove={handleCropDragMove}
+          onMouseUp={handleCropDragEnd}
+          onMouseLeave={handleCropDragEnd}
+        >
+          <div className="bg-card rounded-2xl p-6 w-full max-w-xs shadow-xl flex flex-col items-center gap-4">
+            <div className="text-center">
+              <h3 className="text-base font-bold">ຕັ້ງຕຳແໜ່ງຮູບໂປຣໄຟລ໌</h3>
+              <p className="text-xs text-muted-foreground mt-0.5">ລາກຮູບເພື່ອປັບຕຳແໜ່ງ</p>
+            </div>
+
+            <div
+              className="rounded-full overflow-hidden border-2 border-primary cursor-grab active:cursor-grabbing select-none shrink-0"
+              style={{ width: CROP_D, height: CROP_D, position: "relative" }}
+              onMouseDown={handleCropDragStart}
+              onTouchStart={handleCropTouchStart}
+              onTouchMove={handleCropTouchMove}
+              onTouchEnd={handleCropDragEnd}
+            >
+              <img
+                src={cropSrc}
+                draggable={false}
+                alt=""
+                style={{
+                  width: dw,
+                  height: dh,
+                  position: "absolute",
+                  left: (CROP_D - dw) / 2 + cropOffset.x,
+                  top: (CROP_D - dh) / 2 + cropOffset.y,
+                  userSelect: "none",
+                  pointerEvents: "none",
+                }}
+              />
+            </div>
+
+            <div className="w-full flex items-center gap-2 px-1">
+              <span className="text-xs text-muted-foreground w-4 text-center">−</span>
+              <input
+                type="range"
+                min={1}
+                max={3}
+                step={0.05}
+                value={cropScale}
+                className="flex-1 accent-primary h-1.5"
+                onChange={(e) => {
+                  const s = parseFloat(e.target.value);
+                  setCropScale(s);
+                  const { dw: ndw, dh: ndh } = getCropDisplaySize(cropNatural.w, cropNatural.h, s);
+                  setCropOffset((o) => clampCropOffset(o.x, o.y, ndw, ndh));
+                }}
+              />
+              <span className="text-xs text-muted-foreground w-4 text-center">+</span>
+            </div>
+
+            <div className="flex gap-2 w-full">
+              <Button variant="outline" className="flex-1" onClick={closeCropModal} disabled={avatarUploading}>
+                ຍົກເລີກ
+              </Button>
+              <Button className="flex-1" onClick={handleCropConfirm} disabled={avatarUploading}>
+                {avatarUploading
+                  ? <div className="w-4 h-4 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
+                  : "ຢືນຢັນ"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      );
+    })()}
+    </>
   );
 }
