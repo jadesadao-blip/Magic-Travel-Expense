@@ -1,26 +1,38 @@
-import { useAuth } from "@clerk/expo";
+import { useAuth, useClerk } from "@clerk/expo";
 import { Redirect } from "expo-router";
-import { ActivityIndicator, View, Text, StyleSheet } from "react-native";
+import {
+  ActivityIndicator,
+  View,
+  Text,
+  Image,
+  Pressable,
+  StyleSheet,
+  SafeAreaView,
+} from "react-native";
 import * as Linking from "expo-linking";
-import { useEffect } from "react";
+import { useState } from "react";
+
+const YELLOW = "#E8FF00";
+const BLACK = "#000000";
+
+const DEV_ROLES: Array<{ role: string; label: string; lao: string }> = [
+  { role: "EMPLOYEE", label: "EMPLOYEE", lao: "ພະນັກງານ" },
+  { role: "MANAGER", label: "PRESIDENT", lao: "ປະທານ" },
+  { role: "FINANCE", label: "FINANCE", lao: "ການເງິນ" },
+  { role: "ADMIN", label: "ADMIN", lao: "ແອດມິນ" },
+  { role: "SUPER_ADMIN", label: "SUPER_ADMIN", lao: "ສູເປີ" },
+];
 
 export default function Index() {
   const { isSignedIn, isLoaded } = useAuth();
-
-  useEffect(() => {
-    if (isLoaded && !isSignedIn) {
-      const domain = process.env.EXPO_PUBLIC_DOMAIN;
-      if (domain) {
-        Linking.openURL(`https://${domain}`);
-      }
-    }
-  }, [isLoaded, isSignedIn]);
+  const { client, setActive } = useClerk();
+  const [activeRole, setActiveRole] = useState<string | null>(null);
+  const [devLoading, setDevLoading] = useState<string | null>(null);
 
   if (!isLoaded) {
     return (
       <View style={styles.container}>
-        <ActivityIndicator color="#E8FF00" />
-        <Text style={styles.label}>ກຳລັງກວດສອບ...</Text>
+        <ActivityIndicator color={YELLOW} />
       </View>
     );
   }
@@ -29,25 +41,211 @@ export default function Index() {
     return <Redirect href="/(home)/(tabs)" />;
   }
 
+  function handleSignIn() {
+    const domain = process.env.EXPO_PUBLIC_DOMAIN;
+    if (domain) {
+      Linking.openURL(`https://${domain}`);
+    }
+  }
+
+  async function handleDevLogin(role: string) {
+    if (!client || devLoading) return;
+    setDevLoading(role);
+    try {
+      const domain = process.env.EXPO_PUBLIC_DOMAIN;
+      const base = domain ? `https://${domain}` : "";
+      const res = await fetch(`${base}/api/dev/sign-in-ticket`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        console.warn("[DevLogin] ticket error:", err);
+        return;
+      }
+      const { ticket } = await res.json();
+      const result = await client.signIn.create({ strategy: "ticket", ticket });
+      if (result.status === "complete" && result.createdSessionId) {
+        setActiveRole(role);
+        await setActive({ session: result.createdSessionId });
+      }
+    } catch (e) {
+      console.warn("[DevLogin] error:", e);
+    } finally {
+      setDevLoading(null);
+    }
+  }
+
   return (
-    <View style={styles.container}>
-      <ActivityIndicator color="#E8FF00" />
-      <Text style={styles.label}>ກຳລັງເປີດໜ້າເຂົ້າສູ່ລະບົບ...</Text>
-    </View>
+    <SafeAreaView style={styles.container}>
+      <View style={styles.content}>
+        <Image
+          source={require("../assets/icon.png")}
+          style={styles.logo}
+          resizeMode="cover"
+        />
+
+        <Text style={styles.title}>Magic Travel Expense Manager</Text>
+
+        <Text style={styles.subtitle}>
+          {"ແຈ້ງບັນທຶກຄ່າໃຊ້ຈ່າຍຕາມເດີນທາງທີ່ໄວ້ໃຈໄດ້. ບັນທຶກທຸກລາຍຈ່າຍຢ່າງຖ້ດເຈນ ແລະ ງ່າຍດາຍ."}
+        </Text>
+
+        <Pressable
+          style={({ pressed }) => [
+            styles.signInButton,
+            pressed && styles.signInButtonPressed,
+          ]}
+          onPress={handleSignIn}
+        >
+          <Text style={styles.signInText}>ເລີ້ນສູ່ລະບົບ (Sign In)</Text>
+        </Pressable>
+      </View>
+
+      {__DEV__ && (
+        <View style={styles.devSection}>
+          <Text style={styles.devLabel}>DEV · ທົດສອບ ROLE</Text>
+          <View style={styles.devButtons}>
+            {DEV_ROLES.map(({ role, label, lao }) => {
+              const isActive = activeRole === role;
+              const isLoading = devLoading === role;
+              return (
+                <Pressable
+                  key={role}
+                  style={[styles.devButton, isActive && styles.devButtonActive]}
+                  onPress={() => handleDevLogin(role)}
+                  disabled={!!devLoading}
+                >
+                  {isLoading ? (
+                    <ActivityIndicator
+                      size="small"
+                      color={isActive ? BLACK : YELLOW}
+                    />
+                  ) : (
+                    <>
+                      <Text
+                        style={[
+                          styles.devButtonLabel,
+                          isActive && styles.devButtonLabelActive,
+                        ]}
+                      >
+                        {label}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.devButtonLao,
+                          isActive && styles.devButtonLaoActive,
+                        ]}
+                      >
+                        {lao}
+                      </Text>
+                    </>
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      )}
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#000000",
+    backgroundColor: BLACK,
+  },
+  content: {
+    flex: 1,
     alignItems: "center",
     justifyContent: "center",
+    paddingHorizontal: 32,
   },
-  label: {
-    marginTop: 16,
+  logo: {
+    width: 80,
+    height: 80,
+    borderRadius: 18,
+    marginBottom: 32,
+  },
+  title: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 26,
     color: "#FFFFFF",
+    textAlign: "center",
+    marginBottom: 16,
+    lineHeight: 34,
+  },
+  subtitle: {
+    fontFamily: "NotoSansLao_400Regular",
     fontSize: 14,
-    opacity: 0.7,
+    color: "#AAAAAA",
+    textAlign: "center",
+    lineHeight: 22,
+    marginBottom: 48,
+  },
+  signInButton: {
+    backgroundColor: YELLOW,
+    paddingVertical: 14,
+    paddingHorizontal: 40,
+    borderRadius: 50,
+  },
+  signInButtonPressed: {
+    opacity: 0.85,
+  },
+  signInText: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 16,
+    color: BLACK,
+  },
+  devSection: {
+    paddingHorizontal: 20,
+    paddingBottom: 24,
+    alignItems: "center",
+  },
+  devLabel: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 11,
+    color: "#555555",
+    letterSpacing: 1,
+    marginBottom: 10,
+    textTransform: "uppercase",
+  },
+  devButtons: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 8,
+  },
+  devButton: {
+    borderWidth: 1,
+    borderColor: YELLOW,
+    borderRadius: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    alignItems: "center",
+    minWidth: 72,
+  },
+  devButtonActive: {
+    backgroundColor: YELLOW,
+  },
+  devButtonLabel: {
+    fontFamily: "Inter_600SemiBold",
+    fontSize: 10,
+    color: YELLOW,
+    letterSpacing: 0.5,
+  },
+  devButtonLabelActive: {
+    color: BLACK,
+  },
+  devButtonLao: {
+    fontFamily: "NotoSansLao_400Regular",
+    fontSize: 11,
+    color: YELLOW,
+    marginTop: 2,
+  },
+  devButtonLaoActive: {
+    color: BLACK,
   },
 });
