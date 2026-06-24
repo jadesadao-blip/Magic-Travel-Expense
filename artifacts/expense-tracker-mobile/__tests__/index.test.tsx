@@ -45,8 +45,13 @@ import Index from "../app/index";
 
 const mockOpenURL = () => Linking.openURL as jest.Mock;
 
+let currentTree: ReturnType<typeof create> | null = null;
+
 function renderIndex() {
-  return create(<Index />);
+  act(() => {
+    currentTree = create(<Index />);
+  });
+  return currentTree!;
 }
 
 function tapSignIn(tree: ReturnType<typeof create>) {
@@ -68,6 +73,15 @@ describe("Index — sign-in button", () => {
   });
 
   afterEach(() => {
+    // Unmounting runs the component's cleanup effect, which clears the
+    // showDevError timeout so it can't fire after the test (and Jest) tears
+    // down — avoiding "not wrapped in act" / "import after teardown" noise.
+    if (currentTree) {
+      act(() => {
+        currentTree!.unmount();
+      });
+      currentTree = null;
+    }
     // Restore whatever was in place before the test ran.
     if (ORIGINAL_DOMAIN === undefined) {
       delete process.env.EXPO_PUBLIC_DOMAIN;
@@ -79,12 +93,9 @@ describe("Index — sign-in button", () => {
   it("does NOT call Linking.openURL when EXPO_PUBLIC_DOMAIN is unset", () => {
     delete process.env.EXPO_PUBLIC_DOMAIN;
 
-    let tree: ReturnType<typeof create>;
-    act(() => {
-      tree = renderIndex();
-    });
+    const tree = renderIndex();
 
-    tapSignIn(tree!);
+    tapSignIn(tree);
 
     expect(mockOpenURL()).not.toHaveBeenCalled();
   });
@@ -92,12 +103,9 @@ describe("Index — sign-in button", () => {
   it("calls Linking.openURL with the expected URL when EXPO_PUBLIC_DOMAIN is set", () => {
     process.env.EXPO_PUBLIC_DOMAIN = "example.replit.app";
 
-    let tree: ReturnType<typeof create>;
-    act(() => {
-      tree = renderIndex();
-    });
+    const tree = renderIndex();
 
-    tapSignIn(tree!);
+    tapSignIn(tree);
 
     expect(mockOpenURL()).toHaveBeenCalledTimes(1);
     expect(mockOpenURL()).toHaveBeenCalledWith(
