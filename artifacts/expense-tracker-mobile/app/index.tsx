@@ -134,10 +134,10 @@ export default function Index() {
                 return (
                   <Pressable
                     key={role}
+                    testID={`dev-login-${role.toLowerCase()}`}
                     style={[styles.devButton, isActive && styles.devButtonActive]}
                     onPress={() => handleDevLogin(role)}
                     disabled={!!devLoading}
-                    testID={`dev-role-btn-${role}`}
                   >
                     {isLoading ? (
                       <ActivityIndicator
