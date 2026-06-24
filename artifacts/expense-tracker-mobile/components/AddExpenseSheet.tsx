@@ -126,6 +126,8 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
     expense?.roomOccupants?.map((o) => ({ userId: o.userId ?? null, userName: o.userName })) ?? []
   );
 
+  const [receiptLightboxVisible, setReceiptLightboxVisible] = useState(false);
+
   const [liveRate, setLiveRate] = useState<number | null>(null);
   const [rateFetching, setRateFetching] = useState(false);
   const [rateLastUpdated, setRateLastUpdated] = useState<Date | null>(null);
@@ -231,6 +233,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
     setLiveRate(null);
     setRateLastUpdated(null);
     setSecondsAgo(0);
+    setReceiptLightboxVisible(false);
   };
 
   const replaceFromCamera = async () => {
@@ -265,6 +268,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
   };
 
   const handleClose = () => {
+    setReceiptLightboxVisible(false);
     if (!isEditMode) reset();
     onClose();
   };
@@ -466,6 +470,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
   };
 
   return (
+    <>
     <Modal
       visible={visible}
       transparent
@@ -559,7 +564,10 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
               {mode === "SCAN" && (
                 <>
                   {receiptUri && (
-                    <View style={s.receiptPreview}>
+                    <Pressable
+                      onPress={() => setReceiptLightboxVisible(true)}
+                      style={s.receiptPreview}
+                    >
                       <Image
                         source={{ uri: receiptUri }}
                         style={s.receiptImage}
@@ -574,7 +582,12 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
                           <Text style={s.scanText}>ກຳລັງສະແກນ...</Text>
                         </View>
                       )}
-                    </View>
+                      {!scanning && (
+                        <View style={s.zoomHint}>
+                          <Feather name="zoom-in" size={16} color="#fff" />
+                        </View>
+                      )}
+                    </Pressable>
                   )}
                   {!scanning && FormFields()}
                 </>
@@ -610,6 +623,41 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
         </Pressable>
       </Pressable>
     </Modal>
+
+    {/* Full-screen receipt lightbox */}
+    {receiptLightboxVisible && (
+      <Modal
+        visible
+        transparent
+        animationType="fade"
+        onRequestClose={() => setReceiptLightboxVisible(false)}
+        statusBarTranslucent
+      >
+        <Pressable
+          style={s.lightboxBackdrop}
+          onPress={() => setReceiptLightboxVisible(false)}
+        >
+          <Pressable
+            style={s.lightboxContent}
+            onPress={(e) => e.stopPropagation()}
+          >
+            <Image
+              source={{ uri: (receiptUri ?? existingReceiptUri)! }}
+              style={s.lightboxImage}
+              resizeMode="contain"
+            />
+          </Pressable>
+          <Pressable
+            style={s.lightboxClose}
+            onPress={() => setReceiptLightboxVisible(false)}
+            hitSlop={12}
+          >
+            <Feather name="x" size={22} color="#fff" />
+          </Pressable>
+        </Pressable>
+      </Modal>
+    )}
+    </>
   );
 
   function ReceiptSection() {
@@ -617,7 +665,10 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
       return (
         <View style={s.receiptSection}>
           <Text style={s.label}>ໃບບິນ</Text>
-          <View style={s.receiptPreview}>
+          <Pressable
+            onPress={() => setReceiptLightboxVisible(true)}
+            style={s.receiptPreview}
+          >
             <Image
               source={{ uri: displayReceiptUri! }}
               style={s.receiptImage}
@@ -629,7 +680,12 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
                 <Text style={s.scanText}>ກຳລັງສະແກນ...</Text>
               </View>
             )}
-          </View>
+            {!scanning && (
+              <View style={s.zoomHint}>
+                <Feather name="zoom-in" size={16} color="#fff" />
+              </View>
+            )}
+          </Pressable>
           {!scanning && (
             <View style={s.receiptActions}>
               <Pressable
@@ -1155,6 +1211,36 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
     },
     disabled: { opacity: 0.5 },
     receiptSection: { gap: 8 },
+    zoomHint: {
+      position: "absolute",
+      bottom: 8,
+      right: 8,
+      backgroundColor: "rgba(0,0,0,0.45)",
+      borderRadius: 12,
+      padding: 4,
+    },
+    lightboxBackdrop: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.92)",
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    lightboxContent: {
+      width: "100%",
+      height: "80%",
+    },
+    lightboxImage: {
+      width: "100%",
+      height: "100%",
+    },
+    lightboxClose: {
+      position: "absolute",
+      top: 52,
+      right: 20,
+      backgroundColor: "rgba(0,0,0,0.55)",
+      borderRadius: 20,
+      padding: 8,
+    },
     receiptActions: { flexDirection: "row", gap: 8 },
     receiptActionBtn: {
       flexDirection: "row",
