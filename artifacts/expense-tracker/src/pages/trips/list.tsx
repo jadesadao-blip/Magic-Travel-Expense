@@ -413,7 +413,7 @@ export default function TripsList() {
       </div>
 
       {/* Search + Department filter */}
-      <div className="flex gap-2">
+      <div className="flex flex-col sm:flex-row gap-2">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
           <input
@@ -440,7 +440,7 @@ export default function TripsList() {
             data-testid="select-dest-filter"
             value={destFilter}
             onChange={(e) => { setDestFilter(e.target.value); setPage(1); }}
-            className="pl-9 pr-3 py-2.5 rounded-xl bg-card border border-border text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40 transition-colors appearance-none w-36"
+            className="pl-9 pr-3 py-2.5 rounded-xl bg-card border border-border text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40 transition-colors appearance-none w-full sm:w-36"
           >
             <option value="all">ທຸກປາຍທາງ</option>
             {DESTINATION_LIST.map((d) => (
@@ -457,7 +457,7 @@ export default function TripsList() {
               value={department}
               onChange={(e) => handleDepartmentChange(e.target.value)}
               placeholder="ພະແນກ…"
-              className="w-32 pl-9 pr-3 py-2.5 rounded-xl bg-card border border-border text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40 transition-colors"
+              className="w-full sm:w-32 pl-9 pr-3 py-2.5 rounded-xl bg-card border border-border text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40 transition-colors"
             />
           </div>
         )}
@@ -470,7 +470,7 @@ export default function TripsList() {
             key={t.value}
             data-testid={`filter-chip-${t.value.toLowerCase()}`}
             onClick={() => handleTabChange(t.value)}
-            className={`shrink-0 flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
+            className={`shrink-0 flex items-center gap-1.5 px-3.5 py-2.5 rounded-full text-sm font-semibold transition-all ${
               !overBudgetOnly && tab === t.value
                 ? "bg-primary text-black"
                 : "bg-card border border-border text-muted-foreground hover:text-foreground"
@@ -487,7 +487,7 @@ export default function TripsList() {
         <button
           data-testid="filter-chip-over_budget"
           onClick={handleOverBudgetToggle}
-          className={`shrink-0 flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
+          className={`shrink-0 flex items-center gap-1.5 px-3.5 py-2.5 rounded-full text-sm font-semibold transition-all ${
             overBudgetOnly
               ? "bg-destructive text-white"
               : "bg-card border border-destructive/40 text-destructive hover:bg-destructive/10"

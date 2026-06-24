@@ -434,8 +434,8 @@ export default function TripSummary() {
         {/* Category Table with Totals */}
         <div className="space-y-3">
           <h3 className="font-bold">ສະຫຼຸບຕາມໝວດໝູ່</h3>
-          <div className="bg-card rounded-xl border border-border/50 overflow-hidden">
-            <table className="w-full text-sm">
+          <div className="bg-card rounded-xl border border-border/50 overflow-x-auto">
+            <table className="w-full text-sm min-w-[480px]">
               <thead>
                 <tr className="border-b border-border/50 bg-muted/30">
                   <th className="text-left px-3 py-2.5 font-medium text-muted-foreground text-xs">ໝວດໝູ່</th>
@@ -458,7 +458,7 @@ export default function TripSummary() {
                         <div className="text-xs text-muted-foreground font-normal mt-0.5">{cat.subItem}</div>
                       )}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-num tabular-nums text-muted-foreground align-top">
+                    <td className="px-3 py-2.5 text-right font-num tabular-nums text-muted-foreground align-top whitespace-nowrap">
                       {cat.currency !== "LAK" ? (
                         <div>
                           <div className="font-bold text-foreground">{fmtOrig(cat.allocatedAmount, cat.currency)}</div>
@@ -466,7 +466,7 @@ export default function TripSummary() {
                         </div>
                       ) : formatMoney(cat.allocatedAmountLak)}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-num tabular-nums align-top">
+                    <td className="px-3 py-2.5 text-right font-num tabular-nums align-top whitespace-nowrap">
                       {showOrig ? (
                         <div>
                           <div className="font-bold text-foreground">{fmtOrig(spentOrig, cat.currency)}</div>
@@ -474,7 +474,7 @@ export default function TripSummary() {
                         </div>
                       ) : formatMoney(cat.spentAmount)}
                     </td>
-                    <td className={`px-3 py-2.5 text-right font-num font-bold tabular-nums align-top ${cat.remaining < 0 ? "text-destructive" : "text-success"}`}>
+                    <td className={`px-3 py-2.5 text-right font-num font-bold tabular-nums align-top whitespace-nowrap ${cat.remaining < 0 ? "text-destructive" : "text-success"}`}>
                       {showOrig ? (
                         <div>
                           <div>{fmtOrig(remainingOrig, cat.currency)}</div>

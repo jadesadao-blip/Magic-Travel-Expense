@@ -44,12 +44,12 @@ function TopNavLayout({ children }: AppLayoutProps) {
       ? [{ href: "/approvals", label: "ການອະນຸມັດ", icon: ClipboardCheck, badge: pendingApprovalCount }]
       : []),
     ...(canSeeAdvancesLedger
-      ? [{ href: "/advances", label: "ລາຍການຜູ້ເບີກເງິນ", icon: Wallet }]
+      ? [{ href: "/advances", label: "ຜູ້ເບີກ", icon: Wallet }]
       : []),
     ...(canBatchExport
       ? [
-          { href: "/batch-export", label: "Batch Export", icon: FileDown },
-          { href: "/finance/export", label: "ສົ່ງອອກ Excel", icon: FileSpreadsheet },
+          { href: "/batch-export", label: "Export", icon: FileDown },
+          { href: "/finance/export", label: "Excel", icon: FileSpreadsheet },
         ]
       : []),
     { href: "/settings", label: "ຕັ້ງຄ່າ", icon: SettingsIcon },
@@ -116,9 +116,9 @@ function TopNavLayout({ children }: AppLayoutProps) {
         </div>
       </main>
 
-      {/* Bottom Tab Bar - Mobile only */}
+      {/* Bottom Tab Bar - Mobile only (cap to 5 items so labels fit at 390px) */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 h-16 bg-card border-t flex justify-around items-center px-4 pb-safe shadow-[0_-4px_12px_rgba(0,0,0,0.02)] z-50">
-        {navItems.map((item) => {
+        {navItems.slice(0, 5).map((item) => {
           const isActive = location === item.href || (item.href !== "/dashboard" && location.startsWith(item.href));
           return (
             <Link key={item.href} href={item.href}>
