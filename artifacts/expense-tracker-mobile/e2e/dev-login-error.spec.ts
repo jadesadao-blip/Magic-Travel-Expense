@@ -191,8 +191,14 @@ test.describe("landing screen sign-in button", () => {
     const devError = page.getByTestId("dev-login-error");
     await expect(devError).toHaveCount(0);
 
-    // Auto-clear: the hint disappears after ~4 s (allow 8 s for jitter).
-    await expect(hint).toBeHidden({ timeout: 8_000 });
+    // The hint signals a configuration problem, so it must NOT auto-clear.
+    // It stays visible well past the 4 s DEV-error-banner timeout.
+    await page.waitForTimeout(5_000);
+    await expect(hint).toBeVisible();
+
+    // Tapping the hint dismisses it.
+    await hint.click();
+    await expect(hint).toBeHidden({ timeout: 3_000 });
   });
 });
 

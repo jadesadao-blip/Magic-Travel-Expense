@@ -33,12 +33,10 @@ export default function Index() {
   const [devError, setDevError] = useState<string | null>(null);
   const [signInHint, setSignInHint] = useState<string | null>(null);
   const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     return () => {
       if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
-      if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
     };
   }, []);
 
@@ -63,11 +61,13 @@ export default function Index() {
   function handleSignIn() {
     const domain = process.env.EXPO_PUBLIC_DOMAIN;
     if (domain) {
+      setSignInHint(null);
       Linking.openURL(`https://${domain}`);
     } else {
-      setSignInHint("Not configured — contact your admin");
-      if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
-      hintTimerRef.current = setTimeout(() => setSignInHint(null), 4000);
+      // Persist the "not configured" hint — it signals a configuration
+      // problem, not a transient error, so it stays until the user
+      // dismisses it (taps the hint) or taps the sign-in button again.
+      setSignInHint("Not configured — contact your admin (tap to dismiss)");
     }
   }
 
@@ -130,9 +130,14 @@ export default function Index() {
         </Pressable>
 
         {signInHint ? (
-          <Text testID="sign-in-hint" style={styles.signInHint}>
-            {signInHint}
-          </Text>
+          <Pressable
+            testID="sign-in-hint"
+            onPress={() => setSignInHint(null)}
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss hint"
+          >
+            <Text style={styles.signInHint}>{signInHint}</Text>
+          </Pressable>
         ) : null}
       </View>
 
