@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import * as Linking from "expo-linking";
 import { useState } from "react";
+import appIcon from "../assets/icon.png";
 
 const YELLOW = "#E8FF00";
 const BLACK = "#000000";
@@ -81,7 +82,7 @@ export default function Index() {
     <SafeAreaView style={styles.container}>
       <View style={styles.content}>
         <Image
-          source={require("../assets/icon.png")}
+          source={appIcon}
           style={styles.logo}
           resizeMode="cover"
         />
