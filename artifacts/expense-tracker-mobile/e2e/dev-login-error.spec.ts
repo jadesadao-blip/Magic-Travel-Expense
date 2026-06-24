@@ -71,6 +71,48 @@ test.describe("landing screen sign-in button", () => {
     await expect(title).toBeVisible();
     await expect(subtitle).toBeVisible();
   });
+
+  test("tapping sign-in button opens the browser with the domain URL", async ({
+    page,
+  }) => {
+    await installExpoMetroProxy(page);
+
+    // Intercept window.open before the Expo bundle executes so we can capture
+    // the URL that Linking.openURL (which delegates to window.open on web)
+    // passes through.  The original is preserved so the page keeps working.
+    await page.addInitScript(() => {
+      (window as unknown as Record<string, unknown>).__openURLCalls = [];
+      const orig = window.open.bind(window);
+      window.open = (...args: Parameters<typeof window.open>) => {
+        (
+          window as unknown as Record<string, unknown[]>
+        ).__openURLCalls.push(String(args[0] ?? ""));
+        return orig(...args);
+      };
+    });
+
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+
+    const signInBtn = page.getByTestId("sign-in-button");
+    await expect(signInBtn).toBeVisible({ timeout: 20_000 });
+
+    await signInBtn.click();
+
+    // Give Linking.openURL one JS tick to propagate.
+    await page.waitForTimeout(200);
+
+    const openedUrls = await page.evaluate(
+      () =>
+        (window as unknown as Record<string, string[]>).__openURLCalls ?? [],
+    );
+
+    const expectedDomain = process.env.EXPO_PUBLIC_DOMAIN;
+    expect(openedUrls.length).toBeGreaterThan(0);
+    expect(openedUrls[0]).toMatch(/^https?:\/\//);
+    if (expectedDomain) {
+      expect(openedUrls[0]).toBe(`https://${expectedDomain}`);
+    }
+  });
 });
 
 test.describe("DEV login error banner", () => {
