@@ -26,6 +26,7 @@ vi.mock("@workspace/api-client-react", async () => {
     ...actual,
     useGetTripSummary: vi.fn(),
     useGetSettlementPreview: vi.fn(),
+    useGetTrip: () => ({ data: undefined, isFetching: false, queryKey: [] }),
     useListExchangeLogs: vi.fn(),
     useRequestUploadUrl: vi.fn(),
     getGetTripSummaryQueryKey: (id: number) => ["tripSummary", id],

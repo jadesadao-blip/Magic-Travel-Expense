@@ -99,6 +99,7 @@ vi.mock("@workspace/api-client-react", async () => {
     getGetTripQueryKey: (id: number) => ["trip", id],
     getGetTripTimelineQueryKey: (id: number) => ["trip-timeline", id],
     getGetTripSummaryQueryKey: (id: number) => ["trip-summary", id],
+    getGetSettlementPreviewQueryKey: (id: number) => ["settlement-preview", id],
     getGetDashboardQueryKey: () => ["dashboard"],
     useListExchangeLogs: () => ({ data: { logs: [] } }),
     getListExchangeLogsQueryKey: (id: number) => ["exchange-logs", id],
