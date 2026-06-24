@@ -90,7 +90,7 @@ test.describe("Landing screen", () => {
     await expect(page.getByTestId("landing-subtitle")).toBeVisible();
 
     // Sign In button
-    await expect(page.getByTestId("landing-sign-in-btn")).toBeVisible();
+    await expect(page.getByTestId("sign-in-button")).toBeVisible();
   });
 
   // ---------------------------------------------------------------------------

@@ -117,7 +117,7 @@ export default function Index() {
             pressed && styles.signInButtonPressed,
           ]}
           onPress={handleSignIn}
-          testID="landing-sign-in-btn"
+          testID="sign-in-button"
         >
           <Text style={styles.signInText}>ເລີ້ນສູ່ລະບົບ (Sign In)</Text>
         </Pressable>

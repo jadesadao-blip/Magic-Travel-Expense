@@ -28,6 +28,36 @@ import { installExpoMetroProxy } from "./metro-proxy";
 const metroPort = process.env.METRO_PORT ?? "8082";
 const metroBaseUrl = `http://localhost:${metroPort}`;
 
+test.describe("landing screen sign-in button", () => {
+  test.use({
+    baseURL: metroBaseUrl,
+    storageState: { cookies: [], origins: [] },
+  });
+
+  let metroAvailable = false;
+
+  test.beforeAll(async () => {
+    metroAvailable = await checkMetroAvailable();
+  });
+
+  test.beforeEach(({}, testInfo) => {
+    testInfo.skip(
+      !metroAvailable,
+      "Expo Metro dev server not running — start Metro or set E2E_BASE_URL=http://localhost:8082",
+    );
+  });
+
+  test("sign-in button is visible on the unauthenticated landing screen", async ({
+    page,
+  }) => {
+    await installExpoMetroProxy(page);
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+
+    const signInBtn = page.getByTestId("sign-in-button");
+    await expect(signInBtn).toBeVisible({ timeout: 20_000 });
+  });
+});
+
 test.describe("DEV login error banner", () => {
   test.use({
     baseURL: metroBaseUrl,
