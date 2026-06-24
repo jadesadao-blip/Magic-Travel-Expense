@@ -361,6 +361,48 @@ describe("generatePerDiemExpenses() — budget category lookup", () => {
     expect(count).toBe(0);
     expect(state.insertCallCount).toBe(0);
   });
+
+  // -------------------------------------------------------------------------
+  // Idempotency guard: participants already covered are skipped
+  // -------------------------------------------------------------------------
+
+  it("skips a participant that already has an auto-generated per-diem row (insertCallCount stays 0)", async () => {
+    queueDomestic({
+      categories: [{ id: 55, categoryName: "ອັດຕາກິນຊ່ວຍພະນັກງານ" }],
+      existingRows: [{ participantUserId: 1 }],
+    });
+
+    const count = await generatePerDiemExpenses(10);
+
+    expect(count).toBe(0);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("inserts only the uncovered participant when one already has a row and one does not", async () => {
+    const tripRow = makeTripRow({
+      participants: [
+        { userId: 1, userName: "ທ. ສົມສັກ", role: "EMPLOYEE", accommodationRate: 0 },
+        { userId: 2, userName: "ທ. ວິໄລ", role: "EMPLOYEE", accommodationRate: 0 },
+      ],
+    });
+
+    state.selectQueue = [
+      [tripRow],
+      [{ id: 55, categoryName: "ອັດຕາກິນຊ່ວຍພະນັກງານ" }],
+      [makeUserRow({ id: 1 }), makeUserRow({ id: 2, employeeLevelId: 11 })],
+      [makeLevelRow({ id: 11 })],
+      [{ participantUserId: 1 }],
+    ];
+
+    const count = await generatePerDiemExpenses(10);
+
+    expect(count).toBe(1);
+    expect(state.insertCallCount).toBe(1);
+
+    const inserts = state.insertedValues as Array<{ participantUserId: number | null }>;
+    expect(inserts).toHaveLength(1);
+    expect(inserts[0].participantUserId).toBe(2);
+  });
 });
 
 // ---------------------------------------------------------------------------
