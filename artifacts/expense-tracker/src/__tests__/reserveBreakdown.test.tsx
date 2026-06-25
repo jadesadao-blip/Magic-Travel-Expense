@@ -122,6 +122,7 @@ vi.mock("@/components/EditExpenseModal", () => ({ default: () => null }));
 vi.mock("@/components/ExchangeLogCard", () => ({ default: () => null }));
 vi.mock("@/components/ExchangeSummaryCard", () => ({ default: () => null }));
 vi.mock("@/components/AdvanceCashDisbursementsCard", () => ({ default: () => null }));
+vi.mock("@/components/ExchangeSummaryCard", () => ({ default: () => null }));
 vi.mock("@/components/BalanceDirectionBanner", () => ({ BalanceDirectionBanner: () => null }));
 
 import TripDetail from "@/pages/trips/detail";
