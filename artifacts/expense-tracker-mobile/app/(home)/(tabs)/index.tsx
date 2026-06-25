@@ -1,10 +1,11 @@
 import {
   useInfiniteListTrips,
   useGetCurrentUser,
+  useGetDashboard,
   useTransitionTripStatus,
   getInfiniteListTripsQueryKey,
 } from "@workspace/api-client-react";
-import type { Trip } from "@workspace/api-client-react";
+import type { Trip, CurrentUser, DashboardSummary } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useMemo, useState, useRef, useCallback, useEffect } from "react";
@@ -14,6 +15,7 @@ import {
   Alert,
   Animated,
   FlatList,
+  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -26,11 +28,21 @@ import {
   View,
 } from "react-native";
 import { SkeletonBone } from "@/components/SkeletonBone";
+import { PressableScale } from "@/components/PressableScale";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useQueryClient } from "@tanstack/react-query";
+import { usePendingCount } from "@/hooks/usePendingCount";
 import { AndroidActionSheet } from "@/components/AndroidActionSheet";
 import { home } from "@/constants/strings/home";
+
+function initialsOf(name?: string | null): string {
+  if (!name) return "?";
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
+  return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+}
 
 type TripStatus = "ALL" | "DRAFT" | "ACTIVE" | "SUBMITTED" | "APPROVED" | "CLEARED" | "REJECTED" | "OVER_BUDGET";
 
@@ -124,16 +136,6 @@ function TripCardSkeleton() {
 }
 
 const SKELETON_COUNT = 4;
-
-function TripListSkeleton() {
-  return (
-    <View style={{ paddingHorizontal: 16, paddingTop: 12, gap: 10 }}>
-      {Array.from({ length: SKELETON_COUNT }).map((_, i) => (
-        <TripCardSkeleton key={i} />
-      ))}
-    </View>
-  );
-}
 
 function TripCard({
   trip,
@@ -376,6 +378,171 @@ function StatusToast({
   );
 }
 
+function DashboardHeader({
+  currentUser,
+  dashboard,
+  pendingTotal,
+  showApprovals,
+  filter,
+  onFilterChange,
+  onNotifications,
+  onApprovals,
+  onProfile,
+  onNewTrip,
+}: {
+  currentUser?: CurrentUser;
+  dashboard?: DashboardSummary;
+  pendingTotal: number;
+  showApprovals: boolean;
+  filter: TripStatus;
+  onFilterChange: (f: TripStatus) => void;
+  onNotifications: () => void;
+  onApprovals: () => void;
+  onProfile: () => void;
+  onNewTrip: () => void;
+}) {
+  const colors = useColors();
+  const s = headerStyles(colors);
+
+  const name = currentUser?.fullName ?? "";
+  const roleLabel = currentUser?.role ? home.roleLabels[currentUser.role] ?? currentUser.role : "";
+  const totalSpent = dashboard?.totalSpent ?? 0;
+  const totalBudget = dashboard?.totalBudget ?? 0;
+  const activeTrips = dashboard?.activeTrips ?? 0;
+  const overCount = dashboard?.tripsWithOverBudget ?? 0;
+
+  const quickActions = [
+    { key: "new", icon: "plus" as const, label: home.quickNewTrip, onPress: onNewTrip, primary: true },
+    ...(showApprovals
+      ? [{ key: "approvals", icon: "check-square" as const, label: home.quickApprovals, onPress: onApprovals, badge: pendingTotal }]
+      : []),
+    { key: "profile", icon: "user" as const, label: home.quickProfile, onPress: onProfile },
+  ];
+
+  return (
+    <View style={s.wrap}>
+      <View style={s.headerRow}>
+        <View style={s.identity}>
+          {currentUser?.avatarUrl ? (
+            <Image source={{ uri: currentUser.avatarUrl }} style={s.avatar} />
+          ) : (
+            <View style={[s.avatar, s.avatarFallback]}>
+              <Text style={s.avatarInitials}>{initialsOf(name)}</Text>
+            </View>
+          )}
+          <View style={{ flex: 1 }}>
+            <Text style={s.greeting}>{home.greeting}</Text>
+            <Text style={s.name} numberOfLines={1}>{name || home.title}</Text>
+            {roleLabel ? <Text style={s.role}>{roleLabel}</Text> : null}
+          </View>
+        </View>
+        <PressableScale
+          style={s.bell}
+          onPress={onNotifications}
+          accessibilityRole="button"
+          accessibilityLabel={home.notificationsA11y}
+          testID="notifications-btn"
+        >
+          <Feather name="bell" size={20} color={colors.foreground} />
+          {pendingTotal > 0 ? (
+            <View style={s.bellBadge}>
+              <Text style={s.bellBadgeText}>{pendingTotal > 99 ? "99+" : pendingTotal}</Text>
+            </View>
+          ) : null}
+        </PressableScale>
+      </View>
+
+      <View style={s.summaryCard}>
+        <View style={s.summaryAccent} />
+        <View style={s.summaryBody}>
+          <Text style={s.summaryLabel}>{home.summaryTitle}</Text>
+          <View style={s.summaryAmountRow}>
+            <Text style={s.summaryAmount}>{formatLak(totalSpent)}</Text>
+            {totalBudget > 0 ? (
+              <Text style={s.summaryBudget}>/ {formatLak(totalBudget)}</Text>
+            ) : null}
+          </View>
+          <View style={s.summaryStats}>
+            <View style={s.summaryStat}>
+              <Text style={s.summaryStatValue}>{activeTrips}</Text>
+              <Text style={s.summaryStatLabel}>{home.summaryActive}</Text>
+            </View>
+            <View style={s.summaryStatDivider} />
+            <View style={s.summaryStat}>
+              <Text style={s.summaryStatValue}>{pendingTotal}</Text>
+              <Text style={s.summaryStatLabel}>{home.summaryPending}</Text>
+            </View>
+            <View style={s.summaryStatDivider} />
+            <View style={s.summaryStat}>
+              <Text style={[s.summaryStatValue, overCount > 0 && { color: colors.destructive }]}>{overCount}</Text>
+              <Text style={s.summaryStatLabel}>{home.summaryOver}</Text>
+            </View>
+          </View>
+        </View>
+      </View>
+
+      {pendingTotal > 0 ? (
+        <PressableScale style={s.pendingBanner} onPress={onApprovals} testID="pending-banner">
+          <View style={s.pendingIcon}>
+            <Feather name="clock" size={15} color={colors.warning} />
+          </View>
+          <Text style={s.pendingText} numberOfLines={1}>{home.pendingBanner(pendingTotal)}</Text>
+          <Text style={s.pendingCta}>{home.pendingBannerCta}</Text>
+          <Feather name="chevron-right" size={16} color={colors.warning} />
+        </PressableScale>
+      ) : null}
+
+      <View style={s.quickRow}>
+        {quickActions.map((a) => (
+          <PressableScale
+            key={a.key}
+            style={s.quickAction}
+            onPress={a.onPress}
+            testID={`quick-action-${a.key}`}
+          >
+            <View style={[s.quickCircle, a.primary && s.quickCirclePrimary]}>
+              <Feather
+                name={a.icon}
+                size={20}
+                color={a.primary ? colors.primaryForeground : colors.foreground}
+              />
+              {a.badge && a.badge > 0 ? (
+                <View style={s.quickBadge}>
+                  <Text style={s.quickBadgeText}>{a.badge > 99 ? "99+" : a.badge}</Text>
+                </View>
+              ) : null}
+            </View>
+            <Text style={s.quickLabel}>{a.label}</Text>
+          </PressableScale>
+        ))}
+      </View>
+
+      <Text style={s.sectionTitle}>{home.recentTripsTitle}</Text>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={s.filterScroll}
+        contentContainerStyle={s.filterBar}
+      >
+        {FILTERS.map((f) => {
+          const isActive = filter === f.value;
+          return (
+            <Pressable
+              key={f.value}
+              testID={`filter-chip-${f.value.toLowerCase()}`}
+              style={[s.filterChip, isActive && s.filterChipActive]}
+              onPress={() => onFilterChange(f.value)}
+            >
+              <Text style={[s.filterText, isActive && s.filterTextActive]}>{f.label}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+}
+
 export default function TripsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -384,6 +551,8 @@ export default function TripsScreen() {
   const [filter, setFilter] = useState<TripStatus>("ALL");
 
   const { data: currentUser } = useGetCurrentUser();
+  const { data: dashboard } = useGetDashboard();
+  const pending = usePendingCount();
   const isSuperAdmin = currentUser?.role === "SUPER_ADMIN";
   const isManager = currentUser?.role === "PRESIDENT" || currentUser?.role === "ADMIN" || isSuperAdmin;
   const isFinance = currentUser?.role === "FINANCE" || currentUser?.role === "ADMIN" || isSuperAdmin;
@@ -550,92 +719,84 @@ export default function TripsScreen() {
 
   const s = makeStyles(colors);
 
+  const listHeader = (
+    <DashboardHeader
+      currentUser={currentUser}
+      dashboard={dashboard}
+      pendingTotal={pending.total}
+      showApprovals={isManager || isFinance}
+      filter={filter}
+      onFilterChange={setFilter}
+      onNotifications={() => router.push("/(home)/(tabs)/waiting" as never)}
+      onApprovals={() => router.push("/(home)/(tabs)/waiting" as never)}
+      onProfile={() => router.push("/(home)/(tabs)/settings" as never)}
+      onNewTrip={() => router.push("/(home)/trip/new")}
+    />
+  );
+
   return (
     <View style={[s.container, { paddingTop: topPad }]}>
-      <View style={s.topBar}>
-        <Text style={s.title}>{home.title}</Text>
-      </View>
-
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={s.filterScroll}
-        contentContainerStyle={s.filterBar}
-      >
-        {FILTERS.map((f) => {
-          const isActive = filter === f.value;
-          return (
-            <Pressable
-              key={f.value}
-              testID={`filter-chip-${f.value.toLowerCase()}`}
-              style={[s.filterChip, isActive && s.filterChipActive]}
-              onPress={() => setFilter(f.value)}
-            >
-              <Text style={[s.filterText, isActive && s.filterTextActive]}>
-                {f.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-
-      {isLoading ? (
-        <TripListSkeleton />
-      ) : (
-        <FlatList
-          data={filtered}
-          keyExtractor={(item) => String(item.id)}
-          showsVerticalScrollIndicator={false}
-          renderItem={({ item }) => (
-            <TripCard
-              trip={item}
-              onPress={() => router.push(`/(home)/trip/${item.id}` as never)}
-              isManager={isManager}
-              isFinance={isFinance}
-              onApprove={handleApprove}
-              onReject={handleReject}
-              onClear={handleClear}
-              isTransitioning={isTransitioning}
-            />
-          )}
-          contentContainerStyle={{
-            paddingHorizontal: 16,
-            paddingTop: 12,
-            paddingBottom: bottomPad + 100,
-            gap: 10,
-          }}
-          refreshControl={
-            <RefreshControl
-              refreshing={isRefetching}
-              onRefresh={refetch}
-              tintColor={colors.primary}
-            />
+      <FlatList
+        data={filtered}
+        keyExtractor={(item) => String(item.id)}
+        showsVerticalScrollIndicator={false}
+        ListHeaderComponent={listHeader}
+        renderItem={({ item }) => (
+          <TripCard
+            trip={item}
+            onPress={() => router.push(`/(home)/trip/${item.id}` as never)}
+            isManager={isManager}
+            isFinance={isFinance}
+            onApprove={handleApprove}
+            onReject={handleReject}
+            onClear={handleClear}
+            isTransitioning={isTransitioning}
+          />
+        )}
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingTop: 12,
+          paddingBottom: bottomPad + 100,
+          gap: 10,
+        }}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefetching}
+            onRefresh={refetch}
+            tintColor={colors.primary}
+          />
+        }
+        onEndReached={() => {
+          if (hasNextPage && !isFetchingNextPage) {
+            fetchNextPage();
           }
-          onEndReached={() => {
-            if (hasNextPage && !isFetchingNextPage) {
-              fetchNextPage();
-            }
-          }}
-          onEndReachedThreshold={0.3}
-          ListFooterComponent={
-            isFetchingNextPage ? (
-              <ActivityIndicator
-                size="small"
-                color={colors.primary}
-                style={{ paddingVertical: 16 }}
-              />
-            ) : null
-          }
-          scrollEnabled={!!filtered.length}
-          ListEmptyComponent={
+        }}
+        onEndReachedThreshold={0.3}
+        ListFooterComponent={
+          isFetchingNextPage ? (
+            <ActivityIndicator
+              size="small"
+              color={colors.primary}
+              style={{ paddingVertical: 16 }}
+            />
+          ) : null
+        }
+        ListEmptyComponent={
+          isLoading ? (
+            <View style={{ gap: 10 }}>
+              {Array.from({ length: SKELETON_COUNT }).map((_, i) => (
+                <TripCardSkeleton key={i} />
+              ))}
+            </View>
+          ) : (
             <View style={s.emptyState}>
               <Feather name="briefcase" size={40} color={colors.mutedForeground} />
               <Text style={s.emptyTitle}>{home.emptyTitle}</Text>
               <Text style={s.emptySubtitle}>{home.emptySubtitle}</Text>
             </View>
-          }
-        />
-      )}
+          )
+        }
+      />
 
       <Pressable
         style={({ pressed }) => [
@@ -1050,5 +1211,262 @@ function cardStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontSize: 13,
       color: "#fff",
     },
+  });
+}
+
+function headerStyles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>) {
+  return StyleSheet.create({
+    wrap: {
+      paddingBottom: 4,
+    },
+    headerRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingBottom: 16,
+    },
+    identity: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      flex: 1,
+    },
+    avatar: {
+      width: 46,
+      height: 46,
+      borderRadius: 23,
+    },
+    avatarFallback: {
+      backgroundColor: colors.primary,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    avatarInitials: {
+      fontFamily: "Inter_700Bold",
+      fontSize: 17,
+      color: colors.primaryForeground,
+    },
+    greeting: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+    },
+    name: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 18,
+      color: colors.foreground,
+    },
+    role: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 11,
+      color: colors.primary,
+      marginTop: 1,
+    },
+    bell: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    bellBadge: {
+      position: "absolute",
+      top: 7,
+      right: 7,
+      minWidth: 16,
+      height: 16,
+      borderRadius: 8,
+      backgroundColor: colors.destructive,
+      borderWidth: 1.5,
+      borderColor: colors.card,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: 3,
+    },
+    bellBadgeText: {
+      fontFamily: "Inter_700Bold",
+      fontSize: 9,
+      color: "#fff",
+    },
+    summaryCard: {
+      flexDirection: "row",
+      backgroundColor: colors.card,
+      borderRadius: colors.radiusCard,
+      borderWidth: 1,
+      borderColor: colors.border,
+      overflow: "hidden",
+      marginBottom: 14,
+    },
+    summaryAccent: {
+      width: 5,
+      backgroundColor: colors.primary,
+    },
+    summaryBody: {
+      flex: 1,
+      padding: 18,
+    },
+    summaryLabel: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      marginBottom: 6,
+    },
+    summaryAmountRow: {
+      flexDirection: "row",
+      alignItems: "baseline",
+      gap: 6,
+      marginBottom: 16,
+    },
+    summaryAmount: {
+      fontFamily: "Inter_700Bold",
+      fontSize: 28,
+      color: colors.foreground,
+    },
+    summaryBudget: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 14,
+      color: colors.mutedForeground,
+    },
+    summaryStats: {
+      flexDirection: "row",
+      alignItems: "center",
+    },
+    summaryStat: {
+      flex: 1,
+      alignItems: "center",
+    },
+    summaryStatValue: {
+      fontFamily: "Inter_700Bold",
+      fontSize: 18,
+      color: colors.foreground,
+    },
+    summaryStatLabel: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
+      marginTop: 2,
+    },
+    summaryStatDivider: {
+      width: 1,
+      height: 28,
+      backgroundColor: colors.border,
+    },
+    pendingBanner: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      backgroundColor: `${colors.warning}1A`,
+      borderWidth: 1,
+      borderColor: `${colors.warning}40`,
+      borderRadius: colors.radius,
+      paddingVertical: 11,
+      paddingHorizontal: 14,
+      marginBottom: 16,
+    },
+    pendingIcon: {
+      width: 26,
+      height: 26,
+      borderRadius: 13,
+      backgroundColor: `${colors.warning}26`,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    pendingText: {
+      flex: 1,
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 13,
+      color: colors.foreground,
+    },
+    pendingCta: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 13,
+      color: colors.warning,
+    },
+    quickRow: {
+      flexDirection: "row",
+      justifyContent: "space-around",
+      marginBottom: 22,
+    },
+    quickAction: {
+      alignItems: "center",
+      gap: 8,
+      flex: 1,
+    },
+    quickCircle: {
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    quickCirclePrimary: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    quickBadge: {
+      position: "absolute",
+      top: -2,
+      right: -2,
+      minWidth: 18,
+      height: 18,
+      borderRadius: 9,
+      backgroundColor: colors.destructive,
+      borderWidth: 2,
+      borderColor: colors.background,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: 3,
+    },
+    quickBadgeText: {
+      fontFamily: "Inter_700Bold",
+      fontSize: 9,
+      color: "#fff",
+    },
+    quickLabel: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 12,
+      color: colors.mutedForeground,
+    },
+    sectionTitle: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 17,
+      color: colors.foreground,
+      marginBottom: 12,
+    },
+    filterScroll: {
+      flexGrow: 0,
+      marginHorizontal: -16,
+    },
+    filterBar: {
+      flexDirection: "row",
+      paddingHorizontal: 16,
+      gap: 8,
+    },
+    filterChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 14,
+      paddingVertical: 7,
+      borderRadius: 999,
+      backgroundColor: colors.secondary,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    filterChipActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    filterText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 12,
+      color: colors.mutedForeground,
+    },
+    filterTextActive: { color: colors.primaryForeground },
   });
 }

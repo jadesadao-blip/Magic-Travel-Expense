@@ -19,13 +19,13 @@ import * as Linking from "expo-linking";
 import { useState, useEffect, useRef } from "react";
 import appIcon from "../assets/icon.png";
 import { landing } from "@/constants/strings";
-
-const YELLOW = "#E8FF00";
-const BLACK = "#000000";
+import { useColors } from "@/hooks/useColors";
 
 const DEV_ROLES = landing.devRoles;
 
 export default function Index() {
+  const colors = useColors();
+  const s = styles(colors);
   const { isSignedIn, isLoaded } = useAuth();
   const { client, setActive } = useClerk();
   const [activeRole, setActiveRole] = useState<string | null>(null);
@@ -57,8 +57,8 @@ export default function Index() {
 
   if (!isLoaded) {
     return (
-      <View style={styles.container}>
-        <ActivityIndicator color={YELLOW} />
+      <View style={s.loading}>
+        <ActivityIndicator color={colors.primary} />
       </View>
     );
   }
@@ -112,30 +112,33 @@ export default function Index() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
-        <Image
-          source={appIcon}
-          style={styles.logo}
-          resizeMode="cover"
-          testID="landing-logo"
-        />
+    <SafeAreaView style={s.container}>
+      <View style={s.content}>
+        <View style={s.logoWrap}>
+          <View style={s.glow} />
+          <Image
+            source={appIcon}
+            style={s.logo}
+            resizeMode="cover"
+            testID="landing-logo"
+          />
+        </View>
 
-        <Text style={styles.title} testID="landing-title">{landing.title}</Text>
+        <Text style={s.title} testID="landing-title">{landing.title}</Text>
 
-        <Text style={styles.subtitle} testID="landing-subtitle">
+        <Text style={s.subtitle} testID="landing-subtitle">
           {landing.subtitle}
         </Text>
 
         <Pressable
           style={({ pressed }) => [
-            styles.signInButton,
-            pressed && styles.signInButtonPressed,
+            s.signInButton,
+            pressed && s.signInButtonPressed,
           ]}
           onPress={handleSignIn}
           testID="sign-in-button"
         >
-          <Text style={styles.signInText}>{landing.signIn}</Text>
+          <Text style={s.signInText}>{landing.signIn}</Text>
         </Pressable>
 
         {signInHint ? (
@@ -145,16 +148,16 @@ export default function Index() {
             accessibilityRole="button"
             accessibilityLabel={landing.dismissHintA11y}
           >
-            <Text style={styles.signInHint}>{signInHint}</Text>
+            <Text style={s.signInHint}>{signInHint}</Text>
           </Pressable>
         ) : null}
       </View>
 
       {__DEV__ && (
-        <View style={styles.devSection}>
-          <Animated.View style={[styles.devBody, devBodyAnimatedStyle]}>
-            <Text style={styles.devLabel}>{landing.devLabel}</Text>
-            <View style={styles.devButtons}>
+        <View style={s.devSection}>
+          <Animated.View style={[s.devBody, devBodyAnimatedStyle]}>
+            <Text style={s.devLabel}>{landing.devLabel}</Text>
+            <View style={s.devButtons}>
               {DEV_ROLES.map(({ role, label, lao }) => {
                 const isActive = activeRole === role;
                 const isLoading = devLoading === role;
@@ -162,29 +165,29 @@ export default function Index() {
                   <Pressable
                     key={role}
                     testID={`dev-login-${role.toLowerCase()}`}
-                    style={[styles.devButton, isActive && styles.devButtonActive]}
+                    style={[s.devButton, isActive && s.devButtonActive]}
                     onPress={() => handleDevLogin(role)}
                     disabled={!!devLoading}
                   >
                     {isLoading ? (
                       <ActivityIndicator
                         size="small"
-                        color={isActive ? BLACK : YELLOW}
+                        color={isActive ? colors.primaryForeground : colors.primary}
                       />
                     ) : (
                       <>
                         <Text
                           style={[
-                            styles.devButtonLabel,
-                            isActive && styles.devButtonLabelActive,
+                            s.devButtonLabel,
+                            isActive && s.devButtonLabelActive,
                           ]}
                         >
                           {label}
                         </Text>
                         <Text
                           style={[
-                            styles.devButtonLao,
-                            isActive && styles.devButtonLaoActive,
+                            s.devButtonLao,
+                            isActive && s.devButtonLaoActive,
                           ]}
                         >
                           {lao}
@@ -197,139 +200,175 @@ export default function Index() {
             </View>
           </Animated.View>
           {devLoading ? (
-            <Text style={styles.devStatus}>
+            <Text style={s.devStatus}>
               {landing.devSigningIn(devLoading)}
             </Text>
           ) : null}
           {devError ? (
-            <Text testID="dev-login-error" style={styles.devError}>
+            <Text testID="dev-login-error" style={s.devError}>
               {devError}
             </Text>
           ) : null}
         </View>
       )}
+
+      <Text style={s.version}>{landing.version}</Text>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: BLACK,
-  },
-  content: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 32,
-  },
-  logo: {
-    width: 80,
-    height: 80,
-    borderRadius: 18,
-    marginBottom: 32,
-  },
-  title: {
-    fontFamily: "Inter_700Bold",
-    fontSize: 26,
-    color: "#FFFFFF",
-    textAlign: "center",
-    marginBottom: 16,
-    lineHeight: 34,
-  },
-  subtitle: {
-    fontFamily: "NotoSansLao_400Regular",
-    fontSize: 14,
-    color: "#AAAAAA",
-    textAlign: "center",
-    lineHeight: 22,
-    marginBottom: 48,
-  },
-  signInButton: {
-    backgroundColor: YELLOW,
-    paddingVertical: 14,
-    paddingHorizontal: 40,
-    borderRadius: 50,
-  },
-  signInButtonPressed: {
-    opacity: 0.85,
-  },
-  signInText: {
-    fontFamily: "Inter_700Bold",
-    fontSize: 16,
-    color: BLACK,
-  },
-  devSection: {
-    paddingHorizontal: 20,
-    paddingBottom: 24,
-    alignItems: "center",
-  },
-  devBody: {
-    alignItems: "center",
-  },
-  devLabel: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 11,
-    color: "#555555",
-    letterSpacing: 1,
-    marginBottom: 10,
-    textTransform: "uppercase",
-  },
-  devButtons: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "center",
-    gap: 8,
-  },
-  devButton: {
-    borderWidth: 1,
-    borderColor: YELLOW,
-    borderRadius: 8,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    alignItems: "center",
-    minWidth: 72,
-  },
-  devButtonActive: {
-    backgroundColor: YELLOW,
-  },
-  devButtonLabel: {
-    fontFamily: "Inter_600SemiBold",
-    fontSize: 10,
-    color: YELLOW,
-    letterSpacing: 0.5,
-  },
-  devButtonLabelActive: {
-    color: BLACK,
-  },
-  devButtonLao: {
-    fontFamily: "NotoSansLao_400Regular",
-    fontSize: 11,
-    color: YELLOW,
-    marginTop: 2,
-  },
-  devButtonLaoActive: {
-    color: BLACK,
-  },
-  devStatus: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 12,
-    color: "#AAAAAA",
-    marginTop: 10,
-    textAlign: "center",
-  },
-  devError: {
-    fontFamily: "NotoSansLao_400Regular",
-    fontSize: 12,
-    color: "#FF6B6B",
-    marginTop: 10,
-    textAlign: "center",
-  },
-  signInHint: {
-    fontFamily: "NotoSansLao_400Regular",
-    fontSize: 13,
-    color: "#FFA040",
-    marginTop: 12,
-    textAlign: "center",
-  },
-});
+function styles(colors: ReturnType<typeof useColors>) {
+  return StyleSheet.create({
+    loading: {
+      flex: 1,
+      backgroundColor: colors.background,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    container: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    content: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: 32,
+    },
+    logoWrap: {
+      alignItems: "center",
+      justifyContent: "center",
+      marginBottom: 32,
+    },
+    glow: {
+      position: "absolute",
+      width: 150,
+      height: 150,
+      borderRadius: 75,
+      backgroundColor: colors.primary,
+      opacity: 0.16,
+    },
+    logo: {
+      width: 100,
+      height: 100,
+      borderRadius: 24,
+    },
+    title: {
+      fontFamily: "Inter_700Bold",
+      fontSize: 26,
+      color: colors.foreground,
+      textAlign: "center",
+      marginBottom: 14,
+      lineHeight: 34,
+    },
+    subtitle: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 14,
+      color: colors.mutedForeground,
+      textAlign: "center",
+      lineHeight: 22,
+      marginBottom: 44,
+    },
+    signInButton: {
+      backgroundColor: colors.primary,
+      paddingVertical: 15,
+      paddingHorizontal: 48,
+      borderRadius: 999,
+      shadowColor: colors.primary,
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.3,
+      shadowRadius: 12,
+      elevation: 4,
+    },
+    signInButtonPressed: {
+      opacity: 0.85,
+    },
+    signInText: {
+      fontFamily: "Inter_700Bold",
+      fontSize: 16,
+      color: colors.primaryForeground,
+    },
+    devSection: {
+      paddingHorizontal: 20,
+      paddingBottom: 12,
+      alignItems: "center",
+    },
+    devBody: {
+      alignItems: "center",
+    },
+    devLabel: {
+      fontFamily: "Inter_500Medium",
+      fontSize: 11,
+      color: colors.mutedForeground,
+      letterSpacing: 1,
+      marginBottom: 10,
+      textTransform: "uppercase",
+      opacity: 0.6,
+    },
+    devButtons: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      justifyContent: "center",
+      gap: 8,
+    },
+    devButton: {
+      borderWidth: 1,
+      borderColor: colors.primary,
+      borderRadius: colors.radiusInput,
+      paddingVertical: 6,
+      paddingHorizontal: 12,
+      alignItems: "center",
+      minWidth: 72,
+    },
+    devButtonActive: {
+      backgroundColor: colors.primary,
+    },
+    devButtonLabel: {
+      fontFamily: "Inter_600SemiBold",
+      fontSize: 10,
+      color: colors.primary,
+      letterSpacing: 0.5,
+    },
+    devButtonLabelActive: {
+      color: colors.primaryForeground,
+    },
+    devButtonLao: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.primary,
+      marginTop: 2,
+    },
+    devButtonLaoActive: {
+      color: colors.primaryForeground,
+    },
+    devStatus: {
+      fontFamily: "Inter_500Medium",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      marginTop: 10,
+      textAlign: "center",
+    },
+    devError: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.destructive,
+      marginTop: 10,
+      textAlign: "center",
+    },
+    signInHint: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 13,
+      color: colors.warning,
+      marginTop: 12,
+      textAlign: "center",
+    },
+    version: {
+      fontFamily: "Inter_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
+      textAlign: "center",
+      paddingBottom: 16,
+      opacity: 0.5,
+    },
+  });
+}

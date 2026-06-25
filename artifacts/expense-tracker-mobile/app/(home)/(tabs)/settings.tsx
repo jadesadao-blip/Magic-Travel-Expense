@@ -24,6 +24,7 @@ import {
 import { showAlert, showConfirm } from "@/utils/alert";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
+import { SkeletonBone } from "@/components/SkeletonBone";
 import { settings } from "@/constants/strings/settings";
 
 const DEPARTMENTS = [
@@ -239,8 +240,27 @@ export default function SettingsScreen() {
 
   if (isLoading) {
     return (
-      <View style={[s.loadingContainer, { paddingTop: topPad }]}>
-        <ActivityIndicator color={colors.primary} />
+      <View style={[s.container, { paddingTop: topPad }]}>
+        <View style={s.topBar}>
+          <Text style={s.title}>{settings.profileTitle}</Text>
+        </View>
+        <View style={{ paddingHorizontal: 16 }}>
+          <View style={[s.profileCard, { gap: 10 }]}>
+            <SkeletonBone height={80} width={80} style={{ borderRadius: 40 }} />
+            <SkeletonBone height={18} width={140} />
+            <SkeletonBone height={13} width={180} />
+            <SkeletonBone height={24} width={120} style={{ borderRadius: 999 }} />
+          </View>
+          <SkeletonBone height={12} width={120} style={{ marginTop: 20, marginBottom: 8, marginLeft: 4 }} />
+          <View style={s.card}>
+            {Array.from({ length: 4 }).map((_, i) => (
+              <View key={i} style={s.infoRow}>
+                <SkeletonBone height={14} width="35%" />
+                <SkeletonBone height={14} width="40%" />
+              </View>
+            ))}
+          </View>
+        </View>
       </View>
     );
   }
@@ -267,11 +287,14 @@ export default function SettingsScreen() {
           paddingHorizontal: 16,
         }}
       >
-        <View style={s.profileHeader}>
-          <View style={s.avatar}>
-            <Text style={s.avatarText}>
-              {(user?.fullName ?? "?").charAt(0).toUpperCase()}
-            </Text>
+        <View style={s.profileCard}>
+          <View style={s.avatarWrap}>
+            <View style={s.avatar}>
+              <Text style={s.avatarText}>
+                {(user?.fullName ?? "?").charAt(0).toUpperCase()}
+              </Text>
+            </View>
+            <View style={s.onlineDot} />
           </View>
           <Text style={s.userName}>{user?.fullName ?? "—"}</Text>
           <Text style={s.userEmail}>{user?.email ?? ""}</Text>
@@ -279,13 +302,17 @@ export default function SettingsScreen() {
             <View style={s.roleBadge}>
               <Text style={s.roleBadgeText}>{roleLabel(user?.role ?? "")}</Text>
             </View>
-            {!!user?.department && (
-              <Text style={s.deptText}>{user.department}</Text>
-            )}
+            <View style={s.onlinePill}>
+              <View style={s.onlinePillDot} />
+              <Text style={s.onlinePillText}>{settings.online}</Text>
+            </View>
           </View>
+          {!!user?.department && (
+            <Text style={s.deptText}>{user.department}</Text>
+          )}
         </View>
 
-        <Text style={s.sectionLabel}>{settings.personalInfo}</Text>
+        <Text style={s.sectionLabel}>{settings.accountSection}</Text>
         <View style={s.card}>
           <View style={s.infoRow}>
             <Text style={s.infoLabel}>{settings.employeeCode}</Text>
@@ -343,6 +370,45 @@ export default function SettingsScreen() {
             </View>
           </>
         )}
+
+        <Text style={s.sectionLabel}>{settings.settingsSection}</Text>
+        <View style={s.card}>
+          <View style={s.settingRow}>
+            <View style={[s.settingIcon, { backgroundColor: `${colors.primary}1A` }]}>
+              <Feather name="bell" size={17} color={colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.settingTitle}>{settings.notifications}</Text>
+              <Text style={s.settingSub}>{settings.notificationsSub}</Text>
+            </View>
+            <View style={s.soonBadge}>
+              <Text style={s.soonText}>{settings.comingSoon}</Text>
+            </View>
+          </View>
+          <View style={s.divider} />
+          <View style={s.settingRow}>
+            <View style={[s.settingIcon, { backgroundColor: `${colors.primary}1A` }]}>
+              <Feather name="globe" size={17} color={colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.settingTitle}>{settings.language}</Text>
+            </View>
+            <Text style={s.settingValue}>{settings.languageValue}</Text>
+          </View>
+          <View style={s.divider} />
+          <View style={s.settingRow}>
+            <View style={[s.settingIcon, { backgroundColor: `${colors.primary}1A` }]}>
+              <Feather name="lock" size={17} color={colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.settingTitle}>{settings.security}</Text>
+              <Text style={s.settingSub}>{settings.securitySub}</Text>
+            </View>
+            <View style={s.soonBadge}>
+              <Text style={s.soonText}>{settings.comingSoon}</Text>
+            </View>
+          </View>
+        </View>
 
         <Pressable
           style={({ pressed }) => [s.signOutBtn, pressed && { opacity: 0.8 }]}
@@ -448,9 +514,18 @@ function styles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>
       fontSize: 26,
       color: colors.foreground,
     },
-    profileHeader: {
+    profileCard: {
       alignItems: "center",
-      paddingVertical: 16,
+      paddingVertical: 24,
+      paddingHorizontal: 16,
+      marginTop: 4,
+      backgroundColor: colors.card,
+      borderRadius: colors.radiusCard,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    avatarWrap: {
+      marginBottom: 12,
     },
     avatar: {
       width: 80,
@@ -459,7 +534,17 @@ function styles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>
       backgroundColor: colors.primary,
       alignItems: "center",
       justifyContent: "center",
-      marginBottom: 12,
+    },
+    onlineDot: {
+      position: "absolute",
+      bottom: 2,
+      right: 2,
+      width: 18,
+      height: 18,
+      borderRadius: 9,
+      backgroundColor: colors.success,
+      borderWidth: 3,
+      borderColor: colors.card,
     },
     avatarText: {
       fontFamily: "NotoSansLao_700Bold",
@@ -481,7 +566,27 @@ function styles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>
       flexDirection: "row",
       alignItems: "center",
       gap: 8,
-      marginTop: 10,
+      marginTop: 12,
+    },
+    onlinePill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 999,
+      backgroundColor: `${colors.success}1A`,
+    },
+    onlinePillDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+      backgroundColor: colors.success,
+    },
+    onlinePillText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 12,
+      color: colors.success,
     },
     roleBadge: {
       paddingHorizontal: 10,
@@ -572,6 +677,48 @@ function styles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>
       fontSize: 12,
       color: colors.mutedForeground,
       marginTop: 2,
+    },
+    settingRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingVertical: 13,
+    },
+    settingIcon: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    settingTitle: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 14,
+      color: colors.foreground,
+    },
+    settingSub: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      marginTop: 2,
+    },
+    settingValue: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 13,
+      color: colors.mutedForeground,
+    },
+    soonBadge: {
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 999,
+      backgroundColor: colors.secondary,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    soonText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 10,
+      color: colors.mutedForeground,
     },
     signOutBtn: {
       height: 52,

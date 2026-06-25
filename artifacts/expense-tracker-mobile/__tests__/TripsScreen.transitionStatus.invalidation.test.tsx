@@ -39,6 +39,9 @@ jest.mock("@workspace/api-client-react", () => ({
     isRefetching: false,
   }),
   useGetCurrentUser: () => ({ data: undefined }),
+  useGetDashboard: () => ({ data: undefined }),
+  useListTrips: () => ({ data: undefined }),
+  getListTripsQueryKey: () => ["/api/trips"],
   useTransitionTripStatus: (opts: { mutation: TransitionMutationConfig }) => {
     capturedMutationConfig = opts.mutation;
     return { mutate: jest.fn(), isPending: false };

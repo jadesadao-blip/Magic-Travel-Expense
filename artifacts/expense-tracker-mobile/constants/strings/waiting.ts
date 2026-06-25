@@ -11,4 +11,9 @@ export const waiting = {
   emptySub: "ທຸກລາຍການຖືກດຳເນີນການແລ້ວ",
   ctaApprove: "ກວດສອບເພື່ອອະນຸມັດ",
   ctaSettle: "ກວດສອບເພື່ອສະສາງ",
+  sectionSubmitted: "ລໍຖ້າອະນຸມັດ",
+  sectionApproved: "ລໍຖ້າສະສາງ",
+  approve: "ອະນຸມັດ",
+  reject: "ຕີກັບ",
+  settle: "ສະສາງ",
 };

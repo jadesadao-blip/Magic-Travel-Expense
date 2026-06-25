@@ -5,6 +5,8 @@ export const landing = {
   title: "Magic Travel Expense Manager",
   subtitle:
     "ແຈ້ງບັນທຶກຄ່າໃຊ້ຈ່າຍຕາມເດີນທາງທີ່ໄວ້ໃຈໄດ້. ບັນທຶກທຸກລາຍຈ່າຍຢ່າງຖ້ດເຈນ ແລະ ງ່າຍດາຍ.",
+  splashTagline: "ຈັດການຄ່າໃຊ້ຈ່າຍການເດີນທາງ",
+  version: "ເວີຊັນ 1.0.0",
   signIn: bi("ເລີ້ນສູ່ລະບົບ", "Sign In"),
   signInHint: `${bi(
     "ຍັງບໍ່ໄດ້ຕັ້ງຄ່າ — ຕິດຕໍ່ຜູ້ດູແລລະບົບ",

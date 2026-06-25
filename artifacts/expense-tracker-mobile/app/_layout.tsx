@@ -18,11 +18,19 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ActionSheetProvider } from "@expo/react-native-action-sheet";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { AnimatedSplash } from "@/components/AnimatedSplash";
+
+/**
+ * Module-level flag so the animated splash plays only on a cold launch.
+ * It survives re-renders but resets when the JS bundle reloads (a fresh
+ * launch), which is exactly the cadence we want.
+ */
+let hasPlayedSplash = false;
 
 SplashScreen.preventAutoHideAsync();
 
@@ -55,6 +63,8 @@ export default function RootLayout() {
     NotoSansLao_700Bold,
   });
 
+  const [splashDone, setSplashDone] = useState(hasPlayedSplash);
+
   useEffect(() => {
     if (fontsLoaded || fontError) {
       SplashScreen.hideAsync();
@@ -69,10 +79,18 @@ export default function RootLayout() {
         <SafeAreaProvider>
           <ErrorBoundary>
             <QueryClientProvider client={queryClient}>
-              <GestureHandlerRootView>
+              <GestureHandlerRootView style={{ flex: 1 }}>
                 <ActionSheetProvider>
                   <RootLayoutNav />
                 </ActionSheetProvider>
+                {!splashDone && (
+                  <AnimatedSplash
+                    onFinish={() => {
+                      hasPlayedSplash = true;
+                      setSplashDone(true);
+                    }}
+                  />
+                )}
               </GestureHandlerRootView>
             </QueryClientProvider>
           </ErrorBoundary>
