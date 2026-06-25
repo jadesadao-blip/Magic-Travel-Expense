@@ -509,17 +509,18 @@ describe("reserve (ເງິນແຮ) sub-category breakdown — mixed-currency
     return breakdown;
   }
 
-  it("header shows the plain LAK total — no single foreign-currency primary", () => {
+  it("header lists each spent currency plus the ≈ LAK total", () => {
     renderPage();
     const row = getReserveRow();
-    // Mixed currencies → paidByCur has >1 key → onlyFcy path is skipped → plain
-    // LAK total is shown.
+    // Mixed currencies → paidByCur has >1 key → onlyFcy path is skipped → the
+    // header now lists each recorded currency (e.g. "$40.00 + ₭400,000") plus the
+    // ≈ LAK total, instead of collapsing to a single plain LAK figure.
     expect(row).toHaveTextContent(/1,200,000/);
-    // No USD primary and no "≈" LAK-equivalent subtitle (that only renders on the
-    // single-foreign-currency path).
-    expect(row).not.toHaveTextContent(/\$/);
-    expect(row).not.toHaveTextContent(/USD/);
-    expect(row).not.toHaveTextContent(/≈/);
+    // The per-currency line surfaces each original currency: USD ($) and LAK (₭).
+    expect(row).toHaveTextContent(/\$40\.00/);
+    expect(row).toHaveTextContent(/₭400,000/);
+    // The ≈ LAK total subtitle is now shown on the mixed-currency path too.
+    expect(row).toHaveTextContent(/≈/);
   });
 
   it("breakdown rows render LAK and the inactive sub-category keeps its name + ປິດໃຊ້ງານ badge", async () => {

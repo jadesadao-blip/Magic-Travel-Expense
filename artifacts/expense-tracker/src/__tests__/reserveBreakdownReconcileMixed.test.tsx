@@ -6,19 +6,19 @@
  * reserveBreakdownReconcileFcy.test.tsx (single foreign-currency PLAN), but
  * exercises the MIXED-currency display path of the "by category" reserve row.
  *
- * The reserve header has three branches (artifacts/expense-tracker/src/pages/
- * trips/detail.tsx ~lines 1946-1994):
+ * The reserve header has four branches (artifacts/expense-tracker/src/pages/
+ * trips/detail.tsx):
  *   1. single foreign-currency PLAN  → FCY figure + ≈ LAK  (Fcy test)
  *   2. single foreign-currency SPEND → onlyFcy figure + ≈ LAK
- *   3. anything else (incl. LAK plan, or spend recorded in >1 currency)
- *      → a single ≈ LAK figure: formatMoney(g.spent).
+ *   3. spend recorded in 2+ currencies (≥1 non-LAK) → a per-currency line
+ *      listing each recorded amount (e.g. "$17.50 + ₭300,000") + ≈ LAK total.
+ *   4. anything else (LAK-only spend) → a single ≈ LAK figure.
  *
  * When the reserve's expenses are recorded in more than one currency, the
  * per-currency aggregate (catExpenseAgg / paidByCur) has multiple keys, so
- * `onlyFcy` is null and the header falls through to branch 3 — a single LAK
- * total. There is no per-currency line in this branch (the header is just
- * formatMoney(g.spent)), so the invariant to guard (see
- * .agents/memory/reserve-subcat-breakdown-reconcile.md) is:
+ * `onlyFcy` is null and the header hits branch 3 — a per-currency line plus the
+ * ≈ LAK total. This test asserts both the new per-currency line AND the
+ * invariant to guard (see .agents/memory/reserve-subcat-breakdown-reconcile.md):
  *   the header's ≈ LAK total (g.spent) must still equal the expandable
  *   sub-category breakdown rows' spend + ບໍ່ລະບຸໝວດໝູ່ (uncategorized).
  *
@@ -239,24 +239,39 @@ function digits(text: string | null | undefined): number {
 }
 
 describe("mixed-currency reserve (ເງິນແຮ) spend reconciles to its ≈ LAK header total", () => {
-  it("header shows a single ≈ LAK total (not an FCY figure) that the breakdown rows sum to", async () => {
+  it("header lists each spent currency plus the ≈ LAK total that the breakdown rows sum to", async () => {
     renderPage();
     const row = getReserveRow();
 
     // Because the reserve was spent in TWO currencies (LAK + USD), paidByCur has
-    // multiple keys, so `onlyFcy` is null and the header falls through to the
-    // mixed branch: a SINGLE ≈ LAK figure (formatMoney(g.spent)). There is no
-    // primary FCY figure and no "≈" prefix here — assert we hit this branch and
-    // not the single-foreign-currency one.
+    // multiple keys, so `onlyFcy` is null and the header hits the MIXED branch:
+    // a per-currency line that lists each recorded currency amount, followed by
+    // the "≈" LAK total. Assert both the per-currency line and the ≈ LAK total.
     const headerBlock = row.querySelector(".text-right") as HTMLElement | null;
     if (!headerBlock) throw new Error("reserve header block not found");
-    const headerSpans = Array.from(headerBlock.querySelectorAll("span"));
-    expect(headerSpans.length).toBe(1);
 
-    const headerSpan = headerSpans[0];
-    expect(headerSpan.textContent).not.toContain("USD");
-    expect(headerSpan.textContent).not.toContain("≈");
-    const headerTotalLak = digits(headerSpan.textContent);
+    // The per-currency line (the "≈" total lives in its own span). The mixed
+    // branch lists each currency the reserve was actually spent in: the foreign
+    // currencies first ($17.50 USD total) then LAK (₭300,000) last.
+    const perCurrencyLine = headerBlock.querySelector(
+      "span.font-num.block",
+    ) as HTMLElement | null;
+    if (!perCurrencyLine) throw new Error("per-currency line not found");
+    const perCurrencyText = perCurrencyLine.textContent ?? "";
+    // Both original currencies appear: USD ($) and LAK (₭).
+    expect(perCurrencyText).toContain("$");
+    expect(perCurrencyText).toContain("₭");
+    // The USD figure is the summed USD spend (10 + 7.5 = 17.50) and the LAK
+    // figure is the LAK-paid sub-category (300,000) — both shown verbatim.
+    expect(perCurrencyText).toContain("17.50");
+    expect(perCurrencyText).toContain(SUBCAT_ACTIVE_LAK.toLocaleString("en-US"));
+
+    // The ≈ LAK total span still shows the full LAK-equivalent reserve spend.
+    const approxSpan = Array.from(headerBlock.querySelectorAll("span")).find((s) =>
+      (s.textContent ?? "").includes("≈"),
+    );
+    if (!approxSpan) throw new Error("≈ LAK total span not found");
+    const headerTotalLak = digits(approxSpan.textContent);
     expect(headerTotalLak).toBe(RESERVE_RECORDED_LAK);
 
     // Expand the reserve row to reveal the sub-category breakdown.

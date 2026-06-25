@@ -1983,6 +1983,35 @@ export default function TripDetail() {
                                 </>
                               );
                             }
+                            // Spent across 2+ currencies (at least one non-LAK):
+                            // list each recorded currency amount so mixed-currency
+                            // spend stays transparent, with the ≈ LAK total below.
+                            const isMixedSpend =
+                              curs.length >= 2 && curs.some((c) => c !== "LAK");
+                            if (isMixedSpend) {
+                              const ordered = [...paidByCur!.entries()].sort(
+                                ([a], [b]) =>
+                                  a === "LAK" ? 1 : b === "LAK" ? -1 : a.localeCompare(b),
+                              );
+                              return (
+                                <>
+                                  <span
+                                    className="font-num font-bold tabular-nums text-[13px] block leading-snug"
+                                    style={{ color: isCatOver ? "#EF4444" : neonColor }}
+                                  >
+                                    {ordered.map(([cur, amt], i) => (
+                                      <span key={cur}>
+                                        {i > 0 ? " + " : ""}
+                                        {fmtFcy(amt, cur)}
+                                      </span>
+                                    ))}
+                                  </span>
+                                  <span className="text-[10px] text-muted-foreground tabular-nums">
+                                    ≈ {formatMoney(g.spent)}
+                                  </span>
+                                </>
+                              );
+                            }
                             return (
                               <span
                                 className="font-num font-bold tabular-nums text-sm"
