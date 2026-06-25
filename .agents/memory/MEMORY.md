@@ -52,3 +52,4 @@
 - [react-native-keyboard-controller Expo Go crash](keyboard-controller-expo-go.md) — crashes at module init in Expo Go (NativeEventEmitter dev-mode check hits Proxy → throws before error reporter); remove KeyboardProvider from _layout.tsx.
 - [Expo start dep-validation crash](expo-offline-dependency-validation.md) — empty-body native-modules fetch throws "Unexpected end of JSON input" & kills Metro; set EXPO_OFFLINE=1 in start.sh to skip it.
 - [Reanimated 4 needs New Architecture](reanimated4-requires-new-arch.md) — newArchEnabled:false crashes Expo Go at module-init (RN$Bridgeless false) while web works (SHOULD_BE_USE_WEB exempt); keep newArchEnabled:true with reanimated 4.
+- [Advance-cash reserve balance](advance-cash-reserve-balance.md) — reserve reduced only by advance-cash-category (ເງິນແຮ/V.) non-auto expenses; modal balance = reserve allocated − reserve categories' spentAmount, NOT trip.totalSpent.

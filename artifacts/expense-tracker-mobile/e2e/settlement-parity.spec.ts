@@ -143,13 +143,25 @@ async function seedClearedTrip(
     notes: null,
   });
 
+  // The FCY expense must be charged to the advance-cash reserve ("ເງິນແຮ") for
+  // it to count toward spent_fcy — only reserve-attributed expenses draw down
+  // the reserve. Resolve the seeded reserve category's id.
+  const tripData = await apiGet<{
+    categories: Array<{ id: number; categoryName: string }>;
+  }>(token, `/api/trips/${tripId}`);
+  const reserveCatId =
+    tripData.categories.find(
+      (c) => c.categoryName === "ເງິນແຮ" || c.categoryName.startsWith("V."),
+    )?.id ?? null;
+  expect(reserveCatId, "Reserve category id should resolve").toBeTruthy();
+
   await apiPost(token, `/api/trips/${tripId}/expenses`, {
     expenseDate: todayString(),
     description: "Settlement parity FCY expense",
     amountPaid: 10_000,
     currency: FCY,
     exchangeRate: 645,
-    categoryId: null,
+    categoryId: reserveCatId,
   });
 
   await apiPost(token, `/api/trips/${tripId}/exchange-logs`, {

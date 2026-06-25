@@ -431,13 +431,32 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
     [trip.categories],
   );
 
+  // Spend charged to the reserve. Only expenses attributed to an advance-cash
+  // category draw down the reserve, so the balance must subtract reserve-only
+  // spend — NOT trip.totalSpent (which includes flight / accommodation / visa
+  // and every other category that now charges its own budget).
+  const advanceCashSpent = useMemo(
+    () =>
+      (trip.categories ?? [])
+        .filter((c) => isAdvanceCash(c.categoryName))
+        .reduce((s, c) => s + (c.spentAmount ?? 0), 0),
+    [trip.categories],
+  );
+
   const selectedCategory = trip.categories?.find((c) => String(c.id) === categoryId);
   const isAdvanceCashSelected = isAdvanceCash(selectedCategory?.categoryName);
   const isAccommodationSelected = isAccommodation(selectedCategory?.categoryName);
   const isPersonPickSelected = isPersonPick(selectedCategory?.categoryName);
-  const currentAdvanceBalance = advanceCash - (trip.totalSpent ?? 0);
+  const currentAdvanceBalance = advanceCash - advanceCashSpent;
+  // The reserve balance and over-reserve warning only apply when the expense is
+  // attributed to the advance-cash reserve ("ເງິນແຮ" / "V."). Flight /
+  // accommodation / visa and every other category charge their own budget, so
+  // they never surface the reserve UI.
   const exceedsAdvance =
-    advanceCash > 0 && amountLak > 0 && amountLak > currentAdvanceBalance;
+    isAdvanceCashSelected &&
+    advanceCash > 0 &&
+    amountLak > 0 &&
+    amountLak > currentAdvanceBalance;
 
   const formatMoney = (val: number) =>
     new Intl.NumberFormat("en-LA", { maximumFractionDigits: 0 }).format(val) + " ₭";
@@ -1185,8 +1204,9 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                 </div>
               </div>
 
-              {/* Advance Cash balance — only shown when trip has Category V */}
-              {advanceCash > 0 && (
+              {/* Advance Cash balance — only shown when the selected category is
+                  the advance-cash reserve and the trip has reserve allocation. */}
+              {isAdvanceCashSelected && advanceCash > 0 && (
                 <div
                   className={`flex justify-between items-center px-3 py-2 rounded-lg border ${
                     exceedsAdvance
