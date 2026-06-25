@@ -242,8 +242,10 @@ describe("reserve (ເງິນແຮ) breakdown reconciles to the row header to
 
       // getByText is scoped to the breakdown so it ignores the duplicate name
       // that also appears on the timeline expense row; it throws (→ retry) until
-      // the active sub-category has loaded and rendered here.
-      const activeRow = within(breakdown).getByText("ຄ່າເດີນທາງ").parentElement;
+      // the active sub-category has loaded and rendered here. The name lives in a
+      // `.truncate` span nested inside the label span, so walk up to the row div
+      // (closest div) to reach the sibling amount cell.
+      const activeRow = within(breakdown).getByText("ຄ່າເດີນທາງ").closest("div");
 
       // Each breakdown row's amount cell carries the `font-num` class. Summing
       // all of them = listed sub-category spend + ບໍ່ລະບຸໝວດໝູ່ (uncategorized).
@@ -259,7 +261,7 @@ describe("reserve (ເງິນແຮ) breakdown reconciles to the row header to
 
       // The uncategorized line must fold in BOTH the no-sub-category expense and
       // the deactivated (absent-from-active-list) sub-category spend.
-      const uncatRow = within(breakdown).getByText("ບໍ່ລະບຸໝວດໝູ່").parentElement;
+      const uncatRow = within(breakdown).getByText("ບໍ່ລະບຸໝວດໝູ່").closest("div");
       const uncategorizedAmount = digits(
         uncatRow?.querySelector("span.font-num")?.textContent,
       );
