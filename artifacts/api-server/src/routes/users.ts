@@ -150,6 +150,11 @@ router.get("/me/avatar", requireAuth, async (req: Request, res: Response): Promi
 
     if (response.body) {
       const nodeStream = Readable.fromWeb(response.body as ReadableStream<Uint8Array>);
+      nodeStream.on("error", (streamErr) => {
+        req.log.error({ err: streamErr }, "Stream error serving avatar");
+        if (!res.headersSent) res.status(500).json({ error: "Stream error" });
+        else res.destroy(streamErr);
+      });
       nodeStream.pipe(res);
     } else {
       res.end();

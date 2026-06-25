@@ -300,6 +300,11 @@ router.get("/storage/public-objects/*filePath", async (req: Request, res: Respon
 
     if (response.body) {
       const nodeStream = Readable.fromWeb(response.body as ReadableStream<Uint8Array>);
+      nodeStream.on("error", (streamErr) => {
+        req.log.error({ err: streamErr }, "Stream error serving public object");
+        if (!res.headersSent) res.status(500).json({ error: "Stream error" });
+        else res.destroy(streamErr);
+      });
       nodeStream.pipe(res);
     } else {
       res.end();
@@ -343,6 +348,11 @@ router.get("/storage/objects/*path", requireAuth, async (req: Request, res: Resp
 
     if (response.body) {
       const nodeStream = Readable.fromWeb(response.body as ReadableStream<Uint8Array>);
+      nodeStream.on("error", (streamErr) => {
+        req.log.error({ err: streamErr }, "Stream error serving object");
+        if (!res.headersSent) res.status(500).json({ error: "Stream error" });
+        else res.destroy(streamErr);
+      });
       nodeStream.pipe(res);
     } else {
       res.end();

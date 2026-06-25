@@ -115,6 +115,12 @@ export class ObjectStorageService {
     const isPublic = aclPolicy?.visibility === "public";
 
     const nodeStream = file.createReadStream();
+    // Attach a no-op error listener to the raw GCS stream so that if it emits
+    // 'error' (e.g. file deleted mid-transfer), the event does not become an
+    // unhandled exception that crashes the Node.js process. The downstream
+    // Readable.toWeb wrapper will propagate the error into the web stream, and
+    // each route's pipe handler carries its own error listener.
+    nodeStream.on("error", () => { /* propagated via web stream */ });
     const webStream = Readable.toWeb(nodeStream) as ReadableStream;
 
     const headers: Record<string, string> = {
