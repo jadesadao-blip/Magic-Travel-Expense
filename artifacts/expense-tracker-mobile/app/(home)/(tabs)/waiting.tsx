@@ -19,6 +19,7 @@ import {
 } from "@workspace/api-client-react";
 import { useColors } from "@/hooks/useColors";
 import { formatLak, statusColor, statusLabel } from "@/utils/trip";
+import { waiting } from "@/constants/strings/waiting";
 
 export default function WaitingScreen() {
   const colors = useColors();
@@ -41,12 +42,12 @@ export default function WaitingScreen() {
 
   const actionLabel =
     wantsSubmitted && wantsApproved
-      ? "ລໍຖ້າການດຳເນີນການຂອງທ່ານ"
+      ? waiting.actionLabelBoth
       : wantsSubmitted
-        ? "ລໍຖ້າການອະນຸມັດຂອງທ່ານ"
+        ? waiting.actionLabelSubmitted
         : wantsApproved
-          ? "ລໍຖ້າການສະສາງຂອງທ່ານ"
-          : "";
+          ? waiting.actionLabelApproved
+          : waiting.actionLabelNone;
 
   const submittedQuery = useListTrips(
     { status: "SUBMITTED" as never },
@@ -98,8 +99,8 @@ export default function WaitingScreen() {
         <View style={s.emptyIcon}>
           <Feather name="check-circle" size={36} color={colors.mutedForeground} />
         </View>
-        <Text style={s.emptyTitle}>ບໍ່ມີລາຍການລໍຖ້າ</Text>
-        <Text style={s.emptySub}>ທ່ານບໍ່ມີລາຍການທີ່ຕ້ອງດຳເນີນການ</Text>
+        <Text style={s.emptyTitle}>{waiting.noActionEmptyTitle}</Text>
+        <Text style={s.emptySub}>{waiting.noActionEmptySub}</Text>
       </View>
     );
   }
@@ -107,7 +108,7 @@ export default function WaitingScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <View style={[s.header, { paddingTop: topPad + 12 }]}>
-        <Text style={s.title}>ລໍຖ້າ</Text>
+        <Text style={s.title}>{waiting.title}</Text>
         <Text style={s.subtitle}>{actionLabel}</Text>
       </View>
 
@@ -120,8 +121,8 @@ export default function WaitingScreen() {
           <View style={s.emptyIcon}>
             <Feather name="inbox" size={36} color={colors.mutedForeground} />
           </View>
-          <Text style={s.emptyTitle}>ບໍ່ມີລາຍການລໍຖ້າ</Text>
-          <Text style={s.emptySub}>ທຸກລາຍການຖືກດຳເນີນການແລ້ວ</Text>
+          <Text style={s.emptyTitle}>{waiting.emptyTitle}</Text>
+          <Text style={s.emptySub}>{waiting.emptySub}</Text>
         </View>
       ) : (
         <FlatList
@@ -179,8 +180,8 @@ export default function WaitingScreen() {
                 <Feather name="arrow-right" size={14} color={colors.primary} />
                 <Text style={s.ctaText}>
                   {item.status === "SUBMITTED"
-                    ? "ກວດສອບເພື່ອອະນຸມັດ"
-                    : "ກວດສອບເພື່ອສະສາງ"}
+                    ? waiting.ctaApprove
+                    : waiting.ctaSettle}
                 </Text>
               </View>
             </Pressable>

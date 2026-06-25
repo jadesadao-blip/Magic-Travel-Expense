@@ -40,6 +40,7 @@ import { AddExpenseSheet } from "@/components/AddExpenseSheet";
 import { AndroidActionSheet } from "@/components/AndroidActionSheet";
 import { TripDetailSkeleton } from "@/components/TripDetailSkeleton";
 import { ReceiptViewerModal } from "@/components/ReceiptViewerModal";
+import { tripDetail } from "@/constants/strings/tripDetail";
 
 const HINT_KEY = "hint_longpress_expense_shown";
 const HINT_DURATION_MS = 4000;
@@ -127,7 +128,7 @@ function LongPressHint({ colors }: { colors: ReturnType<typeof import("@/hooks/u
             flex: 1,
           }}
         >
-          ກົດຄ້າງໃສ່ລາຍຈ່າຍເພື່ອແກ້ໄຂ ຫຼື ລຶບ
+          {tripDetail.longPressHint}
         </Text>
         <Feather name="x" size={13} color={colors.mutedForeground} />
       </Animated.View>
@@ -188,10 +189,10 @@ function SettlementBanner({
       : colors.mutedForeground;
   const directionLabel =
     direction === "REIMBURSE"
-      ? "ບໍລິສັດຈ່າຍຄືນໃຫ້"
+      ? tripDetail.directionReimburse
       : direction === "RETURN"
-      ? "ສົ່ງເງິນຄືນບໍລິສັດ"
-      : "ຕ່ຽງກັນ";
+      ? tripDetail.directionReturn
+      : tripDetail.directionSettled;
 
   const fcyCode = settlement.fcyCode;
   const hasUsd = (settlement.advanceUsd ?? 0) > 0;
@@ -227,7 +228,7 @@ function SettlementBanner({
               letterSpacing: 0.5,
             }}
           >
-            ສຳເລັດການສະສາງ
+            {tripDetail.settlementCleared}
           </Text>
         </View>
         <Text
@@ -238,7 +239,7 @@ function SettlementBanner({
             flex: 1,
           }}
         >
-          ສະຫຼຸບການສະສາງ
+          {tripDetail.settlementSummary}
         </Text>
       </View>
 
@@ -252,23 +253,23 @@ function SettlementBanner({
               marginBottom: 4,
             }}
           >
-            💵 USD
+            {tripDetail.usdLabel}
           </Text>
           <View style={{ flexDirection: "row", gap: 12 }}>
             <View style={{ flex: 1 }}>
-              <Text style={{ fontFamily: "NotoSansLao_400Regular", fontSize: 11, color: colors.mutedForeground }}>ໄດ້</Text>
+              <Text style={{ fontFamily: "NotoSansLao_400Regular", fontSize: 11, color: colors.mutedForeground }}>{tripDetail.received}</Text>
               <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 13, color: colors.foreground }} testID="banner-advance-usd">
                 ${formatAmountDecimals(settlement.advanceUsd ?? 0, "USD")}
               </Text>
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={{ fontFamily: "NotoSansLao_400Regular", fontSize: 11, color: colors.mutedForeground }}>ແລກໄປ</Text>
+              <Text style={{ fontFamily: "NotoSansLao_400Regular", fontSize: 11, color: colors.mutedForeground }}>{tripDetail.exchangedOut}</Text>
               <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 13, color: colors.warning }} testID="banner-exchanged-usd">
                 ${formatAmountDecimals(settlement.exchangedUsd ?? 0, "USD")}
               </Text>
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={{ fontFamily: "NotoSansLao_400Regular", fontSize: 11, color: colors.mutedForeground }}>ຍັງເຫຼືອ</Text>
+              <Text style={{ fontFamily: "NotoSansLao_400Regular", fontSize: 11, color: colors.mutedForeground }}>{tripDetail.remaining}</Text>
               <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 13, color: colors.success }} testID="banner-remaining-usd">
                 ${formatAmountDecimals(settlement.remainingUsd ?? 0, "USD")}
               </Text>
@@ -287,23 +288,23 @@ function SettlementBanner({
               marginBottom: 4,
             }}
           >
-            🌏 {fcyCode}
+            {tripDetail.fcyLabel(fcyCode)}
           </Text>
           <View style={{ flexDirection: "row", gap: 12 }}>
             <View style={{ flex: 1 }}>
-              <Text style={{ fontFamily: "NotoSansLao_400Regular", fontSize: 11, color: colors.mutedForeground }}>ໄດ້</Text>
+              <Text style={{ fontFamily: "NotoSansLao_400Regular", fontSize: 11, color: colors.mutedForeground }}>{tripDetail.received}</Text>
               <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 13, color: colors.foreground }} testID="banner-advance-fcy">
                 {getCurrencySymbol(fcyCode)}{formatAmountDecimals(settlement.advanceFcy ?? 0, fcyCode)}
               </Text>
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={{ fontFamily: "NotoSansLao_400Regular", fontSize: 11, color: colors.mutedForeground }}>ໃຊ້</Text>
+              <Text style={{ fontFamily: "NotoSansLao_400Regular", fontSize: 11, color: colors.mutedForeground }}>{tripDetail.used}</Text>
               <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 13, color: colors.warning }} testID="banner-spent-fcy">
                 {getCurrencySymbol(fcyCode)}{formatAmountDecimals(settlement.spentFcy ?? 0, fcyCode)}
               </Text>
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={{ fontFamily: "NotoSansLao_400Regular", fontSize: 11, color: colors.mutedForeground }}>ຍັງເຫຼືອ</Text>
+              <Text style={{ fontFamily: "NotoSansLao_400Regular", fontSize: 11, color: colors.mutedForeground }}>{tripDetail.remaining}</Text>
               <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 13, color: colors.success }} testID="banner-remaining-fcy">
                 {getCurrencySymbol(fcyCode)}{formatAmountDecimals(settlement.remainingFcy ?? 0, fcyCode)}
               </Text>
@@ -317,7 +318,7 @@ function SettlementBanner({
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
         <View>
           <Text style={{ fontFamily: "NotoSansLao_400Regular", fontSize: 11, color: colors.mutedForeground }}>
-            ຍອດສຸດທິ ({currency})
+            {tripDetail.netAmount(currency)}
           </Text>
           <Text
             style={{
@@ -370,7 +371,7 @@ function SettlementBanner({
           })}
         >
           <Text style={{ fontFamily: "NotoSansLao_500Medium", fontSize: 13, color: colors.primary }}>
-            ລາຍລະອຽດ
+            {tripDetail.details}
           </Text>
           <Feather name="arrow-right" size={14} color={colors.primary} />
         </Pressable>
@@ -512,7 +513,7 @@ function ExpenseRow({
               color: "#d97706",
             }}
           >
-            ອັດຕະໂນມັດ
+            {tripDetail.autoGenerated}
           </Text>
         )}
         {expense.remark ? (
@@ -543,7 +544,7 @@ function ExpenseRow({
                 }}
               >
                 <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 9, color: colors.destructive }}>
-                  ເກີນງົບ
+                  {tripDetail.overBudget}
                 </Text>
               </View>
             )}
@@ -574,7 +575,7 @@ function ExpenseRow({
                 }}
               >
                 <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 9, color: colors.destructive }}>
-                  ເກີນງົບ
+                  {tripDetail.overBudget}
                 </Text>
               </View>
             )}
@@ -619,14 +620,7 @@ interface TripStatusHistoryItem {
   note?: string | null;
 }
 
-const STATUS_LABELS: Record<string, string> = {
-  DRAFT:     "ຮ່າງ",
-  ACTIVE:    "ກຳລັງເດີນທາງ",
-  SUBMITTED: "ລໍຖ້າອະນຸມັດ",
-  APPROVED:  "ລໍຖ້າສະສາງ",
-  CLEARED:   "ສະສາງສຳເລັດ",
-  REJECTED:  "ຕ້ອງແກ້ໄຂ",
-};
+const STATUS_LABELS: Record<string, string> = tripDetail.statusLabels;
 
 function statusColor(
   status: string,
@@ -858,7 +852,7 @@ export default function TripDetailScreen() {
         showStatusToast(STATUS_LABELS[toStatus] ?? toStatus);
       },
       onError: () => {
-        Alert.alert("ຂໍ້ຜິດພາດ", "ບໍ່ສາມາດປ່ຽນສະຖານະໄດ້");
+        Alert.alert(tripDetail.errorTitle, tripDetail.statusChangeError);
       },
     },
   });
@@ -878,7 +872,7 @@ export default function TripDetailScreen() {
           queryKey: getInfiniteListTripsQueryKey(),
         });
         if (Platform.OS !== "web") {
-          Alert.alert("ສຳເລັດ", "ລຶບລາຍຈ່າຍແລ້ວ");
+          Alert.alert(tripDetail.successTitle, tripDetail.deleteSuccess);
         }
       },
       onError: () => {
@@ -894,9 +888,9 @@ export default function TripDetailScreen() {
           queryKey: getInfiniteListTripsQueryKey(),
         });
         if (Platform.OS === "web") {
-          window.alert("ບໍ່ສາມາດລຶບລາຍຈ່າຍໄດ້");
+          window.alert(tripDetail.deleteError);
         } else {
-          Alert.alert("ຂໍ້ຜິດພາດ", "ບໍ່ສາມາດລຶບລາຍຈ່າຍໄດ້");
+          Alert.alert(tripDetail.errorTitle, tripDetail.deleteError);
         }
       },
     },
@@ -926,11 +920,11 @@ export default function TripDetailScreen() {
 
   function handleDeletePress(expense: Expense) {
     if (expense.isAutoGenerated && !canDeleteAuto) {
-      const msg = "ອັດຕາກິນອັດຕະໂນມັດ ລຶບໄດ້ສະເພາະ Admin/ການເງິນ";
+      const msg = tripDetail.autoDeleteRestricted;
       if (Platform.OS === "web") {
         window.alert(msg);
       } else {
-        Alert.alert("ບໍ່ສາມາດລຶບໄດ້", msg);
+        Alert.alert(tripDetail.cannotDeleteTitle, msg);
       }
       return;
     }
@@ -950,7 +944,7 @@ export default function TripDetailScreen() {
     }
     if (Platform.OS === "web") {
       const confirmed = window.confirm(
-        `ທ່ານຕ້ອງການລຶບ "${expense.description}" ແທ້ບໍ?`
+        tripDetail.deleteConfirmMessage(expense.description)
       );
       if (confirmed) {
         setDeletingExpenseId(expense.id);
@@ -959,12 +953,12 @@ export default function TripDetailScreen() {
       return;
     }
     Alert.alert(
-      "ລຶບລາຍຈ່າຍ",
-      `ທ່ານຕ້ອງການລຶບ "${expense.description}" ແທ້ບໍ?`,
+      tripDetail.deleteExpenseTitle,
+      tripDetail.deleteConfirmMessage(expense.description),
       [
-        { text: "ຍົກເລີກ", style: "cancel" },
+        { text: tripDetail.cancel, style: "cancel" },
         {
-          text: "ລຶບ",
+          text: tripDetail.delete,
           style: "destructive",
           onPress: () => {
             setDeletingExpenseId(expense.id);
@@ -986,7 +980,7 @@ export default function TripDetailScreen() {
       ActionSheetIOS.showActionSheetWithOptions(
         {
           title: expense.description,
-          options: ["ຍົກເລີກ", "ແກ້ໄຂ", "ລຶບ"],
+          options: tripDetail.iosExpenseOptions,
           cancelButtonIndex: 0,
           destructiveButtonIndex: 2,
         },
@@ -1007,7 +1001,7 @@ export default function TripDetailScreen() {
         // (OK = Delete, Cancel = dismiss without action).  If the user accepts,
         // handleDeletePress shows a second confirm for final confirmation.
         const wantDelete = window.confirm(
-          `${expense.description}\n\nລຶບລາຍຈ່າຍນີ້?`
+          tripDetail.longPressDeleteConfirm(expense.description)
         );
         if (wantDelete) {
           handleDeletePress(expense);
@@ -1017,10 +1011,10 @@ export default function TripDetailScreen() {
           expense.description,
           undefined,
           [
-            { text: "ຍົກເລີກ", style: "cancel" },
-            { text: "ແກ້ໄຂ", onPress: () => setEditingExpense(expense) },
+            { text: tripDetail.cancel, style: "cancel" },
+            { text: tripDetail.edit, onPress: () => setEditingExpense(expense) },
             {
-              text: "ລຶບ",
+              text: tripDetail.delete,
               style: "destructive",
               onPress: () => handleDeletePress(expense),
             },
@@ -1063,7 +1057,7 @@ export default function TripDetailScreen() {
   if (!trip) {
     return (
       <View style={s.center}>
-        <Text style={s.errorText}>ບໍ່ພົບຂໍ້ມູນ</Text>
+        <Text style={s.errorText}>{tripDetail.notFound}</Text>
       </View>
     );
   }
@@ -1112,15 +1106,15 @@ export default function TripDetailScreen() {
         <View style={s.overview}>
           <View style={s.summaryGrid}>
             <View style={s.summaryCell}>
-              <Text style={s.overviewLabel}>ໃຊ້ຈ່າຍແລ້ວ</Text>
+              <Text style={s.overviewLabel}>{tripDetail.spent}</Text>
               <Text testID="trip-total-lak" style={s.overviewSpent}>{formatLak(trip.totalSpent)}</Text>
             </View>
             <View style={s.summaryCell}>
-              <Text style={s.overviewLabel}>ງົບປະມານ</Text>
+              <Text style={s.overviewLabel}>{tripDetail.budget}</Text>
               <Text style={s.overviewBudget}>{formatLak(trip.totalBudget)}</Text>
             </View>
             <View style={s.summaryCell}>
-              <Text style={s.overviewLabel}>ການນຳໃຊ້</Text>
+              <Text style={s.overviewLabel}>{tripDetail.usage}</Text>
               <Text
                 testID="budget-pct-label"
                 style={{
@@ -1129,11 +1123,11 @@ export default function TripDetailScreen() {
                   color: trip.totalBudget > 0 ? barColor : colors.mutedForeground,
                 }}
               >
-                {budgetPct}% {isOver ? "ເກີນ" : "ຂອງງົບ"}
+                {budgetPct}% {isOver ? tripDetail.over : tripDetail.ofBudget}
               </Text>
             </View>
             <View style={s.summaryCell}>
-              <Text style={s.overviewLabel}>{isOver ? "ເກີນງົບ" : "ຍັງເຫຼືອ"}</Text>
+              <Text style={s.overviewLabel}>{isOver ? tripDetail.overBudget : tripDetail.remaining}</Text>
               <Text
                 testID="budget-remaining-label"
                 style={{
@@ -1143,8 +1137,8 @@ export default function TripDetailScreen() {
                 }}
               >
                 {isOver
-                  ? `ເກີນ ${formatLakCompact(trip.totalSpent - trip.totalBudget)}`
-                  : `ຍັງເຫຼືອ ${formatLakCompact(trip.totalBudget - trip.totalSpent)}`}
+                  ? tripDetail.overByAmount(formatLakCompact(trip.totalSpent - trip.totalBudget))
+                  : tripDetail.remainingByAmount(formatLakCompact(trip.totalBudget - trip.totalSpent))}
               </Text>
             </View>
           </View>
@@ -1168,16 +1162,16 @@ export default function TripDetailScreen() {
           <View testID="rejection-banner" style={s.rejectionBanner}>
             <View style={s.rejectionHeader}>
               <Feather name="alert-triangle" size={16} color={colors.destructive} />
-              <Text style={s.rejectionTitle}>ຕ້ອງແກ້ໄຂ — Needs revision</Text>
+              <Text style={s.rejectionTitle}>{tripDetail.rejectionTitle}</Text>
             </View>
             {latestRejectionNote ? (
               <View style={s.rejectionNoteBox}>
-                <Text style={s.rejectionNoteLabel}>ຄຳເຫັນຈາກຜູ້ອະນຸມັດ</Text>
+                <Text style={s.rejectionNoteLabel}>{tripDetail.rejectionNoteLabel}</Text>
                 <Text testID="rejection-note-text" style={s.rejectionNoteText}>{latestRejectionNote}</Text>
               </View>
             ) : (
               <Text style={s.rejectionHint}>
-                ກະລຸນາແກ້ໄຂລາຍການ ຫຼື ຂໍ້ມູນ ແລ້ວຍື່ນຂໍອະນຸມັດໃໝ່ອີກຄັ້ງ.
+                {tripDetail.rejectionHint}
               </Text>
             )}
             <Pressable
@@ -1187,7 +1181,7 @@ export default function TripDetailScreen() {
               disabled={isTransitioning}
             >
               <Feather name="rotate-ccw" size={15} color={colors.primaryForeground} />
-              <Text style={s.rejectionBtnText}>ຮັບຊາບ ແລະ ໄປແກ້ໄຂ</Text>
+              <Text style={s.rejectionBtnText}>{tripDetail.acknowledgeRejection}</Text>
             </Pressable>
           </View>
         )}
@@ -1234,7 +1228,7 @@ export default function TripDetailScreen() {
                     color: colors.destructive,
                   }}
                 >
-                  ໝວດໝູ່ຕໍ່ໄປນີ້ເກີນງົບ
+                  {tripDetail.overBudgetCategoriesTitle}
                 </Text>
               </View>
               {overBudgetCats.map((cat) => (
@@ -1259,7 +1253,7 @@ export default function TripDetailScreen() {
                       flex: 1,
                     }}
                   >
-                    {cat.categoryName ?? "ໝວດທີ່ຖືກລຶບ"}
+                    {cat.categoryName ?? tripDetail.deletedCategory}
                     {cat.subItem ? ` (${cat.subItem})` : ""}
                   </Text>
                 </View>
@@ -1304,7 +1298,7 @@ export default function TripDetailScreen() {
                 padding: 16,
               }}
             >
-              <Text style={[s.sectionTitle, { marginBottom: 12 }]}>ສະຫຼຸບໝວດໝູ່</Text>
+              <Text style={[s.sectionTitle, { marginBottom: 12 }]}>{tripDetail.categorySummary}</Text>
               {sortedGroups.map((g, idx) => {
                 const pct = totalSpent > 0 ? (g.spent / totalSpent) * 100 : 0;
                 const barWidth = maxSpent > 0 ? (g.spent / maxSpent) * 100 : 0;
@@ -1350,7 +1344,7 @@ export default function TripDetailScreen() {
                           }}
                         >
                           <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 9, color: colors.destructive }}>
-                            ເກີນງົບ
+                            {tripDetail.overBudget}
                           </Text>
                         </View>
                       )}
@@ -1405,7 +1399,7 @@ export default function TripDetailScreen() {
 
         {trip.categories && trip.categories.length > 0 && (
           <View style={{ paddingHorizontal: 16, marginBottom: 16 }}>
-            <Text style={s.sectionTitle}>ໝວດໝູ່ງົບ</Text>
+            <Text style={s.sectionTitle}>{tripDetail.budgetCategories}</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
               <View style={{ flexDirection: "row", gap: 8 }}>
                 {trip.categories.map((cat) => {
@@ -1439,7 +1433,7 @@ export default function TripDetailScreen() {
                             }}
                           >
                             <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 9, color: colors.destructive }}>
-                              ເກີນ
+                              {tripDetail.over}
                             </Text>
                           </View>
                         )}
@@ -1471,8 +1465,8 @@ export default function TripDetailScreen() {
                           }}
                         >
                           {catOver
-                            ? `${Math.round((catPctRaw - 1) * 100)}% ເກີນ`
-                            : `${Math.round(catPctRaw * 100)}% ຂອງງົບ`}
+                            ? tripDetail.catOverPct(Math.round((catPctRaw - 1) * 100))
+                            : tripDetail.catOfBudgetPct(Math.round(catPctRaw * 100))}
                         </Text>
                       )}
                     </View>
@@ -1484,11 +1478,11 @@ export default function TripDetailScreen() {
         )}
 
         <View style={{ paddingHorizontal: 16 }}>
-          <Text style={s.sectionTitle}>ໄທມ໌ລາຍ</Text>
+          <Text style={s.sectionTitle}>{tripDetail.timeline}</Text>
           {!timeline || timeline.length === 0 ? (
             <View style={s.emptyTimeline}>
               <Feather name="calendar" size={32} color={colors.mutedForeground} />
-              <Text style={s.emptyText}>ຍັງບໍ່ມີຄ່າໃຊ້ຈ່າຍ</Text>
+              <Text style={s.emptyText}>{tripDetail.noExpenses}</Text>
             </View>
           ) : (
             <>
@@ -1498,7 +1492,7 @@ export default function TripDetailScreen() {
                   <View key={day.dayNumber} style={s.dayBlock}>
                     <View style={s.dayHeader}>
                       <View style={s.dayPill}>
-                        <Text style={s.dayNum}>{day.dayNumber === 0 ? "ຈ່າຍລ່ວງໜ້າ (ກ່ອນເດີນທາງ)" : `ວັນທີ ${day.dayNumber}`}</Text>
+                        <Text style={s.dayNum}>{day.dayNumber === 0 ? tripDetail.advancePayment : tripDetail.dayLabel(day.dayNumber)}</Text>
                       </View>
                       <Text style={s.dayDate}>{formatLocalDate(day.date)}</Text>
                       <Text style={s.dayTotal}>
@@ -1554,7 +1548,7 @@ export default function TripDetailScreen() {
                   color: colors.foreground,
                 }}
               >
-                ປະຫວັດສະຖານະ
+                {tripDetail.statusHistoryTitle}
               </Text>
             </View>
             {[...statusHistory]
@@ -1603,7 +1597,7 @@ export default function TripDetailScreen() {
             icon: "arrow-down-circle",
             iconColor: colors.warning,
             textColor: colors.warning,
-            label: "ບໍລິສັດຈ່າຍຄືນໃຫ້",
+            label: tripDetail.directionReimburse,
           },
           RETURN: {
             bg: colors.success + "22",
@@ -1611,7 +1605,7 @@ export default function TripDetailScreen() {
             icon: "arrow-up-circle",
             iconColor: colors.success,
             textColor: colors.success,
-            label: "ສົ່ງເງິນຄືນບໍລິສັດ",
+            label: tripDetail.directionReturn,
           },
           SETTLED: {
             bg: colors.accent,
@@ -1619,7 +1613,7 @@ export default function TripDetailScreen() {
             icon: "check-circle",
             iconColor: colors.mutedForeground,
             textColor: colors.mutedForeground,
-            label: "ຕ່ຽງກັນ",
+            label: tripDetail.directionSettled,
           },
         };
         const dirCfg =
@@ -1658,7 +1652,7 @@ export default function TripDetailScreen() {
                   disabled={isTransitioning}
                 >
                   <Feather name="send" size={18} color={colors.warning} />
-                  <Text style={[s.barBtnText, { color: colors.warning }]}>ສົ່ງຂໍອະນຸມັດ</Text>
+                  <Text style={[s.barBtnText, { color: colors.warning }]}>{tripDetail.submitForApproval}</Text>
                 </Pressable>
                 <Pressable
                   testID="add-expense-fab"
@@ -1666,7 +1660,7 @@ export default function TripDetailScreen() {
                   onPress={() => setSheetVisible(true)}
                 >
                   <Feather name="plus" size={20} color={colors.primaryForeground} />
-                  <Text style={[s.barBtnText, { color: colors.primaryForeground }]}>ເພີ່ມຄ່າໃຊ້ຈ່າຍ</Text>
+                  <Text style={[s.barBtnText, { color: colors.primaryForeground }]}>{tripDetail.addExpense}</Text>
                 </Pressable>
               </View>
             )}
@@ -1680,7 +1674,7 @@ export default function TripDetailScreen() {
                   disabled={isTransitioning}
                 >
                   <Feather name="x-circle" size={18} color={colors.destructive} />
-                  <Text style={[s.barBtnText, { color: colors.destructive }]}>ປະຕິເສດ</Text>
+                  <Text style={[s.barBtnText, { color: colors.destructive }]}>{tripDetail.reject}</Text>
                 </Pressable>
                 <Pressable
                   testID="btn-approve-trip"
@@ -1693,7 +1687,7 @@ export default function TripDetailScreen() {
                   ) : (
                     <Feather name="check-circle" size={18} color={colors.success} />
                   )}
-                  <Text style={[s.barBtnText, { color: colors.success }]}>ອະນຸມັດ</Text>
+                  <Text style={[s.barBtnText, { color: colors.success }]}>{tripDetail.approve}</Text>
                 </Pressable>
               </View>
             )}
@@ -1706,7 +1700,7 @@ export default function TripDetailScreen() {
                 disabled={isTransitioning}
               >
                 <Feather name="check-square" size={18} color={colors.primaryForeground} />
-                <Text style={[s.barBtnText, { color: colors.primaryForeground }]}>ສະສາງ</Text>
+                <Text style={[s.barBtnText, { color: colors.primaryForeground }]}>{tripDetail.clear}</Text>
               </Pressable>
             )}
           </View>
@@ -1717,14 +1711,14 @@ export default function TripDetailScreen() {
         <Modal transparent animationType="fade" onRequestClose={() => setRejectNoteVisible(false)}>
           <View style={s.modalOverlay}>
             <View style={s.modalCard}>
-              <Text style={s.modalTitle}>ປະຕິເສດການຍື່ນ</Text>
-              <Text style={s.modalSubtitle}>ໃສ່ເຫດຜົນ (ທາງເລືອກ)</Text>
+              <Text style={s.modalTitle}>{tripDetail.rejectModalTitle}</Text>
+              <Text style={s.modalSubtitle}>{tripDetail.rejectModalSubtitle}</Text>
               <TextInput
                 testID="reject-note-input"
                 style={s.modalTextInput}
                 value={rejectNoteInput}
                 onChangeText={setRejectNoteInput}
-                placeholder="ເຫດຜົນໃນການປະຕິເສດ..."
+                placeholder={tripDetail.rejectNotePlaceholder}
                 placeholderTextColor={colors.mutedForeground}
                 multiline
                 numberOfLines={3}
@@ -1736,14 +1730,14 @@ export default function TripDetailScreen() {
                   style={({ pressed }) => [s.modalActionBtn, s.modalActionBtnSecondary, pressed && { opacity: 0.8 }]}
                   onPress={() => setRejectNoteVisible(false)}
                 >
-                  <Text style={[s.modalActionBtnText, { color: colors.foreground }]}>ຍົກເລີກ</Text>
+                  <Text style={[s.modalActionBtnText, { color: colors.foreground }]}>{tripDetail.cancel}</Text>
                 </Pressable>
                 <Pressable
                   testID="btn-reject-confirm"
                   style={({ pressed }) => [s.modalActionBtn, s.modalActionBtnDestructive, pressed && { opacity: 0.8 }]}
                   onPress={confirmReject}
                 >
-                  <Text style={[s.modalActionBtnText, { color: colors.primaryForeground }]}>ຢືນຢັນ</Text>
+                  <Text style={[s.modalActionBtnText, { color: colors.primaryForeground }]}>{tripDetail.confirm}</Text>
                 </Pressable>
               </View>
             </View>
@@ -1755,14 +1749,10 @@ export default function TripDetailScreen() {
         <Modal transparent animationType="fade" onRequestClose={() => setClearModalVisible(false)}>
           <View style={s.modalOverlay}>
             <View style={s.modalCard}>
-              <Text style={s.modalTitle}>ສະສາງການເດີນທາງ</Text>
-              <Text style={s.modalSubtitle}>ເລືອກວິທີການຈ່າຍເງິນ</Text>
+              <Text style={s.modalTitle}>{tripDetail.clearModalTitle}</Text>
+              <Text style={s.modalSubtitle}>{tripDetail.clearModalSubtitle}</Text>
               {(["CASH", "BANK_TRANSFER", "SALARY_DEDUCTION"] as const).map((method) => {
-                const labels: Record<string, string> = {
-                  CASH: "💵  ເງິນສົດ",
-                  BANK_TRANSFER: "🏦  ໂອນທະນາຄານ",
-                  SALARY_DEDUCTION: "📋  ຫັກເງິນເດືອນ",
-                };
+                const labels = tripDetail.paymentMethods;
                 const isSelected = clearPaymentMethod === method;
                 return (
                   <Pressable
@@ -1788,7 +1778,7 @@ export default function TripDetailScreen() {
                   style={({ pressed }) => [s.modalActionBtn, s.modalActionBtnSecondary, pressed && { opacity: 0.8 }]}
                   onPress={() => setClearModalVisible(false)}
                 >
-                  <Text style={[s.modalActionBtnText, { color: colors.foreground }]}>ຍົກເລີກ</Text>
+                  <Text style={[s.modalActionBtnText, { color: colors.foreground }]}>{tripDetail.cancel}</Text>
                 </Pressable>
                 <Pressable
                   testID="btn-clear-confirm"
@@ -1801,7 +1791,7 @@ export default function TripDetailScreen() {
                   disabled={!clearPaymentMethod}
                 >
                   <Text style={[s.modalActionBtnText, { color: clearPaymentMethod ? colors.primaryForeground : colors.mutedForeground }]}>
-                    ສະສາງ
+                    {tripDetail.clear}
                   </Text>
                 </Pressable>
               </View>
@@ -1830,7 +1820,7 @@ export default function TripDetailScreen() {
       <AndroidActionSheet
         visible={menuVisible}
         title={trip.tripName}
-        options={["ສະຫຼຸບ", "ແລກເງິນ", "ຍົກເລີກ"]}
+        options={tripDetail.menuOptions}
         cancelButtonIndex={2}
         onPress={(index) => {
           setMenuVisible(false);
@@ -1851,7 +1841,7 @@ export default function TripDetailScreen() {
       <AndroidActionSheet
         visible={androidSheet.visible}
         title={androidSheet.expense?.description}
-        options={["ແກ້ໄຂ", "ລຶບ", "ຍົກເລີກ"]}
+        options={tripDetail.expenseActionOptions}
         cancelButtonIndex={2}
         destructiveButtonIndex={1}
         onPress={(index) => {
@@ -1903,7 +1893,7 @@ export default function TripDetailScreen() {
               color: colors.background,
             }}
           >
-            ສະຖານະອັບເດດແລ້ວ
+            {tripDetail.statusUpdated}
           </Text>
           {toastMessage && (
             <Text

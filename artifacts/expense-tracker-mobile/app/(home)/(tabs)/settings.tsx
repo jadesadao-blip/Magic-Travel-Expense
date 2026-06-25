@@ -24,6 +24,7 @@ import {
 import { showAlert, showConfirm } from "@/utils/alert";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
+import { settings } from "@/constants/strings/settings";
 
 const DEPARTMENTS = [
   { value: "President Assistant", label: "President Assistant" },
@@ -113,7 +114,7 @@ function DepartmentPicker({
     <>
       <TouchableOpacity style={s.trigger} onPress={() => setOpen(true)} activeOpacity={0.7}>
         <Text style={s.triggerText}>
-          {selected ? selected.label : "ເລືອກພະແນກ"}
+          {selected ? selected.label : settings.selectDepartment}
         </Text>
         <Feather name="chevron-down" size={16} color={colors.mutedForeground} />
       </TouchableOpacity>
@@ -121,7 +122,7 @@ function DepartmentPicker({
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
         <Pressable style={s.overlay} onPress={() => setOpen(false)}>
           <Pressable style={s.sheet} onPress={(e) => e.stopPropagation()}>
-            <Text style={s.sheetTitle}>ເລືອກພະແນກ</Text>
+            <Text style={s.sheetTitle}>{settings.selectDepartment}</Text>
             <ScrollView showsVerticalScrollIndicator={false}>
               {DEPARTMENTS.map((d) => {
                 const isSelected = d.value === value;
@@ -194,8 +195,8 @@ export default function SettingsScreen() {
   };
 
   const handleSignOut = () => {
-    showConfirm("ອອກຈາກລະບົບ", "ທ່ານແນ່ໃຈບໍ່?", () => signOut(), {
-      confirmText: "ອອກ",
+    showConfirm(settings.signOut, settings.signOutMessage, () => signOut(), {
+      confirmText: settings.signOutConfirm,
       destructive: true,
     });
   };
@@ -213,10 +214,10 @@ export default function SettingsScreen() {
         anchor.click();
         URL.revokeObjectURL(anchor.href);
       } else {
-        showAlert("ສຳເລັດ", "ດາວໂຫຼດ Excel ໄດ້ໃນເວີຊັນເວັບ");
+        showAlert(settings.exportSuccessTitle, settings.exportWebMessage);
       }
     } catch {
-      showAlert("ຜິດພາດ", "ດາວໂຫຼດບໍ່ສຳເລັດ ກະລຸນາລອງໃໝ່");
+      showAlert(settings.exportErrorTitle, settings.exportErrorMessage);
     } finally {
       setExporting(false);
     }
@@ -224,12 +225,12 @@ export default function SettingsScreen() {
 
   const roleLabel = (role: string) => {
     switch (role) {
-      case "EMPLOYEE": return "ພະນັກງານ";
-      case "MANAGER": return "ຜູ້ຈັດການ";
-      case "PRESIDENT": return "ປະທານ";
-      case "FINANCE": return "ການເງິນ";
-      case "ADMIN": return "ຜູ້ດູແລລະບົບ";
-      case "SUPER_ADMIN": return "ຜູ້ດູແລສູງສຸດ";
+      case "EMPLOYEE": return settings.roleEmployee;
+      case "MANAGER": return settings.roleManager;
+      case "PRESIDENT": return settings.rolePresident;
+      case "FINANCE": return settings.roleFinance;
+      case "ADMIN": return settings.roleAdmin;
+      case "SUPER_ADMIN": return settings.roleSuperAdmin;
       default: return role;
     }
   };
@@ -248,7 +249,7 @@ export default function SettingsScreen() {
     return (
       <View style={[s.loadingContainer, { paddingTop: topPad }]}>
         <Feather name="wifi-off" size={32} color={colors.mutedForeground} />
-        <Text style={s.errorText}>ບໍ່ສາມາດໂຫຼດຂໍ້ມູນໄດ້</Text>
+        <Text style={s.errorText}>{settings.loadError}</Text>
       </View>
     );
   }
@@ -256,7 +257,7 @@ export default function SettingsScreen() {
   return (
     <View style={[s.container, { paddingTop: topPad }]}>
       <View style={s.topBar}>
-        <Text style={s.title}>ໂປຣໄຟລ໌</Text>
+        <Text style={s.title}>{settings.profileTitle}</Text>
       </View>
 
       <ScrollView
@@ -284,15 +285,15 @@ export default function SettingsScreen() {
           </View>
         </View>
 
-        <Text style={s.sectionLabel}>ຂໍ້ມູນສ່ວນຕົວ</Text>
+        <Text style={s.sectionLabel}>{settings.personalInfo}</Text>
         <View style={s.card}>
           <View style={s.infoRow}>
-            <Text style={s.infoLabel}>ລະຫັດພະນັກງານ</Text>
+            <Text style={s.infoLabel}>{settings.employeeCode}</Text>
             <Text style={s.infoValue}>{user?.employeeCode ?? "—"}</Text>
           </View>
           <View style={s.divider} />
           <Pressable style={s.infoRowTap} onPress={startEdit} testID="edit-name-row">
-            <Text style={s.infoLabel}>ຊື່ ແລະ ນາມສະກຸນ</Text>
+            <Text style={s.infoLabel}>{settings.fullNameLabel}</Text>
             <View style={s.infoValueWrap}>
               <Text style={s.infoValue} numberOfLines={1}>{user?.fullName ?? "—"}</Text>
               <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
@@ -300,7 +301,7 @@ export default function SettingsScreen() {
           </Pressable>
           <View style={s.divider} />
           <Pressable style={s.infoRowTap} onPress={startEdit} testID="edit-phone-row">
-            <Text style={s.infoLabel}>ເບີໂທ</Text>
+            <Text style={s.infoLabel}>{settings.phoneLabel}</Text>
             <View style={s.infoValueWrap}>
               <Text style={s.infoValue} numberOfLines={1}>{user?.phone ?? "—"}</Text>
               <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
@@ -308,7 +309,7 @@ export default function SettingsScreen() {
           </Pressable>
           <View style={s.divider} />
           <Pressable style={s.infoRowTap} onPress={startEdit} testID="edit-department-row">
-            <Text style={s.infoLabel}>ພະແນກ</Text>
+            <Text style={s.infoLabel}>{settings.departmentLabel}</Text>
             <View style={s.infoValueWrap}>
               <Text style={s.infoValue} numberOfLines={1}>{user?.department ?? "—"}</Text>
               <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
@@ -318,7 +319,7 @@ export default function SettingsScreen() {
 
         {isFinance && (
           <>
-            <Text style={s.sectionLabel}>ລາຍງານ</Text>
+            <Text style={s.sectionLabel}>{settings.reports}</Text>
             <View style={s.card}>
               <Pressable
                 style={({ pressed }) => [s.reportRow, pressed && { opacity: 0.7 }]}
@@ -330,8 +331,8 @@ export default function SettingsScreen() {
                   <Feather name="file-text" size={18} color={colors.primary} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={s.reportTitle}>ສົ່ງອອກ Excel</Text>
-                  <Text style={s.reportSub}>ດາວໂຫຼດລາຍງານການເດີນທາງລວມ</Text>
+                  <Text style={s.reportTitle}>{settings.exportExcel}</Text>
+                  <Text style={s.reportSub}>{settings.exportExcelSub}</Text>
                 </View>
                 {exporting ? (
                   <ActivityIndicator size="small" color={colors.primary} />
@@ -349,7 +350,7 @@ export default function SettingsScreen() {
           testID="sign-out-btn"
         >
           <Feather name="log-out" size={18} color={colors.destructive} />
-          <Text style={s.signOutText}>ອອກຈາກລະບົບ</Text>
+          <Text style={s.signOutText}>{settings.signOut}</Text>
         </Pressable>
       </ScrollView>
 
@@ -370,30 +371,30 @@ export default function SettingsScreen() {
           />
           <View style={[s.editSheet, { paddingBottom: insets.bottom + 16 }]}>
             <View style={s.grabber} />
-            <Text style={s.sheetTitle}>ແກ້ໄຂຂໍ້ມູນ</Text>
+            <Text style={s.sheetTitle}>{settings.editTitle}</Text>
 
-            <Text style={s.fieldLabel}>ຊື່ ແລະ ນາມສະກຸນ</Text>
+            <Text style={s.fieldLabel}>{settings.fullNameLabel}</Text>
             <TextInput
               style={s.input}
               value={fullName}
               onChangeText={setFullName}
-              placeholder="ຊື່ເຕັມ"
+              placeholder={settings.fullNamePlaceholder}
               placeholderTextColor={colors.mutedForeground}
               testID="edit-fullname-input"
             />
 
-            <Text style={s.fieldLabel}>ເບີໂທລະສັບ</Text>
+            <Text style={s.fieldLabel}>{settings.phoneInputLabel}</Text>
             <TextInput
               style={s.input}
               value={phone}
               onChangeText={setPhone}
-              placeholder="ເຊັ່ນ: +856 20 XXXX XXXX"
+              placeholder={settings.phonePlaceholder}
               placeholderTextColor={colors.mutedForeground}
               keyboardType="phone-pad"
               testID="edit-phone-input"
             />
 
-            <Text style={s.fieldLabel}>ພະແນກ</Text>
+            <Text style={s.fieldLabel}>{settings.departmentLabel}</Text>
             <DepartmentPicker value={department} onChange={setDepartment} colors={colors} />
 
             <View style={s.editActions}>
@@ -401,7 +402,7 @@ export default function SettingsScreen() {
                 style={({ pressed }) => [s.cancelBtn, pressed && { opacity: 0.7 }]}
                 onPress={() => setEditing(false)}
               >
-                <Text style={s.cancelBtnText}>ຍົກເລີກ</Text>
+                <Text style={s.cancelBtnText}>{settings.cancel}</Text>
               </Pressable>
               <Pressable
                 style={({ pressed }) => [s.saveBtn, pressed && { opacity: 0.8 }, { flex: 1 }]}
@@ -412,7 +413,7 @@ export default function SettingsScreen() {
                 {isPending ? (
                   <ActivityIndicator color={colors.primaryForeground} size="small" />
                 ) : (
-                  <Text style={s.saveBtnText}>ບັນທຶກ</Text>
+                  <Text style={s.saveBtnText}>{settings.save}</Text>
                 )}
               </Pressable>
             </View>

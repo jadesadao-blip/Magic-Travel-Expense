@@ -18,17 +18,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import * as Linking from "expo-linking";
 import { useState, useEffect, useRef } from "react";
 import appIcon from "../assets/icon.png";
+import { landing } from "@/constants/strings";
 
 const YELLOW = "#E8FF00";
 const BLACK = "#000000";
 
-const DEV_ROLES: Array<{ role: string; label: string; lao: string }> = [
-  { role: "EMPLOYEE", label: "EMPLOYEE", lao: "ພະນັກງານ" },
-  { role: "MANAGER", label: "PRESIDENT", lao: "ປະທານ" },
-  { role: "FINANCE", label: "FINANCE", lao: "ການເງິນ" },
-  { role: "ADMIN", label: "ADMIN", lao: "ແອດມິນ" },
-  { role: "SUPER_ADMIN", label: "SUPER_ADMIN", lao: "ສູເປີ" },
-];
+const DEV_ROLES = landing.devRoles;
 
 export default function Index() {
   const { isSignedIn, isLoaded } = useAuth();
@@ -81,9 +76,7 @@ export default function Index() {
       // Persist the "not configured" hint — it signals a configuration
       // problem, not a transient error, so it stays until the user
       // dismisses it (taps the hint) or taps the sign-in button again.
-      setSignInHint(
-        "ຍັງບໍ່ໄດ້ຕັ້ງຄ່າ — ຕິດຕໍ່ຜູ້ດູແລລະບົບ (Not configured — contact your admin) · ແຕະເພື່ອປິດ (tap to dismiss)",
-      );
+      setSignInHint(landing.signInHint);
     }
   }
 
@@ -101,9 +94,7 @@ export default function Index() {
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         console.warn("[DevLogin] ticket error:", err);
-        showDevError(
-          "ເຂົ້າສູ່ລະບົບບໍ່ສຳເລັດ — ແລ່ນ seed-test-users (Login failed — run seed-test-users)",
-        );
+        showDevError(landing.devErrorSeed);
         return;
       }
       const { ticket } = await res.json();
@@ -114,9 +105,7 @@ export default function Index() {
       }
     } catch (e) {
       console.warn("[DevLogin] error:", e);
-      showDevError(
-        "ເຂົ້າສູ່ລະບົບບໍ່ສຳເລັດ — ກວດສອບການເຊື່ອມຕໍ່ API (Login failed — check API connection)",
-      );
+      showDevError(landing.devErrorApi);
     } finally {
       setDevLoading(null);
     }
@@ -132,10 +121,10 @@ export default function Index() {
           testID="landing-logo"
         />
 
-        <Text style={styles.title} testID="landing-title">Magic Travel Expense Manager</Text>
+        <Text style={styles.title} testID="landing-title">{landing.title}</Text>
 
         <Text style={styles.subtitle} testID="landing-subtitle">
-          {"ແຈ້ງບັນທຶກຄ່າໃຊ້ຈ່າຍຕາມເດີນທາງທີ່ໄວ້ໃຈໄດ້. ບັນທຶກທຸກລາຍຈ່າຍຢ່າງຖ້ດເຈນ ແລະ ງ່າຍດາຍ."}
+          {landing.subtitle}
         </Text>
 
         <Pressable
@@ -146,7 +135,7 @@ export default function Index() {
           onPress={handleSignIn}
           testID="sign-in-button"
         >
-          <Text style={styles.signInText}>ເລີ້ນສູ່ລະບົບ (Sign In)</Text>
+          <Text style={styles.signInText}>{landing.signIn}</Text>
         </Pressable>
 
         {signInHint ? (
@@ -154,7 +143,7 @@ export default function Index() {
             testID="sign-in-hint"
             onPress={() => setSignInHint(null)}
             accessibilityRole="button"
-            accessibilityLabel="Dismiss hint"
+            accessibilityLabel={landing.dismissHintA11y}
           >
             <Text style={styles.signInHint}>{signInHint}</Text>
           </Pressable>
@@ -164,7 +153,7 @@ export default function Index() {
       {__DEV__ && (
         <View style={styles.devSection}>
           <Animated.View style={[styles.devBody, devBodyAnimatedStyle]}>
-            <Text style={styles.devLabel}>DEV · ທົດສອບ ROLE</Text>
+            <Text style={styles.devLabel}>{landing.devLabel}</Text>
             <View style={styles.devButtons}>
               {DEV_ROLES.map(({ role, label, lao }) => {
                 const isActive = activeRole === role;
@@ -209,7 +198,7 @@ export default function Index() {
           </Animated.View>
           {devLoading ? (
             <Text style={styles.devStatus}>
-              {`Signing in as ${devLoading}\u2026`}
+              {landing.devSigningIn(devLoading)}
             </Text>
           ) : null}
           {devError ? (

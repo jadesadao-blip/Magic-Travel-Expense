@@ -29,6 +29,7 @@ import {
 import { Swipeable } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
+import { summary as strings } from "@/constants/strings/summary";
 
 const DETAIL_MAX_HEIGHT = 400;
 const ANIM_DURATION = 220;
@@ -139,9 +140,9 @@ interface SettlementView {
 function formatPaymentMethod(method: string | null): string | null {
   if (!method) return null;
   const labels: Record<string, string> = {
-    CASH: "ເງິນສົດ",
-    BANK_TRANSFER: "ໂອນທະນາຄານ",
-    SALARY_DEDUCTION: "ຫັກຈາກເງິນເດືອນ",
+    CASH: strings.paymentMethodCash,
+    BANK_TRANSFER: strings.paymentMethodBankTransfer,
+    SALARY_DEDUCTION: strings.paymentMethodSalaryDeduction,
   };
   return labels[method] ?? method;
 }
@@ -179,9 +180,9 @@ export default function TripSummaryScreen() {
       onError: () => {
         setDeletingExpenseId(null);
         if (Platform.OS === "web") {
-          window.alert("ບໍ່ສາມາດລຶບລາຍຈ່າຍໄດ້");
+          window.alert(strings.deleteErrorMessage);
         } else {
-          Alert.alert("ຂໍ້ຜິດພາດ", "ບໍ່ສາມາດລຶບລາຍຈ່າຍໄດ້");
+          Alert.alert(strings.errorTitle, strings.deleteErrorMessage);
         }
       },
     },
@@ -190,7 +191,7 @@ export default function TripSummaryScreen() {
   function handleDeletePress(expense: Expense) {
     if (Platform.OS === "web") {
       const confirmed = window.confirm(
-        `ທ່ານຕ້ອງການລຶບ "${expense.description}" ແທ້ບໍ?`
+        strings.deleteConfirm(expense.description)
       );
       if (confirmed) {
         setDeletingExpenseId(expense.id);
@@ -199,12 +200,12 @@ export default function TripSummaryScreen() {
       return;
     }
     Alert.alert(
-      "ລຶບລາຍຈ່າຍ",
-      `ທ່ານຕ້ອງການລຶບ "${expense.description}" ແທ້ບໍ?`,
+      strings.deleteTitle,
+      strings.deleteConfirm(expense.description),
       [
-        { text: "ຍົກເລີກ", style: "cancel" },
+        { text: strings.cancel, style: "cancel" },
         {
-          text: "ລຶບ",
+          text: strings.delete,
           style: "destructive",
           onPress: () => {
             setDeletingExpenseId(expense.id);
@@ -273,10 +274,10 @@ export default function TripSummaryScreen() {
 
   const balanceLabel =
     summary.balanceType === "REFUND"
-      ? "ຄືນເງິນ"
+      ? strings.balanceRefund
       : summary.balanceType === "REIMBURSE"
-      ? "ຂໍຄືນ"
-      : "ຕ່ຽງກັນ";
+      ? strings.balanceReimburse
+      : strings.balanceEven;
 
   const currency = summary.baseCurrency;
 
@@ -346,24 +347,24 @@ export default function TripSummaryScreen() {
     >
       <View style={s.brandedHeader}>
         <View style={s.badge}>
-          <Text style={s.badgeText}>MT</Text>
+          <Text style={s.badgeText}>{strings.brandBadge}</Text>
         </View>
-        <Text style={s.appName}>MagicTravel</Text>
+        <Text style={s.appName}>{strings.brandName}</Text>
         <Text style={s.tripTitle}>{summary.tripName}</Text>
-        <Text style={s.tripSubtitle}>ສະຫຼຸບການເດີນທາງ</Text>
+        <Text style={s.tripSubtitle}>{strings.tripSubtitle}</Text>
       </View>
 
       <View style={s.card}>
-        <Text style={s.sectionTitle}>ພາບລວມ</Text>
+        <Text style={s.sectionTitle}>{strings.overviewTitle}</Text>
         <View style={s.row}>
-          <Text style={s.rowLabel}>ງົບປະມານທັງໝົດ</Text>
+          <Text style={s.rowLabel}>{strings.totalBudget}</Text>
           <Text style={s.rowValue}>
             {formatAmount(summary.totalBudget)} {currency}
           </Text>
         </View>
         <View style={s.divider} />
         <View style={s.row}>
-          <Text style={s.rowLabel}>ຈ່າຍທັງໝົດ</Text>
+          <Text style={s.rowLabel}>{strings.totalSpent}</Text>
           <Text style={s.rowValue}>
             {formatAmount(summary.totalSpent)} {currency}
           </Text>
@@ -399,22 +400,22 @@ export default function TripSummaryScreen() {
                 testID="trip-budget-remaining"
               >
                 {isOver
-                  ? `₭ ${formatAmount(diff)} ເກີນງົບ`
-                  : `₭ ${formatAmount(diff)} ຍັງເຫຼືອ`}
+                  ? strings.budgetOver(formatAmount(diff))
+                  : strings.budgetRemaining(formatAmount(diff))}
               </Text>
             </>
           );
         })()}
         <View style={s.divider} />
         <View style={s.row}>
-          <Text style={s.rowLabel}>ເງິນລ່ວງໜ້າທັງໝົດ</Text>
+          <Text style={s.rowLabel}>{strings.totalAdvance}</Text>
           <Text style={s.rowValue}>
             ₭ {formatAmount(summary.totalAdvanceLak ?? 0)}
           </Text>
         </View>
         <View style={s.divider} />
         <View style={s.row}>
-          <Text style={s.rowLabel}>ເງິນລ່ວງໜ້າຄົງເຫຼືອ</Text>
+          <Text style={s.rowLabel}>{strings.remainingAdvance}</Text>
           <Text style={[s.rowValue, { color: (summary.remainingAdvanceLak ?? 0) < 0 ? colors.warning : colors.success }]}>
             ₭ {formatAmount(summary.remainingAdvanceLak ?? 0)}
           </Text>
@@ -441,28 +442,28 @@ export default function TripSummaryScreen() {
             // @ts-expect-error data-* passthrough for e2e assertions on web
             dataSet={{ stored: settlementView.isStored ? "true" : "false" }}
           >
-            {settlementView.isStored ? "ສະຫຼຸບການສະສາງ" : "ຍອດຄົງເຫຼືອ"}
+            {settlementView.isStored ? strings.settlementStoredTitle : strings.settlementPreviewTitle}
           </Text>
 
           {settlementView.advanceUsd > 0 && (
             <View style={s.settlementBlock}>
-              <Text style={s.settlementGroupLabel}>💵 USD</Text>
+              <Text style={s.settlementGroupLabel}>{strings.usdLabel}</Text>
               <View style={s.row}>
-                <Text style={s.rowLabel}>ໄດ້</Text>
+                <Text style={s.rowLabel}>{strings.received}</Text>
                 <Text style={s.rowValue} testID="settlement-advance-usd">
                   ${formatAmountDecimals(settlementView.advanceUsd, "USD")}
                 </Text>
               </View>
               <View style={s.divider} />
               <View style={s.row}>
-                <Text style={s.rowLabel}>ແລກໄປ</Text>
+                <Text style={s.rowLabel}>{strings.exchanged}</Text>
                 <Text style={[s.rowValue, { color: colors.warning }]} testID="settlement-exchanged-usd">
                   ${formatAmountDecimals(settlementView.exchangedUsd, "USD")}
                 </Text>
               </View>
               <View style={s.divider} />
               <View style={s.row}>
-                <Text style={s.rowLabel}>ຍັງເຫຼືອ</Text>
+                <Text style={s.rowLabel}>{strings.remaining}</Text>
                 <Text style={[s.rowValue, { color: colors.success }]} testID="settlement-remaining-usd">
                   ${formatAmountDecimals(settlementView.remainingUsd, "USD")}
                 </Text>
@@ -478,10 +479,10 @@ export default function TripSummaryScreen() {
               dataSet={{ fcy: settlementView.fcyCode }}
             >
               <Text style={s.settlementGroupLabel}>
-                🌏 {settlementView.fcyCode}
+                {strings.fcyLabel(settlementView.fcyCode)}
               </Text>
               <View style={s.row}>
-                <Text style={s.rowLabel}>ໄດ້</Text>
+                <Text style={s.rowLabel}>{strings.received}</Text>
                 <Text style={s.rowValue} testID="settlement-advance-fcy">
                   {getCurrencySymbol(settlementView.fcyCode)}
                   {formatAmountDecimals(
@@ -492,7 +493,7 @@ export default function TripSummaryScreen() {
               </View>
               <View style={s.divider} />
               <View style={s.row}>
-                <Text style={s.rowLabel}>ໃຊ້</Text>
+                <Text style={s.rowLabel}>{strings.used}</Text>
                 <Text style={[s.rowValue, { color: colors.warning }]} testID="settlement-spent-fcy">
                   {getCurrencySymbol(settlementView.fcyCode)}
                   {formatAmountDecimals(
@@ -503,7 +504,7 @@ export default function TripSummaryScreen() {
               </View>
               <View style={s.divider} />
               <View style={s.row}>
-                <Text style={s.rowLabel}>ຍັງເຫຼືອ</Text>
+                <Text style={s.rowLabel}>{strings.remaining}</Text>
                 <Text style={[s.rowValue, { color: colors.success }]} testID="settlement-remaining-fcy">
                   {getCurrencySymbol(settlementView.fcyCode)}
                   {formatAmountDecimals(
@@ -516,7 +517,7 @@ export default function TripSummaryScreen() {
                 <>
                   <View style={s.divider} />
                   <View style={s.row}>
-                    <Text style={s.rowLabel}>ສົ່ງຄືນ</Text>
+                    <Text style={s.rowLabel}>{strings.returned}</Text>
                     <Text style={[s.rowValue, { color: colors.success }]} testID="settlement-returned-fcy">
                       {getCurrencySymbol(settlementView.fcyCode)}
                       {formatAmountDecimals(
@@ -538,22 +539,22 @@ export default function TripSummaryScreen() {
                 testID="settlement-negative-warning"
               >
                 <Text style={s.negativeWarningText}>
-                  ⚠️ ຍອດຄົງເຫຼືອຕິດລົບ — ທ່ານອາດຕ້ອງສົ່ງເງິນຄືນໃຫ້ບໍລິສັດ. ກວດສອບລາຍຈ່າຍກ່ອນປິດການເດີນທາງ.
+                  {strings.negativeWarning}
                 </Text>
               </View>
             )}
           {settlementView.isStored && (
             <View style={[s.settlementBlock, s.settlementStoredBlock]}>
-              <Text style={s.settlementGroupLabel}>ສະສາງ</Text>
+              <Text style={s.settlementGroupLabel}>{strings.settlementGroupLabel}</Text>
               <View style={s.row}>
-                <Text style={s.rowLabel}>ໃຊ້ຈ່າຍສຸດທິ</Text>
+                <Text style={s.rowLabel}>{strings.netExpense}</Text>
                 <Text style={s.rowValue} testID="settlement-net-expense-usd">
                   ${formatAmountDecimals(settlementView.netExpenseUsd ?? 0, "USD")}
                 </Text>
               </View>
               <View style={s.divider} />
               <View style={s.row}>
-                <Text style={s.rowLabel}>ສົ່ງຄືນ</Text>
+                <Text style={s.rowLabel}>{strings.returned}</Text>
                 <Text style={[s.rowValue, { color: colors.success }]} testID="settlement-returned-usd">
                   ${formatAmountDecimals(settlementView.returnedUsd ?? 0, "USD")}
                 </Text>
@@ -563,7 +564,7 @@ export default function TripSummaryScreen() {
                   <>
                     <View style={s.divider} />
                     <View style={s.row}>
-                      <Text style={s.rowLabel}>ອັດຕາປິດ</Text>
+                      <Text style={s.rowLabel}>{strings.closingRate}</Text>
                       <Text style={s.rowValue} testID="settlement-closing-rate">
                         {formatAmountDecimals(settlementView.closingRate, "USD")}
                       </Text>
@@ -603,8 +604,8 @@ export default function TripSummaryScreen() {
                       ]}
                     >
                       {settlementView.settlementAmount > 0
-                        ? "ບໍລິສັດຈ່າຍຄືນໃຫ້"
-                        : "ສົ່ງເງິນຄືນບໍລິສັດ"}
+                        ? strings.reimburseDirection
+                        : strings.returnDirection}
                     </Text>
                   </View>
                 )}
@@ -612,7 +613,7 @@ export default function TripSummaryScreen() {
                 <>
                   <View style={s.divider} />
                   <View style={s.row}>
-                    <Text style={s.rowLabel}>ວິທີການຊຳລະ</Text>
+                    <Text style={s.rowLabel}>{strings.paymentMethodLabel}</Text>
                     <Text style={s.rowValue} testID="settlement-payment-method">
                       {formatPaymentMethod(settlementView.paymentMethod)}
                     </Text>
@@ -623,7 +624,7 @@ export default function TripSummaryScreen() {
                 <>
                   <View style={s.divider} />
                   <View style={s.row}>
-                    <Text style={s.rowLabel}>ເລກອ້າງອີງ</Text>
+                    <Text style={s.rowLabel}>{strings.bankReferenceLabel}</Text>
                     <Text style={s.rowValue} testID="settlement-bank-reference">
                       {settlementView.bankReference}
                     </Text>
@@ -634,7 +635,7 @@ export default function TripSummaryScreen() {
                 <>
                   <View style={s.divider} />
                   <View style={[s.row, { alignItems: "flex-start" }]}>
-                    <Text style={s.rowLabel}>ໝາຍເຫດ</Text>
+                    <Text style={s.rowLabel}>{strings.noteLabel}</Text>
                     <Text
                       style={[s.rowValue, { flex: 1, textAlign: "right" }]}
                       testID="settlement-payment-note"
@@ -651,7 +652,7 @@ export default function TripSummaryScreen() {
 
       {summary.days && summary.days.length > 0 && (
         <View style={s.card} testID="daily-breakdown">
-          <Text style={s.sectionTitle}>ການໃຊ້ຈ່າຍລາຍວັນ</Text>
+          <Text style={s.sectionTitle}>{strings.dailyBreakdownTitle}</Text>
           {summary.days.map((day, idx) => {
             const isOver = day.dailyBudget > 0 && day.totalLak > day.dailyBudget;
             return (
@@ -666,7 +667,7 @@ export default function TripSummaryScreen() {
                 >
                   <View style={s.dailyLeft}>
                     <Text style={[s.dailyDayLabel, isOver && { color: colors.destructive }]}>
-                      {day.dayNumber === 0 ? "ຈ່າຍລ່ວງໜ້າ (ກ່ອນເດີນທາງ)" : `ວັນທີ ${day.dayNumber}`}
+                      {day.dayNumber === 0 ? strings.prepaidLabel : strings.dayLabel(day.dayNumber)}
                     </Text>
                     <Text style={s.dailyDate}>{formatLocalDate(day.date)}</Text>
                   </View>
@@ -675,7 +676,7 @@ export default function TripSummaryScreen() {
                       ₭ {formatAmount(day.totalLak)}
                     </Text>
                     {isOver && (
-                      <Text style={s.dailyOverBadge}>ເກີນງົບ</Text>
+                      <Text style={s.dailyOverBadge}>{strings.overBadge}</Text>
                     )}
                   </View>
                 </View>
@@ -708,8 +709,8 @@ export default function TripSummaryScreen() {
                         ]}
                       >
                         {isOver
-                          ? `₭ ${formatAmount(diff)} ເກີນງົບ`
-                          : `₭ ${formatAmount(diff)} ຍັງເຫຼືອ`}
+                          ? strings.budgetOver(formatAmount(diff))
+                          : strings.budgetRemaining(formatAmount(diff))}
                       </Text>
                     </>
                   );
@@ -722,7 +723,7 @@ export default function TripSummaryScreen() {
 
       {summary.categories.length > 0 && (
         <View style={s.card}>
-          <Text style={s.sectionTitle}>ໝວດໝູ່ງົບ</Text>
+          <Text style={s.sectionTitle}>{strings.categoriesTitle}</Text>
           {summary.categories.map((cat) => {
             const pct =
               cat.allocatedAmount > 0
@@ -744,7 +745,7 @@ export default function TripSummaryScreen() {
                   </Text>
                 </View>
                 <Text style={s.catBudget}>
-                  ງົບ: {formatAmount(cat.allocatedAmount)} {currency}
+                  {strings.categoryBudgetLabel} {formatAmount(cat.allocatedAmount)} {currency}
                 </Text>
                 <View style={s.progressBg}>
                   <View
@@ -759,7 +760,7 @@ export default function TripSummaryScreen() {
                 </View>
                 {isOver && (
                   <Text style={s.overText}>
-                    ເກີນງົບ {formatAmount(cat.spentAmount - cat.allocatedAmount)}{" "}
+                    {strings.overBadge} {formatAmount(cat.spentAmount - cat.allocatedAmount)}{" "}
                     {currency}
                   </Text>
                 )}
@@ -771,7 +772,7 @@ export default function TripSummaryScreen() {
 
       {summary.advanceCashRecords && summary.advanceCashRecords.length > 0 && (
         <View style={s.card}>
-          <Text style={s.sectionTitle}>ເງິນລ່ວງໜ້າ (Advance Cash)</Text>
+          <Text style={s.sectionTitle}>{strings.advanceCashTitle}</Text>
           {[...summary.advanceCashRecords]
             .sort((a, b) => {
               const dateDiff =
@@ -789,7 +790,7 @@ export default function TripSummaryScreen() {
                   onPress={() => toggleExpand(rec.id)}
                   style={s.advanceRow}
                   accessibilityRole="button"
-                  accessibilityLabel={`ເງິນລ່ວງໜ້າ ${rec.givenByName ?? "—"}, ₭ ${formatAmount(rec.amountLak)}`}
+                  accessibilityLabel={strings.advanceAccessibility(rec.givenByName ?? "—", formatAmount(rec.amountLak))}
                   accessibilityState={{ expanded: isExpanded }}
                 >
                   <View style={{ flex: 1 }}>
@@ -811,42 +812,42 @@ export default function TripSummaryScreen() {
                 <CollapsiblePanel visible={isExpanded} style={s.advanceDetailWrapper}>
                   <View style={s.advanceDetail}>
                     <View style={s.detailRow}>
-                      <Text style={s.detailLabel}>ວັນທີ</Text>
+                      <Text style={s.detailLabel}>{strings.dateLabel}</Text>
                       <Text style={s.detailValue}>
                         {formatLocalDate(rec.givenAt)}
                       </Text>
                     </View>
                     <View style={s.detailRow}>
-                      <Text style={s.detailLabel}>ໃຫ້ໂດຍ</Text>
+                      <Text style={s.detailLabel}>{strings.givenByLabel}</Text>
                       <Text style={s.detailValue}>{rec.givenByName ?? "—"}</Text>
                     </View>
                     <View style={s.detailRow}>
-                      <Text style={s.detailLabel}>ສະກຸນເງິນ</Text>
+                      <Text style={s.detailLabel}>{strings.currencyLabel}</Text>
                       <Text style={s.detailValue}>{rec.currency}</Text>
                     </View>
                     <View style={s.detailRow}>
-                      <Text style={s.detailLabel}>ຈຳນວນ</Text>
+                      <Text style={s.detailLabel}>{strings.amountLabel}</Text>
                       <Text style={s.detailValue}>
                         {getCurrencySymbol(rec.currency)}{formatAmountDecimals(rec.amount, rec.currency)} {rec.currency}
                       </Text>
                     </View>
                     {rec.currency !== "LAK" && (
                       <View style={s.detailRow}>
-                        <Text style={s.detailLabel}>ອັດຕາແລກປ່ຽນ</Text>
+                        <Text style={s.detailLabel}>{strings.exchangeRateLabel}</Text>
                         <Text style={s.detailValue}>
                           1 {rec.currency} = ₭ {formatAmount(rec.exchangeRate)}
                         </Text>
                       </View>
                     )}
                     <View style={s.detailRow}>
-                      <Text style={s.detailLabel}>ເທົ່າກັບ LAK</Text>
+                      <Text style={s.detailLabel}>{strings.equalsLak}</Text>
                       <Text style={[s.detailValue, s.detailValueBold]}>
                         ₭ {formatAmount(rec.amountLak)}
                       </Text>
                     </View>
                     {rec.note ? (
                       <View style={s.detailNoteRow}>
-                        <Text style={s.detailLabel}>ໝາຍເຫດ</Text>
+                        <Text style={s.detailLabel}>{strings.noteLabel}</Text>
                         <Text style={[s.detailValue, s.detailNote]}>{rec.note}</Text>
                       </View>
                     ) : null}
@@ -890,7 +891,7 @@ export default function TripSummaryScreen() {
                   </View>
                 ))}
                 <View style={s.advanceTotalRow}>
-                  <Text style={s.advanceTotalLabel}>ລວມທັງໝົດ</Text>
+                  <Text style={s.advanceTotalLabel}>{strings.totalAll}</Text>
                   <Text style={s.advanceTotalValue}>
                     ₭ {formatAmount(summary.totalAdvanceLak ?? 0)}
                   </Text>
@@ -902,7 +903,7 @@ export default function TripSummaryScreen() {
             <>
               <View style={s.divider} />
               <View testID="advance-cash-total-row" style={s.advanceTotalRow}>
-                <Text style={s.advanceTotalLabel}>ລວມທັງໝົດ</Text>
+                <Text style={s.advanceTotalLabel}>{strings.totalAll}</Text>
                 <Text testID="advance-cash-total-value" style={s.advanceTotalValue}>
                   ₭ {formatAmount(summary.totalAdvanceLak ?? 0)}
                 </Text>
@@ -914,12 +915,12 @@ export default function TripSummaryScreen() {
 
       {summary.days && summary.days.length > 0 && (
         <View style={s.card}>
-          <Text style={s.sectionTitle}>ສະຫຼຸບຕາມວັນ</Text>
+          <Text style={s.sectionTitle}>{strings.daySummaryTitle}</Text>
           {summary.days.map((day, i) => {
             const isDayExpanded = expandedDays.has(day.dayNumber);
             const activeCategory = dayActiveCategory.get(day.dayNumber) ?? null;
             const visibleExpenses = activeCategory
-              ? day.expenses.filter((exp) => (exp.categoryName ?? "ອື່ນໆ") === activeCategory)
+              ? day.expenses.filter((exp) => (exp.categoryName ?? strings.other) === activeCategory)
               : day.expenses;
             return (
               <View key={day.dayNumber}>
@@ -929,15 +930,15 @@ export default function TripSummaryScreen() {
                   onPress={() => toggleDay(day.dayNumber)}
                   style={s.dayRow}
                   accessibilityRole="button"
-                  accessibilityLabel={`${day.dayNumber === 0 ? "ຈ່າຍລ່ວງໜ້າ (ກ່ອນເດີນທາງ)" : `ວັນທີ ${day.dayNumber}`}, ${day.date}, ₭ ${Math.round(day.totalLak).toLocaleString("en-US")}`}
+                  accessibilityLabel={strings.dayAccessibility(day.dayNumber === 0 ? strings.prepaidLabel : strings.dayLabel(day.dayNumber), day.date, Math.round(day.totalLak).toLocaleString("en-US"))}
                   accessibilityState={{ expanded: isDayExpanded }}
                   testID={`day-toggle-${day.dayNumber}`}
                 >
-                  <Text style={s.dayLabel}>{day.dayNumber === 0 ? "ຈ່າຍລ່ວງໜ້າ (ກ່ອນເດີນທາງ)" : `ວັນທີ ${day.dayNumber}`}</Text>
+                  <Text style={s.dayLabel}>{day.dayNumber === 0 ? strings.prepaidLabel : strings.dayLabel(day.dayNumber)}</Text>
                   <Text style={s.dayDate}>{day.date}</Text>
                   {day.expenses.length > 0 && (() => {
                     const totals = day.expenses.reduce<Record<string, number>>((acc, exp) => {
-                      const k = exp.categoryName ?? "ອື່ນໆ";
+                      const k = exp.categoryName ?? strings.other;
                       acc[k] = (acc[k] ?? 0) + exp.amountLak;
                       return acc;
                     }, {});
@@ -953,7 +954,7 @@ export default function TripSummaryScreen() {
                               activeOpacity={0.7}
                               accessibilityRole="button"
                               accessibilityState={{ selected: isActive }}
-                              accessibilityLabel={`ໝວດ ${name}`}
+                              accessibilityLabel={strings.categoryA11y(name)}
                               hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
                             >
                               <Text
@@ -970,7 +971,7 @@ export default function TripSummaryScreen() {
                   })()}
                   <View style={s.dayRight}>
                     {day.expenses.length > 0 && (
-                      <Text style={s.dayCount}>{day.expenses.length} ລາຍການ</Text>
+                      <Text style={s.dayCount}>{strings.itemCount(day.expenses.length)}</Text>
                     )}
                     <Text style={s.dayAmount}>
                       ₭ {Math.round(day.totalLak).toLocaleString("en-US")}
@@ -984,7 +985,7 @@ export default function TripSummaryScreen() {
                     {day.expenses.length > 0 && (() => {
                       const CAT_COLORS = ["#E5FF00","#3B82F6","#8B5CF6","#10B981","#F59E0B","#EF4444","#06B6D4","#F97316"];
                       const totals = day.expenses.reduce<Record<string, number>>((acc, exp) => {
-                        const k = exp.categoryName ?? "ອື່ນໆ";
+                        const k = exp.categoryName ?? strings.other;
                         acc[k] = (acc[k] ?? 0) + exp.amountLak;
                         return acc;
                       }, {});
@@ -992,7 +993,7 @@ export default function TripSummaryScreen() {
                       const total = sorted.reduce((s, [, v]) => s + v, 0);
                       if (total === 0) return null;
                       return (
-                        <View style={s.dayCatChart} accessibilityLabel="ສ່ວນປະກອບໝວດ">
+                        <View style={s.dayCatChart} accessibilityLabel={strings.categoryChartA11y}>
                           <View style={s.dayCatBar}>
                             {sorted.map(([name, val], i) => (
                               <View
@@ -1016,12 +1017,12 @@ export default function TripSummaryScreen() {
                     })()}
                     {activeCategory && (
                       <View style={s.dayCategoryFilterBanner}>
-                        <Text style={s.dayCategoryFilterLabel}>ຟິວເຕີ: </Text>
+                        <Text style={s.dayCategoryFilterLabel}>{strings.filterLabel}</Text>
                         <Text style={s.dayCategoryFilterValue}>{activeCategory}</Text>
                         <TouchableOpacity
                           onPress={() => setDayActiveCategory((prev) => { const next = new Map(prev); next.delete(day.dayNumber); return next; })}
                           accessibilityRole="button"
-                          accessibilityLabel="ລຶບຟິວເຕີ"
+                          accessibilityLabel={strings.clearFilterA11y}
                           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                           style={s.dayCategoryFilterClear}
                         >
@@ -1030,7 +1031,7 @@ export default function TripSummaryScreen() {
                       </View>
                     )}
                     {visibleExpenses.length === 0 ? (
-                      <Text style={s.dayNoExpenses}>ບໍ່ມີລາຍຈ່າຍ</Text>
+                      <Text style={s.dayNoExpenses}>{strings.noExpenses}</Text>
                     ) : (
                       visibleExpenses.map((exp, ei) => (
                         <Swipeable
@@ -1042,9 +1043,9 @@ export default function TripSummaryScreen() {
                               onPress={() => handleDeletePress(exp as unknown as Expense)}
                               disabled={deletingExpenseId === exp.id}
                               accessibilityRole="button"
-                              accessibilityLabel={`ລຶບ: ${exp.description}`}
+                              accessibilityLabel={strings.deleteA11y(exp.description)}
                             >
-                              <Text style={s.swipeDeleteText}>ລຶບ</Text>
+                              <Text style={s.swipeDeleteText}>{strings.delete}</Text>
                             </TouchableOpacity>
                           )}
                         >
@@ -1054,11 +1055,11 @@ export default function TripSummaryScreen() {
                             style={[s.dayExpenseRow, ei > 0 && s.dayExpenseRowBorder, deletingExpenseId === exp.id && s.dayExpenseRowDeleting]}
                             disabled={deletingExpenseId === exp.id}
                             accessibilityRole="button"
-                            accessibilityLabel={`ແກ້ໄຂ: ${exp.description}`}
+                            accessibilityLabel={strings.editA11y(exp.description)}
                           >
                             <View style={s.dayExpenseLeft}>
                               <Text style={s.dayExpenseCat}>
-                                {exp.categoryName ?? "ບໍ່ມີໝວດ"}
+                                {exp.categoryName ?? strings.noCategory}
                               </Text>
                               <Text style={s.dayExpenseDesc} numberOfLines={1}>
                                 {exp.description}

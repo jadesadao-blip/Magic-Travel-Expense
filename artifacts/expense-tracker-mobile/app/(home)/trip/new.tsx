@@ -23,6 +23,7 @@ import {
 import { showAlert } from "@/utils/alert";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
+import { newTrip } from "@/constants/strings/newTrip";
 
 type Step = "form" | "preview";
 
@@ -65,11 +66,11 @@ export default function NewTripScreen() {
 
   const handleNextFromForm = () => {
     if (!name.trim()) {
-      showAlert("ຂໍ້ຜິດພາດ", "ກະລຸນາໃສ່ຊື່ການເດີນທາງ");
+      showAlert(newTrip.errorTitle, newTrip.errorNameRequired);
       return;
     }
     if (!startDate || !endDate) {
-      showAlert("ຂໍ້ຜິດພາດ", "ກະລຸນາໃສ່ວັນທີ");
+      showAlert(newTrip.errorTitle, newTrip.errorDateRequired);
       return;
     }
     if (selectedTemplateId) {
@@ -113,7 +114,7 @@ export default function NewTripScreen() {
       queryClient.invalidateQueries({ queryKey: getListTripsQueryKey() });
       router.replace(`/(home)/trip/${trip.id}` as never);
     } catch (_e) {
-      showAlert("ຂໍ້ຜິດພາດ", "ບໍ່ສາມາດສ້າງການເດີນທາງໄດ້");
+      showAlert(newTrip.errorTitle, newTrip.errorCreateFailed);
     }
   };
 
@@ -132,21 +133,21 @@ export default function NewTripScreen() {
         >
           <View style={s.header}>
             <View style={s.badge}>
-              <Text style={s.badgeText}>MT</Text>
+              <Text style={s.badgeText}>{newTrip.badge}</Text>
             </View>
-            <Text style={s.appName}>MagicTravel</Text>
-            <Text style={s.screenTitle}>ໝວດໝູ່ງົບປະມານ</Text>
-            <Text style={s.screenSubtitle}>ເອົາໝວດໝູ່ທີ່ບໍ່ຕ້ອງການອອກໄດ້</Text>
+            <Text style={s.appName}>{newTrip.appName}</Text>
+            <Text style={s.screenTitle}>{newTrip.previewTitle}</Text>
+            <Text style={s.screenSubtitle}>{newTrip.previewSubtitle}</Text>
           </View>
 
           {previewCategories.length === 0 ? (
             <View style={s.emptyState}>
               <Feather name="inbox" size={32} color={colors.mutedForeground} />
-              <Text style={s.emptyText}>ບໍ່ມີໝວດໝູ່</Text>
+              <Text style={s.emptyText}>{newTrip.noCategories}</Text>
             </View>
           ) : (
             <View style={s.section}>
-              <Text style={s.label}>ໝວດໝູ່ ({previewCategories.length})</Text>
+              <Text style={s.label}>{newTrip.categoriesLabel(previewCategories.length)}</Text>
               <View style={{ gap: 8 }}>
                 {previewCategories.map((cat, index) => (
                   <View key={index} style={s.categoryRow}>
@@ -178,7 +179,7 @@ export default function NewTripScreen() {
               onPress={handleBackToForm}
             >
               <Feather name="arrow-left" size={16} color={colors.foreground} />
-              <Text style={s.backBtnText}>ຍ້ອນກັບ</Text>
+              <Text style={s.backBtnText}>{newTrip.back}</Text>
             </Pressable>
 
             <Pressable
@@ -193,7 +194,7 @@ export default function NewTripScreen() {
               {isPending ? (
                 <ActivityIndicator color={colors.primaryForeground} />
               ) : (
-                <Text style={s.submitText}>ສ້າງການເດີນທາງ</Text>
+                <Text style={s.submitText}>{newTrip.createTrip}</Text>
               )}
             </Pressable>
           </View>
@@ -213,55 +214,55 @@ export default function NewTripScreen() {
       >
         <View style={s.header}>
           <View style={s.badge}>
-            <Text style={s.badgeText}>MT</Text>
+            <Text style={s.badgeText}>{newTrip.badge}</Text>
           </View>
-          <Text style={s.appName}>MagicTravel</Text>
-          <Text style={s.screenTitle}>ການເດີນທາງໃໝ່</Text>
-          <Text style={s.screenSubtitle}>ກະລຸນາໃສ່ລາຍລະອຽດການເດີນທາງ</Text>
+          <Text style={s.appName}>{newTrip.appName}</Text>
+          <Text style={s.screenTitle}>{newTrip.formTitle}</Text>
+          <Text style={s.screenSubtitle}>{newTrip.formSubtitle}</Text>
         </View>
 
         <View style={s.section}>
-          <Text style={s.label}>ຊື່ການເດີນທາງ *</Text>
+          <Text style={s.label}>{newTrip.nameLabel}</Text>
           <TextInput
             style={s.input}
             value={name}
             onChangeText={setName}
-            placeholder="ຊື່ການເດີນທາງ"
+            placeholder={newTrip.namePlaceholder}
             placeholderTextColor={colors.mutedForeground}
           />
         </View>
 
         <View style={s.section}>
-          <Text style={s.label}>ປາຍທາງ</Text>
+          <Text style={s.label}>{newTrip.destinationLabel}</Text>
           <TextInput
             style={s.input}
             value={destination}
             onChangeText={setDestination}
-            placeholder="ເຊັ່ນ: ວຽງຈັນ, ສິງກະໂປ"
+            placeholder={newTrip.destinationPlaceholder}
             placeholderTextColor={colors.mutedForeground}
           />
         </View>
 
         <View style={s.row}>
           <View style={{ flex: 1 }}>
-            <Text style={s.label}>ວັນທີເລີ່ມ *</Text>
+            <Text style={s.label}>{newTrip.startDateLabel}</Text>
             <TextInput
               style={s.input}
               value={startDate}
               onChangeText={(t) => setStartDate(formatDateInput(t))}
-              placeholder="YYYY-MM-DD"
+              placeholder={newTrip.datePlaceholder}
               placeholderTextColor={colors.mutedForeground}
               keyboardType="numeric"
               maxLength={10}
             />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={s.label}>ວັນທີສິ້ນສຸດ *</Text>
+            <Text style={s.label}>{newTrip.endDateLabel}</Text>
             <TextInput
               style={s.input}
               value={endDate}
               onChangeText={(t) => setEndDate(formatDateInput(t))}
-              placeholder="YYYY-MM-DD"
+              placeholder={newTrip.datePlaceholder}
               placeholderTextColor={colors.mutedForeground}
               keyboardType="numeric"
               maxLength={10}
@@ -270,7 +271,7 @@ export default function NewTripScreen() {
         </View>
 
         <View style={s.section}>
-          <Text style={s.label}>ສະກຸນເງິນຫຼັກ</Text>
+          <Text style={s.label}>{newTrip.currencyLabel}</Text>
           <View style={s.currencyGrid}>
             {BASE_CURRENCIES.map((c) => (
               <Pressable
@@ -288,14 +289,14 @@ export default function NewTripScreen() {
 
         {templates && templates.length > 0 && (
           <View style={s.section}>
-            <Text style={s.label}>ແບບຟອມ (ທາງເລືອກ)</Text>
+            <Text style={s.label}>{newTrip.templateLabel}</Text>
             <View style={{ gap: 8 }}>
               <Pressable
                 style={[s.templateChip, selectedTemplateId === null && s.templateChipActive]}
                 onPress={() => handleSelectTemplate(null)}
               >
                 <Text style={[s.templateText, selectedTemplateId === null && s.templateTextActive]}>
-                  ບໍ່ໃຊ້ແບບຟອມ
+                  {newTrip.noTemplate}
                 </Text>
               </Pressable>
               {templates.map((t) => (
@@ -313,7 +314,7 @@ export default function NewTripScreen() {
                     ) : null}
                     {(previewedTemplateId === t.id ? previewCategories.length : t.categories.length) > 0 ? (
                       <Text style={s.templateCategoryCount}>
-                        {previewedTemplateId === t.id ? previewCategories.length : t.categories.length} ໝວດໝູ່
+                        {newTrip.templateCategoryCount(previewedTemplateId === t.id ? previewCategories.length : t.categories.length)}
                       </Text>
                     ) : null}
                   </View>
@@ -339,11 +340,11 @@ export default function NewTripScreen() {
             <ActivityIndicator color={colors.primaryForeground} />
           ) : selectedTemplateId ? (
             <View style={s.nextBtnInner}>
-              <Text style={s.submitText}>ເບິ່ງໝວດໝູ່</Text>
+              <Text style={s.submitText}>{newTrip.viewCategories}</Text>
               <Feather name="arrow-right" size={16} color={colors.primaryForeground} style={{ marginLeft: 6 }} />
             </View>
           ) : (
-            <Text style={s.submitText}>ສ້າງການເດີນທາງ</Text>
+            <Text style={s.submitText}>{newTrip.createTrip}</Text>
           )}
         </Pressable>
       </ScrollView>

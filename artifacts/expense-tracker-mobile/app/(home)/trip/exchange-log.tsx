@@ -24,6 +24,7 @@ import { useColors } from "@/hooks/useColors";
 import { showConfirm } from "@/utils/alert";
 import { ExchangeLogSheet } from "@/components/ExchangeLogSheet";
 import { AndroidActionSheet } from "@/components/AndroidActionSheet";
+import { exchangeLog } from "@/constants/strings/exchangeLog";
 
 function formatAmount(amount: number, currency: string): string {
   if (currency === "LAK") {
@@ -61,7 +62,7 @@ function SummaryCard({
           marginBottom: 2,
         }}
       >
-        {item.transactionCount} ລາຍການ
+        {item.transactionCount} {exchangeLog.transactionLabel}
       </Text>
       <Text
         style={{
@@ -80,14 +81,14 @@ function SummaryCard({
           color: colors.mutedForeground,
         }}
       >
-        ຈາກ{" "}
+        {exchangeLog.from}{" "}
         {item.totalFromAmount.toLocaleString("en-US", {
           minimumFractionDigits: 2,
           maximumFractionDigits: 2,
         })}{" "}
         {item.toCurrency === "LAK"
           ? item.toCurrency === "LAK"
-            ? "ສະກຸນຕ່າງປະເທດ"
+            ? exchangeLog.foreignCurrency
             : item.toCurrency
           : item.toCurrency}
       </Text>
@@ -150,7 +151,7 @@ function LogRow({
               color: colors.foreground,
             }}
           >
-            {log.fromCurrency} → {log.toCurrency}
+            {exchangeLog.currencyPair(log.fromCurrency, log.toCurrency)}
           </Text>
           {log.receiptUrl ? (
             <View
@@ -247,18 +248,18 @@ export default function ExchangeLogScreen() {
   });
 
   useEffect(() => {
-    navigation.setOptions({ title: "ບັນທຶກການແລກເງິນ" });
+    navigation.setOptions({ title: exchangeLog.screenTitle });
   }, [navigation]);
 
   function handleDeletePress(log: ExchangeLog) {
     showConfirm(
-      "ລຶບການແລກເງິນ",
-      `${log.fromCurrency} → ${log.toCurrency} (${log.exchangeDate})`,
+      exchangeLog.deleteConfirmTitle,
+      exchangeLog.deleteConfirmMessage(log.fromCurrency, log.toCurrency, log.exchangeDate),
       () => {
         setDeletingLogId(log.id);
         deleteLog({ tripId, logId: log.id });
       },
-      { destructive: true, confirmText: "ລຶບ" }
+      { destructive: true, confirmText: exchangeLog.deleteConfirmButton }
     );
   }
 
@@ -272,8 +273,8 @@ export default function ExchangeLogScreen() {
     if (effectivePlatform === "ios") {
       ActionSheetIOS.showActionSheetWithOptions(
         {
-          title: `${log.fromCurrency} → ${log.toCurrency}`,
-          options: ["ຍົກເລີກ", "ແກ້ໄຂ", "ລຶບ"],
+          title: exchangeLog.currencyPair(log.fromCurrency, log.toCurrency),
+          options: exchangeLog.iosActionOptions,
           cancelButtonIndex: 0,
           destructiveButtonIndex: 2,
         },
@@ -286,7 +287,7 @@ export default function ExchangeLogScreen() {
       setAndroidSheet({ visible: true, log });
     } else {
       const wantDelete = Platform.OS === "web"
-        ? window.confirm(`${log.fromCurrency} → ${log.toCurrency}\n\nລຶບລາຍການນີ້?`)
+        ? window.confirm(exchangeLog.webDeleteConfirm(log.fromCurrency, log.toCurrency))
         : false;
       if (wantDelete) {
         handleDeletePress(log);
@@ -322,7 +323,7 @@ export default function ExchangeLogScreen() {
       >
         {summary.length > 0 && (
           <View style={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 }}>
-            <Text style={s.sectionTitle}>ສະຫຼຸບການແລກເງິນ</Text>
+            <Text style={s.sectionTitle}>{exchangeLog.summaryTitle}</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
               <View style={{ flexDirection: "row", gap: 8 }}>
                 {summary.map((item) => (
@@ -334,13 +335,13 @@ export default function ExchangeLogScreen() {
         )}
 
         <View style={{ paddingHorizontal: 16, paddingTop: summary.length > 0 ? 16 : 16 }}>
-          <Text style={s.sectionTitle}>ລາຍການທັງໝົດ</Text>
+          <Text style={s.sectionTitle}>{exchangeLog.allTransactionsTitle}</Text>
 
           {logs.length === 0 ? (
             <View style={s.empty}>
               <Feather name="repeat" size={36} color={colors.mutedForeground} />
-              <Text style={s.emptyTitle}>ຍັງບໍ່ມີລາຍການ</Text>
-              <Text style={s.emptyHint}>ກົດ "ບັນທຶກ" ເພື່ອເພີ່ມການແລກເງິນ</Text>
+              <Text style={s.emptyTitle}>{exchangeLog.emptyTitle}</Text>
+              <Text style={s.emptyHint}>{exchangeLog.emptyHint}</Text>
             </View>
           ) : (
             logs.map((log) => (
@@ -362,7 +363,7 @@ export default function ExchangeLogScreen() {
         onPress={() => setSheetVisible(true)}
       >
         <Feather name="plus" size={22} color={colors.primaryForeground} />
-        <Text style={s.fabText}>ບັນທຶກ</Text>
+        <Text style={s.fabText}>{exchangeLog.addButton}</Text>
       </Pressable>
 
       {sheetVisible && (
@@ -386,10 +387,10 @@ export default function ExchangeLogScreen() {
         visible={androidSheet.visible}
         title={
           androidSheet.log
-            ? `${androidSheet.log.fromCurrency} → ${androidSheet.log.toCurrency}`
+            ? exchangeLog.currencyPair(androidSheet.log.fromCurrency, androidSheet.log.toCurrency)
             : undefined
         }
-        options={["ແກ້ໄຂ", "ລຶບ", "ຍົກເລີກ"]}
+        options={exchangeLog.androidActionOptions}
         cancelButtonIndex={2}
         destructiveButtonIndex={1}
         onPress={(index) => {

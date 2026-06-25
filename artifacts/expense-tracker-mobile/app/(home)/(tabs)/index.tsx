@@ -30,30 +30,31 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useQueryClient } from "@tanstack/react-query";
 import { AndroidActionSheet } from "@/components/AndroidActionSheet";
+import { home } from "@/constants/strings/home";
 
 type TripStatus = "ALL" | "DRAFT" | "ACTIVE" | "SUBMITTED" | "APPROVED" | "CLEARED" | "REJECTED" | "OVER_BUDGET";
 
 const FILTERS: { label: string; value: TripStatus }[] = [
-  { label: "ທັງໝົດ", value: "ALL" },
-  { label: "ກຳລັງໄປ", value: "ACTIVE" },
-  { label: "ລໍຖ້າ", value: "SUBMITTED" },
-  { label: "ອະນຸມັດ", value: "APPROVED" },
-  { label: "ສຳເລັດ", value: "CLEARED" },
+  { label: home.filters.all, value: "ALL" },
+  { label: home.filters.active, value: "ACTIVE" },
+  { label: home.filters.submitted, value: "SUBMITTED" },
+  { label: home.filters.approved, value: "APPROVED" },
+  { label: home.filters.cleared, value: "CLEARED" },
 ];
 
 const STATUS_LABELS: Record<string, string> = {
-  DRAFT:     "ຮ່າງ",
-  ACTIVE:    "ກຳລັງເດີນທາງ",
-  SUBMITTED: "ລໍຖ້າອະນຸມັດ",
-  APPROVED:  "ອະນຸມັດແລ້ວ",
-  CLEARED:   "ສະສາງສຳເລັດ",
-  REJECTED:  "ຕີກັບ",
+  DRAFT:     home.statusLabels.DRAFT,
+  ACTIVE:    home.statusLabels.ACTIVE,
+  SUBMITTED: home.statusLabels.SUBMITTED,
+  APPROVED:  home.statusLabels.APPROVED,
+  CLEARED:   home.statusLabels.CLEARED,
+  REJECTED:  home.statusLabels.REJECTED,
 };
 
 const PAYMENT_OPTIONS = [
-  { label: "ເງິນສົດ", value: "CASH" as const },
-  { label: "ໂອນທະນາຄານ", value: "BANK_TRANSFER" as const },
-  { label: "ຫັກເງິນເດືອນ", value: "SALARY_DEDUCTION" as const },
+  { label: home.paymentOptions.cash, value: "CASH" as const },
+  { label: home.paymentOptions.bankTransfer, value: "BANK_TRANSFER" as const },
+  { label: home.paymentOptions.salaryDeduction, value: "SALARY_DEDUCTION" as const },
 ];
 
 function formatLak(amount: number): string {
@@ -76,12 +77,12 @@ function statusColor(
 
 function statusLabel(status: string): string {
   switch (status) {
-    case "DRAFT":     return "ຮ່າງ";
-    case "ACTIVE":    return "ກຳລັງເດີນທາງ";
-    case "SUBMITTED": return "ລໍຖ້າອະນຸມັດ";
-    case "APPROVED":  return "ລໍຖ້າສະສາງ";
-    case "CLEARED":   return "ສະສາງສຳເລັດ";
-    case "REJECTED":  return "ຕ້ອງແກ້ໄຂ";
+    case "DRAFT":     return home.cardStatus.draft;
+    case "ACTIVE":    return home.cardStatus.active;
+    case "SUBMITTED": return home.cardStatus.submitted;
+    case "APPROVED":  return home.cardStatus.approved;
+    case "CLEARED":   return home.cardStatus.cleared;
+    case "REJECTED":  return home.cardStatus.rejected;
     default:          return status;
   }
 }
@@ -201,12 +202,12 @@ function TripCard({
         <View style={s.remainingRow}>
           <Text style={[s.remainingLabel, isOver && s.remainingLabelOver]}>
             {isOver
-              ? `${formatLak(trip.totalSpent - trip.totalBudget)} ເກີນງົບ`
-              : `${formatLak(trip.totalBudget - trip.totalSpent)} ຍັງໃຊ້ໄດ້`}
+              ? home.remainingOver(formatLak(trip.totalSpent - trip.totalBudget))
+              : home.remainingLeft(formatLak(trip.totalBudget - trip.totalSpent))}
           </Text>
           <Text style={s.remainingSep}>·</Text>
           <Text style={[s.remainingPct, isOver && s.remainingLabelOver]}>
-            {budgetPct}% {isOver ? "ເກີນ" : "ຂອງງົບ"}
+            {budgetPct}% {isOver ? home.over : home.ofBudget}
           </Text>
         </View>
       )}
@@ -256,8 +257,8 @@ function TripCard({
           <Feather name="alert-triangle" size={11} color={colors.destructive} />
           <Text style={s.overBudgetText} numberOfLines={1}>
             {trip.topCategory?.over
-              ? `ເກີນງົບ · ${trip.topCategory.categoryName}`
-              : "ເກີນງົບ"}
+              ? home.overBudgetCategory(trip.topCategory.categoryName)
+              : home.overBudget}
           </Text>
         </View>
       )}
@@ -284,7 +285,7 @@ function TripCard({
                 ) : (
                   <Feather name="check" size={13} color="#fff" />
                 )}
-                <Text style={s.actionBtnText}>ອະນຸມັດ</Text>
+                <Text style={s.actionBtnText}>{home.approve}</Text>
               </Pressable>
               <Pressable
                 testID={`btn-reject-trip-${trip.id}`}
@@ -300,7 +301,7 @@ function TripCard({
                 disabled={isTransitioning}
               >
                 <Feather name="x" size={13} color="#fff" />
-                <Text style={s.actionBtnText}>ຕີກັບ</Text>
+                <Text style={s.actionBtnText}>{home.reject}</Text>
               </Pressable>
             </>
           )}
@@ -323,7 +324,7 @@ function TripCard({
               ) : (
                 <Feather name="check-circle" size={13} color="#fff" />
               )}
-              <Text style={s.actionBtnText}>ສະສາງ</Text>
+              <Text style={s.actionBtnText}>{home.clear}</Text>
             </Pressable>
           )}
         </View>
@@ -436,12 +437,12 @@ export default function TripsScreen() {
 
     if (effectivePlatform === "ios") {
       Alert.prompt(
-        "ເຫດຜົນໃນການຕີກັບ",
-        "ກະລຸນາໃສ່ເຫດຜົນ (ຖ້າຕ້ອງການ)",
+        home.rejectReasonTitle,
+        home.rejectReasonPrompt,
         [
-          { text: "ຍົກເລີກ", style: "cancel" },
+          { text: home.cancel, style: "cancel" },
           {
-            text: "ຕີກັບ",
+            text: home.reject,
             style: "destructive",
             onPress: (note?: string) => {
               transitionStatus({
@@ -488,8 +489,8 @@ export default function TripsScreen() {
     if (effectivePlatform === "ios") {
       ActionSheetIOS.showActionSheetWithOptions(
         {
-          title: "ເລືອກວິທີການຈ່າຍເງິນ",
-          options: ["ຍົກເລີກ", "ເງິນສົດ", "ໂອນທະນາຄານ", "ຫັກເງິນເດືອນ"],
+          title: home.paymentMethodTitle,
+          options: home.paymentSheetOptions,
           cancelButtonIndex: 0,
         },
         (idx) => {
@@ -552,7 +553,7 @@ export default function TripsScreen() {
   return (
     <View style={[s.container, { paddingTop: topPad }]}>
       <View style={s.topBar}>
-        <Text style={s.title}>ການເດີນທາງ</Text>
+        <Text style={s.title}>{home.title}</Text>
       </View>
 
       <ScrollView
@@ -629,8 +630,8 @@ export default function TripsScreen() {
           ListEmptyComponent={
             <View style={s.emptyState}>
               <Feather name="briefcase" size={40} color={colors.mutedForeground} />
-              <Text style={s.emptyTitle}>ຍັງບໍ່ມີການເດີນທາງ</Text>
-              <Text style={s.emptySubtitle}>ກົດ + ເພື່ອສ້າງການເດີນທາງໃໝ່</Text>
+              <Text style={s.emptyTitle}>{home.emptyTitle}</Text>
+              <Text style={s.emptySubtitle}>{home.emptySubtitle}</Text>
             </View>
           }
         />
@@ -646,15 +647,15 @@ export default function TripsScreen() {
         testID="new-trip-btn"
       >
         <Feather name="plus" size={20} color={colors.primaryForeground} />
-        <Text style={s.fabText}>ສ້າງ</Text>
+        <Text style={s.fabText}>{home.fab}</Text>
       </Pressable>
 
       <StatusToast message={toastMessage} opacity={toastOpacity} />
 
       <AndroidActionSheet
         visible={clearSheetVisible}
-        title="ເລືອກວິທີການຈ່າຍເງິນ"
-        options={["ຍົກເລີກ", "ເງິນສົດ", "ໂອນທະນາຄານ", "ຫັກເງິນເດືອນ"]}
+        title={home.paymentMethodTitle}
+        options={home.paymentSheetOptions}
         cancelButtonIndex={0}
         onPress={handleClearSheetSelect}
       />
@@ -706,7 +707,7 @@ export default function TripsScreen() {
                 marginBottom: 6,
               }}
             >
-              ເຫດຜົນໃນການຕີກັບ
+              {home.rejectReasonTitle}
             </Text>
             <Text
               style={{
@@ -716,13 +717,13 @@ export default function TripsScreen() {
                 marginBottom: 12,
               }}
             >
-              ກະລຸນາໃສ່ເຫດຜົນ (ຖ້າຕ້ອງການ)
+              {home.rejectReasonPrompt}
             </Text>
             <TextInput
               testID="reject-note-input"
               value={rejectNote}
               onChangeText={setRejectNote}
-              placeholder="ເຫດຜົນ..."
+              placeholder={home.rejectNotePlaceholder}
               placeholderTextColor={colors.mutedForeground}
               multiline
               numberOfLines={3}
@@ -762,7 +763,7 @@ export default function TripsScreen() {
                     color: colors.foreground,
                   }}
                 >
-                  ຍົກເລີກ
+                  {home.cancel}
                 </Text>
               </Pressable>
               <Pressable
@@ -784,7 +785,7 @@ export default function TripsScreen() {
                     color: "#fff",
                   }}
                 >
-                  ຕີກັບ
+                  {home.reject}
                 </Text>
               </Pressable>
             </View>
