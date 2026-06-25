@@ -14,7 +14,7 @@ import {
   tripSettlementsTable,
   advanceCashRecordsTable,
 } from "@workspace/db";
-import { eq, asc, and, isNull } from "drizzle-orm";
+import { eq, asc, and, isNull, gte, lte, inArray } from "drizzle-orm";
 import { spentByCategories } from "./tripData";
 import { buildTripReportModel } from "./reportModel";
 
@@ -540,4 +540,98 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   });
 
   return doc.save();
+}
+
+export interface BatchPdfFilters {
+  status?: string | string[];
+  from?: string;
+  to?: string;
+}
+
+export interface BatchPdfResult {
+  bytes: Uint8Array;
+  tripCount: number;
+  tripIds: number[];
+}
+
+/**
+ * Batch PDF export — merges each matching trip's single-trip PDF (built by
+ * buildTripPdf) into one document. A cover page (Lao title, selected date range
+ * and total trip count) is prepended, and each trip's report starts on a new
+ * page because every single-trip PDF begins on its own first page.
+ */
+export async function buildBatchPdf(
+  filters: BatchPdfFilters = {},
+): Promise<BatchPdfResult> {
+  const { status, from, to } = filters;
+
+  const conditions = [];
+  if (status) {
+    const statuses = Array.isArray(status) ? status : [status];
+    conditions.push(inArray(tripsTable.status, statuses));
+  }
+  if (from) conditions.push(gte(tripsTable.startDate, from));
+  if (to) conditions.push(lte(tripsTable.endDate, to));
+
+  // Same ordering as the batch Excel builder (start date, then id).
+  const tripRows = await db
+    .select({ id: tripsTable.id })
+    .from(tripsTable)
+    .where(conditions.length ? and(...(conditions as [ReturnType<typeof eq>, ...ReturnType<typeof eq>[]])) : undefined)
+    .orderBy(asc(tripsTable.startDate), asc(tripsTable.id));
+
+  const tripIds = tripRows.map((t) => t.id);
+
+  const merged = await PDFDocument.create();
+  merged.registerFontkit(fontkit);
+  const notoFontBytes = fs.readFileSync(NOTO_SANS_LAO_PATH);
+  const coverFont = await merged.embedFont(notoFontBytes, { subset: true });
+
+  // ── Cover page ──────────────────────────────────────────────────────────────
+  const cover = merged.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+  let cy = PAGE_HEIGHT - 220;
+  cover.drawText("ລາຍງານການເດີນທາງ", {
+    x: MARGIN,
+    y: cy,
+    size: 26,
+    font: coverFont,
+    color: rgb(0.1, 0.1, 0.4),
+  });
+  cy -= 16;
+  cover.drawLine({
+    start: { x: MARGIN, y: cy },
+    end: { x: MARGIN + COL_WIDTH, y: cy },
+    thickness: 1,
+    color: rgb(0.7, 0.7, 0.7),
+  });
+  cy -= 36;
+  const rangeText = `ຊ່ວງວັນທີ: ${from ?? "ເລີ່ມຕົ້ນ"} – ${to ?? "ປັດຈຸບັນ"}`;
+  cover.drawText(rangeText, { x: MARGIN, y: cy, size: 13, font: coverFont, color: rgb(0.2, 0.2, 0.2) });
+  cy -= 24;
+  cover.drawText(`ຈຳນວນການເດີນທາງ: ${tripIds.length}`, {
+    x: MARGIN,
+    y: cy,
+    size: 13,
+    font: coverFont,
+    color: rgb(0.2, 0.2, 0.2),
+  });
+  cy -= 24;
+  cover.drawText(`Generated ${new Date().toISOString().split("T")[0]}`, {
+    x: MARGIN,
+    y: cy,
+    size: 10,
+    font: coverFont,
+    color: rgb(0.5, 0.5, 0.5),
+  });
+
+  // ── Append each trip's single-trip PDF (page break between trips) ────────────
+  for (const id of tripIds) {
+    const tripBytes = await buildTripPdf(id);
+    const tripDoc = await PDFDocument.load(tripBytes);
+    const copied = await merged.copyPages(tripDoc, tripDoc.getPageIndices());
+    copied.forEach((p) => merged.addPage(p));
+  }
+
+  const bytes = await merged.save();
+  return { bytes, tripCount: tripIds.length, tripIds };
 }

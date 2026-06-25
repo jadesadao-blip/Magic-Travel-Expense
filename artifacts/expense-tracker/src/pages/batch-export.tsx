@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useLocation } from "wouter";
 import { useGetCurrentUser } from "@workspace/api-client-react";
-import { ArrowLeft, ShieldAlert, Download, FileSpreadsheet, Loader2 } from "lucide-react";
+import { ArrowLeft, ShieldAlert, FileSpreadsheet, FileText, Loader2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
@@ -28,6 +28,7 @@ export default function BatchExportPage() {
   const [toDate, setToDate] = useState("");
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
 
   function toggleStatus(value: string) {
     setSelectedStatuses((prev) =>
@@ -70,6 +71,66 @@ export default function BatchExportPage() {
       });
     } finally {
       setIsDownloading(false);
+    }
+  }
+
+  async function handleDownloadPdf() {
+    setIsDownloadingPdf(true);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 60_000);
+    try {
+      const params = new URLSearchParams();
+      if (fromDate) params.set("from", fromDate);
+      if (toDate) params.set("to", toDate);
+      selectedStatuses.forEach((s) => params.append("status", s));
+
+      const res = await fetch(`/api/export/pdf?${params.toString()}`, {
+        signal: controller.signal,
+      });
+
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error((body as { error?: string }).error ?? `HTTP ${res.status}`);
+      }
+
+      // Zero-trip case: server responds with JSON instead of a PDF blob.
+      const contentType = res.headers.get("content-type") ?? "";
+      if (!contentType.includes("application/pdf")) {
+        const body = await res.json().catch(() => ({}));
+        toast({
+          title: "ບໍ່ມີຂໍ້ມູນ",
+          description:
+            (body as { error?: string }).error ?? "ບໍ່ມີການເດີນທາງທີ່ກົງກັບການກັ່ນຕອງ",
+        });
+        return;
+      }
+
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const now = new Date().toISOString().split("T")[0];
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `trips_batch_${now}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+
+      toast({ title: "ດາວໂຫຼດສຳເລັດ", description: `trips_batch_${now}.pdf` });
+    } catch (err) {
+      const isAbort = err instanceof DOMException && err.name === "AbortError";
+      toast({
+        title: "ດາວໂຫຼດລົ້ມເຫລວ",
+        description: isAbort
+          ? "ໃຊ້ເວລາດົນເກີນໄປ — ກະລຸນາລອງໃໝ່ ຫຼື ຫຼຸດຊ່ວງວັນທີ"
+          : err instanceof Error
+            ? err.message
+            : "Unknown error",
+        variant: "destructive",
+      });
+    } finally {
+      clearTimeout(timeoutId);
+      setIsDownloadingPdf(false);
     }
   }
 
@@ -188,20 +249,35 @@ export default function BatchExportPage() {
             </span>
           </div>
 
-          {/* Download button */}
-          <button
-            type="button"
-            onClick={handleDownload}
-            disabled={isDownloading}
-            className="w-full h-11 rounded-xl bg-primary text-primary-foreground font-bold text-sm flex items-center justify-center gap-2 hover:bg-primary/90 active:scale-95 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            {isDownloading ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Download className="w-4 h-4" />
-            )}
-            {isDownloading ? "ກຳລັງສ້າງໄຟລ໌..." : "ດາວໂຫຼດ Excel"}
-          </button>
+          {/* Download buttons */}
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={handleDownload}
+              disabled={isDownloading || isDownloadingPdf}
+              className="h-11 rounded-xl bg-primary text-primary-foreground font-bold text-sm flex items-center justify-center gap-2 hover:bg-primary/90 active:scale-95 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {isDownloading ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <FileSpreadsheet className="w-4 h-4" />
+              )}
+              {isDownloading ? "ກຳລັງສ້າງ..." : "ດາວໂຫຼດ Excel"}
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={isDownloading || isDownloadingPdf}
+              className="h-11 rounded-xl border border-primary text-primary font-bold text-sm flex items-center justify-center gap-2 hover:bg-primary/10 active:scale-95 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {isDownloadingPdf ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <FileText className="w-4 h-4" />
+              )}
+              {isDownloadingPdf ? "ກຳລັງສ້າງ..." : "ດາວໂຫຼດ PDF"}
+            </button>
+          </div>
         </CardContent>
       </Card>
     </div>

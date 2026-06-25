@@ -241,6 +241,105 @@ router.get("/export/excel", requireAuth, async (req, res): Promise<void> => {
   }
 });
 
+router.get("/export/pdf", requireAuth, async (req, res): Promise<void> => {
+  if (!canBatchExport(req.appUser!)) {
+    res.status(403).json({ error: "Forbidden: FINANCE or ADMIN role required" });
+    return;
+  }
+
+  const { status, from, to } = req.query as Record<string, string | string[] | undefined>;
+
+  if (from && (typeof from !== "string" || !DATE_RE.test(from))) {
+    res.status(400).json({ error: "from must be a date in YYYY-MM-DD format" });
+    return;
+  }
+  if (to && (typeof to !== "string" || !DATE_RE.test(to))) {
+    res.status(400).json({ error: "to must be a date in YYYY-MM-DD format" });
+    return;
+  }
+
+  try {
+    const statuses = status
+      ? Array.isArray(status)
+        ? status
+        : [status]
+      : [];
+
+    const { buildBatchPdf } = await import("../lib/reportPdf.js");
+    const { bytes, tripCount, tripIds } = await buildBatchPdf({
+      status: status as string | string[] | undefined,
+      from: from as string | undefined,
+      to: to as string | undefined,
+    });
+
+    // No matching trips → respond with a JSON warning the frontend can surface
+    // (instead of streaming a cover-only PDF as a broken download).
+    if (tripCount === 0) {
+      res.status(200).json({ tripCount: 0, error: "No trips match the selected filters" });
+      return;
+    }
+
+    let expenseCount = 0;
+    if (tripIds.length > 0) {
+      const [expAgg] = await db
+        .select({ expenseCount: count(dailyExpensesTable.id) })
+        .from(dailyExpensesTable)
+        .where(
+          and(
+            inArray(dailyExpensesTable.tripId, tripIds),
+            isNull(dailyExpensesTable.deletedAt),
+          ),
+        );
+      expenseCount = expAgg?.expenseCount ?? 0;
+    }
+
+    try {
+      const userId = req.appUser!.id;
+      const pendingFilters = {
+        from: (from as string | undefined) ?? null,
+        to: (to as string | undefined) ?? null,
+        statuses,
+      };
+      const dedupeWindowMs = 60 * 1000;
+      const cutoff = new Date(Date.now() - dedupeWindowMs);
+      const recentLogs = await db
+        .select()
+        .from(exportLogsTable)
+        .where(
+          and(
+            eq(exportLogsTable.userId, userId),
+            gte(exportLogsTable.exportedAt, cutoff),
+          ),
+        );
+      const isDuplicate = (recentLogs as ExportLog[]).some(
+        (row) =>
+          JSON.stringify(row.filters) === JSON.stringify(pendingFilters),
+      );
+      if (!isDuplicate) {
+        await db.insert(exportLogsTable).values({
+          userId,
+          filters: pendingFilters,
+          tripCount,
+          expenseCount,
+        });
+      }
+    } catch (logErr) {
+      req.log.warn({ err: logErr }, "Failed to write export log (non-fatal)");
+    }
+
+    const now = new Date().toISOString().split("T")[0];
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="trips_batch_${now}.pdf"`,
+    );
+    res.end(Buffer.from(bytes));
+  } catch (err) {
+    req.log.error({ err }, "Batch PDF export failed");
+    res.status(500).json({ error: "Failed to generate batch PDF export" });
+  }
+});
+
 router.get("/export/history", requireAuth, async (req, res): Promise<void> => {
   const caller = req.appUser!;
   if (!canBatchExport(caller)) {

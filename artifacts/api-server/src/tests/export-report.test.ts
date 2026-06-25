@@ -47,6 +47,8 @@ const state = vi.hoisted(() => ({
 
   pdfThrows: false,
   excelThrows: false,
+  batchPdfThrows: false,
+  batchPdfEmpty: false,
 }));
 
 // ---------------------------------------------------------------------------
@@ -102,6 +104,15 @@ vi.mock("../lib/reportPdf.js", () => ({
   buildTripPdf: async () => {
     if (state.pdfThrows) throw new Error("PDF build failed");
     return new Uint8Array([0x25, 0x50, 0x44, 0x46]); // %PDF magic
+  },
+  buildBatchPdf: async () => {
+    if (state.batchPdfThrows) throw new Error("Batch PDF build failed");
+    if (state.batchPdfEmpty) return { bytes: new Uint8Array(), tripCount: 0, tripIds: [] };
+    return {
+      bytes: new Uint8Array([0x25, 0x50, 0x44, 0x46]), // %PDF magic
+      tripCount: 2,
+      tripIds: [7, 8],
+    };
   },
 }));
 
@@ -498,6 +509,93 @@ describe("GET /api/export/excel", () => {
     state.requestingUser = { id: 1, role: "FINANCE" };
     state.excelThrows = true;
     const res = await request(app).get("/api/export/excel");
+    expect(res.status).toBe(500);
+    expect(res.body).toHaveProperty("error");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tests — Batch PDF export
+// ---------------------------------------------------------------------------
+
+describe("GET /api/export/pdf", () => {
+  beforeEach(() => {
+    state.requestingUser = { id: 1, role: "EMPLOYEE" };
+    state.tripRow = null;
+    state.pdfThrows = false;
+    state.excelThrows = false;
+    state.batchPdfThrows = false;
+    state.batchPdfEmpty = false;
+  });
+
+  it("returns 403 for EMPLOYEE role", async () => {
+    state.requestingUser = { id: 1, role: "EMPLOYEE" };
+    const res = await request(app).get("/api/export/pdf");
+    expect(res.status).toBe(403);
+  });
+
+  it("returns 403 for MANAGER role", async () => {
+    state.requestingUser = { id: 1, role: "MANAGER" };
+    const res = await request(app).get("/api/export/pdf");
+    expect(res.status).toBe(403);
+  });
+
+  it("returns 200 with PDF content-type for FINANCE role", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    const res = await request(app).get("/api/export/pdf");
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toMatch(/application\/pdf/);
+    expect(res.headers["content-disposition"]).toMatch(/attachment/);
+    expect(res.headers["content-disposition"]).toMatch(/\.pdf/);
+  });
+
+  it("returns 200 for ADMIN role", async () => {
+    state.requestingUser = { id: 1, role: "ADMIN" };
+    const res = await request(app).get("/api/export/pdf");
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 200 for SUPER_ADMIN role", async () => {
+    state.requestingUser = { id: 1, role: "SUPER_ADMIN" };
+    const res = await request(app).get("/api/export/pdf");
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 400 for malformed from date", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    const res = await request(app).get("/api/export/pdf?from=not-a-date");
+    expect(res.status).toBe(400);
+  });
+
+  it("returns 400 for malformed to date", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    const res = await request(app).get("/api/export/pdf?to=01-01-2025");
+    expect(res.status).toBe(400);
+  });
+
+  it("accepts valid date range and status filter", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    const res = await request(app).get(
+      "/api/export/pdf?status=CLEARED&from=2025-01-01&to=2025-03-31",
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers["content-disposition"]).toMatch(/trips_batch_/);
+  });
+
+  it("returns JSON (not a PDF) when no trips match the filters", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    state.batchPdfEmpty = true;
+    const res = await request(app).get("/api/export/pdf");
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toMatch(/application\/json/);
+    expect(res.body).toHaveProperty("tripCount", 0);
+    expect(res.body).toHaveProperty("error");
+  });
+
+  it("returns 500 when the batch PDF builder throws", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    state.batchPdfThrows = true;
+    const res = await request(app).get("/api/export/pdf");
     expect(res.status).toBe(500);
     expect(res.body).toHaveProperty("error");
   });
