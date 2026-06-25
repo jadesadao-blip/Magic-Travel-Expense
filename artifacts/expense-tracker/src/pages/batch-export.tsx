@@ -1,10 +1,39 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useLocation } from "wouter";
+import { useQuery } from "@tanstack/react-query";
 import { useGetCurrentUser } from "@workspace/api-client-react";
 import { ArrowLeft, ShieldAlert, FileSpreadsheet, FileText, Loader2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
+
+interface ExportPreview {
+  tripCount: number;
+  expenseCount: number;
+  dateRange: { from: string | null; to: string | null };
+  statuses: string[];
+}
+
+function buildExportParams(
+  fromDate: string,
+  toDate: string,
+  selectedStatuses: string[],
+): URLSearchParams {
+  const params = new URLSearchParams();
+  if (fromDate) params.set("from", fromDate);
+  if (toDate) params.set("to", toDate);
+  selectedStatuses.forEach((s) => params.append("status", s));
+  return params;
+}
+
+function useDebouncedValue<T>(value: T, delayMs: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const id = setTimeout(() => setDebounced(value), delayMs);
+    return () => clearTimeout(id);
+  }, [value, delayMs]);
+  return debounced;
+}
 
 const TRIP_STATUSES: { value: string; label: string }[] = [
   { value: "DRAFT",     label: "ຮ່າງ" },
@@ -30,6 +59,34 @@ export default function BatchExportPage() {
   const [isDownloading, setIsDownloading] = useState(false);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
 
+  const allowed = canBatchExport(currentUser?.role);
+
+  const debouncedFrom = useDebouncedValue(fromDate, 400);
+  const debouncedTo = useDebouncedValue(toDate, 400);
+  const debouncedStatuses = useDebouncedValue(selectedStatuses, 400);
+
+  const previewParams = buildExportParams(debouncedFrom, debouncedTo, debouncedStatuses);
+  const previewQueryString = previewParams.toString();
+
+  const {
+    data: preview,
+    isFetching: isPreviewFetching,
+    isError: isPreviewError,
+  } = useQuery<ExportPreview>({
+    queryKey: ["export-preview", previewQueryString],
+    enabled: allowed,
+    queryFn: async () => {
+      const res = await fetch(`/api/export/excel/preview?${previewQueryString}`);
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error((body as { error?: string }).error ?? `HTTP ${res.status}`);
+      }
+      return (await res.json()) as ExportPreview;
+    },
+  });
+
+  const hasZeroTrips = preview != null && preview.tripCount === 0;
+
   function toggleStatus(value: string) {
     setSelectedStatuses((prev) =>
       prev.includes(value) ? prev.filter((s) => s !== value) : [...prev, value],
@@ -39,10 +96,7 @@ export default function BatchExportPage() {
   async function handleDownload() {
     setIsDownloading(true);
     try {
-      const params = new URLSearchParams();
-      if (fromDate) params.set("from", fromDate);
-      if (toDate) params.set("to", toDate);
-      selectedStatuses.forEach((s) => params.append("status", s));
+      const params = buildExportParams(fromDate, toDate, selectedStatuses);
 
       const res = await fetch(`/api/export/excel?${params.toString()}`);
 
@@ -79,10 +133,7 @@ export default function BatchExportPage() {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 60_000);
     try {
-      const params = new URLSearchParams();
-      if (fromDate) params.set("from", fromDate);
-      if (toDate) params.set("to", toDate);
-      selectedStatuses.forEach((s) => params.append("status", s));
+      const params = buildExportParams(fromDate, toDate, selectedStatuses);
 
       const res = await fetch(`/api/export/pdf?${params.toString()}`, {
         signal: controller.signal,
@@ -249,12 +300,60 @@ export default function BatchExportPage() {
             </span>
           </div>
 
+          {/* Live preview */}
+          <div
+            className={`rounded-xl border p-4 transition-colors ${
+              hasZeroTrips ? "border-amber-300 bg-amber-50" : "border-border bg-muted/30"
+            }`}
+          >
+            {isPreviewError ? (
+              <p className="text-sm text-destructive">ບໍ່ສາມາດໂຫຼດຕົວຢ່າງໄດ້</p>
+            ) : preview == null && isPreviewFetching ? (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>ກຳລັງກວດສອບ...</span>
+              </div>
+            ) : preview != null ? (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-2xl font-bold tabular-nums">{preview.tripCount}</span>
+                    <span className="text-sm text-muted-foreground">ການເດີນທາງ</span>
+                  </div>
+                  {isPreviewFetching && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground" />
+                  )}
+                </div>
+                {hasZeroTrips ? (
+                  <p className="text-sm text-amber-700">
+                    ບໍ່ມີການເດີນທາງທີ່ກົງກັບການກັ່ນຕອງ — ປັບການກັ່ນຕອງ ກ່ອນດາວໂຫຼດ
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                    <span>
+                      <span className="font-semibold text-foreground tabular-nums">
+                        {preview.expenseCount}
+                      </span>{" "}
+                      ລາຍການຄ່າໃຊ້ຈ່າຍ
+                    </span>
+                    {preview.dateRange.from && preview.dateRange.to && (
+                      <span>
+                        {String(preview.dateRange.from).slice(0, 10)} →{" "}
+                        {String(preview.dateRange.to).slice(0, 10)}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : null}
+          </div>
+
           {/* Download buttons */}
           <div className="grid grid-cols-2 gap-3">
             <button
               type="button"
               onClick={handleDownload}
-              disabled={isDownloading || isDownloadingPdf}
+              disabled={isDownloading || isDownloadingPdf || hasZeroTrips}
               className="h-11 rounded-xl bg-primary text-primary-foreground font-bold text-sm flex items-center justify-center gap-2 hover:bg-primary/90 active:scale-95 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {isDownloading ? (
@@ -262,12 +361,16 @@ export default function BatchExportPage() {
               ) : (
                 <FileSpreadsheet className="w-4 h-4" />
               )}
-              {isDownloading ? "ກຳລັງສ້າງ..." : "ດາວໂຫຼດ Excel"}
+              {isDownloading
+                ? "ກຳລັງສ້າງ..."
+                : preview != null && !hasZeroTrips
+                  ? `ດາວໂຫຼດ Excel (${preview.tripCount})`
+                  : "ດາວໂຫຼດ Excel"}
             </button>
             <button
               type="button"
               onClick={handleDownloadPdf}
-              disabled={isDownloading || isDownloadingPdf}
+              disabled={isDownloading || isDownloadingPdf || hasZeroTrips}
               className="h-11 rounded-xl border border-primary text-primary font-bold text-sm flex items-center justify-center gap-2 hover:bg-primary/10 active:scale-95 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {isDownloadingPdf ? (
