@@ -37,7 +37,7 @@ const router: IRouter = Router();
 
 const LOCKED_STATUSES = ["SUBMITTED", "APPROVED", "CLEARED"];
 
-const activeTripLocks = new Set<number>();
+export const activeTripLocks = new Set<number>();
 
 async function loadTrip(tripId: number): Promise<Trip | null> {
   const [trip] = await db

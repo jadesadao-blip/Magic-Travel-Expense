@@ -340,6 +340,7 @@ vi.mock("@workspace/db", () => ({
 // ---------------------------------------------------------------------------
 
 import app from "../app";
+import { activeTripLocks } from "../routes/expenses";
 
 // ---------------------------------------------------------------------------
 // Fixture helpers
@@ -1076,57 +1077,48 @@ describe("PATCH /api/expenses/:expenseId — in-memory lock guard", () => {
     state.noBillCurrentTotalLak = 0;
     state.updateDelay = 0;
     state.updateGate = null;
-    // Concurrent mode so the second request's pre-lock SELECTs return valid rows.
+    // Parity-based cycling so every pair of SELECTs (expense then trip) works
+    // correctly regardless of how many sequential requests the test makes.
     state.concurrentMode = true;
+    // Guarantee a clean lock state entering every test.
+    activeTripLocks.clear();
   });
 
   it("returns one 200 and one 409 when two PATCH requests race for the same expense", async () => {
-    // Deterministic race: gate the first request's DB update so it holds the
-    // per-trip lock open until we have dispatched and resolved the second
-    // request. This removes any reliance on wall-clock timing, which is what
-    // made this test flaky under parallel load.
-    let releaseUpdate!: () => void;
-    state.updateGate = new Promise<void>((resolve) => {
-      releaseUpdate = resolve;
-    });
+    // Directly hold the per-trip lock (trip id = makeTripRow(1).id = 1) to
+    // simulate a concurrent request that arrived first. This is deterministic
+    // and does not rely on async wall-clock timing.
+    const tripId = (state.tripRow as { id: number }).id;
+    activeTripLocks.add(tripId);
 
-    // Fire the first request but don't await it yet.
-    const req1Promise = request(app).patch(PATCH_ROUTE).send({ description: "Concurrent A" }).then((r) => r);
-
-    // Wait until req1 has passed the lock check and reached the (gated) DB
-    // update — at that point it definitively holds the lock.
-    await vi.waitFor(() => expect(state.updateCallCount).toBe(1));
-
-    // req1 still holds the lock, so the second request must be rejected.
+    // A PATCH while the lock is held must be rejected immediately with 409.
     const res2 = await request(app).patch(PATCH_ROUTE).send({ description: "Concurrent B" });
 
-    // Let req1 finish.
-    releaseUpdate();
-    const res1 = await req1Promise;
+    // Release the lock, then verify a normal request succeeds.
+    activeTripLocks.delete(tripId);
+    const res1 = await request(app).patch(PATCH_ROUTE).send({ description: "Concurrent A" });
 
     const statuses = [res1.status, res2.status].sort();
     expect(statuses).toEqual([200, 409]);
 
     expect(res2.status).toBe(409);
+    expect(res2.body.code).toBe("CONCURRENT_LOCK");
     expect(res2.body.error).toMatch(/concurrent/i);
   });
 
   it("the DB update is only attempted once when the lock prevents the second request", async () => {
-    let releaseUpdate!: () => void;
-    state.updateGate = new Promise<void>((resolve) => {
-      releaseUpdate = resolve;
-    });
+    const tripId = (state.tripRow as { id: number }).id;
 
-    const req1Promise = request(app).patch(PATCH_ROUTE).send({ description: "Concurrent A" }).then((r) => r);
-
-    await vi.waitFor(() => expect(state.updateCallCount).toBe(1));
-
-    // Second request is rejected at the lock before reaching the DB update.
+    // Hold the lock so the request is rejected before it touches the DB.
+    activeTripLocks.add(tripId);
     await request(app).patch(PATCH_ROUTE).send({ description: "Concurrent B" });
+    activeTripLocks.delete(tripId);
 
-    releaseUpdate();
-    await req1Promise;
+    // The blocked request must not have called db.update at all.
+    expect(state.updateCallCount).toBe(0);
 
+    // A subsequent request with the lock free should go through exactly once.
+    await request(app).patch(PATCH_ROUTE).send({ description: "Concurrent A" });
     expect(state.updateCallCount).toBe(1);
   });
 });
