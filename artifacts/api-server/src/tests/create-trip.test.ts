@@ -145,6 +145,13 @@ vi.mock("../lib/tripCode", () => ({
   generateTripCode: async () => null,
 }));
 
+// Per-diem generator is exercised separately; here we only assert the create
+// endpoint invokes it for ACTIVE-created trips and tolerates its failure.
+vi.mock("../lib/perDiemExpenseGenerator", () => ({
+  generatePerDiemExpenses: vi.fn(async () => 0),
+  deletePerDiemExpenses: vi.fn(async () => 0),
+}));
+
 vi.mock("@workspace/db", () => ({
   db: {
     insert: function (_table: unknown) {
@@ -234,6 +241,9 @@ vi.mock("@workspace/db", () => ({
 // ---------------------------------------------------------------------------
 
 import app from "../app";
+import { generatePerDiemExpenses } from "../lib/perDiemExpenseGenerator";
+
+const generatePerDiemMock = generatePerDiemExpenses as ReturnType<typeof vi.fn>;
 
 // ---------------------------------------------------------------------------
 // Fixture helpers
@@ -455,5 +465,39 @@ describe("POST /api/trips", () => {
 
     expect(res.status).toBe(400);
     expect(state.insertCallCount).toBe(0);
+  });
+
+  // -------------------------------------------------------------------------
+  // Per-diem auto-generation for ACTIVE-created trips
+  // -------------------------------------------------------------------------
+
+  it("auto-generates per-diem expenses when the trip is created directly in ACTIVE status", async () => {
+    state.tripRow = makeTripRow({ status: "ACTIVE" });
+
+    const res = await request(app)
+      .post(POST_ROUTE)
+      .send({ ...VALID_BODY, status: "ACTIVE" });
+
+    expect(res.status).toBe(201);
+    expect(generatePerDiemMock).toHaveBeenCalledWith(7);
+  });
+
+  it("does not auto-generate per-diem expenses for DRAFT-created trips", async () => {
+    const res = await request(app).post(POST_ROUTE).send(VALID_BODY);
+
+    expect(res.status).toBe(201);
+    expect(generatePerDiemMock).not.toHaveBeenCalled();
+  });
+
+  it("still returns 201 when per-diem generation throws (non-fatal)", async () => {
+    state.tripRow = makeTripRow({ status: "ACTIVE" });
+    generatePerDiemMock.mockRejectedValueOnce(new Error("per-diem boom"));
+
+    const res = await request(app)
+      .post(POST_ROUTE)
+      .send({ ...VALID_BODY, status: "ACTIVE" });
+
+    expect(res.status).toBe(201);
+    expect(res.body.id).toBe(7);
   });
 });

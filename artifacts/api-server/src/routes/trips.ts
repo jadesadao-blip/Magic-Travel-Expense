@@ -353,6 +353,23 @@ router.post("/trips", requireAuth, async (req, res): Promise<void> => {
     }
   }
 
+  // Trips may be created directly in ACTIVE status (not only via the
+  // DRAFT→ACTIVE transition), which would otherwise bypass per-diem
+  // auto-generation. Generate here too. Idempotent and a no-op when
+  // per-diem is disabled or there are no participants. Guarded so a
+  // generation failure never fails the (already-committed) trip creation;
+  // it can be regenerated later via a plan edit or the backfill script.
+  if (trip.status === "ACTIVE") {
+    try {
+      await generatePerDiemExpenses(trip.id);
+    } catch (err) {
+      req.log.error(
+        { err, tripId: trip.id },
+        "create-trip: per-diem auto-generation failed (non-fatal)",
+      );
+    }
+  }
+
   const budgetMap = await budgetByTrips([trip.id]);
 
   const insertedCategories = await db

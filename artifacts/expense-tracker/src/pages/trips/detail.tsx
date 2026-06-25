@@ -154,6 +154,8 @@ function CurrencyStack({
   fmtFcy,
   formatMoneyCompact,
   testIdPrefix,
+  planCurrency = null,
+  planTotal,
 }: {
   items: { currency: string; amount: number }[];
   totalLak: number;
@@ -161,6 +163,12 @@ function CurrencyStack({
   fmtFcy: (val: number, currency: string) => string;
   formatMoneyCompact: (val: number) => string;
   testIdPrefix?: string;
+  // When the trip is planned in a foreign currency, `planCurrency`/`planTotal`
+  // give a single combined total in that currency, shown as the headline figure
+  // so the primary number always follows the PLAN currency (not whichever
+  // currencies the actual amounts happen to be in).
+  planCurrency?: string | null;
+  planTotal?: number;
 }) {
   const effective = items.length > 0 ? items : [{ currency: "LAK", amount: 0 }];
   const shown = effective.slice(0, 3);
@@ -180,6 +188,43 @@ function CurrencyStack({
     currency === "LAK"
       ? formatMoneyCompact(amount)
       : `${fmtFcy(amount, currency)} ${currency}`;
+
+  // Plan-currency mode: one combined headline in the plan currency, then the
+  // per-currency breakdown (only when it adds information), then the ≈ LAK line.
+  const usePlan =
+    !!planCurrency && planCurrency !== "LAK" && typeof planTotal === "number" && Number.isFinite(planTotal);
+  if (usePlan) {
+    const showBreakdown = effective.length > 1 || effective[0].currency !== planCurrency;
+    return (
+      <div className="min-w-0">
+        <p
+          data-testid={testIdPrefix ? `${testIdPrefix}-total` : undefined}
+          className={`font-num font-extrabold tabular-nums leading-tight truncate text-[15px] ${lineColor(planTotal!)}`}
+        >
+          {fmtFcy(planTotal!, planCurrency!)} {planCurrency}
+        </p>
+        {showBreakdown && (
+          <div className="space-y-0.5 mt-0.5">
+            {shown.map((l) => (
+              <p
+                key={l.currency}
+                data-testid={testIdPrefix ? `${testIdPrefix}-${l.currency}` : undefined}
+                className={`font-num font-semibold tabular-nums leading-tight truncate text-[11px] ${colorize ? lineColor(l.amount) : "text-muted-foreground"}`}
+              >
+                {renderVal(l.currency, l.amount)}
+              </p>
+            ))}
+            {moreCount > 0 && (
+              <p className="text-[10px] text-muted-foreground font-medium">+{moreCount} ເພີ່ມເຕີມ</p>
+            )}
+          </div>
+        )}
+        <p className={`text-[10px] tabular-nums mt-0.5 ${lakColor}`}>
+          ≈ {formatMoneyCompact(totalLak)}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-w-0">
@@ -807,6 +852,34 @@ export default function TripDetail() {
     })),
   );
 
+  // Plan (display) currency for the whole trip: the dominant non-LAK budget
+  // currency, if any. Every summary card figure is shown converted into this
+  // currency so the primary number follows the PLAN, not whichever currencies
+  // the actual expenses happen to be recorded in.
+  const planCur = (() => {
+    const nonLak = budgetByCurrency.filter((b) => b.currency !== "LAK" && b.amountLak > 0);
+    if (nonLak.length === 0) return null;
+    return nonLak.reduce((a, b) => (b.amountLak > a.amountLak ? b : a)).currency;
+  })();
+  const planRate = (() => {
+    if (!planCur) return 0;
+    const tr = tripExchangeRates.find((r) => r.currency === planCur)?.rate;
+    if (tr && tr > 0) return tr;
+    const b = budgetByCurrency.find((x) => x.currency === planCur);
+    return b && b.amount > 0 ? b.amountLak / b.amount : 0;
+  })();
+  const planCurEff = planRate > 0 ? planCur : null;
+  const lakToPlan = (lak: number) => (planRate > 0 ? lak / planRate : 0);
+
+  // Trip USD rate (LAK per 1 USD), used by the advance panel to roll mixed-
+  // currency disbursements up into a single USD total.
+  const usdRate = (() => {
+    const tr = tripExchangeRates.find((r) => r.currency === "USD")?.rate;
+    if (tr && tr > 0) return tr;
+    const b = budgetByCurrency.find((x) => x.currency === "USD");
+    return b && b.amount > 0 ? b.amountLak / b.amount : 0;
+  })();
+
   // Card 3 — total spent per currency, in the expense's own original currency.
   const spentByCurrency = aggregateByCurrency(
     (timeline ?? []).flatMap((d) =>
@@ -823,11 +896,12 @@ export default function TripDetail() {
   // as "no records visible" and showing the planned advance without the warning.
   const disbursedByCurrency = aggregateByCurrency(advanceCashData?.records ?? []);
   const hasDisbursements = disbursedByCurrency.length > 0;
-  // What the ເງິນແຮ card shows: disbursed if any, otherwise the planned advance.
-  const advanceCardItems = hasDisbursements ? disbursedByCurrency : advanceByCurrency;
-  const advanceCardTotalLak = hasDisbursements
-    ? disbursedByCurrency.reduce((s, c) => s + c.amountLak, 0)
-    : totalAdvance;
+  // The ເງິນແຮ card shows the PLANNED reserve in the plan currency (e.g. the
+  // $10,000 USD the user budgeted) — not the physically disbursed cash, which is
+  // tracked in the dedicated advance-cash panel below. This keeps the reserve
+  // figure in the currency the user actually planned in.
+  const advanceCardItems = advanceByCurrency;
+  const advanceCardTotalLak = totalAdvance;
   // Only warn after a SUCCESSFUL empty response — never while loading or on a
   // 403/error fallback — so we don't flash a false "not yet received" state.
   const advanceNotReceived =
@@ -1381,6 +1455,8 @@ export default function TripDetail() {
             fmtFcy={fmtFcy}
             formatMoneyCompact={formatMoneyCompact}
             testIdPrefix="card-plan"
+            planCurrency={planCurEff}
+            planTotal={lakToPlan(trip.totalBudget)}
           />
         </div>
 
@@ -1401,6 +1477,8 @@ export default function TripDetail() {
             fmtFcy={fmtFcy}
             formatMoneyCompact={formatMoneyCompact}
             testIdPrefix="card-advance"
+            planCurrency={planCurEff}
+            planTotal={lakToPlan(advanceCardTotalLak)}
           />
           {advanceNotReceived && (
             <p
@@ -1429,6 +1507,8 @@ export default function TripDetail() {
             fmtFcy={fmtFcy}
             formatMoneyCompact={formatMoneyCompact}
             testIdPrefix="card-spent"
+            planCurrency={planCurEff}
+            planTotal={lakToPlan(trip.totalSpent)}
           />
           <p data-testid="spent-vs-advance" className="text-[10px] font-semibold text-muted-foreground tabular-nums">
             {spentVsAdvancePct}% ຂອງເງິນແຮ
@@ -1455,6 +1535,8 @@ export default function TripDetail() {
             fmtFcy={fmtFcy}
             formatMoneyCompact={formatMoneyCompact}
             testIdPrefix="card-balance"
+            planCurrency={planCurEff}
+            planTotal={lakToPlan(balanceTotalLak)}
           />
         </div>
       </div>
@@ -1729,6 +1811,7 @@ export default function TripDetail() {
           currentUserId={currentUser.id}
           tripStatus={status}
           plannedAdvanceUsd={advanceByCurrency.find((a) => a.currency === "USD")?.amount ?? 0}
+          usdRate={usdRate}
         />
       )}
 
@@ -1849,6 +1932,26 @@ export default function TripDetail() {
                         </div>
                         <div className="text-right shrink-0 leading-tight">
                           {(() => {
+                            // Spent figure follows the category's PLAN currency
+                            // (e.g. a USD-planned category shows USD), converting
+                            // the LAK spent via the category's own plan rate so it
+                            // matches the budget/remaining side below.
+                            if (!g.mixedCurrency && g.currency !== "LAK" && g.allocLak > 0) {
+                              const spentOrig = g.spent * (g.allocAmount / g.allocLak);
+                              return (
+                                <>
+                                  <span
+                                    className="font-num font-bold tabular-nums text-sm block"
+                                    style={{ color: isCatOver ? "#EF4444" : neonColor }}
+                                  >
+                                    {fmtFcy(spentOrig, g.currency)} {g.currency}
+                                  </span>
+                                  <span className="text-[10px] text-muted-foreground tabular-nums">
+                                    ≈ {formatMoney(g.spent)}
+                                  </span>
+                                </>
+                              );
+                            }
                             const paidByCur = catExpenseAgg.get(g.name)?.paidByCur;
                             const curs = paidByCur ? [...paidByCur.keys()] : [];
                             const onlyFcy = curs.length === 1 && curs[0] !== "LAK" ? curs[0] : null;
@@ -1972,15 +2075,38 @@ export default function TripDetail() {
                       <div className="mx-4 mb-3 rounded-lg bg-muted/20 border border-border/30 px-3 py-1.5 space-y-0.5">
                         {g.members.map((m) => {
                           const mRemain = m.allocatedAmountLak - m.spentAmount;
+                          const mRemainPos = mRemain < 0 ? 0 : mRemain;
+                          // Show each person's spent / remaining in the category's
+                          // PLAN currency (converted via that member's own plan rate)
+                          // so foreign-planned categories stay in their currency.
+                          const memberFcy =
+                            !g.mixedCurrency &&
+                            g.currency !== "LAK" &&
+                            m.allocatedAmountLak > 0 &&
+                            m.allocatedAmount > 0
+                              ? m.allocatedAmount / m.allocatedAmountLak
+                              : null;
                           return (
                             <div key={m.id} className="flex justify-between items-center gap-2 py-1">
                               <span className="text-xs text-muted-foreground truncate">
                                 {m.subItem || m.categoryName}
                               </span>
-                              <span className="text-xs font-num font-semibold tabular-nums shrink-0">
-                                {formatMoney(m.spentAmount)}
-                                <span className="text-muted-foreground/50 font-normal"> / {formatMoney(mRemain < 0 ? 0 : mRemain)}</span>
-                              </span>
+                              {memberFcy ? (
+                                <span className="text-xs font-num font-semibold tabular-nums shrink-0 text-right leading-tight">
+                                  <span className="block">
+                                    {fmtFcy(m.spentAmount * memberFcy, g.currency)}
+                                    <span className="text-muted-foreground/50 font-normal"> / {fmtFcy(mRemainPos * memberFcy, g.currency)} {g.currency}</span>
+                                  </span>
+                                  <span className="text-[9px] text-muted-foreground/60 font-normal">
+                                    ≈ {formatMoney(m.spentAmount)} / {formatMoney(mRemainPos)}
+                                  </span>
+                                </span>
+                              ) : (
+                                <span className="text-xs font-num font-semibold tabular-nums shrink-0">
+                                  {formatMoney(m.spentAmount)}
+                                  <span className="text-muted-foreground/50 font-normal"> / {formatMoney(mRemainPos)}</span>
+                                </span>
+                              )}
                             </div>
                           );
                         })}

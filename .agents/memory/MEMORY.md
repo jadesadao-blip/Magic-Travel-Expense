@@ -50,6 +50,7 @@
 - [Expo non-interactive port fallback](expo-noninteractive-port.md) — Metro hangs on port conflict when two workflows run the same start.sh; fix: add --non-interactive to expo start so it auto-accepts fallback port.
 - [Expo Router +html.tsx rules](expo-router-html-web-extension.md) — keep as +html.tsx (NOT .web.tsx); remove expo-router/html import; +html.web.tsx triggers "Invalid route" on web.
 - [react-native-keyboard-controller Expo Go crash](keyboard-controller-expo-go.md) — crashes at module init in Expo Go (NativeEventEmitter dev-mode check hits Proxy → throws before error reporter); remove KeyboardProvider from _layout.tsx.
+- [Per-diem generation triggers](perdiem-generation-triggers.md) — ACTIVE trip with 0 auto per-diem + empty status_history = created directly as ACTIVE, bypassing transition trigger; generate on create too (after categories, guarded).
 - [Expo start dep-validation crash](expo-offline-dependency-validation.md) — empty-body native-modules fetch throws "Unexpected end of JSON input" & kills Metro; set EXPO_OFFLINE=1 in start.sh to skip it.
 - [Reanimated 4 needs New Architecture](reanimated4-requires-new-arch.md) — newArchEnabled:false crashes Expo Go at module-init (RN$Bridgeless false) while web works (SHOULD_BE_USE_WEB exempt); keep newArchEnabled:true with reanimated 4.
 - [Advance-cash reserve balance](advance-cash-reserve-balance.md) — reserve reduced only by advance-cash-category (ເງິນແຮ/V.) non-auto expenses; modal balance = reserve allocated − reserve categories' spentAmount, NOT trip.totalSpent.

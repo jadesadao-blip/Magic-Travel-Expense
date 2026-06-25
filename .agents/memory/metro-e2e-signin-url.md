@@ -8,7 +8,7 @@ description: The Expo Metro app has no /sign-in route; default signInUrl must be
 Playwright chromium `launchOptions` must include `args: ["--disable-gpu", "--disable-software-rasterizer", "--disable-dev-shm-usage"]`.
 
 **Why:**
-- The Expo app (Task #1297 redesign) has no `/sign-in` route. Sign-in is handled in `index.tsx`. Navigating to `/sign-in` returns "Unmatched Route" → Clerk never loads → 30s timeout.
+- The Expo app has no `/sign-in` route. Sign-in is handled in `index.tsx`. Navigating to `/sign-in` returns "Unmatched Route" → Clerk never loads → 30s timeout.
 - On resource-constrained hosts (many parallel processes), Chromium's GPU process crashes with `pthread_create: Resource temporarily unavailable` → `--disable-gpu` prevents this.
 
 **How to apply:**

@@ -126,19 +126,22 @@ describe("AdvanceCashDisbursementsCard — planned vs actual row", () => {
     expect(status.className).toContain("text-red-500");
   });
 
-  it("ignores non-USD disbursements when summing the actual USD total", () => {
+  it("includes non-USD disbursements converted to USD when summing the actual total", () => {
+    // A LAK disbursement of 2,100,000₭ converts to $100 at the USD record's
+    // rate (21,000), so the actual total = $500 (USD) + $100 (LAK) = $600,
+    // i.e. $100 over the $500 plan.
     const lakRecord = {
       ...usdRecord(2, 0),
       id: 2,
-      amount: 1_000_000,
+      amount: 2_100_000,
       currency: "LAK",
       exchangeRate: 1,
-      amountLak: 1_000_000,
+      amountLak: 2_100_000,
     };
-    mockRecords([usdRecord(1, 500), lakRecord], 500 * 21000 + 1_000_000);
+    mockRecords([usdRecord(1, 500), lakRecord], 500 * 21000 + 2_100_000);
     renderCard(500);
 
-    expect(screen.getByTestId("advance-actual-usd")).toHaveTextContent("$500.00 USD");
-    expect(screen.getByTestId("advance-plan-status")).toHaveTextContent("✅ ຕົງກັນ");
+    expect(screen.getByTestId("advance-actual-usd")).toHaveTextContent("$600.00 USD");
+    expect(screen.getByTestId("advance-plan-status")).toHaveTextContent("🔴 ຈ່າຍເກີນແຜນ $100.00");
   });
 });

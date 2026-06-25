@@ -429,6 +429,7 @@ interface AdvanceCashDisbursementsCardProps {
   currentUserId: number;
   tripStatus: string;
   plannedAdvanceUsd?: number;
+  usdRate?: number;
 }
 
 export default function AdvanceCashDisbursementsCard({
@@ -438,6 +439,7 @@ export default function AdvanceCashDisbursementsCard({
   currentUserId,
   tripStatus,
   plannedAdvanceUsd = 0,
+  usdRate = 0,
 }: AdvanceCashDisbursementsCardProps) {
   const queryClient = useQueryClient();
   const [addOpen, setAddOpen] = useState(false);
@@ -469,10 +471,19 @@ export default function AdvanceCashDisbursementsCard({
   const canAdd = isFinance && (tripStatus === "ACTIVE" || tripStatus === "APPROVED");
 
   // Planned (budget) vs actual (disbursed) advance, compared in USD. The actual
-  // figure is the sum of disbursements recorded in USD. Hidden when no USD plan.
-  const actualAdvanceUsd = records
-    .filter((r) => r.currency === "USD")
-    .reduce((sum, r) => sum + r.amount, 0);
+  // figure sums ALL disbursements converted to USD — USD records directly, other
+  // currencies via their stored LAK value and the trip's USD rate — so a mixed-
+  // currency disbursement set still rolls up to a correct USD total. Hidden when
+  // no USD plan.
+  const usdRateEff =
+    usdRate > 0
+      ? usdRate
+      : records.find((r) => r.currency === "USD" && r.exchangeRate > 0)?.exchangeRate ?? 0;
+  const actualAdvanceUsd = records.reduce((sum, r) => {
+    if (r.currency === "USD") return sum + r.amount;
+    if (usdRateEff > 0 && r.amountLak > 0) return sum + r.amountLak / usdRateEff;
+    return sum;
+  }, 0);
   const showPlanCompare = plannedAdvanceUsd > 0;
   const advanceDiff = actualAdvanceUsd - plannedAdvanceUsd;
   const advanceMatches = Math.abs(advanceDiff) < 0.01;
