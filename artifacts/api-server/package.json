@@ -16,7 +16,8 @@
     "test:watch": "vitest --watch",
     "dev:check": "concurrently --restart-tries -1 --restart-after 2000 --names \"TESTS,TYPES\" --prefix-colors \"cyan,magenta\" \"pnpm test:watch\" \"pnpm typecheck:watch\"",
     "test:ci": "pnpm run check && pnpm run test",
-    "test:stress": "node stress-concurrent.mjs"
+    "test:stress": "node stress-concurrent.mjs",
+    "test:stress:ci": "STRESS_RUNS=15 node stress-concurrent.mjs"
   },
   "dependencies": {
     "@clerk/express": "^1.7.42",

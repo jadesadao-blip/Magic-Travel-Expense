@@ -5,6 +5,9 @@ on:
     branches: ["**"]
   pull_request:
     branches: ["**"]
+  schedule:
+    # Nightly at 02:00 UTC — catches timing regressions outside normal PR flow.
+    - cron: "0 2 * * *"
 
 jobs:
   ci:
@@ -436,3 +439,35 @@ jobs:
           name: playwright-report-mobile
           path: artifacts/expense-tracker-mobile/playwright-report/
           retention-days: 7
+
+  # ── Concurrent-edit stress test ───────────────────────────────────────────────
+  stress:
+    name: Concurrent-edit stress test (15 runs)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Cache shared lib dist
+        id: lib-cache
+        uses: actions/cache@v4
+        with:
+          path: lib/*/dist
+          key: lib-dist-${{ runner.os }}-${{ hashFiles('lib/**') }}
+
+      - name: Build shared lib packages
+        if: steps.lib-cache.outputs.cache-hit != 'true'
+        run: pnpm run typecheck:libs
+
+      - name: Run concurrent-edit stress test
+        run: pnpm --filter @workspace/api-server run test:stress:ci
