@@ -15,7 +15,6 @@ import {
   type AttachmentInput,
 } from "@workspace/api-client-react";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
-import { parseLocalDate } from "@/lib/date";
 import { buildCurrencyRates, availableCurrencies } from "@/lib/exchangeRates";
 import {
   Dialog,
@@ -122,20 +121,11 @@ function formatAmountDisplay(raw: string): string {
   return (isNaN(n) ? intPart : n.toLocaleString("en")) + decPart;
 }
 
-function clampDate(value: string, min: string, max: string): string {
-  if (value < min) return min;
-  if (value > max) return max;
-  return value;
-}
-
 export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const attachInputRef = useRef<HTMLInputElement>(null);
-
-  const minDate = toDateInput(parseLocalDate(trip.startDate));
-  const maxDate = toDateInput(parseLocalDate(trip.endDate));
 
   const { data: exchangeLogsData } = useListExchangeLogs(trip.id, {
     query: { enabled: !!trip.id && open, queryKey: getListExchangeLogsQueryKey(trip.id) },
@@ -180,7 +170,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
   const [currency, setCurrency] = useState("LAK");
   const [exchangeRate, setExchangeRate] = useState("1");
   const [expenseDate, setExpenseDate] = useState(
-    clampDate(toDateInput(new Date()), minDate, maxDate),
+    toDateInput(new Date()),
   );
   const [remark, setRemark] = useState("");
   const [attachments, setAttachments] = useState<AttItem[]>([]);
@@ -278,7 +268,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
     setAmountPaid("");
     setCurrency("LAK");
     setExchangeRate("1");
-    setExpenseDate(clampDate(toDateInput(new Date()), minDate, maxDate));
+    setExpenseDate(toDateInput(new Date()));
     setRemark("");
     setAttachments((prev) => {
       prev.forEach((a) => URL.revokeObjectURL(a.previewUrl));
@@ -339,7 +329,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
       const scan = await scanReceipt.mutateAsync({ data: { objectPath } });
       if (scan.amount != null) setAmountPaid(String(scan.amount));
       if (scan.currency) applyCurrency(scan.currency.toUpperCase());
-      if (scan.date) setExpenseDate(clampDate(scan.date, minDate, maxDate));
+      if (scan.date) setExpenseDate(scan.date);
       if (scan.merchant && !description) setDescription(scan.merchant);
       setScanFailed(false);
       toast({
@@ -1245,9 +1235,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
               <Input
                 type="date"
                 value={expenseDate}
-                min={minDate}
-                max={maxDate}
-                onChange={(e) => setExpenseDate(clampDate(e.target.value, minDate, maxDate))}
+                onChange={(e) => setExpenseDate(e.target.value)}
                 className="expense-modal-input"
                 data-testid="input-date"
               />

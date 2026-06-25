@@ -120,20 +120,11 @@ function formatAmountDisplay(raw: string): string {
   return (isNaN(n) ? intPart : n.toLocaleString("en")) + decPart;
 }
 
-function clampDate(value: string, min: string, max: string): string {
-  if (value < min) return min;
-  if (value > max) return max;
-  return value;
-}
-
 export default function EditExpenseModal({ trip, expense, open, onOpenChange, canDeleteAuto = false, readOnly = false }: Props) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const attachInputRef = useRef<HTMLInputElement>(null);
-
-  const minDate = toDateInput(parseLocalDate(trip.startDate));
-  const maxDate = toDateInput(parseLocalDate(trip.endDate));
 
   const { data: exchangeLogsData } = useListExchangeLogs(trip.id, {
     query: { enabled: !!trip.id && open, queryKey: getListExchangeLogsQueryKey(trip.id) },
@@ -161,9 +152,8 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
   }, [trip.categories]);
 
   function initialDateValue(exp: Expense | null) {
-    if (!exp) return clampDate(toDateInput(new Date()), minDate, maxDate);
-    const d = toDateInput(parseLocalDate(exp.expenseDate));
-    return clampDate(d, minDate, maxDate);
+    if (!exp) return toDateInput(new Date());
+    return toDateInput(parseLocalDate(exp.expenseDate));
   }
 
   const [lastExpenseId, setLastExpenseId] = useState<number | null>(expense?.id ?? null);
@@ -357,7 +347,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
       const scan = await scanReceipt.mutateAsync({ data: { objectPath } });
       if (scan.amount != null) setAmountPaid(String(scan.amount));
       if (scan.currency) applyCurrency(scan.currency.toUpperCase());
-      if (scan.date) setExpenseDate(clampDate(scan.date, minDate, maxDate));
+      if (scan.date) setExpenseDate(scan.date);
       if (scan.merchant && !description) setDescription(scan.merchant);
       setScanFailed(false);
       toast({ title: "ສະແກນສຳເລັດ", description: "ກວດກາ ແລະ ແກ້ໄຂຂໍ້ມູນຕາມຕ້ອງການ." });
@@ -1386,9 +1376,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
               <Input
                 type="date"
                 value={expenseDate}
-                min={minDate}
-                max={maxDate}
-                onChange={(e) => setExpenseDate(clampDate(e.target.value, minDate, maxDate))}
+                onChange={(e) => setExpenseDate(e.target.value)}
                 className="expense-modal-input"
                 data-testid="input-date"
               />

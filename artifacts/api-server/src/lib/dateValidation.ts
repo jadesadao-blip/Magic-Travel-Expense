@@ -1,5 +1,3 @@
-const MS_PER_DAY = 1000 * 60 * 60 * 24;
-
 function toUtcDay(dateStr: string): number {
   return new Date(`${dateStr}T00:00:00Z`).getTime();
 }
@@ -9,12 +7,16 @@ export type DateValidationResult =
   | { valid: true; outsideRange: boolean };
 
 /**
- * Validates that an expense date falls within the allowed window relative to
- * the trip's start/end dates.
+ * Validates an expense date relative to the trip's start/end dates.
+ *
+ * Expense dates are never rejected — staff may legitimately record expenses
+ * before or after the planned trip window (e.g. early travel, late settlement),
+ * for both billed and no-bill expenses. The result therefore always reports
+ * `valid: true`; the `outsideRange` flag is purely informational so the UI can
+ * surface a gentle "outside trip dates" badge without blocking the save.
  *
  * - Within trip range → { valid: true, outsideRange: false }
- * - Exactly ±1 day outside range (travel-day grace) → { valid: true, outsideRange: true }
- * - More than 1 day outside range → { valid: false, error }
+ * - Any date outside the range → { valid: true, outsideRange: true }
  */
 export function validateExpenseDate(
   expenseDateStr: string,
@@ -25,26 +27,13 @@ export function validateExpenseDate(
   const startMs = toUtcDay(tripStartDateStr);
   const endMs = toUtcDay(tripEndDateStr);
 
-  if (expenseMs >= startMs && expenseMs <= endMs) {
-    return { valid: true, outsideRange: false };
-  }
-
-  const daysBeforeStart = Math.floor((startMs - expenseMs) / MS_PER_DAY);
-  const daysAfterEnd = Math.floor((expenseMs - endMs) / MS_PER_DAY);
-
-  if (daysBeforeStart === 1 || daysAfterEnd === 1) {
-    return { valid: true, outsideRange: true };
-  }
-
-  return {
-    valid: false,
-    error: "DATE_OUT_OF_RANGE",
-  };
+  const inRange = expenseMs >= startMs && expenseMs <= endMs;
+  return { valid: true, outsideRange: !inRange };
 }
 
 /**
- * Computes whether an expense date is outside the trip range (by exactly 1 day).
- * Returns false if the date is within range or more than 1 day outside (invalid).
+ * Computes whether an expense date falls outside the trip range.
+ * Returns false when the date is within [startDate, endDate].
  */
 export function isExpenseDateOutsideRange(
   expenseDateStr: string,

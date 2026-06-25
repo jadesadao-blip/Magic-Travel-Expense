@@ -3,12 +3,12 @@
  *
  * validateExpenseDate(expenseDate, tripStartDate, tripEndDate)
  *
+ * Expense dates are never rejected — staff may record expenses on any date, for
+ * both billed and no-bill expenses. The `outsideRange` flag is informational.
+ *
  * Rules:
- *   - Within trip range                    → { valid: true,  outsideRange: false }
- *   - Exactly 1 day before start           → { valid: true,  outsideRange: true  }
- *   - Exactly 1 day after end              → { valid: true,  outsideRange: true  }
- *   - More than 1 day before start         → { valid: false, error: "DATE_OUT_OF_RANGE" }
- *   - More than 1 day after end            → { valid: false, error: "DATE_OUT_OF_RANGE" }
+ *   - Within trip range          → { valid: true, outsideRange: false }
+ *   - Any date outside the range → { valid: true, outsideRange: true  }
  */
 
 import { describe, it, expect } from "vitest";
@@ -48,7 +48,7 @@ describe("validateExpenseDate", () => {
     });
   });
 
-  describe("grace period — exactly 1 day outside range", () => {
+  describe("dates outside range — always valid, flagged outsideRange", () => {
     it("returns valid + outsideRange for date 1 day before start", () => {
       expect(validateExpenseDate("2025-06-09", TRIP_START, TRIP_END)).toEqual({
         valid: true,
@@ -58,6 +58,34 @@ describe("validateExpenseDate", () => {
 
     it("returns valid + outsideRange for date 1 day after end", () => {
       expect(validateExpenseDate("2025-06-21", TRIP_START, TRIP_END)).toEqual({
+        valid: true,
+        outsideRange: true,
+      });
+    });
+
+    it("returns valid + outsideRange for a date 2 days before start", () => {
+      expect(validateExpenseDate("2025-06-08", TRIP_START, TRIP_END)).toEqual({
+        valid: true,
+        outsideRange: true,
+      });
+    });
+
+    it("returns valid + outsideRange for a date 2 days after end", () => {
+      expect(validateExpenseDate("2025-06-22", TRIP_START, TRIP_END)).toEqual({
+        valid: true,
+        outsideRange: true,
+      });
+    });
+
+    it("returns valid + outsideRange for a date far in the past", () => {
+      expect(validateExpenseDate("2020-01-01", TRIP_START, TRIP_END)).toEqual({
+        valid: true,
+        outsideRange: true,
+      });
+    });
+
+    it("returns valid + outsideRange for a date far in the future", () => {
+      expect(validateExpenseDate("2030-12-31", TRIP_START, TRIP_END)).toEqual({
         valid: true,
         outsideRange: true,
       });
@@ -77,34 +105,6 @@ describe("validateExpenseDate", () => {
       });
     });
   });
-
-  describe("out of range — more than 1 day outside", () => {
-    it("returns invalid for date 2 days before start", () => {
-      expect(validateExpenseDate("2025-06-08", TRIP_START, TRIP_END)).toEqual({
-        valid: false,
-        error: "DATE_OUT_OF_RANGE",
-      });
-    });
-
-    it("returns invalid for date 2 days after end", () => {
-      expect(validateExpenseDate("2025-06-22", TRIP_START, TRIP_END)).toEqual({
-        valid: false,
-        error: "DATE_OUT_OF_RANGE",
-      });
-    });
-
-    it("returns invalid for a date far in the past", () => {
-      const result = validateExpenseDate("2020-01-01", TRIP_START, TRIP_END);
-      expect(result.valid).toBe(false);
-      if (!result.valid) expect(result.error).toBe("DATE_OUT_OF_RANGE");
-    });
-
-    it("returns invalid for a date far in the future", () => {
-      const result = validateExpenseDate("2030-12-31", TRIP_START, TRIP_END);
-      expect(result.valid).toBe(false);
-      if (!result.valid) expect(result.error).toBe("DATE_OUT_OF_RANGE");
-    });
-  });
 });
 
 describe("isExpenseDateOutsideRange", () => {
@@ -120,8 +120,8 @@ describe("isExpenseDateOutsideRange", () => {
     expect(isExpenseDateOutsideRange("2025-06-21", TRIP_START, TRIP_END)).toBe(true);
   });
 
-  it("returns false for an invalid date (more than 1 day out)", () => {
-    expect(isExpenseDateOutsideRange("2025-06-08", TRIP_START, TRIP_END)).toBe(false);
-    expect(isExpenseDateOutsideRange("2025-06-22", TRIP_START, TRIP_END)).toBe(false);
+  it("returns true for any date more than 1 day outside the range", () => {
+    expect(isExpenseDateOutsideRange("2025-06-08", TRIP_START, TRIP_END)).toBe(true);
+    expect(isExpenseDateOutsideRange("2025-06-22", TRIP_START, TRIP_END)).toBe(true);
   });
 });

@@ -49,6 +49,7 @@
 - [Mobile artifact /node_modules path conflict](mobile-node-modules-path-conflict.md) — mobile artifact paths=["/mobile/","/node_modules/"] hijacks Vite dep requests; remove /node_modules/ or web app shows white screen (MIME type text/html).
 - [Expo non-interactive port fallback](expo-noninteractive-port.md) — Metro hangs on port conflict when two workflows run the same start.sh; fix: add --non-interactive to expo start so it auto-accepts fallback port.
 - [Expo Router +html.tsx rules](expo-router-html-web-extension.md) — keep as +html.tsx (NOT .web.tsx); remove expo-router/html import; +html.web.tsx triggers "Invalid route" on web.
+- [Expense date not locked to trip range](expense-date-no-lock.md) — picker has no min/max & server validateExpenseDate never rejects (outsideRange is display-only); don't re-add the lock.
 - [react-native-keyboard-controller Expo Go crash](keyboard-controller-expo-go.md) — crashes at module init in Expo Go (NativeEventEmitter dev-mode check hits Proxy → throws before error reporter); remove KeyboardProvider from _layout.tsx.
 - [Per-diem generation triggers](perdiem-generation-triggers.md) — ACTIVE trip with 0 auto per-diem + empty status_history = created directly as ACTIVE, bypassing transition trigger; generate on create too (after categories, guarded).
 - [Expo start dep-validation crash](expo-offline-dependency-validation.md) — empty-body native-modules fetch throws "Unexpected end of JSON input" & kills Metro; set EXPO_OFFLINE=1 in start.sh to skip it.
