@@ -85,6 +85,7 @@ vi.mock("@/hooks/use-refetch-indicator", () => ({
 
 vi.mock("@/components/ExpenseEntryModal", () => ({ default: () => null }));
 vi.mock("@/components/TripLedgerCard", () => ({ default: () => null }));
+vi.mock("@/components/ExchangeSummaryCard", () => ({ default: () => null }));
 vi.mock("@/components/EditExpenseModal", () => ({ default: () => null }));
 vi.mock("@/components/ExchangeLogCard", () => ({ default: () => null }));
 vi.mock("@/components/AdvanceCashDisbursementsCard", () => ({ default: () => null }));

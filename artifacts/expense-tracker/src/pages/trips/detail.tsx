@@ -78,6 +78,7 @@ import ExpenseEntryModal from "@/components/ExpenseEntryModal";
 import TripLedgerCard from "@/components/TripLedgerCard";
 import EditExpenseModal from "@/components/EditExpenseModal";
 import ExchangeLogCard from "@/components/ExchangeLogCard";
+import ExchangeSummaryCard from "@/components/ExchangeSummaryCard";
 import AdvanceCashDisbursementsCard from "@/components/AdvanceCashDisbursementsCard";
 import { BalanceDirectionBanner } from "@/components/BalanceDirectionBanner";
 import { useToast } from "@/hooks/use-toast";
@@ -1782,6 +1783,14 @@ export default function TripDetail() {
           })()}
         </div>
       )}
+
+      {/* ── Currency exchange summary (overseas) ── */}
+      <ExchangeSummaryCard
+        tripId={tripId}
+        advanceByCurrency={advanceByCurrency.map((a) => ({ currency: a.currency, amount: a.amount }))}
+        timeline={timeline}
+        tripStartDate={trip.startDate}
+      />
 
       {/* ── Budget / Ledger cards section header ── */}
       <div className="flex items-center gap-2 pt-1 border-t border-border/40">

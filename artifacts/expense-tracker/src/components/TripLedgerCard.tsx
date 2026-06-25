@@ -4,31 +4,7 @@ import { Wallet, ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { useListExchangeLogs, getListExchangeLogsQueryKey } from "@workspace/api-client-react";
 import type { TimelineDay } from "@workspace/api-client-react";
 import { parseLocalDate } from "@/lib/date";
-
-function getCurrencySymbol(currency: string): string {
-  const map: Record<string, string> = {
-    LAK: "₭", USD: "$", THB: "฿", EUR: "€", CNY: "¥",
-    SGD: "S$", KRW: "₩", JPY: "¥", VND: "₫", MYR: "RM", GBP: "£",
-  };
-  return map[currency] ?? currency;
-}
-
-function fmtCur(value: number, currency: string): string {
-  const decimals = ["LAK", "VND", "KRW", "JPY"].includes(currency) ? 0 : 2;
-  const num = new Intl.NumberFormat("en-US", {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  }).format(Math.abs(value));
-  const sym = getCurrencySymbol(currency);
-  return sym !== currency ? `${sym}${num}` : `${num} ${currency}`;
-}
-
-interface LedgerEvent {
-  date: string;
-  label: string;
-  kind: "advance" | "exchange" | "expense";
-  deltas: Record<string, number>; // currency -> signed amount (in = +, out = -)
-}
+import { buildTripLedger, fmtLedgerCurrency as fmtCur } from "@/lib/tripLedger";
 
 interface TripLedgerCardProps {
   tripId: number;
@@ -48,80 +24,16 @@ export default function TripLedgerCard({
   });
   const exchangeLogs = useMemo(() => exchangeData?.logs ?? [], [exchangeData]);
 
-  const { events, currencies, balances } = useMemo(() => {
-    const evts: LedgerEvent[] = [];
-
-    // 1. Opening advances (IN) at trip start.
-    advanceByCurrency.forEach((a) => {
-      if (a.amount === 0) return;
-      evts.push({
-        date: tripStartDate,
-        label: `ເງິນແຮທີ່ໄດ້ຮັບ (${a.currency})`,
-        kind: "advance",
-        deltas: { [a.currency]: a.amount },
-      });
-    });
-
-    // 2. Exchange logs: from currency out, to currency in.
-    //    Merge per-currency so a same-currency exchange nets correctly.
-    exchangeLogs.forEach((log) => {
-      const deltas: Record<string, number> = {};
-      deltas[log.fromCurrency] = (deltas[log.fromCurrency] ?? 0) - log.fromAmount;
-      deltas[log.toCurrency] = (deltas[log.toCurrency] ?? 0) + log.toAmount;
-      evts.push({
-        date: log.exchangeDate,
-        label: log.notes?.trim()
-          ? log.notes.trim()
-          : `ແລກ ${log.fromCurrency} → ${log.toCurrency}`,
-        kind: "exchange",
-        deltas,
-      });
-    });
-
-    // 3. Expenses (OUT) in their native currency.
-    (timeline ?? []).forEach((day) => {
-      day.expenses.forEach((exp) => {
-        evts.push({
-          date: exp.expenseDate,
-          label: exp.description || "ຄ່າໃຊ້ຈ່າຍ",
-          kind: "expense",
-          deltas: { [exp.currency]: -exp.amountPaid },
-        });
-      });
-    });
-
-    // Stable chronological order (kind weight keeps advances first on the start date).
-    const kindWeight = { advance: 0, exchange: 1, expense: 2 } as const;
-    evts.sort((a, b) => {
-      const d = a.date.localeCompare(b.date);
-      if (d !== 0) return d;
-      return kindWeight[a.kind] - kindWeight[b.kind];
-    });
-
-    // Determine currencies that actually move.
-    const curSet = new Set<string>();
-    evts.forEach((e) => Object.keys(e.deltas).forEach((c) => {
-      if (e.deltas[c] !== 0) curSet.add(c);
-    }));
-    const curs = Array.from(curSet).sort((a, b) => {
-      // Non-LAK first, then alphabetical, LAK last.
-      if (a === "LAK") return 1;
-      if (b === "LAK") return -1;
-      return a.localeCompare(b);
-    });
-
-    // Running balances per currency, attach a snapshot to each event.
-    const running: Record<string, number> = {};
-    curs.forEach((c) => { running[c] = 0; });
-    const withBalances = evts.map((e) => {
-      Object.entries(e.deltas).forEach(([c, v]) => {
-        running[c] = (running[c] ?? 0) + v;
-      });
-      return { ...e, snapshot: { ...running } };
-    });
-
-    return { events: withBalances, currencies: curs, balances: { ...running } };
-  }, [advanceByCurrency, exchangeLogs, timeline, tripStartDate]);
+  const { events, currencies, balances } = useMemo(
+    () =>
+      buildTripLedger({
+        advanceByCurrency,
+        exchangeLogs,
+        timeline,
+        tripStartDate,
+      }),
+    [advanceByCurrency, exchangeLogs, timeline, tripStartDate],
+  );
 
   if (events.length === 0 || currencies.length === 0) return null;
 
