@@ -1,0 +1,88 @@
+Give me a complete feature inventory of the Magic Travel Expense app 
+as it stands RIGHT NOW. Read-only investigation — no fixes.
+
+Cover both Web and Mobile. For each item: 
+✅ Working | ⚠️ Partial | ❌ Not working | 🚫 Not built
+
+━━━ WEB APP ━━━
+
+1. AUTH & ONBOARDING
+   - Clerk login/logout
+   - Role assignment (EMPLOYEE/MANAGER/FINANCE/ADMIN/SUPER_ADMIN)
+   - First-time profile setup (name, department, position, level)
+
+2. TRIP MANAGEMENT
+   - Create trip (domestic / overseas)
+   - Add participants + auto-assign per diem by level
+   - Trip status flow: DRAFT→ACTIVE→SUBMITTED→APPROVED→CLEARED
+   - Edit trip details
+   - Delete/cancel trip
+
+3. EXPENSE RECORDING
+   - Add expense (manual entry)
+   - Expense categories (ໝວດໝູ່)
+   - Multi-currency input (LAK/USD/THB/CNY/VND)
+   - Receipt upload (photo/file)
+   - AI receipt scan → auto-fill fields
+   - Pre-trip expense (ຈ່າຍລ່ວງໜ້າ label)
+   - Per diem auto-generation (lump sum per participant)
+
+4. BUDGET & SUMMARY
+   - Budget categories per trip
+   - Category summary (planned vs actual)
+   - ກຸ້ມແຮ/ເງິນແຮ row in summary
+   - Advance cash records
+
+5. APPROVAL FLOW
+   - Employee submits trip
+   - Manager/President approves or rejects
+   - Finance clears (CLEARED status)
+   - Rejection with remark
+
+6. EXCHANGE & LEDGER
+   - Exchange log entries (currency conversion records)
+   - TripLedgerCard (multi-currency running balance)
+   - ExchangeLogCard (exchange entries only — no budget bar)
+
+7. REPORTS
+   - Export Excel (all sections including Section VI multi-currency)
+   - Export PDF
+   - Batch export
+
+8. ADMIN / MASTER DATA
+   - User management (create/edit/assign role)
+   - Employee levels (levelName, levelNumber, roomType)
+   - Per diem rates (LAK domestic + USD overseas by country×level)
+   - Expense categories CRUD
+   - Trip templates
+   - Audit trail
+   - System settings
+
+━━━ MOBILE APP ━━━
+
+9. MOBILE SCREENS (list all screens that exist)
+   - Which screens are built?
+   - Which roles can access what?
+   - Navigation: tabs / stack structure
+
+10. MOBILE FEATURES
+    - Auth (Clerk login)
+    - View trips list
+    - Trip detail
+    - Add expense (form)
+    - Camera capture for receipt
+    - AI scan on mobile
+    - Approve/reject (Manager role)
+    - Profile screen
+
+11. MOBILE STABILITY
+    - Android Expo Go — loads without crash? (Yes/No)
+    - iOS — loads? (Yes/No)
+    - Any known errors on launch?
+
+━━━ KNOWN GAPS ━━━
+12. List anything that is designed/spec'd 
+    but NOT yet implemented
+
+Format: use ✅ ⚠️ ❌ 🚫 for each item.
+Be specific — if partial, say what works and what doesn't.
