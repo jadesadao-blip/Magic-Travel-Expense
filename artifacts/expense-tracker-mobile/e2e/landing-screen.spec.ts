@@ -101,7 +101,9 @@ test.describe("Landing screen", () => {
     await gotoLanding(page);
 
     for (const { role } of DEV_ROLES) {
-      await expect(page.getByTestId(`dev-role-btn-${role}`)).toBeVisible({
+      await expect(
+        page.getByTestId(`dev-login-${role.toLowerCase()}`),
+      ).toBeVisible({
         timeout: 10_000,
       });
     }
@@ -118,7 +120,7 @@ test.describe("Landing screen", () => {
       await gotoLanding(page);
 
       // Use testID to click the role button, independent of label wording.
-      await page.getByTestId(`dev-role-btn-${role}`).click();
+      await page.getByTestId(`dev-login-${role.toLowerCase()}`).click();
 
       // After a successful ticket sign-in the app redirects to /(home)/(tabs).
       // The TripsScreen mounts filter-chip-all once the trips list has loaded.
