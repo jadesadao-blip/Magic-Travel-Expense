@@ -65,6 +65,14 @@ const state = vi.hoisted(() => ({
   // concurrent-request test so that a second request arrives while the
   // first still holds the advisory lock.
   executeDelay: 0,
+
+  // Count of tx.execute (advisory-lock) calls; reset in beforeEach.
+  executeCallCount: 0,
+
+  // Deterministic gate the FIRST tx.execute call awaits before resolving.
+  // Lets a test hold req1's advisory lock open until a second request has been
+  // dispatched and rejected, without relying on wall-clock timing.
+  executeGate: null as Promise<void> | null,
 }));
 
 // ---------------------------------------------------------------------------
@@ -222,8 +230,13 @@ vi.mock("@workspace/db", () => ({
         // Honours executeDelay so a second request can arrive while the first
         // is still awaiting the advisory-lock result.
         execute: function (_query: unknown) {
+          state.executeCallCount++;
+          const isFirst = state.executeCallCount === 1;
           const next = state.executeQueue.shift();
           const rows = next ?? [{ acquired: true }];
+          if (isFirst && state.executeGate) {
+            return state.executeGate.then(() => ({ rows }));
+          }
           if (state.executeDelay > 0) {
             return new Promise<{ rows: typeof rows }>((resolve) =>
               setTimeout(() => resolve({ rows }), state.executeDelay),
@@ -311,6 +324,8 @@ describe("PATCH /api/trips/:tripId", () => {
     state.updateCallCount = 0;
     state.executeQueue = [];
     state.executeDelay = 0;
+    state.executeCallCount = 0;
+    state.executeGate = null;
     state.tripWithOwner = { trip: makeTripRow(), ownerName: "Test User" };
     state.updatedTripRow = makeTripRow({ tripName: "Updated Trip" });
     state.categoryRows = [];
@@ -515,29 +530,43 @@ describe("PATCH /api/trips/:tripId", () => {
   // -------------------------------------------------------------------------
 
   it("returns 409 for the second of two simultaneous PATCH requests on the same trip", async () => {
-    // Slow down req1's pg_try_advisory_xact_lock resolution so that req2
-    // arrives and calls tx.execute while req1 is still awaiting its lock result.
+    // Deterministic race: gate req1's pg_try_advisory_xact_lock resolution so it
+    // holds the lock open until we have dispatched and resolved req2. This
+    // removes any reliance on wall-clock timing, which is what made this test
+    // flaky under parallel load.
     //
     // executeQueue order (consumed by tx.execute in arrival order):
-    //   [0] req1 → pg_try_advisory_xact_lock  → acquired: true  (delayed 50ms)
+    //   [0] req1 → pg_try_advisory_xact_lock  → acquired: true  (gated)
     //   [1] req2 → pg_try_advisory_xact_lock  → acquired: false → 409
-    state.executeDelay = 50;
     state.executeQueue = [
       [{ acquired: true }],
       [{ acquired: false }],
     ];
 
-    const [res1, res2] = await Promise.all([
-      request(app).patch(PATCH_ROUTE).send({ tripName: "Concurrent A" }),
-      // Small yield so req1 enters the handler and acquires the lock first,
-      // then req2 races in and finds the lock held.
-      new Promise<ReturnType<typeof request.prototype.send>>((resolve) =>
-        setTimeout(
-          () => resolve(request(app).patch(PATCH_ROUTE).send({ tripName: "Concurrent B" })),
-          10,
-        ),
-      ),
-    ]);
+    let releaseLock!: () => void;
+    state.executeGate = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+
+    // Fire req1 but don't await it yet.
+    const req1Promise = request(app)
+      .patch(PATCH_ROUTE)
+      .send({ tripName: "Concurrent A" })
+      .then((r) => r);
+
+    // Wait until req1 has reached the (gated) advisory-lock acquire and thus
+    // consumed the first queue entry — at that point it definitively holds the
+    // lock.
+    await vi.waitFor(() => expect(state.executeCallCount).toBe(1));
+
+    // req1 still holds the lock, so the second request must be rejected.
+    const res2 = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ tripName: "Concurrent B" });
+
+    // Let req1 finish.
+    releaseLock();
+    const res1 = await req1Promise;
 
     const statuses = [res1.status, res2.status].sort();
     expect(statuses).toEqual([200, 409]);
