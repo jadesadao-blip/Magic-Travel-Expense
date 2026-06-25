@@ -9,6 +9,11 @@ import {
   Pressable,
   StyleSheet,
 } from "react-native";
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+} from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as Linking from "expo-linking";
 import { useState, useEffect, useRef } from "react";
@@ -33,6 +38,15 @@ export default function Index() {
   const [devError, setDevError] = useState<string | null>(null);
   const [signInHint, setSignInHint] = useState<string | null>(null);
   const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const devBodyOpacity = useSharedValue(1);
+  const devBodyAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: devBodyOpacity.value,
+  }));
+
+  useEffect(() => {
+    devBodyOpacity.value = withTiming(devLoading ? 0.4 : 1, { duration: 200 });
+  }, [devLoading, devBodyOpacity]);
 
   useEffect(() => {
     return () => {
@@ -149,7 +163,7 @@ export default function Index() {
 
       {__DEV__ && (
         <View style={styles.devSection}>
-          <View style={[styles.devBody, !!devLoading && styles.devBodyDimmed]}>
+          <Animated.View style={[styles.devBody, devBodyAnimatedStyle]}>
             <Text style={styles.devLabel}>DEV · ທົດສອບ ROLE</Text>
             <View style={styles.devButtons}>
               {DEV_ROLES.map(({ role, label, lao }) => {
@@ -192,7 +206,7 @@ export default function Index() {
                 );
               })}
             </View>
-          </View>
+          </Animated.View>
           {devLoading ? (
             <Text style={styles.devStatus}>
               {`Signing in as ${devLoading}\u2026`}
@@ -263,9 +277,6 @@ const styles = StyleSheet.create({
   },
   devBody: {
     alignItems: "center",
-  },
-  devBodyDimmed: {
-    opacity: 0.4,
   },
   devLabel: {
     fontFamily: "Inter_500Medium",
