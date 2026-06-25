@@ -67,7 +67,9 @@ export default function Index() {
       // Persist the "not configured" hint — it signals a configuration
       // problem, not a transient error, so it stays until the user
       // dismisses it (taps the hint) or taps the sign-in button again.
-      setSignInHint("Not configured — contact your admin (tap to dismiss)");
+      setSignInHint(
+        "ຍັງບໍ່ໄດ້ຕັ້ງຄ່າ — ຕິດຕໍ່ຜູ້ດູແລລະບົບ (Not configured — contact your admin) · ແຕະເພື່ອປິດ (tap to dismiss)",
+      );
     }
   }
 
@@ -85,7 +87,9 @@ export default function Index() {
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         console.warn("[DevLogin] ticket error:", err);
-        showDevError("Login failed — run seed-test-users");
+        showDevError(
+          "ເຂົ້າສູ່ລະບົບບໍ່ສຳເລັດ — ແລ່ນ seed-test-users (Login failed — run seed-test-users)",
+        );
         return;
       }
       const { ticket } = await res.json();
@@ -96,7 +100,9 @@ export default function Index() {
       }
     } catch (e) {
       console.warn("[DevLogin] error:", e);
-      showDevError("Login failed — check API connection");
+      showDevError(
+        "ເຂົ້າສູ່ລະບົບບໍ່ສຳເລັດ — ກວດສອບການເຊື່ອມຕໍ່ API (Login failed — check API connection)",
+      );
     } finally {
       setDevLoading(null);
     }
@@ -313,14 +319,14 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   devError: {
-    fontFamily: "Inter_500Medium",
+    fontFamily: "NotoSansLao_400Regular",
     fontSize: 12,
     color: "#FF6B6B",
     marginTop: 10,
     textAlign: "center",
   },
   signInHint: {
-    fontFamily: "Inter_500Medium",
+    fontFamily: "NotoSansLao_400Regular",
     fontSize: 13,
     color: "#FFA040",
     marginTop: 12,

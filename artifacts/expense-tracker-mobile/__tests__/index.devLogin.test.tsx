@@ -167,7 +167,9 @@ describe("Index — dev-login buttons", () => {
 
     const errorNode = tree.root.findByProps({ testID: "dev-login-error" });
     expect(errorNode).toBeTruthy();
-    expect(errorNode.props.children).toBe("Login failed — run seed-test-users");
+    expect(errorNode.props.children).toBe(
+      "ເຂົ້າສູ່ລະບົບບໍ່ສຳເລັດ — ແລ່ນ seed-test-users (Login failed — run seed-test-users)",
+    );
     // Clerk sign-in must never run when the ticket fetch failed.
     expect(mockSignInCreate).not.toHaveBeenCalled();
     expect(mockSetActive).not.toHaveBeenCalled();
