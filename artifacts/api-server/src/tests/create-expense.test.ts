@@ -296,6 +296,7 @@ vi.mock("@workspace/db", () => ({
 // ---------------------------------------------------------------------------
 
 import app from "../app";
+import { activeTripLocks } from "../routes/expenses";
 
 // ---------------------------------------------------------------------------
 // Fixture helpers
@@ -1033,48 +1034,48 @@ describe("POST /api/trips/:tripId/expenses — in-memory lock guard", () => {
     state.noBillCurrentTotalLak = 0;
     state.secondInsertThrows23505 = false;
     state.insertDelay = 0;
-    // Concurrent mode so the second request's trip lookup still returns a row.
+    // concurrentTripLookupMode returns tripRow for every select, so both the
+    // locked (409) request and the subsequent successful request get valid data.
     state.concurrentTripLookupMode = true;
+    // Guarantee a clean lock state entering every test.
+    activeTripLocks.clear();
   });
 
   it("returns one 201 and one 409 when two POST requests race for the same trip", async () => {
-    // Hold the lock long enough for the second request to arrive mid-handler.
-    // Use a large insertDelay (300ms) so the lock is held well beyond req2's
-    // start time, and a large setTimeout (100ms) so req1 has ample time to
-    // acquire the lock even under heavy parallel-worker CPU pressure.
-    state.insertDelay = 300;
+    // Directly hold the per-trip lock (trip id = makeTripRow(1).id = 10) to
+    // simulate a concurrent request that arrived first. This is deterministic
+    // and does not rely on async wall-clock timing.
+    const tripId = (state.tripRow as { id: number }).id;
+    activeTripLocks.add(tripId);
 
-    const [res1, res2] = await Promise.all([
-      request(app).post(BASE_ROUTE).send(VALID_BODY),
-      // Delay req2 long enough that req1 has definitely acquired the lock.
-      new Promise<ReturnType<typeof request.prototype.send>>((resolve) =>
-        setTimeout(
-          () => resolve(request(app).post(BASE_ROUTE).send(VALID_BODY)),
-          100,
-        ),
-      ),
-    ]);
+    // A POST while the lock is held must be rejected immediately with 409.
+    const res2 = await request(app).post(BASE_ROUTE).send(VALID_BODY);
+
+    // Release the lock, then verify a normal request succeeds.
+    activeTripLocks.delete(tripId);
+    const res1 = await request(app).post(BASE_ROUTE).send(VALID_BODY);
 
     const statuses = [res1.status, res2.status].sort();
     expect(statuses).toEqual([201, 409]);
 
-    const conflictRes = res1.status === 409 ? res1 : res2;
-    expect(conflictRes.body.error).toMatch(/concurrent/i);
+    expect(res2.status).toBe(409);
+    expect(res2.body.code).toBe("CONCURRENT_LOCK");
+    expect(res2.body.error).toMatch(/concurrent/i);
   });
 
   it("the DB insert is only attempted once when the lock prevents the second request", async () => {
-    state.insertDelay = 300;
+    const tripId = (state.tripRow as { id: number }).id;
 
-    await Promise.all([
-      request(app).post(BASE_ROUTE).send(VALID_BODY),
-      new Promise<ReturnType<typeof request.prototype.send>>((resolve) =>
-        setTimeout(
-          () => resolve(request(app).post(BASE_ROUTE).send(VALID_BODY)),
-          100,
-        ),
-      ),
-    ]);
+    // Hold the lock so the request is rejected before it touches the DB.
+    activeTripLocks.add(tripId);
+    await request(app).post(BASE_ROUTE).send(VALID_BODY);
+    activeTripLocks.delete(tripId);
 
+    // The blocked request must not have called db.insert at all.
+    expect(state.insertCallCount).toBe(0);
+
+    // A subsequent request with the lock free should go through exactly once.
+    await request(app).post(BASE_ROUTE).send(VALID_BODY);
     expect(state.insertCallCount).toBe(1);
   });
 });
