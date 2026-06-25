@@ -30,10 +30,6 @@ args = "test-expense-tracker"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "Expo Metro Dev"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
 args = "check-api-server"
 
 [[workflows.workflow.tasks]]
@@ -104,17 +100,6 @@ args = "pnpm --filter @workspace/expense-tracker test"
 
 [workflows.workflow.metadata]
 isValidation = true
-
-[[workflows.workflow]]
-name = "Expo Metro Dev"
-author = "agent"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/expense-tracker-mobile run dev"
 
 [[workflows.workflow]]
 name = "check-api-server"

@@ -16,4 +16,4 @@ export EXPO_DEVTOOLS_LISTEN_ADDRESS=0.0.0.0
 # "SyntaxError: Unexpected end of JSON input" and kills Metro on startup.
 export EXPO_OFFLINE=${EXPO_OFFLINE:-1}
 
-exec pnpm exec expo start --port "${PORT:-8082}"
+exec pnpm exec expo start --non-interactive --port "${PORT:-8082}"
