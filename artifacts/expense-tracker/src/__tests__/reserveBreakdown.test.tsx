@@ -459,3 +459,99 @@ describe("reserve (ເງິນແຮ) sub-category breakdown — foreign-curren
     expect(getReserveRow()).toHaveTextContent(/≈\s*₭\s*1,200,000/);
   });
 });
+
+/**
+ * Mixed-currency reserve breakdown. When the reserve (ເງິນແຮ) expenses are
+ * booked in DIFFERENT currencies (e.g. one USD, one LAK), the header "ຈ່າຍຈິງ"
+ * can NO LONGER use the single-foreign-currency primary: the reserve category's
+ * own plan currency is LAK (so the first branch at detail.tsx ~1952 is skipped),
+ * and `paidByCur` now has >1 key, so `onlyFcy` is null (~1968-1985) and the
+ * header falls back to the plain LAK total (`formatMoney(g.spent)`). The
+ * expandable sub-category breakdown always sums each expense's `amountLak`, so
+ * this guards that — in that mixed path — the per-sub-category rows + the
+ * uncategorized bucket still reconcile to the reserve category's recorded LAK
+ * spend (`spentAmount`), and a retired sub-category keeps its real name +
+ * ປິດໃຊ້ງານ badge.
+ */
+
+// One USD expense (against the inactive sub-category) + one LAK expense (null
+// sub-category). Each carries its own LAK equivalent so the recorded spend still
+// sums to RESERVE_RECORDED_LAK (1,200,000 ₭).
+const MIXED_INACTIVE_PAID_USD = 40;
+const MIXED_INACTIVE_SPENT_LAK = 800_000;
+const MIXED_NULL_SPENT_LAK = 400_000;
+
+describe("reserve (ເງິນແຮ) sub-category breakdown — mixed-currency expenses", () => {
+  beforeEach(() => {
+    state.subCatNames = [INACTIVE_SUBCAT];
+    state.timeline = [
+      {
+        dayNumber: 1,
+        date: "2026-06-01",
+        dailyBudget: 0,
+        totalLak: MIXED_INACTIVE_SPENT_LAK + MIXED_NULL_SPENT_LAK,
+        expenses: [
+          // USD expense booked against the now-inactive sub-category.
+          fxReserveExpense(301, MIXED_INACTIVE_SPENT_LAK, MIXED_INACTIVE_PAID_USD, INACTIVE_SUBCAT.id),
+          // LAK expense with no sub-category (folds into uncategorized).
+          reserveExpense(302, MIXED_NULL_SPENT_LAK, null),
+        ],
+      },
+    ];
+  });
+
+  async function expandMixedReserveBreakdown(): Promise<HTMLElement> {
+    renderPage();
+    fireEvent.click(getReserveRow());
+    const badge = await screen.findByText("ປິດໃຊ້ງານ", undefined, { timeout: 5000 });
+    const breakdown = badge.closest("[class*='border-amber-500/15']") as HTMLElement | null;
+    if (!breakdown) throw new Error("reserve breakdown container not found");
+    return breakdown;
+  }
+
+  it("header shows the plain LAK total — no single foreign-currency primary", () => {
+    renderPage();
+    const row = getReserveRow();
+    // Mixed currencies → paidByCur has >1 key → onlyFcy path is skipped → plain
+    // LAK total is shown.
+    expect(row).toHaveTextContent(/1,200,000/);
+    // No USD primary and no "≈" LAK-equivalent subtitle (that only renders on the
+    // single-foreign-currency path).
+    expect(row).not.toHaveTextContent(/\$/);
+    expect(row).not.toHaveTextContent(/USD/);
+    expect(row).not.toHaveTextContent(/≈/);
+  });
+
+  it("breakdown rows render LAK and the inactive sub-category keeps its name + ປິດໃຊ້ງານ badge", async () => {
+    const breakdown = await expandMixedReserveBreakdown();
+
+    const badge = within(breakdown).getByText("ປິດໃຊ້ງານ");
+    const inactiveRow = badge.closest("div.flex") as HTMLElement;
+    // Real name shown — NOT folded into uncategorized, despite the foreign currency.
+    expect(within(inactiveRow).getByText(INACTIVE_SUBCAT.name)).toBeInTheDocument();
+    // Amount is the LAK equivalent (amountLak) of the USD expense, not the USD figure.
+    expect(amountOf(inactiveRow)).toBe(MIXED_INACTIVE_SPENT_LAK);
+    expect(inactiveRow).not.toHaveTextContent(/\$/);
+  });
+
+  it("folds only the null-sub-category LAK spend into ບໍ່ລະບຸໝວດໝູ່", async () => {
+    const breakdown = await expandMixedReserveBreakdown();
+
+    const uncatRow = within(breakdown).getByText("ບໍ່ລະບຸໝວດໝູ່").closest("div.flex") as HTMLElement;
+    expect(amountOf(uncatRow)).toBe(MIXED_NULL_SPENT_LAK);
+    expect(within(uncatRow).queryByText(INACTIVE_SUBCAT.name)).toBeNull();
+  });
+
+  it("reconciles the LAK breakdown rows + uncategorized to the reserve category's recorded LAK spend", async () => {
+    const breakdown = await expandMixedReserveBreakdown();
+
+    const inactiveRow = within(breakdown).getByText("ປິດໃຊ້ງານ").closest("div.flex") as HTMLElement;
+    const uncatRow = within(breakdown).getByText("ບໍ່ລະບຸໝວດໝູ່").closest("div.flex") as HTMLElement;
+
+    const total = amountOf(inactiveRow) + amountOf(uncatRow);
+    // Despite the header showing a plain LAK total (mixed currencies), the
+    // breakdown rows + uncategorized sum to the recorded LAK spend (1,200,000 ₭).
+    expect(total).toBe(RESERVE_RECORDED_LAK);
+    expect(getReserveRow()).toHaveTextContent(/1,200,000/);
+  });
+});
