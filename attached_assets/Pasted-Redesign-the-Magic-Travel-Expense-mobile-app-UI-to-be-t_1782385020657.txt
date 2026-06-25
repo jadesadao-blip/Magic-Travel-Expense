@@ -1,0 +1,102 @@
+Redesign the Magic Travel Expense mobile app UI to be 
+truly native and modern. Match EXACT colors from the 
+Magic Travel web app.
+
+━━━ BRAND COLORS (exact match to web app) ━━━
+Background:     #0f1117
+Surface card:   #1a1f2e
+Surface card 2: #1e2537
+Primary accent: #eab308  (yellow — buttons, active, highlights)
+Text primary:   #f1f5f9
+Text secondary: #94a3b8
+Text muted:     #64748b
+Success:        #10b981  (green — active status)
+
+━━━ 1. SPLASH / MOTION SCREEN (NEW) ━━━
+Add animated splash before login (2.5 seconds):
+1. Dark #0f1117 screen → logo fades in + scale 0.3→1.0
+2. "Magic Travel" text slides up from below
+3. Tagline fades in: "ບໍລິຫານຄ່າເດີນທາງ"
+4. Screen fades out → login screen appears
+Use: Reanimated withTiming + withSpring + withSequence
+File: app/splash.tsx (new)
+Show once on app launch only
+
+━━━ 2. LOGIN SCREEN ━━━
+- Background: #0f1117
+- Logo 100×100 centered, top 35%
+  with yellow glow shadow (#eab308, blur 20)
+- App name bold 32px white + tagline 14px #94a3b8
+- Input: phone/email, #1a1f2e bg, border #2d3748
+- CTA button: full width, #eab308 bg, dark text bold
+  label "ຕໍ່ໄປ" or "ເຂົ້າສູ່ລະບົບ"
+- Dev access section at bottom (keep existing)
+- Bottom caption: "Magic Travel v1.0.0 · AIDC" #64748b
+
+━━━ 3. HOME TAB (ການເດີນທາງ) ━━━
+
+TOP HEADER:
+- Avatar circle (left) + Name bold + Role #94a3b8 sub
+- Right: bell icon (yellow badge if notifications) + "LA"
+
+SUMMARY CARD (#1a1f2e, radius 16, yellow left border 4px):
+- Title: "ສະຫຼຸບເດືອນນີ້" #94a3b8 small
+- Large amount: total budget used, white bold 28px
+- Row below: Active trips | Pending approvals
+
+PENDING BANNER (if count > 0):
+- #1a1f2e card, yellow left border
+- "ລໍຖ້າການອະນຸມັດ" + yellow badge count + "›"
+- Tap → goes to ລໍຖ້າ tab
+
+QUICK ACTIONS (4 circles):
+[ ສ້າງການເດີນທາງ ] [ ບັນທຶກຄ່າໃຊ້ຈ່າຍ ]
+[ ລາຍງານ ] [ ສົ່ງອະນຸມັດ ]
+- Circle 60px, bg #1a1f2e, icon color #eab308
+- Only show actions relevant to user role
+
+RECENT TRIPS section:
+- "ການເດີນທາງຫຼ້າສຸດ" + "ທັງໝົດ →" yellow link
+- 3 recent trip cards (#1a1f2e, radius 12)
+- Full trip list continues below on scroll
+
+━━━ 4. ລໍຖ້າ TAB ━━━
+- Group cards by: SUBMITTED / APPROVED sections
+- Section header: yellow pill label + count
+- Card: trip name + requester + date + action button
+  Action button: yellow bg for Approve, red outline Reject
+
+━━━ 5. ໂປຣໄຟລ໌ / ຕັ້ງຄ່າ TAB ━━━
+Native grouped list style:
+- Top: avatar card (#1a1f2e) — name + role + department
+  yellow dot = online indicator
+- Section "ບັນຊີຜູ້ໃຊ້":
+  [ ຂໍ້ມູນສ່ວນຕົວ          › ]
+  [ ປ່ຽນລະຫັດຜ່ານ         › ]
+  [ FaceID / TouchID      › ]
+- Section "ຕັ້ງຄ່າ":
+  [ ພາສາ — ລາວ / EN       › ]
+  [ ແຈ້ງເຕືອນ              › ]
+- Danger:
+  [ ອອກຈາກລະບົບ ] red text, centered
+
+━━━ 6. BOTTOM TAB BAR ━━━
+- Background: #0f1117 with top border #1e2537
+- Active tab: icon + label = #eab308 (yellow)
+- Inactive: #64748b
+- Badge on ລໍຖ້າ: yellow circle + white number
+- 3 tabs only: ການເດີນທາງ | ລໍຖ້າ | ໂປຣໄຟລ໌
+
+━━━ 7. GENERAL RULES ━━━
+- All cards: borderRadius 16, bg #1a1f2e
+- Press animation: scale 0.97 spring (Reanimated)
+- showsVerticalScrollIndicator={false} everywhere
+- showsHorizontalScrollIndicator={false} everywhere
+- SafeAreaView on all screens
+- Skeleton shimmer loading (not spinner) for lists
+- Empty state: icon + Lao message, centered
+- FAB button: #eab308 bg, dark icon, radius 28
+- No web borders, no box-shadow CSS
+
+Implement in order: Splash → Login → Home → ລໍຖ້າ → ໂປຣໄຟລ໌
+After each screen: confirm file changed + show in canvas.
