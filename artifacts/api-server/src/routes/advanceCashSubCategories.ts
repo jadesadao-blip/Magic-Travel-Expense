@@ -135,6 +135,12 @@ async function softDeleteSubCategory(req: Request, res: Response): Promise<void>
 // ── Legacy paths (/advance-cash-sub-categories) ───────────────────────────────
 
 router.get("/advance-cash-sub-categories", requireAuth, listActive);
+// Read-only name resolution for ALL sub-categories (active + inactive). Needed by
+// the trip detail reserve breakdown to label spend recorded against a now-inactive
+// sub-category with its real name instead of lumping it as "uncategorized". Returns
+// only id/name/isActive (non-sensitive master-data), so it is auth-gated, not
+// admin-gated, unlike the admin management `/all` endpoint below.
+router.get("/advance-cash-sub-categories/names", requireAuth, listAll);
 router.get("/advance-cash-sub-categories/all", requireAuth, requireAdmin, listAll);
 router.post("/advance-cash-sub-categories", requireAuth, requireAdmin, createSubCategory);
 router.put("/advance-cash-sub-categories/:id", requireAuth, requireAdmin, updateSubCategory);

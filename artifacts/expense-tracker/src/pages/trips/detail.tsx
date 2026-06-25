@@ -289,12 +289,16 @@ export default function TripDetail() {
   const { data: currentUserForSubCats } = useGetCurrentUser({
     query: { queryKey: getGetCurrentUserQueryKey() },
   });
+  // Fetch ALL sub-categories (active + inactive) so the reserve breakdown can
+  // label spend recorded against a now-inactive sub-category with its real name
+  // instead of folding it into "ບໍ່ລະບຸໝວດໝູ່". Uses a distinct query key from
+  // the active-only list the expense pickers consume.
   const { data: advanceCashSubCats = [] } = useQuery<SubCat[]>({
-    queryKey: ["advance-cash-sub-categories"],
+    queryKey: ["advance-cash-sub-categories", "names"],
     enabled: !!currentUserForSubCats,
     queryFn: async () => {
-      const res = await fetch("/api/advance-cash-sub-categories");
-      if (!res.ok) throw new Error(`advance-cash-sub-categories: ${res.status}`);
+      const res = await fetch("/api/advance-cash-sub-categories/names");
+      if (!res.ok) throw new Error(`advance-cash-sub-categories/names: ${res.status}`);
       return res.json();
     },
   });
@@ -2051,12 +2055,13 @@ export default function TripDetail() {
                         Reconciles to the row's "ຈ່າຍຈິງ" header total (g.spent):
                         the listed sub-categories' spend + ບໍ່ລະບຸໝວດໝູ່ equals the
                         sum of every advance-cash expense's amountLak, which the
-                        server computes identically for g.spent. Spend recorded
-                        against sub-categories that are no longer active (and so
-                        are absent from the active list returned by the API) is
-                        folded into ບໍ່ລະບຸໝວດໝູ່ so nothing silently disappears.
-                        This view is identical for every access level — it never
-                        reads advance-cash disbursement data. */}
+                        server computes identically for g.spent. The sub-category
+                        list (`/names`) includes inactive sub-categories, so spend
+                        recorded against a now-inactive sub-category is shown under
+                        its real name (marked ປິດໃຊ້ງານ); only spend with no
+                        sub-category at all falls under ບໍ່ລະບຸໝວດໝູ່. This view is
+                        identical for every access level — it never reads
+                        advance-cash disbursement data. */}
                     {g.isAC && isExpanded && (() => {
                       const knownIds = new Set(advanceCashSubCats.map((sc) => sc.id));
                       const rows = advanceCashSubCats.filter(
@@ -2078,7 +2083,14 @@ export default function TripDetail() {
                             const spent = subCatSpending.get(sc.id) ?? 0;
                             return (
                               <div key={sc.id} className="flex justify-between items-center py-1">
-                                <span className="text-xs text-muted-foreground">{sc.name}</span>
+                                <span className="text-xs text-muted-foreground flex items-center gap-1.5 min-w-0">
+                                  <span className="truncate">{sc.name}</span>
+                                  {!sc.isActive && (
+                                    <span className="shrink-0 inline-flex items-center rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground/70 border border-border">
+                                      ປິດໃຊ້ງານ
+                                    </span>
+                                  )}
+                                </span>
                                 <span className="text-xs font-num font-semibold tabular-nums">
                                   {spent > 0 ? formatMoney(spent) : <span className="text-muted-foreground/40">—</span>}
                                 </span>
