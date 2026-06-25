@@ -2047,37 +2047,53 @@ export default function TripDetail() {
                       </div>
                     </div>
 
-                    {/* Advance Cash expandable sub-category breakdown */}
-                    {g.isAC && isExpanded && (
-                      <div className="mx-4 mb-3 rounded-lg bg-muted/20 border border-amber-500/15 px-3 py-1.5 space-y-0.5">
-                        {advanceCashSubCats.filter((sc) => sc.isActive).map((sc) => {
-                          const spent = subCatSpending.get(sc.id) ?? 0;
-                          return (
-                            <div key={sc.id} className="flex justify-between items-center py-1">
-                              <span className="text-xs text-muted-foreground">{sc.name}</span>
-                              <span className="text-xs font-num font-semibold tabular-nums">
-                                {spent > 0 ? formatMoney(spent) : <span className="text-muted-foreground/40">—</span>}
-                              </span>
-                            </div>
-                          );
-                        })}
-                        {(() => {
-                          const uncategorized = (timeline ?? [])
-                            .flatMap((d) => d.expenses)
-                            .filter((e) => {
-                              const c2 = trip.categories?.find((c) => c.id === e.categoryId);
-                              return isAdvanceCash(c2?.categoryName) && !e.advanceCashSubCategoryId;
-                            })
-                            .reduce((s, e) => s + e.amountLak, 0);
-                          return uncategorized > 0 ? (
+                    {/* Advance Cash expandable sub-category breakdown.
+                        Reconciles to the row's "ຈ່າຍຈິງ" header total (g.spent):
+                        the listed sub-categories' spend + ບໍ່ລະບຸໝວດໝູ່ equals the
+                        sum of every advance-cash expense's amountLak, which the
+                        server computes identically for g.spent. Spend recorded
+                        against sub-categories that are no longer active (and so
+                        are absent from the active list returned by the API) is
+                        folded into ບໍ່ລະບຸໝວດໝູ່ so nothing silently disappears.
+                        This view is identical for every access level — it never
+                        reads advance-cash disbursement data. */}
+                    {g.isAC && isExpanded && (() => {
+                      const knownIds = new Set(advanceCashSubCats.map((sc) => sc.id));
+                      const rows = advanceCashSubCats.filter(
+                        (sc) => sc.isActive || (subCatSpending.get(sc.id) ?? 0) > 0,
+                      );
+                      let uncategorized = (timeline ?? [])
+                        .flatMap((d) => d.expenses)
+                        .filter((e) => {
+                          const c2 = trip.categories?.find((c) => c.id === e.categoryId);
+                          return isAdvanceCash(c2?.categoryName) && !e.advanceCashSubCategoryId;
+                        })
+                        .reduce((s, e) => s + e.amountLak, 0);
+                      subCatSpending.forEach((amt, id) => {
+                        if (!knownIds.has(id)) uncategorized += amt;
+                      });
+                      return (
+                        <div className="mx-4 mb-3 rounded-lg bg-muted/20 border border-amber-500/15 px-3 py-1.5 space-y-0.5">
+                          {rows.map((sc) => {
+                            const spent = subCatSpending.get(sc.id) ?? 0;
+                            return (
+                              <div key={sc.id} className="flex justify-between items-center py-1">
+                                <span className="text-xs text-muted-foreground">{sc.name}</span>
+                                <span className="text-xs font-num font-semibold tabular-nums">
+                                  {spent > 0 ? formatMoney(spent) : <span className="text-muted-foreground/40">—</span>}
+                                </span>
+                              </div>
+                            );
+                          })}
+                          {uncategorized > 0 && (
                             <div className="flex justify-between items-center py-1">
                               <span className="text-xs text-muted-foreground italic">ບໍ່ລະບຸໝວດໝູ່</span>
                               <span className="text-xs font-num font-semibold tabular-nums">{formatMoney(uncategorized)}</span>
                             </div>
-                          ) : null;
-                        })()}
-                      </div>
-                    )}
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {/* Per-person / sub-item breakdown for non-advance groups */}
                     {!g.isAC && isExpanded && (
