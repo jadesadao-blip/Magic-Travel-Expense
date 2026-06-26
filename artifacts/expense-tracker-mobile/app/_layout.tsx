@@ -33,7 +33,13 @@ import { AnimatedSplash } from "@/components/AnimatedSplash";
  */
 let hasPlayedSplash = false;
 
-SplashScreen.preventAutoHideAsync();
+// On web (canvas "Simulate on Web") expo-splash-screen hides #root via CSS
+// immediately at module-init. If hideAsync() is never called (e.g. font
+// loading hangs in an iframe), the screen stays permanently white. The splash
+// animation is skipped on web anyway, so simply don't hide the root at all.
+if (Platform.OS !== "web") {
+  SplashScreen.preventAutoHideAsync();
+}
 
 const queryClient = new QueryClient();
 

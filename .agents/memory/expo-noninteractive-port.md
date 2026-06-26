@@ -1,43 +1,45 @@
 ---
-name: Expo start hangs on interactive port prompt
-description: Why the Expo mobile app shows a white screen on port conflict and the correct non-interactive flag
+name: Expo mobile web white-screen fixes
+description: Three layered fixes required to make the Expo app render in the canvas "Simulate on Web" iframe.
 ---
 
-# Expo `expo start` hangs on the interactive port-fallback prompt
+# Expo mobile "Simulate on Web" — white screen root causes
 
-If `PORT` is already taken (e.g. a stale Metro process from a prior workflow
-run, or two workflows running the same `start.sh`), `expo start` drops to an
-interactive prompt:
+## Fix 1 — `CI=1` instead of `--non-interactive`
+Expo SDK 54 dropped `--non-interactive`; use `export CI=1` in `start.sh` instead.
+Metro still bundles on-demand, just without the TUI and HMR.
 
+## Fix 2 — Font guard needs web bypass
+`_layout.tsx` had:
+```tsx
+if (!fontsLoaded && !fontError) return null;
 ```
-? Use port 8100 instead? › (Y/n)
+On web, `FontFace.load()` promises hang silently inside a cross-origin iframe — `fontsLoaded` stays false and `fontError` stays null forever → component returns null permanently.
+
+**Fix:** add `&& Platform.OS !== "web"` so web skips the guard and proceeds.
+
+## Fix 3 — SplashScreen.preventAutoHideAsync() must be guarded (ROOT CAUSE of white screen)
+`SplashScreen.preventAutoHideAsync()` was called unconditionally at **module level**, before any React rendering. On web, `expo-splash-screen` implements this by setting CSS that hides `#root` immediately. If `hideAsync()` is never called (fonts hang → `fontsLoaded` never true → useEffect never fires), the root stays hidden → permanent white screen even though React is rendering correctly underneath.
+
+**Fix:**
+```tsx
+if (Platform.OS !== "web") {
+  SplashScreen.preventAutoHideAsync();
+}
+```
+The splash animation is already skipped on web, so there's no reason to hide the root at all.
+
+## Belt-and-suspenders (added alongside Fix 3)
+Also updated the `hideAsync` useEffect to include `|| Platform.OS === "web"`:
+```tsx
+if (fontsLoaded || fontError || Platform.OS === "web") {
+  SplashScreen.hideAsync();
+}
 ```
 
-In this sandbox there is no TTY to answer it, so the CLI hangs forever, Metro
-never boots, and the mobile preview is a **blank white screen**.
+**Why all three are needed:** Each fix targets a different layer — Metro serving, component render gate, and CSS visibility gate. All three must pass for the app to appear in the canvas iframe.
 
-**The fix is `CI=1`, NOT `--non-interactive`.** Newer Expo CLI (SDK 54+)
-REMOVED the `--non-interactive` flag — it now prints
-`--non-interactive is not supported, use $CI=1 instead` and then still drops to
-the interactive prompt. `scripts/start.sh` must `export CI=1` (Expo's supported
-way to skip all prompts) and run `expo start --port "$PORT"` without
-`--non-interactive`.
-
-**Why:** the flag rename silently re-broke the white screen after it had been
-"fixed" with `--non-interactive`. `CI=1` is stable across versions.
-
-**Secondary white-screen cause (font loading):** even with Metro healthy and
-the bundle compiled, `_layout.tsx` had `if (!fontsLoaded && !fontError) return null`.
-On web (canvas iframe), `FontFace.load()` can silently hang, keeping both flags
-falsy forever → permanent white browser background. Fix: add `&& Platform.OS !== "web"`
-to the guard so web proceeds immediately. Task #1384 added the same guard to
-skip `AnimatedSplash` on web but missed this font guard.
-
-**How to apply:** when the mobile canvas is white after Metro is confirmed
-running (curl `http://localhost:8099/` → 200, bundle URL → 200):
-1. Check `_layout.tsx` for any `return null` guarded only on font/loading state —
-   add `&& Platform.OS !== "web"` to each.
-2. Check that the expo workflow is actually running (after background task-agent
-   merges it can stop without being restarted). Restart it if needed.
-3. Verify health: shell 200 + bundle URL 200 + multi-MB. `app_preview` screenshot
-   proxy may error `PAGE_UNREACHABLE` during first compile — trust the curl 200s.
+**How to diagnose:** if canvas shows white after Metro is confirmed healthy (curl 200):
+1. Check `_layout.tsx` for `return null` guarded only on font/loading state → add `&& Platform.OS !== "web"`
+2. Check `SplashScreen.preventAutoHideAsync()` is wrapped in `if (Platform.OS !== "web")`
+3. Restart the expo workflow after any `_layout.tsx` change (CI=1 disables HMR)
