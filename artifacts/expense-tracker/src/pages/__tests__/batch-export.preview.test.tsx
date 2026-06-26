@@ -1,5 +1,5 @@
 /**
- * Tests for the Batch Export live preview panel.
+ * Tests for the Batch Export live preview panel and download handlers.
  *
  * The Batch Export page shows a live trip/expense count (driven by
  * GET /api/export/excel/preview) and disables the download buttons when zero
@@ -14,6 +14,12 @@
  *    zero trips, and stay enabled when trips match.
  *  - The count stays accurate as filters change: toggling a status fires a new
  *    debounced preview request and the panel updates to the new count.
+ *  - handleDownload fetches /api/export/excel with the current filter params
+ *    and triggers a blob download via an anchor click.
+ *  - handleDownload includes from/to/status query params set by the user.
+ *  - handleDownloadPdf shows the "no data" toast when the server responds with
+ *    JSON (content-type ≠ application/pdf).
+ *  - handleDownloadPdf surfaces the abort/timeout message on an AbortError.
  *
  * @vitest-environment jsdom
  */
@@ -38,8 +44,10 @@ vi.mock("@workspace/api-client-react", () => ({
   useGetCurrentUser: () => mockUseGetCurrentUser(),
 }));
 
+const mockToast = vi.fn();
+
 vi.mock("@/hooks/use-toast", () => ({
-  useToast: () => ({ toast: vi.fn() }),
+  useToast: () => ({ toast: mockToast }),
 }));
 
 vi.mock("@/components/ui/card", () => ({
@@ -212,5 +220,189 @@ describe("BatchExportPage — live preview panel", () => {
     // Permission-gated: the access-denied message shows and no preview fetch fires.
     expect(screen.getByText("ບໍ່ມີສິດເຂົ້າເຖິງ")).toBeInTheDocument();
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Download handler tests
+// ---------------------------------------------------------------------------
+
+/** A Response-like object that returns a blob (for successful file downloads). */
+function blobResponse(
+  contentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+): Response {
+  return {
+    ok: true,
+    status: 200,
+    headers: {
+      get: (header: string) => (header === "content-type" ? contentType : null),
+    },
+    blob: async () => new Blob(["binary"], { type: contentType }),
+    json: async () => ({}),
+  } as unknown as Response;
+}
+
+/** A preview response used to put the buttons into an enabled state. */
+const PREVIEW_WITH_TRIPS = {
+  tripCount: 5,
+  expenseCount: 20,
+  dateRange: { from: null, to: null },
+  statuses: [] as string[],
+};
+
+describe("BatchExportPage — download handlers", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseGetCurrentUser.mockReturnValue({ data: { id: 1, role: "FINANCE" }, isLoading: false });
+
+    // Stub out the URL helpers used by the blob-download flow.
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:fake-url");
+    vi.spyOn(URL, "revokeObjectURL").mockReturnValue(undefined);
+
+    // Prevent the anchor click from navigating away.
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockReturnValue(undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("Excel: fetches /api/export/excel and triggers a blob download on success", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/preview")) return jsonResponse(PREVIEW_WITH_TRIPS);
+        return blobResponse();
+      });
+
+    renderPage();
+
+    // Wait for the buttons to become enabled (preview resolved).
+    await screen.findByText("5");
+    const excelBtn = getExcelButton();
+    expect(excelBtn).not.toBeDisabled();
+
+    fireEvent.click(excelBtn);
+
+    await waitFor(() => {
+      const downloadCall = fetchSpy.mock.calls.find(([input]) =>
+        String(input).includes("/api/export/excel") &&
+        !String(input).includes("/preview"),
+      );
+      expect(downloadCall).toBeDefined();
+    });
+
+    // A blob URL must have been created and handed to an anchor element.
+    expect(URL.createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
+    expect(HTMLAnchorElement.prototype.click).toHaveBeenCalled();
+
+    // Success toast must fire.
+    await waitFor(() => {
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "ດາວໂຫຼດສຳເລັດ" }),
+      );
+    });
+  });
+
+  it("Excel: download URL carries from/to/status query params set by the user", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/preview")) return jsonResponse(PREVIEW_WITH_TRIPS);
+        return blobResponse();
+      });
+
+    renderPage();
+
+    // Wait for the preview to resolve.
+    await screen.findByText("5");
+
+    // Set date inputs — both start empty so use querySelectorAll by type.
+    const [fromInput, toInput] = Array.from(
+      document.querySelectorAll<HTMLInputElement>('input[type="date"]'),
+    );
+    fireEvent.change(fromInput, { target: { value: "2026-01-01" } });
+    fireEvent.change(toInput, { target: { value: "2026-03-31" } });
+
+    // Toggle a status filter.
+    fireEvent.click(screen.getByRole("button", { name: "ຮ່າງ" }));
+
+    fireEvent.click(getExcelButton());
+
+    await waitFor(() => {
+      const downloadCall = fetchSpy.mock.calls.find(([input]) => {
+        const url = String(input);
+        return (
+          url.includes("/api/export/excel") &&
+          !url.includes("/preview") &&
+          url.includes("from=2026-01-01") &&
+          url.includes("to=2026-03-31") &&
+          url.includes("status=DRAFT")
+        );
+      });
+      expect(downloadCall).toBeDefined();
+    });
+  });
+
+  it("PDF: shows the 'no data' toast when the server responds with JSON instead of a PDF", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/preview")) return jsonResponse(PREVIEW_WITH_TRIPS);
+        // PDF endpoint returns JSON (zero-trip fallback).
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: (h: string) => (h === "content-type" ? "application/json" : null) },
+          json: async () => ({ error: "ບໍ່ມີການເດີນທາງທີ່ກົງກັບການກັ່ນຕອງ" }),
+          blob: async () => new Blob([]),
+        } as unknown as Response;
+      },
+    );
+
+    renderPage();
+
+    await screen.findByText("5");
+
+    fireEvent.click(getPdfButton());
+
+    await waitFor(() => {
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "ບໍ່ມີຂໍ້ມູນ" }),
+      );
+    });
+
+    // Must NOT have triggered a file download.
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it("PDF: shows the timeout/abort message when fetch rejects with an AbortError", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/preview")) return jsonResponse(PREVIEW_WITH_TRIPS);
+        // Simulate the 60-second timeout aborting the request.
+        const err = new DOMException("The operation was aborted.", "AbortError");
+        throw err;
+      },
+    );
+
+    renderPage();
+
+    await screen.findByText("5");
+
+    fireEvent.click(getPdfButton());
+
+    await waitFor(() => {
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "ດາວໂຫຼດລົ້ມເຫລວ",
+          description: expect.stringContaining("ໃຊ້ເວລາດົນເກີນໄປ"),
+          variant: "destructive",
+        }),
+      );
+    });
   });
 });
