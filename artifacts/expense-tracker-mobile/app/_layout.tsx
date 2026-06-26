@@ -67,7 +67,14 @@ export default function RootLayout() {
   const [splashDone, setSplashDone] = useState(hasPlayedSplash);
 
   useEffect(() => {
-    if (fontsLoaded || fontError) {
+    // On web the FontFace.load() promises can hang silently in an iframe
+    // (canvas "Simulate on Web"), so fontsLoaded may never become true and
+    // fontError may never be set.  SplashScreen.preventAutoHideAsync() hides
+    // the root element via CSS — if hideAsync() is never called, the app
+    // stays invisible behind a white browser background even though React is
+    // rendering correctly.  Unhide immediately on web; on native, wait for
+    // fonts as usual.
+    if (fontsLoaded || fontError || Platform.OS === "web") {
       SplashScreen.hideAsync();
     }
   }, [fontsLoaded, fontError]);
