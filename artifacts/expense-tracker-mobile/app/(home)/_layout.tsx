@@ -36,6 +36,7 @@ export default function HomeLayout() {
       <Stack.Screen name="trip/[id]" options={{ title: "" }} />
       <Stack.Screen name="trip/exchange-log" options={{ title: "ບັນທຶກແລກເງິນ" }} />
       <Stack.Screen name="trip/summary" options={{ title: "ສະຫຼຸບ" }} />
+      <Stack.Screen name="batch-export" options={{ title: "ສົ່ງອອກລວມ" }} />
     </Stack>
   );
 }

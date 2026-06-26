@@ -3,8 +3,8 @@ import {
   useGetCurrentUser,
   useUpdateCurrentUser,
   getGetCurrentUserQueryKey,
-  batchExportExcel,
 } from "@workspace/api-client-react";
+import { useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
 import React, { useEffect, useState } from "react";
@@ -21,7 +21,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { showAlert, showConfirm } from "@/utils/alert";
+import { showConfirm } from "@/utils/alert";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { SkeletonBone } from "@/components/SkeletonBone";
@@ -158,6 +158,7 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const { signOut } = useClerk();
   const queryClient = useQueryClient();
+  const router = useRouter();
 
   const { data: user, isLoading, isError } = useGetCurrentUser();
   const { mutateAsync: updateUser, isPending } = useUpdateCurrentUser();
@@ -166,7 +167,6 @@ export default function SettingsScreen() {
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [department, setDepartment] = useState("");
-  const [exporting, setExporting] = useState(false);
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
@@ -200,28 +200,6 @@ export default function SettingsScreen() {
       confirmText: settings.signOutConfirm,
       destructive: true,
     });
-  };
-
-  const handleExport = async () => {
-    if (exporting) return;
-    setExporting(true);
-    try {
-      const blob = await batchExportExcel();
-      if (typeof document !== "undefined") {
-        const anchor = document.createElement("a");
-        const now = new Date().toISOString().split("T")[0];
-        anchor.href = URL.createObjectURL(blob);
-        anchor.download = `trips_batch_${now}.xlsx`;
-        anchor.click();
-        URL.revokeObjectURL(anchor.href);
-      } else {
-        showAlert(settings.exportSuccessTitle, settings.exportWebMessage);
-      }
-    } catch {
-      showAlert(settings.exportErrorTitle, settings.exportErrorMessage);
-    } finally {
-      setExporting(false);
-    }
   };
 
   const roleLabel = (role: string) => {
@@ -350,8 +328,7 @@ export default function SettingsScreen() {
             <View style={s.card}>
               <Pressable
                 style={({ pressed }) => [s.reportRow, pressed && { opacity: 0.7 }]}
-                onPress={handleExport}
-                disabled={exporting}
+                onPress={() => router.push("/batch-export" as never)}
                 testID="export-excel-row"
               >
                 <View style={s.reportIcon}>
@@ -361,11 +338,7 @@ export default function SettingsScreen() {
                   <Text style={s.reportTitle}>{settings.exportExcel}</Text>
                   <Text style={s.reportSub}>{settings.exportExcelSub}</Text>
                 </View>
-                {exporting ? (
-                  <ActivityIndicator size="small" color={colors.primary} />
-                ) : (
-                  <Feather name="download" size={18} color={colors.mutedForeground} />
-                )}
+                <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
               </Pressable>
             </View>
           </>
