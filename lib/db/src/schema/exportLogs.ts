@@ -15,6 +15,8 @@ export type ExportFilters = {
   statuses: string[];
 };
 
+export type ExportFormat = "EXCEL" | "PDF";
+
 export const exportLogsTable = pgTable(
   "export_logs",
   {
@@ -26,6 +28,7 @@ export const exportLogsTable = pgTable(
       .notNull()
       .defaultNow(),
     filters: jsonb("filters").notNull().$type<ExportFilters>(),
+    format: text("format").notNull().default("EXCEL").$type<ExportFormat>(),
     tripCount: integer("trip_count").notNull().default(0),
     expenseCount: integer("expense_count").notNull().default(0),
   },

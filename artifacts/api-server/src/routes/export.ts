@@ -211,12 +211,14 @@ router.get("/export/excel", requireAuth, async (req, res): Promise<void> => {
         );
       const isDuplicate = (recentLogs as ExportLog[]).some(
         (row) =>
+          row.format === "EXCEL" &&
           JSON.stringify(row.filters) === JSON.stringify(pendingFilters),
       );
       if (!isDuplicate) {
         await db.insert(exportLogsTable).values({
           userId,
           filters: pendingFilters,
+          format: "EXCEL",
           tripCount,
           expenseCount,
         });
@@ -313,12 +315,14 @@ router.get("/export/pdf", requireAuth, async (req, res): Promise<void> => {
         );
       const isDuplicate = (recentLogs as ExportLog[]).some(
         (row) =>
+          row.format === "PDF" &&
           JSON.stringify(row.filters) === JSON.stringify(pendingFilters),
       );
       if (!isDuplicate) {
         await db.insert(exportLogsTable).values({
           userId,
           filters: pendingFilters,
+          format: "PDF",
           tripCount,
           expenseCount,
         });
@@ -398,6 +402,7 @@ router.get("/export/history", requireAuth, async (req, res): Promise<void> => {
         userId: exportLogsTable.userId,
         exportedAt: exportLogsTable.exportedAt,
         filters: exportLogsTable.filters,
+        format: exportLogsTable.format,
         tripCount: exportLogsTable.tripCount,
         expenseCount: exportLogsTable.expenseCount,
         fullName: usersTable.fullName,
@@ -414,6 +419,7 @@ router.get("/export/history", requireAuth, async (req, res): Promise<void> => {
       userId: r.userId,
       exportedAt: r.exportedAt,
       filters: r.filters,
+      format: r.format,
       tripCount: r.tripCount,
       expenseCount: r.expenseCount,
       displayName: r.employeeCode

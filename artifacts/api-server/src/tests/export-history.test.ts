@@ -169,6 +169,14 @@ vi.mock("../lib/reportExcel.js", () => ({
   buildBatchExcel: async () => Buffer.from("PK\x03\x04"),
 }));
 
+vi.mock("../lib/reportPdf.js", () => ({
+  buildBatchPdf: async () => ({
+    bytes: new Uint8Array([0x25, 0x50, 0x44, 0x46]),
+    tripCount: 2,
+    tripIds: [10, 11],
+  }),
+}));
+
 // ---------------------------------------------------------------------------
 // drizzle-orm mock — stub the operator/aggregation functions
 // ---------------------------------------------------------------------------
@@ -353,6 +361,7 @@ import app from "../app";
 // ---------------------------------------------------------------------------
 
 const EXCEL_URL = "/api/export/excel";
+const PDF_URL = "/api/export/pdf";
 const HISTORY_URL = "/api/export/history";
 
 function resetState() {
@@ -378,6 +387,7 @@ function makeHistoryRow(overrides: Record<string, unknown> = {}) {
     userId: 42,
     exportedAt: "2025-06-10T12:00:00.000Z",
     filters: { from: "2025-01-01", to: "2025-06-30", statuses: ["CLEARED"] },
+    format: "EXCEL",
     tripCount: 3,
     expenseCount: 12,
     fullName: "Alice Smith",
@@ -400,7 +410,17 @@ describe("GET /api/export/excel — export log insertion", () => {
 
     expect(res.status).toBe(200);
     expect(state.insertCalls).toHaveLength(1);
-    expect(state.insertCalls[0]).toMatchObject({ userId: 42 });
+    expect(state.insertCalls[0]).toMatchObject({ userId: 42, format: "EXCEL" });
+  });
+
+  it("records the export format as EXCEL", async () => {
+    state.requestingUser = { id: 42, role: "FINANCE" };
+
+    const res = await request(app).get(EXCEL_URL);
+
+    expect(res.status).toBe(200);
+    expect(state.insertCalls).toHaveLength(1);
+    expect(state.insertCalls[0].format).toBe("EXCEL");
   });
 
   it("inserts tripCount=0 and expenseCount=0 when no trips match", async () => {
@@ -528,6 +548,7 @@ describe("GET /api/export/excel — export log insertion", () => {
         userId: 1,
         exportedAt: new Date().toISOString(),
         filters: { from: null, to: null, statuses: [] },
+        format: "EXCEL",
         tripCount: 0,
         expenseCount: 0,
       },
@@ -537,6 +558,28 @@ describe("GET /api/export/excel — export log insertion", () => {
 
     expect(res.status).toBe(200);
     expect(state.insertCalls).toHaveLength(0);
+  });
+
+  it("still inserts when a recent log has identical filters but a different format (PDF)", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    // A PDF export with the same filters must not suppress an Excel export.
+    state.dedupRows = [
+      {
+        id: 77,
+        userId: 1,
+        exportedAt: new Date().toISOString(),
+        filters: { from: null, to: null, statuses: [] },
+        format: "PDF",
+        tripCount: 0,
+        expenseCount: 0,
+      },
+    ];
+
+    const res = await request(app).get(EXCEL_URL);
+
+    expect(res.status).toBe(200);
+    expect(state.insertCalls).toHaveLength(1);
+    expect(state.insertCalls[0].format).toBe("EXCEL");
   });
 
   it("still inserts when a recent log exists but has different filters", async () => {
@@ -567,6 +610,66 @@ describe("GET /api/export/excel — export log insertion", () => {
 
     expect(res.status).toBe(200);
     expect(state.insertCalls).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tests — GET /api/export/pdf (export log insertion)
+// ---------------------------------------------------------------------------
+
+describe("GET /api/export/pdf — export log insertion", () => {
+  beforeEach(resetState);
+
+  it("records the export format as PDF", async () => {
+    state.requestingUser = { id: 42, role: "FINANCE" };
+
+    const res = await request(app).get(PDF_URL);
+
+    expect(res.status).toBe(200);
+    expect(state.insertCalls).toHaveLength(1);
+    expect(state.insertCalls[0]).toMatchObject({ userId: 42, format: "PDF" });
+  });
+
+  it("skips insert when a recent PDF log with identical filters already exists", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    state.dedupRows = [
+      {
+        id: 99,
+        userId: 1,
+        exportedAt: new Date().toISOString(),
+        filters: { from: null, to: null, statuses: [] },
+        format: "PDF",
+        tripCount: 0,
+        expenseCount: 0,
+      },
+    ];
+
+    const res = await request(app).get(PDF_URL);
+
+    expect(res.status).toBe(200);
+    expect(state.insertCalls).toHaveLength(0);
+  });
+
+  it("still inserts when a recent EXCEL log has identical filters (PDF not suppressed by Excel)", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    // An Excel export with the same filters must not suppress a PDF export.
+    state.dedupRows = [
+      {
+        id: 55,
+        userId: 1,
+        exportedAt: new Date().toISOString(),
+        filters: { from: null, to: null, statuses: [] },
+        format: "EXCEL",
+        tripCount: 0,
+        expenseCount: 0,
+      },
+    ];
+
+    const res = await request(app).get(PDF_URL);
+
+    expect(res.status).toBe(200);
+    expect(state.insertCalls).toHaveLength(1);
+    expect(state.insertCalls[0].format).toBe("PDF");
   });
 });
 
@@ -694,6 +797,20 @@ describe("GET /api/export/history", () => {
       to: "2025-03-31",
       statuses: expect.arrayContaining(["ACTIVE", "SUBMITTED"]),
     });
+  });
+
+  it("includes the export format on each row", async () => {
+    state.requestingUser = { id: 1, role: "FINANCE" };
+    state.historyRows = [
+      makeHistoryRow({ id: 1, format: "EXCEL" }),
+      makeHistoryRow({ id: 2, format: "PDF" }),
+    ];
+
+    const res = await request(app).get(HISTORY_URL);
+
+    expect(res.status).toBe(200);
+    expect(res.body[0].format).toBe("EXCEL");
+    expect(res.body[1].format).toBe("PDF");
   });
 
   // -------------------------------------------------------------------------

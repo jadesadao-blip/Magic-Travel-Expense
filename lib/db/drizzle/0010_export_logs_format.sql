@@ -1,0 +1,1 @@
+ALTER TABLE "export_logs" ADD COLUMN IF NOT EXISTS "format" text DEFAULT 'EXCEL' NOT NULL;

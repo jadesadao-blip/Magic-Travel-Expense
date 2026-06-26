@@ -503,6 +503,10 @@ async function main() {
   await run("idx export_logs.user_id", `CREATE INDEX IF NOT EXISTS "export_logs_user_id_idx" ON "export_logs" USING btree ("user_id")`);
   await run("idx export_logs.exported_at", `CREATE INDEX IF NOT EXISTS "export_logs_exported_at_idx" ON "export_logs" USING btree ("exported_at")`);
 
+  // ── migration 0010 — export_logs.format ─────────────────────────────────────
+
+  await run("export_logs format column", `ALTER TABLE "export_logs" ADD COLUMN IF NOT EXISTS "format" text DEFAULT 'EXCEL' NOT NULL`);
+
   console.log("\n✅ Migration complete\n");
   await pool.end();
 }

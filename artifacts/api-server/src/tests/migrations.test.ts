@@ -168,7 +168,7 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
   // migration 0004
   master_categories: ["suggestions_mode", "sub_item_suggestions"],
   // migration 0005
-  export_logs: ["user_id", "exported_at", "filters", "trip_count", "expense_count"],
+  export_logs: ["user_id", "exported_at", "filters", "format", "trip_count", "expense_count"],
   // push-only columns present in baseline and backfilled by migration 0007
   budget_categories: ["sub_item", "currency", "rate_snapshot"],
   // migration 0006 — the primary regression target
