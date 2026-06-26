@@ -79,6 +79,7 @@ export default function BatchExportScreen() {
   const [toDate, setToDate] = useState("");
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
 
   const allowed = canBatchExport(currentUser?.role);
 
@@ -113,6 +114,47 @@ export default function BatchExportScreen() {
     setSelectedStatuses((prev) =>
       prev.includes(value) ? prev.filter((v) => v !== value) : [...prev, value],
     );
+  }
+
+  async function handleDownloadPdf() {
+    if (isDownloadingPdf || isDownloading || hasZeroTrips) return;
+    setIsDownloadingPdf(true);
+    try {
+      const params = buildExportParams(fromDate, toDate, selectedStatuses);
+      const qs = params.toString();
+
+      if (Platform.OS === "web" && typeof document !== "undefined") {
+        const res = await fetch(`/api/export/pdf${qs ? `?${qs}` : ""}`);
+        if (!res.ok) {
+          showAlert(batchExport.exportErrorTitle, batchExport.exportErrorMessage);
+          return;
+        }
+        const contentType = res.headers.get("content-type") ?? "";
+        if (!contentType.includes("application/pdf")) {
+          const body = await res.json().catch(() => ({}));
+          showAlert(
+            batchExport.exportErrorTitle,
+            (body as { error?: string }).error ?? batchExport.pdfZeroTripsMessage,
+          );
+          return;
+        }
+        const blob = await res.blob();
+        const now = new Date().toISOString().split("T")[0];
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = `trips_batch_${now}.pdf`;
+        anchor.click();
+        URL.revokeObjectURL(url);
+        showAlert(batchExport.exportSuccessTitle);
+      } else {
+        showAlert(batchExport.exportSuccessTitle, batchExport.pdfWebMessage);
+      }
+    } catch {
+      showAlert(batchExport.exportErrorTitle, batchExport.exportErrorMessage);
+    } finally {
+      setIsDownloadingPdf(false);
+    }
   }
 
   async function handleDownload() {
@@ -311,30 +353,52 @@ export default function BatchExportScreen() {
           ) : null}
         </View>
 
-        {/* Download button */}
-        <Pressable
-          style={({ pressed }) => [
-            s.downloadBtn,
-            (isDownloading || hasZeroTrips) && s.downloadBtnDisabled,
-            pressed && !(isDownloading || hasZeroTrips) && { opacity: 0.85 },
-          ]}
-          onPress={handleDownload}
-          disabled={isDownloading || hasZeroTrips}
-          testID="download-excel-btn"
-        >
-          {isDownloading ? (
-            <ActivityIndicator size="small" color={colors.primaryForeground} />
-          ) : (
-            <Feather name="download" size={18} color={colors.primaryForeground} />
-          )}
-          <Text style={s.downloadBtnText}>
-            {isDownloading
-              ? batchExport.generating
-              : preview != null && !hasZeroTrips
-                ? `${batchExport.downloadExcel} (${preview.tripCount})`
-                : batchExport.downloadExcel}
-          </Text>
-        </Pressable>
+        {/* Download buttons */}
+        <View style={s.downloadRow}>
+          <Pressable
+            style={({ pressed }) => [
+              s.downloadBtn,
+              (isDownloading || isDownloadingPdf || hasZeroTrips) && s.downloadBtnDisabled,
+              pressed && !(isDownloading || isDownloadingPdf || hasZeroTrips) && { opacity: 0.85 },
+            ]}
+            onPress={handleDownload}
+            disabled={isDownloading || isDownloadingPdf || hasZeroTrips}
+            testID="download-excel-btn"
+          >
+            {isDownloading ? (
+              <ActivityIndicator size="small" color={colors.primaryForeground} />
+            ) : (
+              <Feather name="download" size={16} color={colors.primaryForeground} />
+            )}
+            <Text style={s.downloadBtnText}>
+              {isDownloading
+                ? batchExport.generating
+                : preview != null && !hasZeroTrips
+                  ? `${batchExport.downloadExcel} (${preview.tripCount})`
+                  : batchExport.downloadExcel}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            style={({ pressed }) => [
+              s.downloadBtnOutline,
+              (isDownloading || isDownloadingPdf || hasZeroTrips) && s.downloadBtnDisabled,
+              pressed && !(isDownloading || isDownloadingPdf || hasZeroTrips) && { opacity: 0.85 },
+            ]}
+            onPress={handleDownloadPdf}
+            disabled={isDownloading || isDownloadingPdf || hasZeroTrips}
+            testID="download-pdf-btn"
+          >
+            {isDownloadingPdf ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <Feather name="file-text" size={16} color={colors.primary} />
+            )}
+            <Text style={s.downloadBtnOutlineText}>
+              {isDownloadingPdf ? batchExport.generating : batchExport.downloadPdf}
+            </Text>
+          </Pressable>
+        </View>
       </View>
     </ScrollView>
   );
@@ -526,21 +590,43 @@ function styles(colors: ReturnType<typeof useColors>) {
       fontFamily: "NotoSansLao_700Bold",
       color: colors.foreground,
     },
-    downloadBtn: {
+    downloadRow: {
       marginTop: 20,
+      flexDirection: "row",
+      gap: 10,
+    },
+    downloadBtn: {
+      flex: 1,
       height: 50,
       borderRadius: colors.radiusInput,
       backgroundColor: colors.primary,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
-      gap: 8,
+      gap: 6,
+    },
+    downloadBtnOutline: {
+      flex: 1,
+      height: 50,
+      borderRadius: colors.radiusInput,
+      borderWidth: 1.5,
+      borderColor: colors.primary,
+      backgroundColor: "transparent",
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
     },
     downloadBtnDisabled: { opacity: 0.5 },
     downloadBtnText: {
       fontFamily: "NotoSansLao_700Bold",
-      fontSize: 15,
+      fontSize: 14,
       color: colors.primaryForeground,
+    },
+    downloadBtnOutlineText: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 14,
+      color: colors.primary,
     },
   });
 }
