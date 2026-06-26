@@ -26,12 +26,18 @@ way to skip all prompts) and run `expo start --port "$PORT"` without
 **Why:** the flag rename silently re-broke the white screen after it had been
 "fixed" with `--non-interactive`. `CI=1` is stable across versions.
 
-**How to apply:** when the mobile app is a white screen, check the expo
-workflow log for the `Use port N instead?` prompt. If present: kill stale
-`expo/bin/cli start` processes (`pkill -f 'expo/bin/cli start'`) so `$PORT`
-(8099 here) is free, ensure `start.sh` sets `CI=1`, then restart the workflow.
-Verify health by curling `http://localhost:$PORT/` (HTML shell → 200) and the
-web entry bundle URL referenced in that shell (`.../expo-router/entry.bundle?platform=web...`
-→ 200, multi-MB). The `app_preview` screenshot proxy may still error
-`PAGE_UNREACHABLE` during the first browser-driven compile even when Metro is
-healthy — trust the curl 200s over the screenshot.
+**Secondary white-screen cause (font loading):** even with Metro healthy and
+the bundle compiled, `_layout.tsx` had `if (!fontsLoaded && !fontError) return null`.
+On web (canvas iframe), `FontFace.load()` can silently hang, keeping both flags
+falsy forever → permanent white browser background. Fix: add `&& Platform.OS !== "web"`
+to the guard so web proceeds immediately. Task #1384 added the same guard to
+skip `AnimatedSplash` on web but missed this font guard.
+
+**How to apply:** when the mobile canvas is white after Metro is confirmed
+running (curl `http://localhost:8099/` → 200, bundle URL → 200):
+1. Check `_layout.tsx` for any `return null` guarded only on font/loading state —
+   add `&& Platform.OS !== "web"` to each.
+2. Check that the expo workflow is actually running (after background task-agent
+   merges it can stop without being restarted). Restart it if needed.
+3. Verify health: shell 200 + bundle URL 200 + multi-MB. `app_preview` screenshot
+   proxy may error `PAGE_UNREACHABLE` during first compile — trust the curl 200s.

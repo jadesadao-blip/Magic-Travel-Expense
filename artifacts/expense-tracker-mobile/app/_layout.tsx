@@ -72,7 +72,12 @@ export default function RootLayout() {
     }
   }, [fontsLoaded, fontError]);
 
-  if (!fontsLoaded && !fontError) return null;
+  // On web (canvas "Simulate on Web"), FontFace.load() can hang in an iframe
+  // context without ever resolving or rejecting, leaving fontsLoaded=false and
+  // fontError=null forever → permanent white browser background. Proceed on
+  // web immediately; system fonts show briefly until custom fonts load (tiny
+  // FOUC), which is far better than a permanent blank screen.
+  if (!fontsLoaded && !fontError && Platform.OS !== "web") return null;
 
   return (
     <ClerkProvider publishableKey={publishableKey ?? ""} tokenCache={tokenCache}>
