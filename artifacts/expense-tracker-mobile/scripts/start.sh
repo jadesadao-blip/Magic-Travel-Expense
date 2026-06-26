@@ -16,4 +16,11 @@ export EXPO_DEVTOOLS_LISTEN_ADDRESS=0.0.0.0
 # "SyntaxError: Unexpected end of JSON input" and kills Metro on startup.
 export EXPO_OFFLINE=${EXPO_OFFLINE:-1}
 
-exec pnpm exec expo start --non-interactive --port "${PORT:-8082}"
+# Run Expo non-interactively. Newer Expo CLI dropped the `--non-interactive`
+# flag (it now errors "use $CI=1 instead"); without it, a port conflict drops
+# to an interactive "Use port N instead? (Y/n)" prompt that hangs forever in
+# this sandbox and leaves Metro unstarted (blank app). CI=1 is Expo's supported
+# way to skip all prompts.
+export CI=1
+
+exec pnpm exec expo start --port "${PORT:-8082}"

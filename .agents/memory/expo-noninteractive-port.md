@@ -1,15 +1,37 @@
 ---
-name: Expo non-interactive port fallback
-description: Metro hangs silently (white screen) when port is occupied and shell is non-interactive; --non-interactive flag fixes it.
+name: Expo start hangs on interactive port prompt
+description: Why the Expo mobile app shows a white screen on port conflict and the correct non-interactive flag
 ---
 
-## Rule
-Always pass `--non-interactive` to `expo start` in `scripts/start.sh`.
+# Expo `expo start` hangs on the interactive port-fallback prompt
 
-**Why:** When two workflows run the same Expo start command simultaneously (e.g. legacy `Expo Metro Dev` + artifact `expo` workflow), the second process finds its port already taken. Metro prompts "Use port XXXX instead?" — but in a non-interactive shell this prompt never gets answered and Metro hangs, causing a blank/white screen in the preview.
+If `PORT` is already taken (e.g. a stale Metro process from a prior workflow
+run, or two workflows running the same `start.sh`), `expo start` drops to an
+interactive prompt:
 
-**How to apply:** In `artifacts/expense-tracker-mobile/scripts/start.sh`, the exec line should always include `--non-interactive`:
-```sh
-exec pnpm exec expo start --port "${PORT:-8082}" --non-interactive
 ```
-This makes Metro automatically fall back to the next available port without blocking.
+? Use port 8100 instead? › (Y/n)
+```
+
+In this sandbox there is no TTY to answer it, so the CLI hangs forever, Metro
+never boots, and the mobile preview is a **blank white screen**.
+
+**The fix is `CI=1`, NOT `--non-interactive`.** Newer Expo CLI (SDK 54+)
+REMOVED the `--non-interactive` flag — it now prints
+`--non-interactive is not supported, use $CI=1 instead` and then still drops to
+the interactive prompt. `scripts/start.sh` must `export CI=1` (Expo's supported
+way to skip all prompts) and run `expo start --port "$PORT"` without
+`--non-interactive`.
+
+**Why:** the flag rename silently re-broke the white screen after it had been
+"fixed" with `--non-interactive`. `CI=1` is stable across versions.
+
+**How to apply:** when the mobile app is a white screen, check the expo
+workflow log for the `Use port N instead?` prompt. If present: kill stale
+`expo/bin/cli start` processes (`pkill -f 'expo/bin/cli start'`) so `$PORT`
+(8099 here) is free, ensure `start.sh` sets `CI=1`, then restart the workflow.
+Verify health by curling `http://localhost:$PORT/` (HTML shell → 200) and the
+web entry bundle URL referenced in that shell (`.../expo-router/entry.bundle?platform=web...`
+→ 200, multi-MB). The `app_preview` screenshot proxy may still error
+`PAGE_UNREACHABLE` during the first browser-driven compile even when Metro is
+healthy — trust the curl 200s over the screenshot.
