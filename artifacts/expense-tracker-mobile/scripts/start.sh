@@ -145,26 +145,71 @@ kill_port "$TARGET_PORT"
 # If Metro exits within the first STABLE_SECS seconds we consider it a crash
 # and return a non-zero status so the caller can retry.  If it survives that
 # window we hand over and wait for natural termination.
+#
+# All of Metro's stdout/stderr is written to a per-attempt temp log file and
+# streamed to the console with an [attempt N/M] prefix so that each attempt's
+# output is clearly delineated in the workflow logs.  On crash the exit code
+# and last output line are printed before the caller retries.
 # ---------------------------------------------------------------------------
 STABLE_SECS=10
 MAX_RETRIES=3
 
 launch_metro() {
-  pnpm exec expo start --port "$TARGET_PORT" &
+  local attempt_num="$1"
+  local attempt_max="$2"
+  local pfx="[attempt ${attempt_num}/${attempt_max}]"
+
+  local log_file
+  log_file=$(mktemp /tmp/metro-attempt-XXXXXX.log)
+
+  # Launch Metro with all output captured to the log file.
+  pnpm exec expo start --port "$TARGET_PORT" >"$log_file" 2>&1 &
   local expo_pid=$!
-  echo "[start.sh] Metro started (PID $expo_pid), waiting ${STABLE_SECS}s stability window..."
+
+  # Stream log file lines to the console prefixed with the attempt tag.
+  # -n +1 ensures output from the very first line is included, not just the
+  # last 10 that plain `tail -f` would show when attaching to an existing file.
+  # The subshell runs in the background so it doesn't block the poll loop.
+  (
+    tail -n +1 -f "$log_file" 2>/dev/null | while IFS= read -r line; do
+      printf '%s %s\n' "$pfx" "$line"
+    done
+  ) &
+  local tail_pid=$!
+
+  echo "$pfx Metro started (PID $expo_pid), waiting ${STABLE_SECS}s stability window..."
 
   local elapsed=0
   while [ "$elapsed" -lt "$STABLE_SECS" ]; do
     sleep 1
     elapsed=$((elapsed + 1))
     if ! kill -0 "$expo_pid" 2>/dev/null; then
-      echo "[start.sh] Metro (PID $expo_pid) exited after ${elapsed}s — considered a crash."
+      # Capture exit status before anything else reaps the zombie.
+      # Use || to prevent set -e from aborting the script on a non-zero exit
+      # code, which is exactly the expected crash case we want to handle.
+      local exit_code=0
+      wait "$expo_pid" || exit_code=$?
+      # Give the tail streamer a moment to flush remaining buffered lines.
+      sleep 0.5
+      kill "$tail_pid" 2>/dev/null || true
+      wait "$tail_pid" 2>/dev/null || true
+      local last_line
+      last_line=$(tail -1 "$log_file" 2>/dev/null || true)
+      echo "$pfx Metro (PID $expo_pid) exited after ${elapsed}s — exit code: ${exit_code}."
+      if [ -n "$last_line" ]; then
+        echo "$pfx Last output line: ${last_line}"
+      fi
+      rm -f "$log_file"
       return 1
     fi
   done
 
-  echo "[start.sh] Metro is stable after ${STABLE_SECS}s, handing over (PID $expo_pid)."
+  echo "$pfx Metro is stable after ${STABLE_SECS}s, handing over (PID $expo_pid)."
+  # Allow any buffered tail output to flush before detaching the streamer.
+  sleep 0.2
+  kill "$tail_pid" 2>/dev/null || true
+  wait "$tail_pid" 2>/dev/null || true
+  rm -f "$log_file"
   # Forward SIGTERM/SIGINT to Metro so the workflow manager can stop it cleanly.
   trap "kill -TERM $expo_pid 2>/dev/null; wait $expo_pid" TERM INT
   wait "$expo_pid"
@@ -174,16 +219,20 @@ launch_metro() {
 attempt=0
 while [ "$attempt" -lt "$MAX_RETRIES" ]; do
   attempt=$((attempt + 1))
-  echo "[start.sh] Metro startup attempt $attempt / $MAX_RETRIES..."
+  pfx="[attempt ${attempt}/${MAX_RETRIES}]"
+  echo "$pfx Starting Metro..."
 
-  if launch_metro; then
+  if launch_metro "$attempt" "$MAX_RETRIES"; then
     echo "[start.sh] Metro exited cleanly."
     exit 0
   fi
 
-  echo "[start.sh] Attempt $attempt failed. Cleaning up port $TARGET_PORT before retry..."
-  kill_port "$TARGET_PORT"
-  sleep 1
+  if [ "$attempt" -lt "$MAX_RETRIES" ]; then
+    echo "$pfx Cleaning up port $TARGET_PORT before retry..."
+    kill_port "$TARGET_PORT"
+    echo "$pfx Retrying in 1s..."
+    sleep 1
+  fi
 done
 
 echo "[start.sh] Metro failed to reach stable state after $MAX_RETRIES attempts."
