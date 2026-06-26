@@ -98,6 +98,7 @@ export default function FinanceExportPage() {
   const [historyUserId, setHistoryUserId] = useState<string>("");
   const [historyDateFrom, setHistoryDateFrom] = useState("");
   const [historyDateTo, setHistoryDateTo] = useState("");
+  const [historyFormat, setHistoryFormat] = useState<"ALL" | "EXCEL" | "PDF">("ALL");
 
   const canAccess =
     currentUser?.role === "FINANCE" ||
@@ -461,6 +462,27 @@ export default function FinanceExportPage() {
                 ລ້າງວັນທີ
               </Button>
             )}
+            <div className="flex items-center gap-1.5" data-testid="history-format-filter">
+              {(["ALL", "EXCEL", "PDF"] as const).map((fmt) => {
+                const active = historyFormat === fmt;
+                return (
+                  <button
+                    key={fmt}
+                    type="button"
+                    data-testid={`history-format-${fmt.toLowerCase()}`}
+                    aria-pressed={active}
+                    onClick={() => setHistoryFormat(fmt)}
+                    className={`text-[11px] font-semibold px-3 py-1 rounded-full border transition-colors ${
+                      active
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-background text-muted-foreground border-border hover:border-primary hover:text-primary"
+                    }`}
+                  >
+                    {fmt === "ALL" ? "ທັງໝົດ" : fmt}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </CardHeader>
         <CardContent className="pt-0">
@@ -494,6 +516,9 @@ export default function FinanceExportPage() {
                   const localDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
                   if (historyDateFrom && localDate < historyDateFrom) return false;
                   if (historyDateTo && localDate > historyDateTo) return false;
+                }
+                if (historyFormat !== "ALL") {
+                  if ((log.format ?? "EXCEL") !== historyFormat) return false;
                 }
                 return true;
               });
