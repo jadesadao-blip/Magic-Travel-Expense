@@ -23,4 +23,11 @@ export EXPO_OFFLINE=${EXPO_OFFLINE:-1}
 # way to skip all prompts.
 export CI=1
 
+# Kill any stale Expo/Metro process holding the target port before starting,
+# so a previously crashed run cannot prevent Metro from binding.
+# (lsof/fuser are not available in this NixOS sandbox; pkill on the CLI path
+# is sufficient because the only process that ever holds this port is expo start.)
+pkill -9 -f "expo.*start" 2>/dev/null || true
+sleep 0.5
+
 exec pnpm exec expo start --port "${PORT:-8082}"
