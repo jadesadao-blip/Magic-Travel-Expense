@@ -19,6 +19,7 @@ import { ActionSheetProvider } from "@expo/react-native-action-sheet";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect, useState } from "react";
+import { Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -83,7 +84,7 @@ export default function RootLayout() {
                 <ActionSheetProvider>
                   <RootLayoutNav />
                 </ActionSheetProvider>
-                {!splashDone && (
+                {!splashDone && Platform.OS !== "web" && (
                   <AnimatedSplash
                     onFinish={() => {
                       hasPlayedSplash = true;

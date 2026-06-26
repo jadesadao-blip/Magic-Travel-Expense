@@ -48,6 +48,12 @@ export function AnimatedSplash({ onFinish }: { onFinish: () => void }) {
         if (finished) runOnJS(onFinish)();
       }),
     );
+
+    // Safety net: if the Reanimated worklet callback never fires (e.g. on
+    // certain web/headless environments), call onFinish after the total
+    // animation duration + a small buffer so the overlay never gets stuck.
+    const safety = setTimeout(onFinish, 2600);
+    return () => clearTimeout(safety);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
