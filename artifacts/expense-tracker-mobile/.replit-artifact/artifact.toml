@@ -11,7 +11,7 @@ version = "1.0.0"
 
 [[services]]
 name = "expo"
-paths = [ "/mobile/" ]
+paths = [ "/mobile/", "/node_modules/" ]
 localPort = 8099
 
 [services.env]

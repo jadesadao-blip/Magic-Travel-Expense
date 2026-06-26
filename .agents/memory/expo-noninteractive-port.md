@@ -1,45 +1,51 @@
 ---
 name: Expo mobile web white-screen fixes
-description: Three layered fixes required to make the Expo app render in the canvas "Simulate on Web" iframe.
+description: All root causes and fixes for the canvas "Simulate on Web" showing a white screen for the Expo mobile app.
 ---
 
 # Expo mobile "Simulate on Web" — white screen root causes
 
+## Understanding the routing architecture
+
+The canvas loads the mobile app at path `/mobile/` via the artifact router. The artifact router (running during canvas preview) has:
+- `/` → static web app (Vite build dist)
+- `/mobile/` → Metro dev server (port 8099)
+
+REPLIT_EXPO_DEV_DOMAIN is NOT the same as REPLIT_DEV_DOMAIN — the Expo domain serves the VITE WEB APP (same static build), not Metro. Do not use REPLIT_EXPO_DEV_DOMAIN to test the Expo app; use `curl http://localhost:8099/` or take screenshots with `path="/mobile/"`.
+
 ## Fix 1 — `CI=1` instead of `--non-interactive`
 Expo SDK 54 dropped `--non-interactive`; use `export CI=1` in `start.sh` instead.
-Metro still bundles on-demand, just without the TUI and HMR.
 
 ## Fix 2 — Font guard needs web bypass
-`_layout.tsx` had:
-```tsx
-if (!fontsLoaded && !fontError) return null;
-```
-On web, `FontFace.load()` promises hang silently inside a cross-origin iframe — `fontsLoaded` stays false and `fontError` stays null forever → component returns null permanently.
+`_layout.tsx` had `if (!fontsLoaded && !fontError) return null`.
+On web, `FontFace.load()` hangs silently in an iframe → permanent null render.
+**Fix:** add `&& Platform.OS !== "web"` to the guard.
 
-**Fix:** add `&& Platform.OS !== "web"` so web skips the guard and proceeds.
+## Fix 3 — SplashScreen.preventAutoHideAsync() must be guarded
+Called unconditionally at module level → hides #root via CSS → white screen if `hideAsync()` never fires.
+**Fix:** `if (Platform.OS !== "web") { SplashScreen.preventAutoHideAsync(); }`
+Also added `|| Platform.OS === "web"` to the `hideAsync()` useEffect condition.
 
-## Fix 3 — SplashScreen.preventAutoHideAsync() must be guarded (ROOT CAUSE of white screen)
-`SplashScreen.preventAutoHideAsync()` was called unconditionally at **module level**, before any React rendering. On web, `expo-splash-screen` implements this by setting CSS that hides `#root` immediately. If `hideAsync()` is never called (fonts hang → `fontsLoaded` never true → useEffect never fires), the root stays hidden → permanent white screen even though React is rendering correctly underneath.
+## Fix 4 — ClerkLoaded must be skipped on web
+`ClerkLoaded` renders children only when Clerk initializes. In sandboxed iframe contexts, Clerk may never set `isLoaded=true`.
+**Fix:** `{Platform.OS === "web" ? appContent : <ClerkLoaded>{appContent}</ClerkLoaded>}`
 
-**Fix:**
-```tsx
-if (Platform.OS !== "web") {
-  SplashScreen.preventAutoHideAsync();
-}
-```
-The splash animation is already skipped on web, so there's no reason to hide the root at all.
+## Fix 5 — artifact.toml paths must include /node_modules/ (ROOT CAUSE of white screen)
+Metro's HTML shell has `<script src="/node_modules/.pnpm/expo-router@.../entry.bundle?...">` — root-relative. The artifact router only had `paths = ["/mobile/"]` for Metro. Bundle requests for `/node_modules/...` matched the `/` route (static web files) → 404 → no JS → white screen.
 
-## Belt-and-suspenders (added alongside Fix 3)
-Also updated the `hideAsync` useEffect to include `|| Platform.OS === "web"`:
-```tsx
-if (fontsLoaded || fontError || Platform.OS === "web") {
-  SplashScreen.hideAsync();
-}
+**Fix:** Update `artifact.toml` via `verifyAndReplaceArtifactToml` to add `/node_modules/` to the mobile service paths:
+```toml
+[[services]]
+name = "expo"
+paths = [ "/mobile/", "/node_modules/" ]
+localPort = 8099
 ```
 
-**Why all three are needed:** Each fix targets a different layer — Metro serving, component render gate, and CSS visibility gate. All three must pass for the app to appear in the canvas iframe.
+**Why this was previously removed:** Adding `/node_modules/` hijacked Vite dev server requests in a previous config. However, Vite's browser requests use `/@vite/...` and `/@id/...` paths, not `/node_modules/...` URL paths in the browser. The removal was overly cautious. Re-adding it is safe as long as Metro and Vite run on different ports.
 
-**How to diagnose:** if canvas shows white after Metro is confirmed healthy (curl 200):
-1. Check `_layout.tsx` for `return null` guarded only on font/loading state → add `&& Platform.OS !== "web"`
-2. Check `SplashScreen.preventAutoHideAsync()` is wrapped in `if (Platform.OS !== "web")`
-3. Restart the expo workflow after any `_layout.tsx` change (CI=1 disables HMR)
+## Summary: all 5 fixes must be present
+1. `CI=1` in start.sh (Metro starts properly)
+2. Font guard `&& Platform.OS !== "web"` (no null render on web)  
+3. SplashScreen guard (root element not hidden on web)
+4. ClerkLoaded skip on web (children render without waiting for Clerk)
+5. `artifact.toml` paths include `/node_modules/` (bundle can be fetched)

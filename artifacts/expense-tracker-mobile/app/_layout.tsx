@@ -92,29 +92,36 @@ export default function RootLayout() {
   // FOUC), which is far better than a permanent blank screen.
   if (!fontsLoaded && !fontError && Platform.OS !== "web") return null;
 
+  // On web (canvas "Simulate on Web") ClerkLoaded may never fire if the iframe
+  // is sandboxed in a way that blocks cookie/storage access, preventing Clerk
+  // from completing its initialization. Skipping ClerkLoaded on web lets the
+  // component tree render immediately; index.tsx's !isLoaded guard shows a
+  // spinner while Clerk initializes, and the login UI once it resolves.
+  const appContent = (
+    <SafeAreaProvider>
+      <ErrorBoundary>
+        <QueryClientProvider client={queryClient}>
+          <GestureHandlerRootView style={{ flex: 1 }}>
+            <ActionSheetProvider>
+              <RootLayoutNav />
+            </ActionSheetProvider>
+            {!splashDone && Platform.OS !== "web" && (
+              <AnimatedSplash
+                onFinish={() => {
+                  hasPlayedSplash = true;
+                  setSplashDone(true);
+                }}
+              />
+            )}
+          </GestureHandlerRootView>
+        </QueryClientProvider>
+      </ErrorBoundary>
+    </SafeAreaProvider>
+  );
+
   return (
     <ClerkProvider publishableKey={publishableKey ?? ""} tokenCache={tokenCache}>
-      <ClerkLoaded>
-        <SafeAreaProvider>
-          <ErrorBoundary>
-            <QueryClientProvider client={queryClient}>
-              <GestureHandlerRootView style={{ flex: 1 }}>
-                <ActionSheetProvider>
-                  <RootLayoutNav />
-                </ActionSheetProvider>
-                {!splashDone && Platform.OS !== "web" && (
-                  <AnimatedSplash
-                    onFinish={() => {
-                      hasPlayedSplash = true;
-                      setSplashDone(true);
-                    }}
-                  />
-                )}
-              </GestureHandlerRootView>
-            </QueryClientProvider>
-          </ErrorBoundary>
-        </SafeAreaProvider>
-      </ClerkLoaded>
+      {Platform.OS === "web" ? appContent : <ClerkLoaded>{appContent}</ClerkLoaded>}
     </ClerkProvider>
   );
 }
