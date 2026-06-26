@@ -48,7 +48,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Trash2, ArrowLeft, MapPin, Globe, LayoutTemplate, CalendarIcon } from "lucide-react";
+import { Plus, Trash2, ArrowLeft, MapPin, Globe, LayoutTemplate, CalendarIcon, RefreshCw, AlertTriangle } from "lucide-react";
 import BudgetCategoryBlock from "./BudgetCategoryBlock";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -493,7 +493,13 @@ export default function TripNew() {
     setPrefillBanner(`ໃຊ້ແມ່ແບບ: ${tpl.name}`);
   }
 
-  const { data: employeeList = [], isLoading: empLoading } = useQuery<EmployeeOption[]>({
+  const {
+    data: employeeList = [],
+    isLoading: empLoading,
+    isError: isEmpError,
+    isFetching: isEmpFetching,
+    refetch: refetchEmployees,
+  } = useQuery<EmployeeOption[]>({
     queryKey: ["/api/users/list"],
     enabled: !!currentUser,
     queryFn: async () => {
@@ -503,7 +509,12 @@ export default function TripNew() {
     },
   });
 
-  const { data: employeeLevels = [] } = useQuery<import("./tripTypes").EmployeeLevel[]>({
+  const {
+    data: employeeLevels = [],
+    isError: isLevelsError,
+    isFetching: isLevelsFetching,
+    refetch: refetchLevels,
+  } = useQuery<import("./tripTypes").EmployeeLevel[]>({
     queryKey: ["/api/users/levels"],
     enabled: !!currentUser,
     queryFn: async () => {
@@ -513,7 +524,12 @@ export default function TripNew() {
     },
   });
 
-  const { data: overseasAllowances = [] } = useQuery<OverseasAllowanceRow[]>({
+  const {
+    data: overseasAllowances = [],
+    isError: isOverseasError,
+    isFetching: isOverseasFetching,
+    refetch: refetchOverseas,
+  } = useQuery<OverseasAllowanceRow[]>({
     queryKey: ["overseas-allowances"],
     enabled: !!currentUser,
     queryFn: async () => {
@@ -1261,6 +1277,36 @@ export default function TripNew() {
         </Card>
 
         {/* ── Participants ──────────────────────────────────────────── */}
+        {(isEmpError || isLevelsError || isOverseasError) && (
+          <div role="alert" data-testid="participant-data-error" className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 flex items-start gap-3">
+            <AlertTriangle className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold text-destructive">ໂຫຼດຂໍ້ມູນຜູ້ເດີນທາງບໍ່ສຳເລັດ</p>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {isEmpError && "ລາຍຊື່ພະນັກງານ"}
+                {isEmpError && (isLevelsError || isOverseasError) && " · "}
+                {isLevelsError && "ລະດັບ"}
+                {isLevelsError && isOverseasError && " · "}
+                {isOverseasError && "ອັດຕາຕ່າງປະເທດ"}
+                {" "}ໂຫຼດບໍ່ສຳເລັດ
+              </p>
+            </div>
+            <button
+              type="button"
+              data-testid="participant-data-retry"
+              disabled={isEmpFetching || isLevelsFetching || isOverseasFetching}
+              onClick={() => {
+                if (isEmpError) void refetchEmployees();
+                if (isLevelsError) void refetchLevels();
+                if (isOverseasError) void refetchOverseas();
+              }}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border bg-card text-xs font-semibold hover:bg-muted transition-colors disabled:opacity-60 shrink-0"
+            >
+              <RefreshCw className="w-3 h-3" />
+              ລອງໃໝ່
+            </button>
+          </div>
+        )}
         <ParticipantSelector
           participants={participants}
           onChange={setParticipants}

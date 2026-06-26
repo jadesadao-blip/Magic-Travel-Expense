@@ -5,7 +5,7 @@ import { useGetDashboard, getGetDashboardQueryKey, useGetCurrentUser, getGetCurr
 import { format } from "date-fns";
 import { parseLocalDate } from "@/lib/date";
 import { Link } from "wouter";
-import { Plus, Plane, MapPin, Calendar, TrendingUp, Clock, Wallet, AlertTriangle, CheckCircle, Banknote, BarChart3, ChevronRight, Crown, Users } from "lucide-react";
+import { Plus, Plane, MapPin, Calendar, TrendingUp, Clock, Wallet, AlertTriangle, CheckCircle, Banknote, BarChart3, ChevronRight, Crown, Users, RefreshCw } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import CreateTripModal from "@/components/CreateTripModal";
@@ -118,14 +118,24 @@ export default function Dashboard() {
 
   const isExec = user?.role === "PRESIDENT" || user?.role === "ADMIN";
 
-  const { data: personalAnalytics } = useQuery<PersonalAnalytics>({
+  const {
+    data: personalAnalytics,
+    isError: isPersonalAnalyticsError,
+    isFetching: isPersonalAnalyticsFetching,
+    refetch: refetchPersonalAnalytics,
+  } = useQuery<PersonalAnalytics>({
     queryKey: ["/api/analytics/personal"],
     queryFn: () => customFetch<PersonalAnalytics>("/api/analytics/personal"),
     staleTime: 3 * 60 * 1000,
     retry: false,
   });
 
-  const { data: companyAnalytics } = useQuery<CompanyAnalytics>({
+  const {
+    data: companyAnalytics,
+    isError: isCompanyAnalyticsError,
+    isFetching: isCompanyAnalyticsFetching,
+    refetch: refetchCompanyAnalytics,
+  } = useQuery<CompanyAnalytics>({
     queryKey: ["/api/analytics/company"],
     queryFn: () => customFetch<CompanyAnalytics>("/api/analytics/company"),
     enabled: isExec,
@@ -439,7 +449,20 @@ export default function Dashboard() {
                 <Users className="w-3.5 h-3.5 text-primary shrink-0" />
                 <p className="text-xs font-bold tracking-tight">ພະນັກງານທີ່ເດີນທາງຫຼາຍທີ່ສຸດ</p>
               </div>
-              {!companyAnalytics ? (
+              {isCompanyAnalyticsError ? (
+                <div role="alert" className="flex flex-col items-center gap-2 py-3 text-center">
+                  <p className="text-xs text-destructive font-medium">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+                  <button
+                    type="button"
+                    onClick={() => void refetchCompanyAnalytics()}
+                    disabled={isCompanyAnalyticsFetching}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border bg-card text-xs font-semibold hover:bg-muted transition-colors disabled:opacity-60"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    ລອງໃໝ່
+                  </button>
+                </div>
+              ) : !companyAnalytics ? (
                 <div className="space-y-3">
                   {[1,2,3,4,5].map(i => <Skeleton key={i} className="h-8 w-full rounded-lg" />)}
                 </div>
@@ -482,7 +505,20 @@ export default function Dashboard() {
                 <BarChart3 className="w-3.5 h-3.5 text-primary shrink-0" />
                 <p className="text-xs font-bold tracking-tight">ລາຍຈ່າຍລວມແຍກຕາມໝວດ</p>
               </div>
-              {!companyAnalytics ? (
+              {isCompanyAnalyticsError ? (
+                <div role="alert" className="flex flex-col items-center gap-2 py-3 text-center">
+                  <p className="text-xs text-destructive font-medium">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+                  <button
+                    type="button"
+                    onClick={() => void refetchCompanyAnalytics()}
+                    disabled={isCompanyAnalyticsFetching}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border bg-card text-xs font-semibold hover:bg-muted transition-colors disabled:opacity-60"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    ລອງໃໝ່
+                  </button>
+                </div>
+              ) : !companyAnalytics ? (
                 <Skeleton className="h-44 w-full rounded-lg" />
               ) : companyAnalytics.categories.length === 0 ? (
                 <p className="text-xs text-muted-foreground text-center py-4">ຍັງບໍ່ມີຂໍ້ມູນ</p>
@@ -541,7 +577,21 @@ export default function Dashboard() {
         {/* Monthly Trend Bar Chart */}
         <div className="rounded-xl bg-card border border-border p-4 space-y-2">
           <p className="text-xs font-semibold text-muted-foreground">ລາຍຈ່າຍລາຍເດືອນ</p>
-          {!personalAnalytics ? (
+          {isPersonalAnalyticsError ? (
+            <div role="alert" data-testid="personal-analytics-error" className="flex flex-col items-center gap-2 py-4 text-center">
+              <p className="text-xs text-destructive font-medium">ໂຫຼດຂໍ້ມູນສະຖິຕິບໍ່ສຳເລັດ</p>
+              <button
+                type="button"
+                data-testid="personal-analytics-retry"
+                onClick={() => void refetchPersonalAnalytics()}
+                disabled={isPersonalAnalyticsFetching}
+                className="flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border bg-card text-xs font-semibold hover:bg-muted transition-colors disabled:opacity-60"
+              >
+                <RefreshCw className="w-3 h-3" />
+                ລອງໃໝ່
+              </button>
+            </div>
+          ) : !personalAnalytics ? (
             <Skeleton className="h-28 w-full rounded-lg" />
           ) : personalAnalytics.monthly.every((m) => m.total === 0) ? (
             <p className="text-xs text-muted-foreground text-center py-6">ຍັງບໍ່ມີລາຍຈ່າຍໃນປີນີ້</p>

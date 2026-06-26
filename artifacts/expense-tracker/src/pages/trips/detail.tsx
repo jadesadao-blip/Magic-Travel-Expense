@@ -69,7 +69,7 @@ import {
   MoreVertical, Pencil, Trash2, AlertTriangle, FileText, RotateCcw,
   ChevronDown, ChevronUp, Clock, ArrowRight, LayoutTemplate,
   Download, FileSpreadsheet, Copy, Users2, UserPlus, UserMinus, Shield,
-  CalendarDays, MapPin, Lock, FileX, Loader2, Wallet,
+  CalendarDays, MapPin, Lock, FileX, Loader2, Wallet, RefreshCw,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { categoryLabel } from "@/lib/utils";
@@ -293,7 +293,11 @@ export default function TripDetail() {
   // label spend recorded against a now-inactive sub-category with its real name
   // instead of folding it into "ບໍ່ລະບຸໝວດໝູ່". Uses a distinct query key from
   // the active-only list the expense pickers consume.
-  const { data: advanceCashSubCats = [] } = useQuery<SubCat[]>({
+  const {
+    data: advanceCashSubCats = [],
+    isError: isSubCatsError,
+    refetch: refetchSubCats,
+  } = useQuery<SubCat[]>({
     queryKey: ["advance-cash-sub-categories", "names"],
     enabled: !!currentUserForSubCats,
     queryFn: async () => {
@@ -425,6 +429,8 @@ export default function TripDetail() {
   const {
     data: statusHistory = [],
     isFetching: isHistoryFetching,
+    isError: isHistoryError,
+    refetch: refetchHistory,
     dataUpdatedAt: historyUpdatedAt,
   } = useQuery<TripStatusHistoryItem[]>({
     queryKey: ["trip-status-history", tripId],
@@ -2092,6 +2098,21 @@ export default function TripDetail() {
                         identical for every access level — it never reads
                         advance-cash disbursement data. */}
                     {g.isAC && isExpanded && (() => {
+                      if (isSubCatsError) {
+                        return (
+                          <div className="mx-4 mb-3 rounded-lg bg-destructive/5 border border-destructive/20 px-3 py-2 flex items-center justify-between gap-3">
+                            <p className="text-xs text-destructive font-medium">ໂຫຼດໝວດໝູ່ຍ່ອຍບໍ່ສຳເລັດ</p>
+                            <button
+                              type="button"
+                              onClick={() => void refetchSubCats()}
+                              className="flex items-center gap-1 px-2 py-0.5 rounded-md border border-border bg-card text-xs font-semibold hover:bg-muted transition-colors shrink-0"
+                            >
+                              <RefreshCw className="w-3 h-3" />
+                              ລອງໃໝ່
+                            </button>
+                          </div>
+                        );
+                      }
                       const knownIds = new Set(advanceCashSubCats.map((sc) => sc.id));
                       const rows = advanceCashSubCats.filter(
                         (sc) => sc.isActive || (subCatSpending.get(sc.id) ?? 0) > 0,
@@ -2574,7 +2595,7 @@ export default function TripDetail() {
       </div>
 
       {/* ── Status History ── */}
-      {(isOwner || isManager || isFinance) && statusHistory.length > 0 && (
+      {(isOwner || isManager || isFinance) && (isHistoryError || statusHistory.length > 0) && (
         <div data-testid="trip-status-history" className="rounded-xl border border-border/50 bg-card p-4 space-y-3">
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 text-muted-foreground shrink-0" />
@@ -2583,6 +2604,21 @@ export default function TripDetail() {
               <RefreshIndicator {...historyRefresh} />
             </div>
           </div>
+          {isHistoryError && (
+            <div role="alert" data-testid="history-error" className="flex items-center justify-between gap-3 rounded-lg bg-destructive/5 border border-destructive/20 px-3 py-2">
+              <p className="text-xs text-destructive font-medium">ໂຫຼດປະຫວັດສະຖານະບໍ່ສຳເລັດ</p>
+              <button
+                type="button"
+                data-testid="history-retry-button"
+                onClick={() => void refetchHistory()}
+                disabled={isHistoryFetching}
+                className="flex items-center gap-1 px-2 py-1 rounded-md border border-border bg-card text-xs font-semibold hover:bg-muted transition-colors disabled:opacity-60 shrink-0"
+              >
+                {isHistoryFetching ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
+                ລອງໃໝ່
+              </button>
+            </div>
+          )}
           <div className="space-y-0 divide-y divide-border/20">
             {statusHistory
               .slice()
