@@ -73,7 +73,71 @@ kill_port() {
   done
 }
 
-# Clear any stale process that may be holding our port from a previous run.
+# ---------------------------------------------------------------------------
+# kill_stale_expo: find and kill any process whose argv contains "expo" and
+# which holds a listening socket on a known Metro port range (8081-8099).
+# This handles the case where the platform reassigns PORT on restart, leaving
+# the old Metro instance alive on a different port than TARGET_PORT.
+# Falls back to pkill by process name if /proc/net/tcp is unavailable.
+# ---------------------------------------------------------------------------
+kill_stale_expo() {
+  if ! [ -r /proc/net/tcp ] && ! [ -r /proc/net/tcp6 ]; then
+    echo "[start.sh] /proc/net/tcp unavailable — falling back to pkill for stale expo processes."
+    pkill -9 -f "expo" 2>/dev/null || true
+    sleep 0.3
+    return 0
+  fi
+
+  # Collect all inodes listening on any port in the Metro range 8081-8099.
+  local metro_inodes=""
+  local port hex_port inode
+  for port in $(seq 8081 8099); do
+    hex_port=$(printf '%04X' "$port")
+    inode=$(awk -v p="${hex_port}" '
+      NR > 1 && $2 ~ (":" p "$") { print $10 }
+    ' /proc/net/tcp /proc/net/tcp6 2>/dev/null | head -1)
+    if [ -n "$inode" ]; then
+      metro_inodes="$metro_inodes $inode"
+    fi
+  done
+
+  if [ -z "$metro_inodes" ]; then
+    return 0
+  fi
+
+  # Walk all open fds to find which PIDs own sockets with these inodes, then
+  # kill any that have "expo" in their argv (cmdline).
+  local fd_path pid link cmdline matched
+  for fd_path in /proc/[0-9]*/fd/*; do
+    link=$(readlink "$fd_path" 2>/dev/null) || continue
+    matched=""
+    for inode in $metro_inodes; do
+      if [ "$link" = "socket:[${inode}]" ]; then
+        matched="$inode"
+        break
+      fi
+    done
+    [ -z "$matched" ] && continue
+
+    pid=$(printf '%s' "$fd_path" | cut -d/ -f3)
+    # tr converts NUL-separated argv into spaces for pattern matching.
+    cmdline=$(tr '\0' ' ' < "/proc/${pid}/cmdline" 2>/dev/null) || continue
+    case "$cmdline" in
+      *expo*)
+        echo "[start.sh] Killing stale expo PID $pid (socket inode $matched)"
+        kill -9 "$pid" 2>/dev/null || true
+        ;;
+    esac
+  done
+  sleep 0.3
+}
+
+# First sweep: kill any expo process holding any Metro port (8081-8099),
+# regardless of which PORT value the platform assigned this run.
+kill_stale_expo
+
+# Targeted fallback: ensure TARGET_PORT is clear even if the holder wasn't
+# an expo process or if /proc traversal missed it (e.g. very short-lived fd).
 kill_port "$TARGET_PORT"
 
 # ---------------------------------------------------------------------------
