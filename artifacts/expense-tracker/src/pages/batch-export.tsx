@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { useGetCurrentUser } from "@workspace/api-client-react";
-import { ArrowLeft, ShieldAlert, FileSpreadsheet, FileText, Loader2 } from "lucide-react";
+import { ArrowLeft, ShieldAlert, FileSpreadsheet, FileText, Loader2, FileX, RefreshCw } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
@@ -72,6 +72,8 @@ export default function BatchExportPage() {
     data: preview,
     isFetching: isPreviewFetching,
     isError: isPreviewError,
+    error: previewError,
+    refetch: refetchPreview,
   } = useQuery<ExportPreview>({
     queryKey: ["export-preview", previewQueryString],
     enabled: allowed,
@@ -303,11 +305,48 @@ export default function BatchExportPage() {
           {/* Live preview */}
           <div
             className={`rounded-xl border p-4 transition-colors ${
-              hasZeroTrips ? "border-amber-300 bg-amber-50" : "border-border bg-muted/30"
+              isPreviewError
+                ? "border-destructive/40 bg-destructive/5"
+                : hasZeroTrips
+                  ? "border-amber-300 bg-amber-50"
+                  : "border-border bg-muted/30"
             }`}
           >
             {isPreviewError ? (
-              <p className="text-sm text-destructive">ບໍ່ສາມາດໂຫຼດຕົວຢ່າງໄດ້</p>
+              <div
+                role="alert"
+                data-testid="preview-error"
+                className="flex flex-col items-center gap-3 py-2 text-center"
+              >
+                <FileX className="w-7 h-7 text-destructive shrink-0" />
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold text-destructive">
+                    ໂຫຼດຕົວຢ່າງບໍ່ສຳເລັດ
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {previewError instanceof TypeError
+                      ? "ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ ແລ້ວລອງໃໝ່."
+                      : previewError instanceof Error &&
+                          /^HTTP 5/.test(previewError.message)
+                        ? "ເຊີບເວີມີບັນຫາ. ກະລຸນາລອງໃໝ່ໃນໄວໆນີ້."
+                        : "ເກີດຄວາມຜິດພາດ. ກະລຸນາລອງໃໝ່ອີກຄັ້ງ."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-testid="preview-retry-button"
+                  onClick={() => void refetchPreview()}
+                  disabled={isPreviewFetching}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-card text-xs font-semibold hover:bg-muted transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {isPreviewFetching ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <RefreshCw className="w-3 h-3" />
+                  )}
+                  {isPreviewFetching ? "ກຳລັງໂຫຼດ…" : "ລອງໃໝ່"}
+                </button>
+              </div>
             ) : preview == null && isPreviewFetching ? (
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Loader2 className="w-4 h-4 animate-spin" />
