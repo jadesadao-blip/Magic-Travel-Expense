@@ -28,6 +28,7 @@ export const batchExport = {
   exportErrorTitle: "ຜິດພາດ",
   exportErrorMessage: "ດາວໂຫຼດບໍ່ສຳເລັດ ກະລຸນາລອງໃໝ່",
   pdfZeroTripsMessage: "ບໍ່ມີການເດີນທາງທີ່ກົງກັບການກັ່ນຕອງ",
+  exportSaving: "ກຳລັງບັນທຶກ...",
   statusDraft: "ຮ່າງ",
   statusActive: "ກຳລັງເດີນທາງ",
   statusSubmitted: "ລໍຖ້າອະນຸມັດ",

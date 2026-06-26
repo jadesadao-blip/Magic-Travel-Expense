@@ -1,4 +1,5 @@
 import { useGetCurrentUser, customFetch } from "@workspace/api-client-react";
+import { useAuth } from "@clerk/expo";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -14,6 +15,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import * as FileSystem from "expo-file-system/legacy";
+import * as Sharing from "expo-sharing";
 import { showAlert } from "@/utils/alert";
 import { useColors } from "@/hooks/useColors";
 import { batchExport } from "@/constants/strings/batchExport";
@@ -72,6 +75,7 @@ export default function BatchExportScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { getToken } = useAuth();
 
   const { data: currentUser, isLoading: userLoading } = useGetCurrentUser();
 
@@ -80,6 +84,7 @@ export default function BatchExportScreen() {
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
   const [isDownloading, setIsDownloading] = useState(false);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [downloadPhase, setDownloadPhase] = useState<"generating" | "saving">("generating");
 
   const allowed = canBatchExport(currentUser?.role);
 
@@ -160,30 +165,58 @@ export default function BatchExportScreen() {
   async function handleDownload() {
     if (isDownloading || hasZeroTrips) return;
     setIsDownloading(true);
+    setDownloadPhase("generating");
     try {
       const params = buildExportParams(fromDate, toDate, selectedStatuses);
       const qs = params.toString();
-      const blob = await customFetch<Blob>(
-        `/api/export/excel${qs ? `?${qs}` : ""}`,
-        { method: "GET", responseType: "blob" },
-      );
+      const now = new Date().toISOString().split("T")[0];
+      const filename = `trips_batch_${now}.xlsx`;
 
       if (Platform.OS === "web" && typeof document !== "undefined") {
-        const now = new Date().toISOString().split("T")[0];
+        const blob = await customFetch<Blob>(
+          `/api/export/excel${qs ? `?${qs}` : ""}`,
+          { method: "GET", responseType: "blob" },
+        );
         const url = URL.createObjectURL(blob);
         const anchor = document.createElement("a");
         anchor.href = url;
-        anchor.download = `trips_batch_${now}.xlsx`;
+        anchor.download = filename;
         anchor.click();
         URL.revokeObjectURL(url);
         showAlert(batchExport.exportSuccessTitle);
       } else {
-        showAlert(batchExport.exportSuccessTitle, batchExport.exportWebMessage);
+        const token = await getToken();
+        const domain = process.env.EXPO_PUBLIC_DOMAIN;
+        const baseUrl = domain ? `https://${domain}` : "";
+        const url = `${baseUrl}/api/export/excel${qs ? `?${qs}` : ""}`;
+        const localUri = `${FileSystem.cacheDirectory}${filename}`;
+
+        setDownloadPhase("saving");
+        const result = await FileSystem.downloadAsync(url, localUri, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+
+        if (result.status < 200 || result.status >= 300) {
+          throw new Error(`Export failed: HTTP ${result.status}`);
+        }
+
+        const canShare = await Sharing.isAvailableAsync();
+        if (canShare) {
+          await Sharing.shareAsync(result.uri, {
+            mimeType:
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            dialogTitle: filename,
+            UTI: "org.openxmlformats.spreadsheetml.sheet",
+          });
+        } else {
+          showAlert(batchExport.exportSuccessTitle);
+        }
       }
     } catch {
       showAlert(batchExport.exportErrorTitle, batchExport.exportErrorMessage);
     } finally {
       setIsDownloading(false);
+      setDownloadPhase("generating");
     }
   }
 
@@ -372,7 +405,9 @@ export default function BatchExportScreen() {
             )}
             <Text style={s.downloadBtnText}>
               {isDownloading
-                ? batchExport.generating
+                ? downloadPhase === "saving"
+                  ? batchExport.exportSaving
+                  : batchExport.generating
                 : preview != null && !hasZeroTrips
                   ? `${batchExport.downloadExcel} (${preview.tripCount})`
                   : batchExport.downloadExcel}
