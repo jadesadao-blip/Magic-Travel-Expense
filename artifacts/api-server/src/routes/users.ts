@@ -8,6 +8,7 @@ import {
   UpdateCurrentUserBody,
   UpdateCurrentUserResponse,
 } from "@workspace/api-zod";
+import { clerkClient } from "@clerk/express";
 import { requireAuth } from "../lib/auth";
 import { ObjectStorageService, ObjectNotFoundError, parseUploadOwnerId } from "../lib/objectStorage";
 
@@ -212,6 +213,132 @@ router.get("/admin/users", requireAuth, requireAdmin, async (req, res): Promise<
         .where(notInArray(usersTable.status, ["DEACTIVATED"]))
         .orderBy(asc(usersTable.id));
   res.json(users);
+});
+
+// POST /admin/users/create — create a real Clerk account + local DB record.
+// Available to ADMIN and SUPER_ADMIN (both are top-tier in production).
+// Password is set directly so the user can log in immediately without an invite email.
+router.post("/admin/users/create", requireAuth, requireAdmin, async (req: Request, res: Response): Promise<void> => {
+  const { email, password, fullName, role, employeeLevelId, department } = req.body as {
+    email?: unknown;
+    password?: unknown;
+    fullName?: unknown;
+    role?: unknown;
+    employeeLevelId?: unknown;
+    department?: unknown;
+  };
+
+  if (typeof email !== "string" || email.trim() === "") {
+    res.status(400).json({ error: "email is required" });
+    return;
+  }
+  if (typeof password !== "string" || password.length < 8) {
+    res.status(400).json({ error: "ລະຫັດຜ່ານຕ້ອງມີຢ່າງໜ້ອຍ 8 ຕົວອັກສອນ" });
+    return;
+  }
+  if (typeof fullName !== "string" || fullName.trim() === "") {
+    res.status(400).json({ error: "fullName is required" });
+    return;
+  }
+  if (typeof role !== "string" || !SUPER_ADMIN_ASSIGNABLE_ROLES.has(role)) {
+    res.status(400).json({ error: "role is invalid" });
+    return;
+  }
+  const levelId = employeeLevelId == null ? null : Number(employeeLevelId);
+  if (levelId !== null && (!Number.isInteger(levelId) || levelId <= 0)) {
+    res.status(400).json({ error: "employeeLevelId must be a positive integer or null" });
+    return;
+  }
+  const normalizedEmail = email.trim().toLowerCase();
+
+  // Check DB for duplicate first (fast, avoids unnecessary Clerk call)
+  const [existingDb] = await db
+    .select({ id: usersTable.id })
+    .from(usersTable)
+    .where(ilike(usersTable.email, normalizedEmail));
+  if (existingDb) {
+    res.status(409).json({ error: "ອີເມວນີ້ມີຢູ່ໃນລະບົບແລ້ວ" });
+    return;
+  }
+
+  // Step 1: Create Clerk user with real password
+  let clerkUserId: string;
+  try {
+    const nameParts = fullName.trim().split(/\s+/);
+    const firstName = nameParts[0] ?? fullName.trim();
+    const lastName = nameParts.slice(1).join(" ") || undefined;
+    const clerkUser = await clerkClient.users.createUser({
+      emailAddress: [normalizedEmail],
+      password,
+      firstName,
+      lastName,
+      skipPasswordChecks: false,
+    });
+    clerkUserId = clerkUser.id;
+  } catch (err: unknown) {
+    const clerkErr = err as {
+      status?: number;
+      clerkError?: boolean;
+      errors?: Array<{ code?: string; message?: string; longMessage?: string }>;
+    };
+    if (clerkErr.clerkError || clerkErr.status === 422 || clerkErr.status === 400) {
+      const firstErr = clerkErr.errors?.[0];
+      const code = firstErr?.code ?? "";
+      if (code.includes("taken") || code.includes("duplicate")) {
+        res.status(409).json({ error: "ອີເມວນີ້ມີຢູ່ໃນ Clerk ແລ້ວ" });
+      } else if (code.includes("password") || code.includes("pwned") || code.includes("weak")) {
+        res.status(400).json({ error: firstErr?.longMessage ?? firstErr?.message ?? "ລະຫັດຜ່ານນີ້ຖືກປະຕິເສດ (ອ່ອນເກີນໄປ ຫຼື ມີໃນ breach list)" });
+      } else {
+        res.status(400).json({ error: firstErr?.longMessage ?? firstErr?.message ?? "ສ້າງ account ບໍ່ສຳເລັດ" });
+      }
+      return;
+    }
+    throw err;
+  }
+
+  // Step 2: Insert local DB record. On failure, roll back the Clerk user.
+  let createdId: number;
+  try {
+    const [inserted] = await db
+      .insert(usersTable)
+      .values({
+        clerkUserId,
+        fullName: fullName.trim(),
+        email: normalizedEmail,
+        role,
+        status: "ACTIVE",
+        employeeLevelId: levelId,
+        department: typeof department === "string" && department.trim() ? department.trim() : null,
+      })
+      .returning({ id: usersTable.id });
+    createdId = inserted.id;
+    const employeeCode = `EMP-${createdId.toString().padStart(3, "0")}`;
+    await db.update(usersTable).set({ employeeCode }).where(eq(usersTable.id, createdId));
+  } catch (dbErr) {
+    // Best-effort rollback: delete Clerk user to avoid orphan accounts
+    try { await clerkClient.users.deleteUser(clerkUserId); } catch { /* ignore */ }
+    throw dbErr;
+  }
+
+  const [withLevel] = await db
+    .select({
+      id: usersTable.id,
+      clerkUserId: usersTable.clerkUserId,
+      employeeCode: usersTable.employeeCode,
+      fullName: usersTable.fullName,
+      email: usersTable.email,
+      role: usersTable.role,
+      status: usersTable.status,
+      department: usersTable.department,
+      position: usersTable.position,
+      createdAt: usersTable.createdAt,
+      employeeLevelId: usersTable.employeeLevelId,
+      levelName: employeeLevelsTable.levelName,
+    })
+    .from(usersTable)
+    .leftJoin(employeeLevelsTable, eq(usersTable.employeeLevelId, employeeLevelsTable.id))
+    .where(eq(usersTable.id, createdId));
+  res.status(201).json(withLevel);
 });
 
 router.post("/admin/users", requireAuth, requireAdmin, async (req: Request, res: Response): Promise<void> => {

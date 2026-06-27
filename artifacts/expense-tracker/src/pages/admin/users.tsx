@@ -6,7 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import {
   ArrowLeft, ShieldAlert, Users, Trash2, CheckCircle2, Clock,
-  UserPlus, X, ShieldCheck, BanIcon, Pencil,
+  UserPlus, X, ShieldCheck, BanIcon, Pencil, Eye, EyeOff,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -122,10 +122,12 @@ async function deactivateUser(userId: number): Promise<void> {
 async function createUser(body: {
   fullName: string;
   email: string;
+  password: string;
   role: AssignableRole;
   employeeLevelId: number | null;
+  department: string;
 }): Promise<AdminUser> {
-  const res = await fetch("/api/admin/users", {
+  const res = await fetch("/api/admin/users/create", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -163,7 +165,7 @@ async function patchUserFull(userId: number, body: EditUserPayload): Promise<Adm
 type PendingRole = Record<number, AssignableRole>;
 type PendingLevel = Record<number, number | null>;
 
-const EMPTY_CREATE = { fullName: "", email: "", role: "EMPLOYEE" as AssignableRole, employeeLevelId: null as number | null };
+const EMPTY_CREATE = { fullName: "", email: "", password: "", role: "EMPLOYEE" as AssignableRole, employeeLevelId: null as number | null, department: "" };
 
 export default function AdminUsers() {
   const [, setLocation] = useLocation();
@@ -191,6 +193,7 @@ export default function AdminUsers() {
   const [confirmDeactivate, setConfirmDeactivate] = useState<AdminUser | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [createForm, setCreateForm] = useState(EMPTY_CREATE);
+  const [showPassword, setShowPassword] = useState(false);
   const [editUser, setEditUser] = useState<AdminUser | null>(null);
   const [editForm, setEditForm] = useState<EditUserPayload | null>(null);
 
@@ -402,7 +405,7 @@ export default function AdminUsers() {
               <p className="text-xs text-muted-foreground">ຈັດການບົດບາດ ແລະ ລະດັບພະນັກງານ</p>
             </div>
           </div>
-          {isSuperAdmin && (
+          {isAdmin && (
             <Button
               size="sm"
               className="gap-1.5 shrink-0"
@@ -661,9 +664,9 @@ export default function AdminUsers() {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Create user dialog (SUPER_ADMIN only) */}
-      <Dialog open={showCreate} onOpenChange={(open) => { if (!open) { setShowCreate(false); setCreateForm(EMPTY_CREATE); } }}>
-        <DialogContent className="max-w-sm">
+      {/* Create user dialog (ADMIN / SUPER_ADMIN) */}
+      <Dialog open={showCreate} onOpenChange={(open) => { if (!open) { setShowCreate(false); setCreateForm(EMPTY_CREATE); setShowPassword(false); } }}>
+        <DialogContent className="max-w-sm max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <UserPlus className="w-4 h-4" />
@@ -672,6 +675,40 @@ export default function AdminUsers() {
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div className="space-y-1">
+              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ອີເມວ *</label>
+              <input
+                type="email"
+                value={createForm.email}
+                onChange={(e) => setCreateForm((f) => ({ ...f, email: e.target.value }))}
+                className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
+                placeholder="user@company.com"
+                autoComplete="off"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                ລະຫັດຜ່ານ * <span className="text-[10px] font-normal normal-case text-muted-foreground">(ຢ່າງໜ້ອຍ 8 ຕົວ)</span>
+              </label>
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  value={createForm.password}
+                  onChange={(e) => setCreateForm((f) => ({ ...f, password: e.target.value }))}
+                  className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 pr-9 focus:outline-none focus:ring-1 focus:ring-primary"
+                  placeholder="ຢ່າງໜ້ອຍ 8 ຕົວອັກສອນ"
+                  autoComplete="new-password"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  tabIndex={-1}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+            <div className="space-y-1">
               <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ຊື່ເຕັມ *</label>
               <input
                 type="text"
@@ -679,16 +716,6 @@ export default function AdminUsers() {
                 onChange={(e) => setCreateForm((f) => ({ ...f, fullName: e.target.value }))}
                 className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
                 placeholder="ຊື່ ແລະ ນາມສະກຸນ"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ອີເມວ *</label>
-              <input
-                type="email"
-                value={createForm.email}
-                onChange={(e) => setCreateForm((f) => ({ ...f, email: e.target.value }))}
-                className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
-                placeholder="user@example.com"
               />
             </div>
             <div className="space-y-1">
@@ -716,15 +743,25 @@ export default function AdminUsers() {
                 ))}
               </select>
             </div>
-            <p className="text-[11px] text-muted-foreground">
-              ຜູ້ໃຊ້ຈະຖືກ link ກັບ account Clerk ໂດຍອັດຕະໂນມັດເມື່ອ sign in ດ້ວຍ email ນີ້ຄັ້ງທຳອິດ.
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ພະແນກ</label>
+              <input
+                type="text"
+                value={createForm.department}
+                onChange={(e) => setCreateForm((f) => ({ ...f, department: e.target.value }))}
+                className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
+                placeholder="ພະແນກ (ຖ້າມີ)"
+              />
+            </div>
+            <p className="text-[11px] text-muted-foreground pt-1">
+              ຜູ້ໃຊ້ສາມາດ sign in ດ້ວຍ email + ລະຫັດຜ່ານນີ້ໄດ້ທັນທີ — ບໍ່ຕ້ອງລໍຖ້າ invite email.
             </p>
           </div>
           <DialogFooter className="gap-2">
             <Button
               variant="outline"
               size="sm"
-              onClick={() => { setShowCreate(false); setCreateForm(EMPTY_CREATE); }}
+              onClick={() => { setShowCreate(false); setCreateForm(EMPTY_CREATE); setShowPassword(false); }}
               disabled={createMutation.isPending}
             >
               <X className="w-3.5 h-3.5 mr-1" />
@@ -732,7 +769,12 @@ export default function AdminUsers() {
             </Button>
             <Button
               size="sm"
-              disabled={createMutation.isPending || !createForm.fullName.trim() || !createForm.email.trim()}
+              disabled={
+                createMutation.isPending ||
+                !createForm.fullName.trim() ||
+                !createForm.email.trim() ||
+                createForm.password.length < 8
+              }
               onClick={() => createMutation.mutate(createForm)}
             >
               {createMutation.isPending ? "ກຳລັງສ້າງ..." : "ສ້າງຜູ້ໃຊ້"}

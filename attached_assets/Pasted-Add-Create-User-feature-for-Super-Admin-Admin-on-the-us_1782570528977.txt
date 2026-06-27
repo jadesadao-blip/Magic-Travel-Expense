@@ -1,0 +1,76 @@
+Add "Create User" feature for Super Admin / Admin 
+on the user management page (ລາຍຊື່ຜູ້ໃຊ້).
+
+GOAL:
+Super Admin enters email + password to create a new 
+user account directly. The new user logs in with that 
+email + password immediately (no invitation email).
+
+━━━ BACKEND ━━━
+
+1. New route: POST /admin/users/create
+   - Guard: SUPER_ADMIN and ADMIN only
+   - Body: { email, password, fullName, 
+             role, employeeLevelId, department }
+   
+   - Step 1: Create Clerk user via Clerk Backend SDK:
+     clerkClient.users.createUser({
+       emailAddress: [email],
+       password: password,
+       firstName / publicMetadata as needed
+     })
+   
+   - Step 2: Create local users table record:
+     - clerk_user_id = newly created Clerk user id
+     - email, full_name, role, employee_level_id, 
+       department
+     - status = ACTIVE (admin-created = pre-approved)
+     - generate next EMP-#### code
+   
+   - Return: created user record
+   
+   - Error handling:
+     • email already exists in Clerk → 409 
+       "ອີເມວນີ້ມີຢູ່ແລ້ວ"
+     • weak password (Clerk rejects) → 400 with 
+       Clerk's message
+     • rollback: if local DB insert fails after 
+       Clerk user created, delete the Clerk user 
+       to avoid orphans
+
+2. Password validation:
+   - min 8 chars (Clerk default)
+   - show requirement hint in the form
+
+━━━ FRONTEND ━━━
+
+3. On user management page — the FAB (+) button 
+   (bottom right) opens a "Create User" modal:
+
+   Form fields:
+   - ອີເມວ (email)          [required, validated]
+   - ລະຫັດຜ່ານ (password)   [required, min 8, 
+                            show/hide toggle]
+   - ຊື່ເຕັມ (full name)    [required]
+   - ບົດບາດ (role)          [dropdown: EMPLOYEE/
+                            PRESIDENT/FINANCE/ADMIN/
+                            SUPER_ADMIN]
+   - ລະດັບ (level)          [dropdown from 
+                            employee_levels]
+   - ພະແນກ (department)     [optional]
+   
+   - Submit button: "ສ້າງຜູ້ໃຊ້"
+   - On success: close modal, refresh list, 
+     toast "ສ້າງຜູ້ໃຊ້ສຳເລັດ"
+   - On error: show error message inline
+
+4. After creation the new user appears in the 
+   list immediately with ACTIVE status + EMP code.
+
+━━━ SECURITY ━━━
+- Only SUPER_ADMIN can create ADMIN/SUPER_ADMIN roles
+- ADMIN can only create EMPLOYEE/PRESIDENT/FINANCE
+- Password is never stored in local DB (Clerk only)
+
+After done: confirm files changed + show the 
+Create User modal in canvas.
