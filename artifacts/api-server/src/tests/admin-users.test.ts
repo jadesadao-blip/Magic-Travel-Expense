@@ -422,7 +422,26 @@ describe("PATCH /api/admin/users/:userId/role", () => {
   // Input validation
   // -------------------------------------------------------------------------
 
-  it("returns 200 when promoting a user to ADMIN role", async () => {
+  it("returns 403 when ADMIN tries to promote a user to ADMIN role", async () => {
+    const res = await request(app)
+      .patch("/api/admin/users/5/role")
+      .send({ role: "ADMIN" });
+
+    expect(res.status).toBe(403);
+    expect(state.updatedRoleValue).toBeNull();
+  });
+
+  it("returns 403 when ADMIN tries to assign SUPER_ADMIN role", async () => {
+    const res = await request(app)
+      .patch("/api/admin/users/5/role")
+      .send({ role: "SUPER_ADMIN" });
+
+    expect(res.status).toBe(403);
+    expect(state.updatedRoleValue).toBeNull();
+  });
+
+  it("returns 200 when SUPER_ADMIN promotes a user to ADMIN role", async () => {
+    state.requestingUser = { ...state.requestingUser, role: "SUPER_ADMIN" };
     state.updatedUserRow = makeUserRow({ id: 5, role: "ADMIN" });
 
     const res = await request(app)
@@ -434,21 +453,21 @@ describe("PATCH /api/admin/users/:userId/role", () => {
     expect(state.updatedRoleValue).toEqual({ role: "ADMIN" });
   });
 
-  it("returns 400 when role is an unrecognised string", async () => {
+  it("returns 403 when role is an unrecognised string", async () => {
     const res = await request(app)
       .patch("/api/admin/users/5/role")
       .send({ role: "SUPERUSER" });
 
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(403);
     expect(state.updatedRoleValue).toBeNull();
   });
 
-  it("returns 400 when role is missing from the body", async () => {
+  it("returns 403 when role is missing from the body", async () => {
     const res = await request(app)
       .patch("/api/admin/users/5/role")
       .send({});
 
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(403);
     expect(state.updatedRoleValue).toBeNull();
   });
 
@@ -492,8 +511,9 @@ describe("PATCH /api/admin/users/:userId/role", () => {
     expect(res.body.role).toBe("EMPLOYEE");
   });
 
-  it("does not run the last-admin check when promoting a user to ADMIN", async () => {
-    // adminCheckRows is empty, but promoting to ADMIN should always be allowed
+  it("SUPER_ADMIN does not run the last-admin check when promoting a user to ADMIN", async () => {
+    // adminCheckRows is empty, but SUPER_ADMIN promoting to ADMIN should always be allowed
+    state.requestingUser = { ...state.requestingUser, role: "SUPER_ADMIN" };
     state.adminCheckRows = [];
     state.updatedUserRow = makeUserRow({ id: 5, role: "ADMIN" });
 
@@ -566,5 +586,106 @@ describe("PATCH /api/admin/users/:userId/role", () => {
     expect(res.body).toHaveProperty("employeeCode");
     expect(res.body).toHaveProperty("department");
     expect(res.body).toHaveProperty("createdAt");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tests — POST /api/admin/users/create  (privilege-escalation guards)
+// ---------------------------------------------------------------------------
+// These tests focus solely on role-restriction enforcement.
+// The route's role check fires before any DB or Clerk call, so no additional
+// mocking is needed for the 403 cases.
+// ---------------------------------------------------------------------------
+
+describe("POST /api/admin/users/create — caller-role restrictions", () => {
+  const VALID_BODY = {
+    email: "newuser@test.com",
+    password: "TestPass123",
+    fullName: "New User",
+    role: "EMPLOYEE",
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.authenticated = true;
+    state.requestingUser = {
+      id: 1,
+      role: "ADMIN",
+      clerkUserId: "test_clerk_admin",
+      fullName: "Admin User",
+      email: "admin@test.com",
+      employeeCode: "EMP001",
+      department: "IT",
+      position: "Admin",
+      phone: null,
+      avatarUrl: null,
+      languagePreference: null,
+      defaultExchangeRates: null,
+      createdAt: "2025-01-01T00:00:00Z",
+    };
+  });
+
+  it("ADMIN creating SUPER_ADMIN → 403 (privilege escalation blocked)", async () => {
+    const res = await request(app)
+      .post("/api/admin/users/create")
+      .send({ ...VALID_BODY, role: "SUPER_ADMIN" });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBeTruthy();
+  });
+
+  it("ADMIN creating ADMIN → 403 (privilege escalation blocked)", async () => {
+    const res = await request(app)
+      .post("/api/admin/users/create")
+      .send({ ...VALID_BODY, role: "ADMIN" });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBeTruthy();
+  });
+
+  it("ADMIN creating EMPLOYEE → not 403 (role is permitted)", async () => {
+    // The request will fail further down (DB/Clerk mocks return nothing),
+    // but it must NOT be rejected at the role-authorization step.
+    const res = await request(app)
+      .post("/api/admin/users/create")
+      .send({ ...VALID_BODY, role: "EMPLOYEE" });
+
+    expect(res.status).not.toBe(403);
+  });
+
+  it("ADMIN creating PRESIDENT → not 403 (role is permitted)", async () => {
+    const res = await request(app)
+      .post("/api/admin/users/create")
+      .send({ ...VALID_BODY, role: "PRESIDENT" });
+
+    expect(res.status).not.toBe(403);
+  });
+
+  it("ADMIN creating FINANCE → not 403 (role is permitted)", async () => {
+    const res = await request(app)
+      .post("/api/admin/users/create")
+      .send({ ...VALID_BODY, role: "FINANCE" });
+
+    expect(res.status).not.toBe(403);
+  });
+
+  it("SUPER_ADMIN creating ADMIN → not 403 (SUPER_ADMIN may assign any role)", async () => {
+    state.requestingUser = { ...state.requestingUser, role: "SUPER_ADMIN" };
+
+    const res = await request(app)
+      .post("/api/admin/users/create")
+      .send({ ...VALID_BODY, role: "ADMIN" });
+
+    expect(res.status).not.toBe(403);
+  });
+
+  it("SUPER_ADMIN creating SUPER_ADMIN → not 403 (SUPER_ADMIN may assign any role)", async () => {
+    state.requestingUser = { ...state.requestingUser, role: "SUPER_ADMIN" };
+
+    const res = await request(app)
+      .post("/api/admin/users/create")
+      .send({ ...VALID_BODY, role: "SUPER_ADMIN" });
+
+    expect(res.status).not.toBe(403);
   });
 });

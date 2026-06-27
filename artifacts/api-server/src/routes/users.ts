@@ -240,8 +240,13 @@ router.post("/admin/users/create", requireAuth, requireAdmin, async (req: Reques
     res.status(400).json({ error: "fullName is required" });
     return;
   }
-  if (typeof role !== "string" || !SUPER_ADMIN_ASSIGNABLE_ROLES.has(role)) {
-    res.status(400).json({ error: "role is invalid" });
+  const callerRole = req.appUser!.role;
+  const allowedRoles: readonly string[] =
+    callerRole === "SUPER_ADMIN"
+      ? ["EMPLOYEE", "PRESIDENT", "FINANCE", "ADMIN", "SUPER_ADMIN"]
+      : ["EMPLOYEE", "PRESIDENT", "FINANCE"];
+  if (typeof role !== "string" || !allowedRoles.includes(role)) {
+    res.status(403).json({ error: "ທ່ານບໍ່ມີສິດສ້າງຜູ້ໃຊ້ບົດບາດນີ້" });
     return;
   }
   const levelId = employeeLevelId == null ? null : Number(employeeLevelId);
@@ -547,9 +552,11 @@ router.patch(
     }
     const { role } = req.body as { role?: unknown };
     const isSA = req.appUser!.role === "SUPER_ADMIN";
-    const allowedSet = isSA ? SUPER_ADMIN_ASSIGNABLE_ROLES : ALLOWED_ROLES;
-    if (typeof role !== "string" || !allowedSet.has(role)) {
-      res.status(400).json({ error: isSA ? "role must be EMPLOYEE, MANAGER, FINANCE, ADMIN, or SUPER_ADMIN" : "role must be EMPLOYEE, MANAGER, FINANCE, or ADMIN" });
+    const allowedSet: readonly string[] = isSA
+      ? ["EMPLOYEE", "PRESIDENT", "FINANCE", "ADMIN", "SUPER_ADMIN"]
+      : ["EMPLOYEE", "PRESIDENT", "FINANCE"];
+    if (typeof role !== "string" || !allowedSet.includes(role)) {
+      res.status(403).json({ error: "ທ່ານບໍ່ມີສິດມອບໝາຍບົດບາດນີ້" });
       return;
     }
     if (role !== "ADMIN" && role !== "SUPER_ADMIN") {
