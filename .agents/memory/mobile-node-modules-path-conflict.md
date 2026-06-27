@@ -11,3 +11,5 @@ The mobile artifact's service paths must NOT include `/node_modules/`. Keep only
 **How to apply:** If the web app ever shows a blank/white screen with "Failed to load module script: text/html" in the console, check all artifact.toml `paths` arrays for a `/node_modules/` entry. Remove it from the mobile artifact.
 
 Correct mobile artifact paths: `paths = [ "/mobile/" ]`
+
+**Recurrence note:** This has regressed at least twice — `/node_modules/` keeps getting re-added to the mobile artifact to fix a mobile-canvas white screen, which then breaks the web app. NEVER add `/node_modules/` to the mobile paths; find another fix for the mobile canvas issue. Edit via `verifyAndReplaceArtifactToml` (temp file + replace), not in place, then restart the `artifacts/expense-tracker: web` workflow.
