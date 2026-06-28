@@ -727,4 +727,464 @@ describe("external-user trip flow", () => {
       expect(res.status).toBe(404);
     });
   });
+
+  // -------------------------------------------------------------------------
+  // Edit an external expense (PATCH /api/external/expenses/:expenseId)
+  // -------------------------------------------------------------------------
+
+  describe("PATCH /api/external/expenses/:expenseId", () => {
+    // Create a trip and record a single 10 USD expense on the first activity
+    // (rate 20000 → 200000 LAK). Returns the trip id + the stored expense row.
+    async function seedExpense() {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          activityId: state.store.activitiesTable[0].id,
+          category: "Taxi",
+          expenseDate: "2026-03-02",
+          amountPaid: 10,
+          currency: "USD",
+        });
+      return { tripId, expense: state.store.dailyExpensesTable[0] };
+    }
+
+    it("rejects a non-external (employee) account", async () => {
+      const { expense } = await seedExpense();
+      asEmployee();
+      const res = await request(app)
+        .patch(`/api/external/expenses/${expense.id}`)
+        .send({ amountPaid: 25 });
+      expect(res.status).toBe(403);
+      // Unchanged.
+      expect(state.store.dailyExpensesTable[0].amountPaid).toBe(10);
+    });
+
+    it("recomputes amountLak from a new amount, keeping the existing rate", async () => {
+      const { expense } = await seedExpense();
+
+      const res = await request(app)
+        .patch(`/api/external/expenses/${expense.id}`)
+        .send({ amountPaid: 25 });
+
+      expect(res.status).toBe(200);
+      const updated = state.store.dailyExpensesTable[0];
+      expect(updated.amountPaid).toBe(25);
+      // currency unchanged → existing rate (20000) is reused.
+      expect(updated.exchangeRate).toBe(20000);
+      expect(updated.amountLak).toBe(500000);
+    });
+
+    it("re-derives the rate from the trip when only the currency changes", async () => {
+      const { expense } = await seedExpense();
+
+      const res = await request(app)
+        .patch(`/api/external/expenses/${expense.id}`)
+        .send({ currency: "THB" });
+
+      expect(res.status).toBe(200);
+      const updated = state.store.dailyExpensesTable[0];
+      // THB trip rate = 600, amount stays 10 → 6000 LAK.
+      expect(updated.currency).toBe("THB");
+      expect(updated.exchangeRate).toBe(600);
+      expect(updated.amountLak).toBe(6000);
+    });
+
+    it("honours an explicit exchange rate over the trip/existing rate", async () => {
+      const { expense } = await seedExpense();
+
+      const res = await request(app)
+        .patch(`/api/external/expenses/${expense.id}`)
+        .send({ amountPaid: 5, currency: "USD", exchangeRate: 21000 });
+
+      expect(res.status).toBe(200);
+      const updated = state.store.dailyExpensesTable[0];
+      expect(updated.exchangeRate).toBe(21000);
+      expect(updated.amountLak).toBe(105000);
+    });
+
+    it("re-links the expense to a different activity of the same trip", async () => {
+      const { expense } = await seedExpense();
+      const mealsId = state.store.activitiesTable[1].id;
+      expect(expense.activityId).not.toBe(mealsId);
+
+      const res = await request(app)
+        .patch(`/api/external/expenses/${expense.id}`)
+        .send({ activityId: mealsId });
+
+      expect(res.status).toBe(200);
+      expect(state.store.dailyExpensesTable[0].activityId).toBe(mealsId);
+    });
+
+    it("detaches the expense when activityId is set to null", async () => {
+      const { expense } = await seedExpense();
+      expect(expense.activityId).not.toBeNull();
+
+      const res = await request(app)
+        .patch(`/api/external/expenses/${expense.id}`)
+        .send({ activityId: null });
+
+      expect(res.status).toBe(200);
+      expect(state.store.dailyExpensesTable[0].activityId).toBeNull();
+    });
+
+    it("rejects re-linking to an activity from another trip", async () => {
+      const { expense, tripId } = await seedExpense();
+      state.store.activitiesTable.push({
+        id: 999,
+        tripId: tripId + 1,
+        name: "Foreign",
+        plannedAmount: 0,
+      });
+
+      const res = await request(app)
+        .patch(`/api/external/expenses/${expense.id}`)
+        .send({ activityId: 999 });
+
+      expect(res.status).toBe(400);
+    });
+
+    it("returns 404 for an expense that does not exist", async () => {
+      const res = await request(app)
+        .patch("/api/external/expenses/123456")
+        .send({ amountPaid: 1 });
+      expect(res.status).toBe(404);
+    });
+
+    it("returns 404 when the expense belongs to another user's trip", async () => {
+      state.store.tripsTable.push({
+        id: 60,
+        ownerId: 2,
+        deletedAt: null,
+        tripName: "Other",
+        startDate: "2026-03-01",
+        exchangeRates: [],
+      });
+      state.store.dailyExpensesTable.push({
+        id: 600,
+        tripId: 60,
+        activityId: null,
+        deletedAt: null,
+        description: "Theirs",
+        amountPaid: 5,
+        currency: "LAK",
+        exchangeRate: 1,
+        amountLak: 5,
+      });
+
+      const res = await request(app)
+        .patch("/api/external/expenses/600")
+        .send({ amountPaid: 99 });
+
+      expect(res.status).toBe(404);
+      // Untouched.
+      expect(state.store.dailyExpensesTable[0].amountPaid).toBe(5);
+    });
+
+    it("preserves attachments when the update omits the attachments field", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Hotel",
+          expenseDate: "2026-03-02",
+          amountPaid: 100000,
+          currency: "LAK",
+          attachments: [
+            { fileType: "image", fileUrl: "/objects/uploads/1/keep.jpg" },
+          ],
+        });
+      const expense = state.store.dailyExpensesTable[0];
+      expect(state.store.attachmentsTable).toHaveLength(1);
+
+      const res = await request(app)
+        .patch(`/api/external/expenses/${expense.id}`)
+        .send({ amountPaid: 120000 });
+
+      expect(res.status).toBe(200);
+      // Attachments untouched because the field was omitted.
+      expect(state.store.attachmentsTable).toHaveLength(1);
+      expect(state.store.attachmentsTable[0].fileUrl).toBe(
+        "/objects/uploads/1/keep.jpg",
+      );
+    });
+
+    it("replaces attachments (owner-scoped) when the field is provided", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Hotel",
+          expenseDate: "2026-03-02",
+          amountPaid: 100000,
+          currency: "LAK",
+          attachments: [
+            { fileType: "image", fileUrl: "/objects/uploads/1/old.jpg" },
+          ],
+        });
+      const expense = state.store.dailyExpensesTable[0];
+
+      const res = await request(app)
+        .patch(`/api/external/expenses/${expense.id}`)
+        .send({
+          attachments: [
+            { fileType: "image", fileUrl: "/objects/uploads/1/new.jpg" },
+            // Different owner → filtered out.
+            { fileType: "image", fileUrl: "/objects/uploads/2/intruder.jpg" },
+          ],
+        });
+
+      expect(res.status).toBe(200);
+      expect(state.store.attachmentsTable).toHaveLength(1);
+      expect(state.store.attachmentsTable[0].fileUrl).toBe(
+        "/objects/uploads/1/new.jpg",
+      );
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Delete an external expense (DELETE /api/external/expenses/:expenseId)
+  // -------------------------------------------------------------------------
+
+  describe("DELETE /api/external/expenses/:expenseId", () => {
+    async function seedExpense() {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          activityId: state.store.activitiesTable[0].id,
+          category: "Taxi",
+          expenseDate: "2026-03-02",
+          amountPaid: 10,
+          currency: "USD",
+        });
+      return { tripId, expense: state.store.dailyExpensesTable[0] };
+    }
+
+    it("rejects a non-external (employee) account", async () => {
+      const { expense } = await seedExpense();
+      asEmployee();
+      const res = await request(app).delete(
+        `/api/external/expenses/${expense.id}`,
+      );
+      expect(res.status).toBe(403);
+      expect(state.store.dailyExpensesTable[0].deletedAt).toBeUndefined();
+    });
+
+    it("soft-deletes the expense so it drops out of the detail totals", async () => {
+      const { tripId, expense } = await seedExpense();
+
+      const del = await request(app).delete(
+        `/api/external/expenses/${expense.id}`,
+      );
+      expect(del.status).toBe(200);
+
+      // Row is retained but stamped with deletedAt + deletedById.
+      const row = state.store.dailyExpensesTable[0];
+      expect(row.deletedAt).toBeInstanceOf(Date);
+      expect(row.deletedById).toBe(1);
+
+      // It no longer appears in the detail view or actual total.
+      const detail = await request(app).get(`/api/external/trips/${tripId}`);
+      expect(detail.status).toBe(200);
+      expect(detail.body.expenses).toHaveLength(0);
+      expect(detail.body.summary.actualTotal).toBe(0);
+    });
+
+    it("returns 404 for an expense that does not exist", async () => {
+      const res = await request(app).delete("/api/external/expenses/123456");
+      expect(res.status).toBe(404);
+    });
+
+    it("returns 404 when the expense belongs to another user's trip", async () => {
+      state.store.tripsTable.push({
+        id: 70,
+        ownerId: 2,
+        deletedAt: null,
+        tripName: "Other",
+        startDate: "2026-03-01",
+        exchangeRates: [],
+      });
+      state.store.dailyExpensesTable.push({
+        id: 700,
+        tripId: 70,
+        activityId: null,
+        deletedAt: null,
+        description: "Theirs",
+        amountPaid: 5,
+        currency: "LAK",
+        exchangeRate: 1,
+        amountLak: 5,
+      });
+
+      const res = await request(app).delete("/api/external/expenses/700");
+      expect(res.status).toBe(404);
+      expect(state.store.dailyExpensesTable[0].deletedAt).toBeNull();
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Edit an external activity (PATCH /api/external/activities/:activityId)
+  // -------------------------------------------------------------------------
+
+  describe("PATCH /api/external/activities/:activityId", () => {
+    async function seedTrip() {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      return create.body.id as number;
+    }
+
+    it("rejects a non-external (employee) account", async () => {
+      await seedTrip();
+      const activity = state.store.activitiesTable[0];
+      asEmployee();
+      const res = await request(app)
+        .patch(`/api/external/activities/${activity.id}`)
+        .send({ name: "Hacked" });
+      expect(res.status).toBe(403);
+      expect(state.store.activitiesTable[0].name).toBe("Transport");
+    });
+
+    it("updates the name and planned amount", async () => {
+      await seedTrip();
+      const activity = state.store.activitiesTable[0];
+
+      const res = await request(app)
+        .patch(`/api/external/activities/${activity.id}`)
+        .send({ name: "Ground Transport", plannedAmount: 750000 });
+
+      expect(res.status).toBe(200);
+      const updated = state.store.activitiesTable[0];
+      expect(updated.name).toBe("Ground Transport");
+      expect(updated.plannedAmount).toBe(750000);
+    });
+
+    it("returns 404 for an activity that does not exist", async () => {
+      const res = await request(app)
+        .patch("/api/external/activities/123456")
+        .send({ name: "Nope" });
+      expect(res.status).toBe(404);
+    });
+
+    it("returns 404 when the activity belongs to another user's trip", async () => {
+      state.store.tripsTable.push({
+        id: 80,
+        ownerId: 2,
+        deletedAt: null,
+        tripName: "Other",
+        startDate: "2026-03-01",
+        exchangeRates: [],
+      });
+      state.store.activitiesTable.push({
+        id: 800,
+        tripId: 80,
+        name: "Theirs",
+        plannedAmount: 0,
+      });
+
+      const res = await request(app)
+        .patch("/api/external/activities/800")
+        .send({ name: "Hijacked" });
+
+      expect(res.status).toBe(404);
+      expect(state.store.activitiesTable[0].name).toBe("Theirs");
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Delete an external activity (DELETE /api/external/activities/:activityId)
+  // -------------------------------------------------------------------------
+
+  describe("DELETE /api/external/activities/:activityId", () => {
+    it("rejects a non-external (employee) account", async () => {
+      await request(app).post("/api/external/trips").send(VALID_TRIP);
+      const activity = state.store.activitiesTable[0];
+      asEmployee();
+      const res = await request(app).delete(
+        `/api/external/activities/${activity.id}`,
+      );
+      expect(res.status).toBe(403);
+      expect(state.store.activitiesTable).toHaveLength(2);
+    });
+
+    it("deletes the activity and detaches (does not delete) its expenses", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+      const activity = state.store.activitiesTable[0];
+
+      // Record an expense linked to the activity we are about to delete.
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          activityId: activity.id,
+          category: "Taxi",
+          expenseDate: "2026-03-02",
+          amountPaid: 10,
+          currency: "USD",
+        });
+
+      const del = await request(app).delete(
+        `/api/external/activities/${activity.id}`,
+      );
+      expect(del.status).toBe(200);
+
+      // Activity is gone, but its expense survives with activityId nulled out.
+      expect(
+        state.store.activitiesTable.find((a) => a.id === activity.id),
+      ).toBeUndefined();
+      const expense = state.store.dailyExpensesTable[0];
+      expect(expense.activityId).toBeNull();
+
+      // Detail view still shows the expense as uncategorised (no activity).
+      const detail = await request(app).get(`/api/external/trips/${tripId}`);
+      expect(detail.status).toBe(200);
+      expect(detail.body.expenses).toHaveLength(1);
+      expect(detail.body.expenses[0].activityId).toBeNull();
+      expect(detail.body.expenses[0].activityName).toBeNull();
+      expect(detail.body.summary.actualTotal).toBe(200000);
+    });
+
+    it("returns 404 for an activity that does not exist", async () => {
+      const res = await request(app).delete("/api/external/activities/123456");
+      expect(res.status).toBe(404);
+    });
+
+    it("returns 404 when the activity belongs to another user's trip", async () => {
+      state.store.tripsTable.push({
+        id: 90,
+        ownerId: 2,
+        deletedAt: null,
+        tripName: "Other",
+        startDate: "2026-03-01",
+        exchangeRates: [],
+      });
+      state.store.activitiesTable.push({
+        id: 900,
+        tripId: 90,
+        name: "Theirs",
+        plannedAmount: 0,
+      });
+
+      const res = await request(app).delete("/api/external/activities/900");
+      expect(res.status).toBe(404);
+      expect(
+        state.store.activitiesTable.find((a) => a.id === 900),
+      ).toBeDefined();
+    });
+  });
 });
