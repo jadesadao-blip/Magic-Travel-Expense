@@ -452,7 +452,7 @@ describe("PATCH /api/trips/:tripId — per-diem regeneration uses external-guest
   it("regenerates a no-level manual-rate guest's per-diem row from perDiemRate (not zero)", async () => {
     // Domestic trip → the guest's manually-entered LAK rate is used directly.
     const domesticTrip = makeBaseTrip({
-      destination: "ນະຄອນຫຼວງວຽງຈັນ",
+      destination: "ຫຼວງພະບາງ",
       participants: [MANUAL_GUEST],
     });
     state.tripWithOwner = { trip: domesticTrip, ownerName: "Test User" };
@@ -463,7 +463,7 @@ describe("PATCH /api/trips/:tripId — per-diem regeneration uses external-guest
 
     const res = await request(app)
       .patch(PATCH_ROUTE)
-      .send({ destination: "ນະຄອນຫຼວງວຽງຈັນ", participants: [MANUAL_GUEST] });
+      .send({ destination: "ຫຼວງພະບາງ", participants: [MANUAL_GUEST] });
 
     expect(res.status).toBe(200);
     expect(state.deletedPerDiem).toBe(true);

@@ -352,7 +352,7 @@ function makeBaseTrip(overrides: Record<string, unknown> = {}) {
     id: 10,
     ownerId: 1,
     tripName: "Field Visit",
-    destination: "ນະຄອນຫຼວງວຽງຈັນ",
+    destination: "ຫຼວງພະບາງ",
     startDate: ORIGINAL_START,
     endDate: ORIGINAL_END,
     baseCurrency: "LAK",
