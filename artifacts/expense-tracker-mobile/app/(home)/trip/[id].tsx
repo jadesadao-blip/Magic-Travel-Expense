@@ -1517,10 +1517,10 @@ export default function TripDetailScreen() {
               <LongPressHint colors={colors} />
               {timeline.map((day) => {
                 return (
-                  <View key={day.dayNumber} style={s.dayBlock}>
+                  <View key={day.dayNumber} style={s.dayBlock} testID={`timeline-day-${day.dayNumber}`}>
                     <View style={s.dayHeader}>
                       <View style={s.dayPill}>
-                        <Text style={s.dayNum}>{day.dayNumber === 0 ? tripDetail.advancePayment : tripDetail.dayLabel(day.dayNumber)}</Text>
+                        <Text style={s.dayNum} testID={`timeline-day-label-${day.dayNumber}`}>{day.dayNumber === 0 ? tripDetail.advancePayment : tripDetail.dayLabel(day.dayNumber)}</Text>
                       </View>
                       <Text style={s.dayDate}>{formatLocalDate(day.date)}</Text>
                       <Text style={s.dayTotal}>

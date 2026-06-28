@@ -924,7 +924,7 @@ export default function TripSummaryScreen() {
               ? day.expenses.filter((exp) => (exp.categoryName ?? strings.other) === activeCategory)
               : day.expenses;
             return (
-              <View key={day.dayNumber}>
+              <View key={day.dayNumber} testID={`summary-day-${day.dayNumber}`}>
                 {i > 0 && <View style={s.divider} />}
                 <TouchableOpacity
                   activeOpacity={0.7}

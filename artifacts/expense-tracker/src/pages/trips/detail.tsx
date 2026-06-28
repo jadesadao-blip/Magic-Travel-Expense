@@ -2385,6 +2385,7 @@ export default function TripDetail() {
                   <button
                     key={d.dayNumber}
                     onClick={() => setExpFilterDay((n) => (n === d.dayNumber ? null : d.dayNumber))}
+                    data-testid={`exp-filter-day-${d.dayNumber}`}
                     className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-medium border transition-colors ${
                       expFilterDay === d.dayNumber
                         ? "border-primary text-primary bg-primary/10"
@@ -2454,7 +2455,7 @@ export default function TripDetail() {
               }[dayStatus];
 
               return (
-                <div key={day.dayNumber} className="space-y-2.5">
+                <div key={day.dayNumber} data-testid={`timeline-day-${day.dayNumber}`} className="space-y-2.5">
                   {/* Day header — sticky */}
                   <div className="flex justify-between items-center sticky top-[68px] bg-background/95 py-2 z-10 backdrop-blur-sm border-b border-border/20">
                     <div className="flex items-center gap-2">
