@@ -123,6 +123,20 @@ function isAdvanceCash(name: string | null | undefined): boolean {
   return name === "ເງິນແຮ" || name.startsWith("V.");
 }
 
+// Relative tolerance for the over-budget (ເກີນງົບ) comparison. Auto per-diem
+// actuals are converted at the trip's live USD rate while a category's
+// allocation is stored in LAK at the rateSnapshot from the last plan save; the
+// normal edit flow re-snapshots at that same rate, so equal amounts should
+// match exactly, but residual rounding can leave the actual a few LAK over and
+// falsely flag the category. A 1% tolerance absorbs that rounding gap without
+// masking a genuine overspend. Must stay in sync with the server helper in
+// artifacts/api-server/src/lib/budgetOverage.ts.
+const OVER_BUDGET_TOLERANCE = 0.01;
+
+function isOverBudget(allocatedLak: number, actualLak: number): boolean {
+  return actualLak - allocatedLak > allocatedLak * OVER_BUDGET_TOLERANCE;
+}
+
 function StatusBadge({ status }: { status: string }) {
   const configs: Record<string, { label: string; className: string }> = {
     DRAFT:     { label: "ຮ່າງ",           className: "bg-muted/70 text-muted-foreground border-muted-foreground/30" },
@@ -500,7 +514,7 @@ export default function TripDetail() {
   const overBudgetCategoryIds = useMemo(() => {
     const s = new Set<number>();
     (trip?.categories ?? []).forEach((cat) => {
-      if (cat.spentAmount > cat.allocatedAmountLak) {
+      if (isOverBudget(cat.allocatedAmountLak, cat.spentAmount)) {
         s.add(cat.id);
       }
     });
@@ -1367,7 +1381,7 @@ export default function TripDetail() {
       {/* ── Over-budget warning banner ── */}
       {(() => {
         const overBudgetCats = (trip.categories ?? []).filter(
-          (cat) => cat.spentAmount > cat.allocatedAmountLak,
+          (cat) => isOverBudget(cat.allocatedAmountLak, cat.spentAmount),
         );
         if (overBudgetCats.length === 0) return null;
         return (

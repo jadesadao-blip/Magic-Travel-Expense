@@ -60,3 +60,4 @@
 - [User name fields](user-name-fields.md) — gender+first/last/nick added; fullName KEPT, auto-composed from first+last; per-diem prefers stored gender.
 - [spentByCategories per-person redistribution](spentbycategories-query-shape.md) — no longer a GROUP BY; reads budget rows + individual expenses, redistributes per person/room; mocks must serve both query shapes + flight modal must send roomOccupants.
 - [Trip participant gender/nickName enrichment](trip-participant-enrichment.md) — participant JSON snapshot only carries userName; gender/nickName must be enriched server-side at GET /trips/:id from users table, then surfaced via formatParticipantName.
+- [Per-diem regen tests Vientiane skip](perdiem-regen-tests-vientiane-skip.md) — update-trip-active-*-perdiem tests fail (insert never fires) because fixtures use Vientiane Capital dest which generator skips; not caused by budget/ledger edits.

@@ -697,15 +697,16 @@ describe("POST /api/trips/:tripId/expenses", () => {
     state.expenseRow = makeExpenseRow({ categoryId: 5 });
     state.categoryName = "Entertainment";
     state.hasCategoryId = true;
-    // 503 000 spent on 500 000 allocated → overage 3 000 / 500 000 = 0.60 %
-    state.spentCategoryRows = [{ categoryId: 5, total: 503000 }];
+    // 507 500 spent on 500 000 allocated → overage 7 500 / 500 000 = 1.50 %
+    // (above the 1% rounding tolerance, and a non-integer percentage)
+    state.spentCategoryRows = [{ categoryId: 5, total: 507500 }];
 
     const res = await request(app)
       .post(BASE_ROUTE)
       .send({ ...VALID_BODY, categoryId: 5 });
 
     expect(res.status).toBe(201);
-    expect(res.body.budgetWarning.overagePercent).toBe(0.6);
+    expect(res.body.budgetWarning.overagePercent).toBe(1.5);
   });
 
   it("reports overagePercent=100 when the category has zero allocated budget (zero-allocation edge case)", async () => {

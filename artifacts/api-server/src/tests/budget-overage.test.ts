@@ -13,7 +13,42 @@ import { describe, it, expect } from "vitest";
 import {
   computeBudgetWarning,
   computeBudgetSummary,
+  isOverBudget,
 } from "../lib/budgetOverage";
+
+// ---------------------------------------------------------------------------
+// isOverBudget — relative rounding tolerance
+// ---------------------------------------------------------------------------
+
+describe("isOverBudget", () => {
+  it("is false when actual equals allocated", () => {
+    expect(isOverBudget(5_000_000, 5_000_000)).toBe(false);
+  });
+
+  it("is false when actual is under allocated", () => {
+    expect(isOverBudget(5_000_000, 4_000_000)).toBe(false);
+  });
+
+  it("is false for a tiny rounding gap within the 1% tolerance", () => {
+    // 4 200 000 budget, 4 200 030 actual (≈0.0007% over) — must NOT flag.
+    expect(isOverBudget(4_200_000, 4_200_030)).toBe(false);
+  });
+
+  it("is false just below the 1% tolerance boundary", () => {
+    // 0.9% over → within tolerance.
+    expect(isOverBudget(1_000_000, 1_009_000)).toBe(false);
+  });
+
+  it("is true for a genuine overspend beyond the 1% tolerance", () => {
+    // 5% over → flagged.
+    expect(isOverBudget(1_000_000, 1_050_000)).toBe(true);
+  });
+
+  it("flags any positive actual when allocation is zero", () => {
+    expect(isOverBudget(0, 1)).toBe(true);
+    expect(isOverBudget(0, 0)).toBe(false);
+  });
+});
 
 // ---------------------------------------------------------------------------
 // computeBudgetWarning

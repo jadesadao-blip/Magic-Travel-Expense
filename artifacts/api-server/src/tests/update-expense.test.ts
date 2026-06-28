@@ -931,15 +931,16 @@ describe("PATCH /api/expenses/:expenseId", () => {
     state.updatedExpenseRow = makeExpenseRow({ categoryId: 5, description: "Updated lunch" });
     state.hasCategoryId = true;
     state.categoryName = "Entertainment";
-    // 503 000 spent on 500 000 allocated → overage 3 000 / 500 000 = 0.60 %
-    state.spentCategoryRows = [{ categoryId: 5, total: 503000 }];
+    // 507 500 spent on 500 000 allocated → overage 7 500 / 500 000 = 1.50 %
+    // (above the 1% rounding tolerance, and a non-integer percentage)
+    state.spentCategoryRows = [{ categoryId: 5, total: 507500 }];
 
     const res = await request(app)
       .patch(PATCH_ROUTE)
       .send({ description: "Updated lunch" });
 
     expect(res.status).toBe(200);
-    expect(res.body.budgetWarning.overagePercent).toBe(0.6);
+    expect(res.body.budgetWarning.overagePercent).toBe(1.5);
   });
 
   it("reports overagePercent=100 when the category has zero allocation and any spend exists", async () => {

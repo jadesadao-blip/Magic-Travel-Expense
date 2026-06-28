@@ -10,6 +10,7 @@ import {
 } from "@workspace/db";
 import { isExpenseDateOutsideRange } from "./dateValidation";
 import { logger } from "./logger";
+import { isOverBudget } from "./budgetOverage";
 
 type ExchangeRates = { currency: string; rate: number }[];
 
@@ -324,7 +325,7 @@ export async function topCategoryByTrips(
       result.set(cat.tripId, {
         categoryName: cat.categoryName,
         pct: Math.round(pct),
-        over: spent > allocatedLak,
+        over: isOverBudget(allocatedLak, spent),
       });
     }
   }
@@ -492,7 +493,7 @@ export async function getOverBudgetTripIds(): Promise<number[]> {
   for (const cat of cats) {
     const allocatedLak = Number(cat.allocatedAmount) * (cat.rateSnapshot ?? 1);
     const actualLak = spentMap.get(`${cat.tripId}:${cat.id}`) ?? 0;
-    if (actualLak > allocatedLak) {
+    if (isOverBudget(allocatedLak, actualLak)) {
       overBudgetIds.add(cat.tripId);
     }
   }
@@ -540,7 +541,7 @@ export async function hasOverBudgetByTrips(
   for (const cat of cats) {
     const allocatedLak = Number(cat.allocatedAmount) * (cat.rateSnapshot ?? 1);
     const actualLak = spentMap.get(`${cat.tripId}:${cat.id}`) ?? 0;
-    if (actualLak > allocatedLak) {
+    if (isOverBudget(allocatedLak, actualLak)) {
       result.set(cat.tripId, true);
     } else if (!result.has(cat.tripId)) {
       result.set(cat.tripId, false);
