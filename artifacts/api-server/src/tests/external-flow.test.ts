@@ -830,6 +830,139 @@ describe("external-user trip flow", () => {
   });
 
   // -------------------------------------------------------------------------
+  // Edit a trip's exchange rates (PATCH /api/external/trips/:tripId)
+  // -------------------------------------------------------------------------
+
+  describe("PATCH /api/external/trips/:tripId", () => {
+    async function createTrip() {
+      const res = await request(app).post("/api/external/trips").send(VALID_TRIP);
+      return res.body.id as number;
+    }
+
+    it("updates the trip's exchange rates and echoes them back", async () => {
+      const tripId = await createTrip();
+
+      const res = await request(app)
+        .patch(`/api/external/trips/${tripId}`)
+        .send({
+          exchangeRates: [
+            { currency: "USD", rate: 21500 },
+            { currency: "THB", rate: 640 },
+          ],
+        });
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+
+      // Persisted on the trip row.
+      const tripRow = state.store.tripsTable.find((t) => t.id === tripId)!;
+      expect(tripRow.exchangeRates).toEqual([
+        { currency: "USD", rate: 21500 },
+        { currency: "THB", rate: 640 },
+      ]);
+
+      // Surfaced by the detail endpoint.
+      const detail = await request(app).get(`/api/external/trips/${tripId}`);
+      expect(detail.status).toBe(200);
+      expect(detail.body.trip.exchangeRates).toEqual([
+        { currency: "USD", rate: 21500 },
+        { currency: "THB", rate: 640 },
+      ]);
+    });
+
+    it("does not restate already-recorded expenses (only future ones use the new rate)", async () => {
+      const tripId = await createTrip();
+      const transportId = state.store.activitiesTable[0].id;
+
+      // Recorded at the original rate (USD 20000 → 200000 LAK).
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          activityId: transportId,
+          category: "Taxi",
+          expenseDate: "2026-03-02",
+          amountPaid: 10,
+          currency: "USD",
+        });
+      const before = state.store.dailyExpensesTable[0];
+
+      const res = await request(app)
+        .patch(`/api/external/trips/${tripId}`)
+        .send({ exchangeRates: [{ currency: "USD", rate: 25000 }] });
+      expect(res.status).toBe(200);
+
+      // The pre-existing expense keeps its frozen rate + LAK.
+      expect(before.exchangeRate).toBe(20000);
+      expect(before.amountLak).toBe(200000);
+
+      // A new expense recorded after the change uses the updated rate.
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          activityId: transportId,
+          category: "Taxi",
+          expenseDate: "2026-03-03",
+          amountPaid: 10,
+          currency: "USD",
+        });
+      const after =
+        state.store.dailyExpensesTable[state.store.dailyExpensesTable.length - 1];
+      expect(after.exchangeRate).toBe(25000);
+      expect(after.amountLak).toBe(250000);
+    });
+
+    it("rejects a non-external (employee) account with 403", async () => {
+      const tripId = await createTrip();
+      asEmployee();
+      const res = await request(app)
+        .patch(`/api/external/trips/${tripId}`)
+        .send({ exchangeRates: [{ currency: "USD", rate: 21000 }] });
+      expect(res.status).toBe(403);
+    });
+
+    it("returns 404 for a trip that does not exist", async () => {
+      const res = await request(app)
+        .patch("/api/external/trips/9999")
+        .send({ exchangeRates: [{ currency: "USD", rate: 21000 }] });
+      expect(res.status).toBe(404);
+    });
+
+    it("returns 404 when the trip is owned by another user", async () => {
+      state.store.tripsTable.push({
+        id: 77,
+        ownerId: 2,
+        deletedAt: null,
+        tripName: "Someone Else",
+        startDate: "2026-03-01",
+        exchangeRates: [],
+      });
+
+      const res = await request(app)
+        .patch("/api/external/trips/77")
+        .send({ exchangeRates: [{ currency: "USD", rate: 21000 }] });
+      expect(res.status).toBe(404);
+      // The other user's rates are untouched.
+      const tripRow = state.store.tripsTable.find((t) => t.id === 77)!;
+      expect(tripRow.exchangeRates).toEqual([]);
+    });
+
+    it("returns 400 when a rate is non-positive", async () => {
+      const tripId = await createTrip();
+      const res = await request(app)
+        .patch(`/api/external/trips/${tripId}`)
+        .send({ exchangeRates: [{ currency: "USD", rate: 0 }] });
+      expect(res.status).toBe(400);
+    });
+
+    it("returns 400 when exchangeRates is missing", async () => {
+      const tripId = await createTrip();
+      const res = await request(app)
+        .patch(`/api/external/trips/${tripId}`)
+        .send({});
+      expect(res.status).toBe(400);
+    });
+  });
+
+  // -------------------------------------------------------------------------
   // Edit an external expense (PATCH /api/external/expenses/:expenseId)
   // -------------------------------------------------------------------------
 
@@ -2002,14 +2135,18 @@ describe("external-user trip flow", () => {
         currency: "THB",
       }); // 100 * 600 = 60000
 
-      // --- Change the trip's exchange rates AFTER the fact. External trips have
-      // no rate-edit endpoint, so mutate the stateful store the way the running
-      // app would have persisted an updated exchangeRates list.
-      const tripRow = state.store.tripsTable.find((t) => t.id === tripId)!;
-      tripRow.exchangeRates = [
-        { currency: "USD", rate: 21000 },
-        { currency: "THB", rate: 650 },
-      ];
+      // --- Change the trip's exchange rates AFTER the fact via the rate-edit
+      // endpoint, persisting an updated exchangeRates list the same way the
+      // running app would.
+      const patch = await request(app)
+        .patch(`/api/external/trips/${tripId}`)
+        .send({
+          exchangeRates: [
+            { currency: "USD", rate: 21000 },
+            { currency: "THB", rate: 650 },
+          ],
+        });
+      expect(patch.status).toBe(200);
 
       // Record a NEW expense after the rate change — it must use the new rate.
       const e3 = await record({

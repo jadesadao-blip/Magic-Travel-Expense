@@ -17,6 +17,8 @@ import {
 import {
   CreateExternalTripBody,
   CreateExternalTripResponse,
+  UpdateExternalTripParams,
+  UpdateExternalTripBody,
   ListExternalTripsResponse,
   GetExternalTripParams,
   GetExternalTripResponse,
@@ -459,6 +461,39 @@ router.get(
         },
       }),
     );
+  },
+);
+
+router.patch(
+  "/external/trips/:tripId",
+  requireAuth,
+  requireExternal,
+  async (req, res): Promise<void> => {
+    const params = UpdateExternalTripParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const body = UpdateExternalTripBody.safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ error: body.error.message });
+      return;
+    }
+    const trip = await loadOwnedTrip(params.data.tripId, req.appUser!.id);
+    if (!trip) {
+      res.status(404).json({ error: "Trip not found" });
+      return;
+    }
+
+    // Only the rate table is editable here. Already-recorded expenses keep
+    // their frozen exchangeRate/amountLak (no restatement); the new rates apply
+    // solely to expenses recorded after this change.
+    await db
+      .update(tripsTable)
+      .set({ exchangeRates: body.data.exchangeRates })
+      .where(eq(tripsTable.id, trip.id));
+
+    res.json(ExternalMutationResponse.parse({ success: true }));
   },
 );
 

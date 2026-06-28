@@ -121,6 +121,14 @@ export const CreateExternalTripResponse = zod.object({
   id: zod.number(),
 });
 
+export const UpdateExternalTripParams = zod.object({
+  tripId: zod.coerce.number(),
+});
+
+export const UpdateExternalTripBody = zod.object({
+  exchangeRates: zod.array(ExternalExchangeRate),
+});
+
 export const ExternalTripListItem = zod.object({
   id: zod.number(),
   tripName: zod.string(),
