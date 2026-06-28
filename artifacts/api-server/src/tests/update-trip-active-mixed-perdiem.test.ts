@@ -52,6 +52,7 @@
 import type { DbMockModule } from "./helpers/dbMock";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import request from "supertest";
+import { VIENTIANE_CAPITAL } from "../constants/destinations";
 
 // ---------------------------------------------------------------------------
 // Hoisted shared state
@@ -824,6 +825,49 @@ describe("PATCH /api/trips/:tripId — per-diem regeneration for ACTIVE trip wit
 
     expect(res.status).toBe(200);
     expect(state.callSequence).toEqual([]);
+    expect(state.insertedPerDiem).toBeNull();
+  });
+
+  // -------------------------------------------------------------------------
+  // Vientiane Capital: editing destination TO Vientiane Capital clears stale
+  // per-diem and generates none (domestic destination with no per-diem).
+  // -------------------------------------------------------------------------
+
+  it("editing destination TO Vientiane Capital deletes stale per-diem and generates none", async () => {
+    // Trip starts as an ordinary domestic trip (Luang Prabang) that HAS auto
+    // per-diem. The user edits its destination to Vientiane Capital — the one
+    // domestic destination that receives no per-diem (only advance cash).
+    //
+    // Route flow for PATCH /api/trips/:tripId (ACTIVE + plan edit):
+    //   deletePerDiemExpenses(id)  → clears any stale auto rows  (delete fires)
+    //   generatePerDiemExpenses(id) → re-reads the trip, sees destination is
+    //                                 Vientiane Capital, and early-returns 0
+    //                                 BEFORE any insert (isVientianeCapital guard
+    //                                 in perDiemExpenseGenerator.ts).
+    //
+    // So delete MUST fire (stale rows cleared) but NO insert may happen.
+    const updatedTrip = makeBaseTrip({ destination: VIENTIANE_CAPITAL });
+    // loadTripWithOwner returns the PRE-edit trip; the UPDATE … RETURNING merges
+    // the .set() values, and the generator re-reads the post-edit destination.
+    state.tripWithOwner = {
+      trip: makeBaseTrip(),
+      ownerName: "Trip Owner",
+    };
+    state.updatedTripRow = updatedTrip;
+    state.generatorTripRow = { ...updatedTrip };
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({
+        destination: VIENTIANE_CAPITAL,
+        participants: [EMPLOYEE_PARTICIPANT, GUEST_PARTICIPANT],
+      });
+
+    expect(res.status).toBe(200);
+
+    // Stale per-diem must be deleted, but the Vientiane Capital guard means no
+    // new rows are generated: only the delete fired — no insert.
+    expect(state.callSequence).toEqual(["delete:dailyExpensesTable"]);
     expect(state.insertedPerDiem).toBeNull();
   });
 });
