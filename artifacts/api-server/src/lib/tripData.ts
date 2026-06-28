@@ -93,17 +93,114 @@ export async function spentByCategories(
   tripId: number,
 ): Promise<Map<number, number>> {
   const map = new Map<number, number>();
-  const rows = await db
+
+  // Budget rows for the trip, indexed by category name. Per-person categories
+  // (flight/visa/per-diem) carry one row per traveller (sub-item = the name);
+  // accommodation carries one row per room (sub-item = the room's occupant
+  // names). We use these to attribute each expense to the right per-person /
+  // per-room row instead of dumping the whole amount on a single row.
+  const cats = await db
+    .select({
+      id: budgetCategoriesTable.id,
+      categoryName: budgetCategoriesTable.categoryName,
+      subItem: budgetCategoriesTable.subItem,
+    })
+    .from(budgetCategoriesTable)
+    .where(eq(budgetCategoriesTable.tripId, tripId));
+
+  const nameById = new Map<number, string>();
+  const rowsByName = new Map<string, { id: number; subItem: string | null }[]>();
+  for (const c of cats) {
+    nameById.set(c.id, c.categoryName);
+    const arr = rowsByName.get(c.categoryName) ?? [];
+    arr.push({ id: c.id, subItem: c.subItem });
+    rowsByName.set(c.categoryName, arr);
+  }
+
+  const expenses = await db
     .select({
       categoryId: dailyExpensesTable.categoryId,
-      total: sql<number>`coalesce(sum(${dailyExpensesTable.amountLak}), 0)`,
+      amountLak: dailyExpensesTable.amountLak,
+      roomOccupants: dailyExpensesTable.roomOccupants,
+      splitDetails: dailyExpensesTable.splitDetails,
     })
     .from(dailyExpensesTable)
-    .where(and(eq(dailyExpensesTable.tripId, tripId), isNull(dailyExpensesTable.deletedAt)))
-    .groupBy(dailyExpensesTable.categoryId);
-  for (const r of rows) {
-    if (r.categoryId != null) map.set(r.categoryId, Number(r.total));
+    .where(and(eq(dailyExpensesTable.tripId, tripId), isNull(dailyExpensesTable.deletedAt)));
+
+  const add = (catId: number | null, amt: number): void => {
+    if (catId == null) return;
+    map.set(catId, (map.get(catId) ?? 0) + amt);
+  };
+  // Bare name for matching: drop the per-diem " · 70%" marker and any "(...)".
+  const normName = (s: string): string =>
+    s
+      .replace(/\s*·\s*70%\s*$/u, "")
+      .replace(/\s*\([^)]*\)\s*$/u, "")
+      .trim()
+      .toLowerCase();
+  // Order-independent key for a set of occupant names.
+  const occKey = (names: string[]): string =>
+    names
+      .map((n) => n.trim().toLowerCase())
+      .filter((n) => n.length > 0)
+      .sort()
+      .join("|");
+
+  for (const e of expenses) {
+    const amt = Number(e.amountLak) || 0;
+    const catId = e.categoryId;
+    if (catId == null || amt === 0) {
+      add(catId, amt);
+      continue;
+    }
+    const catName = nameById.get(catId);
+    const rows = catName ? rowsByName.get(catName) : undefined;
+
+    // Single-row (or unknown) categories: attribute the whole amount as-is.
+    if (!rows || rows.length <= 1) {
+      add(catId, amt);
+      continue;
+    }
+
+    const isAccom = !!catName && catName.includes("ຄ່າທີ່ພັກ");
+    const occupants =
+      (e.roomOccupants as { userId: number | null; userName: string }[] | null) ?? null;
+    const split =
+      (e.splitDetails as
+        | { userId: number | null; userName: string; allocatedRate: number; allocatedAmountLak: number }[]
+        | null) ?? null;
+
+    // Accommodation: one budget row per ROOM. Attribute the whole expense to the
+    // room whose planned occupants match this expense's occupants.
+    if (isAccom && occupants && occupants.length > 0) {
+      const key = occKey(occupants.map((o) => o.userName));
+      const matched = rows.find(
+        (r) => r.subItem && occKey(r.subItem.split(",")) === key,
+      );
+      add(matched ? matched.id : catId, amt);
+      continue;
+    }
+
+    // Per-person categories (flight/visa): distribute each traveller's share
+    // (from the stored split details) to THEIR own budget row by name.
+    if (!isAccom && split && split.length > 0) {
+      let distributed = 0;
+      for (const s of split) {
+        const share = Number(s.allocatedAmountLak) || 0;
+        const row = rows.find(
+          (r) => r.subItem && normName(r.subItem) === normName(s.userName),
+        );
+        add(row ? row.id : catId, share);
+        distributed += share;
+      }
+      const leftover = amt - distributed;
+      if (Math.abs(leftover) > 0.005) add(catId, leftover);
+      continue;
+    }
+
+    add(catId, amt);
   }
+
   return map;
 }
 

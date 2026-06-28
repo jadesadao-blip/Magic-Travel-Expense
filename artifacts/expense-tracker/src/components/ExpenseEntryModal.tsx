@@ -587,7 +587,15 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
         remark: remark.trim() || undefined,
         attachments: attachments.length > 0 ? attachments.map((a) => a.attachment) : undefined,
         roomType: isAccommodationSelected ? roomType : undefined,
-        roomOccupants: isAccommodationSelected && roomOccupants.length > 0 ? roomOccupants : undefined,
+        roomOccupants:
+          (isAccommodationSelected || isPersonPickSelected) && roomOccupants.length > 0
+            ? roomOccupants
+            : undefined,
+        // Flight/visa/transport costs picked for several travellers are split
+        // evenly across them so each traveller's actual is attributed to their
+        // own budget row (accommodation keeps the default proportional split).
+        splitMethod:
+          isPersonPickSelected && roomOccupants.length > 0 ? "EQUAL" : undefined,
       },
     });
   }

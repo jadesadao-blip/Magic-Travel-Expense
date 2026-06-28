@@ -25,6 +25,16 @@ type Participant = {
   isExternalGuest?: boolean | null;
 };
 
+/** Normalise a per-diem budget sub-item to its bare traveller name for matching
+ * (strips the " · 70%" female-rate marker and any trailing "(...)" annotation). */
+function normalizePerDiemName(s: string | null | undefined): string {
+  return (s ?? "")
+    .replace(/\s*·\s*70%\s*$/u, "")
+    .replace(/\s*\([^)]*\)\s*$/u, "")
+    .trim()
+    .toLowerCase();
+}
+
 function inclusiveDays(startDate: string, endDate: string): number {
   const start = new Date(`${startDate}T00:00:00Z`);
   const end = new Date(`${endDate}T00:00:00Z`);
@@ -89,13 +99,26 @@ export async function generatePerDiemExpenses(
     .select({
       id: budgetCategoriesTable.id,
       categoryName: budgetCategoriesTable.categoryName,
+      subItem: budgetCategoriesTable.subItem,
     })
     .from(budgetCategoriesTable)
     .where(eq(budgetCategoriesTable.tripId, tripId));
-  const perDiemCategory = categoryRows.find((c) =>
+  const perDiemRows = categoryRows.filter((c) =>
     c.categoryName.toLowerCase().includes("ອັດຕາກິນ"),
   );
-  const categoryId = perDiemCategory?.id ?? null;
+  // Fallback used when a participant has no matching per-person budget row
+  // (e.g. an unnamed sub-item): keep the previous behaviour of attributing to
+  // the first per-diem row rather than dropping the expense's category link.
+  const fallbackCategoryId = perDiemRows[0]?.id ?? null;
+  // Each per-diem budget row is one traveller (sub-item = their name, optionally
+  // suffixed " · 70%" / "(...)"). Map normalised name → row id so every auto
+  // per-diem expense is attributed to THAT traveller's own budget row, instead
+  // of dumping every traveller's per-diem onto the first row.
+  const perDiemRowByName = new Map<string, number>();
+  for (const r of perDiemRows) {
+    const key = normalizePerDiemName(r.subItem);
+    if (key && !perDiemRowByName.has(key)) perDiemRowByName.set(key, r.id);
+  }
 
   // USD -> LAK rate from the trip's configured exchange rates.
   const usdEntry = (tripRow.exchangeRates ?? []).find(
@@ -270,9 +293,12 @@ export async function generatePerDiemExpenses(
 
     const description = `ອັດຕາກິນ (PRE) ${days} ວັນ`;
 
+    const perPersonCategoryId =
+      perDiemRowByName.get(normalizePerDiemName(userName)) ?? fallbackCategoryId;
+
     inserts.push({
       tripId,
-      categoryId,
+      categoryId: perPersonCategoryId,
       expenseDate: tripRow.startDate,
       description,
       amountPaid,

@@ -231,16 +231,35 @@ vi.mock("@workspace/db", () => ({
                 const offset = state.hasNoBillLimit ? 1 : 0;
                 const attachmentsCallNum = 3 + offset;
                 const categoryCallNum = 4 + offset;
-                const spentCallNum = 5 + offset;
-                const budgetAllocCallNum = 6 + offset;
+                // spentByCategories now issues TWO direct-await queries (budget
+                // rows then individual expense rows); the same-name allocation
+                // lookup therefore shifts one slot later.
+                const spentBudgetCallNum = 5 + offset;
+                const spentExpenseCallNum = 6 + offset;
+                const budgetAllocCallNum = 7 + offset;
 
                 if (state.selectCallCount === attachmentsCallNum) {
                   result = state.attachmentRowsAfterUpdate;
                 } else if (state.selectCallCount === categoryCallNum) {
                   result = state.categoryName ? [{ name: state.categoryName }] : [];
-                } else if (state.hasCategoryId && state.selectCallCount === spentCallNum) {
-                  // spentByCategories (consumed via .groupBy())
-                  result = state.spentCategoryRows;
+                } else if (state.hasCategoryId && state.selectCallCount === spentBudgetCallNum) {
+                  // spentByCategories query #1 — budget rows {id, categoryName, subItem}.
+                  // Unique synthetic names keep each expense attributed to its own
+                  // categoryId, preserving the categoryId→total map the tests expect.
+                  result = state.spentCategoryRows.map((r) => ({
+                    id: r.categoryId,
+                    categoryName: `cat-${r.categoryId}`,
+                    subItem: null,
+                  }));
+                } else if (state.hasCategoryId && state.selectCallCount === spentExpenseCallNum) {
+                  // spentByCategories query #2 — individual expense rows derived
+                  // from the per-category totals the tests set.
+                  result = state.spentCategoryRows.map((r) => ({
+                    categoryId: r.categoryId,
+                    amountLak: r.total,
+                    roomOccupants: null,
+                    splitDetails: null,
+                  }));
                 } else if (state.hasCategoryId && state.selectCallCount === budgetAllocCallNum) {
                   // all same-name budget categories for aggregation (replaces single-row lookup)
                   result = state.sameNameCategoryRows !== null

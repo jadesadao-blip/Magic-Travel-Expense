@@ -7,4 +7,6 @@ In the actual-expense entry modal, the "description / sub-item" field is REQUIRE
 
 **Why:** Users reported they could not save flight/travel expenses (validation: "string must contain at least 1 character" on `description`) and had no way to record whose ticket it was or log everyone in one entry.
 
-**How to apply:** Category detection is keyword-based (isPersonPick), explicitly excluding accommodation and advance-cash (which have their own pickers). The picker reuses the accommodation `roomOccupants` state, but `roomOccupants`/`roomType` are only sent to the server when accommodation is selected — so flight/visa entries never leak occupant/room fields. Accommodation already had this pattern; this extends it. Switching category resets the selection.
+**How to apply:** Category detection is keyword-based (isPersonPick), explicitly excluding accommodation and advance-cash (which have their own pickers). The picker reuses the accommodation `roomOccupants` state. Switching category resets the selection.
+
+**SUPERSEDED (per-person actual fix):** flight/visa person-pick entries NOW DO send `roomOccupants` plus `splitMethod:"EQUAL"` to the server (previously occupants were sent for accommodation only). This is REQUIRED — the server only builds per-person `splitDetails` (and thus per-person budget attribution) when `data.roomOccupants?.length > 0`. `roomType` remains accommodation-only and must still never leak into flight/visa payloads. See `spentbycategories-query-shape.md`.

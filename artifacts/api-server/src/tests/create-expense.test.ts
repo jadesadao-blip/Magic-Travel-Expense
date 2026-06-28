@@ -207,9 +207,25 @@ vi.mock("@workspace/db", () => ({
                 // categoryName lookup (first select after expense insert)
                 result = state.categoryName ? [{ name: state.categoryName }] : [];
               } else if (state.hasCategoryId && state.selectCallCount === 4) {
-                // spentByCategories — configurable via state.spentCategoryRows (used via .groupBy())
-                result = state.spentCategoryRows;
+                // spentByCategories query #1 — budget rows {id, categoryName, subItem}.
+                // Each row gets a unique synthetic name so spentByCategories
+                // attributes every expense to its own categoryId (preserving the
+                // old categoryId→total map the tests expect via state.spentCategoryRows).
+                result = state.spentCategoryRows.map((r) => ({
+                  id: r.categoryId,
+                  categoryName: `cat-${r.categoryId}`,
+                  subItem: null,
+                }));
               } else if (state.hasCategoryId && state.selectCallCount === 5) {
+                // spentByCategories query #2 — individual expense rows derived
+                // from the per-category totals the tests set.
+                result = state.spentCategoryRows.map((r) => ({
+                  categoryId: r.categoryId,
+                  amountLak: r.total,
+                  roomOccupants: null,
+                  splitDetails: null,
+                }));
+              } else if (state.hasCategoryId && state.selectCallCount === 6) {
                 // all same-name budget categories for aggregation (replaces single-row lookup)
                 result = state.sameNameCategoryRows !== null
                   ? state.sameNameCategoryRows

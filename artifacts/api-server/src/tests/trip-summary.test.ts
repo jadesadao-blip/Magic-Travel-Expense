@@ -201,34 +201,26 @@ vi.mock("@workspace/db", () => ({
           // ------------------------------------------------------------------
           if (table.__table === "budgetCategories") {
             return {
-              // Two callers hit this path after Fix-1:
-              //   budgetByTrips  → from().where()             (direct await, no orderBy)
-              //   categories query → from().where().orderBy()
+              // Three callers hit this path:
+              //   spentByCategories → from().where()          (direct await → budget rows {id, categoryName, subItem})
+              //   budgetByTrips     → from().where()          (direct await; reads tripId/allocatedAmount, not asserted)
+              //   categories query  → from().where().orderBy() (→ state.categoryRows)
               //
-              // We return a thenable so budgetByTrips can await it directly (→ [])
-              // AND expose .orderBy() so the categories query chain resolves to
-              // state.categoryRows.  dailyBudget is not asserted by summary tests
-              // so returning [] for budgetByTrips is fine.
+              // We return a Promise (awaitable → budget rows for spentByCategories)
+              // that ALSO exposes .orderBy() for the categories query chain.
               where: function () {
-                return {
-                  // Direct await by budgetByTrips: resolve to empty array
-                  then(
-                    onFulfilled: (v: unknown[]) => unknown,
-                    onRejected?: (e: unknown) => unknown,
-                  ) {
-                    return Promise.resolve([]).then(onFulfilled, onRejected);
-                  },
-                  catch(onRejected: (e: unknown) => unknown) {
-                    return Promise.resolve([]).catch(onRejected);
-                  },
-                  finally(onFinally: () => void) {
-                    return Promise.resolve([]).finally(onFinally);
-                  },
-                  // Chained by the categories query: resolve to real category rows
-                  orderBy() {
-                    return Promise.resolve(state.categoryRows);
-                  },
+                const budgetRows = state.categoryRows.map((c) => ({
+                  id: c.id,
+                  tripId: c.tripId,
+                  categoryName: c.categoryName,
+                  allocatedAmount: c.allocatedAmount,
+                  subItem: (c as { subItem?: string | null }).subItem ?? null,
+                }));
+                const p = Promise.resolve(budgetRows) as Promise<unknown> & {
+                  orderBy?: (...c: unknown[]) => Promise<unknown>;
                 };
+                p.orderBy = () => Promise.resolve(state.categoryRows);
+                return p;
               },
             };
           }
@@ -251,22 +243,31 @@ vi.mock("@workspace/db", () => ({
                 };
               },
 
-              // spentByCategories / spentByTrips path: from().where().groupBy()
-              // noBillExpenses path: from().where().orderBy()
-              // Distinguished by groupByCallCount for groupBy, and orderBy for no-bill.
+              // spentByCategories path: from().where()           (direct await → individual expense rows)
+              // spentByTrips path:      from().where().groupBy()  (→ state.spentByTripRows)
+              // noBillExpenses path:    from().where().orderBy()  (→ state.noBillExpenseRows)
               where: function () {
-                return {
-                  groupBy: function () {
-                    state.groupByCallCount++;
-                    if (state.groupByCallCount === 1) {
-                      return Promise.resolve(state.spentByCategoryRows);
-                    }
-                    return Promise.resolve(state.spentByTripRows);
-                  },
-                  orderBy: function () {
-                    return Promise.resolve([...state.noBillExpenseRows]);
-                  },
+                // spentByCategories now reads individual expense rows and
+                // redistributes per-person/room. Derive those rows from the
+                // per-category totals the tests already set: each {categoryId,
+                // total} becomes one whole-amount expense row, so single-row
+                // categories attribute exactly as before.
+                const indivRows = state.spentByCategoryRows.map((r) => ({
+                  categoryId: r.categoryId,
+                  amountLak: r.total,
+                  roomOccupants: null,
+                  splitDetails: null,
+                }));
+                const p = Promise.resolve(indivRows) as Promise<unknown> & {
+                  groupBy?: (...c: unknown[]) => Promise<unknown>;
+                  orderBy?: (...c: unknown[]) => Promise<unknown>;
                 };
+                p.groupBy = () => {
+                  state.groupByCallCount++;
+                  return Promise.resolve(state.spentByTripRows);
+                };
+                p.orderBy = () => Promise.resolve([...state.noBillExpenseRows]);
+                return p;
               },
             };
           }

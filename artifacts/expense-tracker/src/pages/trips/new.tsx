@@ -962,12 +962,28 @@ export default function TripNew() {
     const categories = blocks.flatMap((block, bIdx) =>
       block.subItems
         .filter((item) => item.description.trim() || parseCurrencyInput(item.rawAmount) > 0)
-        .map((item, sIdx) => ({
-          categoryName: block.categoryName,
-          subItem: item.description.trim() || `${bIdx + 1}.${sIdx + 1}`,
-          allocatedAmount: parseCurrencyInput(item.rawAmount),
-          currency: item.currency,
-        })),
+        .map((item, sIdx) => {
+          // Accommodation rooms have no free-typed description — derive the
+          // sub-item label from the room's occupants so the category summary
+          // shows traveller names ("Mr A, Ms B") instead of numeric codes
+          // ("3.1"), and so recorded room expenses can be matched back to the
+          // right room by its occupants.
+          const roomNames =
+            block.categoryName === ACCOMMODATION_CATEGORY
+              ? (item.roomOccupantIds ?? [])
+                  .filter((id) => id !== "")
+                  .map((id) => participants.find((p) => p.id === id)?.userName)
+                  .filter((n): n is string => !!n && n.trim().length > 0)
+                  .join(", ")
+              : "";
+          return {
+            categoryName: block.categoryName,
+            subItem:
+              item.description.trim() || roomNames || `${bIdx + 1}.${sIdx + 1}`,
+            allocatedAmount: parseCurrencyInput(item.rawAmount),
+            currency: item.currency,
+          };
+        }),
     );
 
     const parsedNoBillLimit = noBillLimitLak.trim() ? parseCurrencyInput(noBillLimitLak) : null;

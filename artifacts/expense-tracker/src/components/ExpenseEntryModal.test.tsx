@@ -296,11 +296,17 @@ describe("ExpenseEntryModal save validation", () => {
         }),
       }),
     );
-    // Accommodation-only fields must NOT leak into a flight payload even though
-    // the person picker reuses the roomOccupants state.
+    // Flight/visa expenses now send the picked travellers as roomOccupants with
+    // an EQUAL split so the server can attribute each traveller's share to their
+    // own per-person budget row (per-person actual fix). The accommodation-only
+    // roomType field must still NOT leak into a flight payload.
     const payload = mocks.createFn.mock.calls[0][0].data;
     expect(payload.roomType).toBeUndefined();
-    expect(payload.roomOccupants).toBeUndefined();
+    expect(payload.roomOccupants).toEqual([
+      { userId: 1, userName: "Mr Phou" },
+      { userId: 2, userName: "Ms Noy" },
+    ]);
+    expect(payload.splitMethod).toBe("EQUAL");
   });
 
   it("blocks a flight expense when no traveller is picked and no description is typed", async () => {

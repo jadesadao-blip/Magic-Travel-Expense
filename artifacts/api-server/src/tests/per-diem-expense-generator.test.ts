@@ -344,6 +344,65 @@ describe("generatePerDiemExpenses() — budget category lookup", () => {
   });
 
   // -------------------------------------------------------------------------
+  // Per-person attribution: each traveller's per-diem goes to THEIR own
+  // budget row (sub-item = name), not all onto the first row.
+  // -------------------------------------------------------------------------
+
+  it("attributes each participant's per-diem to their own per-person budget row by name", async () => {
+    const tripRow = makeTripRow({
+      participants: [
+        { userId: 1, userName: "ທ. ສົມສັກ", role: "EMPLOYEE", accommodationRate: 0 },
+        { userId: 2, userName: "ນ. ມະນີ", role: "EMPLOYEE", accommodationRate: 0 },
+      ],
+    });
+    state.selectQueue = [
+      [tripRow],
+      // Two per-diem rows — one per traveller. The female row carries the
+      // " · 70%" marker which must be stripped before matching.
+      [
+        { id: 100, categoryName: "ອັດຕາກິນ", subItem: "ທ. ສົມສັກ" },
+        { id: 101, categoryName: "ອັດຕາກິນ", subItem: "ນ. ມະນີ · 70%" },
+      ],
+      [
+        makeUserRow({ id: 1, fullName: "ທ. ສົມສັກ", gender: "MALE" }),
+        makeUserRow({ id: 2, fullName: "ນ. ມະນີ", gender: "FEMALE" }),
+      ],
+      [makeLevelRow()],
+      [],
+    ];
+
+    const count = await generatePerDiemExpenses(10);
+
+    expect(count).toBe(2);
+    const inserts = state.insertedValues as Array<{
+      participantUserId: number | null;
+      categoryId: number | null;
+    }>;
+    const byUser = new Map(inserts.map((r) => [r.participantUserId, r.categoryId]));
+    expect(byUser.get(1)).toBe(100);
+    expect(byUser.get(2)).toBe(101);
+  });
+
+  it("falls back to the first per-diem row when a participant has no matching sub-item", async () => {
+    state.selectQueue = [
+      [makeTripRow()],
+      // Per-diem rows whose sub-items match nobody on the trip.
+      [
+        { id: 200, categoryName: "ອັດຕາກິນ", subItem: "Someone Else" },
+        { id: 201, categoryName: "ອັດຕາກິນ", subItem: "Another Person" },
+      ],
+      [makeUserRow()],
+      [makeLevelRow()],
+      [],
+    ];
+
+    await generatePerDiemExpenses(10);
+
+    const inserts = state.insertedValues as Array<{ categoryId: number | null }>;
+    expect(inserts[0].categoryId).toBe(200);
+  });
+
+  // -------------------------------------------------------------------------
   // Early-exit paths (no category-lookup side-effects)
   // -------------------------------------------------------------------------
 

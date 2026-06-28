@@ -118,11 +118,14 @@ export default defineConfig({
   // "fresh environment" states.
   webServer: [
     {
-      // API server: globalSetup has already compiled dist/, so we only need to
-      // run `start` here (node dist/index.mjs + DB migrations, ~2 s).
-      // Using `start` instead of `dev` avoids a redundant esbuild invocation
-      // inside the webServer process and makes cold-start port-ready faster.
-      command: `NODE_ENV=development PORT=${API_PORT} pnpm --filter @workspace/api-server run start`,
+      // API server: use `dev` (build && start) rather than `start` alone.
+      // Playwright launches webServer processes BEFORE the user globalSetup
+      // function resolves, so relying on globalSetup to pre-build dist/ races
+      // on a cold checkout (no committed dist/) and fails with
+      // "Cannot find module dist/index.mjs". Building here (esbuild, ~3 s, and a
+      // near no-op when dist/ is already warm) guarantees the entry exists
+      // before `node dist/index.mjs` runs.
+      command: `NODE_ENV=development PORT=${API_PORT} pnpm --filter @workspace/api-server run dev`,
       url: `http://localhost:${API_PORT}/api/healthz`,
       reuseExistingServer: true,
       timeout: 60_000,
