@@ -3,6 +3,7 @@ import * as path from "path";
 import * as os from "os";
 import { signInAs } from "./session";
 import { apiFetch, createTrip, addExpenseViaFab } from "./helpers";
+import { t } from "./i18n";
 
 /**
  * E2E test for the trip *detail* page's refresh indicators — the companion to
@@ -89,7 +90,7 @@ async function createExpenseViaUi(
  * scoped to a stable container (other RefreshIndicators exist on the page).
  */
 function getBudgetSectionHeader(page: Page) {
-  return page.getByText("ສ່ວນທຸລະກຳ", { exact: true }).locator("xpath=..");
+  return page.getByText(t.tripDetail.transactionSection, { exact: true }).locator("xpath=..");
 }
 
 test.describe("RefreshIndicator + useRefetchIndicator — trip detail page", () => {
@@ -136,7 +137,7 @@ test.describe("RefreshIndicator + useRefetchIndicator — trip detail page", () 
 
       // The emerald "updated" dot exists in the DOM at all times; confirm it is
       // currently off (opacity-0) so the later opacity-100 assertion is meaningful.
-      const updatedDot = page.getByLabel("ອັບເດດໃໝ່");
+      const updatedDot = page.getByLabel(t.tripDetail.newUpdate);
       await expect(updatedDot).toHaveClass(/opacity-0/);
 
       // ── Phase 2: delay the NEXT trip-detail GET so the in-flight state lasts ─
@@ -161,7 +162,7 @@ test.describe("RefreshIndicator + useRefetchIndicator — trip detail page", () 
       // EditExpenseModal.onSuccess calls invalidateQueries(getGetTripQueryKey),
       // which triggers the background refetch that drives both indicators.
       await page.getByTestId(`expense-row-${expenseId}`).click();
-      await expect(page.getByText("ແກ້ໄຂລາຍຈ່າຍ")).toBeVisible();
+      await expect(page.getByText(t.modalEdit.editTitle)).toBeVisible();
 
       const saveButton = page.getByTestId("button-save-expense");
       await expect(saveButton).toBeVisible();

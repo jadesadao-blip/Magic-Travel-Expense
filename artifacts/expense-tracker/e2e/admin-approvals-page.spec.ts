@@ -3,6 +3,10 @@ import * as path from "path";
 import * as os from "os";
 import { signInAs } from "./session";
 import { apiFetch, toIso } from "./helpers";
+import { t } from "./i18n";
+
+/** Suffix of the pending-count subtitle ("ລາຍການລໍຖ້າການອະນຸມັດ") sans leading digit. */
+const PENDING_SUFFIX = t.pages.approvals.pendingCount(0).replace(/^\d+\s*/, "");
 
 /**
  * E2E coverage: ADMIN approvals list page (/approvals).
@@ -108,7 +112,7 @@ test.describe("ADMIN approvals page", () => {
       await page.goto("/approvals", { waitUntil: "domcontentloaded" });
 
       await expect(
-        page.getByRole("heading", { name: "ການອະນຸມັດ" }),
+        page.getByRole("heading", { name: t.pages.approvals.title }),
         "Approvals page heading should be visible",
       ).toBeVisible({ timeout: 45_000 });
 
@@ -154,7 +158,7 @@ test.describe("ADMIN approvals page", () => {
       await page.goto("/approvals", { waitUntil: "domcontentloaded" });
 
       await expect(
-        page.getByRole("heading", { name: "ການອະນຸມັດ" }),
+        page.getByRole("heading", { name: t.pages.approvals.title }),
         "Approvals page heading should be visible",
       ).toBeVisible({ timeout: 45_000 });
 
@@ -168,7 +172,7 @@ test.describe("ADMIN approvals page", () => {
         `Row for trip ${trip2.tripId} should be visible`,
       ).toBeVisible();
 
-      const subtitle = page.getByText(/ລາຍການລໍຖ້າການອະນຸມັດ/);
+      const subtitle = page.getByText(new RegExp(PENDING_SUFFIX));
       await expect(subtitle, "Subtitle should be visible").toBeVisible({
         timeout: 45_000,
       });
@@ -208,7 +212,7 @@ test.describe("ADMIN approvals page", () => {
 
     await page.goto("/approvals", { waitUntil: "domcontentloaded" });
     await expect(
-      page.getByRole("heading", { name: "ການອະນຸມັດ" }),
+      page.getByRole("heading", { name: t.pages.approvals.title }),
       "Approvals page heading should be visible",
     ).toBeVisible({ timeout: 45_000 });
 
@@ -232,12 +236,12 @@ test.describe("ADMIN approvals page", () => {
     try {
       await page.goto("/approvals", { waitUntil: "domcontentloaded" });
       await expect(
-        page.getByRole("heading", { name: "ການອະນຸມັດ" }),
+        page.getByRole("heading", { name: t.pages.approvals.title }),
         "Approvals page heading should be visible after reload",
       ).toBeVisible({ timeout: 45_000 });
 
       await expect(
-        page.getByRole("heading", { name: "ບໍ່ມີລາຍການລໍຖ້າ" }),
+        page.getByRole("heading", { name: t.pages.approvals.emptyTitle }),
         "Empty-state heading 'ບໍ່ມີລາຍການລໍຖ້າ' should appear when no trips are pending",
       ).toBeVisible({ timeout: 45_000 });
 
@@ -252,9 +256,9 @@ test.describe("ADMIN approvals page", () => {
       ).toHaveCount(0);
 
       await expect(
-        page.getByText(/ລາຍການລໍຖ້າການອະນຸມັດ/),
+        page.getByText(new RegExp(PENDING_SUFFIX)),
         "Subtitle should show zero pending items",
-      ).toContainText("0 ລາຍການລໍຖ້າການອະນຸມັດ");
+      ).toContainText(t.pages.approvals.pendingCount(0));
     } finally {
       await apiFetch(page, "DELETE", `/trips/${ownTripId}`);
     }
@@ -273,7 +277,7 @@ test.describe("ADMIN approvals page", () => {
     try {
       await page.goto("/approvals", { waitUntil: "domcontentloaded" });
       await expect(
-        page.getByRole("heading", { name: "ການອະນຸມັດ" }),
+        page.getByRole("heading", { name: t.pages.approvals.title }),
         "Approvals page heading should be visible",
       ).toBeVisible({ timeout: 45_000 });
 
@@ -301,13 +305,13 @@ test.describe("ADMIN approvals page", () => {
       await page.getByTestId("btn-approve-trip").click();
 
       await expect(
-        page.getByTestId("trip-status-badge").filter({ hasText: "ລໍຖ້າສະສາງ" }),
+        page.getByTestId("trip-status-badge").filter({ hasText: t.status.badge.APPROVED }),
         "Status badge should show APPROVED label after approving from the queue",
       ).toBeVisible({ timeout: 45_000 });
 
       await page.goto("/approvals", { waitUntil: "domcontentloaded" });
       await expect(
-        page.getByRole("heading", { name: "ການອະນຸມັດ" }),
+        page.getByRole("heading", { name: t.pages.approvals.title }),
         "Approvals page heading should be visible after navigating back",
       ).toBeVisible({ timeout: 45_000 });
 
@@ -335,7 +339,7 @@ test.describe("ADMIN approvals page", () => {
       await page.goto("/approvals", { waitUntil: "domcontentloaded" });
 
       await expect(
-        page.getByRole("heading", { name: "ການອະນຸມັດ" }),
+        page.getByRole("heading", { name: t.pages.approvals.title }),
         "Approvals heading should be visible",
       ).toBeVisible({ timeout: 45_000 });
 
@@ -344,7 +348,7 @@ test.describe("ADMIN approvals page", () => {
         `Approval row for trip ${tripId} should be visible before action`,
       ).toBeVisible({ timeout: 45_000 });
 
-      const subtitleBefore = page.getByText(/ລາຍການລໍຖ້າການອະນຸມັດ/);
+      const subtitleBefore = page.getByText(new RegExp(PENDING_SUFFIX));
       await expect(subtitleBefore, "Subtitle should be visible").toBeVisible();
       const textBefore = await subtitleBefore.innerText();
       const matchBefore = textBefore.match(/^(\d+)/);
@@ -369,7 +373,7 @@ test.describe("ADMIN approvals page", () => {
       await page.reload({ waitUntil: "domcontentloaded" });
 
       await expect(
-        page.getByRole("heading", { name: "ການອະນຸມັດ" }),
+        page.getByRole("heading", { name: t.pages.approvals.title }),
         "Approvals heading should still be visible after reload",
       ).toBeVisible({ timeout: 45_000 });
 
@@ -378,7 +382,7 @@ test.describe("ADMIN approvals page", () => {
         `Approval row for trip ${tripId} should be absent after reload`,
       ).toHaveCount(0, { timeout: 15_000 });
 
-      const subtitleAfter = page.getByText(/ລາຍການລໍຖ້າການອະນຸມັດ/);
+      const subtitleAfter = page.getByText(new RegExp(PENDING_SUFFIX));
       await expect(subtitleAfter, "Subtitle should be visible after reload").toBeVisible();
       const textAfter = await subtitleAfter.innerText();
       const matchAfter = textAfter.match(/^(\d+)/);
@@ -446,7 +450,7 @@ test.describe("ADMIN approvals page", () => {
       // Wait for the trip status badge to update.  This confirms the mutation
       // completed and React Query finished invalidating / re-fetching.
       await expect(
-        page.getByTestId("trip-status-badge").filter({ hasText: "ລໍຖ້າສະສາງ" }),
+        page.getByTestId("trip-status-badge").filter({ hasText: t.status.badge.APPROVED }),
         "Trip status badge should switch to APPROVED after clicking Approve",
       ).toBeVisible({ timeout: 45_000 });
 
@@ -483,7 +487,7 @@ test.describe("ADMIN approvals page", () => {
     try {
       await page.goto("/approvals", { waitUntil: "domcontentloaded" });
       await expect(
-        page.getByRole("heading", { name: "ການອະນຸມັດ" }),
+        page.getByRole("heading", { name: t.pages.approvals.title }),
         "Approvals page heading should be visible",
       ).toBeVisible({ timeout: 45_000 });
 
@@ -536,13 +540,13 @@ test.describe("ADMIN approvals page", () => {
       ).toBeHidden({ timeout: 45_000 });
 
       await expect(
-        page.getByTestId("trip-status-badge").filter({ hasText: "ຕ້ອງແກ້ໄຂ" }),
+        page.getByTestId("trip-status-badge").filter({ hasText: t.status.badge.REJECTED }),
         "Status badge should show REJECTED label after rejecting from the queue",
       ).toBeVisible({ timeout: 45_000 });
 
       await page.goto("/approvals", { waitUntil: "domcontentloaded" });
       await expect(
-        page.getByRole("heading", { name: "ການອະນຸມັດ" }),
+        page.getByRole("heading", { name: t.pages.approvals.title }),
         "Approvals page heading should be visible after navigating back",
       ).toBeVisible({ timeout: 45_000 });
 

@@ -3,6 +3,7 @@ import * as path from "path";
 import * as os from "os";
 import { signInAs } from "./session";
 import { todayString } from "@workspace/dates";
+import { t } from "./i18n";
 
 /**
  * E2E coverage for the over-budget toast notification in the expense entry flow.
@@ -25,7 +26,7 @@ const CATEGORY_NAME = "ການເດີນທາງ";
 const CATEGORY_BUDGET = 100_000;
 const OVER_BUDGET_AMOUNT = 200_000;
 
-const TOAST_TITLE = `⚠️ ເກີນງົບ: ${CATEGORY_NAME}`;
+const TOAST_TITLE = t.modalExpense.overBudgetTitle(CATEGORY_NAME);
 
 function toUtcIso(daysFromToday: number): string {
   const [y, m, d] = todayString().split("-").map(Number);
@@ -184,7 +185,7 @@ test.describe("Budget warning toast", () => {
           timeout: 45_000,
         });
 
-        await expect(page.getByText("ບັນທຶກສຳເລັດ").first()).toBeVisible({
+        await expect(page.getByText(t.common.savedTitle).first()).toBeVisible({
           timeout: 10_000,
         });
 

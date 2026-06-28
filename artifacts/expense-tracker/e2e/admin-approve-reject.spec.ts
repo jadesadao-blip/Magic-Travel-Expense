@@ -3,6 +3,7 @@ import * as path from "path";
 import * as os from "os";
 import { signInAs } from "./session";
 import { apiFetch, toIso } from "./helpers";
+import { t } from "./i18n";
 
 /**
  * E2E coverage: ADMIN approve and reject flow on the web trip detail page.
@@ -134,7 +135,7 @@ test.describe("ADMIN approve and reject", () => {
 
       // Status badge should update to APPROVED ("ລໍຖ້າສະສາງ").
       await expect(
-        page.getByTestId("trip-status-badge").filter({ hasText: "ລໍຖ້າສະສາງ" }),
+        page.getByTestId("trip-status-badge").filter({ hasText: t.status.badge.APPROVED }),
         "Status badge should show APPROVED label after approval",
       ).toBeVisible({ timeout: 45_000 });
 
@@ -157,12 +158,12 @@ test.describe("ADMIN approve and reject", () => {
       ).toBeVisible({ timeout: 15_000 });
 
       await expect(
-        historyCard.getByText("ປະຫວັດສະຖານະ"),
+        historyCard.getByText(t.tripDetail.statusHistory),
         "Status history heading should be inside the history card",
       ).toBeVisible();
 
       await expect(
-        historyCard.getByText("ລໍຖ້າສະສາງ"),
+        historyCard.getByText(t.status.badge.APPROVED),
         "APPROVED label should appear as a toStatus entry in the history list",
       ).toBeVisible();
     } finally {
@@ -217,7 +218,7 @@ test.describe("ADMIN approve and reject", () => {
       ).toBeHidden({ timeout: 45_000 });
 
       await expect(
-        page.getByTestId("trip-status-badge").filter({ hasText: "ຕ້ອງແກ້ໄຂ" }),
+        page.getByTestId("trip-status-badge").filter({ hasText: t.status.badge.REJECTED }),
         "Status badge should show REJECTED label after rejection",
       ).toBeVisible({ timeout: 45_000 });
 
@@ -228,7 +229,7 @@ test.describe("ADMIN approve and reject", () => {
       ).toBeVisible({ timeout: 15_000 });
 
       await expect(
-        historyCard.getByText("ຕ້ອງແກ້ໄຂ"),
+        historyCard.getByText(t.status.badge.REJECTED),
         "REJECTED label should appear as a toStatus entry inside the history card",
       ).toBeVisible();
 

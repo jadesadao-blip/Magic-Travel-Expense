@@ -3,6 +3,7 @@ import * as path from "path";
 import * as os from "os";
 import { signInAs } from "./session";
 import { apiFetch, createTrip, addExpenseViaFab, openAddExpenseModal } from "./helpers";
+import { t } from "./i18n";
 
 /**
  * E2E coverage for the "ເລືອກທຸກຄົນ" / "ລ້າງທັງໝົດ" (Select All / Clear All)
@@ -96,12 +97,12 @@ test.describe("Occupant Select-All button", () => {
       // The select-all button is now visible and shows the "select all" label.
       const selectAllBtn = page.getByTestId("occupants-select-all");
       await expect(selectAllBtn).toBeVisible({ timeout: 5_000 });
-      await expect(selectAllBtn).toHaveText("ເລືອກທຸກຄົນ");
+      await expect(selectAllBtn).toHaveText(t.modalExpense.selectAll);
 
       // --- First click: select all ---
       await selectAllBtn.click();
 
-      await expect(selectAllBtn).toHaveText("ລ້າງທັງໝົດ");
+      await expect(selectAllBtn).toHaveText(t.modalExpense.clearAll);
 
       // The trigger summary should now show both participant names.
       const trigger = page.getByTestId("occupants-trigger");
@@ -111,10 +112,10 @@ test.describe("Occupant Select-All button", () => {
       // --- Second click: clear all ---
       await selectAllBtn.click();
 
-      await expect(selectAllBtn).toHaveText("ເລືອກທຸກຄົນ");
+      await expect(selectAllBtn).toHaveText(t.modalExpense.selectAll);
 
       // Trigger reverts to the empty placeholder.
-      await expect(trigger).toContainText("ເລືອກຜູ້ທີ່ພັກ...");
+      await expect(trigger).toContainText(t.modalExpense.selectOccupants);
 
       // Close the modal without saving.
       await page.keyboard.press("Escape");
@@ -164,7 +165,7 @@ test.describe("Occupant Select-All button", () => {
       // Open the Edit modal for that expense.
       await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
       await page.getByTestId(`expense-row-${expenseId}`).click();
-      await expect(page.getByText("ແກ້ໄຂລາຍຈ່າຍ")).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByText(t.modalEdit.editTitle)).toBeVisible({ timeout: 10_000 });
       await expect(page.getByTestId("button-save-expense")).toBeVisible();
 
       // Switch the category to accommodation to reveal the occupant section.
@@ -174,12 +175,12 @@ test.describe("Occupant Select-All button", () => {
       // The select-all button should now be visible with the "select all" label.
       const selectAllBtn = page.getByTestId("occupants-select-all");
       await expect(selectAllBtn).toBeVisible({ timeout: 5_000 });
-      await expect(selectAllBtn).toHaveText("ເລືອກທຸກຄົນ");
+      await expect(selectAllBtn).toHaveText(t.modalEdit.selectAll);
 
       // --- First click: select all ---
       await selectAllBtn.click();
 
-      await expect(selectAllBtn).toHaveText("ລ້າງທັງໝົດ");
+      await expect(selectAllBtn).toHaveText(t.modalEdit.clearAll);
 
       // The trigger should show both participants.
       const trigger = page.getByTestId("occupants-trigger");
@@ -189,10 +190,10 @@ test.describe("Occupant Select-All button", () => {
       // --- Second click: clear all ---
       await selectAllBtn.click();
 
-      await expect(selectAllBtn).toHaveText("ເລືອກທຸກຄົນ");
+      await expect(selectAllBtn).toHaveText(t.modalEdit.selectAll);
 
       // Trigger reverts to the empty placeholder.
-      await expect(trigger).toContainText("ເລືອກຜູ້ທີ່ພັກ...");
+      await expect(trigger).toContainText(t.modalEdit.selectOccupantsPlaceholder);
 
       // Close the modal without saving.
       await page.keyboard.press("Escape");

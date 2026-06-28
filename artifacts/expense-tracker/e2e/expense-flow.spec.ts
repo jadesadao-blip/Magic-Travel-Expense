@@ -3,6 +3,7 @@ import * as path from "path";
 import * as os from "os";
 import { signInAs } from "./session";
 import { apiFetch, createTrip, addExpenseViaFab } from "./helpers";
+import { t } from "./i18n";
 
 /**
  * E2E coverage for the core expense journey of the expense-tracker app.
@@ -84,11 +85,12 @@ test.describe("Expense flow", () => {
       await addExpenseViaFab(page, description, String(EXPENSE_AMOUNT));
 
       await expect(page.getByText(description).first()).toBeVisible({ timeout: 45_000 });
-      await expect(page.getByText(/ມື້ທີ/).first()).toBeVisible();
+      const dayBadgePrefix = t.tripDetail.dayBadge(0).replace(/\s*0$/, "");
+      await expect(page.getByText(new RegExp(dayBadgePrefix)).first()).toBeVisible();
       await expect(page.getByText(new RegExp(EXPENSE_AMOUNT_TEXT)).first()).toBeVisible();
 
       await page.goto(`/trips/${tripId}/summary`, { waitUntil: "domcontentloaded" });
-      await expect(page.getByRole("heading", { name: "ສະຫຼຸບການເດີນທາງ" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: t.tripSummary.title })).toBeVisible();
       await expect(page.getByText(new RegExp(EXPENSE_AMOUNT_TEXT)).first()).toBeVisible();
 
       await page.goto("/dashboard", { waitUntil: "domcontentloaded" });

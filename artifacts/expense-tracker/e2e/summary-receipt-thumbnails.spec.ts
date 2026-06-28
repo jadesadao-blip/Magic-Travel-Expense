@@ -3,6 +3,7 @@ import * as path from "path";
 import * as os from "os";
 import { signInAs } from "./session";
 import { apiFetch, toIso, openAddExpenseModal, addExpenseViaFab } from "./helpers";
+import { t } from "./i18n";
 
 /**
  * E2E coverage for receipt thumbnails on the trip summary page
@@ -88,7 +89,7 @@ async function setupTripWithExpenses(page: Parameters<Parameters<typeof test>[1]
   // ── Expense 1: with image receipt ──────────────────────────────────────────
   await openAddExpenseModal(page);
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByText("ຟອມບັນທຶກງົບປະມານ")).toBeVisible({ timeout: 15_000 });
+  await expect(dialog.getByText(t.modalExpense.title)).toBeVisible({ timeout: 15_000 });
 
   await page.getByTestId("input-receipt-file").setInputFiles({
     name: "receipt.png",
@@ -100,7 +101,7 @@ async function setupTripWithExpenses(page: Parameters<Parameters<typeof test>[1]
   await page.getByTestId("input-description").fill("ຄ່າອາຫານ (ມີໃບບິນ)");
   await page.getByTestId("input-amount").fill("50000");
   await page.getByTestId("button-save-expense").click();
-  await expect(dialog.getByText("ຟອມບັນທຶກງົບປະມານ")).toBeHidden({ timeout: 45_000 });
+  await expect(dialog.getByText(t.modalExpense.title)).toBeHidden({ timeout: 45_000 });
 
   // ── Expense 2: no receipt ──────────────────────────────────────────────────
   await addExpenseViaFab(page, "ຄ່າອາຫານ (ບໍ່ມີໃບບິນ)", "30000");

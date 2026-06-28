@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { signInAs } from "./session";
 import { apiFetch, toIso } from "./helpers";
 import { todayString } from "@workspace/dates";
+import { t } from "./i18n";
 
 /**
  * E2E coverage for the "ເກີນງົບ" (over-budget) badge on expense rows.
@@ -123,7 +124,7 @@ test(
 
       await expect(
         page.getByTestId(`expense-over-budget-badge-${overExpenseId}`),
-      ).toContainText("ເກີນງົບ");
+      ).toContainText(t.tripDetail.overBudgetBadge);
     } finally {
       await apiFetch(page, "DELETE", `/trips/${tripId}`);
     }
@@ -171,7 +172,7 @@ test(
 
       await expect(
         page.getByTestId(`expense-over-budget-badge-${overExpenseId}`),
-      ).toContainText("ເກີນງົບ");
+      ).toContainText(t.tripDetail.overBudgetBadge);
 
       await expect(
         page.getByTestId(`expense-over-budget-badge-${safeExpenseId}`),

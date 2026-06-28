@@ -3,6 +3,7 @@ import * as path from "path";
 import * as os from "os";
 import { signInAs } from "./session";
 import { apiFetch, createTrip, addExpenseViaFab } from "./helpers";
+import { t } from "./i18n";
 
 /**
  * E2E coverage for the delete-expense flow.
@@ -66,7 +67,7 @@ test.describe("Delete expense", () => {
 
       await expect(page.getByText(description).first()).toBeHidden({ timeout: 45_000 });
 
-      await expect(page.getByText("ຍັງບໍ່ມີຄ່າໃຊ້ຈ່າຍ")).toBeVisible({
+      await expect(page.getByText(t.tripDetail.noExpensesYet)).toBeVisible({
         timeout: 45_000,
       });
 

@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import * as path from "path";
 import * as os from "os";
 import { signInAs } from "./session";
+import { t } from "./i18n";
 
 /**
  * E2E tests verifying that RefreshIndicator is wired correctly to the
@@ -63,7 +64,7 @@ const STORAGE_STATE_PATH = path.join(
  */
 function getHeadingContainer(page: Parameters<typeof test.use>[0] extends { page: infer P } ? P : never) {
   return page
-    .getByRole("heading", { name: "ການເດີນທາງ", level: 1 })
+    .getByRole("heading", { name: t.tripsList.title, level: 1 })
     .locator("xpath=..");
 }
 
@@ -105,7 +106,7 @@ test.describe("RefreshIndicator — full browser chain (trips list page)", () =>
 
     // The page heading must be present before we check for the spinner so we
     // know the React component has mounted and the query has been issued.
-    const heading = page.getByRole("heading", { name: "ການເດີນທາງ", level: 1 });
+    const heading = page.getByRole("heading", { name: t.tripsList.title, level: 1 });
     await expect(heading).toBeVisible({ timeout: 10_000 });
 
     // Navigate up to the flex container that wraps the h1 and RefreshIndicator.
@@ -134,7 +135,7 @@ test.describe("RefreshIndicator — full browser chain (trips list page)", () =>
     // into the component — the exact wiring regression this test catches.
     const timestampSpan = headingContainer.locator("span");
     await expect(timestampSpan).toBeVisible({ timeout: 2_000 });
-    await expect(timestampSpan).toContainText("ໄໝ່ສຸດ");
+    await expect(timestampSpan).toContainText(t.common.justNow);
   });
 
   /**
@@ -161,7 +162,7 @@ test.describe("RefreshIndicator — full browser chain (trips list page)", () =>
     // ── Phase 1: initial load with no artificial delay ────────────────────────
     await page.goto("/trips", { waitUntil: "domcontentloaded" });
 
-    const heading = page.getByRole("heading", { name: "ການເດີນທາງ", level: 1 });
+    const heading = page.getByRole("heading", { name: t.tripsList.title, level: 1 });
     await expect(heading).toBeVisible({ timeout: 10_000 });
 
     const headingContainer = heading.locator("xpath=..");
@@ -193,7 +194,7 @@ test.describe("RefreshIndicator — full browser chain (trips list page)", () =>
     // React Query to issue a fresh request for the filtered trip list.  The
     // previously loaded "all trips" response remains in the cache so this is a
     // true background refetch — the existing list stays visible while loading.
-    const activeTab = page.getByRole("button", { name: "ກຳລັງເດີນທາງ" });
+    const activeTab = page.getByRole("button", { name: t.status.badge.ACTIVE });
     await expect(activeTab).toBeVisible({ timeout: 5_000 });
     await activeTab.click();
 
@@ -212,6 +213,6 @@ test.describe("RefreshIndicator — full browser chain (trips list page)", () =>
     // Within 5 s of the refetch settling, secondsAgo < 5 → "ໄໝ່ສຸດ" is shown.
     const timestampSpan = headingContainer.locator("span");
     await expect(timestampSpan).toBeVisible({ timeout: 2_000 });
-    await expect(timestampSpan).toContainText("ໄໝ່ສຸດ");
+    await expect(timestampSpan).toContainText(t.common.justNow);
   });
 });

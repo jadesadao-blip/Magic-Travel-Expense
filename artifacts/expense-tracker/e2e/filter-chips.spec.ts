@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { signInAs } from "./session";
 import { apiFetch, toIso } from "./helpers";
+import { t } from "./i18n";
 
 /**
  * E2E coverage for the filter chip bar on the web trips list page (/trips).
@@ -253,7 +254,7 @@ test.describe("Filter chips — web trips list", () => {
       const cardCount = await anyCard.count();
       if (cardCount === 0) {
         await expect(
-          page.getByRole("heading", { name: "ຍັງບໍ່ມີລາຍການ" }),
+          page.getByRole("heading", { name: t.tripsList.emptyTitle }),
         ).toBeVisible({ timeout: 5_000 });
       }
     } finally {
@@ -287,7 +288,7 @@ test.describe("Filter chips — web trips list", () => {
       const cardCount = await anyCard.count();
       if (cardCount === 0) {
         await expect(
-          page.getByRole("heading", { name: "ຍັງບໍ່ມີລາຍການ" }),
+          page.getByRole("heading", { name: t.tripsList.emptyTitle }),
         ).toBeVisible({ timeout: 5_000 });
       }
     } finally {

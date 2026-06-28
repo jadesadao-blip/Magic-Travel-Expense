@@ -4,6 +4,7 @@ import * as os from "os";
 import * as fs from "fs";
 import { signInAs } from "./session";
 import { todayString } from "@workspace/dates";
+import { t } from "./i18n";
 
 /**
  * E2E coverage for the per-participant budget-warning rows rendered in the
@@ -42,7 +43,19 @@ const CATEGORY_NAME = "ຄ່ານ້ຳມັນ";
 const SUB_ITEM_A = "ສົມໃຈ";
 const SUB_ITEM_B = "ບົວຄຳ";
 const PER_ROW_BUDGET = 80_000;
-const TOAST_TITLE = `⚠️ ເກີນງົບ: ${CATEGORY_NAME}`;
+const TOAST_TITLE = t.modalExpense.overBudgetTitle(CATEGORY_NAME);
+
+/** Regex-escape arbitrary catalog text so it can be embedded in a RegExp. */
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * The "used" label that prefixes the budget-warning summary/row lines, sourced
+ * from the catalog template so the wording stays in lockstep with the UI.
+ * `overBudgetSummary("§", "", 0)` → "ໃຊ້ § / ງົບ  (+0%)" → "ໃຊ້".
+ */
+const USED_LABEL = escapeRe(
+  t.modalExpense.overBudgetSummary("\u0000", "", 0).split("\u0000")[0].trim(),
+);
 
 function toUtcIso(daysFromToday: number): string {
   const [y, m, d] = todayString().split("-").map(Number);
@@ -195,7 +208,7 @@ test.describe("Budget warning rows (per-participant breakdown)", () => {
         //    combined allocation (160,000), and the group overage percent (18.75%).
         //    Format: "ໃຊ້ {actual} / ງົB {allocated} (+{pct}%)"
         await expect(
-          page.getByText(/ໃຊ້.*190,000.*160,000.*\+18\.75%/).first(),
+          page.getByText(new RegExp(`${USED_LABEL}.*190,000.*160,000.*\\+18\\.75%`)).first(),
         ).toBeVisible({ timeout: 5_000 });
 
         // 3. The per-participant row for SUB_ITEM_A must display all four fields:
@@ -290,7 +303,7 @@ test.describe("Budget warning rows (per-participant breakdown)", () => {
         //   SUB_ITEM_B: actual=90,000   alloc=80,000  pct=12.5%
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
         await page.getByTestId(`expense-row-${expenseId}`).click();
-        await expect(page.getByText("ແກ້ໄຂລາຍຈ່າຍ")).toBeVisible({
+        await expect(page.getByText(t.modalEdit.editTitle)).toBeVisible({
           timeout: 10_000,
         });
 

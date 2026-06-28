@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { signInAs } from "./session";
 import { apiFetch, toIso } from "./helpers";
+import { t } from "./i18n";
 
 /**
  * E2E coverage: auto-generated per-diem ("ອັດຕາກິນ (PRE)") rows must render in
@@ -172,7 +173,7 @@ test.describe("Pre-travel allowances render in the pre-travel group (web)", () =
       const preGroup = page.getByTestId("timeline-day-0");
       await expect(preGroup).toBeVisible({ timeout: 45_000 });
       await expect(
-        preGroup.getByText("ຈ່າຍລ່ວງໜ້າ (ກ່ອນເດີນທາງ)"),
+        preGroup.getByText(t.tripDetail.prepaidBeforeTrip),
       ).toBeVisible();
 
       // The PRE expense row must be INSIDE the pre-travel (day 0) group.
@@ -183,7 +184,7 @@ test.describe("Pre-travel allowances render in the pre-travel group (web)", () =
       // The PRE row must NOT appear in the Day 1 group; the manual expense must.
       const day1 = page.getByTestId("timeline-day-1");
       await expect(day1).toBeVisible();
-      await expect(day1.getByText("ມື້ທີ 1")).toBeVisible();
+      await expect(day1.getByText(t.tripDetail.dayBadge(1))).toBeVisible();
       await expect(
         day1.getByTestId(`expense-row-${manualExpenseId}`),
       ).toBeVisible();
@@ -216,7 +217,7 @@ test.describe("Pre-travel allowances render in the pre-travel group (web)", () =
       // The pre-travel chip exists (dayNumber 0) and reads "ກ່ອນເດີນທາງ".
       const preChip = page.getByTestId("exp-filter-day-0");
       await expect(preChip).toBeVisible();
-      await expect(preChip).toHaveText("ກ່ອນເດີນທາງ");
+      await expect(preChip).toHaveText(t.tripDetail.beforeTrip);
 
       // Filter by the pre-travel chip → only the PRE row shows, Day-1 hidden.
       await preChip.click();

@@ -3,6 +3,7 @@ import * as path from "path";
 import * as os from "os";
 import { signInAs } from "./session";
 import { apiFetch, toIso } from "./helpers";
+import { t } from "./i18n";
 
 const PRESIDENT_STORAGE_STATE_PATH = path.join(
   os.tmpdir(),
@@ -141,7 +142,7 @@ test.describe("undo approval (btn-reject-approved-trip)", () => {
 
       // Status badge must show APPROVED ("ລໍຖ້າສະສາງ").
       await expect(
-        page.getByTestId("trip-status-badge").filter({ hasText: "ລໍຖ້າສະສາງ" }),
+        page.getByTestId("trip-status-badge").filter({ hasText: t.status.badge.APPROVED }),
         "Status badge should show APPROVED label",
       ).toBeVisible({ timeout: 45_000 });
 
@@ -227,7 +228,7 @@ test.describe("undo approval (btn-reject-approved-trip)", () => {
 
       // Status badge should update to REJECTED ("ຕ້ອງແກ້ໄຂ").
       await expect(
-        page.getByTestId("trip-status-badge").filter({ hasText: "ຕ້ອງແກ້ໄຂ" }),
+        page.getByTestId("trip-status-badge").filter({ hasText: t.status.badge.REJECTED }),
         "Status badge should show REJECTED label after undo-approval",
       ).toBeVisible({ timeout: 45_000 });
 
@@ -251,7 +252,7 @@ test.describe("undo approval (btn-reject-approved-trip)", () => {
       ).toBeVisible({ timeout: 15_000 });
 
       await expect(
-        historyCard.getByText("ຕ້ອງແກ້ໄຂ"),
+        historyCard.getByText(t.status.badge.REJECTED),
         "REJECTED label should appear as a toStatus entry in the history card",
       ).toBeVisible();
 
@@ -400,7 +401,7 @@ test.describe("undo approval — FINANCE role (isFinance only, no undo)", () => 
 
       // Status badge must show APPROVED ("ລໍຖ້າສະສາງ").
       await expect(
-        page.getByTestId("trip-status-badge").filter({ hasText: "ລໍຖ້າສະສາງ" }),
+        page.getByTestId("trip-status-badge").filter({ hasText: t.status.badge.APPROVED }),
         "Status badge should show APPROVED label",
       ).toBeVisible({ timeout: 45_000 });
 
@@ -467,7 +468,7 @@ test.describe("undo approval — FINANCE role (isFinance only, no undo)", () => 
 
       // Select CASH as the payment method.
       await page.getByTestId("select-payment-method").click();
-      await page.getByRole("option", { name: "ເງິນສົດ" }).click();
+      await page.getByRole("option", { name: t.status.payment.CASH }).click();
 
       // Confirm the settlement.
       await page.getByTestId("btn-confirm-clear").click();
@@ -480,7 +481,7 @@ test.describe("undo approval — FINANCE role (isFinance only, no undo)", () => 
 
       // Status badge should update to CLEARED ("ສະສາງສຳເລັດ").
       await expect(
-        page.getByTestId("trip-status-badge").filter({ hasText: "ສະສາງສຳເລັດ" }),
+        page.getByTestId("trip-status-badge").filter({ hasText: t.status.badge.CLEARED }),
         "Status badge should show CLEARED label after settlement",
       ).toBeVisible({ timeout: 45_000 });
 
@@ -546,7 +547,7 @@ test.describe("undo approval — PRESIDENT role (isManager only)", () => {
 
       // Status badge must show APPROVED ("ລໍຖ້າສະສາງ").
       await expect(
-        page.getByTestId("trip-status-badge").filter({ hasText: "ລໍຖ້າສະສາງ" }),
+        page.getByTestId("trip-status-badge").filter({ hasText: t.status.badge.APPROVED }),
         "Status badge should show APPROVED label",
       ).toBeVisible({ timeout: 45_000 });
 
@@ -643,7 +644,7 @@ test.describe("undo approval — PRESIDENT role (isManager only)", () => {
 
       // Status badge should update to REJECTED ("ຕ້ອງແກ້ໄຂ").
       await expect(
-        page.getByTestId("trip-status-badge").filter({ hasText: "ຕ້ອງແກ້ໄຂ" }),
+        page.getByTestId("trip-status-badge").filter({ hasText: t.status.badge.REJECTED }),
         "Status badge should show REJECTED label after undo-approval",
       ).toBeVisible({ timeout: 45_000 });
 
@@ -667,7 +668,7 @@ test.describe("undo approval — PRESIDENT role (isManager only)", () => {
       ).toBeVisible({ timeout: 15_000 });
 
       await expect(
-        historyCard.getByText("ຕ້ອງແກ້ໄຂ"),
+        historyCard.getByText(t.status.badge.REJECTED),
         "REJECTED label should appear as a toStatus entry in the history card",
       ).toBeVisible();
 

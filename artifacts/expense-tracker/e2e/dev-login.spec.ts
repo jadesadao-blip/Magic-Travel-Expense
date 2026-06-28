@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { getUserIdByEmail, createSignInTicket } from "./clerk-backend";
+import { t } from "./i18n";
 
 /**
  * E2E coverage for the DEV-only one-click quick-login feature (`TestUserPanel`
@@ -23,9 +24,9 @@ import { getUserIdByEmail, createSignInTicket } from "./clerk-backend";
  */
 
 const TEST_USERS = [
-  { role: "EMPLOYEE", email: "magic.employee@example.com", label: "ພະນັກງານ" },
-  { role: "PRESIDENT", email: "magic.manager@example.com", label: "ປະທານ" },
-  { role: "FINANCE", email: "magic.finance@example.com", label: "ການເງິນ" },
+  { role: "EMPLOYEE", email: "magic.employee@example.com", label: t.settings.roleLabels.EMPLOYEE },
+  { role: "PRESIDENT", email: "magic.manager@example.com", label: t.settings.roleLabels.PRESIDENT },
+  { role: "FINANCE", email: "magic.finance@example.com", label: t.settings.roleLabels.FINANCE },
 ] as const;
 
 /**

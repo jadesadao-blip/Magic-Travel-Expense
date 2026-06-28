@@ -3,6 +3,7 @@ import * as path from "path";
 import * as os from "os";
 import { signInAs } from "./session";
 import { apiFetch, toIso, openAddExpenseModal } from "./helpers";
+import { t } from "./i18n";
 
 /**
  * E2E coverage for the user-facing receipt flow in the expense-tracker web app:
@@ -109,7 +110,7 @@ test.describe("Receipt upload", () => {
       await openAddExpenseModal(page);
 
       const dialog = page.getByRole("dialog");
-      await expect(dialog.getByText("ຟອມບັນທຶກງົບປະມານ")).toBeVisible({ timeout: 15_000 });
+      await expect(dialog.getByText(t.modalExpense.title)).toBeVisible({ timeout: 15_000 });
 
       // Upload the receipt image through the hidden file input.
       await page.getByTestId("input-receipt-file").setInputFiles({
@@ -131,7 +132,7 @@ test.describe("Receipt upload", () => {
       await page.getByTestId("button-save-expense").click();
 
       // Modal closes on success.
-      await expect(dialog.getByText("ຟອມບັນທຶກງົບປະມານ")).toBeHidden({
+      await expect(dialog.getByText(t.modalExpense.title)).toBeHidden({
         timeout: 45_000,
       });
 

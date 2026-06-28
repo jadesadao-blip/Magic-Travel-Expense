@@ -3,6 +3,7 @@ import * as path from "path";
 import * as os from "os";
 import { signInAs } from "./session";
 import { createTrip } from "./helpers";
+import { t } from "./i18n";
 
 /**
  * Visual regression tests for mobile-viewport layouts at 390×844 px.
@@ -164,9 +165,9 @@ test.describe("Mobile viewport layout (390×844)", () => {
       await expect(exportTab).toBeVisible();
       await expect(excelTab).toBeVisible();
 
-      await expect(advancesTab).toContainText("ຜູ້ເບີກ");
-      await expect(exportTab).toContainText("Export");
-      await expect(excelTab).toContainText("Excel");
+      await expect(advancesTab).toContainText(t.nav.advances);
+      await expect(exportTab).toContainText(t.nav.exportBatch);
+      await expect(excelTab).toContainText(t.nav.exportExcel);
     });
   });
 });

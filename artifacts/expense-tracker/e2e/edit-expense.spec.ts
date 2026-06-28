@@ -4,6 +4,7 @@ import * as os from "os";
 import { signInAs } from "./session";
 import { apiFetch, toIso, createTrip, addExpenseViaFab, openAddExpenseModal } from "./helpers";
 import { todayString } from "@workspace/dates";
+import { t } from "./i18n";
 
 /**
  * E2E coverage for the expense editing flow via EditExpenseModal.
@@ -76,7 +77,7 @@ test.describe("Edit expense", () => {
       await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
       await page.getByTestId(`expense-row-${expenseId}`).click();
 
-      await expect(page.getByText("ແກ້ໄຂລາຍຈ່າຍ")).toBeVisible();
+      await expect(page.getByText(t.modalEdit.editTitle)).toBeVisible();
 
       const saveButton = page.getByTestId("button-save-expense");
       await expect(saveButton).toBeVisible();
@@ -131,7 +132,7 @@ test.describe("Edit expense", () => {
       await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
       await page.getByTestId(`expense-row-${expenseId}`).click();
 
-      await expect(page.getByText("ແກ້ໄຂລາຍຈ່າຍ")).toBeVisible();
+      await expect(page.getByText(t.modalEdit.editTitle)).toBeVisible();
 
       await page.getByTestId("tab-nobill").click();
 
@@ -144,7 +145,7 @@ test.describe("Edit expense", () => {
 
       const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
       await expect(expenseRow).toBeVisible({ timeout: 15_000 });
-      await expect(expenseRow.getByTestId(`expense-receipt-badge-${expenseId}`)).toHaveText("ບໍ່ມີໃບບິນ");
+      await expect(expenseRow.getByTestId(`expense-receipt-badge-${expenseId}`)).toHaveText(t.tripDetail.withoutReceipt);
 
       const timeline = await apiFetch<
         Array<{ expenses: Array<{ id: number; isNoBill: boolean }> }>
@@ -179,7 +180,7 @@ test.describe("Edit expense", () => {
       await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
       await page.getByTestId(`expense-row-${expenseId}`).click();
 
-      await expect(page.getByText("ແກ້ໄຂລາຍຈ່າຍ")).toBeVisible();
+      await expect(page.getByText(t.modalEdit.editTitle)).toBeVisible();
 
       await page.getByTestId("tab-nobill").click();
       await page.getByTestId("input-remark").fill("");
@@ -189,7 +190,7 @@ test.describe("Edit expense", () => {
 
       await expect(saveButton).toBeVisible();
 
-      await expect(page.getByText("ກະລຸນາປ້ອນໝາຍເຫດ").first()).toBeVisible({
+      await expect(page.getByText(t.modalEdit.enterRemark).first()).toBeVisible({
         timeout: 5_000,
       });
 
@@ -218,7 +219,7 @@ test.describe("Edit expense", () => {
       await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
       await page.getByTestId(`expense-row-${expenseId}`).click();
 
-      await expect(page.getByText("ແກ້ໄຂລາຍຈ່າຍ")).toBeVisible();
+      await expect(page.getByText(t.modalEdit.editTitle)).toBeVisible();
 
       const saveButton = page.getByTestId("button-save-expense");
       await expect(saveButton).toBeVisible();
@@ -273,7 +274,7 @@ test.describe("Edit expense", () => {
       await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
       await page.getByTestId(`expense-row-${expenseId}`).click();
 
-      await expect(page.getByText("ແກ້ໄຂລາຍຈ່າຍ")).toBeVisible();
+      await expect(page.getByText(t.modalEdit.editTitle)).toBeVisible();
 
       const saveButton = page.getByTestId("button-save-expense");
       await expect(saveButton).toBeVisible();
@@ -332,7 +333,7 @@ test.describe("Edit expense", () => {
       await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
       await page.getByTestId(`expense-row-${expenseIdA}`).click();
-      await expect(page.getByText("ແກ້ໄຂລາຍຈ່າຍ")).toBeVisible();
+      await expect(page.getByText(t.modalEdit.editTitle)).toBeVisible();
       await expect(page.getByTestId("button-save-expense")).toBeVisible();
 
       await expect(page.getByTestId("input-description")).toHaveValue(
@@ -347,7 +348,7 @@ test.describe("Edit expense", () => {
       });
 
       await page.getByTestId(`expense-row-${expenseIdB}`).click();
-      await expect(page.getByText("ແກ້ໄຂລາຍຈ່າຍ")).toBeVisible();
+      await expect(page.getByText(t.modalEdit.editTitle)).toBeVisible();
       await expect(page.getByTestId("button-save-expense")).toBeVisible();
 
       await expect(page.getByTestId("input-description")).toHaveValue(

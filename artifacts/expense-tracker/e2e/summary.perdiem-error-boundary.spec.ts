@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { signInAs } from "./session";
 import { apiFetch, toIso } from "./helpers";
+import { t } from "./i18n";
 
 /**
  * E2E coverage confirming that the ErrorBoundary wrapping PerDiemSection on
@@ -82,27 +83,25 @@ test("per-diem ErrorBoundary catches a render failure and keeps the balance card
     await page.goto(`/trips/${tripId}/summary`, { waitUntil: "domcontentloaded" });
 
     // Wait for the balance card to confirm the page loaded past the skeleton.
-    await expect(page.getByText("ງົບປະມານລວມ", { exact: true }).first()).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByText(t.tripSummary.totalBudget, { exact: true }).first()).toBeVisible({ timeout: 45_000 });
 
     // ── Fallback in the per-diem slot ──────────────────────────────────────
     // The per-diem section may resolve slightly after the balance card, so
     // give it up to 15 s for the ErrorBoundary fallback to appear.
     await expect(
-      page.getByText("ບໍ່ສາມາດສະແດງຄ່າເບ້ຍລ້ຽງໄດ້")
+      page.getByText(t.tripSummary.perDiemErrorTitle)
     ).toBeVisible({ timeout: 15_000 });
 
     await expect(
-      page.getByText(
-        "ເກີດຂໍ້ຜິດພາດໃນການຄຳນວນຄ່າເບ້ຍລ້ຽງ. ຂໍ້ມູນສ່ວນອື່ນຍັງຄົງຖືກຕ້ອງ."
-      )
+      page.getByText(t.tripSummary.perDiemErrorDesc)
     ).toBeVisible({ timeout: 15_000 });
 
     // ── Balance card still intact ──────────────────────────────────────────
-    await expect(page.getByText("ງົບປະມານລວມ", { exact: true }).first()).toBeVisible();
-    await expect(page.getByText("ຈ່າຍໄປແລ້ວ", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(t.tripSummary.totalBudget, { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(t.tripSummary.spent, { exact: true }).first()).toBeVisible();
 
     // ── Category summary table still intact ───────────────────────────────
-    await expect(page.getByText("ສະຫຼຸບຕາມໝວດໝູ່", { exact: true })).toBeVisible();
+    await expect(page.getByText(t.tripSummary.categorySummary, { exact: true })).toBeVisible();
   } finally {
     try {
       await apiFetch(page, "DELETE", `/trips/${tripId}`);
