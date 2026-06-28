@@ -681,6 +681,8 @@ export const GetTripSummaryResponse = zod.object({
   "id": zod.number(),
   "description": zod.string(),
   "amountLak": zod.number(),
+  "amountPaid": zod.number(),
+  "currency": zod.string(),
   "expenseDate": zod.string(),
   "remark": zod.string().nullable(),
   "recordedBy": zod.string().nullable()

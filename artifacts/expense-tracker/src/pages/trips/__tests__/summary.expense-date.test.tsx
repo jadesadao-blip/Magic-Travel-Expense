@@ -87,6 +87,8 @@ function makeNoBillExpense(id: number, expenseDate: string, description: string)
     id,
     description,
     amountLak: 100_000,
+    amountPaid: 100_000,
+    currency: "LAK",
     expenseDate,
     remark: null,
     recordedBy: null,

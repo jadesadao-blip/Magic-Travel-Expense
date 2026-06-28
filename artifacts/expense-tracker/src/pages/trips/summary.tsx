@@ -680,8 +680,13 @@ export default function TripSummary() {
                             {displayNote(exp.remark) && <span> · {displayNote(exp.remark)}</span>}
                           </div>
                         </div>
-                        <div className="font-num font-bold text-sm tabular-nums whitespace-nowrap shrink-0">
-                          {formatMoney(exp.amountLak)}
+                        <div className="font-num font-bold text-sm tabular-nums whitespace-nowrap shrink-0 text-right">
+                          {exp.currency !== "LAK" ? (
+                            <>
+                              <div>{fmtOrig(exp.amountPaid, exp.currency)}</div>
+                              <div className="text-xs font-normal text-muted-foreground">= {formatMoney(exp.amountLak)}</div>
+                            </>
+                          ) : formatMoney(exp.amountLak)}
                         </div>
                       </div>
                     ))}

@@ -1305,6 +1305,8 @@ router.get(
         id: e.id,
         description: e.description,
         amountLak: e.amountLak,
+        amountPaid: e.amountPaid,
+        currency: e.currency,
         expenseDate: e.expenseDate,
         remark: e.remark ?? null,
         recordedBy: e.recordedBy ?? null,

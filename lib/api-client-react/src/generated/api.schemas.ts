@@ -456,6 +456,8 @@ export interface NoBillSummaryExpense {
   id: number;
   description: string;
   amountLak: number;
+  amountPaid: number;
+  currency: string;
   expenseDate: string;
   /** @nullable */
   remark: string | null;
