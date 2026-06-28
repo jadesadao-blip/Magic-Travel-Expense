@@ -208,13 +208,20 @@ export default function PrintableReport({
           </div>
           <div style={{ border: "1px solid #333", borderRadius: "4px", padding: "10px 12px", background: "#f9f9f9" }}>
             <div style={{ fontSize: "8pt", color: "#666", marginBottom: "4px" }}>{t.cardPrintableReport.advanceRemainingCard}</div>
-            <div style={{
-              fontSize: "13pt",
-              fontWeight: 700,
-              color: (summary.remainingAdvanceLak ?? 0) < 0 ? "#c00" : "#111",
-            }}>
-              {fmtMoney(summary.remainingAdvanceLak ?? ((summary.advanceAmountLak ?? 0) - summary.totalSpent))}
-            </div>
+            {(() => {
+              const advanceRemaining =
+                summary.remainingAdvanceLak ??
+                ((summary.totalAdvanceLak ?? summary.advanceAmountLak ?? 0) - summary.totalSpent);
+              return (
+                <div style={{
+                  fontSize: "13pt",
+                  fontWeight: 700,
+                  color: advanceRemaining < 0 ? "#c00" : "#111",
+                }}>
+                  {fmtMoney(advanceRemaining)}
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}
