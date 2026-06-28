@@ -37,6 +37,7 @@ const mockCreateActivity = jest.fn().mockResolvedValue({});
 const mockUpdateActivity = jest.fn().mockResolvedValue({});
 const mockDeleteActivity = jest.fn().mockResolvedValue({});
 const mockDeleteExpense = jest.fn().mockResolvedValue({});
+const mockRefetchTrip = jest.fn().mockResolvedValue({});
 const mockInvalidateQueries = jest.fn().mockResolvedValue(undefined);
 const mockShowAlert = jest.fn();
 const mockExpenseSheetProps: Array<Record<string, unknown>> = [];
@@ -90,6 +91,7 @@ jest.mock("@workspace/api-client-react", () => ({
     data: mockTripIsLoading || mockTripIsError ? undefined : mockTripData,
     isLoading: mockTripIsLoading,
     isError: mockTripIsError,
+    refetch: mockRefetchTrip,
   }),
   useCreateExternalActivity: () => ({ mutateAsync: mockCreateActivity, isPending: false }),
   useUpdateExternalActivity: () => ({ mutateAsync: mockUpdateActivity }),
@@ -323,6 +325,17 @@ describe("ExternalTripDetail", () => {
       .join(" ");
     expect(text).toContain("ບໍ່ພົບການເດີນທາງ");
     expect(tree.root.findAllByProps({ testID: "external-planned-total" })).toHaveLength(0);
+  });
+
+  it("offers a retry that refetches the trip when the query fails", async () => {
+    mockTripIsError = true;
+    const tree = renderDetail();
+
+    // The retry affordance is present in the error state…
+    expect(tree.root.findByProps({ testID: "external-detail-retry" })).toBeTruthy();
+    // …and tapping it refetches the trip query instead of dead-ending.
+    await pressAsync(tree, "external-detail-retry");
+    expect(mockRefetchTrip).toHaveBeenCalled();
   });
 
   // ── mutation failures must alert and not leave a wrong UI state ───────────────

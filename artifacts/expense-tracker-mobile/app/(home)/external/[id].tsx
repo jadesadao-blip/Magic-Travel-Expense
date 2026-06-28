@@ -53,7 +53,7 @@ export default function ExternalTripDetail() {
   const params = useLocalSearchParams<{ id: string }>();
   const tripId = params.id ? Number(params.id) : 0;
 
-  const { data, isLoading, isError } = useGetExternalTrip(tripId);
+  const { data, isLoading, isError, refetch } = useGetExternalTrip(tripId);
 
   const { mutateAsync: createActivity, isPending: addingActivity } =
     useCreateExternalActivity();
@@ -158,13 +158,23 @@ export default function ExternalTripDetail() {
     return (
       <View style={[s.container, s.center, { gap: 16 }]}>
         <Text style={s.notFound}>{t.notFound}</Text>
-        <Pressable
-          style={({ pressed }) => [s.backBtn, pressed && { opacity: 0.8 }]}
-          onPress={() => router.replace("/(home)/external" as never)}
-        >
-          <Feather name="arrow-left" size={16} color={colors.foreground} />
-          <Text style={s.backText}>{t.back}</Text>
-        </Pressable>
+        <View style={s.errorActions}>
+          <Pressable
+            style={({ pressed }) => [s.retryBtn, pressed && { opacity: 0.85 }]}
+            onPress={() => refetch()}
+            testID="external-detail-retry"
+          >
+            <Feather name="refresh-cw" size={16} color={colors.primaryForeground} />
+            <Text style={s.retryText}>{t.retry}</Text>
+          </Pressable>
+          <Pressable
+            style={({ pressed }) => [s.backBtn, pressed && { opacity: 0.8 }]}
+            onPress={() => router.replace("/(home)/external" as never)}
+          >
+            <Feather name="arrow-left" size={16} color={colors.foreground} />
+            <Text style={s.backText}>{t.back}</Text>
+          </Pressable>
+        </View>
       </View>
     );
   }
@@ -426,6 +436,21 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 15,
       color: colors.mutedForeground,
+    },
+    errorActions: { flexDirection: "row", alignItems: "center", gap: 12 },
+    retryBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      borderRadius: colors.radius,
+      backgroundColor: colors.primary,
+    },
+    retryText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 14,
+      color: colors.primaryForeground,
     },
     backBtn: {
       flexDirection: "row",
