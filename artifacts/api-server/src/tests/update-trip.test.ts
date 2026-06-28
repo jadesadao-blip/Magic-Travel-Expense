@@ -121,6 +121,7 @@ vi.mock("../lib/auth", () => ({
 // Mock tripData helpers so we don't need to simulate their internal DB calls.
 // spentByCategories and spentByTrips are called after the update.
 vi.mock("../lib/tripData", () => ({
+  buildParticipantUserIdResolver: () => () => null,
   budgetByTrips: async (tripIds: number[]) => {
     const map = new Map<number, number>();
     for (const id of tripIds) map.set(id, 0);

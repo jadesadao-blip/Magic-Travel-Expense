@@ -346,6 +346,7 @@ export async function buildTripReportModel(tripId: number): Promise<TripReportMo
       id: c.id,
       categoryName: c.categoryName,
       subItem: c.subItem ?? null,
+      participantUserId: c.participantUserId ?? null,
     })),
     participantNameMap(rawParticipants),
   );

@@ -102,6 +102,7 @@ vi.mock("../lib/auth", () => ({
 }));
 
 vi.mock("../lib/tripData", () => ({
+  buildParticipantUserIdResolver: () => () => null,
   budgetByTrips: async (tripIds: number[]) => {
     const map = new Map<number, number>();
     for (const id of tripIds) map.set(id, 0);

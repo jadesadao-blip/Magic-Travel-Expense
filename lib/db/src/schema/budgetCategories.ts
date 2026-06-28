@@ -10,6 +10,7 @@ import {
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { tripsTable } from "./trips";
+import { usersTable } from "./users";
 
 export const budgetCategoriesTable = pgTable(
   "budget_categories",
@@ -20,6 +21,17 @@ export const budgetCategoriesTable = pgTable(
       .references(() => tripsTable.id, { onDelete: "cascade" }),
     categoryName: text("category_name").notNull(),
     subItem: text("sub_item"),
+    // Stable owner of a per-person budget row (per-diem / flight / visa). Stored
+    // at plan time by resolving the sub-item name against the trip's
+    // participants. Read-time attribution matches auto per-diem expenses to
+    // their row by this id, so a traveller rename never breaks the match (the
+    // name snapshot in sub_item can drift; the id cannot). Null for shared rows
+    // (accommodation, section headers) and legacy rows created before this
+    // column existed, which fall back to name matching.
+    participantUserId: integer("participant_user_id").references(
+      () => usersTable.id,
+      { onDelete: "set null" },
+    ),
     allocatedAmount: doublePrecision("allocated_amount").notNull().default(0),
     currency: text("currency").notNull().default("LAK"),
     rateSnapshot: doublePrecision("rate_snapshot").notNull().default(1),

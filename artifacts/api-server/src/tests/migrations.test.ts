@@ -169,8 +169,9 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
   master_categories: ["suggestions_mode", "sub_item_suggestions"],
   // migration 0005
   export_logs: ["user_id", "exported_at", "filters", "format", "trip_count", "expense_count"],
-  // push-only columns present in baseline and backfilled by migration 0007
-  budget_categories: ["sub_item", "currency", "rate_snapshot"],
+  // push-only columns present in baseline and backfilled by migration 0007;
+  // participant_user_id added by migration 0013 (stable per-traveller owner)
+  budget_categories: ["sub_item", "currency", "rate_snapshot", "participant_user_id"],
   // migration 0006 — the primary regression target
   trip_settlements: [
     "advance_usd",
@@ -318,6 +319,14 @@ describe("database migrations", () => {
     const userCols = await getColumnsForTable(pool, "users");
     expect(userCols, "users.position should exist after migration 0007").toContain("position");
     expect(userCols, "users.default_exchange_rates should exist after migration 0007").toContain("default_exchange_rates");
+  });
+
+  it("applies migration 0014: adds participant_user_id to budget_categories", async () => {
+    const budgetCols = await getColumnsForTable(pool, "budget_categories");
+    expect(
+      budgetCols,
+      "budget_categories.participant_user_id should exist after migration 0014",
+    ).toContain("participant_user_id");
   });
 
   it("applies migration 0006: adds all multi-currency settlement columns to trip_settlements", async () => {

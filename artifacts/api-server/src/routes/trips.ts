@@ -75,6 +75,7 @@ import {
   serializeExpense,
   attachmentsByExpenses,
   lakRate,
+  buildParticipantUserIdResolver,
 } from "../lib/tripData";
 import { computeBudgetSummary } from "../lib/budgetOverage";
 
@@ -313,6 +314,11 @@ router.post("/trips", requireAuth, async (req, res): Promise<void> => {
     .onConflictDoNothing();
 
   if (data.categories && data.categories.length > 0) {
+    const resolveParticipantUserId = buildParticipantUserIdResolver(
+      (data.participants ?? null) as
+        | { userId?: number | null; userName?: string | null }[]
+        | null,
+    );
     await db.insert(budgetCategoriesTable).values(
       data.categories.map((c) => {
         const currency = c.currency ?? "LAK";
@@ -320,6 +326,7 @@ router.post("/trips", requireAuth, async (req, res): Promise<void> => {
           tripId: trip.id,
           categoryName: c.categoryName,
           subItem: c.subItem ?? null,
+          participantUserId: resolveParticipantUserId(c.subItem),
           allocatedAmount: c.allocatedAmount,
           currency,
           rateSnapshot: lakRate(currency, rates),
@@ -617,6 +624,13 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
             currency: string;
             rate: number;
           }[];
+          // Resolve against the trip's current participants (the just-updated
+          // snapshot reflects any rename/roster change in this same request).
+          const resolveParticipantUserId = buildParticipantUserIdResolver(
+            (txUpdated.participants ?? null) as
+              | { userId?: number | null; userName?: string | null }[]
+              | null,
+          );
           await tx.insert(budgetCategoriesTable).values(
             replaceCategories.map((c) => {
               const currency = c.currency ?? "LAK";
@@ -624,6 +638,7 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
                 tripId: txUpdated.id,
                 categoryName: c.categoryName,
                 subItem: c.subItem ?? null,
+                participantUserId: resolveParticipantUserId(c.subItem),
                 allocatedAmount: c.allocatedAmount,
                 currency,
                 rateSnapshot: lakRate(currency, rates),

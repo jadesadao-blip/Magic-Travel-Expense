@@ -111,6 +111,7 @@ vi.mock("../lib/auth", () => ({
 // Mock tripData helpers. serializeTrip must surface participants so the
 // response can be asserted; the rest mirror the update-trip.test.ts stubs.
 vi.mock("../lib/tripData", () => ({
+  buildParticipantUserIdResolver: () => () => null,
   budgetByTrips: async (tripIds: number[]) => {
     const map = new Map<number, number>();
     for (const id of tripIds) map.set(id, 0);

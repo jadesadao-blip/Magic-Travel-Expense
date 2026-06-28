@@ -33,7 +33,9 @@ const state = vi.hoisted(() => ({
   // the per-expense rows ({categoryId, amountLak, roomOccupants, splitDetails,
   // participantUserId}).
   expenseRows: [] as Array<Record<string, unknown>>,
-  // Budget category rows for spentByCategories: {id, categoryName, subItem}.
+  // Budget category rows for spentByCategories:
+  // {id, categoryName, subItem, participantUserId}. participantUserId is the
+  // stable per-traveller owner stamped at plan time; legacy rows leave it null.
   catRows: [] as Array<Record<string, unknown>>,
   // Trip participant snapshot ({userId, userName}) used by spentByCategories to
   // resolve auto per-diem expenses to their traveller's budget row.
@@ -156,8 +158,13 @@ function exp(row: {
     participantUserId: row.participantUserId ?? null,
   };
 }
-function cat(id: number, categoryName: string, subItem: string | null): Record<string, unknown> {
-  return { id, categoryName, subItem };
+function cat(
+  id: number,
+  categoryName: string,
+  subItem: string | null,
+  participantUserId: number | null = null,
+): Record<string, unknown> {
+  return { id, categoryName, subItem, participantUserId };
 }
 
 // ---------------------------------------------------------------------------
@@ -680,5 +687,57 @@ describe("spentByCategories", () => {
       userName: "Ms Noy Phimmasone",
     });
     expect(String(msg)).toContain("matched no traveller budget row");
+  });
+
+  it("rescues a renamed traveller's mis-stamped per-diem via the stable participant_user_id on the budget row", async () => {
+    // Same scenario as the legacy-limitation test above, but the budget rows now
+    // carry participant_user_id (stamped at plan time). Traveller 2 was renamed
+    // after generation so the sub-item snapshot "Ms Noy · 70%" no longer matches
+    // her current name, AND her per-diem was mis-stamped onto the president's row
+    // (101). The stable-key match on participant_user_id moves it onto HER own
+    // row (102) anyway — no name match needed, no false over-budget, no warning.
+    state.tripParticipants = [
+      { userId: 1, userName: "President Khamla" },
+      { userId: 2, userName: "Ms Noy Phimmasone" },
+    ];
+    state.catRows = [
+      cat(101, "II. ອັດຕາກິນ", "President Khamla", 1),
+      cat(102, "II. ອັດຕາກິນ", "Ms Noy · 70%", 2),
+    ];
+    state.expenseRows = [
+      exp({ categoryId: 101, amountLak: 900000, participantUserId: 1 }),
+      exp({ categoryId: 101, amountLak: 630000, participantUserId: 2 }),
+    ];
+    const result = await spentByCategories(1);
+    // Each traveller's per-diem lands on THEIR own row despite the rename and the
+    // legacy mis-stamp — the president's row no longer absorbs her spend.
+    expect(result.get(101)).toBe(900000);
+    expect(result.get(102)).toBe(630000);
+    // Category-name total preserved.
+    expect((result.get(101) ?? 0) + (result.get(102) ?? 0)).toBe(1530000);
+    // No divergence warning: the stable key matched cleanly.
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it("prefers the stable participant_user_id over a stale name snapshot even when both are present", async () => {
+    // Belt-and-braces: budget rows carry participant_user_id AND a (now stale)
+    // name. The id wins, so two travellers whose snapshots both drifted still
+    // each land on their own row.
+    state.tripParticipants = [
+      { userId: 1, userName: "Alpha Renamed" },
+      { userId: 2, userName: "Beta Renamed" },
+    ];
+    state.catRows = [
+      cat(201, "II. ອັດຕາກິນ", "Alpha Old", 1),
+      cat(202, "II. ອັດຕາກິນ", "Beta Old", 2),
+    ];
+    state.expenseRows = [
+      exp({ categoryId: 201, amountLak: 500000, participantUserId: 2 }),
+      exp({ categoryId: 202, amountLak: 400000, participantUserId: 1 }),
+    ];
+    const result = await spentByCategories(1);
+    expect(result.get(201)).toBe(400000);
+    expect(result.get(202)).toBe(500000);
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 });

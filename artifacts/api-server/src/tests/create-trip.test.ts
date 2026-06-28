@@ -136,6 +136,7 @@ vi.mock("../lib/tripData", () => ({
   }),
   serializeExpense: vi.fn(),
   attachmentsByExpenses: async () => new Map(),
+  buildParticipantUserIdResolver: () => () => null,
 }));
 
 // Drizzle mock — handles insert calls for POST /api/trips:

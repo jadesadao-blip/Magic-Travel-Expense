@@ -111,7 +111,47 @@ export type SpendAttributionCategory = {
   id: number;
   categoryName: string;
   subItem: string | null;
+  participantUserId?: number | null;
 };
+
+/**
+ * Bare name used to match a participant against a budget-row sub-item: drops the
+ * per-diem " · 70%" marker and any trailing "(...)" annotation, trims, lowercases.
+ * Exported so budget-row creation (which stamps participant_user_id) and
+ * read-time attribution share one normalization.
+ */
+export function normalizeParticipantName(s: string): string {
+  return s
+    .replace(/\s*·\s*70%\s*$/u, "")
+    .replace(/\s*\([^)]*\)\s*$/u, "")
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * Build a resolver mapping a budget-row sub-item name to the owning
+ * participant's user id, for stamping budget_categories.participant_user_id at
+ * plan time. Returns null for names that don't map to exactly one participant
+ * (shared rows like accommodation "Mr A, Mr B", section headers, guests with no
+ * user id, or ambiguous duplicate names) so attribution can safely fall back to
+ * name matching for those.
+ */
+export function buildParticipantUserIdResolver(
+  participants: { userId?: number | null; userName?: string | null }[] | null,
+): (subItem: string | null | undefined) => number | null {
+  const byName = new Map<string, number | null>();
+  for (const p of participants ?? []) {
+    if (p.userId == null || !p.userName) continue;
+    const key = normalizeParticipantName(p.userName);
+    if (!key) continue;
+    // Mark duplicate names ambiguous (null) so we never mis-stamp.
+    byName.set(key, byName.has(key) ? null : p.userId);
+  }
+  return (subItem) => {
+    if (!subItem) return null;
+    return byName.get(normalizeParticipantName(subItem)) ?? null;
+  };
+}
 
 /**
  * Attribute each expense's LAK amount to the correct per-person / per-room
@@ -145,11 +185,18 @@ export function attributeSpendByCategory(
   const map = new Map<number, number>();
 
   const nameById = new Map<number, string>();
-  const rowsByName = new Map<string, { id: number; subItem: string | null }[]>();
+  const rowsByName = new Map<
+    string,
+    { id: number; subItem: string | null; participantUserId: number | null }[]
+  >();
   for (const c of cats) {
     nameById.set(c.id, c.categoryName);
     const arr = rowsByName.get(c.categoryName) ?? [];
-    arr.push({ id: c.id, subItem: c.subItem });
+    arr.push({
+      id: c.id,
+      subItem: c.subItem,
+      participantUserId: c.participantUserId ?? null,
+    });
     rowsByName.set(c.categoryName, arr);
   }
 
@@ -158,12 +205,7 @@ export function attributeSpendByCategory(
     map.set(catId, (map.get(catId) ?? 0) + amt);
   };
   // Bare name for matching: drop the per-diem " · 70%" marker and any "(...)".
-  const normName = (s: string): string =>
-    s
-      .replace(/\s*·\s*70%\s*$/u, "")
-      .replace(/\s*\([^)]*\)\s*$/u, "")
-      .trim()
-      .toLowerCase();
+  const normName = normalizeParticipantName;
   // Order-independent key for a set of occupant names.
   const occKey = (names: string[]): string =>
     names
@@ -213,6 +255,23 @@ export function attributeSpendByCategory(
       const used = perDiemUsedByCat.get(catName!) ?? new Set<number>();
       perDiemUsedByCat.set(catName!, used);
       const uid = e.participantUserId;
+      // 1. Stable-key match: budget rows now carry participant_user_id (stamped
+      // at plan time). Matching by it means a traveller rename never breaks the
+      // attribution — the name snapshot in sub_item may drift, the id cannot —
+      // so a renamed traveller's per-diem lands on THEIR own row (even when
+      // legacy-mis-stamped onto the first row) with no false over-budget flag.
+      if (uid != null) {
+        const byId = rows.filter((r) => r.participantUserId === uid);
+        const row = byId.find((r) => !used.has(r.id)) ?? byId[0];
+        if (row) {
+          used.add(row.id);
+          add(row.id, amt);
+          continue;
+        }
+      }
+      // 2. Name fallback for legacy rows created before participant_user_id
+      // existed (the column is null there). Resolve the traveller's current name
+      // via participant_user_id and match it against the sub-item snapshot.
       const travellerName = uid != null ? participantNameById.get(uid) : undefined;
       const target = travellerName != null ? normName(travellerName) : null;
       if (target) {
@@ -370,6 +429,7 @@ export async function spentByCategories(
         id: budgetCategoriesTable.id,
         categoryName: budgetCategoriesTable.categoryName,
         subItem: budgetCategoriesTable.subItem,
+        participantUserId: budgetCategoriesTable.participantUserId,
       })
       .from(budgetCategoriesTable)
       .where(eq(budgetCategoriesTable.tripId, tripId)),
