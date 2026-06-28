@@ -1,0 +1,590 @@
+import {
+  useGetExternalTrip,
+  useCreateExternalActivity,
+  useUpdateExternalActivity,
+  useDeleteExternalActivity,
+  useDeleteExternalExpense,
+  getGetExternalTripQueryKey,
+  getListExternalTripsQueryKey,
+} from "@workspace/api-client-react";
+import type { ExternalExpense } from "@workspace/api-client-react";
+import { Feather } from "@expo/vector-icons";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useQueryClient } from "@tanstack/react-query";
+import React, { useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { showAlert, showConfirm } from "@/utils/alert";
+import { ExternalExpenseSheet } from "@/components/ExternalExpenseSheet";
+import { useColors } from "@/hooks/useColors";
+import { parseLocalDate } from "@/utils/date";
+import { external as t } from "@/constants/strings/external";
+
+function fmtLak(n: number): string {
+  return `₭${Math.round(n).toLocaleString("en-US")}`;
+}
+
+function fmtDate(d: string): string {
+  const date = parseLocalDate(d);
+  if (isNaN(date.getTime())) return d;
+  return date.toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+export default function ExternalTripDetail() {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const s = makeStyles(colors);
+
+  const params = useLocalSearchParams<{ id: string }>();
+  const tripId = params.id ? Number(params.id) : 0;
+
+  const { data, isLoading, isError } = useGetExternalTrip(tripId);
+
+  const { mutateAsync: createActivity, isPending: addingActivity } =
+    useCreateExternalActivity();
+  const { mutateAsync: updateActivity } = useUpdateExternalActivity();
+  const { mutateAsync: deleteActivity } = useDeleteExternalActivity();
+  const { mutateAsync: deleteExpense } = useDeleteExternalExpense();
+
+  const [expenseSheetOpen, setExpenseSheetOpen] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<ExternalExpense | null>(null);
+
+  const [newActivityName, setNewActivityName] = useState("");
+  const [newActivityAmount, setNewActivityAmount] = useState("");
+  const [editingActivityId, setEditingActivityId] = useState<number | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editAmount, setEditAmount] = useState("");
+
+  async function refresh() {
+    await queryClient.invalidateQueries({
+      queryKey: getGetExternalTripQueryKey(tripId),
+    });
+    await queryClient.invalidateQueries({
+      queryKey: getListExternalTripsQueryKey(),
+    });
+  }
+
+  async function handleAddActivity() {
+    if (!newActivityName.trim()) return;
+    try {
+      await createActivity({
+        tripId,
+        data: {
+          name: newActivityName.trim(),
+          plannedAmount:
+            newActivityAmount.trim() === ""
+              ? null
+              : Number(newActivityAmount.replace(/,/g, "")),
+        },
+      });
+      setNewActivityName("");
+      setNewActivityAmount("");
+      await refresh();
+    } catch {
+      showAlert(t.errorTitle, t.addFailed);
+    }
+  }
+
+  function startEditActivity(id: number, name: string, amount: number | null) {
+    setEditingActivityId(id);
+    setEditName(name);
+    setEditAmount(amount != null ? String(amount) : "");
+  }
+
+  async function saveEditActivity(id: number) {
+    if (!editName.trim()) return;
+    try {
+      await updateActivity({
+        activityId: id,
+        data: {
+          name: editName.trim(),
+          plannedAmount:
+            editAmount.trim() === "" ? null : Number(editAmount.replace(/,/g, "")),
+        },
+      });
+      setEditingActivityId(null);
+      await refresh();
+    } catch {
+      showAlert(t.errorTitle, t.editFailed);
+    }
+  }
+
+  function handleDeleteActivity(id: number) {
+    showConfirm(t.deleteActivityConfirm, undefined, async () => {
+      try {
+        await deleteActivity({ activityId: id });
+        await refresh();
+      } catch {
+        showAlert(t.errorTitle, t.deleteFailed);
+      }
+    }, { confirmText: t.delete, cancelText: t.cancel, destructive: true });
+  }
+
+  function handleDeleteExpense(id: number) {
+    showConfirm(t.deleteExpenseConfirm, undefined, async () => {
+      try {
+        await deleteExpense({ expenseId: id });
+        await refresh();
+      } catch {
+        showAlert(t.errorTitle, t.deleteFailed);
+      }
+    }, { confirmText: t.delete, cancelText: t.cancel, destructive: true });
+  }
+
+  if (isLoading) {
+    return (
+      <View style={[s.container, s.center]}>
+        <ActivityIndicator color={colors.primary} />
+      </View>
+    );
+  }
+
+  if (isError || !data) {
+    return (
+      <View style={[s.container, s.center, { gap: 16 }]}>
+        <Text style={s.notFound}>{t.notFound}</Text>
+        <Pressable
+          style={({ pressed }) => [s.backBtn, pressed && { opacity: 0.8 }]}
+          onPress={() => router.replace("/(home)/external" as never)}
+        >
+          <Feather name="arrow-left" size={16} color={colors.foreground} />
+          <Text style={s.backText}>{t.back}</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  const { trip, activities, expenses, summary } = data;
+  const remaining = summary.plannedTotal - summary.actualTotal;
+
+  return (
+    <View style={s.container}>
+      <ScrollView
+        contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: insets.bottom + 100 }}
+      >
+        <View style={s.titleRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.tripName}>{trip.tripName}</Text>
+            <View style={s.metaWrap}>
+              {trip.destination ? (
+                <View style={s.metaRow}>
+                  <Feather name="map-pin" size={13} color={colors.mutedForeground} />
+                  <Text style={s.metaText}>{trip.destination}</Text>
+                </View>
+              ) : null}
+              <View style={s.metaRow}>
+                <Feather name="calendar" size={13} color={colors.mutedForeground} />
+                <Text style={s.metaText}>
+                  {fmtDate(trip.startDate)} – {fmtDate(trip.endDate)}
+                </Text>
+              </View>
+            </View>
+          </View>
+        </View>
+
+        {/* Summary cards */}
+        <View style={s.summaryRow}>
+          <View style={s.summaryCard}>
+            <Text style={s.summaryLabel}>{t.planned}</Text>
+            <Text style={s.summaryValue} testID="external-planned-total">
+              {fmtLak(summary.plannedTotal)}
+            </Text>
+          </View>
+          <View style={s.summaryCard}>
+            <Text style={s.summaryLabel}>{t.actual}</Text>
+            <Text style={s.summaryValue} testID="external-actual-total">
+              {fmtLak(summary.actualTotal)}
+            </Text>
+          </View>
+          <View style={s.summaryCard}>
+            <Text style={s.summaryLabel}>{t.remaining}</Text>
+            <Text
+              style={[s.summaryValue, remaining < 0 && { color: colors.destructive }]}
+              testID="external-remaining-total"
+            >
+              {fmtLak(remaining)}
+            </Text>
+          </View>
+        </View>
+
+        {/* Activities */}
+        <View style={s.card}>
+          <Text style={s.cardTitle}>{t.activitiesPlanVsActual}</Text>
+          {activities.length === 0 ? (
+            <Text style={s.muted}>{t.noActivities}</Text>
+          ) : (
+            <View style={{ gap: 4 }}>
+              {activities.map((a) => {
+                const isEditing = editingActivityId === a.id;
+                return (
+                  <View key={a.id} style={s.activityRow} testID={`external-activity-${a.id}`}>
+                    {isEditing ? (
+                      <>
+                        <TextInput
+                          style={[s.input, { flex: 1, height: 40 }]}
+                          value={editName}
+                          onChangeText={setEditName}
+                        />
+                        <TextInput
+                          style={[s.input, { width: 80, height: 40 }]}
+                          value={editAmount}
+                          onChangeText={(v) => setEditAmount(v.replace(/[^0-9.]/g, ""))}
+                          placeholder={t.budgetPlaceholder}
+                          placeholderTextColor={colors.mutedForeground}
+                          keyboardType="decimal-pad"
+                        />
+                        <Pressable
+                          style={s.iconAction}
+                          onPress={() => saveEditActivity(a.id)}
+                          hitSlop={6}
+                        >
+                          <Feather name="check" size={18} color={colors.primary} />
+                        </Pressable>
+                        <Pressable
+                          style={s.iconAction}
+                          onPress={() => setEditingActivityId(null)}
+                          hitSlop={6}
+                        >
+                          <Feather name="x" size={18} color={colors.mutedForeground} />
+                        </Pressable>
+                      </>
+                    ) : (
+                      <>
+                        <View style={{ flex: 1 }}>
+                          <Text style={s.activityName} numberOfLines={1}>{a.name}</Text>
+                          <Text style={s.activityMeta}>
+                            {t.planLabel}:{" "}
+                            {a.plannedAmount != null ? fmtLak(a.plannedAmount) : "—"} ·{" "}
+                            {t.actualLabel}: {fmtLak(a.actualLak)}
+                          </Text>
+                        </View>
+                        <Pressable
+                          style={s.iconAction}
+                          onPress={() => startEditActivity(a.id, a.name, a.plannedAmount)}
+                          hitSlop={6}
+                          testID={`external-edit-activity-${a.id}`}
+                        >
+                          <Feather name="edit-2" size={15} color={colors.mutedForeground} />
+                        </Pressable>
+                        <Pressable
+                          style={s.iconAction}
+                          onPress={() => handleDeleteActivity(a.id)}
+                          hitSlop={6}
+                          testID={`external-delete-activity-${a.id}`}
+                        >
+                          <Feather name="trash-2" size={15} color={colors.destructive} />
+                        </Pressable>
+                      </>
+                    )}
+                  </View>
+                );
+              })}
+            </View>
+          )}
+
+          {/* Add activity inline */}
+          <View style={s.addActivityRow}>
+            <TextInput
+              style={[s.input, { flex: 1, height: 42 }]}
+              value={newActivityName}
+              onChangeText={setNewActivityName}
+              placeholder={t.addActivityPlaceholder}
+              placeholderTextColor={colors.mutedForeground}
+              testID="external-new-activity-name"
+            />
+            <TextInput
+              style={[s.input, { width: 80, height: 42 }]}
+              value={newActivityAmount}
+              onChangeText={(v) => setNewActivityAmount(v.replace(/[^0-9.]/g, ""))}
+              placeholder={t.budgetPlaceholder}
+              placeholderTextColor={colors.mutedForeground}
+              keyboardType="decimal-pad"
+              testID="external-new-activity-amount"
+            />
+            <Pressable
+              style={({ pressed }) => [s.addActivityBtn, pressed && { opacity: 0.85 }]}
+              onPress={handleAddActivity}
+              disabled={addingActivity}
+              testID="external-add-activity"
+            >
+              <Feather name="plus" size={18} color={colors.primaryForeground} />
+            </Pressable>
+          </View>
+        </View>
+
+        {/* Expenses */}
+        <View style={s.card}>
+          <Text style={s.cardTitle}>{t.expensesTitle(expenses.length)}</Text>
+          {expenses.length === 0 ? (
+            <Text style={s.muted}>{t.noExpenses}</Text>
+          ) : (
+            <View style={{ gap: 4 }}>
+              {expenses.map((e) => (
+                <View key={e.id} style={s.expenseRow} testID={`external-expense-${e.id}`}>
+                  <View style={{ flex: 1 }}>
+                    <View style={s.expenseTitleRow}>
+                      <Text style={s.expenseCategory} numberOfLines={1}>{e.category}</Text>
+                      {e.attachments.length > 0 && (
+                        <Feather
+                          name={
+                            e.attachments[0].fileType.toLowerCase().includes("pdf")
+                              ? "file-text"
+                              : "image"
+                          }
+                          size={13}
+                          color={colors.mutedForeground}
+                        />
+                      )}
+                    </View>
+                    <Text style={s.expenseMeta} numberOfLines={1}>
+                      {fmtDate(e.expenseDate)}
+                      {e.activityName ? ` · ${e.activityName}` : ""}
+                      {e.currency !== "LAK"
+                        ? ` · ${e.amountPaid.toLocaleString("en-US")} ${e.currency}`
+                        : ""}
+                    </Text>
+                  </View>
+                  <Text style={s.expenseAmount}>{fmtLak(e.amountLak)}</Text>
+                  <Pressable
+                    style={s.iconAction}
+                    onPress={() => {
+                      setEditingExpense(e);
+                      setExpenseSheetOpen(true);
+                    }}
+                    hitSlop={6}
+                    testID={`external-edit-expense-${e.id}`}
+                  >
+                    <Feather name="edit-2" size={15} color={colors.mutedForeground} />
+                  </Pressable>
+                  <Pressable
+                    style={s.iconAction}
+                    onPress={() => handleDeleteExpense(e.id)}
+                    hitSlop={6}
+                    testID={`external-delete-expense-${e.id}`}
+                  >
+                    <Feather name="trash-2" size={15} color={colors.destructive} />
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+      </ScrollView>
+
+      <Pressable
+        style={({ pressed }) => [
+          s.fab,
+          { bottom: insets.bottom + 24 },
+          pressed && { opacity: 0.9 },
+        ]}
+        onPress={() => {
+          setEditingExpense(null);
+          setExpenseSheetOpen(true);
+        }}
+        testID="external-add-expense"
+      >
+        <Feather name="plus" size={20} color={colors.primaryForeground} />
+        <Text style={s.fabText}>{t.addExpense}</Text>
+      </Pressable>
+
+      <ExternalExpenseSheet
+        visible={expenseSheetOpen}
+        tripId={tripId}
+        exchangeRates={trip.exchangeRates}
+        activities={activities}
+        expense={editingExpense}
+        onClose={() => setExpenseSheetOpen(false)}
+      />
+    </View>
+  );
+}
+
+function makeStyles(colors: ReturnType<typeof useColors>) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    center: { alignItems: "center", justifyContent: "center" },
+    notFound: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 15,
+      color: colors.mutedForeground,
+    },
+    backBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    backText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 14,
+      color: colors.foreground,
+    },
+    titleRow: { flexDirection: "row", alignItems: "flex-start" },
+    tripName: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 22,
+      color: colors.foreground,
+    },
+    metaWrap: { flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 6 },
+    metaRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+    metaText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+    },
+    summaryRow: { flexDirection: "row", gap: 10 },
+    summaryCard: {
+      flex: 1,
+      backgroundColor: colors.card,
+      borderRadius: colors.radiusCard,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 12,
+    },
+    summaryLabel: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
+    },
+    summaryValue: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 16,
+      color: colors.foreground,
+      marginTop: 4,
+    },
+    card: {
+      backgroundColor: colors.card,
+      borderRadius: colors.radiusCard,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 16,
+      gap: 12,
+    },
+    cardTitle: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 16,
+      color: colors.foreground,
+    },
+    muted: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 14,
+      color: colors.mutedForeground,
+    },
+    activityRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+      paddingVertical: 10,
+    },
+    activityName: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 14,
+      color: colors.foreground,
+    },
+    activityMeta: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      marginTop: 2,
+    },
+    input: {
+      backgroundColor: colors.input,
+      borderRadius: colors.radiusInput,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 10,
+      color: colors.foreground,
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 14,
+    },
+    iconAction: {
+      width: 32,
+      height: 32,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    addActivityRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      paddingTop: 12,
+    },
+    addActivityBtn: {
+      width: 42,
+      height: 42,
+      borderRadius: colors.radiusInput,
+      backgroundColor: colors.primary,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    expenseRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+      paddingVertical: 10,
+    },
+    expenseTitleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+    expenseCategory: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 14,
+      color: colors.foreground,
+      flexShrink: 1,
+    },
+    expenseMeta: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      marginTop: 2,
+    },
+    expenseAmount: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 14,
+      color: colors.foreground,
+    },
+    fab: {
+      position: "absolute",
+      right: 24,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      paddingHorizontal: 18,
+      height: 52,
+      borderRadius: 26,
+      backgroundColor: colors.primary,
+      shadowColor: colors.primary,
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.3,
+      shadowRadius: 12,
+      elevation: 6,
+    },
+    fabText: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 15,
+      color: colors.primaryForeground,
+    },
+  });
+}

@@ -1,0 +1,321 @@
+import {
+  useCreateExternalTrip,
+  getListExternalTripsQueryKey,
+} from "@workspace/api-client-react";
+import { Feather } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import { useQueryClient } from "@tanstack/react-query";
+import React, { useState } from "react";
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { showAlert } from "@/utils/alert";
+import { todayString } from "@/utils/date";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useColors } from "@/hooks/useColors";
+import { external as t } from "@/constants/strings/external";
+
+interface ActivityRow {
+  name: string;
+  plannedAmount: string;
+}
+
+export default function ExternalTripNew() {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const s = makeStyles(colors);
+
+  const { mutateAsync: createTrip, isPending } = useCreateExternalTrip();
+
+  const [tripName, setTripName] = useState("");
+  const [destination, setDestination] = useState("");
+  const [startDate, setStartDate] = useState(todayString());
+  const [endDate, setEndDate] = useState(todayString());
+  const [activities, setActivities] = useState<ActivityRow[]>([
+    { name: "", plannedAmount: "" },
+  ]);
+
+  const formatDateInput = (text: string) => {
+    const clean = text.replace(/\D/g, "");
+    if (clean.length <= 4) return clean;
+    if (clean.length <= 6) return `${clean.slice(0, 4)}-${clean.slice(4)}`;
+    return `${clean.slice(0, 4)}-${clean.slice(4, 6)}-${clean.slice(6, 8)}`;
+  };
+
+  function updateActivity(i: number, patch: Partial<ActivityRow>) {
+    setActivities((prev) => prev.map((a, idx) => (idx === i ? { ...a, ...patch } : a)));
+  }
+
+  function addActivity() {
+    setActivities((prev) => [...prev, { name: "", plannedAmount: "" }]);
+  }
+
+  function removeActivity(i: number) {
+    setActivities((prev) => prev.filter((_, idx) => idx !== i));
+  }
+
+  async function handleSubmit() {
+    if (!tripName.trim()) {
+      showAlert(t.errorTitle, t.errorNameRequired);
+      return;
+    }
+    if (!startDate || !endDate) {
+      showAlert(t.errorTitle, t.errorDateRequired);
+      return;
+    }
+    const cleanActivities = activities
+      .filter((a) => a.name.trim().length > 0)
+      .map((a) => ({
+        name: a.name.trim(),
+        plannedAmount:
+          a.plannedAmount.trim() === ""
+            ? null
+            : Number(a.plannedAmount.replace(/,/g, "")),
+      }));
+
+    try {
+      const res = await createTrip({
+        data: {
+          tripName: tripName.trim(),
+          destination: destination.trim() || null,
+          startDate,
+          endDate,
+          activities: cleanActivities,
+        },
+      });
+      await queryClient.invalidateQueries({
+        queryKey: getListExternalTripsQueryKey(),
+      });
+      router.replace(`/(home)/external/${res.id}` as never);
+    } catch {
+      showAlert(t.errorTitle, t.errorCreateFailed);
+    }
+  }
+
+  const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
+
+  return (
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: colors.background }}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <ScrollView
+        contentContainerStyle={[s.scroll, { paddingBottom: bottomPad + 32 }]}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Text style={s.screenTitle}>{t.newTitle}</Text>
+
+        <View style={s.card}>
+          <View style={s.field}>
+            <Text style={s.label}>{t.nameLabel}</Text>
+            <TextInput
+              style={s.input}
+              value={tripName}
+              onChangeText={setTripName}
+              placeholder={t.namePlaceholder}
+              placeholderTextColor={colors.mutedForeground}
+              testID="external-trip-name"
+            />
+          </View>
+
+          <View style={s.field}>
+            <Text style={s.label}>{t.destinationLabel}</Text>
+            <TextInput
+              style={s.input}
+              value={destination}
+              onChangeText={setDestination}
+              placeholder={t.destinationPlaceholder}
+              placeholderTextColor={colors.mutedForeground}
+              testID="external-destination"
+            />
+          </View>
+
+          <View style={s.row}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.label}>{t.startDateLabel}</Text>
+              <TextInput
+                style={s.input}
+                value={startDate}
+                onChangeText={(v) => setStartDate(formatDateInput(v))}
+                placeholder={t.datePlaceholder}
+                placeholderTextColor={colors.mutedForeground}
+                keyboardType="numeric"
+                maxLength={10}
+                testID="external-start-date"
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.label}>{t.endDateLabel}</Text>
+              <TextInput
+                style={s.input}
+                value={endDate}
+                onChangeText={(v) => setEndDate(formatDateInput(v))}
+                placeholder={t.datePlaceholder}
+                placeholderTextColor={colors.mutedForeground}
+                keyboardType="numeric"
+                maxLength={10}
+                testID="external-end-date"
+              />
+            </View>
+          </View>
+        </View>
+
+        <View style={s.card}>
+          <View style={s.activityHeader}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.cardTitle}>{t.activitiesTitle}</Text>
+              <Text style={s.cardSubtitle}>{t.activitiesSubtitle}</Text>
+            </View>
+            <Pressable
+              style={({ pressed }) => [s.addBtn, pressed && { opacity: 0.7 }]}
+              onPress={addActivity}
+              testID="external-add-activity-row"
+            >
+              <Feather name="plus" size={16} color={colors.primary} />
+              <Text style={s.addBtnText}>{t.addActivity}</Text>
+            </Pressable>
+          </View>
+
+          <View style={{ gap: 10 }}>
+            {activities.map((a, i) => (
+              <View key={i} style={s.activityRow}>
+                <TextInput
+                  style={[s.input, { flex: 1 }]}
+                  value={a.name}
+                  onChangeText={(v) => updateActivity(i, { name: v })}
+                  placeholder={t.activityNamePlaceholder}
+                  placeholderTextColor={colors.mutedForeground}
+                  testID={`external-activity-name-${i}`}
+                />
+                <TextInput
+                  style={[s.input, { width: 110 }]}
+                  value={a.plannedAmount}
+                  onChangeText={(v) =>
+                    updateActivity(i, { plannedAmount: v.replace(/[^0-9.]/g, "") })
+                  }
+                  placeholder={t.activityBudgetPlaceholder}
+                  placeholderTextColor={colors.mutedForeground}
+                  keyboardType="decimal-pad"
+                  testID={`external-activity-amount-${i}`}
+                />
+                {activities.length > 1 && (
+                  <Pressable
+                    style={({ pressed }) => [s.removeBtn, pressed && { opacity: 0.6 }]}
+                    onPress={() => removeActivity(i)}
+                    hitSlop={6}
+                    testID={`external-remove-activity-${i}`}
+                  >
+                    <Feather name="trash-2" size={16} color={colors.destructive} />
+                  </Pressable>
+                )}
+              </View>
+            ))}
+          </View>
+        </View>
+
+        <Pressable
+          style={({ pressed }) => [
+            s.submitBtn,
+            isPending && s.disabled,
+            pressed && { opacity: 0.85 },
+          ]}
+          onPress={handleSubmit}
+          disabled={isPending}
+          testID="external-submit-trip"
+        >
+          {isPending ? (
+            <ActivityIndicator color={colors.primaryForeground} />
+          ) : (
+            <Text style={s.submitText}>{t.createTrip}</Text>
+          )}
+        </Pressable>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+function makeStyles(colors: ReturnType<typeof useColors>) {
+  return StyleSheet.create({
+    scroll: { padding: 20, gap: 16 },
+    screenTitle: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 24,
+      color: colors.foreground,
+    },
+    card: {
+      backgroundColor: colors.card,
+      borderRadius: colors.radiusCard,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 16,
+      gap: 14,
+    },
+    field: { gap: 8 },
+    row: { flexDirection: "row", gap: 12 },
+    label: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 13,
+      color: colors.mutedForeground,
+    },
+    input: {
+      minHeight: 48,
+      backgroundColor: colors.input,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 12,
+      color: colors.foreground,
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 15,
+    },
+    activityHeader: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+    cardTitle: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 16,
+      color: colors.foreground,
+    },
+    cardSubtitle: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      marginTop: 2,
+    },
+    addBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 4 },
+    addBtnText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 14,
+      color: colors.primary,
+    },
+    activityRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    removeBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: colors.radiusInput,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    submitBtn: {
+      height: 52,
+      backgroundColor: colors.primary,
+      borderRadius: colors.radius,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    submitText: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 16,
+      color: colors.primaryForeground,
+    },
+    disabled: { opacity: 0.5 },
+  });
+}

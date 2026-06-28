@@ -1,0 +1,658 @@
+import {
+  useScanReceipt,
+  useRequestUploadUrl,
+  useCreateExternalExpense,
+  useUpdateExternalExpense,
+  getGetExternalTripQueryKey,
+  getListExternalTripsQueryKey,
+} from "@workspace/api-client-react";
+import type {
+  ExternalActivity,
+  ExternalExpense,
+  ExternalExchangeRate,
+  ExternalAttachmentInput,
+} from "@workspace/api-client-react";
+import { Feather } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
+import { useQueryClient } from "@tanstack/react-query";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Image,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { showAlert } from "@/utils/alert";
+import { todayString } from "@/utils/date";
+import { withInFlightGuard } from "@/utils/withInFlightGuard";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useColors } from "@/hooks/useColors";
+import { external as t } from "@/constants/strings/external";
+
+const CURRENCY_OPTIONS = [
+  "LAK", "THB", "USD", "VND", "CNY", "EUR", "SGD", "KRW", "JPY", "MYR", "GBP",
+];
+
+function currencySymbol(c: string): string {
+  const m: Record<string, string> = {
+    LAK: "₭", USD: "$", THB: "฿", EUR: "€", CNY: "¥",
+    SGD: "S$", KRW: "₩", JPY: "¥", VND: "₫", MYR: "RM", GBP: "£",
+  };
+  return m[c] ?? c;
+}
+
+function buildRateMap(rates: ExternalExchangeRate[]): Map<string, number> {
+  const m = new Map<string, number>([["LAK", 1]]);
+  for (const r of rates) if (r.rate > 0) m.set(r.currency, r.rate);
+  return m;
+}
+
+const MAX_ATTACHMENTS = 5;
+
+interface AttItem {
+  attachment: ExternalAttachmentInput;
+  previewUrl: string;
+  isPdf: boolean;
+}
+
+interface Props {
+  visible: boolean;
+  tripId: number;
+  exchangeRates: ExternalExchangeRate[];
+  activities: ExternalActivity[];
+  expense?: ExternalExpense | null;
+  onClose: () => void;
+}
+
+export function ExternalExpenseSheet({
+  visible,
+  tripId,
+  exchangeRates,
+  activities,
+  expense,
+  onClose,
+}: Props) {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const queryClient = useQueryClient();
+  const s = makeStyles(colors);
+  const isEdit = expense != null;
+
+  const { mutateAsync: requestUpload } = useRequestUploadUrl();
+  const { mutateAsync: scanReceipt } = useScanReceipt();
+  const { mutateAsync: createExpense, isPending: isCreating } =
+    useCreateExternalExpense();
+  const { mutateAsync: updateExpense, isPending: isUpdating } =
+    useUpdateExternalExpense();
+
+  const rateMap = useMemo(() => buildRateMap(exchangeRates), [exchangeRates]);
+
+  const [category, setCategory] = useState("");
+  const [activityId, setActivityId] = useState<number | null>(null);
+  const [expenseDate, setExpenseDate] = useState(todayString());
+  const [amountPaid, setAmountPaid] = useState("");
+  const [currency, setCurrency] = useState("LAK");
+  const [exchangeRate, setExchangeRate] = useState("1");
+  const [remark, setRemark] = useState("");
+  const [attachments, setAttachments] = useState<AttItem[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [scanning, setScanning] = useState(false);
+
+  useEffect(() => {
+    if (!visible) return;
+    if (expense) {
+      setCategory(expense.category);
+      setActivityId(expense.activityId ?? null);
+      setExpenseDate(
+        expense.expenseDate.includes("T")
+          ? expense.expenseDate.split("T")[0]
+          : expense.expenseDate,
+      );
+      setAmountPaid(String(expense.amountPaid));
+      setCurrency(expense.currency);
+      setExchangeRate(String(expense.exchangeRate));
+      setRemark(expense.remark ?? "");
+      setAttachments(
+        expense.attachments.map((a) => ({
+          attachment: { fileType: a.fileType, fileUrl: a.fileUrl },
+          previewUrl: a.fileUrl,
+          isPdf: a.fileType.toLowerCase().includes("pdf"),
+        })),
+      );
+    } else {
+      setCategory("");
+      setActivityId(null);
+      setExpenseDate(todayString());
+      setAmountPaid("");
+      setCurrency("LAK");
+      setExchangeRate("1");
+      setRemark("");
+      setAttachments([]);
+    }
+  }, [visible, expense]);
+
+  function applyCurrency(next: string) {
+    setCurrency(next);
+    const r = rateMap.get(next);
+    if (r != null && r > 0) setExchangeRate(String(r));
+    else if (next === "LAK") setExchangeRate("1");
+  }
+
+  const amountLak = useMemo(() => {
+    const paid = parseFloat(amountPaid) || 0;
+    const rate = parseFloat(exchangeRate) || 0;
+    return Math.round(paid * rate);
+  }, [amountPaid, exchangeRate]);
+
+  const formatDateInput = (text: string) => {
+    const clean = text.replace(/\D/g, "");
+    if (clean.length <= 4) return clean;
+    if (clean.length <= 6) return `${clean.slice(0, 4)}-${clean.slice(4)}`;
+    return `${clean.slice(0, 4)}-${clean.slice(4, 6)}-${clean.slice(6, 8)}`;
+  };
+
+  async function uploadAsset(uri: string, mimeType: string, doScan: boolean) {
+    if (attachments.length >= MAX_ATTACHMENTS) {
+      showAlert(t.maxAttachments(MAX_ATTACHMENTS));
+      return;
+    }
+    const wasEmpty = attachments.length === 0;
+    setUploading(true);
+    try {
+      const fileName = uri.split("/").pop() ?? "receipt.jpg";
+      const fileResp = await fetch(uri);
+      const blob = await fileResp.blob();
+      const { uploadURL, objectPath } = await requestUpload({
+        data: { name: fileName, size: blob.size, contentType: mimeType },
+      });
+      await fetch(uploadURL, {
+        method: "PUT",
+        body: blob,
+        headers: { "Content-Type": mimeType },
+      });
+      const item: AttItem = {
+        attachment: { fileType: mimeType, fileUrl: objectPath },
+        previewUrl: uri,
+        isPdf: mimeType.toLowerCase().includes("pdf"),
+      };
+      setAttachments((prev) => [...prev, item]);
+      if (doScan && wasEmpty) {
+        await runScan(objectPath);
+      }
+    } catch {
+      showAlert(t.uploadFailed);
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function runScan(objectPath: string) {
+    setScanning(true);
+    try {
+      const scan = await scanReceipt({ data: { objectPath } });
+      if (scan.amount != null) setAmountPaid(String(scan.amount));
+      if (scan.currency) applyCurrency(scan.currency.toUpperCase());
+      if (scan.date) setExpenseDate(scan.date);
+      if (scan.merchant) setCategory((prev) => prev || scan.merchant!);
+    } catch {
+      showAlert(t.scanFailed);
+    } finally {
+      setScanning(false);
+    }
+  }
+
+  async function openCamera() {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      showAlert(t.cameraPermissionTitle, t.cameraPermissionMessage);
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ["images"],
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets[0]) {
+      const asset = result.assets[0];
+      await uploadAsset(asset.uri, asset.mimeType ?? "image/jpeg", true);
+    }
+  }
+
+  async function openGallery() {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets[0]) {
+      const asset = result.assets[0];
+      await uploadAsset(asset.uri, asset.mimeType ?? "image/jpeg", false);
+    }
+  }
+
+  function removeAttachment(index: number) {
+    setAttachments((prev) => prev.filter((_, i) => i !== index));
+  }
+
+  const submitBodyRef = useRef<() => Promise<void>>(async () => {});
+  const handleSubmit = useMemo(
+    () => withInFlightGuard(() => submitBodyRef.current()),
+    [],
+  );
+
+  submitBodyRef.current = async () => {
+    if (!category.trim()) {
+      showAlert(t.errorTitle, t.errorCategory);
+      return;
+    }
+    const paid = parseFloat(amountPaid);
+    if (!(paid >= 0) || amountPaid.trim() === "") {
+      showAlert(t.errorTitle, t.errorAmount);
+      return;
+    }
+    const rate = parseFloat(exchangeRate);
+    if (!(rate > 0)) {
+      showAlert(t.errorTitle, t.errorRate);
+      return;
+    }
+
+    const payload = {
+      activityId,
+      category: category.trim(),
+      expenseDate,
+      amountPaid: paid,
+      currency,
+      exchangeRate: rate,
+      remark: remark.trim() === "" ? null : remark.trim(),
+      attachments: attachments.map((a) => a.attachment),
+    };
+
+    try {
+      if (isEdit && expense) {
+        await updateExpense({ expenseId: expense.id, data: payload });
+      } else {
+        await createExpense({ tripId, data: payload });
+      }
+      await queryClient.invalidateQueries({
+        queryKey: getGetExternalTripQueryKey(tripId),
+      });
+      await queryClient.invalidateQueries({
+        queryKey: getListExternalTripsQueryKey(),
+      });
+      onClose();
+    } catch {
+      showAlert(t.errorTitle, t.saveFailed);
+    }
+  };
+
+  const busy = isCreating || isUpdating || uploading || scanning;
+  const bottomPad = Platform.OS === "web" ? 24 : insets.bottom + 12;
+
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      transparent
+      onRequestClose={onClose}
+    >
+      <KeyboardAvoidingView
+        style={s.overlay}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <View style={s.sheet}>
+          <View style={s.handleRow}>
+            <Text style={s.title}>
+              {isEdit ? t.editExpenseTitle : t.addExpenseTitle}
+            </Text>
+            <Pressable onPress={onClose} hitSlop={8} testID="external-expense-close">
+              <Feather name="x" size={22} color={colors.mutedForeground} />
+            </Pressable>
+          </View>
+
+          <ScrollView
+            contentContainerStyle={[s.scroll, { paddingBottom: bottomPad }]}
+            keyboardShouldPersistTaps="handled"
+          >
+            <View style={s.captureRow}>
+              <Pressable
+                style={({ pressed }) => [s.captureBtn, pressed && { opacity: 0.8 }]}
+                onPress={openCamera}
+                disabled={busy}
+                testID="external-scan-receipt"
+              >
+                <Feather name="camera" size={16} color={colors.foreground} />
+                <Text style={s.captureText}>{t.scanReceipt}</Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [s.captureBtn, pressed && { opacity: 0.8 }]}
+                onPress={openGallery}
+                disabled={busy}
+                testID="external-attach-file"
+              >
+                <Feather name="image" size={16} color={colors.foreground} />
+                <Text style={s.captureText}>{t.attachFile}</Text>
+              </Pressable>
+            </View>
+
+            {(uploading || scanning) && (
+              <View style={s.statusRow}>
+                <ActivityIndicator size="small" color={colors.primary} />
+                <Text style={s.statusText}>
+                  {scanning ? t.scanning : t.uploading}
+                </Text>
+              </View>
+            )}
+
+            {attachments.length > 0 && (
+              <View style={s.thumbRow}>
+                {attachments.map((a, i) => (
+                  <View key={i} style={s.thumb}>
+                    {a.isPdf ? (
+                      <Feather name="file-text" size={22} color={colors.mutedForeground} />
+                    ) : (
+                      <Image source={{ uri: a.previewUrl }} style={s.thumbImg} />
+                    )}
+                    <Pressable
+                      style={s.thumbRemove}
+                      onPress={() => removeAttachment(i)}
+                      hitSlop={6}
+                    >
+                      <Feather name="x" size={12} color="#fff" />
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            )}
+
+            <View style={s.field}>
+              <Text style={s.label}>{t.categoryLabel}</Text>
+              <TextInput
+                style={s.input}
+                value={category}
+                onChangeText={setCategory}
+                placeholder={t.categoryPlaceholder}
+                placeholderTextColor={colors.mutedForeground}
+                testID="external-input-category"
+              />
+            </View>
+
+            {activities.length > 0 && (
+              <View style={s.field}>
+                <Text style={s.label}>{t.activityLabel}</Text>
+                <View style={s.chipWrap}>
+                  <Pressable
+                    style={[s.chip, activityId === null && s.chipActive]}
+                    onPress={() => setActivityId(null)}
+                  >
+                    <Text style={[s.chipText, activityId === null && s.chipTextActive]}>
+                      {t.noActivityOption}
+                    </Text>
+                  </Pressable>
+                  {activities.map((a) => (
+                    <Pressable
+                      key={a.id}
+                      style={[s.chip, activityId === a.id && s.chipActive]}
+                      onPress={() => setActivityId(a.id)}
+                    >
+                      <Text
+                        style={[s.chipText, activityId === a.id && s.chipTextActive]}
+                      >
+                        {a.name}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            )}
+
+            <View style={s.field}>
+              <Text style={s.label}>{t.dateLabel}</Text>
+              <TextInput
+                style={s.input}
+                value={expenseDate}
+                onChangeText={(v) => setExpenseDate(formatDateInput(v))}
+                placeholder={t.datePlaceholder}
+                placeholderTextColor={colors.mutedForeground}
+                keyboardType="numeric"
+                maxLength={10}
+                testID="external-input-date"
+              />
+            </View>
+
+            <View style={s.row}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.label}>{t.amountLabel}</Text>
+                <TextInput
+                  style={s.input}
+                  value={amountPaid}
+                  onChangeText={(v) => setAmountPaid(v.replace(/[^0-9.]/g, ""))}
+                  placeholder="0"
+                  placeholderTextColor={colors.mutedForeground}
+                  keyboardType="decimal-pad"
+                  testID="external-input-amount"
+                />
+              </View>
+            </View>
+
+            <View style={s.field}>
+              <Text style={s.label}>{t.currencyLabel}</Text>
+              <View style={s.chipWrap}>
+                {CURRENCY_OPTIONS.map((c) => (
+                  <Pressable
+                    key={c}
+                    style={[s.chip, currency === c && s.chipActive]}
+                    onPress={() => applyCurrency(c)}
+                  >
+                    <Text style={[s.chipText, currency === c && s.chipTextActive]}>
+                      {currencySymbol(c)} {c}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+
+            {currency !== "LAK" && (
+              <View style={s.field}>
+                <Text style={s.label}>{t.rateLabel(currency)}</Text>
+                <TextInput
+                  style={s.input}
+                  value={exchangeRate}
+                  onChangeText={(v) => setExchangeRate(v.replace(/[^0-9.]/g, ""))}
+                  keyboardType="decimal-pad"
+                  testID="external-input-rate"
+                />
+              </View>
+            )}
+
+            <View style={s.totalRow}>
+              <Text style={s.totalLabel}>{t.totalLak}</Text>
+              <Text style={s.totalValue} testID="external-amount-lak">
+                ₭{amountLak.toLocaleString("en-US")}
+              </Text>
+            </View>
+
+            <View style={s.field}>
+              <Text style={s.label}>{t.remarkLabel}</Text>
+              <TextInput
+                style={[s.input, s.textarea]}
+                value={remark}
+                onChangeText={setRemark}
+                placeholder={t.remarkPlaceholder}
+                placeholderTextColor={colors.mutedForeground}
+                multiline
+                testID="external-input-remark"
+              />
+            </View>
+
+            <Pressable
+              style={({ pressed }) => [
+                s.submitBtn,
+                busy && s.disabled,
+                pressed && { opacity: 0.85 },
+              ]}
+              onPress={handleSubmit}
+              disabled={busy}
+              testID="external-save-expense"
+            >
+              {busy ? (
+                <ActivityIndicator color={colors.primaryForeground} />
+              ) : (
+                <Text style={s.submitText}>{isEdit ? t.saveEdit : t.save}</Text>
+              )}
+            </Pressable>
+          </ScrollView>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+function makeStyles(colors: ReturnType<typeof useColors>) {
+  return StyleSheet.create({
+    overlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-end" },
+    sheet: {
+      backgroundColor: colors.background,
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      maxHeight: "92%",
+      paddingTop: 12,
+    },
+    handleRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 20,
+      paddingBottom: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    title: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 18,
+      color: colors.foreground,
+    },
+    scroll: { padding: 20, gap: 16 },
+    captureRow: { flexDirection: "row", gap: 12 },
+    captureBtn: {
+      flex: 1,
+      height: 46,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.card,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+    },
+    captureText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 14,
+      color: colors.foreground,
+    },
+    statusRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+    statusText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 13,
+      color: colors.mutedForeground,
+    },
+    thumbRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    thumb: {
+      width: 64,
+      height: 64,
+      borderRadius: colors.radiusInput,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.card,
+      alignItems: "center",
+      justifyContent: "center",
+      overflow: "hidden",
+    },
+    thumbImg: { width: "100%", height: "100%" },
+    thumbRemove: {
+      position: "absolute",
+      top: 2,
+      right: 2,
+      width: 20,
+      height: 20,
+      borderRadius: 10,
+      backgroundColor: "rgba(0,0,0,0.6)",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    field: { gap: 8 },
+    row: { flexDirection: "row", gap: 12 },
+    label: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 13,
+      color: colors.mutedForeground,
+    },
+    input: {
+      minHeight: 48,
+      backgroundColor: colors.input,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 12,
+      paddingVertical: 12,
+      color: colors.foreground,
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 15,
+    },
+    textarea: { minHeight: 70, textAlignVertical: "top" },
+    chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    chip: {
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: colors.radius,
+      backgroundColor: colors.secondary,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    chipText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 13,
+      color: colors.mutedForeground,
+    },
+    chipTextActive: { color: colors.primaryForeground },
+    totalRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      backgroundColor: colors.card,
+      borderRadius: colors.radius,
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+    },
+    totalLabel: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 14,
+      color: colors.mutedForeground,
+    },
+    totalValue: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 18,
+      color: colors.foreground,
+    },
+    submitBtn: {
+      height: 52,
+      backgroundColor: colors.primary,
+      borderRadius: colors.radius,
+      alignItems: "center",
+      justifyContent: "center",
+      marginTop: 4,
+    },
+    submitText: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 16,
+      color: colors.primaryForeground,
+    },
+    disabled: { opacity: 0.5 },
+  });
+}
