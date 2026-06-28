@@ -30,8 +30,18 @@ allocation AND the server actual generator in lockstep, or the over-budget
 warning resurfaces. They live in separate packages with no shared code path, so
 this parity is maintained by convention, not by the type system.
 
-**Known remaining divergence (not yet fixed):** domestic per-diem. The budget
-reduces every non-president to 70% when a president is present, but
-`calculatePerDiem` domestic never reduces — so domestic-with-president trips can
-still false-flag. `perDiemGenerator` (per_diem_records) intentionally applies no
-reduction at all (its tests assert full rates), so leave it out of any fix.
+**Domestic president reduction (fixed):** for domestic trips the web budget
+reduces EVERY non-president to 70% when an L8 president is present
+(`hasPresident && !isPresident`, gender-independent — NOT the overseas female
+rule). `calculatePerDiem`'s domestic branch deliberately still returns the full
+rate (multiplier 1.0); the 70% is applied at the `perDiemExpenseGenerator`
+domestic call site instead, because `calculatePerDiem` is shared with
+`perDiemGenerator` (per_diem_records), `reportModel`, and `allowances` — all of
+which must keep the un-reduced domestic rate (perDiemGenerator tests assert full
+rates). So the domestic president reduction lives only in the daily_expenses
+generator, mirroring the web budget so actual == allocation.
+
+**Watch out:** the task framing called this a "female-detection" divergence, but
+domestic reduction does not use gender at all. Adding `isFemaleParticipant` to
+the domestic server path would CREATE a divergence (web domestic ignores gender).
+Keep the domestic rule president-only.

@@ -243,10 +243,21 @@ export async function generatePerDiemExpenses(
         numberOfDays: days,
         mealRateLak: (level as { perDiemRate?: number }).perDiemRate ?? 0,
       });
+      // Domestic president rule: when an L8 president is on the trip, EVERY
+      // non-president's per-diem is reduced to 70% — mirroring the planned web
+      // budget (getAutoSubItems: `hasPresident && !isPresident`). Unlike the
+      // overseas rule this is gender-independent. Applying it here keeps the
+      // auto-generated actual equal to the allocation so domestic per-diem is
+      // never falsely flagged over budget. (calculatePerDiem's domestic branch
+      // is intentionally left un-reduced because perDiemGenerator/per_diem_records
+      // relies on its full-rate result.)
+      const isPresident = levelNumber === 8;
+      const domesticReduction =
+        tripHasPresident && !isPresident ? 0.7 : 1;
       currency = "LAK";
       exchangeRate = 1;
-      amountPaid = result.totalAmount; // LAK
-      amountLak = result.totalAmount;
+      amountPaid = result.totalAmount * domesticReduction; // LAK
+      amountLak = amountPaid;
     } else if (isGuest && guestRate > 0) {
       // Domestic external guest: use the carried level-equivalent LAK rate.
       currency = "LAK";
