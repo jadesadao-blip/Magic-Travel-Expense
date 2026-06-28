@@ -105,6 +105,9 @@ importers:
       '@workspace/integrations-gemini-ai':
         specifier: workspace:*
         version: link:../../lib/integrations-gemini-ai
+      '@workspace/perdiem-rules':
+        specifier: workspace:*
+        version: link:../../lib/perdiem-rules
       cookie-parser:
         specifier: ^1.4.7
         version: 1.4.7
@@ -359,6 +362,9 @@ importers:
       '@workspace/dates':
         specifier: workspace:*
         version: link:../../lib/dates
+      '@workspace/perdiem-rules':
+        specifier: workspace:*
+        version: link:../../lib/perdiem-rules
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
@@ -915,11 +921,20 @@ importers:
         specifier: 'catalog:'
         version: 25.6.2
 
+  lib/perdiem-rules:
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 25.6.2
+      vitest:
+        specifier: ^4.1.8
+        version: 4.1.8(@types/node@25.6.2)(@vitest/coverage-v8@4.1.8)(jiti@2.7.0)(jsdom@29.1.1(@noble/hashes@1.8.0))(lightningcss@1.32.0)(terser@5.48.0)(tsx@4.21.0)(yaml@2.8.4)
+
   scripts:
     dependencies:
       '@clerk/backend':
         specifier: ^1.33.1
-        version: 1.34.0(react@19.1.0)
+        version: 1.34.0
       '@workspace/api-server':
         specifier: workspace:*
         version: link:../artifacts/api-server
@@ -10622,7 +10637,7 @@ snapshots:
     dependencies:
       css-tree: 3.2.1
 
-  '@clerk/backend@1.34.0(react@19.1.0)':
+  '@clerk/backend@1.34.0':
     dependencies:
       '@clerk/shared': 3.47.7(react@19.1.0)
       '@clerk/types': 4.101.25(react@19.1.0)

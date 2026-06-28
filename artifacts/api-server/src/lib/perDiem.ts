@@ -1,3 +1,9 @@
+import {
+  appliesPerDiemReduction,
+  PER_DIEM_PRESIDENT_REDUCTION,
+  isFemaleParticipant as isFemaleParticipantShared,
+} from "@workspace/perdiem-rules";
+
 export type TripType = "domestic" | "overseas";
 export type Gender = "MALE" | "FEMALE" | "UNSPECIFIED";
 
@@ -25,8 +31,18 @@ export function calculatePerDiem(params: PerDiemParams): PerDiemResult {
     const dailyRate = params.mealRateUsd ?? 0;
     let multiplier = 1.0;
     let ruleApplied: string | null = null;
-    if (params.tripHasPresident && params.gender === "FEMALE") {
-      multiplier = 0.7;
+    // The overseas 70% reduction (president present + female participant) is
+    // decided by the shared @workspace/perdiem-rules helper so the planned web
+    // budget and this actual calculation can never drift apart.
+    if (
+      appliesPerDiemReduction({
+        tripType: "overseas",
+        tripHasPresident: params.tripHasPresident,
+        isPresident: false,
+        isFemale: params.gender === "FEMALE",
+      })
+    ) {
+      multiplier = PER_DIEM_PRESIDENT_REDUCTION;
       ruleApplied = "female_70pct_with_president";
     }
     return {
@@ -50,23 +66,12 @@ export function calculatePerDiem(params: PerDiemParams): PerDiemResult {
 
 /**
  * Decide whether a participant counts as female for the per-diem 70% rule.
- * Mirrors the budget allocation logic (web getAutoSubItems): the stored gender
- * is authoritative, with a courtesy-title prefix (Ms / Mrs / Miss) used only as
- * a fallback when the gender field is missing. Keeping this identical on both
- * sides ensures the auto-generated per-diem expense always equals the planned
- * budget, so it can never be falsely flagged as over budget.
+ * Re-exported from the shared @workspace/perdiem-rules package so the web
+ * budget allocation and this server actual calculation use byte-identical
+ * female detection — keeping the auto-generated per-diem expense equal to the
+ * planned budget so it can never be falsely flagged as over budget.
  */
-export function isFemaleParticipant(
-  gender: Gender | string | null | undefined,
-  name: string | null | undefined,
-): boolean {
-  // Stored gender is authoritative: an explicit MALE must never be reclassified
-  // as female by the name-prefix heuristic. The courtesy-title fallback only
-  // applies when gender is unset (UNSPECIFIED/null).
-  if (gender === "FEMALE") return true;
-  if (gender === "MALE") return false;
-  return /^\s*(ms|mrs|miss)\b\.?/i.test(name ?? "");
-}
+export const isFemaleParticipant = isFemaleParticipantShared;
 
 export function formatPerDiemBreakdown(
   params: PerDiemParams,

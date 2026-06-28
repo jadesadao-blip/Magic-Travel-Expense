@@ -68,6 +68,7 @@
     "@vitest/coverage-v8": "^4.1.8",
     "@workspace/api-client-react": "workspace:*",
     "@workspace/dates": "workspace:*",
+    "@workspace/perdiem-rules": "workspace:*",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
     "cmdk": "^1.1.1",

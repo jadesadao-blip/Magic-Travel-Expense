@@ -11,6 +11,11 @@ import {
 } from "@workspace/db";
 import { getCountryCode, isVientianeCapital } from "../constants/destinations";
 import { calculatePerDiem, isFemaleParticipant, type Gender } from "./perDiem";
+import {
+  appliesPerDiemReduction,
+  PER_DIEM_PRESIDENT_REDUCTION,
+  isPresidentLevel,
+} from "@workspace/perdiem-rules";
 import { logger } from "./logger";
 
 type Executor = Pick<typeof db, "select" | "insert" | "delete">;
@@ -178,8 +183,8 @@ export async function generatePerDiemExpenses(
     );
   }
 
-  const tripHasPresident = levelRows.some(
-    (l) => (l as { levelNumber?: number }).levelNumber === 8,
+  const tripHasPresident = levelRows.some((l) =>
+    isPresidentLevel((l as { levelNumber?: number }).levelNumber),
   );
 
   // Idempotency: which participants already have an auto-generated per-diem row?
@@ -273,10 +278,18 @@ export async function generatePerDiemExpenses(
       // auto-generated actual equal to the allocation so domestic per-diem is
       // never falsely flagged over budget. (calculatePerDiem's domestic branch
       // is intentionally left un-reduced because perDiemGenerator/per_diem_records
-      // relies on its full-rate result.)
-      const isPresident = levelNumber === 8;
-      const domesticReduction =
-        tripHasPresident && !isPresident ? 0.7 : 1;
+      // relies on its full-rate result.) The decision lives in the shared
+      // @workspace/perdiem-rules helper so it stays in lockstep with the web
+      // budget allocation and never falsely flags the trip as over budget.
+      const isPresident = isPresidentLevel(levelNumber);
+      const domesticReduction = appliesPerDiemReduction({
+        tripType: "domestic",
+        tripHasPresident,
+        isPresident,
+        isFemale: false,
+      })
+        ? PER_DIEM_PRESIDENT_REDUCTION
+        : 1;
       currency = "LAK";
       exchangeRate = 1;
       amountPaid = result.totalAmount * domesticReduction; // LAK

@@ -57,6 +57,12 @@ import type { CategoryBlock, SubItem, Participant, EmployeeOption } from "./trip
 import { parseCurrencyInput, formatCurrencyDisplay, formatCurrencyBlur, emptyBlock, emptySubItem } from "./currencyFormat";
 import { DESTINATION_LIST, getCountryCodePreview } from "@/constants/destinations";
 import { getOverseasRates } from "./allowanceMatrix";
+import {
+  PER_DIEM_PRESIDENT_REDUCTION,
+  isPresidentLevel,
+  isFemaleParticipant,
+  appliesPerDiemReduction,
+} from "@workspace/perdiem-rules";
 
 export type OverseasAllowanceRow = { id: number; country: string; level: number; mealRate: number };
 
@@ -165,7 +171,7 @@ export function getAutoSubItems(
   }
 
   // Per-diem: check President 70% rule
-  const hasPresident = participants.some(p => (p.levelNumber ?? 0) === 8);
+  const hasPresident = participants.some(p => isPresidentLevel(p.levelNumber));
 
   return participants.flatMap((p): SubItem[] => {
     const stableId = `${p.id}-auto`;
@@ -224,16 +230,11 @@ export function getAutoSubItems(
       }];
     }
 
-    const isPresident = (p.levelNumber ?? 0) === 8;
+    const isPresident = isPresidentLevel(p.levelNumber);
     // Stored gender is authoritative: explicit MALE is never reclassified as
     // female by the courtesy-title heuristic. The Ms/Mrs/Miss prefix fallback
     // only applies when the gender field is unset (UNSPECIFIED/null).
-    const isFemale =
-      p.gender === "FEMALE"
-        ? true
-        : p.gender === "MALE"
-          ? false
-          : /^\s*(ms|mrs|miss)\b\.?/i.test(p.userName);
+    const isFemale = isFemaleParticipant(p.gender, p.userName);
 
     let dailyRate: number;
     if (isOverseas) {
@@ -264,13 +265,18 @@ export function getAutoSubItems(
 
     // Overseas: when an L8 president is present, ALL female participants get 70%
     // (including a female president herself), per the business rule.
-    // Domestic: all non-presidents get 70%
-    const applyReduction = isOverseas
-      ? (hasPresident && isFemale)
-      : (hasPresident && !isPresident);
+    // Domestic: all non-presidents get 70%. The decision lives in the shared
+    // @workspace/perdiem-rules helper so the server actual generator and this
+    // budget allocation can never drift apart (false "over budget" warnings).
+    const applyReduction = appliesPerDiemReduction({
+      tripType: isOverseas ? "overseas" : "domestic",
+      tripHasPresident: hasPresident,
+      isPresident,
+      isFemale,
+    });
 
     if (applyReduction) {
-      dailyRate = dailyRate * 0.7;
+      dailyRate = dailyRate * PER_DIEM_PRESIDENT_REDUCTION;
     }
 
     const amount = tripDays * dailyRate;

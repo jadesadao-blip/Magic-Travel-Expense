@@ -24,11 +24,17 @@ actual billed 100% → actual > budget → false over-budget warning.
 `isFemaleParticipant(gender, name)` lives in `perDiem.ts`; the server generator
 passes effective gender through it before `calculatePerDiem`.
 
-**How to apply:** any change to the per-diem reduction rule (the 70% multiplier,
-gender detection, or president detection) has to land on BOTH the web budget
-allocation AND the server actual generator in lockstep, or the over-budget
-warning resurfaces. They live in separate packages with no shared code path, so
-this parity is maintained by convention, not by the type system.
+**How to apply:** the per-diem reduction rule (70% multiplier, president
+detection, female detection) now has ONE source of truth — the shared
+`@workspace/perdiem-rules` package — imported by BOTH the web budget allocation
+and the server actual generator. Change the rule only there; never re-encode
+`=== 8`, `? 0.7 : 1`, or the female-name regex at a call site (the reviewer
+specifically blocks that). Invariant: planned budget must equal generated actual
+or the over-budget warning resurfaces. Caveat that is NOT obvious: the shared
+`calculatePerDiem`'s DOMESTIC branch is deliberately left un-reduced because
+perDiemGenerator/per_diem_records/reportModel rely on the full domestic rate; the
+domestic 70% is instead applied at the `perDiemExpenseGenerator` call site. Being
+a `lib/*` package, its `dist/` must be rebuilt after merge before typechecks pass.
 
 **Domestic president reduction (fixed):** for domestic trips the web budget
 reduces EVERY non-president to 70% when an L8 president is present
