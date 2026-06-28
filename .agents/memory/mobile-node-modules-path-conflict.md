@@ -4,12 +4,19 @@ description: Mobile artifact.toml had /node_modules/ in its service paths, hijac
 ---
 
 ## Rule
-The mobile artifact's service paths must NOT include `/node_modules/`. Keep only `/mobile/`.
+The mobile artifact's service paths must NOT include the bare `/node_modules/`. Use the MORE SPECIFIC `/node_modules/.pnpm/` instead to fix the mobile-canvas white screen without hijacking the web app: `paths = [ "/mobile/", "/node_modules/.pnpm/" ]`.
 
-**Why:** When `paths = ["/mobile/", "/node_modules/"]` is set on the Expo artifact (port 8099), the Replit proxy routes ALL `/node_modules/...` requests to the Expo Metro dev server. Vite pre-bundles dependencies to `/node_modules/.vite/deps/react_jsx-dev-runtime.js` etc. — those requests then go to Metro, which returns HTML (its splash/loading page) instead of JavaScript. The browser enforces strict MIME type checking for ES module scripts and rejects the HTML response, leaving the web app as a permanent white screen.
+**Why:** Two opposite white-screen failures share this prefix.
+- Bare `/node_modules/` breaks the WEB app: the Replit proxy routes ALL `/node_modules/...` to Metro, but Vite pre-bundles deps to `/node_modules/.vite/deps/*.js`; those then hit Metro, which returns HTML → browser rejects HTML-as-ES-module → web app white screen.
+- Conversely, the MOBILE canvas ("Simulate on Web" iframe at proxy `/mobile/`) white-screens because Expo's dev SPA HTML references its entry bundle at a path-absolute `/node_modules/.pnpm/.../entry.bundle` (NOT under `/mobile/`). With no claim, that request falls through to the web app (catch-all `/`) → HTML-as-script → mobile white screen.
 
-**How to apply:** If the web app ever shows a blank/white screen with "Failed to load module script: text/html" in the console, check all artifact.toml `paths` arrays for a `/node_modules/` entry. Remove it from the mobile artifact.
+The fix is longest-prefix routing: claim `/node_modules/.pnpm/` for mobile. Expo/Metro emits its bundle under `/node_modules/.pnpm/`, while Vite emits `/node_modules/.vite/deps/` — different sub-prefixes, so `.pnpm/` routes to Metro and `.vite/deps/` still routes to the web app. Verified: web `/node_modules/.vite/deps/react.js` stays 200 JS, and `/node_modules/.pnpm/...entry.bundle` returns the 14MB Metro bundle.
 
-Correct mobile artifact paths: `paths = [ "/mobile/" ]`
+**What does NOT work (don't retry):**
+- Dev-only path scoping: `paths` under `[services.development]` passes `verifyAndReplaceArtifactToml` validation but the router IGNORES it — paths are only honored at the `[[services]]` (service) level, which applies to BOTH dev and prod.
+- `experiments.baseUrl` (app.json): in DEV it only adds a `transform.baseUrl=` query param; it does NOT prefix the bundle script src NOR the in-bundle asset URLs. Useless for routing.
+- Claiming `/assets/`: the PROD web app serves its built JS/CSS at `/assets/*` (vite `entryFileNames: "assets/[name]-[hash].js"`), so a service-level `/assets/` claim breaks production web. Do NOT claim it.
 
-**Recurrence note:** This has regressed at least twice — `/node_modules/` keeps getting re-added to the mobile artifact to fix a mobile-canvas white screen, which then breaks the web app. NEVER add `/node_modules/` to the mobile paths; find another fix for the mobile canvas issue. Edit via `verifyAndReplaceArtifactToml` (temp file + replace), not in place, then restart the `artifacts/expense-tracker: web` workflow.
+**Known residual:** mobile app-owned images (e.g. landing logo `./assets/icon.png` → `/assets/?unstable_path=...`) route to the web app through the proxy and render broken in the canvas iframe. Cannot be fixed without the prod-unsafe `/assets/` claim or an app change. The white screen (real bug) is fixed; the bundle loads and the app mounts/renders.
+
+**How to apply:** Edit via `verifyAndReplaceArtifactToml` (temp file + replace), never in place. After changing paths, restart the mobile workflow so the router reloads; verify BOTH apps via curl through `$REPLIT_DEV_DOMAIN` (bundle → Metro JS, web `/` and `/node_modules/.vite/deps/*` → web app). The `screenshot` app_preview tool for mobile uses the expo dev domain (bypasses the proxy), so it does NOT exercise the `/mobile/` proxy path — verify the proxy path with curl.
