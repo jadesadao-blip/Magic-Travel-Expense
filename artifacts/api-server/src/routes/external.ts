@@ -149,6 +149,34 @@ function toFiniteOrNull(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/**
+ * Reject malformed monetary inputs before they reach daily_expenses. The amount
+ * columns are doublePrecision, so a non-finite (NaN/±Infinity) or negative value
+ * would persist and poison every downstream sum. zod.number().nonnegative() does
+ * NOT reject Infinity (Infinity >= 0 is true), and JSON.parse("1e400") yields
+ * Infinity, so a crafted body slips past schema validation. We assert here, at
+ * write time, that amountPaid and exchangeRate are finite and in range and that
+ * the derived amountLak is finite. Returns true when a 400 was already sent.
+ */
+function rejectNonFiniteAmounts(
+  res: Response,
+  amountPaid: number,
+  exchangeRate: number,
+  amountLak: number,
+): boolean {
+  if (
+    !Number.isFinite(amountPaid) ||
+    amountPaid < 0 ||
+    !Number.isFinite(exchangeRate) ||
+    exchangeRate <= 0 ||
+    !Number.isFinite(amountLak)
+  ) {
+    res.status(400).json({ error: "Invalid expense amount" });
+    return true;
+  }
+  return false;
+}
+
 function lakRate(currency: string, rates: ExchangeRate[]): number {
   if (!currency || currency === "LAK") return 1;
   const r = rates.find((e) => e.currency === currency);
@@ -608,6 +636,10 @@ router.post(
     const exchangeRate = data.exchangeRate ?? lakRate(data.currency, rates);
     const amountLak = data.amountPaid * exchangeRate;
 
+    if (rejectNonFiniteAmounts(res, data.amountPaid, exchangeRate, amountLak)) {
+      return;
+    }
+
     const [expense] = await db
       .insert(dailyExpensesTable)
       .values({
@@ -693,6 +725,10 @@ router.patch(
         ? lakRate(currency, rates)
         : Number(existing.exchangeRate));
     const amountLak = amountPaid * exchangeRate;
+
+    if (rejectNonFiniteAmounts(res, amountPaid, exchangeRate, amountLak)) {
+      return;
+    }
 
     let activityIdUpdate: number | null | undefined = undefined;
     if (data.activityId !== undefined) {

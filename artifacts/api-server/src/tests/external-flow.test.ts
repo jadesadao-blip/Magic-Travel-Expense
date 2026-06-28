@@ -1864,6 +1864,72 @@ describe("external-user trip flow", () => {
       expect(item.plannedTotal).toBe(800000);
     });
 
+    // JSON.parse("1e400") yields Infinity, and zod.number().nonnegative() does
+    // NOT reject it (Infinity >= 0). The write routes must therefore guard at
+    // write time so a non-finite amount never lands in the doublePrecision
+    // amount columns (where it would poison every downstream sum).
+    it("rejects creating an expense with a non-finite amountPaid and writes nothing", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+
+      const res = await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .set("Content-Type", "application/json")
+        .send(
+          '{"category":"Taxi","expenseDate":"2026-03-02","amountPaid":1e400,"currency":"LAK"}',
+        );
+
+      expect(res.status).toBe(400);
+      expect(state.store.dailyExpensesTable).toHaveLength(0);
+    });
+
+    it("rejects creating an expense with a non-finite exchangeRate and writes nothing", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+
+      const res = await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .set("Content-Type", "application/json")
+        .send(
+          '{"category":"Taxi","expenseDate":"2026-03-02","amountPaid":10,"currency":"USD","exchangeRate":1e400}',
+        );
+
+      expect(res.status).toBe(400);
+      expect(state.store.dailyExpensesTable).toHaveLength(0);
+    });
+
+    it("rejects updating an expense to a non-finite amountPaid and leaves the row unchanged", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          activityId: state.store.activitiesTable[0].id,
+          category: "Taxi",
+          expenseDate: "2026-03-02",
+          amountPaid: 10,
+          currency: "USD",
+        });
+      const before = { ...state.store.dailyExpensesTable[0] };
+
+      const res = await request(app)
+        .patch(`/api/external/expenses/${before.id}`)
+        .set("Content-Type", "application/json")
+        .send('{"amountPaid":1e400}');
+
+      expect(res.status).toBe(400);
+      const after = state.store.dailyExpensesTable[0];
+      expect(after.amountPaid).toBe(before.amountPaid);
+      expect(after.exchangeRate).toBe(before.exchangeRate);
+      expect(after.amountLak).toBe(before.amountLak);
+    });
+
     it("treats a malformed activity plannedAmount as null rather than NaN", async () => {
       const create = await request(app)
         .post("/api/external/trips")
