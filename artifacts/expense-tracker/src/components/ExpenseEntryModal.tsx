@@ -578,6 +578,10 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
       toast({ variant: "destructive", title: "ກະລຸນາເລືອກຜູ້ພັກ", description: "ກະລຸນາລະບຸວ່າໃຜພັກຢູ່ຫ້ອງນີ້." });
       return;
     }
+    if (mode === "nobill" && !remark.trim()) {
+      toast({ variant: "destructive", title: "ກະລຸນາປ້ອນໝາຍເຫດ", description: "ໂໝດບໍ່ມີໃບບິນຕ້ອງລະບຸໝາຍເຫດ." });
+      return;
+    }
 
     createExpense.mutate({
       tripId: trip.id,
@@ -1258,12 +1262,12 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
             {/* Remark */}
             <div className="space-y-1.5">
               <Label className="text-xs text-white/50">
-                ໝາຍເຫດ
+                ໝາຍເຫດ{mode === "nobill" ? " *" : ""}
               </Label>
               <Textarea
                 value={remark}
                 onChange={(e) => setRemark(e.target.value)}
-                placeholder="ໝາຍເຫດ (ບໍ່ບັງຄັບ)"
+                placeholder={mode === "nobill" ? "ໝາຍເຫດ (ບັງຄັບ)" : "ໝາຍເຫດ (ບໍ່ບັງຄັບ)"}
                 rows={2}
                 className="expense-modal-input resize-none"
                 data-testid="input-remark"

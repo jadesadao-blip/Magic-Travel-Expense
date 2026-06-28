@@ -243,8 +243,10 @@ describe("FCY-planned reserve (ເງິນແຮ) breakdown reconciles to its �
     expect(headerSpans.length).toBeGreaterThanOrEqual(2);
 
     // Primary figure: the USD total (32.50 → digits 3250). It must equal the
-    // recorded LAK spend converted by the category's own plan rate.
-    const fcySpan = headerSpans[0];
+    // recorded LAK spend converted by the category's own plan rate. It carries
+    // the cat-spent-<n> testid; the right-aligned block also holds the "ໃຊ້ໄປ"
+    // label and the remaining figure, so target the spent cell directly.
+    const fcySpan = within(row).getByTestId("cat-spent-2");
     expect(fcySpan.textContent).toContain("USD");
     const expectedUsdDigits = Math.round(RESERVE_RECORDED_USD * 100); // 3250 ($32.50)
     expect(digits(fcySpan.textContent)).toBe(expectedUsdDigits);

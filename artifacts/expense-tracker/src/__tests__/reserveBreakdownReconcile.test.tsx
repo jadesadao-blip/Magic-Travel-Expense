@@ -222,9 +222,10 @@ describe("reserve (ເງິນແຮ) breakdown reconciles to the row header to
     renderPage();
     const row = getReserveRow();
 
-    // Header "ຈ່າຍຈິງ" total (g.spent) lives in the row's right-aligned block.
-    const headerTotalEl = row.querySelector(".text-right") as HTMLElement | null;
-    if (!headerTotalEl) throw new Error("reserve header total element not found");
+    // The header total (g.spent) is the "ໃຊ້ໄປ" spent figure, which carries the
+    // cat-spent-<n> testid. The surrounding right-aligned block also holds the
+    // "ໃຊ້ໄປ" label and the remaining figure, so read the spent cell directly.
+    const headerTotalEl = within(row).getByTestId("cat-spent-2");
     const headerTotal = digits(headerTotalEl.textContent);
     expect(headerTotal).toBe(RESERVE_RECORDED_LAK);
 
