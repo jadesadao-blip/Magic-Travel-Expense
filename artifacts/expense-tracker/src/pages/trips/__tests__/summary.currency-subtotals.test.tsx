@@ -350,6 +350,44 @@ describe("TripSummary — per-currency subtotals reconcile to the kip grand tota
     expect(healthyCell.className).not.toContain("text-destructive");
   });
 
+  it("styles an over-budget foreign-currency category body row red while a healthy one stays green (showOrig branch)", () => {
+    // Multi-currency trip. The USD categories render the original-currency value
+    // plus a "≈ kip" equivalent in the remaining cell (the showOrig branch,
+    // summary.tsx ~508-513). rate = allocatedAmountLak / allocatedAmount =
+    // 20,000 kip per USD.
+    //   Cat 1 (over):    spent 3,000,000 > budget 2,000,000 -> remaining -1,000,000 (-$50)
+    //   Cat 2 (healthy): spent   500,000 < budget 2,000,000 -> remaining  1,500,000 ($75)
+    // A LAK category makes the trip genuinely multi-currency.
+    const { container } = renderSummary([
+      cat(1, "USD", 100, 2_000_000, 3_000_000),
+      cat(2, "USD", 100, 2_000_000, 500_000),
+      cat(3, "LAK", 1_000_000, 1_000_000, 500_000),
+    ]);
+
+    const rows = bodyRows(container);
+    expect(rows.length).toBe(3);
+
+    // Remaining is the 4th column ([label, budget, spent, remaining]).
+    const overCell = rows[0].querySelectorAll("td")[3];
+    const healthyCell = rows[1].querySelectorAll("td")[3];
+
+    // Over-budget USD row: the original-currency value carries a leading minus...
+    expect(overCell.textContent).toContain("-50");
+    // ...the "≈" kip equivalent is shown and negative...
+    expect(overCell.textContent).toContain("\u2248");
+    expect(parseKip(overCell)).toBe(-1_000_000);
+    expect(overCell.textContent).toContain("-1,000,000");
+    // ...and the cell is styled red, not green.
+    expect(overCell.className).toContain("text-destructive");
+    expect(overCell.className).not.toContain("text-success");
+
+    // Healthy USD row in the SAME render keeps the success styling — branch is per-row.
+    expect(healthyCell.textContent).toContain("\u2248");
+    expect(parseKip(healthyCell)).toBe(1_500_000);
+    expect(healthyCell.className).toContain("text-success");
+    expect(healthyCell.className).not.toContain("text-destructive");
+  });
+
   it("renders no per-currency subtotal rows for a single-currency trip", () => {
     const { container } = renderSummary([
       cat(1, "LAK", 3_000_000, 3_000_000, 1_000_000),
