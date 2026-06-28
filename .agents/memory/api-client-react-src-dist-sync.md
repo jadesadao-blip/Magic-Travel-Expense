@@ -15,20 +15,12 @@ The dist in `lib/api-client-react/dist/` was historically hand-maintained (not a
 - `tripsWithOverBudget` on `DashboardSummary` — used in dashboard.tsx
 - `TripsPagination` → renamed to `Pagination` in useTrips.ts
 
-## Rule
-After editing `lib/api-client-react/src/`, always rebuild dist:
-```
-cd lib/api-client-react && rm -f tsconfig.tsbuildinfo && npx tsc -p tsconfig.json
-```
+## Rule (OBSOLETE — no rebuild needed)
+The old advice to rebuild `dist/` after editing src is **obsolete**: artifacts now consume
+lib **src** directly (see `workspace-lib-src-resolution.md`). src is the source of truth and
+edits reflect immediately in artifact typechecks. `dist/` is only built by `pnpm run
+typecheck:libs` (`tsc --build`) to type-check the libs standalone.
 
-Same applies to `lib/api-zod/`:
-```
-cd lib/api-zod && rm -f tsconfig.tsbuildinfo && npx tsc -p tsconfig.json
-```
-
-**Why:** Both packages use TypeScript composite project references. The expense-tracker and api-server resolve to the compiled dist declarations, not the raw .ts source, even though package.json points to src/index.ts. Running tsc is the only reliable way to keep types in sync.
-
-## Guard against forgetting the rebuild
-`scripts/check-generated-types.mjs` (root script `pnpm run check:generated-types`) content-hashes each package's dist .d.ts/.d.ts.map, rebuilds via `tsc -b`, and fails with a clear message if dist was out of sync. It is the first step of `check-all`, so the workspace-wide check surfaces (and fixes) staleness before downstream artifact typechecks blow up with confusing errors. dist/ is gitignored (pure build artifact), so the guard auto-rebuilds rather than expecting a commit. Detection is content-based (deterministic .d.ts emit) so there are no timestamp false-positives.
-
-**How to apply:** Any time src types are added/edited in either package, run tsc rebuild before running pnpm check on consuming packages.
+The `scripts/check-generated-types.mjs` guard that hashed dist and failed `check-all` has
+been **removed** (it false-failed on fresh checkouts and protected nothing once artifacts
+read src). Lib type errors still surface via `typecheck:libs`.

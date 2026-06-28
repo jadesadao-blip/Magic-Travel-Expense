@@ -28,16 +28,16 @@ constantly. Removing the references makes drift structurally impossible.
   immediately. The old "always run `tsc -p` / `typecheck:libs` after a lib src edit"
   advice is obsolete for artifact typechecks.
 - `dist/` is now vestigial. It is only (re)built by `pnpm run typecheck:libs`
-  (`tsc --build`, root tsconfig still references the libs to type-check them standalone)
-  and by `scripts/check-generated-types.mjs`. Neither is required for an artifact to
-  type-check correctly.
+  (`tsc --build`, root tsconfig still references the libs to type-check them standalone).
+  It is not required for an artifact to type-check correctly.
 - Do NOT switch artifact typechecks to `tsc -b`: build mode would make each artifact
   *write* the shared lib `dist/`, and parallel artifact checks (e.g. `check-all`'s
   `pnpm -r --parallel run check`) would race on the same outputs. Plain `tsc -p
   --noEmit` reading src is read-only and race-free.
 
-**Gotcha:** `scripts/check-generated-types.mjs` reports "stale ... rebuilt" + exits 1 on
-its first run whenever `dist` is absent or differs. `tsc --build` (root `typecheck:libs`)
-and the guard's per-package `tsc -b` emit slightly different `.d.ts.map`, so running
-`typecheck:libs` then the guard makes it report stale. This is pre-existing and harmless
-to artifact typechecks (which ignore dist entirely).
+**Removed guard:** The old `scripts/check-generated-types.mjs` (root `check:generated-types`,
+first step of `check-all`) hashed lib `dist/.d.ts(.map)` and exited 1 when it differed. It
+false-failed on a fresh checkout because `tsc --build` (root `typecheck:libs`) and the
+guard's per-package `tsc -b` emit slightly different `.d.ts.map`. Since artifacts read lib
+src (not dist), the guard protected nothing and was deleted; libs are still type-checked
+standalone via `typecheck:libs`.
