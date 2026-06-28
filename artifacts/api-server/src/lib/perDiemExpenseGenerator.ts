@@ -40,7 +40,7 @@ export function normalizePerDiemName(s: string | null | undefined): string {
     .toLowerCase();
 }
 
-function inclusiveDays(startDate: string, endDate: string): number {
+export function inclusiveDays(startDate: string, endDate: string): number {
   const start = new Date(`${startDate}T00:00:00Z`);
   const end = new Date(`${endDate}T00:00:00Z`);
   const ms = end.getTime() - start.getTime();

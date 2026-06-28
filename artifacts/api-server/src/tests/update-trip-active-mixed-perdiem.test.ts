@@ -52,7 +52,8 @@
 import type { DbMockModule } from "./helpers/dbMock";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import request from "supertest";
-import { VIENTIANE_CAPITAL, isVientianeCapital } from "../constants/destinations";
+import { VIENTIANE_CAPITAL } from "../constants/destinations";
+import { assertPerDiemFixtureWillGenerate } from "./helpers/perDiemFixtureGuard";
 
 // ---------------------------------------------------------------------------
 // Hoisted shared state
@@ -436,14 +437,15 @@ describe("PATCH /api/trips/:tripId — per-diem regeneration for ACTIVE trip wit
   // Fixture sanity guard — prevents silent test rot
   // -------------------------------------------------------------------------
 
-  // The per-diem generator early-returns (generates ZERO rows) for Vientiane
-  // Capital trips. If the base fixture's destination were ever changed to a
-  // generator-skipped destination, every "regeneration" test below would stop
+  // The per-diem generator early-returns (generates ZERO rows) for several
+  // conditions: perDiemEnabled false, Vientiane Capital destination, empty
+  // participants, or a non-positive day span. If the base fixture ever drifted
+  // into any of those states, every "regeneration" test below would stop
   // exercising the insert path — yet many could still pass trivially against an
   // empty result. This guard fails loudly the moment that happens, so the
   // regeneration assertions in this file always run against real generated rows.
-  it("guard: base fixture destination is NOT a generator-skipped destination", () => {
-    expect(isVientianeCapital(makeBaseTrip().destination as string)).toBe(false);
+  it("guard: base fixture does NOT trip any generator early-return branch", () => {
+    assertPerDiemFixtureWillGenerate(makeBaseTrip());
   });
 
   // -------------------------------------------------------------------------
