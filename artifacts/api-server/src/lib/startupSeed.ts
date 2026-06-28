@@ -12,7 +12,7 @@ import {
   overseasAllowancesTable,
   dailyExpensesTable,
 } from "@workspace/db";
-import { eq, and } from "drizzle-orm";
+import { eq, and, sql } from "drizzle-orm";
 import { logger } from "./logger";
 
 // ── 1. Company Employees ────────────────────────────────────────────────────
@@ -92,6 +92,39 @@ async function seedCompanyUsers(): Promise<void> {
     const employeeCode = `EMP-${inserted.id.toString().padStart(3, "0")}`;
     await db.update(usersTable).set({ employeeCode }).where(eq(usersTable.id, inserted.id));
   }
+}
+
+// ── 1b. Super Admin promotion ──────────────────────────────────────────────
+// Production has no SUPER_ADMIN, so the full-edit of employee data (pencil edit
+// dialog + PATCH /admin/users/:userId) is unavailable to everyone. Promote the
+// single designated account to SUPER_ADMIN. Idempotent: only updates when the
+// role differs, leaves all other fields (status, level, name, email) untouched.
+const SUPER_ADMIN_EMAIL = "jadesada.o@aidctech.com.la";
+
+async function seedSuperAdmin(): Promise<void> {
+  const [user] = await db
+    .select()
+    .from(usersTable)
+    .where(sql`lower(${usersTable.email}) = ${SUPER_ADMIN_EMAIL.toLowerCase()}`);
+
+  if (!user) {
+    logger.warn(
+      { email: SUPER_ADMIN_EMAIL },
+      "Super Admin promotion skipped — user not found (non-fatal)",
+    );
+    return;
+  }
+
+  if (user.role === "SUPER_ADMIN") {
+    return;
+  }
+
+  await db
+    .update(usersTable)
+    .set({ role: "SUPER_ADMIN" })
+    .where(eq(usersTable.id, user.id));
+
+  logger.info({ email: SUPER_ADMIN_EMAIL }, "Promoted user to SUPER_ADMIN");
 }
 
 // ── 2. Employee Levels / Domestic Allowances ────────────────────────────────
@@ -271,6 +304,7 @@ export async function runStartupSeed(): Promise<void> {
     // Levels must come first so company users can reference level IDs
     await seedDomesticLevels();
     await seedCompanyUsers();
+    await seedSuperAdmin();
     await seedAdvanceCashCategories();
     await cleanupLegacyAdvanceCashCategories();
     await seedOverseasAllowances();
