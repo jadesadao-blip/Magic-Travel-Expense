@@ -327,6 +327,27 @@ async function main() {
   await run("daily_expenses.deleted_at column", `ALTER TABLE "daily_expenses" ADD COLUMN IF NOT EXISTS "deleted_at" timestamp with time zone`);
   await run("daily_expenses.deleted_by_id column", `ALTER TABLE "daily_expenses" ADD COLUMN IF NOT EXISTS "deleted_by_id" integer`);
 
+  // ── migration 0006 — trip_settlements multicurrency columns ─────────────────
+  // The startup baseline (baselineIfProvisioned in runMigrations.ts) uses
+  // trip_settlements.net_expense_usd as its "schema is at head" sentinel. The
+  // CREATE TABLE above predates migration 0006, so without these ALTERs prod's
+  // settlements table lacks net_expense_usd, the baseline is skipped, and the
+  // boot-time migrator replays non-idempotent early migrations → the container
+  // exits before listening → the deploy fails its startup health probe. Adding
+  // them here (idempotent) keeps the sentinel present so baseline works.
+  await run("trip_settlements.advance_usd column", `ALTER TABLE "trip_settlements" ADD COLUMN IF NOT EXISTS "advance_usd" numeric(15, 2)`);
+  await run("trip_settlements.exchanged_usd column", `ALTER TABLE "trip_settlements" ADD COLUMN IF NOT EXISTS "exchanged_usd" numeric(15, 2)`);
+  await run("trip_settlements.remaining_usd column", `ALTER TABLE "trip_settlements" ADD COLUMN IF NOT EXISTS "remaining_usd" numeric(15, 2)`);
+  await run("trip_settlements.advance_fcy column", `ALTER TABLE "trip_settlements" ADD COLUMN IF NOT EXISTS "advance_fcy" numeric(15, 2)`);
+  await run("trip_settlements.spent_fcy column", `ALTER TABLE "trip_settlements" ADD COLUMN IF NOT EXISTS "spent_fcy" numeric(15, 2)`);
+  await run("trip_settlements.remaining_fcy column", `ALTER TABLE "trip_settlements" ADD COLUMN IF NOT EXISTS "remaining_fcy" numeric(15, 2)`);
+  await run("trip_settlements.returned_fcy_as_usd column", `ALTER TABLE "trip_settlements" ADD COLUMN IF NOT EXISTS "returned_fcy_as_usd" numeric(15, 2)`);
+  await run("trip_settlements.returned_usd column", `ALTER TABLE "trip_settlements" ADD COLUMN IF NOT EXISTS "returned_usd" numeric(15, 2)`);
+  await run("trip_settlements.returned_fcy column", `ALTER TABLE "trip_settlements" ADD COLUMN IF NOT EXISTS "returned_fcy" numeric(15, 2)`);
+  await run("trip_settlements.fcy_code column", `ALTER TABLE "trip_settlements" ADD COLUMN IF NOT EXISTS "fcy_code" varchar(5)`);
+  await run("trip_settlements.closing_rate column", `ALTER TABLE "trip_settlements" ADD COLUMN IF NOT EXISTS "closing_rate" numeric(15, 4)`);
+  await run("trip_settlements.net_expense_usd column", `ALTER TABLE "trip_settlements" ADD COLUMN IF NOT EXISTS "net_expense_usd" numeric(15, 2)`);
+
   // ── migration 0004 — foreign keys & indexes (all wrapped in exception guards) ─
 
   await run("trip_status_history fk trip_id", `

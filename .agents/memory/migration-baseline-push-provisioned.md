@@ -28,6 +28,26 @@ only 0005+ use `IF NOT EXISTS` / `DO $$ EXCEPTION` guards.
 - A truly fresh DB (no `public.trips`) is left untouched so `migrate()` builds
   everything.
 
+**The sentinel column MUST exist after the build phase, or promote crashes:**
+The baseline gate depends on `trip_settlements.net_expense_usd`. The build's
+`migrate-prod.ts` hand-creates `trip_settlements` with an OLD (pre-0006) CREATE
+TABLE and historically never added the 0006 multicurrency columns — so prod's
+settlements table could lack the sentinel even though the rest of the schema was
+provisioned. Result: baseline is skipped → startup `migrate()` replays
+non-idempotent 0001–0004 → "already exists" → process exits **before**
+`app.listen()` → autoscale promote fails its `/api/healthz` startup probe ~4s
+after image push, with NO app/runtime logs (a fast crash, not a probe timeout).
+Fix: `migrate-prod.ts` must idempotently ensure every 0006 `trip_settlements`
+column (esp. `net_expense_usd`). Lesson: whenever the baseline sentinel column
+changes, mirror it in `migrate-prod.ts` or the whole baseline strategy silently
+breaks at promote.
+
+**Open hardening (not yet done):** `baselineIfProvisioned` short-circuits on
+`__drizzle_migrations` row `count > 0`. A non-empty but *partial* history at-head
+would skip baseline AND let `migrate()` replay — the column fix alone won't save
+it. A future fix should validate journal/hash completeness and self-heal missing
+entries when the schema is at head.
+
 **drizzle skip logic gotcha:** `migrate()` reads only `max(created_at)` once and
 applies migrations where `folderMillis > that max`. The journal `when` values are
 non-monotonic (0004 `when` is LARGER than 0005/0006), so after baselining, max =
