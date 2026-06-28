@@ -165,6 +165,24 @@ async function patchUserFull(userId: number, body: EditUserPayload): Promise<Adm
 type PendingRole = Record<number, AssignableRole>;
 type PendingLevel = Record<number, number | null>;
 
+const DEPARTMENTS = [
+  { value: "President Assistant", label: "President Assistant" },
+  { value: "Business Development", label: "Business Development" },
+  { value: "Construction 1", label: "Construction 1" },
+  { value: "HR and Administration", label: "HR and Administration" },
+  { value: "Corporate Affairs", label: "Corporate Affairs" },
+  { value: "Infrastructure & Digital Solutions", label: "Infrastructure & Digital Solutions" },
+  { value: "Finance", label: "Finance" },
+  { value: "Budgeting", label: "Budgeting" },
+  { value: "Accounting", label: "Accounting" },
+  { value: "Internal Audit", label: "Internal Audit" },
+  { value: "Legal", label: "Legal" },
+  { value: "Digital studio", label: "Digital studio" },
+];
+
+// Special department value for non-employee outsiders; they carry no employee level.
+const EXTERNAL_DEPT = "ບຸກຄົນພາຍນອກ";
+
 const EMPTY_CREATE = { fullName: "", email: "", password: "", role: "EMPLOYEE" as AssignableRole, employeeLevelId: null as number | null, department: "" };
 
 export default function AdminUsers() {
@@ -731,27 +749,39 @@ export default function AdminUsers() {
               </select>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ລະດັບ</label>
+              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ພະແນກ</label>
               <select
-                value={createForm.employeeLevelId == null ? "" : String(createForm.employeeLevelId)}
-                onChange={(e) => setCreateForm((f) => ({ ...f, employeeLevelId: e.target.value === "" ? null : Number(e.target.value) }))}
+                value={createForm.department}
+                onChange={(e) => {
+                  const dept = e.target.value;
+                  setCreateForm((f) => ({
+                    ...f,
+                    department: dept,
+                    employeeLevelId: dept === EXTERNAL_DEPT ? null : f.employeeLevelId,
+                  }));
+                }}
                 className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
               >
-                <option value="">— ບໍ່ມີ —</option>
+                <option value="">— ເລືອກພະແນກ —</option>
+                {DEPARTMENTS.map((d) => (
+                  <option key={d.value} value={d.value}>{d.label}</option>
+                ))}
+                <option value={EXTERNAL_DEPT}>{EXTERNAL_DEPT}</option>
+              </select>
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ລະດັບ</label>
+              <select
+                value={createForm.department === EXTERNAL_DEPT ? "" : (createForm.employeeLevelId == null ? "" : String(createForm.employeeLevelId))}
+                onChange={(e) => setCreateForm((f) => ({ ...f, employeeLevelId: e.target.value === "" ? null : Number(e.target.value) }))}
+                disabled={createForm.department === EXTERNAL_DEPT}
+                className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <option value="">{createForm.department === EXTERNAL_DEPT ? "— ບໍ່ມີ (ບຸກຄົນພາຍນອກ) —" : "— ບໍ່ມີ —"}</option>
                 {(levels ?? []).map((lv) => (
                   <option key={lv.id} value={String(lv.id)}>{lv.levelName}</option>
                 ))}
               </select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ພະແນກ</label>
-              <input
-                type="text"
-                value={createForm.department}
-                onChange={(e) => setCreateForm((f) => ({ ...f, department: e.target.value }))}
-                className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
-                placeholder="ພະແນກ (ຖ້າມີ)"
-              />
             </div>
             <p className="text-[11px] text-muted-foreground pt-1">
               ຜູ້ໃຊ້ສາມາດ sign in ດ້ວຍ email + ລະຫັດຜ່ານນີ້ໄດ້ທັນທີ — ບໍ່ຕ້ອງລໍຖ້າ invite email.
