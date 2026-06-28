@@ -13,6 +13,7 @@ import {
   customFetch,
 } from "@workspace/api-client-react";
 import type { TripDetail, Expense } from "@workspace/api-client-react";
+import { formatParticipantName } from "@/utils/participantName";
 import { Feather } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useQueryClient } from "@tanstack/react-query";
@@ -973,7 +974,11 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
                       <Text
                         style={[s.occupantChipText, isSelected && s.occupantChipTextActive]}
                       >
-                        {p.userName}
+                        {formatParticipantName({
+                          userName: p.userName,
+                          gender: p.gender,
+                          nickName: p.nickName,
+                        })}
                       </Text>
                     </Pressable>
                   );
