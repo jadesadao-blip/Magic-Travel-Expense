@@ -17,6 +17,13 @@
  *     with the correct expense id and payload
  *   ✓ the edited kip total recomputes from the new amount × rate
  *   ✓ saving invalidates the trip + list caches and closes the sheet
+ *   ✓ a blank category blocks the update and shows the validation alert
+ *   ✓ a blank amount blocks the update and shows the validation alert
+ *   ✓ a negative amount blocks the update and shows the validation alert
+ *   ✓ a zero exchange rate blocks the update and shows the validation alert
+ *   ✓ a negative exchange rate blocks the update and shows the validation alert
+ *   ✓ a rejected update mutation surfaces the save-failed alert and keeps the
+ *     sheet open (onClose is not called)
  */
 
 // ── mock variables (names start with "mock" so jest hoisting allows them) ─────
@@ -91,6 +98,10 @@ import type {
   ExternalExchangeRate,
   ExternalExpense,
 } from "@workspace/api-client-react";
+// The component renders without a LanguageProvider, so it resolves to the Lao
+// (default) string tree. Assert against that same source of truth rather than
+// hardcoding the literals.
+import { external as t } from "@/constants/strings";
 
 // ── fixtures ──────────────────────────────────────────────────────────────────
 
@@ -127,7 +138,7 @@ async function flushPromises() {
   await Promise.resolve();
 }
 
-function renderSheet(): ReactTestRenderer {
+function renderSheet(expense: ExternalExpense = existingExpense): ReactTestRenderer {
   let tree!: ReactTestRenderer;
   act(() => {
     tree = create(
@@ -136,7 +147,7 @@ function renderSheet(): ReactTestRenderer {
         tripId={7}
         exchangeRates={exchangeRates}
         activities={activities}
-        expense={existingExpense}
+        expense={expense}
         onClose={mockOnClose}
       />,
     );
@@ -247,5 +258,91 @@ describe("ExternalExpenseSheet — edit", () => {
     expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ["external-trip", 7] });
     expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ["external-trips"] });
     expect(mockOnClose).toHaveBeenCalled();
+  });
+
+  it("blocks the update and alerts when the category is cleared", async () => {
+    const tree = renderSheet();
+
+    typeText(tree, "external-input-category", "");
+
+    await pressAsync(tree, "external-save-expense");
+
+    expect(mockShowAlert).toHaveBeenCalledWith(t.errorTitle, t.errorCategory);
+    expect(mockUpdateExpense).not.toHaveBeenCalled();
+    expect(mockCreateExpense).not.toHaveBeenCalled();
+    expect(mockOnClose).not.toHaveBeenCalled();
+  });
+
+  it("blocks the update and alerts when the amount is cleared", async () => {
+    const tree = renderSheet();
+
+    typeText(tree, "external-input-amount", "");
+
+    await pressAsync(tree, "external-save-expense");
+
+    expect(mockShowAlert).toHaveBeenCalledWith(t.errorTitle, t.errorAmount);
+    expect(mockUpdateExpense).not.toHaveBeenCalled();
+    expect(mockCreateExpense).not.toHaveBeenCalled();
+    expect(mockOnClose).not.toHaveBeenCalled();
+  });
+
+  it("blocks the update and alerts for a negative amount", async () => {
+    // The amount input strips "-" on change, so a negative can only reach
+    // state by pre-filling from a (corrupt) existing expense. Render with one
+    // to exercise the `!(paid >= 0)` guard directly.
+    const tree = renderSheet({
+      ...existingExpense,
+      amountPaid: -5,
+      currency: "LAK",
+      exchangeRate: 1,
+    });
+
+    await pressAsync(tree, "external-save-expense");
+
+    expect(mockShowAlert).toHaveBeenCalledWith(t.errorTitle, t.errorAmount);
+    expect(mockUpdateExpense).not.toHaveBeenCalled();
+    expect(mockCreateExpense).not.toHaveBeenCalled();
+    expect(mockOnClose).not.toHaveBeenCalled();
+  });
+
+  it("blocks the update and alerts when the exchange rate is zero", async () => {
+    const tree = renderSheet();
+
+    // Existing expense is in THB so the rate field is shown; force it to zero.
+    typeText(tree, "external-input-rate", "0");
+
+    await pressAsync(tree, "external-save-expense");
+
+    expect(mockShowAlert).toHaveBeenCalledWith(t.errorTitle, t.errorRate);
+    expect(mockUpdateExpense).not.toHaveBeenCalled();
+    expect(mockCreateExpense).not.toHaveBeenCalled();
+    expect(mockOnClose).not.toHaveBeenCalled();
+  });
+
+  it("blocks the update and alerts for a negative exchange rate", async () => {
+    // Like amount, the rate input strips "-"; pre-fill a negative rate to
+    // exercise the `!(rate > 0)` guard for negatives (not just zero).
+    const tree = renderSheet({ ...existingExpense, exchangeRate: -5 });
+
+    await pressAsync(tree, "external-save-expense");
+
+    expect(mockShowAlert).toHaveBeenCalledWith(t.errorTitle, t.errorRate);
+    expect(mockUpdateExpense).not.toHaveBeenCalled();
+    expect(mockCreateExpense).not.toHaveBeenCalled();
+    expect(mockOnClose).not.toHaveBeenCalled();
+  });
+
+  it("surfaces the save-failed alert and keeps the sheet open when the update rejects", async () => {
+    mockUpdateExpense.mockRejectedValueOnce(new Error("network down"));
+    const tree = renderSheet();
+
+    // Submit a valid edit — validation passes, but the mutation fails.
+    await pressAsync(tree, "external-save-expense");
+
+    expect(mockUpdateExpense).toHaveBeenCalledTimes(1);
+    expect(mockShowAlert).toHaveBeenCalledWith(t.errorTitle, t.saveFailed);
+    // A failed save must not invalidate caches or close the sheet.
+    expect(mockInvalidateQueries).not.toHaveBeenCalled();
+    expect(mockOnClose).not.toHaveBeenCalled();
   });
 });
