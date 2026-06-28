@@ -2,7 +2,6 @@
 const { execSync } = require("child_process");
 const path = require("path");
 const fs = require("fs");
-const { buildSharedLibs } = require("../../../e2e/shared/buildSharedLibs");
 
 /**
  * Playwright globalSetup — runs once before any webServer or test starts.
@@ -25,8 +24,6 @@ const { buildSharedLibs } = require("../../../e2e/shared/buildSharedLibs");
 async function globalSetup() {
   const workspaceRoot = path.resolve(__dirname, "../../..");
   const apiServerDir = path.resolve(workspaceRoot, "artifacts/api-server");
-
-  await buildSharedLibs(workspaceRoot);
 
   console.log("[global-setup] Building API server…");
 
