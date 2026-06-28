@@ -45,7 +45,8 @@ export const GetCurrentUserResponse = zod.object({
   "defaultExchangeRates": zod.array(zod.object({
   "currency": zod.string().min(1),
   "rate": zod.number()
-})).nullish()
+})).nullish(),
+  "isExternal": zod.boolean().optional()
 })
 
 
@@ -94,7 +95,8 @@ export const UpdateCurrentUserResponse = zod.object({
   "defaultExchangeRates": zod.array(zod.object({
   "currency": zod.string().min(1),
   "rate": zod.number()
-})).nullish()
+})).nullish(),
+  "isExternal": zod.boolean().optional()
 })
 
 

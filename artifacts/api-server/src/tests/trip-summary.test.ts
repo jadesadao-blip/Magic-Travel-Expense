@@ -367,6 +367,7 @@ vi.mock("@workspace/db", () => ({
     remark: "remark",
   },
   attachmentsTable: { __table: "attachments" },
+  activitiesTable: {},
   tripSettlementsTable: { __table: "tripSettlements" },
   advanceCashRecordsTable: { __table: "advanceCashRecords", amountLak: "amountLak", tripId: "tripId", givenById: "givenById", givenAt: "givenAt" },
   perDiemRecordsTable: { __table: "perDiemRecords", tripId: "tripId", userId: "userId", expenseDate: "expenseDate", amountLak: "amountLak", userName: "userName" },

@@ -356,6 +356,7 @@ vi.mock("@workspace/db", () => {
     tripsTable: {},
     usersTable: {},
     budgetCategoriesTable: {},
+    activitiesTable: {},
     dailyExpensesTable: {},
     attachmentsTable: {},
     exchangeLogsTable: {},

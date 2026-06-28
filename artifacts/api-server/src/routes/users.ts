@@ -10,6 +10,7 @@ import {
 } from "@workspace/api-zod";
 import { clerkClient } from "@clerk/express";
 import { requireAuth } from "../lib/auth";
+import { isExternalUser } from "../constants/external";
 import { ObjectStorageService, ObjectNotFoundError, parseUploadOwnerId } from "../lib/objectStorage";
 
 function requireAdmin(req: Request, res: Response, next: NextFunction): void {
@@ -46,6 +47,7 @@ function serializeUser(user: typeof usersTable.$inferSelect) {
     languagePreference: user.languagePreference ?? null,
     gender: (user.gender ?? "UNSPECIFIED") as "MALE" | "FEMALE" | "UNSPECIFIED",
     defaultExchangeRates: user.defaultExchangeRates ?? null,
+    isExternal: isExternalUser(user),
   };
 }
 

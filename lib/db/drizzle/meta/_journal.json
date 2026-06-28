@@ -99,6 +99,13 @@
       "when": 1750780800000,
       "tag": "0012_trip_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1750867200000,
+      "tag": "0013_external_activities",
+      "breakpoints": true
     }
   ]
 }

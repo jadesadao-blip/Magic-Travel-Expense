@@ -213,6 +213,7 @@ vi.mock("@workspace/db", () => ({
   // each expense row, so asc(dailyExpensesTable.expenseDate) sorts by the row's
   // expenseDate, asc(dailyExpensesTable.id) sorts by its id, etc.
   budgetCategoriesTable: { id: "id", categoryName: "categoryName" },
+  activitiesTable: {},
   dailyExpensesTable: {
     id: "id",
     tripId: "tripId",

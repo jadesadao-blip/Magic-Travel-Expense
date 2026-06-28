@@ -79,6 +79,7 @@ export interface CurrentUser {
   defaultExchangeRates?: ExchangeRate[] | null;
   /** @nullable */
   gender?: string | null;
+  isExternal?: boolean;
 }
 
 export type UserUpdateRole = typeof UserUpdateRole[keyof typeof UserUpdateRole];
@@ -935,4 +936,156 @@ export interface SearchedUser {
   position?: string | null;
   /** @nullable */
   avatarUrl?: string | null;
+}
+
+export interface ExternalExchangeRate {
+  currency: string;
+  rate: number;
+}
+
+export interface ExternalActivityInput {
+  name: string;
+  /** @nullable */
+  plannedAmount?: number | null;
+}
+
+export interface CreateExternalTripBody {
+  tripName: string;
+  /** @nullable */
+  destination?: string | null;
+  startDate: string;
+  endDate: string;
+  exchangeRates?: ExternalExchangeRate[];
+  activities?: ExternalActivityInput[];
+}
+
+export interface CreateExternalTripResponse {
+  id: number;
+}
+
+export interface ExternalTripListItem {
+  id: number;
+  tripName: string;
+  /** @nullable */
+  destination?: string | null;
+  startDate: string;
+  endDate: string;
+  baseCurrency: string;
+  plannedTotal: number;
+  actualTotalLak: number;
+  expenseCount: number;
+}
+
+export type ListExternalTripsResponse = ExternalTripListItem[];
+
+export interface ExternalActivity {
+  id: number;
+  tripId: number;
+  name: string;
+  /** @nullable */
+  plannedAmount: number | null;
+  actualLak: number;
+}
+
+export interface ExternalAttachment {
+  id: number;
+  fileType: string;
+  fileUrl: string;
+}
+
+export interface ExternalExpense {
+  id: number;
+  tripId: number;
+  /** @nullable */
+  activityId: number | null;
+  /** @nullable */
+  activityName: string | null;
+  category: string;
+  expenseDate: string;
+  amountPaid: number;
+  currency: string;
+  exchangeRate: number;
+  amountLak: number;
+  /** @nullable */
+  remark: string | null;
+  attachments: ExternalAttachment[];
+}
+
+export interface ExternalSummaryRow {
+  key: string;
+  /** @nullable */
+  plannedAmount: number | null;
+  actualLak: number;
+}
+
+export interface ExternalTripDetail {
+  id: number;
+  tripName: string;
+  /** @nullable */
+  destination?: string | null;
+  startDate: string;
+  endDate: string;
+  baseCurrency: string;
+  exchangeRates: ExternalExchangeRate[];
+}
+
+export interface ExternalTripSummary {
+  plannedTotal: number;
+  actualTotal: number;
+  byActivity: ExternalSummaryRow[];
+  byCategory: ExternalSummaryRow[];
+}
+
+export interface GetExternalTripResponse {
+  trip: ExternalTripDetail;
+  activities: ExternalActivity[];
+  expenses: ExternalExpense[];
+  summary: ExternalTripSummary;
+}
+
+export interface CreateExternalActivityBody {
+  name: string;
+  /** @nullable */
+  plannedAmount?: number | null;
+}
+
+export interface UpdateExternalActivityBody {
+  name?: string;
+  /** @nullable */
+  plannedAmount?: number | null;
+}
+
+export interface ExternalAttachmentInput {
+  fileType: string;
+  fileUrl: string;
+}
+
+export interface CreateExternalExpenseBody {
+  /** @nullable */
+  activityId?: number | null;
+  category: string;
+  expenseDate: string;
+  amountPaid: number;
+  currency: string;
+  exchangeRate?: number;
+  /** @nullable */
+  remark?: string | null;
+  attachments?: ExternalAttachmentInput[];
+}
+
+export interface UpdateExternalExpenseBody {
+  /** @nullable */
+  activityId?: number | null;
+  category?: string;
+  expenseDate?: string;
+  amountPaid?: number;
+  currency?: string;
+  exchangeRate?: number;
+  /** @nullable */
+  remark?: string | null;
+  attachments?: ExternalAttachmentInput[];
+}
+
+export interface ExternalMutationResponse {
+  success: boolean;
 }

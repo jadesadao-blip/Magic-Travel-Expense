@@ -71,6 +71,7 @@ vi.mock("@workspace/db", () => ({
     rateSnapshot: "rateSnapshot",
   },
   dailyExpensesTable: { __table: "dailyExpenses" },
+  activitiesTable: {},
   attachmentsTable: { __table: "attachments" },
   employeeLevelsTable: { __name: "employeeLevelsTable" },
   masterCategoriesTable: { __name: "masterCategoriesTable" },

@@ -17,6 +17,7 @@ import { tripsTable } from "./trips";
 import { usersTable } from "./users";
 import { budgetCategoriesTable } from "./budgetCategories";
 import { advanceCashSubCategoriesTable } from "./advanceCashSubCategories";
+import { activitiesTable } from "./activities";
 
 export const dailyExpensesTable = pgTable(
   "daily_expenses",
@@ -29,6 +30,9 @@ export const dailyExpensesTable = pgTable(
       () => budgetCategoriesTable.id,
       { onDelete: "set null" },
     ),
+    activityId: integer("activity_id").references(() => activitiesTable.id, {
+      onDelete: "set null",
+    }),
     expenseDate: date("expense_date", { mode: "string" }).notNull(),
     description: text("description").notNull().default(""),
     amountPaid: doublePrecision("amount_paid").notNull().default(0),

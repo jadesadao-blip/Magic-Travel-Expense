@@ -3,6 +3,7 @@ export * from "./users";
 export * from "./trips";
 export * from "./tripStatusHistory";
 export * from "./budgetCategories";
+export * from "./activities";
 export * from "./masterCategories";
 export * from "./advanceCashSubCategories";
 export * from "./dailyExpenses";

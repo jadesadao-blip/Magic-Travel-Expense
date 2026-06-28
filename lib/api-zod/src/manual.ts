@@ -91,3 +91,167 @@ export const SaveAsTemplateBody = zod.object({
 });
 
 export const SaveAsTemplateResponse = ListTemplatesResponseItem;
+
+// ---------------------------------------------------------------------------
+// External-user (activities-based) mode. External accounts plan trips around a
+// list of free-text activities with optional planned amounts and record
+// free-typed expenses. These schemas are hand-maintained (no orval codegen).
+// ---------------------------------------------------------------------------
+
+const ExternalExchangeRate = zod.object({
+  currency: zod.string().min(1),
+  rate: zod.number().positive(),
+});
+
+const ExternalActivityInput = zod.object({
+  name: zod.string().min(1),
+  plannedAmount: zod.number().nonnegative().nullish(),
+});
+
+export const CreateExternalTripBody = zod.object({
+  tripName: zod.string().min(1),
+  destination: zod.string().nullish(),
+  startDate: zod.string().min(1),
+  endDate: zod.string().min(1),
+  exchangeRates: zod.array(ExternalExchangeRate).optional(),
+  activities: zod.array(ExternalActivityInput).optional(),
+});
+
+export const CreateExternalTripResponse = zod.object({
+  id: zod.number(),
+});
+
+export const ExternalTripListItem = zod.object({
+  id: zod.number(),
+  tripName: zod.string(),
+  destination: zod.string().nullish(),
+  startDate: zod.string(),
+  endDate: zod.string(),
+  baseCurrency: zod.string(),
+  plannedTotal: zod.number(),
+  actualTotalLak: zod.number(),
+  expenseCount: zod.number(),
+});
+
+export const ListExternalTripsResponse = zod.array(ExternalTripListItem);
+
+export const ExternalActivity = zod.object({
+  id: zod.number(),
+  tripId: zod.number(),
+  name: zod.string(),
+  plannedAmount: zod.number().nullable(),
+  actualLak: zod.number(),
+});
+
+export const ExternalAttachment = zod.object({
+  id: zod.number(),
+  fileType: zod.string(),
+  fileUrl: zod.string(),
+});
+
+export const ExternalExpense = zod.object({
+  id: zod.number(),
+  tripId: zod.number(),
+  activityId: zod.number().nullable(),
+  activityName: zod.string().nullable(),
+  category: zod.string(),
+  expenseDate: zod.string(),
+  amountPaid: zod.number(),
+  currency: zod.string(),
+  exchangeRate: zod.number(),
+  amountLak: zod.number(),
+  remark: zod.string().nullable(),
+  attachments: zod.array(ExternalAttachment),
+});
+
+export const ExternalSummaryRow = zod.object({
+  key: zod.string(),
+  plannedAmount: zod.number().nullable(),
+  actualLak: zod.number(),
+});
+
+export const GetExternalTripParams = zod.object({
+  tripId: zod.coerce.number(),
+});
+
+export const GetExternalTripResponse = zod.object({
+  trip: zod.object({
+    id: zod.number(),
+    tripName: zod.string(),
+    destination: zod.string().nullish(),
+    startDate: zod.string(),
+    endDate: zod.string(),
+    baseCurrency: zod.string(),
+    exchangeRates: zod.array(ExternalExchangeRate),
+  }),
+  activities: zod.array(ExternalActivity),
+  expenses: zod.array(ExternalExpense),
+  summary: zod.object({
+    plannedTotal: zod.number(),
+    actualTotal: zod.number(),
+    byActivity: zod.array(ExternalSummaryRow),
+    byCategory: zod.array(ExternalSummaryRow),
+  }),
+});
+
+export const CreateExternalActivityParams = zod.object({
+  tripId: zod.coerce.number(),
+});
+
+export const CreateExternalActivityBody = ExternalActivityInput;
+
+export const UpdateExternalActivityParams = zod.object({
+  activityId: zod.coerce.number(),
+});
+
+export const UpdateExternalActivityBody = zod.object({
+  name: zod.string().min(1).optional(),
+  plannedAmount: zod.number().nonnegative().nullish(),
+});
+
+export const DeleteExternalActivityParams = zod.object({
+  activityId: zod.coerce.number(),
+});
+
+export const ExternalAttachmentInput = zod.object({
+  fileType: zod.string().min(1),
+  fileUrl: zod.string().min(1),
+});
+
+export const CreateExternalExpenseParams = zod.object({
+  tripId: zod.coerce.number(),
+});
+
+export const CreateExternalExpenseBody = zod.object({
+  activityId: zod.number().nullish(),
+  category: zod.string().min(1),
+  expenseDate: zod.string().min(1),
+  amountPaid: zod.number().nonnegative(),
+  currency: zod.string().min(1),
+  exchangeRate: zod.number().positive().optional(),
+  remark: zod.string().nullish(),
+  attachments: zod.array(ExternalAttachmentInput).optional(),
+});
+
+export const UpdateExternalExpenseParams = zod.object({
+  expenseId: zod.coerce.number(),
+});
+
+export const UpdateExternalExpenseBody = zod.object({
+  activityId: zod.number().nullish(),
+  category: zod.string().min(1).optional(),
+  expenseDate: zod.string().min(1).optional(),
+  amountPaid: zod.number().nonnegative().optional(),
+  currency: zod.string().min(1).optional(),
+  exchangeRate: zod.number().positive().optional(),
+  remark: zod.string().nullish(),
+  attachments: zod.array(ExternalAttachmentInput).optional(),
+});
+
+export const DeleteExternalExpenseParams = zod.object({
+  expenseId: zod.coerce.number(),
+});
+
+export const ExternalMutationResponse = zod.object({
+  success: zod.boolean(),
+});

@@ -68,6 +68,10 @@ args = "e2e-expense-tracker"
 task = "workflow.run"
 args = "e2e-tab-navigation-roles"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "test-api-server"
+
 [[workflows.workflow]]
 name = "typecheck-api-server"
 author = "agent"
@@ -207,6 +211,17 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "pnpm --filter @workspace/expense-tracker-mobile run test:e2e:tab-navigation-roles"
+
+[workflows.workflow.metadata]
+isValidation = true
+
+[[workflows.workflow]]
+name = "test-api-server"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "pnpm --filter @workspace/api-server test"
 
 [workflows.workflow.metadata]
 isValidation = true

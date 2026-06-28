@@ -33,3 +33,9 @@ reliably in one command without OOM/pollution.
   (`restart_workflow("test-expense-tracker", workflow_timeout=200)`) then read
   `refresh_all_logs` / `/tmp/logs/test-expense-tracker_*.log`. The platform
   runner is not subject to the session reaper and captures the full output.
+- For suites with NO pre-registered workflow (e.g. api-server tests), use a
+  **validation run** instead: `setValidationCommand` + `startValidationRun`
+  (code_execution). It blocks to completion, captures full output, and is fast
+  (api-server ~30s). Detached bash vitest under non-TTY buffers ALL output until
+  exit, so it looks hung for many minutes and is useless for observation — don't
+  retry it, switch to a validation run.

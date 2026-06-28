@@ -7,9 +7,13 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useGetCurrentUser, getGetCurrentUserQueryKey, setAuthTokenGetter } from "@workspace/api-client-react";
 
 import AppLayout from "@/components/layout/AppLayout";
+import ExternalLayout from "@/components/layout/ExternalLayout";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import GlobalAddExpense from "@/components/GlobalAddExpense";
 import ProfileSetupGate from "@/components/ProfileSetupGate";
+import ExternalTripsList from "@/pages/external/list";
+import ExternalTripNew from "@/pages/external/new";
+import ExternalTripDetail from "@/pages/external/detail";
 import Dashboard from "@/pages/dashboard";
 import Settings from "@/pages/settings";
 import Onboarding from "@/pages/onboarding";
@@ -321,15 +325,39 @@ function SignUpPage() {
   );
 }
 
-function ProtectedRoutes() {
+function ExternalRoutes() {
   const [location] = useLocation();
   return (
-    <UserProvisioner>
-      <Switch>
-        <Route path="/onboarding" component={Onboarding} />
-        <Route>
-          <OnboardingGuard>
-            <AppLayout>
+    <ExternalLayout>
+      <ErrorBoundary resetKey={location}>
+        <Switch>
+          <Route path="/external" component={ExternalTripsList} />
+          <Route path="/external/trips/new" component={ExternalTripNew} />
+          <Route path="/external/trips/:id" component={ExternalTripDetail} />
+          <Route>
+            <Redirect to="/external" />
+          </Route>
+        </Switch>
+      </ErrorBoundary>
+    </ExternalLayout>
+  );
+}
+
+function ExternalAwareApp() {
+  const { data: user } = useGetCurrentUser({
+    query: { queryKey: getGetCurrentUserQueryKey(), retry: false },
+  });
+  if (user?.isExternal) {
+    return <ExternalRoutes />;
+  }
+  return <EmployeeRoutes />;
+}
+
+function EmployeeRoutes() {
+  const [location] = useLocation();
+  return (
+    <>
+      <AppLayout>
               <ErrorBoundary resetKey={location}>
               <Switch>
                 <Route path="/dashboard" component={Dashboard} />
@@ -356,6 +384,18 @@ function ProtectedRoutes() {
               </ErrorBoundary>
             </AppLayout>
             <GlobalAddExpense />
+    </>
+  );
+}
+
+function ProtectedRoutes() {
+  return (
+    <UserProvisioner>
+      <Switch>
+        <Route path="/onboarding" component={Onboarding} />
+        <Route>
+          <OnboardingGuard>
+            <ExternalAwareApp />
           </OnboardingGuard>
         </Route>
       </Switch>
