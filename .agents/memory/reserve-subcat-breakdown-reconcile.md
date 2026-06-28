@@ -35,3 +35,10 @@ data (`advanceCashData` / `advanceCashSuccess`); those feed only the separate
 ເງິນແຮ summary card. `/names` is `requireAuth`-only (admin-gated `/all` is a
 separate management endpoint), so the subcat list is identical for every
 authenticated user regardless of finance access.
+
+**Test selector trap:** the category-row right block (`.text-right`) now bundles
+THREE things — the "ໃຊ້ໄປ" label, the spent figure (`data-testid=cat-spent-<n>`),
+and the remaining figure. Reconcile tests must read the spent total via
+`getByTestId("cat-spent-<n>")`, NOT by stripping digits from the whole `.text-right`
+block (that concatenates spent+remaining) and NOT via `headerSpans[0]` (that's the
+label, not the FCY amount). Reserve category is the 2nd row → `cat-spent-2`.
