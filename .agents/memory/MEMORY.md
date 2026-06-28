@@ -68,4 +68,5 @@
 - [Per-diem read-time attribution](perdiem-readtime-attribution.md) — auto per-diem (only participant_user_id) re-attributed per traveller at READ time via attributeSpendByCategory, shared by summary+report; tests need trips-participant mock slot.
 - [Participant-link backfills](perdiem-backfill-scripts.md) — 5 distinct healers; per-diem ones are MANUAL (not in prod build); backfill-flight-visa-participant-id IS wired into prod build (seed-all Step 5) and reports unmatched.
 - [External-user flow testing](external-flow-testing.md) — API journey via stateful @workspace/db mock interpreting drizzle markers; routing via real <App/> (ExternalAwareApp switches on user.isExternal not URL).
+- [getCountryCode null fallback](getcountrycode-null-fallback.md) — unknown/domestic destinations return null (was slice(0,2)); overseas callers guard null, tripCode defaults `?? "LA"`; non-mocked domestic gen tests need NO overseas queue slot.
 - [Malformed expense amount guard](malformed-amount-guard.md) — amountLak/amountPaid are float8 (can hold NaN/Infinity); `Number(x)||0` misses Infinity; use toFiniteNumber from lib/tripData across summary+report aggregation.

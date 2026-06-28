@@ -118,18 +118,18 @@ describe("generatePerDiemExpenses() — domestic president parity", () => {
       { id: 1, fullName: "Monekeo", employeeLevelId: 13, gender: "FEMALE" },
       { id: 2, fullName: "President", employeeLevelId: 18, gender: "MALE" },
     ];
-    const overseas: unknown[] = []; // domestic trip → no overseas allowances
     const levels = [
       { id: 13, levelNumber: 3, perDiemRate: MEAL_RATE_LAK, accommodationRate: 0 },
       { id: 18, levelNumber: 8, perDiemRate: MEAL_RATE_LAK, accommodationRate: 0 },
     ];
 
-    // #1 trip, #2 categories, #3 users, #4 overseas, #5 levels, #6 existing
+    // Domestic destination → getCountryCode returns null → overseas query is
+    // skipped, so there is no overseas slot in the queue.
+    // #1 trip, #2 categories, #3 users, #4 levels, #5 existing
     state.selectQueue = [
       [makeTripRow()],
       categories,
       users,
-      overseas,
       levels,
       [],
     ];
@@ -160,7 +160,6 @@ describe("generatePerDiemExpenses() — domestic president parity", () => {
       { id: 1, fullName: "Monekeo", employeeLevelId: 13, gender: "FEMALE" },
       { id: 2, fullName: "President", employeeLevelId: 18, gender: "MALE" },
     ];
-    const overseas: unknown[] = [];
     const levels = [
       { id: 13, levelNumber: 3, perDiemRate: MEAL_RATE_LAK, accommodationRate: 0 },
       { id: 18, levelNumber: 8, perDiemRate: MEAL_RATE_LAK, accommodationRate: 0 },
@@ -170,7 +169,6 @@ describe("generatePerDiemExpenses() — domestic president parity", () => {
       [makeTripRow()],
       categories,
       users,
-      overseas,
       levels,
       [],
     ];
@@ -192,7 +190,6 @@ describe("generatePerDiemExpenses() — domestic president parity", () => {
       { id: 1, fullName: "Monekeo", employeeLevelId: 13, gender: "FEMALE" },
       { id: 2, fullName: "Somchai", employeeLevelId: 14, gender: "MALE" },
     ];
-    const overseas: unknown[] = [];
     const levels = [
       { id: 13, levelNumber: 3, perDiemRate: MEAL_RATE_LAK, accommodationRate: 0 },
       { id: 14, levelNumber: 4, perDiemRate: MEAL_RATE_LAK, accommodationRate: 0 },
@@ -202,7 +199,6 @@ describe("generatePerDiemExpenses() — domestic president parity", () => {
       [makeTripRow()],
       categories,
       users,
-      overseas,
       levels,
       [],
     ];

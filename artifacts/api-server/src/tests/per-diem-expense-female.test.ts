@@ -89,7 +89,7 @@ function makeTripRow(overrides: Record<string, unknown> = {}) {
     id: 10,
     ownerId: 1,
     tripName: "Hanoi Mission",
-    destination: "hanoi",
+    destination: "Vietnam", // recognised overseas destination → getCountryCode "VN"
     startDate: "2025-06-01",
     endDate: "2025-06-04", // 4 inclusive days
     baseCurrency: "LAK",

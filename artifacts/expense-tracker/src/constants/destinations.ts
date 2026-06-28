@@ -20,8 +20,11 @@ export const DESTINATION_LIST = [
 ] as const;
 
 export function getCountryCodePreview(destination: string): string {
+  // Mirrors the API's getCountryCode/generateTripCode: unrecognised (domestic)
+  // destinations default to "LA" (Laos) rather than a slice of the raw string,
+  // so the previewed trip code matches what the server will actually generate.
   const found = DESTINATION_LIST.find((d) => d.label === destination);
-  return found?.code ?? destination.slice(0, 2).toUpperCase();
+  return found?.code ?? "LA";
 }
 
 /**

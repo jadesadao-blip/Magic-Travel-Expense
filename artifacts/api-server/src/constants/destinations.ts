@@ -46,7 +46,7 @@ export const COUNTRY_CURRENCY: Record<string, string> = {
 export function getDestinationCurrency(destination: string | null | undefined): string {
   if (!destination) return "USD";
   const code = getCountryCode(destination);
-  return COUNTRY_CURRENCY[code] ?? "USD";
+  return (code ? COUNTRY_CURRENCY[code] : undefined) ?? "USD";
 }
 
 /**
@@ -67,7 +67,21 @@ export function isVientianeCapital(
   return destination.trim() === VIENTIANE_CAPITAL;
 }
 
-export function getCountryCode(destination: string): string {
+/**
+ * Resolve a trip destination to its overseas country code (e.g. "VN", "TH"), or
+ * `null` when the destination is not a recognised overseas country.
+ *
+ * Returning `null` for unknown destinations is deliberate: domestic Lao trips
+ * (and any free-text destination not in the overseas list) must NEVER resolve to
+ * a code that could match a row in `overseas_allowances`, or the per-diem
+ * generator would pay USD overseas per-diem instead of LAK level rates. A
+ * previous `destination.slice(0, 2).toUpperCase()` fallback could silently
+ * collide with a real overseas country code, so it has been removed in favour of
+ * explicit `null` (unknown) handling. Callers that need a concrete code for a
+ * non-overseas trip (e.g. trip-code generation) supply their own domestic
+ * default.
+ */
+export function getCountryCode(destination: string): string | null {
   const found = DESTINATION_LIST.find((d) => d.label === destination);
   if (found) return found.code;
   if (/vietnam|ຫວຽດ/i.test(destination)) return "VN";
@@ -85,5 +99,5 @@ export function getCountryCode(destination: string): string {
   if (/russia|ລັດເຊຍ/i.test(destination)) return "RU";
   if (/united kingdom|britain|ອັງກິດ/i.test(destination)) return "GB";
   if (/uae|emirates|ອາລັບ/i.test(destination)) return "AE";
-  return destination.slice(0, 2).toUpperCase();
+  return null;
 }

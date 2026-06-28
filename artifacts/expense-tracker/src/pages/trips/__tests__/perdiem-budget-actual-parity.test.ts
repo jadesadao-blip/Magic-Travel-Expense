@@ -204,14 +204,26 @@ async function runServer(s: Scenario): Promise<Map<number, number>> {
         )
       : [];
 
-  const queue: unknown[][] = [
-    [tripRow], // #1 trip
-    categories, // #2 budget categories
-    users, // #3 users
-    overseas, // #4 overseas allowances
-    levels, // #5 employee levels
-    [], // #6 existing auto rows
-  ];
+  // Domestic destinations resolve to a null country code, so the generator
+  // skips the overseas allowance query entirely — there must be no overseas
+  // slot in the queue or the remaining slots misalign.
+  const queue: unknown[][] =
+    s.tripType === "overseas"
+      ? [
+          [tripRow], // #1 trip
+          categories, // #2 budget categories
+          users, // #3 users
+          overseas, // #4 overseas allowances
+          levels, // #5 employee levels
+          [], // #6 existing auto rows
+        ]
+      : [
+          [tripRow], // #1 trip
+          categories, // #2 budget categories
+          users, // #3 users
+          levels, // #4 employee levels
+          [], // #5 existing auto rows
+        ];
 
   const { executor, inserts } = makeExecutor(queue);
   await generatePerDiemExpenses(tripRow.id, executor);

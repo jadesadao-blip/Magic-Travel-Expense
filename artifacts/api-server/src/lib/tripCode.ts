@@ -6,7 +6,9 @@ export async function generateTripCode(
   destination: string,
   startDate: Date,
 ): Promise<string> {
-  const countryCode = getCountryCode(destination);
+  // getCountryCode returns null for domestic / unrecognised destinations; trip
+  // codes always need a concrete segment, so default to "LA" (Laos, domestic).
+  const countryCode = getCountryCode(destination) ?? "LA";
   const yearCode = String(startDate.getFullYear()).slice(-2);
 
   const prefixSetting = await db.query.companySettingsTable.findFirst({
