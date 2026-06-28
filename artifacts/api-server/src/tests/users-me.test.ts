@@ -68,6 +68,10 @@ const state = vi.hoisted(() => ({
   // Row returned by PATCH /me and POST /me/avatar db.update().set().where().returning()
   updatedUserRow: null as null | Record<string, unknown>,
 
+  // Captures the values object passed to db.update().set(...) so tests can
+  // assert exactly which columns the route persists to the users table.
+  capturedUpdateValues: null as null | Record<string, unknown>,
+
   // Control object-storage behaviour for GET /me/avatar
   getObjectEntityFileThrows: null as null | Error,
   downloadObjectResponse: null as null | Response,
@@ -155,6 +159,7 @@ vi.mock("@workspace/db", () => ({
     update: function (_table: unknown) {
       return {
         set: function (_values: unknown) {
+          state.capturedUpdateValues = _values as Record<string, unknown>;
           return {
             where: function () {
               return {
@@ -360,6 +365,7 @@ describe("PATCH /api/me", () => {
       status: "ACTIVE",
     };
     state.updatedUserRow = makeUserRow();
+    state.capturedUpdateValues = null;
   });
 
   it("returns 401 when the request is unauthenticated", async () => {
@@ -425,6 +431,119 @@ describe("PATCH /api/me", () => {
       .send({ phone: 12345 }); // phone must be a string
 
     expect(res.status).toBe(400);
+  });
+
+  it("persists firstName, lastName, nickName, and gender to the users table", async () => {
+    state.updatedUserRow = makeUserRow({
+      firstName: "Som",
+      lastName: "Phong",
+      nickName: "Noy",
+      gender: "FEMALE",
+    });
+
+    const res = await request(app).patch("/api/me").send({
+      firstName: "Som",
+      lastName: "Phong",
+      nickName: "Noy",
+      gender: "FEMALE",
+    });
+
+    expect(res.status).toBe(200);
+
+    // The route must write every name/gender field through to db.update().set().
+    expect(state.capturedUpdateValues).toMatchObject({
+      firstName: "Som",
+      lastName: "Phong",
+      nickName: "Noy",
+      gender: "FEMALE",
+    });
+
+    // And the serialized response reflects the persisted values.
+    expect(res.body.firstName).toBe("Som");
+    expect(res.body.lastName).toBe("Phong");
+    expect(res.body.nickName).toBe("Noy");
+    expect(res.body.gender).toBe("FEMALE");
+  });
+
+  it("persists the full client profile payload, preserving fullName/phone/department on the same update", async () => {
+    state.updatedUserRow = makeUserRow({
+      fullName: "Som Phong",
+      firstName: "Som",
+      lastName: "Phong",
+      nickName: "Noy",
+      gender: "FEMALE",
+      phone: "+8562055443322",
+      department: "Operations",
+    });
+
+    // Mirrors the exact payload the mobile settings screen sends to updateUser.
+    const res = await request(app).patch("/api/me").send({
+      gender: "FEMALE",
+      firstName: "Som",
+      lastName: "Phong",
+      nickName: "Noy",
+      fullName: "Som Phong",
+      phone: "+8562055443322",
+      department: "Operations",
+    });
+
+    expect(res.status).toBe(200);
+
+    // Name + gender fields are written...
+    expect(state.capturedUpdateValues).toMatchObject({
+      firstName: "Som",
+      lastName: "Phong",
+      nickName: "Noy",
+      gender: "FEMALE",
+    });
+    // ...and the unrelated fields sent in the same request are persisted too,
+    // not dropped or clobbered.
+    expect(state.capturedUpdateValues).toMatchObject({
+      fullName: "Som Phong",
+      phone: "+8562055443322",
+      department: "Operations",
+    });
+
+    expect(res.body.fullName).toBe("Som Phong");
+    expect(res.body.phone).toBe("+8562055443322");
+    expect(res.body.department).toBe("Operations");
+    expect(res.body.gender).toBe("FEMALE");
+  });
+
+  it("persists explicit null name fields when the client clears them", async () => {
+    state.updatedUserRow = makeUserRow({
+      firstName: null,
+      lastName: null,
+      nickName: null,
+    });
+
+    const res = await request(app).patch("/api/me").send({
+      firstName: null,
+      lastName: null,
+      nickName: null,
+    });
+
+    expect(res.status).toBe(200);
+    expect(state.capturedUpdateValues).toMatchObject({
+      firstName: null,
+      lastName: null,
+      nickName: null,
+    });
+  });
+
+  it("omits name/gender columns from the update when they are not in the body", async () => {
+    state.updatedUserRow = makeUserRow({ phone: "+8562012345678" });
+
+    const res = await request(app)
+      .patch("/api/me")
+      .send({ phone: "+8562012345678" });
+
+    expect(res.status).toBe(200);
+    // Only the field that was sent should be written; name/gender keys absent.
+    expect(state.capturedUpdateValues).not.toHaveProperty("firstName");
+    expect(state.capturedUpdateValues).not.toHaveProperty("lastName");
+    expect(state.capturedUpdateValues).not.toHaveProperty("nickName");
+    expect(state.capturedUpdateValues).not.toHaveProperty("gender");
   });
 });
 
