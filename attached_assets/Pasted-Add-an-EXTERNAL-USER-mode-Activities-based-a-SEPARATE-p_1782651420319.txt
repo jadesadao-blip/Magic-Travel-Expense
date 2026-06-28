@@ -1,0 +1,54 @@
+Add an EXTERNAL USER mode (Activities-based) — a SEPARATE 
+path. ⛔ DO NOT modify or break the existing employee flow.
+
+━━━ 1. EXTERNAL ACCOUNT FLAG ━━━
+- An account becomes "external" when Super Admin sets its 
+  department (ພະແນກ) to "ບຸກຄົນພາຍນອກ" in the create-user 
+  form. (No separate checkbox — reuse that dropdown value.)
+- Derive an is_external state from department === 
+  "ບຸກຄົນພາຍນອກ" (or store a flag on the user).
+- External accounts have no employee level, no per-diem 
+  rates, and NO approval/settlement flow.
+
+━━━ 2. EXPERIENCE ━━━
+Same visual style/detail layout as the employee app 
+(consistent design), BUT plan = Activities (not budget 
+categories), NO auto per-diem anywhere, and NO 
+submit→approve→clear flow. External users just record 
+and view their own spending.
+
+━━━ 3. CREATE PLAN ━━━
+- Trip: name, destination (country list still selectable), 
+  dates.
+- Plan = list of ACTIVITIES (ກິດຈະກຳ), free-text names 
+  (e.g. "ໄປວັດ", "city tour ມື້ 1"). Optional planned 
+  amount per activity (free-typed).
+
+━━━ 4. RECORD EXPENSE ━━━
+- Pick which ACTIVITY (dropdown of this trip's activities)
+- Category = FREE-TYPED text (ຄ່າປີ້ເຂົ້າຊົມ, ຄ່າລົດ, 
+  ຄ່າອາຫານ, ຄ່າຂອງຫວານ, ...)
+- Amount = free-typed + currency
+- NO auto per-diem. Receipt upload + AI scan can be reused.
+
+━━━ 5. SUMMARY ━━━
+- Group spending by ACTIVITY (planned vs actual if a 
+  planned amount was given) and/or by free-typed category.
+- Same card/summary visual style as employee.
+
+━━━ 6. DATA MODEL ━━━
+- activities table linked to trip: 
+  { id, trip_id, name, planned_amount }
+- External-trip expenses reference activity_id instead of 
+  budget_category_id. Keep isolated — employee budget/
+  per-diem logic untouched.
+
+━━━ CONSTRAINTS ━━━
+- Employee accounts: ZERO behavior change.
+- Route users by is_external: external → Activities UI; 
+  employees → current UI unchanged.
+- No approval flow, no per-diem generator, no budget 
+  categories for external accounts.
+
+Report which files changed + show the external Activities 
+UI (create plan, record expense, summary).
