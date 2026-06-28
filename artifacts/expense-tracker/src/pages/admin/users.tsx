@@ -37,6 +37,10 @@ interface AdminUser {
   clerkUserId: string | null;
   employeeCode: string | null;
   fullName: string;
+  firstName: string | null;
+  lastName: string | null;
+  nickName: string | null;
+  gender: string | null;
   email: string | null;
   role: string;
   status: string | null;
@@ -46,6 +50,14 @@ interface AdminUser {
   employeeLevelId: number | null;
   levelName: string | null;
 }
+
+type Gender = "MALE" | "FEMALE" | "UNSPECIFIED";
+
+const GENDER_LABELS: Record<string, string> = {
+  MALE: "ທ້າວ (Mr)",
+  FEMALE: "ນາງ (Ms)",
+  UNSPECIFIED: "ບໍ່ລະບຸ",
+};
 
 type AssignableRole = "EMPLOYEE" | "PRESIDENT" | "FINANCE" | "ADMIN" | "SUPER_ADMIN";
 
@@ -121,6 +133,10 @@ async function deactivateUser(userId: number): Promise<void> {
 
 async function createUser(body: {
   fullName: string;
+  firstName: string;
+  lastName: string;
+  nickName: string;
+  gender: Gender;
   email: string;
   password: string;
   role: AssignableRole;
@@ -141,6 +157,10 @@ async function createUser(body: {
 
 interface EditUserPayload {
   fullName: string;
+  firstName: string | null;
+  lastName: string | null;
+  nickName: string | null;
+  gender: Gender;
   email: string;
   role: AssignableRole;
   employeeLevelId: number | null;
@@ -183,7 +203,7 @@ const DEPARTMENTS = [
 // Special department value for non-employee outsiders; they carry no employee level.
 const EXTERNAL_DEPT = "ບຸກຄົນພາຍນອກ";
 
-const EMPTY_CREATE = { fullName: "", email: "", password: "", role: "EMPLOYEE" as AssignableRole, employeeLevelId: null as number | null, department: "" };
+const EMPTY_CREATE = { fullName: "", firstName: "", lastName: "", nickName: "", gender: "UNSPECIFIED" as Gender, email: "", password: "", role: "EMPLOYEE" as AssignableRole, employeeLevelId: null as number | null, department: "" };
 
 export default function AdminUsers() {
   const [, setLocation] = useLocation();
@@ -219,6 +239,12 @@ export default function AdminUsers() {
     setEditUser(user);
     setEditForm({
       fullName: user.fullName,
+      firstName: user.firstName ?? "",
+      lastName: user.lastName ?? "",
+      nickName: user.nickName ?? "",
+      gender: (user.gender === "MALE" || user.gender === "FEMALE"
+        ? user.gender
+        : "UNSPECIFIED") as Gender,
       email: user.email ?? "",
       role: (["EMPLOYEE", "PRESIDENT", "FINANCE", "ADMIN", "SUPER_ADMIN"].includes(user.role)
         ? user.role
@@ -727,13 +753,47 @@ export default function AdminUsers() {
               </div>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ຊື່ເຕັມ *</label>
+              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ຄຳນຳໜ້າ</label>
+              <select
+                value={createForm.gender}
+                onChange={(e) => setCreateForm((f) => ({ ...f, gender: e.target.value as Gender }))}
+                className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
+              >
+                {(["UNSPECIFIED", "MALE", "FEMALE"] as Gender[]).map((g) => (
+                  <option key={g} value={g}>{GENDER_LABELS[g]}</option>
+                ))}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ຊື່ *</label>
+                <input
+                  type="text"
+                  value={createForm.firstName}
+                  onChange={(e) => setCreateForm((f) => ({ ...f, firstName: e.target.value }))}
+                  className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
+                  placeholder="ຊື່"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ນາມສະກຸນ</label>
+                <input
+                  type="text"
+                  value={createForm.lastName}
+                  onChange={(e) => setCreateForm((f) => ({ ...f, lastName: e.target.value }))}
+                  className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
+                  placeholder="ນາມສະກຸນ"
+                />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ຊື່ຫຼິ້ນ</label>
               <input
                 type="text"
-                value={createForm.fullName}
-                onChange={(e) => setCreateForm((f) => ({ ...f, fullName: e.target.value }))}
+                value={createForm.nickName}
+                onChange={(e) => setCreateForm((f) => ({ ...f, nickName: e.target.value }))}
                 className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
-                placeholder="ຊື່ ແລະ ນາມສະກຸນ"
+                placeholder="ຊື່ຫຼິ້ນ (ທາງເລືອກ)"
               />
             </div>
             <div className="space-y-1">
@@ -801,11 +861,16 @@ export default function AdminUsers() {
               size="sm"
               disabled={
                 createMutation.isPending ||
-                !createForm.fullName.trim() ||
+                !createForm.firstName.trim() ||
                 !createForm.email.trim() ||
                 createForm.password.length < 8
               }
-              onClick={() => createMutation.mutate(createForm)}
+              onClick={() =>
+                createMutation.mutate({
+                  ...createForm,
+                  fullName: `${createForm.firstName.trim()} ${createForm.lastName.trim()}`.trim(),
+                })
+              }
             >
               {createMutation.isPending ? "ກຳລັງສ້າງ..." : "ສ້າງຜູ້ໃຊ້"}
             </Button>
@@ -824,6 +889,70 @@ export default function AdminUsers() {
           </DialogHeader>
           {editForm && (
             <div className="space-y-3 py-2">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ຄຳນຳໜ້າ</label>
+                <select
+                  value={editForm.gender}
+                  onChange={(e) => setEditForm((f) => f && { ...f, gender: e.target.value as Gender })}
+                  className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
+                >
+                  {(["UNSPECIFIED", "MALE", "FEMALE"] as Gender[]).map((g) => (
+                    <option key={g} value={g}>{GENDER_LABELS[g]}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ຊື່</label>
+                  <input
+                    type="text"
+                    value={editForm.firstName ?? ""}
+                    onChange={(e) =>
+                      setEditForm((f) => {
+                        if (!f) return f;
+                        const firstName = e.target.value;
+                        return {
+                          ...f,
+                          firstName,
+                          fullName: `${firstName.trim()} ${(f.lastName ?? "").trim()}`.trim() || f.fullName,
+                        };
+                      })
+                    }
+                    className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
+                    placeholder="ຊື່"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ນາມສະກຸນ</label>
+                  <input
+                    type="text"
+                    value={editForm.lastName ?? ""}
+                    onChange={(e) =>
+                      setEditForm((f) => {
+                        if (!f) return f;
+                        const lastName = e.target.value;
+                        return {
+                          ...f,
+                          lastName,
+                          fullName: `${(f.firstName ?? "").trim()} ${lastName.trim()}`.trim() || f.fullName,
+                        };
+                      })
+                    }
+                    className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
+                    placeholder="ນາມສະກຸນ"
+                  />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ຊື່ຫຼິ້ນ</label>
+                <input
+                  type="text"
+                  value={editForm.nickName ?? ""}
+                  onChange={(e) => setEditForm((f) => f && { ...f, nickName: e.target.value === "" ? null : e.target.value })}
+                  className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
+                  placeholder="ຊື່ຫຼິ້ນ (ທາງເລືອກ)"
+                />
+              </div>
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ຊື່ເຕັມ *</label>
                 <input

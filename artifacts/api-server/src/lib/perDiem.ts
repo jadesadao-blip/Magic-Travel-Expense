@@ -60,7 +60,11 @@ export function isFemaleParticipant(
   gender: Gender | string | null | undefined,
   name: string | null | undefined,
 ): boolean {
+  // Stored gender is authoritative: an explicit MALE must never be reclassified
+  // as female by the name-prefix heuristic. The courtesy-title fallback only
+  // applies when gender is unset (UNSPECIFIED/null).
   if (gender === "FEMALE") return true;
+  if (gender === "MALE") return false;
   return /^\s*(ms|mrs|miss)\b\.?/i.test(name ?? "");
 }
 

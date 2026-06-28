@@ -32,6 +32,9 @@ function serializeUser(user: typeof usersTable.$inferSelect) {
     clerkUserId: user.clerkUserId,
     employeeCode: user.employeeCode,
     fullName: user.fullName,
+    firstName: user.firstName ?? null,
+    lastName: user.lastName ?? null,
+    nickName: user.nickName ?? null,
     email: user.email,
     role: user.role,
     status: user.status as "PENDING" | "ACTIVE" | "DEACTIVATED",
@@ -177,6 +180,10 @@ router.get("/admin/users", requireAuth, requireAdmin, async (req, res): Promise<
       clerkUserId: usersTable.clerkUserId,
       employeeCode: usersTable.employeeCode,
       fullName: usersTable.fullName,
+      firstName: usersTable.firstName,
+      lastName: usersTable.lastName,
+      nickName: usersTable.nickName,
+      gender: usersTable.gender,
       email: usersTable.email,
       role: usersTable.role,
       status: usersTable.status,
@@ -198,6 +205,10 @@ router.get("/admin/users", requireAuth, requireAdmin, async (req, res): Promise<
           clerkUserId: usersTable.clerkUserId,
           employeeCode: usersTable.employeeCode,
           fullName: usersTable.fullName,
+          firstName: usersTable.firstName,
+          lastName: usersTable.lastName,
+          nickName: usersTable.nickName,
+          gender: usersTable.gender,
           email: usersTable.email,
           role: usersTable.role,
           status: usersTable.status,
@@ -218,10 +229,14 @@ router.get("/admin/users", requireAuth, requireAdmin, async (req, res): Promise<
 // Available to ADMIN and SUPER_ADMIN (both are top-tier in production).
 // Password is set directly so the user can log in immediately without an invite email.
 router.post("/admin/users/create", requireAuth, requireAdmin, async (req: Request, res: Response): Promise<void> => {
-  const { email, password, fullName, role, employeeLevelId, department } = req.body as {
+  const { email, password, fullName, firstName, lastName, nickName, gender, role, employeeLevelId, department } = req.body as {
     email?: unknown;
     password?: unknown;
     fullName?: unknown;
+    firstName?: unknown;
+    lastName?: unknown;
+    nickName?: unknown;
+    gender?: unknown;
     role?: unknown;
     employeeLevelId?: unknown;
     department?: unknown;
@@ -235,10 +250,31 @@ router.post("/admin/users/create", requireAuth, requireAdmin, async (req: Reques
     res.status(400).json({ error: "ລະຫັດຜ່ານຕ້ອງມີຢ່າງໜ້ອຍ 8 ຕົວອັກສອນ" });
     return;
   }
-  if (typeof fullName !== "string" || fullName.trim() === "") {
+  // Compose fullName from first + last when provided; otherwise fall back to the
+  // explicit fullName field (kept for backward compatibility).
+  const firstNameStr = typeof firstName === "string" ? firstName.trim() : "";
+  const lastNameStr = typeof lastName === "string" ? lastName.trim() : "";
+  const composedFullName = `${firstNameStr} ${lastNameStr}`.trim();
+  const resolvedFullName =
+    composedFullName !== ""
+      ? composedFullName
+      : typeof fullName === "string"
+        ? fullName.trim()
+        : "";
+  if (resolvedFullName === "") {
     res.status(400).json({ error: "fullName is required" });
     return;
   }
+  if (
+    gender !== undefined &&
+    gender !== "MALE" &&
+    gender !== "FEMALE" &&
+    gender !== "UNSPECIFIED"
+  ) {
+    res.status(400).json({ error: "gender must be MALE, FEMALE, or UNSPECIFIED" });
+    return;
+  }
+  const nickNameStr = typeof nickName === "string" ? nickName.trim() : "";
   const callerRole = req.appUser!.role;
   const allowedRoles: readonly string[] =
     callerRole === "SUPER_ADMIN"
@@ -268,14 +304,15 @@ router.post("/admin/users/create", requireAuth, requireAdmin, async (req: Reques
   // Step 1: Create Clerk user with real password
   let clerkUserId: string;
   try {
-    const nameParts = fullName.trim().split(/\s+/);
-    const firstName = nameParts[0] ?? fullName.trim();
-    const lastName = nameParts.slice(1).join(" ") || undefined;
+    // Prefer the explicit first/last name; fall back to splitting fullName.
+    const nameParts = resolvedFullName.split(/\s+/);
+    const clerkFirstName = firstNameStr || nameParts[0] || resolvedFullName;
+    const clerkLastName = lastNameStr || nameParts.slice(1).join(" ") || undefined;
     const clerkUser = await clerkClient.users.createUser({
       emailAddress: [normalizedEmail],
       password,
-      firstName,
-      lastName,
+      firstName: clerkFirstName,
+      lastName: clerkLastName,
       skipPasswordChecks: false,
     });
     clerkUserId = clerkUser.id;
@@ -307,7 +344,11 @@ router.post("/admin/users/create", requireAuth, requireAdmin, async (req: Reques
       .insert(usersTable)
       .values({
         clerkUserId,
-        fullName: fullName.trim(),
+        fullName: resolvedFullName,
+        firstName: firstNameStr || null,
+        lastName: lastNameStr || null,
+        nickName: nickNameStr || null,
+        gender: typeof gender === "string" ? gender : "UNSPECIFIED",
         email: normalizedEmail,
         role,
         status: "ACTIVE",
@@ -330,6 +371,10 @@ router.post("/admin/users/create", requireAuth, requireAdmin, async (req: Reques
       clerkUserId: usersTable.clerkUserId,
       employeeCode: usersTable.employeeCode,
       fullName: usersTable.fullName,
+      firstName: usersTable.firstName,
+      lastName: usersTable.lastName,
+      nickName: usersTable.nickName,
+      gender: usersTable.gender,
       email: usersTable.email,
       role: usersTable.role,
       status: usersTable.status,
@@ -612,6 +657,10 @@ router.patch(
     }
     const body = req.body as {
       fullName?: unknown;
+      firstName?: unknown;
+      lastName?: unknown;
+      nickName?: unknown;
+      gender?: unknown;
       email?: unknown;
       role?: unknown;
       employeeLevelId?: unknown;
@@ -622,12 +671,55 @@ router.patch(
 
     const updateData: Partial<typeof usersTable.$inferInsert> = {};
 
+    if (body.firstName !== undefined) {
+      if (body.firstName !== null && typeof body.firstName !== "string") {
+        res.status(400).json({ error: "firstName must be a string or null" });
+        return;
+      }
+      updateData.firstName = body.firstName === null ? null : (body.firstName as string).trim() || null;
+    }
+
+    if (body.lastName !== undefined) {
+      if (body.lastName !== null && typeof body.lastName !== "string") {
+        res.status(400).json({ error: "lastName must be a string or null" });
+        return;
+      }
+      updateData.lastName = body.lastName === null ? null : (body.lastName as string).trim() || null;
+    }
+
+    if (body.nickName !== undefined) {
+      if (body.nickName !== null && typeof body.nickName !== "string") {
+        res.status(400).json({ error: "nickName must be a string or null" });
+        return;
+      }
+      updateData.nickName = body.nickName === null ? null : (body.nickName as string).trim() || null;
+    }
+
+    if (body.gender !== undefined) {
+      if (body.gender !== "MALE" && body.gender !== "FEMALE" && body.gender !== "UNSPECIFIED") {
+        res.status(400).json({ error: "gender must be MALE, FEMALE, or UNSPECIFIED" });
+        return;
+      }
+      updateData.gender = body.gender;
+    }
+
     if (body.fullName !== undefined) {
       if (typeof body.fullName !== "string" || body.fullName.trim() === "") {
         res.status(400).json({ error: "fullName must be a non-empty string" });
         return;
       }
       updateData.fullName = body.fullName.trim();
+    }
+
+    // When first/last name are provided, auto-compose fullName from them so the
+    // canonical fullName stays in sync with the structured fields. An explicit
+    // fullName is still accepted (handled above) for backward compatibility and
+    // wins only when no first/last name is supplied.
+    if (updateData.firstName !== undefined || updateData.lastName !== undefined) {
+      const composed = `${updateData.firstName ?? ""} ${updateData.lastName ?? ""}`.trim();
+      if (composed !== "") {
+        updateData.fullName = composed;
+      }
     }
 
     if (body.email !== undefined) {
@@ -732,6 +824,10 @@ router.patch(
         clerkUserId: usersTable.clerkUserId,
         employeeCode: usersTable.employeeCode,
         fullName: usersTable.fullName,
+        firstName: usersTable.firstName,
+        lastName: usersTable.lastName,
+        nickName: usersTable.nickName,
+        gender: usersTable.gender,
         email: usersTable.email,
         role: usersTable.role,
         status: usersTable.status,

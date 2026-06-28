@@ -54,6 +54,12 @@ export interface CurrentUser {
   employeeCode?: string | null;
   fullName: string;
   /** @nullable */
+  firstName?: string | null;
+  /** @nullable */
+  lastName?: string | null;
+  /** @nullable */
+  nickName?: string | null;
+  /** @nullable */
   email?: string | null;
   role: CurrentUserRole;
   /** @nullable */
@@ -89,6 +95,9 @@ export const UserUpdateRole = {
 export interface UserUpdate {
   /** @minLength 1 */
   fullName?: string;
+  firstName?: string | null;
+  lastName?: string | null;
+  nickName?: string | null;
   employeeCode?: string;
   department?: string;
   position?: string;

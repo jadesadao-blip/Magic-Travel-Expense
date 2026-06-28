@@ -225,10 +225,15 @@ export function getAutoSubItems(
     }
 
     const isPresident = (p.levelNumber ?? 0) === 8;
-    // Detect female by stored gender, falling back to a courtesy-title prefix
-    // (Ms / Mrs / Miss) when the gender field is missing for the participant.
+    // Stored gender is authoritative: explicit MALE is never reclassified as
+    // female by the courtesy-title heuristic. The Ms/Mrs/Miss prefix fallback
+    // only applies when the gender field is unset (UNSPECIFIED/null).
     const isFemale =
-      p.gender === "FEMALE" || /^\s*(ms|mrs|miss)\b\.?/i.test(p.userName);
+      p.gender === "FEMALE"
+        ? true
+        : p.gender === "MALE"
+          ? false
+          : /^\s*(ms|mrs|miss)\b\.?/i.test(p.userName);
 
     let dailyRate: number;
     if (isOverseas) {

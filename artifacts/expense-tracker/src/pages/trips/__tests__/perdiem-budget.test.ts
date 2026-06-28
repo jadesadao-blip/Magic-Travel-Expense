@@ -128,6 +128,27 @@ describe("getAutoSubItems — per-diem 70% president reduction", () => {
     expect(female.description).toContain("· 70%");
   });
 
+  it("overseas: explicit MALE is never reduced even when the name has a female prefix", () => {
+    // Stored gender wins over the courtesy-title heuristic: a participant whose
+    // name starts with "Ms" but whose gender is explicitly MALE must NOT be
+    // treated as female (no 70% reduction).
+    const dbRows: OverseasAllowanceRow[] = [
+      { id: 1, country: "Thailand", level: 8, mealRate: 100 },
+      { id: 2, country: "Thailand", level: 3, mealRate: 100 },
+    ];
+    const participants = [
+      makeParticipant({ id: "pres", userName: "President", levelNumber: 8, gender: "MALE" }),
+      makeParticipant({ id: "male", userName: "Ms Bounmy", levelNumber: 3, gender: "MALE" }),
+    ];
+    const items = getAutoSubItems(
+      PER_DIEM_CATEGORY, participants, 2, "international", "Thailand", dbRows,
+    );
+    const male = items.find((i) => i.id === "male-auto")!;
+    // Full overseas rate 2 × 100 = 200, no reduction despite the "Ms" prefix.
+    expect(amountOf(male)).toBe(200);
+    expect(male.reducedByPresident).toBeUndefined();
+  });
+
   it("overseas: detects female by Ms/Mrs/Miss title when gender is missing", () => {
     const dbRows: OverseasAllowanceRow[] = [
       { id: 1, country: "Thailand", level: 8, mealRate: 100 },
