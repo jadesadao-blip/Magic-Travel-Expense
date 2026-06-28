@@ -264,6 +264,58 @@ describe("TripSummary — per-currency subtotals reconcile to the kip grand tota
     expect(sumCol(3)).toBe(grandRemaining);
   });
 
+  it("renders a negative grand-total remaining that reconciles to the per-currency subtotals (over budget)", () => {
+    // Over-budget on BOTH currencies:
+    //   USD: budgetLak 2,000,000 / spentLak 3,000,000 -> remaining -1,000,000
+    //   LAK: budgetLak 1,000,000 / spentLak 1,500,000 -> remaining   -500,000
+    // Grand remaining = -1,500,000 (negative).
+    const { container } = renderSummary([
+      cat(1, "USD", 100, 2_000_000, 3_000_000),
+      cat(2, "LAK", 1_000_000, 1_000_000, 1_500_000),
+    ]);
+
+    const rows = footerRows(container);
+    // 2 currency subtotal rows (USD, LAK) + 1 grand total row
+    expect(rows.length).toBe(3);
+
+    const subtotalRows = rows.slice(0, -1);
+    const grandRow = rows[rows.length - 1];
+
+    expect(subtotalRows.length).toBe(2);
+
+    // Per-currency remaining subtotals (column 3) are each negative.
+    const subRemainders = subtotalRows.map((row) => {
+      const cell = row.querySelectorAll("td")[3];
+      const kip = parseKip(cell);
+      expect(kip).not.toBeNull();
+      // Over-budget cells carry the destructive styling, not the success colour.
+      expect(cell.className).toContain("text-destructive");
+      expect(cell.className).not.toContain("text-success");
+      return kip ?? 0;
+    });
+
+    for (const r of subRemainders) {
+      expect(r).toBeLessThan(0);
+    }
+
+    const grandCells = grandRow.querySelectorAll("td");
+    const grandRemaining = parseKip(grandCells[3]);
+
+    // Grand-total remaining is negative...
+    expect(grandRemaining).toBe(-1_500_000);
+    expect(grandRemaining!).toBeLessThan(0);
+
+    // ...renders with a leading minus sign...
+    expect(grandCells[3].textContent).toContain("-1,500,000");
+
+    // ...carries the over-budget (destructive) styling...
+    expect(grandCells[3].className).toContain("text-destructive");
+    expect(grandCells[3].className).not.toContain("text-success");
+
+    // ...and equals the sum of the per-currency subtotal remainders.
+    expect(subRemainders.reduce((a, b) => a + b, 0)).toBe(grandRemaining);
+  });
+
   it("renders no per-currency subtotal rows for a single-currency trip", () => {
     const { container } = renderSummary([
       cat(1, "LAK", 3_000_000, 3_000_000, 1_000_000),
