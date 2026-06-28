@@ -10,7 +10,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useColors } from "@/hooks/useColors";
 import { landing } from "@/constants/strings";
-import appIcon from "../assets/icon.png";
+import appIcon from "../assets/appIcon";
 
 /**
  * One-shot animated splash that plays on cold launch before the auth flow.

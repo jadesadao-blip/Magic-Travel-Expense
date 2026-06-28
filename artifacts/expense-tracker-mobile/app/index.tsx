@@ -17,7 +17,7 @@ import Animated, {
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as Linking from "expo-linking";
 import { useState, useEffect, useRef } from "react";
-import appIcon from "../assets/icon.png";
+import appIcon from "../assets/appIcon";
 import { landing } from "@/constants/strings";
 import { useColors } from "@/hooks/useColors";
 
