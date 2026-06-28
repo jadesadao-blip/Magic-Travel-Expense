@@ -228,6 +228,17 @@ function findRowByCell1(ws: ExcelJS.Worksheet, value: string): ExcelJS.Row | nul
   return found;
 }
 
+/** Find the first row whose column-2 (ລາຍການ / description) text exactly equals the given value. */
+function findRowByCell2(ws: ExcelJS.Worksheet, value: string): ExcelJS.Row | null {
+  let found: ExcelJS.Row | null = null;
+  ws.eachRow((row) => {
+    if (found) return;
+    const c2 = row.getCell(2).value;
+    if (c2 != null && String(c2) === value) found = row;
+  });
+  return found;
+}
+
 describe("buildTripExcel — overseas multi-currency cash-clearing ledger (Section VI)", () => {
   it("emits per-currency headers and correct terminal running balances", async () => {
     const buf = await buildTripExcel(1);
@@ -262,5 +273,55 @@ describe("buildTripExcel — overseas multi-currency cash-clearing ledger (Secti
     expect(summaryRow!.getCell(5).value).toBe(FINAL_USD); // 500
     expect(summaryRow!.getCell(8).value).toBe(FINAL_VND); // 3,000,000
     expect(summaryRow!.getCell(11).value).toBe(FINAL_LAK); // 4,300,000
+  });
+
+  it("attributes per-row in/out to the correct currency columns and tracks intermediate balances", async () => {
+    const buf = await buildTripExcel(1);
+    const wb = await loadWorkbook(buf);
+    const ws = wb.getWorksheet(PLAN_SHEET)!;
+    expect(ws).toBeTruthy();
+
+    // Column layout (currencies ordered [USD, VND, LAK]):
+    //   1 ວັນທີ | 2 ລາຍການ
+    //   3 USD ເຂົ້າ | 4 USD ອອກ | 5 USD ຍອດ
+    //   6 VND ເຂົ້າ | 7 VND ອອກ | 8 VND ຍອດ
+    //   9 LAK ເຂົ້າ | 10 LAK ອອກ | 11 LAK ຍອດ
+
+    // ── Exchange row: USD 200 → LAK 4,300,000 ───────────────────────────────────
+    // The fromCurrency (USD) must show OUT only; the toCurrency (LAK) must show IN
+    // only. A regression that swaps fromCurrency/toCurrency would flip these.
+    const exchangeRow = findRowByCell2(ws, "ແລກ USD → LAK");
+    expect(exchangeRow).not.toBeNull();
+    expect(exchangeRow!.getCell(3).value).toBeNull(); // USD ເຂົ້າ — no IN
+    expect(exchangeRow!.getCell(4).value).toBe(EXCHANGE_FROM_USD); // USD ອອກ — 200 OUT
+    expect(exchangeRow!.getCell(9).value).toBe(EXCHANGE_TO_LAK); // LAK ເຂົ້າ — 4,300,000 IN
+    expect(exchangeRow!.getCell(10).value).toBeNull(); // LAK ອອກ — no OUT
+
+    // Intermediate running balances on the (non-final) exchange row:
+    //   USD 1000 − 200 = 800 (differs from final 500)
+    //   VND 5,000,000 (untouched, differs from final 3,000,000)
+    //   LAK 4,300,000 (just credited)
+    expect(exchangeRow!.getCell(5).value).toBe(ADVANCE_USD - EXCHANGE_FROM_USD); // 800
+    expect(exchangeRow!.getCell(8).value).toBe(ADVANCE_VND); // 5,000,000
+    expect(exchangeRow!.getCell(11).value).toBe(EXCHANGE_TO_LAK); // 4,300,000
+
+    // ── USD expense row: 300 OUT in the USD column only ─────────────────────────
+    // A regression applying the expense to the wrong currency column would either
+    // leave USD OUT empty or push the spend into VND/LAK.
+    const usdExpenseRow = findRowByCell2(ws, "USD spend");
+    expect(usdExpenseRow).not.toBeNull();
+    expect(usdExpenseRow!.getCell(3).value).toBeNull(); // USD ເຂົ້າ — no IN
+    expect(usdExpenseRow!.getCell(4).value).toBe(EXPENSE_USD); // USD ອອກ — 300 OUT
+    expect(usdExpenseRow!.getCell(7).value).toBeNull(); // VND ອອກ — untouched
+    expect(usdExpenseRow!.getCell(10).value).toBeNull(); // LAK ອອກ — untouched
+    expect(usdExpenseRow!.getCell(5).value).toBe(FINAL_USD); // USD ຍອດ 800 − 300 = 500
+
+    // ── VND expense row: 2,000,000 OUT in the VND column only ───────────────────
+    const vndExpenseRow = findRowByCell2(ws, "VND spend");
+    expect(vndExpenseRow).not.toBeNull();
+    expect(vndExpenseRow!.getCell(6).value).toBeNull(); // VND ເຂົ້າ — no IN
+    expect(vndExpenseRow!.getCell(7).value).toBe(EXPENSE_VND); // VND ອອກ — 2,000,000 OUT
+    expect(vndExpenseRow!.getCell(4).value).toBeNull(); // USD ອອກ — untouched
+    expect(vndExpenseRow!.getCell(8).value).toBe(FINAL_VND); // VND ຍອດ 5M − 2M = 3M
   });
 });
