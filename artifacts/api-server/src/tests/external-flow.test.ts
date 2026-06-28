@@ -675,6 +675,32 @@ describe("external-user trip flow", () => {
       expect(exp.attachments).toHaveLength(1);
       expect(exp.attachments[0].fileUrl).toBe("/objects/uploads/1/receipt-a.jpg");
     });
+
+    it("rejects every attachment owned by another user on create", async () => {
+      const tripId = await createTrip();
+
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Hotel",
+          expenseDate: "2026-03-02",
+          amountPaid: 100000,
+          currency: "LAK",
+          attachments: [
+            // Both belong to other users — none may be attached.
+            { fileType: "image", fileUrl: "/objects/uploads/2/intruder-a.jpg" },
+            { fileType: "image", fileUrl: "/objects/uploads/3/intruder-b.jpg" },
+          ],
+        });
+
+      // Nothing was persisted to the attachments store…
+      expect(state.store.attachmentsTable).toHaveLength(0);
+
+      // …and the detail view surfaces no receipts for the expense.
+      const res = await request(app).get(`/api/external/trips/${tripId}`);
+      const [exp] = res.body.expenses;
+      expect(exp.attachments).toHaveLength(0);
+    });
   });
 
   // -------------------------------------------------------------------------
@@ -948,6 +974,77 @@ describe("external-user trip flow", () => {
       expect(state.store.attachmentsTable[0].fileUrl).toBe(
         "/objects/uploads/1/new.jpg",
       );
+    });
+
+    it("rejects an edit that only attaches another user's receipt", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Hotel",
+          expenseDate: "2026-03-02",
+          amountPaid: 100000,
+          currency: "LAK",
+          attachments: [
+            { fileType: "image", fileUrl: "/objects/uploads/1/mine.jpg" },
+          ],
+        });
+      const expense = state.store.dailyExpensesTable[0];
+      expect(state.store.attachmentsTable).toHaveLength(1);
+
+      const res = await request(app)
+        .patch(`/api/external/expenses/${expense.id}`)
+        .send({
+          attachments: [
+            // Belongs to another user — must be filtered, leaving none.
+            { fileType: "image", fileUrl: "/objects/uploads/2/intruder.jpg" },
+          ],
+        });
+
+      expect(res.status).toBe(200);
+      // The original owner-scoped receipt was replaced and the intruder's file
+      // was filtered out, so the expense ends up with no attachments.
+      expect(state.store.attachmentsTable).toHaveLength(0);
+
+      const detail = await request(app).get(`/api/external/trips/${tripId}`);
+      const [exp] = detail.body.expenses;
+      expect(exp.attachments).toHaveLength(0);
+    });
+
+    it("clears all receipts when an empty attachments array is sent", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Hotel",
+          expenseDate: "2026-03-02",
+          amountPaid: 100000,
+          currency: "LAK",
+          attachments: [
+            { fileType: "image", fileUrl: "/objects/uploads/1/a.jpg" },
+            { fileType: "image", fileUrl: "/objects/uploads/1/b.jpg" },
+          ],
+        });
+      const expense = state.store.dailyExpensesTable[0];
+      expect(state.store.attachmentsTable).toHaveLength(2);
+
+      const res = await request(app)
+        .patch(`/api/external/expenses/${expense.id}`)
+        .send({ attachments: [] });
+
+      expect(res.status).toBe(200);
+      // Empty array fully removes every receipt for the expense.
+      expect(state.store.attachmentsTable).toHaveLength(0);
+
+      const detail = await request(app).get(`/api/external/trips/${tripId}`);
+      const [exp] = detail.body.expenses;
+      expect(exp.attachments).toHaveLength(0);
     });
   });
 
