@@ -30,7 +30,9 @@ matching `ALTER TABLE "<t>" ADD COLUMN IF NOT EXISTS ...` to migrate-prod.ts
 next publish — migrate-prod adds the column before seed-all selects it. Do not
 hand-patch the production DB; let the build's migrate-prod step do it.
 
-Historic gap found: migrate-prod ensured only the 0004 user columns (status,
-gender, employee_level_id, manager_id); columns from 0001/0007/0009
-(phone, avatar_url, language_preference, position, default_exchange_rates,
-needs_profile_update) were missing from the script.
+Historic gaps found (same failure each time — a new users column reached the
+schema but not migrate-prod.ts, so seed-all's full-row select() 42703'd on prod):
+- 0004-batch only: status, gender, employee_level_id, manager_id ensured;
+  phone, avatar_url, language_preference, position, default_exchange_rates,
+  needs_profile_update (from 0001/0007/0009) were missing.
+- Profile-name columns first_name, last_name, nick_name were missing.

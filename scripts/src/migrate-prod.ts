@@ -291,6 +291,9 @@ async function main() {
   // These were added after the 0004 batch above. migrate-prod must ensure them too,
   // or seed-all (which selects the full users schema) fails on a missing column.
   await run("users.employee_code column", `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "employee_code" text`);
+  await run("users.first_name column", `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "first_name" text`);
+  await run("users.last_name column", `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "last_name" text`);
+  await run("users.nick_name column", `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "nick_name" text`);
   await run("users.phone column", `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "phone" text`);
   await run("users.avatar_url column", `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "avatar_url" text`);
   await run("users.language_preference column", `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "language_preference" text DEFAULT 'lo'`);
