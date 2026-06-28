@@ -132,6 +132,11 @@ const state = vi.hoisted(() => ({
   // splitDetails).
   updatedSetValues: null as unknown,
 
+  // Upload object paths that should be treated as missing from storage (no
+  // backing object). Anything NOT in this set is considered to exist, so the
+  // pre-existing attachment tests keep passing unchanged.
+  missingObjects: new Set<string>(),
+
   // Call counters reset in beforeEach
   selectCallCount: 0,
   updateCallCount: 0,
@@ -199,6 +204,30 @@ vi.mock("../lib/tripPermissions", () => ({
   canSubmitTrip: () => false,
   canDeleteTrip: () => false,
 }));
+
+// Object storage is faked: getObjectEntityFile reports an object as missing
+// only when its path was added to state.missingObjects, so the
+// attachment-existence guard ("path but no real object") can be exercised
+// while every other attachment test keeps treating uploads as backed.
+vi.mock("../lib/objectStorage", () => {
+  class ObjectNotFoundError extends Error {
+    constructor() {
+      super("Object not found");
+      this.name = "ObjectNotFoundError";
+    }
+  }
+  return {
+    ObjectNotFoundError,
+    ObjectStorageService: class {
+      async getObjectEntityFile(objectPath: string): Promise<unknown> {
+        if (state.missingObjects.has(objectPath)) {
+          throw new ObjectNotFoundError();
+        }
+        return {};
+      }
+    },
+  };
+});
 
 // Drizzle mock — handles the call sequence for PATCH /api/expenses/:expenseId:
 //
@@ -474,6 +503,7 @@ describe("PATCH /api/expenses/:expenseId", () => {
     state.spentBudgetRows = null;
     state.spentExpenseRows = null;
     state.updatedSetValues = null;
+    state.missingObjects = new Set<string>();
   });
 
   // -------------------------------------------------------------------------
@@ -556,6 +586,51 @@ describe("PATCH /api/expenses/:expenseId", () => {
     // INSERT should NOT run — nothing to insert
     expect(state.insertCallCount).toBe(0);
     expect(res.body.attachments).toEqual([]);
+  });
+
+  it("drops an attachment whose path has no backing storage object on edit", async () => {
+    const ghostPath = "/objects/uploads/1/ghost.jpg";
+    // The path looks valid but the object was never uploaded to storage.
+    state.missingObjects.add(ghostPath);
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ attachments: [{ fileType: "image/jpeg", fileUrl: ghostPath }] });
+
+    expect(res.status).toBe(200);
+    // Old attachments are still cleared, but no dangling row is re-inserted.
+    expect(state.deleteCallCount).toBe(1);
+    expect(state.insertCallCount).toBe(0);
+    expect(state.insertedAttachmentValues).toBeNull();
+    expect(res.body.attachments).toEqual([]);
+  });
+
+  it("keeps backed attachments while dropping unbacked ones on edit", async () => {
+    const realPath = "/objects/uploads/1/real.jpg";
+    const ghostPath = "/objects/uploads/1/ghost.jpg";
+    state.missingObjects.add(ghostPath);
+    state.attachmentRowsAfterUpdate = [
+      { id: 77, expenseId: 42, fileType: "image/png", fileUrl: realPath },
+    ];
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({
+        attachments: [
+          { fileType: "image/png", fileUrl: realPath },
+          { fileType: "image/jpeg", fileUrl: ghostPath },
+        ],
+      });
+
+    expect(res.status).toBe(200);
+    expect(state.deleteCallCount).toBe(1);
+    expect(state.insertCallCount).toBe(1);
+    // Only the backed object survives the re-insert.
+    expect(state.insertedAttachmentValues).toEqual([
+      { expenseId: 42, fileType: "image/png", fileUrl: realPath },
+    ]);
+    expect(res.body.attachments).toHaveLength(1);
+    expect(res.body.attachments[0].fileUrl).toBe(realPath);
   });
 
   // -------------------------------------------------------------------------

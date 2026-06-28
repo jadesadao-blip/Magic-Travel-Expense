@@ -32,8 +32,43 @@ import {
 import { computeBudgetWarning } from "../lib/budgetOverage";
 import { validateExpenseDate } from "../lib/dateValidation";
 import { calculateSplit, type SplitDetail } from "../lib/roomSplit";
+import {
+  ObjectNotFoundError,
+  ObjectStorageService,
+} from "../lib/objectStorage";
 
 const router: IRouter = Router();
+
+const objectStorage = new ObjectStorageService();
+
+type AttachmentInput = { fileType: string; fileUrl: string };
+
+/**
+ * Keep only attachments that actually have a backing object in storage. A
+ * client can send `/objects/uploads/<id>/<uuid>` for a receipt that was never
+ * uploaded (or whose upload expired), which would otherwise persist a dangling
+ * attachment that 404s in the detail/receipt viewer. We confirm existence here
+ * — mirroring the external expense routes — so broken links are dropped before
+ * they ever reach the database. Unlike the external routes we do not also
+ * enforce the owner path segment: employee expenses are collaborative, so an
+ * OWNER/MANAGER editing an expense may legitimately keep receipts uploaded by
+ * the original recorder.
+ */
+async function keepBackedAttachments(
+  attachments: AttachmentInput[],
+): Promise<AttachmentInput[]> {
+  const backed: AttachmentInput[] = [];
+  for (const a of attachments) {
+    try {
+      await objectStorage.getObjectEntityFile(a.fileUrl);
+      backed.push(a);
+    } catch (err) {
+      if (err instanceof ObjectNotFoundError) continue;
+      throw err;
+    }
+  }
+  return backed;
+}
 
 const LOCKED_STATUSES = ["SUBMITTED", "APPROVED", "CLEARED"];
 
@@ -292,22 +327,25 @@ router.post(
 
     let attachments: AttachmentRow[] = [];
     if (data.attachments && data.attachments.length > 0) {
-      const inserted = await db
-        .insert(attachmentsTable)
-        .values(
-          data.attachments.map((a) => ({
-            expenseId: expense.id,
-            fileType: a.fileType,
-            fileUrl: a.fileUrl,
-          })),
-        )
-        .returning();
-      attachments = inserted.map((a) => ({
-        id: a.id,
-        expenseId: a.expenseId,
-        fileType: a.fileType,
-        fileUrl: a.fileUrl,
-      }));
+      const safe = await keepBackedAttachments(data.attachments);
+      if (safe.length > 0) {
+        const inserted = await db
+          .insert(attachmentsTable)
+          .values(
+            safe.map((a) => ({
+              expenseId: expense.id,
+              fileType: a.fileType,
+              fileUrl: a.fileUrl,
+            })),
+          )
+          .returning();
+        attachments = inserted.map((a) => ({
+          id: a.id,
+          expenseId: a.expenseId,
+          fileType: a.fileType,
+          fileUrl: a.fileUrl,
+        }));
+      }
     }
 
     const cName = await categoryName(expense.categoryId);
@@ -534,9 +572,10 @@ router.patch(
       await db
         .delete(attachmentsTable)
         .where(eq(attachmentsTable.expenseId, updated.id));
-      if (data.attachments.length > 0) {
+      const safe = await keepBackedAttachments(data.attachments);
+      if (safe.length > 0) {
         await db.insert(attachmentsTable).values(
-          data.attachments.map((a) => ({
+          safe.map((a) => ({
             expenseId: updated.id,
             fileType: a.fileType,
             fileUrl: a.fileUrl,
