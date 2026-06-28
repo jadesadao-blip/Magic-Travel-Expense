@@ -16,16 +16,5 @@
       "@/*": ["./src/*"],
       "@dev/*": ["./src/dev/*"]
     }
-  },
-  "references": [
-    {
-      "path": "../../lib/api-client-react"
-    },
-    {
-      "path": "../../lib/dates"
-    },
-    {
-      "path": "../../lib/perdiem-rules"
-    }
-  ]
+  }
 }
