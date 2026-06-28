@@ -794,6 +794,24 @@ router.delete(
       .set({ deletedAt: new Date(), deletedById: req.appUser!.id })
       .where(eq(dailyExpensesTable.id, existing.id));
 
+    // The expense row is only soft-deleted (audit trail), but its receipts are
+    // now unreferenced. Remove the attachment rows and free the backing storage
+    // objects so deleted-expense uploads don't leak forever (the orphan sweep
+    // never reclaims them while the attachment rows survive).
+    const attachments = await db
+      .select({ fileUrl: attachmentsTable.fileUrl })
+      .from(attachmentsTable)
+      .where(eq(attachmentsTable.expenseId, existing.id));
+    if (attachments.length > 0) {
+      await db
+        .delete(attachmentsTable)
+        .where(eq(attachmentsTable.expenseId, existing.id));
+      await freeDetachedReceipts(
+        req,
+        attachments.map((a) => a.fileUrl),
+      );
+    }
+
     res.json(ExternalMutationResponse.parse({ success: true }));
   },
 );

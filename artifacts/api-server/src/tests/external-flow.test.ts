@@ -1267,6 +1267,77 @@ describe("external-user trip flow", () => {
       expect(detail.body.summary.actualTotal).toBe(0);
     });
 
+    it("frees the receipt storage objects when the expense is deleted", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Hotel",
+          expenseDate: "2026-03-02",
+          amountPaid: 100000,
+          currency: "LAK",
+          attachments: [
+            { fileType: "image", fileUrl: "/objects/uploads/1/receipt.jpg" },
+          ],
+        });
+      const expense = state.store.dailyExpensesTable[0];
+      expect(state.store.attachmentsTable).toHaveLength(1);
+
+      const del = await request(app).delete(
+        `/api/external/expenses/${expense.id}`,
+      );
+      expect(del.status).toBe(200);
+
+      // Soft-delete audit trail is preserved on the expense row.
+      expect(state.store.dailyExpensesTable[0].deletedAt).toBeInstanceOf(Date);
+      // The attachment row is removed and its backing storage object freed, so
+      // the upload is no longer referenced anywhere.
+      expect(state.store.attachmentsTable).toHaveLength(0);
+      expect(state.deletedObjects).toEqual(["/objects/uploads/1/receipt.jpg"]);
+    });
+
+    it("spares a storage object still referenced by another expense", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+      const shared = "/objects/uploads/1/shared.jpg";
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Hotel",
+          expenseDate: "2026-03-02",
+          amountPaid: 100000,
+          currency: "LAK",
+          attachments: [{ fileType: "image", fileUrl: shared }],
+        });
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Taxi",
+          expenseDate: "2026-03-02",
+          amountPaid: 50000,
+          currency: "LAK",
+          attachments: [{ fileType: "image", fileUrl: shared }],
+        });
+      const first = state.store.dailyExpensesTable[0];
+      expect(state.store.attachmentsTable).toHaveLength(2);
+
+      const del = await request(app).delete(
+        `/api/external/expenses/${first.id}`,
+      );
+      expect(del.status).toBe(200);
+
+      // The deleted expense's attachment row is gone, but the other expense
+      // still references the object, so it is not freed.
+      expect(state.store.attachmentsTable).toHaveLength(1);
+      expect(state.store.attachmentsTable[0].fileUrl).toBe(shared);
+      expect(state.deletedObjects).toEqual([]);
+    });
+
     it("returns 404 for an expense that does not exist", async () => {
       const res = await request(app).delete("/api/external/expenses/123456");
       expect(res.status).toBe(404);
