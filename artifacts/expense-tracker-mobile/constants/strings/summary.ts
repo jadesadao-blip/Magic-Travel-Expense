@@ -82,4 +82,5 @@ export const summary = {
   deleteA11y: (description: string) => `ລຶບ: ${description}`,
   editA11y: (description: string) => `ແກ້ໄຂ: ${description}`,
   noCategory: "ບໍ່ມີໝວດ",
+  recordedBy: (name: string) => `ບັນທຶກໂດຍ: ${name}`,
 };

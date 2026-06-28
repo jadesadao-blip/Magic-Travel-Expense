@@ -11,7 +11,8 @@ import {
   customFetch,
   getInfiniteListTripsQueryKey,
 } from "@workspace/api-client-react";
-import type { Expense, TripDetail, TripSummarySettlement } from "@workspace/api-client-react";
+import type { Expense, TripDetail, TripParticipant, TripSummarySettlement } from "@workspace/api-client-react";
+import { formatRecordedBy } from "@/utils/participantName";
 import { Feather } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
@@ -390,6 +391,7 @@ function ExpenseRow({
   testID,
   dailyBudget,
   isOverBudget,
+  participants,
 }: {
   expense: Expense;
   onPress: () => void;
@@ -400,8 +402,18 @@ function ExpenseRow({
   testID?: string;
   dailyBudget?: number;
   isOverBudget?: boolean;
+  participants?: TripParticipant[];
 }) {
   const colors = useColors();
+
+  // Who recorded this expense, formatted with their gender title + nickname
+  // (mirroring the web directory format), degrading to the plain name when no
+  // participant metadata is available.
+  const recordedByLabel = formatRecordedBy(
+    expense.recordedByUser?.name ?? expense.recordedBy,
+    expense.recordedByUser?.userId,
+    participants
+  );
 
   const expensePct =
     dailyBudget && dailyBudget > 0 ? expense.amountLak / dailyBudget : 0;
@@ -581,6 +593,22 @@ function ExpenseRow({
             )}
           </View>
         ) : null}
+        {recordedByLabel && (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 1 }}>
+            <Feather name="user" size={10} color={colors.mutedForeground} />
+            <Text
+              style={{
+                fontFamily: "NotoSansLao_400Regular",
+                fontSize: 10,
+                color: colors.mutedForeground,
+              }}
+              numberOfLines={1}
+              testID={`expense-recorded-by-${expense.id}`}
+            >
+              {tripDetail.recordedBy(recordedByLabel)}
+            </Text>
+          </View>
+        )}
       </View>
       {onAttachmentPress && (expense.attachments?.length ?? 0) > 0 && (
         <Pressable
@@ -1514,6 +1542,7 @@ export default function TripDetailScreen() {
                         categoryColor={exp.categoryId != null ? categoryColorMap.get(exp.categoryId) : undefined}
                         testID={`expense-row-${exp.id}`}
                         isOverBudget={exp.categoryId != null && overBudgetCategoryIds.has(exp.categoryId)}
+                        participants={trip?.participants ?? []}
                       />
                     ))}
                   </View>

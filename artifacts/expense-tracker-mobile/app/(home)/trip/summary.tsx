@@ -11,6 +11,7 @@ import {
 } from "@workspace/api-client-react";
 import { AddExpenseSheet } from "@/components/AddExpenseSheet";
 import { formatLocalDate, parseLocalDate } from "@/utils/date";
+import { formatRecordedBy } from "@/utils/participantName";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import { ChevronDown } from "lucide-react-native";
@@ -1064,6 +1065,22 @@ export default function TripSummaryScreen() {
                               <Text style={s.dayExpenseDesc} numberOfLines={1}>
                                 {exp.description}
                               </Text>
+                              {(() => {
+                                const recordedByLabel = formatRecordedBy(
+                                  exp.recordedByUser?.name ?? exp.recordedBy,
+                                  exp.recordedByUser?.userId,
+                                  trip?.participants
+                                );
+                                return recordedByLabel ? (
+                                  <Text
+                                    style={s.dayExpenseRecordedBy}
+                                    numberOfLines={1}
+                                    testID={`summary-expense-recorded-by-${exp.id}`}
+                                  >
+                                    {strings.recordedBy(recordedByLabel)}
+                                  </Text>
+                                ) : null;
+                              })()}
                             </View>
                             <View style={s.dayExpenseRight}>
                               <Text style={s.dayExpenseAmount}>
@@ -1474,6 +1491,12 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontFamily: "NotoSansLao_400Regular",
       fontSize: 13,
       color: colors.foreground,
+    },
+    dayExpenseRecordedBy: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 10,
+      color: colors.mutedForeground,
+      marginTop: 2,
     },
     dayExpenseRight: {
       alignItems: "flex-end",

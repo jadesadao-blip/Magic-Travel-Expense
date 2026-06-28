@@ -33,6 +33,7 @@ import {
   View,
 } from "react-native";
 import { showAlert, showConfirm } from "@/utils/alert";
+import { formatParticipantName } from "@/utils/participantName";
 import { todayString, formatDateInput } from "@/utils/date";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
