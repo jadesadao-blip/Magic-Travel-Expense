@@ -30,7 +30,7 @@ import "@testing-library/jest-dom";
 
 /* ── External dependency mocks ───────────────────────────────────────────── */
 
-vi.mock("@clerk/clerk-react", () => ({
+vi.mock("@clerk/react", () => ({
   useUser: () => ({ user: { imageUrl: null } }),
   useAuth: () => ({ isSignedIn: true }),
 }));

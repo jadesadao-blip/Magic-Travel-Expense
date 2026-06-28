@@ -28,7 +28,7 @@ vi.mock("@workspace/api-client-react", () => ({
   getGetCurrentUserQueryKey: () => ["/api/me"],
 }));
 
-vi.mock("@clerk/clerk-react", () => ({
+vi.mock("@clerk/react", () => ({
   useUser: () => ({ user: { passwordEnabled: false, imageUrl: null } }),
   useClerk: () => ({ signOut: vi.fn() }),
 }));

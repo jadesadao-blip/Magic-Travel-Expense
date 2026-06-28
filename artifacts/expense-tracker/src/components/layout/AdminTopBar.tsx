@@ -1,7 +1,7 @@
 import React from "react";
 import { useLocation } from "wouter";
 import { Menu, ChevronRight, User, Settings, LogOut } from "lucide-react";
-import { useClerk, useUser } from "@clerk/clerk-react";
+import { useClerk, useUser } from "@clerk/react";
 import {
   DropdownMenu,
   DropdownMenuContent,

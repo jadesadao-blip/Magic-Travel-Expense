@@ -40,3 +40,28 @@ Trust anywhere.
 **How to re-verify the instance still has it:** the error itself proves the backend
 returned `needs_client_trust`; frontend `/v1/environment` does not expose a client-trust
 flag directly.
+
+## Resolution: web app migrated to @clerk/react v6 (Core 3)
+
+The web app (`artifacts/expense-tracker`) is now on `@clerk/react` (Core 3), which
+loads clerk-js v6 — so `needs_client_trust` no longer crashes; it surfaces the
+email-code step instead (the manual human step still can't be bypassed per above).
+
+Core 3 migration facts that bit / are easy to get wrong:
+- `@clerk/clerk-react` → `@clerk/react`; `@clerk/themes` dropped (the app's HSL-token
+  styling carried the Clerk UI fine without a theme — see expense-tracker-theming).
+- `<SignedIn>`/`<SignedOut>` are gone → use `<Show when="signed-in">` / `<Show
+  when="signed-out">`. (`Protect` is NOT exported; `Show` is.)
+- Custom ticket sign-in: Core 2 `signIn.create({strategy:"ticket",ticket}) +
+  setActive({session})` → Core 3 `const {signIn}=useSignIn(); await
+  signIn.ticket({ticket}); await signIn.finalize();` (no `isLoaded`/`setActive`).
+  Check the returned `{error}` from each call — do NOT read `signIn.status` from the
+  captured closure var (SignInFuture identity is unstable across awaits).
+- `clerkJSVersion` prop removed in Core 3.
+- **Back-compat that saved the e2e suite:** clerk-js v6's *global* `window.Clerk`
+  still exposes `Clerk.client.signIn.create({strategy:"ticket"})` + `Clerk.setActive()`,
+  so existing e2e helpers (`e2e/session.ts`, `e2e/dev-login.spec.ts`) that drive the
+  global (not the React SDK) keep working unchanged. Those tests do NOT cover the React
+  `signIn.ticket()+finalize()` path — validate that by clicking the real DEV button.
+**Why:** confirmed empirically — clicking the DEV quick-login button on the live app
+reached `/dashboard` with clerk-js 6.22.0 loaded, no console errors.

@@ -9,12 +9,12 @@
  *
  * Instead we redeem a server-issued sign-in token ("ticket"): the DEV-only
  * `POST /api/dev/sign-in-ticket` endpoint mints one with Clerk's secret key,
- * and `signIn.create({ strategy: "ticket", ticket })` completes the session in
- * one click — no password, no CAPTCHA. Works from the landing page and the
- * sign-in page alike, since it never touches Clerk's UI form.
+ * and the Core 3 `signIn.ticket({ ticket })` + `signIn.finalize()` flow
+ * completes the session in one click — no password, no CAPTCHA. Works from the
+ * landing page and the sign-in page alike, since it never touches Clerk's UI form.
  */
 import React, { useState } from "react";
-import { useSignIn } from "@clerk/clerk-react";
+import { useSignIn } from "@clerk/react";
 import { useLocation } from "wouter";
 
 const TEST_USERS = [
@@ -82,12 +82,12 @@ function CopyField({ label, value }: { label: string; value: string }) {
 
 export default function TestUserPanel() {
   const [, setLocation] = useLocation();
-  const { isLoaded, signIn, setActive } = useSignIn();
+  const { signIn } = useSignIn();
   const [activeRole, setActiveRole] = useState<string | null>(null);
   const [failed, setFailed] = useState<TestUser | null>(null);
 
   const login = async (user: TestUser) => {
-    if (!isLoaded || !signIn || activeRole) return;
+    if (!signIn || activeRole) return;
     setActiveRole(user.role);
     setFailed(null);
 
@@ -104,11 +104,16 @@ export default function TestUserPanel() {
       }
       const { ticket } = (await res.json()) as { ticket: string };
 
-      const attempt = await signIn.create({ strategy: "ticket", ticket });
-      if (attempt.status !== "complete" || !attempt.createdSessionId) {
-        throw new Error(`sign-in incomplete: ${attempt.status}`);
+      // Core 3 (SignInFuture) ticket flow: ticket() performs the sign-in,
+      // finalize() converts the completed sign-in into an active session.
+      const { error: ticketError } = await signIn.ticket({ ticket });
+      if (ticketError) {
+        throw ticketError;
       }
-      await setActive({ session: attempt.createdSessionId });
+      const { error: finalizeError } = await signIn.finalize();
+      if (finalizeError) {
+        throw finalizeError;
+      }
       setLocation("/dashboard");
     } catch (err) {
       console.error("[dev] one-click login failed", err);
@@ -131,7 +136,7 @@ export default function TestUserPanel() {
           <button
             key={u.role}
             onClick={() => login(u)}
-            disabled={!isLoaded || activeRole !== null}
+            disabled={!signIn || activeRole !== null}
             title={u.email}
             className={`flex flex-col items-center gap-1 p-3 rounded border text-xs font-semibold transition-all active:scale-95 disabled:opacity-60 ${u.colorClass} ${activeRole === u.role ? "ring-1 ring-current opacity-80" : ""}`}
           >

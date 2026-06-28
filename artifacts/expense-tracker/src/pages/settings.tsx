@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { useUser } from "@clerk/clerk-react";
+import { useUser } from "@clerk/react";
 import {
   useGetCurrentUser,
   useUpdateCurrentUser,
@@ -8,7 +8,7 @@ import {
 } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useClerk } from "@clerk/clerk-react";
+import { useClerk } from "@clerk/react";
 import {
   LogOut,
   Camera,

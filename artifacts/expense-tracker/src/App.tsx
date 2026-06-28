@@ -1,6 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { ClerkProvider, SignIn, SignUp, SignedIn, SignedOut, ClerkLoading, ClerkLoaded, useClerk, useAuth } from "@clerk/clerk-react";
-import { shadcn } from "@clerk/themes";
+import { ClerkProvider, SignIn, SignUp, Show, ClerkLoading, ClerkLoaded, useClerk, useAuth } from "@clerk/react";
 import { Switch, Route, useLocation, Router as WouterRouter, Redirect } from "wouter";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -95,7 +94,6 @@ if (!clerkPubKey) {
 }
 
 const clerkAppearance = {
-  theme: shadcn,
   cssLayerName: "clerk",
   variables: {
     colorPrimary: "#E8FF00",
@@ -278,10 +276,10 @@ function OnboardingGuard({ children }: { children: React.ReactNode }) {
 function HomeRedirect() {
   return (
     <>
-      <SignedIn>
+      <Show when="signed-in">
         <Redirect to="/dashboard" />
-      </SignedIn>
-      <SignedOut>
+      </Show>
+      <Show when="signed-out">
         <div className="min-h-screen flex flex-col items-center justify-center bg-background p-6 text-center">
           <img src="/logo.png" alt="Magic Travel Expense Manager" className="h-20 w-20 rounded-2xl mb-6" />
           <h1 className="text-3xl font-bold text-foreground mb-4">Magic Travel Expense Manager</h1>
@@ -297,7 +295,7 @@ function HomeRedirect() {
             </React.Suspense>
           )}
         </div>
-      </SignedOut>
+      </Show>
     </>
   );
 }
@@ -408,22 +406,22 @@ function ClerkProviderWithRoutes() {
                 </div>
               </ClerkLoading>
               <ClerkLoaded>
-                <SignedIn>
+                <Show when="signed-in">
                   <ProtectedRoutes />
-                </SignedIn>
-                <SignedOut>
+                </Show>
+                <Show when="signed-out">
                   <Redirect to="/sign-in" />
-                </SignedOut>
+                </Show>
               </ClerkLoaded>
             </Route>
           </Switch>
           <Toaster />
           {DevTestStatusWidget && (
-            <SignedIn>
+            <Show when="signed-in">
               <React.Suspense fallback={null}>
                 <DevTestStatusWidget />
               </React.Suspense>
-            </SignedIn>
+            </Show>
           )}
         </TooltipProvider>
       </QueryClientProvider>
