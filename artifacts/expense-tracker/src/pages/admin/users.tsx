@@ -59,6 +59,11 @@ const GENDER_LABELS: Record<string, string> = {
   UNSPECIFIED: "ບໍ່ລະບຸ",
 };
 
+const GENDER_TITLE: Record<string, string> = {
+  MALE: "ທ້າວ",
+  FEMALE: "ນາງ",
+};
+
 type AssignableRole = "EMPLOYEE" | "PRESIDENT" | "FINANCE" | "ADMIN" | "SUPER_ADMIN";
 
 const ROLE_LABELS: Record<string, string> = {
@@ -528,7 +533,17 @@ export default function AdminUsers() {
                         {user.employeeCode ?? `#${user.id}`}
                       </span>
                       <div className="flex flex-col gap-0.5 min-w-0 pt-1">
-                        <span className="text-sm font-medium truncate">{user.fullName}</span>
+                        <span className="text-sm font-medium truncate">
+                          {user.gender && GENDER_TITLE[user.gender] ? (
+                            <span className="text-muted-foreground font-normal">
+                              {GENDER_TITLE[user.gender]}{" "}
+                            </span>
+                          ) : null}
+                          {user.fullName}
+                          {user.nickName ? (
+                            <span className="text-muted-foreground font-normal"> ({user.nickName})</span>
+                          ) : null}
+                        </span>
                         {isDeactivated && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-muted-foreground">
                             <BanIcon className="w-3 h-3" />

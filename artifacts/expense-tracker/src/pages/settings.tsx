@@ -503,6 +503,28 @@ export default function Settings() {
           />
         </div>
 
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <Label className="text-xs text-muted-foreground">ຊື່ (ເບິ່ງໄດ້)</Label>
+            <div className="h-9 px-3 flex items-center rounded-md border text-sm bg-muted/50 text-muted-foreground truncate">
+              {user.firstName || "—"}
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs text-muted-foreground">ນາມສະກຸນ (ເບິ່ງໄດ້)</Label>
+            <div className="h-9 px-3 flex items-center rounded-md border text-sm bg-muted/50 text-muted-foreground truncate">
+              {user.lastName || "—"}
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label className="text-xs text-muted-foreground">ຊື່ຫຼິ້ນ (ເບິ່ງໄດ້)</Label>
+          <div className="h-9 px-3 flex items-center rounded-md border text-sm bg-muted/50 text-muted-foreground truncate">
+            {user.nickName || "—"}
+          </div>
+        </div>
+
         <div className="space-y-1.5">
           <Label className="text-xs text-muted-foreground">ອີເມລ (ເບິ່ງໄດ້, ແກ້ໄຂບໍ່ໄດ້)</Label>
           <div className="h-9 px-3 flex items-center rounded-md border text-sm bg-muted/50 text-muted-foreground">
