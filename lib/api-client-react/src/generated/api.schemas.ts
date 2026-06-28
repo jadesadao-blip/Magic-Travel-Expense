@@ -154,6 +154,10 @@ export interface TripParticipant {
   perDiemRate?: number | null;
   /** @nullable */
   isExternalGuest?: boolean | null;
+  /** @nullable */
+  nickName?: string | null;
+  /** @nullable */
+  gender?: string | null;
 }
 
 export interface Trip {

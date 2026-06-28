@@ -16,6 +16,7 @@ import {
 } from "@workspace/api-client-react";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { buildCurrencyRates, availableCurrencies } from "@/lib/exchangeRates";
+import { formatParticipantName } from "@/lib/participantName";
 import {
   Dialog,
   DialogContent,
@@ -520,6 +521,19 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
   const allPeopleSelected =
     allParticipants.length > 0 && roomOccupants.length === allParticipants.length;
 
+  // Display label for a selected occupant: enrich with gender title + nickname
+  // from the matching trip participant when available.
+  function occupantLabel(occ: RoomOccupant): string {
+    const participant = allParticipants.find(
+      (p) => (occ.userId != null && p.userId === occ.userId) || p.userName === occ.userName,
+    );
+    return formatParticipantName({
+      userName: occ.userName,
+      gender: participant?.gender,
+      nickName: participant?.nickName,
+    });
+  }
+
   function toggleSelectAllPeople() {
     setRoomOccupants((prev) =>
       prev.length === allParticipants.length
@@ -971,7 +985,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                       <span className={roomOccupants.length === 0 ? "text-white/30" : ""}>
                         {roomOccupants.length === 0
                           ? "ເລືອກຜູ້ທີ່ພັກ..."
-                          : roomOccupants.map((o) => o.userName).join(", ")}
+                          : roomOccupants.map((o) => occupantLabel(o)).join(", ")}
                       </span>
                       <ChevronDown className={`w-4 h-4 text-white/40 transition-transform ${occupantsOpen ? "rotate-180" : ""}`} />
                     </button>
@@ -992,7 +1006,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                               <div className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${selected ? "bg-[#E8FF00] border-[#E8FF00]" : "border-white/20"}`}>
                                 {selected && <Check className="w-2.5 h-2.5 text-black" />}
                               </div>
-                              <span className="flex-1 text-white/80">{p.userName}</span>
+                              <span className="flex-1 text-white/80">{formatParticipantName(p)}</span>
                               {isManager && (
                                 <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30">President</span>
                               )}
@@ -1041,7 +1055,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                       const allowance = participant?.accommodationRateUsd ?? null;
                       return (
                         <div key={occ.userName} className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-xs">
-                          <span className="text-white/60">{occ.userName}</span>
+                          <span className="text-white/60">{occupantLabel(occ)}</span>
                           <span className="font-medium text-white/80" data-testid={`allowance-${occ.userName}`}>
                             {allowance != null && allowance > 0 ? `$${allowance.toFixed(2)}/ຄືນ` : "—"}
                           </span>
@@ -1102,7 +1116,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                     <span className={roomOccupants.length === 0 ? "text-white/30" : ""}>
                       {roomOccupants.length === 0
                         ? "ເລືອກຊື່ຄົນ..."
-                        : roomOccupants.map((o) => o.userName).join(", ")}
+                        : roomOccupants.map((o) => occupantLabel(o)).join(", ")}
                     </span>
                     <ChevronDown className={`w-4 h-4 text-white/40 transition-transform ${occupantsOpen ? "rotate-180" : ""}`} />
                   </button>
@@ -1122,7 +1136,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                             <div className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${selected ? "bg-[#E8FF00] border-[#E8FF00]" : "border-white/20"}`}>
                               {selected && <Check className="w-2.5 h-2.5 text-black" />}
                             </div>
-                            <span className="flex-1 text-white/80">{p.userName}</span>
+                            <span className="flex-1 text-white/80">{formatParticipantName(p)}</span>
                           </button>
                         );
                       })}

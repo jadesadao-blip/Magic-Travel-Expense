@@ -302,7 +302,9 @@ export const GetTripResponse = zod.object({
   "accommodationRateUsd": zod.number().nullish(),
   "levelNumber": zod.number().nullish(),
   "perDiemRate": zod.number().nullish(),
-  "isExternalGuest": zod.boolean().nullish()
+  "isExternalGuest": zod.boolean().nullish(),
+  "nickName": zod.string().nullish(),
+  "gender": zod.string().nullish()
 })).optional(),
   "myRole": zod.enum(['OWNER', 'EDITOR', 'VIEWER']).nullish()
 }).and(zod.object({

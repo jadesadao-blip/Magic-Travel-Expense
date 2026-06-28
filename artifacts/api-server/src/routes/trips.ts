@@ -438,24 +438,68 @@ router.get("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
   );
   const tripSpent = await spentByTrips([row.trip.id]);
 
-  // Enrich participants with overseas USD accommodation rate when trip has a destination.
+  // Enrich participants with gender/nickName (for display) and the overseas USD
+  // accommodation rate when the trip has a destination.
   let enrichedTrip = row.trip;
-  if (row.trip.destination && row.trip.participants?.length) {
-    const countryCode = getCountryCode(row.trip.destination);
-    if (countryCode) {
-      const overseasRows = await db
-        .select()
-        .from(overseasAllowancesTable)
-        .where(eq(overseasAllowancesTable.countryCode, countryCode));
-      if (overseasRows.length > 0) {
-        const overseasByLevel = new Map(overseasRows.map((o) => [o.level, o.accommodationRate]));
-        const enrichedParticipants = (row.trip.participants as { levelNumber?: number | null; [key: string]: unknown }[]).map((p) => ({
-          ...p,
-          accommodationRateUsd: p.levelNumber != null ? (overseasByLevel.get(p.levelNumber) ?? null) : null,
-        }));
-        enrichedTrip = { ...row.trip, participants: enrichedParticipants as unknown as typeof row.trip.participants };
+  if (row.trip.participants?.length) {
+    const participants = row.trip.participants as {
+      userId?: number | null;
+      levelNumber?: number | null;
+      [key: string]: unknown;
+    }[];
+
+    // Look up gender/nickName for participants that map to a user record.
+    const participantUserIds = Array.from(
+      new Set(participants.map((p) => p.userId).filter((id): id is number => id != null)),
+    );
+    const userInfoById = new Map<number, { nickName: string | null; gender: string | null }>();
+    if (participantUserIds.length > 0) {
+      const userRows = await db
+        .select({
+          id: usersTable.id,
+          nickName: usersTable.nickName,
+          gender: usersTable.gender,
+        })
+        .from(usersTable)
+        .where(inArray(usersTable.id, participantUserIds));
+      for (const u of userRows) {
+        userInfoById.set(u.id, { nickName: u.nickName ?? null, gender: u.gender ?? null });
       }
     }
+
+    // Overseas USD accommodation rate, keyed by level, when applicable.
+    let overseasByLevel: Map<number, number> | null = null;
+    if (row.trip.destination) {
+      const countryCode = getCountryCode(row.trip.destination);
+      if (countryCode) {
+        const overseasRows = await db
+          .select()
+          .from(overseasAllowancesTable)
+          .where(eq(overseasAllowancesTable.countryCode, countryCode));
+        if (overseasRows.length > 0) {
+          overseasByLevel = new Map(overseasRows.map((o) => [o.level, o.accommodationRate]));
+        }
+      }
+    }
+
+    const enrichedParticipants = participants.map((p) => {
+      const info = p.userId != null ? userInfoById.get(p.userId) : undefined;
+      return {
+        ...p,
+        nickName: info?.nickName ?? (p.nickName as string | null | undefined) ?? null,
+        gender: info?.gender ?? (p.gender as string | null | undefined) ?? null,
+        ...(overseasByLevel
+          ? {
+              accommodationRateUsd:
+                p.levelNumber != null ? (overseasByLevel.get(p.levelNumber) ?? null) : null,
+            }
+          : {}),
+      };
+    });
+    enrichedTrip = {
+      ...row.trip,
+      participants: enrichedParticipants as unknown as typeof row.trip.participants,
+    };
   }
 
   res.json(

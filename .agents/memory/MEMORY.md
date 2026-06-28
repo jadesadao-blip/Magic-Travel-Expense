@@ -59,3 +59,4 @@
 - [Reserve sub-category breakdown reconcile](reserve-subcat-breakdown-reconcile.md) — web ເງິນແຮ expanded breakdown: client fetches only ACTIVE subcats; fold deactivated-subcat spend into uncategorized so list totals = g.spent; never reads disbursement data.
 - [User name fields](user-name-fields.md) — gender+first/last/nick added; fullName KEPT, auto-composed from first+last; per-diem prefers stored gender.
 - [spentByCategories per-person redistribution](spentbycategories-query-shape.md) — no longer a GROUP BY; reads budget rows + individual expenses, redistributes per person/room; mocks must serve both query shapes + flight modal must send roomOccupants.
+- [Trip participant gender/nickName enrichment](trip-participant-enrichment.md) — participant JSON snapshot only carries userName; gender/nickName must be enriched server-side at GET /trips/:id from users table, then surfaced via formatParticipantName.

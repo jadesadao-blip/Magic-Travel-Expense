@@ -25,6 +25,8 @@ export type TripParticipant = {
   levelNumber?: number | null;
   perDiemRate?: number | null;
   isExternalGuest?: boolean | null;
+  nickName?: string | null;
+  gender?: string | null;
 };
 
 export const tripsTable = pgTable(

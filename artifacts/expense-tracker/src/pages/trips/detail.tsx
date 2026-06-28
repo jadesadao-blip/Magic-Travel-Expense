@@ -72,6 +72,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { categoryLabel } from "@/lib/utils";
 import { storageUrl } from "@/lib/storage";
+import { formatParticipantName } from "@/lib/participantName";
 import ExpenseEntryModal from "@/components/ExpenseEntryModal";
 import TripLedgerCard from "@/components/TripLedgerCard";
 import EditExpenseModal from "@/components/EditExpenseModal";
@@ -1569,11 +1570,11 @@ export default function TripDetail() {
       {/* ── Section 3: Travelers + Schedule ── */}
       {(() => {
         const fromParticipants = trip.participants && trip.participants.length > 0
-          ? (trip.participants as Array<{ userId: number | null; userName: string; role: string; accommodationRate: number; levelNumber?: number | null; isExternalGuest?: boolean | null }>)
+          ? (trip.participants as Array<{ userId: number | null; userName: string; role: string; accommodationRate: number; levelNumber?: number | null; isExternalGuest?: boolean | null; nickName?: string | null; gender?: string | null }>)
           : null;
         const travelers = fromParticipants
-          ? fromParticipants.map((p) => ({ name: p.userName, level: p.levelNumber ?? null, role: p.role, isExternal: p.isExternalGuest ?? false }))
-          : participantNames.map((n) => ({ name: n, level: null as number | null, role: "", isExternal: false }));
+          ? fromParticipants.map((p) => ({ name: p.userName, level: p.levelNumber ?? null, role: p.role, isExternal: p.isExternalGuest ?? false, nickName: p.nickName ?? null, gender: p.gender ?? null }))
+          : participantNames.map((n) => ({ name: n, level: null as number | null, role: "", isExternal: false, nickName: null as string | null, gender: null as string | null }));
 
         return (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1602,7 +1603,7 @@ export default function TripDetail() {
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-sm font-semibold truncate">{t.name}</span>
+                            <span className="text-sm font-semibold truncate">{formatParticipantName({ userName: t.name, gender: t.gender, nickName: t.nickName })}</span>
                             {lvColor ? (
                               <span
                                 className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full border"
