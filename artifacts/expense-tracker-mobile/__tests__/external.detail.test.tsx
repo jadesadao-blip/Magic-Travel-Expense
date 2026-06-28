@@ -23,6 +23,12 @@
  *   ✓ deleting an expense calls deleteExpense (after confirm)
  *   ✓ the FAB opens the expense sheet for a NEW expense (expense=null)
  *   ✓ tapping edit on an expense opens the sheet with that expense
+ *   ✓ shows a loading indicator while the trip query is fetching
+ *   ✓ shows a visible error state (not a blank screen) when the trip query fails
+ *   ✓ an add-activity failure alerts and keeps the typed input (no wrong state)
+ *   ✓ an edit-activity failure alerts and stays in edit mode (no wrong state)
+ *   ✓ a delete-activity failure surfaces an alert
+ *   ✓ a delete-expense failure surfaces an alert
  */
 
 // ── mock variables (names start with "mock" so jest hoisting allows them) ─────
@@ -32,7 +38,12 @@ const mockUpdateActivity = jest.fn().mockResolvedValue({});
 const mockDeleteActivity = jest.fn().mockResolvedValue({});
 const mockDeleteExpense = jest.fn().mockResolvedValue({});
 const mockInvalidateQueries = jest.fn().mockResolvedValue(undefined);
+const mockShowAlert = jest.fn();
 const mockExpenseSheetProps: Array<Record<string, unknown>> = [];
+
+// Controls the trip query result so loading / error states can be exercised.
+let mockTripIsLoading = false;
+let mockTripIsError = false;
 
 // ── module mocks (must precede any component import) ──────────────────────────
 
@@ -75,7 +86,11 @@ const mockTripData = {
 };
 
 jest.mock("@workspace/api-client-react", () => ({
-  useGetExternalTrip: () => ({ data: mockTripData, isLoading: false, isError: false }),
+  useGetExternalTrip: () => ({
+    data: mockTripIsLoading || mockTripIsError ? undefined : mockTripData,
+    isLoading: mockTripIsLoading,
+    isError: mockTripIsError,
+  }),
   useCreateExternalActivity: () => ({ mutateAsync: mockCreateActivity, isPending: false }),
   useUpdateExternalActivity: () => ({ mutateAsync: mockUpdateActivity }),
   useDeleteExternalActivity: () => ({ mutateAsync: mockDeleteActivity }),
@@ -99,7 +114,7 @@ jest.mock("react-native-safe-area-context", () => ({
 
 // showConfirm immediately runs the confirm callback so destructive paths fire.
 jest.mock("@/utils/alert", () => ({
-  showAlert: jest.fn(),
+  showAlert: (...args: unknown[]) => mockShowAlert(...args),
   showConfirm: (
     _title: string,
     _message: string | undefined,
@@ -143,7 +158,7 @@ jest.mock("@expo/vector-icons", () => ({
 
 import React from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { Text } from "react-native";
+import { ActivityIndicator, Text } from "react-native";
 import ExternalTripDetail from "../app/(home)/external/[id]";
 
 // ── helpers ───────────────────────────────────────────────────────────────────
@@ -198,6 +213,12 @@ describe("ExternalTripDetail", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockExpenseSheetProps.length = 0;
+    mockTripIsLoading = false;
+    mockTripIsError = false;
+    mockCreateActivity.mockResolvedValue({});
+    mockUpdateActivity.mockResolvedValue({});
+    mockDeleteActivity.mockResolvedValue({});
+    mockDeleteExpense.mockResolvedValue({});
   });
 
   it("renders planned, actual and remaining summary numbers", () => {
@@ -276,5 +297,83 @@ describe("ExternalTripDetail", () => {
     const last = mockExpenseSheetProps[mockExpenseSheetProps.length - 1];
     expect(last.visible).toBe(true);
     expect((last.expense as { id: number }).id).toBe(201);
+  });
+
+  // ── loading / error states ──────────────────────────────────────────────────
+
+  it("shows a loading indicator while the trip query is fetching", () => {
+    mockTripIsLoading = true;
+    const tree = renderDetail();
+
+    // ActivityIndicator is rendered and the summary is NOT (no blank crash).
+    expect(tree.root.findByType(ActivityIndicator)).toBeTruthy();
+    expect(tree.root.findAllByProps({ testID: "external-planned-total" })).toHaveLength(0);
+  });
+
+  it("shows a visible error state (not a blank screen) when the trip query fails", () => {
+    mockTripIsError = true;
+    const tree = renderDetail();
+
+    // A human-readable "not found / error" message is shown instead of the summary.
+    const text = tree.root
+      .findAllByType(Text)
+      .map((n) => n.props.children as unknown)
+      .flat(Infinity)
+      .filter((c) => typeof c === "string")
+      .join(" ");
+    expect(text).toContain("ບໍ່ພົບການເດີນທາງ");
+    expect(tree.root.findAllByProps({ testID: "external-planned-total" })).toHaveLength(0);
+  });
+
+  // ── mutation failures must alert and not leave a wrong UI state ───────────────
+
+  it("alerts and keeps the typed input when adding an activity fails", async () => {
+    mockCreateActivity.mockRejectedValueOnce(new Error("network"));
+    const tree = renderDetail();
+
+    typeText(tree, "external-new-activity-name", "Transport");
+    await pressAsync(tree, "external-add-activity");
+
+    // The failure surfaces an alert…
+    expect(mockShowAlert).toHaveBeenCalled();
+    // …and the caches are NOT optimistically invalidated…
+    expect(mockInvalidateQueries).not.toHaveBeenCalled();
+    // …and the typed name is preserved (input not wrongly cleared) so the user can retry.
+    expect(
+      tree.root.findByProps({ testID: "external-new-activity-name" }).props.value,
+    ).toBe("Transport");
+  });
+
+  it("alerts and stays in edit mode when saving an activity edit fails", async () => {
+    mockUpdateActivity.mockRejectedValueOnce(new Error("network"));
+    const tree = renderDetail();
+
+    press(tree, "external-edit-activity-101");
+    typeText(tree, "external-edit-activity-name-101", "Hotel + Resort");
+    await pressAsync(tree, "external-save-activity-101");
+
+    expect(mockShowAlert).toHaveBeenCalled();
+    // The row is still in edit mode (save button present), not collapsed into a wrong state.
+    expect(tree.root.findByProps({ testID: "external-save-activity-101" })).toBeTruthy();
+  });
+
+  it("alerts when deleting an activity fails", async () => {
+    mockDeleteActivity.mockRejectedValueOnce(new Error("network"));
+    const tree = renderDetail();
+
+    await pressAsync(tree, "external-delete-activity-102");
+
+    expect(mockDeleteActivity).toHaveBeenCalledWith({ activityId: 102 });
+    expect(mockShowAlert).toHaveBeenCalled();
+  });
+
+  it("alerts when deleting an expense fails", async () => {
+    mockDeleteExpense.mockRejectedValueOnce(new Error("network"));
+    const tree = renderDetail();
+
+    await pressAsync(tree, "external-delete-expense-201");
+
+    expect(mockDeleteExpense).toHaveBeenCalledWith({ expenseId: 201 });
+    expect(mockShowAlert).toHaveBeenCalled();
   });
 });

@@ -13,6 +13,7 @@
  *   ✓ saving creates the expense with the typed payload + trip id
  *   ✓ saving invalidates the trip + list caches and closes the sheet
  *   ✓ missing category blocks the create call (validation)
+ *   ✓ a create failure alerts and keeps the sheet open (no caches invalidated)
  */
 
 // ── mock variables (names start with "mock" so jest hoisting allows them) ─────
@@ -208,5 +209,24 @@ describe("ExternalExpenseSheet — create", () => {
 
     expect(mockCreateExpense).not.toHaveBeenCalled();
     expect(mockShowAlert).toHaveBeenCalled();
+  });
+
+  it("alerts and keeps the sheet open when the create request fails", async () => {
+    mockCreateExpense.mockRejectedValueOnce(new Error("network"));
+    const tree = renderSheet();
+
+    typeText(tree, "external-input-category", "Taxi");
+    selectCurrency(tree, "฿ THB");
+    typeText(tree, "external-input-amount", "100");
+
+    await pressAsync(tree, "external-save-expense");
+
+    expect(mockCreateExpense).toHaveBeenCalledTimes(1);
+    // The failure surfaces an alert…
+    expect(mockShowAlert).toHaveBeenCalled();
+    // …and the sheet is NOT optimistically closed and caches stay untouched,
+    // so the user keeps their entry and can retry.
+    expect(mockOnClose).not.toHaveBeenCalled();
+    expect(mockInvalidateQueries).not.toHaveBeenCalled();
   });
 });

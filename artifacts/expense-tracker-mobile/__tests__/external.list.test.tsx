@@ -12,19 +12,29 @@
  *   ✓ tapping a trip card navigates to that trip's detail route
  *   ✓ the empty state shows a "create trip" button that opens the new-trip route
  *   ✓ the floating action button opens the new-trip route
+ *   ✓ shows a loading indicator while the trips query is fetching
+ *   ✓ shows a visible error state (not the empty/blank state) when the query fails
+ *   ✓ the error state's retry button refetches the trips query
  */
 
 // ── mock variables (names start with "mock" so jest hoisting allows them) ─────
 
 const mockPush = jest.fn();
 const mockSignOut = jest.fn();
+const mockRefetch = jest.fn();
 let mockTrips: unknown[] | undefined = [];
 let mockIsLoading = false;
+let mockIsError = false;
 
 // ── module mocks (must precede any component import) ──────────────────────────
 
 jest.mock("@workspace/api-client-react", () => ({
-  useListExternalTrips: () => ({ data: mockTrips, isLoading: mockIsLoading }),
+  useListExternalTrips: () => ({
+    data: mockTrips,
+    isLoading: mockIsLoading,
+    isError: mockIsError,
+    refetch: mockRefetch,
+  }),
 }));
 
 jest.mock("@clerk/expo", () => ({
@@ -128,6 +138,7 @@ describe("ExternalTripsList", () => {
     jest.clearAllMocks();
     mockTrips = TRIPS;
     mockIsLoading = false;
+    mockIsError = false;
   });
 
   it("renders a card per trip with planned and actual totals", () => {
@@ -167,5 +178,51 @@ describe("ExternalTripsList", () => {
     press(tree, "external-new-trip");
 
     expect(mockPush).toHaveBeenCalledWith("/(home)/external/new");
+  });
+
+  it("shows a loading indicator while the trips query is fetching", () => {
+    mockIsLoading = true;
+    mockTrips = undefined;
+    const tree = renderList();
+
+    // The loading container is rendered…
+    expect(tree.root.findByProps({ testID: "external-loading" })).toBeTruthy();
+    // …and neither the error state nor any trip cards are shown yet.
+    expect(tree.root.findAllByProps({ testID: "external-error" })).toHaveLength(0);
+    expect(tree.root.findAllByProps({ testID: "external-trip-card-11" })).toHaveLength(0);
+  });
+
+  it("shows a visible error state (not the empty/blank state) when the query fails", () => {
+    mockIsError = true;
+    mockTrips = undefined;
+    const tree = renderList();
+
+    // A dedicated error container is shown with a human-readable message…
+    expect(tree.root.findByProps({ testID: "external-error" })).toBeTruthy();
+    const text = textContent(tree);
+    expect(text).toContain("ໂຫຼດບໍ່ສຳເລັດ");
+    // …and it must NOT fall through to the misleading empty "create trip" state.
+    expect(tree.root.findAllByProps({ testID: "external-empty-new-trip" })).toHaveLength(0);
+  });
+
+  it("refetches the trips query when the error retry button is pressed", () => {
+    mockIsError = true;
+    mockTrips = undefined;
+    const tree = renderList();
+
+    press(tree, "external-retry");
+
+    expect(mockRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps showing cached trips when a background refetch fails", () => {
+    // isError true but cached data is still present (stale-while-error).
+    mockIsError = true;
+    mockTrips = TRIPS;
+    const tree = renderList();
+
+    // The cached list stays visible rather than being replaced by a full-page error.
+    expect(tree.root.findByProps({ testID: "external-trip-card-11" })).toBeTruthy();
+    expect(tree.root.findAllByProps({ testID: "external-error" })).toHaveLength(0);
   });
 });

@@ -38,7 +38,7 @@ export default function ExternalTripsList() {
   const { signOut } = useClerk();
   const s = makeStyles(colors);
 
-  const { data: trips, isLoading } = useListExternalTrips();
+  const { data: trips, isLoading, isError, refetch } = useListExternalTrips();
 
   function handleSignOut() {
     showConfirm(t.signOut, t.signOutMessage, () => signOut(), {
@@ -66,8 +66,24 @@ export default function ExternalTripsList() {
       </View>
 
       {isLoading ? (
-        <View style={s.center}>
+        <View style={s.center} testID="external-loading">
           <ActivityIndicator color={colors.primary} />
+        </View>
+      ) : isError && (!trips || trips.length === 0) ? (
+        <View style={s.center} testID="external-error">
+          <View style={s.emptyIcon}>
+            <Feather name="alert-triangle" size={28} color={colors.mutedForeground} />
+          </View>
+          <Text style={s.emptyTitle}>{t.loadFailedTitle}</Text>
+          <Text style={s.emptySubtitle}>{t.loadFailedMessage}</Text>
+          <Pressable
+            style={({ pressed }) => [s.primaryBtn, pressed && { opacity: 0.85 }]}
+            onPress={() => refetch()}
+            testID="external-retry"
+          >
+            <Feather name="refresh-cw" size={16} color={colors.primaryForeground} />
+            <Text style={s.primaryBtnText}>{t.retry}</Text>
+          </Pressable>
         </View>
       ) : !trips || trips.length === 0 ? (
         <View style={s.center}>
