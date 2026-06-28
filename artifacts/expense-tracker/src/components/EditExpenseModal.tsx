@@ -18,6 +18,7 @@ import {
 } from "@workspace/api-client-react";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { parseLocalDate } from "@/lib/date";
+import { displayNote } from "@/lib/utils";
 import { buildCurrencyRates, availableCurrencies } from "@/lib/exchangeRates";
 import { formatParticipantName } from "@/lib/participantName";
 import { storageUrl } from "@/lib/storage";
@@ -190,7 +191,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
     expense?.exchangeRate != null ? String(expense.exchangeRate) : "1",
   );
   const [expenseDate, setExpenseDate] = useState(initialDateValue(expense));
-  const [remark, setRemark] = useState(expense?.remark ?? "");
+  const [remark, setRemark] = useState(displayNote(expense?.remark) ?? "");
 
   const [attachments, setAttachments] = useState<AttItem[]>(
     () => mapExistingAttachments(expense),
@@ -221,7 +222,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
     setCurrency(expense.currency ?? "LAK");
     setExchangeRate(expense.exchangeRate != null ? String(expense.exchangeRate) : "1");
     setExpenseDate(initialDateValue(expense));
-    setRemark(expense.remark ?? "");
+    setRemark(displayNote(expense.remark) ?? "");
     setAttachments((prev) => {
       prev.forEach((a) => { if (a.previewUrl.startsWith("blob:")) URL.revokeObjectURL(a.previewUrl); });
       return mapExistingAttachments(expense);

@@ -311,6 +311,48 @@ describe("EditExpenseModal date field — save round-trip (TZ=America/New_York)"
   });
 });
 
+describe("EditExpenseModal — legacy dash-only remark stripping", () => {
+  function makeNoBillExpense(remark: string | null): Expense {
+    return {
+      ...makeExpense("2026-01-15"),
+      isNoBill: true,
+      remark,
+    } as unknown as Expense;
+  }
+
+  it("does NOT pre-fill the note input with a legacy '----' placeholder", () => {
+    renderModal(makeNoBillExpense("----"));
+    const remarkInput = screen.getByTestId("input-remark") as HTMLInputElement;
+    expect(remarkInput.value).toBe("");
+  });
+
+  it("strips dash-only placeholders of any length (e.g. '--')", () => {
+    renderModal(makeNoBillExpense("--"));
+    const remarkInput = screen.getByTestId("input-remark") as HTMLInputElement;
+    expect(remarkInput.value).toBe("");
+  });
+
+  it("keeps a genuine note value intact", () => {
+    renderModal(makeNoBillExpense("Real reason"));
+    const remarkInput = screen.getByTestId("input-remark") as HTMLInputElement;
+    expect(remarkInput.value).toBe("Real reason");
+  });
+
+  it("does not re-save '----' when editing an entry that had the legacy placeholder", async () => {
+    const user = userEvent.setup();
+    renderModal(makeNoBillExpense("----"));
+
+    // Provide a fresh note so the no-bill required-note validation passes.
+    const remarkInput = screen.getByTestId("input-remark") as HTMLInputElement;
+    fireEvent.change(remarkInput, { target: { value: "Updated reason" } });
+
+    await user.click(screen.getByTestId("button-save-expense"));
+
+    expect(mocks.updateFn).toHaveBeenCalledTimes(1);
+    expect(mocks.updateFn.mock.calls[0][0].data.remark).toBe("Updated reason");
+  });
+});
+
 describe("EditExpenseModal — budget warning toast", () => {
   /**
    * When the update-expense API returns a `budgetWarning` object the component
