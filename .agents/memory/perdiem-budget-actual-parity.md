@@ -51,3 +51,19 @@ generator, mirroring the web budget so actual == allocation.
 domestic reduction does not use gender at all. Adding `isFemaleParticipant` to
 the domestic server path would CREATE a divergence (web domestic ignores gender).
 Keep the domestic rule president-only.
+
+**Automated guard (cross-package test):** `perdiem-budget-actual-parity.test.ts`
+(in expense-tracker `src/pages/trips/__tests__/`) runs BOTH real functions for
+domestic-L8-president, overseas-female+president, and no-president scenarios and
+asserts each side equals a rule-derived golden value AND each other. It lives in
+the expense-tracker (jsdom) suite because `getAutoSubItems` imports the React UI
+tree (importing new.tsx into the api-server node suite HANGS). The server
+generator is reached via relative path
+(`../../../../../api-server/src/lib/perDiemExpenseGenerator`) and exercised
+through its built-in `executor` injection param (a fake in-memory query runner —
+NO db/vi.mock). Two non-obvious prerequisites: set `DATABASE_URL` (lib/db throws
+at import) and `NODE_ENV=production` (else logger.ts spawns a pino-pretty worker)
+BEFORE the dynamic import; the generator is dynamic-imported in beforeAll so those
+env assignments take effect. Fake executor mirrors the query order: trip,
+categories, users, overseas, levels, existing (getCountryCode always non-null so
+the overseas select always fires; return [] for domestic).
