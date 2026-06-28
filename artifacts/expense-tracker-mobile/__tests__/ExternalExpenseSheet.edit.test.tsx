@@ -1,0 +1,251 @@
+/**
+ * Tests for the EDIT path of the external add/edit expense sheet
+ * (components/ExternalExpenseSheet.tsx).
+ *
+ * WHY THESE TESTS EXIST
+ * ─────────────────────
+ * Editing money is the highest-risk flow in the external tracker: a silent
+ * regression here corrupts a trip's planned/actual/remaining totals. The
+ * create path is covered elsewhere (ExternalExpenseSheet.create.test.tsx), but
+ * the edit submit path was not — so nothing guaranteed that opening the sheet
+ * for an existing expense pre-fills its fields and saves an update payload with
+ * the correct id, amount, currency/rate and activity association.
+ *
+ * Covered
+ *   ✓ opening the sheet for an existing expense pre-fills every field
+ *   ✓ editing amount + currency + activity submits an UPDATE (not a create)
+ *     with the correct expense id and payload
+ *   ✓ the edited kip total recomputes from the new amount × rate
+ *   ✓ saving invalidates the trip + list caches and closes the sheet
+ */
+
+// ── mock variables (names start with "mock" so jest hoisting allows them) ─────
+
+const mockCreateExpense = jest.fn().mockResolvedValue({});
+const mockUpdateExpense = jest.fn().mockResolvedValue({});
+const mockInvalidateQueries = jest.fn().mockResolvedValue(undefined);
+const mockShowAlert = jest.fn();
+const mockOnClose = jest.fn();
+
+// ── module mocks (must precede any component import) ──────────────────────────
+
+jest.mock("@workspace/api-client-react", () => ({
+  useScanReceipt: () => ({ mutateAsync: jest.fn() }),
+  useRequestUploadUrl: () => ({ mutateAsync: jest.fn() }),
+  useCreateExternalExpense: () => ({ mutateAsync: mockCreateExpense, isPending: false }),
+  useUpdateExternalExpense: () => ({ mutateAsync: mockUpdateExpense, isPending: false }),
+  getGetExternalTripQueryKey: (id: number) => ["external-trip", id],
+  getListExternalTripsQueryKey: () => ["external-trips"],
+}));
+
+jest.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
+}));
+
+jest.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
+jest.mock("expo-image-picker", () => ({
+  requestCameraPermissionsAsync: jest.fn().mockResolvedValue({ granted: false }),
+  launchCameraAsync: jest.fn(),
+  launchImageLibraryAsync: jest.fn(),
+}));
+
+jest.mock("@/utils/alert", () => ({
+  showAlert: (...args: unknown[]) => mockShowAlert(...args),
+}));
+
+jest.mock("@/utils/date", () => ({
+  todayString: () => "2026-04-02",
+}));
+
+jest.mock("@/hooks/useColors", () => ({
+  useColors: () => ({
+    background: "#fff",
+    foreground: "#000",
+    card: "#fff",
+    border: "#e5e7eb",
+    primary: "#0ea5e9",
+    primaryForeground: "#fff",
+    mutedForeground: "#9ca3af",
+    secondary: "#f3f4f6",
+    input: "#f9fafb",
+    radius: 8,
+    radiusInput: 6,
+  }),
+}));
+
+jest.mock("@expo/vector-icons", () => ({
+  Feather: () => null,
+}));
+
+// ── imports (after mocks) ─────────────────────────────────────────────────────
+
+import React from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { Text } from "react-native";
+import { ExternalExpenseSheet } from "../components/ExternalExpenseSheet";
+import type {
+  ExternalActivity,
+  ExternalExchangeRate,
+  ExternalExpense,
+} from "@workspace/api-client-react";
+
+// ── fixtures ──────────────────────────────────────────────────────────────────
+
+const exchangeRates: ExternalExchangeRate[] = [
+  { currency: "THB", rate: 600 },
+  { currency: "USD", rate: 21_000 },
+];
+
+const activities: ExternalActivity[] = [
+  { id: 101, tripId: 7, name: "Hotel", plannedAmount: 3_000_000, actualLak: 0 },
+  { id: 102, tripId: 7, name: "Transport", plannedAmount: 500_000, actualLak: 0 },
+];
+
+const existingExpense: ExternalExpense = {
+  id: 201,
+  tripId: 7,
+  activityId: 101,
+  activityName: "Hotel",
+  category: "Lodging",
+  expenseDate: "2026-04-02",
+  amountPaid: 5000,
+  currency: "THB",
+  exchangeRate: 600,
+  amountLak: 3_000_000,
+  remark: "First night",
+  attachments: [],
+};
+
+// ── helpers ───────────────────────────────────────────────────────────────────
+
+async function flushPromises() {
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+}
+
+function renderSheet(): ReactTestRenderer {
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(
+      <ExternalExpenseSheet
+        visible
+        tripId={7}
+        exchangeRates={exchangeRates}
+        activities={activities}
+        expense={existingExpense}
+        onClose={mockOnClose}
+      />,
+    );
+  });
+  return tree;
+}
+
+function valueOf(tree: ReactTestRenderer, testID: string): string {
+  return tree.root.findByProps({ testID }).props.value as string;
+}
+
+function totalText(tree: ReactTestRenderer): string {
+  const node = tree.root.findByProps({ testID: "external-amount-lak" });
+  return ([] as unknown[])
+    .concat(node.props.children as unknown[])
+    .flat(Infinity)
+    .filter((c) => typeof c === "string" || typeof c === "number")
+    .join("");
+}
+
+function joinChildren(children: unknown): string {
+  return ([] as unknown[])
+    .concat(children as unknown[])
+    .flat(Infinity)
+    .filter((c) => typeof c === "string" || typeof c === "number")
+    .join("");
+}
+
+// Walks up from a matching <Text> label to the enclosing pressable that owns
+// onPress, then fires it. Used for currency chips and activity chips, neither
+// of which expose a testID.
+function pressChip(tree: ReactTestRenderer, label: string) {
+  const txt = tree.root
+    .findAllByType(Text)
+    .find((n) => joinChildren(n.props.children) === label);
+  if (!txt) throw new Error(`chip not found: ${label}`);
+  let node: typeof txt | null = txt;
+  while (node && typeof node.props?.onPress !== "function") {
+    node = node.parent as typeof txt | null;
+  }
+  if (!node) throw new Error(`pressable not found for chip: ${label}`);
+  act(() => {
+    (node!.props.onPress as () => void)();
+  });
+}
+
+function typeText(tree: ReactTestRenderer, testID: string, value: string) {
+  const onChangeText = tree.root.findByProps({ testID }).props
+    .onChangeText as (v: string) => void;
+  act(() => onChangeText(value));
+}
+
+async function pressAsync(tree: ReactTestRenderer, testID: string) {
+  const onPress = tree.root.findByProps({ testID }).props.onPress as () => void;
+  await act(async () => {
+    onPress();
+    await flushPromises();
+  });
+}
+
+// ── tests ─────────────────────────────────────────────────────────────────────
+
+describe("ExternalExpenseSheet — edit", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("pre-fills every field from the existing expense", () => {
+    const tree = renderSheet();
+
+    expect(valueOf(tree, "external-input-category")).toBe("Lodging");
+    expect(valueOf(tree, "external-input-date")).toBe("2026-04-02");
+    expect(valueOf(tree, "external-input-amount")).toBe("5000");
+    expect(valueOf(tree, "external-input-rate")).toBe("600");
+    expect(valueOf(tree, "external-input-remark")).toBe("First night");
+    // 5000 THB × 600 = 3,000,000 kip
+    expect(totalText(tree)).toContain("3,000,000");
+  });
+
+  it("submits an UPDATE with the edited amount, currency, rate and activity", async () => {
+    const tree = renderSheet();
+
+    // Change activity Hotel → Transport, currency THB → USD (auto-fills rate
+    // 21,000 from the trip's exchange rates) and the amount 5000 → 200.
+    pressChip(tree, "Transport");
+    pressChip(tree, "$ USD");
+    typeText(tree, "external-input-amount", "200");
+
+    // 200 USD × 21,000 = 4,200,000 kip recomputes live.
+    expect(totalText(tree)).toContain("4,200,000");
+
+    await pressAsync(tree, "external-save-expense");
+
+    expect(mockCreateExpense).not.toHaveBeenCalled();
+    expect(mockUpdateExpense).toHaveBeenCalledTimes(1);
+    expect(mockUpdateExpense).toHaveBeenCalledWith({
+      expenseId: 201,
+      data: expect.objectContaining({
+        category: "Lodging",
+        amountPaid: 200,
+        currency: "USD",
+        exchangeRate: 21_000,
+        activityId: 102,
+        remark: "First night",
+      }),
+    });
+
+    expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ["external-trip", 7] });
+    expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ["external-trips"] });
+    expect(mockOnClose).toHaveBeenCalled();
+  });
+});

@@ -376,4 +376,21 @@ describe("ExternalTripDetail", () => {
     expect(mockDeleteExpense).toHaveBeenCalledWith({ expenseId: 201 });
     expect(mockShowAlert).toHaveBeenCalled();
   });
+
+  it("reflects an edited expense in the planned/actual/remaining summary", () => {
+    // Simulate the trip cache after an expense edit lowered the actual total
+    // (e.g. the 3,000,000-kip lodging expense was reduced to 2,000,000). The
+    // server returns the recomputed summary; the screen must surface it so the
+    // remaining figure flips from over-budget to in-budget.
+    mockTripData.summary.actualTotal = 2_300_000;
+    mockTripData.expenses[0].amountPaid = 3000;
+    mockTripData.expenses[0].amountLak = 2_000_000;
+
+    const tree = renderDetail();
+
+    expect(textOf(tree, "external-planned-total")).toContain("₭3,000,000");
+    expect(textOf(tree, "external-actual-total")).toContain("₭2,300,000");
+    // remaining = planned - actual = +700,000 (now within budget)
+    expect(textOf(tree, "external-remaining-total")).toContain("₭700,000");
+  });
 });
