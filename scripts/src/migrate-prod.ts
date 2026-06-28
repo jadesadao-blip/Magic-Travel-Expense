@@ -307,6 +307,10 @@ async function main() {
   await run("trips.deleted_at column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "deleted_at" timestamp with time zone`);
   await run("trips.deleted_by_id column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "deleted_by_id" integer`);
 
+  // ── migration 0012 — trip reminder dedupe columns ───────────────────────────
+  await run("trips.start_reminder_sent_at column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "start_reminder_sent_at" timestamp with time zone`);
+  await run("trips.end_reminder_sent_at column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "end_reminder_sent_at" timestamp with time zone`);
+
   await run("master_categories.suggestions_mode column", `ALTER TABLE "master_categories" ADD COLUMN IF NOT EXISTS "suggestions_mode" text DEFAULT 'text' NOT NULL`);
   await run("master_categories.sub_item_suggestions column", `ALTER TABLE "master_categories" ADD COLUMN IF NOT EXISTS "sub_item_suggestions" jsonb DEFAULT '[]'::jsonb NOT NULL`);
 

@@ -1,6 +1,7 @@
 import React, { useState } from "react";
-import { Bell, CheckCircle, XCircle, Clock, Banknote, Info } from "lucide-react";
+import { Bell, CheckCircle, XCircle, Clock, Banknote, Info, Plane, AlarmClock } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation } from "wouter";
 import { customFetch } from "@workspace/api-client-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
@@ -45,6 +46,10 @@ function NotifIcon({ type }: { type: string }) {
       return <Clock className="w-4 h-4 text-warning shrink-0 mt-0.5" />;
     case "TRIP_CLEARED":
       return <Banknote className="w-4 h-4 text-blue-500 shrink-0 mt-0.5" />;
+    case "TRIP_START":
+      return <Plane className="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />;
+    case "TRIP_END":
+      return <AlarmClock className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />;
     default:
       return <Info className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />;
   }
@@ -57,6 +62,7 @@ interface NotificationBellProps {
 export default function NotificationBell({ variant = "topbar" }: NotificationBellProps) {
   const [open, setOpen] = useState(false);
   const queryClient = useQueryClient();
+  const [, navigate] = useLocation();
 
   const { data: unreadData } = useQuery<UnreadResponse>({
     queryKey: ["notifications", "unreadCount"],
@@ -76,6 +82,21 @@ export default function NotificationBell({ variant = "topbar" }: NotificationBel
   async function handleMarkAllRead() {
     await customFetch("/api/notifications/read-all", { method: "PATCH" });
     queryClient.invalidateQueries({ queryKey: ["notifications"] });
+  }
+
+  async function handleNotificationClick(n: Notification) {
+    setOpen(false);
+    if (!n.isRead) {
+      try {
+        await customFetch(`/api/notifications/${n.id}/read`, { method: "PATCH" });
+        queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      } catch {
+        // Marking read is best-effort; still navigate so the click feels responsive.
+      }
+    }
+    if (n.tripId != null) {
+      navigate(`/trips/${n.tripId}`);
+    }
   }
 
   const btnCls =
@@ -127,10 +148,19 @@ export default function NotificationBell({ variant = "topbar" }: NotificationBel
               {notifications.map((n) => (
                 <li
                   key={n.id}
-                  className={`flex items-start gap-3 px-4 py-3 border-b border-border last:border-0 ${
+                  className={`border-b border-border last:border-0 ${
                     !n.isRead ? "bg-primary/5" : ""
                   }`}
                 >
+                  <button
+                    type="button"
+                    onClick={() => handleNotificationClick(n)}
+                    disabled={n.tripId == null}
+                    data-testid={`notification-item-${n.id}`}
+                    className={`flex w-full items-start gap-3 px-4 py-3 text-left transition-colors ${
+                      n.tripId != null ? "hover:bg-accent cursor-pointer" : "cursor-default"
+                    }`}
+                  >
                   <NotifIcon type={n.type} />
                   <div className="min-w-0 flex-1">
                     <p
@@ -152,6 +182,7 @@ export default function NotificationBell({ variant = "topbar" }: NotificationBel
                   {!n.isRead && (
                     <div className="w-2 h-2 rounded-full bg-primary shrink-0 mt-1.5" />
                   )}
+                  </button>
                 </li>
               ))}
             </ul>

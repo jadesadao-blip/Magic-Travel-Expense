@@ -50,6 +50,12 @@ export const tripsTable = pgTable(
     perDiemEnabled: boolean("per_diem_enabled").notNull().default(true),
     projectCode: varchar("project_code", { length: 20 }).unique(),
     rejectionNote: text("rejection_note"),
+    startReminderSentAt: timestamp("start_reminder_sent_at", {
+      withTimezone: true,
+    }),
+    endReminderSentAt: timestamp("end_reminder_sent_at", {
+      withTimezone: true,
+    }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     deletedById: integer("deleted_by_id").references(() => usersTable.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true })

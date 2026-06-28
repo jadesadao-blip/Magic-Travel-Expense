@@ -2,7 +2,7 @@ import app from "./app";
 import { logger } from "./lib/logger";
 import path from "path";
 import { vitestWatcher } from "./lib/vitest-watcher";
-import { startOrphanPurgeScheduler, startCleanupOrphanedFilesScheduler, startAiJobsCleanupScheduler } from "./lib/orphanPurgeScheduler";
+import { startOrphanPurgeScheduler, startCleanupOrphanedFilesScheduler, startAiJobsCleanupScheduler, startTripReminderScheduler } from "./lib/orphanPurgeScheduler";
 import { runStartupSeed, cleanupLegacyAdvanceCashCategories } from "./lib/startupSeed";
 import { runMigrations } from "./lib/runMigrations";
 import { getMigrationStatus } from "./lib/migrationStatus";
@@ -53,6 +53,10 @@ async function start() {
 
     // Start the daily AI-jobs cleanup (deletes COMPLETED/FAILED rows older than 7 days).
     startAiJobsCleanupScheduler();
+
+    // Start the in-process trip-reminder fallback (primary mechanism is the
+    // Replit Scheduled Deployment running dist/jobs/sendTripReminders.mjs).
+    startTripReminderScheduler();
 
     // Start the vitest watcher in development so the SSE endpoint has live data
     if (process.env.NODE_ENV !== "production") {

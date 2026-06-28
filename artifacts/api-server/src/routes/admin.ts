@@ -2,6 +2,7 @@ import { Router, type IRouter, type Request, type Response, type NextFunction } 
 import { eq, and, isNotNull, gte, lte, inArray } from "drizzle-orm";
 import { db, tripsTable, dailyExpensesTable, usersTable, companySettingsTable } from "@workspace/db";
 import { requireAuth } from "../lib/auth";
+import { sendTestEmail } from "../lib/email";
 
 const router: IRouter = Router();
 
@@ -231,6 +232,34 @@ router.patch(
       settings[row.settingKey] = row.settingValue;
     }
     res.json(settings);
+  },
+);
+
+/**
+ * Admin-only: send a single test email through the Resend helper so domain /
+ * delivery can be verified independently of the daily reminder job.
+ * Body: { to: string }.
+ */
+router.post(
+  "/admin/test-email",
+  requireAuth,
+  requireAdmin,
+  async (req: Request, res: Response): Promise<void> => {
+    const to = (req.body as { to?: unknown })?.to;
+    if (typeof to !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+      res.status(400).json({ error: "ກະລຸນາລະບຸທີ່ຢູ່ອີເມວທີ່ຖືກຕ້ອງ" });
+      return;
+    }
+    const sent = await sendTestEmail(to);
+    if (sent) {
+      res.json({ success: true, to });
+    } else {
+      res.status(502).json({
+        success: false,
+        error:
+          "ບໍ່ສາມາດສົ່ງອີເມວໄດ້ — ກວດສອບ RESEND_API_KEY ຫຼື ບັນທຶກຂອງ server",
+      });
+    }
   },
 );
 

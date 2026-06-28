@@ -2,6 +2,7 @@ import { logger } from "./logger";
 import { purgeOrphanedUploads } from "../routes/storage";
 import { cleanupOrphanedFiles } from "../jobs/cleanupOrphanedFiles";
 import { cleanupAiJobs } from "../jobs/cleanupAiJobs";
+import { runTripReminders } from "./tripReminders";
 
 const DEFAULT_PURGE_INTERVAL_HOURS = 24;
 
@@ -176,4 +177,70 @@ export function startAiJobsCleanupScheduler(): void {
   }, intervalMs);
 
   _aiJobsCleanupTimer.unref();
+}
+
+const DEFAULT_TRIP_REMINDER_INTERVAL_HOURS = 24;
+
+/**
+ * How often (in hours) the in-process trip-reminder fallback runs.
+ * Configurable via TRIP_REMINDER_INTERVAL_HOURS; falls back to 24h.
+ */
+function getTripReminderIntervalHours(): number {
+  const raw = process.env.TRIP_REMINDER_INTERVAL_HOURS;
+  if (raw === undefined || raw === "") return DEFAULT_TRIP_REMINDER_INTERVAL_HOURS;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return DEFAULT_TRIP_REMINDER_INTERVAL_HOURS;
+  }
+  return parsed;
+}
+
+let _tripReminderTimer: ReturnType<typeof setInterval> | null = null;
+
+async function runTripReminderJob(): Promise<void> {
+  logger.info("Trip-reminder job: starting (in-process fallback)");
+  try {
+    const result = await runTripReminders();
+    logger.info(result, "Trip-reminder job: complete (in-process fallback)");
+  } catch (err) {
+    logger.error({ err }, "Trip-reminder job: failed (in-process fallback)");
+  }
+}
+
+/**
+ * Start the in-process trip-reminder scheduler (daily by default).
+ *
+ * This is a FALLBACK for the primary Replit Scheduled Deployment that runs the
+ * standalone `sendTripReminders` entry point. Dedupe columns on the trips table
+ * make it safe for both mechanisms to run — once a reminder is stamped it never
+ * re-sends. Suppressed in test environments; runs once shortly after boot.
+ */
+export function startTripReminderScheduler(): void {
+  if (process.env.NODE_ENV === "test" || process.env.VITEST) {
+    logger.debug("Trip-reminder scheduler suppressed in test environment");
+    return;
+  }
+
+  if (_tripReminderTimer !== null) {
+    logger.warn("Trip-reminder scheduler already running — skipping duplicate start");
+    return;
+  }
+
+  const intervalHours = getTripReminderIntervalHours();
+  const intervalMs = intervalHours * 60 * 60 * 1000;
+
+  logger.info({ intervalHours }, "Trip-reminder scheduler started (in-process fallback)");
+
+  // Run shortly after boot so a freshly-restarted server still fires today's
+  // reminders without waiting a full interval.
+  const kickoff = setTimeout(() => {
+    void runTripReminderJob();
+  }, 60_000);
+  kickoff.unref();
+
+  _tripReminderTimer = setInterval(() => {
+    void runTripReminderJob();
+  }, intervalMs);
+
+  _tripReminderTimer.unref();
 }

@@ -92,6 +92,13 @@
       "when": 1750694400000,
       "tag": "0011_user_name_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1750780800000,
+      "tag": "0012_trip_reminders",
+      "breakpoints": true
     }
   ]
 }
