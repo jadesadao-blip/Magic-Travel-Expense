@@ -238,6 +238,7 @@ export default function ExternalTripDetail() {
                           style={[s.input, { flex: 1, height: 40 }]}
                           value={editName}
                           onChangeText={setEditName}
+                          testID={`external-edit-activity-name-${a.id}`}
                         />
                         <TextInput
                           style={[s.input, { width: 80, height: 40 }]}
@@ -246,11 +247,13 @@ export default function ExternalTripDetail() {
                           placeholder={t.budgetPlaceholder}
                           placeholderTextColor={colors.mutedForeground}
                           keyboardType="decimal-pad"
+                          testID={`external-edit-activity-amount-${a.id}`}
                         />
                         <Pressable
                           style={s.iconAction}
                           onPress={() => saveEditActivity(a.id)}
                           hitSlop={6}
+                          testID={`external-save-activity-${a.id}`}
                         >
                           <Feather name="check" size={18} color={colors.primary} />
                         </Pressable>
@@ -258,6 +261,7 @@ export default function ExternalTripDetail() {
                           style={s.iconAction}
                           onPress={() => setEditingActivityId(null)}
                           hitSlop={6}
+                          testID={`external-cancel-activity-${a.id}`}
                         >
                           <Feather name="x" size={18} color={colors.mutedForeground} />
                         </Pressable>

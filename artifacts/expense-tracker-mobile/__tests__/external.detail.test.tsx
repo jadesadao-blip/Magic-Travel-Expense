@@ -1,0 +1,280 @@
+/**
+ * Tests for the external trip detail screen (app/(home)/external/[id].tsx).
+ *
+ * WHY THESE TESTS EXIST
+ * ─────────────────────
+ * The detail screen is the heart of the external flow: it shows the
+ * planned/actual/remaining summary and lets the user add, edit and delete
+ * activities, delete expenses, and open the add-expense sheet. None of this
+ * was covered, so a regression could silently break activity/expense CRUD.
+ *
+ * Strategy
+ * --------
+ * The mutation hooks expose `mutateAsync` spies we assert against.
+ * `showConfirm` is mocked to immediately invoke its confirm callback so the
+ * destructive paths run.  The ExternalExpenseSheet is stubbed so we can assert
+ * the props the detail screen passes it (visible / which expense).
+ *
+ * Covered
+ *   ✓ renders planned / actual / remaining summary numbers
+ *   ✓ adding an activity calls createActivity with the trip id + payload
+ *   ✓ editing an activity calls updateActivity with the new name/amount
+ *   ✓ deleting an activity calls deleteActivity (after confirm)
+ *   ✓ deleting an expense calls deleteExpense (after confirm)
+ *   ✓ the FAB opens the expense sheet for a NEW expense (expense=null)
+ *   ✓ tapping edit on an expense opens the sheet with that expense
+ */
+
+// ── mock variables (names start with "mock" so jest hoisting allows them) ─────
+
+const mockCreateActivity = jest.fn().mockResolvedValue({});
+const mockUpdateActivity = jest.fn().mockResolvedValue({});
+const mockDeleteActivity = jest.fn().mockResolvedValue({});
+const mockDeleteExpense = jest.fn().mockResolvedValue({});
+const mockInvalidateQueries = jest.fn().mockResolvedValue(undefined);
+const mockExpenseSheetProps: Array<Record<string, unknown>> = [];
+
+// ── module mocks (must precede any component import) ──────────────────────────
+
+const mockTripData = {
+  trip: {
+    id: 7,
+    tripName: "Phuket Retreat",
+    destination: "Phuket",
+    startDate: "2026-04-01",
+    endDate: "2026-04-05",
+    baseCurrency: "LAK",
+    exchangeRates: [{ currency: "THB", rate: 600 }],
+  },
+  activities: [
+    { id: 101, tripId: 7, name: "Hotel", plannedAmount: 3_000_000, actualLak: 2_500_000 },
+    { id: 102, tripId: 7, name: "Meals", plannedAmount: null, actualLak: 800_000 },
+  ],
+  expenses: [
+    {
+      id: 201,
+      tripId: 7,
+      activityId: 101,
+      activityName: "Hotel",
+      category: "Lodging",
+      expenseDate: "2026-04-02",
+      amountPaid: 5000,
+      currency: "THB",
+      exchangeRate: 600,
+      amountLak: 3_000_000,
+      remark: null,
+      attachments: [],
+    },
+  ],
+  summary: {
+    plannedTotal: 3_000_000,
+    actualTotal: 3_300_000,
+    byActivity: [],
+    byCategory: [],
+  },
+};
+
+jest.mock("@workspace/api-client-react", () => ({
+  useGetExternalTrip: () => ({ data: mockTripData, isLoading: false, isError: false }),
+  useCreateExternalActivity: () => ({ mutateAsync: mockCreateActivity, isPending: false }),
+  useUpdateExternalActivity: () => ({ mutateAsync: mockUpdateActivity }),
+  useDeleteExternalActivity: () => ({ mutateAsync: mockDeleteActivity }),
+  useDeleteExternalExpense: () => ({ mutateAsync: mockDeleteExpense }),
+  getGetExternalTripQueryKey: (id: number) => ["external-trip", id],
+  getListExternalTripsQueryKey: () => ["external-trips"],
+}));
+
+jest.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
+}));
+
+jest.mock("expo-router", () => ({
+  useLocalSearchParams: () => ({ id: "7" }),
+  useRouter: () => ({ replace: jest.fn(), push: jest.fn() }),
+}));
+
+jest.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
+// showConfirm immediately runs the confirm callback so destructive paths fire.
+jest.mock("@/utils/alert", () => ({
+  showAlert: jest.fn(),
+  showConfirm: (
+    _title: string,
+    _message: string | undefined,
+    onConfirm: () => void,
+  ) => onConfirm(),
+}));
+
+jest.mock("@/components/ExternalExpenseSheet", () => ({
+  ExternalExpenseSheet: (props: Record<string, unknown>) => {
+    mockExpenseSheetProps.push(props);
+    return null;
+  },
+}));
+
+jest.mock("@/utils/date", () => ({
+  parseLocalDate: (v: string) => new Date(`${v}T00:00:00`),
+}));
+
+jest.mock("@/hooks/useColors", () => ({
+  useColors: () => ({
+    background: "#fff",
+    foreground: "#000",
+    card: "#fff",
+    border: "#e5e7eb",
+    primary: "#0ea5e9",
+    primaryForeground: "#fff",
+    mutedForeground: "#9ca3af",
+    destructive: "#ef4444",
+    input: "#f9fafb",
+    radius: 8,
+    radiusCard: 12,
+    radiusInput: 6,
+  }),
+}));
+
+jest.mock("@expo/vector-icons", () => ({
+  Feather: () => null,
+}));
+
+// ── imports (after mocks) ─────────────────────────────────────────────────────
+
+import React from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { Text } from "react-native";
+import ExternalTripDetail from "../app/(home)/external/[id]";
+
+// ── helpers ───────────────────────────────────────────────────────────────────
+
+async function flushPromises() {
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+}
+
+function renderDetail(): ReactTestRenderer {
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(<ExternalTripDetail />);
+  });
+  return tree;
+}
+
+function press(tree: ReactTestRenderer, testID: string) {
+  const onPress = tree.root.findByProps({ testID }).props.onPress as () => void;
+  act(() => onPress());
+}
+
+async function pressAsync(tree: ReactTestRenderer, testID: string) {
+  const onPress = tree.root.findByProps({ testID }).props.onPress as () => void;
+  await act(async () => {
+    onPress();
+    await flushPromises();
+  });
+}
+
+function typeText(tree: ReactTestRenderer, testID: string, value: string) {
+  const onChangeText = tree.root.findByProps({ testID }).props
+    .onChangeText as (v: string) => void;
+  act(() => onChangeText(value));
+}
+
+function textOf(tree: ReactTestRenderer, testID: string): string {
+  return tree.root
+    .findByProps({ testID })
+    .findAllByType(Text)
+    .map((n) => n.props.children as unknown)
+    .concat([tree.root.findByProps({ testID }).props.children as unknown])
+    .flat(Infinity)
+    .filter((c) => typeof c === "string" || typeof c === "number")
+    .join(" ");
+}
+
+// ── tests ─────────────────────────────────────────────────────────────────────
+
+describe("ExternalTripDetail", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockExpenseSheetProps.length = 0;
+  });
+
+  it("renders planned, actual and remaining summary numbers", () => {
+    const tree = renderDetail();
+
+    expect(textOf(tree, "external-planned-total")).toContain("₭3,000,000");
+    expect(textOf(tree, "external-actual-total")).toContain("₭3,300,000");
+    // remaining = planned - actual = -300,000 (over budget)
+    expect(textOf(tree, "external-remaining-total")).toContain("₭-300,000");
+  });
+
+  it("adds an activity with the trip id and entered name/amount", async () => {
+    const tree = renderDetail();
+
+    typeText(tree, "external-new-activity-name", "Transport");
+    typeText(tree, "external-new-activity-amount", "450000");
+
+    await pressAsync(tree, "external-add-activity");
+
+    expect(mockCreateActivity).toHaveBeenCalledWith({
+      tripId: 7,
+      data: { name: "Transport", plannedAmount: 450000 },
+    });
+    expect(mockInvalidateQueries).toHaveBeenCalled();
+  });
+
+  it("edits an activity and saves the new name + amount", async () => {
+    const tree = renderDetail();
+
+    // Enter edit mode for the "Hotel" activity (id 101).
+    press(tree, "external-edit-activity-101");
+
+    typeText(tree, "external-edit-activity-name-101", "Hotel + Resort");
+    typeText(tree, "external-edit-activity-amount-101", "3500000");
+
+    await pressAsync(tree, "external-save-activity-101");
+
+    expect(mockUpdateActivity).toHaveBeenCalledWith({
+      activityId: 101,
+      data: { name: "Hotel + Resort", plannedAmount: 3500000 },
+    });
+  });
+
+  it("deletes an activity after confirmation", async () => {
+    const tree = renderDetail();
+
+    await pressAsync(tree, "external-delete-activity-102");
+
+    expect(mockDeleteActivity).toHaveBeenCalledWith({ activityId: 102 });
+  });
+
+  it("deletes an expense after confirmation", async () => {
+    const tree = renderDetail();
+
+    await pressAsync(tree, "external-delete-expense-201");
+
+    expect(mockDeleteExpense).toHaveBeenCalledWith({ expenseId: 201 });
+  });
+
+  it("opens the expense sheet for a NEW expense via the FAB", () => {
+    const tree = renderDetail();
+
+    press(tree, "external-add-expense");
+
+    const last = mockExpenseSheetProps[mockExpenseSheetProps.length - 1];
+    expect(last.visible).toBe(true);
+    expect(last.expense).toBeNull();
+    expect(last.tripId).toBe(7);
+  });
+
+  it("opens the expense sheet for an EXISTING expense when edit is tapped", () => {
+    const tree = renderDetail();
+
+    press(tree, "external-edit-expense-201");
+
+    const last = mockExpenseSheetProps[mockExpenseSheetProps.length - 1];
+    expect(last.visible).toBe(true);
+    expect((last.expense as { id: number }).id).toBe(201);
+  });
+});

@@ -10,9 +10,12 @@ declare module "react-test-renderer" {
     readonly props: Record<string, unknown>;
     readonly type: string | React.ComponentType;
     readonly children: ReactTestInstance[];
+    readonly parent: ReactTestInstance | null;
     findByProps(props: Record<string, unknown>): ReactTestInstance;
     findAllByProps(props: Record<string, unknown>): ReactTestInstance[];
     findByType(type: React.ComponentType): ReactTestInstance;
+    findAllByType(type: React.ComponentType): ReactTestInstance[];
+    findAll(predicate: (instance: ReactTestInstance) => boolean): ReactTestInstance[];
   }
 
   interface ReactTestRenderer {
