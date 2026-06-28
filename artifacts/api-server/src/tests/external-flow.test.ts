@@ -1822,4 +1822,107 @@ describe("external-user trip flow", () => {
       expect(broken.plannedAmount).toBeNull();
     });
   });
+
+  // -------------------------------------------------------------------------
+  // Exchange-rate change mid-trip: each expense stores the rate that was in
+  // effect when it was recorded. Changing the trip's exchangeRates later must
+  // NOT restate already-recorded expenses — their amountLak/exchangeRate are
+  // frozen — while a brand-new expense picks up the updated rate. Guards
+  // against a silent restatement of an external user's historical spend.
+  // -------------------------------------------------------------------------
+
+  describe("exchange-rate change mid-trip", () => {
+    it("freezes recorded expenses' LAK while a new expense uses the updated rate", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+      const transportId = state.store.activitiesTable[0].id as number;
+
+      async function record(body: Record<string, unknown>): Promise<number> {
+        const res = await request(app)
+          .post(`/api/external/trips/${tripId}/expenses`)
+          .send(body);
+        expect(res.status).toBe(200);
+        const rows = state.store.dailyExpensesTable;
+        return rows[rows.length - 1].id as number;
+      }
+
+      // Record two expenses under the ORIGINAL trip rates (USD 20000, THB 600),
+      // each letting the server derive the rate from the trip.
+      const e1 = await record({
+        activityId: transportId,
+        category: "Taxi",
+        expenseDate: "2026-03-02",
+        amountPaid: 10,
+        currency: "USD",
+      }); // 10 * 20000 = 200000
+      const e2 = await record({
+        activityId: transportId,
+        category: "Taxi",
+        expenseDate: "2026-03-02",
+        amountPaid: 100,
+        currency: "THB",
+      }); // 100 * 600 = 60000
+
+      // --- Change the trip's exchange rates AFTER the fact. External trips have
+      // no rate-edit endpoint, so mutate the stateful store the way the running
+      // app would have persisted an updated exchangeRates list.
+      const tripRow = state.store.tripsTable.find((t) => t.id === tripId)!;
+      tripRow.exchangeRates = [
+        { currency: "USD", rate: 21000 },
+        { currency: "THB", rate: 650 },
+      ];
+
+      // Record a NEW expense after the rate change — it must use the new rate.
+      const e3 = await record({
+        activityId: transportId,
+        category: "Taxi",
+        expenseDate: "2026-03-03",
+        amountPaid: 10,
+        currency: "USD",
+      }); // 10 * 21000 = 210000 (new rate)
+
+      // Raw store: the two original rows keep their recorded rate + LAK.
+      const row1 = state.store.dailyExpensesTable.find((r) => r.id === e1)!;
+      const row2 = state.store.dailyExpensesTable.find((r) => r.id === e2)!;
+      const row3 = state.store.dailyExpensesTable.find((r) => r.id === e3)!;
+      expect(row1.exchangeRate).toBe(20000);
+      expect(row1.amountLak).toBe(200000);
+      expect(row2.exchangeRate).toBe(600);
+      expect(row2.amountLak).toBe(60000);
+      // The new row picked up the updated rate.
+      expect(row3.exchangeRate).toBe(21000);
+      expect(row3.amountLak).toBe(210000);
+
+      // --- Detail view: stored rates are echoed back, not recomputed. --------
+      const detail = await request(app).get(`/api/external/trips/${tripId}`);
+      expect(detail.status).toBe(200);
+      const { expenses, summary } = detail.body;
+      expect(expenses).toHaveLength(3);
+
+      const d1 = expenses.find((e: any) => e.id === e1);
+      const d2 = expenses.find((e: any) => e.id === e2);
+      const d3 = expenses.find((e: any) => e.id === e3);
+      expect(d1.exchangeRate).toBe(20000);
+      expect(d1.amountLak).toBe(200000);
+      expect(d2.exchangeRate).toBe(600);
+      expect(d2.amountLak).toBe(60000);
+      expect(d3.exchangeRate).toBe(21000);
+      expect(d3.amountLak).toBe(210000);
+
+      // Total reconciles to the frozen + new amounts (NOT the restated total
+      // 10*21000 + 100*650 + 10*21000 = 485000 you'd get from recomputing).
+      expect(summary.actualTotal).toBe(470000); // 200000 + 60000 + 210000
+
+      // --- List endpoint must report the same frozen total. -----------------
+      const list = await request(app).get("/api/external/trips");
+      expect(list.status).toBe(200);
+      const item = list.body.find((t: any) => t.id === tripId);
+      expect(item).toBeDefined();
+      expect(item.actualTotalLak).toBe(summary.actualTotal);
+      expect(item.actualTotalLak).toBe(470000);
+      expect(item.expenseCount).toBe(3);
+    });
+  });
 });
