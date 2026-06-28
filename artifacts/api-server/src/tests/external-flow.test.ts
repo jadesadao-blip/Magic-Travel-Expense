@@ -1572,4 +1572,197 @@ describe("external-user trip flow", () => {
       expect(item.expenseCount).toBe(expenses.length);
     });
   });
+
+  // -------------------------------------------------------------------------
+  // Resilience: malformed expense/activity rows must never corrupt the totals.
+  // The aggregation in routes/external.ts coerces amountLak/amountPaid/
+  // exchangeRate/plannedAmount with Number(); a null, empty-string or junk
+  // value would otherwise turn plannedTotal/actualTotal (and per-activity /
+  // per-category figures) into NaN. These rows are seeded directly into the
+  // store to simulate already-persisted bad data that bypassed validation.
+  // -------------------------------------------------------------------------
+
+  describe("malformed expense data degrades safely", () => {
+    function isFiniteNumber(v: unknown): boolean {
+      return typeof v === "number" && Number.isFinite(v);
+    }
+
+    it("keeps detail + list totals finite when expense rows have bad amounts", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+      const transportId = state.store.activitiesTable[0].id as number;
+
+      // One genuinely valid expense: 10 USD * 20000 = 200000 LAK on Transport.
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          activityId: transportId,
+          category: "Taxi",
+          expenseDate: "2026-03-02",
+          amountPaid: 10,
+          currency: "USD",
+        });
+
+      // Seed three malformed rows straight into the store (as if persisted by a
+      // bad migration / legacy write): null, empty-string and non-numeric junk
+      // for amountLak/amountPaid/exchangeRate.
+      state.store.dailyExpensesTable.push(
+        {
+          id: 9001,
+          tripId,
+          activityId: transportId,
+          deletedAt: null,
+          description: "Taxi",
+          expenseDate: "2026-03-03",
+          amountPaid: null,
+          currency: "USD",
+          exchangeRate: null,
+          amountLak: null,
+        },
+        {
+          id: 9002,
+          tripId,
+          activityId: null,
+          deletedAt: null,
+          description: "Misc",
+          expenseDate: "2026-03-03",
+          amountPaid: "",
+          currency: "LAK",
+          exchangeRate: "",
+          amountLak: "",
+        },
+        {
+          id: 9003,
+          tripId,
+          activityId: transportId,
+          deletedAt: null,
+          description: "Taxi",
+          expenseDate: "2026-03-04",
+          amountPaid: "not-a-number",
+          currency: "USD",
+          exchangeRate: "junk",
+          amountLak: "junk",
+        },
+      );
+
+      const detail = await request(app).get(`/api/external/trips/${tripId}`);
+      expect(detail.status).toBe(200);
+      const { activities, expenses, summary } = detail.body;
+
+      // Every per-expense numeric field is finite (bad rows coerced to 0).
+      for (const e of expenses) {
+        expect(isFiniteNumber(e.amountLak)).toBe(true);
+        expect(isFiniteNumber(e.amountPaid)).toBe(true);
+        expect(isFiniteNumber(e.exchangeRate)).toBe(true);
+      }
+
+      // Summary totals are finite and equal exactly the one valid expense — the
+      // malformed rows contribute 0, never NaN and never a skewed figure.
+      expect(isFiniteNumber(summary.plannedTotal)).toBe(true);
+      expect(isFiniteNumber(summary.actualTotal)).toBe(true);
+      expect(summary.actualTotal).toBe(200000);
+      // Planned total is the two activities' planned amounts, untouched.
+      expect(summary.plannedTotal).toBe(800000);
+
+      // Per-activity actuals stay finite; Transport = only the valid 200000.
+      for (const a of activities) {
+        expect(isFiniteNumber(a.actualLak)).toBe(true);
+      }
+      const transport = activities.find((a: any) => a.id === transportId);
+      expect(transport.actualLak).toBe(200000);
+
+      // Per-category figures are finite and reconcile to the actual total.
+      for (const c of summary.byCategory) {
+        expect(isFiniteNumber(c.actualLak)).toBe(true);
+      }
+      expect(
+        summary.byCategory.reduce((s: number, c: any) => s + c.actualLak, 0),
+      ).toBe(summary.actualTotal);
+
+      // The list endpoint must still report finite, non-NaN totals (never the
+      // NaN that an unguarded Number() coercion of a bad aggregate produces).
+      const list = await request(app).get("/api/external/trips");
+      expect(list.status).toBe(200);
+      const item = list.body.find((t: any) => t.id === tripId);
+      expect(item).toBeDefined();
+      expect(isFiniteNumber(item.plannedTotal)).toBe(true);
+      expect(isFiniteNumber(item.actualTotalLak)).toBe(true);
+      expect(isFiniteNumber(item.expenseCount)).toBe(true);
+    });
+
+    it("keeps the list endpoint's valid totals intact when rows have null amounts", async () => {
+      // Null is the only malformed value a doublePrecision column can actually
+      // hold; SQL sum() coalesces it, so the valid expense must still total.
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+      const transportId = state.store.activitiesTable[0].id as number;
+
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          activityId: transportId,
+          category: "Taxi",
+          expenseDate: "2026-03-02",
+          amountPaid: 10,
+          currency: "USD",
+        }); // 200000 LAK
+
+      // A persisted row with a null amount (e.g. legacy/partial write).
+      state.store.dailyExpensesTable.push({
+        id: 9201,
+        tripId,
+        activityId: null,
+        deletedAt: null,
+        description: "Misc",
+        expenseDate: "2026-03-03",
+        amountPaid: null,
+        currency: "LAK",
+        exchangeRate: null,
+        amountLak: null,
+      });
+
+      const list = await request(app).get("/api/external/trips");
+      expect(list.status).toBe(200);
+      const item = list.body.find((t: any) => t.id === tripId);
+      expect(item).toBeDefined();
+      expect(isFiniteNumber(item.actualTotalLak)).toBe(true);
+      expect(isFiniteNumber(item.plannedTotal)).toBe(true);
+      // The null row contributes 0; the valid expense's 200000 survives.
+      expect(item.actualTotalLak).toBe(200000);
+      expect(item.plannedTotal).toBe(800000);
+    });
+
+    it("treats a malformed activity plannedAmount as null rather than NaN", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+
+      // Seed an activity whose planned amount is junk.
+      state.store.activitiesTable.push({
+        id: 9100,
+        tripId,
+        name: "Broken Activity",
+        plannedAmount: "oops",
+      });
+
+      const detail = await request(app).get(`/api/external/trips/${tripId}`);
+      expect(detail.status).toBe(200);
+      const { activities, summary } = detail.body;
+
+      // plannedTotal excludes the malformed row, staying at the two valid
+      // activities' total (500000 + 300000) and remaining finite.
+      expect(Number.isFinite(summary.plannedTotal)).toBe(true);
+      expect(summary.plannedTotal).toBe(800000);
+
+      const broken = activities.find((a: any) => a.id === 9100);
+      expect(broken).toBeDefined();
+      // Junk planned amount is surfaced as null, not NaN.
+      expect(broken.plannedAmount).toBeNull();
+    });
+  });
 });

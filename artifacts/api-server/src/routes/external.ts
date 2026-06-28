@@ -92,6 +92,28 @@ function requireExternal(req: Request, res: Response, next: NextFunction): void 
 
 type ExchangeRate = { currency: string; rate: number };
 
+/**
+ * Coerce a stored numeric column (amountLak / amountPaid / exchangeRate) to a
+ * finite number, degrading any null, empty-string or malformed value to 0.
+ * Without this guard a single bad row would poison plannedTotal/actualTotal
+ * (and per-activity/per-category figures) with NaN.
+ */
+function toFiniteNumber(value: unknown): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
+/**
+ * Like toFiniteNumber but preserves a genuine null (e.g. an activity with no
+ * planned amount) while still rejecting malformed non-null values, which would
+ * otherwise turn plannedTotal into NaN.
+ */
+function toFiniteOrNull(value: unknown): number | null {
+  if (value == null) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
 function lakRate(currency: string, rates: ExchangeRate[]): number {
   if (!currency || currency === "LAK") return 1;
   const r = rates.find((e) => e.currency === currency);
@@ -201,7 +223,8 @@ router.get(
         .from(activitiesTable)
         .where(inArray(activitiesTable.tripId, tripIds))
         .groupBy(activitiesTable.tripId);
-      for (const row of planned) plannedMap.set(row.tripId, Number(row.total));
+      for (const row of planned)
+        plannedMap.set(row.tripId, toFiniteNumber(row.total));
 
       const actual = await db
         .select({
@@ -218,8 +241,8 @@ router.get(
         )
         .groupBy(dailyExpensesTable.tripId);
       for (const row of actual) {
-        actualMap.set(row.tripId, Number(row.total));
-        countMap.set(row.tripId, Number(row.count));
+        actualMap.set(row.tripId, toFiniteNumber(row.total));
+        countMap.set(row.tripId, toFiniteNumber(row.count));
       }
     }
 
@@ -299,7 +322,7 @@ router.get(
     let actualTotal = 0;
 
     const expenses = expenseRows.map((e) => {
-      const amountLak = Number(e.amountLak);
+      const amountLak = toFiniteNumber(e.amountLak);
       actualTotal += amountLak;
       if (e.activityId != null) {
         actualByActivity.set(
@@ -320,9 +343,9 @@ router.get(
           e.activityId != null ? (activityName.get(e.activityId) ?? null) : null,
         category,
         expenseDate: e.expenseDate,
-        amountPaid: Number(e.amountPaid),
+        amountPaid: toFiniteNumber(e.amountPaid),
         currency: e.currency,
-        exchangeRate: Number(e.exchangeRate),
+        exchangeRate: toFiniteNumber(e.exchangeRate),
         amountLak,
         remark: e.remark ?? null,
         attachments: attMap.get(e.id) ?? [],
@@ -331,7 +354,7 @@ router.get(
 
     let plannedTotal = 0;
     const activitiesOut = activities.map((a) => {
-      const planned = a.plannedAmount != null ? Number(a.plannedAmount) : null;
+      const planned = toFiniteOrNull(a.plannedAmount);
       if (planned != null) plannedTotal += planned;
       return {
         id: a.id,
@@ -344,7 +367,7 @@ router.get(
 
     const byActivity = activities.map((a) => ({
       key: a.name,
-      plannedAmount: a.plannedAmount != null ? Number(a.plannedAmount) : null,
+      plannedAmount: toFiniteOrNull(a.plannedAmount),
       actualLak: actualByActivity.get(a.id) ?? 0,
     }));
 
