@@ -36,9 +36,45 @@ import { requireAuth } from "../lib/auth";
 import { isExternalUser } from "../constants/external";
 import { generateTripCode } from "../lib/tripCode";
 import { toDateOnly } from "../lib/dates";
-import { parseUploadOwnerId } from "../lib/objectStorage";
+import {
+  parseUploadOwnerId,
+  ObjectStorageService,
+  ObjectNotFoundError,
+} from "../lib/objectStorage";
 
 const router: IRouter = Router();
+
+const objectStorage = new ObjectStorageService();
+
+type AttachmentInput = { fileType: string; fileUrl: string };
+
+/**
+ * Keep only attachments that (a) live under the caller's own upload prefix and
+ * (b) actually have a backing object in storage. Ownership alone is not enough:
+ * a client can craft `/objects/uploads/<theirId>/<uuid>` for an object that was
+ * never uploaded, which would persist a dangling attachment that 404s in the
+ * detail/receipt viewer. We confirm existence here so broken links are dropped
+ * before they ever reach the database.
+ */
+async function keepBackedOwnedAttachments(
+  attachments: AttachmentInput[],
+  ownerId: number,
+): Promise<AttachmentInput[]> {
+  const owned = attachments.filter(
+    (a) => parseUploadOwnerId(a.fileUrl) === ownerId,
+  );
+  const backed: AttachmentInput[] = [];
+  for (const a of owned) {
+    try {
+      await objectStorage.getObjectEntityFile(a.fileUrl);
+      backed.push(a);
+    } catch (err) {
+      if (err instanceof ObjectNotFoundError) continue;
+      throw err;
+    }
+  }
+  return backed;
+}
 
 /**
  * Gate every external route behind the external-user check. External accounts
@@ -535,8 +571,9 @@ router.post(
       .returning();
 
     if (data.attachments && data.attachments.length > 0) {
-      const safe = data.attachments.filter(
-        (a) => parseUploadOwnerId(a.fileUrl) === req.appUser!.id,
+      const safe = await keepBackedOwnedAttachments(
+        data.attachments,
+        req.appUser!.id,
       );
       if (safe.length > 0) {
         await db.insert(attachmentsTable).values(
@@ -632,8 +669,9 @@ router.patch(
       await db
         .delete(attachmentsTable)
         .where(eq(attachmentsTable.expenseId, existing.id));
-      const safe = data.attachments.filter(
-        (a) => parseUploadOwnerId(a.fileUrl) === req.appUser!.id,
+      const safe = await keepBackedOwnedAttachments(
+        data.attachments,
+        req.appUser!.id,
       );
       if (safe.length > 0) {
         await db.insert(attachmentsTable).values(

@@ -60,6 +60,10 @@ const state = vi.hoisted(() => ({
     attachmentsTable: [] as Row[],
   } as Record<string, Row[]>,
   seq: {} as Record<string, number>,
+  // Upload object paths that should be treated as missing from storage (no
+  // backing object). Anything NOT in this set is considered to exist, so the
+  // pre-existing attachment tests keep passing unchanged.
+  missingObjects: new Set<string>(),
 }));
 
 // ---------------------------------------------------------------------------
@@ -100,6 +104,37 @@ vi.mock("../lib/perDiemExpenseGenerator", () => ({
   generatePerDiemExpenses: vi.fn(async () => 0),
   deletePerDiemExpenses: vi.fn(async () => 0),
 }));
+
+// Object storage is faked: parseUploadOwnerId keeps the real owner-prefix
+// parsing, while ObjectStorageService.getObjectEntityFile reports an object as
+// missing only when its path was added to state.missingObjects. This lets the
+// attachment tests exercise the "owner-scoped path but no real object" case
+// without touching GCS.
+vi.mock("../lib/objectStorage", () => {
+  class ObjectNotFoundError extends Error {
+    constructor() {
+      super("Object not found");
+      this.name = "ObjectNotFoundError";
+    }
+  }
+  return {
+    ObjectNotFoundError,
+    parseUploadOwnerId: (objectPath: string): number | null => {
+      const match = objectPath.match(/^\/objects\/uploads\/(\d+)\//);
+      if (!match) return null;
+      const id = Number(match[1]);
+      return Number.isInteger(id) ? id : null;
+    },
+    ObjectStorageService: class {
+      async getObjectEntityFile(objectPath: string): Promise<unknown> {
+        if (state.missingObjects.has(objectPath)) {
+          throw new ObjectNotFoundError();
+        }
+        return {};
+      }
+    },
+  };
+});
 
 // --- drizzle-orm marker mock ------------------------------------------------
 // The router builds queries with these helpers; we capture enough structure to
@@ -446,6 +481,7 @@ describe("external-user trip flow", () => {
     state.store.dailyExpensesTable = [];
     state.store.attachmentsTable = [];
     state.seq = {};
+    state.missingObjects.clear();
     asExternal();
   });
 
@@ -700,6 +736,34 @@ describe("external-user trip flow", () => {
       const res = await request(app).get(`/api/external/trips/${tripId}`);
       const [exp] = res.body.expenses;
       expect(exp.attachments).toHaveLength(0);
+    });
+
+    it("drops an owner-scoped attachment that has no backing object on create", async () => {
+      const tripId = await createTrip();
+      // Owner-scoped path, but the object was never uploaded to storage.
+      state.missingObjects.add("/objects/uploads/1/ghost.jpg");
+
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Hotel",
+          expenseDate: "2026-03-02",
+          amountPaid: 100000,
+          currency: "LAK",
+          attachments: [
+            // Backed object — keep it.
+            { fileType: "image", fileUrl: "/objects/uploads/1/real.jpg" },
+            // Owner-scoped but never uploaded — must be dropped, not persisted.
+            { fileType: "image", fileUrl: "/objects/uploads/1/ghost.jpg" },
+          ],
+        });
+
+      // Only the backed object survives — no dangling attachment is stored.
+      expect(state.store.attachmentsTable).toHaveLength(1);
+      const res = await request(app).get(`/api/external/trips/${tripId}`);
+      const [exp] = res.body.expenses;
+      expect(exp.attachments).toHaveLength(1);
+      expect(exp.attachments[0].fileUrl).toBe("/objects/uploads/1/real.jpg");
     });
   });
 
@@ -1012,6 +1076,52 @@ describe("external-user trip flow", () => {
       const detail = await request(app).get(`/api/external/trips/${tripId}`);
       const [exp] = detail.body.expenses;
       expect(exp.attachments).toHaveLength(0);
+    });
+
+    it("drops an owner-scoped attachment that has no backing object on edit", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Hotel",
+          expenseDate: "2026-03-02",
+          amountPaid: 100000,
+          currency: "LAK",
+          attachments: [
+            { fileType: "image", fileUrl: "/objects/uploads/1/old.jpg" },
+          ],
+        });
+      const expense = state.store.dailyExpensesTable[0];
+      expect(state.store.attachmentsTable).toHaveLength(1);
+
+      // Owner-scoped path, but the object was never uploaded to storage.
+      state.missingObjects.add("/objects/uploads/1/ghost.jpg");
+
+      const res = await request(app)
+        .patch(`/api/external/expenses/${expense.id}`)
+        .send({
+          attachments: [
+            // Backed object — keep it.
+            { fileType: "image", fileUrl: "/objects/uploads/1/new.jpg" },
+            // Owner-scoped but never uploaded — must be dropped.
+            { fileType: "image", fileUrl: "/objects/uploads/1/ghost.jpg" },
+          ],
+        });
+
+      expect(res.status).toBe(200);
+      // The old receipt was replaced; only the backed new object persists.
+      expect(state.store.attachmentsTable).toHaveLength(1);
+      expect(state.store.attachmentsTable[0].fileUrl).toBe(
+        "/objects/uploads/1/new.jpg",
+      );
+
+      const detail = await request(app).get(`/api/external/trips/${tripId}`);
+      const [exp] = detail.body.expenses;
+      expect(exp.attachments).toHaveLength(1);
+      expect(exp.attachments[0].fileUrl).toBe("/objects/uploads/1/new.jpg");
     });
 
     it("clears all receipts when an empty attachments array is sent", async () => {
