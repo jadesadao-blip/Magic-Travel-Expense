@@ -590,4 +590,94 @@ describe("spentByCategories", () => {
     expect(result.get(201)).toBe(500000);
     expect(result.get(202)).toBe(400000);
   });
+
+  // -------------------------------------------------------------------------
+  // Renamed traveller / name-divergence: the per-diem budget row's sub-item is
+  // a NAME SNAPSHOT taken at generation time, while attribution resolves the
+  // current name via participant_user_id → the trip's live participant snapshot.
+  // If a traveller is renamed AFTER per-diem generation the two diverge, so the
+  // name match fails and the expense folds back onto its stored category_id.
+  //
+  // Outcome depends on WHICH row the expense was stamped onto:
+  //   - filed under its OWN per-diem row (the normal case): the fallback lands
+  //     on exactly the right row, so the budget stays correct even though the
+  //     name no longer matches — a diagnostic is still logged for visibility;
+  //   - mis-stamped onto another traveller's row (legacy data): the fallback
+  //     can no longer rescue it, so it stays on the wrong row. This documents
+  //     the known limitation; the warning is the signal that it needs a fix.
+  // Either way the category-NAME total is preserved.
+  // -------------------------------------------------------------------------
+
+  it("keeps a renamed traveller's per-diem on the right row when the expense is filed under its own row", async () => {
+    // Budget row 102 was generated when the traveller was "Ms Noy · 70%"; she
+    // has since been renamed to "Ms Noy Phimmasone". The expense is correctly
+    // filed under its own row (102). The current name no longer matches the
+    // snapshot, so attribution falls back to the stored category_id — which is
+    // 102, i.e. exactly the right row — and warns about the divergence.
+    state.tripParticipants = [
+      { userId: 1, userName: "President Khamla" },
+      { userId: 2, userName: "Ms Noy Phimmasone" },
+    ];
+    state.catRows = [
+      cat(101, "II. ອັດຕາກິນ", "President Khamla"),
+      cat(102, "II. ອັດຕາກິນ", "Ms Noy · 70%"),
+    ];
+    state.expenseRows = [
+      exp({ categoryId: 101, amountLak: 900000, participantUserId: 1 }),
+      exp({ categoryId: 102, amountLak: 630000, participantUserId: 2 }),
+    ];
+    const result = await spentByCategories(1);
+    // The renamed traveller's per-diem still counts against HER own row...
+    expect(result.get(101)).toBe(900000);
+    expect(result.get(102)).toBe(630000);
+    // Category-name total preserved.
+    expect((result.get(101) ?? 0) + (result.get(102) ?? 0)).toBe(1530000);
+    // ...but the name divergence is surfaced rather than silent.
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    const [ctx, msg] = (logger.warn as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(ctx).toMatchObject({
+      tripId: 1,
+      categoryId: 102,
+      participantUserId: 2,
+      userName: "Ms Noy Phimmasone",
+    });
+    expect(String(msg)).toContain("matched no traveller budget row");
+  });
+
+  it("documents that a renamed traveller's mis-stamped per-diem stays on the wrong row (the fallback cannot rescue it)", async () => {
+    // Legacy data: traveller 2's per-diem was mis-stamped onto the president's
+    // row (101) instead of her own (102). Normally read-time attribution would
+    // move it back via participant_user_id → name, but she was renamed after
+    // generation, so the snapshot "Ms Noy · 70%" no longer matches her current
+    // name. Attribution can no longer rescue it, so it folds back onto the
+    // stored (wrong) category_id 101 and warns.
+    state.tripParticipants = [
+      { userId: 1, userName: "President Khamla" },
+      { userId: 2, userName: "Ms Noy Phimmasone" },
+    ];
+    state.catRows = [
+      cat(101, "II. ອັດຕາກິນ", "President Khamla"),
+      cat(102, "II. ອັດຕາກິນ", "Ms Noy · 70%"),
+    ];
+    state.expenseRows = [
+      exp({ categoryId: 101, amountLak: 900000, participantUserId: 1 }),
+      exp({ categoryId: 101, amountLak: 630000, participantUserId: 2 }),
+    ];
+    const result = await spentByCategories(1);
+    // Her per-diem stays stacked on the president's row (the known limitation)...
+    expect(result.get(101)).toBe(1530000);
+    expect(result.get(102)).toBeUndefined();
+    // ...but the category-NAME total is still preserved...
+    expect((result.get(101) ?? 0) + (result.get(102) ?? 0)).toBe(1530000);
+    // ...and the divergence that caused it is surfaced as a warning.
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    const [ctx, msg] = (logger.warn as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(ctx).toMatchObject({
+      tripId: 1,
+      categoryId: 101,
+      participantUserId: 2,
+      userName: "Ms Noy Phimmasone",
+    });
+    expect(String(msg)).toContain("matched no traveller budget row");
+  });
 });
