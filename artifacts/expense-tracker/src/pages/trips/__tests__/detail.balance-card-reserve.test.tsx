@@ -553,3 +553,131 @@ describe("TripDetail — ຄົງເຫຼືອ remaining card reconciles acro
     );
   });
 });
+
+/* ──────────────────────────────────────────────────────────────────────────
+ * Auto-generated reserve spend must NOT draw down the remaining-balance card.
+ *
+ * No advance-cash (ເງິນແຮ / "V."-prefixed) expense is auto-generated today, but
+ * the reserve ledger (tripLedger.ts) and the card's per-currency breakdown both
+ * already EXCLUDE auto-generated rows, while the card's LAK total historically
+ * summed a category's full spentAmount (which would include an auto-generated
+ * row). If a future per-diem / generation change ever created an auto-generated
+ * advance-cash expense, the LAK total would over-count it and silently diverge
+ * from the breakdown.
+ *
+ * Decided behavior: auto-generated reserve spend does NOT draw down the reserve
+ * float (it is paid from its own allocation, like every auto per-diem). The card
+ * total now backs auto-generated reserve spend out of the per-category sum so it
+ * stays in lockstep with the breakdown and the ledger regardless of origin.
+ * ────────────────────────────────────────────────────────────────────────── */
+
+// Reserve LAK: 10M allocated; category spentAmount = 2M manual + 1M auto = 3M.
+const AG_RESERVE_LAK_ALLOC = 10_000_000;
+const AG_RESERVE_LAK_MANUAL = 2_000_000;
+const AG_RESERVE_LAK_AUTO = 1_000_000;
+const AG_RESERVE_LAK_CAT_SPENT = AG_RESERVE_LAK_MANUAL + AG_RESERVE_LAK_AUTO; // 3M
+// Reserve USD: 1,000 allocated; 300 manual spend (≈ 6M LAK).
+const AG_RESERVE_USD_ALLOC = 1_000;
+const AG_RESERVE_USD_ALLOC_LAK = AG_RESERVE_USD_ALLOC * USD_RATE; // 20M
+const AG_RESERVE_USD_SPENT = 300;
+const AG_RESERVE_USD_SPENT_LAK = AG_RESERVE_USD_SPENT * USD_RATE; // 6M
+
+function makeAutoGenReserveTrip() {
+  return {
+    id: 42,
+    tripName: "Auto-Generated Reserve Trip",
+    status: "ACTIVE",
+    startDate: "2026-01-15",
+    endDate: "2026-01-20",
+    destination: null,
+    projectCode: null,
+    planEdited: false,
+    ownerId: 1,
+    baseCurrency: "LAK",
+    totalBudget: 40_000_000,
+    totalSpent:
+      AG_RESERVE_LAK_CAT_SPENT + AG_RESERVE_USD_SPENT_LAK + 3_000_000 + 1_000_000,
+    noBillLimitLak: null,
+    categories: [
+      // Reserve LAK category spentAmount INCLUDES the auto-generated row (3M).
+      makeCategoryCur(1, RESERVE, "LAK", AG_RESERVE_LAK_ALLOC, AG_RESERVE_LAK_ALLOC, AG_RESERVE_LAK_CAT_SPENT),
+      makeCategoryCur(2, RESERVE, "USD", AG_RESERVE_USD_ALLOC, AG_RESERVE_USD_ALLOC_LAK, AG_RESERVE_USD_SPENT_LAK),
+      makeCategoryCur(3, FLIGHT, "LAK", 5_000_000, 5_000_000, 3_000_000),
+    ],
+    participants: [],
+    exchangeRates: [{ currency: "USD", rate: USD_RATE }],
+    myRole: "OWNER",
+  };
+}
+
+const AG_TIMELINE = [
+  {
+    dayNumber: 1,
+    date: "2026-01-15",
+    totalLak:
+      AG_RESERVE_LAK_CAT_SPENT + AG_RESERVE_USD_SPENT_LAK + 3_000_000 + 1_000_000,
+    dailyBudget: 8_000_000,
+    expenses: [
+      makeExpenseCur(101, 1, RESERVE, "LAK", AG_RESERVE_LAK_MANUAL, AG_RESERVE_LAK_MANUAL, false), // manual reserve
+      makeExpenseCur(102, 1, RESERVE, "LAK", AG_RESERVE_LAK_AUTO, AG_RESERVE_LAK_AUTO, true), // AUTO reserve
+      makeExpenseCur(103, 2, RESERVE, "USD", AG_RESERVE_USD_SPENT, AG_RESERVE_USD_SPENT_LAK, false), // manual reserve
+      makeExpenseCur(104, 3, FLIGHT, "LAK", 3_000_000, 3_000_000, false), // non-reserve
+      makeExpenseCur(105, null, PERDIEM, "LAK", 1_000_000, 1_000_000, true), // auto per-diem
+    ],
+  },
+];
+
+/** Reserve ledger built from the SAME fixtures — it already excludes auto rows. */
+function agLedger() {
+  return buildTripLedger({
+    advanceByCurrency: [
+      { currency: "LAK", amount: AG_RESERVE_LAK_ALLOC },
+      { currency: "USD", amount: AG_RESERVE_USD_ALLOC },
+    ],
+    exchangeLogs: [],
+    timeline: AG_TIMELINE as never,
+    tripStartDate: "2026-01-15",
+  });
+}
+
+describe("TripDetail — auto-generated reserve spend does not desync the ຄົງເຫຼືອ card", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseGetTrip.mockReturnValue({ data: makeAutoGenReserveTrip(), isLoading: false });
+    mockUseGetTripTimeline.mockReturnValue({ data: AG_TIMELINE, isLoading: false });
+  });
+
+  it("the ledger ignores the auto-generated reserve row", () => {
+    const ledger = agLedger();
+    // Manual reserve spend only: LAK 2M out (auto 1M ignored), USD 300 out.
+    expect(ledger.balances.LAK).toBe(AG_RESERVE_LAK_ALLOC - AG_RESERVE_LAK_MANUAL); // 8M
+    expect(ledger.balances.USD).toBe(AG_RESERVE_USD_ALLOC - AG_RESERVE_USD_SPENT); // 700
+  });
+
+  it("per-currency breakdown matches the ledger (auto reserve row excluded)", () => {
+    render(<TripDetail />);
+    const card = within(balanceCard());
+    const ledger = agLedger();
+
+    expect(card.getByTestId("card-balance-LAK")).toHaveTextContent(
+      fmtCompact(ledger.balances.LAK), // 8.0M₭ — auto 1M did NOT draw it down
+    );
+    expect(card.getByTestId("card-balance-USD")).toHaveTextContent(
+      `${fmtFcy(ledger.balances.USD, "USD")} USD`,
+    );
+  });
+
+  it("the card LAK total still equals the per-currency breakdown rolled up", () => {
+    render(<TripDetail />);
+    const card = within(balanceCard());
+
+    // If the auto-generated reserve row were (wrongly) subtracted from the LAK
+    // total, this would roll up to 21M while the breakdown stays at 22M — the
+    // exact silent divergence this test guards against.
+    const rolledLak = rollUpToLak(agLedger().balances); // 8M + 700*20000 = 22M
+    expect(card.getByText(new RegExp(`≈\\s*${fmtCompact(rolledLak)}`))).toBeInTheDocument();
+    expect(card.getByTestId("card-balance-total")).toHaveTextContent(
+      `${fmtFcy(rolledLak / USD_RATE, "USD")} USD`,
+    );
+  });
+});
