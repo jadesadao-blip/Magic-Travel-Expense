@@ -23,22 +23,3 @@ export function statusColor(
       return colors.mutedForeground;
   }
 }
-
-export function statusLabel(status: string): string {
-  switch (status) {
-    case "DRAFT":
-      return "ຮ່າງ";
-    case "ACTIVE":
-      return "ກຳລັງເດີນທາງ";
-    case "SUBMITTED":
-      return "ລໍຖ້າອະນຸມັດ";
-    case "APPROVED":
-      return "ລໍຖ້າສະສາງ";
-    case "CLEARED":
-      return "ສະສາງສຳເລັດ";
-    case "REJECTED":
-      return "ຕ້ອງແກ້ໄຂ";
-    default:
-      return status;
-  }
-}

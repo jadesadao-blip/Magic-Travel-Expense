@@ -1,11 +1,11 @@
 /**
- * Lao strings for the external (activities-based) user experience.
+ * Strings for the external (activities-based) user experience.
  *
  * External users plan trips around free-typed activities and log expenses
  * against them, with a planned-vs-actual summary. They never see the
  * employee per-diem / approval / settlement flows.
  */
-export const external = {
+export const externalLo = {
   // List screen
   listTitle: "ການເດີນທາງ",
   listSubtitle: "ວາງແຜນ ແລະ ບັນທຶກຄ່າໃຊ້ຈ່າຍຕາມກິດຈະກຳ",
@@ -93,4 +93,99 @@ export const external = {
   errorAmount: "ກະລຸນາໃສ່ຈຳນວນເງິນ",
   errorRate: "ອັດຕາແລກປ່ຽນບໍ່ຖືກຕ້ອງ",
   saveFailed: "ບັນທຶກບໍ່ສຳເລັດ",
-} as const;
+};
+
+export type ExternalStrings = typeof externalLo;
+
+export const externalEn: ExternalStrings = {
+  // List screen
+  listTitle: "Trips",
+  listSubtitle: "Plan and log expenses by activity",
+  newTrip: "New",
+  emptyTitle: "No trips yet",
+  emptySubtitle: "Get started by creating a new trip",
+  createTrip: "Create trip",
+  loadFailedTitle: "Failed to load",
+  loadFailedMessage: "Something went wrong, please try again",
+  retry: "Retry",
+  planned: "Planned",
+  actual: "Actual",
+  actualCount: (n: number) => `Actual (${n})`,
+  signOut: "Sign out",
+  signOutMessage: "Are you sure?",
+  signOutConfirm: "Sign out",
+  cancel: "Cancel",
+
+  // New trip screen
+  newTitle: "Create a new trip",
+  back: "Back",
+  nameLabel: "Trip name *",
+  namePlaceholder: "e.g. Meeting in Bangkok",
+  destinationLabel: "Destination",
+  destinationPlaceholder: "Destination (optional)",
+  startDateLabel: "Start date *",
+  endDateLabel: "End date *",
+  datePlaceholder: "YYYY-MM-DD",
+  activitiesTitle: "Activities",
+  activitiesSubtitle: "Add activities and planned budgets (optional)",
+  addActivity: "Add",
+  activityNamePlaceholder: "Activity name",
+  activityBudgetPlaceholder: "Budget (₭)",
+  errorNameRequired: "Please enter a trip name",
+  errorDateRequired: "Please choose the dates",
+  errorCreateFailed: "Could not create the trip",
+  errorTitle: "Error",
+
+  // Detail screen
+  notFound: "Trip not found",
+  addExpense: "Log expense",
+  remaining: "Remaining",
+  activitiesPlanVsActual: "Activities (planned vs actual)",
+  noActivities: "No activities yet",
+  planLabel: "Planned",
+  actualLabel: "Actual",
+  addActivityPlaceholder: "Add activity",
+  budgetPlaceholder: "Budget",
+  expensesTitle: (n: number) => `Expenses (${n})`,
+  noExpenses: "No expenses yet",
+  deleteActivityConfirm: "Delete this activity? Related expenses will remain.",
+  deleteExpenseConfirm: "Delete this expense?",
+  delete: "Delete",
+  addFailed: "Could not add",
+  editFailed: "Could not edit",
+  deleteFailed: "Could not delete",
+
+  // Expense sheet
+  editExpenseTitle: "Edit expense",
+  addExpenseTitle: "Log expense",
+  scanReceipt: "Scan receipt",
+  attachFile: "Attach file",
+  scanning: "Scanning...",
+  uploading: "Uploading...",
+  scanSuccess: "Scan successful",
+  scanFailed: "Scan failed, please enter the details manually",
+  uploadFailed: "Upload failed",
+  maxAttachments: (n: number) => `Up to ${n} file(s) can be attached`,
+  cameraPermissionTitle: "Permission denied",
+  cameraPermissionMessage: "Please allow camera access",
+  categoryLabel: "Category *",
+  categoryPlaceholder: "e.g. Meals, Taxi",
+  activityLabel: "Activity",
+  noActivityOption: "— None —",
+  dateLabel: "Date *",
+  amountLabel: "Amount *",
+  currencyLabel: "Currency",
+  rateLabel: (currency: string) => `Exchange rate (1 ${currency} = ? ₭)`,
+  totalLak: "Total (kip)",
+  remarkLabel: "Remark",
+  remarkPlaceholder: "(optional)",
+  save: "Save",
+  saveEdit: "Save changes",
+  errorCategory: "Please enter a category",
+  errorAmount: "Please enter an amount",
+  errorRate: "Invalid exchange rate",
+  saveFailed: "Could not save",
+};
+
+/** Backward-compatible default export (Lao). */
+export const external = externalLo;

@@ -34,7 +34,7 @@ import { todayString } from "@/utils/date";
 import { withInFlightGuard } from "@/utils/withInFlightGuard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
-import { external as t } from "@/constants/strings/external";
+import { useI18n } from "@/i18n";
 
 const CURRENCY_OPTIONS = [
   "LAK", "THB", "USD", "VND", "CNY", "EUR", "SGD", "KRW", "JPY", "MYR", "GBP",
@@ -80,6 +80,7 @@ export function ExternalExpenseSheet({
   onClose,
 }: Props) {
   const colors = useColors();
+  const t = useI18n().t.external;
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const s = makeStyles(colors);

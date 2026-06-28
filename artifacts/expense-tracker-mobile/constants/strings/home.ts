@@ -1,5 +1,5 @@
 /** Trips list / home screen (`app/(home)/(tabs)/index.tsx`). */
-export const home = {
+export const homeLo = {
   title: "ການເດີນທາງ",
   filters: {
     all: "ທັງໝົດ",
@@ -69,3 +69,79 @@ export const home = {
   paymentMethodTitle: "ເລືອກວິທີການຈ່າຍເງິນ",
   paymentSheetOptions: ["ຍົກເລີກ", "ເງິນສົດ", "ໂອນທະນາຄານ", "ຫັກເງິນເດືອນ"],
 };
+
+export type HomeStrings = typeof homeLo;
+
+export const homeEn: HomeStrings = {
+  title: "Trips",
+  filters: {
+    all: "All",
+    active: "Active",
+    submitted: "Pending",
+    approved: "Approved",
+    cleared: "Done",
+  },
+  statusLabels: {
+    DRAFT: "Draft",
+    ACTIVE: "Active",
+    SUBMITTED: "Pending approval",
+    APPROVED: "Approved",
+    CLEARED: "Cleared",
+    REJECTED: "Returned",
+  },
+  paymentOptions: {
+    cash: "Cash",
+    bankTransfer: "Bank transfer",
+    salaryDeduction: "Salary deduction",
+  },
+  cardStatus: {
+    draft: "Draft",
+    active: "Active",
+    submitted: "Pending approval",
+    approved: "Pending clearing",
+    cleared: "Cleared",
+    rejected: "Needs revision",
+  },
+  remainingOver: (amount: string) => `${amount} over budget`,
+  remainingLeft: (amount: string) => `${amount} remaining`,
+  over: "Over",
+  ofBudget: "of budget",
+  approve: "Approve",
+  reject: "Return",
+  clear: "Clear",
+  overBudgetCategory: (categoryName: string) => `Over budget · ${categoryName}`,
+  overBudget: "Over budget",
+  emptyTitle: "No trips yet",
+  emptySubtitle: "Tap + to create a new trip",
+  fab: "New",
+  greeting: "Hello",
+  notificationsA11y: "Notifications",
+  summaryTitle: "Total spent",
+  summaryActive: "Active",
+  summaryPending: "Pending",
+  summaryOver: "Over budget",
+  pendingBanner: (n: number) => `${n} item(s) awaiting your action`,
+  pendingBannerCta: "View",
+  quickNewTrip: "New",
+  quickApprovals: "Approvals",
+  quickReports: "Reports",
+  quickProfile: "Profile",
+  recentTripsTitle: "Recent trips",
+  roleLabels: {
+    EMPLOYEE: "Employee",
+    MANAGER: "Manager",
+    PRESIDENT: "President",
+    FINANCE: "Finance",
+    ADMIN: "Admin",
+    SUPER_ADMIN: "Super Admin",
+  } as Record<string, string>,
+  rejectReasonTitle: "Reason for returning",
+  rejectReasonPrompt: "Enter a reason (optional)",
+  rejectNotePlaceholder: "Reason...",
+  cancel: "Cancel",
+  paymentMethodTitle: "Choose a payment method",
+  paymentSheetOptions: ["Cancel", "Cash", "Bank transfer", "Salary deduction"],
+};
+
+/** Backward-compatible default export (Lao). */
+export const home = homeLo;

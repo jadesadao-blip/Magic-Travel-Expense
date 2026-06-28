@@ -26,7 +26,7 @@ import { showAlert, showConfirm } from "@/utils/alert";
 import { ExternalExpenseSheet } from "@/components/ExternalExpenseSheet";
 import { useColors } from "@/hooks/useColors";
 import { parseLocalDate } from "@/utils/date";
-import { external as t } from "@/constants/strings/external";
+import { useI18n } from "@/i18n";
 
 function fmtLak(n: number): string {
   return `₭${Math.round(n).toLocaleString("en-US")}`;
@@ -44,6 +44,7 @@ function fmtDate(d: string): string {
 
 export default function ExternalTripDetail() {
   const colors = useColors();
+  const t = useI18n().t.external;
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const queryClient = useQueryClient();

@@ -1,5 +1,5 @@
 /** Batch export screen (`app/(home)/batch-export.tsx`). */
-export const batchExport = {
+export const batchExportLo = {
   title: "ສົ່ງອອກລວມ",
   subtitle: "ດາວໂຫຼດ Excel ຫຼາຍການເດີນທາງພ້ອມກັນ",
   noAccessTitle: "ບໍ່ມີສິດເຂົ້າເຖິງ",
@@ -36,3 +36,46 @@ export const batchExport = {
   statusCleared: "ສະສາງສຳເລັດ",
   statusRejected: "ຕ້ອງແກ້ໄຂ",
 };
+
+export type BatchExportStrings = typeof batchExportLo;
+
+export const batchExportEn: BatchExportStrings = {
+  title: "Batch export",
+  subtitle: "Download Excel for several trips at once",
+  noAccessTitle: "No access",
+  noAccessMessage: "This page is for Finance and Admin only",
+  back: "Back",
+  dateRange: "Date range (optional)",
+  fromDate: "From date",
+  toDate: "To date",
+  datePlaceholder: "YYYY-MM-DD",
+  statusFilter: "Status (optional — none selected = all)",
+  allStatuses: "All statuses",
+  allDates: "All time",
+  start: "Start",
+  now: "Now",
+  checking: "Checking...",
+  previewError: "Could not load preview",
+  trips: "Trips",
+  expenses: "Expenses",
+  zeroTrips: "No trips match the filters — adjust the filters before downloading",
+  downloadExcel: "Download Excel",
+  downloadPdf: "Download PDF",
+  generating: "Generating...",
+  exportSuccessTitle: "Done",
+  exportWebMessage: "Excel download is available on the web version",
+  pdfWebMessage: "PDF download is available on the web version",
+  exportErrorTitle: "Error",
+  exportErrorMessage: "Download failed, please try again",
+  pdfZeroTripsMessage: "No trips match the filters",
+  exportSaving: "Saving...",
+  statusDraft: "Draft",
+  statusActive: "Active",
+  statusSubmitted: "Pending approval",
+  statusApproved: "Pending clearing",
+  statusCleared: "Cleared",
+  statusRejected: "Needs revision",
+};
+
+/** Backward-compatible default export (Lao). */
+export const batchExport = batchExportLo;

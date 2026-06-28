@@ -19,7 +19,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { showAlert } from "@/utils/alert";
 import { useColors } from "@/hooks/useColors";
-import { batchExport } from "@/constants/strings/batchExport";
+import { useI18n } from "@/i18n";
 
 interface ExportPreview {
   tripCount: number;
@@ -27,15 +27,6 @@ interface ExportPreview {
   dateRange: { from: string | null; to: string | null };
   statuses: string[];
 }
-
-const TRIP_STATUSES: { value: string; label: string }[] = [
-  { value: "DRAFT", label: batchExport.statusDraft },
-  { value: "ACTIVE", label: batchExport.statusActive },
-  { value: "SUBMITTED", label: batchExport.statusSubmitted },
-  { value: "APPROVED", label: batchExport.statusApproved },
-  { value: "CLEARED", label: batchExport.statusCleared },
-  { value: "REJECTED", label: batchExport.statusRejected },
-];
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -73,6 +64,15 @@ function formatDateInput(text: string): string {
 
 export default function BatchExportScreen() {
   const colors = useColors();
+  const batchExport = useI18n().t.batchExport;
+  const TRIP_STATUSES: { value: string; label: string }[] = [
+    { value: "DRAFT", label: batchExport.statusDraft },
+    { value: "ACTIVE", label: batchExport.statusActive },
+    { value: "SUBMITTED", label: batchExport.statusSubmitted },
+    { value: "APPROVED", label: batchExport.statusApproved },
+    { value: "CLEARED", label: batchExport.statusCleared },
+    { value: "REJECTED", label: batchExport.statusRejected },
+  ];
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { getToken } = useAuth();

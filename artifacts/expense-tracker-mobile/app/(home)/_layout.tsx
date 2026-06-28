@@ -4,11 +4,13 @@ import { type Href, Redirect, Stack, useSegments } from "expo-router";
 import { useEffect } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { useColors } from "@/hooks/useColors";
+import { useI18n } from "@/i18n";
 
 export default function HomeLayout() {
   const { isSignedIn, isLoaded, getToken } = useAuth();
   const colors = useColors();
   const segments = useSegments();
+  const nav = useI18n().t.nav;
 
   useEffect(() => {
     setAuthTokenGetter(() => getToken());
@@ -53,16 +55,16 @@ export default function HomeLayout() {
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen
         name="trip/new"
-        options={{ title: "ການເດີນທາງໃໝ່", presentation: "modal" }}
+        options={{ title: nav.tripNew, presentation: "modal" }}
       />
       <Stack.Screen name="trip/[id]" options={{ title: "" }} />
-      <Stack.Screen name="trip/exchange-log" options={{ title: "ບັນທຶກແລກເງິນ" }} />
-      <Stack.Screen name="trip/summary" options={{ title: "ສະຫຼຸບ" }} />
-      <Stack.Screen name="batch-export" options={{ title: "ສົ່ງອອກລວມ" }} />
+      <Stack.Screen name="trip/exchange-log" options={{ title: nav.exchangeLog }} />
+      <Stack.Screen name="trip/summary" options={{ title: nav.summary }} />
+      <Stack.Screen name="batch-export" options={{ title: nav.batchExport }} />
       <Stack.Screen name="external/index" options={{ headerShown: false }} />
       <Stack.Screen
         name="external/new"
-        options={{ title: "ສ້າງການເດີນທາງໃໝ່", presentation: "modal" }}
+        options={{ title: nav.externalNew, presentation: "modal" }}
       />
       <Stack.Screen name="external/[id]" options={{ title: "" }} />
     </Stack>

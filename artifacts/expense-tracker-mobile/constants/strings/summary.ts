@@ -1,7 +1,7 @@
 import { bi } from "./format";
 
 /** Trip summary screen (`app/(home)/trip/summary.tsx`). */
-export const summary = {
+export const summaryLo = {
   brandBadge: "MT",
   brandName: "MagicTravel",
   tripSubtitle: "ສະຫຼຸບການເດີນທາງ",
@@ -84,3 +84,92 @@ export const summary = {
   noCategory: "ບໍ່ມີໝວດ",
   recordedBy: (name: string) => `ບັນທຶກໂດຍ: ${name}`,
 };
+
+export type SummaryStrings = typeof summaryLo;
+
+export const summaryEn: SummaryStrings = {
+  brandBadge: "MT",
+  brandName: "MagicTravel",
+  tripSubtitle: "Trip summary",
+
+  paymentMethodCash: "Cash",
+  paymentMethodBankTransfer: "Bank transfer",
+  paymentMethodSalaryDeduction: "Salary deduction",
+
+  deleteErrorMessage: "Could not delete the expense",
+  errorTitle: "Error",
+  deleteConfirm: (description: string) =>
+    `Do you want to delete "${description}"?`,
+  deleteTitle: "Delete expense",
+  cancel: "Cancel",
+  delete: "Delete",
+
+  balanceRefund: "Refund",
+  balanceReimburse: "Reimburse",
+  balanceEven: "Even",
+
+  overviewTitle: "Overview",
+  totalBudget: "Total budget",
+  totalSpent: "Total spent",
+  budgetOver: (amount: string) => `₭ ${amount} over budget`,
+  budgetRemaining: (amount: string) => `₭ ${amount} remaining`,
+  totalAdvance: "Total advance",
+  remainingAdvance: "Remaining advance",
+
+  settlementStoredTitle: "Settlement summary",
+  settlementPreviewTitle: "Balance",
+  usdLabel: "💵 USD",
+  fcyLabel: (code: string) => `🌏 ${code}`,
+  received: "Received",
+  exchanged: "Exchanged",
+  remaining: "Remaining",
+  used: "Used",
+  returned: "Returned",
+  negativeWarning:
+    "⚠️ Negative balance — you may need to return money to the company. Check the expenses before closing the trip.",
+  settlementGroupLabel: "Settle",
+  netExpense: "Net expense",
+  closingRate: "Closing rate",
+  reimburseDirection: "Company reimburses you",
+  returnDirection: "Return money to the company",
+  paymentMethodLabel: "Payment method",
+  bankReferenceLabel: "Reference no.",
+  noteLabel: "Note",
+
+  dailyBreakdownTitle: "Daily spending",
+  prepaidLabel: "Prepaid (before the trip)",
+  dayLabel: (n: number) => `Day ${n}`,
+  overBadge: "Over budget",
+
+  categoriesTitle: "Budget categories",
+  categoryBudgetLabel: "Budget:",
+
+  advanceCashTitle: "Advance Cash",
+  advanceAccessibility: (name: string, amount: string) =>
+    `Advance ${name}, ₭ ${amount}`,
+  dateLabel: "Date",
+  givenByLabel: "Given by",
+  currencyLabel: "Currency",
+  amountLabel: "Amount",
+  exchangeRateLabel: "Exchange rate",
+  equalsLak: "Equals LAK",
+  totalAll: "Grand total",
+
+  daySummaryTitle: "Summary by day",
+  other: "Other",
+  dayAccessibility: (dayLabel: string, date: string, amount: string) =>
+    `${dayLabel}, ${date}, ₭ ${amount}`,
+  categoryA11y: (name: string) => `Category ${name}`,
+  itemCount: (n: number) => `${n} item(s)`,
+  categoryChartA11y: "Category breakdown",
+  filterLabel: "Filter: ",
+  clearFilterA11y: "Clear filter",
+  noExpenses: "No expenses",
+  deleteA11y: (description: string) => `Delete: ${description}`,
+  editA11y: (description: string) => `Edit: ${description}`,
+  noCategory: "No category",
+  recordedBy: (name: string) => `Recorded by: ${name}`,
+};
+
+/** Backward-compatible default export (Lao). */
+export const summary = summaryLo;

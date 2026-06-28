@@ -1,12 +1,66 @@
 /**
  * Single source of truth for the mobile app's user-facing strings.
  *
- * Every screen reads its text from here so the bilingual Lao + English wording
- * stays consistent and translations can be changed in one place. Use the `bi`
- * helper from `./format` for combined `"<lao> (<en>)"` strings.
+ * Every screen reads its text from here through the `useI18n()` hook so the
+ * Lao + English wording stays consistent and the active language can be
+ * switched at runtime. Use the `bi` helper from `./format` for combined
+ * `"<lao> (<en>)"` strings.
  */
 export { bi } from "./format";
 
+import { landingLo, landingEn } from "./landing";
+import { homeLo, homeEn } from "./home";
+import { settingsLo, settingsEn } from "./settings";
+import { waitingLo, waitingEn } from "./waiting";
+import { newTripLo, newTripEn } from "./newTrip";
+import { tripDetailLo, tripDetailEn } from "./tripDetail";
+import { summaryLo, summaryEn } from "./summary";
+import { exchangeLogLo, exchangeLogEn } from "./exchangeLog";
+import { externalLo, externalEn } from "./external";
+import { batchExportLo, batchExportEn } from "./batchExport";
+import { addExpenseLo, addExpenseEn } from "./addExpense";
+import { navLo, navEn } from "./nav";
+
+/** Supported locales — Lao is the default. */
+export type Locale = "lo" | "en";
+
+/** Master string tree keyed by locale, grouped by screen module. */
+export const strings = {
+  lo: {
+    landing: landingLo,
+    home: homeLo,
+    settings: settingsLo,
+    waiting: waitingLo,
+    newTrip: newTripLo,
+    tripDetail: tripDetailLo,
+    summary: summaryLo,
+    exchangeLog: exchangeLogLo,
+    external: externalLo,
+    batchExport: batchExportLo,
+    addExpense: addExpenseLo,
+    nav: navLo,
+  },
+  en: {
+    landing: landingEn,
+    home: homeEn,
+    settings: settingsEn,
+    waiting: waitingEn,
+    newTrip: newTripEn,
+    tripDetail: tripDetailEn,
+    summary: summaryEn,
+    exchangeLog: exchangeLogEn,
+    external: externalEn,
+    batchExport: batchExportEn,
+    addExpense: addExpenseEn,
+    nav: navEn,
+  },
+} as const;
+
+/** Resolved string tree for a single locale. */
+export type Strings = (typeof strings)["lo"];
+
+// Backward-compatible per-module named exports (Lao defaults). These keep
+// existing direct imports (and unit tests) working without a provider.
 export { landing } from "./landing";
 export { home } from "./home";
 export { settings } from "./settings";
@@ -16,3 +70,6 @@ export { tripDetail } from "./tripDetail";
 export { summary } from "./summary";
 export { exchangeLog } from "./exchangeLog";
 export { external } from "./external";
+export { batchExport } from "./batchExport";
+export { addExpense } from "./addExpense";
+export { nav } from "./nav";

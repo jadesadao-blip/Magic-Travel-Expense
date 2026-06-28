@@ -6,6 +6,7 @@ import React from "react";
 import { Platform, StyleSheet, View, useColorScheme } from "react-native";
 import { useColors } from "@/hooks/useColors";
 import { usePendingCount } from "@/hooks/usePendingCount";
+import { useI18n } from "@/i18n";
 
 export default function TabLayout() {
   const colors = useColors();
@@ -14,6 +15,7 @@ export default function TabLayout() {
   const isIOS = Platform.OS === "ios";
   const isWeb = Platform.OS === "web";
   const { total: pendingCount } = usePendingCount();
+  const nav = useI18n().t.nav;
 
   return (
     <Tabs
@@ -59,7 +61,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: "ການເດີນທາງ",
+          title: nav.tabTrips,
           tabBarIcon: ({ color }) =>
             isIOS ? (
               <SymbolView name="suitcase" tintColor={color} size={22} />
@@ -71,7 +73,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="waiting"
         options={{
-          title: "ລໍຖ້າ",
+          title: nav.tabPending,
           tabBarBadge: pendingCount > 0 ? pendingCount : undefined,
           tabBarIcon: ({ color }) =>
             isIOS ? (
@@ -84,7 +86,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="settings"
         options={{
-          title: "ໂປຣໄຟລ໌",
+          title: nav.tabProfile,
           tabBarIcon: ({ color }) =>
             isIOS ? (
               <SymbolView name="person" tintColor={color} size={22} />

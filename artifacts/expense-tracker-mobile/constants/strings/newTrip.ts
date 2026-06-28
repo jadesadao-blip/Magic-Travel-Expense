@@ -1,5 +1,5 @@
 /** New trip screen (`app/(home)/trip/new.tsx`). */
-export const newTrip = {
+export const newTripLo = {
   errorTitle: "ຂໍ້ຜິດພາດ",
   errorNameRequired: "ກະລຸນາໃສ່ຊື່ການເດີນທາງ",
   errorDateRequired: "ກະລຸນາໃສ່ວັນທີ",
@@ -27,3 +27,37 @@ export const newTrip = {
   templateCategoryCount: (count: number) => `${count} ໝວດໝູ່`,
   viewCategories: "ເບິ່ງໝວດໝູ່",
 };
+
+export type NewTripStrings = typeof newTripLo;
+
+export const newTripEn: NewTripStrings = {
+  errorTitle: "Error",
+  errorNameRequired: "Please enter a trip name",
+  errorDateRequired: "Please enter the dates",
+  errorCreateFailed: "Could not create the trip",
+  badge: "MT",
+  appName: "MagicTravel",
+  previewTitle: "Budget categories",
+  previewSubtitle: "Remove any categories you don't need",
+  noCategories: "No categories",
+  categoriesLabel: (count: number) => `Categories (${count})`,
+  back: "Back",
+  createTrip: "Create trip",
+  formTitle: "New trip",
+  formSubtitle: "Please enter the trip details",
+  nameLabel: "Trip name *",
+  namePlaceholder: "Trip name",
+  destinationLabel: "Destination",
+  destinationPlaceholder: "e.g. Vientiane, Singapore",
+  startDateLabel: "Start date *",
+  endDateLabel: "End date *",
+  datePlaceholder: "YYYY-MM-DD",
+  currencyLabel: "Base currency",
+  templateLabel: "Template (optional)",
+  noTemplate: "No template",
+  templateCategoryCount: (count: number) => `${count} categories`,
+  viewCategories: "View categories",
+};
+
+/** Backward-compatible default export (Lao). */
+export const newTrip = newTripLo;

@@ -21,7 +21,7 @@ import { showAlert } from "@/utils/alert";
 import { todayString } from "@/utils/date";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
-import { external as t } from "@/constants/strings/external";
+import { useI18n } from "@/i18n";
 
 interface ActivityRow {
   name: string;
@@ -30,6 +30,7 @@ interface ActivityRow {
 
 export default function ExternalTripNew() {
   const colors = useColors();
+  const t = useI18n().t.external;
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const queryClient = useQueryClient();

@@ -34,7 +34,7 @@ import { useColors } from "@/hooks/useColors";
 import { useQueryClient } from "@tanstack/react-query";
 import { usePendingCount } from "@/hooks/usePendingCount";
 import { AndroidActionSheet } from "@/components/AndroidActionSheet";
-import { home } from "@/constants/strings/home";
+import { useI18n } from "@/i18n";
 
 function initialsOf(name?: string | null): string {
   if (!name) return "?";
@@ -45,29 +45,6 @@ function initialsOf(name?: string | null): string {
 }
 
 type TripStatus = "ALL" | "DRAFT" | "ACTIVE" | "SUBMITTED" | "APPROVED" | "CLEARED" | "REJECTED" | "OVER_BUDGET";
-
-const FILTERS: { label: string; value: TripStatus }[] = [
-  { label: home.filters.all, value: "ALL" },
-  { label: home.filters.active, value: "ACTIVE" },
-  { label: home.filters.submitted, value: "SUBMITTED" },
-  { label: home.filters.approved, value: "APPROVED" },
-  { label: home.filters.cleared, value: "CLEARED" },
-];
-
-const STATUS_LABELS: Record<string, string> = {
-  DRAFT:     home.statusLabels.DRAFT,
-  ACTIVE:    home.statusLabels.ACTIVE,
-  SUBMITTED: home.statusLabels.SUBMITTED,
-  APPROVED:  home.statusLabels.APPROVED,
-  CLEARED:   home.statusLabels.CLEARED,
-  REJECTED:  home.statusLabels.REJECTED,
-};
-
-const PAYMENT_OPTIONS = [
-  { label: home.paymentOptions.cash, value: "CASH" as const },
-  { label: home.paymentOptions.bankTransfer, value: "BANK_TRANSFER" as const },
-  { label: home.paymentOptions.salaryDeduction, value: "SALARY_DEDUCTION" as const },
-];
 
 function formatLak(amount: number): string {
   return `₭ ${Math.round(amount).toLocaleString("en-US")}`;
@@ -87,7 +64,10 @@ function statusColor(
   }
 }
 
-function statusLabel(status: string): string {
+function statusLabel(
+  status: string,
+  home: ReturnType<typeof useI18n>["t"]["home"],
+): string {
   switch (status) {
     case "DRAFT":     return home.cardStatus.draft;
     case "ACTIVE":    return home.cardStatus.active;
@@ -157,6 +137,7 @@ function TripCard({
   isTransitioning?: boolean;
 }) {
   const colors = useColors();
+  const home = useI18n().t.home;
   const s = cardStyles(colors);
   const pct = trip.totalBudget > 0 ? Math.min(trip.totalSpent / trip.totalBudget, 1) : 0;
   const budgetPct = trip.totalBudget > 0 ? Math.round((trip.totalSpent / trip.totalBudget) * 100) : 0;
@@ -186,7 +167,7 @@ function TripCard({
         </View>
         <View style={[s.statusBadge, { borderColor: statusColor(trip.status, colors) }]}>
           <Text style={[s.statusText, { color: statusColor(trip.status, colors) }]}>
-            {statusLabel(trip.status)}
+            {statusLabel(trip.status, home)}
           </Text>
         </View>
       </View>
@@ -402,6 +383,14 @@ function DashboardHeader({
   onNewTrip: () => void;
 }) {
   const colors = useColors();
+  const home = useI18n().t.home;
+  const FILTERS: { label: string; value: TripStatus }[] = [
+    { label: home.filters.all, value: "ALL" },
+    { label: home.filters.active, value: "ACTIVE" },
+    { label: home.filters.submitted, value: "SUBMITTED" },
+    { label: home.filters.approved, value: "APPROVED" },
+    { label: home.filters.cleared, value: "CLEARED" },
+  ];
   const s = headerStyles(colors);
 
   const name = currentUser?.fullName ?? "";
@@ -545,6 +534,20 @@ function DashboardHeader({
 
 export default function TripsScreen() {
   const colors = useColors();
+  const home = useI18n().t.home;
+  const STATUS_LABELS: Record<string, string> = {
+    DRAFT:     home.statusLabels.DRAFT,
+    ACTIVE:    home.statusLabels.ACTIVE,
+    SUBMITTED: home.statusLabels.SUBMITTED,
+    APPROVED:  home.statusLabels.APPROVED,
+    CLEARED:   home.statusLabels.CLEARED,
+    REJECTED:  home.statusLabels.REJECTED,
+  };
+  const PAYMENT_OPTIONS = [
+    { label: home.paymentOptions.cash, value: "CASH" as const },
+    { label: home.paymentOptions.bankTransfer, value: "BANK_TRANSFER" as const },
+    { label: home.paymentOptions.salaryDeduction, value: "SALARY_DEDUCTION" as const },
+  ];
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const queryClient = useQueryClient();

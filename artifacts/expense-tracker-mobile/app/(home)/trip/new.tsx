@@ -23,12 +23,13 @@ import {
 import { showAlert } from "@/utils/alert";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
-import { newTrip } from "@/constants/strings/newTrip";
+import { useI18n } from "@/i18n";
 
 type Step = "form" | "preview";
 
 export default function NewTripScreen() {
   const colors = useColors();
+  const newTrip = useI18n().t.newTrip;
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const queryClient = useQueryClient();

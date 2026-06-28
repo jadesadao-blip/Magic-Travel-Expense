@@ -30,7 +30,7 @@ import {
 import { Swipeable } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
-import { summary as strings } from "@/constants/strings/summary";
+import { useI18n } from "@/i18n";
 
 const DETAIL_MAX_HEIGHT = 400;
 const ANIM_DURATION = 220;
@@ -138,18 +138,18 @@ interface SettlementView {
   paymentNote: string | null;
 }
 
-function formatPaymentMethod(method: string | null): string | null {
-  if (!method) return null;
-  const labels: Record<string, string> = {
-    CASH: strings.paymentMethodCash,
-    BANK_TRANSFER: strings.paymentMethodBankTransfer,
-    SALARY_DEDUCTION: strings.paymentMethodSalaryDeduction,
-  };
-  return labels[method] ?? method;
-}
-
 export default function TripSummaryScreen() {
   const colors = useColors();
+  const strings = useI18n().t.summary;
+  const formatPaymentMethod = (method: string | null): string | null => {
+    if (!method) return null;
+    const labels: Record<string, string> = {
+      CASH: strings.paymentMethodCash,
+      BANK_TRANSFER: strings.paymentMethodBankTransfer,
+      SALARY_DEDUCTION: strings.paymentMethodSalaryDeduction,
+    };
+    return labels[method] ?? method;
+  };
   const insets = useSafeAreaInsets();
   const { tripId } = useLocalSearchParams<{ tripId: string }>();
   const queryClient = useQueryClient();

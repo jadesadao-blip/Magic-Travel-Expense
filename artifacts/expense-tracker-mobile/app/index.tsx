@@ -18,13 +18,13 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import * as Linking from "expo-linking";
 import { useState, useEffect, useRef } from "react";
 import appIcon from "../assets/appIcon";
-import { landing } from "@/constants/strings";
+import { useI18n } from "@/i18n";
 import { useColors } from "@/hooks/useColors";
-
-const DEV_ROLES = landing.devRoles;
 
 export default function Index() {
   const colors = useColors();
+  const landing = useI18n().t.landing;
+  const DEV_ROLES = landing.devRoles;
   const s = styles(colors);
   const { isSignedIn, isLoaded } = useAuth();
   const { client, setActive } = useClerk();

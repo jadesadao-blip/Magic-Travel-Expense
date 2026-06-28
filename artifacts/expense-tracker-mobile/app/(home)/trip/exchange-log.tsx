@@ -24,7 +24,7 @@ import { useColors } from "@/hooks/useColors";
 import { showConfirm } from "@/utils/alert";
 import { ExchangeLogSheet } from "@/components/ExchangeLogSheet";
 import { AndroidActionSheet } from "@/components/AndroidActionSheet";
-import { exchangeLog } from "@/constants/strings/exchangeLog";
+import { useI18n } from "@/i18n";
 
 function formatAmount(amount: number, currency: string): string {
   if (currency === "LAK") {
@@ -43,6 +43,7 @@ function SummaryCard({
   item: ExchangeLogSummaryItem;
   colors: ReturnType<typeof import("@/hooks/useColors").useColors>;
 }) {
+  const exchangeLog = useI18n().t.exchangeLog;
   return (
     <View
       style={{
@@ -107,6 +108,7 @@ function LogRow({
   isDeleting: boolean;
   colors: ReturnType<typeof import("@/hooks/useColors").useColors>;
 }) {
+  const exchangeLog = useI18n().t.exchangeLog;
   return (
     <Pressable
       style={[
@@ -213,6 +215,7 @@ function LogRow({
 
 export default function ExchangeLogScreen() {
   const colors = useColors();
+  const exchangeLog = useI18n().t.exchangeLog;
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const { tripId: tripIdParam } = useLocalSearchParams<{ tripId: string }>();

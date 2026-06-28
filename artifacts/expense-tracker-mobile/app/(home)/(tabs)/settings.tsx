@@ -25,7 +25,7 @@ import { showConfirm } from "@/utils/alert";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { SkeletonBone } from "@/components/SkeletonBone";
-import { settings } from "@/constants/strings/settings";
+import { useI18n } from "@/i18n";
 
 const DEPARTMENTS = [
   { value: "President Assistant", label: "President Assistant" },
@@ -51,6 +51,7 @@ function DepartmentPicker({
   onChange: (v: string) => void;
   colors: ReturnType<typeof import("@/hooks/useColors").useColors>;
 }) {
+  const settings = useI18n().t.settings;
   const [open, setOpen] = useState(false);
   const selected = DEPARTMENTS.find((d) => d.value === value);
   const s = StyleSheet.create({
@@ -153,23 +154,24 @@ function DepartmentPicker({
   );
 }
 
-const GENDER_OPTIONS = [
-  { value: "MALE", label: settings.genderMale },
-  { value: "FEMALE", label: settings.genderFemale },
-  { value: "UNSPECIFIED", label: settings.genderUnspecified },
-];
+type SettingsStrings = ReturnType<typeof useI18n>["t"]["settings"];
 
-function genderLabel(value?: string | null) {
-  return GENDER_OPTIONS.find((g) => g.value === value)?.label ?? "—";
+function genderOptions(settings: SettingsStrings) {
+  return [
+    { value: "MALE", label: settings.genderMale },
+    { value: "FEMALE", label: settings.genderFemale },
+    { value: "UNSPECIFIED", label: settings.genderUnspecified },
+  ];
 }
 
-const GENDER_TITLE: Record<string, string> = {
-  MALE: "ທ້າວ",
-  FEMALE: "ນາງ",
-};
+function genderLabel(value: string | null | undefined, settings: SettingsStrings) {
+  return genderOptions(settings).find((g) => g.value === value)?.label ?? "—";
+}
 
-function genderTitle(value?: string | null) {
-  return value ? GENDER_TITLE[value] ?? null : null;
+function genderTitle(value: string | null | undefined, settings: SettingsStrings) {
+  if (value === "MALE") return settings.honorificMale;
+  if (value === "FEMALE") return settings.honorificFemale;
+  return null;
 }
 
 function GenderPicker({
@@ -181,6 +183,8 @@ function GenderPicker({
   onChange: (v: string) => void;
   colors: ReturnType<typeof import("@/hooks/useColors").useColors>;
 }) {
+  const settings = useI18n().t.settings;
+  const GENDER_OPTIONS = genderOptions(settings);
   const [open, setOpen] = useState(false);
   const selected = GENDER_OPTIONS.find((g) => g.value === value);
   const s = StyleSheet.create({
@@ -283,6 +287,8 @@ function GenderPicker({
 
 export default function SettingsScreen() {
   const colors = useColors();
+  const { t, lang, toggle } = useI18n();
+  const settings = t.settings;
   const insets = useSafeAreaInsets();
   const { signOut } = useClerk();
   const queryClient = useQueryClient();
@@ -425,8 +431,8 @@ export default function SettingsScreen() {
             <View style={s.onlineDot} />
           </View>
           <Text style={s.userName}>
-            {genderTitle(user?.gender) ? (
-              <Text style={s.userNameMuted}>{genderTitle(user?.gender)} </Text>
+            {genderTitle(user?.gender, settings) ? (
+              <Text style={s.userNameMuted}>{genderTitle(user?.gender, settings)} </Text>
             ) : null}
             {user?.fullName ?? "—"}
             {user?.nickName ? (
@@ -458,7 +464,7 @@ export default function SettingsScreen() {
           <Pressable style={s.infoRowTap} onPress={startEdit} testID="edit-gender-row">
             <Text style={s.infoLabel}>{settings.genderLabel}</Text>
             <View style={s.infoValueWrap}>
-              <Text style={s.infoValue} numberOfLines={1}>{genderLabel(user?.gender)}</Text>
+              <Text style={s.infoValue} numberOfLines={1}>{genderLabel(user?.gender, settings)}</Text>
               <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
             </View>
           </Pressable>
@@ -549,15 +555,27 @@ export default function SettingsScreen() {
             </View>
           </View>
           <View style={s.divider} />
-          <View style={s.settingRow}>
+          <Pressable
+            style={({ pressed }) => [s.settingRow, pressed && { opacity: 0.6 }]}
+            onPress={toggle}
+            testID="language-toggle"
+          >
             <View style={[s.settingIcon, { backgroundColor: `${colors.primary}1A` }]}>
               <Feather name="globe" size={17} color={colors.primary} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={s.settingTitle}>{settings.language}</Text>
             </View>
-            <Text style={s.settingValue}>{settings.languageValue}</Text>
-          </View>
+            <Text style={s.settingValue}>
+              {lang === "lo" ? settings.languageLao : settings.languageEnglish}
+            </Text>
+            <Feather
+              name="chevron-right"
+              size={16}
+              color={colors.mutedForeground}
+              style={{ marginLeft: 4 }}
+            />
+          </Pressable>
           <View style={s.divider} />
           <View style={s.settingRow}>
             <View style={[s.settingIcon, { backgroundColor: `${colors.primary}1A` }]}>

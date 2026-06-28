@@ -26,3 +26,19 @@ text is canonical and must not drift.
 - Authoritative verification is the `test-expense-tracker` vitest workflow (850
   tests). The e2e suites are infra-flaky (parallel 429/401, build races) and are
   not a reliable gate for i18n text changes.
+
+## Mobile bilingual catalog (expense-tracker-mobile)
+- Bilingual module pattern mirrors web: `xLo` + `type XStrings = typeof xLo` +
+  `xEn: XStrings`, master `strings = {lo,en}` in index.ts, `useI18n()` provider
+  (AsyncStorage key `mte_language`, default `lo`, default ctx = `strings.lo` so
+  components render without the provider in tests).
+- **Do NOT put `as const` on the `xLo` (or `xEn`) object** — it narrows props to
+  literal Lao types, so the English object fails to assign (`'"Trips"' not
+  assignable to '"ການເດີນທາງ"'`). Plain object literal widens to `string`. The
+  master `strings` tree in index.ts CAN keep `as const` (inner consts already
+  widened). Web modules never used `as const`; only mobile originals did.
+- Jest (jest-expo preset) crashes on `i18n/LanguageProvider` importing
+  `@react-native-async-storage/async-storage` (native module). Fix is a root
+  manual mock `__mocks__/@react-native-async-storage/async-storage.js` re-exporting
+  the package's `jest/async-storage-mock` — auto-applied for node_modules without
+  `jest.mock()`, avoids clobbering jest-expo's own `setupFiles`.

@@ -41,7 +41,7 @@ import { AddExpenseSheet } from "@/components/AddExpenseSheet";
 import { AndroidActionSheet } from "@/components/AndroidActionSheet";
 import { TripDetailSkeleton } from "@/components/TripDetailSkeleton";
 import { ReceiptViewerModal } from "@/components/ReceiptViewerModal";
-import { tripDetail } from "@/constants/strings/tripDetail";
+import { useI18n } from "@/i18n";
 
 const HINT_KEY = "hint_longpress_expense_shown";
 const HINT_DURATION_MS = 4000;
@@ -79,6 +79,7 @@ function formatLakCompact(amount: number): string {
 
 
 function LongPressHint({ colors }: { colors: ReturnType<typeof import("@/hooks/useColors").useColors> }) {
+  const tripDetail = useI18n().t.tripDetail;
   const opacity = useRef(new Animated.Value(0)).current;
   const [visible, setVisible] = useState(false);
 
@@ -176,6 +177,7 @@ function SettlementBanner({
   onViewFull: () => void;
   colors: ReturnType<typeof import("@/hooks/useColors").useColors>;
 }) {
+  const tripDetail = useI18n().t.tripDetail;
   const direction =
     (settlement.settlementAmount ?? 0) > 0
       ? "REIMBURSE"
@@ -405,6 +407,7 @@ function ExpenseRow({
   participants?: TripParticipant[];
 }) {
   const colors = useColors();
+  const tripDetail = useI18n().t.tripDetail;
 
   // Who recorded this expense, formatted with their gender title + nickname
   // (mirroring the web directory format), degrading to the plain name when no
@@ -648,7 +651,6 @@ interface TripStatusHistoryItem {
   note?: string | null;
 }
 
-const STATUS_LABELS: Record<string, string> = tripDetail.statusLabels;
 
 function statusColor(
   status: string,
@@ -673,6 +675,7 @@ function StatusHistoryEntry({
   isNewest: boolean;
   colors: ReturnType<typeof import("@/hooks/useColors").useColors>;
 }) {
+  const STATUS_LABELS: Record<string, string> = useI18n().t.tripDetail.statusLabels;
   const opacity    = useRef(new Animated.Value(isNewest ? 0 : 1)).current;
   const translateY = useRef(new Animated.Value(isNewest ? -6 : 0)).current;
   const bgOpacity  = useRef(new Animated.Value(isNewest ? 1 : 0)).current;
@@ -773,6 +776,8 @@ function StatusHistoryEntry({
 
 export default function TripDetailScreen() {
   const colors = useColors();
+  const tripDetail = useI18n().t.tripDetail;
+  const STATUS_LABELS: Record<string, string> = tripDetail.statusLabels;
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const navigation = useNavigation();

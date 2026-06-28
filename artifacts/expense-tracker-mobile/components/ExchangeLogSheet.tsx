@@ -31,6 +31,7 @@ import { showAlert } from "@/utils/alert";
 import { todayString, formatDateInput } from "@/utils/date";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
+import { useI18n } from "@/i18n";
 
 const CURRENCIES = ["LAK", "USD", "THB", "EUR", "CNY", "KRW", "JPY", "VND", "SGD"];
 const NO_DECIMAL_CURRENCIES = ["LAK", "VND", "KRW", "JPY"];
@@ -58,6 +59,7 @@ interface Props {
 
 export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
   const colors = useColors();
+  const exchangeLog = useI18n().t.exchangeLog;
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const isEditMode = log != null;
@@ -285,7 +287,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
 
       setObjectPath(path);
     } catch {
-      showAlert("ອັບໂຫຼດ", "ບໍ່ສາມາດອັບໂຫຼດຮູບໄດ້ ກະລຸນາລອງໃໝ່");
+      showAlert(exchangeLog.uploadErrorTitle, exchangeLog.uploadErrorMessage);
     } finally {
       setUploading(false);
     }
@@ -294,7 +296,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
   const pickFromCamera = async () => {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
-      showAlert("ບໍ່ໄດ້ຮັບອານຸຍາດ", "ກະລຸນາອານຸຍາດໃຊ້ກ້ອງ");
+      showAlert(exchangeLog.permissionTitle, exchangeLog.cameraPermissionMessage);
       return;
     }
     const result = await ImagePicker.launchCameraAsync({
@@ -328,15 +330,15 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
     const tAmt = Number(toAmount);
 
     if (!fromAmount || isNaN(fAmt) || fAmt <= 0) {
-      showAlert("ຂໍ້ຜິດພາດ", "ກະລຸນາໃສ່ຈຳນວນທີ່ຈ່າຍ");
+      showAlert(exchangeLog.errorTitle, exchangeLog.enterPaidAmount);
       return;
     }
     if (!toAmount || isNaN(tAmt) || tAmt <= 0) {
-      showAlert("ຂໍ້ຜິດພາດ", "ກະລຸນາໃສ່ຈຳນວນທີ່ໄດ້ຮັບ");
+      showAlert(exchangeLog.errorTitle, exchangeLog.enterReceivedAmount);
       return;
     }
     if (fromCurrency === toCurrency) {
-      showAlert("ຂໍ້ຜິດພາດ", "ສະກຸນເງິນຕ້ອງຕ່າງກັນ");
+      showAlert(exchangeLog.errorTitle, exchangeLog.currenciesMustDiffer);
       return;
     }
 
@@ -390,8 +392,8 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
       onClose();
     } catch {
       showAlert(
-        "ຂໍ້ຜິດພາດ",
-        isEditMode ? "ບໍ່ສາມາດແກ້ໄຂການແລກເງິນໄດ້" : "ບໍ່ສາມາດບັນທຶກການແລກເງິນໄດ້"
+        exchangeLog.errorTitle,
+        isEditMode ? exchangeLog.updateFailed : exchangeLog.createFailed
       );
     }
   };
@@ -419,12 +421,12 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
             testID="rates-updated-toast"
           >
             <Feather name="check-circle" size={13} color="#fff" />
-            <Text style={s.ratesUpdatedToastText}>ອັດຕາອັບໂຫຼດແລ້ວ</Text>
+            <Text style={s.ratesUpdatedToastText}>{exchangeLog.ratesUpdatedToast}</Text>
           </Animated.View>
 
           <View style={s.sheetHeader}>
             <Text style={s.sheetTitle}>
-              {isEditMode ? "ແກ້ໄຂການແລກເງິນ" : "ບັນທຶກການແລກເງິນ"}
+              {isEditMode ? exchangeLog.editTitle : exchangeLog.addTitle}
             </Text>
             <Pressable
               testID="close-exchange-log-sheet"
@@ -445,7 +447,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
               contentContainerStyle={{ gap: 14, paddingBottom: 16 }}
             >
               <View>
-                <Text style={s.label}>ວັນທີ</Text>
+                <Text style={s.label}>{exchangeLog.dateLabel}</Text>
                 <TextInput
                   style={[s.input, focusedField === "date" && s.inputFocused]}
                   value={exchangeDate}
@@ -462,7 +464,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
               </View>
 
               <View style={s.exchangeBlock}>
-                <Text style={s.exchangeBlockLabel}>ຈ່າຍ</Text>
+                <Text style={s.exchangeBlockLabel}>{exchangeLog.paidLabel}</Text>
                 <View style={{ flexDirection: "row", gap: 10, marginBottom: 8 }}>
                   <View style={{ flex: 2 }}>
                     <TextInput
@@ -518,12 +520,12 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
 
               <View style={s.exchangeBlock}>
                 <View style={s.exchangeBlockHeader}>
-                  <Text style={s.exchangeBlockLabel}>ໄດ້ຮັບ</Text>
+                  <Text style={s.exchangeBlockLabel}>{exchangeLog.receivedLabel}</Text>
                   {rateFetching ? (
                     <ActivityIndicator size="small" color={colors.mutedForeground} />
                   ) : rateLastUpdated !== null && !isEditMode ? (
                     <Text style={s.rateTimestamp} testID="exchange-rate-timestamp">
-                      ອັດຕາຕະຫຼາດ · {secondsAgo < 5 ? "ຫາກໆນີ້" : `${secondsAgo}s ກ່ອນ`}
+                      {exchangeLog.marketRate(secondsAgo)}
                     </Text>
                   ) : null}
                 </View>
@@ -586,17 +588,17 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
 
               {rateFetchFailed && !rateFetching && !isEditMode ? (
                 <Text style={s.rateFallback} testID="exchange-rate-fallback">
-                  ບໍ່ສາມາດດຶງອັດຕາຕະຫຼາດໄດ້ — ກະລຸນາໃສ່ອັດຕາດ້ວຍຕົນເອງຈາກໃບບິນແລກເງິນ
+                  {exchangeLog.rateFetchFailedHint}
                 </Text>
               ) : null}
 
               <View>
-                <Text style={s.label}>ໝາຍເຫດ (ຖ້າມີ)</Text>
+                <Text style={s.label}>{exchangeLog.notesLabel}</Text>
                 <TextInput
                   style={[s.input, s.textArea, focusedField === "notes" && s.inputFocused]}
                   value={notes}
                   onChangeText={setNotes}
-                  placeholder="ເຊັ່ນ: ແລກທີ່ທະນາຄານ BCEL"
+                  placeholder={exchangeLog.notesPlaceholder}
                   placeholderTextColor={colors.mutedForeground}
                   selectionColor={colors.primary}
                   onFocus={() => setFocusedField("notes")}
@@ -624,7 +626,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
             {isSubmitting ? (
               <ActivityIndicator color={colors.primaryForeground} />
             ) : (
-              <Text style={s.submitText}>ບັນທຶກ</Text>
+              <Text style={s.submitText}>{exchangeLog.submitButton}</Text>
             )}
           </Pressable>
         </Pressable>
@@ -636,7 +638,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
     if (hasReceipt) {
       return (
         <View style={s.receiptSection}>
-          <Text style={s.label}>ໃບເງິນ / ໃບບິນ</Text>
+          <Text style={s.label}>{exchangeLog.receiptLabel}</Text>
           <View style={s.receiptPreview}>
             <Image
               source={{ uri: displayReceiptUri! }}
@@ -646,7 +648,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
             {uploading && (
               <View style={s.uploadOverlay}>
                 <ActivityIndicator color={colors.primary} size="large" />
-                <Text style={s.uploadText}>ກຳລັງອັບໂຫຼດ...</Text>
+                <Text style={s.uploadText}>{exchangeLog.uploadingLabel}</Text>
               </View>
             )}
           </View>
@@ -658,7 +660,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
                 onPress={pickFromCamera}
               >
                 <Feather name="camera" size={14} color={colors.foreground} />
-                <Text style={s.receiptActionText}>ຖ່າຍໃໝ່</Text>
+                <Text style={s.receiptActionText}>{exchangeLog.retakePhoto}</Text>
               </Pressable>
               <Pressable
                 testID="exchange-receipt-gallery"
@@ -666,7 +668,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
                 onPress={pickFromGallery}
               >
                 <Feather name="image" size={14} color={colors.foreground} />
-                <Text style={s.receiptActionText}>ອັບໂຫຼດ</Text>
+                <Text style={s.receiptActionText}>{exchangeLog.uploadButton}</Text>
               </Pressable>
               <Pressable
                 testID="exchange-receipt-remove"
@@ -683,7 +685,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
               >
                 <Feather name="trash-2" size={14} color={colors.destructive} />
                 <Text style={[s.receiptActionText, { color: colors.destructive }]}>
-                  ລຶບ
+                  {exchangeLog.receiptRemove}
                 </Text>
               </Pressable>
             </View>
@@ -694,7 +696,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
 
     return (
       <View style={s.receiptSection}>
-        <Text style={s.label}>ໃບເງິນ / ໃບບິນ (ຖ້າມີ)</Text>
+        <Text style={s.label}>{exchangeLog.receiptLabelOptional}</Text>
         <View style={s.receiptActions}>
           <Pressable
             testID="exchange-receipt-camera"
@@ -702,7 +704,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
             onPress={pickFromCamera}
           >
             <Feather name="camera" size={14} color={colors.foreground} />
-            <Text style={s.receiptActionText}>ຖ່າຍ</Text>
+            <Text style={s.receiptActionText}>{exchangeLog.takePhoto}</Text>
           </Pressable>
           <Pressable
             testID="exchange-receipt-gallery"
@@ -710,13 +712,13 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
             onPress={pickFromGallery}
           >
             <Feather name="image" size={14} color={colors.foreground} />
-            <Text style={s.receiptActionText}>ອັບໂຫຼດ</Text>
+            <Text style={s.receiptActionText}>{exchangeLog.uploadButton}</Text>
           </Pressable>
           {uploading && (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 4 }}>
               <ActivityIndicator size="small" color={colors.primary} />
               <Text style={[s.receiptActionText, { color: colors.mutedForeground }]}>
-                ກຳລັງອັບໂຫຼດ...
+                {exchangeLog.uploadingLabel}
               </Text>
             </View>
           )}

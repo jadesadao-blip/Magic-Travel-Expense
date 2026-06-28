@@ -25,6 +25,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AnimatedSplash } from "@/components/AnimatedSplash";
+import { LanguageProvider } from "@/i18n";
 
 /**
  * Module-level flag so the animated splash plays only on a cold launch.
@@ -100,21 +101,23 @@ export default function RootLayout() {
   const appContent = (
     <SafeAreaProvider>
       <ErrorBoundary>
-        <QueryClientProvider client={queryClient}>
-          <GestureHandlerRootView style={{ flex: 1 }}>
-            <ActionSheetProvider>
-              <RootLayoutNav />
-            </ActionSheetProvider>
-            {!splashDone && Platform.OS !== "web" && (
-              <AnimatedSplash
-                onFinish={() => {
-                  hasPlayedSplash = true;
-                  setSplashDone(true);
-                }}
-              />
-            )}
-          </GestureHandlerRootView>
-        </QueryClientProvider>
+        <LanguageProvider>
+          <QueryClientProvider client={queryClient}>
+            <GestureHandlerRootView style={{ flex: 1 }}>
+              <ActionSheetProvider>
+                <RootLayoutNav />
+              </ActionSheetProvider>
+              {!splashDone && Platform.OS !== "web" && (
+                <AnimatedSplash
+                  onFinish={() => {
+                    hasPlayedSplash = true;
+                    setSplashDone(true);
+                  }}
+                />
+              )}
+            </GestureHandlerRootView>
+          </QueryClientProvider>
+        </LanguageProvider>
       </ErrorBoundary>
     </SafeAreaProvider>
   );

@@ -36,6 +36,7 @@ import { showAlert, showConfirm } from "@/utils/alert";
 import { todayString, formatDateInput } from "@/utils/date";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
+import { useI18n } from "@/i18n";
 
 type Mode = "SELECT" | "SCAN" | "MANUAL";
 
@@ -56,6 +57,7 @@ function isAccommodation(categoryName: string | null | undefined): boolean {
 
 export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
   const colors = useColors();
+  const addExpense = useI18n().t.addExpense;
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const isEditMode = expense != null;
@@ -78,7 +80,6 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
   // handler (below) always sees fresh component state without needing to be
   // recreated on every render.
   const submitBodyRef = useRef<() => Promise<void>>(async () => {});
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   const handleSubmit = useMemo(() => withInFlightGuard(() => submitBodyRef.current()), []);
 
   const existingAttachment = expense?.attachments?.[0] ?? null;
@@ -240,7 +241,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
   const replaceFromCamera = async () => {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
-      showAlert("ບໍ່ໄດ້ຮັບອານຸຍາດ", "ກະລຸນາອານຸຍາດໃຊ້ກ້ອງ");
+      showAlert(addExpense.permissionDeniedTitle, addExpense.permissionDeniedMessage);
       return;
     }
     const result = await ImagePicker.launchCameraAsync({
@@ -312,7 +313,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
       if (scan.date) setExpenseDate(scan.date);
       if (scan.merchant) setDescription(scan.merchant);
     } catch {
-      showAlert("ສະແກນໃບບິນ", "ບໍ່ສາມາດສະແກນໄດ້ ກະລຸນາໃສ່ຂໍ້ມູນເອງ");
+      showAlert(addExpense.scanFailTitle, addExpense.scanFailMessage);
     } finally {
       setScanning(false);
     }
@@ -321,7 +322,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
   const openCamera = async () => {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
-      showAlert("ບໍ່ໄດ້ຮັບອານຸຍາດ", "ກະລຸນາອານຸຍາດໃຊ້ກ້ອງ");
+      showAlert(addExpense.permissionDeniedTitle, addExpense.permissionDeniedMessage);
       return;
     }
     const result = await ImagePicker.launchCameraAsync({
@@ -352,15 +353,15 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
   // Update the ref every render so handleSubmit always sees fresh state.
   submitBodyRef.current = async () => {
     if (!description.trim()) {
-      showAlert("ຂໍ້ຜິດພາດ", "ກະລຸນາໃສ່ຄຳອະທິບາຍ");
+      showAlert(addExpense.errorTitle, addExpense.descriptionRequired);
       return;
     }
     if (!amount || isNaN(Number(amount))) {
-      showAlert("ຂໍ້ຜິດພາດ", "ກະລຸນາໃສ່ຈຳນວນທີ່ຖືກຕ້ອງ");
+      showAlert(addExpense.errorTitle, addExpense.amountInvalid);
       return;
     }
     if (isAccommodationSelected && roomOccupants.length === 0) {
-      showAlert("ຂໍ້ຜິດພາດ", "ກະລຸນາເລືອກຜູ້ພັກຢູ່ຫ້ອງນີ້");
+      showAlert(addExpense.errorTitle, addExpense.occupantsRequired);
       return;
     }
 
@@ -435,8 +436,8 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
         const w = budgetWarning;
         const fmt = (v: number) => new Intl.NumberFormat("en-LA", { maximumFractionDigits: 0 }).format(v) + " ₭";
         showAlert(
-          `⚠️ ເກີນງົບ: ${w.categoryName ?? "ໝວດໝູ່"}`,
-          `ໃຊ້ ${fmt(w.actualLak)} / ງົບ ${fmt(w.allocatedLak)} (+${w.overagePercent}%)`
+          addExpense.overBudgetTitle(w.categoryName ?? addExpense.overBudgetCategoryFallback),
+          addExpense.overBudgetMessage(fmt(w.actualLak), fmt(w.allocatedLak), w.overagePercent)
         );
       }
     } catch (err) {
@@ -445,26 +446,26 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
       if (status === 409) {
         if (code === "CONCURRENT_LOCK") {
           showAlert(
-            "ກຳລັງບັນທຶກຢູ່",
-            "ມີການບັນທຶກກຳລັງດຳເນີນຢູ່ — ກະລຸນາລໍຖ້າສັກຄູ່ແລ້ວລອງໃໝ່"
+            addExpense.concurrentLockTitle,
+            addExpense.concurrentLockMessage
           );
         } else {
           showAlert(
-            "ຄຳຂໍຊ້ຳກັນ",
-            "ລາຍຈ່າຍນີ້ຖືກສົ່ງໄປແລ້ວ — ກະລຸນາລໍຖ້າຫຼືໂຫຼດໜ້າໃໝ່"
+            addExpense.duplicateTitle,
+            addExpense.duplicateMessage
           );
         }
       } else if (err instanceof TypeError || status == null) {
         showAlert(
-          "ບໍ່ມີການເຊື່ອມຕໍ່",
-          "ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ ແລ້ວລອງໃໝ່ອີກຄັ້ງ"
+          addExpense.offlineTitle,
+          addExpense.offlineMessage
         );
       } else {
         showAlert(
-          "ຂໍ້ຜິດພາດ",
+          addExpense.errorTitle,
           isEditMode
-            ? "ບໍ່ສາມາດແກ້ໄຂຄ່າໃຊ້ຈ່າຍໄດ້"
-            : "ບໍ່ສາມາດບັນທຶກຄ່າໃຊ້ຈ່າຍໄດ້"
+            ? addExpense.updateFailMessage
+            : addExpense.createFailMessage
         );
       }
     }
@@ -487,7 +488,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
 
           <View style={s.sheetHeader}>
             <Text style={s.sheetTitle}>
-              {isEditMode ? "ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ" : "ເພີ່ມຄ່າໃຊ້ຈ່າຍ"}
+              {isEditMode ? addExpense.editTitle : addExpense.addTitle}
             </Text>
             <Pressable testID="close-expense-sheet" onPress={handleClose} style={s.closeBtn}>
               <Feather name="x" size={20} color={colors.mutedForeground} />
@@ -517,8 +518,8 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
                       size={28}
                       color={colors.primaryForeground}
                     />
-                    <Text style={s.modeBtnTitle}>ຖ່າຍໃບບິນ</Text>
-                    <Text style={s.modeBtnSub}>ໃຊ້ AI ສະແກນ</Text>
+                    <Text style={s.modeBtnTitle}>{addExpense.scanReceiptTitle}</Text>
+                    <Text style={s.modeBtnSub}>{addExpense.scanReceiptSub}</Text>
                   </Pressable>
 
                   <Pressable
@@ -531,9 +532,9 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
                   >
                     <Feather name="image" size={28} color={colors.foreground} />
                     <Text style={[s.modeBtnTitle, { color: colors.foreground }]}>
-                      ອັບໂຫຼດຮູບ
+                      {addExpense.uploadImageTitle}
                     </Text>
-                    <Text style={s.modeBtnSub}>ຈາກຄັງຮູບ</Text>
+                    <Text style={s.modeBtnSub}>{addExpense.uploadImageSub}</Text>
                   </Pressable>
 
                   <Pressable
@@ -555,9 +556,9 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
                       color={colors.foreground}
                     />
                     <Text style={[s.modeBtnTitle, { color: colors.foreground }]}>
-                      ບໍ່ມີໃບບິນ
+                      {addExpense.noBillTitle}
                     </Text>
-                    <Text style={s.modeBtnSub}>ໃສ່ຂໍ້ມູນເອງ</Text>
+                    <Text style={s.modeBtnSub}>{addExpense.noBillSub}</Text>
                   </Pressable>
                 </View>
               )}
@@ -580,7 +581,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
                             color={colors.primary}
                             size="large"
                           />
-                          <Text style={s.scanText}>ກຳລັງສະແກນ...</Text>
+                          <Text style={s.scanText}>{addExpense.scanning}</Text>
                         </View>
                       )}
                       {!scanning && (
@@ -617,7 +618,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
               {isSubmitting ? (
                 <ActivityIndicator color={colors.primaryForeground} />
               ) : (
-                <Text style={s.submitText}>ບັນທຶກ</Text>
+                <Text style={s.submitText}>{addExpense.submit}</Text>
               )}
             </Pressable>
           )}
@@ -665,7 +666,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
     if (hasReceipt) {
       return (
         <View style={s.receiptSection}>
-          <Text style={s.label}>ໃບບິນ</Text>
+          <Text style={s.label}>{addExpense.receiptLabel}</Text>
           <Pressable
             onPress={() => setReceiptLightboxVisible(true)}
             style={s.receiptPreview}
@@ -678,7 +679,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
             {scanning && (
               <View style={s.scanOverlay}>
                 <ActivityIndicator color={colors.primary} size="large" />
-                <Text style={s.scanText}>ກຳລັງສະແກນ...</Text>
+                <Text style={s.scanText}>{addExpense.scanning}</Text>
               </View>
             )}
             {!scanning && (
@@ -694,14 +695,14 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
                 onPress={replaceFromCamera}
               >
                 <Feather name="camera" size={14} color={colors.foreground} />
-                <Text style={s.receiptActionText}>ຖ່າຍໃໝ່</Text>
+                <Text style={s.receiptActionText}>{addExpense.retakeButton}</Text>
               </Pressable>
               <Pressable
                 style={({ pressed }) => [s.receiptActionBtn, pressed && { opacity: 0.7 }]}
                 onPress={replaceFromGallery}
               >
                 <Feather name="image" size={14} color={colors.foreground} />
-                <Text style={s.receiptActionText}>ອັບໂຫຼດ</Text>
+                <Text style={s.receiptActionText}>{addExpense.uploadButton}</Text>
               </Pressable>
               <Pressable
                 testID="receipt-delete-btn"
@@ -712,7 +713,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
                 ]}
                 onPress={() => {
                   showConfirm(
-                    "ລຶບໃບບິນ?",
+                    addExpense.deleteReceiptConfirmTitle,
                     undefined,
                     async () => {
                       if (existingAttachment) {
@@ -734,7 +735,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
                             queryKey: getInfiniteListTripsQueryKey(),
                           });
                         } catch {
-                          showAlert("ເກີດຂໍ້ຜິດພາດ", "ບໍ່ສາມາດລຶບໃບບິນໄດ້");
+                          showAlert(addExpense.deleteReceiptErrorTitle, addExpense.deleteReceiptErrorMessage);
                           return;
                         }
                       }
@@ -748,7 +749,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
               >
                 <Feather name="trash-2" size={14} color={colors.destructive} />
                 <Text style={[s.receiptActionText, { color: colors.destructive }]}>
-                  🗑 ລຶບຮູບ
+                  {addExpense.deleteReceiptButton}
                 </Text>
               </Pressable>
             </View>
@@ -759,21 +760,21 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
 
     return (
       <View style={s.receiptSection}>
-        <Text style={s.label}>ໃບບິນ</Text>
+        <Text style={s.label}>{addExpense.receiptLabel}</Text>
         <View style={s.receiptActions}>
           <Pressable
             style={({ pressed }) => [s.receiptActionBtn, s.receiptAddBtn, pressed && { opacity: 0.7 }]}
             onPress={replaceFromCamera}
           >
             <Feather name="camera" size={14} color={colors.foreground} />
-            <Text style={s.receiptActionText}>ຖ່າຍ</Text>
+            <Text style={s.receiptActionText}>{addExpense.takeButton}</Text>
           </Pressable>
           <Pressable
             style={({ pressed }) => [s.receiptActionBtn, s.receiptAddBtn, pressed && { opacity: 0.7 }]}
             onPress={replaceFromGallery}
           >
             <Feather name="image" size={14} color={colors.foreground} />
-            <Text style={s.receiptActionText}>ອັບໂຫຼດ</Text>
+            <Text style={s.receiptActionText}>{addExpense.uploadButton}</Text>
           </Pressable>
         </View>
       </View>
@@ -784,12 +785,12 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
     return (
       <View style={{ gap: 12 }}>
         <View>
-          <Text style={s.label}>ຄຳອະທິບາຍ *</Text>
+          <Text style={s.label}>{addExpense.descriptionLabel}</Text>
           <TextInput
             style={[s.input, focusedField === "description" && s.inputFocused]}
             value={description}
             onChangeText={setDescription}
-            placeholder="ຄ່າໃຊ້ຈ່າຍ"
+            placeholder={addExpense.descriptionPlaceholder}
             placeholderTextColor={colors.mutedForeground}
             selectionColor={colors.primary}
             onFocus={() => setFocusedField("description")}
@@ -800,7 +801,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
 
         <View style={{ flexDirection: "row", gap: 12 }}>
           <View style={{ flex: 2 }}>
-            <Text style={s.label}>ຈຳນວນ *</Text>
+            <Text style={s.label}>{addExpense.amountLabel}</Text>
             <TextInput
               testID="expense-amount-input"
               style={[s.input, focusedField === "amount" && s.inputFocused]}
@@ -815,7 +816,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
             />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={s.label}>ສະກຸນ</Text>
+            <Text style={s.label}>{addExpense.currencyLabel}</Text>
             <View style={s.currencyPicker}>
               <Text style={s.currencyPickerText}>{currency}</Text>
               <Feather
@@ -862,7 +863,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
                   {trip.baseCurrency}
                 </Text>
                 <Text style={s.liveRateFreshness} testID="expense-rate-freshness">
-                  · {secondsAgo < 5 ? "ຫາກໆນີ້" : `${secondsAgo}s ກ່ອນ`}
+                  · {secondsAgo < 5 ? addExpense.justNow : addExpense.secondsAgo(secondsAgo)}
                 </Text>
               </>
             ) : null}
@@ -870,7 +871,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
         )}
 
         <View>
-          <Text style={s.label}>ວັນທີ</Text>
+          <Text style={s.label}>{addExpense.dateLabel}</Text>
           <TextInput
             style={[s.input, focusedField === "date" && s.inputFocused]}
             value={expenseDate}
@@ -887,7 +888,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
 
         {trip.categories && trip.categories.length > 0 && (
           <View>
-            <Text style={s.label}>ໝວດໝູ່</Text>
+            <Text style={s.label}>{addExpense.categoryLabel}</Text>
             <View style={{ gap: 6 }}>
               <Pressable
                 testID="category-chip-null"
@@ -901,7 +902,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
                     categoryId === null && s.catChipTextActive,
                   ]}
                 >
-                  ທົ່ວໄປ
+                  {addExpense.generalCategory}
                 </Text>
               </Pressable>
               {trip.categories.map((cat) => (
@@ -935,7 +936,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
         {isAccommodationSelected && (
           <View>
             <View style={s.occupantHeader}>
-              <Text style={s.label}>ຜູ້ພັກ *</Text>
+              <Text style={s.label}>{addExpense.occupantsLabel}</Text>
               {allParticipants.length > 0 && (
                 <Pressable
                   testID="occupants-select-all"
@@ -943,13 +944,13 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
                   style={({ pressed }) => [s.selectAllBtn, pressed && { opacity: 0.7 }]}
                 >
                   <Text style={s.selectAllText}>
-                    {allOccupantsSelected ? "ລ້າງທັງໝົດ" : "ເລືອກທຸກຄົນ"}
+                    {allOccupantsSelected ? addExpense.clearAll : addExpense.selectAll}
                   </Text>
                 </Pressable>
               )}
             </View>
             {allParticipants.length === 0 ? (
-              <Text style={s.occupantEmpty}>ບໍ່ມີຜູ້ເຂົ້າຮ່ວມ</Text>
+              <Text style={s.occupantEmpty}>{addExpense.noParticipants}</Text>
             ) : (
               <View style={s.occupantList}>
                 {allParticipants.map((p) => {
@@ -990,12 +991,12 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
 
         {!isNoBill && (
           <View>
-            <Text style={s.label}>ໝາຍເຫດ</Text>
+            <Text style={s.label}>{addExpense.remarkLabel}</Text>
             <TextInput
               style={[s.input, s.textArea, focusedField === "remark" && s.inputFocused]}
               value={remark}
               onChangeText={setRemark}
-              placeholder="ໝາຍເຫດເພີ່ມເຕີມ (ຖ້າມີ)"
+              placeholder={addExpense.remarkPlaceholder}
               placeholderTextColor={colors.mutedForeground}
               selectionColor={colors.primary}
               onFocus={() => setFocusedField("remark")}

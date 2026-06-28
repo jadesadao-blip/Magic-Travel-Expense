@@ -29,15 +29,8 @@ import {
 import { useColors } from "@/hooks/useColors";
 import { SkeletonBone } from "@/components/SkeletonBone";
 import { AndroidActionSheet } from "@/components/AndroidActionSheet";
-import { formatLak, statusColor, statusLabel } from "@/utils/trip";
-import { waiting } from "@/constants/strings/waiting";
-import { home } from "@/constants/strings/home";
-
-const PAYMENT_OPTIONS = [
-  { label: home.paymentOptions.cash, value: "CASH" as const },
-  { label: home.paymentOptions.bankTransfer, value: "BANK_TRANSFER" as const },
-  { label: home.paymentOptions.salaryDeduction, value: "SALARY_DEDUCTION" as const },
-];
+import { formatLak, statusColor } from "@/utils/trip";
+import { useI18n } from "@/i18n";
 
 function WaitingCardSkeleton() {
   const colors = useColors();
@@ -70,6 +63,14 @@ function WaitingCardSkeleton() {
 
 export default function WaitingScreen() {
   const colors = useColors();
+  const { t } = useI18n();
+  const waiting = t.waiting;
+  const home = t.home;
+  const PAYMENT_OPTIONS = [
+    { label: home.paymentOptions.cash, value: "CASH" as const },
+    { label: home.paymentOptions.bankTransfer, value: "BANK_TRANSFER" as const },
+    { label: home.paymentOptions.salaryDeduction, value: "SALARY_DEDUCTION" as const },
+  ];
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -378,7 +379,9 @@ export default function WaitingScreen() {
                         { color: statusColor(item.status, colors) },
                       ]}
                     >
-                      {statusLabel(item.status)}
+                      {(home.statusLabels as Record<string, string>)[
+                        item.status
+                      ] ?? item.status}
                     </Text>
                   </View>
                 </View>
