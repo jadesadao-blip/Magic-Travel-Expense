@@ -163,6 +163,15 @@ function genderLabel(value?: string | null) {
   return GENDER_OPTIONS.find((g) => g.value === value)?.label ?? "—";
 }
 
+const GENDER_TITLE: Record<string, string> = {
+  MALE: "ທ້າວ",
+  FEMALE: "ນາງ",
+};
+
+function genderTitle(value?: string | null) {
+  return value ? GENDER_TITLE[value] ?? null : null;
+}
+
 function GenderPicker({
   value,
   onChange,
@@ -415,7 +424,15 @@ export default function SettingsScreen() {
             </View>
             <View style={s.onlineDot} />
           </View>
-          <Text style={s.userName}>{user?.fullName ?? "—"}</Text>
+          <Text style={s.userName}>
+            {genderTitle(user?.gender) ? (
+              <Text style={s.userNameMuted}>{genderTitle(user?.gender)} </Text>
+            ) : null}
+            {user?.fullName ?? "—"}
+            {user?.nickName ? (
+              <Text style={s.userNameMuted}> ({user.nickName})</Text>
+            ) : null}
+          </Text>
           <Text style={s.userEmail}>{user?.email ?? ""}</Text>
           <View style={s.metaRow}>
             <View style={s.roleBadge}>
@@ -742,6 +759,10 @@ function styles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 18,
       color: colors.foreground,
+    },
+    userNameMuted: {
+      fontFamily: "NotoSansLao_400Regular",
+      color: colors.mutedForeground,
     },
     userEmail: {
       fontFamily: "NotoSansLao_400Regular",
