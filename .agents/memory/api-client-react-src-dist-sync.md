@@ -28,4 +28,7 @@ cd lib/api-zod && rm -f tsconfig.tsbuildinfo && npx tsc -p tsconfig.json
 
 **Why:** Both packages use TypeScript composite project references. The expense-tracker and api-server resolve to the compiled dist declarations, not the raw .ts source, even though package.json points to src/index.ts. Running tsc is the only reliable way to keep types in sync.
 
+## Guard against forgetting the rebuild
+`scripts/check-generated-types.mjs` (root script `pnpm run check:generated-types`) content-hashes each package's dist .d.ts/.d.ts.map, rebuilds via `tsc -b`, and fails with a clear message if dist was out of sync. It is the first step of `check-all`, so the workspace-wide check surfaces (and fixes) staleness before downstream artifact typechecks blow up with confusing errors. dist/ is gitignored (pure build artifact), so the guard auto-rebuilds rather than expecting a commit. Detection is content-based (deterministic .d.ts emit) so there are no timestamp false-positives.
+
 **How to apply:** Any time src types are added/edited in either package, run tsc rebuild before running pnpm check on consuming packages.
