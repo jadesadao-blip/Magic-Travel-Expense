@@ -12,7 +12,7 @@ import {
 } from "@workspace/db";
 import { eq, asc, and, isNull, inArray } from "drizzle-orm";
 import { getCountryCode, getDestinationCurrency } from "../constants/destinations";
-import { calculatePerDiem, type Gender } from "./perDiem";
+import { calculatePerDiem, type Gender, type PerDiemResult } from "./perDiem";
 import { getCompanyInfo, type CompanyInfo } from "./companySettings";
 
 export interface EnrichedParticipant {
@@ -268,7 +268,7 @@ export async function buildTripReportModel(tripId: number): Promise<TripReportMo
       ? accommodationRateNative * convert.rateOf("USD")
       : accommodationRateNative;
 
-    const pd = calculatePerDiem({
+    const pdRaw = calculatePerDiem({
       tripType: isOverseas ? "overseas" : "domestic",
       employeeLevel: levelNumber,
       gender,
@@ -277,6 +277,21 @@ export async function buildTripReportModel(tripId: number): Promise<TripReportMo
       mealRateUsd,
       mealRateLak: level?.perDiemRate ?? 0,
     });
+
+    // Domestic president rule: when an L8 president is on a domestic trip, every
+    // non-president's per-diem is reduced to 70%. calculatePerDiem's domestic
+    // branch is intentionally left un-reduced (perDiemGenerator/per_diem_records
+    // relies on its full-rate result), so the reduction is applied here to mirror
+    // the auto-generated per-diem expense (perDiemExpenseGenerator) and the planned
+    // budget. Without this the report would print 100% while actuals show 70%.
+    const isPresident = levelNumber === 8;
+    const domesticReduction =
+      !isOverseas && tripHasPresident && !isPresident ? 0.7 : 1;
+    const pd: PerDiemResult = {
+      ...pdRaw,
+      multiplier: pdRaw.multiplier * domesticReduction,
+      totalAmount: pdRaw.totalAmount * domesticReduction,
+    };
 
     const rateStr =
       pd.currency === "USD" ? `${pd.dailyRate}$` : `${Math.round(pd.dailyRate).toLocaleString()}₭`;
