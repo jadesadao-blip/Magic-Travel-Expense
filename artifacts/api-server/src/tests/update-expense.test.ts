@@ -111,6 +111,27 @@ const state = vi.hoisted(() => ({
   // (all same-name budget categories). Set this in multi-row tests.
   sameNameCategoryRows: null as null | Array<{ id: number; allocatedAmount: number; rateSnapshot: number; subItem?: string | null }>,
 
+  // When non-null, the budget-rows query inside spentByCategories returns these
+  // exact rows (with real categoryName + subItem) instead of synthetic names.
+  // Set this together with spentExpenseRows to exercise the real per-person /
+  // per-room split distribution that spentByCategories performs.
+  spentBudgetRows: null as null | Array<{ id: number; categoryName: string; subItem: string | null }>,
+
+  // When non-null, the expenses query inside spentByCategories returns these
+  // exact rows (with real roomOccupants / splitDetails) so the distribution
+  // logic runs against a genuine multi-traveller expense.
+  spentExpenseRows: null as null | Array<{
+    categoryId: number | null;
+    amountLak: number;
+    roomOccupants: unknown;
+    splitDetails: unknown;
+  }>,
+
+  // Captures the values passed to the expense UPDATE .set(...) call so tests can
+  // assert what the PATCH route actually persists (roomOccupants/splitMethod/
+  // splitDetails).
+  updatedSetValues: null as unknown,
+
   // Call counters reset in beforeEach
   selectCallCount: 0,
   updateCallCount: 0,
@@ -244,22 +265,30 @@ vi.mock("@workspace/db", () => ({
                   result = state.categoryName ? [{ name: state.categoryName }] : [];
                 } else if (state.hasCategoryId && state.selectCallCount === spentBudgetCallNum) {
                   // spentByCategories query #1 — budget rows {id, categoryName, subItem}.
-                  // Unique synthetic names keep each expense attributed to its own
-                  // categoryId, preserving the categoryId→total map the tests expect.
-                  result = state.spentCategoryRows.map((r) => ({
-                    id: r.categoryId,
-                    categoryName: `cat-${r.categoryId}`,
-                    subItem: null,
-                  }));
+                  // When spentBudgetRows is set, return real rows (shared name +
+                  // per-traveller subItem) so the split-distribution logic runs.
+                  // Otherwise fall back to unique synthetic names that keep each
+                  // expense attributed to its own categoryId.
+                  result = state.spentBudgetRows !== null
+                    ? state.spentBudgetRows
+                    : state.spentCategoryRows.map((r) => ({
+                        id: r.categoryId,
+                        categoryName: `cat-${r.categoryId}`,
+                        subItem: null,
+                      }));
                 } else if (state.hasCategoryId && state.selectCallCount === spentExpenseCallNum) {
-                  // spentByCategories query #2 — individual expense rows derived
-                  // from the per-category totals the tests set.
-                  result = state.spentCategoryRows.map((r) => ({
-                    categoryId: r.categoryId,
-                    amountLak: r.total,
-                    roomOccupants: null,
-                    splitDetails: null,
-                  }));
+                  // spentByCategories query #2 — individual expense rows. When
+                  // spentExpenseRows is set, return a genuine multi-traveller
+                  // expense (with roomOccupants / splitDetails) so the distribution
+                  // splits the actual across each traveller's own budget row.
+                  result = state.spentExpenseRows !== null
+                    ? state.spentExpenseRows
+                    : state.spentCategoryRows.map((r) => ({
+                        categoryId: r.categoryId,
+                        amountLak: r.total,
+                        roomOccupants: null,
+                        splitDetails: null,
+                      }));
                 } else if (state.hasCategoryId && state.selectCallCount === budgetAllocCallNum) {
                   // all same-name budget categories for aggregation (replaces single-row lookup)
                   result = state.sameNameCategoryRows !== null
@@ -285,6 +314,7 @@ vi.mock("@workspace/db", () => ({
     update: function (_table: unknown) {
       return {
         set: function (_values: unknown) {
+          state.updatedSetValues = _values;
           return {
             where: function () {
               return {
@@ -428,6 +458,9 @@ describe("PATCH /api/expenses/:expenseId", () => {
     state.spentCategoryRows = [];
     state.categoryAllocatedAmount = 500000;
     state.sameNameCategoryRows = null;
+    state.spentBudgetRows = null;
+    state.spentExpenseRows = null;
+    state.updatedSetValues = null;
   });
 
   // -------------------------------------------------------------------------
@@ -1065,6 +1098,225 @@ describe("PATCH /api/expenses/:expenseId", () => {
     expect(res.body.budgetWarning.rows).toHaveLength(1);
     expect(res.body.budgetWarning.rows[0].subItem).toBe("Alice");
     expect(res.body.budgetWarning.rows[0].overagePercent).toBe(25);
+  });
+
+  // -------------------------------------------------------------------------
+  // Multi-traveller split re-distribution after edit
+  // -------------------------------------------------------------------------
+  //
+  // These tests drive the real spentByCategories distribution (not the
+  // pre-split shortcut used above): the budget-rows query returns one row per
+  // traveller sharing a categoryName, and the expenses query returns a single
+  // genuine multi-traveller expense carrying roomOccupants / splitDetails. The
+  // PATCH route then re-runs the split and the per-person actuals must follow.
+
+  it("re-distributes a flight expense's actual across each traveller's own budget row after edit", async () => {
+    // Flight category with one budget row per traveller (allocated 1 000 000 each).
+    state.existingExpenseRow = makeExpenseRow({ categoryId: 5 });
+    state.updatedExpenseRow = makeExpenseRow({ categoryId: 5, amountPaid: 4500000, amountLak: 4500000 });
+    state.hasCategoryId = true;
+    state.categoryName = "ຄ່າຍົນ"; // flight (NOT accommodation)
+    state.spentBudgetRows = [
+      { id: 5, categoryName: "ຄ່າຍົນ", subItem: "Alice" },
+      { id: 6, categoryName: "ຄ່າຍົນ", subItem: "Bob" },
+      { id: 7, categoryName: "ຄ່າຍົນ", subItem: "Carol" },
+    ];
+    // One real multi-traveller flight expense split evenly three ways.
+    state.spentExpenseRows = [
+      {
+        categoryId: 5,
+        amountLak: 4500000,
+        roomOccupants: null,
+        splitDetails: [
+          { userId: 1, userName: "Alice", allocatedRate: 1 / 3, allocatedAmountLak: 1500000 },
+          { userId: 2, userName: "Bob", allocatedRate: 1 / 3, allocatedAmountLak: 1500000 },
+          { userId: 3, userName: "Carol", allocatedRate: 1 / 3, allocatedAmountLak: 1500000 },
+        ],
+      },
+    ];
+    state.sameNameCategoryRows = [
+      { id: 5, allocatedAmount: 1000000, rateSnapshot: 1, subItem: "Alice" },
+      { id: 6, allocatedAmount: 1000000, rateSnapshot: 1, subItem: "Bob" },
+      { id: 7, allocatedAmount: 1000000, rateSnapshot: 1, subItem: "Carol" },
+    ];
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ description: "Flight for the team" });
+
+    expect(res.status).toBe(200);
+    // Each traveller carries their own 1 500 000 share — the whole 4 500 000 was
+    // NOT dumped on a single row.
+    expect(res.body.budgetWarning.rows).toHaveLength(3);
+    const byName = Object.fromEntries(
+      res.body.budgetWarning.rows.map((r: { subItem: string; actualLak: number }) => [r.subItem, r.actualLak]),
+    );
+    expect(byName).toEqual({ Alice: 1500000, Bob: 1500000, Carol: 1500000 });
+    // Every row is individually over its 1 000 000 allocation by 500 000 (50%).
+    for (const row of res.body.budgetWarning.rows) {
+      expect(row.allocatedLak).toBe(1000000);
+      expect(row.overageAmountLak).toBe(500000);
+      expect(row.overagePercent).toBe(50);
+    }
+  });
+
+  it("removes a traveller's share from their budget row when they are dropped from the split on edit", async () => {
+    // Same flight category, but Carol has been removed: only Alice + Bob remain
+    // and each goes over their 1 000 000 allocation (1 600 000 each, total 3.2M).
+    state.existingExpenseRow = makeExpenseRow({ categoryId: 5 });
+    state.updatedExpenseRow = makeExpenseRow({ categoryId: 5, amountPaid: 3200000, amountLak: 3200000 });
+    state.hasCategoryId = true;
+    state.categoryName = "ຄ່າຍົນ";
+    state.spentBudgetRows = [
+      { id: 5, categoryName: "ຄ່າຍົນ", subItem: "Alice" },
+      { id: 6, categoryName: "ຄ່າຍົນ", subItem: "Bob" },
+      { id: 7, categoryName: "ຄ່າຍົນ", subItem: "Carol" },
+    ];
+    state.spentExpenseRows = [
+      {
+        categoryId: 5,
+        amountLak: 3200000,
+        roomOccupants: null,
+        splitDetails: [
+          { userId: 1, userName: "Alice", allocatedRate: 1 / 2, allocatedAmountLak: 1600000 },
+          { userId: 2, userName: "Bob", allocatedRate: 1 / 2, allocatedAmountLak: 1600000 },
+        ],
+      },
+    ];
+    state.sameNameCategoryRows = [
+      { id: 5, allocatedAmount: 1000000, rateSnapshot: 1, subItem: "Alice" },
+      { id: 6, allocatedAmount: 1000000, rateSnapshot: 1, subItem: "Bob" },
+      { id: 7, allocatedAmount: 1000000, rateSnapshot: 1, subItem: "Carol" },
+    ];
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ description: "Flight without Carol" });
+
+    expect(res.status).toBe(200);
+    // Only Alice and Bob are over budget; Carol's row received nothing and is
+    // therefore absent from the over-budget rows.
+    expect(res.body.budgetWarning.rows).toHaveLength(2);
+    const names = res.body.budgetWarning.rows.map((r: { subItem: string }) => r.subItem).sort();
+    expect(names).toEqual(["Alice", "Bob"]);
+    expect(names).not.toContain("Carol");
+  });
+
+  it("attributes an accommodation expense to the matching room when occupants change on edit", async () => {
+    // Accommodation with one budget row per ROOM (sub-item = comma-joined names).
+    // Room A = Alice+Bob (allocated 2 000 000); Room B = Carol (allocated 1 000 000).
+    // The edited stay now belongs to Room A and costs 3 500 000 → only Room A
+    // goes over budget.
+    state.existingExpenseRow = makeExpenseRow({ categoryId: 5 });
+    state.updatedExpenseRow = makeExpenseRow({ categoryId: 5, amountPaid: 3500000, amountLak: 3500000 });
+    state.hasCategoryId = true;
+    state.categoryName = "ຄ່າທີ່ພັກ"; // accommodation
+    state.spentBudgetRows = [
+      { id: 5, categoryName: "ຄ່າທີ່ພັກ", subItem: "Alice,Bob" },
+      { id: 6, categoryName: "ຄ່າທີ່ພັກ", subItem: "Carol" },
+    ];
+    state.spentExpenseRows = [
+      {
+        categoryId: 5,
+        amountLak: 3500000,
+        roomOccupants: [
+          { userId: 1, userName: "Alice" },
+          { userId: 2, userName: "Bob" },
+        ],
+        splitDetails: null,
+      },
+    ];
+    state.sameNameCategoryRows = [
+      { id: 5, allocatedAmount: 2000000, rateSnapshot: 1, subItem: "Alice,Bob" },
+      { id: 6, allocatedAmount: 1000000, rateSnapshot: 1, subItem: "Carol" },
+    ];
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ description: "Updated stay" });
+
+    expect(res.status).toBe(200);
+    // The whole 3 500 000 lands on Room A (Alice,Bob); Carol's room is untouched.
+    expect(res.body.budgetWarning.rows).toHaveLength(1);
+    expect(res.body.budgetWarning.rows[0].subItem).toBe("Alice,Bob");
+    expect(res.body.budgetWarning.rows[0].actualLak).toBe(3500000);
+    expect(res.body.budgetWarning.rows[0].overageAmountLak).toBe(1500000);
+  });
+
+  // -------------------------------------------------------------------------
+  // EditExpenseModal payload — roomOccupants + splitMethod persistence
+  // -------------------------------------------------------------------------
+
+  it("recalculates and persists splitDetails when roomOccupants + splitMethod are sent on edit", async () => {
+    // Mirrors the EditExpenseModal payload: a multi-traveller edit sends
+    // roomOccupants, splitMethod and amountPaid together. The route must
+    // re-run calculateSplit and persist roomOccupants/splitMethod/splitDetails.
+    state.tripRow = {
+      ...makeTripRow(1),
+      participants: [
+        { userId: 1, userName: "Alice", role: "MEMBER", accommodationRate: 0 },
+        { userId: 2, userName: "Bob", role: "MEMBER", accommodationRate: 0 },
+        { userId: 3, userName: "Carol", role: "MEMBER", accommodationRate: 0 },
+      ],
+    } as typeof state.tripRow;
+    state.updatedExpenseRow = makeExpenseRow({ amountPaid: 4500000, amountLak: 4500000 });
+
+    const roomOccupants = [
+      { userId: 1, userName: "Alice" },
+      { userId: 2, userName: "Bob" },
+      { userId: 3, userName: "Carol" },
+    ];
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ roomOccupants, splitMethod: "EQUAL", amountPaid: 4500000, exchangeRate: 1 });
+
+    expect(res.status).toBe(200);
+    const setValues = state.updatedSetValues as {
+      roomOccupants: unknown;
+      splitMethod: string;
+      splitDetails: { userName: string; allocatedAmountLak: number }[];
+    };
+    // roomOccupants persisted verbatim
+    expect(setValues.roomOccupants).toEqual(roomOccupants);
+    // splitMethod persisted
+    expect(setValues.splitMethod).toBe("EQUAL");
+    // splitDetails recalculated for all three travellers, summing to the total
+    expect(setValues.splitDetails).toHaveLength(3);
+    const total = setValues.splitDetails.reduce((s, d) => s + d.allocatedAmountLak, 0);
+    expect(total).toBe(4500000);
+    expect(setValues.splitDetails.map((d) => d.userName).sort()).toEqual(["Alice", "Bob", "Carol"]);
+  });
+
+  it("preserves existing splitDetails when an edit touches only non-split fields", async () => {
+    // A description-only PATCH must NOT recalculate or wipe the split — the
+    // stored splitDetails should be carried through unchanged.
+    const existingSplit = [
+      { userId: 1, userName: "Alice", allocatedRate: 0.5, allocatedAmountLak: 2000000 },
+      { userId: 2, userName: "Bob", allocatedRate: 0.5, allocatedAmountLak: 2000000 },
+    ];
+    state.existingExpenseRow = makeExpenseRow({
+      roomOccupants: [
+        { userId: 1, userName: "Alice" },
+        { userId: 2, userName: "Bob" },
+      ],
+      splitMethod: "EQUAL",
+      splitDetails: existingSplit,
+    });
+    state.updatedExpenseRow = makeExpenseRow({ description: "Renamed only" });
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ description: "Renamed only" });
+
+    expect(res.status).toBe(200);
+    const setValues = state.updatedSetValues as {
+      splitMethod: string;
+      splitDetails: unknown;
+    };
+    // Split is preserved untouched (no recalculation triggered)
+    expect(setValues.splitDetails).toEqual(existingSplit);
+    expect(setValues.splitMethod).toBe("EQUAL");
   });
 });
 
