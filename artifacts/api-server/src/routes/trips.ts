@@ -76,6 +76,7 @@ import {
   attachmentsByExpenses,
   lakRate,
   buildParticipantUserIdResolver,
+  toFiniteNumber,
 } from "../lib/tripData";
 import { computeBudgetSummary } from "../lib/budgetOverage";
 
@@ -1154,7 +1155,7 @@ async function buildTimeline(trip: Trip) {
       });
     }
     const day = dayMap.get(key)!;
-    day.totalLak += expense.amountLak;
+    day.totalLak += serialized.amountLak;
     day.expenses.push(serialized);
   }
 
@@ -1309,7 +1310,7 @@ router.get(
       .where(and(eq(dailyExpensesTable.tripId, row.trip.id), eq(dailyExpensesTable.isNoBill, true), isNull(dailyExpensesTable.deletedAt)))
       .orderBy(asc(dailyExpensesTable.expenseDate), asc(dailyExpensesTable.id));
 
-    const noBillTotalLak = noBillExpenses.reduce((s, e) => s + e.amountLak, 0);
+    const noBillTotalLak = noBillExpenses.reduce((s, e) => s + toFiniteNumber(e.amountLak), 0);
     const limitLak = row.trip.noBillLimitLak ?? null;
     const noBillSummary = {
       count: noBillExpenses.length,
@@ -1319,8 +1320,8 @@ router.get(
       expenses: noBillExpenses.map((e) => ({
         id: e.id,
         description: e.description,
-        amountLak: e.amountLak,
-        amountPaid: e.amountPaid,
+        amountLak: toFiniteNumber(e.amountLak),
+        amountPaid: toFiniteNumber(e.amountPaid),
         currency: e.currency,
         expenseDate: e.expenseDate,
         remark: e.remark ?? null,

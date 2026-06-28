@@ -590,6 +590,114 @@ describe("GET /api/trips/:tripId/summary", () => {
     expect(res.body).toHaveProperty("balanceType", "REIMBURSE");
   });
 
+  // -------------------------------------------------------------------------
+  // Malformed expense data resilience (task #1521): a doublePrecision amount
+  // column can hold 'NaN'/'Infinity' in Postgres, so a SUM over a bad row comes
+  // back non-finite. The summary must still return finite, non-NaN totals.
+  // -------------------------------------------------------------------------
+
+  it("returns finite totals when a category's summed spend is NaN", async () => {
+    state.categoryRows = [
+      makeCategoryRow(1, "Meals", 500000),
+      makeCategoryRow(2, "Transport", 200000),
+    ];
+    // Transport's stored amountLak is malformed → its per-category attribution
+    // and the trip-level SUM both come back NaN.
+    state.spentByCategoryRows = [
+      { categoryId: 1, total: 180000 },
+      { categoryId: 2, total: Number.NaN },
+    ];
+    state.spentByTripRows = [{ tripId: 10, total: Number.NaN }];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(Number.isFinite(res.body.totalSpent)).toBe(true);
+    expect(res.body.totalSpent).toBe(0);
+    expect(Number.isFinite(res.body.balance)).toBe(true);
+
+    const cats = res.body.categories;
+    for (const c of cats) {
+      expect(Number.isFinite(c.spentAmount)).toBe(true);
+      expect(Number.isFinite(c.remaining)).toBe(true);
+    }
+    const meals = cats.find((c: { categoryName: string }) => c.categoryName === "Meals");
+    expect(meals.spentAmount).toBe(180000);
+    const transport = cats.find((c: { categoryName: string }) => c.categoryName === "Transport");
+    expect(transport.spentAmount).toBe(0);
+  });
+
+  it("returns finite totals when a category's summed spend is Infinity", async () => {
+    state.categoryRows = [makeCategoryRow(1, "Meals", 500000)];
+    state.spentByCategoryRows = [{ categoryId: 1, total: Number.POSITIVE_INFINITY }];
+    state.spentByTripRows = [{ tripId: 10, total: Number.POSITIVE_INFINITY }];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(Number.isFinite(res.body.totalSpent)).toBe(true);
+    expect(res.body.totalSpent).toBe(0);
+    expect(Number.isFinite(res.body.balance)).toBe(true);
+    const meals = res.body.categories[0];
+    expect(meals.spentAmount).toBe(0);
+    expect(Number.isFinite(meals.remaining)).toBe(true);
+  });
+
+  it("keeps no-bill and timeline totals finite when expense rows are malformed", async () => {
+    state.categoryRows = [makeCategoryRow(1, "Accommodation", 500000)];
+    state.spentByCategoryRows = [{ categoryId: 1, total: 100000 }];
+    state.spentByTripRows = [{ tripId: 10, total: 100000 }];
+
+    // Timeline path (buildTimeline): a malformed amountLak (NaN) and a malformed
+    // split share (Infinity) must not poison the per-day totals or the
+    // serialized per-expense amounts.
+    state.expenseRows = [
+      {
+        expense: makeExpenseRow({
+          id: 501,
+          categoryId: 1,
+          expenseDate: "2025-06-03",
+          amountLak: Number.NaN,
+          amountPaid: Number.POSITIVE_INFINITY,
+          splitDetails: [
+            { userId: 7, userName: "Alice", allocatedRate: 1, allocatedAmountLak: Number.POSITIVE_INFINITY },
+            { userId: 8, userName: "Bob", allocatedRate: 1, allocatedAmountLak: 50000 },
+          ],
+        }),
+        categoryName: "Accommodation",
+      },
+    ];
+
+    // No-bill path: a malformed no-bill expense amount must not poison the
+    // no-bill summary total.
+    state.noBillExpenseRows = [
+      makeExpenseRow({ id: 601, isNoBill: true, amountLak: Number.NaN, amountPaid: Number.NaN }),
+      makeExpenseRow({ id: 602, isNoBill: true, amountLak: 40000, amountPaid: 40000 }),
+    ];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+
+    // No-bill summary total stays finite (bad row → 0, good row preserved).
+    expect(Number.isFinite(res.body.noBillSummary.totalAmountLak)).toBe(true);
+    expect(res.body.noBillSummary.totalAmountLak).toBe(40000);
+    for (const e of res.body.noBillSummary.expenses) {
+      expect(Number.isFinite(e.amountLak)).toBe(true);
+      expect(Number.isFinite(e.amountPaid)).toBe(true);
+    }
+
+    // Timeline day totals and serialized per-expense amounts stay finite
+    // (NaN/Infinity → 0).
+    for (const day of res.body.days) {
+      expect(Number.isFinite(day.totalLak)).toBe(true);
+      for (const exp of day.expenses) {
+        expect(Number.isFinite(exp.amountLak)).toBe(true);
+        expect(Number.isFinite(exp.amountPaid)).toBe(true);
+      }
+    }
+  });
+
   it("returns balanceType BALANCED and balance=0 when totalSpent equals totalBudget", async () => {
     state.categoryRows = [makeCategoryRow(1, "Meals", 200000)];
     state.spentByCategoryRows = [{ categoryId: 1, total: 200000 }];

@@ -14,7 +14,7 @@ import { eq, asc, and, isNull, inArray } from "drizzle-orm";
 import { getCountryCode, getDestinationCurrency } from "../constants/destinations";
 import { calculatePerDiem, type Gender, type PerDiemResult } from "./perDiem";
 import { getCompanyInfo, type CompanyInfo } from "./companySettings";
-import { attributeSpendByCategory, participantNameMap } from "./tripData";
+import { attributeSpendByCategory, participantNameMap, toFiniteNumber } from "./tripData";
 
 export interface EnrichedParticipant {
   userId: number | null;
@@ -378,20 +378,23 @@ export async function buildTripReportModel(tripId: number): Promise<TripReportMo
     const cur = a.currency || "LAK";
     if (!advMap.has(cur)) advMap.set(cur, { currency: cur, amount: 0, amountLak: 0 });
     const e = advMap.get(cur)!;
-    e.amount += a.amount;
-    e.amountLak += a.amountLak;
+    e.amount += toFiniteNumber(a.amount);
+    e.amountLak += toFiniteNumber(a.amountLak);
   }
   const advancesByCurrency = Array.from(advMap.values());
   const advanceLak = advancesByCurrency.reduce((s, a) => s + a.amountLak, 0);
 
   // ── Expenses + no-bill + running ledger ────────────────────────────────────
+  // Coerce the doublePrecision amount columns to finite numbers so a single
+  // malformed row (Postgres float8 can hold 'NaN'/'Infinity') cannot poison the
+  // actualLak total, the running cash-clearing ledger or the per-currency deltas.
   const expenses: ExpenseRow[] = expenseRows.map(({ exp, catName }) => ({
     date: typeof exp.expenseDate === "string" ? exp.expenseDate : String(exp.expenseDate),
     description: exp.description,
     categoryName: catName ?? null,
-    amountPaid: exp.amountPaid,
+    amountPaid: toFiniteNumber(exp.amountPaid),
     currency: exp.currency,
-    amountLak: exp.amountLak,
+    amountLak: toFiniteNumber(exp.amountLak),
     isNoBill: exp.isNoBill,
     remark: exp.remark ?? null,
   }));

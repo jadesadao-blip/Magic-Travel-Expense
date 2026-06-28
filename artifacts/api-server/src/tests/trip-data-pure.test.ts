@@ -8,7 +8,43 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { lakRate, dayNumberFor } from "../lib/tripData";
+import { lakRate, dayNumberFor, toFiniteNumber } from "../lib/tripData";
+
+// ---------------------------------------------------------------------------
+// toFiniteNumber — degrades malformed numeric column values to a finite 0 so a
+// single bad expense row (Postgres float8 can hold NaN/Infinity) cannot poison
+// the trip summary / report totals it feeds.
+// ---------------------------------------------------------------------------
+
+describe("toFiniteNumber", () => {
+  it("passes through ordinary finite numbers (incl. negatives and 0)", () => {
+    expect(toFiniteNumber(180000)).toBe(180000);
+    expect(toFiniteNumber(-250)).toBe(-250);
+    expect(toFiniteNumber(0)).toBe(0);
+  });
+
+  it("coerces numeric strings", () => {
+    expect(toFiniteNumber("320000")).toBe(320000);
+  });
+
+  it("degrades null / undefined / empty string to 0", () => {
+    expect(toFiniteNumber(null)).toBe(0);
+    expect(toFiniteNumber(undefined)).toBe(0);
+    expect(toFiniteNumber("")).toBe(0);
+  });
+
+  it("degrades NaN and non-numeric strings to 0", () => {
+    expect(toFiniteNumber(Number.NaN)).toBe(0);
+    expect(toFiniteNumber("abc")).toBe(0);
+  });
+
+  // The key reason `Number(x) || 0` is insufficient: Infinity is truthy and
+  // would slip through, so the explicit Number.isFinite guard is required.
+  it("degrades Infinity and -Infinity to 0", () => {
+    expect(toFiniteNumber(Number.POSITIVE_INFINITY)).toBe(0);
+    expect(toFiniteNumber(Number.NEGATIVE_INFINITY)).toBe(0);
+  });
+});
 
 // ---------------------------------------------------------------------------
 // lakRate

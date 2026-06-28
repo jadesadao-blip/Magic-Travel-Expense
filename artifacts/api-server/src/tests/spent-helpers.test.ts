@@ -207,6 +207,33 @@ describe("spentByTrips", () => {
     const result = await spentByTrips([3]);
     expect(result.get(3)).toBe(200000);
   });
+
+  // A doublePrecision column can hold 'NaN'/'Infinity' in Postgres; a SUM over
+  // such a row comes back as NaN/Infinity. The total must degrade to a finite 0
+  // rather than poisoning the trip's totalSpent (and the summary balance).
+  it("degrades a NaN total to 0 instead of returning NaN", async () => {
+    state.expenseRows = [{ tripId: 5, total: Number.NaN }];
+    const result = await spentByTrips([5]);
+    expect(result.get(5)).toBe(0);
+    expect(Number.isFinite(result.get(5)!)).toBe(true);
+  });
+
+  it("degrades an Infinity total to 0 instead of returning Infinity", async () => {
+    state.expenseRows = [{ tripId: 6, total: Number.POSITIVE_INFINITY }];
+    const result = await spentByTrips([6]);
+    expect(result.get(6)).toBe(0);
+    expect(Number.isFinite(result.get(6)!)).toBe(true);
+  });
+
+  it("degrades a null/empty total to 0", async () => {
+    state.expenseRows = [
+      { tripId: 7, total: null },
+      { tripId: 8, total: "" },
+    ];
+    const result = await spentByTrips([7, 8]);
+    expect(result.get(7)).toBe(0);
+    expect(result.get(8)).toBe(0);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -265,6 +292,44 @@ describe("spentByCategories", () => {
     state.expenseRows = [exp({ categoryId: 8, amountLak: "320000" })];
     const result = await spentByCategories(4);
     expect(result.get(8)).toBe(320000);
+  });
+
+  // A malformed amountLak (NaN/Infinity in a doublePrecision column, or a
+  // null/empty string) must not poison the category total. The good rows still
+  // sum correctly and the bad row contributes a finite 0.
+  it("degrades NaN/Infinity/null amountLak to 0 without poisoning the category total", async () => {
+    state.catRows = [cat(8, "A", null)];
+    state.expenseRows = [
+      exp({ categoryId: 8, amountLak: 100000 }),
+      exp({ categoryId: 8, amountLak: Number.NaN }),
+      exp({ categoryId: 8, amountLak: Number.POSITIVE_INFINITY }),
+      exp({ categoryId: 8, amountLak: null as unknown as number }),
+      exp({ categoryId: 8, amountLak: "" }),
+    ];
+    const result = await spentByCategories(4);
+    expect(result.get(8)).toBe(100000);
+    expect(Number.isFinite(result.get(8)!)).toBe(true);
+  });
+
+  it("degrades a malformed split share to 0 while preserving the other shares", async () => {
+    state.catRows = [
+      cat(1, "ຄ່າປີ້ຍົນ", "Mr A"),
+      cat(2, "ຄ່າປີ້ຍົນ", "Mr B"),
+    ];
+    state.expenseRows = [
+      exp({
+        categoryId: 1,
+        amountLak: 100000,
+        splitDetails: [
+          { userId: 1, userName: "Mr A", allocatedRate: 0.5, allocatedAmountLak: Number.NaN },
+          { userId: 2, userName: "Mr B", allocatedRate: 0.5, allocatedAmountLak: 100000 },
+        ],
+      }),
+    ];
+    const result = await spentByCategories(1);
+    expect(result.get(1)).toBe(0);
+    expect(result.get(2)).toBe(100000);
+    expect(Number.isFinite(result.get(1)!)).toBe(true);
   });
 
   // -------------------------------------------------------------------------

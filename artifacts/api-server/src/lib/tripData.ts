@@ -21,6 +21,20 @@ export function lakRate(currency: string, rates: ExchangeRates): number {
   return r && r.rate > 0 ? r.rate : 1;
 }
 
+/**
+ * Coerce a stored numeric column (amountLak / amountPaid / allocatedAmount / a
+ * SQL-summed total) to a finite number, degrading any null, empty-string, NaN
+ * or Infinity value to 0. amountLak/amountPaid are doublePrecision columns,
+ * which in Postgres can legitimately hold 'NaN'/'Infinity'; a single such row
+ * would otherwise poison every total it feeds (summary totalSpent, the report's
+ * actualLak / running ledger) with NaN or Infinity. Note `Number(x) || 0` is
+ * NOT sufficient — it catches NaN but lets Infinity through (it is truthy).
+ */
+export function toFiniteNumber(value: unknown): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
 export function dayNumberFor(startDate: string, expenseDate: string): number {
   const start = new Date(`${startDate}T00:00:00Z`).getTime();
   const cur = new Date(`${expenseDate}T00:00:00Z`).getTime();
@@ -77,7 +91,7 @@ export async function spentByTrips(
     .from(dailyExpensesTable)
     .where(and(inArray(dailyExpensesTable.tripId, tripIds), isNull(dailyExpensesTable.deletedAt)))
     .groupBy(dailyExpensesTable.tripId);
-  for (const r of rows) map.set(r.tripId, Number(r.total));
+  for (const r of rows) map.set(r.tripId, toFiniteNumber(r.total));
   return map;
 }
 
@@ -220,7 +234,7 @@ export function attributeSpendByCategory(
   const perDiemUsedByCat = new Map<string, Set<number>>();
 
   for (const e of expenses) {
-    const amt = Number(e.amountLak) || 0;
+    const amt = toFiniteNumber(e.amountLak);
     const catId = e.categoryId;
     if (catId == null || amt === 0) {
       add(catId, amt);
@@ -369,7 +383,7 @@ export function attributeSpendByCategory(
       let distributed = 0;
       const usedRowIds = new Set<number>();
       for (const s of split) {
-        const share = Number(s.allocatedAmountLak) || 0;
+        const share = toFiniteNumber(s.allocatedAmountLak);
         // 1. Stable-key match: split share userId → budget row participantUserId.
         if (s.userId != null) {
           const byId = rows.filter((r) => r.participantUserId === s.userId);
@@ -528,7 +542,7 @@ export async function topCategoryByTrips(
   const spentMap = new Map<string, number>();
   for (const r of expRows) {
     if (r.categoryId != null) {
-      spentMap.set(`${r.tripId}:${r.categoryId}`, Number(r.total));
+      spentMap.set(`${r.tripId}:${r.categoryId}`, toFiniteNumber(r.total));
     }
   }
 
@@ -646,10 +660,10 @@ export function serializeExpense(
     expenseDate: expense.expenseDate,
     dayNumber: dayNumberFor(startDate, expense.expenseDate),
     description: expense.description,
-    amountPaid: expense.amountPaid,
+    amountPaid: toFiniteNumber(expense.amountPaid),
     currency: expense.currency,
     exchangeRate: expense.exchangeRate,
-    amountLak: expense.amountLak,
+    amountLak: toFiniteNumber(expense.amountLak),
     budgetAmount: expense.budgetAmount ?? null,
     advanceCashSubCategoryId: expense.advanceCashSubCategoryId ?? null,
     isNoBill: expense.isNoBill,
@@ -660,7 +674,10 @@ export function serializeExpense(
     roomType: expense.roomType ?? null,
     roomOccupants: (expense.roomOccupants as { userId: number | null; userName: string }[] | null) ?? null,
     splitMethod: (expense.splitMethod as "PROPORTIONAL" | "EQUAL" | "CUSTOM" | null) ?? null,
-    splitDetails: (expense.splitDetails as { userId: number | null; userName: string; allocatedRate: number; allocatedAmountLak: number }[] | null) ?? null,
+    splitDetails:
+      ((expense.splitDetails as { userId: number | null; userName: string; allocatedRate: number; allocatedAmountLak: number }[] | null) ?? null)?.map(
+        (s) => ({ ...s, allocatedAmountLak: toFiniteNumber(s.allocatedAmountLak) }),
+      ) ?? null,
     attachments: attachments.map((a) => ({
       id: a.id,
       expenseId: a.expenseId,
@@ -703,7 +720,7 @@ export async function getOverBudgetTripIds(): Promise<number[]> {
   const spentMap = new Map<string, number>();
   for (const r of expRows) {
     if (r.categoryId != null) {
-      spentMap.set(`${r.tripId}:${r.categoryId}`, Number(r.total));
+      spentMap.set(`${r.tripId}:${r.categoryId}`, toFiniteNumber(r.total));
     }
   }
 
@@ -752,7 +769,7 @@ export async function hasOverBudgetByTrips(
   const spentMap = new Map<string, number>();
   for (const r of expRows) {
     if (r.categoryId != null) {
-      spentMap.set(`${r.tripId}:${r.categoryId}`, Number(r.total));
+      spentMap.set(`${r.tripId}:${r.categoryId}`, toFiniteNumber(r.total));
     }
   }
 
