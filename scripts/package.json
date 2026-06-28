@@ -16,6 +16,7 @@
     "backfill-perdiem-category": "tsx ./src/backfill-perdiem-category.ts",
     "backfill-perdiem-lumpsum": "tsx ./src/backfill-perdiem-lumpsum.ts",
     "backfill-perdiem-traveller-category": "tsx ./src/backfill-perdiem-traveller-category.ts",
+    "backfill-budget-row-participant-id": "tsx ./src/backfill-budget-row-participant-id.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "check": "tsc -p tsconfig.json --noEmit && vitest run",
     "test": "vitest run",
