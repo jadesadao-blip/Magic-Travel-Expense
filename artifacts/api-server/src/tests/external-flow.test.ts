@@ -1187,4 +1187,182 @@ describe("external-user trip flow", () => {
       ).toBeDefined();
     });
   });
+
+  // -------------------------------------------------------------------------
+  // Multi-step journey: record many expenses, edit some, delete an expense and
+  // an activity, then assert the detail summary stays internally consistent and
+  // the list endpoint reports the same totals. Guards the whole aggregation
+  // pipeline (plannedTotal / actualTotal / per-activity actualLak / byCategory)
+  // against silent drift, which the per-endpoint tests can't catch in isolation.
+  // -------------------------------------------------------------------------
+
+  describe("planned-vs-actual reconciliation after an edit/delete journey", () => {
+    it("keeps the detail summary and list totals consistent after a mix of edits and deletes", async () => {
+      // Create the trip: Transport planned 500000, Meals planned 300000.
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+      const transportId = state.store.activitiesTable[0].id as number;
+      const mealsId = state.store.activitiesTable[1].id as number;
+
+      // Add a third activity: Lodging planned 400000.
+      const addActivity = await request(app)
+        .post(`/api/external/trips/${tripId}/activities`)
+        .send({ name: "Lodging", plannedAmount: 400000 });
+      expect(addActivity.status).toBe(200);
+      const lodgingId = state.store.activitiesTable[2].id as number;
+
+      // Record six expenses (the last one with no activity). The helper returns
+      // the id of the row that was just inserted.
+      async function record(body: Record<string, unknown>): Promise<number> {
+        const res = await request(app)
+          .post(`/api/external/trips/${tripId}/expenses`)
+          .send(body);
+        expect(res.status).toBe(200);
+        const rows = state.store.dailyExpensesTable;
+        return rows[rows.length - 1].id as number;
+      }
+
+      const e1 = await record({
+        activityId: transportId,
+        category: "Taxi",
+        expenseDate: "2026-03-02",
+        amountPaid: 10,
+        currency: "USD",
+      }); // 10 * 20000 = 200000
+      await record({
+        activityId: transportId,
+        category: "Taxi",
+        expenseDate: "2026-03-02",
+        amountPaid: 100,
+        currency: "THB",
+        exchangeRate: 600,
+      }); // 100 * 600 = 60000
+      await record({
+        activityId: mealsId,
+        category: "Restaurant",
+        expenseDate: "2026-03-03",
+        amountPaid: 500000,
+        currency: "LAK",
+      }); // 500000
+      const e4 = await record({
+        activityId: mealsId,
+        category: "Snacks",
+        expenseDate: "2026-03-03",
+        amountPaid: 5,
+        currency: "USD",
+      }); // 5 * 20000 = 100000
+      await record({
+        activityId: lodgingId,
+        category: "Hotel",
+        expenseDate: "2026-03-04",
+        amountPaid: 20,
+        currency: "USD",
+      }); // 20 * 20000 = 400000
+      const e6 = await record({
+        category: "Misc",
+        expenseDate: "2026-03-04",
+        amountPaid: 50000,
+        currency: "LAK",
+      }); // 50000 (no activity)
+
+      // Sanity: before any mutation, six expenses totalling 1,310,000 LAK.
+      const before = await request(app).get(`/api/external/trips/${tripId}`);
+      expect(before.body.expenses).toHaveLength(6);
+      expect(before.body.summary.plannedTotal).toBe(1200000);
+      expect(before.body.summary.actualTotal).toBe(1310000);
+
+      // --- Mutations -------------------------------------------------------
+      // Edit E1: bump to 15 USD, currency unchanged → existing 20000 rate kept
+      //          → 15 * 20000 = 300000 (was 200000).
+      expect(
+        (
+          await request(app)
+            .patch(`/api/external/expenses/${e1}`)
+            .send({ amountPaid: 15 })
+        ).status,
+      ).toBe(200);
+      // Edit E4: switch currency USD → THB, rate re-derived from trip (600),
+      //          amount stays 5 → 5 * 600 = 3000 (was 100000).
+      expect(
+        (
+          await request(app)
+            .patch(`/api/external/expenses/${e4}`)
+            .send({ currency: "THB" })
+        ).status,
+      ).toBe(200);
+      // Delete E6 (the unassigned Misc expense) → drops out of all totals.
+      expect(
+        (await request(app).delete(`/api/external/expenses/${e6}`)).status,
+      ).toBe(200);
+      // Delete the Meals activity → detaches E3 + E4 (activityId nulled, the
+      // expenses survive) and removes its 300000 planned amount.
+      expect(
+        (await request(app).delete(`/api/external/activities/${mealsId}`))
+          .status,
+      ).toBe(200);
+
+      // --- Detail summary reconciliation -----------------------------------
+      const detail = await request(app).get(`/api/external/trips/${tripId}`);
+      expect(detail.status).toBe(200);
+      const { activities, expenses, summary } = detail.body;
+
+      // E6 deleted → five expenses remain.
+      expect(expenses).toHaveLength(5);
+
+      // Planned = Transport 500000 + Lodging 400000 (Meals activity removed).
+      expect(summary.plannedTotal).toBe(900000);
+      // Actual = 300000 + 60000 + 500000 + 3000 + 400000.
+      expect(summary.actualTotal).toBe(1263000);
+
+      // Per-activity actuals: Meals is gone, its expenses are now detached.
+      expect(activities).toHaveLength(2);
+      const transport = activities.find((a: any) => a.id === transportId);
+      const lodging = activities.find((a: any) => a.id === lodgingId);
+      expect(transport.plannedAmount).toBe(500000);
+      expect(transport.actualLak).toBe(360000); // E1 300000 + E2 60000
+      expect(lodging.plannedAmount).toBe(400000);
+      expect(lodging.actualLak).toBe(400000); // E5
+
+      // The two detached expenses surface with a null activity.
+      const detached = expenses.filter((e: any) => e.activityId === null);
+      expect(detached.map((e: any) => e.category).sort()).toEqual([
+        "Restaurant",
+        "Snacks",
+      ]);
+
+      // by-category aggregates on the free-text label, sorted desc by spend.
+      expect(summary.byCategory).toEqual([
+        { key: "Restaurant", plannedAmount: null, actualLak: 500000 },
+        { key: "Hotel", plannedAmount: null, actualLak: 400000 },
+        { key: "Taxi", plannedAmount: null, actualLak: 360000 },
+        { key: "Snacks", plannedAmount: null, actualLak: 3000 },
+      ]);
+
+      // Internal consistency: per-activity actuals + detached spend == total.
+      const activitySpend = activities.reduce(
+        (s: number, a: any) => s + a.actualLak,
+        0,
+      );
+      const detachedSpend = detached.reduce(
+        (s: number, e: any) => s + e.amountLak,
+        0,
+      );
+      expect(activitySpend + detachedSpend).toBe(summary.actualTotal);
+      // by-category also reconciles to the actual total.
+      expect(
+        summary.byCategory.reduce((s: number, c: any) => s + c.actualLak, 0),
+      ).toBe(summary.actualTotal);
+
+      // --- List endpoint must match the detail view ------------------------
+      const list = await request(app).get("/api/external/trips");
+      expect(list.status).toBe(200);
+      const item = list.body.find((t: any) => t.id === tripId);
+      expect(item).toBeDefined();
+      expect(item.plannedTotal).toBe(summary.plannedTotal);
+      expect(item.actualTotalLak).toBe(summary.actualTotal);
+      expect(item.expenseCount).toBe(expenses.length);
+    });
+  });
 });
