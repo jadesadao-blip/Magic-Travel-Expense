@@ -27,13 +27,21 @@ constantly. Removing the references makes drift structurally impossible.
   types), you do **NOT** need to rebuild any `dist/`. Artifact typechecks reflect src
   immediately. The old "always run `tsc -p` / `typecheck:libs` after a lib src edit"
   advice is obsolete for artifact typechecks.
-- `dist/` is now vestigial. It is only (re)built by `pnpm run typecheck:libs`
-  (`tsc --build`, root tsconfig still references the libs to type-check them standalone).
-  It is not required for an artifact to type-check correctly.
+- `dist/` is now fully vestigial and is **no longer built by anything**. The lib
+  tsconfigs are plain non-emitting type-check projects (`noEmit:true`,
+  `incremental:false`, no `composite`/`declaration*`/`outDir`/`rootDir`). `typecheck:libs`
+  is now `pnpm -r --filter "./lib/**" --if-present run typecheck` (each lib runs
+  `tsc -p tsconfig.json`, emits nothing). Root `tsconfig.json` no longer `references`
+  the libs (they aren't composite). Adding a new lib requires giving it a `typecheck`
+  script so `typecheck:libs` picks it up.
 - Do NOT switch artifact typechecks to `tsc -b`: build mode would make each artifact
   *write* the shared lib `dist/`, and parallel artifact checks (e.g. `check-all`'s
   `pnpm -r --parallel run check`) would race on the same outputs. Plain `tsc -p
   --noEmit` reading src is read-only and race-free.
+- The e2e `e2e/shared/buildSharedLibs.js` still runs `tsc -b tsconfig.json` per lib —
+  on the now non-composite configs this just type-checks (exit 0, no `dist`, only a
+  gitignored `tsbuildinfo`); esbuild bundles the api-server from lib `src`, so the
+  pre-build is redundant but harmless.
 
 **Removed guard:** The old `scripts/check-generated-types.mjs` (root `check:generated-types`,
 first step of `check-all`) hashed lib `dist/.d.ts(.map)` and exited 1 when it differed. It
