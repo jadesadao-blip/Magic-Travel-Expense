@@ -65,3 +65,4 @@
 - [Per-diem regen tests Vientiane skip](perdiem-regen-tests-vientiane-skip.md) — update-trip-active-*-perdiem tests fail (insert never fires) because fixtures use Vientiane Capital dest which generator skips; not caused by budget/ledger edits.
 - [Per-diem read-time attribution](perdiem-readtime-attribution.md) — auto per-diem (only participant_user_id) re-attributed per traveller at READ time via attributeSpendByCategory, shared by summary+report; tests need trips-participant mock slot.
 - [Per-diem backfill scripts](perdiem-backfill-scripts.md) — three distinct per-diem backfills; backfill-perdiem-traveller-category is the source-of-truth healer (re-stamps categoryId by name), wired into prod build, reports unmatched.
+- [External-user flow testing](external-flow-testing.md) — API journey via stateful @workspace/db mock interpreting drizzle markers; routing via real <App/> (ExternalAwareApp switches on user.isExternal not URL).

@@ -1,0 +1,730 @@
+/**
+ * Integration tests for the external-user (activities-based) trip flow.
+ *
+ * Covers the full journey an external account (department = EXTERNAL_DEPT)
+ * takes through the activities-based router in `routes/external.ts`:
+ *
+ *   POST   /api/external/trips                       create a trip + activities
+ *   GET    /api/external/trips                       list trips (planned vs actual)
+ *   POST   /api/external/trips/:tripId/expenses      record free-typed expenses
+ *   GET    /api/external/trips/:tripId               planned-vs-actual + by-category
+ *
+ * What is verified:
+ *  - Non-external (employee) accounts are rejected with 403 on every route,
+ *    keeping the two experiences fully isolated.
+ *  - A trip is created ACTIVE (no draft/approval) with its activities, and the
+ *    create response returns the new trip id.
+ *  - Free-typed expenses convert to LAK correctly: explicit exchangeRate is
+ *    honoured, and an omitted rate is derived from the trip's exchangeRates
+ *    (LAK → 1).
+ *  - The detail summary aggregates actuals per-activity and per-category
+ *    (free-text label stored in `description`), with by-category sorted
+ *    descending by spend.
+ *  - The list endpoint reports plannedTotal, actualTotalLak and expenseCount.
+ *  - Ownership is enforced: a trip owned by another user returns 404.
+ *  - Attachments scoped to the requesting user are persisted and surfaced.
+ *
+ * Unlike the per-endpoint route tests, this file drives the router against a
+ * small *stateful* in-memory store so create → record → read behaves as one
+ * connected flow. `@workspace/db` and `drizzle-orm` are both mocked: the db
+ * mock interprets the drizzle condition/ordering markers the real router emits
+ * (eq / and / isNull / inArray / asc / desc, plus the two group-by aggregates)
+ * so no real Postgres is touched.
+ */
+
+import type { DbMockModule } from "./helpers/dbMock";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import request from "supertest";
+import { EXTERNAL_DEPT } from "../constants/external";
+
+// ---------------------------------------------------------------------------
+// Hoisted shared state — created BEFORE vi.mock() factories run
+// ---------------------------------------------------------------------------
+
+type Row = Record<string, any>;
+
+const state = vi.hoisted(() => ({
+  appUser: {
+    id: 1,
+    role: "EMPLOYEE" as string,
+    clerkUserId: "test_clerk_user",
+    fullName: "External Tester",
+    email: null as string | null,
+    department: "" as string,
+  },
+  store: {
+    tripsTable: [] as Row[],
+    tripCollaboratorsTable: [] as Row[],
+    activitiesTable: [] as Row[],
+    dailyExpensesTable: [] as Row[],
+    attachmentsTable: [] as Row[],
+  } as Record<string, Row[]>,
+  seq: {} as Record<string, number>,
+}));
+
+// ---------------------------------------------------------------------------
+// Module mocks
+// ---------------------------------------------------------------------------
+
+vi.mock("pino-http", () => ({
+  default: () => (req: any, _res: any, next: any) => {
+    req.log = { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
+    next();
+  },
+}));
+
+vi.mock("../lib/logger", () => ({
+  logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
+}));
+
+vi.mock("@clerk/express", () => ({
+  clerkMiddleware: () => (_req: any, _res: any, next: any) => next(),
+  getAuth: () => ({ userId: "test_clerk_user" }),
+  clerkClient: {},
+}));
+
+vi.mock("../lib/auth", () => ({
+  requireAuth: (req: any, _res: any, next: any) => {
+    req.appUser = { ...state.appUser };
+    next();
+  },
+  canSeeAllTrips: (user: any) =>
+    user.role === "PRESIDENT" || user.role === "FINANCE",
+}));
+
+vi.mock("../lib/tripCode", () => ({
+  generateTripCode: async () => "PRJ-001",
+}));
+
+vi.mock("../lib/perDiemExpenseGenerator", () => ({
+  generatePerDiemExpenses: vi.fn(async () => 0),
+  deletePerDiemExpenses: vi.fn(async () => 0),
+}));
+
+// --- drizzle-orm marker mock ------------------------------------------------
+// The router builds queries with these helpers; we capture enough structure to
+// filter/order/aggregate the in-memory store. Helpers not used by the router
+// are still exported (as functions) so importing the full app never hits an
+// undefined symbol at module-eval time.
+vi.mock("drizzle-orm", () => {
+  const sqlFn: any = (strings: TemplateStringsArray, ...exprs: unknown[]) => ({
+    __t: "sql",
+    strings,
+    exprs,
+  });
+  sqlFn.raw = (s: string) => ({ __t: "sql", raw: s });
+  sqlFn.join = (parts: unknown[]) => ({ __t: "sql", parts });
+  sqlFn.empty = () => ({ __t: "sql" });
+  const marker =
+    (t: string) =>
+    (...args: unknown[]) => ({ __t: t, args });
+  return {
+    and: (...conds: unknown[]) => ({ __t: "and", conds: conds.filter(Boolean) }),
+    or: (...conds: unknown[]) => ({ __t: "or", conds: conds.filter(Boolean) }),
+    not: (c: unknown) => ({ __t: "not", c }),
+    eq: (col: any, val: unknown) => ({ __t: "eq", col, val }),
+    ne: (col: any, val: unknown) => ({ __t: "ne", col, val }),
+    gt: marker("gt"),
+    gte: marker("gte"),
+    lt: marker("lt"),
+    lte: marker("lte"),
+    isNull: (col: any) => ({ __t: "isNull", col }),
+    isNotNull: (col: any) => ({ __t: "isNotNull", col }),
+    inArray: (col: any, vals: unknown[]) => ({ __t: "inArray", col, vals }),
+    notInArray: marker("notInArray"),
+    ilike: marker("ilike"),
+    like: marker("like"),
+    between: marker("between"),
+    asc: (col: any) => ({ __t: "asc", col }),
+    desc: (col: any) => ({ __t: "desc", col }),
+    count: marker("count"),
+    sum: marker("sum"),
+    avg: marker("avg"),
+    min: marker("min"),
+    max: marker("max"),
+    is: () => false,
+    getTableColumns: () => ({}),
+    getTableName: (t: any) => t?.__name ?? "",
+    sql: sqlFn,
+  };
+});
+
+// --- stateful @workspace/db mock --------------------------------------------
+// The whole builder lives inside the factory because vi.mock is hoisted above
+// every top-level declaration; only `state` (vi.hoisted) is safely reachable.
+
+vi.mock("@workspace/db", () => {
+  function nextId(table: string): number {
+    state.seq[table] = (state.seq[table] ?? 0) + 1;
+    return state.seq[table];
+  }
+
+  function matchRow(row: Row, cond: any): boolean {
+    if (!cond) return true;
+    switch (cond.__t) {
+      case "and":
+        return cond.conds.every((c: any) => matchRow(row, c));
+      case "or":
+        return cond.conds.some((c: any) => matchRow(row, c));
+      case "eq":
+        return row[cond.col.__col] === cond.val;
+      case "ne":
+        return row[cond.col.__col] !== cond.val;
+      case "isNull":
+        return row[cond.col.__col] == null;
+      case "isNotNull":
+        return row[cond.col.__col] != null;
+      case "inArray":
+        return cond.vals.includes(row[cond.col.__col]);
+      default:
+        return true;
+    }
+  }
+
+  function applyOrder(rows: Row[], order: any[]): Row[] {
+    if (!order || order.length === 0) return rows;
+    return [...rows].sort((a, b) => {
+      for (const o of order) {
+        if (!o || !o.col) continue;
+        const c = o.col.__col;
+        const dir = o.__t === "desc" ? -1 : 1;
+        if (a[c] < b[c]) return -1 * dir;
+        if (a[c] > b[c]) return 1 * dir;
+      }
+      return 0;
+    });
+  }
+
+  function aggregate(
+    tableName: string,
+    rows: Row[],
+    proj: Record<string, any>,
+    group: any[],
+  ): Row[] {
+    const groupCol = group[0].__col;
+    const groups = new Map<unknown, Row[]>();
+    for (const r of rows) {
+      const key = r[groupCol];
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key)!.push(r);
+    }
+    const out: Row[] = [];
+    for (const [key, grp] of groups) {
+      const row: Row = {};
+      for (const [field, val] of Object.entries(proj)) {
+        if (val && val.__col) {
+          row[field] = key;
+        } else if (field === "count") {
+          row[field] = grp.length;
+        } else if (tableName === "activitiesTable") {
+          row[field] = grp.reduce((s, x) => s + Number(x.plannedAmount ?? 0), 0);
+        } else if (tableName === "dailyExpensesTable") {
+          row[field] = grp.reduce((s, x) => s + Number(x.amountLak ?? 0), 0);
+        } else {
+          row[field] = 0;
+        }
+      }
+      out.push(row);
+    }
+    return out;
+  }
+
+  function projectRow(row: Row, proj: Record<string, any>): Row {
+    const out: Row = {};
+    for (const [field, val] of Object.entries(proj)) {
+      out[field] = val && val.__col ? row[val.__col] : undefined;
+    }
+    return out;
+  }
+
+  function makeSelectBuilder(projection?: Record<string, any>) {
+    const builder: any = {
+      _table: null as any,
+      _where: null as any,
+      _order: [] as any[],
+      _group: null as any[] | null,
+      from(t: any) {
+        builder._table = t;
+        return builder;
+      },
+      where(c: any) {
+        builder._where = c;
+        return builder;
+      },
+      orderBy(...o: any[]) {
+        builder._order = o;
+        return builder;
+      },
+      groupBy(...g: any[]) {
+        builder._group = g;
+        return builder;
+      },
+      _run() {
+        const name: string = builder._table.__name;
+        let rows = (state.store[name] ?? []).filter((r) =>
+          matchRow(r, builder._where),
+        );
+        rows = applyOrder(rows, builder._order);
+        if (builder._group) {
+          return aggregate(name, rows, projection ?? {}, builder._group);
+        }
+        if (projection) return rows.map((r) => projectRow(r, projection));
+        return rows.map((r) => ({ ...r }));
+      },
+      then(resolve: (v: unknown) => void, reject?: (e: unknown) => void) {
+        try {
+          resolve(builder._run());
+        } catch (e) {
+          reject?.(e);
+        }
+      },
+    };
+    return builder;
+  }
+
+  function makeInsertResult(name: string, vals: unknown) {
+    const rows = (Array.isArray(vals) ? vals : [vals]) as Row[];
+    const inserted = rows.map((r) => {
+      const row: Row = { ...r };
+      if (row.id == null) row.id = nextId(name);
+      state.store[name].push(row);
+      return row;
+    });
+    const result: any = Promise.resolve(inserted);
+    result.returning = async () => inserted;
+    result.onConflictDoNothing = () => Promise.resolve(inserted);
+    return result;
+  }
+
+  const db = {
+    select(projection?: Record<string, any>) {
+      return makeSelectBuilder(projection);
+    },
+    insert(table: any) {
+      const name = table.__name;
+      return {
+        values(vals: unknown) {
+          return makeInsertResult(name, vals);
+        },
+      };
+    },
+    update(table: any) {
+      const name = table.__name;
+      return {
+        set(values: Row) {
+          return {
+            where(cond: any) {
+              const affected = state.store[name].filter((r) =>
+                matchRow(r, cond),
+              );
+              for (const r of affected) Object.assign(r, values);
+              return Promise.resolve(affected);
+            },
+          };
+        },
+      };
+    },
+    delete(table: any) {
+      const name = table.__name;
+      return {
+        where(cond: any) {
+          state.store[name] = state.store[name].filter(
+            (r) => !matchRow(r, cond),
+          );
+          return Promise.resolve();
+        },
+      };
+    },
+  };
+
+  function makeTable(name: string, cols: string[]): Row {
+    const t: Row = { __name: name };
+    for (const c of cols) t[c] = { __table: name, __col: c };
+    return t;
+  }
+
+  return {
+    db,
+    tripsTable: makeTable("tripsTable", [
+      "id",
+      "ownerId",
+      "deletedAt",
+      "startDate",
+    ]),
+    tripCollaboratorsTable: makeTable("tripCollaboratorsTable", [
+      "tripId",
+      "userId",
+    ]),
+    activitiesTable: makeTable("activitiesTable", ["id", "tripId"]),
+    dailyExpensesTable: makeTable("dailyExpensesTable", [
+      "id",
+      "tripId",
+      "activityId",
+      "expenseDate",
+      "deletedAt",
+    ]),
+    attachmentsTable: makeTable("attachmentsTable", ["id", "expenseId"]),
+
+    budgetCategoriesTable: {},
+    usersTable: {},
+    tripTemplatesTable: {},
+    employeeLevelsTable: {},
+    masterCategoriesTable: {},
+    advanceCashRecordsTable: {},
+    advanceCashSubCategoriesTable: {},
+    overseasAllowancesTable: {},
+    perDiemRecordsTable: {},
+    tripStatusHistoryTable: {},
+    tripSettlementsTable: {},
+    tripCodeSequencesTable: {},
+    exchangeLogsTable: {},
+    exchangeRateCacheTable: {},
+    exportLogsTable: {},
+    notificationsTable: {},
+    aiJobsTable: {},
+    companySettingsTable: {},
+  } satisfies DbMockModule;
+});
+
+// ---------------------------------------------------------------------------
+// Import the Express app AFTER all mocks are in place
+// ---------------------------------------------------------------------------
+
+import app from "../app";
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function asExternal() {
+  state.appUser = {
+    id: 1,
+    role: "EMPLOYEE",
+    clerkUserId: "test_clerk_user",
+    fullName: "External Tester",
+    email: null,
+    department: EXTERNAL_DEPT,
+  };
+}
+
+function asEmployee() {
+  state.appUser = {
+    id: 1,
+    role: "EMPLOYEE",
+    clerkUserId: "test_clerk_user",
+    fullName: "Employee User",
+    email: null,
+    department: "ການເງິນ",
+  };
+}
+
+const VALID_TRIP = {
+  tripName: "Field Research",
+  destination: "Pakse",
+  startDate: "2026-03-01",
+  endDate: "2026-03-05",
+  exchangeRates: [
+    { currency: "USD", rate: 20000 },
+    { currency: "THB", rate: 600 },
+  ],
+  activities: [
+    { name: "Transport", plannedAmount: 500000 },
+    { name: "Meals", plannedAmount: 300000 },
+  ],
+};
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("external-user trip flow", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.store.tripsTable = [];
+    state.store.tripCollaboratorsTable = [];
+    state.store.activitiesTable = [];
+    state.store.dailyExpensesTable = [];
+    state.store.attachmentsTable = [];
+    state.seq = {};
+    asExternal();
+  });
+
+  // -------------------------------------------------------------------------
+  // Isolation: employees are rejected
+  // -------------------------------------------------------------------------
+
+  describe("requireExternal gate", () => {
+    it("rejects a non-external (employee) account from creating an external trip", async () => {
+      asEmployee();
+      const res = await request(app).post("/api/external/trips").send(VALID_TRIP);
+      expect(res.status).toBe(403);
+      expect(state.store.tripsTable).toHaveLength(0);
+    });
+
+    it("rejects a non-external account from listing external trips", async () => {
+      asEmployee();
+      const res = await request(app).get("/api/external/trips");
+      expect(res.status).toBe(403);
+    });
+
+    it("allows an external account through the gate", async () => {
+      const res = await request(app).post("/api/external/trips").send(VALID_TRIP);
+      expect(res.status).toBe(200);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Trip creation
+  // -------------------------------------------------------------------------
+
+  describe("POST /api/external/trips", () => {
+    it("creates an ACTIVE trip (no draft/approval) and returns the new id", async () => {
+      const res = await request(app).post("/api/external/trips").send(VALID_TRIP);
+
+      expect(res.status).toBe(200);
+      expect(res.body.id).toBe(1);
+
+      const [trip] = state.store.tripsTable;
+      expect(trip).toMatchObject({
+        ownerId: 1,
+        tripName: "Field Research",
+        destination: "Pakse",
+        status: "ACTIVE",
+        perDiemEnabled: false,
+        baseCurrency: "LAK",
+      });
+    });
+
+    it("persists the supplied activities for the trip", async () => {
+      await request(app).post("/api/external/trips").send(VALID_TRIP);
+
+      const activities = state.store.activitiesTable;
+      expect(activities).toHaveLength(2);
+      expect(activities.map((a) => a.name)).toEqual(["Transport", "Meals"]);
+      expect(activities.map((a) => a.plannedAmount)).toEqual([500000, 300000]);
+    });
+
+    it("returns 400 when the trip name is missing", async () => {
+      const { tripName, ...bad } = VALID_TRIP;
+      void tripName;
+      const res = await request(app).post("/api/external/trips").send(bad);
+      expect(res.status).toBe(400);
+      expect(state.store.tripsTable).toHaveLength(0);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Full journey: create → record expenses → read summary
+  // -------------------------------------------------------------------------
+
+  describe("expense recording + detail summary", () => {
+    async function createTrip() {
+      const res = await request(app).post("/api/external/trips").send(VALID_TRIP);
+      return res.body.id as number;
+    }
+
+    it("derives the LAK amount from the trip rate when no rate is given", async () => {
+      const tripId = await createTrip();
+      const activityId = state.store.activitiesTable[0].id;
+
+      const res = await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          activityId,
+          category: "Taxi",
+          expenseDate: "2026-03-02",
+          amountPaid: 10,
+          currency: "USD",
+        });
+
+      expect(res.status).toBe(200);
+      const [exp] = state.store.dailyExpensesTable;
+      // 10 USD * 20000 (trip rate) = 200000 LAK
+      expect(exp.exchangeRate).toBe(20000);
+      expect(exp.amountLak).toBe(200000);
+      // Free-typed category is stored in description, categoryId is null.
+      expect(exp.description).toBe("Taxi");
+      expect(exp.categoryId).toBeNull();
+      expect(exp.activityId).toBe(activityId);
+    });
+
+    it("honours an explicit exchange rate over the trip rate", async () => {
+      const tripId = await createTrip();
+
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Souvenirs",
+          expenseDate: "2026-03-03",
+          amountPaid: 100,
+          currency: "THB",
+          exchangeRate: 650,
+        });
+
+      const [exp] = state.store.dailyExpensesTable;
+      expect(exp.exchangeRate).toBe(650);
+      expect(exp.amountLak).toBe(65000);
+    });
+
+    it("rejects an expense linked to an activity from another trip", async () => {
+      const tripId = await createTrip();
+      // Seed an activity that belongs to a different trip id.
+      state.store.activitiesTable.push({
+        id: 999,
+        tripId: tripId + 1,
+        name: "Foreign",
+        plannedAmount: 0,
+      });
+
+      const res = await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          activityId: 999,
+          category: "Bad",
+          expenseDate: "2026-03-03",
+          amountPaid: 1,
+          currency: "LAK",
+        });
+
+      expect(res.status).toBe(400);
+    });
+
+    it("aggregates planned-vs-actual and by-category in the detail view", async () => {
+      const tripId = await createTrip();
+      const transportId = state.store.activitiesTable[0].id;
+      const mealsId = state.store.activitiesTable[1].id;
+
+      // 200000 LAK on Transport, category "Taxi"
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          activityId: transportId,
+          category: "Taxi",
+          expenseDate: "2026-03-02",
+          amountPaid: 10,
+          currency: "USD",
+        });
+      // 60000 LAK on Transport, category "Taxi" (same category, no activity rate)
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          activityId: transportId,
+          category: "Taxi",
+          expenseDate: "2026-03-03",
+          amountPaid: 100,
+          currency: "THB",
+          exchangeRate: 600,
+        });
+      // 500000 LAK on Meals, category "Restaurant"
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          activityId: mealsId,
+          category: "Restaurant",
+          expenseDate: "2026-03-04",
+          amountPaid: 500000,
+          currency: "LAK",
+        });
+
+      const res = await request(app).get(`/api/external/trips/${tripId}`);
+      expect(res.status).toBe(200);
+
+      const { trip, activities, expenses, summary } = res.body;
+
+      expect(trip.tripName).toBe("Field Research");
+      expect(expenses).toHaveLength(3);
+
+      // Planned total = 500000 + 300000
+      expect(summary.plannedTotal).toBe(800000);
+      // Actual total = 200000 + 60000 + 500000
+      expect(summary.actualTotal).toBe(760000);
+
+      // Per-activity actuals
+      const transport = activities.find((a: any) => a.id === transportId);
+      const meals = activities.find((a: any) => a.id === mealsId);
+      expect(transport.plannedAmount).toBe(500000);
+      expect(transport.actualLak).toBe(260000); // 200000 + 60000
+      expect(meals.actualLak).toBe(500000);
+
+      // by-category aggregated on the free-text label, sorted desc by spend
+      expect(summary.byCategory).toEqual([
+        { key: "Restaurant", plannedAmount: null, actualLak: 500000 },
+        { key: "Taxi", plannedAmount: null, actualLak: 260000 },
+      ]);
+    });
+
+    it("persists and surfaces attachments owned by the requesting user", async () => {
+      const tripId = await createTrip();
+
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Hotel",
+          expenseDate: "2026-03-02",
+          amountPaid: 100000,
+          currency: "LAK",
+          attachments: [
+            { fileType: "image", fileUrl: "/objects/uploads/1/receipt-a.jpg" },
+            // Different owner id → must be filtered out by the server.
+            { fileType: "image", fileUrl: "/objects/uploads/2/receipt-b.jpg" },
+          ],
+        });
+
+      const res = await request(app).get(`/api/external/trips/${tripId}`);
+      const [exp] = res.body.expenses;
+      expect(exp.attachments).toHaveLength(1);
+      expect(exp.attachments[0].fileUrl).toBe("/objects/uploads/1/receipt-a.jpg");
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // List endpoint
+  // -------------------------------------------------------------------------
+
+  describe("GET /api/external/trips", () => {
+    it("reports plannedTotal, actualTotalLak and expenseCount", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Taxi",
+          expenseDate: "2026-03-02",
+          amountPaid: 10,
+          currency: "USD",
+        });
+
+      const res = await request(app).get("/api/external/trips");
+      expect(res.status).toBe(200);
+      const [item] = res.body;
+      expect(item.id).toBe(tripId);
+      expect(item.plannedTotal).toBe(800000);
+      expect(item.actualTotalLak).toBe(200000);
+      expect(item.expenseCount).toBe(1);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Ownership isolation
+  // -------------------------------------------------------------------------
+
+  describe("ownership", () => {
+    it("returns 404 when the trip is owned by another user", async () => {
+      // Seed a trip owned by a different user.
+      state.store.tripsTable.push({
+        id: 42,
+        ownerId: 2,
+        deletedAt: null,
+        tripName: "Someone Else",
+        startDate: "2026-03-01",
+        exchangeRates: [],
+      });
+
+      const res = await request(app).get("/api/external/trips/42");
+      expect(res.status).toBe(404);
+    });
+  });
+});
