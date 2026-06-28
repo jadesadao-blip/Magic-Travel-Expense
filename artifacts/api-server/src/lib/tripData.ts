@@ -355,16 +355,33 @@ export function attributeSpendByCategory(
     }
 
     // Per-person categories (flight/visa): distribute each traveller's share
-    // (from the stored split details) to THEIR own budget row by name. Budget
-    // rows carry only a name (no userId), so matching is name-based; we consume
-    // each matched row once so duplicate names map to distinct rows, and we log
-    // a diagnostic whenever a share cannot be matched (renamed traveller / label
-    // drift) instead of silently folding it onto the wrong row.
+    // (from the stored split details) to THEIR own budget row. Per-person budget
+    // rows now carry participant_user_id (stamped at plan time), and each split
+    // share carries userId, so we match by that stable key first — a traveller
+    // rename never breaks the attribution because the id cannot drift even when
+    // the name snapshot in sub_item does. We fall back to name-based matching for
+    // legacy rows created before participant_user_id existed (the column is null
+    // there). We consume each matched row once so duplicate names/ids map to
+    // distinct rows, and we log a diagnostic whenever a share cannot be matched
+    // (renamed traveller / label drift) instead of silently folding it onto the
+    // wrong row.
     if (!isAccom && split && split.length > 0) {
       let distributed = 0;
       const usedRowIds = new Set<number>();
       for (const s of split) {
         const share = Number(s.allocatedAmountLak) || 0;
+        // 1. Stable-key match: split share userId → budget row participantUserId.
+        if (s.userId != null) {
+          const byId = rows.filter((r) => r.participantUserId === s.userId);
+          const row = byId.find((r) => !usedRowIds.has(r.id)) ?? byId[0];
+          if (row) {
+            usedRowIds.add(row.id);
+            add(row.id, share);
+            distributed += share;
+            continue;
+          }
+        }
+        // 2. Name fallback for legacy rows with a null participant_user_id.
         const target = normName(s.userName);
         const candidates = rows.filter(
           (r) => r.subItem && normName(r.subItem) === target,

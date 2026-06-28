@@ -414,6 +414,34 @@ describe("spentByCategories", () => {
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
+  it("keeps a renamed traveller's flight split on their own row via participant_user_id with no warning", async () => {
+    // Budget rows carry the stable participant_user_id (stamped at plan time)
+    // but their sub-item name snapshot is the OLD name "Mr A". The expense was
+    // recorded after the traveller was renamed, so its split share carries the
+    // NEW name "Somchai Renamed" — name-only matching would miss the row and
+    // warn, but the stable userId match lands it on the right row silently.
+    state.catRows = [
+      cat(1, "ຄ່າປີ້ຍົນ", "Mr A", 1),
+      cat(2, "ຄ່າປີ້ຍົນ", "Mr B", 2),
+    ];
+    state.expenseRows = [
+      exp({
+        categoryId: 1,
+        amountLak: 200000,
+        splitDetails: [
+          { userId: 1, userName: "Somchai Renamed", allocatedRate: 0.5, allocatedAmountLak: 100000 },
+          { userId: 2, userName: "Mr B", allocatedRate: 0.5, allocatedAmountLak: 100000 },
+        ],
+      }),
+    ];
+    const result = await spentByCategories(1);
+    // The renamed traveller's share still lands on HER own row (id 1)...
+    expect(result.get(1)).toBe(100000);
+    expect(result.get(2)).toBe(100000);
+    // ...and no drift warning is raised because the stable id matched.
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
   it("preserves the category-name total when distributing per person", async () => {
     state.catRows = [
       cat(1, "ຄ່າປີ້ຍົນ", "Mr A"),
