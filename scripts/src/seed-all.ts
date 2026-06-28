@@ -4,6 +4,7 @@
  *   2. Allowance Matrix    — employee_levels (domestic) + overseas_allowances
  *   3. Company Users       — 7 employees including PRESIDENT, linked to levels
  *   4. Advance Cash Sub-categories
+ *   5. Flight/visa budget-row participant_user_id healing backfill (idempotent)
  *
  * Safe to re-run on every republish. All operations are idempotent.
  *
@@ -13,6 +14,7 @@
 
 import { db, employeeLevelsTable, overseasAllowancesTable, usersTable, advanceCashSubCategoriesTable } from "@workspace/db";
 import { eq, inArray, and } from "drizzle-orm";
+import { backfill as backfillFlightVisaParticipantId } from "./backfill-flight-visa-participant-id";
 
 // ── 1. Stale-row cleanup ───────────────────────────────────────────────────────
 
@@ -258,6 +260,23 @@ async function main() {
 
   console.log("\n💰 Step 4/4 — Advance Cash Sub-categories");
   await seedAdvanceCashSubCategories();
+
+  console.log("\n🩹 Step 5/5 — Flight/visa budget-row participant_user_id backfill");
+  const flightVisa = await backfillFlightVisaParticipantId();
+  console.log(
+    `  ✓ Flight/visa backfill: ${flightVisa.rowsStamped} row(s) stamped, ` +
+      `${flightVisa.unmatched.length} unmatched (reported)`,
+  );
+  if (flightVisa.unmatched.length > 0) {
+    console.log(
+      "  ⚠ Unmatched flight/visa rows left null (name-fallback read path is the safety net):",
+    );
+    for (const u of flightVisa.unmatched) {
+      console.log(
+        `    trip #${u.tripId} row #${u.rowId} [${u.categoryName}] sub_item=${u.subItem ?? "null"}`,
+      );
+    }
+  }
 
   console.log("\n═══════════════════════════════════════════════════════");
   console.log("  ✅  All seeds complete — safe to serve traffic");
