@@ -153,6 +153,125 @@ function DepartmentPicker({
   );
 }
 
+const GENDER_OPTIONS = [
+  { value: "MALE", label: settings.genderMale },
+  { value: "FEMALE", label: settings.genderFemale },
+  { value: "UNSPECIFIED", label: settings.genderUnspecified },
+];
+
+function genderLabel(value?: string | null) {
+  return GENDER_OPTIONS.find((g) => g.value === value)?.label ?? "—";
+}
+
+function GenderPicker({
+  value,
+  onChange,
+  colors,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  colors: ReturnType<typeof import("@/hooks/useColors").useColors>;
+}) {
+  const [open, setOpen] = useState(false);
+  const selected = GENDER_OPTIONS.find((g) => g.value === value);
+  const s = StyleSheet.create({
+    trigger: {
+      height: 48,
+      backgroundColor: colors.input,
+      borderRadius: colors.radiusInput,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 12,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    triggerText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 14,
+      color: selected ? colors.foreground : colors.mutedForeground,
+    },
+    overlay: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.5)",
+      justifyContent: "flex-end",
+    },
+    sheet: {
+      backgroundColor: colors.card,
+      borderTopLeftRadius: 16,
+      borderTopRightRadius: 16,
+      paddingBottom: 32,
+      maxHeight: "70%",
+    },
+    sheetTitle: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 15,
+      color: colors.foreground,
+      textAlign: "center",
+      paddingVertical: 16,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    option: {
+      paddingVertical: 14,
+      paddingHorizontal: 20,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border + "33",
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    optionText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 15,
+      color: colors.foreground,
+    },
+    optionTextSelected: {
+      color: colors.primary,
+      fontFamily: "NotoSansLao_700Bold",
+    },
+  });
+
+  return (
+    <>
+      <TouchableOpacity style={s.trigger} onPress={() => setOpen(true)} activeOpacity={0.7} testID="edit-gender-trigger">
+        <Text style={s.triggerText}>
+          {selected ? selected.label : settings.selectGender}
+        </Text>
+        <Feather name="chevron-down" size={16} color={colors.mutedForeground} />
+      </TouchableOpacity>
+
+      <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
+        <Pressable style={s.overlay} onPress={() => setOpen(false)}>
+          <Pressable style={s.sheet} onPress={(e) => e.stopPropagation()}>
+            <Text style={s.sheetTitle}>{settings.selectGender}</Text>
+            {GENDER_OPTIONS.map((g) => {
+              const isSelected = g.value === value;
+              return (
+                <TouchableOpacity
+                  key={g.value}
+                  style={s.option}
+                  onPress={() => {
+                    onChange(g.value);
+                    setOpen(false);
+                  }}
+                >
+                  <Text style={[s.optionText, isSelected && s.optionTextSelected]}>
+                    {g.label}
+                  </Text>
+                  {isSelected && (
+                    <Feather name="check" size={16} color={colors.primary} />
+                  )}
+                </TouchableOpacity>
+              );
+            })}
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </>
+  );
+}
+
 export default function SettingsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -167,6 +286,10 @@ export default function SettingsScreen() {
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [department, setDepartment] = useState("");
+  const [gender, setGender] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [nickName, setNickName] = useState("");
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
@@ -176,6 +299,10 @@ export default function SettingsScreen() {
       setFullName(user.fullName ?? "");
       setPhone(user.phone ?? "");
       setDepartment(user.department ?? "");
+      setGender(user.gender ?? "");
+      setFirstName(user.firstName ?? "");
+      setLastName(user.lastName ?? "");
+      setNickName(user.nickName ?? "");
     }
   }, [user]);
 
@@ -186,11 +313,25 @@ export default function SettingsScreen() {
     setFullName(user?.fullName ?? "");
     setPhone(user?.phone ?? "");
     setDepartment(user?.department ?? "");
+    setGender(user?.gender ?? "");
+    setFirstName(user?.firstName ?? "");
+    setLastName(user?.lastName ?? "");
+    setNickName(user?.nickName ?? "");
     setEditing(true);
   };
 
   const saveEdit = async () => {
-    await updateUser({ data: { fullName, phone, department } });
+    await updateUser({
+      data: {
+        fullName,
+        phone,
+        department,
+        gender: gender || undefined,
+        firstName: firstName.trim() ? firstName.trim() : null,
+        lastName: lastName.trim() ? lastName.trim() : null,
+        nickName: nickName.trim() ? nickName.trim() : null,
+      },
+    });
     queryClient.invalidateQueries({ queryKey: getGetCurrentUserQueryKey() });
     setEditing(false);
   };
@@ -297,10 +438,42 @@ export default function SettingsScreen() {
             <Text style={s.infoValue}>{user?.employeeCode ?? "—"}</Text>
           </View>
           <View style={s.divider} />
+          <Pressable style={s.infoRowTap} onPress={startEdit} testID="edit-gender-row">
+            <Text style={s.infoLabel}>{settings.genderLabel}</Text>
+            <View style={s.infoValueWrap}>
+              <Text style={s.infoValue} numberOfLines={1}>{genderLabel(user?.gender)}</Text>
+              <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
+            </View>
+          </Pressable>
+          <View style={s.divider} />
           <Pressable style={s.infoRowTap} onPress={startEdit} testID="edit-name-row">
             <Text style={s.infoLabel}>{settings.fullNameLabel}</Text>
             <View style={s.infoValueWrap}>
               <Text style={s.infoValue} numberOfLines={1}>{user?.fullName ?? "—"}</Text>
+              <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
+            </View>
+          </Pressable>
+          <View style={s.divider} />
+          <Pressable style={s.infoRowTap} onPress={startEdit} testID="edit-firstname-row">
+            <Text style={s.infoLabel}>{settings.firstNameLabel}</Text>
+            <View style={s.infoValueWrap}>
+              <Text style={s.infoValue} numberOfLines={1}>{user?.firstName ?? "—"}</Text>
+              <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
+            </View>
+          </Pressable>
+          <View style={s.divider} />
+          <Pressable style={s.infoRowTap} onPress={startEdit} testID="edit-lastname-row">
+            <Text style={s.infoLabel}>{settings.lastNameLabel}</Text>
+            <View style={s.infoValueWrap}>
+              <Text style={s.infoValue} numberOfLines={1}>{user?.lastName ?? "—"}</Text>
+              <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
+            </View>
+          </Pressable>
+          <View style={s.divider} />
+          <Pressable style={s.infoRowTap} onPress={startEdit} testID="edit-nickname-row">
+            <Text style={s.infoLabel}>{settings.nickNameLabel}</Text>
+            <View style={s.infoValueWrap}>
+              <Text style={s.infoValue} numberOfLines={1}>{user?.nickName ?? "—"}</Text>
               <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
             </View>
           </Pressable>
@@ -412,6 +585,45 @@ export default function SettingsScreen() {
             <View style={s.grabber} />
             <Text style={s.sheetTitle}>{settings.editTitle}</Text>
 
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              style={{ maxHeight: 380 }}
+            >
+            <Text style={s.fieldLabel}>{settings.genderLabel}</Text>
+            <GenderPicker value={gender} onChange={setGender} colors={colors} />
+            <View style={{ height: 14 }} />
+
+            <Text style={s.fieldLabel}>{settings.firstNameLabel}</Text>
+            <TextInput
+              style={s.input}
+              value={firstName}
+              onChangeText={setFirstName}
+              placeholder={settings.firstNamePlaceholder}
+              placeholderTextColor={colors.mutedForeground}
+              testID="edit-firstname-input"
+            />
+
+            <Text style={s.fieldLabel}>{settings.lastNameLabel}</Text>
+            <TextInput
+              style={s.input}
+              value={lastName}
+              onChangeText={setLastName}
+              placeholder={settings.lastNamePlaceholder}
+              placeholderTextColor={colors.mutedForeground}
+              testID="edit-lastname-input"
+            />
+
+            <Text style={s.fieldLabel}>{settings.nickNameLabel}</Text>
+            <TextInput
+              style={s.input}
+              value={nickName}
+              onChangeText={setNickName}
+              placeholder={settings.nickNamePlaceholder}
+              placeholderTextColor={colors.mutedForeground}
+              testID="edit-nickname-input"
+            />
+
             <Text style={s.fieldLabel}>{settings.fullNameLabel}</Text>
             <TextInput
               style={s.input}
@@ -435,6 +647,8 @@ export default function SettingsScreen() {
 
             <Text style={s.fieldLabel}>{settings.departmentLabel}</Text>
             <DepartmentPicker value={department} onChange={setDepartment} colors={colors} />
+            <View style={{ height: 4 }} />
+            </ScrollView>
 
             <View style={s.editActions}>
               <Pressable
