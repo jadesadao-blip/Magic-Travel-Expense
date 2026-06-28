@@ -9,6 +9,7 @@ import {
   type BudgetCategory,
 } from "@workspace/db";
 import { isExpenseDateOutsideRange } from "./dateValidation";
+import { logger } from "./logger";
 
 type ExchangeRates = { currency: string; rate: number }[];
 
@@ -174,23 +175,87 @@ export async function spentByCategories(
     // room whose planned occupants match this expense's occupants.
     if (isAccom && occupants && occupants.length > 0) {
       const key = occKey(occupants.map((o) => o.userName));
-      const matched = rows.find(
+      const matches = rows.filter(
         (r) => r.subItem && occKey(r.subItem.split(",")) === key,
       );
-      add(matched ? matched.id : catId, amt);
+      if (matches.length === 0) {
+        // Name drift / renamed traveller: no room matches. Surface it rather than
+        // silently folding the whole amount onto the expense's filed-under row.
+        logger.warn(
+          {
+            tripId,
+            categoryId: catId,
+            categoryName: catName,
+            occupants: occupants.map((o) => o.userName),
+          },
+          "spentByCategories: accommodation occupants matched no budget room; folding onto the expense's own category row",
+        );
+        add(catId, amt);
+      } else {
+        if (matches.length > 1) {
+          logger.warn(
+            {
+              tripId,
+              categoryId: catId,
+              categoryName: catName,
+              occupants: occupants.map((o) => o.userName),
+              matchCount: matches.length,
+            },
+            "spentByCategories: accommodation occupants matched multiple budget rooms (ambiguous); attributing to the first",
+          );
+        }
+        add(matches[0].id, amt);
+      }
       continue;
     }
 
     // Per-person categories (flight/visa): distribute each traveller's share
-    // (from the stored split details) to THEIR own budget row by name.
+    // (from the stored split details) to THEIR own budget row by name. Budget
+    // rows carry only a name (no userId), so matching is name-based; we consume
+    // each matched row once so duplicate names map to distinct rows, and we log
+    // a diagnostic whenever a share cannot be matched (renamed traveller / label
+    // drift) instead of silently folding it onto the wrong row.
     if (!isAccom && split && split.length > 0) {
       let distributed = 0;
+      const usedRowIds = new Set<number>();
       for (const s of split) {
         const share = Number(s.allocatedAmountLak) || 0;
-        const row = rows.find(
-          (r) => r.subItem && normName(r.subItem) === normName(s.userName),
+        const target = normName(s.userName);
+        const candidates = rows.filter(
+          (r) => r.subItem && normName(r.subItem) === target,
         );
-        add(row ? row.id : catId, share);
+        // Prefer a not-yet-used row so two travellers sharing a name land on
+        // separate budget rows instead of stacking on the first one.
+        const row = candidates.find((r) => !usedRowIds.has(r.id)) ?? candidates[0];
+        if (!row) {
+          logger.warn(
+            {
+              tripId,
+              categoryId: catId,
+              categoryName: catName,
+              userId: s.userId,
+              userName: s.userName,
+            },
+            "spentByCategories: split share matched no budget row; folding onto the expense's own category row",
+          );
+          add(catId, share);
+        } else {
+          if (candidates.length > 1) {
+            logger.warn(
+              {
+                tripId,
+                categoryId: catId,
+                categoryName: catName,
+                userId: s.userId,
+                userName: s.userName,
+                matchCount: candidates.length,
+              },
+              "spentByCategories: split share matched multiple budget rows with the same name (duplicate names); attributing to the next unused row",
+            );
+          }
+          usedRowIds.add(row.id);
+          add(row.id, share);
+        }
         distributed += share;
       }
       const leftover = amt - distributed;

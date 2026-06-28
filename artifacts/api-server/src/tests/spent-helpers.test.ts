@@ -107,11 +107,21 @@ vi.mock("@workspace/db", () => ({
   companySettingsTable: { __name: "companySettingsTable" },
 } satisfies DbMockModule));
 
+vi.mock("../lib/logger", () => ({
+  logger: {
+    error: vi.fn(),
+    warn: vi.fn(),
+    info: vi.fn(),
+    debug: vi.fn(),
+  },
+}));
+
 // ---------------------------------------------------------------------------
 // Import the functions under test AFTER all mocks are in place
 // ---------------------------------------------------------------------------
 
 import { spentByTrips, spentByCategories } from "../lib/tripData";
+import { logger } from "../lib/logger";
 
 // Convenience builders for the new per-expense row shape.
 function exp(row: {
@@ -275,6 +285,108 @@ describe("spentByCategories", () => {
     const result = await spentByCategories(1);
     expect(result.get(1)).toBe(200000);
     expect(result.get(2)).toBeUndefined();
+  });
+
+  // -------------------------------------------------------------------------
+  // Data-drift diagnostics: an unmatched share must be surfaced, never folded
+  // onto the wrong row in silence (renamed traveller / duplicate name).
+  // -------------------------------------------------------------------------
+
+  it("logs a diagnostic when a renamed traveller's split share matches no budget row", async () => {
+    // Budget rows still carry the OLD name "Mr A"; the expense was recorded
+    // after the traveller was renamed to "Mr A (was renamed)".
+    state.catRows = [
+      cat(1, "ຄ່າປີ້ຍົນ", "Mr A"),
+      cat(2, "ຄ່າປີ້ຍົນ", "Mr B"),
+    ];
+    state.expenseRows = [
+      exp({
+        categoryId: 1,
+        amountLak: 200000,
+        splitDetails: [
+          { userId: 1, userName: "Somchai Renamed", allocatedRate: 1, allocatedAmountLak: 200000 },
+        ],
+      }),
+    ];
+    const result = await spentByCategories(1);
+    // Total is still preserved (folded onto the expense's own row)...
+    expect(result.get(1)).toBe(200000);
+    expect(result.get(2)).toBeUndefined();
+    // ...but the drift is now surfaced via a warning rather than silent.
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    const [ctx, msg] = (logger.warn as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(ctx).toMatchObject({ tripId: 1, categoryId: 1, userId: 1, userName: "Somchai Renamed" });
+    expect(String(msg)).toContain("matched no budget row");
+  });
+
+  it("maps two travellers sharing a name to distinct budget rows and warns about the ambiguity", async () => {
+    // Two different people both named "Mr A" (e.g. a duplicate name): each has
+    // their own per-person budget row and their own split share. Without
+    // row-consumption both shares would stack on the first row.
+    state.catRows = [
+      cat(1, "ຄ່າປີ້ຍົນ", "Mr A"),
+      cat(2, "ຄ່າປີ້ຍົນ", "Mr A"),
+    ];
+    state.expenseRows = [
+      exp({
+        categoryId: 1,
+        amountLak: 300000,
+        splitDetails: [
+          { userId: 1, userName: "Mr A", allocatedRate: 0.5, allocatedAmountLak: 100000 },
+          { userId: 2, userName: "Mr A", allocatedRate: 0.5, allocatedAmountLak: 200000 },
+        ],
+      }),
+    ];
+    const result = await spentByCategories(1);
+    // Each share lands on a separate row instead of stacking on row 1.
+    expect(result.get(1)).toBe(100000);
+    expect(result.get(2)).toBe(200000);
+    // Category-name total is preserved.
+    expect((result.get(1) ?? 0) + (result.get(2) ?? 0)).toBe(300000);
+    // The ambiguous duplicate name is surfaced (once per matched share).
+    expect(logger.warn).toHaveBeenCalledTimes(2);
+    const [ctx, msg] = (logger.warn as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(ctx).toMatchObject({ tripId: 1, matchCount: 2 });
+    expect(String(msg)).toContain("duplicate names");
+  });
+
+  it("logs a diagnostic when accommodation occupants match no budget room", async () => {
+    state.catRows = [
+      cat(10, "ຄ່າທີ່ພັກ", "Mr A, Mr B"),
+      cat(11, "ຄ່າທີ່ພັກ", "Ms C"),
+    ];
+    state.expenseRows = [
+      exp({
+        categoryId: 10,
+        amountLak: 400000,
+        roomOccupants: [{ userId: 9, userName: "Stranger" }],
+      }),
+    ];
+    const result = await spentByCategories(1);
+    expect(result.get(10)).toBe(400000);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    const [ctx, msg] = (logger.warn as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(ctx).toMatchObject({ tripId: 1, categoryId: 10, occupants: ["Stranger"] });
+    expect(String(msg)).toContain("matched no budget room");
+  });
+
+  it("does not warn when every split share matches exactly one budget row", async () => {
+    state.catRows = [
+      cat(1, "ຄ່າປີ້ຍົນ", "Mr A"),
+      cat(2, "ຄ່າປີ້ຍົນ", "Mr B"),
+    ];
+    state.expenseRows = [
+      exp({
+        categoryId: 1,
+        amountLak: 200000,
+        splitDetails: [
+          { userId: 1, userName: "Mr A", allocatedRate: 0.5, allocatedAmountLak: 100000 },
+          { userId: 2, userName: "Mr B", allocatedRate: 0.5, allocatedAmountLak: 100000 },
+        ],
+      }),
+    ];
+    await spentByCategories(1);
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 
   it("preserves the category-name total when distributing per person", async () => {
