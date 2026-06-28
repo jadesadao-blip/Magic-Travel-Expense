@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import * as path from "path";
 import * as os from "os";
 import { signInAs } from "./session";
+import { t } from "./i18n";
 
 /**
  * E2E coverage for the export preview error and retry button on /batch-export.
@@ -52,7 +53,7 @@ test.describe("Batch export preview error and retry", () => {
     await expect(errorBlock).toBeVisible({ timeout: 20_000 });
 
     // The connection-error hint must be shown (TypeError branch in the component).
-    await expect(errorBlock).toContainText("ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ");
+    await expect(errorBlock).toContainText(t.common.offlineHint);
 
     // The retry button must also be present inside the error block.
     await expect(errorBlock.getByTestId("preview-retry-button")).toBeVisible();
@@ -74,7 +75,7 @@ test.describe("Batch export preview error and retry", () => {
     await expect(errorBlock).toBeVisible({ timeout: 20_000 });
 
     // The server-error hint must be shown (/^HTTP 5/ branch in the component).
-    await expect(errorBlock).toContainText("ເຊີບເວີມີບັນຫາ");
+    await expect(errorBlock).toContainText(t.common.serverErrorHint);
 
     // The retry button must also be visible.
     await expect(errorBlock.getByTestId("preview-retry-button")).toBeVisible();

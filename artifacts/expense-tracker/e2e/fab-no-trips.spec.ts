@@ -6,6 +6,7 @@ import {
 } from "./clerk-backend";
 import { signInWithTicket } from "./session";
 import { apiFetch } from "./helpers";
+import { t } from "./i18n";
 
 /**
  * E2E coverage for the "zero trips" FAB branch in GlobalAddExpense.
@@ -100,7 +101,7 @@ test("cancel button on no-trips dialog closes it without navigating", async ({
   await fab.click();
 
   await expect(page.getByRole("dialog")).toBeVisible({ timeout: 10_000 });
-  await page.getByRole("button", { name: /ຍົກເລີກ/ }).click();
+  await page.getByRole("button", { name: t.common.cancel }).click();
   await expect(page.getByRole("dialog")).toBeHidden({ timeout: 5_000 });
   expect(page.url()).toBe(urlBefore);
 });

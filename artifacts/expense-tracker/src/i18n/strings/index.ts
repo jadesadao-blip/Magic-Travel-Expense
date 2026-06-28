@@ -139,3 +139,11 @@ export const strings = {
 
 export type Locale = keyof typeof strings;
 export type Strings = (typeof strings)["lo"];
+
+/**
+ * The locale used when the user has not explicitly chosen one. This is the
+ * single source of truth shared by the runtime LanguageProvider and the e2e
+ * suite, so a future change of default locale updates both in lockstep and
+ * never silently breaks the Playwright tests.
+ */
+export const DEFAULT_LOCALE: Locale = "lo";

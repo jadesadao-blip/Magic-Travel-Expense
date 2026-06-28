@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { getStoredLanguage, setStoredLanguage } from "@/lib/storage";
-import { strings, type Locale, type Strings } from "./strings";
+import { strings, DEFAULT_LOCALE, type Locale, type Strings } from "./strings";
 
 interface I18nContextValue {
   /** Active locale ("lo" default, "en"). */
@@ -19,14 +19,14 @@ interface I18nContextValue {
  * Lao copy instead of crashing. `setLang`/`toggle` are no-ops in that case.
  */
 const I18nContext = createContext<I18nContextValue>({
-  lang: "lo",
-  t: strings.lo,
+  lang: DEFAULT_LOCALE,
+  t: strings[DEFAULT_LOCALE],
   setLang: () => {},
   toggle: () => {},
 });
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [lang, setLangState] = useState<Locale>(() => getStoredLanguage() ?? "lo");
+  const [lang, setLangState] = useState<Locale>(() => getStoredLanguage() ?? DEFAULT_LOCALE);
 
   const setLang = useCallback((next: Locale) => {
     setLangState(next);

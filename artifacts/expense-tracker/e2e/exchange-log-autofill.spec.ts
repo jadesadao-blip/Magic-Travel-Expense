@@ -3,6 +3,7 @@ import * as path from "path";
 import * as os from "os";
 import { signInAs } from "./session";
 import { apiFetch, createTrip, toIso } from "./helpers";
+import { t } from "./i18n";
 
 /**
  * E2E coverage for the ExchangeLogCard autofill flow on the web app.
@@ -66,7 +67,7 @@ async function openAddExchangeDialog(
 
   await page.getByTestId("btn-add-exchange").click();
   await expect(
-    page.getByRole("dialog").getByText("ເພີ່ມການແລກປ່ຽນເງິນ"),
+    page.getByRole("dialog").getByText(t.cardExchangeLog.addExchange),
   ).toBeVisible({ timeout: 5_000 });
 }
 
@@ -160,7 +161,7 @@ test.describe("Exchange log autofill", () => {
       const hintText = await page
         .getByTestId("exchange-rate-hint")
         .textContent();
-      expect(hintText).toMatch(/ອັດຕາຕະຫຼາດ/);
+      expect(hintText).toContain(t.cardExchangeLog.marketRate("").trim());
 
       // The rate input should also be auto-filled with the live rate.
       const rateValue = await page
@@ -232,7 +233,7 @@ test.describe("Exchange log autofill", () => {
       const fallbackText = await page
         .getByTestId("exchange-rate-fallback")
         .textContent();
-      expect(fallbackText).toMatch(/ໃສ່ອັດຕາ/);
+      expect(fallbackText).toContain(t.cardExchangeLog.rateFallback);
 
       // The rate input must still accept user input.
       const rateInput = page.getByTestId("input-exchange-rate");
@@ -273,7 +274,7 @@ test.describe("Exchange log autofill", () => {
       const hintText = await page
         .getByTestId("exchange-rate-hint")
         .textContent();
-      expect(hintText).toMatch(/ອັດຕາຕະຫຼາດ/);
+      expect(hintText).toContain(t.cardExchangeLog.marketRate("").trim());
 
       // Enter a from-amount and confirm the received amount is computed.
       await page.getByTestId("input-exchange-from-amount").fill("1000000");
@@ -321,7 +322,7 @@ test.describe("Exchange log autofill", () => {
       await page.getByTestId("input-exchange-from-amount").fill("100");
       await page.getByTestId("input-exchange-rate").fill("25000");
       await page
-        .getByPlaceholder("ຮ້ານແລກເງິນ, ທີ່ຕັ້ງ...")
+        .getByPlaceholder(t.cardExchangeLog.notesPlaceholder)
         .fill(note);
 
       // Sanity-check the derived received amount before saving.
@@ -332,11 +333,11 @@ test.describe("Exchange log autofill", () => {
 
       // Save (the add-form's primary button is exactly "ບັນທຶກ"; the edit form
       // uses "ບັນທຶກການແກ້ໄຂ", so an exact match is required).
-      await page.getByRole("button", { name: "ບັນທຶກ", exact: true }).click();
+      await page.getByRole("button", { name: t.common.save, exact: true }).click();
 
       // The dialog closes on success.
       await expect(
-        page.getByRole("dialog").getByText("ເພີ່ມການແລກປ່ຽນເງິນ"),
+        page.getByRole("dialog").getByText(t.cardExchangeLog.addExchange),
       ).toBeHidden({ timeout: 15_000 });
 
       // The new entry now appears in the exchange log list, identified by its
@@ -385,11 +386,11 @@ test.describe("Exchange log autofill", () => {
 
       // Hover over the row so the pencil button becomes visible, then click it.
       await row.hover();
-      await page.getByTitle("ແກ້ໄຂ").click();
+      await page.getByTitle(t.common.edit).click();
 
       // The edit dialog must open.
       await expect(
-        page.getByRole("dialog").getByText("ແກ້ໄຂການແລກປ່ຽນເງິນ"),
+        page.getByRole("dialog").getByText(t.cardExchangeLog.editExchange),
       ).toBeVisible({ timeout: 5_000 });
 
       // Override the from-amount with a new value (200) and fix the rate so the
@@ -406,12 +407,12 @@ test.describe("Exchange log autofill", () => {
 
       // Save the edit.
       await page
-        .getByRole("button", { name: "ບັນທຶກການແກ້ໄຂ", exact: true })
+        .getByRole("button", { name: t.cardExchangeLog.saveEdits, exact: true })
         .click();
 
       // The dialog must close on success.
       await expect(
-        page.getByRole("dialog").getByText("ແກ້ໄຂການແລກປ່ຽນເງິນ"),
+        page.getByRole("dialog").getByText(t.cardExchangeLog.editExchange),
       ).toBeHidden({ timeout: 15_000 });
 
       // The row must now show the updated toAmount (5,000,000 VND) and the note
@@ -443,15 +444,15 @@ test.describe("Exchange log autofill", () => {
       await page.getByTestId("input-exchange-from-amount").fill("100");
       await page.getByTestId("input-exchange-rate").fill("1");
 
-      await page.getByRole("button", { name: "ບັນທຶກ", exact: true }).click();
+      await page.getByRole("button", { name: t.common.save, exact: true }).click();
 
       // Client-side guard: same-currency toast must appear.
-      await expect(page.getByText("ສະກຸນຕ້ອງຕ່າງກັນ").first()).toBeVisible({
+      await expect(page.getByText(t.cardExchangeLog.currenciesMustDiffer).first()).toBeVisible({
         timeout: 5_000,
       });
 
       // Dialog must remain open — no row was saved.
-      await expect(dialog.getByText("ເພີ່ມການແລກປ່ຽນເງິນ")).toBeVisible();
+      await expect(dialog.getByText(t.cardExchangeLog.addExchange)).toBeVisible();
     } finally {
       await apiFetch(page, "DELETE", `/trips/${tripId}`);
     }
@@ -495,10 +496,10 @@ test.describe("Exchange log autofill", () => {
       await page.getByTestId("input-exchange-from-amount").fill("100");
       await page.getByTestId("input-exchange-rate").fill("25000");
 
-      await page.getByRole("button", { name: "ບັນທຶກ", exact: true }).click();
+      await page.getByRole("button", { name: t.common.save, exact: true }).click();
 
       // Server returns 400; client must show the failure toast.
-      await expect(page.getByText("ບັນທຶກລົ້ມເຫລວ").first()).toBeVisible({
+      await expect(page.getByText(t.cardExchangeLog.saveFailed).first()).toBeVisible({
         timeout: 10_000,
       });
       // The server error message must also appear in the toast description.
@@ -508,7 +509,7 @@ test.describe("Exchange log autofill", () => {
 
       // Dialog must remain open — no row was saved.
       await expect(
-        page.getByRole("dialog").getByText("ເພີ່ມການແລກປ່ຽນເງິນ"),
+        page.getByRole("dialog").getByText(t.cardExchangeLog.addExchange),
       ).toBeVisible();
     } finally {
       await apiFetch(page, "DELETE", `/trips/${tripId}`);
@@ -544,14 +545,14 @@ test.describe("Exchange log autofill", () => {
         });
 
       // The count badge "1 ຮູບ" must appear confirming the thumbnail was added.
-      await expect(page.getByRole("dialog").getByText("1 ຮູບ")).toBeVisible({
+      await expect(page.getByRole("dialog").getByText(t.cardExchangeLog.imageCount(1))).toBeVisible({
         timeout: 10_000,
       });
 
       // Fill required amounts with deterministic values (100 USD × 25,000 = 2,500,000 VND).
       await page.getByTestId("input-exchange-from-amount").fill("100");
       await page.getByTestId("input-exchange-rate").fill("25000");
-      await page.getByPlaceholder("ຮ້ານແລກເງິນ, ທີ່ຕັ້ງ...").fill(note);
+      await page.getByPlaceholder(t.cardExchangeLog.notesPlaceholder).fill(note);
 
       await expect(page.getByTestId("exchange-received-amount")).toHaveText(
         /2,500,000/,
@@ -559,16 +560,16 @@ test.describe("Exchange log autofill", () => {
       );
 
       // Save.
-      await page.getByRole("button", { name: "ບັນທຶກ", exact: true }).click();
+      await page.getByRole("button", { name: t.common.save, exact: true }).click();
 
       // Dialog closes on success.
       await expect(
-        page.getByRole("dialog").getByText("ເພີ່ມການແລກປ່ຽນເງິນ"),
+        page.getByRole("dialog").getByText(t.cardExchangeLog.addExchange),
       ).toBeHidden({ timeout: 15_000 });
 
       // The new row must appear and it must show the receipt thumb ("ໃບບິນ" button).
       await expect(page.getByText(`· ${note}`)).toBeVisible({ timeout: 15_000 });
-      await expect(page.getByTitle("ໃບບິນ").first()).toBeVisible({
+      await expect(page.getByTitle(t.cardExchangeLog.receipt).first()).toBeVisible({
         timeout: 5_000,
       });
     } finally {
@@ -616,9 +617,9 @@ test.describe("Exchange log autofill", () => {
 
       // Open the edit dialog.
       await row.hover();
-      await page.getByTitle("ແກ້ໄຂ").click();
+      await page.getByTitle(t.common.edit).click();
       await expect(
-        page.getByRole("dialog").getByText("ແກ້ໄຂການແລກປ່ຽນເງິນ"),
+        page.getByRole("dialog").getByText(t.cardExchangeLog.editExchange),
       ).toBeVisible({ timeout: 5_000 });
 
       // Attach a receipt image.
@@ -632,23 +633,23 @@ test.describe("Exchange log autofill", () => {
         });
 
       // Count badge "1 ຮູບ" must appear, confirming the thumbnail was added.
-      await expect(page.getByRole("dialog").getByText("1 ຮູບ")).toBeVisible({
+      await expect(page.getByRole("dialog").getByText(t.cardExchangeLog.imageCount(1))).toBeVisible({
         timeout: 10_000,
       });
 
       // Save the edit (amounts remain as seeded; only the receipt changed).
       await page
-        .getByRole("button", { name: "ບັນທຶກການແກ້ໄຂ", exact: true })
+        .getByRole("button", { name: t.cardExchangeLog.saveEdits, exact: true })
         .click();
 
       // Dialog must close.
       await expect(
-        page.getByRole("dialog").getByText("ແກ້ໄຂການແລກປ່ຽນເງິນ"),
+        page.getByRole("dialog").getByText(t.cardExchangeLog.editExchange),
       ).toBeHidden({ timeout: 15_000 });
 
       // The row must still be present and now show the receipt thumb.
       await expect(row).toBeVisible({ timeout: 15_000 });
-      await expect(page.getByTitle("ໃບບິນ").first()).toBeVisible({
+      await expect(page.getByTitle(t.cardExchangeLog.receipt).first()).toBeVisible({
         timeout: 5_000,
       });
     } finally {
@@ -683,12 +684,20 @@ test.describe("Exchange log autofill", () => {
       // The freshness label must initially read "ຫາກໆນີ້" (< 5 s elapsed).
       const updatedAt = page.getByTestId("exchange-rate-updated-at");
       await expect(updatedAt).toBeVisible({ timeout: 5_000 });
-      await expect(updatedAt).toContainText("ຫາກໆນີ້");
+      await expect(updatedAt).toContainText(t.cardExchangeLog.justNow);
 
-      // After the 5-second threshold the component ticks to "Xs ກ່ອນ".
+      // After the 5-second threshold the component ticks to the "Xs ago" form.
+      // Build the matcher from the catalog so it follows the active locale: the
+      // template is `${s}s ກ່ອນ`, so we keep the suffix and swap the count for \d+.
+      const secondsAgoSuffix = t.cardExchangeLog
+        .secondsAgo(0)
+        .slice(1)
+        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       // We poll with a generous timeout so the test is not fragile to a
       // one-second scheduling hiccup.
-      await expect(updatedAt).toContainText(/\d+s ກ່ອນ/, { timeout: 12_000 });
+      await expect(updatedAt).toContainText(new RegExp("\\d+" + secondsAgoSuffix), {
+        timeout: 12_000,
+      });
     } finally {
       await apiFetch(page, "DELETE", `/trips/${tripId}`);
     }
@@ -750,9 +759,9 @@ test.describe("Exchange log autofill", () => {
 
       // Open the edit dialog.
       await row.hover();
-      await page.getByTitle("ແກ້ໄຂ").click();
+      await page.getByTitle(t.common.edit).click();
       const dialog = page.getByRole("dialog");
-      await expect(dialog.getByText("ແກ້ໄຂການແລກປ່ຽນເງິນ")).toBeVisible({
+      await expect(dialog.getByText(t.cardExchangeLog.editExchange)).toBeVisible({
         timeout: 5_000,
       });
 
@@ -763,11 +772,11 @@ test.describe("Exchange log autofill", () => {
 
       // Click save — the intercepted PATCH returns 400.
       await page
-        .getByRole("button", { name: "ບັນທຶກການແກ້ໄຂ", exact: true })
+        .getByRole("button", { name: t.cardExchangeLog.saveEdits, exact: true })
         .click();
 
       // The edit form's onError handler shows "ແກ້ໄຂລົ້ມເຫລວ" for server errors.
-      await expect(page.getByText("ແກ້ໄຂລົ້ມເຫລວ").first()).toBeVisible({
+      await expect(page.getByText(t.cardExchangeLog.editFailed).first()).toBeVisible({
         timeout: 10_000,
       });
       // The server error message must also appear in the toast description.
@@ -776,7 +785,7 @@ test.describe("Exchange log autofill", () => {
       });
 
       // The edit dialog must remain open — no update was persisted.
-      await expect(dialog.getByText("ແກ້ໄຂການແລກປ່ຽນເງິນ")).toBeVisible();
+      await expect(dialog.getByText(t.cardExchangeLog.editExchange)).toBeVisible();
     } finally {
       await apiFetch(page, "DELETE", `/trips/${tripId}`);
     }
@@ -815,8 +824,8 @@ test.describe("Exchange log autofill", () => {
 
       // Delete is a two-step confirm: the first click arms the confirmation, the
       // second (now titled "ຄລິກອີກຄັ້ງເພື່ອຢືນຢັນ") performs the delete.
-      await page.getByTitle("ລຶບ").click();
-      await page.getByTitle("ຄລິກອີກຄັ້ງເພື່ອຢືນຢັນ").click();
+      await page.getByTitle(t.common.delete).click();
+      await page.getByTitle(t.cardExchangeLog.clickAgainToConfirm).click();
 
       // The row disappears from the list once the delete settles.
       await expect(row).toBeHidden({ timeout: 15_000 });

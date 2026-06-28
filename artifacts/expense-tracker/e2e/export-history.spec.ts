@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import * as path from "path";
 import * as os from "os";
 import { signInAs, signOut } from "./session";
+import { t } from "./i18n";
 
 /**
  * E2E coverage for the export history panel on /finance/export.
@@ -96,7 +97,7 @@ test.describe("Finance user export history", () => {
 
     // The CLEARED status badge should be active (carries the bg-primary class
     // added by the active branch of the status button toggle).
-    const clearedBadge = page.getByRole("button", { name: "ສະສາງແລ້ວ" });
+    const clearedBadge = page.getByRole("button", { name: t.status.badge.CLEARED });
     await expect(clearedBadge).toBeVisible();
     await expect(clearedBadge).toHaveClass(/bg-primary/);
   });
@@ -127,8 +128,8 @@ test.describe("Finance user export history", () => {
     await expect(page.locator("#to-date")).toHaveValue("2025-03-31");
 
     // Both ACTIVE and SUBMITTED badges should now carry the active class.
-    const activeBadge = page.getByRole("button", { name: "ເດີນທາງ" }); // ACTIVE
-    const submittedBadge = page.getByRole("button", { name: "ສົ່ງລາຍງານ" }); // SUBMITTED
+    const activeBadge = page.getByRole("button", { name: t.status.badge.ACTIVE }); // ACTIVE
+    const submittedBadge = page.getByRole("button", { name: t.status.badge.SUBMITTED }); // SUBMITTED
     await expect(activeBadge).toHaveClass(/bg-primary/);
     await expect(submittedBadge).toHaveClass(/bg-primary/);
   });
@@ -198,14 +199,14 @@ test.describe("Finance user export history", () => {
 
     await expect(historyCard.getByTestId("export-history-item")).toHaveCount(0);
     await expect(
-      historyCard.getByText("ບໍ່ພົບລາຍການທີ່ກົງກັບການຄົ້ນຫາ"),
+      historyCard.getByText(t.pageFinanceExport.noMatchingRecords),
     ).toBeVisible();
 
     // Clearing the to-date restores the previously-visible rows.
     await page.getByTestId("history-date-to").fill("");
     await expect(allItems).toHaveCount(totalCount);
     await expect(
-      historyCard.getByText("ບໍ່ພົບລາຍການທີ່ກົງກັບການຄົ້ນຫາ"),
+      historyCard.getByText(t.pageFinanceExport.noMatchingRecords),
     ).not.toBeVisible();
   });
 
@@ -233,7 +234,7 @@ test.describe("Finance user export history", () => {
     await expect(allItems.first()).toBeVisible({ timeout: 10_000 });
     expect(await allItems.count()).toBeGreaterThanOrEqual(1);
     await expect(
-      historyCard.getByText("ບໍ່ພົບລາຍການທີ່ກົງກັບການຄົ້ນຫາ"),
+      historyCard.getByText(t.pageFinanceExport.noMatchingRecords),
     ).not.toBeVisible();
   });
 
@@ -347,12 +348,12 @@ test.describe("Admin user export history", () => {
     await filterInput.fill("ZZZNOTANAME999");
     await expect(historyCard.getByTestId("export-history-item")).toHaveCount(0);
     // The "no results" message should appear.
-    await expect(historyCard.getByText("ບໍ່ພົບລາຍການທີ່ກົງກັບການຄົ້ນຫາ")).toBeVisible();
+    await expect(historyCard.getByText(t.pageFinanceExport.noMatchingRecords)).toBeVisible();
 
     // Clear the filter — all rows should come back.
     await filterInput.clear();
     await expect(allItems).toHaveCount(totalCount);
-    await expect(historyCard.getByText("ບໍ່ພົບລາຍການທີ່ກົງກັບການຄົ້ນຫາ")).not.toBeVisible();
+    await expect(historyCard.getByText(t.pageFinanceExport.noMatchingRecords)).not.toBeVisible();
   });
 });
 
