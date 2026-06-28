@@ -64,6 +64,7 @@ const state = vi.hoisted(() => ({
   // backing object). Anything NOT in this set is considered to exist, so the
   // pre-existing attachment tests keep passing unchanged.
   missingObjects: new Set<string>(),
+  deletedObjects: [] as string[],
 }));
 
 // ---------------------------------------------------------------------------
@@ -106,10 +107,11 @@ vi.mock("../lib/perDiemExpenseGenerator", () => ({
 }));
 
 // Object storage is faked: parseUploadOwnerId keeps the real owner-prefix
-// parsing, while ObjectStorageService.getObjectEntityFile reports an object as
-// missing only when its path was added to state.missingObjects. This lets the
-// attachment tests exercise the "owner-scoped path but no real object" case
-// without touching GCS.
+// parsing; ObjectStorageService.getObjectEntityFile reports an object as
+// missing only when its path was added to state.missingObjects (so the
+// attachment-existence tests can exercise the "owner-scoped path but no real
+// object" case), and deleteObjectEntity records every freed path in
+// state.deletedObjects (so the orphan-cleanup tests can assert deletions).
 vi.mock("../lib/objectStorage", () => {
   class ObjectNotFoundError extends Error {
     constructor() {
@@ -131,6 +133,9 @@ vi.mock("../lib/objectStorage", () => {
           throw new ObjectNotFoundError();
         }
         return {};
+      }
+      async deleteObjectEntity(objectPath: string): Promise<void> {
+        state.deletedObjects.push(objectPath);
       }
     },
   };
@@ -398,7 +403,12 @@ vi.mock("@workspace/db", () => {
       "expenseDate",
       "deletedAt",
     ]),
-    attachmentsTable: makeTable("attachmentsTable", ["id", "expenseId"]),
+    attachmentsTable: makeTable("attachmentsTable", [
+      "id",
+      "expenseId",
+      "fileType",
+      "fileUrl",
+    ]),
 
     budgetCategoriesTable: {},
     usersTable: {},
@@ -482,6 +492,7 @@ describe("external-user trip flow", () => {
     state.store.attachmentsTable = [];
     state.seq = {};
     state.missingObjects.clear();
+    state.deletedObjects = [];
     asExternal();
   });
 
@@ -1038,6 +1049,8 @@ describe("external-user trip flow", () => {
       expect(state.store.attachmentsTable[0].fileUrl).toBe(
         "/objects/uploads/1/new.jpg",
       );
+      // The replaced receipt's storage object is freed; the kept one is not.
+      expect(state.deletedObjects).toEqual(["/objects/uploads/1/old.jpg"]);
     });
 
     it("rejects an edit that only attaches another user's receipt", async () => {
@@ -1151,10 +1164,54 @@ describe("external-user trip flow", () => {
       expect(res.status).toBe(200);
       // Empty array fully removes every receipt for the expense.
       expect(state.store.attachmentsTable).toHaveLength(0);
+      // Both now-orphaned storage objects are freed immediately.
+      expect(state.deletedObjects.sort()).toEqual([
+        "/objects/uploads/1/a.jpg",
+        "/objects/uploads/1/b.jpg",
+      ]);
 
       const detail = await request(app).get(`/api/external/trips/${tripId}`);
       const [exp] = detail.body.expenses;
       expect(exp.attachments).toHaveLength(0);
+    });
+
+    it("keeps a storage object that is still referenced by another expense", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+      const shared = "/objects/uploads/1/shared.jpg";
+
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Hotel",
+          expenseDate: "2026-03-02",
+          amountPaid: 100000,
+          currency: "LAK",
+          attachments: [{ fileType: "image", fileUrl: shared }],
+        });
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Taxi",
+          expenseDate: "2026-03-02",
+          amountPaid: 50000,
+          currency: "LAK",
+          attachments: [{ fileType: "image", fileUrl: shared }],
+        });
+      const firstExpense = state.store.dailyExpensesTable[0];
+      expect(state.store.attachmentsTable).toHaveLength(2);
+
+      const res = await request(app)
+        .patch(`/api/external/expenses/${firstExpense.id}`)
+        .send({ attachments: [] });
+
+      expect(res.status).toBe(200);
+      // The other expense still references the object, so it must NOT be freed.
+      expect(state.deletedObjects).toEqual([]);
+      expect(state.store.attachmentsTable).toHaveLength(1);
+      expect(state.store.attachmentsTable[0].fileUrl).toBe(shared);
     });
   });
 
