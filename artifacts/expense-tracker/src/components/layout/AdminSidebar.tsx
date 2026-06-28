@@ -8,6 +8,7 @@ import type { Trip } from "@workspace/api-client-react";
 import { cn } from "@/lib/utils";
 import { adminNavGroups } from "@/config/adminNavItems";
 import type { NavItem } from "@/config/adminNavItems";
+import { useI18n } from "@/i18n";
 
 interface AdminSidebarProps {
   collapsed: boolean;
@@ -23,9 +24,11 @@ export default function AdminSidebar({
   onCloseMobile,
 }: AdminSidebarProps) {
   const [location, setLocation] = useLocation();
+  const { t } = useI18n();
   const { data: user } = useGetCurrentUser();
   const { signOut } = useClerk();
   const role = user?.role as "ADMIN" | "SUPER_ADMIN" | undefined;
+  const roleLabel = role === "SUPER_ADMIN" ? t.nav.admin.roleSuperAdmin : t.nav.admin.roleAdmin;
 
   const { data: tripsPage } = useListTrips(undefined, {
     query: { queryKey: getListTripsQueryKey(), enabled: !!user },
@@ -56,6 +59,7 @@ export default function AdminSidebar({
     if (!role || !item.roles.includes(role)) return null;
     const active = isActive(item.href);
     const badge = item.badge ? badgeCounts[item.badge] : 0;
+    const label = t.nav.admin[item.labelKey];
 
     const inner = (
       <Link href={item.href} onClick={onCloseMobile}>
@@ -70,7 +74,7 @@ export default function AdminSidebar({
         >
           <item.icon className={cn("h-4 w-4 shrink-0", active ? "text-primary" : "")} />
           {!collapsed && (
-            <span className="text-sm font-medium truncate flex-1">{item.label}</span>
+            <span className="text-sm font-medium truncate flex-1">{label}</span>
           )}
           {!collapsed && badge > 0 && (
             <span
@@ -95,7 +99,7 @@ export default function AdminSidebar({
         <Tooltip>
           <TooltipTrigger asChild>{inner}</TooltipTrigger>
           <TooltipContent side="right" className="flex items-center gap-2">
-            {item.label}
+            {label}
             {badge > 0 && (
               <span className="min-w-[20px] h-5 flex items-center justify-center rounded-full bg-primary text-primary-foreground text-[10px] font-bold px-1.5 leading-none">
                 {badge > 99 ? "99+" : badge}
@@ -119,7 +123,7 @@ export default function AdminSidebar({
         {!collapsed && (
           <div className="overflow-hidden">
             <p className="text-sm font-bold text-sidebar-foreground truncate leading-tight">MagicTravel</p>
-            <p className="text-[10px] text-muted-foreground truncate leading-tight">{role === "SUPER_ADMIN" ? "Super Admin" : "Admin"}</p>
+            <p className="text-[10px] text-muted-foreground truncate leading-tight">{roleLabel}</p>
           </div>
         )}
       </div>
@@ -136,7 +140,7 @@ export default function AdminSidebar({
           ? <PanelLeftOpen className="h-4 w-4" />
           : <>
               <PanelLeftClose className="h-4 w-4" />
-              <span className="text-xs">ຫຍໍ້ເມນູ</span>
+              <span className="text-xs">{t.nav.admin.collapseMenu}</span>
             </>
         }
       </button>
@@ -149,10 +153,10 @@ export default function AdminSidebar({
           );
           if (visibleItems.length === 0) return null;
           return (
-            <div key={group.label}>
+            <div key={group.labelKey}>
               {!collapsed && (
                 <p className="px-4 pb-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60">
-                  {group.label}
+                  {t.nav.admin[group.labelKey]}
                 </p>
               )}
               {collapsed && <div className="mx-3 border-t border-sidebar-border/50 mb-1" />}
@@ -175,7 +179,7 @@ export default function AdminSidebar({
             </div>
             <div className="overflow-hidden flex-1">
               <p className="text-xs font-medium text-sidebar-foreground truncate leading-tight">{user.fullName}</p>
-              <p className="text-[10px] text-muted-foreground truncate leading-tight">{role === "SUPER_ADMIN" ? "Super Admin" : "Admin"}</p>
+              <p className="text-[10px] text-muted-foreground truncate leading-tight">{roleLabel}</p>
             </div>
           </div>
         )}
@@ -189,12 +193,12 @@ export default function AdminSidebar({
               )}
             >
               <LogOut className="h-4 w-4 shrink-0" />
-              {!collapsed && <span>ອອກຈາກລະບົບ</span>}
+              {!collapsed && <span>{t.nav.admin.signOut}</span>}
               {!collapsed && <ChevronRight className="h-3 w-3 ml-auto opacity-40" />}
             </button>
           </TooltipTrigger>
           {collapsed && (
-            <TooltipContent side="right">ອອກຈາກລະບົບ</TooltipContent>
+            <TooltipContent side="right">{t.nav.admin.signOut}</TooltipContent>
           )}
         </Tooltip>
       </div>

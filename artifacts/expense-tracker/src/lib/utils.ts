@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
+import { strings, type Locale } from "@/i18n"
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -8,10 +9,11 @@ export function cn(...inputs: ClassValue[]) {
 export function categoryLabel(
   categoryId: number | null | undefined,
   categoryName: string | null | undefined,
+  locale: Locale = "lo",
 ): string {
   if (categoryName) return categoryName
-  if (categoryId != null) return "ໝວດທີ່ຖືກລຶບ"
-  return "ບໍ່ມີໝວດ"
+  if (categoryId != null) return strings[locale].libUtils.deletedCategory
+  return strings[locale].libUtils.noCategory
 }
 
 /**

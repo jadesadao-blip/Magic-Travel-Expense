@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { parseLocalDate } from "@/lib/date";
 import { useLastRefreshed } from "@/hooks/use-refetch-indicator";
 import { RefreshIndicator } from "@/components/RefreshIndicator";
+import { useI18n } from "@/i18n";
 
 interface CurrencyLine {
   currency: string;
@@ -87,10 +88,10 @@ function avatarColor(name: string): string {
   return AVATAR_COLORS[name.charCodeAt(0) % AVATAR_COLORS.length];
 }
 
-const STATUS_CFG: Record<string, { label: string; className: string }> = {
-  ACTIVE:    { label: "ເດີນທາງ",        className: "bg-blue-500/15 text-blue-500" },
-  SUBMITTED: { label: "ສົ່ງລາຍງານ",     className: "bg-amber-500/15 text-amber-600" },
-  APPROVED:  { label: "ອະນຸມັດແລ້ວ",    className: "bg-emerald-500/15 text-emerald-600" },
+const STATUS_CFG: Record<string, { className: string }> = {
+  ACTIVE:    { className: "bg-blue-500/15 text-blue-500" },
+  SUBMITTED: { className: "bg-amber-500/15 text-amber-600" },
+  APPROVED:  { className: "bg-emerald-500/15 text-emerald-600" },
 };
 
 async function fetchAdvances(): Promise<AdvanceEntry[]> {
@@ -104,6 +105,7 @@ async function fetchAdvances(): Promise<AdvanceEntry[]> {
 
 export default function AdvancesPage() {
   const [, setLocation] = useLocation();
+  const { t } = useI18n();
   const { data: currentUser, isLoading: userLoading } = useGetCurrentUser();
 
   const canAccess =
@@ -131,13 +133,13 @@ export default function AdvancesPage() {
     return (
       <div className="flex flex-col items-center justify-center py-24 gap-4 text-center">
         <ShieldAlert className="w-12 h-12 text-muted-foreground" />
-        <p className="text-base font-semibold">ບໍ່ມີສິດເຂົ້າເຖິງ</p>
-        <p className="text-sm text-muted-foreground">ໜ້ານີ້ສຳລັບ Manager ແລະ Finance ເທົ່ານັ້ນ</p>
+        <p className="text-base font-semibold">{t.pages.noAccess}</p>
+        <p className="text-sm text-muted-foreground">{t.pages.advances.managerFinanceOnly}</p>
         <button
           onClick={() => setLocation("/dashboard")}
           className="text-sm px-4 py-2 rounded-lg border border-border hover:bg-muted"
         >
-          ກັບຄືນ
+          {t.common.back}
         </button>
       </div>
     );
@@ -158,8 +160,8 @@ export default function AdvancesPage() {
           <ArrowLeft className="w-5 h-5" />
         </button>
         <div className="flex-1">
-          <h1 className="text-xl font-bold">ລາຍການຜູ້ເບີກເງິນ</h1>
-          <p className="text-xs text-muted-foreground">ຕິດຕາມເງິນສົດຂອງບໍລິສັດທີ່ຢູ່ກັບພະນັກງານ</p>
+          <h1 className="text-xl font-bold">{t.pages.advances.title}</h1>
+          <p className="text-xs text-muted-foreground">{t.pages.advances.subtitle}</p>
         </div>
         <RefreshIndicator {...refreshIndicator} />
       </div>
@@ -170,12 +172,12 @@ export default function AdvancesPage() {
           <CardContent className="p-3 space-y-0.5">
             <div className="flex items-center gap-1.5 mb-1">
               <TrendingUp className="w-3.5 h-3.5 text-primary" />
-              <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-semibold">ທຶນລວມ</p>
+              <p className="text-[10px] text-muted-foreground uppercase tracking-wide font-semibold">{t.pages.advances.totalCapital}</p>
             </div>
             <p className="text-lg font-extrabold font-num tabular-nums leading-tight text-primary">
               {formatLak(totalLak)}
             </p>
-            <p className="text-[10px] text-muted-foreground">ທັງໝົດໃນ LAK</p>
+            <p className="text-[10px] text-muted-foreground">{t.pages.advances.totalInLak}</p>
           </CardContent>
         </Card>
 
@@ -188,7 +190,7 @@ export default function AdvancesPage() {
             <p className="text-lg font-extrabold font-num tabular-nums leading-tight">
               {totalCount}
             </p>
-            <p className="text-[10px] text-muted-foreground">ລາຍການທັງໝົດ</p>
+            <p className="text-[10px] text-muted-foreground">{t.pages.advances.totalRecords}</p>
           </CardContent>
         </Card>
 
@@ -196,12 +198,12 @@ export default function AdvancesPage() {
           <CardContent className="p-3 space-y-0.5">
             <div className="flex items-center gap-1.5 mb-1">
               <Clock className="w-3.5 h-3.5 text-amber-500" />
-              <p className="text-[10px] text-amber-600 dark:text-amber-400 uppercase tracking-wide font-semibold">ລໍຖ້າ</p>
+              <p className="text-[10px] text-amber-600 dark:text-amber-400 uppercase tracking-wide font-semibold">{t.pages.advances.pending}</p>
             </div>
             <p className="text-lg font-extrabold font-num tabular-nums leading-tight text-amber-600 dark:text-amber-400">
               {pendingCount}
             </p>
-            <p className="text-[10px] text-muted-foreground">ລໍຖ້າສະສາງ</p>
+            <p className="text-[10px] text-muted-foreground">{t.pages.advances.awaitingSettlement}</p>
           </CardContent>
         </Card>
       </div>
@@ -212,7 +214,7 @@ export default function AdvancesPage() {
           {isLoading && (
             <div className="flex items-center justify-center py-16 gap-2 text-muted-foreground text-sm">
               <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-              ກຳລັງໂຫຼດ...
+              {t.common.loading}...
             </div>
           )}
 
@@ -225,9 +227,9 @@ export default function AdvancesPage() {
               <div className="w-16 h-16 rounded-full bg-destructive/10 flex items-center justify-center mb-4">
                 <FileX className="w-8 h-8 text-destructive" />
               </div>
-              <h3 className="text-base font-bold mb-1.5 text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</h3>
+              <h3 className="text-base font-bold mb-1.5 text-destructive">{t.common.loadFailed}</h3>
               <p className="text-sm text-muted-foreground max-w-xs">
-                {error instanceof Error ? error.message : "ເກີດຄວາມຜິດພາດໃນການດຶງຂໍ້ມູນ Advance. ກະລຸນາລອງໃໝ່ອີກຄັ້ງ."}
+                {error instanceof Error ? error.message : t.pages.advances.fetchError}
               </p>
               <Button
                 variant="outline"
@@ -240,10 +242,10 @@ export default function AdvancesPage() {
                 {isFetching ? (
                   <>
                     <Loader2 className="w-3 h-3 animate-spin mr-1.5" />
-                    ກຳລັງໂຫຼດ…
+                    {t.common.loading}…
                   </>
                 ) : (
-                  "ລອງໃໝ່"
+                  t.common.retry
                 )}
               </Button>
             </div>
@@ -252,8 +254,8 @@ export default function AdvancesPage() {
           {!isLoading && !isError && entries.length === 0 && (
             <div className="flex flex-col items-center gap-3 py-16 text-center px-4">
               <CheckCircle className="w-10 h-10 text-emerald-500/60" />
-              <p className="text-sm font-semibold text-foreground">ບໍ່ມີລາຍການ Advance ທີ່ຄ້າງຢູ່</p>
-              <p className="text-xs text-muted-foreground">ທຸກ Advance ຖືກ Cleared ແລ້ວ</p>
+              <p className="text-sm font-semibold text-foreground">{t.pages.advances.emptyTitle}</p>
+              <p className="text-xs text-muted-foreground">{t.pages.advances.emptySubtitle}</p>
             </div>
           )}
 
@@ -262,7 +264,7 @@ export default function AdvancesPage() {
               {entries.map((entry) => {
                 const initials = getInitials(entry.employee.fullName);
                 const bgColor = avatarColor(entry.employee.fullName);
-                const statusCfg = STATUS_CFG[entry.status] ?? { label: entry.status, className: "bg-muted text-muted-foreground" };
+                const statusCfg = STATUS_CFG[entry.status] ?? { className: "bg-muted text-muted-foreground" };
 
                 return (
                   <div
@@ -306,10 +308,10 @@ export default function AdvancesPage() {
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600">
                           <Clock className="w-2.5 h-2.5" />
-                          ລໍຖ້າສະສາງ
+                          {t.pages.advances.awaitingSettlement}
                         </span>
                         <span className={`inline-flex text-[10px] font-semibold px-2 py-0.5 rounded-full ${statusCfg.className}`}>
-                          {statusCfg.label}
+                          {t.status.badge[entry.status] ?? entry.status}
                         </span>
                         <span className="text-[10px] text-muted-foreground truncate">
                           {entry.tripName}
@@ -320,7 +322,7 @@ export default function AdvancesPage() {
                       {/* Issue date + full LAK total */}
                       <div className="flex items-center justify-between">
                         <p className="text-[10px] text-muted-foreground">
-                          ອອກ: {formatDate(entry.issuedAt)}
+                          {t.pages.advances.issuedOn(formatDate(entry.issuedAt))}
                         </p>
                         <p className="text-[10px] text-muted-foreground font-num">
                           {formatLakFull(entry.totalAdvanceLak)} LAK

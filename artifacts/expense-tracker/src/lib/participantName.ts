@@ -1,8 +1,4 @@
-// Lao gender titles used across the app (matches the admin users directory).
-const GENDER_TITLE: Record<string, string> = {
-  MALE: "ທ້າວ",
-  FEMALE: "ນາງ",
-};
+import { strings, type Locale } from "@/i18n";
 
 export interface ParticipantNameParts {
   userName: string;
@@ -10,9 +6,11 @@ export interface ParticipantNameParts {
   nickName?: string | null;
 }
 
-/** Gender title prefix (e.g. "ທ້າວ"/"ນາງ") for a given gender, or "" when unknown. */
-export function genderTitle(gender?: string | null): string {
-  return (gender && GENDER_TITLE[gender]) || "";
+/** Gender title prefix (e.g. "ທ້າວ"/"ນາງ" or "Mr."/"Ms.") for a given gender, or "" when unknown. */
+export function genderTitle(gender?: string | null, locale: Locale = "lo"): string {
+  if (gender === "MALE") return strings[locale].libParticipant.male;
+  if (gender === "FEMALE") return strings[locale].libParticipant.female;
+  return "";
 }
 
 /**
@@ -20,8 +18,8 @@ export function genderTitle(gender?: string | null): string {
  * nickname suffix around their full name.
  * e.g. { userName: "Somchai", gender: "MALE", nickName: "Chai" } -> "ທ້າວ Somchai (Chai)"
  */
-export function formatParticipantName(p: ParticipantNameParts): string {
-  const title = genderTitle(p.gender);
+export function formatParticipantName(p: ParticipantNameParts, locale: Locale = "lo"): string {
+  const title = genderTitle(p.gender, locale);
   const nick = p.nickName && p.nickName.trim() !== "" ? ` (${p.nickName})` : "";
   return `${title ? `${title} ` : ""}${p.userName}${nick}`;
 }

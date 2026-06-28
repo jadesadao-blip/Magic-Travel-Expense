@@ -1,4 +1,5 @@
 import React from "react";
+import { useI18n } from "@/i18n";
 
 interface BalanceDirectionBannerProps {
   netBalance: number;
@@ -16,6 +17,7 @@ interface BalanceDirectionBannerProps {
  * is responsible only for the direction label and badge.
  */
 export function BalanceDirectionBanner({ netBalance }: BalanceDirectionBannerProps) {
+  const { t } = useI18n();
   const direction =
     netBalance > 0 ? "RETURN" : netBalance < 0 ? "REIMBURSE" : "SETTLED";
 
@@ -42,10 +44,10 @@ export function BalanceDirectionBanner({ netBalance }: BalanceDirectionBannerPro
 
   const label =
     direction === "RETURN"
-      ? "ຍອດເຫຼືອ (ຕ້ອງສົ່ງຄືນ)"
+      ? t.cards.balanceBanner.surplus
       : direction === "REIMBURSE"
-      ? "ຄ່ຳຂາດ (ຕ້ອງເບີກເພີ່ມ)"
-      : "ຕ່ຽງກັນ";
+      ? t.cards.balanceBanner.shortfall
+      : t.cards.balanceBanner.even;
 
   const formatted = new Intl.NumberFormat("en-LA", {
     style: "currency",

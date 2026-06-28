@@ -1,0 +1,46 @@
+/** adminAdvanceCash UI copy. Filled by i18n conversion. */
+export const adminAdvanceCashLo = {
+  title: "ໝວດຍ່ອຍເງິນແຮ",
+  subtitle: 'ຈັດການໝວດຍ່ອຍຂອງ "ເງິນແຮ" — ໃຊ້ເວລາບັນທຶກລາຍຈ່າຍ',
+  addNew: "ເພີ່ມໃໝ່",
+  namePlaceholder: "ຊື່ໝວດຍ່ອຍ...",
+  empty: "ຍັງບໍ່ມີໝວດຍ່ອຍ",
+  noAccess: "ບໍ່ມີສິດເຂົ້າເຖິງ",
+  adminOnly: "ໜ້ານີ້ສຳລັບ Admin ເທົ່ານັ້ນ",
+  editNameTitle: "ແກ້ໄຂຊື່",
+  deactivate: "ປິດໃຊ້ງານ",
+  activate: "ເປີດໃຊ້ງານ",
+  footer: "ໝວດທີ່ປິດໃຊ້ງານ ຈະບໍ່ສະແດງໃນການເລືອກລາຍຈ່າຍ ແຕ່ຂໍ້ມູນເກົ່າຍັງຄົງຢູ່",
+  toast: {
+    addSuccess: "ເພີ່ມໝວດຍ່ອຍສຳເລັດ",
+    addFail: "ເພີ່ມບໍ່ສຳເລັດ",
+    editSuccess: "ແກ້ໄຂສຳເລັດ",
+    editFail: "ແກ້ໄຂບໍ່ສຳເລັດ",
+    enabled: "ເປີດໃຊ້ງານແລ້ວ",
+    disabled: "ປິດໃຊ້ງານແລ້ວ",
+    toggleFail: "ການດຳເນີນງານລົ້ມເຫຼວ",
+  },
+};
+export type AdminAdvanceCashStrings = typeof adminAdvanceCashLo;
+export const adminAdvanceCashEn: AdminAdvanceCashStrings = {
+  title: "Advance Cash Sub-Categories",
+  subtitle: 'Manage sub-categories of "Advance Cash" — used when recording expenses',
+  addNew: "Add new",
+  namePlaceholder: "Sub-category name...",
+  empty: "No sub-categories yet",
+  noAccess: "No access",
+  adminOnly: "This page is for Admin only",
+  editNameTitle: "Edit name",
+  deactivate: "Deactivate",
+  activate: "Activate",
+  footer: "Deactivated sub-categories won't appear in expense selection, but existing data remains",
+  toast: {
+    addSuccess: "Sub-category added",
+    addFail: "Failed to add",
+    editSuccess: "Saved",
+    editFail: "Failed to save",
+    enabled: "Enabled",
+    disabled: "Disabled",
+    toggleFail: "Operation failed",
+  },
+};

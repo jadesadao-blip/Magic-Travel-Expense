@@ -15,11 +15,13 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
+import { useI18n } from "@/i18n";
 import { Plus, Pencil, Check, X, Trash2, ArrowLeft, ShieldAlert, Users, AlignLeft } from "lucide-react";
 
 export default function AdminCategories() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
+  const { t } = useI18n();
   const queryClient = useQueryClient();
 
   const { data: user, isLoading: userLoading } = useGetCurrentUser();
@@ -53,7 +55,7 @@ export default function AdminCategories() {
   if (userLoading) {
     return (
       <div className="flex items-center justify-center py-24">
-        <p className="text-sm text-muted-foreground">ກຳລັງໂຫຼດ...</p>
+        <p className="text-sm text-muted-foreground">{t.common.loading}...</p>
       </div>
     );
   }
@@ -62,9 +64,9 @@ export default function AdminCategories() {
     return (
       <div className="flex flex-col items-center justify-center py-24 gap-4 text-center">
         <ShieldAlert className="w-12 h-12 text-muted-foreground" />
-        <p className="text-base font-semibold">ບໍ່ມີສິດເຂົ້າເຖິງ</p>
-        <p className="text-sm text-muted-foreground">ໜ້ານີ້ສຳລັບ Admin ເທົ່ານັ້ນ</p>
-        <Button variant="outline" onClick={() => setLocation("/dashboard")}>ກັບຄືນ</Button>
+        <p className="text-base font-semibold">{t.adminCategories.noAccess}</p>
+        <p className="text-sm text-muted-foreground">{t.adminCategories.adminOnly}</p>
+        <Button variant="outline" onClick={() => setLocation("/dashboard")}>{t.common.back}</Button>
       </div>
     );
   }
@@ -75,9 +77,9 @@ export default function AdminCategories() {
       await createMut.mutateAsync({ data: { name: newName.trim(), displayOrder: Number(newOrder) || 0 } });
       setNewName("");
       setNewOrder("0");
-      toast({ title: "ເພີ່ມໝວດໝູ່ສຳເລັດ" });
+      toast({ title: t.adminCategories.createSuccess });
     } catch {
-      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດເພີ່ມໄດ້" });
+      toast({ variant: "destructive", title: t.common.errorTitle, description: t.adminCategories.createFailed });
     }
   };
 
@@ -106,28 +108,28 @@ export default function AdminCategories() {
         },
       });
       setEditingId(null);
-      toast({ title: "ແກ້ໄຂສຳເລັດ" });
+      toast({ title: t.adminCategories.updateSuccess });
     } catch {
-      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດແກ້ໄຂໄດ້" });
+      toast({ variant: "destructive", title: t.common.errorTitle, description: t.adminCategories.updateFailed });
     }
   };
 
   const handleToggle = async (cat: MasterCategoryAdmin) => {
     try {
       await updateMut.mutateAsync({ id: cat.id, data: { isActive: !cat.isActive } });
-      toast({ title: cat.isActive ? "ປິດໃຊ້ງານແລ້ວ" : "ເປີດໃຊ້ງານແລ້ວ" });
+      toast({ title: cat.isActive ? t.adminCategories.deactivated : t.adminCategories.activated });
     } catch {
-      toast({ variant: "destructive", title: "ຜິດພາດ" });
+      toast({ variant: "destructive", title: t.common.errorTitle });
     }
   };
 
   const handleDelete = async (id: number, name: string) => {
-    if (!confirm(`ລຶບ "${name}"? ໝວດໝູ່ນີ້ຈະຖືກປິດໃຊ້ງານ`)) return;
+    if (!confirm(t.adminCategories.deleteConfirm(name))) return;
     try {
       await deleteMut.mutateAsync({ id });
-      toast({ title: "ລຶບສຳເລັດ" });
+      toast({ title: t.adminCategories.deleteSuccess });
     } catch {
-      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດລຶບໄດ້" });
+      toast({ variant: "destructive", title: t.common.errorTitle, description: t.adminCategories.deleteFailed });
     }
   };
 
@@ -144,17 +146,17 @@ export default function AdminCategories() {
           <ArrowLeft className="w-5 h-5" />
         </button>
         <div>
-          <h1 className="text-xl font-bold">ຈັດການໝວດໝູ່ຫຼັກ</h1>
-          <p className="text-xs text-muted-foreground">ໝວດໝູ່ ແລະ ລາຍການ Suggestion ສຳລັບແຕ່ລະໝວດໝູ່</p>
+          <h1 className="text-xl font-bold">{t.adminCategories.title}</h1>
+          <p className="text-xs text-muted-foreground">{t.adminCategories.subtitle}</p>
         </div>
       </div>
 
       <Card>
         <CardContent className="p-4">
-          <p className="text-sm font-bold mb-3">ເພີ່ມໝວດໝູ່ໃໝ່</p>
+          <p className="text-sm font-bold mb-3">{t.adminCategories.addNew}</p>
           <div className="flex gap-2">
             <Input
-              placeholder="ຊື່ໝວດໝູ່ (ເຊັ່ນ: I. ຄ່າປີ້ຍົນໄປ-ກັບ)"
+              placeholder={t.adminCategories.namePlaceholder}
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               className="flex-1"
@@ -162,11 +164,11 @@ export default function AdminCategories() {
             />
             <Input
               type="number"
-              placeholder="ລຳດັບ"
+              placeholder={t.adminCategories.orderPlaceholder}
               value={newOrder}
               onChange={(e) => setNewOrder(e.target.value)}
               className="w-24 shrink-0"
-              title="ລຳດັບການສະແດງ"
+              title={t.adminCategories.orderTitle}
             />
             <Button
               onClick={handleCreate}
@@ -174,7 +176,7 @@ export default function AdminCategories() {
               className="shrink-0"
             >
               <Plus className="w-4 h-4 mr-1" />
-              ເພີ່ມ
+              {t.common.add}
             </Button>
           </div>
         </CardContent>
@@ -183,28 +185,28 @@ export default function AdminCategories() {
       <Card>
         <CardContent className="p-4 space-y-2">
           <div className="flex items-center justify-between mb-3">
-            <p className="text-sm font-bold">ໝວດໝູ່ທີ່ໃຊ້ງານ ({active.length})</p>
-            <p className="text-xs text-muted-foreground">ກົດ ✏ ເພື່ອຕັ້ງ Suggestion</p>
+            <p className="text-sm font-bold">{t.adminCategories.activeCount(active.length)}</p>
+            <p className="text-xs text-muted-foreground">{t.adminCategories.editHint}</p>
           </div>
 
-          {isLoading && <p className="text-sm text-muted-foreground py-4 text-center">ກຳລັງໂຫຼດ...</p>}
+          {isLoading && <p className="text-sm text-muted-foreground py-4 text-center">{t.common.loading}...</p>}
 
           {!isLoading && isError && (
             <div data-testid="categories-error" className="flex flex-col items-center justify-center py-10 gap-3 text-center">
-              <p className="text-sm font-semibold text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+              <p className="text-sm font-semibold text-destructive">{t.common.loadFailed}</p>
               <button
                 data-testid="categories-retry-button"
                 onClick={() => refetch()}
                 className="text-sm px-4 py-1.5 rounded border border-border hover:bg-muted"
               >
-                ລອງໃໝ່
+                {t.common.retry}
               </button>
             </div>
           )}
 
           {!isLoading && !isError && active.length === 0 && (
             <p className="text-sm text-muted-foreground text-center py-6">
-              ຍັງບໍ່ມີໝວດໝູ່. ເພີ່ມໝວດໝູ່ທຳອິດຂ້າງເທິງ.
+              {t.adminCategories.emptyState}
             </p>
           )}
 
@@ -245,7 +247,7 @@ export default function AdminCategories() {
                   {/* Row 2: suggestions mode */}
                   <div className="space-y-2">
                     <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                      Suggestion ລາຍການຍ່ອຍ
+                      {t.adminCategories.subItemSuggestion}
                     </p>
                     <div className="flex gap-2">
                       <button
@@ -258,7 +260,7 @@ export default function AdminCategories() {
                         }`}
                       >
                         <Users className="w-3 h-3" />
-                        ຊື່ຜູ້ເດີນທາງ
+                        {t.adminCategories.travelerNames}
                       </button>
                       <button
                         type="button"
@@ -270,26 +272,26 @@ export default function AdminCategories() {
                         }`}
                       >
                         <AlignLeft className="w-3 h-3" />
-                        ລາຍການກຳໜົດເອງ
+                        {t.adminCategories.customList}
                       </button>
                     </div>
 
                     {editMode === "person" && (
                       <p className="text-xs text-muted-foreground bg-muted/40 rounded-lg px-3 py-2">
-                        ✓ Suggestion ຈະດຶງຊື່ຜູ້ເດີນທາງທີ່ເລືອກໃນ Trip ອັດຕໂນມັດ
+                        {t.adminCategories.personModeHint}
                       </p>
                     )}
 
                     {editMode === "text" && (
                       <div className="space-y-1">
                         <p className="text-[10px] text-muted-foreground">
-                          ໃສ່ລາຍການ 1 ຕໍ່ 1 ແຖວ (ກົດ Enter ຂຶ້ນແຖວໃໝ່)
+                          {t.adminCategories.textModeHint}
                         </p>
                         <textarea
                           value={editSuggestions}
                           onChange={(e) => setEditSuggestions(e.target.value)}
                           rows={5}
-                          placeholder={"ຄ່າອາຫານ (Meals)\nຄ່າເດີນທາງ (Transport)\nຄ່າຮັບຮອງ (VIP)\nຄ່າອື່ນໆ (Others)"}
+                          placeholder={t.adminCategories.textPlaceholder}
                           className="w-full text-xs bg-background border border-border rounded px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary resize-none"
                         />
                       </div>
@@ -307,14 +309,14 @@ export default function AdminCategories() {
                       {cat.suggestionsMode === "person" ? (
                         <span className="inline-flex items-center gap-1 text-[10px] text-primary font-semibold">
                           <Users className="w-2.5 h-2.5" />
-                          ຊື່ຜູ້ເດີນທາງ
+                          {t.adminCategories.travelerNames}
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
                           <AlignLeft className="w-2.5 h-2.5" />
                           {(cat.subItemSuggestions ?? []).length > 0
-                            ? `${(cat.subItemSuggestions ?? []).length} ລາຍການ`
-                            : "ບໍ່ມີ Suggestion"}
+                            ? t.adminCategories.itemsCount((cat.subItemSuggestions ?? []).length)
+                            : t.adminCategories.noSuggestion}
                         </span>
                       )}
                     </div>
@@ -324,7 +326,7 @@ export default function AdminCategories() {
                     disabled={updateMut.isPending}
                     className="text-xs px-2 py-0.5 rounded border border-border hover:bg-muted text-muted-foreground shrink-0"
                   >
-                    ປິດ
+                    {t.adminCategories.disable}
                   </button>
                   <button
                     onClick={() => startEdit(cat)}
@@ -347,7 +349,7 @@ export default function AdminCategories() {
           {inactive.length > 0 && (
             <>
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide pt-3 pb-1">
-                ປິດໃຊ້ງານ ({inactive.length})
+                {t.adminCategories.inactiveCount(inactive.length)}
               </p>
               {inactive.map((cat) => (
                 <div
@@ -365,7 +367,7 @@ export default function AdminCategories() {
                     disabled={updateMut.isPending}
                     className="text-xs px-2 py-0.5 rounded border border-border hover:bg-muted text-muted-foreground shrink-0"
                   >
-                    ເປີດ
+                    {t.adminCategories.enable}
                   </button>
                 </div>
               ))}

@@ -9,18 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { parseLocalDate } from "@/lib/date";
+import { useI18n } from "@/i18n";
 
 
 const ALL_STATUSES = ["DRAFT", "ACTIVE", "SUBMITTED", "APPROVED", "REJECTED", "CLEARED"];
-
-const STATUS_LABELS: Record<string, string> = {
-  DRAFT: "ຮ່າງ",
-  ACTIVE: "ເດີນທາງ",
-  SUBMITTED: "ສົ່ງລາຍງານ",
-  APPROVED: "ອະນຸມັດ",
-  REJECTED: "ປະຕິເສດ",
-  CLEARED: "ສະສາງແລ້ວ",
-};
 
 interface PreviewResult {
   tripCount: number;
@@ -81,6 +73,7 @@ function buildQueryString(params: {
 
 export default function FinanceExportPage() {
   const [, setLocation] = useLocation();
+  const { t } = useI18n();
   const { data: currentUser, isLoading: userLoading } = useGetCurrentUser();
 
   const [from, setFrom] = useState("");
@@ -131,11 +124,11 @@ export default function FinanceExportPage() {
       setHistory(data);
       setHistoryUpdatedAt(Date.now());
     } catch (err) {
-      setHistoryError(err instanceof Error ? err.message : "ໂຫຼດປະຫວັດບໍ່ສຳເລັດ");
+      setHistoryError(err instanceof Error ? err.message : t.pageFinanceExport.loadHistoryFailed);
     } finally {
       setHistoryLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     if (!canAccess) return;
@@ -221,13 +214,13 @@ export default function FinanceExportPage() {
     return (
       <div className="flex flex-col items-center justify-center py-24 gap-4 text-center">
         <ShieldAlert className="w-12 h-12 text-muted-foreground" />
-        <p className="text-base font-semibold">ບໍ່ມີສິດເຂົ້າເຖິງ</p>
-        <p className="text-sm text-muted-foreground">ໜ້ານີ້ສຳລັບ Finance ແລະ Admin ເທົ່ານັ້ນ</p>
+        <p className="text-base font-semibold">{t.pageFinanceExport.noAccess}</p>
+        <p className="text-sm text-muted-foreground">{t.pageFinanceExport.noAccessHint}</p>
         <button
           onClick={() => setLocation("/dashboard")}
           className="text-sm px-4 py-2 rounded-lg border border-border hover:bg-muted"
         >
-          ກັບຄືນ
+          {t.common.back}
         </button>
       </div>
     );
@@ -243,8 +236,8 @@ export default function FinanceExportPage() {
           <ArrowLeft className="w-5 h-5" />
         </button>
         <div>
-          <h1 className="text-xl font-bold">ສົ່ງອອກລາຍງານ Excel</h1>
-          <p className="text-xs text-muted-foreground">ຕົວຢ່າງ ແລະ ດາວໂຫຼດລາຍງານລວມ</p>
+          <h1 className="text-xl font-bold">{t.pageFinanceExport.title}</h1>
+          <p className="text-xs text-muted-foreground">{t.pageFinanceExport.subtitle}</p>
         </div>
       </div>
 
@@ -252,7 +245,7 @@ export default function FinanceExportPage() {
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-semibold flex items-center gap-2">
             <Tag className="w-4 h-4 text-primary" />
-            ສະຖານະການເດີນທາງ
+            {t.pageFinanceExport.tripStatus}
           </CardTitle>
         </CardHeader>
         <CardContent className="pt-0">
@@ -269,13 +262,15 @@ export default function FinanceExportPage() {
                       : "bg-background text-muted-foreground border-border hover:border-primary hover:text-primary"
                   }`}
                 >
-                  {STATUS_LABELS[s] ?? s}
+                  {t.status.badge[s] ?? s}
                 </button>
               );
             })}
           </div>
           <p className="text-[11px] text-muted-foreground mt-2">
-            {selectedStatuses.length === 0 ? "ບໍ່ໄດ້ເລືອກ = ທຸກສະຖານະ" : `ເລືອກ ${selectedStatuses.length} ສະຖານະ`}
+            {selectedStatuses.length === 0
+              ? t.pageFinanceExport.noStatusSelected
+              : t.pageFinanceExport.statusSelectedCount(selectedStatuses.length)}
           </p>
         </CardContent>
       </Card>
@@ -284,12 +279,12 @@ export default function FinanceExportPage() {
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-semibold flex items-center gap-2">
             <Calendar className="w-4 h-4 text-primary" />
-            ຊ່ວງວັນທີ
+            {t.pageFinanceExport.dateRange}
           </CardTitle>
         </CardHeader>
         <CardContent className="pt-0 grid grid-cols-2 gap-3">
           <div className="space-y-1.5">
-            <Label htmlFor="from-date" className="text-xs">ຈາກ</Label>
+            <Label htmlFor="from-date" className="text-xs">{t.pageFinanceExport.from}</Label>
             <Input
               id="from-date"
               type="date"
@@ -299,7 +294,7 @@ export default function FinanceExportPage() {
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="to-date" className="text-xs">ຫາ</Label>
+            <Label htmlFor="to-date" className="text-xs">{t.pageFinanceExport.to}</Label>
             <Input
               id="to-date"
               type="date"
@@ -322,7 +317,7 @@ export default function FinanceExportPage() {
         ) : (
           <Search className="w-4 h-4" />
         )}
-        {previewing ? "ກຳລັງກວດສອບ..." : "ຕົວຢ່າງກ່ອນດາວໂຫຼດ"}
+        {previewing ? t.pageFinanceExport.checking : t.pageFinanceExport.previewBeforeDownload}
       </Button>
 
       {previewError && (
@@ -337,7 +332,7 @@ export default function FinanceExportPage() {
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-semibold flex items-center gap-2 text-primary">
               <FileSpreadsheet className="w-4 h-4" />
-              ສະຫຼຸບທີ່ຈະສົ່ງອອກ
+              {t.pageFinanceExport.exportSummary}
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0 space-y-3">
@@ -346,18 +341,18 @@ export default function FinanceExportPage() {
                 <p className="text-2xl font-extrabold font-num tabular-nums text-primary leading-tight">
                   {preview.tripCount.toLocaleString()}
                 </p>
-                <p className="text-[11px] text-muted-foreground mt-0.5">ການເດີນທາງ</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">{t.pageFinanceExport.tripsLabel}</p>
               </div>
               <div className="rounded-lg border border-border/60 bg-background p-3 text-center">
                 <p className="text-2xl font-extrabold font-num tabular-nums text-primary leading-tight">
                   {preview.expenseCount.toLocaleString()}
                 </p>
-                <p className="text-[11px] text-muted-foreground mt-0.5">ລາຍຈ່າຍ</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">{t.pageFinanceExport.expensesLabel}</p>
               </div>
             </div>
 
             <div className="rounded-lg border border-border/60 bg-background px-3 py-2.5 space-y-1">
-              <p className="text-[11px] text-muted-foreground font-semibold uppercase tracking-wide">ຊ່ວງວັນທີ</p>
+              <p className="text-[11px] text-muted-foreground font-semibold uppercase tracking-wide">{t.pageFinanceExport.dateRange}</p>
               <p className="text-sm font-semibold font-num">
                 {preview.dateRange.from
                   ? `${formatDate(preview.dateRange.from)} — ${formatDate(preview.dateRange.to)}`
@@ -367,14 +362,14 @@ export default function FinanceExportPage() {
 
             {preview.statuses.length > 0 && (
               <div className="rounded-lg border border-border/60 bg-background px-3 py-2.5 space-y-1.5">
-                <p className="text-[11px] text-muted-foreground font-semibold uppercase tracking-wide">ສະຖານະທີ່ລວມ</p>
+                <p className="text-[11px] text-muted-foreground font-semibold uppercase tracking-wide">{t.pageFinanceExport.includedStatuses}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {preview.statuses.map((s) => (
                     <span
                       key={s}
                       className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary"
                     >
-                      {STATUS_LABELS[s] ?? s}
+                      {t.status.badge[s] ?? s}
                     </span>
                   ))}
                 </div>
@@ -383,7 +378,7 @@ export default function FinanceExportPage() {
 
             {preview.tripCount === 0 && (
               <p className="text-sm text-muted-foreground text-center py-2">
-                ບໍ່ມີການເດີນທາງທີ່ກົງກັບເງື່ອນໄຂ
+                {t.pageFinanceExport.noTripsMatch}
               </p>
             )}
           </CardContent>
@@ -401,14 +396,14 @@ export default function FinanceExportPage() {
         ) : (
           <Download className="w-4 h-4" />
         )}
-        {downloading ? "ກຳລັງດາວໂຫຼດ..." : "ດາວໂຫຼດ Excel"}
+        {downloading ? t.pageFinanceExport.downloading : t.pageFinanceExport.downloadExcel}
       </Button>
 
       <Card data-testid="export-history-card">
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-semibold flex items-center gap-2">
             <History className="w-4 h-4 text-primary" />
-            ປະຫວັດການສົ່ງອອກ
+            {t.pageFinanceExport.exportHistory}
             <RefreshIndicator {...historyRefreshIndicator} />
           </CardTitle>
           <div className="space-y-2 mt-2">
@@ -420,14 +415,14 @@ export default function FinanceExportPage() {
                   data-testid="history-user-filter"
                   value={historyUserId}
                   onChange={(e) => setHistoryUserId(e.target.value)}
-                  placeholder="ຄົ້ນຫາຕາມຊື່..."
+                  placeholder={t.pageFinanceExport.searchByName}
                   className="w-full pl-8 pr-3 h-8 text-xs rounded-md border border-input bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
                 />
               </div>
             )}
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
-                <Label className="text-[11px] text-muted-foreground">ຈາກວັນທີ</Label>
+                <Label className="text-[11px] text-muted-foreground">{t.pageFinanceExport.dateFrom}</Label>
                 <Input
                   data-testid="history-date-from"
                   type="date"
@@ -437,7 +432,7 @@ export default function FinanceExportPage() {
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-[11px] text-muted-foreground">ຫາວັນທີ</Label>
+                <Label className="text-[11px] text-muted-foreground">{t.pageFinanceExport.dateTo}</Label>
                 <Input
                   data-testid="history-date-to"
                   type="date"
@@ -459,7 +454,7 @@ export default function FinanceExportPage() {
                 className="h-7 px-2 gap-1 text-xs text-muted-foreground"
               >
                 <X className="w-3 h-3" />
-                ລ້າງວັນທີ
+                {t.pageFinanceExport.clearDates}
               </Button>
             )}
             <div className="flex items-center gap-1.5" data-testid="history-format-filter">
@@ -478,7 +473,7 @@ export default function FinanceExportPage() {
                         : "bg-background text-muted-foreground border-border hover:border-primary hover:text-primary"
                     }`}
                   >
-                    {fmt === "ALL" ? "ທັງໝົດ" : fmt}
+                    {fmt === "ALL" ? t.common.all : fmt}
                   </button>
                 );
               })}
@@ -498,12 +493,12 @@ export default function FinanceExportPage() {
                 onClick={() => fetchHistory({ since: historyDateFrom || undefined })}
                 className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
               >
-                ລອງໃໝ່
+                {t.common.retry}
               </button>
             </div>
           ) : history.length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-4">
-              ຍັງບໍ່ມີປະຫວັດການດາວໂຫຼດ
+              {t.pageFinanceExport.noDownloadHistory}
             </p>
           ) : (() => {
               const filtered = history.filter((log) => {
@@ -525,7 +520,7 @@ export default function FinanceExportPage() {
               if (filtered.length === 0) {
                 return (
                   <p className="text-sm text-muted-foreground text-center py-4">
-                    ບໍ່ພົບລາຍການທີ່ກົງກັບການຄົ້ນຫາ
+                    {t.pageFinanceExport.noMatchingRecords}
                   </p>
                 );
               }
@@ -564,10 +559,10 @@ export default function FinanceExportPage() {
                       )}
                       <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
                         <span className="font-num">
-                          {log.tripCount.toLocaleString()} ການເດີນທາງ
+                          {log.tripCount.toLocaleString()} {t.pageFinanceExport.tripsLabel}
                         </span>
                         <span className="font-num">
-                          {log.expenseCount.toLocaleString()} ລາຍຈ່າຍ
+                          {log.expenseCount.toLocaleString()} {t.pageFinanceExport.expensesLabel}
                         </span>
                       </div>
                       {(log.filters.from || log.filters.to) && (
@@ -582,7 +577,7 @@ export default function FinanceExportPage() {
                               key={s}
                               className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground"
                             >
-                              {STATUS_LABELS[s] ?? s}
+                              {t.status.badge[s] ?? s}
                             </span>
                           ))}
                         </div>
@@ -592,10 +587,10 @@ export default function FinanceExportPage() {
                       data-testid="rerun-export-btn"
                       onClick={() => applyHistoryFilters(log)}
                       className="shrink-0 flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline mt-0.5"
-                      title="ດາວໂຫຼດຄືນດ້ວຍຕົວກອງດຽວກັນ"
+                      title={t.pageFinanceExport.rerunTitle}
                     >
                       <RotateCcw className="w-3 h-3" />
-                      ເຮັດຄືນ
+                      {t.pageFinanceExport.rerun}
                     </button>
                   </div>
                 );

@@ -14,6 +14,7 @@ import { parseCurrencyInput, formatCurrencyDisplay, formatCurrencyBlur, emptySub
 import type { SubItem, CategoryBlock, Participant } from "./tripTypes";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { useI18n } from "@/i18n";
 
 const ROMAN = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV","XVI","XVII","XVIII","XIX","XX"];
 function toRoman(n: number) { return ROMAN[n - 1] ?? String(n); }
@@ -79,6 +80,7 @@ export default function BudgetCategoryBlock({
   onChange,
   onRemove,
 }: Props) {
+  const { t } = useI18n();
   const {
     attributes,
     listeners,
@@ -106,7 +108,7 @@ export default function BudgetCategoryBlock({
   const totalDisplay =
     allSameCurrency && block.subItems.length > 0
       ? `${new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(blockTotal)} ${currencies[0]}`
-      : `${block.subItems.length} ລາຍການ`;
+      : t.tripBudget.itemCount(block.subItems.length);
 
   const [focusedDescIdx, setFocusedDescIdx] = useState<number | null>(null);
 
@@ -195,7 +197,7 @@ export default function BudgetCategoryBlock({
         <button
           type="button"
           className="cursor-grab active:cursor-grabbing touch-none shrink-0 rounded p-0.5 text-muted-foreground/50 hover:text-muted-foreground focus:outline-none"
-          aria-label="ລາກເພື່ອຈັດລຳດັບ"
+          aria-label={t.tripBudget.dragToReorder}
           {...attributes}
           {...listeners}
         >
@@ -208,10 +210,10 @@ export default function BudgetCategoryBlock({
             onValueChange={(v) => onChange({ ...block, categoryName: v })}
           >
             <SelectTrigger data-testid={`block-category-${blockIndex}`} className="h-8 text-xs font-bold border-none bg-transparent shadow-none px-0 focus:ring-0 min-w-0">
-              <SelectValue placeholder="ເລືອກໝວດໝູ່...">
+              <SelectValue placeholder={t.tripBudget.selectCategory}>
                 {block.categoryName
                   ? <span className="font-bold text-sm">{stripRomanPrefix(block.categoryName)}</span>
-                  : <span className="text-muted-foreground font-normal">ເລືອກໝວດໝູ່...</span>
+                  : <span className="text-muted-foreground font-normal">{t.tripBudget.selectCategory}</span>
                 }
               </SelectValue>
             </SelectTrigger>
@@ -227,7 +229,7 @@ export default function BudgetCategoryBlock({
         {accommodationProps && (
           <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-600 border border-sky-500/20 font-semibold shrink-0 flex items-center gap-1">
             <BedDouble className="w-3 h-3" />
-            ຫ້ອງພັກ
+            {t.tripBudget.accommodation}
           </span>
         )}
         {allSameCurrency && blockTotal > 0 && (
@@ -237,7 +239,7 @@ export default function BudgetCategoryBlock({
           type="button"
           onClick={onRemove}
           className="w-7 h-7 shrink-0 flex items-center justify-center rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
-          aria-label="ລຶບໝວດໝູ່"
+          aria-label={t.tripBudget.deleteCategory}
         >
           <Trash2 className="w-3.5 h-3.5" />
         </button>
@@ -248,7 +250,7 @@ export default function BudgetCategoryBlock({
         <div className="p-3 space-y-2">
           {block.subItems.length === 0 && (
             <p className="text-xs text-muted-foreground text-center py-2">
-              ກົດ <strong>+ ເພີ່ມຫ້ອງ</strong> ເພື່ອເພີ່ມຫ້ອງພັກ
+              {t.tripBudget.emptyRoomsPrefix} <strong>{t.tripBudget.addRoom}</strong> {t.tripBudget.emptyRoomsSuffix}
             </p>
           )}
           {block.subItems.map((room, roomIdx) => {
@@ -262,7 +264,7 @@ export default function BudgetCategoryBlock({
                 {/* Room header */}
                 <div className="flex items-center gap-2">
                   <BedDouble className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                  <span className="text-xs font-bold text-foreground shrink-0">ຫ້ອງ {roomIdx + 1}</span>
+                  <span className="text-xs font-bold text-foreground shrink-0">{t.tripBudget.roomLabel(roomIdx + 1)}</span>
                   <div className="flex gap-1 ml-auto">
                     <button
                       type="button"
@@ -274,7 +276,7 @@ export default function BudgetCategoryBlock({
                       }`}
                     >
                       <User className="w-3 h-3" />
-                      ດ່ຽວ
+                      {t.tripBudget.single}
                     </button>
                     <button
                       type="button"
@@ -286,7 +288,7 @@ export default function BudgetCategoryBlock({
                       }`}
                     >
                       <Users className="w-3 h-3" />
-                      ລວມ
+                      {t.tripBudget.shared}
                     </button>
                   </div>
                   <button
@@ -305,7 +307,7 @@ export default function BudgetCategoryBlock({
                     onChange={(e) => updateRoomOccupant(roomIdx, 0, e.target.value)}
                     className="w-full text-sm bg-background border border-border rounded px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-primary"
                   >
-                    <option value="">— ເລືອກຜູ້ໃຊ້ຫ້ອງ —</option>
+                    <option value="">{t.tripBudget.selectRoomOccupant}</option>
                     {availParticipants.map(p => (
                       <option
                         key={p.id}
@@ -313,7 +315,7 @@ export default function BudgetCategoryBlock({
                         disabled={isOccupantInOtherRoom(p.id, roomIdx) || (isShared && p.id === occ1)}
                       >
                         {p.userName}
-                        {p.levelNumber ? ` (ລະດັບ ${p.levelNumber})` : ""}
+                        {p.levelNumber ? t.tripBudget.levelSuffix(p.levelNumber) : ""}
                       </option>
                     ))}
                   </select>
@@ -324,7 +326,7 @@ export default function BudgetCategoryBlock({
                       onChange={(e) => updateRoomOccupant(roomIdx, 1, e.target.value)}
                       className="w-full text-sm bg-background border border-border rounded px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-primary"
                     >
-                      <option value="">— ເລືອກຄູ່ຫ້ອງ —</option>
+                      <option value="">{t.tripBudget.selectRoommate}</option>
                       {availParticipants.map(p => (
                         <option
                           key={p.id}
@@ -332,7 +334,7 @@ export default function BudgetCategoryBlock({
                           disabled={isOccupantInOtherRoom(p.id, roomIdx) || p.id === occ0}
                         >
                           {p.userName}
-                          {p.levelNumber ? ` (ລະດັບ ${p.levelNumber})` : ""}
+                          {p.levelNumber ? t.tripBudget.levelSuffix(p.levelNumber) : ""}
                         </option>
                       ))}
                     </select>
@@ -340,7 +342,7 @@ export default function BudgetCategoryBlock({
 
                   {isShared && occ0 && occ1 && (
                     <p className="text-[10px] text-muted-foreground text-right">
-                      ງົບ = ອັດຕາສູງສຸດ × {accommodationProps.tripDays} ວັນ
+                      {t.tripBudget.budgetFormula(accommodationProps.tripDays)}
                     </p>
                   )}
                 </div>
@@ -391,7 +393,7 @@ export default function BudgetCategoryBlock({
             className="w-full h-8 text-xs text-sky-600 hover:text-sky-700 border border-dashed border-sky-400/40 hover:border-sky-500/60 hover:bg-sky-500/5 mt-1"
           >
             <BedDouble className="w-3.5 h-3.5 mr-1.5" />
-            + ເພີ່ມຫ້ອງ
+            {t.tripBudget.addRoom}
           </Button>
         </div>
       ) : (
@@ -399,7 +401,7 @@ export default function BudgetCategoryBlock({
         <div className="p-3 space-y-2">
           {advanceCashNote && (
             <p className="text-xs text-muted-foreground">
-              ເງິນແຮ ໃຊ້ສຳລັບ ຄ່າລົດແທັກຊີ
+              {t.tripBudget.advanceCashNote}
             </p>
           )}
 
@@ -407,8 +409,7 @@ export default function BudgetCategoryBlock({
             <div className="flex items-start gap-2 rounded-md border border-yellow-600/40 bg-yellow-500/10 px-2.5 py-2 text-xs text-yellow-700 dark:text-yellow-400">
               <span className="shrink-0 mt-0.5">⚠</span>
               <span>
-                ເນື່ອງຈາກມີ<strong>ປະທານ (L8)</strong> ຮ່ວມເດີນທາງ:
-                ອັດຕາກິນຂອງ<strong>ຜູ້ຍິງທຸກຄົນ</strong> = <strong>70%</strong> ຂອງອັດຕາມາດຕະຖານ
+                {t.tripBudget.presidentNotePrefix}<strong>{t.tripBudget.presidentNoteRole}</strong>{t.tripBudget.presidentNoteMid}<strong>{t.tripBudget.presidentNoteWomen}</strong> = <strong>{t.tripBudget.presidentNotePercent}</strong>{t.tripBudget.presidentNoteSuffix}
               </span>
             </div>
           )}
@@ -444,7 +445,7 @@ export default function BudgetCategoryBlock({
                         }}
                         className="flex-1 h-8 text-sm bg-background border border-border rounded-md px-2 focus:outline-none focus:ring-1 focus:ring-primary"
                       >
-                        <option value="">— ເລືອກຜູ້ເດີນທາງ —</option>
+                        <option value="">{t.tripBudget.selectTraveler}</option>
                         {tripParticipants.filter(p => p.userName.trim()).map(p => (
                           <option key={p.id} value={p.id}>
                             {p.userName}{p.levelNumber ? ` (L${p.levelNumber})` : ""}
@@ -453,7 +454,7 @@ export default function BudgetCategoryBlock({
                       </select>
                     ) : (
                     <Input
-                      placeholder="ລາຍລະອຽດ / ລາຍການຍ່ອຍ (ຖ້າມີ)"
+                      placeholder={t.tripBudget.descriptionPlaceholder}
                       value={item.description}
                       readOnly={descReadOnly}
                       onChange={(e) =>
@@ -466,11 +467,11 @@ export default function BudgetCategoryBlock({
                     )}
                     {isManagerEditable && (
                       <span
-                        title="ປະທານ — ສາມາດແກ້ໄຂຈຳນວນໄດ້"
+                        title={t.tripBudget.presidentEditableTitle}
                         className="shrink-0 flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 border border-amber-500/30 font-semibold whitespace-nowrap"
                       >
                         <PencilLine className="w-2.5 h-2.5" />
-                        ຂໍ້ຍົກເວັ້ນ
+                        {t.tripBudget.exception}
                       </span>
                     )}
                     {isLocked && <Lock className="w-3 h-3 shrink-0 text-muted-foreground/60" />}
@@ -542,7 +543,7 @@ export default function BudgetCategoryBlock({
                   </div>
                   {item.reducedByPresident && (
                     <p className="text-[10px] text-amber-600 font-medium mt-0.5">
-                      (ຫັກ 70% ຍ້ອນມີປະທານຮ່ວມເດີນທາງ)
+                      {t.tripBudget.reducedByPresidentNote}
                     </p>
                   )}
                 </div>
@@ -554,7 +555,7 @@ export default function BudgetCategoryBlock({
                     type="button"
                     onClick={() => removeSubItem(subIdx)}
                     className="mt-2 w-7 h-7 shrink-0 flex items-center justify-center rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
-                    aria-label="ລຶບລາຍການ"
+                    aria-label={t.tripBudget.deleteItem}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -572,7 +573,7 @@ export default function BudgetCategoryBlock({
               className="w-full h-7 text-xs text-muted-foreground hover:text-primary border border-dashed border-border hover:border-primary/40 mt-1"
             >
               <Plus className="w-3 h-3 mr-1" />
-              ເພີ່ມລາຍການຍ່ອຍ
+              {t.tripBudget.addSubItem}
             </Button>
           )}
         </div>

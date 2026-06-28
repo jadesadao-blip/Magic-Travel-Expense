@@ -41,6 +41,8 @@ import PerDiemSection from "@/components/PerDiemSection";
 import { storageUrl } from "@/lib/storage";
 import { useLastRefreshed } from "@/hooks/use-refetch-indicator";
 import { RefreshIndicator } from "@/components/RefreshIndicator";
+import { useI18n } from "@/i18n";
+import { localizeDestination } from "@/constants/destinations";
 
 type ParticipantWithLevel = {
   userId: number | null;
@@ -65,6 +67,7 @@ export default function TripSummary() {
   const tripId = Number(params?.id);
   const [location, setLocation] = useLocation();
   const { toast } = useToast();
+  const { t, lang } = useI18n();
 
   const { data: summary, isLoading, isFetching, isError: isSummaryError, error: summaryError, refetch: refetchSummary, dataUpdatedAt } = useGetTripSummary(tripId, {
     query: { enabled: !!tripId, queryKey: getGetTripSummaryQueryKey(tripId) }
@@ -99,11 +102,8 @@ export default function TripSummary() {
     return sym + new Intl.NumberFormat("en-US", { maximumFractionDigits: decimals, minimumFractionDigits: 0 }).format(val);
   };
 
-  const getBalanceTypeLao = (type: string) => {
-    if (type === "REFUND") return "ສົ່ງເງິນຄືນບໍລິສັດ";
-    if (type === "REIMBURSE") return "ບໍລິສັດຈ່າຍຄືນໃຫ້";
-    return "ພໍດີ";
-  };
+  const getBalanceTypeLao = (type: string) =>
+    t.status.balanceType[type] ?? t.status.balanceType.EVEN;
 
   const [advanceOpen, setAdvanceOpen] = useState(true);
   const [ratesOpen, setRatesOpen] = useState(true);
@@ -112,10 +112,10 @@ export default function TripSummary() {
     if (!tripId) return;
     try {
       await submitMutation.mutateAsync({ tripId, data: { status: "SUBMITTED" } });
-      toast({ title: "ສົ່ງອະນຸມັດສຳເລັດ", description: "ການເດີນທາງຖືກສົ່ງເພື່ອອະນຸມັດແລ້ວ" });
+      toast({ title: t.tripSummary.submitSuccessTitle, description: t.tripSummary.submitSuccessDesc });
       setLocation(`/trips/${tripId}`);
     } catch {
-      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດສົ່ງອະນຸມັດໄດ້ ກະລຸນາລອງໃໝ່" });
+      toast({ variant: "destructive", title: t.common.errorTitle, description: t.tripSummary.submitFailDesc });
     }
   };
 
@@ -132,10 +132,10 @@ export default function TripSummary() {
       typeof (activeError as { status: unknown }).status === "number" &&
       (activeError as { status: number }).status >= 500;
     const errorHint = isNetworkError
-      ? "ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ ແລ້ວລອງໃໝ່."
+      ? t.tripSummary.errorHintNetwork
       : isServerError
-        ? "ເຊີບເວີມີບັນຫາ. ກະລຸນາລອງໃໝ່ໃນໄວໆນີ້."
-        : "ເກີດຂໍ້ຜິດພາດໃນການໂຫຼດສະຫຼຸບການເດີນທາງ. ກະລຸນາລອງໃໝ່.";
+        ? t.common.serverErrorHint
+        : t.tripSummary.errorHintGeneric;
     return (
       <div
         role="alert"
@@ -145,7 +145,7 @@ export default function TripSummary() {
         <div className="w-16 h-16 rounded-full bg-destructive/10 flex items-center justify-center mb-4">
           <AlertTriangle className="w-8 h-8 text-destructive" />
         </div>
-        <h2 className="text-base font-bold mb-1">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</h2>
+        <h2 className="text-base font-bold mb-1">{t.common.loadFailed}</h2>
         <p className="text-sm text-muted-foreground mb-6" data-testid="trip-summary-error-hint">
           {errorHint}
         </p>
@@ -155,11 +155,11 @@ export default function TripSummary() {
             variant="outline"
             onClick={() => { void refetchSummary(); void refetchTrip(); }}
           >
-            ລອງໃໝ່
+            {t.common.retry}
           </Button>
           <Button variant="ghost" onClick={() => setLocation("/trips")}>
             <ArrowLeft className="w-4 h-4 mr-1.5" />
-            ກັບໄປລາຍການ
+            {t.tripSummary.backToList}
           </Button>
         </div>
       </div>
@@ -172,13 +172,13 @@ export default function TripSummary() {
         <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-4">
           <Download className="w-8 h-8 text-muted-foreground" />
         </div>
-        <h2 className="text-base font-bold mb-1">ບໍ່ພົບສະຫຼຸບການເດີນທາງ</h2>
+        <h2 className="text-base font-bold mb-1">{t.tripSummary.notFoundTitle}</h2>
         <p className="text-sm text-muted-foreground mb-6">
-          ລາຍການນີ້ອາດຖືກລຶບ ຫຼື ທ່ານບໍ່ມີສິດເຂົ້າເຖິງ
+          {t.tripSummary.notFoundDesc}
         </p>
         <Button variant="outline" onClick={() => setLocation("/trips")}>
           <ArrowLeft className="w-4 h-4 mr-1.5" />
-          ກັບໄປລາຍການເດີນທາງ
+          {t.tripSummary.backToTripList}
         </Button>
       </div>
     );
@@ -246,7 +246,7 @@ export default function TripSummary() {
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div className="flex-1 min-w-0">
-            <h1 className="text-xl font-bold">ສະຫຼຸບການເດີນທາງ</h1>
+            <h1 className="text-xl font-bold">{t.tripSummary.title}</h1>
             <p className="text-sm text-muted-foreground">{summary.tripName}</p>
           </div>
           <RefreshIndicator {...refreshIndicator} />
@@ -265,24 +265,24 @@ export default function TripSummary() {
               )}
             </div>
             <div className="grid grid-cols-2 gap-4 text-sm mt-6 pt-4 border-t border-border/50">
-              <div className="col-span-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">ເງິນທັງໝົດ</div>
+              <div className="col-span-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">{t.tripSummary.totalSection}</div>
               <div>
-                <div className="text-muted-foreground mb-1">ງົບປະມານລວມ</div>
+                <div className="text-muted-foreground mb-1">{t.tripSummary.totalBudget}</div>
                 <div className="font-num font-bold tabular-nums">{fmtDisplay(summary.totalBudget)}</div>
                 {useDisplay && <div className="text-xs text-muted-foreground/70">≈ {formatMoney(summary.totalBudget)}</div>}
               </div>
               <div>
-                <div className="text-muted-foreground mb-1">ເງິນແຮ</div>
+                <div className="text-muted-foreground mb-1">{t.tripSummary.advanceReserve}</div>
                 <div className="font-num font-bold tabular-nums">{fmtDisplay(summary.totalAdvanceLak ?? 0)}</div>
                 {useDisplay && <div className="text-xs text-muted-foreground/70">≈ {formatMoney(summary.totalAdvanceLak ?? 0)}</div>}
               </div>
               <div>
-                <div className="text-muted-foreground mb-1">ຈ່າຍໄປແລ້ວ</div>
+                <div className="text-muted-foreground mb-1">{t.tripSummary.spent}</div>
                 <div className="font-num font-bold tabular-nums">{fmtDisplay(summary.totalSpent)}</div>
                 {useDisplay && <div className="text-xs text-muted-foreground/70">≈ {formatMoney(summary.totalSpent)}</div>}
               </div>
               <div>
-                <div className="text-muted-foreground mb-1">ຍັງເຫຼືອ</div>
+                <div className="text-muted-foreground mb-1">{t.tripSummary.remaining}</div>
                 <div className={`font-num font-bold tabular-nums ${(summary.remainingAdvanceLak ?? 0) < 0 ? "text-warning" : "text-success"}`}>
                   {fmtDisplay(summary.remainingAdvanceLak ?? 0)}
                 </div>
@@ -299,8 +299,8 @@ export default function TripSummary() {
             <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-5 flex items-start gap-3">
               <AlertTriangle className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
               <div>
-                <p className="text-sm font-semibold text-destructive mb-0.5">ບໍ່ສາມາດສະແດງເງິນລ່ວງໜ້າໄດ້</p>
-                <p className="text-xs text-muted-foreground">ເກີດຂໍ້ຜິດພາດໃນການສະແດງລາຍການເງິນລ່ວງໜ້າ. ຂໍ້ມູນສ່ວນອື່ນຍັງຄົງຖືກຕ້ອງ.</p>
+                <p className="text-sm font-semibold text-destructive mb-0.5">{t.tripSummary.advanceErrorTitle}</p>
+                <p className="text-xs text-muted-foreground">{t.tripSummary.advanceErrorDesc}</p>
               </div>
             </div>
           }
@@ -313,7 +313,7 @@ export default function TripSummary() {
               >
                 <h3 className="font-bold flex items-center gap-2">
                   <Banknote className="w-4 h-4 text-muted-foreground" />
-                  ເງິນລ່ວງໜ້າ
+                  {t.tripSummary.advanceCash}
                 </h3>
                 {advanceOpen ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
               </button>
@@ -347,7 +347,7 @@ export default function TripSummary() {
                       data-testid="advance-cash-total-row"
                       className="flex items-center justify-between px-4 py-3 border-t border-border/50 bg-muted/30"
                     >
-                      <span className="text-sm font-bold">ລວມທັງໝົດ</span>
+                      <span className="text-sm font-bold">{t.tripSummary.grandTotal}</span>
                       <div
                         data-testid="advance-cash-total-value"
                         className="font-num font-bold text-sm tabular-nums text-right"
@@ -369,7 +369,7 @@ export default function TripSummary() {
 
         {/* ── Trip Context ── */}
         <div className="space-y-3">
-          <h3 className="font-bold text-sm uppercase tracking-wide text-muted-foreground">ຂໍ້ມູນການເດີນທາງ</h3>
+          <h3 className="font-bold text-sm uppercase tracking-wide text-muted-foreground">{t.tripSummary.tripInfo}</h3>
 
           {/* Destination & Dates */}
           <div className="bg-card rounded-xl border border-border/50 p-4 space-y-3">
@@ -377,8 +377,8 @@ export default function TripSummary() {
               <div className="flex items-start gap-3">
                 <MapPin className="w-4 h-4 text-primary mt-0.5 shrink-0" />
                 <div>
-                  <div className="text-xs text-muted-foreground mb-0.5">ຈຸດໝາຍ (Destination)</div>
-                  <div className="font-semibold text-sm">{trip.destination}</div>
+                  <div className="text-xs text-muted-foreground mb-0.5">{t.tripSummary.destination}</div>
+                  <div className="font-semibold text-sm">{localizeDestination(trip.destination, lang)}</div>
                 </div>
               </div>
             )}
@@ -386,11 +386,11 @@ export default function TripSummary() {
               <div className="flex items-start gap-3">
                 <Calendar className="w-4 h-4 text-primary mt-0.5 shrink-0" />
                 <div>
-                  <div className="text-xs text-muted-foreground mb-0.5">ວັນທີ (Dates)</div>
+                  <div className="text-xs text-muted-foreground mb-0.5">{t.tripSummary.dates}</div>
                   <div className="font-semibold text-sm">
                     {format(startDate, "dd/MM/yyyy")} – {format(endDate, "dd/MM/yyyy")}
                     {totalDays != null && (
-                      <span className="ml-2 text-xs font-normal text-muted-foreground">({totalDays} ມື້)</span>
+                      <span className="ml-2 text-xs font-normal text-muted-foreground">{t.tripSummary.daysCount(totalDays)}</span>
                     )}
                   </div>
                 </div>
@@ -403,7 +403,7 @@ export default function TripSummary() {
             <div className="bg-card rounded-xl border border-border/50 p-4">
               <div className="flex items-center gap-2 mb-3">
                 <Users className="w-4 h-4 text-primary" />
-                <span className="text-xs text-muted-foreground">ຜູ້ເດີນທາງ ({participants.length} ທ່ານ)</span>
+                <span className="text-xs text-muted-foreground">{t.tripSummary.travelersCount(participants.length)}</span>
               </div>
               <div className="space-y-2">
                 {participants.map((p, i) => {
@@ -413,7 +413,7 @@ export default function TripSummary() {
                       <span className="text-sm font-medium">{p.userName}</span>
                       {isGuest ? (
                         <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400">
-                          ແຂກພາຍນອກ
+                          {t.tripSummary.externalGuest}
                         </span>
                       ) : (
                         p.levelNumber != null && (
@@ -440,7 +440,7 @@ export default function TripSummary() {
               >
                 <h3 className="font-bold flex items-center gap-2">
                   <TrendingUp className="w-4 h-4 text-muted-foreground" />
-                  ອັດຕາແລກປ່ຽນ
+                  {t.tripSummary.exchangeRates}
                 </h3>
                 {ratesOpen ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
               </button>
@@ -463,15 +463,15 @@ export default function TripSummary() {
 
         {/* Category Table with Totals */}
         <div className="space-y-3">
-          <h3 className="font-bold">ສະຫຼຸບຕາມໝວດໝູ່</h3>
+          <h3 className="font-bold">{t.tripSummary.categorySummary}</h3>
           <div data-testid="category-table-container" className="bg-card rounded-xl border border-border/50 overflow-x-auto">
             <table className="w-full text-sm min-w-[480px]">
               <thead>
                 <tr className="border-b border-border/50 bg-muted/30">
-                  <th className="text-left px-3 py-2.5 font-medium text-muted-foreground text-xs">ໝວດໝູ່</th>
-                  <th className="text-right px-3 py-2.5 font-medium text-muted-foreground text-xs">ງົບ</th>
-                  <th className="text-right px-3 py-2.5 font-medium text-muted-foreground text-xs">ໃຊ້ໄປ</th>
-                  <th className="text-right px-3 py-2.5 font-medium text-muted-foreground text-xs">ຄົງເຫຼືອ</th>
+                  <th className="text-left px-3 py-2.5 font-medium text-muted-foreground text-xs">{t.tripSummary.colCategory}</th>
+                  <th className="text-right px-3 py-2.5 font-medium text-muted-foreground text-xs">{t.tripSummary.colBudget}</th>
+                  <th className="text-right px-3 py-2.5 font-medium text-muted-foreground text-xs">{t.tripSummary.colSpent}</th>
+                  <th className="text-right px-3 py-2.5 font-medium text-muted-foreground text-xs">{t.tripSummary.colRemaining}</th>
                 </tr>
               </thead>
               <tbody>
@@ -521,7 +521,7 @@ export default function TripSummary() {
                   const isLak = sub.currency === "LAK";
                   return (
                     <tr key={sub.currency} className="bg-muted/20 border-t border-border/50">
-                      <td className="px-3 py-2.5 font-bold text-xs uppercase tracking-wide">ລວມ {sub.currency}</td>
+                      <td className="px-3 py-2.5 font-bold text-xs uppercase tracking-wide">{t.tripSummary.subtotal(sub.currency)}</td>
                       <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap">
                         {isLak ? formatMoney(sub.budgetLak) : (
                           <div>
@@ -550,7 +550,7 @@ export default function TripSummary() {
                   );
                 })}
                 <tr className="bg-muted/40 border-t-2 border-border">
-                  <td className="px-3 py-2.5 font-bold text-xs uppercase tracking-wide">ລວມທັງໝົດ</td>
+                  <td className="px-3 py-2.5 font-bold text-xs uppercase tracking-wide">{t.tripSummary.grandTotal}</td>
                   {multiCurrency ? (
                     <>
                       <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap">
@@ -604,8 +604,8 @@ export default function TripSummary() {
             <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-5 flex items-start gap-3">
               <AlertTriangle className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
               <div>
-                <p className="text-sm font-semibold text-destructive mb-0.5">ບໍ່ສາມາດສະແດງຄ່າເບ້ຍລ້ຽງໄດ້</p>
-                <p className="text-xs text-muted-foreground">ເກີດຂໍ້ຜິດພາດໃນການຄຳນວນຄ່າເບ້ຍລ້ຽງ. ຂໍ້ມູນສ່ວນອື່ນຍັງຄົງຖືກຕ້ອງ.</p>
+                <p className="text-sm font-semibold text-destructive mb-0.5">{t.tripSummary.perDiemErrorTitle}</p>
+                <p className="text-xs text-muted-foreground">{t.tripSummary.perDiemErrorDesc}</p>
               </div>
             </div>
           }
@@ -620,8 +620,8 @@ export default function TripSummary() {
             <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-5 flex items-start gap-3">
               <AlertTriangle className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
               <div>
-                <p className="text-sm font-semibold text-destructive mb-0.5">ບໍ່ສາມາດສະແດງລາຍການບໍ່ມີໃບບິນໄດ້</p>
-                <p className="text-xs text-muted-foreground">ເກີດຂໍ້ຜິດພາດໃນການສະແດງຄ່າໃຊ້ຈ່າຍບໍ່ມີໃບບິນ. ຂໍ້ມູນສ່ວນອື່ນຍັງຄົງຖືກຕ້ອງ.</p>
+                <p className="text-sm font-semibold text-destructive mb-0.5">{t.tripSummary.noBillErrorTitle}</p>
+                <p className="text-xs text-muted-foreground">{t.tripSummary.noBillErrorDesc}</p>
               </div>
             </div>
           }
@@ -631,12 +631,12 @@ export default function TripSummary() {
               <div className="flex items-center justify-between">
                 <h3 className="font-bold flex items-center gap-2">
                   <FileX className="w-4 h-4 text-muted-foreground" />
-                  ຄ່າໃຊ້ຈ່າຍບໍ່ມີໃບບິນ
+                  {t.tripSummary.noBillTitle}
                 </h3>
                 {summary.noBillSummary.isOverLimit && (
                   <div className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-destructive/10 text-destructive">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                    <span className="text-xs font-bold">ເກີນວົງເງິນ</span>
+                    <span className="text-xs font-bold">{t.tripSummary.overLimit}</span>
                   </div>
                 )}
               </div>
@@ -645,11 +645,11 @@ export default function TripSummary() {
                 {/* Stats row */}
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <div className="text-xs text-muted-foreground mb-0.5">ຈຳນວນລາຍການ</div>
-                    <div className="font-num font-bold tabular-nums text-sm">{summary.noBillSummary.count} ລາຍການ</div>
+                    <div className="text-xs text-muted-foreground mb-0.5">{t.tripSummary.itemCount}</div>
+                    <div className="font-num font-bold tabular-nums text-sm">{t.tripSummary.itemsCount(summary.noBillSummary.count)}</div>
                   </div>
                   <div>
-                    <div className="text-xs text-muted-foreground mb-0.5">ລວມທັງໝົດ</div>
+                    <div className="text-xs text-muted-foreground mb-0.5">{t.tripSummary.grandTotal}</div>
                     <div className={`font-num font-bold tabular-nums text-sm ${summary.noBillSummary.isOverLimit ? "text-destructive" : ""}`}>
                       {fmtDisplay(summary.noBillSummary.totalAmountLak)}
                     </div>
@@ -660,7 +660,7 @@ export default function TripSummary() {
                 {/* Cap indicator */}
                 {summary.noBillSummary.limitLak != null && (
                   <div className="flex items-center justify-between py-2 border-t border-border/50">
-                    <span className="text-xs text-muted-foreground">ວົງເງິນສູງສຸດ</span>
+                    <span className="text-xs text-muted-foreground">{t.tripSummary.maxLimit}</span>
                     <span className={`text-sm font-num font-bold tabular-nums ${summary.noBillSummary.isOverLimit ? "text-destructive" : "text-foreground"}`}>
                       {formatMoney(summary.noBillSummary.limitLak)}
                     </span>
@@ -704,19 +704,19 @@ export default function TripSummary() {
             <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-5 flex items-start gap-3">
               <AlertTriangle className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
               <div>
-                <p className="text-sm font-semibold text-destructive mb-0.5">ບໍ່ສາມາດສະແດງລາຍລະອຽດຄ່າໃຊ້ຈ່າຍໄດ້</p>
-                <p className="text-xs text-muted-foreground">ເກີດຂໍ້ຜິດພາດໃນການສະແດງລາຍການຄ່າໃຊ້ຈ່າຍຕາມວັນ. ຂໍ້ມູນສ່ວນອື່ນຍັງຄົງຖືກຕ້ອງ.</p>
+                <p className="text-sm font-semibold text-destructive mb-0.5">{t.tripSummary.expenseDetailErrorTitle}</p>
+                <p className="text-xs text-muted-foreground">{t.tripSummary.expenseDetailErrorDesc}</p>
               </div>
             </div>
           }
         >
           {summary.days.length > 0 && (
             <div className="space-y-4">
-              <h3 className="font-bold">ລາຍລະອຽດຄ່າໃຊ້ຈ່າຍ</h3>
+              <h3 className="font-bold">{t.tripSummary.expenseDetail}</h3>
               {summary.days.map(day => (
                 <div key={day.dayNumber} className="space-y-2">
                   <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wide px-1">
-                    ມື້ທີ {day.dayNumber} —{" "}
+                    {t.tripSummary.dayLabel(day.dayNumber)}{" "}
                     {useDisplay ? (
                       <>
                         {fmtOrig(toDisplay(day.totalLak), displayCurrency)}{" "}
@@ -741,7 +741,7 @@ export default function TripSummary() {
                             <img
                               data-testid={`summary-receipt-thumbnail-${exp.id}`}
                               src={storageUrl(firstAttachment!.fileUrl)}
-                              alt="ໃບບິນ"
+                              alt={t.tripSummary.receiptAlt}
                               className="relative w-full h-full object-cover"
                               onError={(e) => { (e.currentTarget as HTMLImageElement).style.opacity = "0"; }}
                             />
@@ -796,7 +796,7 @@ export default function TripSummary() {
               {submitMutation.isPending
                 ? <Loader2 className="w-5 h-5 animate-spin" />
                 : <Send className="w-5 h-5" />}
-              ສົ່ງອະນຸມັດ
+              {t.tripSummary.submitForApproval}
             </Button>
           )}
           {canExport && (
@@ -808,7 +808,7 @@ export default function TripSummary() {
                 data-testid="button-export-pdf"
               >
                 <FileText className="w-5 h-5" />
-                ດາວໂຫລດ PDF
+                {t.tripSummary.downloadPdf}
               </Button>
               <Button
                 variant="outline"
@@ -817,7 +817,7 @@ export default function TripSummary() {
                 data-testid="button-export-excel"
               >
                 <FileSpreadsheet className="w-5 h-5" />
-                ດາວໂຫລດ Excel
+                {t.tripSummary.downloadExcel}
               </Button>
             </>
           )}

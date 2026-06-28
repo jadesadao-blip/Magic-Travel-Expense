@@ -51,6 +51,7 @@ vi.mock("@/hooks/use-toast", () => ({
 
 vi.mock("@/constants/destinations", () => ({
   DESTINATION_LIST: [],
+  localizeDestination: (destination: string) => destination,
 }));
 
 // ── UI primitive mocks ──────────────────────────────────────────────────────

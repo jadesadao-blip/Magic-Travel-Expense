@@ -17,6 +17,8 @@ import {
   type AttachmentInput,
 } from "@workspace/api-client-react";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
+import { useI18n } from "@/i18n";
+import type { Strings } from "@/i18n";
 import { parseLocalDate } from "@/lib/date";
 import { displayNote } from "@/lib/utils";
 import { buildCurrencyRates, availableCurrencies } from "@/lib/exchangeRates";
@@ -74,12 +76,13 @@ type AttItem = {
 
 function mapExistingAttachments(
   expense: { attachments?: { fileType: string; fileUrl: string }[] | null } | null | undefined,
+  t: Strings,
 ): AttItem[] {
   return (expense?.attachments ?? []).map((a) => ({
     attachment: { fileType: a.fileType, fileUrl: a.fileUrl },
     previewUrl: storageUrl(a.fileUrl),
     isPdf: a.fileType.toLowerCase().includes("pdf"),
-    fileName: a.fileUrl.split("/").pop() ?? "ໄຟລ໌ແນບ",
+    fileName: a.fileUrl.split("/").pop() ?? t.modalEdit.attachmentFile,
   }));
 }
 
@@ -124,6 +127,7 @@ function formatAmountDisplay(raw: string): string {
 
 export default function EditExpenseModal({ trip, expense, open, onOpenChange, canDeleteAuto = false, readOnly = false }: Props) {
   const queryClient = useQueryClient();
+  const { t, lang } = useI18n();
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const attachInputRef = useRef<HTMLInputElement>(null);
@@ -194,7 +198,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
   const [remark, setRemark] = useState(displayNote(expense?.remark) ?? "");
 
   const [attachments, setAttachments] = useState<AttItem[]>(
-    () => mapExistingAttachments(expense),
+    () => mapExistingAttachments(expense, t),
   );
   const [attachmentsDirty, setAttachmentsDirty] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -225,7 +229,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
     setRemark(displayNote(expense.remark) ?? "");
     setAttachments((prev) => {
       prev.forEach((a) => { if (a.previewUrl.startsWith("blob:")) URL.revokeObjectURL(a.previewUrl); });
-      return mapExistingAttachments(expense);
+      return mapExistingAttachments(expense, t);
     });
     setAttachmentsDirty(false);
     setScanFailed(false);
@@ -247,20 +251,20 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
         queryClient.invalidateQueries({ queryKey: getGetTripSummaryQueryKey(trip.id) });
         queryClient.invalidateQueries({ queryKey: getGetSettlementPreviewQueryKey(trip.id) });
         queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
-        toast({ title: "ບັນທຶກສຳເລັດ", description: "ແກ້ໄຂລາຍຈ່າຍແລ້ວ." });
+        toast({ title: t.common.savedTitle, description: t.modalEdit.savedDesc });
         if (data?.budgetWarning) {
           const w = data.budgetWarning;
           toast({
             variant: "destructive",
-            title: `⚠️ ເກີນງົບ: ${w.categoryName ?? "ໝວດໝູ່"}`,
+            title: t.modalEdit.budgetWarningTitle(w.categoryName ?? t.modalEdit.categoryFallback),
             description: (
               <div className="space-y-1">
-                <p>{`ໃຊ້ ${formatMoney(w.actualLak)} / ງົບ ${formatMoney(w.allocatedLak)} (+${w.overagePercent}%)`}</p>
+                <p>{t.modalEdit.budgetUsage(formatMoney(w.actualLak), formatMoney(w.allocatedLak), w.overagePercent)}</p>
                 {w.rows && w.rows.length > 0 && (
                   <ul className="mt-1 space-y-0.5 text-xs opacity-90">
                     {w.rows.map((r, i) => (
                       <li key={i}>
-                        {`• ${r.subItem ?? "ລາຍການ"}: ໃຊ້ ${formatMoney(r.actualLak)} / ງົບ ${formatMoney(r.allocatedLak)} (+${r.overagePercent}%)`}
+                        {t.modalEdit.budgetUsageRow(r.subItem ?? t.modalEdit.itemFallback, formatMoney(r.actualLak), formatMoney(r.allocatedLak), r.overagePercent)}
                       </li>
                     ))}
                   </ul>
@@ -277,19 +281,19 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
         const code = (err as { data?: { code?: string } })?.data?.code;
         if (status === 409) {
           if (code === "CONCURRENT_LOCK") {
-            toast({ variant: "destructive", title: "ກຳລັງບັນທຶກຢູ່", description: "ມີການບັນທຶກກຳລັງດຳເນີນຢູ່ — ກະລຸນາລໍຖ້າສັກຄູ່ແລ້ວລອງໃໝ່." });
+            toast({ variant: "destructive", title: t.modalEdit.concurrentLockTitle, description: t.modalEdit.concurrentLockDesc });
           } else {
-            toast({ variant: "destructive", title: "ຄຳຂໍຊ້ຳກັນ", description: "ລາຍຈ່າຍນີ້ຖືກສົ່ງໄປແລ້ວ — ກະລຸນາລໍຖ້າຫຼືໂຫຼດໜ້າໃໝ່." });
+            toast({ variant: "destructive", title: t.modalEdit.duplicateTitle, description: t.modalEdit.duplicateDesc });
           }
           return;
         }
         if (err instanceof TypeError || status == null) {
-          toast({ variant: "destructive", title: "ບໍ່ມີການເຊື່ອມຕໍ່", description: "ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ ແລ້ວລອງໃໝ່ອີກຄັ້ງ." });
+          toast({ variant: "destructive", title: t.common.offlineTitle, description: t.common.offlineHint });
           return;
         }
         const msg =
-          (err as { data?: { error?: string } })?.data?.error || "ບໍ່ສາມາດບັນທຶກໄດ້.";
-        toast({ variant: "destructive", title: "ຜິດພາດ", description: msg });
+          (err as { data?: { error?: string } })?.data?.error || t.modalEdit.saveFailed;
+        toast({ variant: "destructive", title: t.common.errorTitle, description: msg });
       },
     },
   });
@@ -302,19 +306,19 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
         queryClient.invalidateQueries({ queryKey: getGetTripSummaryQueryKey(trip.id) });
         queryClient.invalidateQueries({ queryKey: getGetSettlementPreviewQueryKey(trip.id) });
         queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
-        toast({ title: "ລຶບສຳເລັດ", description: "ລາຍຈ່າຍຖືກລຶບແລ້ວ." });
+        toast({ title: t.modalEdit.deletedTitle, description: t.modalEdit.deletedDesc });
         onOpenChange(false);
       },
       onError: (err: unknown) => {
         const status = (err as { status?: number }).status;
         if (err instanceof TypeError || status == null) {
-          toast({ variant: "destructive", title: "ບໍ່ມີການເຊື່ອມຕໍ່", description: "ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ ແລ້ວລອງໃໝ່ອີກຄັ້ງ." });
+          toast({ variant: "destructive", title: t.common.offlineTitle, description: t.common.offlineHint });
           setDeleteConfirm(false);
           return;
         }
         const msg =
-          (err as { data?: { error?: string } })?.data?.error || "ບໍ່ສາມາດລຶບໄດ້.";
-        toast({ variant: "destructive", title: "ຜິດພາດ", description: msg });
+          (err as { data?: { error?: string } })?.data?.error || t.modalEdit.deleteFailed;
+        toast({ variant: "destructive", title: t.common.errorTitle, description: msg });
         setDeleteConfirm(false);
       },
     },
@@ -352,7 +356,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
       if (scan.date) setExpenseDate(scan.date);
       if (scan.merchant && !description) setDescription(scan.merchant);
       setScanFailed(false);
-      toast({ title: "ສະແກນສຳເລັດ", description: "ກວດກາ ແລະ ແກ້ໄຂຂໍ້ມູນຕາມຕ້ອງການ." });
+      toast({ title: t.modalEdit.scanSuccessTitle, description: t.modalEdit.scanSuccessDesc });
     } catch {
       setScanFailed(true);
     } finally {
@@ -365,16 +369,16 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
     const picked = Array.from(fileList);
     const room = MAX_ATTACHMENTS - attachments.length;
     if (room <= 0) {
-      toast({ variant: "destructive", title: `ແນບໄຟລ໌ໄດ້ສູງສຸດ ${MAX_ATTACHMENTS} ໄຟລ໌` });
+      toast({ variant: "destructive", title: t.modalEdit.maxAttachments(MAX_ATTACHMENTS) });
       return;
     }
     const allowed = picked.filter(isAllowedFile);
     if (allowed.length < picked.length) {
-      toast({ variant: "destructive", title: "ຮອງຮັບສະເພາະ ຮູບພາບ ແລະ PDF" });
+      toast({ variant: "destructive", title: t.modalEdit.onlyImagesPdf });
     }
     const toUpload = allowed.slice(0, room);
     if (allowed.length > room) {
-      toast({ title: `ແນບໄດ້ສູງສຸດ ${MAX_ATTACHMENTS} ໄຟລ໌`, description: `ເພີ່ມໄດ້ອີກ ${room} ໄຟລ໌ເທົ່ານັ້ນ.` });
+      toast({ title: t.modalEdit.maxAttachmentsShort(MAX_ATTACHMENTS), description: t.modalEdit.onlyRoomLeft(room) });
     }
     if (toUpload.length === 0) return;
 
@@ -405,14 +409,14 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
       if (doScan && wasEmpty && uploaded.length > 0) {
         await runScan(uploaded[0].attachment.fileUrl);
       } else {
-        toast({ title: "ອັບໂຫຼດສຳເລັດ", description: `ແນບ ${uploaded.length} ໄຟລ໌ແລ້ວ.` });
+        toast({ title: t.modalEdit.uploadSuccessTitle, description: t.modalEdit.attachedCount(uploaded.length) });
       }
     } catch {
       uploaded.forEach((a) => URL.revokeObjectURL(a.previewUrl));
       toast({
         variant: "destructive",
-        title: "ອັບໂຫຼດບໍ່ສຳເລັດ",
-        description: "ບໍ່ສາມາດອັບໂຫຼດໄຟລ໌ໄດ້. ກະລຸນາລອງໃໝ່.",
+        title: t.modalEdit.uploadFailTitle,
+        description: t.modalEdit.uploadFailDesc,
       });
     } finally {
       setUploading(false);
@@ -527,7 +531,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
       userName: occ.userName,
       gender: participant?.gender,
       nickName: participant?.nickName,
-    });
+    }, lang);
   }
 
   function toggleSelectAllOccupants() {
@@ -552,18 +556,18 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
           : "ຄ່າທີ່ພັກ"
         : "");
     if (!effectiveDescription) {
-      toast({ variant: "destructive", title: "ກະລຸນາປ້ອນລາຍລະອຽດ" });
+      toast({ variant: "destructive", title: t.modalEdit.enterDescription });
       return;
     }
     if (!amountPaid || parseFloat(amountPaid) <= 0) {
-      toast({ variant: "destructive", title: "ກະລຸນາປ້ອນຈຳນວນເງິນ" });
+      toast({ variant: "destructive", title: t.modalEdit.enterAmount });
       return;
     }
     if (mode === "nobill" && !remark.trim()) {
       toast({
         variant: "destructive",
-        title: "ກະລຸນາປ້ອນໝາຍເຫດ",
-        description: "ລາຍການບໍ່ມີບິນຕ້ອງມີໝາຍເຫດ.",
+        title: t.modalEdit.enterRemark,
+        description: t.modalEdit.noBillNeedsRemark,
       });
       return;
     }
@@ -571,11 +575,11 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
     const isAC = isAdvanceCash(selectedCatName);
 
     if (isAC && !advanceCashSubCategoryId) {
-      toast({ variant: "destructive", title: "ກະລຸນາເລືອກໝວດໝູ່ຍ່ອຍ", description: "ລາຍຈ່າຍເງິນແຮຕ້ອງລະບຸໝວດໝູ່ຍ່ອຍ." });
+      toast({ variant: "destructive", title: t.modalEdit.selectSubCategory, description: t.modalEdit.advanceCashNeedsSub });
       return;
     }
     if (isAccommodationSelected && roomOccupants.length === 0) {
-      toast({ variant: "destructive", title: "ກະລຸນາເລືອກຜູ້ພັກ", description: "ກະລຸນາລະບຸວ່າໃຜພັກຢູ່ຫ້ອງນີ້." });
+      toast({ variant: "destructive", title: t.modalEdit.selectOccupants, description: t.modalEdit.selectOccupantsDesc });
       return;
     }
 
@@ -620,7 +624,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
               <img src={a.previewUrl} alt="receipt" className="w-full h-full object-cover" />
             )}
             {showScannedBadge && i === 0 && (
-              <div className="absolute bottom-1 left-1 bg-[#E8FF00] text-black rounded-full p-0.5" title="ໃບບິນທີ່ສະແກນ">
+              <div className="absolute bottom-1 left-1 bg-[#E8FF00] text-black rounded-full p-0.5" title={t.modalEdit.scannedBadge}>
                 <CheckCircle2 className="w-3.5 h-3.5" />
               </div>
             )}
@@ -628,7 +632,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
               type="button"
               onClick={() => removeAttachment(i)}
               disabled={uploading}
-              aria-label="ລຶບໄຟລ໌"
+              aria-label={t.modalEdit.removeFile}
               data-testid={`button-remove-attachment-${i}`}
               className="absolute top-1 right-1 bg-black/70 text-white rounded-full p-0.5 hover:bg-red-500/80 transition-colors disabled:opacity-50"
             >
@@ -661,13 +665,13 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                   type="button"
                   onClick={() => setLightboxUrl(null)}
                   className="absolute top-4 right-4 p-2 rounded-full bg-white/10 text-white/70 hover:bg-white/20 hover:text-white transition-colors"
-                  aria-label="ປິດ"
+                  aria-label={t.common.close}
                 >
                   <X className="w-5 h-5" />
                 </button>
                 <img
                   src={lightboxUrl}
-                  alt="ໃບບິນ"
+                  alt={t.modalEdit.receiptAlt}
                   className="max-w-full max-h-full object-contain rounded-lg shadow-2xl"
                   onClick={(e) => e.stopPropagation()}
                 />
@@ -682,10 +686,10 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                   </div>
                   <div>
                     <DialogTitle className="text-base font-bold leading-tight text-white">
-                      ລາຍລະອຽດລາຍຈ່າຍ
+                      {t.modalEdit.detailTitle}
                     </DialogTitle>
-                    <DialogDescription className="sr-only">ລາຍລະອຽດຄ່າໃຊ້ຈ່າຍ (ອ່ານເທົ່ານັ້ນ)</DialogDescription>
-                    <p className="text-xs text-white/40 mt-0.5">ເບິ່ງຂໍ້ມູນ (ອ່ານເທົ່ານັ້ນ)</p>
+                    <DialogDescription className="sr-only">{t.modalEdit.detailSrDesc}</DialogDescription>
+                    <p className="text-xs text-white/40 mt-0.5">{t.modalEdit.readOnlyHint}</p>
                   </div>
                 </div>
               </DialogHeader>
@@ -698,11 +702,11 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                     : "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
                 }`}>
                   <Receipt className="w-3.5 h-3.5" />
-                  {expense?.isNoBill ? "ບໍ່ມີໃບບິນ" : "ມີໃບບິນ"}
+                  {expense?.isNoBill ? t.modalEdit.noBill : t.modalEdit.hasBill}
                 </span>
                 {expense?.isAutoGenerated && (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium border border-amber-500/40 bg-amber-500/10 text-amber-400">
-                    <Lock className="w-3.5 h-3.5" /> ອັດຕະໂນມັດ
+                    <Lock className="w-3.5 h-3.5" /> {t.modalEdit.autoGenerated}
                   </span>
                 )}
               </div>
@@ -711,7 +715,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
               {attachments.length > 0 && (
                 <div className="space-y-2">
                   <p className="text-xs text-white/50 uppercase tracking-wide font-medium">
-                    ໃບບິນ / ໄຟລ໌ແນບ ({attachments.length})
+                    {t.modalEdit.billsAttachments(attachments.length)}
                   </p>
                   <div className="grid grid-cols-3 gap-2">
                     {attachments.map((a, i) => (
@@ -726,7 +730,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                           }
                         }}
                         className="group relative aspect-square rounded-xl border border-white/10 overflow-hidden bg-white/5 hover:border-[#E8FF00]/50 hover:ring-1 hover:ring-[#E8FF00]/20 transition-all cursor-pointer"
-                        aria-label={a.isPdf ? "ເປີດ PDF" : "ຂະຫຍາຍຮູບ"}
+                        aria-label={a.isPdf ? t.modalEdit.openPdf : t.modalEdit.zoomImage}
                         data-testid={`attachment-view-${i}`}
                       >
                         {a.isPdf ? (
@@ -746,7 +750,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                     ))}
                   </div>
                   <p className="text-[11px] text-white/30 text-center">
-                    ແຕະຮູບເພື່ອຂະຫຍາຍ · PDF ຈະເປີດໃນແທັບໃໝ່
+                    {t.modalEdit.tapToZoomHint}
                   </p>
                 </div>
               )}
@@ -754,23 +758,23 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
               {/* No-bill remark */}
               {expense?.isNoBill && remark && (
                 <div className="rounded-xl border border-warning/20 bg-warning/5 px-4 py-3">
-                  <p className="text-xs text-white/50 mb-1">ເຫດຜົນ (ບໍ່ມີໃບບິນ)</p>
+                  <p className="text-xs text-white/50 mb-1">{t.modalEdit.noBillReason}</p>
                   <p className="text-sm text-white/80 leading-relaxed">{remark}</p>
                 </div>
               )}
 
               {/* Category */}
               <div className="space-y-1.5">
-                <p className="text-xs text-white/50 uppercase tracking-wide font-medium">ໝວດໝູ່</p>
+                <p className="text-xs text-white/50 uppercase tracking-wide font-medium">{t.modalEdit.category}</p>
                 <p className="text-sm text-white/90 px-3 py-2.5 rounded-xl border border-white/10 bg-white/5">
-                  {selectedCatName ?? <span className="text-white/30 italic">ບໍ່ລະບຸໝວດໝູ່</span>}
+                  {selectedCatName ?? <span className="text-white/30 italic">{t.modalEdit.noCategory}</span>}
                 </p>
               </div>
 
               {/* Advance cash sub-category */}
               {isAdvanceCash(selectedCatName) && expense?.advanceCashSubCategoryId && (
                 <div className="space-y-1.5">
-                  <p className="text-xs text-white/50 uppercase tracking-wide font-medium">ໝວດໝູ່ຍ່ອຍ</p>
+                  <p className="text-xs text-white/50 uppercase tracking-wide font-medium">{t.modalEdit.subCategory}</p>
                   <p className="text-sm text-white/90 px-3 py-2.5 rounded-xl border border-white/10 bg-white/5">
                     {advanceCashSubCats.find((s) => s.id === expense.advanceCashSubCategoryId)?.name ?? String(expense.advanceCashSubCategoryId)}
                   </p>
@@ -779,7 +783,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
 
               {/* Description */}
               <div className="space-y-1.5">
-                <p className="text-xs text-white/50 uppercase tracking-wide font-medium">ເນື້ອໃນ / ລາຍການ</p>
+                <p className="text-xs text-white/50 uppercase tracking-wide font-medium">{t.modalEdit.descriptionLabel}</p>
                 <p className="text-sm text-white/90 px-3 py-3 rounded-xl border border-white/10 bg-white/5 leading-relaxed min-h-[44px]">
                   {description || <span className="text-white/30 italic">—</span>}
                 </p>
@@ -787,31 +791,31 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
 
               {/* Currency & amounts */}
               <div className="rounded-xl border border-white/5 bg-black/20 p-4 space-y-3">
-                <p className="text-xs text-white/40 uppercase tracking-wide font-medium">ສະກຸນເງິນ &amp; ມູນຄ່າ</p>
+                <p className="text-xs text-white/40 uppercase tracking-wide font-medium">{t.modalEdit.currencyAndValue}</p>
                 <div className="grid grid-cols-3 gap-3">
                   <div>
-                    <p className="text-xs text-white/50 mb-1">ສະກຸນເງິນ</p>
+                    <p className="text-xs text-white/50 mb-1">{t.modalEdit.currency}</p>
                     <p className="text-sm font-bold text-[#E8FF00]">{currency}</p>
                   </div>
                   <div>
-                    <p className="text-xs text-white/50 mb-1">ງົບປະມານ</p>
+                    <p className="text-xs text-white/50 mb-1">{t.modalEdit.budget}</p>
                     <p className="text-sm text-white/80">
                       {hasBudget ? `${formatAmountDisplay(budgetAmount)} ${currency}` : <span className="text-white/30">—</span>}
                     </p>
                   </div>
                   <div>
-                    <p className="text-xs text-white/50 mb-1">ຈ່າຍຕົວຈິງ</p>
+                    <p className="text-xs text-white/50 mb-1">{t.modalEdit.actualPaid}</p>
                     <p className="text-sm font-bold text-white">{formatAmountDisplay(amountPaid)} {currency}</p>
                   </div>
                 </div>
                 {currency !== "LAK" && (
                   <div className="flex justify-between items-center px-3 py-2 rounded-lg bg-white/5">
-                    <span className="text-xs text-white/40">ອັດຕາແລກປ່ຽນ (1 {currency} = ? ₭)</span>
+                    <span className="text-xs text-white/40">{t.modalEdit.exchangeRateLabel(currency)}</span>
                     <span className="text-sm text-white/70">{Number(exchangeRate).toLocaleString()}</span>
                   </div>
                 )}
                 <div className="flex justify-between items-center px-3 py-2 rounded-lg bg-white/5">
-                  <span className="text-xs text-white/40">ລວມເປັນກີບ</span>
+                  <span className="text-xs text-white/40">{t.modalEdit.totalKip}</span>
                   <span className="text-sm font-bold text-white" data-testid="text-amount-lak">
                     {formatMoney(amountLak)}
                   </span>
@@ -821,7 +825,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
               {/* Remark (has-bill) */}
               {!expense?.isNoBill && remark && (
                 <div className="space-y-1.5">
-                  <p className="text-xs text-white/50 uppercase tracking-wide font-medium">ໝາຍເຫດ</p>
+                  <p className="text-xs text-white/50 uppercase tracking-wide font-medium">{t.modalEdit.remark}</p>
                   <p className="text-sm text-white/80 px-3 py-2.5 rounded-xl border border-white/10 bg-white/5 leading-relaxed">
                     {remark}
                   </p>
@@ -830,7 +834,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
 
               {/* Date */}
               <div className="space-y-1.5">
-                <p className="text-xs text-white/50 uppercase tracking-wide font-medium">ວັນທີ</p>
+                <p className="text-xs text-white/50 uppercase tracking-wide font-medium">{t.modalEdit.date}</p>
                 <p className="text-sm text-white/90 px-3 py-2.5 rounded-xl border border-white/10 bg-white/5">
                   {expenseDate}
                 </p>
@@ -841,23 +845,23 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                 <div className="rounded-xl border border-[#E8FF00]/15 bg-[#E8FF00]/5 p-4 space-y-3">
                   <div className="flex items-center gap-2">
                     <BedDouble className="w-4 h-4 text-[#E8FF00]" />
-                    <p className="text-xs text-[#E8FF00] uppercase tracking-wide font-medium">ລາຍລະອຽດຫ້ອງພັກ</p>
+                    <p className="text-xs text-[#E8FF00] uppercase tracking-wide font-medium">{t.modalEdit.roomDetails}</p>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <p className="text-xs text-white/50 mb-1">ປະເພດຫ້ອງ</p>
-                      <p className="text-sm text-white/80">{roomType === "single" ? "ຫ້ອງດ່ຽວ" : "ຫ້ອງລວມ"}</p>
+                      <p className="text-xs text-white/50 mb-1">{t.modalEdit.roomTypeLabel}</p>
+                      <p className="text-sm text-white/80">{roomType === "single" ? t.modalEdit.singleRoom : t.modalEdit.sharedRoom}</p>
                     </div>
                     {roomOccupants.length > 0 && (
                       <div>
-                        <p className="text-xs text-white/50 mb-1">ຜູ້ພັກ ({roomOccupants.length} ຄົນ)</p>
+                        <p className="text-xs text-white/50 mb-1">{t.modalEdit.occupantsCount(roomOccupants.length)}</p>
                         <p className="text-sm text-white/80">{roomOccupants.map((o) => occupantLabel(o)).join(", ")}</p>
                       </div>
                     )}
                   </div>
                   {costPerPersonLak != null && (
                     <div className="flex justify-between items-center px-3 py-2 rounded-lg bg-white/5 border border-white/10">
-                      <span className="text-xs text-white/50">ຄ່າພັກຕໍ່ຄົນ</span>
+                      <span className="text-xs text-white/50">{t.modalEdit.costPerPerson}</span>
                       <span className="text-sm font-bold text-[#E8FF00]" data-testid="cost-per-person">
                         {formatMoney(costPerPersonLak)}
                       </span>
@@ -870,7 +874,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
               {((expense as { recordedByUser?: { name: string | null } | null })?.recordedByUser || expense?.recordedBy) && (
                 <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl border border-white/10 bg-white/5">
                   <Shield className="w-3.5 h-3.5 text-white/40 shrink-0" />
-                  <span className="text-xs text-white/50">ບັນທຶກໂດຍ:</span>
+                  <span className="text-xs text-white/50">{t.modalEdit.recordedBy}</span>
                   <span className="text-xs text-white/70">
                     {(expense as { recordedByUser?: { name: string | null } | null })?.recordedByUser?.name ?? expense?.recordedBy}
                   </span>
@@ -883,7 +887,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                   onClick={() => onOpenChange(false)}
                   className="flex items-center justify-center w-full py-2.5 rounded-xl border border-white/10 bg-white/5 text-white/60 text-sm font-medium hover:bg-white/10 transition-all"
                 >
-                  ປິດ
+                  {t.common.close}
                 </button>
               </DialogFooter>
             </div>
@@ -911,10 +915,10 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                 </div>
                 <div>
                   <DialogTitle className="text-base font-bold leading-tight text-white">
-                    ແກ້ໄຂລາຍຈ່າຍ
+                    {t.modalEdit.editTitle}
                   </DialogTitle>
-                  <DialogDescription className="sr-only">ແກ້ໄຂລາຍລະອຽດຄ່າໃຊ້ຈ່າຍ</DialogDescription>
-                  <p className="text-xs text-white/40 mt-0.5">ແກ້ໄຂລາຍລະອຽດຄ່າໃຊ້ຈ່າຍ</p>
+                  <DialogDescription className="sr-only">{t.modalEdit.editSubtitle}</DialogDescription>
+                  <p className="text-xs text-white/40 mt-0.5">{t.modalEdit.editSubtitle}</p>
                 </div>
               </div>
             </DialogHeader>
@@ -931,7 +935,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                     : "bg-white/5 border-white/10 text-white/60 hover:bg-[#E8FF00]/5 hover:border-[#E8FF00]/20 hover:text-[#E8FF00]/60"
                 }`}
               >
-                <Camera className="w-4 h-4" /> ມີບິນ
+                <Camera className="w-4 h-4" /> {t.modalEdit.withBill}
               </button>
               <button
                 type="button"
@@ -943,7 +947,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                     : "bg-white/5 border-white/10 text-white/60 hover:bg-[#E8FF00]/5 hover:border-[#E8FF00]/20 hover:text-[#E8FF00]/60"
                 }`}
               >
-                <Receipt className="w-4 h-4" /> ບໍ່ມີບິນ
+                <Receipt className="w-4 h-4" /> {t.modalEdit.withoutBill}
               </button>
             </div>
 
@@ -983,7 +987,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                       className="w-full h-24 border-2 border-dashed border-[#E8FF00]/25 rounded-xl flex flex-col items-center justify-center gap-1.5 text-[#E8FF00]/50 hover:border-[#E8FF00]/50 hover:bg-[#E8FF00]/5 hover:text-[#E8FF00]/70 transition-all"
                     >
                       <Camera className="w-6 h-6" />
-                      <span className="text-sm">ຖ່າຍຮູບ ຫຼື ສະແກນບິນ (AI)</span>
+                      <span className="text-sm">{t.modalEdit.scanPrompt}</span>
                     </button>
                     <button
                       type="button"
@@ -991,9 +995,9 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                       data-testid="button-upload-files"
                       className="w-full py-2.5 rounded-xl border border-[#E8FF00]/30 bg-[#E8FF00]/5 text-[#E8FF00]/70 text-sm hover:bg-[#E8FF00]/10 transition-all flex items-center justify-center gap-2"
                     >
-                      <Upload className="w-4 h-4" /> ອັບໂຫຼດໄຟລ໌ແນບ (ບໍ່ສະແກນ)
+                      <Upload className="w-4 h-4" /> {t.modalEdit.uploadNoScan}
                     </button>
-                    <p className="text-center text-[11px] text-white/30">ຮູບພາບ ຫຼື PDF · ສູງສຸດ {MAX_ATTACHMENTS} ໄຟລ໌</p>
+                    <p className="text-center text-[11px] text-white/30">{t.modalEdit.imageOrPdfMax(MAX_ATTACHMENTS)}</p>
                   </div>
                 ) : attachments.length < MAX_ATTACHMENTS ? (
                   <button
@@ -1003,17 +1007,17 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                     data-testid="button-upload-files"
                     className="w-full py-2 rounded-xl border border-[#E8FF00]/30 bg-[#E8FF00]/5 text-[#E8FF00]/70 text-sm hover:bg-[#E8FF00]/10 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                   >
-                    <Upload className="w-4 h-4" /> ເພີ່ມໄຟລ໌ແນບ ({attachments.length}/{MAX_ATTACHMENTS})
+                    <Upload className="w-4 h-4" /> {t.modalEdit.addAttachment(attachments.length, MAX_ATTACHMENTS)}
                   </button>
                 ) : (
-                  <p className="text-center text-[11px] text-white/40">ແນບຄົບ {MAX_ATTACHMENTS} ໄຟລ໌ແລ້ວ</p>
+                  <p className="text-center text-[11px] text-white/40">{t.modalEdit.maxReached(MAX_ATTACHMENTS)}</p>
                 )}
 
                 {scanFailed && !uploading && !scanning && (
                   <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400" data-testid="scan-failed-notice">
                     <div className="flex items-start gap-2">
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                      <span>ສະແກນໃບບິນບໍ່ສຳເລັດ — ກະລຸນາປ້ອນຂໍ້ມູນດ້ວຍຕົນເອງ.</span>
+                      <span>{t.modalEdit.scanFailedNotice}</span>
                     </div>
                     <button
                       type="button"
@@ -1023,9 +1027,9 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                       className="mt-2 w-full py-1.5 rounded-lg border border-red-500/30 text-red-400 text-sm hover:bg-red-500/10 transition-all disabled:opacity-50"
                     >
                       {scanReceipt.isPending ? (
-                        <span className="flex items-center justify-center gap-1.5"><Spinner className="w-3.5 h-3.5" /> ກຳລັງສະແກນ...</span>
+                        <span className="flex items-center justify-center gap-1.5"><Spinner className="w-3.5 h-3.5" /> {t.modalEdit.scanning}</span>
                       ) : (
-                        "ສະແກນຄືນໃໝ່"
+                        t.modalEdit.rescan
                       )}
                     </button>
                   </div>
@@ -1046,8 +1050,8 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                     className="w-full h-28 border-2 border-dashed border-[#E8FF00]/25 rounded-xl flex flex-col items-center justify-center gap-2 text-[#E8FF00]/50 hover:border-[#E8FF00]/50 hover:bg-[#E8FF00]/5 hover:text-[#E8FF00]/70 transition-all"
                   >
                     <Upload className="w-7 h-7" />
-                    <span className="text-sm">ອັບໂຫຼດຮູບພາບ ຫຼື ໄຟລ໌ (ຫຼັກຖານອື່ນໆ)</span>
-                    <span className="text-[11px] text-white/30">ບໍ່ບັງຄັບ · ສູງສຸດ {MAX_ATTACHMENTS} ໄຟລ໌</span>
+                    <span className="text-sm">{t.modalEdit.uploadEvidence}</span>
+                    <span className="text-[11px] text-white/30">{t.modalEdit.optionalMax(MAX_ATTACHMENTS)}</span>
                   </button>
                 ) : attachments.length < MAX_ATTACHMENTS ? (
                   <button
@@ -1057,20 +1061,20 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                     data-testid="button-upload-evidence"
                     className="w-full py-2 rounded-xl border border-[#E8FF00]/30 bg-[#E8FF00]/5 text-[#E8FF00]/70 text-sm hover:bg-[#E8FF00]/10 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                   >
-                    <Upload className="w-4 h-4" /> ເພີ່ມໄຟລ໌ ({attachments.length}/{MAX_ATTACHMENTS})
+                    <Upload className="w-4 h-4" /> {t.modalEdit.addFile(attachments.length, MAX_ATTACHMENTS)}
                   </button>
                 ) : (
-                  <p className="text-center text-[11px] text-white/40">ແນບຄົບ {MAX_ATTACHMENTS} ໄຟລ໌ແລ້ວ</p>
+                  <p className="text-center text-[11px] text-white/40">{t.modalEdit.maxReached(MAX_ATTACHMENTS)}</p>
                 )}
               </div>
             )}
 
             {/* Category */}
             <div className="space-y-1.5">
-              <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">ໝວດໝູ່ຫຼັກ</Label>
+              <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">{t.modalEdit.mainCategory}</Label>
               <Select value={categoryId} onValueChange={(v) => { setCategoryId(v); setAdvanceCashSubCategoryId(null); setRoomOccupants([]); setOccupantsOpen(false); }}>
                 <SelectTrigger className="expense-modal-input" data-testid="select-category">
-                  <SelectValue placeholder="ເລືອກໝວດໝູ່ (ບໍ່ບັງຄັບ)" />
+                  <SelectValue placeholder={t.modalEdit.selectCategoryPlaceholder} />
                 </SelectTrigger>
                 <SelectContent className="bg-[#111] border-white/10 text-white">
                   {displayCategories.map((c) => (
@@ -1086,14 +1090,14 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
             {isAdvanceCash(selectedCatName) && (
               <div className="space-y-1.5">
                 <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">
-                  ໝວດໝູ່ຍ່ອຍ (ເງິນແຮ) <span className="text-red-400">*</span>
+                  {t.modalEdit.subCategoryAdvance} <span className="text-red-400">*</span>
                 </Label>
                 <Select
                   value={advanceCashSubCategoryId ? String(advanceCashSubCategoryId) : ""}
                   onValueChange={(v) => setAdvanceCashSubCategoryId(v ? Number(v) : null)}
                 >
                   <SelectTrigger className="expense-modal-input" data-testid="select-advance-sub-category">
-                    <SelectValue placeholder="ເລືອກໝວດໝູ່ຍ່ອຍ..." />
+                    <SelectValue placeholder={t.modalEdit.selectSubCategoryPlaceholder} />
                   </SelectTrigger>
                   <SelectContent className="bg-[#111] border-white/10 text-white">
                     {advanceCashSubCats.filter((s) => s.isActive).map((s) => (
@@ -1111,12 +1115,12 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
               <div className="rounded-xl border border-[#E8FF00]/15 bg-[#E8FF00]/5 p-4 space-y-4">
                 <div className="flex items-center gap-2">
                   <BedDouble className="w-4 h-4 text-[#E8FF00]" />
-                  <p className="text-xs text-[#E8FF00] uppercase tracking-wide font-medium">ລາຍລະອຽດຫ້ອງພັກ</p>
+                  <p className="text-xs text-[#E8FF00] uppercase tracking-wide font-medium">{t.modalEdit.roomDetails}</p>
                 </div>
 
                 {/* Room type toggle */}
                 <div className="space-y-1.5">
-                  <Label className="text-xs text-white/50">ປະເພດຫ້ອງ</Label>
+                  <Label className="text-xs text-white/50">{t.modalEdit.roomTypeLabel}</Label>
                   <div className="grid grid-cols-2 gap-2">
                     {(["single", "shared"] as const).map((rt) => (
                       <button
@@ -1131,7 +1135,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                         }`}
                       >
                         <BedDouble className="w-3.5 h-3.5" />
-                        {rt === "single" ? "ຫ້ອງດ່ຽວ" : "ຫ້ອງລວມ"}
+                        {rt === "single" ? t.modalEdit.singleRoom : t.modalEdit.sharedRoom}
                       </button>
                     ))}
                   </div>
@@ -1141,7 +1145,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <Label className="text-xs text-white/50 flex items-center gap-1.5">
-                      <Users className="w-3 h-3" /> ຜູ້ພັກຢູ່ຫ້ອງນີ້ <span className="text-red-400">*</span>
+                      <Users className="w-3 h-3" /> {t.modalEdit.occupantsLabel} <span className="text-red-400">*</span>
                     </Label>
                     {allParticipants.length > 0 && (
                       <button
@@ -1150,7 +1154,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                         data-testid="occupants-select-all"
                         className="text-[11px] px-2.5 py-1 rounded-full border border-[#E8FF00]/40 text-[#E8FF00]/90 hover:bg-[#E8FF00]/10 transition-colors"
                       >
-                        {allOccupantsSelected ? "ລ້າງທັງໝົດ" : "ເລືອກທຸກຄົນ"}
+                        {allOccupantsSelected ? t.modalEdit.clearAll : t.modalEdit.selectAll}
                       </button>
                     )}
                   </div>
@@ -1163,7 +1167,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                     >
                       <span className={roomOccupants.length === 0 ? "text-white/30" : ""}>
                         {roomOccupants.length === 0
-                          ? "ເລືອກຜູ້ທີ່ພັກ..."
+                          ? t.modalEdit.selectOccupantsPlaceholder
                           : roomOccupants.map((o) => occupantLabel(o)).join(", ")}
                       </span>
                       <ChevronDown className={`w-4 h-4 text-white/40 transition-transform ${occupantsOpen ? "rotate-180" : ""}`} />
@@ -1185,7 +1189,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                               <div className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${selected ? "bg-[#E8FF00] border-[#E8FF00]" : "border-white/20"}`}>
                                 {selected && <Check className="w-2.5 h-2.5 text-black" />}
                               </div>
-                              <span className="flex-1 text-white/80">{formatParticipantName(p)}</span>
+                              <span className="flex-1 text-white/80">{formatParticipantName(p, lang)}</span>
                               {isManager && (
                                 <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30">President</span>
                               )}
@@ -1196,7 +1200,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                     )}
                     {occupantsOpen && (trip.participants ?? []).length === 0 && (
                       <div className="absolute top-full mt-1 left-0 right-0 z-50 rounded-xl border border-white/10 bg-[#111] px-3 py-3 text-xs text-white/30">
-                        ບໍ່ມີຂໍ້ມູນຜູ້ເດີນທາງ — ກະລຸນາສ້າງແຜນການໃໝ່ພ້ອມຜູ້ເດີນທາງ
+                        {t.modalEdit.noTravelers}
                       </div>
                     )}
                   </div>
@@ -1206,7 +1210,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                 {isOverseas ? (
                   costPerPersonUsd != null && (
                     <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-white/5 border border-white/10">
-                      <span className="text-xs text-white/50">ຄ່າພັກຕໍ່ຄົນ</span>
+                      <span className="text-xs text-white/50">{t.modalEdit.costPerPerson}</span>
                       <span className="text-sm font-bold text-[#E8FF00]" data-testid="cost-per-person">
                         ${costPerPersonUsd.toFixed(2)}
                       </span>
@@ -1215,7 +1219,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                 ) : (
                   costPerPersonLak != null && (
                     <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-white/5 border border-white/10">
-                      <span className="text-xs text-white/50">ຄ່າພັກຕໍ່ຄົນ</span>
+                      <span className="text-xs text-white/50">{t.modalEdit.costPerPerson}</span>
                       <span className="text-sm font-bold text-[#E8FF00]" data-testid="cost-per-person">
                         {formatMoney(costPerPersonLak)}
                       </span>
@@ -1226,7 +1230,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                 {/* Overseas allowance per occupant (always visible when overseas + occupants selected) */}
                 {isOverseas && roomOccupants.length > 0 && (
                   <div className="space-y-1">
-                    <p className="text-[10px] text-white/40 uppercase tracking-wide px-0.5">ງົບຄ່າທີ່ພັກ (USD)</p>
+                    <p className="text-[10px] text-white/40 uppercase tracking-wide px-0.5">{t.modalEdit.accommodationBudgetUsd}</p>
                     {roomOccupants.map((occ) => {
                       const participant = (trip.participants ?? []).find(
                         (p) => (occ.userId != null && p.userId === occ.userId) || p.userName === occ.userName,
@@ -1236,13 +1240,13 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                         <div key={occ.userName} className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-xs">
                           <span className="text-white/60">{occupantLabel(occ)}</span>
                           <span className="font-medium text-white/80" data-testid={`allowance-${occ.userName}`}>
-                            {allowance != null && allowance > 0 ? `$${allowance.toFixed(2)}/ຄືນ` : "—"}
+                            {allowance != null && allowance > 0 ? t.modalEdit.perNightUsd(allowance.toFixed(2)) : "—"}
                           </span>
                         </div>
                       );
                     })}
                     {!usdToLakRate && (
-                      <p className="text-[10px] text-white/30 px-0.5 pt-0.5">ຍັງບໍ່ໄດ້ຕັ້ງອັດຕາ USD — ການສຽງທີ່ເກີນງົບຍັງຄຳນວນບໍ່ໄດ້</p>
+                      <p className="text-[10px] text-white/30 px-0.5 pt-0.5">{t.modalEdit.noUsdRate}</p>
                     )}
                   </div>
                 )}
@@ -1255,8 +1259,8 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                         <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                         <span>
                           {w.currency === "USD"
-                            ? <><span className="font-medium">{w.userName}</span>: ເກີນງົບ +${w.overUsd!.toFixed(2)} (ງົບ ${w.rateUsd!.toFixed(2)}/ຄືນ)</>
-                            : <><span className="font-medium">{w.userName}</span>: ເກີນງົບ +{formatMoney(w.over!)} (ງົບ {formatMoney(w.rate!)}/ຄືນ)</>
+                            ? <><span className="font-medium">{w.userName}</span>{t.modalEdit.overBudgetUsd(w.overUsd!.toFixed(2), w.rateUsd!.toFixed(2))}</>
+                            : <><span className="font-medium">{w.userName}</span>{t.modalEdit.overBudgetLak(formatMoney(w.over!), formatMoney(w.rate!))}</>
                           }
                         </span>
                       </div>
@@ -1268,11 +1272,11 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
 
             {/* Description */}
             <div className="space-y-1.5">
-              <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">ເນື້ອໃນ / ລາຍການ {isAccommodationSelected ? <span className="text-white/30 normal-case">(ບໍ່ບັງຄັບ)</span> : <span className="text-red-400">*</span>}</Label>
+              <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">{t.modalEdit.descriptionLabel} {isAccommodationSelected ? <span className="text-white/30 normal-case">({t.common.optional})</span> : <span className="text-red-400">*</span>}</Label>
               <Textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="ຕົວຢ່າງ: ຄ່າເຮັດວີຊ່າ"
+                placeholder={t.modalEdit.descriptionPlaceholder}
                 rows={2}
                 className="expense-modal-input resize-none"
                 data-testid="input-description"
@@ -1281,10 +1285,10 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
 
             {/* Currency + Budget + Actual */}
             <div className="rounded-xl border border-white/5 bg-black/20 p-4 space-y-3">
-              <p className="text-xs text-white/40 uppercase tracking-wide font-medium">ສະກຸນເງິນ &amp; ມູນຄ່າ</p>
+              <p className="text-xs text-white/40 uppercase tracking-wide font-medium">{t.modalEdit.currencyAndValue}</p>
               <div className="grid grid-cols-3 gap-3">
                 <div className="space-y-1.5">
-                  <Label className="text-xs text-white/50">ສະກຸນເງິນ</Label>
+                  <Label className="text-xs text-white/50">{t.modalEdit.currency}</Label>
                   <Select value={currency} onValueChange={applyCurrency}>
                     <SelectTrigger className="expense-modal-input text-[#E8FF00] font-bold text-center" data-testid="select-currency">
                       <SelectValue />
@@ -1297,7 +1301,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                   </Select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs text-white/50">ງົບປະມານ</Label>
+                  <Label className="text-xs text-white/50">{t.modalEdit.budget}</Label>
                   <div className="relative">
                     <DollarSign className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-white/30" />
                     <Input
@@ -1315,7 +1319,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                   </div>
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs text-white/50">ຈ່າຍຕົວຈິງ *</Label>
+                  <Label className="text-xs text-white/50">{t.modalEdit.actualPaid} *</Label>
                   <div className="relative">
                     <DollarSign className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-white/30" />
                     <Input
@@ -1336,7 +1340,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
 
               {currency !== "LAK" && (
                 <div className="space-y-1.5">
-                  <Label className="text-xs text-white/50">ອັດຕາແລກປ່ຽນ (1 {currency} = ? ₭)</Label>
+                  <Label className="text-xs text-white/50">{t.modalEdit.exchangeRateLabel(currency)}</Label>
                   <Input
                     type="number"
                     inputMode="decimal"
@@ -1349,7 +1353,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
               )}
 
               <div className="flex justify-between items-center px-3 py-2 rounded-lg bg-white/5">
-                <span className="text-xs text-white/40">ລວມເປັນກີບ</span>
+                <span className="text-xs text-white/40">{t.modalEdit.totalKip}</span>
                 <span className="text-sm font-bold text-white" data-testid="text-amount-lak">
                   {formatMoney(amountLak)}
                 </span>
@@ -1359,7 +1363,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
             {/* Remaining + Remark */}
             <div className="grid grid-cols-2 gap-3">
               <div className="flex flex-col justify-center px-4 py-3 rounded-xl border border-white/10 bg-white/5">
-                <span className="text-xs text-white/40 mb-1">ຍອດຍັງເຫຼືອ</span>
+                <span className="text-xs text-white/40 mb-1">{t.modalEdit.remaining}</span>
                 {hasBudget ? (
                   <span
                     className={`text-lg font-bold ${remaining >= 0 ? "text-green-400" : "text-red-400"}`}
@@ -1373,12 +1377,12 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs text-white/50">
-                  ໝາຍເຫດ {mode === "nobill" && <span className="text-red-400">*</span>}
+                  {t.modalEdit.remark} {mode === "nobill" && <span className="text-red-400">*</span>}
                 </Label>
                 <Input
                   value={remark}
                   onChange={(e) => setRemark(e.target.value)}
-                  placeholder={mode === "nobill" ? "ເຫດຜົນ (ບັງຄັບ)" : "ໝາຍເຫດ..."}
+                  placeholder={mode === "nobill" ? t.modalEdit.remarkRequiredPlaceholder : t.modalEdit.remarkPlaceholder}
                   className="expense-modal-input"
                   data-testid="input-remark"
                 />
@@ -1387,7 +1391,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
 
             {/* Date */}
             <div className="space-y-1.5">
-              <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">ວັນທີ</Label>
+              <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">{t.modalEdit.date}</Label>
               <Input
                 type="date"
                 value={expenseDate}
@@ -1407,7 +1411,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                       disabled={isBusy}
                       className="flex items-center justify-center gap-2 flex-1 bg-[#E8FF00]/5 hover:bg-[#E8FF00]/10 text-[#E8FF00] border border-[#E8FF00]/30 py-2.5 rounded-xl text-sm font-medium transition-all disabled:opacity-50"
                     >
-                      <Camera className="w-4 h-4" /> {hasAnyAttachment ? "ແທນທີ່ໄຟລ໌" : "ສະແກນໃບບິນ"}
+                      <Camera className="w-4 h-4" /> {hasAnyAttachment ? t.modalEdit.replaceFile : t.modalEdit.scanReceipt}
                     </button>
                   )}
                   <button
@@ -1418,9 +1422,9 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                     className="flex items-center justify-center gap-2 flex-1 bg-[#E8FF00] hover:bg-[#d4e800] text-black shadow-[0_0_15px_rgba(232,255,0,0.25)] py-2.5 rounded-xl text-sm font-bold transition-all hover:scale-[1.02] disabled:opacity-50 disabled:hover:scale-100"
                   >
                     {updateExpense.isPending ? (
-                      <><Spinner className="w-4 h-4" /> ກຳລັງບັນທຶກ...</>
+                      <><Spinner className="w-4 h-4" /> {t.common.saving}...</>
                     ) : (
-                      <><Save className="w-4 h-4" /> ບັນທຶກການແກ້ໄຂ</>
+                      <><Save className="w-4 h-4" /> {t.modalEdit.saveEdit}</>
                     )}
                   </button>
                 </div>
@@ -1432,7 +1436,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                     data-testid="button-cancel-edit"
                     className="flex items-center justify-center w-full py-2.5 rounded-xl border border-white/10 bg-white/5 text-white/60 text-sm font-medium hover:bg-white/10 transition-all disabled:opacity-50"
                   >
-                    ຍົກເລີກ
+                    {t.common.cancel}
                   </button>
                 )}
 
@@ -1441,7 +1445,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                     data-testid="auto-expense-delete-locked"
                     className="flex items-center justify-center gap-2 w-full py-2 rounded-xl border border-white/10 bg-white/5 text-white/40 text-xs"
                   >
-                    <Lock className="w-3.5 h-3.5" /> ອັດຕາກິນອັດຕະໂນມັດ ລຶບໄດ້ສະເພາະ Admin/ການເງິນ
+                    <Lock className="w-3.5 h-3.5" /> {t.modalEdit.autoDeleteLocked}
                   </div>
                 ) : !deleteConfirm ? (
                   <button
@@ -1451,7 +1455,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                     data-testid="button-delete-expense"
                     className="flex items-center justify-center gap-2 w-full py-2 rounded-xl border border-red-500/30 text-red-400 text-sm font-medium hover:bg-red-500/10 transition-all disabled:opacity-50"
                   >
-                    <Trash2 className="w-4 h-4" /> ລຶບລາຍຈ່າຍ
+                    <Trash2 className="w-4 h-4" /> {t.modalEdit.deleteExpenseLabel}
                   </button>
                 ) : (
                   <div className="flex gap-2 w-full">
@@ -1462,7 +1466,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                       data-testid="button-delete-cancel"
                       className="flex-1 py-2 rounded-xl border border-white/10 bg-white/5 text-white/60 text-sm font-medium hover:bg-white/10 transition-all disabled:opacity-50"
                     >
-                      ຍົກເລີກ
+                      {t.common.cancel}
                     </button>
                     <button
                       type="button"
@@ -1476,9 +1480,9 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                       className="flex-1 flex items-center justify-center gap-2 py-2 rounded-xl bg-red-500 hover:bg-red-600 text-white text-sm font-bold transition-all disabled:opacity-50"
                     >
                       {deleteExpense.isPending ? (
-                        <><Spinner className="w-4 h-4" /> ກຳລັງລຶບ...</>
+                        <><Spinner className="w-4 h-4" /> {t.modalEdit.deleting}</>
                       ) : (
-                        <><Trash2 className="w-4 h-4" /> ຢືນຢັນລຶບ</>
+                        <><Trash2 className="w-4 h-4" /> {t.modalEdit.confirmDelete}</>
                       )}
                     </button>
                   </div>

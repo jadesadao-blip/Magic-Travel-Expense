@@ -23,12 +23,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
-
-const LAO_MONTHS = [
-  "ມັງກອນ", "ກຸມພາ", "ມີນາ", "ເມສາ",
-  "ພຶດສະພາ", "ມິຖຸນາ", "ກໍລະກົດ", "ສິງຫາ",
-  "ກັນຍາ", "ຕຸລາ", "ພະຈິກ", "ທັນວາ",
-];
+import { useI18n } from "@/i18n";
 
 const CURRENCIES = ["LAK", "USD", "THB", "VND", "CNY", "EUR", "SGD", "JPY", "KRW", "MYR", "GBP"];
 
@@ -71,6 +66,7 @@ function todayStr(): string {
 }
 
 function DateSelectFields({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { t } = useI18n();
   const now = new Date();
   const currentYear = now.getFullYear();
   const years = Array.from({ length: 8 }, (_, i) => currentYear - 3 + i);
@@ -100,7 +96,7 @@ function DateSelectFields({ value, onChange }: { value: string; onChange: (v: st
         onChange={(e) => { setMonth(e.target.value); update(year, e.target.value, day); }}
         className="flex-[2] rounded-lg border border-border bg-background px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
       >
-        {LAO_MONTHS.map((name, i) => (
+        {t.cardAdvanceDisb.months.map((name, i) => (
           <option key={i + 1} value={String(i + 1)}>{name}</option>
         ))}
       </select>
@@ -149,6 +145,7 @@ interface AddDisbursementFormProps {
 }
 
 function AddDisbursementForm({ tripId, users, currentUserId, onSave, onCancel }: AddDisbursementFormProps) {
+  const { t } = useI18n();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -183,21 +180,21 @@ function AddDisbursementForm({ tripId, users, currentUserId, onSave, onCancel }:
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["advance-cash-records", tripId] });
-      toast({ title: "ເພີ່ມການໂອນສຳເລັດ" });
+      toast({ title: t.cardAdvanceDisb.addSuccess });
       onSave();
     },
     onError: (err: Error) => {
-      toast({ variant: "destructive", title: "ບໍ່ສາມາດເພີ່ມໄດ້", description: err.message });
+      toast({ variant: "destructive", title: t.cardAdvanceDisb.addFailed, description: err.message });
     },
   });
 
   function handleSave() {
     if (!amount || parseFloat(amount) <= 0) {
-      toast({ variant: "destructive", title: "ກະລຸນາໃສ່ຈຳນວນເງິນ" });
+      toast({ variant: "destructive", title: t.cardAdvanceDisb.enterAmount });
       return;
     }
     if (currency !== "LAK" && (parseFloat(exchangeRate) || 0) <= 0) {
-      toast({ variant: "destructive", title: "ກະລຸນາໃສ່ອັດຕາແລກປ່ຽນ" });
+      toast({ variant: "destructive", title: t.cardAdvanceDisb.enterRate });
       return;
     }
     mutation.mutate();
@@ -208,7 +205,7 @@ function AddDisbursementForm({ tripId, users, currentUserId, onSave, onCancel }:
       <div className="space-y-4 py-1">
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-semibold text-muted-foreground mb-1.5">ຈຳນວນເງິນ</label>
+            <label className="block text-xs font-semibold text-muted-foreground mb-1.5">{t.cardAdvanceDisb.amountLabel}</label>
             <input
               type="text"
               inputMode="decimal"
@@ -222,7 +219,7 @@ function AddDisbursementForm({ tripId, users, currentUserId, onSave, onCancel }:
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-muted-foreground mb-1.5">ສະກຸນເງິນ</label>
+            <label className="block text-xs font-semibold text-muted-foreground mb-1.5">{t.cardAdvanceDisb.currencyLabel}</label>
             <select
               value={currency}
               onChange={(e) => {
@@ -239,7 +236,7 @@ function AddDisbursementForm({ tripId, users, currentUserId, onSave, onCancel }:
         {currency !== "LAK" && (
           <div>
             <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
-              ອັດຕາແລກປ່ຽນ (1 {currency} = ? LAK)
+              {t.cardAdvanceDisb.exchangeRateLabel(currency)}
             </label>
             <input
               type="text"
@@ -249,7 +246,7 @@ function AddDisbursementForm({ tripId, users, currentUserId, onSave, onCancel }:
                 const raw = parseNumberInput(e.target.value);
                 if (/^\d*\.?\d*$/.test(raw)) setExchangeRate(raw);
               }}
-              placeholder="ໃສ່ອັດຕາ..."
+              placeholder={t.cardAdvanceDisb.exchangeRatePlaceholder}
               className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-num tabular-nums focus:outline-none focus:ring-2 focus:ring-primary"
             />
             {amountLak > 0 && (
@@ -261,13 +258,13 @@ function AddDisbursementForm({ tripId, users, currentUserId, onSave, onCancel }:
         )}
 
         <div>
-          <label className="block text-xs font-semibold text-muted-foreground mb-1.5">ວັນທີ່ໂອນ</label>
+          <label className="block text-xs font-semibold text-muted-foreground mb-1.5">{t.cardAdvanceDisb.dateLabel}</label>
           <DateSelectFields value={givenAt} onChange={setGivenAt} />
         </div>
 
         {users.length > 0 && (
           <div>
-            <label className="block text-xs font-semibold text-muted-foreground mb-1.5">ຜູ້ໂອນ</label>
+            <label className="block text-xs font-semibold text-muted-foreground mb-1.5">{t.cardAdvanceDisb.giverLabel}</label>
             <select
               value={givenById}
               onChange={(e) => setGivenById(e.target.value)}
@@ -283,12 +280,12 @@ function AddDisbursementForm({ tripId, users, currentUserId, onSave, onCancel }:
         )}
 
         <div>
-          <label className="block text-xs font-semibold text-muted-foreground mb-1.5">ໝາຍເຫດ (ທາງເລືອກ)</label>
+          <label className="block text-xs font-semibold text-muted-foreground mb-1.5">{t.cardAdvanceDisb.noteLabel}</label>
           <input
             type="text"
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="ກ່ຽວກັບການໂອນ..."
+            placeholder={t.cardAdvanceDisb.notePlaceholder}
             className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
           />
         </div>
@@ -296,11 +293,11 @@ function AddDisbursementForm({ tripId, users, currentUserId, onSave, onCancel }:
 
       <DialogFooter className="gap-2 pt-2">
         <Button variant="ghost" onClick={onCancel} disabled={mutation.isPending}>
-          ຍົກເລີກ
+          {t.common.cancel}
         </Button>
         <Button onClick={handleSave} disabled={mutation.isPending}>
           {mutation.isPending && <Loader2 className="w-4 h-4 animate-spin mr-1.5" />}
-          ບັນທຶກ
+          {t.common.save}
         </Button>
       </DialogFooter>
     </>
@@ -315,6 +312,7 @@ interface DisbursementRowProps {
 }
 
 function DisbursementRow({ record, tripId, isFinance, onDeleted }: DisbursementRowProps) {
+  const { t } = useI18n();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -331,11 +329,11 @@ function DisbursementRow({ record, tripId, isFinance, onDeleted }: DisbursementR
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["advance-cash-records", tripId] });
-      toast({ title: "ລຶບສຳເລັດ" });
+      toast({ title: t.cardAdvanceDisb.deleteSuccess });
       onDeleted();
     },
     onError: (err: Error) => {
-      toast({ variant: "destructive", title: "ລຶບລົ້ມເຫລວ", description: err.message });
+      toast({ variant: "destructive", title: t.cardAdvanceDisb.deleteFailed, description: err.message });
     },
   });
 
@@ -388,7 +386,7 @@ function DisbursementRow({ record, tripId, isFinance, onDeleted }: DisbursementR
             onClick={() => setDeleteOpen(true)}
             disabled={deleteMutation.isPending}
             className="shrink-0 opacity-0 group-hover:opacity-100 transition-opacity w-7 h-7 rounded-lg flex items-center justify-center hover:bg-destructive/10 text-muted-foreground hover:text-destructive disabled:opacity-50"
-            title="ລຶບລາຍການ"
+            title={t.cardAdvanceDisb.deleteRowTitle}
           >
             {deleteMutation.isPending
               ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -400,20 +398,20 @@ function DisbursementRow({ record, tripId, isFinance, onDeleted }: DisbursementR
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>ລຶບລາຍການໂອນ?</AlertDialogTitle>
+            <AlertDialogTitle>{t.cardAdvanceDisb.deleteConfirmTitle}</AlertDialogTitle>
             <AlertDialogDescription>
               {sym !== record.currency ? sym : ""}{fmtAmt(record.amount, record.currency)} {record.currency}
-              {record.givenByName ? ` ຈາກ ${record.givenByName}` : ""}
-              {" "}ຈະຖືກລຶບຖາວອນ.
+              {record.givenByName ? t.cardAdvanceDisb.deleteFrom(record.givenByName) : ""}
+              {" "}{t.cardAdvanceDisb.deletePermanent}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>ຍົກເລີກ</AlertDialogCancel>
+            <AlertDialogCancel>{t.common.cancel}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => { setDeleteOpen(false); deleteMutation.mutate(); }}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              ລຶບ
+              {t.common.delete}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -441,6 +439,7 @@ export default function AdvanceCashDisbursementsCard({
   plannedAdvanceUsd = 0,
   usdRate = 0,
 }: AdvanceCashDisbursementsCardProps) {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const [addOpen, setAddOpen] = useState(false);
 
@@ -507,7 +506,7 @@ export default function AdvanceCashDisbursementsCard({
           <div className="w-7 h-7 rounded-lg bg-amber-500/15 flex items-center justify-center shrink-0">
             <Banknote className="w-3.5 h-3.5 text-amber-500" />
           </div>
-          <h3 className="text-sm font-bold text-amber-500">ການຈ່າຍເງິນລ່ວງໜ້າ</h3>
+          <h3 className="text-sm font-bold text-amber-500">{t.cardAdvanceDisb.title}</h3>
         </div>
         {canAdd && (
           <Button
@@ -517,7 +516,7 @@ export default function AdvanceCashDisbursementsCard({
             onClick={() => setAddOpen(true)}
           >
             <Plus className="w-3 h-3" />
-            ເພີ່ມ
+            {t.common.add}
           </Button>
         )}
       </div>
@@ -529,7 +528,7 @@ export default function AdvanceCashDisbursementsCard({
           className="rounded-lg border border-amber-500/20 bg-background/40 px-3 py-2 space-y-1"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-muted-foreground font-semibold">ແຜນ:</span>
+            <span className="text-[11px] text-muted-foreground font-semibold">{t.cardAdvanceDisb.planLabel}</span>
             <span
               data-testid="advance-planned-usd"
               className="text-[12px] font-num font-bold tabular-nums text-foreground"
@@ -538,7 +537,7 @@ export default function AdvanceCashDisbursementsCard({
             </span>
           </div>
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <span className="text-[11px] text-muted-foreground font-semibold">ຈ່າຍຈິງ:</span>
+            <span className="text-[11px] text-muted-foreground font-semibold">{t.cardAdvanceDisb.actualLabel}</span>
             <div className="flex items-center gap-2">
               <span
                 data-testid="advance-actual-usd"
@@ -557,10 +556,10 @@ export default function AdvanceCashDisbursementsCard({
                 }`}
               >
                 {advanceMatches
-                  ? "✅ ຕົງກັນ"
+                  ? t.cardAdvanceDisb.planMatches
                   : advanceDiff < 0
-                    ? `⚠️ ຈ່າຍໜ້ອຍກວ່າແຜນ $${fmtUsd(Math.abs(advanceDiff))}`
-                    : `🔴 ຈ່າຍເກີນແຜນ $${fmtUsd(advanceDiff)}`}
+                    ? t.cardAdvanceDisb.planUnder(fmtUsd(Math.abs(advanceDiff)))
+                    : t.cardAdvanceDisb.planOver(fmtUsd(advanceDiff))}
               </span>
             </div>
           </div>
@@ -578,14 +577,14 @@ export default function AdvanceCashDisbursementsCard({
             ? <TrendingDown className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
             : <TrendingUp className="w-3.5 h-3.5 text-destructive shrink-0" />}
           <div>
-            <p className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">ຍອດດຸ່ນດ່ຽງ</p>
+            <p className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">{t.cardAdvanceDisb.balanceLabel}</p>
             <p className={`text-sm font-num font-extrabold tabular-nums ${remaining >= 0 ? "text-emerald-500" : "text-destructive"}`}>
               {remaining >= 0 ? "" : "-"}{formatMoneyCompact(Math.abs(remaining))}
             </p>
           </div>
         </div>
         <div className="text-right">
-          <p className="text-[10px] text-muted-foreground font-semibold">ເງິນໂອນ / ຈ່າຍໄປ</p>
+          <p className="text-[10px] text-muted-foreground font-semibold">{t.cardAdvanceDisb.transferredSpent}</p>
           <p className="text-[11px] font-mono tabular-nums text-muted-foreground">
             {formatMoneyCompact(totalAdvanceLak)} / {formatMoneyCompact(totalSpentLak)}
           </p>
@@ -595,7 +594,7 @@ export default function AdvanceCashDisbursementsCard({
       {/* Records list */}
       {records.length === 0 ? (
         <div className="text-center py-4">
-          <p className="text-xs text-muted-foreground/60">ຍັງບໍ່ມີລາຍການໂອນ</p>
+          <p className="text-xs text-muted-foreground/60">{t.cardAdvanceDisb.noRecords}</p>
         </div>
       ) : (
         <div className="rounded-lg border border-amber-500/20 bg-background/40 overflow-hidden divide-y divide-amber-500/10">
@@ -613,7 +612,7 @@ export default function AdvanceCashDisbursementsCard({
           {records.length > 1 && (
             <div className="flex justify-between items-center px-3 py-2 bg-amber-500/5">
               <span className="text-[10px] font-semibold text-amber-500/70 uppercase tracking-wide">
-                ລວມທັງໝົດ
+                {t.cardAdvanceDisb.total}
               </span>
               <span className="font-num font-bold text-amber-400 tabular-nums text-sm">
                 {formatMoneyCompact(totalAdvanceLak)}
@@ -627,7 +626,7 @@ export default function AdvanceCashDisbursementsCard({
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>ເພີ່ມການຈ່າຍເງິນລ່ວງໜ້າ</DialogTitle>
+            <DialogTitle>{t.cardAdvanceDisb.addTitle}</DialogTitle>
           </DialogHeader>
           <AddDisbursementForm
             tripId={tripId}

@@ -18,6 +18,8 @@ import {
 } from "@workspace/api-client-react";
 import type { AiJobStatus, TemplateCategory } from "@workspace/api-client-react";
 import { FileSpreadsheet, LayoutTemplate, PenLine, Loader2, AlertTriangle, ChevronLeft, CheckCircle2, X } from "lucide-react";
+import { useI18n } from "@/i18n";
+import type { Strings } from "@/i18n";
 
 const TRIP_PREFILL_KEY = "trip_prefill";
 
@@ -41,16 +43,10 @@ interface Props {
   onOpenChange: (open: boolean) => void;
 }
 
-const STATUS_LABEL: Record<AiJobStatus, string> = {
-  PENDING: "ກຳລັງລໍຖ້າ...",
-  PROCESSING: "ກຳລັງວິເຄາະໄຟລ໌...",
-  COMPLETED: "ສຳເລັດ!",
-  FAILED: "ເກີດຂໍ້ຜິດພາດ",
-};
-
 export default function CreateTripModal({ open, onOpenChange }: Props) {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
+  const { t } = useI18n();
   const [step, setStep] = useState<Step>("choice");
   const [previewFrom, setPreviewFrom] = useState<"upload" | "template">("upload");
   const [uploading, setUploading] = useState(false);
@@ -96,8 +92,8 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
       setParseFailed(true);
       toast({
         variant: "destructive",
-        title: "ອ່ານໄຟລ໌ບໍ່ສຳເລັດ",
-        description: "ກະລຸນາລອງໃໝ່ ຫຼື ປ້ອນຂໍ້ມູນດ້ວຍຕົນເອງ.",
+        title: t.modalCreateTrip.parseFailedTitle,
+        description: t.modalCreateTrip.parseFailedDesc,
       });
     }
   }, [jobData]);
@@ -158,7 +154,7 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
     } catch {
       setParseFailed(true);
       setUploading(false);
-      toast({ variant: "destructive", title: "ອ່ານໄຟລ໌ບໍ່ສຳເລັດ", description: "ກະລຸນາລອງໃໝ່ ຫຼື ປ້ອນຂໍ້ມູນດ້ວຍຕົນເອງ." });
+      toast({ variant: "destructive", title: t.modalCreateTrip.parseFailedTitle, description: t.modalCreateTrip.parseFailedDesc });
     } finally {
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
@@ -207,12 +203,12 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
             </button>
           )}
           <DialogTitle className="text-center text-base font-bold">
-            {step === "choice" && "ສ້າງແຜນໃໝ່"}
-            {step === "template" && "ເລືອກແມ່ແບບ"}
-            {step === "upload" && "ອັບໂຫຼດໄຟລ໌"}
-            {step === "preview" && "ກວດສອບໝວດໝູ່"}
+            {step === "choice" && t.modalCreateTrip.titleChoice}
+            {step === "template" && t.modalCreateTrip.titleTemplate}
+            {step === "upload" && t.modalCreateTrip.titleUpload}
+            {step === "preview" && t.modalCreateTrip.titlePreview}
           </DialogTitle>
-          <DialogDescription className="sr-only">ສ້າງແຜນການເດີນທາງໃໝ່</DialogDescription>
+          <DialogDescription className="sr-only">{t.modalCreateTrip.dialogDesc}</DialogDescription>
         </DialogHeader>
 
         <div className="px-5 pb-5 space-y-3">
@@ -220,20 +216,20 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
             <>
               <ChoiceCard
                 icon={<FileSpreadsheet className="w-6 h-6" />}
-                title="ອັບໂຫຼດໄຟລ໌"
-                desc="Excel / PDF ດຶງໝວດໝູ່ອັດຕະໂນມັດ"
+                title={t.modalCreateTrip.choiceUploadTitle}
+                desc={t.modalCreateTrip.choiceUploadDesc}
                 onClick={() => setStep("upload")}
               />
               <ChoiceCard
                 icon={<LayoutTemplate className="w-6 h-6" />}
-                title="ໃຊ້ແມ່ແບບ"
-                desc="ເລືອກຈາກແມ່ແບບ ພາຍໃນ / ຕ່າງປະເທດ"
+                title={t.modalCreateTrip.choiceTemplateTitle}
+                desc={t.modalCreateTrip.choiceTemplateDesc}
                 onClick={() => setStep("template")}
               />
               <ChoiceCard
                 icon={<PenLine className="w-6 h-6" />}
-                title="ປ້ອນຂໍ້ມູນເອງ"
-                desc="ຕື່ມຂໍ້ມູນໝວດໝູ່ງົບ ດ້ວຍຕົນເອງ"
+                title={t.modalCreateTrip.choiceManualTitle}
+                desc={t.modalCreateTrip.choiceManualDesc}
                 onClick={goManual}
               />
             </>
@@ -242,19 +238,19 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
           {step === "template" && (
             <div className="space-y-2">
               {(templates ?? []).length === 0 && (
-                <p className="text-sm text-muted-foreground text-center py-4">ຍັງບໍ່ມີແມ່ແບບ</p>
+                <p className="text-sm text-muted-foreground text-center py-4">{t.modalCreateTrip.noTemplates}</p>
               )}
-              {(templates ?? []).map((t) => (
+              {(templates ?? []).map((tpl) => (
                 <button
-                  key={t.id}
-                  onClick={() => selectTemplate(t.id)}
+                  key={tpl.id}
+                  onClick={() => selectTemplate(tpl.id)}
                   className="w-full flex justify-between items-center p-4 rounded-xl bg-card border border-border hover:border-primary/40 hover:bg-muted/30 transition-all text-left"
                 >
                   <div>
-                    <div className="font-semibold text-sm">{t.name}</div>
-                    <div className="text-xs text-muted-foreground mt-0.5">{t.categories.length} ໝວດໝູ່ • {t.baseCurrency}</div>
+                    <div className="font-semibold text-sm">{tpl.name}</div>
+                    <div className="text-xs text-muted-foreground mt-0.5">{t.modalCreateTrip.templateMeta(tpl.categories.length, tpl.baseCurrency)}</div>
                   </div>
-                  <span className="text-xs font-bold text-primary">ເລືອກ →</span>
+                  <span className="text-xs font-bold text-primary">{t.modalCreateTrip.selectArrow}</span>
                 </button>
               ))}
             </div>
@@ -263,7 +259,7 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
           {step === "upload" && (
             <div className="space-y-3">
               <p className="text-sm text-muted-foreground text-center">
-                ອັບໂຫຼດໄຟລ໌ Excel ຫຼື PDF ເພື່ອດຶງໝວດໝູ່ງົບ ອັດຕະໂນມັດ
+                {t.modalCreateTrip.uploadHint}
               </p>
               <input
                 ref={fileInputRef}
@@ -280,27 +276,27 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
                 onClick={() => fileInputRef.current?.click()}
               >
                 {uploading ? (
-                  <JobProgressDisplay status={pollingStatus} />
+                  <JobProgressDisplay status={pollingStatus} t={t} />
                 ) : (
                   <>
                     <FileSpreadsheet className="w-6 h-6" />
-                    <span>ເລືອກໄຟລ໌</span>
+                    <span>{t.modalCreateTrip.chooseFile}</span>
                   </>
                 )}
               </Button>
 
               {uploading && pollingStatus && (
-                <JobStatusBadge status={pollingStatus} />
+                <JobStatusBadge status={pollingStatus} t={t} />
               )}
 
               {parseFailed && (
                 <div className="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
                   <AlertTriangle className="h-4 w-4 shrink-0" />
-                  <span>ບໍ່ສາມາດອ່ານໄຟລ໌ — ລອງໄຟລ໌ອື່ນ ຫຼື ປ້ອນເອງ.</span>
+                  <span>{t.modalCreateTrip.parseFailedInline}</span>
                 </div>
               )}
               <Button type="button" variant="ghost" className="w-full text-sm" onClick={goManual} disabled={uploading}>
-                ປ້ອນຂໍ້ມູນດ້ວຍຕົນເອງແທນ
+                {t.modalCreateTrip.manualInstead}
               </Button>
             </div>
           )}
@@ -308,12 +304,12 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
           {step === "preview" && previewData && (
             <div className="space-y-3">
               <p className="text-sm text-muted-foreground text-center">
-                ກວດສອບໝວດໝູ່ທີ່ດຶງໄດ້ — ກົດ ✕ ເພື່ອລຶບ ຫຼື ກົດ "ສ້າງແຜນ" ເພື່ອດຳເນີນການ
+                {t.modalCreateTrip.previewHint}
               </p>
 
               {previewData.categories.length === 0 ? (
                 <div className="text-sm text-muted-foreground text-center py-4 rounded-xl border border-dashed border-border">
-                  ບໍ່ມີໝວດໝູ່ — ກົດກັບຄືນ ຫຼື ປ້ອນເອງ
+                  {t.modalCreateTrip.noCategoriesPreview}
                 </div>
               ) : (
                 <div className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5">
@@ -330,7 +326,7 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
                       </div>
                       <button
                         type="button"
-                        aria-label={`ລຶບ ${cat.categoryName}`}
+                        aria-label={t.modalCreateTrip.removeCategoryLabel(cat.categoryName)}
                         onClick={() => removePreviewCategory(i)}
                         className="shrink-0 w-6 h-6 flex items-center justify-center rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
                       >
@@ -347,7 +343,7 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
                 disabled={previewData.categories.length === 0}
                 onClick={confirmPreview}
               >
-                ສ້າງແຜນ ({previewData.categories.length} ໝວດໝູ່)
+                {t.modalCreateTrip.createPlanCount(previewData.categories.length)}
               </Button>
             </div>
           )}
@@ -359,7 +355,7 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
             disabled={uploading}
             onClick={close}
           >
-            ຍົກເລີກ
+            {t.common.cancel}
           </Button>
         </div>
       </DialogContent>
@@ -367,24 +363,24 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
   );
 }
 
-function JobProgressDisplay({ status }: { status: AiJobStatus | null }) {
+function JobProgressDisplay({ status, t }: { status: AiJobStatus | null; t: Strings }) {
   if (status === "COMPLETED") {
     return (
       <>
         <CheckCircle2 className="w-6 h-6 text-green-500" />
-        <span className="text-green-600">{STATUS_LABEL.COMPLETED}</span>
+        <span className="text-green-600">{t.modalCreateTrip.statusLabel.COMPLETED}</span>
       </>
     );
   }
   return (
     <>
       <Loader2 className="w-6 h-6 animate-spin" />
-      <span>{status ? STATUS_LABEL[status] : "ກຳລັງອັບໂຫຼດ..."}</span>
+      <span>{status ? t.modalCreateTrip.statusLabel[status] : t.modalCreateTrip.uploading}</span>
     </>
   );
 }
 
-function JobStatusBadge({ status }: { status: AiJobStatus }) {
+function JobStatusBadge({ status, t }: { status: AiJobStatus; t: Strings }) {
   const isTerminal = status === "COMPLETED" || status === "FAILED";
   const isCompleted = status === "COMPLETED";
   const isFailed = status === "FAILED";
@@ -406,10 +402,10 @@ function JobStatusBadge({ status }: { status: AiJobStatus }) {
       ) : (
         <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
       )}
-      <span className="font-medium">{STATUS_LABEL[status]}</span>
+      <span className="font-medium">{t.modalCreateTrip.statusLabel[status]}</span>
       {!isTerminal && (
         <span className="ml-auto text-muted-foreground">
-          {status === "PENDING" ? "ລໍຖ້າ AI" : "AI ກຳລັງອ່ານ"}
+          {status === "PENDING" ? t.modalCreateTrip.waitingAi : t.modalCreateTrip.aiReading}
         </span>
       )}
     </div>

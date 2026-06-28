@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useLocation } from "wouter";
 import { Plus, Minus, AlertTriangle } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
+import { useI18n } from "@/i18n";
 import type { Participant, EmployeeOption, EmployeeLevel } from "./tripTypes";
 import { getOverseasRates } from "./allowanceMatrix";
 
@@ -55,6 +56,7 @@ interface RowProps {
 }
 
 function ParticipantRow({ idx, p, employees, levels, isLoading, isAdmin, destType, destination, overseasAllowances, onNavigate, onUpdate }: RowProps) {
+  const { t } = useI18n();
   const [guestName, setGuestName] = useState(p.isExternalGuest ? p.userName : "");
 
   const selectValue = p.isExternalGuest
@@ -118,28 +120,28 @@ function ParticipantRow({ idx, p, employees, levels, isLoading, isAdmin, destTyp
           data-testid={`participant-select-${idx}`}
           className="flex-1 text-sm bg-background border border-border rounded px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
         >
-          <option value="">{isLoading ? "ກຳລັງໂຫຼດ…" : "— ເລືອກຜູ້ເດີນທາງ —"}</option>
+          <option value="">{isLoading ? t.tripParticipant.loadingOption : t.tripParticipant.selectTraveler}</option>
           {employees.map(emp => (
             <option key={emp.id} value={String(emp.id)}>
               {emp.fullName}{emp.levelNumber !== null ? ` (L${emp.levelNumber})` : ""}
             </option>
           ))}
           <option disabled>──────────────</option>
-          <option value={EXTERNAL_SENTINEL}>✚ ແຂກພາຍນອກ / ທີ່ປຶກສາ…</option>
+          <option value={EXTERNAL_SENTINEL}>{t.tripParticipant.externalGuestOption}</option>
         </select>
 
         {noLevel && (
           isAdmin ? (
             <button
               type="button"
-              title="ພະນັກງານຍັງບໍ່ມີລະດັບ — ກົດເພື່ອໄປຕັ້ງລະດັບ"
+              title={t.tripParticipant.noLevelAdminTitle}
               onClick={onNavigate}
               className="shrink-0 hover:opacity-70 transition-opacity"
             >
               <AlertTriangle className="w-4 h-4 text-warning" />
             </button>
           ) : (
-            <span title="ພະນັກງານຍັງບໍ່ມີລະດັບ — ອັດຕາຈະເປັນ 0">
+            <span title={t.tripParticipant.noLevelTitle}>
               <AlertTriangle className="w-4 h-4 text-warning shrink-0" />
             </span>
           )
@@ -151,7 +153,7 @@ function ParticipantRow({ idx, p, employees, levels, isLoading, isAdmin, destTyp
           <input
             type="text"
             value={guestName}
-            placeholder="ພິມຊື່ແຂກ / ທີ່ປຶກສາ…"
+            placeholder={t.tripParticipant.guestNamePlaceholder}
             autoComplete="off"
             onChange={e => setGuestName(e.target.value)}
             onBlur={handleGuestNameBlur}
@@ -160,26 +162,26 @@ function ParticipantRow({ idx, p, employees, levels, isLoading, isAdmin, destTyp
           />
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-600 font-semibold border border-sky-500/30">
-              ແຂກພາຍນອກ
+              {t.tripParticipant.externalGuestBadge}
             </span>
             <div className="flex items-center gap-1.5 ml-auto">
-              <span className="text-[10px] text-muted-foreground shrink-0">ທຽບເທົ່າ Level:</span>
+              <span className="text-[10px] text-muted-foreground shrink-0">{t.tripParticipant.equivalentLevel}</span>
               <select
                 value={p.levelNumber ?? ""}
                 onChange={e => handleGuestLevelChange(Number(e.target.value))}
                 className="text-xs bg-background border border-border rounded px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-primary"
               >
-                <option value="">— ເລືອກ —</option>
+                <option value="">{t.tripParticipant.selectShort}</option>
                 {levels.map(lvl => (
                   <option key={lvl.levelNumber} value={lvl.levelNumber}>
-                    Level {lvl.levelNumber} — {lvl.levelName}
+                    {t.tripParticipant.levelOption(lvl.levelNumber, lvl.levelName)}
                   </option>
                 ))}
               </select>
             </div>
             {p.levelNumber !== null && p.perDiemRate > 0 && (
               <span className="text-[10px] text-muted-foreground w-full text-right">
-                ກິນ {p.perDiemRate.toLocaleString()} / ທີ່ພັກ {p.accommodationRate.toLocaleString()} ₭/ວັນ
+                {t.tripParticipant.rateKip(p.perDiemRate.toLocaleString(), p.accommodationRate.toLocaleString())}
               </span>
             )}
           </div>
@@ -190,12 +192,12 @@ function ParticipantRow({ idx, p, employees, levels, isLoading, isAdmin, destTyp
         <div className="ml-7 flex gap-2 items-center flex-wrap">
           {p.levelNumber !== null && (
             <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary border border-primary/20 font-semibold">
-              ລະດັບ {p.levelNumber}
+              {t.tripParticipant.levelBadge(p.levelNumber)}
             </span>
           )}
           {p.role === "PRESIDENT" && (
             <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 font-semibold border border-amber-500/30">
-              ປະທານ
+              {t.status.roles.PRESIDENT}
             </span>
           )}
           {(() => {
@@ -205,14 +207,14 @@ function ParticipantRow({ idx, p, employees, levels, isLoading, isAdmin, destTyp
               if (meal !== null) {
                 return (
                   <span className="text-[10px] text-sky-400 ml-auto">
-                    ກິນ {meal.toLocaleString()}{hotel !== null ? ` / ທີ່ພັກ ${hotel.toLocaleString()}` : ""} USD/ວັນ
+                    {t.tripParticipant.rateUsd(meal.toLocaleString(), hotel !== null ? hotel.toLocaleString() : null)}
                   </span>
                 );
               }
             }
             return p.perDiemRate > 0 ? (
               <span className="text-[10px] text-muted-foreground ml-auto">
-                ກິນ {p.perDiemRate.toLocaleString()} / ທີ່ພັກ {p.accommodationRate.toLocaleString()} ₭/ວັນ
+                {t.tripParticipant.rateKip(p.perDiemRate.toLocaleString(), p.accommodationRate.toLocaleString())}
               </span>
             ) : null;
           })()}
@@ -223,6 +225,7 @@ function ParticipantRow({ idx, p, employees, levels, isLoading, isAdmin, destTyp
 }
 
 export default function ParticipantSelector({ participants, onChange, employees, levels, isLoading, isAdmin, destType = "domestic", destination = "", overseasAllowances = [] }: Props) {
+  const { t } = useI18n();
   const [, setLocation] = useLocation();
 
   function setCount(n: number) {
@@ -243,8 +246,8 @@ export default function ParticipantSelector({ participants, onChange, employees,
       <CardContent className="p-4 space-y-3">
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-sm font-bold">ຜູ້ເດີນທາງ</p>
-            <p className="text-xs text-muted-foreground mt-0.5">ເລືອກພະນັກງານ ຫຼື ແຂກພາຍນອກ</p>
+            <p className="text-sm font-bold">{t.tripParticipant.title}</p>
+            <p className="text-xs text-muted-foreground mt-0.5">{t.tripParticipant.subtitle}</p>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -271,7 +274,7 @@ export default function ParticipantSelector({ participants, onChange, employees,
 
         {participants.length === 0 && (
           <p className="text-xs text-muted-foreground text-center py-3">
-            ກົດ <strong>+</strong> ເພື່ອເພີ່ມຜູ້ເດີນທາງ
+            {t.tripParticipant.addHintPrefix} <strong>+</strong> {t.tripParticipant.addHintSuffix}
           </p>
         )}
 

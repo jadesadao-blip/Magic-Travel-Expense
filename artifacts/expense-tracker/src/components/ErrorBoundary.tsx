@@ -1,11 +1,19 @@
 import React from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/i18n";
+
+interface ErrorBoundaryLabels {
+  title: string;
+  message: string;
+  reload: string;
+}
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
   resetKey?: string;
   fallback?: React.ReactNode;
+  labels: ErrorBoundaryLabels;
 }
 
 interface ErrorBoundaryState {
@@ -13,7 +21,7 @@ interface ErrorBoundaryState {
   error: Error | null;
 }
 
-export default class ErrorBoundary extends React.Component<
+class ErrorBoundaryInner extends React.Component<
   ErrorBoundaryProps,
   ErrorBoundaryState
 > {
@@ -45,18 +53,19 @@ export default class ErrorBoundary extends React.Component<
 
     if (this.props.fallback != null) return this.props.fallback;
 
+    const { labels } = this.props;
     return (
       <div className="flex flex-col items-center justify-center py-24 text-center px-6">
         <div className="w-16 h-16 rounded-full bg-destructive/15 flex items-center justify-center mb-4">
           <AlertTriangle className="w-8 h-8 text-destructive" />
         </div>
-        <h2 className="text-base font-bold mb-1">ເກີດຂໍ້ຜິດພາດ</h2>
+        <h2 className="text-base font-bold mb-1">{labels.title}</h2>
         <p className="text-sm text-muted-foreground mb-6 max-w-xs">
-          ໜ້ານີ້ມີບັນຫາໃນການສະແດງຜົນ. ກະລຸນາລອງໃໝ່ອີກຄັ້ງ.
+          {labels.message}
         </p>
         <Button variant="outline" onClick={this.handleReload}>
           <RefreshCw className="w-4 h-4 mr-1.5" />
-          ໂຫລດໃໝ່
+          {labels.reload}
         </Button>
         {this.state.error?.message && (
           <p className="mt-6 text-[10px] text-muted-foreground/60 font-mono break-all max-w-xs">
@@ -66,4 +75,20 @@ export default class ErrorBoundary extends React.Component<
       </div>
     );
   }
+}
+
+type ErrorBoundaryPublicProps = Omit<ErrorBoundaryProps, "labels">;
+
+export default function ErrorBoundary(props: ErrorBoundaryPublicProps) {
+  const { t } = useI18n();
+  return (
+    <ErrorBoundaryInner
+      {...props}
+      labels={{
+        title: t.common.errorBoundaryTitle,
+        message: t.common.errorBoundaryMessage,
+        reload: t.common.errorBoundaryReload,
+      }}
+    />
+  );
 }

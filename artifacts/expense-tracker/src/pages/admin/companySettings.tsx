@@ -4,8 +4,10 @@ import { useGetCurrentUser } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { Settings2 } from "lucide-react";
+import { useI18n } from "@/i18n";
 
 export default function AdminCompanySettings() {
+  const { t } = useI18n();
   const { data: currentUser } = useGetCurrentUser();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -51,36 +53,36 @@ export default function AdminCompanySettings() {
       return res.json();
     },
     onSuccess: () => {
-      toast({ title: "ບັນທຶກສຳເລັດ" });
+      toast({ title: t.common.savedTitle });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/company-settings"] });
     },
     onError: (err: Error) => {
-      toast({ variant: "destructive", title: "ບັນທຶກບໍ່ສຳເລັດ", description: err.message });
+      toast({ variant: "destructive", title: t.adminMisc.saveFailed, description: err.message });
     },
   });
 
   if (!isAdmin) {
     return (
       <div className="flex items-center justify-center h-64 text-muted-foreground">
-        ທ່ານບໍ່ມີສິດເຂົ້າໃຊ້ໜ້ານີ້.
+        {t.adminMisc.noAccessPage}
       </div>
     );
   }
 
   if (isLoading) {
-    return <div className="p-6 text-muted-foreground">ກຳລັງໂຫຼດ…</div>;
+    return <div className="p-6 text-muted-foreground">{t.common.loading}…</div>;
   }
 
   if (isError) {
     return (
       <div data-testid="company-settings-error" className="flex flex-col items-center justify-center py-20 gap-3 text-center">
-        <p className="text-sm font-semibold text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+        <p className="text-sm font-semibold text-destructive">{t.common.loadFailed}</p>
         <button
           data-testid="company-settings-retry-button"
           onClick={() => refetch()}
           className="text-sm px-4 py-1.5 rounded border border-border hover:bg-muted"
         >
-          ລອງໃໝ່
+          {t.common.retry}
         </button>
       </div>
     );
@@ -89,7 +91,7 @@ export default function AdminCompanySettings() {
   function handleSave() {
     const trimmed = prefix.trim().toUpperCase().slice(0, 8);
     if (!trimmed) {
-      toast({ variant: "destructive", title: "ກະລຸນາປ້ອນຄຳໜ້າ" });
+      toast({ variant: "destructive", title: t.adminMisc.prefixRequired });
       return;
     }
     mutation.mutate({
@@ -108,59 +110,59 @@ export default function AdminCompanySettings() {
       <div className="flex items-center gap-3">
         <Settings2 className="w-6 h-6 text-primary" />
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">ຕັ້ງຄ່າລະບົບ</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">ການຕັ້ງຄ່າທົ່ວໄປຂອງບໍລິສັດ</p>
+          <h1 className="text-2xl font-bold tracking-tight">{t.adminMisc.settingsTitle}</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">{t.adminMisc.settingsSubtitle}</p>
         </div>
       </div>
 
       <div className="rounded-xl border border-border bg-card p-6 space-y-5 max-w-lg">
         <div>
-          <h2 className="text-base font-semibold mb-1">ລະຫັດທ່ຽວ (Trip Code)</h2>
-          <p className="text-sm text-muted-foreground">ລະຫັດທ່ຽວຈະສ້າງອັດຕະໂນມັດໃນຮູບແບບ: <span className="font-mono">[PREFIX]-[CC]-[YY]-[SEQ]</span></p>
+          <h2 className="text-base font-semibold mb-1">{t.adminMisc.tripCodeHeading}</h2>
+          <p className="text-sm text-muted-foreground">{t.adminMisc.tripCodeFormatDesc}<span className="font-mono">[PREFIX]-[CC]-[YY]-[SEQ]</span></p>
         </div>
 
         <div className="space-y-2">
           <label className="text-sm font-medium" htmlFor="prefix-input">
-            ຄຳໜ້າ ລະຫັດທ່ຽວ <span className="text-muted-foreground">(ສູງສຸດ 8 ຕົວ)</span>
+            {t.adminMisc.prefixLabel}<span className="text-muted-foreground">{t.adminMisc.prefixMaxHint}</span>
           </label>
           <input
             id="prefix-input"
             type="text"
             value={prefix}
             onChange={(e) => setPrefix(e.target.value.toUpperCase().slice(0, 8))}
-            placeholder="ເຊັ່ນ: AIDC"
+            placeholder={t.adminMisc.prefixPlaceholder}
             maxLength={8}
             className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm font-mono uppercase focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40 transition-colors"
           />
           <p className="text-xs text-muted-foreground">
-            ຕົວຢ່າງລະຫັດ: <span className="font-mono font-semibold text-foreground">{previewCode}</span>
+            {t.adminMisc.previewLabel}<span className="font-mono font-semibold text-foreground">{previewCode}</span>
           </p>
         </div>
 
         <div className="border-t border-border pt-5 space-y-1">
-          <h2 className="text-base font-semibold mb-1">ຂໍ້ມູນບໍລິສັດ (Company Info)</h2>
-          <p className="text-sm text-muted-foreground">ຂໍ້ມູນນີ້ຈະສະແດງຢູ່ຫົວເອກະສານ ບົດລາຍງານ (PDF / Excel)</p>
+          <h2 className="text-base font-semibold mb-1">{t.adminMisc.companyInfoHeading}</h2>
+          <p className="text-sm text-muted-foreground">{t.adminMisc.companyInfoDesc}</p>
         </div>
 
         <div className="space-y-2">
-          <label className="text-sm font-medium" htmlFor="company-name-input">ຊື່ບໍລິສັດ</label>
+          <label className="text-sm font-medium" htmlFor="company-name-input">{t.adminMisc.companyNameLabel}</label>
           <input
             id="company-name-input"
             type="text"
             value={companyName}
             onChange={(e) => setCompanyName(e.target.value)}
-            placeholder="ບໍລິສັດ ເອເຊຍລົງທືນ, ພັດທະນາ ແລະ ກໍ່ສ້າງ ຈໍາກັດຜູ້ດຽວ"
+            placeholder={t.adminMisc.companyNamePlaceholder}
             className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40 transition-colors"
           />
         </div>
 
         <div className="space-y-2">
-          <label className="text-sm font-medium" htmlFor="company-address-input">ທີ່ຢູ່</label>
+          <label className="text-sm font-medium" htmlFor="company-address-input">{t.adminMisc.addressLabel}</label>
           <textarea
             id="company-address-input"
             value={companyAddress}
             onChange={(e) => setCompanyAddress(e.target.value)}
-            placeholder="ຕຶກ NNN ຊັ້ນ 5 ບ້ານໂພນສີນວນ ເມືອງສີສັດຕະນາກ ນະຄອນຫຼວງ"
+            placeholder={t.adminMisc.addressPlaceholder}
             rows={2}
             className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40 transition-colors resize-none"
           />
@@ -168,7 +170,7 @@ export default function AdminCompanySettings() {
 
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
-            <label className="text-sm font-medium" htmlFor="company-phone-input">ໂທລະສັບ</label>
+            <label className="text-sm font-medium" htmlFor="company-phone-input">{t.adminMisc.phoneLabel}</label>
             <input
               id="company-phone-input"
               type="text"
@@ -179,7 +181,7 @@ export default function AdminCompanySettings() {
             />
           </div>
           <div className="space-y-2">
-            <label className="text-sm font-medium" htmlFor="company-fax-input">ແຟັກ (Fax)</label>
+            <label className="text-sm font-medium" htmlFor="company-fax-input">{t.adminMisc.faxLabel}</label>
             <input
               id="company-fax-input"
               type="text"
@@ -196,7 +198,7 @@ export default function AdminCompanySettings() {
           disabled={mutation.isPending}
           className="w-full"
         >
-          {mutation.isPending ? "ກຳລັງບັນທຶກ…" : "ບັນທຶກການຕັ້ງຄ່າ"}
+          {mutation.isPending ? `${t.common.saving}…` : t.adminMisc.saveSettings}
         </Button>
       </div>
     </div>

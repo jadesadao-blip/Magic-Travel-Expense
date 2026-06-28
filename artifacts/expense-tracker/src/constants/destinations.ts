@@ -1,23 +1,36 @@
+import type { Locale } from "@/i18n";
+
 export const DESTINATION_LIST = [
-  { label: "ກຳປູເຈຍ (Cambodia)", code: "KH" },
-  { label: "ໄທ (Thailand)", code: "TH" },
-  { label: "ຫວຽດນາມ (Vietnam)", code: "VN" },
-  { label: "ມຽນມາ (Myanmar)", code: "MM" },
-  { label: "ຈີນ/ຮົງກົງ (China/HK)", code: "CN" },
-  { label: "ມາເລເຊຍ/ອິນໂດ (Malaysia/Indonesia)", code: "MY" },
-  { label: "ສິງກະໂປ (Singapore)", code: "SG" },
-  { label: "ອິນເດຍ (India)", code: "IN" },
-  { label: "ຍີ່ປຸ່ນ (Japan)", code: "JP" },
-  { label: "ເກົາຫຼີໃຕ້ (South Korea)", code: "KR" },
-  { label: "ອາເມລິກາ (America)", code: "US" },
-  { label: "ອົດສະຕຣາລີ/NZ (Australia/NZ)", code: "AU" },
-  { label: "ຢູໂລບ (Europe)", code: "EU" },
-  { label: "ລັດເຊຍ (Russia)", code: "RU" },
-  { label: "ອັງກິດ (United Kingdom)", code: "GB" },
-  { label: "ສະຫະລັດອາລັບເອມິເລດ (UAE)", code: "AE" },
+  { label: "ກຳປູເຈຍ (Cambodia)", labelEn: "Cambodia", code: "KH" },
+  { label: "ໄທ (Thailand)", labelEn: "Thailand", code: "TH" },
+  { label: "ຫວຽດນາມ (Vietnam)", labelEn: "Vietnam", code: "VN" },
+  { label: "ມຽນມາ (Myanmar)", labelEn: "Myanmar", code: "MM" },
+  { label: "ຈີນ/ຮົງກົງ (China/HK)", labelEn: "China / Hong Kong", code: "CN" },
+  { label: "ມາເລເຊຍ/ອິນໂດ (Malaysia/Indonesia)", labelEn: "Malaysia / Indonesia", code: "MY" },
+  { label: "ສິງກະໂປ (Singapore)", labelEn: "Singapore", code: "SG" },
+  { label: "ອິນເດຍ (India)", labelEn: "India", code: "IN" },
+  { label: "ຍີ່ປຸ່ນ (Japan)", labelEn: "Japan", code: "JP" },
+  { label: "ເກົາຫຼີໃຕ້ (South Korea)", labelEn: "South Korea", code: "KR" },
+  { label: "ອາເມລິກາ (America)", labelEn: "United States", code: "US" },
+  { label: "ອົດສະຕຣາລີ/NZ (Australia/NZ)", labelEn: "Australia / New Zealand", code: "AU" },
+  { label: "ຢູໂລບ (Europe)", labelEn: "Europe", code: "EU" },
+  { label: "ລັດເຊຍ (Russia)", labelEn: "Russia", code: "RU" },
+  { label: "ອັງກິດ (United Kingdom)", labelEn: "United Kingdom", code: "GB" },
+  { label: "ສະຫະລັດອາລັບເອມິເລດ (UAE)", labelEn: "United Arab Emirates", code: "AE" },
 ] as const;
 
 export function getCountryCodePreview(destination: string): string {
   const found = DESTINATION_LIST.find((d) => d.label === destination);
   return found?.code ?? destination.slice(0, 2).toUpperCase();
+}
+
+/**
+ * Resolve a stored destination value (always the canonical Lao `label`) to the
+ * label shown in the active locale. Unknown / free-text values pass through
+ * unchanged so we never hide custom destinations.
+ */
+export function localizeDestination(destination: string, locale: Locale): string {
+  if (locale !== "en") return destination;
+  const found = DESTINATION_LIST.find((d) => d.label === destination);
+  return found?.labelEn ?? destination;
 }

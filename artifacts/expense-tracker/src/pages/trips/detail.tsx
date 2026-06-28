@@ -81,6 +81,8 @@ import ExchangeSummaryCard from "@/components/ExchangeSummaryCard";
 import AdvanceCashDisbursementsCard from "@/components/AdvanceCashDisbursementsCard";
 import { BalanceDirectionBanner } from "@/components/BalanceDirectionBanner";
 import { useToast } from "@/hooks/use-toast";
+import { useI18n } from "@/i18n";
+import { localizeDestination } from "@/constants/destinations";
 import type { Expense, TripDetail } from "@workspace/api-client-react";
 
 const TRIP_PREFILL_KEY = "trip_prefill";
@@ -138,18 +140,20 @@ function isOverBudget(allocatedLak: number, actualLak: number): boolean {
 }
 
 function StatusBadge({ status }: { status: string }) {
-  const configs: Record<string, { label: string; className: string }> = {
-    DRAFT:     { label: "ຮ່າງ",           className: "bg-muted/70 text-muted-foreground border-muted-foreground/30" },
-    ACTIVE:    { label: "ກຳລັງເດີນທາງ",   className: "bg-blue-500/15 text-blue-600 border-blue-500/40 dark:text-blue-400" },
-    SUBMITTED: { label: "ລໍຖ້າອະນຸມັດ",   className: "bg-orange-500/15 text-orange-600 border-orange-500/40 dark:text-orange-400" },
-    APPROVED:  { label: "ລໍຖ້າສະສາງ",    className: "bg-yellow-400/15 text-yellow-600 border-yellow-400/50 dark:text-yellow-400" },
-    CLEARED:   { label: "ສະສາງສຳເລັດ",   className: "bg-emerald-500/15 text-emerald-600 border-emerald-500/40 dark:text-emerald-400" },
-    REJECTED:  { label: "ຕ້ອງແກ້ໄຂ",     className: "bg-destructive/15 text-destructive border-destructive/40" },
+  const { t } = useI18n();
+  const classNames: Record<string, string> = {
+    DRAFT:     "bg-muted/70 text-muted-foreground border-muted-foreground/30",
+    ACTIVE:    "bg-blue-500/15 text-blue-600 border-blue-500/40 dark:text-blue-400",
+    SUBMITTED: "bg-orange-500/15 text-orange-600 border-orange-500/40 dark:text-orange-400",
+    APPROVED:  "bg-yellow-400/15 text-yellow-600 border-yellow-400/50 dark:text-yellow-400",
+    CLEARED:   "bg-emerald-500/15 text-emerald-600 border-emerald-500/40 dark:text-emerald-400",
+    REJECTED:  "bg-destructive/15 text-destructive border-destructive/40",
   };
-  const cfg = configs[status] ?? { label: status, className: "bg-muted text-muted-foreground border-border" };
+  const className = classNames[status] ?? "bg-muted text-muted-foreground border-border";
+  const label = t.status.badge[status] ?? status;
   return (
-    <span data-testid="trip-status-badge" className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold border tracking-wide shrink-0 ${cfg.className}`}>
-      {cfg.label}
+    <span data-testid="trip-status-badge" className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold border tracking-wide shrink-0 ${className}`}>
+      {label}
     </span>
   );
 }
@@ -184,6 +188,7 @@ function CurrencyStack({
   planCurrency?: string | null;
   planTotal?: number;
 }) {
+  const { t } = useI18n();
   const effective = items.length > 0 ? items : [{ currency: "LAK", amount: 0 }];
   const shown = effective.slice(0, 3);
   const moreCount = effective.length - shown.length;
@@ -229,7 +234,7 @@ function CurrencyStack({
               </p>
             ))}
             {moreCount > 0 && (
-              <p className="text-[10px] text-muted-foreground font-medium">+{moreCount} ເພີ່ມເຕີມ</p>
+              <p className="text-[10px] text-muted-foreground font-medium">+{moreCount} {t.common.more}</p>
             )}
           </div>
         )}
@@ -253,7 +258,7 @@ function CurrencyStack({
           </p>
         ))}
         {moreCount > 0 && (
-          <p className="text-[10px] text-muted-foreground font-medium">+{moreCount} ເພີ່ມເຕີມ</p>
+          <p className="text-[10px] text-muted-foreground font-medium">+{moreCount} {t.common.more}</p>
         )}
       </div>
       {!onlyLak && (
@@ -271,6 +276,7 @@ export default function TripDetail() {
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const { t, lang } = useI18n();
 
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const [reassignExpense, setReassignExpense] = useState<Expense | null>(null);
@@ -411,10 +417,10 @@ export default function TripDetail() {
       onError: (err: unknown) => {
         const status = (err as { status?: number }).status;
         if (err instanceof TypeError || status == null) {
-          toast({ variant: "destructive", title: "ບໍ່ມີການເຊື່ອມຕໍ່", description: "ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ ແລ້ວລອງໃໝ່ອີກຄັ້ງ." });
+          toast({ variant: "destructive", title: t.common.offlineTitle, description: t.common.offlineHint });
           return;
         }
-        toast({ variant: "destructive", title: "ຜິດພາດ", description: "ເພີ່ມ collaborator ບໍ່ສຳເລັດ" });
+        toast({ variant: "destructive", title: t.common.errorTitle, description: t.tripDetail.addCollaboratorFailed });
       },
     },
   });
@@ -425,10 +431,10 @@ export default function TripDetail() {
       onError: (err: unknown) => {
         const status = (err as { status?: number }).status;
         if (err instanceof TypeError || status == null) {
-          toast({ variant: "destructive", title: "ບໍ່ມີການເຊື່ອມຕໍ່", description: "ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ ແລ້ວລອງໃໝ່ອີກຄັ້ງ." });
+          toast({ variant: "destructive", title: t.common.offlineTitle, description: t.common.offlineHint });
           return;
         }
-        toast({ variant: "destructive", title: "ຜິດພາດ", description: "ລຶບ collaborator ບໍ່ສຳເລັດ" });
+        toast({ variant: "destructive", title: t.common.errorTitle, description: t.tripDetail.removeCollaboratorFailed });
       },
     },
   });
@@ -521,14 +527,7 @@ export default function TripDetail() {
     return s;
   }, [trip]);
 
-  const STATUS_LABELS: Record<string, string> = {
-    DRAFT: "ຮ່າງ",
-    ACTIVE: "ກຳລັງເດີນທາງ",
-    SUBMITTED: "ລໍຖ້າອະນຸມັດ",
-    APPROVED: "ລໍຖ້າສະສາງ",
-    CLEARED: "ສະສາງສຳເລັດ",
-    REJECTED: "ຕ້ອງແກ້ໄຂ",
-  };
+  const STATUS_LABELS = t.status.badge;
 
   function transition(
     status: string,
@@ -547,12 +546,12 @@ export default function TripDetail() {
           queryClient.invalidateQueries({ queryKey: getListTripsQueryKey() });
           queryClient.invalidateQueries({ queryKey: ["trip-status-history", tripId] });
           toast({
-            title: "ສະຖານະອັບເດດແລ້ວ",
+            title: t.tripDetail.statusUpdated,
             description: STATUS_LABELS[status] ?? status,
           });
         },
         onError: () => {
-          toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດປ່ຽນສະຖານະໄດ້" });
+          toast({ variant: "destructive", title: t.common.errorTitle, description: t.tripDetail.statusChangeFailed });
         },
       },
     );
@@ -581,19 +580,19 @@ export default function TripDetail() {
     const ref = clearBankReference.trim();
     const note = clearPaymentNote.trim();
     if (!method) {
-      setClearError("ກະລຸນາເລືອກວິທີການຈ່າຍເງິນ");
+      setClearError(t.tripDetail.selectPaymentMethod);
       return;
     }
     if (method === "BANK_TRANSFER" && !ref) {
-      setClearError("ກະລຸນາໃສ່ເລກອ້າງອີງທະນາຄານ");
+      setClearError(t.tripDetail.enterBankReference);
       return;
     }
     if (method === "SALARY_DEDUCTION" && !note) {
-      setClearError("ກະລຸນາໃສ່ໝາຍເຫດການຫັກເງິນເດືອນ");
+      setClearError(t.tripDetail.enterSalaryDeductionNote);
       return;
     }
     if (netBalance !== 0 && !ref && !note) {
-      setClearError("ກະລຸນາໃສ່ເລກອ້າງອີງທະນາຄານ ຫຼື ໝາຍເຫດການຈ່າຍເງິນ");
+      setClearError(t.tripDetail.enterBankRefOrNote);
       return;
     }
     setClearError(null);
@@ -628,12 +627,12 @@ export default function TripDetail() {
       }
       setSaveTemplateOpen(false);
       setTemplateName("");
-      toast({ title: "ບັນທຶກເປັນແມ່ແບບສຳເລັດ" });
+      toast({ title: t.tripDetail.templateSaved });
     } catch (e) {
       toast({
         variant: "destructive",
-        title: "ຜິດພາດ",
-        description: e instanceof Error ? e.message : "ບໍ່ສາມາດບັນທຶກໄດ້",
+        title: t.common.errorTitle,
+        description: e instanceof Error ? e.message : t.tripDetail.saveFailed,
       });
     } finally {
       setTemplateSaving(false);
@@ -697,16 +696,16 @@ export default function TripDetail() {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: getListTripsQueryKey() });
           queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
-          toast({ title: "ລຶບສຳເລັດ", description: "ແຜນການເດີນທາງຖືກລຶບແລ້ວ." });
+          toast({ title: t.tripDetail.deleteSuccess, description: t.tripDetail.tripDeleted });
           setLocation("/trips");
         },
         onError: (err: unknown) => {
           const status = (err as { status?: number }).status;
           if (err instanceof TypeError || status == null) {
-            toast({ variant: "destructive", title: "ບໍ່ມີການເຊື່ອມຕໍ່", description: "ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ ແລ້ວລອງໃໝ່ອີກຄັ້ງ." });
+            toast({ variant: "destructive", title: t.common.offlineTitle, description: t.common.offlineHint });
             return;
           }
-          toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດລຶບໄດ້." });
+          toast({ variant: "destructive", title: t.common.errorTitle, description: t.tripDetail.deleteFailed });
         },
       },
     );
@@ -742,10 +741,10 @@ export default function TripDetail() {
       typeof (activeError as { status: unknown }).status === "number" &&
       (activeError as { status: number }).status >= 500;
     const errorHint = isNetworkError
-      ? "ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ ແລ້ວລອງໃໝ່."
+      ? t.tripDetail.networkErrorHint
       : isServerError
-        ? "ເຊີບເວີມີບັນຫາ. ກະລຸນາລອງໃໝ່ໃນໄວໆນີ້."
-        : "ເກີດຄວາມຜິດພາດໃນການດຶງຂໍ້ມູນການເດີນທາງ. ກະລຸນາລອງໃໝ່ອີກຄັ້ງ.";
+        ? t.common.serverErrorHint
+        : t.tripDetail.tripLoadErrorHint;
     return (
       <div
         role="alert"
@@ -755,7 +754,7 @@ export default function TripDetail() {
         <div className="w-16 h-16 rounded-full bg-destructive/10 flex items-center justify-center mb-4">
           <FileX className="w-8 h-8 text-destructive" />
         </div>
-        <h3 className="text-base font-bold mb-1.5 text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</h3>
+        <h3 className="text-base font-bold mb-1.5 text-destructive">{t.common.loadFailed}</h3>
         <p className="text-sm text-muted-foreground max-w-xs" data-testid="trip-detail-error-hint">
           {errorHint}
         </p>
@@ -770,10 +769,10 @@ export default function TripDetail() {
           {isFetchingTrip || isFetchingTimeline ? (
             <>
               <Loader2 className="w-3 h-3 animate-spin mr-1.5" />
-              ກຳລັງໂຫຼດ…
+              {t.common.loading}…
             </>
           ) : (
-            "ລອງໃໝ່"
+            t.common.retry
           )}
         </Button>
       </div>
@@ -786,13 +785,13 @@ export default function TripDetail() {
         <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-4">
           <Receipt className="w-8 h-8 text-muted-foreground" />
         </div>
-        <h2 className="text-base font-bold mb-1">ບໍ່ພົບລາຍການເດີນທາງ</h2>
+        <h2 className="text-base font-bold mb-1">{t.tripDetail.tripNotFound}</h2>
         <p className="text-sm text-muted-foreground mb-6">
-          ລາຍການນີ້ອາດຖືກລຶບ ຫຼື ທ່ານບໍ່ມີສິດເຂົ້າເຖິງ
+          {t.tripDetail.tripNotFoundHint}
         </p>
         <Button variant="outline" onClick={() => setLocation("/trips")}>
           <ArrowLeft className="w-4 h-4 mr-1.5" />
-          ກັບໄປລາຍການເດີນທາງ
+          {t.tripDetail.backToTrips}
         </Button>
       </div>
     );
@@ -1101,7 +1100,7 @@ export default function TripDetail() {
                 </h1>
                 <StatusBadge status={status} />
                 <span
-                  aria-label="ອັບເດດໃໝ່"
+                  aria-label={t.tripDetail.newUpdate}
                   className={`inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0 transition-opacity duration-700 ${
                     justRefetched ? "opacity-100" : "opacity-0"
                   }`}
@@ -1110,7 +1109,7 @@ export default function TripDetail() {
                 {trip.planEdited && (
                   <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold border bg-amber-500/15 text-amber-600 border-amber-500/40 dark:text-amber-400 shrink-0">
                     <AlertTriangle className="w-2.5 h-2.5" />
-                    ແກ້ໄຂແຜນ
+                    {t.tripDetail.editPlan}
                   </span>
                 )}
               </div>
@@ -1123,11 +1122,11 @@ export default function TripDetail() {
                     type="button"
                     onClick={() => {
                       navigator.clipboard.writeText(trip.projectCode!).then(() => {
-                        toast({ title: "ຄັດລອກລະຫັດແລ້ວ", description: trip.projectCode });
+                        toast({ title: t.tripDetail.codeCopied, description: trip.projectCode });
                       });
                     }}
                     className="text-muted-foreground hover:text-foreground transition-colors"
-                    title="ຄັດລອກລະຫັດ"
+                    title={t.tripDetail.copyCode}
                   >
                     <Copy className="w-3 h-3" />
                   </button>
@@ -1137,7 +1136,7 @@ export default function TripDetail() {
                 {format(parseLocalDate(trip.startDate), "dd/MM/yyyy")}
                 {" – "}
                 {format(parseLocalDate(trip.endDate), "dd/MM/yyyy")}
-                {trip.destination ? ` · ${trip.destination}` : ""}
+                {trip.destination ? ` · ${localizeDestination(trip.destination, lang)}` : ""}
               </p>
             </div>
           </div>
@@ -1149,7 +1148,7 @@ export default function TripDetail() {
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" size="sm" className="h-8 px-2.5 text-xs font-semibold gap-1">
                     <Download className="w-3 h-3" />
-                    ດາວໂຫລດ
+                    {t.tripDetail.download}
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="min-w-[140px]">
@@ -1180,7 +1179,7 @@ export default function TripDetail() {
                 className="relative h-9 px-6 text-xs font-semibold gap-1.5 bg-[#CCFF00] text-black hover:bg-[#bdee00]"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
-                ສະຫຼຸບ &amp; ສົ່ງ
+                {t.tripDetail.summarizeAndSubmit}
                 <span className="absolute -top-1.5 -right-1.5 flex h-4 w-4">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
                   <span className="relative inline-flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white">
@@ -1195,12 +1194,12 @@ export default function TripDetail() {
                     <Link href={`/trips/${tripId}/summary`}>
                       <Button variant="outline" size="sm" className="h-8 px-2.5 text-xs font-semibold gap-1">
                         <FileText className="w-3 h-3" />
-                        ສະຫຼຸບ
+                        {t.tripDetail.summary}
                       </Button>
                     </Link>
                   </TooltipTrigger>
                   <TooltipContent>
-                    <p>ສາມາດສະຫຼຸບໄດ້ຫຼັງຈາກ ສິ້ນສຸດການເດີນທາງ</p>
+                    <p>{t.tripDetail.summaryAfterTripEnds}</p>
                   </TooltipContent>
                 </Tooltip>
               </TooltipProvider>
@@ -1208,7 +1207,7 @@ export default function TripDetail() {
               <Link href={`/trips/${tripId}/summary`}>
                 <Button variant="outline" size="sm" className="h-8 px-2.5 text-xs font-semibold gap-1">
                   <FileText className="w-3 h-3" />
-                  ສະຫຼຸບ
+                  {t.tripDetail.summary}
                 </Button>
               </Link>
             )}
@@ -1222,7 +1221,7 @@ export default function TripDetail() {
                 <DropdownMenuContent align="end" className="min-w-[140px]">
                   <DropdownMenuItem onClick={handleEditPlan} className="gap-2">
                     <Pencil className="w-3.5 h-3.5" />
-                    ແກ້ໄຂແຜນ
+                    {t.tripDetail.editPlan}
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
@@ -1230,7 +1229,7 @@ export default function TripDetail() {
                     onClick={() => setDeleteConfirm(true)}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
-                    ລຶບແຜນ
+                    {t.tripDetail.deletePlan}
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -1251,9 +1250,9 @@ export default function TripDetail() {
             disabled={isPending}
           >
             <Play className="w-4 h-4" />
-            ເລີ່ມເດີນທາງ
+            {t.tripDetail.startTrip}
           </Button>
-          <p className="text-xs text-muted-foreground text-center">ກົດ "ເລີ່ມເດີນທາງ" ເພື່ອເລີ່ມບັນທຶກຄ່າໃຊ້ຈ່າຍ</p>
+          <p className="text-xs text-muted-foreground text-center">{t.tripDetail.startTripHint}</p>
         </div>
       )}
 
@@ -1268,7 +1267,7 @@ export default function TripDetail() {
             disabled={isPending}
           >
             <SendHorizonal className="w-4 h-4" />
-            ສົ່ງຂໍອະນຸມັດ
+            {t.tripDetail.submitForApproval}
           </Button>
         </div>
       )}
@@ -1278,16 +1277,16 @@ export default function TripDetail() {
         <div data-testid="rejection-banner" className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 space-y-3">
           <div className="flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 text-destructive shrink-0" />
-            <p className="text-sm font-bold text-destructive">ໃບຄຳຮ້ອງຖືກຕີກັບ — ຕ້ອງແກ້ໄຂ</p>
+            <p className="text-sm font-bold text-destructive">{t.tripDetail.requestRejected}</p>
           </div>
           {trip.rejectionNote ? (
             <div className="rounded-lg bg-destructive/10 border border-destructive/25 px-3 py-2">
-              <p className="text-[11px] font-semibold text-destructive uppercase tracking-wide mb-1">ຄຳເຫັນຈາກຜູ້ອະນຸມັດ</p>
+              <p className="text-[11px] font-semibold text-destructive uppercase tracking-wide mb-1">{t.tripDetail.approverComment}</p>
               <p data-testid="rejection-note-text" className="text-sm text-foreground leading-snug">{trip.rejectionNote}</p>
             </div>
           ) : (
             <p className="text-xs text-muted-foreground">
-              ກະລຸນາແກ້ໄຂລາຍການ ຫຼື ຂໍ້ມູນ ແລ້ວຍື່ນຂໍອະນຸມັດໃໝ່ອີກຄັ້ງ.
+              {t.tripDetail.rejectionGenericNote}
             </p>
           )}
           {isOwner && (
@@ -1297,7 +1296,7 @@ export default function TripDetail() {
               disabled={isPending}
             >
               <RotateCcw className="w-4 h-4" />
-              ຮັບຊາບ ແລະ ໄປແກ້ໄຂ
+              {t.tripDetail.acknowledgeAndFix}
             </Button>
           )}
         </div>
@@ -1306,10 +1305,10 @@ export default function TripDetail() {
       {/* Manager: SUBMITTED → APPROVED or REJECTED */}
       {isManager && status === "SUBMITTED" && (
         <div className="rounded-xl border border-warning/30 bg-warning/5 p-4 space-y-3">
-          <p className="text-xs font-semibold text-warning uppercase tracking-wide">ລໍຖ້າການອະນຸມັດຈາກທ່ານ</p>
+          <p className="text-xs font-semibold text-warning uppercase tracking-wide">{t.tripDetail.awaitingYourApproval}</p>
           {trip.ownerName && (
             <p className="text-xs text-muted-foreground">
-              ຜູ້ຍື່ນ: <span className="font-semibold text-foreground">{trip.ownerName}</span>
+              {t.tripDetail.submitter} <span className="font-semibold text-foreground">{trip.ownerName}</span>
             </p>
           )}
           <div className="flex gap-2">
@@ -1320,7 +1319,7 @@ export default function TripDetail() {
               disabled={isPending}
             >
               <CheckCircle className="w-4 h-4" />
-              ອະນຸມັດ
+              {t.tripDetail.approve}
             </Button>
             <Button
               data-testid="btn-reject-trip"
@@ -1330,7 +1329,7 @@ export default function TripDetail() {
               disabled={isPending}
             >
               <XCircle className="w-4 h-4" />
-              ຕີກັບ
+              {t.tripDetail.reject}
             </Button>
           </div>
         </div>
@@ -1339,7 +1338,7 @@ export default function TripDetail() {
       {/* Manager: APPROVED → reject */}
       {isManager && status === "APPROVED" && (
         <div className="rounded-xl border border-blue-500/30 bg-blue-500/5 p-4 space-y-3">
-          <p className="text-xs font-semibold text-blue-500 uppercase tracking-wide">ອະນຸມັດແລ້ວ — ລໍຖ້າການສະສາງ</p>
+          <p className="text-xs font-semibold text-blue-500 uppercase tracking-wide">{t.tripDetail.approvedAwaitingSettlement}</p>
           <Button
             data-testid="btn-reject-approved-trip"
             variant="outline"
@@ -1348,7 +1347,7 @@ export default function TripDetail() {
             disabled={isPending}
           >
             <XCircle className="w-4 h-4" />
-            ຍົກເລີກການອະນຸມັດ
+            {t.tripDetail.cancelApproval}
           </Button>
         </div>
       )}
@@ -1356,10 +1355,10 @@ export default function TripDetail() {
       {/* Finance only (not manager): APPROVED → CLEARED */}
       {isFinance && !isManager && status === "APPROVED" && (
         <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 space-y-3">
-          <p className="text-xs font-semibold text-primary uppercase tracking-wide">ລໍຖ້າການສະສາງຈາກທ່ານ</p>
+          <p className="text-xs font-semibold text-primary uppercase tracking-wide">{t.tripDetail.awaitingSettlementFromYou}</p>
           {trip.ownerName && (
             <p className="text-xs text-muted-foreground">
-              ຜູ້ຍື່ນ: <span className="font-semibold text-foreground">{trip.ownerName}</span>
+              {t.tripDetail.submitter} <span className="font-semibold text-foreground">{trip.ownerName}</span>
             </p>
           )}
           <Button
@@ -1369,7 +1368,7 @@ export default function TripDetail() {
             disabled={isPending}
           >
             <Banknote className="w-4 h-4" />
-            ສະສາງສຳເລັດ
+            {t.tripDetail.settleComplete}
           </Button>
         </div>
       )}
@@ -1377,7 +1376,7 @@ export default function TripDetail() {
       {/* Admin/ADMIN (both manager + finance): APPROVED → CLEARED or reject */}
       {isFinance && isManager && status === "APPROVED" && (
         <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 space-y-3">
-          <p className="text-xs font-semibold text-primary uppercase tracking-wide">ອະນຸມັດແລ້ວ — ສໍາເລັດການສະສາງ</p>
+          <p className="text-xs font-semibold text-primary uppercase tracking-wide">{t.tripDetail.approvedCompleteSettlement}</p>
           <div className="flex gap-2">
             <Button
               data-testid="btn-clear-trip"
@@ -1386,7 +1385,7 @@ export default function TripDetail() {
               disabled={isPending}
             >
               <Banknote className="w-4 h-4" />
-              ສະສາງ
+              {t.tripDetail.settle}
             </Button>
             <Button
               data-testid="btn-reject-approved-trip"
@@ -1396,7 +1395,7 @@ export default function TripDetail() {
               disabled={isPending}
             >
               <XCircle className="w-4 h-4" />
-              ຍົກເລີກ
+              {t.common.cancel}
             </Button>
           </div>
         </div>
@@ -1405,9 +1404,9 @@ export default function TripDetail() {
       {/* Locked banner */}
       {isLocked && isOwner && (
         <div className="rounded-xl border border-border bg-muted/30 p-3 text-center text-xs text-muted-foreground">
-          {status === "SUBMITTED" && "ທຣິບນີ້ຢູ່ໃນຂັ້ນຕອນກວດສອບ — ບໍ່ສາມາດແກ້ໄຂໄດ້"}
-          {status === "APPROVED" && "ທຣິບນີ້ໄດ້ຮັບການອະນຸມັດແລ້ວ — ລໍຖ້າການສະສາງ"}
-          {status === "CLEARED" && "ທຣິບນີ້ສຳເລັດແລ້ວ"}
+          {status === "SUBMITTED" && t.tripDetail.lockedSubmitted}
+          {status === "APPROVED" && t.tripDetail.lockedApproved}
+          {status === "CLEARED" && t.tripDetail.lockedCleared}
         </div>
       )}
 
@@ -1424,12 +1423,12 @@ export default function TripDetail() {
           >
             <div className="flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-destructive shrink-0" />
-              <p className="text-sm font-bold text-destructive">ໝວດໝູ່ຕໍ່ໄປນີ້ເກີນງົບ</p>
+              <p className="text-sm font-bold text-destructive">{t.tripDetail.categoriesOverBudget}</p>
             </div>
             <ul className="space-y-0.5 pl-6">
               {overBudgetCats.map((cat) => (
                 <li key={cat.id} className="text-xs text-destructive/90 list-disc">
-                  {cat.categoryName ?? "ໝວດທີ່ຖືກລຶບ"}
+                  {cat.categoryName ?? t.tripDetail.deletedCategory}
                   {cat.subItem ? ` (${cat.subItem})` : ""}
                 </li>
               ))}
@@ -1462,10 +1461,10 @@ export default function TripDetail() {
             : "bg-muted text-muted-foreground";
         const label =
           direction === "RETURN"
-            ? "ຍອດເຫຼືອ (ສົ່ງຄືນ)"
+            ? t.tripDetail.balanceReturn
             : direction === "REIMBURSE"
-            ? "ຄ່ຳຂາດ (ເບີກເພີ່ມ)"
-            : "ຕ່ຽງກັນ";
+            ? t.tripDetail.balanceShortfall
+            : t.tripDetail.balanceEven;
         return (
           <div
             data-testid="settlement-banner"
@@ -1473,17 +1472,17 @@ export default function TripDetail() {
           >
             <div className="flex items-center gap-2">
               <span className="rounded px-2 py-0.5 text-[11px] font-bold tracking-wide bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                ສຳເລັດການສະສາງ
+                {t.tripDetail.settlementComplete}
               </span>
-              <span className="text-xs text-muted-foreground flex-1">ສະຫຼຸບການສະສາງ</span>
+              <span className="text-xs text-muted-foreground flex-1">{t.tripDetail.settlementSummary}</span>
             </div>
             <div className="rounded-lg border px-3.5 py-2.5 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-muted-foreground">ເງິນລ່ວງໜ້າ</span>
+                <span className="text-xs text-muted-foreground">{t.tripDetail.advanceCash}</span>
                 <span className="text-sm font-num font-bold tabular-nums">{formatMoney(totalAdvance)}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-xs text-muted-foreground">ຈ່າຍຈິງ</span>
+                <span className="text-xs text-muted-foreground">{t.tripDetail.actualSpent}</span>
                 <span className="text-sm font-num font-bold tabular-nums">{formatMoney(trip.totalSpent)}</span>
               </div>
             </div>
@@ -1519,7 +1518,7 @@ export default function TripDetail() {
             <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
               <Wallet className="w-3.5 h-3.5 text-primary" />
             </div>
-            <p className="text-[11px] text-muted-foreground font-semibold">ແຜນທັງໝົດ</p>
+            <p className="text-[11px] text-muted-foreground font-semibold">{t.tripDetail.totalPlan}</p>
           </div>
           <span data-testid="trip-total-lak" className="sr-only">{Math.round(trip.totalSpent)}</span>
           <CurrencyStack
@@ -1542,7 +1541,7 @@ export default function TripDetail() {
             <div className="w-7 h-7 rounded-lg bg-amber-500/15 flex items-center justify-center shrink-0">
               <Banknote className="w-3.5 h-3.5 text-amber-500" />
             </div>
-            <p className="text-[11px] text-muted-foreground font-semibold">ເງິນແຮ</p>
+            <p className="text-[11px] text-muted-foreground font-semibold">{t.tripDetail.reserve}</p>
           </div>
           <CurrencyStack
             items={advanceCardItems}
@@ -1558,7 +1557,7 @@ export default function TripDetail() {
               data-testid="advance-not-received"
               className="text-[10px] font-semibold text-amber-500 flex items-center gap-1"
             >
-              <AlertTriangle className="w-3 h-3 shrink-0" /> ຍັງບໍ່ໄດ້ຮັບ
+              <AlertTriangle className="w-3 h-3 shrink-0" /> {t.tripDetail.notReceived}
             </p>
           )}
         </div>
@@ -1572,7 +1571,7 @@ export default function TripDetail() {
             <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
               <Receipt className="w-3.5 h-3.5 text-primary" />
             </div>
-            <p className="text-[11px] text-muted-foreground font-semibold">ໃຊ້ໄປ</p>
+            <p className="text-[11px] text-muted-foreground font-semibold">{t.tripDetail.spent}</p>
           </div>
           <CurrencyStack
             items={spentByCurrency}
@@ -1584,7 +1583,7 @@ export default function TripDetail() {
             planTotal={lakToPlan(trip.totalSpent)}
           />
           <p data-testid="spent-vs-advance" className="text-[10px] font-semibold text-muted-foreground tabular-nums">
-            {spentVsAdvancePct}% ຂອງເງິນແຮ
+            {t.tripDetail.percentOfReserve(spentVsAdvancePct)}
           </p>
         </div>
 
@@ -1599,7 +1598,7 @@ export default function TripDetail() {
                 ? <TrendingDown className="w-3.5 h-3.5 text-emerald-500" />
                 : <TrendingUp className="w-3.5 h-3.5 text-destructive" />}
             </div>
-            <p className="text-[11px] text-muted-foreground font-semibold">ຄົງເຫຼືອ</p>
+            <p className="text-[11px] text-muted-foreground font-semibold">{t.tripDetail.balance}</p>
           </div>
           <CurrencyStack
             items={balanceByCurrency}
@@ -1628,20 +1627,20 @@ export default function TripDetail() {
             {/* Travelers */}
             <div className="rounded-xl border border-border/50 bg-card p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold">ຜູ້ເດີນທາງ</h3>
+                <h3 className="text-sm font-bold">{t.tripDetail.travelers}</h3>
                 <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-primary/15 text-primary border border-primary/30">
-                  {travelers.length} ທ່ານ
+                  {travelers.length} {t.common.people}
                 </span>
               </div>
               {travelers.length === 0 ? (
-                <p className="text-xs text-muted-foreground">ບໍ່ມີຂໍ້ມູນຜູ້ເດີນທາງ</p>
+                <p className="text-xs text-muted-foreground">{t.tripDetail.noTravelers}</p>
               ) : (
                 <div className="space-y-2.5">
-                  {travelers.map((t, i) => {
-                    const tName = t.name ?? "";
+                  {travelers.map((trav, i) => {
+                    const tName = trav.name ?? "";
                     const pd = perDiemByName.get(tName.replace(/\s*\(.*\)\s*$/, "").trim());
-                    const lvColor = t.level != null
-                      ? CATEGORY_BAR_COLORS[(t.level - 1) % CATEGORY_BAR_COLORS.length]
+                    const lvColor = trav.level != null
+                      ? CATEGORY_BAR_COLORS[(trav.level - 1) % CATEGORY_BAR_COLORS.length]
                       : null;
                     return (
                       <div key={i} className="flex items-start gap-2.5">
@@ -1650,27 +1649,27 @@ export default function TripDetail() {
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-sm font-semibold truncate">{formatParticipantName({ userName: t.name, gender: t.gender, nickName: t.nickName })}</span>
+                            <span className="text-sm font-semibold truncate">{formatParticipantName({ userName: trav.name, gender: trav.gender, nickName: trav.nickName }, lang)}</span>
                             {lvColor ? (
                               <span
                                 className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full border"
                                 style={{ color: lvColor, borderColor: lvColor + "50", backgroundColor: lvColor + "15" }}
                               >
-                                L{t.level}
+                                L{trav.level}
                               </span>
-                            ) : t.isExternal ? (
+                            ) : trav.isExternal ? (
                               <span className="shrink-0 text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/30">
-                                ແຂກພາຍນອກ
+                                {t.tripDetail.externalGuest}
                               </span>
                             ) : (
                               <span className="shrink-0 text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground border border-border/40">
-                                ພະນັກງານ
+                                {t.status.roles.EMPLOYEE}
                               </span>
                             )}
                           </div>
                           {pd && pd.amount > 0 && (
                             <p className="text-[10px] text-muted-foreground mt-0.5 tabular-nums">
-                              ເບ້້ຍລ້ຽງ {fmtFcy(pd.amount / Math.max(tripDays, 1), pd.currency)}/ມື້
+                              {t.tripDetail.perDiemPerDay(`${fmtFcy(pd.amount / Math.max(tripDays, 1), pd.currency)}`)}
                             </p>
                           )}
                         </div>
@@ -1683,7 +1682,7 @@ export default function TripDetail() {
                 <div className="flex items-start gap-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 px-2.5 py-1.5">
                   <AlertTriangle className="w-3 h-3 text-amber-500 shrink-0 mt-0.5" />
                   <p className="text-[10px] text-amber-600 dark:text-amber-400 leading-snug">
-                    ມີຄະນະປະທານຮ່ວມເດີນທາງ — ນຳໃຊ້ກົດ 70% ສຳລັບເບ້້ຍລ້ຽງພະນັກງານຍິງ
+                    {t.tripDetail.presidentPerDiemNote}
                   </p>
                 </div>
               )}
@@ -1691,13 +1690,13 @@ export default function TripDetail() {
 
             {/* Schedule */}
             <div className="rounded-xl border border-border/50 bg-card p-4 space-y-3">
-              <h3 className="text-sm font-bold">ກຳນົດການເດີນທາງ</h3>
+              <h3 className="text-sm font-bold">{t.tripDetail.schedule}</h3>
               <div className="flex items-baseline gap-2">
                 <span className="text-2xl font-num font-extrabold tabular-nums leading-none">{tripDays}</span>
-                <span className="text-xs text-muted-foreground font-medium">ວັນ</span>
+                <span className="text-xs text-muted-foreground font-medium">{t.tripDetail.daysUnit}</span>
                 {dayOfTrip > 0 && (
                   <span className="ml-auto text-[10px] font-semibold px-2 py-0.5 rounded-full bg-primary/15 text-primary">
-                    ມື້ທີ {dayOfTrip}/{tripDays}
+                    {t.tripDetail.dayProgress(dayOfTrip, tripDays)}
                   </span>
                 )}
               </div>
@@ -1732,7 +1731,7 @@ export default function TripDetail() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Users2 className="w-3.5 h-3.5 text-muted-foreground" />
-              <h3 className="text-sm font-bold">ຜູ້ຮ່ວມທຣິບ</h3>
+              <h3 className="text-sm font-bold">{t.tripDetail.collaborators}</h3>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
                 {collaborators.length}
               </span>
@@ -1745,7 +1744,7 @@ export default function TripDetail() {
                 className="flex items-center gap-1 text-[11px] text-primary font-semibold hover:text-primary/80 transition-colors"
               >
                 <UserPlus className="w-3 h-3" />
-                ເຊີນ
+                {t.tripDetail.invite}
               </button>
             )}
           </div>
@@ -1768,14 +1767,14 @@ export default function TripDetail() {
                     c.role === "EDITOR" ? "bg-blue-500/10 text-blue-600 border-blue-500/30 dark:text-blue-400" :
                     "bg-muted text-muted-foreground border-border/40"
                   }`}>
-                    {c.role === "OWNER" ? "ເຈົ້າຂອງ" : c.role === "EDITOR" ? "ດັດແກ້" : "ເບິ່ງໄດ້"}
+                    {c.role === "OWNER" ? t.tripDetail.roleOwner : c.role === "EDITOR" ? t.tripDetail.roleEditor : t.tripDetail.roleViewer}
                   </span>
                   {canInvite && c.role !== "OWNER" && (
                     <button
                       type="button"
                       onClick={() => removeCollaboratorMutation.mutate({ tripId, userId: c.userId })}
                       className="text-muted-foreground/50 hover:text-destructive transition-colors"
-                      title="ລຶບ collaborator"
+                      title={t.tripDetail.removeCollaborator}
                     >
                       <UserMinus className="w-3 h-3" />
                     </button>
@@ -1793,7 +1792,7 @@ export default function TripDetail() {
           className="w-full rounded-xl border border-dashed border-border/50 py-3 text-xs text-muted-foreground hover:border-primary/30 hover:text-primary transition-colors flex items-center justify-center gap-1.5"
         >
           <UserPlus className="w-3.5 h-3.5" />
-          ເຊີນຜູ້ຮ່ວມທຣິບ
+          {t.tripDetail.inviteCollaborator}
         </button>
       )}
 
@@ -1802,10 +1801,10 @@ export default function TripDetail() {
         <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-4 space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <h3 className="text-sm font-bold text-amber-500">ເງິນແຮຕາມສະກຸນ</h3>
+              <h3 className="text-sm font-bold text-amber-500">{t.tripDetail.reserveByCurrency}</h3>
               <RefreshIndicator {...tripRefresh} />
             </div>
-            <span className="text-[10px] font-semibold text-amber-500/70 uppercase tracking-wide">ເງິນສົດທີ່ຕ້ອງກຽມ</span>
+            <span className="text-[10px] font-semibold text-amber-500/70 uppercase tracking-wide">{t.tripDetail.cashToPrepare}</span>
           </div>
           {advanceByCurrency.length > 0 && (
             <div className="flex flex-wrap gap-2">
@@ -1833,7 +1832,7 @@ export default function TripDetail() {
           {advanceByCurrency.length > 1 && (
             <div className="pt-1 border-t border-amber-500/15">
               <div className="flex justify-between items-center text-xs">
-                <span className="text-amber-500/70 font-semibold">ລວມທຽບ LAK</span>
+                <span className="text-amber-500/70 font-semibold">{t.tripDetail.totalInLak}</span>
                 <span className="font-num font-bold text-amber-400 tabular-nums">{formatMoneyCompact(totalAdvance)}</span>
               </div>
             </div>
@@ -1866,7 +1865,7 @@ export default function TripDetail() {
 
       {/* ── Budget / Ledger cards section header ── */}
       <div className="flex items-center gap-2 pt-1 border-t border-border/40">
-        <h3 className="text-sm font-bold">ສ່ວນທຸລະກຳ</h3>
+        <h3 className="text-sm font-bold">{t.tripDetail.transactionSection}</h3>
         <RefreshIndicator {...tripRefresh} />
       </div>
 
@@ -1900,19 +1899,19 @@ export default function TripDetail() {
       {trip.categories && trip.categories.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center justify-between px-0.5">
-            <h3 className="text-sm font-bold">ສະຫຼຸບລາຍຈ່າຍຕາມໝວດໝູ່</h3>
+            <h3 className="text-sm font-bold">{t.tripDetail.spendByCategory}</h3>
             <div className="flex items-center gap-2">
               {(currentUser?.role === "ADMIN" || currentUser?.role === "SUPER_ADMIN") && (
                 <button
                   onClick={() => { setTemplateName(trip.tripName); setSaveTemplateOpen(true); }}
                   className="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-primary font-semibold uppercase tracking-wide transition-colors"
-                  title="ບັນທຶກເປັນແມ່ແບບ"
+                  title={t.tripDetail.saveAsTemplate}
                 >
                   <LayoutTemplate className="w-3 h-3" />
-                  ບັນທຶກເປັນແມ່ແບບ
+                  {t.tripDetail.saveAsTemplate}
                 </button>
               )}
-              <span className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">ງົບ / ຈ່າຍ</span>
+              <span className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">{t.tripDetail.budgetSlashSpent}</span>
             </div>
           </div>
           <div className="rounded-xl border border-border/50 bg-card overflow-hidden divide-y divide-border/20">
@@ -2002,15 +2001,15 @@ export default function TripDetail() {
                           )}
                           {isCatOver ? (
                             <span className="shrink-0 inline-flex items-center rounded-full bg-destructive/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-destructive border border-destructive/30">
-                              ເກີນງົບ
+                              {t.tripDetail.overBudgetBadge}
                             </span>
                           ) : remaining <= 0 ? (
                             <span className="shrink-0 inline-flex items-center rounded-full bg-warning/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-warning border border-warning/30">
-                              ໝົດງົບ
+                              {t.tripDetail.budgetExhausted}
                             </span>
                           ) : (
                             <span className="shrink-0 inline-flex items-center rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-                              ຍັງເຫຼືອ
+                              {t.tripDetail.budgetRemaining}
                             </span>
                           )}
                           {hasBreakdown && (
@@ -2025,7 +2024,7 @@ export default function TripDetail() {
                       <div className="flex items-start justify-between gap-3">
                         {/* LEFT: total category budget */}
                         <div className="leading-tight min-w-0">
-                          <span className="block text-[9px] uppercase tracking-wide text-muted-foreground/60 font-semibold">ງົບທັງໝົດ</span>
+                          <span className="block text-[9px] uppercase tracking-wide text-muted-foreground/60 font-semibold">{t.tripDetail.totalBudgetLabel}</span>
                           {(!g.mixedCurrency && g.currency !== "LAK" && g.allocLak > 0) ? (
                             <>
                               <span className="font-num font-semibold tabular-nums text-[13px] block text-foreground/90" data-testid={`cat-budget-${catN}`}>
@@ -2042,7 +2041,7 @@ export default function TripDetail() {
 
                         {/* RIGHT: used + remaining */}
                         <div className="text-right leading-tight shrink-0">
-                          <span className="block text-[9px] uppercase tracking-wide text-muted-foreground/60 font-semibold">ໃຊ້ໄປ</span>
+                          <span className="block text-[9px] uppercase tracking-wide text-muted-foreground/60 font-semibold">{t.tripDetail.spent}</span>
                           {(() => {
                             // Spent figure follows the category's PLAN currency
                             // (e.g. a USD-planned category shows USD), converting
@@ -2132,7 +2131,7 @@ export default function TripDetail() {
                                 const overOrig = overLak * rate;
                                 return (
                                   <span className="flex flex-col items-end leading-tight">
-                                    <span className="text-destructive font-semibold text-[11px]">▲ ເກີນ {fmtFcy(overOrig, g.currency)} {g.currency}</span>
+                                    <span className="text-destructive font-semibold text-[11px]">{t.tripDetail.overBy(`${fmtFcy(overOrig, g.currency)} ${g.currency}`)}</span>
                                     <span className="text-[9px] text-muted-foreground tabular-nums">≈ {formatMoney(overLak)}</span>
                                   </span>
                                 );
@@ -2140,15 +2139,15 @@ export default function TripDetail() {
                               const remainingOrig = remaining * rate;
                               return (
                                 <span className="flex flex-col items-end leading-tight">
-                                  <span className="text-muted-foreground text-[11px]">ເຫຼືອ {fmtFcy(remainingOrig, g.currency)} {g.currency}</span>
+                                  <span className="text-muted-foreground text-[11px]">{t.tripDetail.remainBy(`${fmtFcy(remainingOrig, g.currency)} ${g.currency}`)}</span>
                                   <span className="text-[9px] text-muted-foreground/60 tabular-nums">≈ {formatMoney(remaining)}</span>
                                 </span>
                               );
                             })() : (
                               <span className="text-[10px]">
                                 {isCatOver
-                                  ? <span className="text-destructive font-semibold">▲ ເກີນ {formatMoney(g.spent - g.allocLak)}</span>
-                                  : <span className="text-muted-foreground">ເຫຼືອ {formatMoney(remaining)}</span>}
+                                  ? <span className="text-destructive font-semibold">{t.tripDetail.overBy(formatMoney(g.spent - g.allocLak))}</span>
+                                  : <span className="text-muted-foreground">{t.tripDetail.remainBy(formatMoney(remaining))}</span>}
                               </span>
                             )}
                           </span>
@@ -2177,10 +2176,10 @@ export default function TripDetail() {
                           style={{ color: isCatOver ? "#EF4444" : remaining <= 0 ? "#F59E0B" : undefined }}
                         >
                           {isCatOver
-                            ? "ໃຊ້ເກີນງົບປະມານ"
+                            ? t.tripDetail.statusOverBudget
                             : remaining <= 0
-                              ? "ໃຊ້ງົບໝົດແລ້ວ"
-                              : "ຍັງມີງົບເຫຼືອ"}
+                              ? t.tripDetail.statusExhausted
+                              : t.tripDetail.statusHasRemaining}
                         </span>
                         <span className="text-[9px] text-muted-foreground/60 font-mono tabular-nums">{Math.round(rawPct)}%</span>
                       </div>
@@ -2201,14 +2200,14 @@ export default function TripDetail() {
                       if (isSubCatsError) {
                         return (
                           <div className="mx-4 mb-3 rounded-lg bg-destructive/5 border border-destructive/20 px-3 py-2 flex items-center justify-between gap-3">
-                            <p className="text-xs text-destructive font-medium">ໂຫຼດໝວດໝູ່ຍ່ອຍບໍ່ສຳເລັດ</p>
+                            <p className="text-xs text-destructive font-medium">{t.tripDetail.subCatsLoadFailed}</p>
                             <button
                               type="button"
                               onClick={() => void refetchSubCats()}
                               className="flex items-center gap-1 px-2 py-0.5 rounded-md border border-border bg-card text-xs font-semibold hover:bg-muted transition-colors shrink-0"
                             >
                               <RefreshCw className="w-3 h-3" />
-                              ລອງໃໝ່
+                              {t.common.retry}
                             </button>
                           </div>
                         );
@@ -2237,7 +2236,7 @@ export default function TripDetail() {
                                   <span className="truncate">{sc.name}</span>
                                   {!sc.isActive && (
                                     <span className="shrink-0 inline-flex items-center rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground/70 border border-border">
-                                      ປິດໃຊ້ງານ
+                                      {t.tripDetail.inactive}
                                     </span>
                                   )}
                                 </span>
@@ -2249,7 +2248,7 @@ export default function TripDetail() {
                           })}
                           {uncategorized > 0 && (
                             <div className="flex justify-between items-center py-1">
-                              <span className="text-xs text-muted-foreground italic">ບໍ່ລະບຸໝວດໝູ່</span>
+                              <span className="text-xs text-muted-foreground italic">{t.tripDetail.uncategorized}</span>
                               <span className="text-xs font-num font-semibold tabular-nums">{formatMoney(uncategorized)}</span>
                             </div>
                           )}
@@ -2311,7 +2310,7 @@ export default function TripDetail() {
       <div className="space-y-5">
         <div className="flex items-center justify-between gap-3 pt-1 border-t border-border/40">
           <div className="flex items-center gap-2">
-            <h3 className="text-sm font-bold">ລາຍການຄ່າໃຊ້ຈ່າຍ</h3>
+            <h3 className="text-sm font-bold">{t.tripDetail.expenseList}</h3>
             <RefreshIndicator {...timelineRefresh} />
           </div>
           {canEditExpenses && (
@@ -2321,7 +2320,7 @@ export default function TripDetail() {
               onClick={() => setExpenseModalOpen(true)}
               className="flex items-center gap-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary px-2.5 py-1.5 text-xs font-semibold transition-colors"
             >
-              + ເພີ່ມ
+              + {t.common.add}
             </button>
           )}
         </div>
@@ -2331,10 +2330,10 @@ export default function TripDetail() {
           <div className="space-y-2">
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
               {([
-                { mode: "all", label: "ທັງໝົດ" },
-                { mode: "category", label: "ໝວດ" },
-                { mode: "date", label: "ວັນທີ" },
-                { mode: "receipt", label: "ໃບບິນ" },
+                { mode: "all", label: t.common.all },
+                { mode: "category", label: t.tripDetail.filterCategory },
+                { mode: "date", label: t.tripDetail.filterDate },
+                { mode: "receipt", label: t.tripDetail.filterReceipt },
               ] as { mode: "all" | "category" | "date" | "receipt"; label: string }[]).map((f) => {
                 const active = expFilterMode === f.mode;
                 return (
@@ -2392,7 +2391,7 @@ export default function TripDetail() {
                         : "border-border/50 text-muted-foreground hover:bg-muted/40"
                     }`}
                   >
-                    {d.dayNumber === 0 ? "ກ່ອນເດີນທາງ" : `ມື້ ${d.dayNumber}`}
+                    {d.dayNumber === 0 ? t.tripDetail.beforeTrip : t.tripDetail.dayChip(d.dayNumber)}
                   </button>
                 ))}
               </div>
@@ -2402,8 +2401,8 @@ export default function TripDetail() {
             {expFilterMode === "receipt" && (
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                 {([
-                  { value: "with", label: "ມີໃບບິນ" },
-                  { value: "without", label: "ບໍ່ມີໃບບິນ" },
+                  { value: "with", label: t.tripDetail.withReceipt },
+                  { value: "without", label: t.tripDetail.withoutReceipt },
                 ] as { value: "with" | "without"; label: string }[]).map((opt) => (
                   <button
                     key={opt.value}
@@ -2426,12 +2425,12 @@ export default function TripDetail() {
         {timeline?.length === 0 ? (
           <div className="rounded-xl border border-border/40 bg-card py-12 text-muted-foreground text-sm text-center">
             {canEditExpenses
-              ? "ຍັງບໍ່ມີຄ່າໃຊ້ຈ່າຍ — ກົດ + ດ້ານລຸ່ມຂວາ"
-              : "ບໍ່ມີລາຍການຄ່າໃຊ້ຈ່າຍ"}
+              ? t.tripDetail.noExpensesYet
+              : t.tripDetail.noExpenses}
           </div>
         ) : displayTimeline.length === 0 ? (
           <div className="rounded-xl border border-border/40 bg-card py-12 text-muted-foreground text-sm text-center">
-            ບໍ່ມີລາຍການທີ່ກົງກັບການກັ່ນຕອງ
+            {t.tripDetail.noMatchingFilter}
           </div>
         ) : (
           <div className="space-y-6">
@@ -2461,7 +2460,7 @@ export default function TripDetail() {
                     <div className="flex items-center gap-2">
                       {day.dayNumber === 0 ? (
                         <Badge variant="outline" className="font-bold text-xs text-muted-foreground border-muted-foreground/40">
-                          ຈ່າຍລ່ວງໜ້າ (ກ່ອນເດີນທາງ)
+                          {t.tripDetail.prepaidBeforeTrip}
                         </Badge>
                       ) : (
                         <>
@@ -2473,7 +2472,7 @@ export default function TripDetail() {
                           ) : (
                             <span className="inline-block w-2 h-2 rounded-full shrink-0 bg-muted-foreground/40" />
                           )}
-                          <Badge variant="secondary" className="font-bold text-xs">ມື້ທີ {day.dayNumber}</Badge>
+                          <Badge variant="secondary" className="font-bold text-xs">{t.tripDetail.dayBadge(day.dayNumber)}</Badge>
                           <span className="text-[10px] text-muted-foreground">
                             {format(parseLocalDate(day.date), "dd/MM/yyyy")}
                           </span>
@@ -2559,7 +2558,7 @@ export default function TripDetail() {
                                 <img
                                   data-testid={`receipt-indicator-${exp.id}`}
                                   src={storageUrl(firstAttachment!.fileUrl)}
-                                  alt="ໃບບິນ"
+                                  alt={t.tripDetail.receiptAlt}
                                   className="relative w-full h-full object-cover"
                                   onError={(e) => { (e.currentTarget as HTMLImageElement).style.opacity = "0"; }}
                                 />
@@ -2612,7 +2611,7 @@ export default function TripDetail() {
                                   variant={isDeletedCategory ? "destructive" : "outline"}
                                   className="text-[10px] px-1.5 py-0"
                                 >
-                                  {categoryLabel(exp.categoryId, exp.categoryName)}
+                                  {categoryLabel(exp.categoryId, exp.categoryName, lang)}
                                 </Badge>
                                 {exp.categoryId != null && overBudgetCategoryIds.has(exp.categoryId) && (
                                   <Badge
@@ -2620,7 +2619,7 @@ export default function TripDetail() {
                                     className="text-[10px] px-1.5 py-0 border-destructive/40 text-destructive bg-destructive/10"
                                     data-testid={`expense-over-budget-badge-${exp.id}`}
                                   >
-                                    ເກີນງົບ
+                                    {t.tripDetail.overBudgetBadge}
                                   </Badge>
                                 )}
                                 <Badge
@@ -2632,7 +2631,7 @@ export default function TripDetail() {
                                   }`}
                                   data-testid={`expense-receipt-badge-${exp.id}`}
                                 >
-                                  {hasReceipt ? "ມີໃບບິນ" : "ບໍ່ມີໃບບິນ"}
+                                  {hasReceipt ? t.tripDetail.withReceipt : t.tripDetail.withoutReceipt}
                                 </Badge>
                                 {exp.isAutoGenerated && (
                                   <Badge
@@ -2640,7 +2639,7 @@ export default function TripDetail() {
                                     className="text-[10px] px-1.5 py-0 border-amber-500/40 text-amber-500 flex items-center gap-1"
                                     data-testid={`expense-auto-badge-${exp.id}`}
                                   >
-                                    <Lock className="w-2.5 h-2.5" /> ອັດຕະໂນມັດ
+                                    <Lock className="w-2.5 h-2.5" /> {t.tripDetail.autoGenerated}
                                   </Badge>
                                 )}
                                 {exp.advanceCashSubCategoryId != null && subCatMap.get(exp.advanceCashSubCategoryId) && (
@@ -2656,7 +2655,7 @@ export default function TripDetail() {
                                     variant="outline"
                                     className="text-[10px] px-1.5 py-0 border-blue-500/30 text-blue-400"
                                   >
-                                    ຫ້ອງລວມ: {exp.roomOccupants.length} ຄົນ
+                                    {t.tripDetail.sharedRoom(exp.roomOccupants.length)}
                                   </Badge>
                                 )}
                                 {exp.roomType === "single" && (
@@ -2664,7 +2663,7 @@ export default function TripDetail() {
                                     variant="outline"
                                     className="text-[10px] px-1.5 py-0 border-purple-500/30 text-purple-400"
                                   >
-                                    ຫ້ອງດ່ຽວ
+                                    {t.tripDetail.singleRoom}
                                   </Badge>
                                 )}
                                 {(exp as { recordedByUser?: { userId: number; name: string | null; avatarUrl?: string | null } | null }).recordedByUser ? (
@@ -2678,7 +2677,7 @@ export default function TripDetail() {
                                   </span>
                                 ) : exp.recordedBy ? (
                                   <span className="text-[10px] text-muted-foreground/70">
-                                    ບັນທຶກໂດຍ: {exp.recordedBy}
+                                    {t.tripDetail.recordedBy(exp.recordedBy)}
                                   </span>
                                 ) : null}
                               </div>
@@ -2700,14 +2699,14 @@ export default function TripDetail() {
         <div data-testid="trip-status-history" className="rounded-xl border border-border/50 bg-card p-4 space-y-3">
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 text-muted-foreground shrink-0" />
-            <h3 className="text-sm font-bold">ປະຫວັດສະຖານະ</h3>
+            <h3 className="text-sm font-bold">{t.tripDetail.statusHistory}</h3>
             <div className="ml-auto flex items-center gap-1.5">
               <RefreshIndicator {...historyRefresh} />
             </div>
           </div>
           {isHistoryError && (
             <div role="alert" data-testid="history-error" className="flex items-center justify-between gap-3 rounded-lg bg-destructive/5 border border-destructive/20 px-3 py-2">
-              <p className="text-xs text-destructive font-medium">ໂຫຼດປະຫວັດສະຖານະບໍ່ສຳເລັດ</p>
+              <p className="text-xs text-destructive font-medium">{t.tripDetail.statusHistoryLoadFailed}</p>
               <button
                 type="button"
                 data-testid="history-retry-button"
@@ -2716,7 +2715,7 @@ export default function TripDetail() {
                 className="flex items-center gap-1 px-2 py-1 rounded-md border border-border bg-card text-xs font-semibold hover:bg-muted transition-colors disabled:opacity-60 shrink-0"
               >
                 {isHistoryFetching ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
-                ລອງໃໝ່
+                {t.common.retry}
               </button>
             </div>
           )}
@@ -2725,14 +2724,7 @@ export default function TripDetail() {
               .slice()
               .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
               .map((item, idx, arr) => {
-              const statusLabels: Record<string, string> = {
-                DRAFT:     "ຮ່າງ",
-                ACTIVE:    "ກຳລັງເດີນທາງ",
-                SUBMITTED: "ລໍຖ້າອະນຸມັດ",
-                APPROVED:  "ລໍຖ້າສະສາງ",
-                CLEARED:   "ສະສາງສຳເລັດ",
-                REJECTED:  "ຕ້ອງແກ້ໄຂ",
-              };
+              const statusLabels = t.status.badge;
               const statusColors: Record<string, string> = {
                 DRAFT:     "text-muted-foreground",
                 ACTIVE:    "text-blue-500",
@@ -2779,10 +2771,10 @@ export default function TripDetail() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <UserPlus className="w-4 h-4" />
-              ເຊີນຜູ້ຮ່ວມທຣິບ
+              {t.tripDetail.inviteCollaborator}
             </DialogTitle>
             <DialogDescription>
-              ເລືອກພະນັກງານ ແລ້ວເລືອກສິດທິ EDITOR ຫຼື VIEWER.
+              {t.tripDetail.inviteDialogDesc}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-1">
@@ -2791,12 +2783,12 @@ export default function TripDetail() {
               onValueChange={(v) => setInviteUserId(Number(v))}
             >
               <SelectTrigger>
-                <SelectValue placeholder="ເລືອກພະນັກງານ" />
+                <SelectValue placeholder={t.tripDetail.selectEmployee} />
               </SelectTrigger>
               <SelectContent>
                 {invitableEmployees.length === 0 ? (
                   <div className="px-3 py-2 text-xs text-muted-foreground text-center">
-                    ບໍ່ມີພະນັກງານໃຫ້ເຊີນ
+                    {t.tripDetail.noEmployeesToInvite}
                   </div>
                 ) : (
                   invitableEmployees.map((e) => (
@@ -2816,21 +2808,21 @@ export default function TripDetail() {
                   className={`flex-1 rounded-lg border py-2 text-xs font-semibold transition-colors ${inviteRole === "EDITOR" ? "bg-blue-500/10 text-blue-600 border-blue-500/40 dark:text-blue-400" : "border-border/40 text-muted-foreground hover:bg-muted/30"}`}
                 >
                   <Shield className="w-3 h-3 inline mr-1" />
-                  ດັດແກ້
+                  {t.tripDetail.roleEditor}
                 </button>
                 <button
                   type="button"
                   onClick={() => setInviteRole("VIEWER")}
                   className={`flex-1 rounded-lg border py-2 text-xs font-semibold transition-colors ${inviteRole === "VIEWER" ? "bg-muted text-foreground border-border" : "border-border/40 text-muted-foreground hover:bg-muted/30"}`}
                 >
-                  ເບິ່ງໄດ້
+                  {t.tripDetail.roleViewer}
                 </button>
               </div>
             )}
           </div>
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setInviteDialogOpen(false)} disabled={addCollaboratorMutation.isPending}>
-              ຍົກເລີກ
+              {t.common.cancel}
             </Button>
             <Button
               disabled={!inviteUserId || addCollaboratorMutation.isPending}
@@ -2844,7 +2836,7 @@ export default function TripDetail() {
               ) : (
                 <UserPlus className="w-4 h-4 mr-1.5" />
               )}
-              ເຊີນ
+              {t.tripDetail.invite}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -2873,15 +2865,15 @@ export default function TripDetail() {
       <Dialog open={clearDialogOpen} onOpenChange={setClearDialogOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>ສະສາງການເດີນທາງ</DialogTitle>
+            <DialogTitle>{t.tripDetail.clearTripTitle}</DialogTitle>
             <DialogDescription>
-              ກະລຸນາເລືອກ <span className="font-semibold text-foreground">ວິທີການຈ່າຍເງິນ</span> ເພື່ອສະສາງ (ຈຳເປັນ)
+              {t.tripDetail.clearDialogDescPrefix}<span className="font-semibold text-foreground">{t.tripDetail.paymentMethod}</span>{t.tripDetail.clearDialogDescSuffix}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-muted-foreground">
-                ວິທີການຈ່າຍເງິນ
+                {t.tripDetail.paymentMethod}
               </label>
               <Select
                 value={clearPaymentMethod}
@@ -2893,12 +2885,12 @@ export default function TripDetail() {
                 }}
               >
                 <SelectTrigger data-testid="select-payment-method" className="w-full">
-                  <SelectValue placeholder="ເລືອກວິທີການຈ່າຍເງິນ" />
+                  <SelectValue placeholder={t.tripDetail.selectPaymentMethodPlaceholder} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="CASH">ເງິນສົດ</SelectItem>
-                  <SelectItem value="BANK_TRANSFER">ໂອນທະນາຄານ</SelectItem>
-                  <SelectItem value="SALARY_DEDUCTION">ຫັກຈາກເງິນເດືອນ</SelectItem>
+                  <SelectItem value="CASH">{t.status.payment.CASH}</SelectItem>
+                  <SelectItem value="BANK_TRANSFER">{t.status.payment.BANK_TRANSFER}</SelectItem>
+                  <SelectItem value="SALARY_DEDUCTION">{t.status.payment.SALARY_DEDUCTION}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -2906,11 +2898,11 @@ export default function TripDetail() {
             {clearPaymentMethod === "BANK_TRANSFER" && (
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-muted-foreground">
-                  ເລກອ້າງອີງທະນາຄານ
+                  {t.tripDetail.bankReferenceLabel}
                 </label>
                 <Input
                   data-testid="clear-bank-reference-input"
-                  placeholder="ເຊັ່ນ: TXN123456"
+                  placeholder={t.tripDetail.bankReferencePlaceholder}
                   value={clearBankReference}
                   onChange={(e) => {
                     setClearBankReference(e.target.value);
@@ -2923,11 +2915,11 @@ export default function TripDetail() {
             {clearPaymentMethod === "SALARY_DEDUCTION" && (
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-muted-foreground">
-                  ໝາຍເຫດການຫັກເງິນເດືອນ
+                  {t.tripDetail.salaryDeductionNoteLabel}
                 </label>
                 <Textarea
                   data-testid="clear-payment-note-input"
-                  placeholder="ເຊັ່ນ: ຫັກເດືອນ 06/2026"
+                  placeholder={t.tripDetail.salaryDeductionPlaceholder}
                   className="min-h-[80px]"
                   value={clearPaymentNote}
                   onChange={(e) => {
@@ -2943,18 +2935,18 @@ export default function TripDetail() {
                 data-testid="clear-zero-note"
                 className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground"
               >
-                ເງິນສົດກົງ, ບໍ່ຈຳເປັນຕ້ອງມີການໂອນ
+                {t.tripDetail.cashExactNote}
               </p>
             ) : (
               clearPaymentMethod !== "BANK_TRANSFER" &&
               clearPaymentMethod !== "SALARY_DEDUCTION" && (
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold text-muted-foreground">
-                    ເລກອ້າງອີງ ຫຼື ໝາຍເຫດການຈ່າຍເງິນ
+                    {t.tripDetail.referenceOrNoteLabel}
                   </label>
                   <Input
                     data-testid="clear-reference-input"
-                    placeholder="ເລກອ້າງອີງ ຫຼື ໝາຍເຫດ"
+                    placeholder={t.tripDetail.referenceOrNotePlaceholder}
                     value={clearBankReference}
                     onChange={(e) => {
                       setClearBankReference(e.target.value);
@@ -2980,7 +2972,7 @@ export default function TripDetail() {
               className="flex-1"
               onClick={() => setClearDialogOpen(false)}
             >
-              ຍົກເລີກ
+              {t.common.cancel}
             </Button>
             <Button
               data-testid="btn-confirm-clear"
@@ -2989,7 +2981,7 @@ export default function TripDetail() {
               disabled={isPending}
             >
               <Banknote className="w-4 h-4 mr-1.5" />
-              ຢືນຢັນສະສາງ
+              {t.tripDetail.confirmClear}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -2999,14 +2991,14 @@ export default function TripDetail() {
       <Dialog open={rejectDialogOpen} onOpenChange={setRejectDialogOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>ຕີກັບ / ຍົກເລີກການອະນຸມັດ</DialogTitle>
+            <DialogTitle>{t.tripDetail.rejectDialogTitle}</DialogTitle>
             <DialogDescription>
-              ກະລຸນາໃສ່ <span className="font-semibold text-foreground">ເຫດຜົນໃນການຕີກັບ</span> ເພື່ອໃຫ້ຜູ້ຍື່ນຮູ້ວ່າຕ້ອງແກ້ໄຂຫຍັງ (ຈຳເປັນ)
+              {t.tripDetail.rejectDialogDescPrefix}<span className="font-semibold text-foreground">{t.tripDetail.rejectionReason}</span>{t.tripDetail.rejectDialogDescSuffix}
             </DialogDescription>
           </DialogHeader>
           <Textarea
             data-testid="rejection-note-input"
-            placeholder="ເຊັ່ນ: ໃບບິນບໍ່ຄົບ, ຈຳນວນບໍ່ຖືກຕ້ອງ…"
+            placeholder={t.tripDetail.rejectionNotePlaceholder}
             className="min-h-[100px]"
             value={rejectionNoteInput}
             onChange={(e) => setRejectionNoteInput(e.target.value)}
@@ -3018,7 +3010,7 @@ export default function TripDetail() {
               className="flex-1"
               onClick={() => setRejectDialogOpen(false)}
             >
-              ຍົກເລີກ
+              {t.common.cancel}
             </Button>
             <Button
               data-testid="btn-confirm-reject"
@@ -3028,7 +3020,7 @@ export default function TripDetail() {
               disabled={isPending || rejectionNoteInput.trim() === ""}
             >
               <XCircle className="w-4 h-4 mr-1.5" />
-              ຢືນຢັນຕີກັບ
+              {t.tripDetail.confirmReject}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -3040,17 +3032,17 @@ export default function TripDetail() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <FileText className="w-4 h-4" />
-              ສະຫຼຸບການເດີນທາງ
+              {t.tripDetail.tripSummaryTitle}
             </DialogTitle>
             <DialogDescription>
-              ກວດສອບຍອດສະຫຼຸບກ່ອນສົ່ງໃຫ້ຜູ້ຈັດການ ແລະ ການເງິນ ເພື່ອອະນຸມັດ
+              {t.tripDetail.summaryDialogDesc}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-2.5 py-1">
             {/* Total spend */}
             <div className="flex items-center justify-between rounded-lg border bg-muted/30 px-3.5 py-2.5">
-              <span className="text-sm text-muted-foreground">ຍອດຈ່າຍທັງໝົດ</span>
+              <span className="text-sm text-muted-foreground">{t.tripDetail.totalSpentLabel}</span>
               <span className="text-sm font-num font-extrabold tabular-nums">
                 {formatMoney(trip.totalSpent)}
               </span>
@@ -3059,13 +3051,13 @@ export default function TripDetail() {
             {/* Advance vs actual */}
             <div className="rounded-lg border px-3.5 py-2.5 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-muted-foreground">ເງິນລ່ວງໜ້າ</span>
+                <span className="text-xs text-muted-foreground">{t.tripDetail.advanceCash}</span>
                 <span className="text-sm font-num font-bold tabular-nums">
                   {formatMoney(totalAdvance)}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-xs text-muted-foreground">ຈ່າຍຈິງ</span>
+                <span className="text-xs text-muted-foreground">{t.tripDetail.actualSpent}</span>
                 <span className="text-sm font-num font-bold tabular-nums">
                   {formatMoney(trip.totalSpent)}
                 </span>
@@ -3083,7 +3075,7 @@ export default function TripDetail() {
               onClick={() => setSummarySubmitOpen(false)}
               disabled={isPending}
             >
-              ຍົກເລີກ
+              {t.common.cancel}
             </Button>
             <Button
               data-testid="btn-confirm-summary-submit"
@@ -3092,7 +3084,7 @@ export default function TripDetail() {
               disabled={isPending}
             >
               <SendHorizonal className="w-4 h-4 mr-1.5" />
-              ຢືນຢັນສົ່ງສະຫຼຸບ
+              {t.tripDetail.confirmSummarySubmit}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -3102,21 +3094,20 @@ export default function TripDetail() {
       <AlertDialog open={deleteConfirm} onOpenChange={setDeleteConfirm}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>ລຶບແຜນການເດີນທາງ?</AlertDialogTitle>
+            <AlertDialogTitle>{t.tripDetail.deleteTripTitle}</AlertDialogTitle>
             <AlertDialogDescription>
-              ການລຶບນີ້ຈະລຶບ <span className="font-semibold text-foreground">{trip.tripName}</span>{" "}
-              ພ້ອມລາຍການທັງໝົດ ແລະ ຈະບໍ່ສາມາດກູ້ຄືນໄດ້.
+              {t.tripDetail.deleteTripDescPrefix}<span className="font-semibold text-foreground">{trip.tripName}</span>{t.tripDetail.deleteTripDescSuffix}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>ຍົກເລີກ</AlertDialogCancel>
+            <AlertDialogCancel>{t.common.cancel}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={handleDeleteConfirmed}
               disabled={deleteMutation.isPending}
             >
               <Trash2 className="w-4 h-4 mr-1.5" />
-              ລຶບ
+              {t.common.delete}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -3126,14 +3117,14 @@ export default function TripDetail() {
       <Dialog open={saveTemplateOpen} onOpenChange={setSaveTemplateOpen}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>ບັນທຶກເປັນແມ່ແບບ</DialogTitle>
+            <DialogTitle>{t.tripDetail.saveAsTemplate}</DialogTitle>
             <DialogDescription>
-              ຊື່ໝວດໝູ່ງົບໃນການເດີນທາງນີ້ຈະຖືກບັນທຶກເປັນແມ່ແບບ ເພື່ອໃຊ້ໃນການເດີນທາງຄັ້ງຕໍ່ໄປ.
+              {t.tripDetail.saveTemplateDesc}
             </DialogDescription>
           </DialogHeader>
           <div className="py-2">
             <Input
-              placeholder="ຊື່ແມ່ແບບ"
+              placeholder={t.tripDetail.templateNamePlaceholder}
               value={templateName}
               onChange={(e) => setTemplateName(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && templateName.trim()) handleSaveAsTemplate(); }}
@@ -3143,7 +3134,7 @@ export default function TripDetail() {
           </div>
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setSaveTemplateOpen(false)} disabled={templateSaving}>
-              ຍົກເລີກ
+              {t.common.cancel}
             </Button>
             <Button onClick={handleSaveAsTemplate} disabled={!templateName.trim() || templateSaving}>
               {templateSaving ? (
@@ -3151,7 +3142,7 @@ export default function TripDetail() {
               ) : (
                 <LayoutTemplate className="w-4 h-4 mr-1" />
               )}
-              ບັນທຶກ
+              {t.common.save}
             </Button>
           </DialogFooter>
         </DialogContent>

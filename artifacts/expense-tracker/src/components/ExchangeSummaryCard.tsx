@@ -6,6 +6,7 @@ import {
 } from "@workspace/api-client-react";
 import type { TimelineDay } from "@workspace/api-client-react";
 import { buildTripLedger, fmtLedgerCurrency } from "@/lib/tripLedger";
+import { useI18n } from "@/i18n";
 
 interface ExchangeSummaryCardProps {
   tripId: number;
@@ -27,6 +28,7 @@ export default function ExchangeSummaryCard({
   timeline,
   tripStartDate,
 }: ExchangeSummaryCardProps) {
+  const { t, lang } = useI18n();
   const { data: exchangeData } = useListExchangeLogs(tripId, {
     query: { queryKey: getListExchangeLogsQueryKey(tripId), enabled: !!tripId },
   });
@@ -39,8 +41,9 @@ export default function ExchangeSummaryCard({
         exchangeLogs,
         timeline,
         tripStartDate,
+        locale: lang,
       }),
-    [advanceByCurrency, exchangeLogs, timeline, tripStartDate],
+    [advanceByCurrency, exchangeLogs, timeline, tripStartDate, lang],
   );
 
   if (exchanges.length === 0) return null;
@@ -52,7 +55,7 @@ export default function ExchangeSummaryCard({
     >
       <div className="flex items-center gap-2">
         <ArrowLeftRight className="w-4 h-4 text-sky-500 shrink-0" />
-        <h3 className="text-sm font-bold text-sky-500">ສະຫຼຸບການແລກເງິນ (ຕ່າງປະເທດ)</h3>
+        <h3 className="text-sm font-bold text-sky-500">{t.cards.exchangeSummary.title}</h3>
       </div>
 
       <div className="space-y-2.5">
@@ -70,7 +73,7 @@ export default function ExchangeSummaryCard({
               {/* Amount taken from reserve and exchanged */}
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold text-muted-foreground">
-                  ເອົາເງິນແຮໄປແລກ
+                  {t.cards.exchangeSummary.reserveExchanged}
                 </span>
                 <span
                   data-testid="exchange-summary-out"
@@ -86,7 +89,7 @@ export default function ExchangeSummaryCard({
                 {/* Original currency remaining */}
                 <div>
                   <p className="text-[10px] uppercase tracking-wide font-semibold text-muted-foreground">
-                    {ex.fromCurrency} ຄົງເຫຼືອ
+                    {t.cards.exchangeSummary.remaining(ex.fromCurrency)}
                   </p>
                   <p
                     data-testid="exchange-summary-from-remaining"
@@ -101,7 +104,7 @@ export default function ExchangeSummaryCard({
                 {/* Exchanged currency remaining */}
                 <div className="text-right">
                   <p className="text-[10px] uppercase tracking-wide font-semibold text-muted-foreground">
-                    {ex.toCurrency} ຄົງເຫຼືອ
+                    {t.cards.exchangeSummary.remaining(ex.toCurrency)}
                   </p>
                   <p
                     data-testid="exchange-summary-to-remaining"

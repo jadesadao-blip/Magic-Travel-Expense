@@ -18,6 +18,7 @@ import { useToast } from "@/hooks/use-toast";
 import { parseExpenseExcel, toTripInput, toExpenseInputs } from "@/lib/excelImport";
 import type { ImportParseResult } from "@/lib/excelImport";
 import { useLocation } from "wouter";
+import { useI18n } from "@/i18n";
 
 interface Props {
   open: boolean;
@@ -36,6 +37,7 @@ function fmt(amount: number, currency: string) {
 }
 
 export default function ImportExcelModal({ open, onOpenChange }: Props) {
+  const { t } = useI18n();
   const [step, setStep] = useState<Step>("upload");
   const [parsed, setParsed] = useState<ImportParseResult | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
@@ -69,11 +71,11 @@ export default function ImportExcelModal({ open, onOpenChange }: Props) {
   async function handleFile(file: File) {
     setParseError(null);
     try {
-      const result = await parseExpenseExcel(file);
+      const result = await parseExpenseExcel(file, t.libExcel);
       setParsed(result);
       setStep("preview");
     } catch (e) {
-      setParseError(e instanceof Error ? e.message : "ບໍ່ສາມາດອ່ານໄຟລ໌ໄດ້");
+      setParseError(e instanceof Error ? e.message : t.modalImport.parseFailed);
     }
   }
 
@@ -99,14 +101,14 @@ export default function ImportExcelModal({ open, onOpenChange }: Props) {
       let createdCategories: Array<{ id: number; categoryName: string }>;
 
       if (targetMode === "new") {
-        setImportProgress("ກຳລັງສ້າງການເດີນທາງ…");
+        setImportProgress(t.modalImport.creatingTrip);
         const tripPayload = toTripInput(parsed.meta, parsed.categories);
         const trip = await createTrip.mutateAsync({ data: tripPayload });
         tripId = trip.id;
         createdCategories = trip.categories ?? [];
       } else {
         tripId = parseInt(existingTripId, 10);
-        setImportProgress("ກຳລັງສ້າງໝວດໝູ່…");
+        setImportProgress(t.modalImport.creatingCategories);
         const catResults = await Promise.all(
           parsed.categories.map(c =>
             createCategory.mutateAsync({
@@ -118,12 +120,12 @@ export default function ImportExcelModal({ open, onOpenChange }: Props) {
         createdCategories = catResults.map(c => ({ id: c.id, categoryName: c.categoryName }));
       }
 
-      setImportProgress(`ກຳລັງນຳເຂົ້າລາຍຈ່າຍ (0 / ${parsed.expenses.length})…`);
+      setImportProgress(t.modalImport.importingExpenses(0, parsed.expenses.length));
       const expenseInputs = toExpenseInputs(parsed.expenses, createdCategories);
 
       for (let i = 0; i < expenseInputs.length; i++) {
         await createExpense.mutateAsync({ tripId, data: expenseInputs[i] });
-        setImportProgress(`ກຳລັງນຳເຂົ້າລາຍຈ່າຍ (${i + 1} / ${expenseInputs.length})…`);
+        setImportProgress(t.modalImport.importingExpenses(i + 1, expenseInputs.length));
       }
 
       await queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
@@ -136,8 +138,8 @@ export default function ImportExcelModal({ open, onOpenChange }: Props) {
       }, 1800);
     } catch (e) {
       toast({
-        title: "ນຳເຂົ້າຂໍ້ມູນລົ້ມເຫຼວ",
-        description: e instanceof Error ? e.message : "ເກີດຂໍ້ຜິດພາດ",
+        title: t.modalImport.importFailedTitle,
+        description: e instanceof Error ? e.message : t.modalImport.genericError,
         variant: "destructive",
       });
       setStep("preview");
@@ -156,10 +158,10 @@ export default function ImportExcelModal({ open, onOpenChange }: Props) {
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
             <FileSpreadsheet className="w-5 h-5 text-primary" />
-            ນຳເຂົ້າຂໍ້ມູນຈາກ Excel
+            {t.modalImport.title}
           </DialogTitle>
           <DialogDescription className="text-xs">
-            ຮອງຮັບໄຟລ໌ .xlsx ທີ່ມີໂຄງສ້າງ ງົບ + ສະສາງ ມາດຕະຖານ
+            {t.modalImport.description}
           </DialogDescription>
         </DialogHeader>
 
@@ -190,8 +192,8 @@ export default function ImportExcelModal({ open, onOpenChange }: Props) {
                 <Upload className="w-7 h-7 text-primary" />
               </div>
               <div className="text-center">
-                <p className="font-semibold text-sm">ລາກໄຟລ໌ .xlsx ມາໃສ່ນີ້</p>
-                <p className="text-xs text-muted-foreground mt-1">ຫຼືກົດເພື່ອເລືອກໄຟລ໌</p>
+                <p className="font-semibold text-sm">{t.modalImport.dropPrompt}</p>
+                <p className="text-xs text-muted-foreground mt-1">{t.modalImport.clickToSelect}</p>
               </div>
               <Badge variant="outline" className="text-xs font-mono">.xlsx</Badge>
             </div>
@@ -206,14 +208,14 @@ export default function ImportExcelModal({ open, onOpenChange }: Props) {
 
             <div className="rounded-lg bg-muted/40 p-3 space-y-1.5 text-xs text-muted-foreground">
               <p className="font-semibold text-foreground flex items-center gap-1.5">
-                <Info className="w-3.5 h-3.5" /> ໂຄງສ້າງໄຟລ໌ທີ່ຮອງຮັບ
+                <Info className="w-3.5 h-3.5" /> {t.modalImport.supportedStructure}
               </p>
               <ul className="space-y-1 pl-5 list-disc">
-                <li>ແຖວເທິງ: ຂໍ້ມູນທຣິບ (ຊື່ໂຄງການ, ວັນທີ, ປາຍທາງ)</li>
-                <li>I–V: ໝວດງົບປະມານ (ຂໍ້ V = ເງິນແຮ)</li>
-                <li>VI: ສະສາງລາຍຈ່າຍຕົວຈິງ</li>
-                <li>ຖັນ LAK / USD / CNY / VND ຈະຖືກດຶງອັດຕະໂນມັດ</li>
-                <li>ແຜ່ນ "No Bill" — ຈະ flag ວ່າ ບໍ່ມີໃບບິນ</li>
+                <li>{t.modalImport.structureRow1}</li>
+                <li>{t.modalImport.structureRow2}</li>
+                <li>{t.modalImport.structureRow3}</li>
+                <li>{t.modalImport.structureRow4}</li>
+                <li>{t.modalImport.structureRow5}</li>
               </ul>
             </div>
           </div>
@@ -233,24 +235,24 @@ export default function ImportExcelModal({ open, onOpenChange }: Props) {
             )}
 
             <div className="space-y-1">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ຂໍ້ມູນທຣິບ</p>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t.modalImport.tripInfo}</p>
               <div className="rounded-lg border bg-muted/20 p-3 space-y-1.5 text-sm">
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">ຊື່</span>
+                  <span className="text-muted-foreground">{t.modalImport.nameLabel}</span>
                   <span className="font-semibold truncate max-w-[60%] text-right">{parsed.meta.tripName}</span>
                 </div>
                 {parsed.meta.destination && (
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">ປາຍທາງ</span>
+                    <span className="text-muted-foreground">{t.modalImport.destinationLabel}</span>
                     <span className="font-medium">{parsed.meta.destination}</span>
                   </div>
                 )}
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">ໄລຍະ</span>
+                  <span className="text-muted-foreground">{t.modalImport.rangeLabel}</span>
                   <span className="font-mono text-xs">{parsed.meta.startDate} → {parsed.meta.endDate}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">ສະກຸນຫຼັກ</span>
+                  <span className="text-muted-foreground">{t.modalImport.baseCurrencyLabel}</span>
                   <Badge variant="secondary">{parsed.meta.baseCurrency}</Badge>
                 </div>
               </div>
@@ -258,7 +260,7 @@ export default function ImportExcelModal({ open, onOpenChange }: Props) {
 
             <div className="space-y-1">
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                ໝວດງົບ ({parsed.categories.length})
+                {t.modalImport.budgetCategoriesCount(parsed.categories.length)}
               </p>
               <div className="rounded-lg border divide-y text-sm">
                 {parsed.categories.map((c, i) => (
@@ -280,17 +282,17 @@ export default function ImportExcelModal({ open, onOpenChange }: Props) {
                   <Alert className="border-yellow-400/60 bg-yellow-50 dark:bg-yellow-950/30 py-2.5">
                     <AlertTriangle className="w-4 h-4 text-yellow-500" />
                     <AlertDescription className="text-xs text-yellow-800 dark:text-yellow-300">
-                      <span className="font-semibold">{uncertainCount} ແຖວ</span> ຕ້ອງການກວດສອບດ້ວຍຕົນເອງ — ເບິ່ງ <AlertTriangle className="w-3 h-3 inline text-yellow-500 mx-0.5" /> ໃນລາຍການດ້ານລຸ່ມ
+                      <span className="font-semibold">{t.modalImport.uncertainRows(uncertainCount)}</span> {t.modalImport.uncertainNeedCheckPrefix} <AlertTriangle className="w-3 h-3 inline text-yellow-500 mx-0.5" /> {t.modalImport.uncertainNeedCheckSuffix}
                     </AlertDescription>
                   </Alert>
                 );
               })()}
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                ລາຍຈ່າຍ ({parsed.expenses.length})
+                {t.modalImport.expensesCount(parsed.expenses.length)}
               </p>
               <div className="rounded-lg border divide-y text-sm max-h-56 overflow-y-auto">
                 {parsed.expenses.length === 0 ? (
-                  <p className="text-center text-muted-foreground text-xs py-4">ບໍ່ພົບລາຍຈ່າຍ</p>
+                  <p className="text-center text-muted-foreground text-xs py-4">{t.modalImport.noExpenses}</p>
                 ) : parsed.expenses.map((e, i) => (
                   <div
                     key={i}
@@ -298,7 +300,7 @@ export default function ImportExcelModal({ open, onOpenChange }: Props) {
                   >
                     <div className="flex-shrink-0 w-5 flex items-center justify-center">
                       {e.uncertain ? (
-                        <span title={e.uncertaintyReason ?? "ຕ້ອງການກວດສອບ"}>
+                        <span title={e.uncertaintyReason ?? t.modalImport.needsCheck}>
                           <AlertTriangle className="w-3.5 h-3.5 text-yellow-500" />
                         </span>
                       ) : null}
@@ -323,10 +325,10 @@ export default function ImportExcelModal({ open, onOpenChange }: Props) {
 
             <div className="flex gap-2 pt-1">
               <Button variant="ghost" size="sm" onClick={() => { setParsed(null); setStep("upload"); }} className="flex-1">
-                <X className="w-4 h-4 mr-1" /> ໂຫຼດໃໝ່
+                <X className="w-4 h-4 mr-1" /> {t.modalImport.reload}
               </Button>
               <Button size="sm" onClick={() => setStep("choose")} className="flex-1">
-                ຕໍ່ໄປ <ChevronRight className="w-4 h-4 ml-1" />
+                {t.common.next} <ChevronRight className="w-4 h-4 ml-1" />
               </Button>
             </div>
           </div>
@@ -335,7 +337,7 @@ export default function ImportExcelModal({ open, onOpenChange }: Props) {
         {step === "choose" && parsed && (
           <div className="space-y-5 py-2">
             <p className="text-sm text-muted-foreground">
-              ທ່ານຕ້ອງການເຮັດຫຍັງກັບຂໍ້ມູນທີ່ນຳເຂົ້ານີ້?
+              {t.modalImport.choosePrompt}
             </p>
 
             <div className="space-y-3">
@@ -350,9 +352,9 @@ export default function ImportExcelModal({ open, onOpenChange }: Props) {
                   onChange={() => setTargetMode("new")}
                 />
                 <div>
-                  <p className="font-semibold text-sm">ສ້າງການເດີນທາງໃໝ່</p>
+                  <p className="font-semibold text-sm">{t.modalImport.createNewTrip}</p>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    ສ້າງທຣິບ "{parsed.meta.tripName}" ພ້ອມໝວດ + ລາຍຈ່າຍຄົບ
+                    {t.modalImport.createNewTripDesc(parsed.meta.tripName)}
                   </p>
                 </div>
               </label>
@@ -368,14 +370,14 @@ export default function ImportExcelModal({ open, onOpenChange }: Props) {
                   onChange={() => setTargetMode("existing")}
                 />
                 <div className="flex-1">
-                  <p className="font-semibold text-sm">ເພີ່ມໃສ່ທຣິບທີ່ມີຢູ່ແລ້ວ</p>
+                  <p className="font-semibold text-sm">{t.modalImport.addToExistingTrip}</p>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    ຈະສ້າງໝວດ + ລາຍຈ່າຍໃສ່ທຣິບທີ່ທ່ານເລືອກ
+                    {t.modalImport.addToExistingTripDesc}
                   </p>
                   {targetMode === "existing" && (
                     <Select value={existingTripId} onValueChange={setExistingTripId}>
                       <SelectTrigger className="mt-2 h-8 text-xs">
-                        <SelectValue placeholder="ເລືອກທຣິບ…" />
+                        <SelectValue placeholder={t.modalImport.selectTripPlaceholder} />
                       </SelectTrigger>
                       <SelectContent>
                         {(existingTrips as Trip[]).map(t => (
@@ -393,17 +395,17 @@ export default function ImportExcelModal({ open, onOpenChange }: Props) {
             <Separator />
 
             <div className="rounded-lg bg-muted/40 p-3 text-xs text-muted-foreground space-y-1">
-              <p>ສິ່ງທີ່ຈະຖືກນຳເຂົ້າ:</p>
+              <p>{t.modalImport.whatWillBeImported}</p>
               <ul className="pl-4 list-disc space-y-0.5">
-                <li>{parsed.categories.length} ໝວດງົບ</li>
-                <li>{parsed.expenses.length} ລາຍຈ່າຍ</li>
+                <li>{t.modalImport.summaryCategories(parsed.categories.length)}</li>
+                <li>{t.modalImport.summaryExpenses(parsed.expenses.length)}</li>
                 {parsed.expenses.filter(e => e.isNoBill).length > 0 && (
-                  <li>{parsed.expenses.filter(e => e.isNoBill).length} ລາຍການ No Bill</li>
+                  <li>{t.modalImport.summaryNoBill(parsed.expenses.filter(e => e.isNoBill).length)}</li>
                 )}
                 {parsed.expenses.filter(e => e.uncertain).length > 0 && (
                   <li className="text-yellow-600 dark:text-yellow-400 flex items-center gap-1">
                     <AlertTriangle className="w-3 h-3 inline" />
-                    {parsed.expenses.filter(e => e.uncertain).length} ແຖວຕ້ອງການກວດສອບ — ແກ້ໄຂຫຼັງນຳເຂົ້າໄດ້
+                    {t.modalImport.summaryUncertain(parsed.expenses.filter(e => e.uncertain).length)}
                   </li>
                 )}
               </ul>
@@ -411,7 +413,7 @@ export default function ImportExcelModal({ open, onOpenChange }: Props) {
 
             <div className="flex gap-2">
               <Button variant="ghost" size="sm" onClick={() => setStep("preview")} className="flex-1">
-                ກັບຄືນ
+                {t.common.back}
               </Button>
               <Button
                 size="sm"
@@ -419,7 +421,7 @@ export default function ImportExcelModal({ open, onOpenChange }: Props) {
                 disabled={targetMode === "existing" && !existingTripId}
                 className="flex-1"
               >
-                ນຳເຂົ້າ
+                {t.modalImport.importAction}
               </Button>
             </div>
           </div>
@@ -429,7 +431,7 @@ export default function ImportExcelModal({ open, onOpenChange }: Props) {
           <div className="py-12 flex flex-col items-center gap-4 text-center">
             <Loader2 className="w-10 h-10 animate-spin text-primary" />
             <div>
-              <p className="font-semibold text-sm">ກຳລັງນຳເຂົ້າ…</p>
+              <p className="font-semibold text-sm">{t.modalImport.importing}</p>
               <p className="text-xs text-muted-foreground mt-1">{importProgress}</p>
             </div>
           </div>
@@ -441,8 +443,8 @@ export default function ImportExcelModal({ open, onOpenChange }: Props) {
               <CheckCircle2 className="w-8 h-8 text-green-500" />
             </div>
             <div>
-              <p className="font-semibold text-sm">ນຳເຂົ້າສຳເລັດ!</p>
-              <p className="text-xs text-muted-foreground mt-1">ກຳລັງໄປຫາໜ້າທຣິບ…</p>
+              <p className="font-semibold text-sm">{t.modalImport.importDone}</p>
+              <p className="text-xs text-muted-foreground mt-1">{t.modalImport.redirecting}</p>
             </div>
           </div>
         )}

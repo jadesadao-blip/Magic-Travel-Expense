@@ -34,12 +34,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useQueryClient } from "@tanstack/react-query";
+import { useI18n } from "@/i18n";
+import type { Locale } from "@/i18n";
 
-const ROLE_LABELS: Record<string, { label: string; color: string }> = {
-  EMPLOYEE: { label: "ພະນັກງານ", color: "secondary" },
-  PRESIDENT: { label: "ປະທານ", color: "default" },
-  FINANCE: { label: "ການເງິນ", color: "default" },
-  ADMIN: { label: "Admin", color: "default" },
+const ROLE_COLORS: Record<string, string> = {
+  EMPLOYEE: "secondary",
+  PRESIDENT: "default",
+  FINANCE: "default",
+  ADMIN: "default",
 };
 
 const DEPARTMENTS = [
@@ -57,9 +59,9 @@ const DEPARTMENTS = [
   { value: "Digital studio", label: "Digital studio" },
 ];
 
-const LANGUAGES = [
-  { value: "lo", label: "ລາວ (Lao)" },
-  { value: "en", label: "English" },
+const LANGUAGES: { value: "lo" | "en" }[] = [
+  { value: "lo" },
+  { value: "en" },
 ];
 
 const HONORIFICS = new Set(["mr", "mrs", "ms", "miss", "dr", "prof", "asst", "assoc"]);
@@ -167,6 +169,7 @@ export default function Settings() {
 
   const [language, setLanguage] = useState("lo");
   const [langSaving, setLangSaving] = useState(false);
+  const { t, setLang } = useI18n();
 
   const requestUpload = useRequestUploadUrl();
   const updateMutation = useUpdateCurrentUser();
@@ -222,10 +225,10 @@ export default function Settings() {
       if (!finalizeRes.ok) throw new Error("Avatar finalize failed");
       const updated = await finalizeRes.json();
       queryClient.setQueryData(getGetCurrentUserQueryKey(), updated);
-      toast({ title: "ອັບໂຫຼດສຳເລັດ", description: "ຮູບໂປຣໄຟລ໌ຖືກອັບເດດແລ້ວ" });
+      toast({ title: t.settings.toast.uploadOk, description: t.settings.toast.uploadOkDesc });
     } catch {
       setAvatarPreview(null);
-      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດອັບໂຫຼດຮູບໄດ້" });
+      toast({ variant: "destructive", title: t.settings.toast.error, description: t.settings.toast.uploadFail });
     } finally {
       setAvatarUploading(false);
     }
@@ -235,11 +238,11 @@ export default function Settings() {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith("image/")) {
-      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ກະລຸນາເລືອກໄຟລ໌ຮູບພາບ" });
+      toast({ variant: "destructive", title: t.settings.toast.error, description: t.settings.toast.selectImage });
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
-      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ຮູບພາບຕ້ອງມີຂະໜາດບໍ່ເກີນ 5MB" });
+      toast({ variant: "destructive", title: t.settings.toast.error, description: t.settings.toast.imageTooLarge });
       return;
     }
     if (fileInputRef.current) fileInputRef.current.value = "";
@@ -319,7 +322,7 @@ export default function Settings() {
 
   async function saveProfile() {
     if (!fullName.trim()) {
-      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ກະລຸນາໃສ່ຊື່" });
+      toast({ variant: "destructive", title: t.settings.toast.error, description: t.settings.toast.enterName });
       return;
     }
     setProfileSaving(true);
@@ -333,9 +336,9 @@ export default function Settings() {
         },
       });
       queryClient.setQueryData(getGetCurrentUserQueryKey(), updated);
-      toast({ title: "ບັນທຶກສຳເລັດ", description: "ຂໍ້ມູນໂປຣໄຟລ໌ຖືກອັບເດດແລ້ວ" });
+      toast({ title: t.settings.toast.saveOk, description: t.settings.toast.profileUpdated });
     } catch {
-      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດບັນທຶກໄດ້" });
+      toast({ variant: "destructive", title: t.settings.toast.error, description: t.settings.toast.saveFail });
     } finally {
       setProfileSaving(false);
     }
@@ -343,15 +346,15 @@ export default function Settings() {
 
   async function changePassword() {
     if (!currentPassword || !newPassword || !confirmPassword) {
-      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ກະລຸນາໃສ່ຂໍ້ມູນທຸກຊ່ອງ" });
+      toast({ variant: "destructive", title: t.settings.toast.error, description: t.settings.toast.fillAllFields });
       return;
     }
     if (newPassword !== confirmPassword) {
-      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ລະຫັດຜ່ານໃໝ່ບໍ່ຕົງກັນ" });
+      toast({ variant: "destructive", title: t.settings.toast.error, description: t.settings.toast.passwordMismatch });
       return;
     }
     if (newPassword.length < 8) {
-      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ລະຫັດຜ່ານຕ້ອງມີຢ່າງໜ້ອຍ 8 ຕົວ" });
+      toast({ variant: "destructive", title: t.settings.toast.error, description: t.settings.toast.passwordTooShort });
       return;
     }
     setPasswordSaving(true);
@@ -363,12 +366,12 @@ export default function Settings() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      toast({ title: "ປ່ຽນລະຫັດຜ່ານສຳເລັດ" });
+      toast({ title: t.settings.toast.passwordChanged });
     } catch (err: unknown) {
       const msg =
         (err as { errors?: Array<{ message?: string }> })?.errors?.[0]?.message ??
-        "ລະຫັດຜ່ານປັດຈຸບັນບໍ່ຖືກຕ້ອງ";
-      toast({ variant: "destructive", title: "ຜິດພາດ", description: msg });
+        t.settings.toast.wrongCurrentPassword;
+      toast({ variant: "destructive", title: t.settings.toast.error, description: msg });
     } finally {
       setPasswordSaving(false);
     }
@@ -376,15 +379,16 @@ export default function Settings() {
 
   async function saveLanguage(val: string) {
     setLanguage(val);
+    if (val === "lo" || val === "en") setLang(val as Locale);
     setLangSaving(true);
     try {
       const updated = await updateMutation.mutateAsync({
         data: { languagePreference: val },
       });
       queryClient.setQueryData(getGetCurrentUserQueryKey(), updated);
-      toast({ title: "ບັນທຶກສຳເລັດ", description: "ການຕັ້ງຄ່າພາສາຖືກອັບເດດແລ້ວ" });
+      toast({ title: t.settings.toast.saveOk, description: t.settings.toast.languageUpdated });
     } catch {
-      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດບັນທຶກໄດ້" });
+      toast({ variant: "destructive", title: t.settings.toast.error, description: t.settings.toast.saveFail });
     } finally {
       setLangSaving(false);
     }
@@ -408,14 +412,14 @@ export default function Settings() {
   if (isError) {
     return (
       <div data-testid="settings-error" className="flex flex-col items-center justify-center py-20 gap-3 text-center">
-        <p className="text-sm font-semibold text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+        <p className="text-sm font-semibold text-destructive">{t.settings.loadError}</p>
         <button
           data-testid="settings-retry-button"
           onClick={() => refetch()}
           disabled={isFetching}
           className="text-sm px-4 py-1.5 rounded border border-border hover:bg-muted disabled:opacity-60 disabled:cursor-not-allowed"
         >
-          {isFetching ? "ກຳລັງໂຫຼດ" : "ລອງໃໝ່"}
+          {isFetching ? t.settings.loading : t.settings.retry}
         </button>
       </div>
     );
@@ -423,7 +427,8 @@ export default function Settings() {
 
   if (!user) return null;
 
-  const roleInfo = ROLE_LABELS[user.role] ?? ROLE_LABELS["EMPLOYEE"];
+  const roleColor = ROLE_COLORS[user.role] ?? ROLE_COLORS["EMPLOYEE"];
+  const roleLabel = t.settings.roleLabels[user.role] ?? t.settings.roleLabels["EMPLOYEE"];
   const initials = getInitials(user.fullName || "U");
   const hasPasswordAuth = clerkUser?.passwordEnabled;
 
@@ -431,8 +436,8 @@ export default function Settings() {
     <>
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-10 max-w-lg">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">ໂປຣໄຟລ໌ຂອງຂ້ອຍ</h1>
-        <p className="text-sm text-muted-foreground mt-1">ຂໍ້ມູນສ່ວນຕົວ ແລະ ຕຳແໜ່ງງານ</p>
+        <h1 className="text-2xl font-bold tracking-tight">{t.settings.pageTitle}</h1>
+        <p className="text-sm text-muted-foreground mt-1">{t.settings.pageSubtitle}</p>
       </div>
 
       <div className="flex items-center gap-4">
@@ -473,10 +478,10 @@ export default function Settings() {
             <h2 className="text-lg font-bold truncate">{user.fullName}</h2>
             <Badge
               data-testid="text-user-role"
-              variant={roleInfo.color as "default" | "secondary"}
+              variant={roleColor as "default" | "secondary"}
               className="text-xs"
             >
-              {roleInfo.label}
+              {roleLabel}
             </Badge>
           </div>
           {user.email && (
@@ -488,30 +493,30 @@ export default function Settings() {
               {user.department}
             </p>
           )}
-          <p className="text-xs text-muted-foreground/60 mt-1">ກົດທີ່ຮູບເພື່ອປ່ຽນ</p>
+          <p className="text-xs text-muted-foreground/60 mt-1">{t.settings.tapPhotoToChange}</p>
         </div>
       </div>
 
-      <SectionCard icon={<User className="w-4 h-4" />} title="ຂໍ້ມູນໂປຣໄຟລ໌">
+      <SectionCard icon={<User className="w-4 h-4" />} title={t.settings.profileSection}>
         <div className="space-y-1.5">
-          <Label className="text-xs text-muted-foreground">ຊື່ ແລະ ນາມສະກຸນ *</Label>
+          <Label className="text-xs text-muted-foreground">{t.settings.fullNameLabel}</Label>
           <Input
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
-            placeholder="ຊື່ເຕັມ"
+            placeholder={t.settings.fullNamePlaceholder}
             className="h-9"
           />
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">ຊື່ (ເບິ່ງໄດ້)</Label>
+            <Label className="text-xs text-muted-foreground">{t.settings.firstNameLabel}</Label>
             <div className="h-9 px-3 flex items-center rounded-md border text-sm bg-muted/50 text-muted-foreground truncate">
               {user.firstName || "—"}
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">ນາມສະກຸນ (ເບິ່ງໄດ້)</Label>
+            <Label className="text-xs text-muted-foreground">{t.settings.lastNameLabel}</Label>
             <div className="h-9 px-3 flex items-center rounded-md border text-sm bg-muted/50 text-muted-foreground truncate">
               {user.lastName || "—"}
             </div>
@@ -519,35 +524,35 @@ export default function Settings() {
         </div>
 
         <div className="space-y-1.5">
-          <Label className="text-xs text-muted-foreground">ຊື່ຫຼິ້ນ (ເບິ່ງໄດ້)</Label>
+          <Label className="text-xs text-muted-foreground">{t.settings.nickNameLabel}</Label>
           <div className="h-9 px-3 flex items-center rounded-md border text-sm bg-muted/50 text-muted-foreground truncate">
             {user.nickName || "—"}
           </div>
         </div>
 
         <div className="space-y-1.5">
-          <Label className="text-xs text-muted-foreground">ອີເມລ (ເບິ່ງໄດ້, ແກ້ໄຂບໍ່ໄດ້)</Label>
+          <Label className="text-xs text-muted-foreground">{t.settings.emailLabel}</Label>
           <div className="h-9 px-3 flex items-center rounded-md border text-sm bg-muted/50 text-muted-foreground">
             {user.email || "—"}
           </div>
         </div>
 
         <div className="space-y-1.5">
-          <Label className="text-xs text-muted-foreground">ເບີໂທລະສັບ</Label>
+          <Label className="text-xs text-muted-foreground">{t.settings.phoneLabel}</Label>
           <Input
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            placeholder="ເຊັ່ນ: +856 20 XXXX XXXX"
+            placeholder={t.settings.phonePlaceholder}
             className="h-9"
             type="tel"
           />
         </div>
 
         <div className="space-y-1.5">
-          <Label className="text-xs text-muted-foreground">ພະແນກ</Label>
+          <Label className="text-xs text-muted-foreground">{t.settings.departmentLabel}</Label>
           <Select value={department} onValueChange={setDepartment}>
             <SelectTrigger className="h-9">
-              <SelectValue placeholder="ເລືອກພະແນກ" />
+              <SelectValue placeholder={t.settings.departmentPlaceholder} />
             </SelectTrigger>
             <SelectContent>
               {DEPARTMENTS.map((d) => (
@@ -560,23 +565,23 @@ export default function Settings() {
         </div>
 
         <div className="space-y-1.5">
-          <Label className="text-xs text-muted-foreground">ເພດ (Gender)</Label>
+          <Label className="text-xs text-muted-foreground">{t.settings.genderLabel}</Label>
           <Select value={gender} onValueChange={(v) => setGender(v as "MALE" | "FEMALE" | "UNSPECIFIED")}>
             <SelectTrigger className="h-9">
-              <SelectValue placeholder="ເລືອກເພດ" />
+              <SelectValue placeholder={t.settings.genderPlaceholder} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="MALE">ຊາຍ (Male)</SelectItem>
-              <SelectItem value="FEMALE">ຍິງ (Female)</SelectItem>
-              <SelectItem value="UNSPECIFIED">ບໍ່ລະບຸ (Unspecified)</SelectItem>
+              <SelectItem value="MALE">{t.settings.genderMale}</SelectItem>
+              <SelectItem value="FEMALE">{t.settings.genderFemale}</SelectItem>
+              <SelectItem value="UNSPECIFIED">{t.settings.genderUnspecified}</SelectItem>
             </SelectContent>
           </Select>
         </div>
 
         <div className="space-y-1.5">
-          <Label className="text-xs text-muted-foreground">ລະຫັດພະນັກງານ (ສ້າງໂດຍລະບົບ)</Label>
+          <Label className="text-xs text-muted-foreground">{t.settings.employeeCodeLabel}</Label>
           <div className="h-9 px-3 flex items-center rounded-md border text-sm bg-muted/50 text-muted-foreground font-mono tracking-wide">
-            {user.employeeCode || <span className="italic text-xs font-sans tracking-normal">ຍັງບໍ່ໄດ້ສ້າງ</span>}
+            {user.employeeCode || <span className="italic text-xs font-sans tracking-normal">{t.settings.employeeCodeEmpty}</span>}
           </div>
         </div>
 
@@ -590,30 +595,30 @@ export default function Settings() {
           ) : (
             <Save className="w-4 h-4" />
           )}
-          {profileSaving ? "ກຳລັງບັນທຶກ…" : "ບັນທຶກຂໍ້ມູນ"}
+          {profileSaving ? t.settings.saving : t.settings.saveProfile}
         </Button>
       </SectionCard>
 
-      <SectionCard icon={<Shield className="w-4 h-4" />} title="ຄວາມປອດໄພ">
+      <SectionCard icon={<Shield className="w-4 h-4" />} title={t.settings.securitySection}>
         {hasPasswordAuth ? (
           <>
             <PasswordInput
-              label="ລະຫັດຜ່ານປັດຈຸບັນ"
+              label={t.settings.currentPasswordLabel}
               value={currentPassword}
               onChange={setCurrentPassword}
-              placeholder="ລະຫັດຜ່ານປັດຈຸບັນ"
+              placeholder={t.settings.currentPasswordPlaceholder}
             />
             <PasswordInput
-              label="ລະຫັດຜ່ານໃໝ່"
+              label={t.settings.newPasswordLabel}
               value={newPassword}
               onChange={setNewPassword}
-              placeholder="ຢ່າງໜ້ອຍ 8 ຕົວອັກສອນ"
+              placeholder={t.settings.newPasswordPlaceholder}
             />
             <PasswordInput
-              label="ຢືນຢັນລະຫັດຜ່ານໃໝ່"
+              label={t.settings.confirmPasswordLabel}
               value={confirmPassword}
               onChange={setConfirmPassword}
-              placeholder="ພິມລະຫັດຜ່ານໃໝ່ອີກຄັ້ງ"
+              placeholder={t.settings.confirmPasswordPlaceholder}
             />
             <Button
               className="w-full gap-2"
@@ -626,16 +631,16 @@ export default function Settings() {
               ) : (
                 <Lock className="w-4 h-4" />
               )}
-              {passwordSaving ? "ກຳລັງປ່ຽນ…" : "ປ່ຽນລະຫັດຜ່ານ"}
+              {passwordSaving ? t.settings.changingPassword : t.settings.changePassword}
             </Button>
           </>
         ) : (
           <div className="text-center py-2 space-y-1">
             <p className="text-sm text-muted-foreground">
-              ບັນຊີຂອງທ່ານໃຊ້ການເຂົ້າສູ່ລະບົບຜ່ານ Google ຫຼື OAuth
+              {t.settings.oauthNotice}
             </p>
             <p className="text-xs text-muted-foreground/70">
-              ການປ່ຽນລະຫັດຜ່ານບໍ່ສາມາດໃຊ້ໄດ້ກັບບັນຊີປະເພດນີ້
+              {t.settings.oauthNoticeSub}
             </p>
           </div>
         )}
@@ -644,13 +649,13 @@ export default function Settings() {
 
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-sm font-medium">ສິດທິການເຂົ້າເຖິງ</p>
-            <p className="text-xs text-muted-foreground mt-0.5">ກຳນົດໂດຍຜູ້ດູແລລະບົບ</p>
+            <p className="text-sm font-medium">{t.settings.accessRights}</p>
+            <p className="text-xs text-muted-foreground mt-0.5">{t.settings.accessRightsSub}</p>
           </div>
           <Badge
-            variant={roleInfo.color as "default" | "secondary"}
+            variant={roleColor as "default" | "secondary"}
           >
-            {roleInfo.label}
+            {roleLabel}
             <span className="sr-only">
               {" "}({user.role.charAt(0).toUpperCase() + user.role.slice(1).toLowerCase()})
             </span>
@@ -661,8 +666,8 @@ export default function Settings() {
 
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-sm font-medium">ອອກຈາກລະບົບ</p>
-            <p className="text-xs text-muted-foreground mt-0.5">ສິ້ນສຸດ session ປັດຈຸບັນ</p>
+            <p className="text-sm font-medium">{t.settings.signOut}</p>
+            <p className="text-xs text-muted-foreground mt-0.5">{t.settings.signOutSub}</p>
           </div>
           <Button
             variant="destructive"
@@ -671,14 +676,14 @@ export default function Settings() {
             onClick={() => signOut()}
           >
             <LogOut className="w-4 h-4" />
-            ອອກ
+            {t.settings.signOutShort}
           </Button>
         </div>
       </SectionCard>
 
-      <SectionCard icon={<Globe className="w-4 h-4" />} title="ການຕັ້ງຄ່າ">
+      <SectionCard icon={<Globe className="w-4 h-4" />} title={t.settings.settingsSection}>
         <div className="space-y-1.5">
-          <Label className="text-xs text-muted-foreground">ພາສາ (Language)</Label>
+          <Label className="text-xs text-muted-foreground">{t.settings.languageLabel}</Label>
           <Select
             value={language}
             onValueChange={saveLanguage}
@@ -690,13 +695,13 @@ export default function Settings() {
             <SelectContent>
               {LANGUAGES.map((l) => (
                 <SelectItem key={l.value} value={l.value}>
-                  {l.label}
+                  {l.value === "lo" ? t.settings.langLao : t.settings.langEnglish}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
           <p className="text-xs text-muted-foreground/60">
-            ການຕັ້ງຄ່ານີ້ຈະຖືກບັນທຶກໂດຍອັດຕະໂນມັດ
+            {t.settings.languageAutoSave}
           </p>
         </div>
       </SectionCard>
@@ -713,8 +718,8 @@ export default function Settings() {
         >
           <div className="bg-card rounded-2xl p-6 w-full max-w-xs shadow-xl flex flex-col items-center gap-4">
             <div className="text-center">
-              <h3 className="text-base font-bold">ຕັ້ງຕຳແໜ່ງຮູບໂປຣໄຟລ໌</h3>
-              <p className="text-xs text-muted-foreground mt-0.5">ລາກຮູບເພື່ອປັບຕຳແໜ່ງ</p>
+              <h3 className="text-base font-bold">{t.settings.cropTitle}</h3>
+              <p className="text-xs text-muted-foreground mt-0.5">{t.settings.cropSubtitle}</p>
             </div>
 
             <div
@@ -762,12 +767,12 @@ export default function Settings() {
 
             <div className="flex gap-2 w-full">
               <Button variant="outline" className="flex-1" onClick={closeCropModal} disabled={avatarUploading}>
-                ຍົກເລີກ
+                {t.settings.cancel}
               </Button>
               <Button className="flex-1" onClick={handleCropConfirm} disabled={avatarUploading}>
                 {avatarUploading
                   ? <div className="w-4 h-4 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
-                  : "ຢືນຢັນ"}
+                  : t.settings.confirm}
               </Button>
             </div>
           </div>

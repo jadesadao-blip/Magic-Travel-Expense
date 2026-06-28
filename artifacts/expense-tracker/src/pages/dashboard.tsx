@@ -13,6 +13,8 @@ import {
   BarChart, Bar, XAxis, Tooltip as ReTooltip, ResponsiveContainer,
   PieChart, Pie, Cell,
 } from "recharts";
+import { useI18n } from "@/i18n";
+import { localizeDestination } from "@/constants/destinations";
 
 const formatMoney = (val: number) =>
   new Intl.NumberFormat("en-LA", {
@@ -46,8 +48,6 @@ const CHART_COLORS = [
   "#F59E0B", "#EF4444", "#06B6D4", "#F97316",
 ];
 
-const MONTHS_SHORT = ["ມ.ກ","ກ.ພ","ມ.ນ","ມ.ສ","ພ.ພ","ມ.ຖ","ກ.ລ","ສ.ຫ","ກ.ຍ","ຕ.ລ","ພ.ຈ","ທ.ວ"];
-
 type PersonalAnalytics = {
   ytdTotal: number;
   monthly: { month: number; total: number }[];
@@ -80,26 +80,29 @@ function ChartTooltip({ active, payload, label }: {
 
 type TripFilterStatus = "all" | "ACTIVE" | "SUBMITTED" | "APPROVED" | "CLEARED";
 
-const FILTER_TABS: { label: string; value: TripFilterStatus }[] = [
-  { label: "ທັງໝົດ", value: "all" },
-  { label: "ກຳລັງເດີນທາງ", value: "ACTIVE" },
-  { label: "ລໍຖ້າກວດ", value: "SUBMITTED" },
-  { label: "ອະນຸມັດແລ້ວ", value: "APPROVED" },
-  { label: "ສຳເລັດ", value: "CLEARED" },
+const FILTER_TABS: { key: "all" | "active" | "submitted" | "approved" | "cleared"; value: TripFilterStatus }[] = [
+  { key: "all", value: "all" },
+  { key: "active", value: "ACTIVE" },
+  { key: "submitted", value: "SUBMITTED" },
+  { key: "approved", value: "APPROVED" },
+  { key: "cleared", value: "CLEARED" },
 ];
 
+const STATUS_BADGE_CLS: Record<string, string> = {
+  DRAFT:     "bg-muted/70 text-muted-foreground border-muted-foreground/30",
+  ACTIVE:    "bg-blue-500/10 text-blue-600 border-blue-500/40",
+  SUBMITTED: "bg-orange-500/10 text-orange-600 border-orange-500/40",
+  APPROVED:  "bg-yellow-400/10 text-yellow-600 border-yellow-400/50",
+  CLEARED:   "bg-emerald-500/10 text-emerald-600 border-emerald-500/40",
+  REJECTED:  "bg-destructive/10 text-destructive border-destructive/40",
+};
+
 function StatusBadge({ status }: { status: string }) {
-  const CONFIGS: Record<string, { label: string; cls: string }> = {
-    DRAFT:     { label: "ຮ່າງ",           cls: "bg-muted/70 text-muted-foreground border-muted-foreground/30" },
-    ACTIVE:    { label: "ກຳລັງເດີນທາງ",   cls: "bg-blue-500/10 text-blue-600 border-blue-500/40" },
-    SUBMITTED: { label: "ລໍຖ້າອະນຸມັດ",   cls: "bg-orange-500/10 text-orange-600 border-orange-500/40" },
-    APPROVED:  { label: "ລໍຖ້າສະສາງ",    cls: "bg-yellow-400/10 text-yellow-600 border-yellow-400/50" },
-    CLEARED:   { label: "ສະສາງສຳເລັດ",   cls: "bg-emerald-500/10 text-emerald-600 border-emerald-500/40" },
-    REJECTED:  { label: "ຕ້ອງແກ້ໄຂ",     cls: "bg-destructive/10 text-destructive border-destructive/40" },
-  };
-  const cfg = CONFIGS[status];
-  if (cfg) {
-    return <Badge className={`text-[10px] px-2 py-0.5 font-medium shrink-0 border ${cfg.cls}`}>{cfg.label}</Badge>;
+  const { t } = useI18n();
+  const cls = STATUS_BADGE_CLS[status];
+  const label = t.status.badge[status];
+  if (cls && label) {
+    return <Badge className={`text-[10px] px-2 py-0.5 font-medium shrink-0 border ${cls}`}>{label}</Badge>;
   }
   return <Badge variant="secondary" className="text-[10px] shrink-0">{status}</Badge>;
 }
@@ -115,6 +118,7 @@ export default function Dashboard() {
     query: { queryKey: getListTripsQueryKey() },
   });
   const { user: clerkUser } = useUser();
+  const { t, lang } = useI18n();
 
   const isExec = user?.role === "PRESIDENT" || user?.role === "ADMIN";
 
@@ -184,8 +188,8 @@ export default function Dashboard() {
           <AlertTriangle className="w-6 h-6 text-destructive" />
         </div>
         <div className="space-y-1">
-          <p className="font-semibold">ໂຫຼດຂໍ້ມູນບໍ່ໄດ້</p>
-          <p className="text-sm text-muted-foreground">ກະລຸນາກວດສອບການເຊື່ອມຕໍ່ ຫຼື ລອງໃໝ່</p>
+          <p className="font-semibold">{t.dashboard.loadError}</p>
+          <p className="text-sm text-muted-foreground">{t.dashboard.loadErrorHint}</p>
         </div>
         <button
           data-testid="dashboard-retry-button"
@@ -193,7 +197,7 @@ export default function Dashboard() {
           disabled={summaryFetching}
           className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
         >
-          {summaryFetching ? "ກຳລັງໂຫຼດ" : "ລອງໃໝ່"}
+          {summaryFetching ? t.common.loading : t.common.retry}
         </button>
       </div>
     );
@@ -202,9 +206,9 @@ export default function Dashboard() {
   const avatarUrl = user?.avatarUrl ? `/api/me/avatar` : (clerkUser?.imageUrl ?? null);
   const initials = getInitials(user?.fullName || "U");
   const greeting = user?.fullName
-    ? skipHonorific(user.fullName.trim().split(/\s+/))[0] ?? "ທ່ານ"
-    : "ທ່ານ";
-  const roleLabel = user?.role === "PRESIDENT" ? "ປະທານ" : user?.role === "FINANCE" ? "ການເງິນ" : user?.role === "ADMIN" ? "ຜູ້ດູແລ" : "ພະນັກງານ";
+    ? skipHonorific(user.fullName.trim().split(/\s+/))[0] ?? t.dashboard.fallbackName
+    : t.dashboard.fallbackName;
+  const roleLabel = user?.role === "PRESIDENT" ? t.dashboard.roleLabels.PRESIDENT : user?.role === "FINANCE" ? t.dashboard.roleLabels.FINANCE : user?.role === "ADMIN" ? t.dashboard.roleLabels.ADMIN : t.dashboard.roleLabels.EMPLOYEE;
   const subtitle = [roleLabel, user?.department].filter(Boolean).join(" · ");
 
   const isManager = user?.role === "PRESIDENT" || user?.role === "ADMIN";
@@ -249,7 +253,7 @@ export default function Dashboard() {
             </div>
           )}
           <div className="min-w-0">
-            <p className="text-xs text-muted-foreground leading-none mb-1">ສະບາຍດີ 👋</p>
+            <p className="text-xs text-muted-foreground leading-none mb-1">{t.dashboard.greeting}</p>
             <h2 className="text-base font-bold leading-none truncate">{greeting}</h2>
             {subtitle && (
               <p className="text-xs text-muted-foreground mt-0.5 truncate">{subtitle}</p>
@@ -266,39 +270,39 @@ export default function Dashboard() {
           <div className="flex items-center gap-1.5">
             <Wallet className="w-3 h-3 md:w-4 md:h-4 text-black/70 shrink-0" />
             <span className="text-[10px] md:text-xs font-semibold text-black/70 uppercase tracking-wide truncate">
-              ລໍຖ້າສະສາງ
+              {t.dashboard.cardPendingClear}
             </span>
           </div>
           <div className="text-sm md:text-xl font-num font-bold tabular-nums text-black leading-none truncate">
             {formatMoney(pendingClearanceBalance)}
           </div>
-          <p className="text-[10px] md:text-sm text-black/60 leading-tight truncate">ເງິນແຮທີ່ຍັງບໍ່ໄດ້ສະສາງ</p>
+          <p className="text-[10px] md:text-sm text-black/60 leading-tight truncate">{t.dashboard.cardPendingClearSub}</p>
         </div>
 
         <div className="w-full rounded-xl bg-card border border-border p-3 md:p-5 flex flex-col gap-2 md:gap-3">
           <div className="flex items-center gap-1.5">
             <Plane className="w-3 h-3 md:w-4 md:h-4 text-success shrink-0" />
             <span className="text-[10px] md:text-xs font-semibold text-muted-foreground uppercase tracking-wide truncate">
-              ກຳລັງເດີນທາງ
+              {t.dashboard.cardActive}
             </span>
           </div>
           <div className="text-base md:text-xl font-num font-bold tabular-nums text-foreground leading-none">
             {summary.activeTrips}
           </div>
-          <p className="text-[10px] md:text-sm text-muted-foreground leading-tight">ທຣິບທີ່ດຳເນີນຢູ່</p>
+          <p className="text-[10px] md:text-sm text-muted-foreground leading-tight">{t.dashboard.cardActiveSub}</p>
         </div>
 
         <div className="w-full rounded-xl bg-card border border-border p-3 md:p-5 flex flex-col gap-2 md:gap-3">
           <div className="flex items-center gap-1.5">
             <Clock className="w-3 h-3 md:w-4 md:h-4 text-warning shrink-0" />
             <span className="text-[10px] md:text-xs font-semibold text-muted-foreground uppercase tracking-wide truncate">
-              ລໍຖ້າອະນຸມັດ
+              {t.dashboard.cardPendingApproval}
             </span>
           </div>
           <div className="text-base md:text-xl font-num font-bold tabular-nums text-foreground leading-none">
             {pendingCount}
           </div>
-          <p className="text-[10px] md:text-sm text-muted-foreground leading-tight">ທຣິບລໍຖ້າກວດສອບ</p>
+          <p className="text-[10px] md:text-sm text-muted-foreground leading-tight">{t.dashboard.cardPendingApprovalSub}</p>
         </div>
       </div>
 
@@ -309,7 +313,7 @@ export default function Dashboard() {
               <div className="flex items-center gap-1.5">
                 <AlertTriangle className="w-3 h-3 md:w-4 md:h-4 text-destructive shrink-0" />
                 <span className="text-[10px] md:text-xs font-semibold text-destructive uppercase tracking-wide truncate">
-                  ເກີນງົບ
+                  {t.dashboard.overBudget}
                 </span>
               </div>
               <ChevronRight className="w-3.5 h-3.5 text-destructive/60 shrink-0" />
@@ -317,7 +321,7 @@ export default function Dashboard() {
             <div className="text-base md:text-xl font-num font-bold tabular-nums text-destructive leading-none">
               {summary.tripsWithOverBudget}
             </div>
-            <p className="text-[10px] md:text-sm text-destructive/70 leading-tight">ທຣິບທີ່ເກີນງົບໝວດ — ກົດເພື່ອເບິ່ງ</p>
+            <p className="text-[10px] md:text-sm text-destructive/70 leading-tight">{t.dashboard.overBudgetSub}</p>
           </div>
         </Link>
       )}
@@ -330,10 +334,10 @@ export default function Dashboard() {
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-sm font-bold text-red-400 leading-tight">
-              ຕ້ອງດຳເນີນການ: ມີ {rejectedTrips.length} ທຣິບ{rejectedTrips.length > 1 ? "" : ""} ທີ່ຕ້ອງແກ້ໄຂ
+              {t.dashboard.rejectedHeading(rejectedTrips.length)}
             </p>
             <p className="text-xs text-muted-foreground mt-0.5 mb-3">
-              ກະລຸນາກວດສອບ ແລະ ແກ້ໄຂຂໍ້ມູນທີ່ຖືກປະຕິເສດ
+              {t.dashboard.rejectedSub}
             </p>
             <div className="space-y-2">
               {rejectedTrips.map((trip) => (
@@ -342,7 +346,7 @@ export default function Dashboard() {
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-semibold text-foreground truncate">{trip.tripName}</p>
                       {trip.destination && (
-                        <p className="text-[10px] text-muted-foreground truncate">{trip.destination}</p>
+                        <p className="text-[10px] text-muted-foreground truncate">{localizeDestination(trip.destination, lang)}</p>
                       )}
                     </div>
                     <ChevronRight className="w-3.5 h-3.5 text-red-400 shrink-0" />
@@ -359,7 +363,7 @@ export default function Dashboard() {
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <CheckCircle className="w-4 h-4 text-warning shrink-0" />
-            <h3 className="text-sm font-bold tracking-tight">ລໍຖ້າການອະນຸມັດ</h3>
+            <h3 className="text-sm font-bold tracking-tight">{t.dashboard.approvalQueue}</h3>
             <span className="text-[10px] font-semibold bg-warning/15 text-warning px-2 py-0.5 rounded-full">{pendingApprovalTrips.length}</span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -389,7 +393,7 @@ export default function Dashboard() {
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <Banknote className="w-4 h-4 text-blue-500 shrink-0" />
-            <h3 className="text-sm font-bold tracking-tight">ລໍຖ້າການສະສາງ</h3>
+            <h3 className="text-sm font-bold tracking-tight">{t.dashboard.clearanceQueue}</h3>
             <span className="text-[10px] font-semibold bg-blue-500/15 text-blue-500 px-2 py-0.5 rounded-full">{pendingClearTrips.length}</span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -421,7 +425,7 @@ export default function Dashboard() {
         className="w-full h-12 rounded-xl bg-primary text-black font-bold text-sm flex items-center justify-center gap-2 hover:opacity-90 active:scale-[0.98] transition-all"
       >
         <Plus className="w-5 h-5 shrink-0" strokeWidth={2.5} />
-        ສ້າງແຜນໃໝ່
+        {t.dashboard.createPlan}
       </button>
       <CreateTripModal open={createOpen} onOpenChange={setCreateOpen} />
 
@@ -433,7 +437,7 @@ export default function Dashboard() {
           {/* Section header */}
           <div className="flex items-center gap-2">
             <Crown className="w-4 h-4 text-primary shrink-0" />
-            <h3 className="text-sm font-bold tracking-tight">ສະຖິຕິລວມບໍລິສັດ</h3>
+            <h3 className="text-sm font-bold tracking-tight">{t.dashboard.companyStats}</h3>
             <span className="text-[10px] font-semibold bg-primary/10 text-primary px-2 py-0.5 rounded-full">YTD {currentYear}</span>
             {companyAnalytics && (
               <span className="ml-auto text-xs font-num font-bold text-foreground tabular-nums">
@@ -447,11 +451,11 @@ export default function Dashboard() {
             <div className="rounded-xl bg-card border border-border p-4 space-y-3">
               <div className="flex items-center gap-2">
                 <Users className="w-3.5 h-3.5 text-primary shrink-0" />
-                <p className="text-xs font-bold tracking-tight">ພະນັກງານທີ່ເດີນທາງຫຼາຍທີ່ສຸດ</p>
+                <p className="text-xs font-bold tracking-tight">{t.dashboard.topTravelers}</p>
               </div>
               {isCompanyAnalyticsError ? (
                 <div role="alert" className="flex flex-col items-center gap-2 py-3 text-center">
-                  <p className="text-xs text-destructive font-medium">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+                  <p className="text-xs text-destructive font-medium">{t.dashboard.loadFailed}</p>
                   <button
                     type="button"
                     onClick={() => void refetchCompanyAnalytics()}
@@ -459,7 +463,7 @@ export default function Dashboard() {
                     className="flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border bg-card text-xs font-semibold hover:bg-muted transition-colors disabled:opacity-60"
                   >
                     <RefreshCw className="w-3 h-3" />
-                    ລອງໃໝ່
+                    {t.common.retry}
                   </button>
                 </div>
               ) : !companyAnalytics ? (
@@ -467,22 +471,22 @@ export default function Dashboard() {
                   {[1,2,3,4,5].map(i => <Skeleton key={i} className="h-8 w-full rounded-lg" />)}
                 </div>
               ) : companyAnalytics.topTravelers.length === 0 ? (
-                <p className="text-xs text-muted-foreground text-center py-4">ຍັງບໍ່ມີຂໍ້ມູນ</p>
+                <p className="text-xs text-muted-foreground text-center py-4">{t.dashboard.noData}</p>
               ) : (
                 <div className="space-y-3">
-                  {companyAnalytics.topTravelers.map((t, i) => {
+                  {companyAnalytics.topTravelers.map((trav, i) => {
                     const maxTotal = companyAnalytics.topTravelers[0]?.total ?? 1;
-                    const pct = maxTotal > 0 ? (t.total / maxTotal) * 100 : 0;
+                    const pct = maxTotal > 0 ? (trav.total / maxTotal) * 100 : 0;
                     return (
-                      <div key={t.userId} className="flex items-center gap-2.5">
+                      <div key={trav.userId} className="flex items-center gap-2.5">
                         <span className="w-4 text-[10px] font-bold text-muted-foreground shrink-0 text-right">
                           {i + 1}
                         </span>
                         <div className="flex-1 min-w-0 space-y-1">
                           <div className="flex items-center justify-between gap-1">
-                            <span className="text-xs font-semibold truncate">{t.fullName}</span>
+                            <span className="text-xs font-semibold truncate">{trav.fullName}</span>
                             <span className="text-[10px] font-num font-bold text-primary tabular-nums shrink-0">
-                              {formatMoney(t.total)}
+                              {formatMoney(trav.total)}
                             </span>
                           </div>
                           <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
@@ -503,11 +507,11 @@ export default function Dashboard() {
             <div className="rounded-xl bg-card border border-border p-4 space-y-3">
               <div className="flex items-center gap-2">
                 <BarChart3 className="w-3.5 h-3.5 text-primary shrink-0" />
-                <p className="text-xs font-bold tracking-tight">ລາຍຈ່າຍລວມແຍກຕາມໝວດ</p>
+                <p className="text-xs font-bold tracking-tight">{t.dashboard.spendByCategory}</p>
               </div>
               {isCompanyAnalyticsError ? (
                 <div role="alert" className="flex flex-col items-center gap-2 py-3 text-center">
-                  <p className="text-xs text-destructive font-medium">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+                  <p className="text-xs text-destructive font-medium">{t.dashboard.loadFailed}</p>
                   <button
                     type="button"
                     onClick={() => void refetchCompanyAnalytics()}
@@ -515,13 +519,13 @@ export default function Dashboard() {
                     className="flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border bg-card text-xs font-semibold hover:bg-muted transition-colors disabled:opacity-60"
                   >
                     <RefreshCw className="w-3 h-3" />
-                    ລອງໃໝ່
+                    {t.common.retry}
                   </button>
                 </div>
               ) : !companyAnalytics ? (
                 <Skeleton className="h-44 w-full rounded-lg" />
               ) : companyAnalytics.categories.length === 0 ? (
-                <p className="text-xs text-muted-foreground text-center py-4">ຍັງບໍ່ມີຂໍ້ມູນ</p>
+                <p className="text-xs text-muted-foreground text-center py-4">{t.dashboard.noData}</p>
               ) : (
                 <div className="flex items-center gap-3">
                   <div className="w-[120px] h-[120px] shrink-0">
@@ -565,7 +569,7 @@ export default function Dashboard() {
       <div className="space-y-3">
         <div className="flex items-center gap-2">
           <BarChart3 className="w-4 h-4 text-primary shrink-0" />
-          <h3 className="text-sm font-bold tracking-tight">ສະຖິຕິສ່ວນຕົວ</h3>
+          <h3 className="text-sm font-bold tracking-tight">{t.dashboard.personalStats}</h3>
           <span className="text-[10px] font-semibold bg-primary/10 text-primary px-2 py-0.5 rounded-full">YTD {currentYear}</span>
           {personalAnalytics && (
             <span className="ml-auto text-xs font-num font-bold text-foreground tabular-nums">
@@ -576,10 +580,10 @@ export default function Dashboard() {
 
         {/* Monthly Trend Bar Chart */}
         <div className="rounded-xl bg-card border border-border p-4 space-y-2">
-          <p className="text-xs font-semibold text-muted-foreground">ລາຍຈ່າຍລາຍເດືອນ</p>
+          <p className="text-xs font-semibold text-muted-foreground">{t.dashboard.monthlySpend}</p>
           {isPersonalAnalyticsError ? (
             <div role="alert" data-testid="personal-analytics-error" className="flex flex-col items-center gap-2 py-4 text-center">
-              <p className="text-xs text-destructive font-medium">ໂຫຼດຂໍ້ມູນສະຖິຕິບໍ່ສຳເລັດ</p>
+              <p className="text-xs text-destructive font-medium">{t.dashboard.statsLoadFailed}</p>
               <button
                 type="button"
                 data-testid="personal-analytics-retry"
@@ -588,19 +592,19 @@ export default function Dashboard() {
                 className="flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border bg-card text-xs font-semibold hover:bg-muted transition-colors disabled:opacity-60"
               >
                 <RefreshCw className="w-3 h-3" />
-                ລອງໃໝ່
+                {t.common.retry}
               </button>
             </div>
           ) : !personalAnalytics ? (
             <Skeleton className="h-28 w-full rounded-lg" />
           ) : personalAnalytics.monthly.every((m) => m.total === 0) ? (
-            <p className="text-xs text-muted-foreground text-center py-6">ຍັງບໍ່ມີລາຍຈ່າຍໃນປີນີ້</p>
+            <p className="text-xs text-muted-foreground text-center py-6">{t.dashboard.noSpendThisYear}</p>
           ) : (
             <ResponsiveContainer width="100%" height={110}>
               <BarChart
                 data={personalAnalytics.monthly.map((m) => ({
                   ...m,
-                  label: MONTHS_SHORT[m.month - 1],
+                  label: t.dashboard.monthsShort[m.month - 1],
                 }))}
                 margin={{ top: 4, right: 4, left: 0, bottom: 0 }}
                 barSize={14}
@@ -633,7 +637,7 @@ export default function Dashboard() {
         {/* Category Donut + Legend */}
         {personalAnalytics && personalAnalytics.categories.length > 0 && (
           <div className="rounded-xl bg-card border border-border p-4 space-y-3">
-            <p className="text-xs font-semibold text-muted-foreground">ການໃຊ້ຈ່າຍແຍກຕາມໝວດ</p>
+            <p className="text-xs font-semibold text-muted-foreground">{t.dashboard.personalByCategory}</p>
             <div className="flex items-center gap-4">
               <div className="w-[110px] h-[110px] shrink-0">
                 <ResponsiveContainer width="100%" height="100%">
@@ -678,25 +682,25 @@ export default function Dashboard() {
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-bold tracking-tight flex items-center gap-1.5 min-w-0">
             <TrendingUp className="w-4 h-4 text-primary shrink-0" />
-            <span className="truncate">ລາຍການເດີນທາງ</span>
+            <span className="truncate">{t.dashboard.tripListTitle}</span>
           </h3>
           <Link href="/trips">
-            <span className="text-xs text-muted-foreground hover:text-primary transition-colors cursor-pointer shrink-0">ຈັດການ →</span>
+            <span className="text-xs text-muted-foreground hover:text-primary transition-colors cursor-pointer shrink-0">{t.dashboard.manage}</span>
           </Link>
         </div>
 
         <div className="flex gap-2 overflow-x-auto pb-0.5 scrollbar-none">
-          {FILTER_TABS.map((t) => (
+          {FILTER_TABS.map((ft) => (
             <button
-              key={t.value}
-              onClick={() => setTab(t.value)}
+              key={ft.value}
+              onClick={() => setTab(ft.value)}
               className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
-                tab === t.value
+                tab === ft.value
                   ? "bg-primary text-black"
                   : "bg-card border border-border text-muted-foreground hover:text-foreground"
               }`}
             >
-              {t.label}
+              {t.dashboard.filterTabs[ft.key]}
             </button>
           ))}
         </div>
@@ -706,9 +710,9 @@ export default function Dashboard() {
             <div className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center mb-3">
               <Plane className="w-7 h-7 text-primary" />
             </div>
-            <p className="font-semibold text-sm mb-1">ຍັງບໍ່ມີລາຍການ</p>
+            <p className="font-semibold text-sm mb-1">{t.dashboard.emptyList}</p>
             <p className="text-xs text-muted-foreground">
-              ກົດ "ສ້າງແຜນໃໝ່" ດ້ານເທິງ ເພື່ອເລີ່ມຕົ້ນ
+              {t.dashboard.emptyListHint}
             </p>
           </div>
         ) : (
@@ -734,7 +738,7 @@ export default function Dashboard() {
                           {trip.destination && (
                             <div className="flex items-center gap-1.5 mt-1 text-muted-foreground">
                               <MapPin className="w-3 h-3 shrink-0" />
-                              <span className="text-xs truncate">{trip.destination}</span>
+                              <span className="text-xs truncate">{localizeDestination(trip.destination, lang)}</span>
                             </div>
                           )}
                         </div>
@@ -750,8 +754,8 @@ export default function Dashboard() {
 
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs text-muted-foreground uppercase tracking-wide">ໃຊ້ຈ່າຍ</span>
-                          <span className="text-xs text-muted-foreground uppercase tracking-wide">ງົບ</span>
+                          <span className="text-xs text-muted-foreground uppercase tracking-wide">{t.dashboard.cardSpent}</span>
+                          <span className="text-xs text-muted-foreground uppercase tracking-wide">{t.dashboard.cardBudget}</span>
                         </div>
                         <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
                           <div

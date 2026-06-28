@@ -5,6 +5,8 @@ import { useGetCurrentUser, useListTrips, getListTripsQueryKey } from "@workspac
 import type { Trip } from "@workspace/api-client-react";
 import AdminLayout from "./AdminLayout";
 import NotificationBell from "./NotificationBell";
+import LanguageToggle from "@/components/LanguageToggle";
+import { useI18n } from "@/i18n";
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -23,6 +25,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
 
 function TopNavLayout({ children }: AppLayoutProps) {
   const [location] = useLocation();
+  const { t } = useI18n();
   const { data: user } = useGetCurrentUser();
   const isManager = user?.role === "PRESIDENT" || user?.role === "ADMIN";
   const canSeeAdvancesLedger =
@@ -38,37 +41,37 @@ function TopNavLayout({ children }: AppLayoutProps) {
     : 0;
 
   const navItems = [
-    { href: "/dashboard", label: "ໜ້າຫຼັກ", icon: LayoutDashboard },
-    { href: "/trips", label: "ການເດີນທາງ", icon: Plane },
+    { href: "/dashboard", label: t.nav.home, icon: LayoutDashboard },
+    { href: "/trips", label: t.nav.trips, icon: Plane },
     ...(isManager
-      ? [{ href: "/approvals", label: "ການອະນຸມັດ", icon: ClipboardCheck, badge: pendingApprovalCount }]
+      ? [{ href: "/approvals", label: t.nav.approvals, icon: ClipboardCheck, badge: pendingApprovalCount }]
       : []),
     ...(canSeeAdvancesLedger
-      ? [{ href: "/advances", label: "ຜູ້ເບີກ", icon: Wallet }]
+      ? [{ href: "/advances", label: t.nav.advances, icon: Wallet }]
       : []),
     ...(canBatchExport
       ? [
-          { href: "/batch-export", label: "Export", icon: FileDown },
-          { href: "/finance/export", label: "Excel", icon: FileSpreadsheet },
+          { href: "/batch-export", label: t.nav.exportBatch, icon: FileDown },
+          { href: "/finance/export", label: t.nav.exportExcel, icon: FileSpreadsheet },
         ]
       : []),
-    { href: "/settings", label: "ຕັ້ງຄ່າ", icon: SettingsIcon },
+    { href: "/settings", label: t.nav.settings, icon: SettingsIcon },
     ...(user?.role === "ADMIN"
       ? [
-          { href: "/admin/categories", label: "ໝວດໝູ່", icon: ShieldCheck },
-          { href: "/admin/users", label: "ຜູ້ໃຊ້", icon: Users },
-          { href: "/admin/levels", label: "ລະດັບ", icon: Layers },
-          { href: "/admin/advance-cash", label: "ເງິນແຮ", icon: Tag },
-          { href: "/admin/templates", label: "ແມ່ແບບ", icon: LayoutTemplate },
-          { href: "/admin/company-settings", label: "ຕັ້ງຄ່າລະບົບ", icon: ShieldCheck },
-          { href: "/admin/deleted", label: "ລຶບແລ້ວ", icon: Trash2 },
+          { href: "/admin/categories", label: t.nav.categories, icon: ShieldCheck },
+          { href: "/admin/users", label: t.nav.users, icon: Users },
+          { href: "/admin/levels", label: t.nav.levels, icon: Layers },
+          { href: "/admin/advance-cash", label: t.nav.advanceCash, icon: Tag },
+          { href: "/admin/templates", label: t.nav.templates, icon: LayoutTemplate },
+          { href: "/admin/company-settings", label: t.nav.companySettings, icon: ShieldCheck },
+          { href: "/admin/deleted", label: t.nav.deleted, icon: Trash2 },
         ]
       : []),
     ...(user?.role === "SUPER_ADMIN"
       ? [
-          { href: "/admin/allowances", label: "ອັດຕາ", icon: TableProperties },
-          { href: "/admin/company-settings", label: "ຕັ້ງຄ່າລະບົບ", icon: ShieldCheck },
-          { href: "/admin/deleted", label: "ລຶບແລ້ວ", icon: Trash2 },
+          { href: "/admin/allowances", label: t.nav.rates, icon: TableProperties },
+          { href: "/admin/company-settings", label: t.nav.companySettings, icon: ShieldCheck },
+          { href: "/admin/deleted", label: t.nav.deleted, icon: Trash2 },
         ]
       : []),
   ];
@@ -104,10 +107,16 @@ function TopNavLayout({ children }: AppLayoutProps) {
             );
           })}
         </nav>
-        <div className="ml-auto flex items-center">
+        <div className="ml-auto flex items-center gap-2">
+          <LanguageToggle />
           <NotificationBell />
         </div>
       </header>
+
+      {/* Mobile top bar - language toggle reachable without leaving the page */}
+      <div className="md:hidden flex items-center justify-end h-12 px-4 border-b bg-card">
+        <LanguageToggle />
+      </div>
 
       {/* Main Content */}
       <main className="flex-1 overflow-y-auto pb-20 md:pb-0">

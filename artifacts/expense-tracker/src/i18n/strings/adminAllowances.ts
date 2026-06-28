@@ -1,0 +1,36 @@
+/** adminAllowances UI copy. Filled by i18n conversion. */
+export const adminAllowancesLo = {
+  pageTitle: "ຕັ້ງຄ່າອັດຕາເບີກຈ່າຍ",
+  adminOnly: "ສຳລັບ Admin / Super Admin ເທົ່ານັ້ນ",
+  footerNote: "ຄ່າດ່ຽວກິນ (per diem) ແລະ ທີ່ພັກ ຈະຖືກນຳໃຊ້ໃນການຄຳນວນ Budget ອັດຕະໂນມັດ",
+  tabDomestic: "ພາຍໃນປະເທດ (LAK)",
+  tabOverseas: "ຕ່າງປະເທດ (USD)",
+  colLevel: "ລະດັບ",
+  colPosition: "ຕຳແໜ່ງ",
+  colMeal: "ຄ່າກິນ (LAK)",
+  colAccommodation: "ຄ່າທີ່ພັກ (LAK)",
+  colCountry: "ປະເທດ",
+  overseasNote: "ຄ່າກິນ (USD) — ຄ່າທີ່ພັກຕ່າງປະເທດ: ຜູ້ໃຊ້ປ້ອນຄູ່ (manual input)",
+  invalidValue: "ຄ່າບໍ່ຖືກຕ້ອງ",
+  levelInvalid: (lvl: number) => `ຄ່າ Level ${lvl} ບໍ່ຖືກຕ້ອງ`,
+  saveFailed: "ບັນທຶກບໍ່ສຳເລັດ",
+  ratesSaved: "ບັນທຶກອັດຕາສຳເລັດ",
+};
+export type AdminAllowancesStrings = typeof adminAllowancesLo;
+export const adminAllowancesEn: AdminAllowancesStrings = {
+  pageTitle: "Allowance Rate Settings",
+  adminOnly: "For Admin / Super Admin only",
+  footerNote: "Per diem and accommodation rates are used in automatic budget calculation",
+  tabDomestic: "Domestic (LAK)",
+  tabOverseas: "Overseas (USD)",
+  colLevel: "Level",
+  colPosition: "Position",
+  colMeal: "Meal (LAK)",
+  colAccommodation: "Accommodation (LAK)",
+  colCountry: "Country",
+  overseasNote: "Meal (USD) — overseas accommodation: manual input by user",
+  invalidValue: "Invalid value",
+  levelInvalid: (lvl: number) => `Level ${lvl} value is invalid`,
+  saveFailed: "Save failed",
+  ratesSaved: "Rates saved",
+};

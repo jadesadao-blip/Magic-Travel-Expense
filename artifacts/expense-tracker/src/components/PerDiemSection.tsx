@@ -17,6 +17,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useI18n } from "@/i18n";
 
 interface PerDiemSectionProps {
   tripId: number;
@@ -28,6 +29,7 @@ function formatMoney(val: number) {
 
 export default function PerDiemSection({ tripId }: PerDiemSectionProps) {
   const { toast } = useToast();
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const [expandedUsers, setExpandedUsers] = useState<Set<string>>(new Set());
   const [editingRecord, setEditingRecord] = useState<number | null>(null);
@@ -47,15 +49,15 @@ export default function PerDiemSection({ tripId }: PerDiemSectionProps) {
     try {
       const result = await generateMutation.mutateAsync({ tripId });
       toast({
-        title: "ສ້າງຂໍ້ມູນ per diem ສຳເລັດ",
-        description: `ສ້າງ ${result.generated} ລາຍການ`,
+        title: t.cardPerDiem.generateSuccessTitle,
+        description: t.cardPerDiem.generateSuccessDesc(result.generated),
       });
       await invalidate();
     } catch {
       toast({
         variant: "destructive",
-        title: "ຜິດພາດ",
-        description: "ບໍ່ສາມາດສ້າງ per diem ໄດ້",
+        title: t.common.errorTitle,
+        description: t.cardPerDiem.generateFailDesc,
       });
     }
   };
@@ -70,8 +72,8 @@ export default function PerDiemSection({ tripId }: PerDiemSectionProps) {
     } catch {
       toast({
         variant: "destructive",
-        title: "ຜິດພາດ",
-        description: "ບໍ່ສາມາດອັບເດດໄດ້",
+        title: t.common.errorTitle,
+        description: t.cardPerDiem.updateFailDesc,
       });
     }
   };
@@ -79,7 +81,7 @@ export default function PerDiemSection({ tripId }: PerDiemSectionProps) {
   const handleSaveRate = async (recordId: number) => {
     const rate = parseFloat(editRate);
     if (isNaN(rate) || rate < 0) {
-      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ອັດຕາຕ້ອງເປັນຕົວເລກ >= 0" });
+      toast({ variant: "destructive", title: t.common.errorTitle, description: t.cardPerDiem.rateInvalidDesc });
       return;
     }
     try {
@@ -87,7 +89,7 @@ export default function PerDiemSection({ tripId }: PerDiemSectionProps) {
       setEditingRecord(null);
       await invalidate();
     } catch {
-      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດອັບເດດໄດ້" });
+      toast({ variant: "destructive", title: t.common.errorTitle, description: t.cardPerDiem.updateFailDesc });
     }
   };
 
@@ -114,8 +116,8 @@ export default function PerDiemSection({ tripId }: PerDiemSectionProps) {
       <div className="space-y-3" data-testid="per-diem-error">
         <h3 className="font-bold">Per Diem</h3>
         <div className="bg-destructive/10 border border-destructive/30 rounded-xl p-4 text-center">
-          <p className="text-sm text-destructive font-medium">ໂຫຼດຂໍ້ມູນ per diem ບໍ່ສຳເລັດ</p>
-          <p className="text-xs text-muted-foreground mt-1">ກະລຸນາລອງໃໝ່ພາຍຫຼັງ</p>
+          <p className="text-sm text-destructive font-medium">{t.cardPerDiem.loadFailTitle}</p>
+          <p className="text-xs text-muted-foreground mt-1">{t.cardPerDiem.loadFailHint}</p>
           <Button
             size="sm"
             variant="outline"
@@ -123,7 +125,7 @@ export default function PerDiemSection({ tripId }: PerDiemSectionProps) {
             className="mt-3 h-7 text-xs"
             data-testid="per-diem-retry-button"
           >
-            ລອງໃໝ່
+            {t.common.retry}
           </Button>
         </div>
       </div>
@@ -154,21 +156,21 @@ export default function PerDiemSection({ tripId }: PerDiemSectionProps) {
             ) : (
               <RefreshCw className="w-3 h-3" />
             )}
-            {hasRecords ? "ສ້າງໃໝ່" : "ສ້າງ Per Diem"}
+            {hasRecords ? t.cardPerDiem.regenerate : t.cardPerDiem.generate}
           </Button>
         )}
       </div>
 
       {!data.enabled && (
         <div className="bg-muted/50 rounded-xl border border-border/50 p-4 text-center">
-          <p className="text-sm text-muted-foreground">Per diem ຖືກປິດໃຊ້ງານສຳລັບການເດີນທາງນີ້</p>
+          <p className="text-sm text-muted-foreground">{t.cardPerDiem.disabled}</p>
         </div>
       )}
 
       {data.enabled && !hasRecords && (
         <div className="bg-muted/50 rounded-xl border border-border/50 p-4 text-center">
-          <p className="text-sm text-muted-foreground mb-2">ຍັງບໍ່ມີຂໍ້ມູນ per diem</p>
-          <p className="text-xs text-muted-foreground">ກົດ "ສ້າງ Per Diem" ເພື່ອຄິດໄລ່ຕາມລະດັບພະນັກງານ</p>
+          <p className="text-sm text-muted-foreground mb-2">{t.cardPerDiem.empty}</p>
+          <p className="text-xs text-muted-foreground">{t.cardPerDiem.emptyHint}</p>
         </div>
       )}
 
@@ -178,7 +180,7 @@ export default function PerDiemSection({ tripId }: PerDiemSectionProps) {
           <div className="bg-primary/5 border border-primary/20 rounded-xl p-4 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <UserCheck className="w-4 h-4 text-primary" />
-              <span className="text-sm font-medium">ລວມ Per Diem</span>
+              <span className="text-sm font-medium">{t.cardPerDiem.totalLabel}</span>
             </div>
             <span className="font-num font-bold tabular-nums text-primary" data-testid="per-diem-total">
               {formatMoney(data.totalLak)}
@@ -211,7 +213,7 @@ export default function PerDiemSection({ tripId }: PerDiemSectionProps) {
                       )}
                       <span className="text-sm font-medium">{user.userName}</span>
                       <span className="text-xs text-muted-foreground">
-                        ({user.records.length} ມື້)
+                        {t.cardPerDiem.dayCount(user.records.length)}
                       </span>
                     </div>
                     <span className="font-num font-bold tabular-nums text-sm">
@@ -223,10 +225,10 @@ export default function PerDiemSection({ tripId }: PerDiemSectionProps) {
                   {isExpanded && (
                     <div className="border-t border-border/30">
                       <div className="px-4 py-1 bg-muted/20 grid grid-cols-[1fr_auto_auto_auto] gap-2 text-xs text-muted-foreground font-medium uppercase tracking-wide">
-                        <span>ວັນທີ</span>
-                        <span className="text-center">ເຄິ່ງວັນ</span>
-                        <span className="text-right">ອັດຕາ (₭)</span>
-                        <span className="text-right">ຈຳນວນ</span>
+                        <span>{t.cardPerDiem.colDate}</span>
+                        <span className="text-center">{t.cardPerDiem.colHalfDay}</span>
+                        <span className="text-right">{t.cardPerDiem.colRate}</span>
+                        <span className="text-right">{t.cardPerDiem.colAmount}</span>
                       </div>
                       {user.records.map((rec) => {
                         const isEditing = editingRecord === rec.id;
@@ -260,7 +262,7 @@ export default function PerDiemSection({ tripId }: PerDiemSectionProps) {
                               ) : rec.isHalfDay ? (
                                 "½"
                               ) : (
-                                "ເຕັມ"
+                                t.cardPerDiem.fullDay
                               )}
                             </button>
 
@@ -289,14 +291,14 @@ export default function PerDiemSection({ tripId }: PerDiemSectionProps) {
                                   {patchMutation.isPending ? (
                                     <Loader2 className="w-3 h-3 animate-spin" />
                                   ) : (
-                                    "ບັນທຶກ"
+                                    t.common.save
                                   )}
                                 </button>
                                 <button
                                   className="text-xs text-muted-foreground"
                                   onClick={() => setEditingRecord(null)}
                                 >
-                                  ຍົກເລີກ
+                                  {t.common.cancel}
                                 </button>
                               </div>
                             ) : (

@@ -9,6 +9,7 @@ import { parseLocalDate } from "@/lib/date";
 import { CheckCircle, MapPin, Calendar, User, FileX, Loader2 } from "lucide-react";
 import { useLastRefreshed } from "@/hooks/use-refetch-indicator";
 import { RefreshIndicator } from "@/components/RefreshIndicator";
+import { useI18n } from "@/i18n";
 
 const formatMoney = (val: number) =>
   new Intl.NumberFormat("en-LA", {
@@ -20,6 +21,7 @@ const formatMoney = (val: number) =>
     .replace("LAK", "₭");
 
 export default function ApprovalsPage() {
+  const { t } = useI18n();
   const { data: tripsPage, isLoading, isError, isFetching, dataUpdatedAt, refetch } = useListTrips(undefined, {
     query: { queryKey: getListTripsQueryKey(), refetchInterval: 30_000 },
   });
@@ -49,9 +51,9 @@ export default function ApprovalsPage() {
         <div className="w-16 h-16 rounded-full bg-destructive/10 flex items-center justify-center mb-4">
           <FileX className="w-8 h-8 text-destructive" />
         </div>
-        <h3 className="text-base font-bold mb-1.5 text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</h3>
+        <h3 className="text-base font-bold mb-1.5 text-destructive">{t.common.loadFailed}</h3>
         <p className="text-sm text-muted-foreground max-w-xs">
-          ເກີດຄວາມຜິດພາດໃນການດຶງຂໍ້ມູນລາຍການ. ກະລຸນາລອງໃໝ່ອີກຄັ້ງ.
+          {t.pages.approvals.fetchError}
         </p>
         <Button
           variant="outline"
@@ -64,10 +66,10 @@ export default function ApprovalsPage() {
           {isFetching ? (
             <>
               <Loader2 className="w-3 h-3 animate-spin mr-1.5" />
-              ກຳລັງໂຫຼດ…
+              {`${t.common.loading}…`}
             </>
           ) : (
-            "ລອງໃໝ່"
+            t.common.retry
           )}
         </Button>
       </div>
@@ -80,9 +82,9 @@ export default function ApprovalsPage() {
       {/* Header */}
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">ການອະນຸມັດ</h1>
+          <h1 className="text-2xl font-bold tracking-tight">{t.pages.approvals.title}</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            {submittedTrips.length} ລາຍການລໍຖ້າການອະນຸມັດ
+            {t.pages.approvals.pendingCount(submittedTrips.length)}
           </p>
         </div>
         <RefreshIndicator {...refreshIndicator} />
@@ -93,9 +95,9 @@ export default function ApprovalsPage() {
           <div className="w-16 h-16 rounded-full bg-success/10 flex items-center justify-center mb-4">
             <CheckCircle className="w-8 h-8 text-success" />
           </div>
-          <h3 className="text-base font-bold mb-1.5">ບໍ່ມີລາຍການລໍຖ້າ</h3>
+          <h3 className="text-base font-bold mb-1.5">{t.pages.approvals.emptyTitle}</h3>
           <p className="text-sm text-muted-foreground max-w-xs">
-            ທຸກລາຍການຖືກດຳເນີນການແລ້ວ.
+            {t.pages.approvals.emptySubtitle}
           </p>
         </div>
       ) : (
@@ -122,7 +124,7 @@ export default function ApprovalsPage() {
                     </div>
                     <div className="text-right shrink-0">
                       <p className="text-sm font-num font-bold tabular-nums">{formatMoney(trip.totalBudget ?? 0)}</p>
-                      <p className="text-[10px] text-muted-foreground mt-0.5">ງົບທັງໝົດ</p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">{t.pages.approvals.totalBudget}</p>
                     </div>
                   </div>
 
@@ -142,7 +144,7 @@ export default function ApprovalsPage() {
                     </span>
                     {trip.createdAt && (
                       <span className="text-[10px] text-muted-foreground shrink-0">
-                        ຍື່ນ: {format(new Date(trip.createdAt), "dd/MM/yyyy")}
+                        {t.pages.approvals.submittedOn(format(new Date(trip.createdAt), "dd/MM/yyyy"))}
                       </span>
                     )}
                   </div>

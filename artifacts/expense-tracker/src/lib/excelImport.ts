@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx";
 import type { CategoryInput, ExpenseInput, ExchangeRate } from "@workspace/api-client-react";
 import { parseLocalDate } from "./date";
+import { libExcelLo, type LibExcelStrings } from "@/i18n/strings/libExcel";
 
 export interface ParsedTripMeta {
   tripName: string;
@@ -184,14 +185,15 @@ function scanRightForNumber(row: string[], startCol: number): number | null {
   return null;
 }
 
-export async function parseExpenseExcel(file: File): Promise<ImportParseResult> {
+export async function parseExpenseExcel(
+  file: File,
+  msg: LibExcelStrings = libExcelLo,
+): Promise<ImportParseResult> {
   const warnings: string[] = [];
 
   const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
   if (isPdf) {
-    throw new Error(
-      "ໄຟລ໌ PDF ບໍ່ສາມາດ parse ຄ່າໃຊ້ຈ່າຍໄດ້ອັດຕະໂນມັດ — ກະລຸນາສົ່ງໄຟລ໌ .xlsx ທີ່ສ້າງຈາກ Excel"
-    );
+    throw new Error(msg.pdfNotSupported);
   }
 
   const buffer = await file.arrayBuffer();
@@ -204,7 +206,7 @@ export async function parseExpenseExcel(file: File): Promise<ImportParseResult> 
   const ws = wb.Sheets[sheetName];
   const rawRows: unknown[][] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
 
-  if (rawRows.length === 0) throw new Error("ໄຟລ໌ Excel ຫວ່າງເປົ່າ — ບໍ່ພົບຂໍ້ມູນ");
+  if (rawRows.length === 0) throw new Error(msg.emptyFile);
 
   const allText = rawRows.flat().map(c => String(c ?? "").trim()).filter(Boolean);
   const metaRows = rawRows.slice(0, Math.min(10, rawRows.length));
@@ -242,7 +244,7 @@ export async function parseExpenseExcel(file: File): Promise<ImportParseResult> 
   const { headerRowIdx, colIdx, remarkColIdx, nameColIdx, amountColIdx, genericCurrencyColIdx } = findCurrencyColumns(rawRows);
 
   if (headerRowIdx === -1) {
-    warnings.push("ບໍ່ພົບຄໍລຳສະກຸນເງິນ (LAK/CNY/USD) — ຈະໃຊ້ການຄາດເດົາ");
+    warnings.push(msg.noCurrencyColumn);
   }
 
   const categories: ParsedCategory[] = [];
@@ -322,7 +324,7 @@ export async function parseExpenseExcel(file: File): Promise<ImportParseResult> 
               remark: remark || undefined,
               categoryHint: currentCategoryHint,
               uncertain: true,
-              uncertaintyReason: "ໃຊ້ layout ສຳຮອງ (Name/Amount/Currency) — ກວດສອບ ວັນທີ ແລະ ໝວດ",
+              uncertaintyReason: msg.fallbackLayout,
             });
           }
         }
@@ -338,7 +340,7 @@ export async function parseExpenseExcel(file: File): Promise<ImportParseResult> 
         row.slice(descStartCol).find(c => c && !/^\d+([,.]?\d+)?$/.test(c)) ||
         firstCell.replace(NUMBERED_ROW_RE, "").trim();
       const descCell = rawDesc || "ລາຍຈ່າຍ";
-      if (!rawDesc) uncertainReasons.push("ບໍ່ພົບລາຍລະອຽດ");
+      if (!rawDesc) uncertainReasons.push(msg.noDescription);
 
       // Amount + currency by column index (the core fix)
       const found = getAmountByCurrencyCol(row, colIdx);
@@ -346,8 +348,8 @@ export async function parseExpenseExcel(file: File): Promise<ImportParseResult> 
 
       const amountPaid = found?.amount ?? 0;
       const currency = found?.currency ?? baseCurrency;
-      if (!found) uncertainReasons.push("ບໍ່ພົບຈຳນວນເງິນຊັດເຈນ");
-      else if (amountPaid === 0) uncertainReasons.push("ຈຳນວນເງິນເປັນ 0");
+      if (!found) uncertainReasons.push(msg.noClearAmount);
+      else if (amountPaid === 0) uncertainReasons.push(msg.amountZero);
 
       // Date: scan the row for a parseable date within the trip range
       let expenseDate = startDate;
@@ -368,7 +370,7 @@ export async function parseExpenseExcel(file: File): Promise<ImportParseResult> 
         const mo = String(d.getMonth() + 1).padStart(2, "0");
         const dy = String(d.getDate()).padStart(2, "0");
         expenseDate = `${y}-${mo}-${dy}`;
-        uncertainReasons.push("ວັນທີຄາດເດົາຈາກລຳດັບ — ກວດສອບດ້ວຍຕົນເອງ");
+        uncertainReasons.push(msg.dateGuessed);
       }
 
       const remark = remarkColIdx >= 0 && remarkColIdx < row.length ? row[remarkColIdx] : "";
@@ -396,12 +398,12 @@ export async function parseExpenseExcel(file: File): Promise<ImportParseResult> 
   }
 
   if (categories.length === 0) {
-    warnings.push("ບໍ່ພົບໝວດງົບ (I–V) — ຈະສ້າງໝວດ 'ທົ່ວໄປ' ໃຫ້ອັດຕະໂນມັດ");
+    warnings.push(msg.noBudgetCategory);
     categories.push({ categoryName: "ທົ່ວໄປ", allocatedAmount: 0, currency: baseCurrency });
   }
 
   if (expenses.length === 0) {
-    warnings.push("ບໍ່ພົບລາຍຈ່າຍ (VI) — ກວດເບິ່ງວ່າແຖວ VI. ສະສາງ... ມີຢູ່ໃນໄຟລ໌");
+    warnings.push(msg.noExpenses);
   }
 
   return { meta, categories, expenses, warnings };

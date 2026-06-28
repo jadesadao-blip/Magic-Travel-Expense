@@ -8,6 +8,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { UserCircle2 } from "lucide-react";
+import { useI18n } from "@/i18n";
 
 /**
  * One-time, non-dismissable prompt shown when a user was auto-provisioned
@@ -17,6 +18,7 @@ import { UserCircle2 } from "lucide-react";
 export default function ProfileSetupGate() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const { t } = useI18n();
   const { data: user } = useGetCurrentUser({
     query: { queryKey: getGetCurrentUserQueryKey(), retry: false },
   });
@@ -37,11 +39,11 @@ export default function ProfileSetupGate() {
     try {
       const updated = await updateMutation.mutateAsync({ data: { fullName } });
       queryClient.setQueryData(getGetCurrentUserQueryKey(), updated);
-      toast({ title: "ບັນທຶກຊື່ສຳເລັດ" });
+      toast({ title: t.pages.profileSetup.saveSuccess });
     } catch (err) {
       toast({
         variant: "destructive",
-        title: "ບັນທຶກບໍ່ສຳເລັດ",
+        title: t.pages.profileSetup.saveFailed,
         description: err instanceof Error ? err.message : undefined,
       });
     }
@@ -54,34 +56,34 @@ export default function ProfileSetupGate() {
           <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
             <UserCircle2 className="w-6 h-6 text-primary" />
           </div>
-          <h2 className="text-lg font-bold">ກະລຸນາໃສ່ຊື່ ແລະ ນາມສະກຸນຂອງທ່ານ</h2>
+          <h2 className="text-lg font-bold">{t.pages.profileSetup.title}</h2>
           <p className="text-xs text-muted-foreground">
-            ພວກເຮົາຕ້ອງການຊື່ຈິງຂອງທ່ານ ເພື່ອສະແດງໃນລະບົບ.
+            {t.pages.profileSetup.subtitle}
           </p>
         </div>
         <div className="space-y-3">
           <div className="space-y-1">
             <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-              ຊື່ *
+              {t.pages.profileSetup.firstNameLabel} *
             </label>
             <input
               type="text"
               value={firstName}
               onChange={(e) => setFirstName(e.target.value)}
               className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
-              placeholder="ຊື່"
+              placeholder={t.pages.profileSetup.firstNameLabel}
             />
           </div>
           <div className="space-y-1">
             <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-              ນາມສະກຸນ *
+              {t.pages.profileSetup.lastNameLabel} *
             </label>
             <input
               type="text"
               value={lastName}
               onChange={(e) => setLastName(e.target.value)}
               className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
-              placeholder="ນາມສະກຸນ"
+              placeholder={t.pages.profileSetup.lastNameLabel}
             />
           </div>
         </div>
@@ -90,7 +92,7 @@ export default function ProfileSetupGate() {
           disabled={!canSave || updateMutation.isPending}
           onClick={handleSave}
         >
-          {updateMutation.isPending ? "ກຳລັງບັນທຶກ..." : "ບັນທຶກ"}
+          {updateMutation.isPending ? `${t.common.saving}...` : t.common.save}
         </Button>
       </div>
     </div>

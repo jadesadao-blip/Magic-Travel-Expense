@@ -8,6 +8,8 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { ArrowLeft, ShieldAlert, Trash2, RotateCcw, Filter, X } from "lucide-react";
 import { parseLocalDate } from "@/lib/date";
+import { useI18n } from "@/i18n";
+import { localizeDestination } from "@/constants/destinations";
 
 interface DeletedTrip {
   id: number;
@@ -105,6 +107,7 @@ type Tab = "trips" | "expenses";
 export default function AdminDeletedRecords() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
+  const { t, lang } = useI18n();
   const queryClient = useQueryClient();
 
   const { data: currentUser, isLoading: userLoading } = useGetCurrentUser();
@@ -131,10 +134,10 @@ export default function AdminDeletedRecords() {
     mutationFn: restoreTrip,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/trips/deleted"] });
-      toast({ title: "ກູ້ຄືນການເດີນທາງສຳເລັດ" });
+      toast({ title: t.adminDeleted.restoreTripSuccess });
     },
     onError: (err: Error) => {
-      toast({ variant: "destructive", title: "ກູ້ຄືນບໍ່ສຳເລັດ", description: err.message });
+      toast({ variant: "destructive", title: t.adminDeleted.restoreFailed, description: err.message });
     },
   });
 
@@ -142,17 +145,17 @@ export default function AdminDeletedRecords() {
     mutationFn: restoreExpense,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/expenses/deleted"] });
-      toast({ title: "ກູ້ຄືນລາຍຈ່າຍສຳເລັດ" });
+      toast({ title: t.adminDeleted.restoreExpenseSuccess });
     },
     onError: (err: Error) => {
-      toast({ variant: "destructive", title: "ກູ້ຄືນບໍ່ສຳເລັດ", description: err.message });
+      toast({ variant: "destructive", title: t.adminDeleted.restoreFailed, description: err.message });
     },
   });
 
   if (userLoading) {
     return (
       <div className="flex items-center justify-center py-24">
-        <p className="text-sm text-muted-foreground">ກຳລັງໂຫຼດ...</p>
+        <p className="text-sm text-muted-foreground">{t.common.loading}...</p>
       </div>
     );
   }
@@ -163,7 +166,7 @@ export default function AdminDeletedRecords() {
     return (
       <div className="flex flex-col items-center justify-center py-24 gap-4">
         <ShieldAlert className="h-10 w-10 text-destructive" />
-        <p className="text-sm text-muted-foreground">ທ່ານບໍ່ມີສິດເຂົ້າໃຊ້ໜ້ານີ້</p>
+        <p className="text-sm text-muted-foreground">{t.adminDeleted.noPermission}</p>
       </div>
     );
   }
@@ -184,7 +187,7 @@ export default function AdminDeletedRecords() {
         </Button>
         <div className="flex items-center gap-2">
           <Trash2 className="h-5 w-5 text-primary" />
-          <h1 className="text-xl font-bold">ລາຍການທີ່ຖືກລຶບ</h1>
+          <h1 className="text-xl font-bold">{t.adminDeleted.title}</h1>
         </div>
       </div>
 
@@ -197,7 +200,7 @@ export default function AdminDeletedRecords() {
               : "border-transparent text-muted-foreground hover:text-foreground"
           }`}
         >
-          ການເດີນທາງ
+          {t.adminDeleted.tabTrips}
           {deletedTrips.length > 0 && (
             <span className="ml-1.5 text-xs bg-destructive/20 text-destructive rounded-full px-1.5 py-0.5">
               {deletedTrips.length}
@@ -212,7 +215,7 @@ export default function AdminDeletedRecords() {
               : "border-transparent text-muted-foreground hover:text-foreground"
           }`}
         >
-          ລາຍຈ່າຍ
+          {t.adminDeleted.tabExpenses}
           {deletedExpenses.length > 0 && (
             <span className="ml-1.5 text-xs bg-destructive/20 text-destructive rounded-full px-1.5 py-0.5">
               {deletedExpenses.length}
@@ -227,11 +230,11 @@ export default function AdminDeletedRecords() {
             <CardContent className="p-4">
               <div className="flex items-center gap-2 mb-3">
                 <Filter className="h-4 w-4 text-muted-foreground" />
-                <span className="text-sm font-medium">ກັ່ນຕອງຕາມວັນທີ</span>
+                <span className="text-sm font-medium">{t.adminDeleted.filterByDate}</span>
               </div>
               <div className="flex flex-col sm:flex-row gap-3">
                 <div className="flex-1 space-y-1">
-                  <label className="text-xs text-muted-foreground">ຕັ້ງແຕ່</label>
+                  <label className="text-xs text-muted-foreground">{t.adminDeleted.from}</label>
                   <Input
                     type="date"
                     value={fromDate}
@@ -240,7 +243,7 @@ export default function AdminDeletedRecords() {
                   />
                 </div>
                 <div className="flex-1 space-y-1">
-                  <label className="text-xs text-muted-foreground">ຈົນເຖິງ</label>
+                  <label className="text-xs text-muted-foreground">{t.adminDeleted.to}</label>
                   <Input
                     type="date"
                     value={toDate}
@@ -257,7 +260,7 @@ export default function AdminDeletedRecords() {
                       className="h-8 gap-1.5 text-muted-foreground"
                     >
                       <X className="h-3.5 w-3.5" />
-                      ລ້າງ
+                      {t.adminDeleted.clear}
                     </Button>
                   </div>
                 )}
@@ -266,16 +269,16 @@ export default function AdminDeletedRecords() {
           </Card>
 
           {tripsQuery.isLoading ? (
-            <p className="text-sm text-muted-foreground text-center py-8">ກຳລັງໂຫຼດ...</p>
+            <p className="text-sm text-muted-foreground text-center py-8">{t.common.loading}...</p>
           ) : tripsQuery.isError ? (
             <div data-testid="deleted-trips-error" className="flex flex-col items-center justify-center py-10 gap-3 text-center">
-              <p className="text-sm font-semibold text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+              <p className="text-sm font-semibold text-destructive">{t.common.loadFailed}</p>
               <button
                 data-testid="deleted-trips-retry-button"
                 onClick={() => tripsQuery.refetch()}
                 className="text-sm px-4 py-1.5 rounded border border-border hover:bg-muted"
               >
-                ລອງໃໝ່
+                {t.common.retry}
               </button>
             </div>
           ) : deletedTrips.length === 0 ? (
@@ -283,7 +286,7 @@ export default function AdminDeletedRecords() {
               <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center">
                 <Trash2 className="h-6 w-6 text-muted-foreground" />
               </div>
-              <p className="text-sm text-muted-foreground">ບໍ່ມີການເດີນທາງທີ່ຖືກລຶບ</p>
+              <p className="text-sm text-muted-foreground">{t.adminDeleted.noDeletedTrips}</p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -294,7 +297,7 @@ export default function AdminDeletedRecords() {
                       <div className="flex-1 min-w-0">
                         <p className="font-semibold text-sm truncate">{trip.tripName}</p>
                         {trip.destination && (
-                          <p className="text-xs text-muted-foreground mt-0.5">{trip.destination}</p>
+                          <p className="text-xs text-muted-foreground mt-0.5">{localizeDestination(trip.destination, lang)}</p>
                         )}
                         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                           {(trip.startDate || trip.endDate) && (
@@ -303,10 +306,10 @@ export default function AdminDeletedRecords() {
                             </span>
                           )}
                           {trip.ownerName && (
-                            <span>ເຈົ້າຂອງ: {trip.ownerName}</span>
+                            <span>{t.adminDeleted.owner(trip.ownerName)}</span>
                           )}
                           <span className="text-destructive/80">
-                            ລຶບເມື່ອ: {formatDateTime(trip.deletedAt)}
+                            {t.adminDeleted.deletedAt(formatDateTime(trip.deletedAt))}
                           </span>
                         </div>
                       </div>
@@ -318,7 +321,7 @@ export default function AdminDeletedRecords() {
                         onClick={() => restoreTripMut.mutate(trip.id)}
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
-                        ກູ້ຄືນ
+                        {t.adminDeleted.restore}
                       </Button>
                     </div>
                   </CardContent>
@@ -335,7 +338,7 @@ export default function AdminDeletedRecords() {
             <CardContent className="p-4">
               <div className="flex items-center gap-2 mb-3">
                 <Filter className="h-4 w-4 text-muted-foreground" />
-                <span className="text-sm font-medium">ກັ່ນຕອງຕາມໄອດີການເດີນທາງ</span>
+                <span className="text-sm font-medium">{t.adminDeleted.filterByTripId}</span>
               </div>
               <div className="flex gap-3">
                 <Input
@@ -353,7 +356,7 @@ export default function AdminDeletedRecords() {
                     className="h-8 gap-1.5 text-muted-foreground"
                   >
                     <X className="h-3.5 w-3.5" />
-                    ລ້າງ
+                    {t.adminDeleted.clear}
                   </Button>
                 )}
               </div>
@@ -361,16 +364,16 @@ export default function AdminDeletedRecords() {
           </Card>
 
           {expensesQuery.isLoading ? (
-            <p className="text-sm text-muted-foreground text-center py-8">ກຳລັງໂຫຼດ...</p>
+            <p className="text-sm text-muted-foreground text-center py-8">{t.common.loading}...</p>
           ) : expensesQuery.isError ? (
             <div data-testid="deleted-expenses-error" className="flex flex-col items-center justify-center py-10 gap-3 text-center">
-              <p className="text-sm font-semibold text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+              <p className="text-sm font-semibold text-destructive">{t.common.loadFailed}</p>
               <button
                 data-testid="deleted-expenses-retry-button"
                 onClick={() => expensesQuery.refetch()}
                 className="text-sm px-4 py-1.5 rounded border border-border hover:bg-muted"
               >
-                ລອງໃໝ່
+                {t.common.retry}
               </button>
             </div>
           ) : deletedExpenses.length === 0 ? (
@@ -378,7 +381,7 @@ export default function AdminDeletedRecords() {
               <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center">
                 <Trash2 className="h-6 w-6 text-muted-foreground" />
               </div>
-              <p className="text-sm text-muted-foreground">ບໍ່ມີລາຍຈ່າຍທີ່ຖືກລຶບ</p>
+              <p className="text-sm text-muted-foreground">{t.adminDeleted.noDeletedExpenses}</p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -389,7 +392,7 @@ export default function AdminDeletedRecords() {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-baseline gap-2">
                           <p className="font-semibold text-sm">
-                            {expense.categoryName ?? `ໝວດ #${expense.categoryId ?? "?"}`}
+                            {expense.categoryName ?? t.adminDeleted.categoryFallback(expense.categoryId ?? "?")}
                           </p>
                           <span className="text-xs text-muted-foreground">
                             Trip #{expense.tripId}
@@ -413,7 +416,7 @@ export default function AdminDeletedRecords() {
                             )}
                           </span>
                           <span className="text-destructive/80">
-                            ລຶບເມື່ອ: {formatDateTime(expense.deletedAt)}
+                            {t.adminDeleted.deletedAt(formatDateTime(expense.deletedAt))}
                           </span>
                         </div>
                       </div>
@@ -425,7 +428,7 @@ export default function AdminDeletedRecords() {
                         onClick={() => restoreExpenseMut.mutate(expense.id)}
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
-                        ກູ້ຄືນ
+                        {t.adminDeleted.restore}
                       </Button>
                     </div>
                   </CardContent>

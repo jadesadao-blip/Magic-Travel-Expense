@@ -4,6 +4,8 @@ import { parseLocalDate } from "@/lib/date";
 import { Receipt } from "lucide-react";
 import type { TripSummary } from "@workspace/api-client-react";
 import { categoryLabel, displayNote } from "@/lib/utils";
+import { useI18n } from "@/i18n";
+import { localizeDestination } from "@/constants/destinations";
 
 const STORAGE_PREFIX = `${import.meta.env.BASE_URL}api/storage`.replace(/\/{2,}/g, "/");
 
@@ -29,12 +31,6 @@ function getCurrencySymbol(c: string): string {
   return m[c] ?? c;
 }
 
-function balanceLabel(type: string): string {
-  if (type === "REFUND") return "ສົ່ງເງິນຄືນບໍລິສັດ";
-  if (type === "REIMBURSE") return "ບໍລິສັດຈ່າຍຄືນໃຫ້";
-  return "ພໍດີ";
-}
-
 type ParticipantWithLevel = {
   userId?: number | null;
   userName: string;
@@ -58,6 +54,7 @@ export default function PrintableReport({
   summary: TripSummary;
   trip?: TripProp;
 }) {
+  const { t, lang } = useI18n();
   const startDate = trip?.startDate ? parseLocalDate(trip.startDate) : null;
   const endDate = trip?.endDate ? parseLocalDate(trip.endDate) : null;
   const totalDays =
@@ -114,7 +111,7 @@ export default function PrintableReport({
               Magic Travel Expense Manager
             </div>
             <h1 style={{ fontSize: "16pt", fontWeight: 700, margin: 0, lineHeight: 1.2 }}>
-              ເອກະສານຂໍອະນຸມັດການເດີນທາງ
+              {t.cardPrintableReport.headerTitle}
             </h1>
             <div style={{ fontSize: "10pt", color: "#444", marginTop: "2px" }}>
               Trip Approval Request
@@ -122,8 +119,8 @@ export default function PrintableReport({
           </div>
           <div style={{ textAlign: "right", fontSize: "8pt", color: "#666" }}>
             <div style={{ fontWeight: 600, fontSize: "10pt", color: "#111" }}>{summary.tripName}</div>
-            <div style={{ marginTop: "4px" }}>ວັນທີ່ພິມ: {printDate}</div>
-            <div>ຜູ້ສ້າງ: {summary.ownerName}</div>
+            <div style={{ marginTop: "4px" }}>{t.cardPrintableReport.printDateLabel} {printDate}</div>
+            <div>{t.cardPrintableReport.creatorLabel} {summary.ownerName}</div>
           </div>
         </div>
       </div>
@@ -133,22 +130,22 @@ export default function PrintableReport({
         <tbody>
           {trip?.destination && (
             <tr>
-              <td style={{ width: "120px", padding: "3px 8px 3px 0", color: "#555", fontWeight: 600, verticalAlign: "top" }}>ຈຸດໝາຍ</td>
-              <td style={{ padding: "3px 0", verticalAlign: "top" }}>{trip.destination}</td>
+              <td style={{ width: "120px", padding: "3px 8px 3px 0", color: "#555", fontWeight: 600, verticalAlign: "top" }}>{t.cardPrintableReport.destinationLabel}</td>
+              <td style={{ padding: "3px 0", verticalAlign: "top" }}>{localizeDestination(trip.destination, lang)}</td>
             </tr>
           )}
           {startDate && endDate && (
             <tr>
-              <td style={{ padding: "3px 8px 3px 0", color: "#555", fontWeight: 600, verticalAlign: "top" }}>ວັນທີ</td>
+              <td style={{ padding: "3px 8px 3px 0", color: "#555", fontWeight: 600, verticalAlign: "top" }}>{t.cardPrintableReport.dateLabel}</td>
               <td style={{ padding: "3px 0", verticalAlign: "top" }}>
                 {format(startDate, "dd/MM/yyyy")} – {format(endDate, "dd/MM/yyyy")}
-                {totalDays != null && ` (${totalDays} ມື້)`}
+                {totalDays != null && ` (${totalDays} ${t.common.days})`}
               </td>
             </tr>
           )}
           {participants.length > 0 && (
             <tr>
-              <td style={{ padding: "3px 8px 3px 0", color: "#555", fontWeight: 600, verticalAlign: "top" }}>ຜູ້ເດີນທາງ</td>
+              <td style={{ padding: "3px 8px 3px 0", color: "#555", fontWeight: 600, verticalAlign: "top" }}>{t.cardPrintableReport.travelersLabel}</td>
               <td style={{ padding: "3px 0", verticalAlign: "top" }}>
                 {participants.map((p, i) => (
                   <span key={i}>
@@ -166,7 +163,7 @@ export default function PrintableReport({
           )}
           {exchangeRates.length > 0 && (
             <tr>
-              <td style={{ padding: "3px 8px 3px 0", color: "#555", fontWeight: 600, verticalAlign: "top" }}>ອັດຕາແລກປ່ຽນ</td>
+              <td style={{ padding: "3px 8px 3px 0", color: "#555", fontWeight: 600, verticalAlign: "top" }}>{t.cardPrintableReport.exchangeRateLabel}</td>
               <td style={{ padding: "3px 0", verticalAlign: "top" }}>
                 {exchangeRates.map((r, i) => (
                   <span key={r.currency}>
@@ -183,15 +180,15 @@ export default function PrintableReport({
       {/* ── Balance Summary Cards ── */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px", marginBottom: "12px" }}>
         <div style={{ border: "1px solid #ccc", borderRadius: "4px", padding: "10px 12px" }}>
-          <div style={{ fontSize: "8pt", color: "#666", marginBottom: "4px" }}>ງົບປະມານລວມ (Total Budget)</div>
+          <div style={{ fontSize: "8pt", color: "#666", marginBottom: "4px" }}>{t.cardPrintableReport.totalBudgetCard}</div>
           <div style={{ fontSize: "13pt", fontWeight: 700 }}>{fmtMoney(summary.totalBudget)}</div>
         </div>
         <div style={{ border: "1px solid #ccc", borderRadius: "4px", padding: "10px 12px" }}>
-          <div style={{ fontSize: "8pt", color: "#666", marginBottom: "4px" }}>ໃຊ້ຈ່າຍລວມ (Total Spent)</div>
+          <div style={{ fontSize: "8pt", color: "#666", marginBottom: "4px" }}>{t.cardPrintableReport.totalSpentCard}</div>
           <div style={{ fontSize: "13pt", fontWeight: 700 }}>{fmtMoney(summary.totalSpent)}</div>
         </div>
         <div style={{ border: "1px solid #333", borderRadius: "4px", padding: "10px 12px", background: "#f9f9f9" }}>
-          <div style={{ fontSize: "8pt", color: "#666", marginBottom: "4px" }}>{balanceLabel(summary.balanceType)}</div>
+          <div style={{ fontSize: "8pt", color: "#666", marginBottom: "4px" }}>{t.status.balanceType[summary.balanceType] ?? t.status.balanceType.EVEN}</div>
           <div style={{ fontSize: "13pt", fontWeight: 700 }}>{fmtMoney(Math.abs(summary.balance))}</div>
         </div>
       </div>
@@ -200,17 +197,17 @@ export default function PrintableReport({
       {(summary.totalAdvanceLak != null || summary.advanceAmountLak != null) && (
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px", marginBottom: "20px" }}>
           <div style={{ border: "1px solid #ccc", borderRadius: "4px", padding: "10px 12px" }}>
-            <div style={{ fontSize: "8pt", color: "#666", marginBottom: "4px" }}>ລວມເງິນລ່ວງໜ້າ (Total Advance)</div>
+            <div style={{ fontSize: "8pt", color: "#666", marginBottom: "4px" }}>{t.cardPrintableReport.totalAdvanceCard}</div>
             <div style={{ fontSize: "13pt", fontWeight: 700 }}>
               {fmtMoney(summary.totalAdvanceLak ?? summary.advanceAmountLak ?? 0)}
             </div>
           </div>
           <div style={{ border: "1px solid #ccc", borderRadius: "4px", padding: "10px 12px" }}>
-            <div style={{ fontSize: "8pt", color: "#666", marginBottom: "4px" }}>ໃຊ້ຈ່າຍຈາກທົດລອງ (Spent vs Advance)</div>
+            <div style={{ fontSize: "8pt", color: "#666", marginBottom: "4px" }}>{t.cardPrintableReport.spentVsAdvanceCard}</div>
             <div style={{ fontSize: "13pt", fontWeight: 700 }}>{fmtMoney(summary.totalSpent)}</div>
           </div>
           <div style={{ border: "1px solid #333", borderRadius: "4px", padding: "10px 12px", background: "#f9f9f9" }}>
-            <div style={{ fontSize: "8pt", color: "#666", marginBottom: "4px" }}>ຍອດຄົງເຫຼືອລ່ວງໜ້າ (Advance Remaining)</div>
+            <div style={{ fontSize: "8pt", color: "#666", marginBottom: "4px" }}>{t.cardPrintableReport.advanceRemainingCard}</div>
             <div style={{
               fontSize: "13pt",
               fontWeight: 700,
@@ -243,15 +240,15 @@ export default function PrintableReport({
         return (
           <>
             <h2 style={{ fontSize: "12pt", fontWeight: 700, margin: "0 0 6px 0", borderBottom: "1px solid #ccc", paddingBottom: "4px" }}>
-              ເງິນລ່ວງໜ້າ (Advance Cash Disbursements)
+              {t.cardPrintableReport.advanceDisbHeading}
             </h2>
             <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: "20px", fontSize: "10pt" }}>
               <thead>
                 <tr style={{ background: "#f0f0f0" }}>
-                  <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "left", fontWeight: 700 }}>ວັນທີ</th>
-                  <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "left", fontWeight: 700 }}>ຜູ້ໃຫ້ເງິນ</th>
-                  <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right", fontWeight: 700 }}>ຈຳນວນ</th>
-                  <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right", fontWeight: 700 }}>ເທົ່າກັບ (₭)</th>
+                  <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "left", fontWeight: 700 }}>{t.cardPrintableReport.dateLabel}</th>
+                  <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "left", fontWeight: 700 }}>{t.cardPrintableReport.giverCol}</th>
+                  <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right", fontWeight: 700 }}>{t.cardPrintableReport.amountCol}</th>
+                  <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right", fontWeight: 700 }}>{t.cardPrintableReport.equalsCol}</th>
                 </tr>
               </thead>
               <tbody>
@@ -277,7 +274,7 @@ export default function PrintableReport({
                 {hasCurrencyBreakdown && currencyEntries.map(([cur, totals]) => (
                   <tr key={cur} style={{ background: "#f5f5f5", fontStyle: "italic" }}>
                     <td colSpan={2} style={{ border: "1px solid #bbb", padding: "5px 10px", color: "#555" }}>
-                      ລວມ {cur}
+                      {t.cardPrintableReport.currencyTotal(cur)}
                     </td>
                     <td style={{ border: "1px solid #bbb", padding: "5px 10px", textAlign: "right", fontWeight: 600 }}>
                       {fmtOrig(totals.amount, cur, getCurrencySymbol(cur))}
@@ -288,7 +285,7 @@ export default function PrintableReport({
                   </tr>
                 ))}
                 <tr style={{ background: "#e8e8e8", fontWeight: 700 }}>
-                  <td colSpan={3} style={{ border: "1px solid #bbb", padding: "6px 10px" }}>ລວມທັງໝົດ (Total Advance)</td>
+                  <td colSpan={3} style={{ border: "1px solid #bbb", padding: "6px 10px" }}>{t.cardPrintableReport.totalAdvanceFooter}</td>
                   <td style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right" }}>
                     {fmtMoney(summary.totalAdvanceLak ?? summary.advanceAmountLak ?? 0)}
                   </td>
@@ -301,15 +298,15 @@ export default function PrintableReport({
 
       {/* ── Category Table ── */}
       <h2 style={{ fontSize: "12pt", fontWeight: 700, margin: "0 0 6px 0", borderBottom: "1px solid #ccc", paddingBottom: "4px" }}>
-        ສະຫຼຸບຕາມໝວດໝູ່ (Budget by Category)
+        {t.cardPrintableReport.categoryHeading}
       </h2>
       <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: "20px", fontSize: "10pt" }}>
         <thead>
           <tr style={{ background: "#f0f0f0" }}>
-            <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "left", fontWeight: 700 }}>ໝວດໝູ່</th>
-            <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right", fontWeight: 700 }}>ງົບປະມານ (₭)</th>
-            <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right", fontWeight: 700 }}>ໃຊ້ໄປ (₭)</th>
-            <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right", fontWeight: 700 }}>ຄົງເຫຼືອ (₭)</th>
+            <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "left", fontWeight: 700 }}>{t.cardPrintableReport.categoryCol}</th>
+            <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right", fontWeight: 700 }}>{t.cardPrintableReport.budgetCol}</th>
+            <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right", fontWeight: 700 }}>{t.cardPrintableReport.spentCol}</th>
+            <th style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right", fontWeight: 700 }}>{t.cardPrintableReport.remainingCol}</th>
           </tr>
         </thead>
         <tbody>
@@ -346,7 +343,7 @@ export default function PrintableReport({
               );
             return (
               <tr key={sub.currency} style={{ background: "#f5f5f5", fontStyle: "italic" }}>
-                <td style={{ border: "1px solid #bbb", padding: "5px 10px", color: "#555" }}>ລວມ {sub.currency}</td>
+                <td style={{ border: "1px solid #bbb", padding: "5px 10px", color: "#555" }}>{t.cardPrintableReport.currencyTotal(sub.currency)}</td>
                 <td style={{ border: "1px solid #bbb", padding: "5px 10px", textAlign: "right" }}>{cell(sub.budgetOrig, sub.budgetLak)}</td>
                 <td style={{ border: "1px solid #bbb", padding: "5px 10px", textAlign: "right" }}>{cell(sub.spentOrig, sub.spentLak)}</td>
                 <td style={{ border: "1px solid #bbb", padding: "5px 10px", textAlign: "right" }}>{cell(sub.remainingOrig, sub.remainingLak)}</td>
@@ -354,7 +351,7 @@ export default function PrintableReport({
             );
           })}
           <tr style={{ background: "#e8e8e8", fontWeight: 700 }}>
-            <td style={{ border: "1px solid #bbb", padding: "6px 10px" }}>ລວມທັງໝົດ (Grand Total)</td>
+            <td style={{ border: "1px solid #bbb", padding: "6px 10px" }}>{t.cardPrintableReport.grandTotal}</td>
             <td style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right" }}>{fmtMoney(grandBudget)}</td>
             <td style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right" }}>{fmtMoney(grandSpent)}</td>
             <td style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right" }}>{fmtMoney(grandRemaining)}</td>
@@ -366,12 +363,12 @@ export default function PrintableReport({
       {summary.days.length > 0 && (
         <>
           <h2 style={{ fontSize: "12pt", fontWeight: 700, margin: "0 0 6px 0", borderBottom: "1px solid #ccc", paddingBottom: "4px" }}>
-            ລາຍລະອຽດຄ່າໃຊ້ຈ່າຍ (Expense Detail)
+            {t.cardPrintableReport.expenseDetailHeading}
           </h2>
           {summary.days.map((day) => (
             <div key={day.dayNumber} style={{ marginBottom: "14px", pageBreakInside: "avoid" }}>
               <div style={{ fontWeight: 700, fontSize: "10pt", borderBottom: "1px solid #ddd", paddingBottom: "3px", marginBottom: "4px", color: "#333" }}>
-                ມື້ທີ {day.dayNumber} — {format(parseLocalDate(day.date), "dd/MM/yyyy")} &nbsp;·&nbsp; ລວມ {fmtMoney(day.totalLak)}
+                {t.cardPrintableReport.dayLabel} {day.dayNumber} — {format(parseLocalDate(day.date), "dd/MM/yyyy")} &nbsp;·&nbsp; {t.cardPrintableReport.totalWord} {fmtMoney(day.totalLak)}
               </div>
               {day.expenses.map((exp) => (
                 <div
@@ -381,15 +378,15 @@ export default function PrintableReport({
                   <div style={{ flex: 1 }}>
                     <div style={{ fontWeight: 500 }}>
                       {exp.description || "—"}
-                      {exp.isNoBill && <span style={{ marginLeft: "6px", fontSize: "8pt", color: "#888" }}>[ບໍ່ມີບິນ]</span>}
+                      {exp.isNoBill && <span style={{ marginLeft: "6px", fontSize: "8pt", color: "#888" }}>{t.cardPrintableReport.noBill}</span>}
                     </div>
                     <div style={{ fontSize: "9pt", color: "#666" }}>
-                      {categoryLabel(exp.categoryId, exp.categoryName)} · {exp.amountPaid} {exp.currency}
-                      {exp.currency !== "LAK" && ` (ອັດຕາ ${exp.exchangeRate})`}
+                      {categoryLabel(exp.categoryId, exp.categoryName, lang)} · {exp.amountPaid} {exp.currency}
+                      {exp.currency !== "LAK" && ` (${t.cardPrintableReport.rate} ${exp.exchangeRate})`}
                     </div>
                     {displayNote(exp.remark) && (
                       <div style={{ fontSize: "9pt", fontStyle: "italic", color: "#777" }}>
-                        ໝາຍເຫດ: {displayNote(exp.remark)}
+                        {t.cardPrintableReport.noteLabel} {displayNote(exp.remark)}
                       </div>
                     )}
                     {exp.attachments?.length > 0 && (
@@ -399,7 +396,7 @@ export default function PrintableReport({
                             <div key={a.id} style={{ width: "32px", height: "32px", border: "1px solid #ccc", overflow: "hidden", flexShrink: 0 }}>
                               <img
                                 src={storageUrl(a.fileUrl)}
-                                alt="ໃບບິນ"
+                                alt={t.cardPrintableReport.receiptAlt}
                                 style={{ width: "100%", height: "100%", objectFit: "cover" }}
                               />
                             </div>
@@ -439,19 +436,19 @@ export default function PrintableReport({
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "24px", fontSize: "10pt" }}>
           <div style={{ textAlign: "center" }}>
             <div style={{ borderTop: "1.5px solid #111", paddingTop: "6px", marginTop: "48px" }}>
-              <div style={{ fontWeight: 600 }}>ຜູ້ສະເໜີ</div>
+              <div style={{ fontWeight: 600 }}>{t.cardPrintableReport.signRequested}</div>
               <div style={{ fontSize: "8pt", color: "#666" }}>Requested By</div>
             </div>
           </div>
           <div style={{ textAlign: "center" }}>
             <div style={{ borderTop: "1.5px solid #111", paddingTop: "6px", marginTop: "48px" }}>
-              <div style={{ fontWeight: 600 }}>ກວດກາໂດຍ</div>
+              <div style={{ fontWeight: 600 }}>{t.cardPrintableReport.signChecked}</div>
               <div style={{ fontSize: "8pt", color: "#666" }}>Checked By</div>
             </div>
           </div>
           <div style={{ textAlign: "center" }}>
             <div style={{ borderTop: "1.5px solid #111", paddingTop: "6px", marginTop: "48px" }}>
-              <div style={{ fontWeight: 600 }}>ອະນຸມັດໂດຍ</div>
+              <div style={{ fontWeight: 600 }}>{t.cardPrintableReport.signApproved}</div>
               <div style={{ fontSize: "8pt", color: "#666" }}>Approved By</div>
             </div>
           </div>

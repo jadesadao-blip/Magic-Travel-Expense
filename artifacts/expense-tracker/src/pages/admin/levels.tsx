@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { ArrowLeft, ShieldAlert, Layers, Plus, Trash2, Globe, Edit } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/i18n";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -18,37 +19,11 @@ interface EmployeeLevel {
   roomType: string;
 }
 
-const ROOM_TYPE_OPTIONS: { value: string; label: string }[] = [
-  { value: "SHARED_BY_GENDER", label: "ຫ້ອງລວມ (SHARED)" },
-  { value: "PRIVATE", label: "ຫ້ອງສ່ວນຕົວ (PRIVATE)" },
-];
-
 interface OverseasCountryRates {
   country: string;
   countryCode: string;
   rates: { level: number; mealRateUsd: number }[];
 }
-
-// ── Country display names in Lao ─────────────────────────────────────────────
-
-const LAO_COUNTRY_NAMES: Record<string, string> = {
-  KH: "ກຳປູເຈຍ",
-  TH: "ໄທ",
-  VN: "ຫວຽດນາມ",
-  MM: "ມຽນມາ",
-  CN: "ຈີນ/ຮ່ອງກົງ",
-  MY: "ມາເລເຊຍ/ອິນໂດ",
-  SG: "ສິງກະໂປ",
-  IN: "ອິນເດຍ",
-  JP: "ຍີ່ປຸ່ນ",
-  KR: "ເກົາຫຼີໃຕ້",
-  US: "ອາເມລິກາ",
-  AU: "ອົດສະຕາລີ/NZ",
-  EU: "ຢູໂລບ",
-  GB: "ອັງກິດ",
-  RU: "ລັດເຊຍ",
-  AE: "ສະຫະລັດອາລັບ",
-};
 
 const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -131,7 +106,13 @@ type TabId = "domestic" | "overseas";
 export default function AdminLevels() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
+  const { t } = useI18n();
   const queryClient = useQueryClient();
+
+  const roomTypeOptions: { value: string; label: string }[] = [
+    { value: "SHARED_BY_GENDER", label: t.adminLevels.roomType.shared },
+    { value: "PRIVATE", label: t.adminLevels.roomType.private },
+  ];
 
   const [activeTab, setActiveTab] = useState<TabId>("domestic");
 
@@ -163,10 +144,10 @@ export default function AdminLevels() {
       );
       setShowAddForm(false);
       setNewDraft(EMPTY_NEW);
-      toast({ title: `ສ້າງ ${created.levelName} ສຳເລັດ` });
+      toast({ title: t.adminLevels.toast.createSuccess(created.levelName) });
     },
     onError: (err: Error) => {
-      toast({ variant: "destructive", title: "ສ້າງບໍ່ສຳເລັດ", description: err.message });
+      toast({ variant: "destructive", title: t.adminLevels.toast.createFail, description: err.message });
     },
   });
 
@@ -181,10 +162,10 @@ export default function AdminLevels() {
         delete next[updated.id];
         return next;
       });
-      toast({ title: `ບັນທຶກ ${updated.levelName} ສຳເລັດ` });
+      toast({ title: t.adminLevels.toast.saveSuccess(updated.levelName) });
     },
     onError: (err: Error) => {
-      toast({ variant: "destructive", title: "ບັນທຶກບໍ່ສຳເລັດ", description: err.message });
+      toast({ variant: "destructive", title: t.adminLevels.toast.saveFail, description: err.message });
     },
   });
 
@@ -195,11 +176,11 @@ export default function AdminLevels() {
         prev?.filter((l) => l.id !== id) ?? prev,
       );
       setDeletingId(null);
-      toast({ title: "ລຶບລະດັບສຳເລັດ" });
+      toast({ title: t.adminLevels.toast.deleteSuccess });
     },
     onError: (err: Error) => {
       setDeletingId(null);
-      toast({ variant: "destructive", title: "ລຶບບໍ່ສຳເລັດ", description: err.message });
+      toast({ variant: "destructive", title: t.adminLevels.toast.deleteFail, description: err.message });
     },
   });
 
@@ -232,7 +213,7 @@ export default function AdminLevels() {
     const levelNumber = parseInt(d?.levelNumber ?? String(level.levelNumber), 10);
     const roomType = d?.roomType ?? level.roomType;
     if (isNaN(levelNumber) || levelNumber < 0) {
-      toast({ variant: "destructive", title: "ກາລຸນາໃສ່ລຳດັບທີ່ຖືກຕ້ອງ" });
+      toast({ variant: "destructive", title: t.adminLevels.toast.invalidNumber });
       return;
     }
     saveMutation.mutate({ id: level.id, levelName: level.levelName, levelNumber, roomType });
@@ -248,12 +229,12 @@ export default function AdminLevels() {
 
   const handleCreate = () => {
     if (!newDraft.levelName.trim()) {
-      toast({ variant: "destructive", title: "ກາລຸນາໃສ່ຊື່ລະດັບ" });
+      toast({ variant: "destructive", title: t.adminLevels.toast.missingName });
       return;
     }
     const levelNumber = parseInt(newDraft.levelNumber, 10);
     if (isNaN(levelNumber) || levelNumber < 0) {
-      toast({ variant: "destructive", title: "ກາລຸນາໃສ່ລຳດັບທີ່ຖືກຕ້ອງ" });
+      toast({ variant: "destructive", title: t.adminLevels.toast.invalidNumber });
       return;
     }
     createMutation.mutate({
@@ -268,7 +249,7 @@ export default function AdminLevels() {
   if (userLoading) {
     return (
       <div className="flex items-center justify-center py-24">
-        <p className="text-sm text-muted-foreground">ກຳລັງໂຫຼດ...</p>
+        <p className="text-sm text-muted-foreground">{t.common.loading}...</p>
       </div>
     );
   }
@@ -277,9 +258,9 @@ export default function AdminLevels() {
     return (
       <div className="flex flex-col items-center justify-center py-24 gap-4 text-center">
         <ShieldAlert className="w-12 h-12 text-muted-foreground" />
-        <p className="text-base font-semibold">ບໍ່ມີສິດເຂົ້າເຖິງ</p>
-        <p className="text-sm text-muted-foreground">ໜ້ານີ້ສຳລັບ Admin ເທົ່ານັ້ນ</p>
-        <Button variant="outline" onClick={() => setLocation("/dashboard")}>ກັບຄືນ</Button>
+        <p className="text-base font-semibold">{t.adminLevels.noAccessTitle}</p>
+        <p className="text-sm text-muted-foreground">{t.adminLevels.adminOnly}</p>
+        <Button variant="outline" onClick={() => setLocation("/dashboard")}>{t.common.back}</Button>
       </div>
     );
   }
@@ -299,11 +280,11 @@ export default function AdminLevels() {
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div>
-            <h1 className="text-xl font-bold">ອັດຕາລະດັບພະນັກງານ</h1>
+            <h1 className="text-xl font-bold">{t.adminLevels.pageTitle}</h1>
             <p className="text-xs text-muted-foreground">
               {activeTab === "domestic"
-                ? "ຈັດການລະດັບ, ລຳດັບ ແລະ ປະເພດຫ້ອງພັກ"
-                : "ອັດຕາຄ່າກິນຕ່າງປະເທດຕໍ່ລະດັບ (USD)"}
+                ? t.adminLevels.subtitleDomestic
+                : t.adminLevels.subtitleOverseas}
             </p>
           </div>
         </div>
@@ -314,14 +295,14 @@ export default function AdminLevels() {
             onClick={() => { setShowAddForm(true); setNewDraft(EMPTY_NEW); }}
           >
             <Plus className="w-4 h-4" />
-            ເພີ່ມລະດັບ
+            {t.adminLevels.addLevel}
           </Button>
         )}
         {activeTab === "overseas" && (
-          <div title="ໄວໆນີ້">
+          <div title={t.adminLevels.comingSoon}>
             <Button size="sm" variant="outline" disabled className="shrink-0 gap-1.5 opacity-50 cursor-not-allowed">
               <Edit className="w-4 h-4" />
-              ແກ້ໄຂ
+              {t.common.edit}
             </Button>
           </div>
         )}
@@ -339,7 +320,7 @@ export default function AdminLevels() {
           }`}
         >
           <Layers className="w-3.5 h-3.5" />
-          ພາຍໃນປະເທດ
+          {t.adminLevels.tabDomestic}
         </button>
         <button
           type="button"
@@ -351,7 +332,7 @@ export default function AdminLevels() {
           }`}
         >
           <Globe className="w-3.5 h-3.5" />
-          ຕ່າງປະເທດ
+          {t.adminLevels.tabOverseas}
         </button>
       </div>
 
@@ -360,18 +341,18 @@ export default function AdminLevels() {
         <Card>
           <CardContent className="p-4 space-y-3">
             {isLoading && (
-              <p className="text-sm text-muted-foreground py-6 text-center">ກຳລັງໂຫຼດ...</p>
+              <p className="text-sm text-muted-foreground py-6 text-center">{t.common.loading}...</p>
             )}
 
             {!isLoading && isError && (
               <div data-testid="levels-error" className="flex flex-col items-center justify-center py-10 gap-3 text-center">
-                <p className="text-sm font-semibold text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+                <p className="text-sm font-semibold text-destructive">{t.common.loadFailed}</p>
                 <button
                   data-testid="levels-retry-button"
                   onClick={() => refetch()}
                   className="text-sm px-4 py-1.5 rounded border border-border hover:bg-muted"
                 >
-                  ລອງໃໝ່
+                  {t.common.retry}
                 </button>
               </div>
             )}
@@ -380,17 +361,17 @@ export default function AdminLevels() {
             {showAddForm && (
               <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_1fr_auto] gap-2 md:gap-3 items-end p-3 rounded-xl border-2 border-primary/40 bg-primary/5">
                 <div className="flex flex-col gap-0.5">
-                  <label className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">ຊື່ລະດັບ</label>
+                  <label className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">{t.adminLevels.levelName}</label>
                   <input
                     type="text"
-                    placeholder="ເຊັ່ນ: L1, Level A…"
+                    placeholder={t.adminLevels.levelNamePlaceholder}
                     value={newDraft.levelName}
                     onChange={(e) => setNewDraft((d) => ({ ...d, levelName: e.target.value }))}
                     className="text-sm bg-background border border-border rounded px-3 py-1.5 w-full focus:outline-none focus:ring-1 focus:ring-primary"
                   />
                 </div>
                 <div className="flex flex-col gap-0.5">
-                  <label className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">ລຳດັບ</label>
+                  <label className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">{t.adminLevels.levelNumber}</label>
                   <input
                     type="number"
                     min={0}
@@ -402,13 +383,13 @@ export default function AdminLevels() {
                   />
                 </div>
                 <div className="flex flex-col gap-0.5">
-                  <label className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">ປະເພດຫ້ອງພັກ</label>
+                  <label className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">{t.adminLevels.roomTypeLabel}</label>
                   <select
                     value={newDraft.roomType}
                     onChange={(e) => setNewDraft((d) => ({ ...d, roomType: e.target.value }))}
                     className="text-sm bg-background border border-border rounded px-3 py-1.5 w-full focus:outline-none focus:ring-1 focus:ring-primary"
                   >
-                    {ROOM_TYPE_OPTIONS.map((o) => (
+                    {roomTypeOptions.map((o) => (
                       <option key={o.value} value={o.value}>{o.label}</option>
                     ))}
                   </select>
@@ -419,14 +400,14 @@ export default function AdminLevels() {
                     disabled={createMutation.isPending}
                     className="text-xs px-3 py-1.5 rounded bg-primary text-primary-foreground font-semibold hover:bg-primary/90 disabled:opacity-50"
                   >
-                    {createMutation.isPending ? "..." : "ສ້າງ"}
+                    {createMutation.isPending ? "..." : t.adminLevels.create}
                   </button>
                   <button
                     onClick={() => { setShowAddForm(false); setNewDraft(EMPTY_NEW); }}
                     disabled={createMutation.isPending}
                     className="text-xs px-2 py-1.5 rounded border border-border hover:bg-muted text-muted-foreground"
                   >
-                    ຍົກເລີກ
+                    {t.common.cancel}
                   </button>
                 </div>
               </div>
@@ -435,16 +416,16 @@ export default function AdminLevels() {
             {!isLoading && !isError && (!levels || levels.length === 0) && !showAddForm && (
               <div className="flex flex-col items-center gap-3 py-10">
                 <Layers className="w-10 h-10 text-muted-foreground" />
-                <p className="text-sm text-muted-foreground">ຍັງບໍ່ມີລະດັບ — ກົດ "ເພີ່ມລະດັບ" ດ້ານເທິງ</p>
+                <p className="text-sm text-muted-foreground">{t.adminLevels.emptyDomestic}</p>
               </div>
             )}
 
             {!isLoading && !isError && levels && levels.length > 0 && (
               <div className="space-y-2">
                 <div className="hidden md:grid md:grid-cols-[140px_1fr_1fr_auto] gap-3 px-3 pb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide border-b border-border">
-                  <span>ລະດັບ</span>
-                  <span>ລຳດັບ</span>
-                  <span>ປະເພດຫ້ອງພັກ</span>
+                  <span>{t.adminLevels.levelColumn}</span>
+                  <span>{t.adminLevels.levelNumber}</span>
+                  <span>{t.adminLevels.roomTypeLabel}</span>
                   <span></span>
                 </div>
 
@@ -461,7 +442,7 @@ export default function AdminLevels() {
                       <span className="text-sm font-semibold">{level.levelName}</span>
 
                       <div className="flex flex-col gap-0.5">
-                        <label className="text-[10px] text-muted-foreground md:hidden">ລຳດັບ</label>
+                        <label className="text-[10px] text-muted-foreground md:hidden">{t.adminLevels.levelNumber}</label>
                         <input
                           type="number"
                           min={0}
@@ -474,14 +455,14 @@ export default function AdminLevels() {
                       </div>
 
                       <div className="flex flex-col gap-0.5">
-                        <label className="text-[10px] text-muted-foreground md:hidden">ປະເພດຫ້ອງພັກ</label>
+                        <label className="text-[10px] text-muted-foreground md:hidden">{t.adminLevels.roomTypeLabel}</label>
                         <select
                           value={getRoomType(level)}
                           onChange={(e) => handleChange(level.id, "roomType", e.target.value)}
                           disabled={saving || deleting}
                           className="text-sm bg-background border border-border rounded px-3 py-1.5 w-full focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
                         >
-                          {ROOM_TYPE_OPTIONS.map((o) => (
+                          {roomTypeOptions.map((o) => (
                             <option key={o.value} value={o.value}>{o.label}</option>
                           ))}
                         </select>
@@ -495,31 +476,31 @@ export default function AdminLevels() {
                               disabled={saving}
                               className="text-xs px-3 py-1.5 rounded bg-primary text-primary-foreground font-semibold hover:bg-primary/90 disabled:opacity-50"
                             >
-                              {saving ? "..." : "ບັນທຶກ"}
+                              {saving ? "..." : t.common.save}
                             </button>
                             <button
                               onClick={() => handleCancel(level.id)}
                               disabled={saving}
                               className="text-xs px-2 py-1.5 rounded border border-border hover:bg-muted text-muted-foreground"
                             >
-                              ຍົກເລີກ
+                              {t.common.cancel}
                             </button>
                           </>
                         )}
                         {!dirty && confirmingDelete && (
                           <>
-                            <span className="text-xs text-destructive font-semibold">ລຶບ?</span>
+                            <span className="text-xs text-destructive font-semibold">{t.adminLevels.deleteConfirm}</span>
                             <button
                               onClick={() => deleteMutation.mutate(level.id)}
                               className="text-xs px-2 py-1.5 rounded bg-destructive text-destructive-foreground font-semibold hover:bg-destructive/90"
                             >
-                              ຢືນຢັນ
+                              {t.common.confirm}
                             </button>
                             <button
                               onClick={() => setDeletingId(null)}
                               className="text-xs px-2 py-1.5 rounded border border-border hover:bg-muted text-muted-foreground"
                             >
-                              ຍົກເລີກ
+                              {t.common.cancel}
                             </button>
                           </>
                         )}
@@ -528,7 +509,7 @@ export default function AdminLevels() {
                             onClick={() => setDeletingId(level.id)}
                             disabled={deleting}
                             className="w-7 h-7 flex items-center justify-center rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors disabled:opacity-50"
-                            title="ລຶບລະດັບ"
+                            title={t.adminLevels.deleteLevelTitle}
                           >
                             {deleting ? "..." : <Trash2 className="w-3.5 h-3.5" />}
                           </button>
@@ -548,18 +529,18 @@ export default function AdminLevels() {
         <Card>
           <CardContent className="p-4">
             {overseasLoading && (
-              <p className="text-sm text-muted-foreground py-6 text-center">ກຳລັງໂຫຼດ...</p>
+              <p className="text-sm text-muted-foreground py-6 text-center">{t.common.loading}...</p>
             )}
 
             {!overseasLoading && overseasError && (
               <div data-testid="overseas-rates-error" className="flex flex-col items-center justify-center py-10 gap-3 text-center">
-                <p className="text-sm font-semibold text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+                <p className="text-sm font-semibold text-destructive">{t.common.loadFailed}</p>
                 <button
                   data-testid="overseas-rates-retry-button"
                   onClick={() => overseasRefetch()}
                   className="text-sm px-4 py-1.5 rounded border border-border hover:bg-muted"
                 >
-                  ລອງໃໝ່
+                  {t.common.retry}
                 </button>
               </div>
             )}
@@ -567,7 +548,7 @@ export default function AdminLevels() {
             {!overseasLoading && !overseasError && (!overseasRates || overseasRates.length === 0) && (
               <div className="flex flex-col items-center gap-3 py-10">
                 <Globe className="w-10 h-10 text-muted-foreground" />
-                <p className="text-sm text-muted-foreground">ຍັງບໍ່ມີຂໍ້ມູນ</p>
+                <p className="text-sm text-muted-foreground">{t.adminLevels.emptyOverseas}</p>
               </div>
             )}
 
@@ -578,7 +559,7 @@ export default function AdminLevels() {
                     <thead>
                       <tr className="bg-muted/60">
                         <th className="text-left px-4 py-2.5 text-xs font-semibold text-muted-foreground uppercase tracking-wide border-b border-border sticky left-0 bg-muted/60 min-w-[130px]">
-                          ປະເທດ
+                          {t.adminLevels.countryColumn}
                         </th>
                         {LEVELS.map((l) => (
                           <th
@@ -593,7 +574,7 @@ export default function AdminLevels() {
                     <tbody>
                       {overseasRates.map((row, idx) => {
                         const rateMap = new Map(row.rates.map((r) => [r.level, r.mealRateUsd]));
-                        const displayName = LAO_COUNTRY_NAMES[row.countryCode] ?? row.country;
+                        const displayName = t.adminLevels.countries[row.countryCode] ?? row.country;
                         return (
                           <tr
                             key={row.countryCode}
@@ -630,7 +611,7 @@ export default function AdminLevels() {
                 </div>
 
                 <p className="text-xs text-muted-foreground px-1">
-                  * ອັດຕາກິນ (USD/ວັນ) — ຄ່າທີ່ພັກໃຊ້ຕາມໃບຮັບຕົວຈິງ
+                  {t.adminLevels.overseasNote}
                 </p>
               </div>
             )}

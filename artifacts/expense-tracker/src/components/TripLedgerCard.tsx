@@ -5,6 +5,7 @@ import { useListExchangeLogs, getListExchangeLogsQueryKey } from "@workspace/api
 import type { TimelineDay } from "@workspace/api-client-react";
 import { parseLocalDate } from "@/lib/date";
 import { buildTripLedger, fmtLedgerCurrency as fmtCur } from "@/lib/tripLedger";
+import { useI18n } from "@/i18n";
 
 interface TripLedgerCardProps {
   tripId: number;
@@ -19,6 +20,7 @@ export default function TripLedgerCard({
   timeline,
   tripStartDate,
 }: TripLedgerCardProps) {
+  const { t, lang } = useI18n();
   const { data: exchangeData } = useListExchangeLogs(tripId, {
     query: { queryKey: getListExchangeLogsQueryKey(tripId), enabled: !!tripId },
   });
@@ -31,8 +33,9 @@ export default function TripLedgerCard({
         exchangeLogs,
         timeline,
         tripStartDate,
+        locale: lang,
       }),
-    [advanceByCurrency, exchangeLogs, timeline, tripStartDate],
+    [advanceByCurrency, exchangeLogs, timeline, tripStartDate, lang],
   );
 
   if (events.length === 0 || currencies.length === 0) return null;
@@ -41,7 +44,7 @@ export default function TripLedgerCard({
     <div className="rounded-xl border border-border/50 bg-card overflow-hidden">
       <div className="flex items-center gap-2 px-4 pt-4 pb-2">
         <Wallet className="w-4 h-4 text-primary shrink-0" />
-        <h3 className="text-sm font-bold">ສະສາງເງິນແຮ</h3>
+        <h3 className="text-sm font-bold">{t.cards.ledger.title}</h3>
       </div>
 
       {/* Current balances summary */}
@@ -59,7 +62,7 @@ export default function TripLedgerCard({
               }`}
             >
               <p className="text-[9px] uppercase tracking-wide font-semibold text-muted-foreground">
-                ຍອດ {c} ຄົງເຫຼືອ
+                {t.cards.ledger.balanceRemaining(c)}
               </p>
               <p
                 className={`text-sm font-num font-extrabold tabular-nums ${
@@ -78,8 +81,8 @@ export default function TripLedgerCard({
         <table className="w-full text-[11px] border-collapse">
           <thead>
             <tr className="bg-muted/30 text-muted-foreground">
-              <th className="text-left font-semibold px-3 py-2 whitespace-nowrap">ວັນທີ</th>
-              <th className="text-left font-semibold px-3 py-2 min-w-[140px]">ລາຍການ</th>
+              <th className="text-left font-semibold px-3 py-2 whitespace-nowrap">{t.cards.ledger.date}</th>
+              <th className="text-left font-semibold px-3 py-2 min-w-[140px]">{t.cards.ledger.item}</th>
               {currencies.map((c) => (
                 <th
                   key={c}
@@ -95,9 +98,9 @@ export default function TripLedgerCard({
               <th />
               {currencies.map((c) => (
                 <React.Fragment key={c}>
-                  <th className="text-right font-medium px-2 py-1 border-l border-border/30">ເຂົ້າ</th>
-                  <th className="text-right font-medium px-2 py-1">ອອກ</th>
-                  <th className="text-right font-medium px-2 py-1">ຍອດ</th>
+                  <th className="text-right font-medium px-2 py-1 border-l border-border/30">{t.cards.ledger.in}</th>
+                  <th className="text-right font-medium px-2 py-1">{t.cards.ledger.out}</th>
+                  <th className="text-right font-medium px-2 py-1">{t.cards.ledger.balance}</th>
                 </React.Fragment>
               ))}
             </tr>

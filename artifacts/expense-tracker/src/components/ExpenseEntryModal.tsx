@@ -15,6 +15,7 @@ import {
   type AttachmentInput,
 } from "@workspace/api-client-react";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
+import { useI18n } from "@/i18n";
 import { buildCurrencyRates, availableCurrencies } from "@/lib/exchangeRates";
 import { formatParticipantName } from "@/lib/participantName";
 import {
@@ -123,6 +124,7 @@ function formatAmountDisplay(raw: string): string {
 }
 
 export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
+  const { t, lang } = useI18n();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -205,22 +207,22 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
         queryClient.invalidateQueries({ queryKey: getGetTripSummaryQueryKey(trip.id) });
         queryClient.invalidateQueries({ queryKey: getGetSettlementPreviewQueryKey(trip.id) });
         queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
-        toast({ title: "ບັນທຶກສຳເລັດ", description: "ເພີ່ມຄ່າໃຊ້ຈ່າຍແລ້ວ." });
+        toast({ title: t.common.savedTitle, description: t.modalExpense.toastSavedDesc });
         if (data?.budgetWarning) {
           const w = data.budgetWarning;
           const allocated = formatMoney(w.allocatedLak);
           const actual = formatMoney(w.actualLak);
           toast({
             variant: "destructive",
-            title: `⚠️ ເກີນງົບ: ${w.categoryName ?? "ໝວດໝູ່"}`,
+            title: t.modalExpense.overBudgetTitle(w.categoryName ?? t.modalExpense.categoryFallback),
             description: (
               <div className="space-y-1">
-                <p>{`ໃຊ້ ${actual} / ງົບ ${allocated} (+${w.overagePercent}%)`}</p>
+                <p>{t.modalExpense.overBudgetSummary(actual, allocated, w.overagePercent)}</p>
                 {w.rows && w.rows.length > 0 && (
                   <ul className="mt-1 space-y-0.5 text-xs opacity-90">
                     {w.rows.map((r, i) => (
                       <li key={i}>
-                        {`• ${r.subItem ?? "ລາຍການ"}: ໃຊ້ ${formatMoney(r.actualLak)} / ງົບ ${formatMoney(r.allocatedLak)} (+${r.overagePercent}%)`}
+                        {t.modalExpense.overBudgetRow(r.subItem ?? t.modalExpense.rowFallback, formatMoney(r.actualLak), formatMoney(r.allocatedLak), r.overagePercent)}
                       </li>
                     ))}
                   </ul>
@@ -237,20 +239,20 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
         const code = (err as { data?: { code?: string } })?.data?.code;
         if (status === 409) {
           if (code === "CONCURRENT_LOCK") {
-            toast({ variant: "destructive", title: "ກຳລັງບັນທຶກຢູ່", description: "ມີການບັນທຶກກຳລັງດຳເນີນຢູ່ — ກະລຸນາລໍຖ້າສັກຄູ່ແລ້ວລອງໃໝ່." });
+            toast({ variant: "destructive", title: t.modalExpense.concurrentLockTitle, description: t.modalExpense.concurrentLockDesc });
           } else {
-            toast({ variant: "destructive", title: "ຄຳຂໍຊ້ຳກັນ", description: "ລາຍຈ່າຍນີ້ຖືກສົ່ງໄປແລ້ວ — ກະລຸນາລໍຖ້າຫຼືໂຫຼດໜ້າໃໝ່." });
+            toast({ variant: "destructive", title: t.modalExpense.duplicateTitle, description: t.modalExpense.duplicateDesc });
           }
           return;
         }
         if (err instanceof TypeError || status == null) {
-          toast({ variant: "destructive", title: "ບໍ່ມີການເຊື່ອມຕໍ່", description: "ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ ແລ້ວລອງໃໝ່ອີກຄັ້ງ." });
+          toast({ variant: "destructive", title: t.common.offlineTitle, description: t.common.offlineHint });
           return;
         }
         const msg =
           (err as { data?: { error?: string } })?.data?.error ||
-          "ບໍ່ສາມາດບັນທຶກໄດ້.";
-        toast({ variant: "destructive", title: "ຜິດພາດ", description: msg });
+          t.modalExpense.saveFailedDesc;
+        toast({ variant: "destructive", title: t.common.errorTitle, description: msg });
       },
     },
   });
@@ -334,15 +336,15 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
       if (scan.merchant && !description) setDescription(scan.merchant);
       setScanFailed(false);
       toast({
-        title: "ສະແກນສຳເລັດ",
-        description: "ກວດກາ ແລະ ແກ້ໄຂຂໍ້ມູນຕາມຕ້ອງການ.",
+        title: t.modalExpense.scanSuccessTitle,
+        description: t.modalExpense.scanSuccessDesc,
       });
     } catch {
       setScanFailed(true);
       toast({
         variant: "destructive",
-        title: "ສະແກນບໍ່ສຳເລັດ",
-        description: "ກວດກາໃບບິນບໍ່ໄດ້ — ກະລຸນາປ້ອນຂໍ້ມູນດ້ວຍຕົນເອງ.",
+        title: t.modalExpense.scanFailedTitle,
+        description: t.modalExpense.scanFailedDesc,
       });
     } finally {
       setScanning(false);
@@ -354,16 +356,16 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
     const picked = Array.from(fileList);
     const room = MAX_ATTACHMENTS - attachments.length;
     if (room <= 0) {
-      toast({ variant: "destructive", title: `ແນບໄຟລ໌ໄດ້ສູງສຸດ ${MAX_ATTACHMENTS} ໄຟລ໌` });
+      toast({ variant: "destructive", title: t.modalExpense.maxAttachmentsTitle(MAX_ATTACHMENTS) });
       return;
     }
     const allowed = picked.filter(isAllowedFile);
     if (allowed.length < picked.length) {
-      toast({ variant: "destructive", title: "ຮອງຮັບສະເພາະ ຮູບພາບ ແລະ PDF" });
+      toast({ variant: "destructive", title: t.modalExpense.onlyImagesPdf });
     }
     const toUpload = allowed.slice(0, room);
     if (allowed.length > room) {
-      toast({ title: `ແນບໄດ້ສູງສຸດ ${MAX_ATTACHMENTS} ໄຟລ໌`, description: `ເພີ່ມໄດ້ອີກ ${room} ໄຟລ໌ເທົ່ານັ້ນ.` });
+      toast({ title: t.modalExpense.maxAttachReachedTitle(MAX_ATTACHMENTS), description: t.modalExpense.maxAttachReachedDesc(room) });
     }
     if (toUpload.length === 0) return;
 
@@ -393,14 +395,14 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
       if (doScan && wasEmpty && uploaded.length > 0) {
         await runScan(uploaded[0].attachment.fileUrl);
       } else {
-        toast({ title: "ອັບໂຫຼດສຳເລັດ", description: `ແນບ ${uploaded.length} ໄຟລ໌ແລ້ວ.` });
+        toast({ title: t.modalExpense.uploadSuccessTitle, description: t.modalExpense.uploadSuccessDesc(uploaded.length) });
       }
     } catch {
       uploaded.forEach((a) => URL.revokeObjectURL(a.previewUrl));
       toast({
         variant: "destructive",
-        title: "ອັບໂຫຼດບໍ່ສຳເລັດ",
-        description: "ບໍ່ສາມາດອັບໂຫຼດໄຟລ໌ໄດ້. ກະລຸນາລອງໃໝ່.",
+        title: t.modalExpense.uploadFailedTitle,
+        description: t.modalExpense.uploadFailedDesc,
       });
     } finally {
       setUploading(false);
@@ -531,7 +533,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
       userName: occ.userName,
       gender: participant?.gender,
       nickName: participant?.nickName,
-    });
+    }, lang);
   }
 
   function toggleSelectAllPeople() {
@@ -545,7 +547,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
   function handleSubmit() {
     if (isBusy) return;
     if (!amountPaid || parseFloat(amountPaid) <= 0) {
-      toast({ variant: "destructive", title: "ກະລຸນາປ້ອນຈຳນວນເງິນ" });
+      toast({ variant: "destructive", title: t.modalExpense.enterAmountTitle });
       return;
     }
     const pickedNames = roomOccupants.map((o) => o.userName).join(", ");
@@ -563,23 +565,23 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
     if (!effectiveDescription) {
       toast({
         variant: "destructive",
-        title: "ກະລຸນາປ້ອນເນື້ອໃນ",
+        title: t.modalExpense.enterDescTitle,
         description: isPersonPickSelected
-          ? "ກະລຸນາເລືອກຊື່ຄົນ ຫຼື ປ້ອນເນື້ອໃນ / ລາຍການຍ່ອຍ."
-          : "ກະລຸນາລະບຸເນື້ອໃນ / ລາຍການຍ່ອຍ.",
+          ? t.modalExpense.enterDescPersonPick
+          : t.modalExpense.enterDescDefault,
       });
       return;
     }
     if (isAdvanceCashSelected && !advanceCashSubCategoryId && !advanceCashSubCategoryCustom.trim()) {
-      toast({ variant: "destructive", title: "ກະລຸນາລະບຸໝວດໝູ່ຍ່ອຍ", description: "ເລືອກຈາກລາຍການ ຫຼື ພິມຊື່ໝວດໝູ່ຍ່ອຍ." });
+      toast({ variant: "destructive", title: t.modalExpense.enterSubCatTitle, description: t.modalExpense.enterSubCatDesc });
       return;
     }
     if (isAccommodationSelected && roomOccupants.length === 0) {
-      toast({ variant: "destructive", title: "ກະລຸນາເລືອກຜູ້ພັກ", description: "ກະລຸນາລະບຸວ່າໃຜພັກຢູ່ຫ້ອງນີ້." });
+      toast({ variant: "destructive", title: t.modalExpense.selectOccupantTitle, description: t.modalExpense.selectOccupantDesc });
       return;
     }
     if (mode === "nobill" && !remark.trim()) {
-      toast({ variant: "destructive", title: "ກະລຸນາປ້ອນໝາຍເຫດ", description: "ໂໝດບໍ່ມີໃບບິນຕ້ອງລະບຸໝາຍເຫດ." });
+      toast({ variant: "destructive", title: t.modalExpense.enterRemarkTitle, description: t.modalExpense.enterRemarkDesc });
       return;
     }
 
@@ -635,7 +637,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
               <img src={a.previewUrl} alt="receipt" className="w-full h-full object-cover" />
             )}
             {showScannedBadge && i === 0 && (
-              <div className="absolute bottom-1 left-1 bg-[#E8FF00] text-black rounded-full p-0.5" title="ໃບບິນທີ່ສະແກນ">
+              <div className="absolute bottom-1 left-1 bg-[#E8FF00] text-black rounded-full p-0.5" title={t.modalExpense.scannedReceiptTitle}>
                 <CheckCircle2 className="w-3.5 h-3.5" />
               </div>
             )}
@@ -643,7 +645,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
               type="button"
               onClick={() => removeAttachment(i)}
               disabled={uploading}
-              aria-label="ລຶບໄຟລ໌"
+              aria-label={t.modalExpense.removeFile}
               data-testid={`button-remove-attachment-${i}`}
               className="absolute top-1 right-1 bg-black/70 text-white rounded-full p-0.5 hover:bg-red-500/80 transition-colors disabled:opacity-50"
             >
@@ -669,9 +671,9 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
             <div className="absolute inset-0 z-50 rounded-[inherit] bg-black/75 backdrop-blur-sm flex flex-col items-center justify-center gap-4">
               <Spinner className="w-9 h-9 text-[#E8FF00]" />
               <p className="text-sm font-semibold text-white tracking-wide">
-                {scanning ? "ກຳລັງສະແກນ..." : "ກຳລັງອັບໂຫຼດ..."}
+                {scanning ? t.modalExpense.scanning : t.modalExpense.uploadingOverlay}
               </p>
-              <p className="text-xs text-white/40">ກະລຸນາລໍຖ້າ</p>
+              <p className="text-xs text-white/40">{t.modalExpense.pleaseWait}</p>
             </div>
           )}
 
@@ -687,10 +689,10 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                 </div>
                 <div>
                   <DialogTitle className="text-base font-bold leading-tight text-white">
-                    ຟອມບັນທຶກງົບປະມານ &amp; ສະສາງ
+                    {t.modalExpense.title}
                   </DialogTitle>
-                  <DialogDescription className="sr-only">ອັບເດດລາຍຈ່າຍຕາມແຜນການເດີນທາງ</DialogDescription>
-                  <p className="text-xs text-white/40 mt-0.5">ອັບເດດລາຍຈ່າຍຕາມແຜນການເດີນທາງ</p>
+                  <DialogDescription className="sr-only">{t.modalExpense.subtitle}</DialogDescription>
+                  <p className="text-xs text-white/40 mt-0.5">{t.modalExpense.subtitle}</p>
                 </div>
               </div>
             </DialogHeader>
@@ -707,7 +709,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                     : "bg-white/5 border-white/10 text-white/60 hover:bg-[#E8FF00]/5 hover:border-[#E8FF00]/20 hover:text-[#E8FF00]/60"
                 }`}
               >
-                <Camera className="w-4 h-4" /> ສະແກນບິນ
+                <Camera className="w-4 h-4" /> {t.modalExpense.tabScan}
               </button>
               <button
                 type="button"
@@ -719,7 +721,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                     : "bg-white/5 border-white/10 text-white/60 hover:bg-[#E8FF00]/5 hover:border-[#E8FF00]/20 hover:text-[#E8FF00]/60"
                 }`}
               >
-                <Receipt className="w-4 h-4" /> ບໍ່ມີບິນ
+                <Receipt className="w-4 h-4" /> {t.modalExpense.tabNoBill}
               </button>
             </div>
 
@@ -760,7 +762,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                       className="w-full h-24 border-2 border-dashed border-[#E8FF00]/25 rounded-xl flex flex-col items-center justify-center gap-1.5 text-[#E8FF00]/50 hover:border-[#E8FF00]/50 hover:bg-[#E8FF00]/5 hover:text-[#E8FF00]/70 transition-all"
                     >
                       <Camera className="w-6 h-6" />
-                      <span className="text-sm">ຖ່າຍຮູບ ຫຼື ສະແກນບິນ (AI)</span>
+                      <span className="text-sm">{t.modalExpense.captureOrScan}</span>
                     </button>
                     <button
                       type="button"
@@ -768,9 +770,9 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                       data-testid="button-upload-files"
                       className="w-full py-2.5 rounded-xl border border-[#E8FF00]/30 bg-[#E8FF00]/5 text-[#E8FF00]/70 text-sm hover:bg-[#E8FF00]/10 transition-all flex items-center justify-center gap-2"
                     >
-                      <Upload className="w-4 h-4" /> ອັບໂຫຼດໄຟລ໌ແນບ (ບໍ່ສະແກນ)
+                      <Upload className="w-4 h-4" /> {t.modalExpense.uploadAttachNoScan}
                     </button>
-                    <p className="text-center text-[11px] text-white/30">ຮູບພາບ ຫຼື PDF · ສູງສຸດ {MAX_ATTACHMENTS} ໄຟລ໌</p>
+                    <p className="text-center text-[11px] text-white/30">{t.modalExpense.fileHint(MAX_ATTACHMENTS)}</p>
                   </div>
                 ) : attachments.length < MAX_ATTACHMENTS ? (
                   <button
@@ -780,17 +782,17 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                     data-testid="button-upload-files"
                     className="w-full py-2 rounded-xl border border-[#E8FF00]/30 bg-[#E8FF00]/5 text-[#E8FF00]/70 text-sm hover:bg-[#E8FF00]/10 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                   >
-                    <Upload className="w-4 h-4" /> ເພີ່ມໄຟລ໌ແນບ ({attachments.length}/{MAX_ATTACHMENTS})
+                    <Upload className="w-4 h-4" /> {t.modalExpense.addAttachment(attachments.length, MAX_ATTACHMENTS)}
                   </button>
                 ) : (
-                  <p className="text-center text-[11px] text-white/40">ແນບຄົບ {MAX_ATTACHMENTS} ໄຟລ໌ແລ້ວ</p>
+                  <p className="text-center text-[11px] text-white/40">{t.modalExpense.attachmentsFull(MAX_ATTACHMENTS)}</p>
                 )}
 
                 {scanFailed && !uploading && (
                   <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400" data-testid="scan-failed-notice">
                     <div className="flex items-start gap-2">
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                      <span>ສະແກນໃບບິນບໍ່ສຳເລັດ — ກະລຸນາປ້ອນຂໍ້ມູນດ້ວຍຕົນເອງ.</span>
+                      <span>{t.modalExpense.scanFailedNotice}</span>
                     </div>
                     <button
                       type="button"
@@ -800,9 +802,9 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                       className="mt-2 w-full py-1.5 rounded-lg border border-red-500/30 text-red-400 text-sm hover:bg-red-500/10 transition-all disabled:opacity-50"
                     >
                       {scanReceipt.isPending ? (
-                        <span className="flex items-center justify-center gap-1.5"><Spinner className="w-3.5 h-3.5" /> ກຳລັງສະແກນ...</span>
+                        <span className="flex items-center justify-center gap-1.5"><Spinner className="w-3.5 h-3.5" /> {t.modalExpense.scanning}</span>
                       ) : (
-                        "ສະແກນຄືນໃໝ່"
+                        t.modalExpense.rescan
                       )}
                     </button>
                   </div>
@@ -823,8 +825,8 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                     className="w-full h-28 border-2 border-dashed border-[#E8FF00]/25 rounded-xl flex flex-col items-center justify-center gap-2 text-[#E8FF00]/50 hover:border-[#E8FF00]/50 hover:bg-[#E8FF00]/5 hover:text-[#E8FF00]/70 transition-all"
                   >
                     <Upload className="w-7 h-7" />
-                    <span className="text-sm">ອັບໂຫຼດຮູບພາບ ຫຼື ໄຟລ໌ (ຫຼັກຖານອື່ນໆ)</span>
-                    <span className="text-[11px] text-white/30">ບໍ່ບັງຄັບ · ສູງສຸດ {MAX_ATTACHMENTS} ໄຟລ໌</span>
+                    <span className="text-sm">{t.modalExpense.uploadEvidence}</span>
+                    <span className="text-[11px] text-white/30">{t.modalExpense.evidenceHint(MAX_ATTACHMENTS)}</span>
                   </button>
                 ) : attachments.length < MAX_ATTACHMENTS ? (
                   <button
@@ -834,20 +836,20 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                     data-testid="button-upload-evidence"
                     className="w-full py-2 rounded-xl border border-[#E8FF00]/30 bg-[#E8FF00]/5 text-[#E8FF00]/70 text-sm hover:bg-[#E8FF00]/10 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                   >
-                    <Upload className="w-4 h-4" /> ເພີ່ມໄຟລ໌ ({attachments.length}/{MAX_ATTACHMENTS})
+                    <Upload className="w-4 h-4" /> {t.modalExpense.addFile(attachments.length, MAX_ATTACHMENTS)}
                   </button>
                 ) : (
-                  <p className="text-center text-[11px] text-white/40">ແນບຄົບ {MAX_ATTACHMENTS} ໄຟລ໌ແລ້ວ</p>
+                  <p className="text-center text-[11px] text-white/40">{t.modalExpense.attachmentsFull(MAX_ATTACHMENTS)}</p>
                 )}
               </div>
             )}
 
             {/* Category */}
             <div className="space-y-1.5">
-              <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">ໝວດໝູ່ຫຼັກ (Main Category)</Label>
+              <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">{t.modalExpense.mainCategoryLabel}</Label>
               <Select value={categoryId} onValueChange={(v) => { setCategoryId(v); setAdvanceCashSubCategoryId(null); setAdvanceCashSubCategoryCustom(""); setSubCatOpen(false); setRoomOccupants([]); setOccupantsOpen(false); }}>
                 <SelectTrigger className="expense-modal-input" data-testid="select-category">
-                  <SelectValue placeholder="ເລືອກໝວດໝູ່ (ບໍ່ບັງຄັບ)" />
+                  <SelectValue placeholder={t.modalExpense.categoryPlaceholder} />
                 </SelectTrigger>
                 <SelectContent className="bg-[#111] border-white/10 text-white">
                   {displayCategories.map((c) => (
@@ -863,7 +865,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
             {isAdvanceCashSelected && (
               <div className="space-y-1.5">
                 <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">
-                  ໝວດໝູ່ຍ່ອຍ (ເງິນແຮ) <span className="text-red-400">*</span>
+                  {t.modalExpense.subCategoryLabel} <span className="text-red-400">*</span>
                 </Label>
                 <div className="relative" data-testid="select-advance-sub-category">
                   <div className="relative flex items-center">
@@ -876,7 +878,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                         setSubCatOpen(true);
                       }}
                       onFocus={() => setSubCatOpen(true)}
-                      placeholder="ເລືອກ ຫຼື ພິມຊື່ໝວດໝູ່ຍ່ອຍ..."
+                      placeholder={t.modalExpense.subCategoryPlaceholder}
                       className="expense-modal-input w-full pr-8 text-sm"
                       autoComplete="off"
                     />
@@ -917,7 +919,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                         ))}
                         {advanceCashSubCategoryCustom.trim() && !filtered.some((s) => s.name.toLowerCase() === advanceCashSubCategoryCustom.toLowerCase()) && (
                           <div className="px-3 py-2 text-[11px] text-white/30 border-t border-white/5">
-                            ✎ ໃຊ້ "{advanceCashSubCategoryCustom}" ເປັນຊື່ໃໝ່
+                            {t.modalExpense.useAsNew(advanceCashSubCategoryCustom)}
                           </div>
                         )}
                       </div>
@@ -936,12 +938,12 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
               <div className="rounded-xl border border-[#E8FF00]/15 bg-[#E8FF00]/5 p-4 space-y-4">
                 <div className="flex items-center gap-2">
                   <BedDouble className="w-4 h-4 text-[#E8FF00]" />
-                  <p className="text-xs text-[#E8FF00] uppercase tracking-wide font-medium">ລາຍລະອຽດຫ້ອງພັກ</p>
+                  <p className="text-xs text-[#E8FF00] uppercase tracking-wide font-medium">{t.modalExpense.roomDetails}</p>
                 </div>
 
                 {/* Room type toggle */}
                 <div className="space-y-1.5">
-                  <Label className="text-xs text-white/50">ປະເພດຫ້ອງ</Label>
+                  <Label className="text-xs text-white/50">{t.modalExpense.roomTypeLabel}</Label>
                   <div className="grid grid-cols-2 gap-2">
                     {(["single", "shared"] as const).map((rt) => (
                       <button
@@ -956,7 +958,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                         }`}
                       >
                         <BedDouble className="w-3.5 h-3.5" />
-                        {rt === "single" ? "ຫ້ອງດ່ຽວ" : "ຫ້ອງລວມ"}
+                        {rt === "single" ? t.modalExpense.roomSingle : t.modalExpense.roomShared}
                       </button>
                     ))}
                   </div>
@@ -966,7 +968,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <Label className="text-xs text-white/50 flex items-center gap-1.5">
-                      <Users className="w-3 h-3" /> ຜູ້ພັກຢູ່ຫ້ອງນີ້ <span className="text-red-400">*</span>
+                      <Users className="w-3 h-3" /> {t.modalExpense.occupantsLabel} <span className="text-red-400">*</span>
                     </Label>
                     {allParticipants.length > 0 && (
                       <button
@@ -975,7 +977,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                         data-testid="occupants-select-all"
                         className="text-[11px] px-2.5 py-1 rounded-full border border-[#E8FF00]/40 text-[#E8FF00]/90 hover:bg-[#E8FF00]/10 transition-colors"
                       >
-                        {allPeopleSelected ? "ລ້າງທັງໝົດ" : "ເລືອກທຸກຄົນ"}
+                        {allPeopleSelected ? t.modalExpense.clearAll : t.modalExpense.selectAll}
                       </button>
                     )}
                   </div>
@@ -988,7 +990,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                     >
                       <span className={roomOccupants.length === 0 ? "text-white/30" : ""}>
                         {roomOccupants.length === 0
-                          ? "ເລືອກຜູ້ທີ່ພັກ..."
+                          ? t.modalExpense.selectOccupants
                           : roomOccupants.map((o) => occupantLabel(o)).join(", ")}
                       </span>
                       <ChevronDown className={`w-4 h-4 text-white/40 transition-transform ${occupantsOpen ? "rotate-180" : ""}`} />
@@ -1010,7 +1012,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                               <div className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${selected ? "bg-[#E8FF00] border-[#E8FF00]" : "border-white/20"}`}>
                                 {selected && <Check className="w-2.5 h-2.5 text-black" />}
                               </div>
-                              <span className="flex-1 text-white/80">{formatParticipantName(p)}</span>
+                              <span className="flex-1 text-white/80">{formatParticipantName(p, lang)}</span>
                               {isManager && (
                                 <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30">President</span>
                               )}
@@ -1021,7 +1023,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                     )}
                     {occupantsOpen && (trip.participants ?? []).length === 0 && (
                       <div className="absolute top-full mt-1 left-0 right-0 z-50 rounded-xl border border-white/10 bg-[#111] px-3 py-3 text-xs text-white/30">
-                        ບໍ່ມີຂໍ້ມູນຜູ້ເດີນທາງ — ກະລຸນາສ້າງແຜນການໃໝ່ພ້ອມຜູ້ເດີນທາງ
+                        {t.modalExpense.noTravelers}
                       </div>
                     )}
                   </div>
@@ -1031,7 +1033,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                 {isOverseas ? (
                   costPerPersonUsd != null && (
                     <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-white/5 border border-white/10">
-                      <span className="text-xs text-white/50">ຄ່າພັກຕໍ່ຄົນ</span>
+                      <span className="text-xs text-white/50">{t.modalExpense.costPerPerson}</span>
                       <span className="text-sm font-bold text-[#E8FF00]" data-testid="cost-per-person">
                         ${costPerPersonUsd.toFixed(2)}
                       </span>
@@ -1040,7 +1042,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                 ) : (
                   costPerPersonLak != null && (
                     <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-white/5 border border-white/10">
-                      <span className="text-xs text-white/50">ຄ່າພັກຕໍ່ຄົນ</span>
+                      <span className="text-xs text-white/50">{t.modalExpense.costPerPerson}</span>
                       <span className="text-sm font-bold text-[#E8FF00]" data-testid="cost-per-person">
                         {formatMoney(costPerPersonLak)}
                       </span>
@@ -1051,7 +1053,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                 {/* Overseas allowance per occupant (always visible when overseas + occupants selected) */}
                 {isOverseas && roomOccupants.length > 0 && (
                   <div className="space-y-1">
-                    <p className="text-[10px] text-white/40 uppercase tracking-wide px-0.5">ງົບຄ່າທີ່ພັກ (USD)</p>
+                    <p className="text-[10px] text-white/40 uppercase tracking-wide px-0.5">{t.modalExpense.accommodationBudgetUsd}</p>
                     {roomOccupants.map((occ) => {
                       const participant = (trip.participants ?? []).find(
                         (p) => (occ.userId != null && p.userId === occ.userId) || p.userName === occ.userName,
@@ -1061,13 +1063,13 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                         <div key={occ.userName} className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-xs">
                           <span className="text-white/60">{occupantLabel(occ)}</span>
                           <span className="font-medium text-white/80" data-testid={`allowance-${occ.userName}`}>
-                            {allowance != null && allowance > 0 ? `$${allowance.toFixed(2)}/ຄືນ` : "—"}
+                            {allowance != null && allowance > 0 ? t.modalExpense.perNight(`$${allowance.toFixed(2)}`) : "—"}
                           </span>
                         </div>
                       );
                     })}
                     {!usdToLakRate && (
-                      <p className="text-[10px] text-white/30 px-0.5 pt-0.5">ຍັງບໍ່ໄດ້ຕັ້ງອັດຕາ USD — ການສຽງທີ່ເກີນງົບຍັງຄຳນວນບໍ່ໄດ້</p>
+                      <p className="text-[10px] text-white/30 px-0.5 pt-0.5">{t.modalExpense.noUsdRate}</p>
                     )}
                   </div>
                 )}
@@ -1080,8 +1082,8 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                         <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                         <span>
                           {w.currency === "USD"
-                            ? <><span className="font-medium">{w.userName}</span>: ເກີນງົບ +${w.overUsd!.toFixed(2)} (ງົບ ${w.rateUsd!.toFixed(2)}/ຄືນ)</>
-                            : <><span className="font-medium">{w.userName}</span>: ເກີນງົບ +{formatMoney(w.over!)} (ງົບ {formatMoney(w.rate!)}/ຄືນ)</>
+                            ? <><span className="font-medium">{w.userName}</span>: {t.modalExpense.overBudget(`$${w.overUsd!.toFixed(2)}`, `$${w.rateUsd!.toFixed(2)}`)}</>
+                            : <><span className="font-medium">{w.userName}</span>: {t.modalExpense.overBudget(formatMoney(w.over!), formatMoney(w.rate!))}</>
                           }
                         </span>
                       </div>
@@ -1097,7 +1099,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Users className="w-4 h-4 text-[#E8FF00]" />
-                    <p className="text-xs text-[#E8FF00] uppercase tracking-wide font-medium">ຄ່າໃຊ້ຈ່າຍຂອງໃຜ</p>
+                    <p className="text-xs text-[#E8FF00] uppercase tracking-wide font-medium">{t.modalExpense.whoseExpense}</p>
                   </div>
                   {allParticipants.length > 0 && (
                     <button
@@ -1106,7 +1108,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                       data-testid="people-select-all"
                       className="text-[11px] px-2.5 py-1 rounded-full border border-[#E8FF00]/40 text-[#E8FF00]/90 hover:bg-[#E8FF00]/10 transition-colors"
                     >
-                      {allPeopleSelected ? "ລ້າງທັງໝົດ" : "ເລືອກທຸກຄົນ"}
+                      {allPeopleSelected ? t.modalExpense.clearAll : t.modalExpense.selectAll}
                     </button>
                   )}
                 </div>
@@ -1119,7 +1121,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                   >
                     <span className={roomOccupants.length === 0 ? "text-white/30" : ""}>
                       {roomOccupants.length === 0
-                        ? "ເລືອກຊື່ຄົນ..."
+                        ? t.modalExpense.selectPeople
                         : roomOccupants.map((o) => occupantLabel(o)).join(", ")}
                     </span>
                     <ChevronDown className={`w-4 h-4 text-white/40 transition-transform ${occupantsOpen ? "rotate-180" : ""}`} />
@@ -1148,21 +1150,21 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                   )}
                   {occupantsOpen && allParticipants.length === 0 && (
                     <div className="absolute top-full mt-1 left-0 right-0 z-50 rounded-xl border border-white/10 bg-[#111] px-3 py-3 text-xs text-white/30">
-                      ບໍ່ມີຂໍ້ມູນຜູ້ເດີນທາງ — ກະລຸນາສ້າງແຜນການໃໝ່ພ້ອມຜູ້ເດີນທາງ
+                      {t.modalExpense.noTravelers}
                     </div>
                   )}
                 </div>
-                <p className="text-[11px] text-white/40">ເລືອກວ່າຄ່າໃຊ້ຈ່າຍນີ້ແມ່ນຂອງໃຜ — ຫຼື ກົດ “ເລືອກທຸກຄົນ” ເພື່ອບັນທຶກໃຫ້ຄົບ.</p>
+                <p className="text-[11px] text-white/40">{t.modalExpense.personPickHint}</p>
               </div>
             )}
 
             {/* Sub-item detail */}
             <div className="space-y-1.5">
-              <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">ເນື້ອໃນ / ລາຍການຍ່ອຍ {(isAccommodationSelected || isPersonPickSelected) ? <span className="text-white/30 normal-case">(ບໍ່ບັງຄັບ)</span> : <span className="text-red-400">*</span>}</Label>
+              <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">{t.modalExpense.detailLabel} {(isAccommodationSelected || isPersonPickSelected) ? <span className="text-white/30 normal-case">({t.common.optional})</span> : <span className="text-red-400">*</span>}</Label>
               <Textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="ຕົວຢ່າງ: ຄ່າເຮັດວີຊ່າ ໃຫ້ຫົວໜ້າ ແລະ ຄອບຄົວ"
+                placeholder={t.modalExpense.detailPlaceholder}
                 rows={2}
                 className="expense-modal-input resize-none"
                 data-testid="input-description"
@@ -1171,11 +1173,11 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
 
             {/* Currency + Budget + Actual — frosted inner panel */}
             <div className="rounded-xl border border-white/5 bg-black/20 p-4 space-y-3">
-              <p className="text-xs text-white/40 uppercase tracking-wide font-medium">ສະກຸນເງິນ &amp; ມູນຄ່າ</p>
+              <p className="text-xs text-white/40 uppercase tracking-wide font-medium">{t.modalExpense.currencyAndValue}</p>
               <div className="grid grid-cols-2 gap-3">
                 {/* Currency */}
                 <div className="space-y-1.5">
-                  <Label className="text-xs text-white/50">ສະກຸນເງິນ</Label>
+                  <Label className="text-xs text-white/50">{t.modalExpense.currencyLabel}</Label>
                   <Select value={currency} onValueChange={applyCurrency}>
                     <SelectTrigger className="expense-modal-input text-[#E8FF00] font-bold text-center" data-testid="select-currency">
                       <SelectValue />
@@ -1191,7 +1193,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                 </div>
                 {/* Actual paid */}
                 <div className="space-y-1.5">
-                  <Label className="text-xs text-white/50">ຈ່າຍຕົວຈິງ *</Label>
+                  <Label className="text-xs text-white/50">{t.modalExpense.actualPaidLabel}</Label>
                   <div className="relative">
                     <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[13px] font-bold text-white/40 select-none leading-none">
                       {getCurrencySymbol(currency)}
@@ -1223,7 +1225,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                   }`}
                   data-testid="advance-balance-row"
                 >
-                  <span className="text-xs text-white/40">ຍອດເງິນແຮຄົງເຫຼືອ</span>
+                  <span className="text-xs text-white/40">{t.modalExpense.advanceBalanceLabel}</span>
                   <span
                     className={`text-sm font-bold tabular-nums ${
                       exceedsAdvance ? "text-red-400" : "text-[#E8FF00]"
@@ -1242,14 +1244,14 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                   data-testid="advance-exceeded-warning"
                 >
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                  <span>ລາຍຈ່າຍນີ້ເກີນຍອດເງິນແຮທີ່ຄົງເຫຼືອ — ຈຳເປັນຕ້ອງເບີກເງິນເພີ່ມ</span>
+                  <span>{t.modalExpense.advanceExceeded}</span>
                 </div>
               )}
             </div>
 
             {/* Date */}
             <div className="space-y-1.5">
-              <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">ວັນທີ</Label>
+              <Label className="text-white/70 text-xs font-medium uppercase tracking-wide">{t.modalExpense.dateLabel}</Label>
               <Input
                 type="date"
                 value={expenseDate}
@@ -1262,12 +1264,12 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
             {/* Remark */}
             <div className="space-y-1.5">
               <Label className="text-xs text-white/50">
-                ໝາຍເຫດ{mode === "nobill" ? " *" : ""}
+                {t.modalExpense.remarkLabel}{mode === "nobill" ? " *" : ""}
               </Label>
               <Textarea
                 value={remark}
                 onChange={(e) => setRemark(e.target.value)}
-                placeholder={mode === "nobill" ? "ໝາຍເຫດ (ບັງຄັບ)" : "ໝາຍເຫດ (ບໍ່ບັງຄັບ)"}
+                placeholder={mode === "nobill" ? t.modalExpense.remarkPlaceholderRequired : t.modalExpense.remarkPlaceholderOptional}
                 rows={2}
                 className="expense-modal-input resize-none"
                 data-testid="input-remark"
@@ -1285,7 +1287,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                       disabled={isBusy}
                       className="flex items-center justify-center gap-2 flex-1 bg-[#E8FF00]/5 hover:bg-[#E8FF00]/10 text-[#E8FF00] border border-[#E8FF00]/30 py-2.5 rounded-xl text-sm font-medium transition-all disabled:opacity-50"
                     >
-                      <Camera className="w-4 h-4" /> ສະແກນໃບບິນ
+                      <Camera className="w-4 h-4" /> {t.modalExpense.scanReceipt}
                     </button>
                   )}
                   <button
@@ -1296,9 +1298,9 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                     className="flex items-center justify-center gap-2 flex-1 bg-[#E8FF00] hover:bg-[#d4e800] text-black shadow-[0_0_15px_rgba(232,255,0,0.25)] py-2.5 rounded-xl text-sm font-bold transition-all hover:scale-[1.02] disabled:opacity-50 disabled:hover:scale-100"
                   >
                     {createExpense.isPending ? (
-                      <><Spinner className="w-4 h-4" /> ກຳລັງບັນທຶກ...</>
+                      <><Spinner className="w-4 h-4" /> {t.modalExpense.saving}</>
                     ) : (
-                      <><Save className="w-4 h-4" /> ບັນທຶກລາຍການ</>
+                      <><Save className="w-4 h-4" /> {t.modalExpense.saveExpense}</>
                     )}
                   </button>
                 </div>
@@ -1309,7 +1311,7 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                   data-testid="button-cancel-expense"
                   className="flex items-center justify-center w-full py-2.5 rounded-xl border border-white/10 bg-white/5 text-white/60 text-sm font-medium hover:bg-white/10 transition-all disabled:opacity-50"
                 >
-                  ຍົກເລີກ
+                  {t.common.cancel}
                 </button>
               </div>
             </DialogFooter>

@@ -19,11 +19,14 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
+import { useI18n } from "@/i18n";
+import { localizeDestination } from "@/constants/destinations";
 import ExpenseEntryModal from "@/components/ExpenseEntryModal";
 
 export default function GlobalAddExpense() {
   const [location, setLocation] = useLocation();
   const { toast } = useToast();
+  const { t, lang } = useI18n();
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [noTripsDialogOpen, setNoTripsDialogOpen] = useState(false);
@@ -40,9 +43,9 @@ export default function GlobalAddExpense() {
   // SUPER_ADMIN can add expenses to any trip; owners and EDITORs to their own/shared trips
   const ownTrips = isSuperAdmin
     ? tripsPage?.data
-    : tripsPage?.data?.filter((t: Trip) =>
-        t.ownerId === currentUser?.id ||
-        (t as { myRole?: string | null }).myRole === "EDITOR"
+    : tripsPage?.data?.filter((tr: Trip) =>
+        tr.ownerId === currentUser?.id ||
+        (tr as { myRole?: string | null }).myRole === "EDITOR"
       );
 
   const { data: tripDetail } = useGetTrip(selectedTripId ?? 0, {
@@ -68,12 +71,12 @@ export default function GlobalAddExpense() {
     if (detailMatch) {
       const tripId = Number(detailMatch[1]);
       // Verify the user owns this trip before opening the expense modal
-      const isOwned = ownTrips?.some((t: Trip) => t.id === tripId);
+      const isOwned = ownTrips?.some((tr: Trip) => tr.id === tripId);
       if (isOwned === false) {
         toast({
           variant: "destructive",
-          title: "ບໍ່ໄດ້ຮັບອະນຸຍາດ",
-          description: "ທ່ານສາມາດເພີ່ມຄ່າໃຊ້ຈ່າຍໄດ້ສະເພາະການເດີນທາງທີ່ທ່ານເປັນເຈົ້າຂອງ ຫຼື EDITOR.",
+          title: t.modalMisc.notAllowedTitle,
+          description: t.modalMisc.notAllowedDesc,
         });
         return;
       }
@@ -82,8 +85,8 @@ export default function GlobalAddExpense() {
     }
     if (tripsPage === undefined) {
       toast({
-        title: "ກຳລັງໂຫຼດ...",
-        description: "ກະລຸນາລໍຖ້າໃຫ້ໂຫຼດລາຍການເດີນທາງ.",
+        title: t.modalMisc.loadingEllipsis,
+        description: t.modalMisc.loadingTripsDesc,
       });
       return;
     }
@@ -105,7 +108,7 @@ export default function GlobalAddExpense() {
           data-testid="fab-add-expense-global"
           onClick={handleFabClick}
           className="flex items-center justify-center w-16 h-16 bg-primary text-primary-foreground rounded-full shadow-[0_0_24px_-2px_hsl(var(--primary)/0.7)] hover:scale-105 active:scale-95 transition-transform"
-          aria-label="ເພີ່ມຄ່າໃຊ້ຈ່າຍ"
+          aria-label={t.modalMisc.addExpenseAria}
         >
           <Plus className="w-6 h-6" />
         </button>
@@ -117,9 +120,11 @@ export default function GlobalAddExpense() {
             <div className="flex items-center justify-center w-12 h-12 rounded-full bg-primary/10 text-primary mx-auto mb-2">
               <MapPin className="w-6 h-6" />
             </div>
-            <DialogTitle className="text-center">ສ້າງການເດີນທາງກ່ອນ</DialogTitle>
+            <DialogTitle className="text-center">
+              {t.modalMisc.createTripFirstTitle}
+            </DialogTitle>
             <DialogDescription className="text-center">
-              ທ່ານຈຳເປັນຕ້ອງສ້າງການເດີນທາງກ່ອນທີ່ຈະເພີ່ມຄ່າໃຊ້ຈ່າຍ.
+              {t.modalMisc.createTripFirstDesc}
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-2 pt-2">
@@ -130,13 +135,13 @@ export default function GlobalAddExpense() {
                 setLocation("/trips/new");
               }}
             >
-              ສ້າງການເດີນທາງ
+              {t.modalMisc.createTrip}
             </Button>
             <Button
               variant="outline"
               onClick={() => setNoTripsDialogOpen(false)}
             >
-              ຍົກເລີກ
+              {t.common.cancel}
             </Button>
           </div>
         </DialogContent>
@@ -145,26 +150,28 @@ export default function GlobalAddExpense() {
       <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>ເລືອກການເດີນທາງ</DialogTitle>
-            <DialogDescription className="sr-only">ເລືອກການເດີນທາງທີ່ຕ້ອງການບັນທຶກຄ່າໃຊ້ຈ່າຍ</DialogDescription>
+            <DialogTitle>{t.modalMisc.selectTripTitle}</DialogTitle>
+            <DialogDescription className="sr-only">
+              {t.modalMisc.selectTripDesc}
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-2 max-h-[60dvh] overflow-y-auto">
-            {ownTrips?.map((t: Trip) => (
+            {ownTrips?.map((tr: Trip) => (
               <button
-                key={t.id}
+                key={tr.id}
                 type="button"
-                data-testid={`picker-trip-${t.id}`}
-                onClick={() => openForTrip(t.id)}
+                data-testid={`picker-trip-${tr.id}`}
+                onClick={() => openForTrip(tr.id)}
                 className="w-full text-left p-3 border rounded-xl hover:bg-muted/50 flex items-center gap-3"
               >
                 <div className="w-9 h-9 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
                   <Plane className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <div className="font-medium text-sm truncate">{t.tripName}</div>
-                  {t.destination && (
+                  <div className="font-medium text-sm truncate">{tr.tripName}</div>
+                  {tr.destination && (
                     <div className="text-xs text-muted-foreground truncate">
-                      {t.destination}
+                      {localizeDestination(tr.destination, lang)}
                     </div>
                   )}
                 </div>
@@ -178,7 +185,8 @@ export default function GlobalAddExpense() {
         <Dialog open onOpenChange={() => setModalOpen(false)}>
           <DialogContent className="max-w-xs">
             <div className="flex items-center justify-center gap-2 py-6 text-muted-foreground text-sm">
-              <Loader2 className="w-5 h-5 animate-spin" /> ກຳລັງໂຫຼດ...
+              <Loader2 className="w-5 h-5 animate-spin" />{" "}
+              {t.modalMisc.loadingEllipsis}
             </div>
           </DialogContent>
         </Dialog>

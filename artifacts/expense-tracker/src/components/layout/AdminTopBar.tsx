@@ -12,46 +12,49 @@ import {
 import { useGetCurrentUser } from "@workspace/api-client-react";
 import NotificationBell from "./NotificationBell";
 import { allNavItems } from "@/config/adminNavItems";
+import { useI18n } from "@/i18n";
+import type { Strings } from "@/i18n";
 
 interface AdminTopBarProps {
   onToggleMobile: () => void;
 }
 
-const routeLabels: Record<string, string> = {
-  "/dashboard": "ໜ້າຫຼັກ",
-  "/trips": "ການເດີນທາງ",
-  "/approvals": "ການອະນຸມັດ",
-  "/advances": "ລາຍການຜູ້ເບີກ",
-  "/batch-export": "Batch Export",
-  "/finance/export": "ສໍ່ຈ່ອກ Excel",
-  "/admin/users": "ຜູ້ໃຊ້",
-  "/admin/levels": "ລະດັບພະນັກງານ",
-  "/admin/categories": "ໝວດໝູ່ຄ່າໃຊ້ຈ່າຍ",
-  "/admin/templates": "ແບບການເດີນທາງ",
-  "/admin/allowances": "ອັດຕາ Per Diem",
-  "/admin/company-settings": "ຕັ້ງຄ່າລະບົບ",
-  "/admin/advance-cash": "ເງິນສົດລ່ວງໜ້າ",
-  "/admin/deleted": "ລາຍການລຶບ",
-  "/settings": "ຕັ້ງຄ່າ",
-};
-
-function getBreadcrumb(location: string): string {
+function getBreadcrumb(location: string, t: Strings): string {
+  const a = t.nav.admin;
+  const routeLabels: Record<string, string> = {
+    "/dashboard": a.dashboard,
+    "/trips": a.trips,
+    "/approvals": a.approvals,
+    "/advances": a.advancesList,
+    "/batch-export": a.batchExport,
+    "/finance/export": a.excelExport,
+    "/admin/users": a.users,
+    "/admin/levels": a.levels,
+    "/admin/categories": a.categories,
+    "/admin/templates": a.templates,
+    "/admin/allowances": a.perDiem,
+    "/admin/company-settings": a.companySettings,
+    "/admin/advance-cash": a.advanceCash,
+    "/admin/deleted": a.deleted,
+    "/settings": a.settings,
+  };
   if (routeLabels[location]) return routeLabels[location];
   const match = allNavItems.find(
     (item) => location !== "/dashboard" && location.startsWith(item.href)
   );
-  return match?.label ?? "ໜ້າຫຼັກ";
+  return match ? a[match.labelKey] : a.dashboard;
 }
 
 export default function AdminTopBar({ onToggleMobile }: AdminTopBarProps) {
   const [location, setLocation] = useLocation();
+  const { t } = useI18n();
   const { data: user } = useGetCurrentUser();
   const { signOut } = useClerk();
   const { user: clerkUser } = useUser();
 
   const avatarSrc = user?.avatarUrl ? `/api/me/avatar` : (clerkUser?.imageUrl ?? null);
 
-  const breadcrumb = getBreadcrumb(location);
+  const breadcrumb = getBreadcrumb(location, t);
 
   return (
     <header className="sticky top-0 z-30 h-12 flex items-center px-4 gap-3 bg-card border-b border-border shrink-0">
@@ -59,7 +62,7 @@ export default function AdminTopBar({ onToggleMobile }: AdminTopBarProps) {
       <button
         onClick={onToggleMobile}
         className="md:hidden flex items-center justify-center w-8 h-8 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
-        aria-label="ເປີດເມນູ"
+        aria-label={t.nav.admin.openMenu}
       >
         <Menu className="h-4 w-4" />
       </button>
@@ -92,11 +95,11 @@ export default function AdminTopBar({ onToggleMobile }: AdminTopBarProps) {
             </div>
             <DropdownMenuItem onClick={() => setLocation("/settings")} className="gap-2 cursor-pointer">
               <User className="h-3.5 w-3.5" />
-              ໂປຣໄຟລ
+              {t.nav.admin.profile}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => setLocation("/admin/company-settings")} className="gap-2 cursor-pointer">
               <Settings className="h-3.5 w-3.5" />
-              ຕັ້ງຄ່າ
+              {t.nav.admin.settings}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
@@ -104,7 +107,7 @@ export default function AdminTopBar({ onToggleMobile }: AdminTopBarProps) {
               className="gap-2 cursor-pointer text-destructive focus:text-destructive"
             >
               <LogOut className="h-3.5 w-3.5" />
-              ອອກຈາກລະບົບ
+              {t.nav.admin.signOut}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

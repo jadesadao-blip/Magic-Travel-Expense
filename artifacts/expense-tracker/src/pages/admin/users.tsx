@@ -9,6 +9,7 @@ import {
   UserPlus, X, ShieldCheck, BanIcon, Pencil, Eye, EyeOff,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/i18n";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -53,26 +54,7 @@ interface AdminUser {
 
 type Gender = "MALE" | "FEMALE" | "UNSPECIFIED";
 
-const GENDER_LABELS: Record<string, string> = {
-  MALE: "ທ້າວ (Mr)",
-  FEMALE: "ນາງ (Ms)",
-  UNSPECIFIED: "ບໍ່ລະບຸ",
-};
-
-const GENDER_TITLE: Record<string, string> = {
-  MALE: "ທ້າວ",
-  FEMALE: "ນາງ",
-};
-
 type AssignableRole = "EMPLOYEE" | "PRESIDENT" | "FINANCE" | "ADMIN" | "SUPER_ADMIN";
-
-const ROLE_LABELS: Record<string, string> = {
-  EMPLOYEE: "ພະນັກງານ",
-  PRESIDENT: "ປະທານ",
-  FINANCE: "ການເງິນ",
-  ADMIN: "Admin",
-  SUPER_ADMIN: "Super Admin",
-};
 
 async function fetchAdminUsers(): Promise<AdminUser[]> {
   const res = await fetch("/api/admin/users");
@@ -213,7 +195,19 @@ const EMPTY_CREATE = { fullName: "", firstName: "", lastName: "", nickName: "", 
 export default function AdminUsers() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
+  const { t } = useI18n();
   const queryClient = useQueryClient();
+
+  const GENDER_LABELS: Record<string, string> = {
+    MALE: t.adminUsers.genderMale,
+    FEMALE: t.adminUsers.genderFemale,
+    UNSPECIFIED: t.adminUsers.genderUnspecified,
+  };
+  const GENDER_TITLE: Record<string, string> = {
+    MALE: t.adminUsers.titleMale,
+    FEMALE: t.adminUsers.titleFemale,
+  };
+  const ROLE_LABELS: Record<string, string> = t.status.roles;
 
   const { data: currentUser, isLoading: userLoading } = useGetCurrentUser();
   const isAdmin = currentUser?.role === "ADMIN" || currentUser?.role === "SUPER_ADMIN";
@@ -275,11 +269,11 @@ export default function AdminUsers() {
       queryClient.setQueryData<AdminUser[]>(["/api/admin/users"], (prev) =>
         prev?.map((u) => (u.id === updated.id ? { ...u, ...updated } : u)) ?? prev,
       );
-      toast({ title: "ບັນທຶກຂໍ້ມູນຜູ້ໃຊ້ສຳເລັດ" });
+      toast({ title: t.adminUsers.saveUserSuccess });
       closeEdit();
     },
     onError: (err: Error) => {
-      toast({ variant: "destructive", title: "ບັນທຶກບໍ່ສຳເລັດ", description: err.message });
+      toast({ variant: "destructive", title: t.adminUsers.saveFailed, description: err.message });
     },
   });
 
@@ -290,10 +284,10 @@ export default function AdminUsers() {
       queryClient.setQueryData<AdminUser[]>(["/api/admin/users"], (prev) =>
         prev?.map((u) => (u.id === updated.id ? { ...u, status: updated.status } : u)) ?? prev,
       );
-      toast({ title: updated.status === "ACTIVE" ? "ອະນຸມັດສຳເລັດ" : "ຍ້ອນກັບ PENDING ສຳເລັດ" });
+      toast({ title: updated.status === "ACTIVE" ? t.adminUsers.approveSuccess : t.adminUsers.revertPendingSuccess });
     },
     onError: (err: Error) => {
-      toast({ variant: "destructive", title: "ຜິດພາດ", description: err.message });
+      toast({ variant: "destructive", title: t.common.errorTitle, description: err.message });
     },
   });
 
@@ -309,10 +303,10 @@ export default function AdminUsers() {
         delete next[updated.id];
         return next;
       });
-      toast({ title: "ອັບເດດບົດບາດສຳເລັດ" });
+      toast({ title: t.adminUsers.roleUpdateSuccess });
     },
     onError: (err: Error) => {
-      toast({ variant: "destructive", title: "ຜິດພາດ", description: err.message });
+      toast({ variant: "destructive", title: t.common.errorTitle, description: err.message });
     },
   });
 
@@ -332,10 +326,10 @@ export default function AdminUsers() {
         delete next[updated.id];
         return next;
       });
-      toast({ title: "ອັບເດດລະດັບສຳເລັດ" });
+      toast({ title: t.adminUsers.levelUpdateSuccess });
     },
     onError: (err: Error) => {
-      toast({ variant: "destructive", title: "ຜິດພາດ", description: err.message });
+      toast({ variant: "destructive", title: t.common.errorTitle, description: err.message });
     },
   });
 
@@ -347,11 +341,11 @@ export default function AdminUsers() {
           ? prev?.map((u) => (u.id === userId ? { ...u, status: "DEACTIVATED" } : u)) ?? prev
           : prev?.filter((u) => u.id !== userId) ?? prev,
       );
-      toast({ title: "ປິດໃຊ້ງານບັນຊີສຳເລັດ" });
+      toast({ title: t.adminUsers.deactivateSuccess });
       setConfirmDeactivate(null);
     },
     onError: (err: Error) => {
-      toast({ variant: "destructive", title: "ບໍ່ສຳເລັດ", description: err.message });
+      toast({ variant: "destructive", title: t.adminUsers.deactivateFailed, description: err.message });
       setConfirmDeactivate(null);
     },
   });
@@ -362,12 +356,12 @@ export default function AdminUsers() {
       queryClient.setQueryData<AdminUser[]>(["/api/admin/users"], (prev) =>
         [...(prev ?? []), newUser],
       );
-      toast({ title: "ສ້າງບັນຊີຜູ້ໃຊ້ສຳເລັດ" });
+      toast({ title: t.adminUsers.createSuccess });
       setShowCreate(false);
       setCreateForm(EMPTY_CREATE);
     },
     onError: (err: Error) => {
-      toast({ variant: "destructive", title: "ສ້າງບໍ່ສຳເລັດ", description: err.message });
+      toast({ variant: "destructive", title: t.adminUsers.createFailed, description: err.message });
     },
   });
 
@@ -410,7 +404,7 @@ export default function AdminUsers() {
   if (userLoading) {
     return (
       <div className="flex items-center justify-center py-24">
-        <p className="text-sm text-muted-foreground">ກຳລັງໂຫຼດ...</p>
+        <p className="text-sm text-muted-foreground">{t.common.loading}...</p>
       </div>
     );
   }
@@ -419,9 +413,9 @@ export default function AdminUsers() {
     return (
       <div className="flex flex-col items-center justify-center py-24 gap-4 text-center">
         <ShieldAlert className="w-12 h-12 text-muted-foreground" />
-        <p className="text-base font-semibold">ບໍ່ມີສິດເຂົ້າເຖິງ</p>
-        <p className="text-sm text-muted-foreground">ໜ້ານີ້ສຳລັບ Admin ເທົ່ານັ້ນ</p>
-        <Button variant="outline" onClick={() => setLocation("/dashboard")}>ກັບຄືນ</Button>
+        <p className="text-base font-semibold">{t.adminUsers.noAccess}</p>
+        <p className="text-sm text-muted-foreground">{t.adminUsers.adminOnly}</p>
+        <Button variant="outline" onClick={() => setLocation("/dashboard")}>{t.common.back}</Button>
       </div>
     );
   }
@@ -443,7 +437,7 @@ export default function AdminUsers() {
             </button>
             <div>
               <h1 className="text-xl font-bold flex items-center gap-2">
-                ລາຍຊື່ຜູ້ໃຊ້
+                {t.adminUsers.title}
                 {isSuperAdmin && (
                   <span className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 border border-amber-500/30">
                     <ShieldCheck className="w-3 h-3" />
@@ -451,7 +445,7 @@ export default function AdminUsers() {
                   </span>
                 )}
               </h1>
-              <p className="text-xs text-muted-foreground">ຈັດການບົດບາດ ແລະ ລະດັບພະນັກງານ</p>
+              <p className="text-xs text-muted-foreground">{t.adminUsers.subtitle}</p>
             </div>
           </div>
           {isAdmin && (
@@ -461,7 +455,7 @@ export default function AdminUsers() {
               onClick={() => setShowCreate(true)}
             >
               <UserPlus className="w-4 h-4" />
-              ສ້າງຜູ້ໃຊ້
+              {t.adminUsers.createUser}
             </Button>
           )}
         </div>
@@ -469,18 +463,18 @@ export default function AdminUsers() {
         <Card>
           <CardContent className="p-4">
             {isLoading && (
-              <p className="text-sm text-muted-foreground py-6 text-center">ກຳລັງໂຫຼດ...</p>
+              <p className="text-sm text-muted-foreground py-6 text-center">{t.common.loading}...</p>
             )}
 
             {!isLoading && isError && (
               <div data-testid="users-error" className="flex flex-col items-center justify-center py-10 gap-3 text-center">
-                <p className="text-sm font-semibold text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+                <p className="text-sm font-semibold text-destructive">{t.common.loadFailed}</p>
                 <button
                   data-testid="users-retry-button"
                   onClick={() => refetch()}
                   className="text-sm px-4 py-1.5 rounded border border-border hover:bg-muted"
                 >
-                  ລອງໃໝ່
+                  {t.common.retry}
                 </button>
               </div>
             )}
@@ -488,18 +482,18 @@ export default function AdminUsers() {
             {!isLoading && !isError && (!users || users.length === 0) && (
               <div className="flex flex-col items-center gap-3 py-10">
                 <Users className="w-10 h-10 text-muted-foreground" />
-                <p className="text-sm text-muted-foreground">ຍັງບໍ່ມີຜູ້ໃຊ້</p>
+                <p className="text-sm text-muted-foreground">{t.adminUsers.noUsers}</p>
               </div>
             )}
 
             {!isLoading && users && users.length > 0 && (
               <div className="space-y-2">
                 <div className="hidden md:grid md:grid-cols-[auto_1fr_1fr_150px_150px_auto] gap-3 px-3 pb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide border-b border-border">
-                  <span className="w-16">ລະຫັດ</span>
-                  <span>ຊື່</span>
-                  <span>ອີເມວ</span>
-                  <span>ບົດບາດ</span>
-                  <span>ລະດັບ</span>
+                  <span className="w-16">{t.adminUsers.colCode}</span>
+                  <span>{t.adminUsers.colName}</span>
+                  <span>{t.adminUsers.colEmail}</span>
+                  <span>{t.adminUsers.colRole}</span>
+                  <span>{t.adminUsers.colLevel}</span>
                   <span></span>
                 </div>
 
@@ -569,7 +563,7 @@ export default function AdminUsers() {
 
                       {/* Role column */}
                       <div className="flex flex-col gap-1">
-                        <label className="text-[10px] text-muted-foreground md:hidden">ບົດບາດ</label>
+                        <label className="text-[10px] text-muted-foreground md:hidden">{t.adminUsers.colRole}</label>
                         {isSelf || isDeactivated ? (
                           <span className="text-sm px-2 py-1 rounded border border-border bg-muted text-muted-foreground">
                             {ROLE_LABELS[user.role] ?? user.role}
@@ -597,14 +591,14 @@ export default function AdminUsers() {
                                   disabled={isRoleSaving}
                                   className="text-xs px-2 py-0.5 rounded bg-primary text-primary-foreground font-semibold hover:bg-primary/90 disabled:opacity-50"
                                 >
-                                  {isRoleSaving ? "..." : "ບັນທຶກ"}
+                                  {isRoleSaving ? "..." : t.common.save}
                                 </button>
                                 <button
                                   onClick={() => handleRoleCancel(user.id)}
                                   disabled={isRoleSaving}
                                   className="text-xs px-2 py-0.5 rounded border border-border hover:bg-muted text-muted-foreground"
                                 >
-                                  ຍົກເລີກ
+                                  {t.common.cancel}
                                 </button>
                               </div>
                             )}
@@ -614,14 +608,14 @@ export default function AdminUsers() {
 
                       {/* Level column */}
                       <div className="flex flex-col gap-1">
-                        <label className="text-[10px] text-muted-foreground md:hidden">ລະດັບ</label>
+                        <label className="text-[10px] text-muted-foreground md:hidden">{t.adminUsers.colLevel}</label>
                         <select
                           value={levelSelectValue}
                           onChange={(e) => handleLevelChange(user.id, e.target.value)}
                           disabled={isBusy || isDeactivated}
                           className="text-sm bg-background border border-border rounded px-2 py-1 w-full focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
                         >
-                          <option value="">— ບໍ່ມີ —</option>
+                          <option value="">{t.adminUsers.noLevel}</option>
                           {(levels ?? []).map((lv) => (
                             <option key={lv.id} value={String(lv.id)}>
                               {lv.levelName}
@@ -635,14 +629,14 @@ export default function AdminUsers() {
                               disabled={isLevelSaving}
                               className="text-xs px-2 py-0.5 rounded bg-primary text-primary-foreground font-semibold hover:bg-primary/90 disabled:opacity-50"
                             >
-                              {isLevelSaving ? "..." : "ບັນທຶກ"}
+                              {isLevelSaving ? "..." : t.common.save}
                             </button>
                             <button
                               onClick={() => handleLevelCancel(user.id)}
                               disabled={isLevelSaving}
                               className="text-xs px-2 py-0.5 rounded border border-border hover:bg-muted text-muted-foreground"
                             >
-                              ຍົກເລີກ
+                              {t.common.cancel}
                             </button>
                           </div>
                         )}
@@ -655,7 +649,7 @@ export default function AdminUsers() {
                             onClick={() => openEdit(user)}
                             disabled={isBusy}
                             className="w-8 h-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors disabled:opacity-40"
-                            title="ແກ້ໄຂຂໍ້ມູນຜູ້ໃຊ້"
+                            title={t.adminUsers.editUserTitle}
                           >
                             <Pencil className="w-4 h-4" />
                           </button>
@@ -665,14 +659,14 @@ export default function AdminUsers() {
                             onClick={() => statusMutation.mutate({ userId: user.id, status: "ACTIVE" })}
                             disabled={isBusy}
                             className="flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-600 font-semibold hover:bg-emerald-500/25 transition-colors disabled:opacity-40"
-                            title="ອະນຸມັດຜູ້ໃຊ້"
+                            title={t.adminUsers.approveUserTitle}
                           >
                             {isStatusSaving ? (
                               <span className="w-3 h-3 border border-current border-t-transparent rounded-full animate-spin" />
                             ) : (
                               <CheckCircle2 className="w-3.5 h-3.5" />
                             )}
-                            ອະນຸມັດ
+                            {t.adminUsers.approve}
                           </button>
                         )}
                         {!isSelf && !isDeactivated && (
@@ -680,7 +674,7 @@ export default function AdminUsers() {
                             onClick={() => setConfirmDeactivate(user)}
                             disabled={isBusy}
                             className="w-8 h-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-40"
-                            title="ປິດໃຊ້ງານຜູ້ໃຊ້"
+                            title={t.adminUsers.deactivateUserTitle}
                           >
                             {isDeactivating ? (
                               <span className="text-xs">...</span>
@@ -703,21 +697,21 @@ export default function AdminUsers() {
       <AlertDialog open={confirmDeactivate !== null} onOpenChange={(open) => { if (!open) setConfirmDeactivate(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>ຢືນຢັນການປິດໃຊ້ງານ</AlertDialogTitle>
+            <AlertDialogTitle>{t.adminUsers.confirmDeactivateTitle}</AlertDialogTitle>
             <AlertDialogDescription>
-              ທ່ານຕ້ອງການປິດໃຊ້ງານບັນຊີ{" "}
-              <span className="font-semibold text-foreground">{confirmDeactivate?.fullName}</span>{" "}
-              ບໍ? ຂໍ້ມູນການເດີນທາງຈະຖືກເກັບໄວ້ ແຕ່ຜູ້ໃຊ້ຈະບໍ່ສາມາດເຂົ້າລະບົບໄດ້.
+              {t.adminUsers.deactivatePrompt}{" "}
+              <span className="font-semibold text-foreground">{confirmDeactivate?.fullName}</span>
+              {t.adminUsers.deactivateSuffix}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deactivateMutation.isPending}>ຍົກເລີກ</AlertDialogCancel>
+            <AlertDialogCancel disabled={deactivateMutation.isPending}>{t.common.cancel}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => confirmDeactivate && deactivateMutation.mutate(confirmDeactivate.id)}
               disabled={deactivateMutation.isPending}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              {deactivateMutation.isPending ? "ກຳລັງດຳເນີນການ..." : "ປິດໃຊ້ງານ"}
+              {deactivateMutation.isPending ? t.adminUsers.deactivating : t.adminUsers.deactivate}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -729,12 +723,12 @@ export default function AdminUsers() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <UserPlus className="w-4 h-4" />
-              ສ້າງຜູ້ໃຊ້ໃໝ່
+              {t.adminUsers.createTitle}
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ອີເມວ *</label>
+              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t.adminUsers.emailLabel}</label>
               <input
                 type="email"
                 value={createForm.email}
@@ -746,7 +740,7 @@ export default function AdminUsers() {
             </div>
             <div className="space-y-1">
               <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                ລະຫັດຜ່ານ * <span className="text-[10px] font-normal normal-case text-muted-foreground">(ຢ່າງໜ້ອຍ 8 ຕົວ)</span>
+                {t.adminUsers.passwordLabel} <span className="text-[10px] font-normal normal-case text-muted-foreground">{t.adminUsers.passwordHint}</span>
               </label>
               <div className="relative">
                 <input
@@ -754,7 +748,7 @@ export default function AdminUsers() {
                   value={createForm.password}
                   onChange={(e) => setCreateForm((f) => ({ ...f, password: e.target.value }))}
                   className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 pr-9 focus:outline-none focus:ring-1 focus:ring-primary"
-                  placeholder="ຢ່າງໜ້ອຍ 8 ຕົວອັກສອນ"
+                  placeholder={t.adminUsers.passwordPlaceholder}
                   autoComplete="new-password"
                 />
                 <button
@@ -768,7 +762,7 @@ export default function AdminUsers() {
               </div>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ຄຳນຳໜ້າ</label>
+              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t.adminUsers.prefixLabel}</label>
               <select
                 value={createForm.gender}
                 onChange={(e) => setCreateForm((f) => ({ ...f, gender: e.target.value as Gender }))}
@@ -781,38 +775,38 @@ export default function AdminUsers() {
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ຊື່ *</label>
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t.adminUsers.firstNameLabel}</label>
                 <input
                   type="text"
                   value={createForm.firstName}
                   onChange={(e) => setCreateForm((f) => ({ ...f, firstName: e.target.value }))}
                   className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
-                  placeholder="ຊື່"
+                  placeholder={t.adminUsers.firstNamePlaceholder}
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ນາມສະກຸນ</label>
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t.adminUsers.lastNameLabel}</label>
                 <input
                   type="text"
                   value={createForm.lastName}
                   onChange={(e) => setCreateForm((f) => ({ ...f, lastName: e.target.value }))}
                   className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
-                  placeholder="ນາມສະກຸນ"
+                  placeholder={t.adminUsers.lastNamePlaceholder}
                 />
               </div>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ຊື່ຫຼິ້ນ</label>
+              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t.adminUsers.nickNameLabel}</label>
               <input
                 type="text"
                 value={createForm.nickName}
                 onChange={(e) => setCreateForm((f) => ({ ...f, nickName: e.target.value }))}
                 className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
-                placeholder="ຊື່ຫຼິ້ນ (ທາງເລືອກ)"
+                placeholder={t.adminUsers.nickNamePlaceholder}
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ບົດບາດ *</label>
+              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t.adminUsers.roleLabel}</label>
               <select
                 value={createForm.role}
                 onChange={(e) => setCreateForm((f) => ({ ...f, role: e.target.value as AssignableRole }))}
@@ -824,7 +818,7 @@ export default function AdminUsers() {
               </select>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ພະແນກ</label>
+              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t.adminUsers.deptLabel}</label>
               <select
                 value={createForm.department}
                 onChange={(e) => {
@@ -837,29 +831,29 @@ export default function AdminUsers() {
                 }}
                 className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
               >
-                <option value="">— ເລືອກພະແນກ —</option>
+                <option value="">{t.adminUsers.selectDept}</option>
                 {DEPARTMENTS.map((d) => (
                   <option key={d.value} value={d.value}>{d.label}</option>
                 ))}
-                <option value={EXTERNAL_DEPT}>{EXTERNAL_DEPT}</option>
+                <option value={EXTERNAL_DEPT}>{t.adminUsers.externalDept}</option>
               </select>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ລະດັບ</label>
+              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t.adminUsers.levelLabel}</label>
               <select
                 value={createForm.department === EXTERNAL_DEPT ? "" : (createForm.employeeLevelId == null ? "" : String(createForm.employeeLevelId))}
                 onChange={(e) => setCreateForm((f) => ({ ...f, employeeLevelId: e.target.value === "" ? null : Number(e.target.value) }))}
                 disabled={createForm.department === EXTERNAL_DEPT}
                 className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <option value="">{createForm.department === EXTERNAL_DEPT ? "— ບໍ່ມີ (ບຸກຄົນພາຍນອກ) —" : "— ບໍ່ມີ —"}</option>
+                <option value="">{createForm.department === EXTERNAL_DEPT ? t.adminUsers.noLevelExternal : t.adminUsers.noLevel}</option>
                 {(levels ?? []).map((lv) => (
                   <option key={lv.id} value={String(lv.id)}>{lv.levelName}</option>
                 ))}
               </select>
             </div>
             <p className="text-[11px] text-muted-foreground pt-1">
-              ຜູ້ໃຊ້ສາມາດ sign in ດ້ວຍ email + ລະຫັດຜ່ານນີ້ໄດ້ທັນທີ — ບໍ່ຕ້ອງລໍຖ້າ invite email.
+              {t.adminUsers.createInfo}
             </p>
           </div>
           <DialogFooter className="gap-2">
@@ -870,7 +864,7 @@ export default function AdminUsers() {
               disabled={createMutation.isPending}
             >
               <X className="w-3.5 h-3.5 mr-1" />
-              ຍົກເລີກ
+              {t.common.cancel}
             </Button>
             <Button
               size="sm"
@@ -887,7 +881,7 @@ export default function AdminUsers() {
                 })
               }
             >
-              {createMutation.isPending ? "ກຳລັງສ້າງ..." : "ສ້າງຜູ້ໃຊ້"}
+              {createMutation.isPending ? t.adminUsers.creating : t.adminUsers.createUser}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -899,13 +893,13 @@ export default function AdminUsers() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Pencil className="w-4 h-4" />
-              ແກ້ໄຂຂໍ້ມູນຜູ້ໃຊ້
+              {t.adminUsers.editUserTitle}
             </DialogTitle>
           </DialogHeader>
           {editForm && (
             <div className="space-y-3 py-2">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ຄຳນຳໜ້າ</label>
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t.adminUsers.prefixLabel}</label>
                 <select
                   value={editForm.gender}
                   onChange={(e) => setEditForm((f) => f && { ...f, gender: e.target.value as Gender })}
@@ -918,7 +912,7 @@ export default function AdminUsers() {
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ຊື່</label>
+                  <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t.adminUsers.firstNamePlaceholder}</label>
                   <input
                     type="text"
                     value={editForm.firstName ?? ""}
@@ -934,11 +928,11 @@ export default function AdminUsers() {
                       })
                     }
                     className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
-                    placeholder="ຊື່"
+                    placeholder={t.adminUsers.firstNamePlaceholder}
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ນາມສະກຸນ</label>
+                  <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t.adminUsers.lastNameLabel}</label>
                   <input
                     type="text"
                     value={editForm.lastName ?? ""}
@@ -954,32 +948,32 @@ export default function AdminUsers() {
                       })
                     }
                     className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
-                    placeholder="ນາມສະກຸນ"
+                    placeholder={t.adminUsers.lastNamePlaceholder}
                   />
                 </div>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ຊື່ຫຼິ້ນ</label>
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t.adminUsers.nickNameLabel}</label>
                 <input
                   type="text"
                   value={editForm.nickName ?? ""}
                   onChange={(e) => setEditForm((f) => f && { ...f, nickName: e.target.value === "" ? null : e.target.value })}
                   className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
-                  placeholder="ຊື່ຫຼິ້ນ (ທາງເລືອກ)"
+                  placeholder={t.adminUsers.nickNamePlaceholder}
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ຊື່ເຕັມ *</label>
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t.adminUsers.fullNameLabel}</label>
                 <input
                   type="text"
                   value={editForm.fullName}
                   onChange={(e) => setEditForm((f) => f && { ...f, fullName: e.target.value })}
                   className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
-                  placeholder="ຊື່ ແລະ ນາມສະກຸນ"
+                  placeholder={t.adminUsers.fullNamePlaceholder}
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ອີເມວ *</label>
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t.adminUsers.emailLabel}</label>
                 <input
                   type="email"
                   value={editForm.email}
@@ -989,7 +983,7 @@ export default function AdminUsers() {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ບົດບາດ *</label>
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t.adminUsers.roleLabel}</label>
                 <select
                   value={editForm.role}
                   onChange={(e) => setEditForm((f) => f && { ...f, role: e.target.value as AssignableRole })}
@@ -1001,40 +995,40 @@ export default function AdminUsers() {
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ລະດັບ</label>
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t.adminUsers.levelLabel}</label>
                 <select
                   value={editForm.employeeLevelId == null ? "" : String(editForm.employeeLevelId)}
                   onChange={(e) => setEditForm((f) => f && { ...f, employeeLevelId: e.target.value === "" ? null : Number(e.target.value) })}
                   className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
                 >
-                  <option value="">— ບໍ່ມີ —</option>
+                  <option value="">{t.adminUsers.noLevel}</option>
                   {(levels ?? []).map((lv) => (
                     <option key={lv.id} value={String(lv.id)}>{lv.levelName}</option>
                   ))}
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ພະແນກ</label>
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t.adminUsers.deptLabel}</label>
                 <input
                   type="text"
                   value={editForm.department ?? ""}
                   onChange={(e) => setEditForm((f) => f && { ...f, department: e.target.value === "" ? null : e.target.value })}
                   className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
-                  placeholder="ພະແນກ"
+                  placeholder={t.adminUsers.deptPlaceholder}
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ຕຳແໜ່ງ</label>
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t.adminUsers.positionLabel}</label>
                 <input
                   type="text"
                   value={editForm.position ?? ""}
                   onChange={(e) => setEditForm((f) => f && { ...f, position: e.target.value === "" ? null : e.target.value })}
                   className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary"
-                  placeholder="ຕຳແໜ່ງ"
+                  placeholder={t.adminUsers.positionPlaceholder}
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ສະຖານະ</label>
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t.adminUsers.statusLabel}</label>
                 <select
                   value={editForm.status}
                   onChange={(e) => setEditForm((f) => f && { ...f, status: e.target.value as "PENDING" | "ACTIVE" | "DEACTIVATED" })}
@@ -1065,7 +1059,7 @@ export default function AdminUsers() {
               disabled={editMutation.isPending}
             >
               <X className="w-3.5 h-3.5 mr-1" />
-              ຍົກເລີກ
+              {t.common.cancel}
             </Button>
             <Button
               size="sm"
@@ -1088,7 +1082,7 @@ export default function AdminUsers() {
                 }
               }}
             >
-              {editMutation.isPending ? "ກຳລັງບັນທຶກ..." : "ບັນທຶກ"}
+              {editMutation.isPending ? `${t.common.saving}...` : t.common.save}
             </Button>
           </DialogFooter>
         </DialogContent>

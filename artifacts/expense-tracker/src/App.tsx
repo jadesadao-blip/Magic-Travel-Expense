@@ -9,6 +9,8 @@ import { useGetCurrentUser, getGetCurrentUserQueryKey, setAuthTokenGetter } from
 import AppLayout from "@/components/layout/AppLayout";
 import ExternalLayout from "@/components/layout/ExternalLayout";
 import ErrorBoundary from "@/components/ErrorBoundary";
+import { LanguageProvider, useI18n, type Locale } from "@/i18n";
+import { getStoredLanguage } from "@/lib/storage";
 import GlobalAddExpense from "@/components/GlobalAddExpense";
 import ProfileSetupGate from "@/components/ProfileSetupGate";
 import ExternalTripsList from "@/pages/external/list";
@@ -179,6 +181,31 @@ function UserProvisioner({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+/**
+ * Adopts the signed-in user's server-side languagePreference exactly once, but
+ * only when the visitor has not already made an explicit local choice (empty
+ * localStorage). A local toggle always wins thereafter.
+ */
+function LanguagePreferenceSync() {
+  const { setLang } = useI18n();
+  const adoptedRef = useRef(false);
+  const { data: user } = useGetCurrentUser({
+    query: { queryKey: getGetCurrentUserQueryKey(), retry: false },
+  });
+
+  useEffect(() => {
+    if (adoptedRef.current) return;
+    if (getStoredLanguage() !== null) return;
+    const pref = user?.languagePreference;
+    if (pref === "lo" || pref === "en") {
+      adoptedRef.current = true;
+      setLang(pref as Locale);
+    }
+  }, [user?.languagePreference, setLang]);
+
+  return null;
+}
+
 const ONBOARDING_PLACEHOLDER = "ຜູ້ໃຊ້ໃໝ່";
 
 function needsOnboarding(user: { fullName: string; department?: string | null }): boolean {
@@ -191,6 +218,8 @@ function PendingApprovalScreen() {
   });
   const { signOut } = useClerk();
   const [, setLocation] = useLocation();
+  const { t } = useI18n();
+  const p = t.app.pending;
 
   return (
     <div className="min-h-screen bg-background flex flex-col items-center justify-center px-4 py-10">
@@ -198,9 +227,9 @@ function PendingApprovalScreen() {
         <div className="flex flex-col items-center gap-4">
           <img src="/logo.png" alt="Magic Travel Expense Manager" className="h-20 w-20 rounded-2xl" />
           <div className="text-center space-y-1">
-            <h1 className="text-2xl font-bold tracking-tight">ລໍຖ້າການອະນຸມັດ</h1>
+            <h1 className="text-2xl font-bold tracking-tight">{p.title}</h1>
             <p className="text-sm text-muted-foreground">
-              ໂປຣໄຟລ໌ຂອງທ່ານຖືກບັນທຶກແລ້ວ — ກຳລັງລໍຖ້າ Admin ອະນຸມັດ
+              {p.subtitle}
             </p>
           </div>
         </div>
@@ -211,16 +240,16 @@ function PendingApprovalScreen() {
               <span className="text-amber-500 text-sm font-bold">!</span>
             </div>
             <div className="space-y-1">
-              <p className="text-sm font-semibold">ບັນຊີຂອງທ່ານຢູ່ໃນສະຖານະ PENDING</p>
+              <p className="text-sm font-semibold">{p.statusHeading}</p>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                ຊື່: <span className="font-medium text-foreground">{user?.fullName}</span>
+                {p.nameLabel} <span className="font-medium text-foreground">{user?.fullName}</span>
                 <br />
-                ພະແນກ: <span className="font-medium text-foreground">{user?.department ?? "—"}</span>
+                {p.deptLabel} <span className="font-medium text-foreground">{user?.department ?? "—"}</span>
               </p>
             </div>
           </div>
           <p className="text-xs text-muted-foreground border-t border-border pt-3">
-            ເມື່ອ Admin ອະນຸມັດແລ້ວ ກົດ "ກວດສອບສະຖານະ" ຫຼື ໂຫຼດໜ້າໃໝ່ ເພື່ອເຂົ້າໃຊ້ງານ
+            {p.instructions}
           </p>
         </div>
 
@@ -233,13 +262,13 @@ function PendingApprovalScreen() {
             {isFetching ? (
               <span className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
             ) : null}
-            ກວດສອບສະຖານະ
+            {p.checkStatus}
           </button>
           <button
             onClick={() => signOut(() => setLocation("/sign-in"))}
             className="w-full h-10 rounded-xl border border-border text-sm text-muted-foreground hover:bg-muted transition-colors"
           >
-            ອອກຈາກລະບົບ
+            {p.signOut}
           </button>
         </div>
       </div>
@@ -278,6 +307,7 @@ function OnboardingGuard({ children }: { children: React.ReactNode }) {
 }
 
 function HomeRedirect() {
+  const { t } = useI18n();
   return (
     <>
       <Show when="signed-in">
@@ -288,10 +318,10 @@ function HomeRedirect() {
           <img src="/logo.png" alt="Magic Travel Expense Manager" className="h-20 w-20 rounded-2xl mb-6" />
           <h1 className="text-3xl font-bold text-foreground mb-4">Magic Travel Expense Manager</h1>
           <p className="text-muted-foreground max-w-sm mb-8 leading-relaxed">
-            ແອັບບັນທຶກຄ່າໃຊ້ຈ່າຍການເດີນທາງທີ່ໄວ້ໃຈໄດ້. ບັນທຶກທຸກລາຍຈ່າຍຢ່າງຊັດເຈນ ແລະ ງ່າຍດາຍ.
+            {t.app.landing.tagline}
           </p>
           <a href={`${basePath}/sign-in`} className="bg-primary text-primary-foreground hover:bg-primary/90 px-8 py-3 rounded-full font-bold shadow-md transition-all active:scale-95">
-            ເຂົ້າສູ່ລະບົບ (Sign In)
+            {t.app.landing.signIn}
           </a>
           {DevTestUserPanel && (
             <React.Suspense fallback={null}>
@@ -405,6 +435,8 @@ function ProtectedRoutes() {
 
 function ClerkProviderWithRoutes() {
   const [, setLocation] = useLocation();
+  const { t } = useI18n();
+  const c = t.app.clerk;
 
   return (
     <ClerkProvider
@@ -416,14 +448,14 @@ function ClerkProviderWithRoutes() {
       localization={{
         signIn: {
           start: {
-            title: "ຍິນດີຕ້ອນຮັບກັບມາ",
-            subtitle: "ເຂົ້າສູ່ລະບົບເພື່ອຈັດການຄ່າໃຊ້ຈ່າຍ",
+            title: c.signInTitle,
+            subtitle: c.signInSubtitle,
           },
         },
         signUp: {
           start: {
-            title: "ສ້າງບັນຊີໃໝ່",
-            subtitle: "ເລີ່ມຕົ້ນບັນທຶກຄ່າໃຊ້ຈ່າຍຂອງທ່ານ",
+            title: c.signUpTitle,
+            subtitle: c.signUpSubtitle,
           },
         },
       }}
@@ -433,6 +465,7 @@ function ClerkProviderWithRoutes() {
       <QueryClientProvider client={queryClient}>
         <ClerkQueryClientCacheInvalidator />
         <ClerkAuthTokenIntegrator />
+        <LanguagePreferenceSync />
         <TooltipProvider>
           <Switch>
             <Route path="/" component={HomeRedirect} />
@@ -472,7 +505,9 @@ function ClerkProviderWithRoutes() {
 function App() {
   return (
     <WouterRouter base={basePath}>
-      <ClerkProviderWithRoutes />
+      <LanguageProvider>
+        <ClerkProviderWithRoutes />
+      </LanguageProvider>
     </WouterRouter>
   );
 }

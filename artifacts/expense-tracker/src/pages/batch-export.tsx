@@ -6,6 +6,7 @@ import { ArrowLeft, ShieldAlert, FileSpreadsheet, FileText, Loader2, FileX, Refr
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
+import { useI18n } from "@/i18n";
 
 interface ExportPreview {
   tripCount: number;
@@ -35,13 +36,13 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
   return debounced;
 }
 
-const TRIP_STATUSES: { value: string; label: string }[] = [
-  { value: "DRAFT",     label: "ຮ່າງ" },
-  { value: "ACTIVE",    label: "ກຳລັງເດີນທາງ" },
-  { value: "SUBMITTED", label: "ລໍຖ້າອະນຸມັດ" },
-  { value: "APPROVED",  label: "ລໍຖ້າສະສາງ" },
-  { value: "CLEARED",   label: "ສະສາງສຳເລັດ" },
-  { value: "REJECTED",  label: "ຕ້ອງແກ້ໄຂ" },
+const TRIP_STATUSES: string[] = [
+  "DRAFT",
+  "ACTIVE",
+  "SUBMITTED",
+  "APPROVED",
+  "CLEARED",
+  "REJECTED",
 ];
 
 function canBatchExport(role: string | undefined): boolean {
@@ -52,6 +53,7 @@ export default function BatchExportPage() {
   const [, setLocation] = useLocation();
   const { data: currentUser, isLoading: userLoading } = useGetCurrentUser();
   const { toast } = useToast();
+  const { t } = useI18n();
 
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
@@ -118,10 +120,10 @@ export default function BatchExportPage() {
       a.remove();
       URL.revokeObjectURL(url);
 
-      toast({ title: "ດາວໂຫຼດສຳເລັດ", description: `trips_batch_${now}.xlsx` });
+      toast({ title: t.pageBatchExport.downloadSuccess, description: `trips_batch_${now}.xlsx` });
     } catch (err) {
       toast({
-        title: "ດາວໂຫຼດລົ້ມເຫລວ",
+        title: t.pageBatchExport.downloadFailed,
         description: err instanceof Error ? err.message : "Unknown error",
         variant: "destructive",
       });
@@ -151,9 +153,9 @@ export default function BatchExportPage() {
       if (!contentType.includes("application/pdf")) {
         const body = await res.json().catch(() => ({}));
         toast({
-          title: "ບໍ່ມີຂໍ້ມູນ",
+          title: t.pageBatchExport.noData,
           description:
-            (body as { error?: string }).error ?? "ບໍ່ມີການເດີນທາງທີ່ກົງກັບການກັ່ນຕອງ",
+            (body as { error?: string }).error ?? t.pageBatchExport.noTripsMatch,
         });
         return;
       }
@@ -169,13 +171,13 @@ export default function BatchExportPage() {
       a.remove();
       URL.revokeObjectURL(url);
 
-      toast({ title: "ດາວໂຫຼດສຳເລັດ", description: `trips_batch_${now}.pdf` });
+      toast({ title: t.pageBatchExport.downloadSuccess, description: `trips_batch_${now}.pdf` });
     } catch (err) {
       const isAbort = err instanceof DOMException && err.name === "AbortError";
       toast({
-        title: "ດາວໂຫຼດລົ້ມເຫລວ",
+        title: t.pageBatchExport.downloadFailed,
         description: isAbort
-          ? "ໃຊ້ເວລາດົນເກີນໄປ — ກະລຸນາລອງໃໝ່ ຫຼື ຫຼຸດຊ່ວງວັນທີ"
+          ? t.pageBatchExport.timeout
           : err instanceof Error
             ? err.message
             : "Unknown error",
@@ -199,13 +201,13 @@ export default function BatchExportPage() {
     return (
       <div className="flex flex-col items-center justify-center py-24 gap-4 text-center">
         <ShieldAlert className="w-12 h-12 text-muted-foreground" />
-        <p className="text-base font-semibold">ບໍ່ມີສິດເຂົ້າເຖິງ</p>
-        <p className="text-sm text-muted-foreground">ໜ້ານີ້ສຳລັບ Finance ແລະ Admin ເທົ່ານັ້ນ</p>
+        <p className="text-base font-semibold">{t.pageBatchExport.noAccess}</p>
+        <p className="text-sm text-muted-foreground">{t.pageBatchExport.noAccessHint}</p>
         <button
           onClick={() => setLocation("/dashboard")}
           className="text-sm px-4 py-2 rounded-lg border border-border hover:bg-muted"
         >
-          ກັບຄືນ
+          {t.common.back}
         </button>
       </div>
     );
@@ -223,7 +225,7 @@ export default function BatchExportPage() {
         </button>
         <div>
           <h1 className="text-xl font-bold">Batch Export</h1>
-          <p className="text-xs text-muted-foreground">ດາວໂຫຼດ Excel ຫຼາຍການເດີນທາງພ້ອມກັນ</p>
+          <p className="text-xs text-muted-foreground">{t.pageBatchExport.subtitle}</p>
         </div>
       </div>
 
@@ -231,10 +233,10 @@ export default function BatchExportPage() {
         <CardContent className="p-5 space-y-6">
           {/* Date range */}
           <div className="space-y-3">
-            <p className="text-sm font-semibold">ຊ່ວງວັນທີ (ທາງເລືອກ)</p>
+            <p className="text-sm font-semibold">{t.pageBatchExport.dateRangeLabel}</p>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="text-xs text-muted-foreground">ຈາກວັນທີ</label>
+                <label className="text-xs text-muted-foreground">{t.pageBatchExport.fromDate}</label>
                 <Input
                   type="date"
                   value={fromDate}
@@ -243,7 +245,7 @@ export default function BatchExportPage() {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs text-muted-foreground">ຫາວັນທີ</label>
+                <label className="text-xs text-muted-foreground">{t.pageBatchExport.toDate}</label>
                 <Input
                   type="date"
                   value={toDate}
@@ -256,15 +258,15 @@ export default function BatchExportPage() {
 
           {/* Status filter */}
           <div className="space-y-3">
-            <p className="text-sm font-semibold">ສະຖານະ (ທາງເລືອກ — ບໍ່ເລືອກ = ທັງໝົດ)</p>
+            <p className="text-sm font-semibold">{t.pageBatchExport.statusLabel}</p>
             <div className="grid grid-cols-2 gap-2">
               {TRIP_STATUSES.map((s) => {
-                const checked = selectedStatuses.includes(s.value);
+                const checked = selectedStatuses.includes(s);
                 return (
                   <button
-                    key={s.value}
+                    key={s}
                     type="button"
-                    onClick={() => toggleStatus(s.value)}
+                    onClick={() => toggleStatus(s)}
                     className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm font-medium transition-colors text-left ${
                       checked
                         ? "border-primary bg-primary/10 text-primary"
@@ -282,7 +284,7 @@ export default function BatchExportPage() {
                         </svg>
                       )}
                     </span>
-                    {s.label}
+                    {t.status.badge[s]}
                   </button>
                 );
               })}
@@ -294,11 +296,11 @@ export default function BatchExportPage() {
             <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
             <span>
               {selectedStatuses.length === 0
-                ? "ທຸກສະຖານະ"
-                : selectedStatuses.map((v) => TRIP_STATUSES.find((s) => s.value === v)?.label ?? v).join(", ")}
+                ? t.pageBatchExport.allStatuses
+                : selectedStatuses.map((v) => t.status.badge[v] ?? v).join(", ")}
               {fromDate || toDate
-                ? ` · ${fromDate || "ເລີ່ມ"} → ${toDate || "ປັດຈຸບັນ"}`
-                : " · ທຸກຊ່ວງເວລາ"}
+                ? ` · ${fromDate || t.pageBatchExport.rangeStart} → ${toDate || t.pageBatchExport.rangeNow}`
+                : ` · ${t.pageBatchExport.allTime}`}
             </span>
           </div>
 
@@ -321,15 +323,15 @@ export default function BatchExportPage() {
                 <FileX className="w-7 h-7 text-destructive shrink-0" />
                 <div className="space-y-1">
                   <p className="text-sm font-semibold text-destructive">
-                    ໂຫຼດຕົວຢ່າງບໍ່ສຳເລັດ
+                    {t.pageBatchExport.previewError}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {previewError instanceof TypeError
-                      ? "ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ ແລ້ວລອງໃໝ່."
+                      ? t.common.offlineHint
                       : previewError instanceof Error &&
                           /^HTTP 5/.test(previewError.message)
-                        ? "ເຊີບເວີມີບັນຫາ. ກະລຸນາລອງໃໝ່ໃນໄວໆນີ້."
-                        : "ເກີດຄວາມຜິດພາດ. ກະລຸນາລອງໃໝ່ອີກຄັ້ງ."}
+                        ? t.common.serverErrorHint
+                        : t.common.genericLoadHint}
                   </p>
                 </div>
                 <button
@@ -344,20 +346,20 @@ export default function BatchExportPage() {
                   ) : (
                     <RefreshCw className="w-3 h-3" />
                   )}
-                  {isPreviewFetching ? "ກຳລັງໂຫຼດ…" : "ລອງໃໝ່"}
+                  {isPreviewFetching ? t.pageBatchExport.loadingEllipsis : t.common.retry}
                 </button>
               </div>
             ) : preview == null && isPreviewFetching ? (
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>ກຳລັງກວດສອບ...</span>
+                <span>{t.pageBatchExport.checking}</span>
               </div>
             ) : preview != null ? (
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <div className="flex items-baseline gap-2">
                     <span className="text-2xl font-bold tabular-nums">{preview.tripCount}</span>
-                    <span className="text-sm text-muted-foreground">ການເດີນທາງ</span>
+                    <span className="text-sm text-muted-foreground">{t.pageBatchExport.trips}</span>
                   </div>
                   {isPreviewFetching && (
                     <Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground" />
@@ -365,7 +367,7 @@ export default function BatchExportPage() {
                 </div>
                 {hasZeroTrips ? (
                   <p className="text-sm text-amber-700">
-                    ບໍ່ມີການເດີນທາງທີ່ກົງກັບການກັ່ນຕອງ — ປັບການກັ່ນຕອງ ກ່ອນດາວໂຫຼດ
+                    {t.pageBatchExport.zeroTripsHint}
                   </p>
                 ) : (
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -373,7 +375,7 @@ export default function BatchExportPage() {
                       <span className="font-semibold text-foreground tabular-nums">
                         {preview.expenseCount}
                       </span>{" "}
-                      ລາຍການຄ່າໃຊ້ຈ່າຍ
+                      {t.pageBatchExport.expenseItems}
                     </span>
                     {preview.dateRange.from && preview.dateRange.to && (
                       <span>
@@ -401,10 +403,10 @@ export default function BatchExportPage() {
                 <FileSpreadsheet className="w-4 h-4" />
               )}
               {isDownloading
-                ? "ກຳລັງສ້າງ..."
+                ? t.pageBatchExport.generating
                 : preview != null && !hasZeroTrips
-                  ? `ດາວໂຫຼດ Excel (${preview.tripCount})`
-                  : "ດາວໂຫຼດ Excel"}
+                  ? t.pageBatchExport.downloadExcelCount(preview.tripCount)
+                  : t.pageBatchExport.downloadExcel}
             </button>
             <button
               type="button"
@@ -417,7 +419,7 @@ export default function BatchExportPage() {
               ) : (
                 <FileText className="w-4 h-4" />
               )}
-              {isDownloadingPdf ? "ກຳລັງສ້າງ..." : "ດາວໂຫຼດ PDF"}
+              {isDownloadingPdf ? t.pageBatchExport.generating : t.pageBatchExport.downloadPdf}
             </button>
           </div>
         </CardContent>

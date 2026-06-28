@@ -90,6 +90,7 @@ vi.mock("@/lib/storage", () => ({
 
 vi.mock("@/constants/destinations", () => ({
   DESTINATION_LIST: [],
+  localizeDestination: (destination: string) => destination,
 }));
 
 vi.mock("date-fns", () => ({

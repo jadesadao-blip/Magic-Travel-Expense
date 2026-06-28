@@ -37,6 +37,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import { useI18n } from "@/i18n";
 import { Trash2 } from "lucide-react";
 
 interface Props {
@@ -54,6 +55,7 @@ export default function ReassignCategoryModal({
 }: Props) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const { t } = useI18n();
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
   const validCategoryIds = new Set(trip.categories?.map((c) => c.id) ?? []);
@@ -88,14 +90,21 @@ export default function ReassignCategoryModal({
     mutation: {
       onSuccess: () => {
         invalidateAll();
-        toast({ title: "ບັນທຶກສຳເລັດ", description: "ປ່ຽນໝວດໝູ່ແລ້ວ." });
+        toast({
+          title: t.common.savedTitle,
+          description: t.modalMisc.reassignSuccessDesc,
+        });
         onOpenChange(false);
       },
       onError: (err: unknown) => {
         const msg =
           (err as { data?: { error?: string } })?.data?.error ||
-          "ບໍ່ສາມາດບັນທຶກໄດ້.";
-        toast({ variant: "destructive", title: "ຜິດພາດ", description: msg });
+          t.modalMisc.saveFailedDesc;
+        toast({
+          variant: "destructive",
+          title: t.common.errorTitle,
+          description: msg,
+        });
       },
     },
   });
@@ -104,15 +113,22 @@ export default function ReassignCategoryModal({
     mutation: {
       onSuccess: () => {
         invalidateAll();
-        toast({ title: "ລຶບສຳເລັດ", description: "ລຶບລາຍຈ່າຍແລ້ວ." });
+        toast({
+          title: t.modalMisc.deleteSuccessTitle,
+          description: t.modalMisc.deleteSuccessDesc,
+        });
         setDeleteConfirmOpen(false);
         onOpenChange(false);
       },
       onError: (err: unknown) => {
         const msg =
           (err as { data?: { error?: string } })?.data?.error ||
-          "ບໍ່ສາມາດລຶບໄດ້.";
-        toast({ variant: "destructive", title: "ຜິດພາດ", description: msg });
+          t.modalMisc.deleteFailedDesc;
+        toast({
+          variant: "destructive",
+          title: t.common.errorTitle,
+          description: msg,
+        });
       },
     },
   });
@@ -120,7 +136,10 @@ export default function ReassignCategoryModal({
   function handleSave() {
     if (!expense) return;
     if (!categoryId) {
-      toast({ variant: "destructive", title: "ກະລຸນາເລືອກໝວດໝູ່" });
+      toast({
+        variant: "destructive",
+        title: t.modalMisc.selectCategoryRequired,
+      });
       return;
     }
     updateExpense.mutate({
@@ -141,7 +160,7 @@ export default function ReassignCategoryModal({
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>ປ່ຽນໝວດໝູ່</DialogTitle>
+            <DialogTitle>{t.modalMisc.reassignTitle}</DialogTitle>
           </DialogHeader>
 
           {expense && (
@@ -151,10 +170,12 @@ export default function ReassignCategoryModal({
               </div>
 
               <div className="space-y-2">
-                <Label>ໝວດໝູ່</Label>
+                <Label>{t.modalMisc.categoryLabel}</Label>
                 <Select value={categoryId} onValueChange={setCategoryId}>
                   <SelectTrigger data-testid="select-reassign-category">
-                    <SelectValue placeholder="ເລືອກໝວດໝູ່" />
+                    <SelectValue
+                      placeholder={t.modalMisc.selectCategoryPlaceholder}
+                    />
                   </SelectTrigger>
                   <SelectContent>
                     {trip.categories?.map((c) => (
@@ -175,7 +196,9 @@ export default function ReassignCategoryModal({
               disabled={isBusy}
               data-testid="button-save-reassign"
             >
-              {updateExpense.isPending ? "ກຳລັງບັນທຶກ..." : "ບັນທຶກ"}
+              {updateExpense.isPending
+                ? t.modalMisc.savingEllipsis
+                : t.common.save}
             </Button>
             <Button
               variant="destructive"
@@ -185,7 +208,7 @@ export default function ReassignCategoryModal({
               data-testid="button-delete-expense"
             >
               <Trash2 className="w-4 h-4 mr-2" />
-              ລຶບລາຍຈ່າຍນີ້
+              {t.modalMisc.deleteThisExpense}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -194,13 +217,15 @@ export default function ReassignCategoryModal({
       <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>ຢືນຢັນການລຶບ</AlertDialogTitle>
+            <AlertDialogTitle>
+              {t.modalMisc.confirmDeleteTitle}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              ທ່ານຕ້ອງການລຶບລາຍຈ່າຍ{" "}
+              {t.modalMisc.deleteConfirmBefore}{" "}
               <span className="font-semibold text-foreground">
                 &ldquo;{expense?.description}&rdquo;
-              </span>{" "}
-              ແທ້ບໍ? ການກະທຳນີ້ບໍ່ສາມາດຍົກເລີກໄດ້.
+              </span>
+              {t.modalMisc.deleteConfirmAfter}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -208,7 +233,7 @@ export default function ReassignCategoryModal({
               disabled={deleteExpense.isPending}
               data-testid="button-delete-cancel"
             >
-              ຍົກເລີກ
+              {t.common.cancel}
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDeleteConfirm}
@@ -216,7 +241,9 @@ export default function ReassignCategoryModal({
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               data-testid="button-delete-confirm"
             >
-              {deleteExpense.isPending ? "ກຳລັງລຶບ..." : "ລຶບ"}
+              {deleteExpense.isPending
+                ? t.modalMisc.deletingEllipsis
+                : t.common.delete}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

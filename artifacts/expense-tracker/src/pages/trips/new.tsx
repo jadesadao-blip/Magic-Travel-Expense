@@ -55,7 +55,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import ParticipantSelector from "./ParticipantSelector";
 import type { CategoryBlock, SubItem, Participant, EmployeeOption } from "./tripTypes";
 import { parseCurrencyInput, formatCurrencyDisplay, formatCurrencyBlur, emptyBlock, emptySubItem } from "./currencyFormat";
-import { DESTINATION_LIST, getCountryCodePreview } from "@/constants/destinations";
+import { DESTINATION_LIST, getCountryCodePreview, localizeDestination } from "@/constants/destinations";
+import { useI18n } from "@/i18n";
 import { getOverseasRates } from "./allowanceMatrix";
 import {
   PER_DIEM_PRESIDENT_REDUCTION,
@@ -418,6 +419,7 @@ export default function TripNew() {
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const { t, lang } = useI18n();
 
   const cachedUser = queryClient.getQueryData<CurrentUser>(getGetCurrentUserQueryKey());
 
@@ -430,11 +432,11 @@ export default function TripNew() {
         queryClient.invalidateQueries({ queryKey: getListTripsQueryKey() });
         queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
         sessionStorage.removeItem(TRIP_PREFILL_KEY);
-        toast({ title: "ສ້າງສຳເລັດ", description: "ລາຍການໃໝ່ຖືກສ້າງແລ້ວ." });
+        toast({ title: t.tripNew.createSuccessTitle, description: t.tripNew.createSuccessDesc });
         setLocation(`/trips/${data.id}`);
       },
       onError: () => {
-        toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດສ້າງໄດ້." });
+        toast({ variant: "destructive", title: t.common.errorTitle, description: t.tripNew.createFailDesc });
       },
     },
   });
@@ -446,11 +448,11 @@ export default function TripNew() {
         queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
         if (editTripId) queryClient.invalidateQueries({ queryKey: getGetTripQueryKey(editTripId) });
         sessionStorage.removeItem(TRIP_PREFILL_KEY);
-        toast({ title: "ອັບເດດສຳເລັດ", description: "ແຜນການຖືກບັນທຶກແລ້ວ." });
+        toast({ title: t.tripNew.updateSuccessTitle, description: t.tripNew.updateSuccessDesc });
         setLocation(`/trips/${data.id}`);
       },
       onError: () => {
-        toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດອັບເດດໄດ້." });
+        toast({ variant: "destructive", title: t.common.errorTitle, description: t.tripNew.updateFailDesc });
       },
     },
   });
@@ -501,7 +503,7 @@ export default function TripNew() {
       })),
     }));
     setBlocks(newBlocks);
-    setPrefillBanner(`ໃຊ້ແມ່ແບບ: ${tpl.name}`);
+    setPrefillBanner(t.tripNew.usingTemplate(tpl.name));
   }
 
   const {
@@ -616,8 +618,8 @@ export default function TripNew() {
           })),
         );
       }
-      if (data.source === "template") setPrefillBanner(`ໃຊ້ແມ່ແບບ: ${data.templateName ?? data.suggestedName}`);
-      if (data.source === "upload") setPrefillBanner("ດຶງຂໍ້ມູນຈາກໄຟລ໌ສຳເລັດ");
+      if (data.source === "template") setPrefillBanner(t.tripNew.usingTemplate(data.templateName ?? data.suggestedName));
+      if (data.source === "upload") setPrefillBanner(t.tripNew.uploadPrefill);
       if (data.source === "edit" && data.editTripId) {
         setEditTripId(data.editTripId as number);
         if (data.tripName) setTripName(data.tripName as string);
@@ -644,7 +646,7 @@ export default function TripNew() {
         if (data.noBillLimitLak != null) {
           setNoBillLimitLak(String(data.noBillLimitLak));
         }
-        setPrefillBanner("ໂໝດແກ້ໄຂ — ການປ່ຽນແປງຈະຖືກບັນທຶກໃສ່ແຜນເດີມ");
+        setPrefillBanner(t.tripNew.editModeBanner);
       }
     } catch {
       // invalid sessionStorage JSON — ignore
@@ -935,18 +937,18 @@ export default function TripNew() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!tripName.trim()) {
-      toast({ variant: "destructive", title: "ກະລຸນາປ້ອນຊື່ການເດີນທາງ" });
+      toast({ variant: "destructive", title: t.tripNew.validateTripName });
       return;
     }
     if (!selectedDest) {
-      toast({ variant: "destructive", title: "ກະລຸນາເລືອກສະຖານທີ່ປາຍທາງ" });
+      toast({ variant: "destructive", title: t.tripNew.validateDestination });
       return;
     }
     if (exchangeRates.some((r) => !r.currency || !(r.rate > 0))) {
       toast({
         variant: "destructive",
-        title: "ອັດຕາແລກປ່ຽນບໍ່ຖືກຕ້ອງ",
-        description: "ກະລຸນາໃສ່ອັດຕາທີ່ຫຼາຍກວ່າ 0 ຫຼື ລຶບແຖວທີ່ບໍ່ໃຊ້.",
+        title: t.tripNew.validateRateTitle,
+        description: t.tripNew.validateRateDesc,
       });
       return;
     }
@@ -957,8 +959,8 @@ export default function TripNew() {
       if (!hasAnyAmount) {
         toast({
           variant: "destructive",
-          title: "ກະລຸນາໃສ່ຈຳນວນງົບ",
-          description: "ຕ້ອງມີລາຍການຍ່ອຍຢ່າງໜ້ອຍ 1 ລາຍການທີ່ມີຈຳນວນເງິນ",
+          title: t.tripNew.validateBudgetTitle,
+          description: t.tripNew.validateBudgetDesc,
         });
         return;
       }
@@ -1053,7 +1055,7 @@ export default function TripNew() {
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
-        <h1 className="text-xl font-bold">{editTripId ? "ແກ້ໄຂແຜນການເດີນທາງ" : "ສ້າງແຜນການເດີນທາງ"}</h1>
+        <h1 className="text-xl font-bold">{editTripId ? t.tripNew.editTitle : t.tripNew.createTitle}</h1>
       </div>
 
       {prefillBanner && (
@@ -1071,13 +1073,13 @@ export default function TripNew() {
             onValueChange={(v) => { if (v) applyTemplate(v); }}
           >
             <SelectTrigger className="flex-1 h-8 text-sm border-none bg-transparent shadow-none focus:ring-0 pl-0">
-              <SelectValue placeholder="ເລີ່ມຈາກແມ່ແບບ (ບໍ່ບັງຄັບ)..." />
+              <SelectValue placeholder={t.tripNew.templatePlaceholder} />
             </SelectTrigger>
             <SelectContent>
-              {templates.map((t) => (
-                <SelectItem key={t.id} value={t.id}>
-                  <span className="font-medium">{t.name}</span>
-                  <span className="ml-2 text-xs text-muted-foreground">{t.baseCurrency} · {t.categories.length} ໝວດ</span>
+              {templates.map((tpl) => (
+                <SelectItem key={tpl.id} value={tpl.id}>
+                  <span className="font-medium">{tpl.name}</span>
+                  <span className="ml-2 text-xs text-muted-foreground">{t.tripNew.templateCategoryCount(tpl.baseCurrency, tpl.categories.length)}</span>
                 </SelectItem>
               ))}
             </SelectContent>
@@ -1091,12 +1093,12 @@ export default function TripNew() {
           <CardContent className="p-4 space-y-4">
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                ຊື່ການເດີນທາງ *
+                {t.tripNew.tripNameLabel}
               </Label>
               <Input
                 value={tripName}
                 onChange={(e) => setTripName(e.target.value)}
-                placeholder="ເຊັ່ນ: ໄປວຽກຫຼວງພະບາງ"
+                placeholder={t.tripNew.tripNamePlaceholder}
                 required
               />
             </div>
@@ -1104,7 +1106,7 @@ export default function TripNew() {
             {/* Destination type toggle */}
             <div className="space-y-2">
               <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                ປາຍທາງ *
+                {t.tripNew.destinationLabel}
               </Label>
               <div className="flex gap-2">
                 <button
@@ -1117,7 +1119,7 @@ export default function TripNew() {
                   }`}
                 >
                   <MapPin className="w-4 h-4" />
-                  ພາຍໃນ
+                  {t.tripNew.domestic}
                 </button>
                 <button
                   type="button"
@@ -1129,7 +1131,7 @@ export default function TripNew() {
                   }`}
                 >
                   <Globe className="w-4 h-4" />
-                  ຕ່າງປະເທດ
+                  {t.tripNew.international}
                 </button>
               </div>
 
@@ -1137,7 +1139,7 @@ export default function TripNew() {
                 <SelectTrigger className="h-10">
                   <SelectValue
                     placeholder={
-                      destType === "domestic" ? "ເລືອກແຂວງ..." : "ເລືອກປະເທດ..."
+                      destType === "domestic" ? t.tripNew.selectProvince : t.tripNew.selectCountry
                     }
                   />
                 </SelectTrigger>
@@ -1145,7 +1147,7 @@ export default function TripNew() {
                   {(destType === "domestic" ? LAO_PROVINCES : INTERNATIONAL_DESTINATIONS).map(
                     (place) => (
                       <SelectItem key={place} value={place}>
-                        {place}
+                        {localizeDestination(place, lang)}
                       </SelectItem>
                     ),
                   )}
@@ -1154,24 +1156,24 @@ export default function TripNew() {
 
               {destType === "international" && selectedDest && (
                 <p className="text-xs text-muted-foreground mt-1.5">
-                  ລະຫັດທ່ຽວ:{" "}
+                  {t.tripNew.tripCodeLabel}{" "}
                   <span className="font-mono font-semibold text-foreground">
                     AIDC-{getCountryCodePreview(selectedDest)}-{startDate.slice(2, 4)}-XXX
                   </span>{" "}
-                  <span className="text-muted-foreground">(ສ້າງອັດຕະໂນມັດ)</span>
+                  <span className="text-muted-foreground">{t.tripNew.tripCodeAuto}</span>
                 </p>
               )}
 
               {destType === "domestic" && selectedDest === "ນະຄອນຫຼວງວຽງຈັນ" && (
                 <p className="text-xs text-muted-foreground mt-1.5">
-                  ການເດີນທາງໃນ ນະຄອນຫຼວງ — ບໍ່ມີ per diem, ມີແຕ່ເງິນແຮ
+                  {t.tripNew.vientianeNote}
                 </p>
               )}
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <DateField
-                label="ວັນທີເລີ່ມ"
+                label={t.tripNew.startDate}
                 value={startDate}
                 onChange={(v) => {
                   setStartDate(v);
@@ -1181,7 +1183,7 @@ export default function TripNew() {
                 }}
               />
               <DateField
-                label="ວັນທີສິ້ນສຸດ"
+                label={t.tripNew.endDate}
                 value={endDate}
                 onChange={setEndDate}
                 minDate={startDate}
@@ -1192,11 +1194,11 @@ export default function TripNew() {
             {canSetNoBillLimit && (
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                  ວົງເງິນສູງສຸດ ຄ່າໃຊ້ຈ່າຍບໍ່ມີໃບບິນ (₭)
+                  {t.tripNew.noBillLimitLabel}
                 </Label>
                 <Input
                   inputMode="decimal"
-                  placeholder="ເຊັ່ນ: 500,000 (ຫວ່າງ = ບໍ່ຈຳກັດ)"
+                  placeholder={t.tripNew.noBillLimitPlaceholder}
                   value={noBillLimitLak}
                   onChange={(e) => setNoBillLimitLak(e.target.value)}
                   onFocus={(e) => setNoBillLimitLak(e.target.value.replace(/,/g, ""))}
@@ -1208,7 +1210,7 @@ export default function TripNew() {
                   data-testid="input-no-bill-limit"
                 />
                 <p className="text-xs text-muted-foreground">
-                  ຖ້າລວມຄ່າໃຊ້ຈ່າຍບໍ່ມີໃບບິນເກີນວົງເງິນນີ້ ຈະສະແດງຄຳເຕືອນ
+                  {t.tripNew.noBillLimitHint}
                 </p>
               </div>
             )}
@@ -1220,8 +1222,8 @@ export default function TripNew() {
           <CardContent className="p-4 space-y-3">
             <div className="flex justify-between items-center">
               <div>
-                <p className="text-sm font-bold">ອັດຕາແລກປ່ຽນ</p>
-                <p className="text-xs text-muted-foreground mt-0.5">1 ໜ່ວຍ = ເທົ່າໃດກີບ (₭)</p>
+                <p className="text-sm font-bold">{t.tripNew.exchangeRatesTitle}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">{t.tripNew.exchangeRatesHint}</p>
               </div>
               <Button
                 type="button"
@@ -1235,13 +1237,13 @@ export default function TripNew() {
                 className="shrink-0"
               >
                 <Plus className="w-4 h-4 mr-1" />
-                ເພີ່ມ
+                {t.common.add}
               </Button>
             </div>
 
             {exchangeRates.length === 0 && (
               <p className="text-xs text-muted-foreground">
-                ບໍ່ມີອັດຕາແລກປ່ຽນ. ກົດ "ເພີ່ມ" ເພື່ອຮອງຮັບສະກຸນເງິນຕ່າງປະເທດ.
+                {t.tripNew.noExchangeRates}
               </p>
             )}
 
@@ -1268,7 +1270,7 @@ export default function TripNew() {
                 </Select>
                 <Input
                   inputMode="decimal"
-                  placeholder="ອັດຕາ (ກີບ)"
+                  placeholder={t.tripNew.ratePlaceholder}
                   value={rawRateStrings[idx] ?? ""}
                   data-testid={`input-rate-value-${idx}`}
                   onChange={(e) => {
@@ -1314,14 +1316,14 @@ export default function TripNew() {
           <div role="alert" data-testid="participant-data-error" className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 flex items-start gap-3">
             <AlertTriangle className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-destructive">ໂຫຼດຂໍ້ມູນຜູ້ເດີນທາງບໍ່ສຳເລັດ</p>
+              <p className="text-sm font-semibold text-destructive">{t.tripNew.participantsLoadError}</p>
               <p className="text-xs text-muted-foreground mt-0.5">
-                {isEmpError && "ລາຍຊື່ພະນັກງານ"}
+                {isEmpError && t.tripNew.errPartEmployees}
                 {isEmpError && (isLevelsError || isOverseasError) && " · "}
-                {isLevelsError && "ລະດັບ"}
+                {isLevelsError && t.tripNew.errPartLevels}
                 {isLevelsError && isOverseasError && " · "}
-                {isOverseasError && "ອັດຕາຕ່າງປະເທດ"}
-                {" "}ໂຫຼດບໍ່ສຳເລັດ
+                {isOverseasError && t.tripNew.errPartOverseas}
+                {" "}{t.tripNew.loadFailedSuffix}
               </p>
             </div>
             <button
@@ -1336,7 +1338,7 @@ export default function TripNew() {
               className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border bg-card text-xs font-semibold hover:bg-muted transition-colors disabled:opacity-60 shrink-0"
             >
               <RefreshCw className="w-3 h-3" />
-              ລອງໃໝ່
+              {t.common.retry}
             </button>
           </div>
         )}
@@ -1356,9 +1358,9 @@ export default function TripNew() {
         <div className="space-y-3">
           <div className="flex justify-between items-center">
             <div>
-              <p className="text-sm font-bold">ລາຍການງົບປະມານ</p>
+              <p className="text-sm font-bold">{t.tripNew.budgetItemsTitle}</p>
               <p className="text-xs text-muted-foreground mt-0.5">
-                ແຕ່ລະໝວດໝູ່ເປັນ Block — ເພີ່ມລາຍການຍ່ອຍພາຍໃນ
+                {t.tripNew.budgetItemsHint}
               </p>
             </div>
             <Button
@@ -1370,16 +1372,16 @@ export default function TripNew() {
               className="shrink-0"
             >
               <Plus className="w-4 h-4 mr-1" />
-              ເພີ່ມໝວດໝູ່
+              {t.tripNew.addCategory}
             </Button>
           </div>
 
           {catsLoading && (
-            <p className="text-xs text-muted-foreground text-center py-4">ກຳລັງໂຫຼດໝວດໝູ່...</p>
+            <p className="text-xs text-muted-foreground text-center py-4">{t.tripNew.loadingCategories}</p>
           )}
           {!catsLoading && categoryNames.length === 0 && (
             <p className="text-xs text-amber-500 text-center py-4">
-              ຍັງບໍ່ມີໝວດໝູ່ — Admin ຕ້ອງເພີ່ມໝວດໝູ່ກ່ອນ
+              {t.tripNew.noCategoriesAdmin}
             </p>
           )}
           {!catsLoading && categoryNames.length > 0 && blocks.length === 0 && (
@@ -1389,7 +1391,7 @@ export default function TripNew() {
               className="w-full flex flex-col items-center justify-center gap-2 py-8 rounded-xl border-2 border-dashed border-border hover:border-primary/40 text-muted-foreground hover:text-primary transition-colors"
             >
               <Plus className="w-6 h-6" />
-              <span className="text-sm font-medium">ກົດເພື່ອເພີ່ມໝວດໝູ່ງົບ</span>
+              <span className="text-sm font-medium">{t.tripNew.addBudgetCategoryCta}</span>
             </button>
           )}
 
@@ -1460,7 +1462,7 @@ export default function TripNew() {
           {hasBudget && (
             <div className="space-y-1.5">
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                ສະຫຼຸບງົບຮ້ອງຂໍ
+                {t.tripNew.summaryTitle}
               </p>
               <div className="flex flex-wrap gap-2">
                 {Array.from(summary.perCurrency.entries()).map(([currency, total]) => (
@@ -1487,8 +1489,8 @@ export default function TripNew() {
             disabled={createMutation.isPending || updateMutation.isPending}
           >
             {editTripId
-              ? updateMutation.isPending ? "ກຳລັງອັບເດດ..." : "ບັນທຶກການປ່ຽນແປງ"
-              : createMutation.isPending ? "ກຳລັງສ້າງ..." : "ບັນທຶກການເດີນທາງ"}
+              ? updateMutation.isPending ? t.tripNew.updating : t.tripNew.saveChanges
+              : createMutation.isPending ? t.tripNew.creating : t.tripNew.saveTrip}
           </Button>
         </div>
       </div>
@@ -1533,6 +1535,7 @@ function DateField({ label, value, onChange, minDate, maxDate }: {
   minDate?: string;
   maxDate?: string;
 }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [raw, setRaw] = useState(() => isoToDdMmYyyy(value));
 
@@ -1601,7 +1604,7 @@ function DateField({ label, value, onChange, minDate, maxDate }: {
               type="button"
               tabIndex={-1}
               className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-              aria-label="ເລືອກວັນທີ"
+              aria-label={t.tripNew.pickDate}
             >
               <CalendarIcon className="w-4 h-4" />
             </button>
@@ -1631,8 +1634,8 @@ function DateField({ label, value, onChange, minDate, maxDate }: {
       {isViolated && (
         <p className="text-xs text-destructive font-medium">
           {maxParsed && selectedDate && selectedDate.getTime() > maxParsed.getTime()
-            ? "ວັນທີເລີ່ມຕ້ອງກ່ອນ ຫຼື ເທົ່າກັບ ວັນທີສິ້ນສຸດ"
-            : "ວັນທີສິ້ນສຸດຕ້ອງຫຼັງ ຫຼື ເທົ່າກັບ ວັນທີເລີ່ມ"}
+            ? t.tripNew.startBeforeEnd
+            : t.tripNew.endAfterStart}
         </p>
       )}
     </div>

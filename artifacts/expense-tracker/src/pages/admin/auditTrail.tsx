@@ -15,6 +15,7 @@ import {
   Download,
 } from "lucide-react";
 import { parseLocalDate } from "@/lib/date";
+import { useI18n } from "@/i18n";
 
 interface ExportLog {
   id: number;
@@ -29,15 +30,6 @@ interface ExportLog {
   expenseCount: number;
   displayName: string | null;
 }
-
-const STATUS_LABELS: Record<string, string> = {
-  DRAFT: "ຮ່າງ",
-  ACTIVE: "ເດີນທາງ",
-  SUBMITTED: "ສົ່ງລາຍງານ",
-  APPROVED: "ອະນຸມັດ",
-  REJECTED: "ປະຕິເສດ",
-  CLEARED: "ສະສາງແລ້ວ",
-};
 
 async function fetchExportHistory(): Promise<ExportLog[]> {
   const res = await fetch("/api/export/history");
@@ -76,6 +68,7 @@ function formatDateTime(d: string): string {
 }
 
 export default function AdminAuditTrail() {
+  const { t } = useI18n();
   const [, setLocation] = useLocation();
   const { data: currentUser, isLoading: userLoading } = useGetCurrentUser();
 
@@ -104,13 +97,13 @@ export default function AdminAuditTrail() {
     return (
       <div className="flex flex-col items-center justify-center py-24 gap-4 text-center">
         <ShieldAlert className="w-12 h-12 text-muted-foreground" />
-        <p className="text-base font-semibold">ບໍ່ມີສິດເຂົ້າເຖິງ</p>
-        <p className="text-sm text-muted-foreground">ໜ້ານີ້ສຳລັບ Admin ເທົ່ານັ້ນ</p>
+        <p className="text-base font-semibold">{t.adminMisc.noAccessTitle}</p>
+        <p className="text-sm text-muted-foreground">{t.adminMisc.adminOnly}</p>
         <button
           onClick={() => setLocation("/dashboard")}
           className="text-sm px-4 py-2 rounded-lg border border-border hover:bg-muted"
         >
-          ກັບຄືນ
+          {t.common.back}
         </button>
       </div>
     );
@@ -144,7 +137,7 @@ export default function AdminAuditTrail() {
           <div>
             <h1 className="text-xl font-bold">Audit Trail</h1>
             <p className="text-xs text-muted-foreground">
-              ປະຫວັດການດາວໂຫຼດ — ອ່ານໄດ້ຢ່າງດຽວ
+              {t.adminMisc.auditSubtitle}
             </p>
           </div>
         </div>
@@ -154,7 +147,7 @@ export default function AdminAuditTrail() {
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-semibold flex items-center gap-2">
             <Search className="w-4 h-4 text-primary" />
-            ຄົ້ນຫາ / ກັ່ນຕອງ
+            {t.adminMisc.searchFilter}
           </CardTitle>
         </CardHeader>
         <CardContent className="pt-0 space-y-3">
@@ -163,7 +156,7 @@ export default function AdminAuditTrail() {
             <Input
               data-testid="audit-user-filter"
               type="text"
-              placeholder="ຄົ້ນຫາຕາມຊື່ / ລະຫັດພະນັກງານ..."
+              placeholder={t.adminMisc.searchPlaceholder}
               value={userFilter}
               onChange={(e) => setUserFilter(e.target.value)}
               className="pl-8 h-9 text-sm"
@@ -171,7 +164,7 @@ export default function AdminAuditTrail() {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">ຕັ້ງແຕ່ວັນທີ</Label>
+              <Label className="text-xs text-muted-foreground">{t.adminMisc.dateFrom}</Label>
               <Input
                 data-testid="audit-date-from"
                 type="date"
@@ -181,7 +174,7 @@ export default function AdminAuditTrail() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">ຈົນເຖິງວັນທີ</Label>
+              <Label className="text-xs text-muted-foreground">{t.adminMisc.dateTo}</Label>
               <Input
                 data-testid="audit-date-to"
                 type="date"
@@ -199,11 +192,11 @@ export default function AdminAuditTrail() {
           <div className="flex items-center justify-between">
             <CardTitle className="text-sm font-semibold flex items-center gap-2">
               <Download className="w-4 h-4 text-primary" />
-              ການດາວໂຫຼດ Excel
+              {t.adminMisc.excelDownloads}
             </CardTitle>
             {!logsLoading && (
               <span className="text-xs text-muted-foreground font-num">
-                {filtered.length} ລາຍການ
+                {t.adminMisc.itemsCount(filtered.length)}
               </span>
             )}
           </div>
@@ -215,13 +208,13 @@ export default function AdminAuditTrail() {
             </div>
           ) : logsError ? (
             <div data-testid="audit-trail-error" className="flex flex-col items-center justify-center py-10 gap-3 text-center">
-              <p className="text-sm font-semibold text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+              <p className="text-sm font-semibold text-destructive">{t.common.loadFailed}</p>
               <button
                 data-testid="audit-trail-retry-button"
                 onClick={() => logsRefetch()}
                 className="text-sm px-4 py-1.5 rounded border border-border hover:bg-muted"
               >
-                ລອງໃໝ່
+                {t.common.retry}
               </button>
             </div>
           ) : filtered.length === 0 ? (
@@ -231,8 +224,8 @@ export default function AdminAuditTrail() {
               </div>
               <p className="text-sm text-muted-foreground">
                 {logs.length === 0
-                  ? "ຍັງບໍ່ມີປະຫວັດການດາວໂຫຼດ"
-                  : "ບໍ່ພົບລາຍການທີ່ກົງກັບການຄົ້ນຫາ"}
+                  ? t.adminMisc.noHistory
+                  : t.adminMisc.noMatch}
               </p>
             </div>
           ) : (
@@ -262,13 +255,13 @@ export default function AdminAuditTrail() {
                           <p className="text-base font-extrabold font-num tabular-nums text-primary leading-tight">
                             {log.tripCount.toLocaleString()}
                           </p>
-                          <p className="text-[10px] text-muted-foreground leading-tight">ການເດີນທາງ</p>
+                          <p className="text-[10px] text-muted-foreground leading-tight">{t.adminMisc.trips}</p>
                         </div>
                         <div className="text-center">
                           <p className="text-base font-extrabold font-num tabular-nums text-primary leading-tight">
                             {log.expenseCount.toLocaleString()}
                           </p>
-                          <p className="text-[10px] text-muted-foreground leading-tight">ລາຍຈ່າຍ</p>
+                          <p className="text-[10px] text-muted-foreground leading-tight">{t.adminMisc.expenses}</p>
                         </div>
                       </div>
                     </div>
@@ -280,10 +273,10 @@ export default function AdminAuditTrail() {
                         </span>
                       )}
                       {!log.filters.from && !log.filters.to && (
-                        <span>ທຸກຊ່ວງເວລາ</span>
+                        <span>{t.adminMisc.allPeriods}</span>
                       )}
                       {statuses.length === 0 ? (
-                        <span>ທຸກສະຖານະ</span>
+                        <span>{t.adminMisc.allStatuses}</span>
                       ) : (
                         <div className="flex flex-wrap gap-1">
                           {statuses.map((s) => (
@@ -291,7 +284,7 @@ export default function AdminAuditTrail() {
                               key={s}
                               className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground"
                             >
-                              {STATUS_LABELS[s] ?? s}
+                              {t.adminMisc.statusLabels[s] ?? s}
                             </span>
                           ))}
                         </div>

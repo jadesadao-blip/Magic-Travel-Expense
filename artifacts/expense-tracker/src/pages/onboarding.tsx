@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { BadgeCheck } from "lucide-react";
+import { useI18n } from "@/i18n";
 
 const DEPARTMENTS = [
   { value: "President Assistant", label: "President Assistant" },
@@ -38,6 +39,7 @@ export default function Onboarding() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const { t } = useI18n();
 
   const { data: user, isLoading } = useGetCurrentUser({
     query: { queryKey: getGetCurrentUserQueryKey() },
@@ -65,11 +67,11 @@ export default function Onboarding() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!fullName.trim()) {
-      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ກະລຸນາໃສ່ຊື່ ແລະ ນາມສະກຸນ" });
+      toast({ variant: "destructive", title: t.common.errorTitle, description: t.pages.onboarding.nameRequired });
       return;
     }
     if (!department) {
-      toast({ variant: "destructive", title: "ຜິດພາດ", description: "ກະລຸນາເລືອກພະແນກ" });
+      toast({ variant: "destructive", title: t.common.errorTitle, description: t.pages.onboarding.departmentRequired });
       return;
     }
     setSaving(true);
@@ -78,17 +80,17 @@ export default function Onboarding() {
         data: { fullName: fullName.trim(), department },
       });
       queryClient.setQueryData(getGetCurrentUserQueryKey(), updated);
-      toast({ title: "ສຳເລັດ", description: "ຂໍ້ມູນໂປຣໄຟລ໌ຖືກບັນທຶກແລ້ວ" });
+      toast({ title: t.common.successTitle, description: t.pages.onboarding.saveSuccess });
       setLocation("/dashboard");
     } catch (err) {
       console.error("[Onboarding] save failed:", err);
       const isNetworkError = err instanceof TypeError && !("status" in (err as object));
       toast({
         variant: "destructive",
-        title: "ຜິດພາດ",
+        title: t.common.errorTitle,
         description: isNetworkError
-          ? "ການເຊື່ອມຕໍ່ລົ້ມເຫລວ — ກວດສອບ internet ແລ້ວ ລອງໃໝ່"
-          : "ບໍ່ສາມາດບັນທຶກໄດ້ ກະລຸນາລອງໃໝ່",
+          ? t.pages.onboarding.networkError
+          : t.pages.onboarding.saveFailed,
       });
     } finally {
       setSaving(false);
@@ -109,9 +111,9 @@ export default function Onboarding() {
         <div className="flex flex-col items-center gap-4">
           <img src="/logo.png" alt="Magic Travel Expense Manager" className="h-20 w-20 rounded-2xl" />
           <div className="text-center space-y-1">
-            <h1 className="text-2xl font-bold tracking-tight">ຕື່ມຂໍ້ມູນໂປຣໄຟລ໌</h1>
+            <h1 className="text-2xl font-bold tracking-tight">{t.pages.onboarding.title}</h1>
             <p className="text-sm text-muted-foreground">
-              ກ່ອນດຳເນີນຕໍ່ ກະລຸນາໃສ່ຂໍ້ມູນດ້ານລຸ່ມ
+              {t.pages.onboarding.subtitle}
             </p>
           </div>
         </div>
@@ -119,13 +121,13 @@ export default function Onboarding() {
         <form onSubmit={handleSubmit} className="rounded-2xl border border-border bg-card p-6 space-y-5">
           <div className="space-y-2">
             <Label htmlFor="fullName" className="text-sm font-medium">
-              ຊື່ ແລະ ນາມສະກຸນ <span className="text-destructive">*</span>
+              {t.pages.onboarding.fullNameLabel} <span className="text-destructive">*</span>
             </Label>
             <Input
               id="fullName"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              placeholder="ຊື່ເຕັມ"
+              placeholder={t.pages.onboarding.fullNamePlaceholder}
               className="h-10"
               autoFocus
             />
@@ -133,11 +135,11 @@ export default function Onboarding() {
 
           <div className="space-y-2">
             <Label htmlFor="department" className="text-sm font-medium">
-              ພະແນກ <span className="text-destructive">*</span>
+              {t.pages.onboarding.departmentLabel} <span className="text-destructive">*</span>
             </Label>
             <Select value={department} onValueChange={setDepartment}>
               <SelectTrigger id="department" className="h-10">
-                <SelectValue placeholder="ເລືອກພະແນກຂອງທ່ານ" />
+                <SelectValue placeholder={t.pages.onboarding.departmentPlaceholder} />
               </SelectTrigger>
               <SelectContent>
                 {DEPARTMENTS.map((d) => (
@@ -159,12 +161,12 @@ export default function Onboarding() {
             ) : (
               <BadgeCheck className="w-4 h-4" />
             )}
-            {saving ? "ກຳລັງບັນທຶກ…" : "ບັນທຶກ ແລະ ດຳເນີນຕໍ່"}
+            {saving ? `${t.common.saving}…` : t.pages.onboarding.saveAndContinue}
           </Button>
         </form>
 
         <p className="text-center text-xs text-muted-foreground/60">
-          ຂໍ້ມູນນີ້ໃຊ້ພາຍໃນອົງກອນ ແລະ ສາມາດແກ້ໄຂໄດ້ໃນໂປຣໄຟລ໌
+          {t.pages.onboarding.footer}
         </p>
       </div>
     </div>

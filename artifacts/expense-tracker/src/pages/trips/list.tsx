@@ -15,7 +15,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { DESTINATION_LIST } from "@/constants/destinations";
+import { DESTINATION_LIST, localizeDestination } from "@/constants/destinations";
+import { useI18n } from "@/i18n";
 import { useToast } from "@/hooks/use-toast";
 import { useLastRefreshed } from "@/hooks/use-refetch-indicator";
 import { RefreshIndicator } from "@/components/RefreshIndicator";
@@ -41,53 +42,49 @@ const STATUS_PARAM: Record<TripStatus, string | undefined> = {
   REJECTED: "REJECTED",
 };
 
-const FILTER_TABS: { label: string; value: TripStatus }[] = [
-  { label: "ທັງໝົດ", value: "all" },
-  { label: "ກຳລັງເດີນທາງ", value: "ACTIVE" },
-  { label: "ລໍຖ້າອະນຸມັດ", value: "SUBMITTED" },
-  { label: "ລໍຖ້າສະສາງ", value: "APPROVED" },
-  { label: "ສະສາງສຳເລັດ", value: "CLEARED" },
-  { label: "ຕ້ອງແກ້ໄຂ", value: "REJECTED" },
+const FILTER_TAB_VALUES: TripStatus[] = [
+  "all",
+  "ACTIVE",
+  "SUBMITTED",
+  "APPROVED",
+  "CLEARED",
+  "REJECTED",
 ];
+
+const STATUS_BADGE_CLS: Record<string, string> = {
+  DRAFT:     "bg-muted/70 text-muted-foreground border-muted-foreground/30",
+  ACTIVE:    "bg-blue-500/10 text-blue-600 border-blue-500/40",
+  SUBMITTED: "bg-orange-500/10 text-orange-600 border-orange-500/40",
+  APPROVED:  "bg-yellow-400/10 text-yellow-600 border-yellow-400/50",
+  CLEARED:   "bg-emerald-500/10 text-emerald-600 border-emerald-500/40",
+  REJECTED:  "bg-destructive/10 text-destructive border-destructive/40",
+};
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50];
 
 function RoleBadge({ role }: { role?: string | null }) {
+  const { t } = useI18n();
   if (!role || role === "OWNER") return null;
   if (role === "EDITOR") return (
-    <Badge className="text-[9px] px-1.5 py-0 font-semibold border bg-blue-500/10 text-blue-600 border-blue-500/30 dark:text-blue-400">ດັດແກ້</Badge>
+    <Badge className="text-[9px] px-1.5 py-0 font-semibold border bg-blue-500/10 text-blue-600 border-blue-500/30 dark:text-blue-400">{t.tripsList.roleEditor}</Badge>
   );
   return (
-    <Badge className="text-[9px] px-1.5 py-0 font-semibold border bg-muted text-muted-foreground border-border/40">ເບິ່ງໄດ້</Badge>
+    <Badge className="text-[9px] px-1.5 py-0 font-semibold border bg-muted text-muted-foreground border-border/40">{t.tripsList.roleViewer}</Badge>
   );
 }
 
 function StatusBadge({ status }: { status: string }) {
-  const CONFIGS: Record<string, { label: string; cls: string }> = {
-    DRAFT:     { label: "ຮ່າງ",           cls: "bg-muted/70 text-muted-foreground border-muted-foreground/30" },
-    ACTIVE:    { label: "ກຳລັງເດີນທາງ",   cls: "bg-blue-500/10 text-blue-600 border-blue-500/40" },
-    SUBMITTED: { label: "ລໍຖ້າອະນຸມັດ",   cls: "bg-orange-500/10 text-orange-600 border-orange-500/40" },
-    APPROVED:  { label: "ລໍຖ້າສະສາງ",    cls: "bg-yellow-400/10 text-yellow-600 border-yellow-400/50" },
-    CLEARED:   { label: "ສະສາງສຳເລັດ",   cls: "bg-emerald-500/10 text-emerald-600 border-emerald-500/40" },
-    REJECTED:  { label: "ຕ້ອງແກ້ໄຂ",     cls: "bg-destructive/10 text-destructive border-destructive/40" },
-  };
-  const cfg = CONFIGS[status];
-  if (cfg) {
-    return <Badge className={`text-[10px] px-2 py-0.5 font-medium border ${cfg.cls}`}>{cfg.label}</Badge>;
+  const { t } = useI18n();
+  const cls = STATUS_BADGE_CLS[status];
+  const label = t.status.badge[status];
+  if (cls && label) {
+    return <Badge className={`text-[10px] px-2 py-0.5 font-medium border ${cls}`}>{label}</Badge>;
   }
   return <Badge variant="secondary" className="text-[10px]">{status}</Badge>;
 }
 
-const STATUS_LABELS: Record<string, string> = {
-  DRAFT: "ຮ່າງ",
-  ACTIVE: "ກຳລັງເດີນທາງ",
-  SUBMITTED: "ລໍຖ້າອະນຸມັດ",
-  APPROVED: "ລໍຖ້າສະສາງ",
-  CLEARED: "ສະສາງສຳເລັດ",
-  REJECTED: "ຕ້ອງແກ້ໄຂ",
-};
-
 export default function TripsList() {
+  const { t, lang } = useI18n();
   const { data: user } = useGetCurrentUser({ query: { queryKey: getGetCurrentUserQueryKey() } });
   const [, setLocation] = useLocation();
   const [tab, setTab] = useState<TripStatus>("all");
@@ -138,10 +135,10 @@ export default function TripsList() {
       {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: getListTripsQueryKey() });
-          toast({ title: "ສະຖານະອັບເດດແລ້ວ", description: STATUS_LABELS[status] ?? status });
+          toast({ title: t.tripsList.statusUpdated, description: t.status.badge[status] ?? status });
         },
         onError: () => {
-          toast({ variant: "destructive", title: "ຜິດພາດ", description: "ບໍ່ສາມາດປ່ຽນສະຖານະໄດ້" });
+          toast({ variant: "destructive", title: t.common.errorTitle, description: t.tripsList.statusChangeFailed });
         },
       },
     );
@@ -175,15 +172,15 @@ export default function TripsList() {
     const ref = clearBankReference.trim();
     const note = clearPaymentNote.trim();
     if (!method) {
-      setClearError("ກະລຸນາເລືອກວິທີການຈ່າຍເງິນ");
+      setClearError(t.tripsList.selectPaymentMethodError);
       return;
     }
     if (method === "BANK_TRANSFER" && !ref) {
-      setClearError("ກະລຸນາໃສ່ເລກອ້າງອີງທະນາຄານ");
+      setClearError(t.tripsList.bankRefError);
       return;
     }
     if (method === "SALARY_DEDUCTION" && !note) {
-      setClearError("ກະລຸນາໃສ່ໝາຍເຫດການຫັກເງິນເດືອນ");
+      setClearError(t.tripsList.salaryDeductNoteError);
       return;
     }
     setClearError(null);
@@ -265,14 +262,14 @@ export default function TripsList() {
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        alert(`ລຶບບໍ່ສຳເລັດ: ${(body as { error?: string }).error ?? res.status}`);
+        alert(t.tripsList.deleteFailedWith((body as { error?: string }).error ?? res.status));
         return;
       }
       setSelectedIds(new Set());
       setShowBulkConfirm(false);
       await queryClient.invalidateQueries({ queryKey: getListTripsQueryKey() });
     } catch {
-      alert("ລຶບບໍ່ສຳເລັດ — ກວດການເຊື່ອມຕໍ່ network.");
+      alert(t.tripsList.deleteFailedNetwork);
     } finally {
       setIsBulkDeleting(false);
     }
@@ -309,12 +306,12 @@ export default function TripsList() {
       const res = await fetch(`/api/trips/${id}`, { method: "DELETE" });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        alert(`ລຶບບໍ່ສຳເລັດ: ${(body as { error?: string }).error ?? res.status}`);
+        alert(t.tripsList.deleteFailedWith((body as { error?: string }).error ?? res.status));
         return;
       }
       await queryClient.invalidateQueries({ queryKey: getListTripsQueryKey() });
     } catch {
-      alert("ລຶບບໍ່ສຳເລັດ — ກວດການເຊື່ອມຕໍ່ network.");
+      alert(t.tripsList.deleteFailedNetwork);
     } finally {
       setDeletingId(null);
     }
@@ -345,10 +342,10 @@ export default function TripsList() {
       typeof (error as { status: unknown }).status === "number" &&
       (error as { status: number }).status >= 500;
     const errorHint = isNetworkError
-      ? "ກວດສອບການເຊື່ອມຕໍ່ອິນເຕີເນັດ ແລ້ວລອງໃໝ່."
+      ? t.common.offlineHint
       : isServerError
-        ? "ເຊີບເວີມີບັນຫາ. ກະລຸນາລອງໃໝ່ໃນໄວໆນີ້."
-        : "ເກີດຄວາມຜິດພາດໃນການດຶງຂໍ້ມູນການເດີນທາງ. ກະລຸນາລອງໃໝ່ອີກຄັ້ງ.";
+        ? t.common.serverErrorHint
+        : t.tripsList.fetchTripsError;
     return (
       <div
         role="alert"
@@ -358,7 +355,7 @@ export default function TripsList() {
         <div className="w-16 h-16 rounded-full bg-destructive/10 flex items-center justify-center mb-4">
           <FileX className="w-8 h-8 text-destructive" />
         </div>
-        <h3 className="text-base font-bold mb-1.5 text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</h3>
+        <h3 className="text-base font-bold mb-1.5 text-destructive">{t.common.loadFailed}</h3>
         <p className="text-sm text-muted-foreground max-w-xs" data-testid="trips-error-hint">
           {errorHint}
         </p>
@@ -373,10 +370,10 @@ export default function TripsList() {
           {isFetching ? (
             <>
               <Loader2 className="w-3 h-3 animate-spin mr-1.5" />
-              ກຳລັງໂຫຼດ…
+              {t.common.loading}…
             </>
           ) : (
-            "ລອງໃໝ່"
+            t.common.retry
           )}
         </Button>
       </div>
@@ -390,11 +387,11 @@ export default function TripsList() {
       <div className="flex items-center justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight">ການເດີນທາງ</h1>
+            <h1 className="text-2xl font-bold tracking-tight">{t.tripsList.title}</h1>
             <RefreshIndicator {...refreshIndicator} />
           </div>
           <p className="text-sm text-muted-foreground mt-0.5">
-            {pagination ? `${pagination.total} ລາຍການທັງໝົດ` : "—"}
+            {pagination ? t.tripsList.totalItems(pagination.total) : "—"}
           </p>
         </div>
         {isSuperAdmin && trips.length > 0 && (
@@ -407,7 +404,7 @@ export default function TripsList() {
               ? <CheckSquare className="w-4 h-4 text-primary" />
               : <Square className="w-4 h-4" />
             }
-            ເລືອກທັງໝົດ
+            {t.tripsList.selectAll}
           </button>
         )}
       </div>
@@ -421,7 +418,7 @@ export default function TripsList() {
             data-testid="input-trip-search"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="ຄົ້ນຫາຊື່ ຫຼື ປາຍທາງ…"
+            placeholder={t.tripsList.searchPlaceholder}
             className="w-full pl-9 pr-8 py-2.5 rounded-xl bg-card border border-border text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40 transition-colors"
           />
           {searchInput && (
@@ -442,9 +439,9 @@ export default function TripsList() {
             onChange={(e) => { setDestFilter(e.target.value); setPage(1); }}
             className="pl-9 pr-3 py-2.5 rounded-xl bg-card border border-border text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40 transition-colors appearance-none w-full sm:w-36"
           >
-            <option value="all">ທຸກປາຍທາງ</option>
+            <option value="all">{t.tripsList.allDestinations}</option>
             {DESTINATION_LIST.map((d) => (
-              <option key={d.code} value={d.label}>{d.code} · {d.label.split(" (")[1]?.replace(")", "") ?? d.label}</option>
+              <option key={d.code} value={d.label}>{d.code} · {localizeDestination(d.label, lang)}</option>
             ))}
           </select>
         </div>
@@ -456,7 +453,7 @@ export default function TripsList() {
               data-testid="input-dept-filter"
               value={department}
               onChange={(e) => handleDepartmentChange(e.target.value)}
-              placeholder="ພະແນກ…"
+              placeholder={t.tripsList.departmentPlaceholder}
               className="w-full sm:w-32 pl-9 pr-3 py-2.5 rounded-xl bg-card border border-border text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary/40 transition-colors"
             />
           </div>
@@ -465,19 +462,19 @@ export default function TripsList() {
 
       {/* Filter Tabs */}
       <div className="flex gap-2 overflow-x-auto pb-0.5 scrollbar-none">
-        {FILTER_TABS.map((t) => (
+        {FILTER_TAB_VALUES.map((value) => (
           <button
-            key={t.value}
-            data-testid={`filter-chip-${t.value.toLowerCase()}`}
-            onClick={() => handleTabChange(t.value)}
+            key={value}
+            data-testid={`filter-chip-${value.toLowerCase()}`}
+            onClick={() => handleTabChange(value)}
             className={`shrink-0 flex items-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-full text-sm font-semibold transition-all ${
-              !overBudgetOnly && tab === t.value
+              !overBudgetOnly && tab === value
                 ? "bg-primary text-black"
                 : "bg-card border border-border text-muted-foreground hover:text-foreground"
             }`}
           >
-            {t.label}
-            {!overBudgetOnly && tab === t.value && pagination && (
+            {value === "all" ? t.common.all : t.status.badge[value]}
+            {!overBudgetOnly && tab === value && pagination && (
               <span className="text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded-full bg-black/15 text-black">
                 {pagination.total}
               </span>
@@ -494,7 +491,7 @@ export default function TripsList() {
           }`}
         >
           <AlertTriangle className="w-3 h-3 shrink-0" />
-          ເກີນງົບ
+          {t.tripsList.overBudget}
           {overBudgetOnly && pagination && (
             <span className="text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded-full bg-white/20 text-white">
               {pagination.total}
@@ -507,7 +504,7 @@ export default function TripsList() {
       {isSuperAdmin && selectedIds.size > 0 && (
         <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-destructive/10 border border-destructive/30 animate-in fade-in slide-in-from-top-2 duration-200">
           <span className="text-sm font-semibold text-destructive flex-1">
-            {selectedIds.size} ລາຍການຖືກເລືອກ
+            {t.tripsList.itemsSelected(selectedIds.size)}
           </span>
           <button
             type="button"
@@ -515,7 +512,7 @@ export default function TripsList() {
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-destructive text-white text-xs font-semibold hover:bg-destructive/90 transition-colors"
           >
             <Trash2 className="w-3.5 h-3.5" />
-            ລຶບທີ່ເລືອກ
+            {t.tripsList.deleteSelected}
           </button>
           <button
             type="button"
@@ -523,7 +520,7 @@ export default function TripsList() {
             className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-border bg-card text-xs font-semibold hover:bg-muted transition-colors"
           >
             <X className="w-3.5 h-3.5" />
-            ຍົກເລີກ
+            {t.common.cancel}
           </button>
         </div>
       )}
@@ -534,9 +531,9 @@ export default function TripsList() {
           <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mb-4">
             <Plane className="w-8 h-8 text-primary" />
           </div>
-          <h3 className="text-base font-bold mb-1.5">ຍັງບໍ່ມີລາຍການ</h3>
+          <h3 className="text-base font-bold mb-1.5">{t.tripsList.emptyTitle}</h3>
           <p className="text-sm text-muted-foreground max-w-xs">
-            ຍັງບໍ່ມີລາຍການໃນໝວດໝູ່ນີ້.
+            {t.tripsList.emptyDesc}
           </p>
         </div>
       ) : (
@@ -580,7 +577,7 @@ export default function TripsList() {
                           {trip.destination ? (
                             <div className="flex items-center gap-1.5 mt-1 text-muted-foreground">
                               <MapPin className="w-3 h-3 shrink-0" />
-                              <span className="text-xs truncate">{trip.destination}</span>
+                              <span className="text-xs truncate">{localizeDestination(trip.destination, lang)}</span>
                               {(trip as { myRole?: string | null }).myRole && (trip as { myRole?: string | null }).myRole !== "OWNER" && (
                                 <Users2 className="w-2.5 h-2.5 text-muted-foreground/60 shrink-0" />
                               )}
@@ -590,7 +587,7 @@ export default function TripsList() {
                               {(trip as { myRole?: string | null }).myRole && (trip as { myRole?: string | null }).myRole !== "OWNER" && (
                                 <Users2 className="w-2.5 h-2.5 shrink-0" />
                               )}
-                              <p className="text-xs">ໂດຍ: {trip.ownerName}</p>
+                              <p className="text-xs">{t.tripsList.by(trip.ownerName)}</p>
                             </div>
                           ) : null}
                         </div>
@@ -609,8 +606,8 @@ export default function TripsList() {
 
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs text-muted-foreground uppercase tracking-wide">ໃຊ້ຈ່າຍ</span>
-                          <span className="text-xs text-muted-foreground uppercase tracking-wide">ງົບ</span>
+                          <span className="text-xs text-muted-foreground uppercase tracking-wide">{t.tripsList.spent}</span>
+                          <span className="text-xs text-muted-foreground uppercase tracking-wide">{t.tripsList.budget}</span>
                         </div>
                         <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
                           <div
@@ -631,12 +628,12 @@ export default function TripsList() {
                           <div className={`flex items-center gap-1.5 text-[11px] font-num font-semibold tabular-nums ${over ? "text-destructive" : "text-muted-foreground"}`}>
                             <span>
                               {over
-                                ? `${formatMoney(spent - budget)} ເກີນງົບ`
-                                : `${formatMoney(budget - spent)} ຍັງໃຊ້ໄດ້`}
+                                ? t.tripsList.overBy(formatMoney(spent - budget))
+                                : t.tripsList.remaining(formatMoney(budget - spent))}
                             </span>
                             <span className="text-[10px] font-bold opacity-60">·</span>
                             <span className="text-[10px] font-bold tabular-nums">
-                              {budgetPct}% {over ? "ເກີນ" : "ຂອງງົບ"}
+                              {budgetPct}% {over ? t.tripsList.overSuffix : t.tripsList.ofBudget}
                             </span>
                           </div>
                         )}
@@ -659,8 +656,8 @@ export default function TripsList() {
                             <AlertTriangle className="w-3 h-3 shrink-0" />
                             <span className="text-[10px] font-semibold truncate">
                               {trip.topCategory?.over
-                                ? `ເກີນງົບ · ${trip.topCategory.categoryName}`
-                                : "ເກີນງົບໝວດໝູ່"}
+                                ? t.tripsList.overBudgetCategory(trip.topCategory.categoryName)
+                                : t.tripsList.overBudgetCategoryGeneric}
                             </span>
                           </div>
                         )}
@@ -669,7 +666,7 @@ export default function TripsList() {
                         {(trip.noBillCount ?? 0) > 0 && (
                           <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-muted text-muted-foreground w-fit">
                             <FileX className="w-3 h-3 shrink-0" />
-                            <span className="text-[10px] font-semibold">ບໍ່ມີໃບບິນ {trip.noBillCount} ລາຍການ</span>
+                            <span className="text-[10px] font-semibold">{t.tripsList.noBill(trip.noBillCount ?? 0)}</span>
                           </div>
                         )}
                       </div>
@@ -691,7 +688,7 @@ export default function TripsList() {
                             onClick={() => transition(trip.id, "APPROVED")}
                           >
                             {isPending && actionTripId === trip.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle className="w-3 h-3" />}
-                            ອະນຸມັດ
+                            {t.tripsList.approve}
                           </Button>
                           <Button
                             size="sm"
@@ -701,7 +698,7 @@ export default function TripsList() {
                             onClick={() => openRejectDialog(trip.id)}
                           >
                             <XCircle className="w-3 h-3" />
-                            ຕີກັບ
+                            {t.tripsList.reject}
                           </Button>
                         </>
                       )}
@@ -713,7 +710,7 @@ export default function TripsList() {
                           onClick={() => openClearDialog(trip.id)}
                         >
                           {isPending && actionTripId === trip.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Banknote className="w-3 h-3" />}
-                          ສະສາງ
+                          {t.tripsList.clear}
                         </Button>
                       )}
                     </div>
@@ -725,7 +722,7 @@ export default function TripsList() {
                     <button
                       type="button"
                       onClick={(e) => toggleSelect(e, trip.id)}
-                      title="ເລືອກ / ຍົກເລີກ"
+                      title={t.tripsList.selectToggle}
                       className={`absolute top-3 left-3 z-10 flex items-center justify-center w-6 h-6 transition-all ${
                         isSelected ? "text-destructive" : "text-muted-foreground/60 hover:text-foreground"
                       }`}
@@ -756,7 +753,7 @@ export default function TripsList() {
                           <DropdownMenuItem asChild>
                             <Link href={`/trips/${trip.id}`} className="flex items-center gap-2">
                               <Pencil className="w-3.5 h-3.5" />
-                              ແກ້ໄຂ
+                              {t.common.edit}
                             </Link>
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
@@ -765,7 +762,7 @@ export default function TripsList() {
                             onClick={() => setDeleteTarget({ id: trip.id, name: trip.tripName })}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
-                            ລົບແຜນເດີນທາງ
+                            {t.tripsList.deleteTrip}
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -811,7 +808,7 @@ export default function TripsList() {
             <SelectContent>
               {PAGE_SIZE_OPTIONS.map((n) => (
                 <SelectItem key={n} value={String(n)} className="text-xs">
-                  {n} ລາຍການ
+                  {t.tripsList.items(n)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -832,7 +829,7 @@ export default function TripsList() {
             <SelectContent>
               {PAGE_SIZE_OPTIONS.map((n) => (
                 <SelectItem key={n} value={String(n)} className="text-xs">
-                  {n} ລາຍການ
+                  {t.tripsList.items(n)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -843,22 +840,22 @@ export default function TripsList() {
       <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>ລຶບແຜນການເດີນທາງ?</AlertDialogTitle>
+            <AlertDialogTitle>{t.tripsList.deleteTripTitle}</AlertDialogTitle>
             <AlertDialogDescription>
-              ທ່ານຕ້ອງການລົບ{" "}
+              {t.tripsList.deleteConfirmPrefix}{" "}
               <span className="font-semibold text-foreground">'{deleteTarget?.name}'</span>{" "}
-              ແທ້ບໍ່? ຂໍ້ມູນທັງໝົດຈະຖືກລົບຖາວອນ
+              {t.tripsList.deleteConfirmSuffix}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>ຍົກເລີກ</AlertDialogCancel>
+            <AlertDialogCancel>{t.common.cancel}</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDelete}
               disabled={!!deletingId}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               <Trash2 className="w-4 h-4 mr-1.5" />
-              ລົບຖາວອນ
+              {t.tripsList.deletePermanent}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -868,22 +865,21 @@ export default function TripsList() {
       <AlertDialog open={showBulkConfirm} onOpenChange={setShowBulkConfirm}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>ລຶບ {selectedIds.size} ລາຍການ?</AlertDialogTitle>
+            <AlertDialogTitle>{t.tripsList.bulkDeleteTitle(selectedIds.size)}</AlertDialogTitle>
             <AlertDialogDescription>
-              ທ່ານຕ້ອງການລຶບ {selectedIds.size} ລາຍການ ແມ່ນ ຫຼື ບໍ່?
-              ການລຶບນີ້ ບໍ່ສາມາດກູ້ຄືນໄດ້ ລວມທັງຄ່າໃຊ້ຈ່າຍ ແລະ ໃບບິນທັງໝົດ.
+              {t.tripsList.bulkDeleteDesc(selectedIds.size)}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={isBulkDeleting}>ຍົກເລີກ</AlertDialogCancel>
+            <AlertDialogCancel disabled={isBulkDeleting}>{t.common.cancel}</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleBulkDelete}
               disabled={isBulkDeleting}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               {isBulkDeleting
-                ? <span className="flex items-center gap-2"><span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />ກຳລັງລຶບ…</span>
-                : "ລຶບທັງໝົດ"
+                ? <span className="flex items-center gap-2"><span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />{t.tripsList.deleting}…</span>
+                : t.tripsList.deleteAll
               }
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -894,13 +890,13 @@ export default function TripsList() {
       <Dialog open={rejectDialogOpen} onOpenChange={(open) => { if (!open) { setRejectDialogOpen(false); setActionTripId(null); } }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>ຕີກັບ / ຍົກເລີກການອະນຸມັດ</DialogTitle>
+            <DialogTitle>{t.tripsList.rejectDialogTitle}</DialogTitle>
             <DialogDescription>
-              ກະລຸນາໃສ່ <span className="font-semibold text-foreground">ເຫດຜົນໃນການຕີກັບ</span> ເພື່ອໃຫ້ຜູ້ຍື່ນຮູ້ວ່າຕ້ອງແກ້ໄຂຫຍັງ
+              {t.tripsList.rejectDialogDescPrefix} <span className="font-semibold text-foreground">{t.tripsList.rejectReasonLabel}</span> {t.tripsList.rejectDialogDescSuffix}
             </DialogDescription>
           </DialogHeader>
           <Textarea
-            placeholder="ເຊັ່ນ: ໃບບິນບໍ່ຄົບ, ຈຳນວນບໍ່ຖືກຕ້ອງ…"
+            placeholder={t.tripsList.rejectPlaceholder}
             className="min-h-[100px]"
             value={rejectionNoteInput}
             onChange={(e) => setRejectionNoteInput(e.target.value)}
@@ -911,7 +907,7 @@ export default function TripsList() {
               className="flex-1"
               onClick={() => { setRejectDialogOpen(false); setActionTripId(null); }}
             >
-              ຍົກເລີກ
+              {t.common.cancel}
             </Button>
             <Button
               variant="destructive"
@@ -920,7 +916,7 @@ export default function TripsList() {
               disabled={isPending || rejectionNoteInput.trim() === ""}
             >
               <XCircle className="w-4 h-4 mr-1.5" />
-              ຢືນຢັນຕີກັບ
+              {t.tripsList.confirmReject}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -930,34 +926,34 @@ export default function TripsList() {
       <Dialog open={clearDialogOpen} onOpenChange={(open) => { if (!open) { setClearDialogOpen(false); setActionTripId(null); } }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>ສະສາງການເດີນທາງ</DialogTitle>
+            <DialogTitle>{t.tripsList.clearDialogTitle}</DialogTitle>
             <DialogDescription>
-              ກະລຸນາເລືອກ <span className="font-semibold text-foreground">ວິທີການຈ່າຍເງິນ</span> ເພື່ອສະສາງ (ຈຳເປັນ)
+              {t.tripsList.clearDialogDescPrefix} <span className="font-semibold text-foreground">{t.tripsList.paymentMethodLabel}</span> {t.tripsList.clearDialogDescSuffix}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-muted-foreground">ວິທີການຈ່າຍເງິນ</label>
+              <label className="text-xs font-semibold text-muted-foreground">{t.tripsList.paymentMethodLabel}</label>
               <Select
                 value={clearPaymentMethod}
                 onValueChange={(v) => { setClearPaymentMethod(v as "CASH" | "BANK_TRANSFER" | "SALARY_DEDUCTION"); setClearError(null); }}
               >
                 <SelectTrigger className="w-full">
-                  <SelectValue placeholder="ເລືອກວິທີການຈ່າຍເງິນ" />
+                  <SelectValue placeholder={t.tripsList.selectPaymentMethod} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="CASH">ເງິນສົດ</SelectItem>
-                  <SelectItem value="BANK_TRANSFER">ໂອນທະນາຄານ</SelectItem>
-                  <SelectItem value="SALARY_DEDUCTION">ຫັກຈາກເງິນເດືອນ</SelectItem>
+                  <SelectItem value="CASH">{t.status.payment.CASH}</SelectItem>
+                  <SelectItem value="BANK_TRANSFER">{t.status.payment.BANK_TRANSFER}</SelectItem>
+                  <SelectItem value="SALARY_DEDUCTION">{t.status.payment.SALARY_DEDUCTION}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
             {clearPaymentMethod === "BANK_TRANSFER" && (
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-muted-foreground">ເລກອ້າງອີງທະນາຄານ</label>
+                <label className="text-xs font-semibold text-muted-foreground">{t.tripsList.bankRefLabel}</label>
                 <Input
-                  placeholder="ເຊັ່ນ: TXN123456"
+                  placeholder={t.tripsList.bankRefPlaceholder}
                   value={clearBankReference}
                   onChange={(e) => { setClearBankReference(e.target.value); setClearError(null); }}
                 />
@@ -966,9 +962,9 @@ export default function TripsList() {
 
             {clearPaymentMethod === "SALARY_DEDUCTION" && (
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-muted-foreground">ໝາຍເຫດການຫັກເງິນເດືອນ</label>
+                <label className="text-xs font-semibold text-muted-foreground">{t.tripsList.salaryDeductNoteLabel}</label>
                 <Textarea
-                  placeholder="ເຊັ່ນ: ຫັກເດືອນ 06/2026"
+                  placeholder={t.tripsList.salaryDeductPlaceholder}
                   className="min-h-[80px]"
                   value={clearPaymentNote}
                   onChange={(e) => { setClearPaymentNote(e.target.value); setClearError(null); }}
@@ -978,9 +974,9 @@ export default function TripsList() {
 
             {clearPaymentMethod === "CASH" && (
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-muted-foreground">ເລກອ້າງອີງ ຫຼື ໝາຍເຫດ (ຖ້າມີ)</label>
+                <label className="text-xs font-semibold text-muted-foreground">{t.tripsList.cashRefLabel}</label>
                 <Input
-                  placeholder="ເລກອ້າງອີງ ຫຼື ໝາຍເຫດ"
+                  placeholder={t.tripsList.cashRefPlaceholder}
                   value={clearBankReference}
                   onChange={(e) => { setClearBankReference(e.target.value); setClearError(null); }}
                 />
@@ -997,7 +993,7 @@ export default function TripsList() {
               className="flex-1"
               onClick={() => { setClearDialogOpen(false); setActionTripId(null); }}
             >
-              ຍົກເລີກ
+              {t.common.cancel}
             </Button>
             <Button
               className="flex-1"
@@ -1005,7 +1001,7 @@ export default function TripsList() {
               disabled={isPending}
             >
               <Banknote className="w-4 h-4 mr-1.5" />
-              ຢືນຢັນສະສາງ
+              {t.tripsList.confirmClear}
             </Button>
           </DialogFooter>
         </DialogContent>

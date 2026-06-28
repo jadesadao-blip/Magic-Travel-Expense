@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useGetCurrentUser } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
+import { useI18n } from "@/i18n";
 import { ArrowLeft, ShieldAlert, DollarSign, MapPin, Globe } from "lucide-react";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -39,6 +40,7 @@ function parsePosNumber(s: string): number | null {
 function DomesticTab({ canEdit }: { canEdit: boolean }) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const { t } = useI18n();
 
   const { data: rows = [], isLoading, isError, refetch } = useQuery<DomesticRow[]>({
     queryKey: ["/api/domestic-allowances"],
@@ -68,7 +70,7 @@ function DomesticTab({ canEdit }: { canEdit: boolean }) {
     const meal = parsePosNumber(e.meal);
     const hotel = parsePosNumber(e.hotel);
     if (meal === null || hotel === null) {
-      toast({ variant: "destructive", title: "ຄ່າບໍ່ຖືກຕ້ອງ" });
+      toast({ variant: "destructive", title: t.adminAllowances.invalidValue });
       return;
     }
     setSaving(row.id);
@@ -81,26 +83,26 @@ function DomesticTab({ canEdit }: { canEdit: boolean }) {
       if (!res.ok) throw new Error("Save failed");
       await queryClient.invalidateQueries({ queryKey: ["/api/domestic-allowances"] });
       await queryClient.invalidateQueries({ queryKey: ["/api/users/levels"] });
-      toast({ title: "ບັນທຶກສຳເລັດ" });
+      toast({ title: t.common.savedTitle });
     } catch {
-      toast({ variant: "destructive", title: "ບັນທຶກບໍ່ສຳເລັດ" });
+      toast({ variant: "destructive", title: t.adminAllowances.saveFailed });
     } finally {
       setSaving(null);
     }
   }
 
-  if (isLoading) return <p className="text-sm text-muted-foreground text-center py-8">ກຳລັງໂຫລດ…</p>;
+  if (isLoading) return <p className="text-sm text-muted-foreground text-center py-8">{t.common.loading}…</p>;
 
   if (isError) {
     return (
       <div data-testid="allowances-domestic-error" className="flex flex-col items-center justify-center py-10 gap-3 text-center">
-        <p className="text-sm font-semibold text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+        <p className="text-sm font-semibold text-destructive">{t.common.loadFailed}</p>
         <button
           data-testid="allowances-domestic-retry-button"
           onClick={() => refetch()}
           className="text-sm px-4 py-1.5 rounded border border-border hover:bg-muted"
         >
-          ລອງໃໝ່
+          {t.common.retry}
         </button>
       </div>
     );
@@ -111,10 +113,10 @@ function DomesticTab({ canEdit }: { canEdit: boolean }) {
       <table className="w-full text-sm border-collapse">
         <thead>
           <tr className="border-b border-border bg-muted/40">
-            <th className="text-left px-3 py-2 font-medium text-muted-foreground w-16">ລະດັບ</th>
-            <th className="text-left px-3 py-2 font-medium text-muted-foreground">ຕຳແໜ່ງ</th>
-            <th className="text-right px-3 py-2 font-medium text-muted-foreground">ຄ່າກິນ (LAK)</th>
-            <th className="text-right px-3 py-2 font-medium text-muted-foreground">ຄ່າທີ່ພັກ (LAK)</th>
+            <th className="text-left px-3 py-2 font-medium text-muted-foreground w-16">{t.adminAllowances.colLevel}</th>
+            <th className="text-left px-3 py-2 font-medium text-muted-foreground">{t.adminAllowances.colPosition}</th>
+            <th className="text-right px-3 py-2 font-medium text-muted-foreground">{t.adminAllowances.colMeal}</th>
+            <th className="text-right px-3 py-2 font-medium text-muted-foreground">{t.adminAllowances.colAccommodation}</th>
             {canEdit && <th className="px-3 py-2 w-20" />}
           </tr>
         </thead>
@@ -157,7 +159,7 @@ function DomesticTab({ canEdit }: { canEdit: boolean }) {
                       disabled={isSav}
                       className="text-xs px-3 py-1 rounded bg-primary text-primary-foreground font-medium hover:bg-primary/90 disabled:opacity-50"
                     >
-                      {isSav ? "…" : "ບັນທຶກ"}
+                      {isSav ? "…" : t.common.save}
                     </button>
                   </td>
                 )}
@@ -177,6 +179,7 @@ const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 function OverseasTab({ canEdit }: { canEdit: boolean }) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const { t } = useI18n();
 
   const { data: rows = [], isLoading, isError, refetch } = useQuery<OverseasRow[]>({
     queryKey: ["overseas-allowances"],
@@ -223,7 +226,7 @@ function OverseasTab({ canEdit }: { canEdit: boolean }) {
         if (!row) continue;
         const val = parsePosNumber(editValues[lvl] ?? "0");
         if (val === null) {
-          toast({ variant: "destructive", title: `ຄ່າ Level ${lvl} ບໍ່ຖືກຕ້ອງ` });
+          toast({ variant: "destructive", title: t.adminAllowances.levelInvalid(lvl) });
           setSaving(false);
           return;
         }
@@ -235,27 +238,27 @@ function OverseasTab({ canEdit }: { canEdit: boolean }) {
         if (!res.ok) throw new Error(`Save failed for level ${lvl}`);
       }
       await queryClient.invalidateQueries({ queryKey: ["overseas-allowances"] });
-      toast({ title: "ບັນທຶກອັດຕາສຳເລັດ" });
+      toast({ title: t.adminAllowances.ratesSaved });
       setEditingCountry(null);
     } catch {
-      toast({ variant: "destructive", title: "ບັນທຶກບໍ່ສຳເລັດ" });
+      toast({ variant: "destructive", title: t.adminAllowances.saveFailed });
     } finally {
       setSaving(false);
     }
   }
 
-  if (isLoading) return <p className="text-sm text-muted-foreground text-center py-8">ກຳລັງໂຫລດ…</p>;
+  if (isLoading) return <p className="text-sm text-muted-foreground text-center py-8">{t.common.loading}…</p>;
 
   if (isError) {
     return (
       <div data-testid="allowances-overseas-error" className="flex flex-col items-center justify-center py-10 gap-3 text-center">
-        <p className="text-sm font-semibold text-destructive">ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ</p>
+        <p className="text-sm font-semibold text-destructive">{t.common.loadFailed}</p>
         <button
           data-testid="allowances-overseas-retry-button"
           onClick={() => refetch()}
           className="text-sm px-4 py-1.5 rounded border border-border hover:bg-muted"
         >
-          ລອງໃໝ່
+          {t.common.retry}
         </button>
       </div>
     );
@@ -263,11 +266,11 @@ function OverseasTab({ canEdit }: { canEdit: boolean }) {
 
   return (
     <div className="overflow-x-auto">
-      <p className="text-xs text-muted-foreground mb-3">ຄ່າກິນ (USD) — ຄ່າທີ່ພັກຕ່າງປະເທດ: ຜູ້ໃຊ້ປ້ອນຄູ່ (manual input)</p>
+      <p className="text-xs text-muted-foreground mb-3">{t.adminAllowances.overseasNote}</p>
       <table className="w-full text-sm border-collapse min-w-[700px]">
         <thead>
           <tr className="border-b border-border bg-muted/40">
-            <th className="text-left px-3 py-2 font-medium text-muted-foreground min-w-[200px]">ປະເທດ</th>
+            <th className="text-left px-3 py-2 font-medium text-muted-foreground min-w-[200px]">{t.adminAllowances.colCountry}</th>
             {LEVELS.map(l => (
               <th key={l} className="text-center px-2 py-2 font-medium text-muted-foreground w-16">Lvl {l}</th>
             ))}
@@ -308,14 +311,14 @@ function OverseasTab({ canEdit }: { canEdit: boolean }) {
                           disabled={saving}
                           className="text-xs px-2 py-1 rounded bg-primary text-primary-foreground font-medium hover:bg-primary/90 disabled:opacity-50"
                         >
-                          {saving ? "…" : "ບັນທຶກ"}
+                          {saving ? "…" : t.common.save}
                         </button>
                         <button
                           onClick={() => setEditingCountry(null)}
                           disabled={saving}
                           className="text-xs px-2 py-1 rounded border border-border hover:bg-muted text-muted-foreground"
                         >
-                          ຍົກເລີກ
+                          {t.common.cancel}
                         </button>
                       </div>
                     ) : (
@@ -323,7 +326,7 @@ function OverseasTab({ canEdit }: { canEdit: boolean }) {
                         onClick={() => startEdit(country)}
                         className="text-xs px-3 py-1 rounded border border-border hover:bg-muted text-muted-foreground font-medium"
                       >
-                        ແກ້ໄຂ
+                        {t.common.edit}
                       </button>
                     )}
                   </td>
@@ -341,6 +344,7 @@ function OverseasTab({ canEdit }: { canEdit: boolean }) {
 
 export default function AdminAllowances() {
   const [, setLocation] = useLocation();
+  const { t } = useI18n();
   const { data: currentUser } = useGetCurrentUser();
   const canView = currentUser?.role === "ADMIN" || currentUser?.role === "SUPER_ADMIN";
 
@@ -350,7 +354,7 @@ export default function AdminAllowances() {
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-3 p-4">
         <ShieldAlert className="w-12 h-12 text-destructive/60" />
-        <p className="text-sm text-muted-foreground">ສຳລັບ Admin / Super Admin ເທົ່ານັ້ນ</p>
+        <p className="text-sm text-muted-foreground">{t.adminAllowances.adminOnly}</p>
       </div>
     );
   }
@@ -366,7 +370,7 @@ export default function AdminAllowances() {
         </button>
         <div className="flex items-center gap-2">
           <DollarSign className="w-5 h-5 text-primary" />
-          <h1 className="text-lg font-bold">ຕັ້ງຄ່າອັດຕາເບີກຈ່າຍ</h1>
+          <h1 className="text-lg font-bold">{t.adminAllowances.pageTitle}</h1>
         </div>
       </div>
 
@@ -384,7 +388,7 @@ export default function AdminAllowances() {
                 }`}
               >
                 <MapPin className="w-4 h-4" />
-                ພາຍໃນປະເທດ (LAK)
+                {t.adminAllowances.tabDomestic}
               </button>
               <button
                 onClick={() => setTab("overseas")}
@@ -395,7 +399,7 @@ export default function AdminAllowances() {
                 }`}
               >
                 <Globe className="w-4 h-4" />
-                ຕ່າງປະເທດ (USD)
+                {t.adminAllowances.tabOverseas}
               </button>
             </div>
 
@@ -407,7 +411,7 @@ export default function AdminAllowances() {
         </Card>
 
         <p className="text-xs text-muted-foreground text-center">
-          ຄ່າດ່ຽວກິນ (per diem) ແລະ ທີ່ພັກ ຈະຖືກນຳໃຊ້ໃນການຄຳນວນ Budget ອັດຕະໂນມັດ
+          {t.adminAllowances.footerNote}
         </p>
       </div>
     </div>

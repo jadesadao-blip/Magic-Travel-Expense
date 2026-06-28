@@ -5,6 +5,7 @@ import { useLocation } from "wouter";
 import { customFetch } from "@workspace/api-client-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
+import { useI18n, type Strings } from "@/i18n";
 
 type Notification = {
   id: number;
@@ -26,14 +27,15 @@ type UnreadResponse = {
   unreadCount: number;
 };
 
-function timeAgoLao(dateStr: string): string {
+function timeAgo(dateStr: string, t: Strings): string {
+  const n = t.cards.notifications;
   const diff = Date.now() - new Date(dateStr).getTime();
   const mins = Math.floor(diff / 60_000);
-  if (mins < 1) return "ຫາກໍ່ໃໝ່";
-  if (mins < 60) return `${mins} ນາທີທີ່ຜ່ານມາ`;
+  if (mins < 1) return n.justNow;
+  if (mins < 60) return n.minutesAgo(mins);
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs} ຊົ່ວໂມງທີ່ຜ່ານມາ`;
-  return `${Math.floor(hrs / 24)} ວັນທີ່ຜ່ານມາ`;
+  if (hrs < 24) return n.hoursAgo(hrs);
+  return n.daysAgo(Math.floor(hrs / 24));
 }
 
 function NotifIcon({ type }: { type: string }) {
@@ -60,6 +62,7 @@ interface NotificationBellProps {
 }
 
 export default function NotificationBell({ variant = "topbar" }: NotificationBellProps) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const queryClient = useQueryClient();
   const [, navigate] = useLocation();
@@ -112,7 +115,7 @@ export default function NotificationBell({ variant = "topbar" }: NotificationBel
         <button
           type="button"
           className={btnCls}
-          aria-label="ການແຈ້ງເຕືອນ"
+          aria-label={t.cards.notifications.ariaLabel}
           data-testid="notification-bell"
         >
           <Bell className={iconCls} />
@@ -127,21 +130,21 @@ export default function NotificationBell({ variant = "topbar" }: NotificationBel
 
       <PopoverContent align="end" sideOffset={8} className="w-80 p-0 overflow-hidden">
         <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-          <span className="font-semibold text-sm">ການແຈ້ງເຕືອນ</span>
+          <span className="font-semibold text-sm">{t.cards.notifications.title}</span>
           {unreadCount > 0 && (
-            <span className="text-xs text-muted-foreground">{unreadCount} ຍັງບໍ່ໄດ້ອ່ານ</span>
+            <span className="text-xs text-muted-foreground">{t.cards.notifications.unreadCount(unreadCount)}</span>
           )}
         </div>
 
         <div className="max-h-80 overflow-y-auto">
           {isLoading ? (
             <div className="flex items-center justify-center py-10 text-muted-foreground text-sm">
-              ກຳລັງໂຫຼດ...
+              {t.cards.loading}
             </div>
           ) : notifications.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-10 gap-2 text-muted-foreground">
               <Bell className="w-8 h-8 opacity-30" />
-              <span className="text-sm">ບໍ່ມີການແຈ້ງເຕືອນ</span>
+              <span className="text-sm">{t.cards.notifications.empty}</span>
             </div>
           ) : (
             <ul>
@@ -176,7 +179,7 @@ export default function NotificationBell({ variant = "topbar" }: NotificationBel
                       </p>
                     )}
                     <p className="text-[10px] text-muted-foreground/60 mt-1">
-                      {timeAgoLao(n.createdAt)}
+                      {timeAgo(n.createdAt, t)}
                     </p>
                   </div>
                   {!n.isRead && (
@@ -197,7 +200,7 @@ export default function NotificationBell({ variant = "topbar" }: NotificationBel
               className="w-full text-xs h-8 text-muted-foreground hover:text-foreground"
               onClick={handleMarkAllRead}
             >
-              ອ່ານທັງໝົດ
+              {t.cards.notifications.markAllRead}
             </Button>
           </div>
         )}
