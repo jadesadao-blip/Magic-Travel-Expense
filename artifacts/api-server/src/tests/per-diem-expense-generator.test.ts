@@ -119,6 +119,9 @@ vi.mock("drizzle-orm", async (importOriginal) => {
 
 vi.mock("../constants/destinations", () => ({
   getCountryCode: (_destination: string) => null,
+  isVientianeCapital: (destination: string | null | undefined) =>
+    typeof destination === "string" &&
+    destination.trim() === "ນະຄອນຫຼວງວຽງຈັນ",
 }));
 
 // ---------------------------------------------------------------------------
@@ -360,6 +363,61 @@ describe("generatePerDiemExpenses() — budget category lookup", () => {
 
     expect(count).toBe(0);
     expect(state.insertCallCount).toBe(0);
+  });
+
+  // -------------------------------------------------------------------------
+  // Vientiane Capital domestic trips generate no per-diem (advance cash only)
+  // -------------------------------------------------------------------------
+
+  it("returns 0 and inserts nothing for a domestic Vientiane Capital trip", async () => {
+    // Only the trip row is queued; the early return must fire before any
+    // category/user/level lookups, so no other selects are consumed.
+    state.selectQueue = [
+      [makeTripRow({ destination: "ນະຄອນຫຼວງວຽງຈັນ" })],
+    ];
+
+    const count = await generatePerDiemExpenses(10);
+
+    expect(count).toBe(0);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("skips per-diem for a Vientiane Capital trip even with surrounding whitespace", async () => {
+    state.selectQueue = [
+      [makeTripRow({ destination: "  ນະຄອນຫຼວງວຽງຈັນ  " })],
+    ];
+
+    const count = await generatePerDiemExpenses(10);
+
+    expect(count).toBe(0);
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("still generates per-diem for a non-Vientiane domestic trip", async () => {
+    queueDomestic({
+      tripRow: makeTripRow({ destination: "ຫຼວງພະບາງ" }),
+      categories: [{ id: 55, categoryName: "ອັດຕາກິນຊ່ວຍພະນັກງານ" }],
+    });
+
+    const count = await generatePerDiemExpenses(10);
+
+    expect(count).toBe(1);
+    expect(state.insertCallCount).toBe(1);
+  });
+
+  it("still generates per-diem for an overseas trip (Vientiane guard does not fire)", async () => {
+    // getCountryCode is mocked to null here, so generation follows the domestic
+    // compute path; the assertion's point is that the new Vientiane Capital
+    // guard never trips for a non-Vientiane (overseas) destination string.
+    queueDomestic({
+      tripRow: makeTripRow({ destination: "ໄທ (Thailand)" }),
+      categories: [{ id: 55, categoryName: "ອັດຕາກິນຊ່ວຍພະນັກງານ" }],
+    });
+
+    const count = await generatePerDiemExpenses(10);
+
+    expect(count).toBe(1);
+    expect(state.insertCallCount).toBe(1);
   });
 
   // -------------------------------------------------------------------------

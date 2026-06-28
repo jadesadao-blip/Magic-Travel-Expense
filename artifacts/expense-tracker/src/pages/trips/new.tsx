@@ -1139,6 +1139,12 @@ export default function TripNew() {
                   <span className="text-muted-foreground">(ສ້າງອັດຕະໂນມັດ)</span>
                 </p>
               )}
+
+              {destType === "domestic" && selectedDest === "ນະຄອນຫຼວງວຽງຈັນ" && (
+                <p className="text-xs text-muted-foreground mt-1.5">
+                  ການເດີນທາງໃນ ນະຄອນຫຼວງ — ບໍ່ມີ per diem, ມີແຕ່ເງິນແຮ
+                </p>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -1403,6 +1409,7 @@ export default function TripNew() {
                         ? { isOverseas: destType === "international", hasPresident }
                         : undefined
                     }
+                    advanceCashNote={isNginHae}
                     accommodationProps={
                       block.categoryName === ACCOMMODATION_CATEGORY
                         ? {

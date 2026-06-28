@@ -49,6 +49,24 @@ export function getDestinationCurrency(destination: string | null | undefined): 
   return COUNTRY_CURRENCY[code] ?? "USD";
 }
 
+/**
+ * Canonical destination value for Vientiane Capital. Domestic trips to this
+ * destination receive no per-diem (no meal allowance, no accommodation); only
+ * advance cash (ເງິນແຮ) applies.
+ */
+export const VIENTIANE_CAPITAL = "ນະຄອນຫຼວງວຽງຈັນ";
+
+/**
+ * Returns true when the destination is Vientiane Capital. Tolerant of
+ * surrounding whitespace so callers can pass raw stored values.
+ */
+export function isVientianeCapital(
+  destination: string | null | undefined,
+): boolean {
+  if (!destination) return false;
+  return destination.trim() === VIENTIANE_CAPITAL;
+}
+
 export function getCountryCode(destination: string): string {
   const found = DESTINATION_LIST.find((d) => d.label === destination);
   if (found) return found.code;

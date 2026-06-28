@@ -40,6 +40,7 @@ interface Props {
   personAutoMode?: boolean;
   tripParticipants?: Participant[];
   perDiemNote?: { isOverseas: boolean; hasPresident: boolean };
+  advanceCashNote?: boolean;
   accommodationProps?: AccommodationProps;
   onChange: (updated: CategoryBlock) => void;
   onRemove: () => void;
@@ -73,6 +74,7 @@ export default function BudgetCategoryBlock({
   personAutoMode = false,
   tripParticipants,
   perDiemNote,
+  advanceCashNote = false,
   accommodationProps,
   onChange,
   onRemove,
@@ -395,6 +397,12 @@ export default function BudgetCategoryBlock({
       ) : (
         /* ── Standard sub-items UI ── */
         <div className="p-3 space-y-2">
+          {advanceCashNote && (
+            <p className="text-xs text-muted-foreground">
+              ເງິນແຮ ໃຊ້ສຳລັບ ຄ່າລົດແທັກຊີ
+            </p>
+          )}
+
           {perDiemNote?.isOverseas && perDiemNote.hasPresident && (
             <div className="flex items-start gap-2 rounded-md border border-yellow-600/40 bg-yellow-500/10 px-2.5 py-2 text-xs text-yellow-700 dark:text-yellow-400">
               <span className="shrink-0 mt-0.5">⚠</span>

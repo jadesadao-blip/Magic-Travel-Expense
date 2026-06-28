@@ -9,7 +9,7 @@ import {
   dailyExpensesTable,
   type InsertDailyExpense,
 } from "@workspace/db";
-import { getCountryCode } from "../constants/destinations";
+import { getCountryCode, isVientianeCapital } from "../constants/destinations";
 import { calculatePerDiem, isFemaleParticipant, type Gender } from "./perDiem";
 import { logger } from "./logger";
 
@@ -67,6 +67,16 @@ export async function generatePerDiemExpenses(
 
   if (!tripRow) throw new Error("Trip not found");
   if (!tripRow.perDiemEnabled) return 0;
+
+  // Domestic trips to Vientiane Capital receive no per-diem (no meal allowance,
+  // no accommodation); only advance cash (ເງິນແຮ) applies. Skip generation.
+  if (isVientianeCapital(tripRow.destination)) {
+    logger.info(
+      { tripId, destination: tripRow.destination?.trim() },
+      "Skipping per-diem generation: Vientiane Capital domestic trip (no per-diem)",
+    );
+    return 0;
+  }
 
   const participants = (tripRow.participants ?? []) as Participant[];
   if (participants.length === 0) return 0;
