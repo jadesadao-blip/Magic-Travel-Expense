@@ -116,6 +116,7 @@ vi.mock("@workspace/db", () => ({
 } satisfies DbMockModule));
 
 import { buildTripReportModel } from "../lib/reportModel";
+import { assertPerDiemFixtureWillGenerate } from "./helpers/perDiemFixtureGuard";
 
 /**
  * Mirror of the perDiemExpenseGenerator domestic branch: the "actual" amount
@@ -135,6 +136,17 @@ function actualDomesticPerDiem(perDiemRateLak: number, isPresident: boolean, tri
 }
 
 describe("buildTripReportModel — domestic president per-diem reduction", () => {
+  // The per-diem generator early-returns (generates ZERO rows) for several
+  // conditions: perDiemEnabled false, Vientiane Capital destination, empty
+  // participants, or a non-positive day span. If this fixture ever drifted into
+  // any of those states the report would have no per-diem to reduce, yet the
+  // assertions below could still pass trivially. This guard fails loudly the
+  // moment that happens, so the reduction assertions always run against a
+  // fixture that genuinely produces per-diem rows.
+  it("guard: base fixture does NOT trip any generator early-return branch", () => {
+    assertPerDiemFixtureWillGenerate(tripRow.trip);
+  });
+
   it("reduces non-president per-diem to 70% to match the actual generated expense", async () => {
     const model = await buildTripReportModel(1);
 

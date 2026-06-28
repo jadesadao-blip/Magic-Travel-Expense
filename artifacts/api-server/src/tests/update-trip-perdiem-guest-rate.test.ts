@@ -43,6 +43,7 @@
 import type { DbMockModule } from "./helpers/dbMock";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import request from "supertest";
+import { assertPerDiemFixtureWillGenerate } from "./helpers/perDiemFixtureGuard";
 
 // ---------------------------------------------------------------------------
 // Hoisted shared state — created BEFORE vi.mock() factories run
@@ -413,6 +414,17 @@ describe("PATCH /api/trips/:tripId — per-diem regeneration uses external-guest
       fullName: "Test User",
       email: null,
     };
+  });
+
+  // The per-diem generator early-returns (generates ZERO rows) for several
+  // conditions: perDiemEnabled false, Vientiane Capital destination, empty
+  // participants, or a non-positive day span. If the base fixture ever drifted
+  // into any of those states, the regeneration tests below would stop
+  // exercising the insert path — yet could still pass trivially against an
+  // empty result. This guard fails loudly the moment that happens, so the
+  // regeneration assertions always run against real generated rows.
+  it("guard: base fixture does NOT trip any generator early-return branch", () => {
+    assertPerDiemFixtureWillGenerate(makeBaseTrip());
   });
 
   it("regenerates a level-chosen guest's per-diem row from the overseas allowance rate (not zero)", async () => {

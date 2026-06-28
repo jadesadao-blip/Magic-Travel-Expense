@@ -125,6 +125,7 @@ vi.mock("@workspace/db", () => ({
 } satisfies DbMockModule));
 
 import { buildTripExcel } from "../lib/reportExcel";
+import { assertPerDiemFixtureWillGenerate } from "./helpers/perDiemFixtureGuard";
 
 const PLAN_SHEET = "ແຜນງົບ & ສະສາງ";
 
@@ -146,6 +147,17 @@ function findRowByContent(ws: ExcelJS.Worksheet, ...fragments: string[]): ExcelJ
 }
 
 describe("buildTripExcel — overseas USD per-diem (rendered)", () => {
+  // The per-diem generator early-returns (generates ZERO rows) for several
+  // conditions: perDiemEnabled false, Vientiane Capital destination, empty
+  // participants, or a non-positive day span. If this fixture ever drifted into
+  // any of those states the rendered report would have no per-diem to print,
+  // yet the assertions below could still pass trivially. This guard fails
+  // loudly the moment that happens, so the render assertions always run against
+  // a fixture that genuinely produces per-diem rows.
+  it("guard: base fixture does NOT trip any generator early-return branch", () => {
+    assertPerDiemFixtureWillGenerate(tripRow.trip);
+  });
+
   it("prints the USD-formatted formula and converts the USD per-diem to LAK in the budget column", async () => {
     const buf = await buildTripExcel(1);
     const wb = await loadWorkbook(buf);
