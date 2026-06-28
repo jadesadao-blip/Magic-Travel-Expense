@@ -71,6 +71,34 @@ export default function PrintableReport({
   const grandSpent = summary.categories.reduce((s, c) => s + c.spentAmount, 0);
   const grandRemaining = summary.categories.reduce((s, c) => s + c.remaining, 0);
 
+  const categoryCurrencySubtotals = (() => {
+    const map = new Map<string, {
+      currency: string;
+      budgetOrig: number; spentOrig: number; remainingOrig: number;
+      budgetLak: number; spentLak: number; remainingLak: number;
+    }>();
+    for (const c of summary.categories) {
+      const rate = c.allocatedAmount > 0 ? c.allocatedAmountLak / c.allocatedAmount : 0;
+      let e = map.get(c.currency);
+      if (!e) {
+        e = { currency: c.currency, budgetOrig: 0, spentOrig: 0, remainingOrig: 0, budgetLak: 0, spentLak: 0, remainingLak: 0 };
+        map.set(c.currency, e);
+      }
+      e.budgetOrig += c.allocatedAmount;
+      e.spentOrig += rate > 0 ? c.spentAmount / rate : 0;
+      e.remainingOrig += rate > 0 ? c.remaining / rate : 0;
+      e.budgetLak += c.allocatedAmountLak;
+      e.spentLak += c.spentAmount;
+      e.remainingLak += c.remaining;
+    }
+    return Array.from(map.values()).sort((a, b) => {
+      if (a.currency === "LAK") return 1;
+      if (b.currency === "LAK") return -1;
+      return a.currency.localeCompare(b.currency);
+    });
+  })();
+  const categoryMultiCurrency = categoryCurrencySubtotals.length > 1;
+
   const printDate = format(new Date(), "dd/MM/yyyy HH:mm");
 
   return (
@@ -306,6 +334,25 @@ export default function PrintableReport({
           })}
         </tbody>
         <tfoot>
+          {categoryMultiCurrency && categoryCurrencySubtotals.map((sub) => {
+            const isLak = sub.currency === "LAK";
+            const sym = getCurrencySymbol(sub.currency);
+            const cell = (orig: number, lak: number) =>
+              isLak ? fmtMoney(lak) : (
+                <>
+                  <div style={{ fontWeight: 700 }}>{fmtOrig(orig, sub.currency, sym)}</div>
+                  <div style={{ fontSize: "8pt", color: "#777" }}>= {fmtMoney(lak)}</div>
+                </>
+              );
+            return (
+              <tr key={sub.currency} style={{ background: "#f5f5f5", fontStyle: "italic" }}>
+                <td style={{ border: "1px solid #bbb", padding: "5px 10px", color: "#555" }}>ລວມ {sub.currency}</td>
+                <td style={{ border: "1px solid #bbb", padding: "5px 10px", textAlign: "right" }}>{cell(sub.budgetOrig, sub.budgetLak)}</td>
+                <td style={{ border: "1px solid #bbb", padding: "5px 10px", textAlign: "right" }}>{cell(sub.spentOrig, sub.spentLak)}</td>
+                <td style={{ border: "1px solid #bbb", padding: "5px 10px", textAlign: "right" }}>{cell(sub.remainingOrig, sub.remainingLak)}</td>
+              </tr>
+            );
+          })}
           <tr style={{ background: "#e8e8e8", fontWeight: 700 }}>
             <td style={{ border: "1px solid #bbb", padding: "6px 10px" }}>ລວມທັງໝົດ (Grand Total)</td>
             <td style={{ border: "1px solid #bbb", padding: "6px 10px", textAlign: "right" }}>{fmtMoney(grandBudget)}</td>

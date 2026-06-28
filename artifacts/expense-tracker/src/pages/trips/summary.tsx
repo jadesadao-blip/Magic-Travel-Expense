@@ -196,6 +196,34 @@ export default function TripSummary() {
   const grandSpent = summary.categories.reduce((s, c) => s + c.spentAmount, 0);
   const grandRemaining = summary.categories.reduce((s, c) => s + c.remaining, 0);
 
+  const currencySubtotals = (() => {
+    const map = new Map<string, {
+      currency: string;
+      budgetOrig: number; spentOrig: number; remainingOrig: number;
+      budgetLak: number; spentLak: number; remainingLak: number;
+    }>();
+    for (const cat of summary.categories) {
+      const rate = cat.allocatedAmount > 0 ? cat.allocatedAmountLak / cat.allocatedAmount : 0;
+      let e = map.get(cat.currency);
+      if (!e) {
+        e = { currency: cat.currency, budgetOrig: 0, spentOrig: 0, remainingOrig: 0, budgetLak: 0, spentLak: 0, remainingLak: 0 };
+        map.set(cat.currency, e);
+      }
+      e.budgetOrig += cat.allocatedAmount;
+      e.spentOrig += rate > 0 ? cat.spentAmount / rate : 0;
+      e.remainingOrig += rate > 0 ? cat.remaining / rate : 0;
+      e.budgetLak += cat.allocatedAmountLak;
+      e.spentLak += cat.spentAmount;
+      e.remainingLak += cat.remaining;
+    }
+    return Array.from(map.values()).sort((a, b) => {
+      if (a.currency === "LAK") return 1;
+      if (b.currency === "LAK") return -1;
+      return a.currency.localeCompare(b.currency);
+    });
+  })();
+  const multiCurrency = currencySubtotals.length > 1;
+
   const displayCurrency = trip?.baseCurrency ?? "LAK";
   const displayRate = (trip?.exchangeRates ?? []).find((r) => r.currency === displayCurrency)?.rate ?? 0;
   const toDisplay = (lak: number) => (displayRate > 0 ? lak / displayRate : 0);
@@ -489,32 +517,80 @@ export default function TripSummary() {
                 })}
               </tbody>
               <tfoot>
+                {multiCurrency && currencySubtotals.map((sub) => {
+                  const isLak = sub.currency === "LAK";
+                  return (
+                    <tr key={sub.currency} className="bg-muted/20 border-t border-border/50">
+                      <td className="px-3 py-2.5 font-bold text-xs uppercase tracking-wide">ລວມ {sub.currency}</td>
+                      <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap">
+                        {isLak ? formatMoney(sub.budgetLak) : (
+                          <div>
+                            <div>{fmtOrig(sub.budgetOrig, sub.currency)}</div>
+                            <div className="text-xs font-normal text-muted-foreground/70">≈ {formatMoney(sub.budgetLak)}</div>
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap">
+                        {isLak ? formatMoney(sub.spentLak) : (
+                          <div>
+                            <div>{fmtOrig(sub.spentOrig, sub.currency)}</div>
+                            <div className="text-xs font-normal text-muted-foreground/70">≈ {formatMoney(sub.spentLak)}</div>
+                          </div>
+                        )}
+                      </td>
+                      <td className={`px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap ${sub.remainingLak < 0 ? "text-destructive" : "text-success"}`}>
+                        {isLak ? formatMoney(sub.remainingLak) : (
+                          <div>
+                            <div>{fmtOrig(sub.remainingOrig, sub.currency)}</div>
+                            <div className="text-xs font-normal text-muted-foreground/70">≈ {formatMoney(sub.remainingLak)}</div>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
                 <tr className="bg-muted/40 border-t-2 border-border">
                   <td className="px-3 py-2.5 font-bold text-xs uppercase tracking-wide">ລວມທັງໝົດ</td>
-                  <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap">
-                    {useDisplay ? (
-                      <div>
-                        <div>{fmtOrig(toDisplay(grandBudget), displayCurrency)}</div>
-                        <div className="text-xs font-normal text-muted-foreground/70">≈ {formatMoney(grandBudget)}</div>
-                      </div>
-                    ) : formatMoney(grandBudget)}
-                  </td>
-                  <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap">
-                    {useDisplay ? (
-                      <div>
-                        <div>{fmtOrig(toDisplay(grandSpent), displayCurrency)}</div>
-                        <div className="text-xs font-normal text-muted-foreground/70">≈ {formatMoney(grandSpent)}</div>
-                      </div>
-                    ) : formatMoney(grandSpent)}
-                  </td>
-                  <td className={`px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap ${grandRemaining < 0 ? "text-destructive" : "text-success"}`}>
-                    {useDisplay ? (
-                      <div>
-                        <div>{fmtOrig(toDisplay(grandRemaining), displayCurrency)}</div>
-                        <div className="text-xs font-normal text-muted-foreground/70 font-normal">≈ {formatMoney(grandRemaining)}</div>
-                      </div>
-                    ) : formatMoney(grandRemaining)}
-                  </td>
+                  {multiCurrency ? (
+                    <>
+                      <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap">
+                        {formatMoney(grandBudget)}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap">
+                        {formatMoney(grandSpent)}
+                      </td>
+                      <td className={`px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap ${grandRemaining < 0 ? "text-destructive" : "text-success"}`}>
+                        {formatMoney(grandRemaining)}
+                      </td>
+                    </>
+                  ) : (
+                    <>
+                      <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap">
+                        {useDisplay ? (
+                          <div>
+                            <div>{fmtOrig(toDisplay(grandBudget), displayCurrency)}</div>
+                            <div className="text-xs font-normal text-muted-foreground/70">≈ {formatMoney(grandBudget)}</div>
+                          </div>
+                        ) : formatMoney(grandBudget)}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap">
+                        {useDisplay ? (
+                          <div>
+                            <div>{fmtOrig(toDisplay(grandSpent), displayCurrency)}</div>
+                            <div className="text-xs font-normal text-muted-foreground/70">≈ {formatMoney(grandSpent)}</div>
+                          </div>
+                        ) : formatMoney(grandSpent)}
+                      </td>
+                      <td className={`px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap ${grandRemaining < 0 ? "text-destructive" : "text-success"}`}>
+                        {useDisplay ? (
+                          <div>
+                            <div>{fmtOrig(toDisplay(grandRemaining), displayCurrency)}</div>
+                            <div className="text-xs font-normal text-muted-foreground/70 font-normal">≈ {formatMoney(grandRemaining)}</div>
+                          </div>
+                        ) : formatMoney(grandRemaining)}
+                      </td>
+                    </>
+                  )}
                 </tr>
               </tfoot>
             </table>
