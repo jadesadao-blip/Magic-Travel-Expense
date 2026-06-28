@@ -32,7 +32,7 @@ type Participant = {
 
 /** Normalise a per-diem budget sub-item to its bare traveller name for matching
  * (strips the " · 70%" female-rate marker and any trailing "(...)" annotation). */
-function normalizePerDiemName(s: string | null | undefined): string {
+export function normalizePerDiemName(s: string | null | undefined): string {
   return (s ?? "")
     .replace(/\s*·\s*70%\s*$/u, "")
     .replace(/\s*\([^)]*\)\s*$/u, "")
