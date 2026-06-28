@@ -252,17 +252,29 @@ vi.mock("@workspace/db", () => ({
                 const offset = state.hasNoBillLimit ? 1 : 0;
                 const attachmentsCallNum = 3 + offset;
                 const categoryCallNum = 4 + offset;
-                // spentByCategories now issues TWO direct-await queries (budget
-                // rows then individual expense rows); the same-name allocation
-                // lookup therefore shifts one slot later.
+                // spentByCategories now issues THREE direct-await queries (budget
+                // rows, the trip's participant snapshot for auto per-diem
+                // attribution, then individual expense rows); the same-name
+                // allocation lookup therefore shifts two slots later.
                 const spentBudgetCallNum = 5 + offset;
-                const spentExpenseCallNum = 6 + offset;
-                const budgetAllocCallNum = 7 + offset;
+                const spentTripsCallNum = 6 + offset;
+                const spentExpenseCallNum = 7 + offset;
+                const budgetAllocCallNum = 8 + offset;
 
                 if (state.selectCallCount === attachmentsCallNum) {
                   result = state.attachmentRowsAfterUpdate;
                 } else if (state.selectCallCount === categoryCallNum) {
                   result = state.categoryName ? [{ name: state.categoryName }] : [];
+                } else if (state.hasCategoryId && state.selectCallCount === spentTripsCallNum) {
+                  // spentByCategories trips query — participant snapshot used to
+                  // resolve auto per-diem expenses to their traveller's row.
+                  result = [
+                    {
+                      participants:
+                        (state.tripRow as { participants?: unknown } | null)
+                          ?.participants ?? [],
+                    },
+                  ];
                 } else if (state.hasCategoryId && state.selectCallCount === spentBudgetCallNum) {
                   // spentByCategories query #1 — budget rows {id, categoryName, subItem}.
                   // When spentBudgetRows is set, return real rows (shared name +

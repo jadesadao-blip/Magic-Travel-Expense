@@ -217,6 +217,16 @@ vi.mock("@workspace/db", () => ({
                   subItem: null,
                 }));
               } else if (state.hasCategoryId && state.selectCallCount === 5) {
+                // spentByCategories trips query — participant snapshot used to
+                // resolve auto per-diem expenses to their traveller's row.
+                result = [
+                  {
+                    participants:
+                      (state.tripRow as { participants?: unknown } | null)
+                        ?.participants ?? [],
+                  },
+                ];
+              } else if (state.hasCategoryId && state.selectCallCount === 6) {
                 // spentByCategories query #2 — individual expense rows derived
                 // from the per-category totals the tests set.
                 result = state.spentCategoryRows.map((r) => ({
@@ -225,7 +235,7 @@ vi.mock("@workspace/db", () => ({
                   roomOccupants: null,
                   splitDetails: null,
                 }));
-              } else if (state.hasCategoryId && state.selectCallCount === 6) {
+              } else if (state.hasCategoryId && state.selectCallCount === 7) {
                 // all same-name budget categories for aggregation (replaces single-row lookup)
                 result = state.sameNameCategoryRows !== null
                   ? state.sameNameCategoryRows

@@ -14,6 +14,7 @@ import { eq, asc, and, isNull, inArray } from "drizzle-orm";
 import { getCountryCode, getDestinationCurrency } from "../constants/destinations";
 import { calculatePerDiem, type Gender, type PerDiemResult } from "./perDiem";
 import { getCompanyInfo, type CompanyInfo } from "./companySettings";
+import { attributeSpendByCategory, participantNameMap } from "./tripData";
 
 export interface EnrichedParticipant {
   userId: number | null;
@@ -328,12 +329,26 @@ export async function buildTripReportModel(tripId: number): Promise<TripReportMo
   });
 
   // ── Actual spend per category ──────────────────────────────────────────────
-  const actualByCategory = new Map<number, number>();
-  for (const { exp } of expenseRows) {
-    if (exp.categoryId != null) {
-      actualByCategory.set(exp.categoryId, (actualByCategory.get(exp.categoryId) ?? 0) + exp.amountLak);
-    }
-  }
+  // Attribute each expense to the correct per-person / per-room budget row
+  // (accommodation by room, flight/visa by split, auto per-diem by traveller)
+  // so the report's per-row actuals match the trip detail page — in particular
+  // so auto per-diem mis-stamped onto the first row in legacy data is corrected.
+  const actualByCategory = attributeSpendByCategory(
+    tripId,
+    expenseRows.map(({ exp }) => ({
+      categoryId: exp.categoryId,
+      amountLak: exp.amountLak,
+      roomOccupants: exp.roomOccupants ?? null,
+      splitDetails: exp.splitDetails ?? null,
+      participantUserId: exp.participantUserId ?? null,
+    })),
+    categories.map((c) => ({
+      id: c.id,
+      categoryName: c.categoryName,
+      subItem: c.subItem ?? null,
+    })),
+    participantNameMap(rawParticipants),
+  );
 
   // ── Sections (group budget categories I–VI) ────────────────────────────────
   const sectionMap = new Map<number, SectionGroup>();

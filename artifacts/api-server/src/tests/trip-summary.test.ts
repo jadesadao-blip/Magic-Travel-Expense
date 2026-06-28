@@ -191,6 +191,18 @@ vi.mock("@workspace/db", () => ({
                   },
                 };
               },
+              // spentByCategories participant lookup: from().where().limit(1)
+              // → [{ participants }] used to resolve auto per-diem to its row.
+              where: function () {
+                return {
+                  limit: function () {
+                    const participants =
+                      (state.tripRow?.trip as { participants?: unknown })
+                        ?.participants ?? [];
+                    return Promise.resolve([{ participants }]);
+                  },
+                };
+              },
             };
           }
 

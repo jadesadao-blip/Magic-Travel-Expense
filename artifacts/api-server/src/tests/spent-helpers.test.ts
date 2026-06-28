@@ -30,12 +30,17 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const state = vi.hoisted(() => ({
   // Used by spentByTrips (grouped {tripId,total}) AND by spentByCategories as
-  // the per-expense rows ({categoryId, amountLak, roomOccupants, splitDetails}).
+  // the per-expense rows ({categoryId, amountLak, roomOccupants, splitDetails,
+  // participantUserId}).
   expenseRows: [] as Array<Record<string, unknown>>,
   // Budget category rows for spentByCategories: {id, categoryName, subItem}.
   catRows: [] as Array<Record<string, unknown>>,
+  // Trip participant snapshot ({userId, userName}) used by spentByCategories to
+  // resolve auto per-diem expenses to their traveller's budget row.
+  tripParticipants: [] as Array<Record<string, unknown>>,
   // Table sentinels (defined here so the hoisted vi.mock factory can use them).
   BUDGET_TABLE: { __table: "budgetCategories" } as Record<string, unknown>,
+  TRIPS_TABLE: { __table: "trips" } as Record<string, unknown>,
   EXPENSE_TABLE: {
     __table: "dailyExpenses",
     tripId: "tripId",
@@ -43,6 +48,7 @@ const state = vi.hoisted(() => ({
     amountLak: "amountLak",
     roomOccupants: "roomOccupants",
     splitDetails: "splitDetails",
+    participantUserId: "participantUserId",
   } as Record<string, unknown>,
 }));
 
@@ -67,15 +73,23 @@ vi.mock("@workspace/db", () => ({
     select: function (_fields?: unknown) {
       return {
         from: function (table: unknown) {
-          const rows = table === state.BUDGET_TABLE ? state.catRows : state.expenseRows;
+          const rows =
+            table === state.BUDGET_TABLE
+              ? state.catRows
+              : table === state.TRIPS_TABLE
+                ? [{ participants: state.tripParticipants }]
+                : state.expenseRows;
           return {
             where: function (_cond: unknown) {
-              // Awaitable (spentByCategories awaits .where() directly) AND
-              // chainable with .groupBy() (spentByTrips path).
+              // Awaitable (spentByCategories awaits .where() directly),
+              // chainable with .groupBy() (spentByTrips path) AND with
+              // .limit() (the trips participants lookup).
               const p = Promise.resolve(rows) as Promise<unknown> & {
                 groupBy?: (...c: unknown[]) => Promise<unknown>;
+                limit?: (n: number) => Promise<unknown>;
               };
               p.groupBy = (..._c: unknown[]) => Promise.resolve(rows);
+              p.limit = (_n: number) => Promise.resolve(rows);
               return p;
             },
           };
@@ -83,7 +97,7 @@ vi.mock("@workspace/db", () => ({
       };
     },
   },
-  tripsTable: { __table: "trips" },
+  tripsTable: state.TRIPS_TABLE,
   usersTable: { __table: "users" },
   budgetCategoriesTable: state.BUDGET_TABLE,
   dailyExpensesTable: state.EXPENSE_TABLE,
@@ -131,12 +145,14 @@ function exp(row: {
   splitDetails?:
     | { userId: number | null; userName: string; allocatedRate: number; allocatedAmountLak: number }[]
     | null;
+  participantUserId?: number | null;
 }): Record<string, unknown> {
   return {
     categoryId: row.categoryId,
     amountLak: row.amountLak,
     roomOccupants: row.roomOccupants ?? null,
     splitDetails: row.splitDetails ?? null,
+    participantUserId: row.participantUserId ?? null,
   };
 }
 function cat(id: number, categoryName: string, subItem: string | null): Record<string, unknown> {
@@ -194,6 +210,7 @@ describe("spentByCategories", () => {
     vi.clearAllMocks();
     state.expenseRows = [];
     state.catRows = [];
+    state.tripParticipants = [];
   });
 
   it("returns an empty map when there are no expense rows", async () => {
@@ -465,5 +482,112 @@ describe("spentByCategories", () => {
     const result = await spentByCategories(1);
     expect(result.get(10)).toBe(400000);
     expect(result.get(11)).toBeUndefined();
+  });
+
+  // -------------------------------------------------------------------------
+  // Auto per-diem (ອັດຕາກິນ) per-traveller attribution — the bug this task
+  // fixes. Auto per-diem expenses carry NO split_details and NO room_occupants,
+  // only a participant_user_id. They must be attributed to each traveller's own
+  // per-diem budget row via participant_user_id → name, so no single row is
+  // falsely flagged over budget.
+  // -------------------------------------------------------------------------
+
+  it("attributes overseas auto per-diem (president + two female employees) to each traveller's own row", async () => {
+    // Overseas trip: one L8 president (full rate) + two female employees (· 70%).
+    // Budget carries one per-diem row per traveller; the female rows carry the
+    // "· 70%" suffix that must be stripped before name matching.
+    state.tripParticipants = [
+      { userId: 1, userName: "President Khamla" },
+      { userId: 2, userName: "Ms Noy" },
+      { userId: 3, userName: "Ms Dao" },
+    ];
+    state.catRows = [
+      cat(101, "II. ອັດຕາກິນ", "President Khamla"),
+      cat(102, "II. ອັດຕາກິນ", "Ms Noy · 70%"),
+      cat(103, "II. ອັດຕາກິນ", "Ms Dao · 70%"),
+    ];
+    state.expenseRows = [
+      exp({ categoryId: 101, amountLak: 900000, participantUserId: 1 }),
+      exp({ categoryId: 102, amountLak: 630000, participantUserId: 2 }),
+      exp({ categoryId: 103, amountLak: 630000, participantUserId: 3 }),
+    ];
+    const result = await spentByCategories(1);
+    expect(result.get(101)).toBe(900000);
+    expect(result.get(102)).toBe(630000);
+    expect(result.get(103)).toBe(630000);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it("re-attributes legacy auto per-diem that was mis-stamped onto the first row", async () => {
+    // Legacy data: ALL three per-diem expenses were stamped onto row 101 (the
+    // president's), but each carries the correct participant_user_id. Read-time
+    // attribution must move each onto its own traveller's row so the president's
+    // row no longer shows the whole category's spend (the false over-budget).
+    state.tripParticipants = [
+      { userId: 1, userName: "President Khamla" },
+      { userId: 2, userName: "Ms Noy" },
+      { userId: 3, userName: "Ms Dao" },
+    ];
+    state.catRows = [
+      cat(101, "II. ອັດຕາກິນ", "President Khamla"),
+      cat(102, "II. ອັດຕາກິນ", "Ms Noy · 70%"),
+      cat(103, "II. ອັດຕາກິນ", "Ms Dao · 70%"),
+    ];
+    state.expenseRows = [
+      exp({ categoryId: 101, amountLak: 900000, participantUserId: 1 }),
+      exp({ categoryId: 101, amountLak: 630000, participantUserId: 2 }),
+      exp({ categoryId: 101, amountLak: 630000, participantUserId: 3 }),
+    ];
+    const result = await spentByCategories(1);
+    // Each traveller's per-diem lands on THEIR own row, not all on 101.
+    expect(result.get(101)).toBe(900000);
+    expect(result.get(102)).toBe(630000);
+    expect(result.get(103)).toBe(630000);
+    // Category-name total is preserved.
+    expect(
+      (result.get(101) ?? 0) + (result.get(102) ?? 0) + (result.get(103) ?? 0),
+    ).toBe(2160000);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it("folds auto per-diem onto its own row and warns when the traveller cannot be resolved (guest)", async () => {
+    // A guest per-diem row carries participant_user_id = null, so it cannot be
+    // resolved to a traveller name at read time. It must fold onto its own row
+    // and surface a diagnostic rather than being silently misplaced.
+    state.tripParticipants = [{ userId: 1, userName: "President Khamla" }];
+    state.catRows = [
+      cat(101, "II. ອັດຕາກິນ", "President Khamla"),
+      cat(102, "II. ອັດຕາກິນ", "Guest"),
+    ];
+    state.expenseRows = [
+      exp({ categoryId: 101, amountLak: 900000, participantUserId: 1 }),
+      exp({ categoryId: 102, amountLak: 450000, participantUserId: null }),
+    ];
+    const result = await spentByCategories(1);
+    expect(result.get(101)).toBe(900000);
+    expect(result.get(102)).toBe(450000);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    const [ctx, msg] = (logger.warn as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(ctx).toMatchObject({ tripId: 1, categoryId: 102, participantUserId: null });
+    expect(String(msg)).toContain("matched no traveller budget row");
+  });
+
+  it("maps two travellers sharing a name to distinct per-diem rows", async () => {
+    state.tripParticipants = [
+      { userId: 1, userName: "Mr A" },
+      { userId: 2, userName: "Mr A" },
+    ];
+    state.catRows = [
+      cat(201, "II. ອັດຕາກິນ", "Mr A"),
+      cat(202, "II. ອັດຕາກິນ", "Mr A"),
+    ];
+    state.expenseRows = [
+      exp({ categoryId: 201, amountLak: 500000, participantUserId: 1 }),
+      exp({ categoryId: 201, amountLak: 400000, participantUserId: 2 }),
+    ];
+    const result = await spentByCategories(1);
+    // Each per-diem expense consumes a distinct row instead of stacking on 201.
+    expect(result.get(201)).toBe(500000);
+    expect(result.get(202)).toBe(400000);
   });
 });
