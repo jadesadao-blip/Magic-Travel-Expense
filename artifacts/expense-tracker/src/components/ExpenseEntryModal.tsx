@@ -534,14 +534,6 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
       toast({ variant: "destructive", title: "ກະລຸນາປ້ອນຈຳນວນເງິນ" });
       return;
     }
-    if (mode === "nobill" && !remark.trim()) {
-      toast({
-        variant: "destructive",
-        title: "ກະລຸນາໃສ່ໝາຍເຫດ",
-        description: "ກະລຸນາໃສ່ໝາຍເຫດສຳລັບລາຍການທີ່ບໍ່ມີໃບບິນ.",
-      });
-      return;
-    }
     const pickedNames = roomOccupants.map((o) => o.userName).join(", ");
     const effectiveDescription =
       description.trim() ||

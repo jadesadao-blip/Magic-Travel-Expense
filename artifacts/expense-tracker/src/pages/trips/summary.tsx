@@ -3,6 +3,7 @@ import { useRoute, useLocation } from "wouter";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { differenceInCalendarDays, format } from "date-fns";
 import { parseLocalDate } from "@/lib/date";
+import { displayNote } from "@/lib/utils";
 import {
   useGetTripSummary,
   getGetTripSummaryQueryKey,
@@ -600,7 +601,7 @@ export default function TripSummary() {
                           <div className="text-xs text-muted-foreground">
                             {format(parseLocalDate(exp.expenseDate), "dd/MM/yyyy")}
                             {exp.recordedBy && <span> · {exp.recordedBy}</span>}
-                            {exp.remark && <span> · {exp.remark}</span>}
+                            {displayNote(exp.remark) && <span> · {displayNote(exp.remark)}</span>}
                           </div>
                         </div>
                         <div className="font-num font-bold text-sm tabular-nums whitespace-nowrap shrink-0">

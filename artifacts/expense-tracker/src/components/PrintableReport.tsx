@@ -3,7 +3,7 @@ import { differenceInCalendarDays, format } from "date-fns";
 import { parseLocalDate } from "@/lib/date";
 import { Receipt } from "lucide-react";
 import type { TripSummary } from "@workspace/api-client-react";
-import { categoryLabel } from "@/lib/utils";
+import { categoryLabel, displayNote } from "@/lib/utils";
 
 const STORAGE_PREFIX = `${import.meta.env.BASE_URL}api/storage`.replace(/\/{2,}/g, "/");
 
@@ -340,9 +340,9 @@ export default function PrintableReport({
                       {categoryLabel(exp.categoryId, exp.categoryName)} · {exp.amountPaid} {exp.currency}
                       {exp.currency !== "LAK" && ` (ອັດຕາ ${exp.exchangeRate})`}
                     </div>
-                    {exp.remark && (
+                    {displayNote(exp.remark) && (
                       <div style={{ fontSize: "9pt", fontStyle: "italic", color: "#777" }}>
-                        ໝາຍເຫດ: {exp.remark}
+                        ໝາຍເຫດ: {displayNote(exp.remark)}
                       </div>
                     )}
                     {exp.attachments?.length > 0 && (

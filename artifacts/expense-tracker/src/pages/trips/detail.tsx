@@ -15,8 +15,6 @@ import {
   getGetTripCollaboratorsQueryKey,
   useAddTripCollaborator,
   useRemoveTripCollaborator,
-  useSearchUsers,
-  getSearchUsersQueryKey,
 } from "@workspace/api-client-react";
 import type { TripCollaborator } from "@workspace/api-client-react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -282,7 +280,6 @@ export default function TripDetail() {
   const [templateName, setTemplateName] = useState("");
   const [templateSaving, setTemplateSaving] = useState(false);
   const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
-  const [inviteSearch, setInviteSearch] = useState("");
   const [inviteRole, setInviteRole] = useState<"EDITOR" | "VIEWER">("VIEWER");
   const [inviteUserId, setInviteUserId] = useState<number | null>(null);
 
@@ -395,7 +392,7 @@ export default function TripDetail() {
 
   const addCollaboratorMutation = useAddTripCollaborator({
     mutation: {
-      onSuccess: () => { refetchCollaborators(); setInviteDialogOpen(false); setInviteSearch(""); setInviteUserId(null); },
+      onSuccess: () => { refetchCollaborators(); setInviteDialogOpen(false); setInviteUserId(null); },
       onError: (err: unknown) => {
         const status = (err as { status?: number }).status;
         if (err instanceof TypeError || status == null) {
@@ -421,10 +418,27 @@ export default function TripDetail() {
     },
   });
 
-  const debouncedInviteSearch = inviteSearch.length >= 2 ? inviteSearch : "";
-  const { data: searchedUsers = [] } = useSearchUsers(debouncedInviteSearch, {
-    query: { enabled: debouncedInviteSearch.length >= 2, queryKey: getSearchUsersQueryKey(debouncedInviteSearch) },
+  // Employees to pick from in the invite dropdown — mirrors the traveler
+  // picker (same /api/users/list source). Loaded only when the dialog opens.
+  const { data: employeeList = [] } = useQuery<
+    { id: number; fullName: string; employeeCode: string | null; role: string }[]
+  >({
+    queryKey: ["/api/users/list"],
+    enabled: !!currentUser && inviteDialogOpen,
+    queryFn: async () => {
+      const res = await fetch("/api/users/list");
+      if (!res.ok) throw new Error(`/api/users/list: ${res.status}`);
+      return res.json();
+    },
   });
+
+  // Exclude the owner and anyone already a collaborator so the dropdown only
+  // offers users who can actually be invited.
+  const invitableEmployees = useMemo(() => {
+    const taken = new Set<number>(collaborators.map((c) => c.userId));
+    if (trip?.ownerId != null) taken.add(trip.ownerId);
+    return employeeList.filter((e) => !taken.has(e.id));
+  }, [employeeList, collaborators, trip?.ownerId]);
 
   const {
     data: statusHistory = [],
@@ -1935,13 +1949,21 @@ export default function TripDetail() {
                             style={{ backgroundColor: neonColor, boxShadow: `0 0 6px ${neonColor}80` }}
                           />
                           <span className="font-semibold text-[13px] truncate">{g.name}</span>
-                          {isCatOver && (
+                          {g.members.length > 1 && (
+                            <span className="text-[10px] text-muted-foreground shrink-0">×{g.members.length}</span>
+                          )}
+                          {isCatOver ? (
                             <span className="shrink-0 inline-flex items-center rounded-full bg-destructive/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-destructive border border-destructive/30">
                               ເກີນງົບ
                             </span>
-                          )}
-                          {g.members.length > 1 && (
-                            <span className="text-[10px] text-muted-foreground shrink-0">×{g.members.length}</span>
+                          ) : remaining <= 0 ? (
+                            <span className="shrink-0 inline-flex items-center rounded-full bg-warning/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-warning border border-warning/30">
+                              ໝົດງົບ
+                            </span>
+                          ) : (
+                            <span className="shrink-0 inline-flex items-center rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                              ຍັງເຫຼືອ
+                            </span>
                           )}
                           {hasBreakdown && (
                             <span className="shrink-0 ml-auto" style={{ color: neonColor }}>
@@ -1949,12 +1971,35 @@ export default function TripDetail() {
                             </span>
                           )}
                         </div>
-                        <div className="text-right shrink-0 leading-tight">
+                      </div>
+
+                      {/* Budget (left) vs used + remaining (right) */}
+                      <div className="flex items-start justify-between gap-3">
+                        {/* LEFT: total category budget */}
+                        <div className="leading-tight min-w-0">
+                          <span className="block text-[9px] uppercase tracking-wide text-muted-foreground/60 font-semibold">ງົບທັງໝົດ</span>
+                          {(!g.mixedCurrency && g.currency !== "LAK" && g.allocLak > 0) ? (
+                            <>
+                              <span className="font-num font-semibold tabular-nums text-[13px] block text-foreground/90" data-testid={`cat-budget-${catN}`}>
+                                {fmtFcy(g.allocAmount, g.currency)} {g.currency}
+                              </span>
+                              <span className="text-[9px] text-muted-foreground/60 tabular-nums">≈ {formatMoneyCompact(g.allocLak)}</span>
+                            </>
+                          ) : (
+                            <span className="font-num font-semibold tabular-nums text-[13px] text-foreground/90" data-testid={`cat-budget-${catN}`}>
+                              {formatMoney(g.allocLak)}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* RIGHT: used + remaining */}
+                        <div className="text-right leading-tight shrink-0">
+                          <span className="block text-[9px] uppercase tracking-wide text-muted-foreground/60 font-semibold">ໃຊ້ໄປ</span>
                           {(() => {
                             // Spent figure follows the category's PLAN currency
                             // (e.g. a USD-planned category shows USD), converting
                             // the LAK spent via the category's own plan rate so it
-                            // matches the budget/remaining side below.
+                            // matches the budget/remaining side.
                             if (!g.mixedCurrency && g.currency !== "LAK" && g.allocLak > 0) {
                               const spentOrig = g.spent * (g.allocAmount / g.allocLak);
                               return (
@@ -1962,6 +2007,7 @@ export default function TripDetail() {
                                   <span
                                     className="font-num font-bold tabular-nums text-sm block"
                                     style={{ color: isCatOver ? "#EF4444" : neonColor }}
+                                    data-testid={`cat-spent-${catN}`}
                                   >
                                     {fmtFcy(spentOrig, g.currency)} {g.currency}
                                   </span>
@@ -1980,6 +2026,7 @@ export default function TripDetail() {
                                   <span
                                     className="font-num font-bold tabular-nums text-sm block"
                                     style={{ color: isCatOver ? "#EF4444" : neonColor }}
+                                    data-testid={`cat-spent-${catN}`}
                                   >
                                     {fmtFcy(paidByCur!.get(onlyFcy)!, onlyFcy)} {onlyFcy}
                                   </span>
@@ -2004,6 +2051,7 @@ export default function TripDetail() {
                                   <span
                                     className="font-num font-bold tabular-nums text-[13px] block leading-snug"
                                     style={{ color: isCatOver ? "#EF4444" : neonColor }}
+                                    data-testid={`cat-spent-${catN}`}
                                   >
                                     {ordered.map(([cur, amt], i) => (
                                       <span key={cur}>
@@ -2020,69 +2068,73 @@ export default function TripDetail() {
                             }
                             return (
                               <span
-                                className="font-num font-bold tabular-nums text-sm"
+                                className="font-num font-bold tabular-nums text-sm block"
                                 style={{ color: isCatOver ? "#EF4444" : neonColor }}
+                                data-testid={`cat-spent-${catN}`}
                               >
                                 {formatMoney(g.spent)}
                               </span>
                             );
                           })()}
+                          <span data-testid={`cat-remaining-${catN}`} className="block mt-0.5">
+                            {(!g.mixedCurrency && g.currency !== "LAK" && g.allocLak > 0) ? (() => {
+                              const rate = g.allocAmount / g.allocLak;
+                              if (isCatOver) {
+                                const overLak = g.spent - g.allocLak;
+                                const overOrig = overLak * rate;
+                                return (
+                                  <span className="flex flex-col items-end leading-tight">
+                                    <span className="text-destructive font-semibold text-[11px]">▲ ເກີນ {fmtFcy(overOrig, g.currency)} {g.currency}</span>
+                                    <span className="text-[9px] text-muted-foreground tabular-nums">≈ {formatMoney(overLak)}</span>
+                                  </span>
+                                );
+                              }
+                              const remainingOrig = remaining * rate;
+                              return (
+                                <span className="flex flex-col items-end leading-tight">
+                                  <span className="text-muted-foreground text-[11px]">ເຫຼືອ {fmtFcy(remainingOrig, g.currency)} {g.currency}</span>
+                                  <span className="text-[9px] text-muted-foreground/60 tabular-nums">≈ {formatMoney(remaining)}</span>
+                                </span>
+                              );
+                            })() : (
+                              <span className="text-[10px]">
+                                {isCatOver
+                                  ? <span className="text-destructive font-semibold">▲ ເກີນ {formatMoney(g.spent - g.allocLak)}</span>
+                                  : <span className="text-muted-foreground">ເຫຼືອ {formatMoney(remaining)}</span>}
+                              </span>
+                            )}
+                          </span>
                         </div>
                       </div>
 
-                      {/* Progress bar */}
+                      {/* Progress bar — always renders a visible track; fill is
+                          capped at full when over budget and given a minimum
+                          width when any spend exists so it never disappears. */}
                       <div className="w-full h-2.5 bg-muted/40 rounded-full overflow-hidden">
                         <div
                           className={`h-full rounded-full transition-all duration-500 ${isCatOver ? "bg-destructive" : isCatWarn ? "bg-warning" : "bg-primary"}`}
                           style={{
-                            width: `${perc}%`,
-                            boxShadow: perc > 0 ? `0 0 8px ${neonColor}60` : "none",
+                            width: `${isCatOver ? 100 : g.spent > 0 ? Math.max(perc, 3) : 0}%`,
+                            boxShadow: g.spent > 0 ? `0 0 8px ${neonColor}60` : "none",
                           }}
                           data-testid={`cat-bar-fill-${catN}`}
                         />
                       </div>
 
-                      {/* Stats row */}
-                      <div className="flex justify-between items-end">
-                        <span data-testid={`cat-remaining-${catN}`}>
-                          {(!g.mixedCurrency && g.currency !== "LAK" && g.allocLak > 0) ? (() => {
-                            const rate = g.allocAmount / g.allocLak;
-                            if (isCatOver) {
-                              const overLak = g.spent - g.allocLak;
-                              const overOrig = overLak * rate;
-                              return (
-                                <span className="flex flex-col items-start leading-tight">
-                                  <span className="text-destructive font-semibold text-[11px]">▲ ເກີນ {fmtFcy(overOrig, g.currency)} {g.currency}</span>
-                                  <span className="text-[9px] text-muted-foreground tabular-nums">≈ {formatMoney(overLak)}</span>
-                                </span>
-                              );
-                            }
-                            const remainingOrig = remaining * rate;
-                            return (
-                              <span className="flex flex-col items-start leading-tight">
-                                <span className="text-muted-foreground text-[11px]">ເຫຼືອ {fmtFcy(remainingOrig, g.currency)} {g.currency}</span>
-                                <span className="text-[9px] text-muted-foreground/60 tabular-nums">≈ {formatMoney(remaining)}</span>
-                              </span>
-                            );
-                          })() : (
-                            <span className="text-[10px]">
-                              {isCatOver
-                                ? <span className="text-destructive font-semibold">▲ ເກີນ {formatMoney(g.spent - g.allocLak)}</span>
-                                : <span className="text-muted-foreground">ເຫຼືອ {formatMoney(remaining)}</span>}
-                            </span>
-                          )}
+                      {/* Explicit exhausted / remaining status + usage % */}
+                      <div className="flex justify-between items-center">
+                        <span
+                          className="text-[10px] font-semibold"
+                          data-testid={`cat-status-${catN}`}
+                          style={{ color: isCatOver ? "#EF4444" : remaining <= 0 ? "#F59E0B" : undefined }}
+                        >
+                          {isCatOver
+                            ? "ໃຊ້ເກີນງົບປະມານ"
+                            : remaining <= 0
+                              ? "ໃຊ້ງົບໝົດແລ້ວ"
+                              : "ຍັງມີງົບເຫຼືອ"}
                         </span>
-                        {(!g.mixedCurrency && g.currency !== "LAK") ? (
-                          <span className="flex flex-col items-end leading-tight">
-                            <span className="text-[9px] text-muted-foreground/60 font-mono tabular-nums">{Math.round(rawPct)}%</span>
-                            <span className="text-[11px] text-foreground/80 font-semibold tabular-nums">{fmtFcy(g.allocAmount, g.currency)} {g.currency}</span>
-                            <span className="text-[9px] text-muted-foreground/60 tabular-nums">≈ {formatMoneyCompact(g.allocLak)}</span>
-                          </span>
-                        ) : (
-                          <span className="text-[10px] text-muted-foreground/70 tabular-nums font-mono">
-                            {Math.round(rawPct)}% · {formatMoney(g.allocLak)}
-                          </span>
-                        )}
+                        <span className="text-[9px] text-muted-foreground/60 font-mono tabular-nums">{Math.round(rawPct)}%</span>
                       </div>
                     </div>
 
@@ -2673,7 +2725,7 @@ export default function TripDetail() {
       )}
 
       {/* ── Invite Collaborator Dialog ── */}
-      <Dialog open={inviteDialogOpen} onOpenChange={(o) => { setInviteDialogOpen(o); if (!o) { setInviteSearch(""); setInviteUserId(null); } }}>
+      <Dialog open={inviteDialogOpen} onOpenChange={(o) => { setInviteDialogOpen(o); if (!o) { setInviteUserId(null); } }}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -2681,40 +2733,32 @@ export default function TripDetail() {
               ເຊີນຜູ້ຮ່ວມທຣິບ
             </DialogTitle>
             <DialogDescription>
-              ຄົ້ນຫາຜູ້ໃຊ້ ແລ້ວເລືອກສິດທິ EDITOR ຫຼື VIEWER.
+              ເລືອກພະນັກງານ ແລ້ວເລືອກສິດທິ EDITOR ຫຼື VIEWER.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-1">
-            <Input
-              placeholder="ຄົ້ນຫາຊື່ ຫຼື ອີເມລ"
-              value={inviteSearch}
-              onChange={(e) => { setInviteSearch(e.target.value); setInviteUserId(null); }}
-              autoFocus
-            />
-            {inviteSearch.length >= 2 && (
-              <div className="rounded-lg border border-border/40 bg-card overflow-hidden max-h-40 overflow-y-auto">
-                {searchedUsers.length === 0 ? (
-                  <p className="text-xs text-muted-foreground p-3 text-center">ບໍ່ພົບຜູ້ໃຊ້</p>
+            <Select
+              value={inviteUserId != null ? String(inviteUserId) : undefined}
+              onValueChange={(v) => setInviteUserId(Number(v))}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="ເລືອກພະນັກງານ" />
+              </SelectTrigger>
+              <SelectContent>
+                {invitableEmployees.length === 0 ? (
+                  <div className="px-3 py-2 text-xs text-muted-foreground text-center">
+                    ບໍ່ມີພະນັກງານໃຫ້ເຊີນ
+                  </div>
                 ) : (
-                  searchedUsers.map((u) => (
-                    <button
-                      key={u.id}
-                      type="button"
-                      onClick={() => { setInviteUserId(u.id); setInviteSearch(u.name ?? u.email ?? ""); }}
-                      className={`w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-muted/50 transition-colors ${inviteUserId === u.id ? "bg-primary/10" : ""}`}
-                    >
-                      <div className="w-6 h-6 rounded-full bg-primary/15 flex items-center justify-center shrink-0 text-primary text-[10px] font-bold">
-                        {(u.name ?? u.email ?? "?").charAt(0).toUpperCase()}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-medium truncate">{u.name ?? u.email}</p>
-                        {u.name && u.email && <p className="text-[10px] text-muted-foreground truncate">{u.email}</p>}
-                      </div>
-                    </button>
+                  invitableEmployees.map((e) => (
+                    <SelectItem key={e.id} value={String(e.id)}>
+                      {e.fullName}
+                      {e.employeeCode ? ` (${e.employeeCode})` : ""}
+                    </SelectItem>
                   ))
                 )}
-              </div>
-            )}
+              </SelectContent>
+            </Select>
             {inviteUserId && (
               <div className="flex gap-2">
                 <button
