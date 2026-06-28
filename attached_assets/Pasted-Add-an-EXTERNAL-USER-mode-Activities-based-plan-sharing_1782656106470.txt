@@ -1,0 +1,55 @@
+Add an EXTERNAL USER mode (Activities-based) + plan sharing 
+— a SEPARATE path. ⛔ DO NOT modify the employee flow.
+
+━━━ 1. EXTERNAL ACCOUNT ━━━
+- An account is "external" when Super Admin sets its 
+  department to "ບຸກຄົນພາຍນອກ" (reuse that dropdown value).
+- External = no employee level, no per-diem rates, 
+  NO approval/settlement flow. Record + view only.
+
+━━━ 2. CREATE PLAN ━━━
+- Trip: name, destination (country list still selectable), 
+  dates.
+- Plan = list of ACTIVITIES (ກິດຈะກຳ), free-text names + 
+  optional planned amount each.
+
+━━━ 3. RECORD EXPENSE ━━━
+- Pick ACTIVITY (dropdown) + FREE-TYPED category 
+  (ຄ່າປີ້ເຂົ້າຊົມ, ຄ່າລົດ, ຄ່າອາຫານ...) + free-typed 
+  amount + currency. No auto per-diem. Reuse receipt 
+  upload + AI scan.
+
+━━━ 4. SUMMARY ━━━
+- Group by ACTIVITY (planned vs actual) and/or free-typed 
+  category. Same visual style as employee app.
+
+━━━ 5. PLAN SHARING (NEW) ━━━
+- The plan owner can ADD anyone to a plan — both external 
+  users AND employees.
+- Per added person, owner picks permission:
+  • "VIEW" — can see plan + expenses, cannot edit
+  • "EDIT" — can also record expenses on the plan
+- Add via a people picker (search existing users by 
+  name/email). Show the shared list with each person's 
+  permission, editable/removable by the owner.
+- Shared employees seeing an external plan: read/record 
+  only per their permission — this must NOT pull them into 
+  any employee per-diem/approval logic.
+
+━━━ 6. DATA MODEL ━━━
+- activities table: { id, trip_id, name, planned_amount }
+- external-trip expenses reference activity_id (not 
+  budget_category_id)
+- plan_shares table: { id, trip_id, user_id, permission 
+  ('VIEW'|'EDIT') }
+- Keep all of this isolated from employee budget/per-diem 
+  logic.
+
+━━━ CONSTRAINTS ━━━
+- Employee accounts: ZERO behavior change.
+- Route by is_external (external → Activities UI). 
+- Enforce share permissions on both API and UI (a VIEW 
+  user cannot POST expenses).
+
+Report files changed + show: create plan, record expense, 
+summary, and the share/permission UI.
