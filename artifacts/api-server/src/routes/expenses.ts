@@ -1,5 +1,5 @@
-import { Router, type IRouter } from "express";
-import { and, eq, asc, sql, ne, isNull } from "drizzle-orm";
+import { Router, type IRouter, type Request } from "express";
+import { and, eq, asc, sql, ne, isNull, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
   db,
@@ -68,6 +68,41 @@ async function keepBackedAttachments(
     }
   }
   return backed;
+}
+
+/**
+ * Permanently delete the storage objects backing the given receipt paths, but
+ * only for paths no longer referenced by any attachment row. Swapping or
+ * clearing a receipt on an employee expense otherwise leaves the previous
+ * upload behind until the nightly orphan sweep runs; freeing it here keeps
+ * storage tidy immediately. Mirrors the external routes' freeDetachedReceipts.
+ * Failures (including an already-missing object) are logged and swallowed so a
+ * storage hiccup never fails the user's edit.
+ */
+async function freeDetachedReceipts(
+  req: Request,
+  detachedUrls: string[],
+): Promise<void> {
+  if (detachedUrls.length === 0) return;
+
+  const stillReferenced = await db
+    .select({ fileUrl: attachmentsTable.fileUrl })
+    .from(attachmentsTable)
+    .where(inArray(attachmentsTable.fileUrl, detachedUrls));
+  const referenced = new Set(stillReferenced.map((r) => r.fileUrl));
+
+  for (const url of detachedUrls) {
+    if (referenced.has(url)) continue;
+    try {
+      await objectStorage.deleteObjectEntity(url);
+    } catch (err) {
+      if (err instanceof ObjectNotFoundError) continue;
+      req.log?.warn(
+        { event: "RECEIPT_DELETE_FAILED", objectPath: url, err },
+        "Failed to free detached receipt object",
+      );
+    }
+  }
 }
 
 const LOCKED_STATUSES = ["SUBMITTED", "APPROVED", "CLEARED"];
@@ -569,6 +604,11 @@ router.patch(
       .returning();
 
     if (data.attachments) {
+      const oldAttachments = await db
+        .select({ fileUrl: attachmentsTable.fileUrl })
+        .from(attachmentsTable)
+        .where(eq(attachmentsTable.expenseId, updated.id));
+
       await db
         .delete(attachmentsTable)
         .where(eq(attachmentsTable.expenseId, updated.id));
@@ -582,6 +622,14 @@ router.patch(
           })),
         );
       }
+
+      // Receipts present before the edit but absent from the new set are now
+      // detached; free their storage objects so clears/replaces don't leak.
+      const keptUrls = new Set(safe.map((a) => a.fileUrl));
+      const detachedUrls = oldAttachments
+        .map((a) => a.fileUrl)
+        .filter((url) => !keptUrls.has(url));
+      await freeDetachedReceipts(req, detachedUrls);
     }
 
     const attMap = await attachmentsByExpenses([updated.id]);

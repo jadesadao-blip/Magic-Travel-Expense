@@ -137,6 +137,28 @@ const state = vi.hoisted(() => ({
   // pre-existing attachment tests keep passing unchanged.
   missingObjects: new Set<string>(),
 
+  // Rows returned by the PATCH route's "old attachments" SELECT (the snapshot
+  // taken before the DELETE so detached receipts can be freed). Default [] keeps
+  // every pre-existing attachment test unchanged (no old rows → nothing freed).
+  oldAttachmentRows: [] as Record<string, unknown>[],
+
+  // Rows returned by freeDetachedReceipts' "still referenced" SELECT. A
+  // non-empty result means another attachment row still points at the path, so
+  // its storage object must NOT be deleted.
+  stillReferencedRows: [] as Record<string, unknown>[],
+
+  // Per-request counter for the fielded attachmentsTable SELECTs issued by the
+  // detached-receipt cleanup (oldAttachments then stillReferenced). Kept
+  // separate from selectCallCount so it never disturbs positional numbering.
+  attHelperSelectCount: 0,
+
+  // Object paths passed to objectStorage.deleteObjectEntity during a request.
+  deletedObjectPaths: [] as string[],
+
+  // When set, deleteObjectEntity throws this error (used to prove a storage
+  // hiccup is swallowed and never fails the user's edit).
+  deleteError: null as Error | null,
+
   // Call counters reset in beforeEach
   selectCallCount: 0,
   updateCallCount: 0,
@@ -225,6 +247,13 @@ vi.mock("../lib/objectStorage", () => {
         }
         return {};
       }
+      // Records every freed path so tests can assert which detached receipts
+      // were reclaimed. Throws state.deleteError when set (a missing object or
+      // a generic storage hiccup) to prove the route swallows the failure.
+      async deleteObjectEntity(objectPath: string): Promise<void> {
+        state.deletedObjectPaths.push(objectPath);
+        if (state.deleteError) throw state.deleteError;
+      }
     },
   };
 });
@@ -245,10 +274,31 @@ vi.mock("../lib/objectStorage", () => {
 vi.mock("@workspace/db", () => ({
   db: {
     select: function (_fields?: unknown) {
+      // The detached-receipt cleanup issues two fielded attachmentsTable SELECTs
+      // — oldAttachments (snapshot before DELETE) and freeDetachedReceipts'
+      // stillReferenced lookup — both shaped `{ fileUrl }`. No other query in
+      // this route selects a `fileUrl` field, so we route them through a
+      // dedicated counter that never touches selectCallCount, leaving the
+      // positional numbering of every other SELECT untouched.
+      const isReceiptCleanupSelect =
+        !!_fields &&
+        typeof _fields === "object" &&
+        "fileUrl" in (_fields as Record<string, unknown>);
       return {
         from: function (_table: unknown) {
           return {
             where: function () {
+              if (isReceiptCleanupSelect) {
+                state.attHelperSelectCount++;
+                const r =
+                  state.attHelperSelectCount === 1
+                    ? state.oldAttachmentRows
+                    : state.stillReferencedRows;
+                const p = Promise.resolve(r) as any;
+                p.groupBy = () => Promise.resolve(r);
+                p.limit = () => Promise.resolve(r);
+                return p;
+              }
               state.selectCallCount++;
               // In concurrent mode cycle: odd calls → existingExpenseRow, even → tripRow.
               if (state.concurrentMode) {
@@ -504,6 +554,11 @@ describe("PATCH /api/expenses/:expenseId", () => {
     state.spentExpenseRows = null;
     state.updatedSetValues = null;
     state.missingObjects = new Set<string>();
+    state.oldAttachmentRows = [];
+    state.stillReferencedRows = [];
+    state.attHelperSelectCount = 0;
+    state.deletedObjectPaths = [];
+    state.deleteError = null;
   });
 
   // -------------------------------------------------------------------------
@@ -631,6 +686,105 @@ describe("PATCH /api/expenses/:expenseId", () => {
     ]);
     expect(res.body.attachments).toHaveLength(1);
     expect(res.body.attachments[0].fileUrl).toBe(realPath);
+  });
+
+  // -------------------------------------------------------------------------
+  // Detached-receipt storage cleanup — frees the old upload immediately
+  // -------------------------------------------------------------------------
+
+  it("frees the previous receipt's storage object when the photo is replaced", async () => {
+    const oldPath = "/objects/uploads/1/old-receipt.jpg";
+    const newPath = "/objects/uploads/1/new-receipt.jpg";
+    // The expense currently has oldPath attached; the edit swaps in newPath.
+    state.oldAttachmentRows = [{ fileUrl: oldPath }];
+    // freeDetachedReceipts looks up whether oldPath is still referenced — it is
+    // not (no other attachment row points at it), so it is eligible for deletion.
+    state.stillReferencedRows = [];
+    state.attachmentRowsAfterUpdate = [
+      { id: 88, expenseId: 42, fileType: "image/jpeg", fileUrl: newPath },
+    ];
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ attachments: [{ fileType: "image/jpeg", fileUrl: newPath }] });
+
+    expect(res.status).toBe(200);
+    // The detached (old) object is freed; the freshly attached one is kept.
+    expect(state.deletedObjectPaths).toEqual([oldPath]);
+    expect(res.body.attachments[0].fileUrl).toBe(newPath);
+  });
+
+  it("frees the previous receipt's storage object when the photo is removed", async () => {
+    const oldPath = "/objects/uploads/1/old-receipt.jpg";
+    state.oldAttachmentRows = [{ fileUrl: oldPath }];
+    state.stillReferencedRows = [];
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ attachments: [] });
+
+    expect(res.status).toBe(200);
+    expect(state.insertCallCount).toBe(0);
+    // Clearing the receipt frees its backing object right away.
+    expect(state.deletedObjectPaths).toEqual([oldPath]);
+    expect(res.body.attachments).toEqual([]);
+  });
+
+  it("does not free a detached path that another attachment row still references", async () => {
+    const sharedPath = "/objects/uploads/1/shared-receipt.jpg";
+    const newPath = "/objects/uploads/1/new-receipt.jpg";
+    state.oldAttachmentRows = [{ fileUrl: sharedPath }];
+    // Another expense still points at sharedPath, so it must be preserved.
+    state.stillReferencedRows = [{ fileUrl: sharedPath }];
+    state.attachmentRowsAfterUpdate = [
+      { id: 99, expenseId: 42, fileType: "image/jpeg", fileUrl: newPath },
+    ];
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ attachments: [{ fileType: "image/jpeg", fileUrl: newPath }] });
+
+    expect(res.status).toBe(200);
+    // The still-referenced object is left intact.
+    expect(state.deletedObjectPaths).toEqual([]);
+  });
+
+  it("does not delete anything when the same receipt is kept on edit", async () => {
+    const keptPath = "/objects/uploads/1/kept-receipt.jpg";
+    state.oldAttachmentRows = [{ fileUrl: keptPath }];
+    state.attachmentRowsAfterUpdate = [
+      { id: 70, expenseId: 42, fileType: "image/jpeg", fileUrl: keptPath },
+    ];
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ attachments: [{ fileType: "image/jpeg", fileUrl: keptPath }] });
+
+    expect(res.status).toBe(200);
+    // The path survives the edit, so nothing is detached or freed.
+    expect(state.deletedObjectPaths).toEqual([]);
+    expect(res.body.attachments[0].fileUrl).toBe(keptPath);
+  });
+
+  it("swallows a storage failure while freeing a detached receipt", async () => {
+    const oldPath = "/objects/uploads/1/old-receipt.jpg";
+    const newPath = "/objects/uploads/1/new-receipt.jpg";
+    state.oldAttachmentRows = [{ fileUrl: oldPath }];
+    state.stillReferencedRows = [];
+    // The storage delete blows up — the user's edit must still succeed.
+    state.deleteError = new Error("storage unavailable");
+    state.attachmentRowsAfterUpdate = [
+      { id: 91, expenseId: 42, fileType: "image/jpeg", fileUrl: newPath },
+    ];
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ attachments: [{ fileType: "image/jpeg", fileUrl: newPath }] });
+
+    // The hiccup is logged and swallowed; the edit returns 200.
+    expect(res.status).toBe(200);
+    expect(state.deletedObjectPaths).toEqual([oldPath]);
+    expect(res.body.attachments[0].fileUrl).toBe(newPath);
   });
 
   // -------------------------------------------------------------------------
