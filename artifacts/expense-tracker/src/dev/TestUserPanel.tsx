@@ -54,6 +54,13 @@ const TEST_USERS = [
     label: "ຊູເປີ",
     colorClass: "border-primary text-primary hover:border-primary/80",
   },
+  {
+    email: "magic.external@example.com",
+    password: "Test@Magic123!",
+    role: "EXTERNAL",
+    label: "ພາຍນອກ",
+    colorClass: "border-blue-400/60 text-blue-400 hover:border-blue-400",
+  },
 ] as const;
 
 type TestUser = (typeof TEST_USERS)[number];

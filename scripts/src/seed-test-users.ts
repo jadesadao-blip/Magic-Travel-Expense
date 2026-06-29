@@ -56,6 +56,13 @@ const TEST_USERS = [
     lastName: "ຊູເປີແອດມິນ",
     role: "SUPER_ADMIN" as const,
   },
+  {
+    email: "magic.external@example.com",
+    firstName: "ທົດສອບ",
+    lastName: "ພາຍນອກ",
+    role: "EMPLOYEE" as const,
+    department: "ບຸກຄົນພາຍນອກ",
+  },
 ];
 
 async function seedUser(def: (typeof TEST_USERS)[number]) {
@@ -90,20 +97,28 @@ async function seedUser(def: (typeof TEST_USERS)[number]) {
     .from(usersTable)
     .where(eq(usersTable.clerkUserId, clerkUserId));
 
+  const dept = "department" in def ? def.department : undefined;
+
   if (existing) {
     await db
       .update(usersTable)
-      .set({ role: def.role, fullName: `${def.firstName} ${def.lastName}`, email: def.email })
+      .set({
+        role: def.role,
+        fullName: `${def.firstName} ${def.lastName}`,
+        email: def.email,
+        ...(dept !== undefined ? { department: dept } : {}),
+      })
       .where(eq(usersTable.clerkUserId, clerkUserId));
-    console.log(`  ✓ Updated DB role → ${def.role}`);
+    console.log(`  ✓ Updated DB role → ${def.role}${dept ? ` / dept: ${dept}` : ""}`);
   } else {
     await db.insert(usersTable).values({
       clerkUserId,
       fullName: `${def.firstName} ${def.lastName}`,
       email: def.email,
       role: def.role,
+      ...(dept !== undefined ? { department: dept } : {}),
     });
-    console.log(`  ✓ Provisioned in DB with role ${def.role}`);
+    console.log(`  ✓ Provisioned in DB with role ${def.role}${dept ? ` / dept: ${dept}` : ""}`);
   }
 }
 
