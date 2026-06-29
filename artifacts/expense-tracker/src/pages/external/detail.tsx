@@ -7,13 +7,22 @@ import {
   useUpdateExternalActivity,
   useDeleteExternalActivity,
   useDeleteExternalExpense,
+  useUpdateExternalTrip,
   getGetExternalTripQueryKey,
   getListExternalTripsQueryKey,
   type ExternalExpense,
+  type ExternalExchangeRate,
 } from "@workspace/api-client-react";
 import ExternalExpenseModal from "@/components/ExternalExpenseModal";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import {
   ArrowLeft,
   Plus,
@@ -25,6 +34,7 @@ import {
   X,
   FileText,
   ImageIcon,
+  RefreshCw,
 } from "lucide-react";
 
 function fmtLak(n: number): string {
@@ -54,6 +64,7 @@ export default function ExternalTripDetail() {
   const updateActivity = useUpdateExternalActivity();
   const deleteActivity = useDeleteExternalActivity();
   const deleteExpense = useDeleteExternalExpense();
+  const updateTrip = useUpdateExternalTrip();
 
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<ExternalExpense | null>(
@@ -68,9 +79,67 @@ export default function ExternalTripDetail() {
   const [editName, setEditName] = useState("");
   const [editAmount, setEditAmount] = useState("");
 
+  // Exchange rate editor state
+  const [ratesDialogOpen, setRatesDialogOpen] = useState(false);
+  const [draftRates, setDraftRates] = useState<ExternalExchangeRate[]>([]);
+  const [newCurrency, setNewCurrency] = useState("");
+  const [newRate, setNewRate] = useState("");
+
   async function refresh() {
     await qc.invalidateQueries({ queryKey: getGetExternalTripQueryKey(tripId) });
     await qc.invalidateQueries({ queryKey: getListExternalTripsQueryKey() });
+  }
+
+  function openRatesDialog(currentRates: ExternalExchangeRate[]) {
+    setDraftRates(currentRates.map((r) => ({ ...r })));
+    setNewCurrency("");
+    setNewRate("");
+    setRatesDialogOpen(true);
+  }
+
+  function handleAddDraftRate() {
+    const currency = newCurrency.trim().toUpperCase();
+    const rate = Number(newRate.replace(/,/g, ""));
+    if (!currency) return;
+    if (!Number.isFinite(rate) || rate <= 0) {
+      toast({ variant: "destructive", title: "ອັດຕາຕ້ອງຫຼາຍກວ່າ 0" });
+      return;
+    }
+    if (draftRates.some((r) => r.currency === currency)) {
+      toast({ variant: "destructive", title: "ສະກຸນເງິນນີ້ມີຢູ່ແລ້ວ" });
+      return;
+    }
+    setDraftRates((prev) => [...prev, { currency, rate }]);
+    setNewCurrency("");
+    setNewRate("");
+  }
+
+  function handleRemoveDraftRate(currency: string) {
+    setDraftRates((prev) => prev.filter((r) => r.currency !== currency));
+  }
+
+  function handleEditDraftRate(currency: string, value: string) {
+    const rate = Number(value.replace(/,/g, ""));
+    setDraftRates((prev) =>
+      prev.map((r) => (r.currency === currency ? { ...r, rate } : r)),
+    );
+  }
+
+  async function handleSaveRates() {
+    for (const r of draftRates) {
+      if (!Number.isFinite(r.rate) || r.rate <= 0) {
+        toast({ variant: "destructive", title: `ອັດຕາຂອງ ${r.currency} ບໍ່ຖືກຕ້ອງ` });
+        return;
+      }
+    }
+    try {
+      await updateTrip.mutateAsync({ tripId, data: { exchangeRates: draftRates } });
+      setRatesDialogOpen(false);
+      await refresh();
+      toast({ title: "ບັນທຶກອັດຕາສຳເລັດ" });
+    } catch {
+      toast({ variant: "destructive", title: "ບັນທຶກອັດຕາບໍ່ສຳເລັດ" });
+    }
   }
 
   async function handleAddActivity() {
@@ -121,7 +190,7 @@ export default function ExternalTripDetail() {
   }
 
   async function handleDeleteActivity(id: number) {
-    if (!globalThis.confirm("ລຶບກິดจะกຳນີ້? ລາຍຈ່າຍທີ່ກ່ຽວຂ້ອງຈະຍັງຄົງຢູ່.")) return;
+    if (!globalThis.confirm("ລຶບກິດจะกຳນີ້? ລາຍຈ່າຍທີ່ກ່ຽວຂ້ອງຈະຍັງຄົງຢູ່.")) return;
     try {
       await deleteActivity.mutateAsync({ activityId: id });
       await refresh();
@@ -194,17 +263,27 @@ export default function ExternalTripDetail() {
             </span>
           </div>
         </div>
-        <button
-          onClick={() => {
-            setEditingExpense(null);
-            setExpenseModalOpen(true);
-          }}
-          data-testid="button-add-external-expense"
-          className="inline-flex items-center gap-2 bg-primary text-primary-foreground hover:bg-primary/90 px-4 py-2 rounded-xl font-bold text-sm shadow-md transition-all active:scale-95"
-        >
-          <Plus className="h-4 w-4" />
-          ບັນທຶກລາຍຈ່າຍ
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => openRatesDialog(trip.exchangeRates)}
+            data-testid="button-edit-exchange-rates"
+            className="inline-flex items-center gap-2 border border-border hover:bg-muted px-3 py-2 rounded-xl font-medium text-sm transition-all active:scale-95"
+          >
+            <RefreshCw className="h-4 w-4" />
+            ອັດຕາແລກປ່ຽນ
+          </button>
+          <button
+            onClick={() => {
+              setEditingExpense(null);
+              setExpenseModalOpen(true);
+            }}
+            data-testid="button-add-external-expense"
+            className="inline-flex items-center gap-2 bg-primary text-primary-foreground hover:bg-primary/90 px-4 py-2 rounded-xl font-bold text-sm shadow-md transition-all active:scale-95"
+          >
+            <Plus className="h-4 w-4" />
+            ບັນທຶກລາຍຈ່າຍ
+          </button>
+        </div>
       </div>
 
       {/* Summary */}
@@ -234,13 +313,35 @@ export default function ExternalTripDetail() {
         </div>
       </div>
 
+      {/* Exchange rates badge row */}
+      {trip.exchangeRates.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {trip.exchangeRates.map((r) => (
+            <span
+              key={r.currency}
+              className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2.5 py-1 text-xs font-medium"
+            >
+              1 {r.currency} = {r.rate.toLocaleString("en")} ₭
+            </span>
+          ))}
+          <button
+            onClick={() => openRatesDialog(trip.exchangeRates)}
+            className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+            data-testid="button-edit-exchange-rates-badge"
+          >
+            <Pencil className="h-3 w-3" />
+            ແກ້ໄຂ
+          </button>
+        </div>
+      )}
+
       {/* Activities */}
       <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
-        <h2 className="font-bold">ກິดจะกຳ (ແຜນ ທຽບ ໃຊ້ຈິງ)</h2>
+        <h2 className="font-bold">ກິດจะกຳ (ແຜນ ທຽບ ໃຊ້ຈິງ)</h2>
 
         <div className="space-y-2">
           {activities.length === 0 && (
-            <p className="text-sm text-muted-foreground">ຍັງບໍ່ມີກິดจะกຳ</p>
+            <p className="text-sm text-muted-foreground">ຍັງບໍ່ມີກິດจะกຳ</p>
           )}
           {activities.map((a) => {
             const isEditing = editingActivityId === a.id;
@@ -320,7 +421,7 @@ export default function ExternalTripDetail() {
             data-testid="input-new-activity-name"
             value={newActivityName}
             onChange={(e) => setNewActivityName(e.target.value)}
-            placeholder="ເພີ່ມກິดจะกຳ"
+            placeholder="ເພີ່ມກິດจะกຳ"
             className="flex-1 h-9"
           />
           <Input
@@ -411,6 +512,113 @@ export default function ExternalTripDetail() {
         open={expenseModalOpen}
         onOpenChange={setExpenseModalOpen}
       />
+
+      {/* Exchange rate editor dialog */}
+      <Dialog open={ratesDialogOpen} onOpenChange={setRatesDialogOpen}>
+        <DialogContent className="max-w-md" data-testid="dialog-exchange-rates">
+          <DialogHeader>
+            <DialogTitle>ແກ້ໄຂອັດຕາແລກປ່ຽນ</DialogTitle>
+            <p className="text-xs text-muted-foreground pt-1">
+              ອັດຕາໃໝ່ໃຊ້ກັບລາຍຈ່າຍທີ່ບັນທຶກຫຼັງຈາກນີ້ເທົ່ານັ້ນ
+            </p>
+          </DialogHeader>
+
+          <div className="space-y-3 py-2">
+            {draftRates.length === 0 && (
+              <p className="text-sm text-muted-foreground text-center py-2">
+                ຍັງບໍ່ມີອັດຕາ
+              </p>
+            )}
+            {draftRates.map((r) => (
+              <div key={r.currency} className="flex items-center gap-2">
+                <span className="w-16 shrink-0 text-sm font-medium">
+                  {r.currency}
+                </span>
+                <span className="text-xs text-muted-foreground shrink-0">
+                  1 {r.currency} =
+                </span>
+                <Input
+                  value={r.rate === 0 ? "" : String(r.rate)}
+                  onChange={(e) =>
+                    handleEditDraftRate(
+                      r.currency,
+                      e.target.value.replace(/[^0-9.]/g, ""),
+                    )
+                  }
+                  inputMode="decimal"
+                  placeholder="ອັດຕາ"
+                  className="flex-1 h-9"
+                  data-testid={`input-rate-${r.currency}`}
+                />
+                <span className="text-xs text-muted-foreground shrink-0">₭</span>
+                <button
+                  onClick={() => handleRemoveDraftRate(r.currency)}
+                  data-testid={`button-remove-rate-${r.currency}`}
+                  className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))}
+
+            {/* Add new rate row */}
+            <div className="flex items-center gap-2 border-t border-border pt-3">
+              <Input
+                value={newCurrency}
+                onChange={(e) =>
+                  setNewCurrency(e.target.value.replace(/[^a-zA-Z]/g, "").toUpperCase())
+                }
+                placeholder="USD"
+                maxLength={5}
+                className="w-20 h-9 uppercase"
+                data-testid="input-new-rate-currency"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") handleAddDraftRate();
+                }}
+              />
+              <span className="text-xs text-muted-foreground shrink-0">=</span>
+              <Input
+                value={newRate}
+                onChange={(e) =>
+                  setNewRate(e.target.value.replace(/[^0-9.]/g, ""))
+                }
+                inputMode="decimal"
+                placeholder="ອັດຕາ"
+                className="flex-1 h-9"
+                data-testid="input-new-rate-value"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") handleAddDraftRate();
+                }}
+              />
+              <span className="text-xs text-muted-foreground shrink-0">₭</span>
+              <button
+                onClick={handleAddDraftRate}
+                data-testid="button-add-rate"
+                className="h-9 px-3 rounded-lg bg-muted hover:bg-muted/80 font-medium text-sm flex items-center gap-1"
+              >
+                <Plus className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <button
+              onClick={() => setRatesDialogOpen(false)}
+              className="px-4 py-2 rounded-xl border border-border text-sm font-medium hover:bg-muted transition-all"
+            >
+              ຍົກເລີກ
+            </button>
+            <button
+              onClick={handleSaveRates}
+              disabled={updateTrip.isPending}
+              data-testid="button-save-rates"
+              className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-bold hover:bg-primary/90 transition-all disabled:opacity-50"
+            >
+              {updateTrip.isPending ? "ກຳລັງບັນທຶກ..." : "ບັນທຶກ"}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

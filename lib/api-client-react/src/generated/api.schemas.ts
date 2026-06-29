@@ -1086,6 +1086,10 @@ export interface UpdateExternalExpenseBody {
   attachments?: ExternalAttachmentInput[];
 }
 
+export interface UpdateExternalTripBody {
+  exchangeRates: ExternalExchangeRate[];
+}
+
 export interface ExternalMutationResponse {
   success: boolean;
 }

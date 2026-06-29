@@ -20,6 +20,7 @@ import type {
   ListExternalTripsResponse,
   UpdateExternalActivityBody,
   UpdateExternalExpenseBody,
+  UpdateExternalTripBody,
 } from "./generated/api.schemas";
 import { customFetch } from "./custom-fetch";
 import type { BodyType, ErrorType } from "./custom-fetch";
@@ -197,6 +198,70 @@ export const useCreateExternalTrip = <
   { data: BodyType<CreateExternalTripBody> },
   TContext
 > => useMutation(getCreateExternalTripMutationOptions(options));
+
+// ── PATCH /external/trips/:tripId ────────────────────────────────────────────
+
+export const updateExternalTrip = async (
+  tripId: number,
+  updateExternalTripBody: UpdateExternalTripBody,
+  options?: RequestInit
+): Promise<ExternalMutationResponse> =>
+  customFetch<ExternalMutationResponse>(getGetExternalTripUrl(tripId), {
+    ...options,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(updateExternalTripBody),
+  });
+
+export const getUpdateExternalTripMutationOptions = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateExternalTrip>>,
+    TError,
+    { tripId: number; data: BodyType<UpdateExternalTripBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateExternalTrip>>,
+  TError,
+  { tripId: number; data: BodyType<UpdateExternalTripBody> },
+  TContext
+> => {
+  const mutationKey = ["updateExternalTrip"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateExternalTrip>>,
+    { tripId: number; data: BodyType<UpdateExternalTripBody> }
+  > = ({ tripId, data }) => updateExternalTrip(tripId, data, requestOptions);
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export const useUpdateExternalTrip = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateExternalTrip>>,
+    TError,
+    { tripId: number; data: BodyType<UpdateExternalTripBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateExternalTrip>>,
+  TError,
+  { tripId: number; data: BodyType<UpdateExternalTripBody> },
+  TContext
+> => useMutation(getUpdateExternalTripMutationOptions(options));
 
 // ── POST /external/trips/:tripId/activities ──────────────────────────────────
 

@@ -93,6 +93,21 @@ export const externalLo = {
   errorAmount: "ກະລຸນາໃສ່ຈຳນວນເງິນ",
   errorRate: "ອັດຕາແລກປ່ຽນບໍ່ຖືກຕ້ອງ",
   saveFailed: "ບັນທຶກບໍ່ສຳເລັດ",
+
+  // Exchange rate editor
+  exchangeRates: "ອັດຕາແລກປ່ຽນ",
+  editRates: "ແກ້ໄຂອັດຕາ",
+  ratesTitle: "ແກ້ໄຂອັດຕາແລກປ່ຽນ",
+  ratesSubtitle: "ອັດຕາໃໝ່ໃຊ້ກັບລາຍຈ່າຍທີ່ບັນທຶກຫຼັງຈາກນີ້ເທົ່ານັ້ນ",
+  currencyPlaceholder: "ສະກຸນເງິນ (USD, THB...)",
+  ratePlaceholder: "ອັດຕາ (₭)",
+  addRate: "ເພີ່ມ",
+  saveRates: "ບັນທຶກ",
+  noRates: "ຍັງບໍ່ມີອັດຕາ",
+  rateHint: (currency: string) => `1 ${currency} = ? ₭`,
+  rateSaveFailed: "ບັນທຶກອັດຕາບໍ່ສຳເລັດ",
+  duplicateCurrency: "ສະກຸນເງິນນີ້ມີຢູ່ແລ້ວ",
+  invalidRate: "ອັດຕາຕ້ອງຫຼາຍກວ່າ 0",
 };
 
 export type ExternalStrings = typeof externalLo;
@@ -185,6 +200,21 @@ export const externalEn: ExternalStrings = {
   errorAmount: "Please enter an amount",
   errorRate: "Invalid exchange rate",
   saveFailed: "Could not save",
+
+  // Exchange rate editor
+  exchangeRates: "Exchange rates",
+  editRates: "Edit rates",
+  ratesTitle: "Edit exchange rates",
+  ratesSubtitle: "Updated rates apply only to expenses recorded after this change",
+  currencyPlaceholder: "Currency (USD, THB...)",
+  ratePlaceholder: "Rate (₭)",
+  addRate: "Add",
+  saveRates: "Save",
+  noRates: "No rates yet",
+  rateHint: (currency: string) => `1 ${currency} = ? ₭`,
+  rateSaveFailed: "Could not save rates",
+  duplicateCurrency: "This currency is already listed",
+  invalidRate: "Rate must be greater than 0",
 };
 
 /** Backward-compatible default export (Lao). */

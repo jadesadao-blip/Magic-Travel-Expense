@@ -4,16 +4,18 @@ import {
   useUpdateExternalActivity,
   useDeleteExternalActivity,
   useDeleteExternalExpense,
+  useUpdateExternalTrip,
   getGetExternalTripQueryKey,
   getListExternalTripsQueryKey,
 } from "@workspace/api-client-react";
-import type { ExternalExpense } from "@workspace/api-client-react";
+import type { ExternalExpense, ExternalExchangeRate } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -60,6 +62,8 @@ export default function ExternalTripDetail() {
   const { mutateAsync: updateActivity } = useUpdateExternalActivity();
   const { mutateAsync: deleteActivity } = useDeleteExternalActivity();
   const { mutateAsync: deleteExpense } = useDeleteExternalExpense();
+  const { mutateAsync: updateTrip, isPending: savingRates } =
+    useUpdateExternalTrip();
 
   const [expenseSheetOpen, setExpenseSheetOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<ExternalExpense | null>(null);
@@ -70,6 +74,12 @@ export default function ExternalTripDetail() {
   const [editName, setEditName] = useState("");
   const [editAmount, setEditAmount] = useState("");
 
+  // Exchange rate editor state
+  const [ratesModalOpen, setRatesModalOpen] = useState(false);
+  const [draftRates, setDraftRates] = useState<ExternalExchangeRate[]>([]);
+  const [newCurrency, setNewCurrency] = useState("");
+  const [newRate, setNewRate] = useState("");
+
   async function refresh() {
     await queryClient.invalidateQueries({
       queryKey: getGetExternalTripQueryKey(tripId),
@@ -77,6 +87,57 @@ export default function ExternalTripDetail() {
     await queryClient.invalidateQueries({
       queryKey: getListExternalTripsQueryKey(),
     });
+  }
+
+  function openRatesModal(currentRates: ExternalExchangeRate[]) {
+    setDraftRates(currentRates.map((r) => ({ ...r })));
+    setNewCurrency("");
+    setNewRate("");
+    setRatesModalOpen(true);
+  }
+
+  function handleAddDraftRate() {
+    const currency = newCurrency.trim().toUpperCase();
+    const rate = Number(newRate.replace(/,/g, ""));
+    if (!currency) return;
+    if (!Number.isFinite(rate) || rate <= 0) {
+      showAlert(t.errorTitle, t.invalidRate);
+      return;
+    }
+    if (draftRates.some((r) => r.currency === currency)) {
+      showAlert(t.errorTitle, t.duplicateCurrency);
+      return;
+    }
+    setDraftRates((prev) => [...prev, { currency, rate }]);
+    setNewCurrency("");
+    setNewRate("");
+  }
+
+  function handleRemoveDraftRate(currency: string) {
+    setDraftRates((prev) => prev.filter((r) => r.currency !== currency));
+  }
+
+  function handleEditDraftRate(currency: string, value: string) {
+    const rate = Number(value.replace(/,/g, ""));
+    setDraftRates((prev) =>
+      prev.map((r) => (r.currency === currency ? { ...r, rate } : r)),
+    );
+  }
+
+  async function handleSaveRates() {
+    for (const r of draftRates) {
+      if (!Number.isFinite(r.rate) || r.rate <= 0) {
+        showAlert(t.errorTitle, t.invalidRate);
+        return;
+      }
+    }
+    try {
+      await updateTrip({ tripId, data: { exchangeRates: draftRates } });
+      setRatesModalOpen(false);
+      await refresh();
+    } catch {
+      showAlert(t.errorTitle, t.rateSaveFailed);
+    }
   }
 
   async function handleAddActivity() {
@@ -205,7 +266,28 @@ export default function ExternalTripDetail() {
               </View>
             </View>
           </View>
+          <Pressable
+            style={({ pressed }) => [s.editRatesBtn, pressed && { opacity: 0.8 }]}
+            onPress={() => openRatesModal(trip.exchangeRates)}
+            testID="external-edit-rates-btn"
+          >
+            <Feather name="refresh-cw" size={14} color={colors.foreground} />
+            <Text style={s.editRatesBtnText}>{t.editRates}</Text>
+          </Pressable>
         </View>
+
+        {/* Exchange rate chips */}
+        {trip.exchangeRates.length > 0 && (
+          <View style={s.ratesRow}>
+            {trip.exchangeRates.map((r) => (
+              <View key={r.currency} style={s.rateChip}>
+                <Text style={s.rateChipText}>
+                  1 {r.currency} = {r.rate.toLocaleString("en-US")} ₭
+                </Text>
+              </View>
+            ))}
+          </View>
+        )}
 
         {/* Summary cards */}
         <View style={s.summaryRow}>
@@ -424,6 +506,127 @@ export default function ExternalTripDetail() {
         expense={editingExpense}
         onClose={() => setExpenseSheetOpen(false)}
       />
+
+      {/* Exchange rate editor modal */}
+      <Modal
+        visible={ratesModalOpen}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setRatesModalOpen(false)}
+      >
+        <View style={s.modalOverlay}>
+          <View style={[s.modalSheet, { paddingBottom: insets.bottom + 16 }]}>
+            {/* Header */}
+            <View style={s.modalHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.modalTitle}>{t.ratesTitle}</Text>
+                <Text style={s.modalSubtitle}>{t.ratesSubtitle}</Text>
+              </View>
+              <Pressable
+                onPress={() => setRatesModalOpen(false)}
+                hitSlop={8}
+                testID="external-close-rates-modal"
+              >
+                <Feather name="x" size={20} color={colors.mutedForeground} />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              style={{ maxHeight: 320 }}
+              keyboardShouldPersistTaps="handled"
+            >
+              {draftRates.length === 0 && (
+                <Text style={[s.muted, { textAlign: "center", paddingVertical: 16 }]}>
+                  {t.noRates}
+                </Text>
+              )}
+              {draftRates.map((r) => (
+                <View key={r.currency} style={s.rateRow}>
+                  <Text style={s.rateCurrencyLabel}>{r.currency}</Text>
+                  <Text style={s.rateEquals}>1 {r.currency} =</Text>
+                  <TextInput
+                    style={[s.input, { flex: 1, height: 40 }]}
+                    value={r.rate === 0 ? "" : String(r.rate)}
+                    onChangeText={(v) =>
+                      handleEditDraftRate(r.currency, v.replace(/[^0-9.]/g, ""))
+                    }
+                    keyboardType="decimal-pad"
+                    placeholder={t.ratePlaceholder}
+                    placeholderTextColor={colors.mutedForeground}
+                    testID={`external-rate-input-${r.currency}`}
+                  />
+                  <Text style={s.rateKipLabel}>₭</Text>
+                  <Pressable
+                    style={s.iconAction}
+                    onPress={() => handleRemoveDraftRate(r.currency)}
+                    hitSlop={6}
+                    testID={`external-remove-rate-${r.currency}`}
+                  >
+                    <Feather name="trash-2" size={15} color={colors.destructive} />
+                  </Pressable>
+                </View>
+              ))}
+            </ScrollView>
+
+            {/* Add new rate */}
+            <View style={s.addRateRow}>
+              <TextInput
+                style={[s.input, { width: 72, height: 42 }]}
+                value={newCurrency}
+                onChangeText={(v) =>
+                  setNewCurrency(v.replace(/[^a-zA-Z]/g, "").toUpperCase())
+                }
+                placeholder="USD"
+                placeholderTextColor={colors.mutedForeground}
+                maxLength={5}
+                autoCapitalize="characters"
+                testID="external-new-rate-currency"
+              />
+              <TextInput
+                style={[s.input, { flex: 1, height: 42 }]}
+                value={newRate}
+                onChangeText={(v) => setNewRate(v.replace(/[^0-9.]/g, ""))}
+                keyboardType="decimal-pad"
+                placeholder={t.ratePlaceholder}
+                placeholderTextColor={colors.mutedForeground}
+                testID="external-new-rate-value"
+              />
+              <Pressable
+                style={({ pressed }) => [s.addRateBtn, pressed && { opacity: 0.8 }]}
+                onPress={handleAddDraftRate}
+                testID="external-add-rate"
+              >
+                <Feather name="plus" size={18} color={colors.primaryForeground} />
+              </Pressable>
+            </View>
+
+            {/* Footer actions */}
+            <View style={s.modalFooter}>
+              <Pressable
+                style={({ pressed }) => [s.cancelBtn, pressed && { opacity: 0.8 }]}
+                onPress={() => setRatesModalOpen(false)}
+                testID="external-cancel-rates"
+              >
+                <Text style={s.cancelBtnText}>{t.cancel}</Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [
+                  s.saveRatesBtn,
+                  pressed && { opacity: 0.9 },
+                  savingRates && { opacity: 0.6 },
+                ]}
+                onPress={handleSaveRates}
+                disabled={savingRates}
+                testID="external-save-rates"
+              >
+                <Text style={s.saveRatesBtnText}>
+                  {savingRates ? "..." : t.saveRates}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -467,7 +670,7 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontSize: 14,
       color: colors.foreground,
     },
-    titleRow: { flexDirection: "row", alignItems: "flex-start" },
+    titleRow: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
     tripName: {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 22,
@@ -479,6 +682,36 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontFamily: "NotoSansLao_400Regular",
       fontSize: 12,
       color: colors.mutedForeground,
+    },
+    editRatesBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginTop: 2,
+    },
+    editRatesBtnText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 12,
+      color: colors.foreground,
+    },
+    ratesRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    rateChip: {
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 99,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.muted,
+    },
+    rateChipText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.foreground,
     },
     summaryRow: { flexDirection: "row", gap: 10 },
     summaryCard: {
@@ -614,6 +847,103 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
     fabText: {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 15,
+      color: colors.primaryForeground,
+    },
+    // Exchange rate modal styles
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.45)",
+      justifyContent: "flex-end",
+    },
+    modalSheet: {
+      backgroundColor: colors.background,
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      padding: 20,
+      gap: 16,
+    },
+    modalHeader: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 12,
+    },
+    modalTitle: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 18,
+      color: colors.foreground,
+    },
+    modalSubtitle: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      marginTop: 4,
+    },
+    rateRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      paddingVertical: 6,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    rateCurrencyLabel: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 14,
+      color: colors.foreground,
+      width: 40,
+    },
+    rateEquals: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+    },
+    rateKipLabel: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 13,
+      color: colors.mutedForeground,
+    },
+    addRateRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      paddingTop: 12,
+    },
+    addRateBtn: {
+      width: 42,
+      height: 42,
+      borderRadius: colors.radiusInput,
+      backgroundColor: colors.primary,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    modalFooter: {
+      flexDirection: "row",
+      gap: 10,
+      justifyContent: "flex-end",
+    },
+    cancelBtn: {
+      paddingHorizontal: 18,
+      paddingVertical: 11,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    cancelBtnText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 14,
+      color: colors.foreground,
+    },
+    saveRatesBtn: {
+      paddingHorizontal: 20,
+      paddingVertical: 11,
+      borderRadius: colors.radius,
+      backgroundColor: colors.primary,
+    },
+    saveRatesBtnText: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 14,
       color: colors.primaryForeground,
     },
   });
