@@ -360,7 +360,7 @@ export async function buildTripReportModel(tripId: number): Promise<TripReportMo
       sectionMap.set(idx, { index: idx, roman: meta.roman, title: meta.title, rows: [], budgetLak: 0, actualLak: 0 });
     }
     const group = sectionMap.get(idx)!;
-    const budgetLak = cat.allocatedAmount * (cat.rateSnapshot ?? 1);
+    const budgetLak = toFiniteNumber(cat.allocatedAmount) * toFiniteNumber(cat.rateSnapshot ?? 1);
     const actualLak = actualByCategory.get(cat.id) ?? 0;
     group.rows.push({ categoryName: cat.categoryName, subItem: cat.subItem ?? null, budgetLak, actualLak });
     group.budgetLak += budgetLak;

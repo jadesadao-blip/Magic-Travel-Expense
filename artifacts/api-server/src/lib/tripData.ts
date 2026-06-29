@@ -61,7 +61,7 @@ export async function budgetByTrips(
     .from(budgetCategoriesTable)
     .where(inArray(budgetCategoriesTable.tripId, tripIds));
   for (const r of rows) {
-    const lak = Number(r.allocatedAmount) * (r.rateSnapshot ?? 1);
+    const lak = toFiniteNumber(r.allocatedAmount) * toFiniteNumber(r.rateSnapshot ?? 1);
     map.set(r.tripId, (map.get(r.tripId) ?? 0) + lak);
   }
   return map;
@@ -547,8 +547,8 @@ export async function topCategoryByTrips(
   }
 
   for (const cat of cats) {
-    const rate = cat.rateSnapshot ?? 1;
-    const allocatedLak = Number(cat.allocatedAmount) * rate;
+    const rate = toFiniteNumber(cat.rateSnapshot ?? 1);
+    const allocatedLak = toFiniteNumber(cat.allocatedAmount) * rate;
     if (allocatedLak <= 0) continue;
     const spent = spentMap.get(`${cat.tripId}:${cat.id}`) ?? 0;
     const pct = (spent / allocatedLak) * 100;
@@ -623,8 +623,8 @@ export function serializeCategory(
   spent: number,
   _exchangeRates?: ExchangeRates,
 ) {
-  const rate = category.rateSnapshot ?? 1;
-  const allocatedAmountLak = category.allocatedAmount * rate;
+  const rate = toFiniteNumber(category.rateSnapshot ?? 1);
+  const allocatedAmountLak = toFiniteNumber(category.allocatedAmount) * rate;
   return {
     id: category.id,
     tripId: category.tripId,
@@ -726,7 +726,7 @@ export async function getOverBudgetTripIds(): Promise<number[]> {
 
   const overBudgetIds = new Set<number>();
   for (const cat of cats) {
-    const allocatedLak = Number(cat.allocatedAmount) * (cat.rateSnapshot ?? 1);
+    const allocatedLak = toFiniteNumber(cat.allocatedAmount) * toFiniteNumber(cat.rateSnapshot ?? 1);
     const actualLak = spentMap.get(`${cat.tripId}:${cat.id}`) ?? 0;
     if (isOverBudget(allocatedLak, actualLak)) {
       overBudgetIds.add(cat.tripId);
@@ -774,7 +774,7 @@ export async function hasOverBudgetByTrips(
   }
 
   for (const cat of cats) {
-    const allocatedLak = Number(cat.allocatedAmount) * (cat.rateSnapshot ?? 1);
+    const allocatedLak = toFiniteNumber(cat.allocatedAmount) * toFiniteNumber(cat.rateSnapshot ?? 1);
     const actualLak = spentMap.get(`${cat.tripId}:${cat.id}`) ?? 0;
     if (isOverBudget(allocatedLak, actualLak)) {
       result.set(cat.tripId, true);

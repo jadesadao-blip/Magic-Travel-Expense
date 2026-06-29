@@ -225,4 +225,57 @@ describe("budgetByTrips", () => {
 
     expect(result.get(5)).toBe(325000);
   });
+
+  // -------------------------------------------------------------------------
+  // Malformed float8 values — NaN / Infinity must not poison the total
+  // -------------------------------------------------------------------------
+
+  it("treats a NaN allocatedAmount as 0 so the trip total stays finite", async () => {
+    state.budgetRows = [
+      { tripId: 30, allocatedAmount: Number.NaN, rateSnapshot: 1 },
+      { tripId: 30, allocatedAmount: 200000,     rateSnapshot: 1 },
+    ];
+
+    const result = await budgetByTrips([30]);
+
+    expect(result.get(30)).toBe(200000);
+    expect(Number.isFinite(result.get(30)!)).toBe(true);
+  });
+
+  it("treats an Infinity allocatedAmount as 0 so the trip total stays finite", async () => {
+    state.budgetRows = [
+      { tripId: 31, allocatedAmount: Number.POSITIVE_INFINITY, rateSnapshot: 1 },
+      { tripId: 31, allocatedAmount: 100000,                   rateSnapshot: 1 },
+    ];
+
+    const result = await budgetByTrips([31]);
+
+    expect(result.get(31)).toBe(100000);
+    expect(Number.isFinite(result.get(31)!)).toBe(true);
+  });
+
+  it("treats a NaN rateSnapshot as 0 contribution so the trip total stays finite", async () => {
+    state.budgetRows = [
+      { tripId: 32, allocatedAmount: 50000, rateSnapshot: Number.NaN },
+      { tripId: 32, allocatedAmount: 80000, rateSnapshot: 1 },
+    ];
+
+    const result = await budgetByTrips([32]);
+
+    // NaN rate row contributes 0; valid row contributes 80 000
+    expect(result.get(32)).toBe(80000);
+    expect(Number.isFinite(result.get(32)!)).toBe(true);
+  });
+
+  it("treats an Infinity rateSnapshot as 0 contribution so the trip total stays finite", async () => {
+    state.budgetRows = [
+      { tripId: 33, allocatedAmount: 50, rateSnapshot: Number.POSITIVE_INFINITY },
+      { tripId: 33, allocatedAmount: 150000, rateSnapshot: 1 },
+    ];
+
+    const result = await budgetByTrips([33]);
+
+    expect(result.get(33)).toBe(150000);
+    expect(Number.isFinite(result.get(33)!)).toBe(true);
+  });
 });

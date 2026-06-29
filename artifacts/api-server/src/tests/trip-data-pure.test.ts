@@ -8,7 +8,8 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { lakRate, dayNumberFor, toFiniteNumber } from "../lib/tripData";
+import { lakRate, dayNumberFor, toFiniteNumber, serializeCategory } from "../lib/tripData";
+import type { BudgetCategory } from "@workspace/db";
 
 // ---------------------------------------------------------------------------
 // toFiniteNumber — degrades malformed numeric column values to a finite 0 so a
@@ -111,5 +112,72 @@ describe("dayNumberFor", () => {
   it("handles month and year boundaries correctly", () => {
     expect(dayNumberFor("2025-01-30", "2025-02-01")).toBe(3);
     expect(dayNumberFor("2024-12-31", "2025-01-01")).toBe(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// serializeCategory — allocatedAmountLak and remaining must stay finite even
+// when the float8 columns (allocatedAmount / rateSnapshot) hold NaN or Infinity
+// (Postgres float8 can legitimately store these values).
+// ---------------------------------------------------------------------------
+
+function makeCat(overrides: Partial<BudgetCategory> = {}): BudgetCategory {
+  return {
+    id: 1,
+    tripId: 10,
+    categoryName: "ການເດີນທາງ",
+    subItem: null,
+    participantUserId: null,
+    allocatedAmount: 500000,
+    currency: "LAK",
+    rateSnapshot: 1,
+    createdAt: new Date("2025-06-01T00:00:00Z"),
+    ...overrides,
+  };
+}
+
+describe("serializeCategory", () => {
+  it("returns correct allocatedAmountLak and remaining for normal values", () => {
+    const result = serializeCategory(makeCat({ allocatedAmount: 200000, rateSnapshot: 1 }), 80000);
+    expect(result.allocatedAmountLak).toBe(200000);
+    expect(result.remaining).toBe(120000);
+    expect(Number.isFinite(result.allocatedAmountLak)).toBe(true);
+    expect(Number.isFinite(result.remaining)).toBe(true);
+  });
+
+  it("applies rateSnapshot to convert foreign-currency allocatedAmount to LAK", () => {
+    // 100 USD × 20 000 LAK/USD = 2 000 000 LAK
+    const result = serializeCategory(makeCat({ allocatedAmount: 100, rateSnapshot: 20000 }), 0);
+    expect(result.allocatedAmountLak).toBe(2000000);
+    expect(result.remaining).toBe(2000000);
+  });
+
+  it("keeps allocatedAmountLak and remaining finite when allocatedAmount is NaN", () => {
+    const result = serializeCategory(makeCat({ allocatedAmount: Number.NaN, rateSnapshot: 1 }), 50000);
+    expect(Number.isFinite(result.allocatedAmountLak)).toBe(true);
+    expect(result.allocatedAmountLak).toBe(0);
+    // remaining = 0 - 50 000 = -50 000 (finite; over-budget signal)
+    expect(Number.isFinite(result.remaining)).toBe(true);
+  });
+
+  it("keeps allocatedAmountLak and remaining finite when allocatedAmount is Infinity", () => {
+    const result = serializeCategory(makeCat({ allocatedAmount: Number.POSITIVE_INFINITY, rateSnapshot: 1 }), 0);
+    expect(Number.isFinite(result.allocatedAmountLak)).toBe(true);
+    expect(result.allocatedAmountLak).toBe(0);
+    expect(Number.isFinite(result.remaining)).toBe(true);
+  });
+
+  it("keeps allocatedAmountLak and remaining finite when rateSnapshot is NaN", () => {
+    const result = serializeCategory(makeCat({ allocatedAmount: 300000, rateSnapshot: Number.NaN }), 0);
+    expect(Number.isFinite(result.allocatedAmountLak)).toBe(true);
+    expect(result.allocatedAmountLak).toBe(0);
+    expect(Number.isFinite(result.remaining)).toBe(true);
+  });
+
+  it("keeps allocatedAmountLak and remaining finite when rateSnapshot is Infinity", () => {
+    const result = serializeCategory(makeCat({ allocatedAmount: 300000, rateSnapshot: Number.POSITIVE_INFINITY }), 0);
+    expect(Number.isFinite(result.allocatedAmountLak)).toBe(true);
+    expect(result.allocatedAmountLak).toBe(0);
+    expect(Number.isFinite(result.remaining)).toBe(true);
   });
 });
