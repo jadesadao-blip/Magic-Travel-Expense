@@ -15,6 +15,8 @@
  *   ✓ a successful scan fills amount, currency, derived rate, and date
  *   ✓ the kip total reflects the scanned amount × derived rate
  *   ✓ the merchant fills the category only when it is empty (no overwrite)
+ *   ✓ a scanned currency with no trip rate resets the rate to 1 (not stale)
+ *   ✓ a scanned currency absent from CURRENCY_OPTIONS resets the rate to 1
  *   ✓ missing category blocks the create call (validation)
  *   ✓ a create failure alerts and keeps the sheet open (no caches invalidated)
  *   ✓ a failed upload alerts and clears the busy/uploading state (submit re-enabled)
@@ -425,6 +427,53 @@ describe("ExternalExpenseSheet — create", () => {
 
     // …so the scanned merchant must not clobber it.
     expect(inputValue(tree, "external-input-category")).toBe("Coffee");
+  });
+
+  it("resets the rate to 1 when the scanned currency has no trip exchange rate", async () => {
+    // The sheet's exchangeRates only contains THB (rate 600). The user has
+    // previously selected THB so the rate field shows "600". When the scan
+    // returns "USD" — which is in CURRENCY_OPTIONS but absent from
+    // exchangeRates — applyCurrency must not silently keep 600; it must
+    // reset to 1 so the kip total stays honest and the user can correct it.
+    mockFetchOk();
+    mockScanReceipt.mockResolvedValueOnce({ amount: 50, currency: "usd" });
+    const tree = renderSheet();
+
+    // Pre-select THB so the rate input is 600 before the scan.
+    selectCurrency(tree, "฿ THB");
+    expect(inputValue(tree, "external-input-rate")).toBe("600");
+
+    await pressAsync(tree, "external-scan-receipt");
+
+    // The currency is applied but there is no trip rate for USD, so the rate
+    // falls back to 1 instead of carrying over the stale THB rate.
+    expect(inputValue(tree, "external-input-rate")).toBe("1");
+    // The kip total must reflect 50 × 1 = 50, not 50 × 600.
+    expect(totalText(tree)).toContain("50");
+    expect(totalText(tree)).not.toContain("30,000");
+  });
+
+  it("resets the rate to 1 when the scanned currency is not in CURRENCY_OPTIONS at all", async () => {
+    // An AI model may return an exotic or misrecognised currency code (e.g.
+    // "XYZ") that isn't listed in CURRENCY_OPTIONS and therefore has no entry
+    // in rateMap. applyCurrency must still produce a deterministic, sane rate
+    // (1) rather than leaving whatever rate happened to be in state before.
+    mockFetchOk();
+    mockScanReceipt.mockResolvedValueOnce({ amount: 100, currency: "xyz" });
+    const tree = renderSheet();
+
+    // Pre-select THB so the rate input starts at 600.
+    selectCurrency(tree, "฿ THB");
+    expect(inputValue(tree, "external-input-rate")).toBe("600");
+
+    await pressAsync(tree, "external-scan-receipt");
+
+    // The exotic code is uppercased and set as the currency state, but since
+    // it has no trip rate the exchange rate must reset to 1.
+    expect(inputValue(tree, "external-input-rate")).toBe("1");
+    // Kip total: 100 × 1 = 100.
+    expect(totalText(tree)).toContain("100");
+    expect(totalText(tree)).not.toContain("60,000");
   });
 
   it("alerts and never launches the camera when permission is denied", async () => {

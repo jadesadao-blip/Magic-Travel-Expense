@@ -143,7 +143,7 @@ export function ExternalExpenseSheet({
     setCurrency(next);
     const r = rateMap.get(next);
     if (r != null && r > 0) setExchangeRate(String(r));
-    else if (next === "LAK") setExchangeRate("1");
+    else setExchangeRate("1");
   }
 
   const amountLak = useMemo(() => {
