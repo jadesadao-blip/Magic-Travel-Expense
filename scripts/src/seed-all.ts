@@ -5,6 +5,9 @@
  *   3. Company Users       — 7 employees including PRESIDENT, linked to levels
  *   4. Advance Cash Sub-categories
  *   5. Flight/visa budget-row participant_user_id healing backfill (idempotent)
+ *   6. Per-diem & per-person budget-row participant_user_id healing backfill (idempotent)
+ *   7. Per-diem traveller-category healing backfill — re-points auto per-diem
+ *      expenses onto each traveller's own budget row (idempotent)
  *
  * Safe to re-run on every republish. All operations are idempotent.
  *
@@ -15,6 +18,8 @@
 import { db, employeeLevelsTable, overseasAllowancesTable, usersTable, advanceCashSubCategoriesTable } from "@workspace/db";
 import { eq, inArray, and } from "drizzle-orm";
 import { backfill as backfillFlightVisaParticipantId } from "./backfill-flight-visa-participant-id";
+import { backfill as backfillBudgetRowParticipantId } from "./backfill-budget-row-participant-id";
+import { backfill as backfillPerDiemTravellerCategory } from "./backfill-perdiem-traveller-category";
 
 // ── 1. Stale-row cleanup ───────────────────────────────────────────────────────
 
@@ -261,7 +266,7 @@ async function main() {
   console.log("\n💰 Step 4/4 — Advance Cash Sub-categories");
   await seedAdvanceCashSubCategories();
 
-  console.log("\n🩹 Step 5/5 — Flight/visa budget-row participant_user_id backfill");
+  console.log("\n🩹 Step 5/7 — Flight/visa budget-row participant_user_id backfill");
   const flightVisa = await backfillFlightVisaParticipantId();
   console.log(
     `  ✓ Flight/visa backfill: ${flightVisa.rowsStamped} row(s) stamped, ` +
@@ -274,6 +279,31 @@ async function main() {
     for (const u of flightVisa.unmatched) {
       console.log(
         `    trip #${u.tripId} row #${u.rowId} [${u.categoryName}] sub_item=${u.subItem ?? "null"}`,
+      );
+    }
+  }
+
+  console.log("\n🩹 Step 6/7 — Per-diem & per-person budget-row participant_user_id backfill");
+  const budgetRowIds = await backfillBudgetRowParticipantId();
+  console.log(
+    `  ✓ Budget-row backfill: ${budgetRowIds.rowsStamped} row(s) stamped, ` +
+      `${budgetRowIds.rowsLeftNull} left null (shared/guest/ambiguous)`,
+  );
+
+  console.log("\n🩹 Step 7/7 — Per-diem traveller-category backfill");
+  const perDiemCategory = await backfillPerDiemTravellerCategory();
+  console.log(
+    `  ✓ Per-diem category backfill: ${perDiemCategory.rowsUpdated} row(s) re-pointed, ` +
+      `${perDiemCategory.rowsAlreadyCorrect} already correct, ` +
+      `${perDiemCategory.unmatched.length} unmatched (reported)`,
+  );
+  if (perDiemCategory.unmatched.length > 0) {
+    console.log(
+      "  ⚠ Unmatched auto per-diem rows left as-is (read-time attribution is the safety net):",
+    );
+    for (const u of perDiemCategory.unmatched) {
+      console.log(
+        `    trip #${u.tripId} expense #${u.expenseId} (participant_user_id=${u.participantUserId ?? "null"}, name=${u.resolvedName ?? "?"}): ${u.reason}`,
       );
     }
   }
