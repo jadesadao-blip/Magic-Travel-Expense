@@ -85,6 +85,7 @@ export default function ExternalTripDetail() {
   const [draftRateInputs, setDraftRateInputs] = useState<Record<string, string>>({});
   const [newCurrency, setNewCurrency] = useState("");
   const [newRate, setNewRate] = useState("");
+  const [expenseCurrencyCounts, setExpenseCurrencyCounts] = useState<Record<string, number>>({});
 
   function isRateStringValid(s: string): boolean {
     if (!s.trim()) return false;
@@ -105,6 +106,13 @@ export default function ExternalTripDetail() {
     );
     setNewCurrency("");
     setNewRate("");
+    const counts: Record<string, number> = {};
+    for (const e of data?.expenses ?? []) {
+      if (e.currency && e.currency !== "LAK") {
+        counts[e.currency] = (counts[e.currency] ?? 0) + 1;
+      }
+    }
+    setExpenseCurrencyCounts(counts);
     setRatesDialogOpen(true);
   }
 
@@ -540,6 +548,26 @@ export default function ExternalTripDetail() {
               ອັດຕາໃໝ່ໃຊ້ກັບລາຍຈ່າຍທີ່ບັນທຶກຫຼັງຈາກນີ້ເທົ່ານັ້ນ
             </p>
           </DialogHeader>
+
+          {Object.keys(expenseCurrencyCounts).length > 0 && (
+            <div
+              className="rounded-lg border border-border bg-muted px-3 py-2.5 space-y-1"
+              data-testid="callout-affected-expenses"
+            >
+              <p className="text-xs font-medium">
+                ລາຍຈ່າຍທີ່ໃຊ້ອັດຕາເກົ່າ (ຈຳນວນເງິນຍັງຄົງເດີມ):
+              </p>
+              {Object.entries(expenseCurrencyCounts).map(([currency, count]) => (
+                <p
+                  key={currency}
+                  className="text-xs text-muted-foreground"
+                  data-testid={`callout-row-${currency}`}
+                >
+                  · {count} ລາຍຈ່າຍ {currency}
+                </p>
+              ))}
+            </div>
+          )}
 
           <div className="space-y-3 py-2">
             {draftRates.length === 0 && (
