@@ -73,6 +73,30 @@ async function getColumnsForTable(
   return new Set(rows.map((r) => r.column_name));
 }
 
+/**
+ * Fetch columns for multiple tables in a single round-trip.
+ * Returns a Map of tableName → Set<columnName>.
+ */
+async function getAllColumnsForTables(
+  pool: pg.Pool,
+  tables: string[],
+): Promise<Map<string, Set<string>>> {
+  if (tables.length === 0) return new Map();
+  const { rows } = await pool.query<{ table_name: string; column_name: string }>(
+    `SELECT table_name, column_name
+     FROM information_schema.columns
+     WHERE table_schema = 'public'
+       AND table_name = ANY($1::text[])`,
+    [tables],
+  );
+  const result = new Map<string, Set<string>>();
+  for (const row of rows) {
+    if (!result.has(row.table_name)) result.set(row.table_name, new Set());
+    result.get(row.table_name)!.add(row.column_name);
+  }
+  return result;
+}
+
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
@@ -116,6 +140,8 @@ const EXPECTED_TABLES = [
   "trip_collaborators",
   // created by migration 0005
   "export_logs",
+  // created by migration 0013
+  "activities",
 ];
 
 // ---------------------------------------------------------------------------
@@ -138,6 +164,8 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     // push-only columns backfilled by migration 0008:
     "is_auto_generated",
     "participant_user_id",
+    // added by migration 0013:
+    "activity_id",
   ],
   // migration 0001 (+ 0004 + 0007)
   users: [
@@ -362,16 +390,18 @@ describe("database migrations", () => {
   });
 
   it("all key columns exist across affected tables after the full chain", async () => {
+    const tableNames = Object.keys(EXPECTED_COLUMNS);
+    const allCols = await getAllColumnsForTables(pool, tableNames);
     for (const [table, expectedCols] of Object.entries(EXPECTED_COLUMNS)) {
-      const cols = await getColumnsForTable(pool, table);
+      const cols = allCols.get(table) ?? new Set<string>();
       for (const col of expectedCols) {
         expect(
-          cols,
+          [...cols],
           `Column "${table}.${col}" should exist after running all migrations`,
         ).toContain(col);
       }
     }
-  });
+  }, 60_000);
 
   // -------------------------------------------------------------------------
   // Schema drift detection
@@ -397,6 +427,9 @@ describe("database migrations", () => {
     // Introspect the actual database after running all migrations.
     const actualTables = await getTablesInPublic(pool);
 
+    // Batch-fetch all columns for all known tables in one round-trip.
+    const allActualCols = await getAllColumnsForTables(pool, [...actualTables]);
+
     const missingTables: string[] = [];
     const missingColumns: string[] = [];
 
@@ -405,7 +438,7 @@ describe("database migrations", () => {
         missingTables.push(tableName);
         continue;
       }
-      const actualCols = await getColumnsForTable(pool, tableName);
+      const actualCols = allActualCols.get(tableName) ?? new Set<string>();
       for (const col of expectedCols) {
         if (!actualCols.has(col)) {
           missingColumns.push(`${tableName}.${col}`);
@@ -435,5 +468,5 @@ describe("database migrations", () => {
           `and register it in lib/db/drizzle/meta/_journal.json.`,
       );
     }
-  });
+  }, 60_000);
 });

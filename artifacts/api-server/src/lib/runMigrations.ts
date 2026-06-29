@@ -39,7 +39,7 @@ async function baselineIfProvisioned(migrationsFolder: string): Promise<void> {
   // Two sentinels:
   //  - `has_core`: a core table that always exists once provisioned at all.
   //  - `at_head`:  a column introduced by the most recent migration
-  //    (0006 → trip_settlements.net_expense_usd). Its presence means the
+  //    (0014 → budget_categories.participant_user_id). Its presence means the
   //    push-provisioned schema is already up to date with the latest migration.
   const sentinelRes = await db.execute<{
     has_core: boolean | null;
@@ -50,8 +50,8 @@ async function baselineIfProvisioned(migrationsFolder: string): Promise<void> {
       EXISTS (
         SELECT 1 FROM information_schema.columns
         WHERE table_schema = 'public'
-          AND table_name = 'trip_settlements'
-          AND column_name = 'net_expense_usd'
+          AND table_name = 'budget_categories'
+          AND column_name = 'participant_user_id'
       ) AS at_head
   `);
   const hasCore = sentinelRes.rows[0]?.has_core === true;

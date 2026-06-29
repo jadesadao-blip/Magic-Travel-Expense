@@ -531,9 +531,50 @@ async function main() {
   await run("idx export_logs.user_id", `CREATE INDEX IF NOT EXISTS "export_logs_user_id_idx" ON "export_logs" USING btree ("user_id")`);
   await run("idx export_logs.exported_at", `CREATE INDEX IF NOT EXISTS "export_logs_exported_at_idx" ON "export_logs" USING btree ("exported_at")`);
 
+  // ── migration 0009 — users.needs_profile_update ─────────────────────────────
+
+  await run("users.needs_profile_update column", `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "needs_profile_update" boolean NOT NULL DEFAULT false`);
+
   // ── migration 0010 — export_logs.format ─────────────────────────────────────
 
   await run("export_logs format column", `ALTER TABLE "export_logs" ADD COLUMN IF NOT EXISTS "format" text DEFAULT 'EXCEL' NOT NULL`);
+
+  // ── migration 0011 — users.first_name / last_name / nick_name ───────────────
+
+  await run("users.first_name column", `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "first_name" text`);
+  await run("users.last_name column", `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "last_name" text`);
+  await run("users.nick_name column", `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "nick_name" text`);
+
+  // ── migration 0012 — trips.start_reminder_sent_at / end_reminder_sent_at ────
+
+  await run("trips.start_reminder_sent_at column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "start_reminder_sent_at" timestamp with time zone`);
+  await run("trips.end_reminder_sent_at column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "end_reminder_sent_at" timestamp with time zone`);
+
+  // ── migration 0013 — activities table + daily_expenses.activity_id ───────────
+
+  await run("activities table", `
+    CREATE TABLE IF NOT EXISTS "activities" (
+      "id" serial PRIMARY KEY NOT NULL,
+      "trip_id" integer NOT NULL,
+      "name" text NOT NULL,
+      "planned_amount" double precision,
+      "created_at" timestamp with time zone DEFAULT now() NOT NULL
+    )
+  `);
+  await run("activities fk trip_id", `
+    DO $$ BEGIN
+      ALTER TABLE "activities" ADD CONSTRAINT "activities_trip_id_trips_id_fk"
+        FOREIGN KEY ("trip_id") REFERENCES "public"."trips"("id") ON DELETE cascade ON UPDATE no action;
+    EXCEPTION WHEN duplicate_object THEN null; END $$
+  `);
+  await run("idx activities.trip_id", `CREATE INDEX IF NOT EXISTS "activities_trip_id_idx" ON "activities" USING btree ("trip_id")`);
+  await run("daily_expenses.activity_id column", `ALTER TABLE "daily_expenses" ADD COLUMN IF NOT EXISTS "activity_id" integer`);
+  await run("daily_expenses fk activity_id", `
+    DO $$ BEGIN
+      ALTER TABLE "daily_expenses" ADD CONSTRAINT "daily_expenses_activity_id_activities_id_fk"
+        FOREIGN KEY ("activity_id") REFERENCES "public"."activities"("id") ON DELETE set null ON UPDATE no action;
+    EXCEPTION WHEN duplicate_object THEN null; END $$
+  `);
 
   // ── migration 0014 — budget_categories.participant_user_id ──────────────────
   // Stable per-participant FK for per-person budget rows (flight/visa/transport).
