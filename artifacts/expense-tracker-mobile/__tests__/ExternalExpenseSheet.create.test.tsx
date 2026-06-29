@@ -27,6 +27,7 @@
  *   ✓ the max-attachments guard alerts and never requests an upload URL
  *   ✓ a denied camera permission alerts and never launches the camera
  *   ✓ two simultaneous gallery uploads at count=4 result in exactly 5 attachments (race-guard)
+ *   ✓ two simultaneous camera uploads at count=4 result in exactly 5 attachments (race-guard)
  */
 
 // ── mock variables (names start with "mock" so jest hoisting allows them) ─────
@@ -594,5 +595,56 @@ describe("ExternalExpenseSheet — create", () => {
     // No fetch call beyond the first two (file-read + signed PUT) should
     // have occurred — the second gallery pick never reached the fetch stage.
     expect((globalThis as unknown as { fetch: jest.Mock }).fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("two simultaneous camera uploads at count=4 result in exactly 5 attachments (race-guard)", async () => {
+    // The camera path (openCamera) shares the same uploadAsset() function as
+    // the gallery path, so the ref guard should protect it identically. This
+    // test pins that behaviour so a future refactor that duplicates the guard
+    // outside uploadAsset can't silently regress the camera path.
+
+    // Start at 4 existing attachments — one slot remaining before the cap.
+    const tree = renderEditSheetWithAttachments(4);
+
+    // Provide fetch stubs for exactly one successful upload pipeline
+    // (file read → blob + signed PUT). The second upload is blocked by the
+    // ref guard before it ever calls fetch, so only two stubs are needed.
+    (globalThis as { fetch: unknown }).fetch = jest
+      .fn()
+      .mockResolvedValueOnce({ blob: async () => ({ size: 512 }) })
+      .mockResolvedValueOnce({ ok: true });
+
+    mockRequestUpload.mockResolvedValue({
+      uploadURL: "https://storage/put",
+      objectPath: "obj/new-race-cam.jpg",
+    });
+
+    // Fire both camera presses without awaiting between them so both
+    // openCamera() calls race into uploadAsset() before React state has had
+    // a chance to update — the exact scenario the ref guard handles. Because
+    // the sheet opened with 4 attachments (slotIndex 4, not 0), wasEmpty is
+    // false, so neither call auto-scans — keeping this focused on the guard.
+    const onPress = tree.root.findByProps({ testID: "external-scan-receipt" })
+      .props.onPress as () => Promise<void>;
+
+    await act(async () => {
+      const p1 = onPress();
+      const p2 = onPress();
+      await Promise.all([p1, p2]);
+      await flushPromises();
+    });
+
+    // Only the first upload should have gone through — exactly 1 upload URL
+    // was requested, so exactly 1 new attachment was added. Starting count
+    // was 4, so the final count is 4 + 1 = 5 (not 4 + 2 = 6).
+    expect(mockRequestUpload).toHaveBeenCalledTimes(1);
+    // The ref guard must have fired the "max attachments" alert for the
+    // second call, confirming it was blocked before any network work began.
+    expect(mockShowAlert).toHaveBeenCalledWith(t.maxAttachments(5));
+    // No fetch call beyond the first two (file-read + signed PUT) should
+    // have occurred — the second camera capture never reached the fetch stage.
+    expect((globalThis as { fetch: jest.Mock }).fetch).toHaveBeenCalledTimes(2);
+    // The scan must never run on this path — the new slot is not the first.
+    expect(mockScanReceipt).not.toHaveBeenCalled();
   });
 });
