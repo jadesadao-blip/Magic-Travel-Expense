@@ -58,6 +58,7 @@ const state = vi.hoisted(() => ({
     activitiesTable: [] as Row[],
     dailyExpensesTable: [] as Row[],
     attachmentsTable: [] as Row[],
+    usersTable: [] as Row[],
   } as Record<string, Row[]>,
   seq: {} as Record<string, number>,
   // Upload object paths that should be treated as missing from storage (no
@@ -283,8 +284,17 @@ vi.mock("@workspace/db", () => {
       _where: null as any,
       _order: [] as any[],
       _group: null as any[] | null,
+      _joins: [] as any[],
       from(t: any) {
         builder._table = t;
+        return builder;
+      },
+      innerJoin(t: any, on: any) {
+        builder._joins.push({ table: t, on, kind: "inner" });
+        return builder;
+      },
+      leftJoin(t: any, on: any) {
+        builder._joins.push({ table: t, on, kind: "left" });
         return builder;
       },
       where(c: any) {
@@ -301,9 +311,45 @@ vi.mock("@workspace/db", () => {
       },
       _run() {
         const name: string = builder._table.__name;
-        let rows = (state.store[name] ?? []).filter((r) =>
-          matchRow(r, builder._where),
-        );
+        let rows: Row[] = (state.store[name] ?? []).map((r) => ({ ...r }));
+        // Apply joins. Only the equi-join shape the external routes use is
+        // modeled: `on` is eq(leftCol, rightCol). Each joined row carries the
+        // joined table's non-conflicting columns (so a flat `where` like
+        // usersTable.department still matches) plus `{ [tableName]: row }`
+        // handles so `.then(rows => rows.map(r => r.<table>))` keeps working.
+        // drizzle keys joined rows by the *SQL* table name (e.g. `r.trips`),
+        // not the JS descriptor name (`tripsTable`); our descriptors are named
+        // "<sqlName>Table", so strip the suffix to expose the key route code
+        // actually reads.
+        const sqlKey = (n: string) => n.replace(/Table$/, "");
+        const baseKey = sqlKey(name);
+        for (const j of builder._joins) {
+          const joinName: string = j.table.__name;
+          const joinKey = sqlKey(joinName);
+          const leftCol: string = j.on.col.__col;
+          const rightCol: string = j.on.val.__col;
+          const joinRows: Row[] = state.store[joinName] ?? [];
+          const out: Row[] = [];
+          for (const base of rows) {
+            const baseRow: Row = base[baseKey] ?? base;
+            const match = joinRows.find(
+              (jr) => baseRow[leftCol] === jr[rightCol],
+            );
+            if (!match) {
+              if (j.kind === "left") out.push({ ...base, [joinKey]: null });
+              continue;
+            }
+            const combined: Row = { ...base };
+            for (const k of Object.keys(match)) {
+              if (!(k in combined)) combined[k] = match[k];
+            }
+            combined[baseKey] = baseRow;
+            combined[joinKey] = match;
+            out.push(combined);
+          }
+          rows = out;
+        }
+        rows = rows.filter((r) => matchRow(r, builder._where));
         rows = applyOrder(rows, builder._order);
         if (builder._group) {
           return aggregate(name, rows, projection ?? {}, builder._group);
@@ -311,12 +357,14 @@ vi.mock("@workspace/db", () => {
         if (projection) return rows.map((r) => projectRow(r, projection));
         return rows.map((r) => ({ ...r }));
       },
-      then(resolve: (v: unknown) => void, reject?: (e: unknown) => void) {
-        try {
-          resolve(builder._run());
-        } catch (e) {
-          reject?.(e);
-        }
+      then(
+        resolve?: (v: unknown) => unknown,
+        reject?: (e: unknown) => unknown,
+      ) {
+        // Return a real promise so route code that chains `.then(rows => ...)`
+        // (e.g. the LIST endpoint unwrapping `r.trips` from a join) receives
+        // the mapped value instead of undefined.
+        return new Promise((res) => res(builder._run())).then(resolve, reject);
       },
     };
     return builder;
@@ -394,6 +442,7 @@ vi.mock("@workspace/db", () => {
     tripCollaboratorsTable: makeTable("tripCollaboratorsTable", [
       "tripId",
       "userId",
+      "role",
     ]),
     activitiesTable: makeTable("activitiesTable", ["id", "tripId"]),
     dailyExpensesTable: makeTable("dailyExpensesTable", [
@@ -411,7 +460,7 @@ vi.mock("@workspace/db", () => {
     ]),
 
     budgetCategoriesTable: {},
-    usersTable: {},
+    usersTable: makeTable("usersTable", ["id", "department"]),
     tripTemplatesTable: {},
     employeeLevelsTable: {},
     masterCategoriesTable: {},
@@ -450,6 +499,9 @@ function asExternal() {
     email: null,
     department: EXTERNAL_DEPT,
   };
+  // Seed the owner's user row so the LIST endpoint's innerJoin on
+  // usersTable.department (EXTERNAL_DEPT filter) resolves.
+  state.store.usersTable = [{ id: 1, department: EXTERNAL_DEPT }];
 }
 
 function asEmployee() {
@@ -461,6 +513,27 @@ function asEmployee() {
     email: null,
     department: "ການເງິນ",
   };
+  state.store.usersTable = [{ id: 1, department: "ການເງິນ" }];
+}
+
+// Switch to a *different* user (id 2) who is only a VIEW-only collaborator on
+// the given plan. Exercises the new per-trip permission gate: view-only callers
+// can read but every mutation must be rejected with 403.
+function asViewer(tripId: number) {
+  state.appUser = {
+    id: 2,
+    role: "EMPLOYEE",
+    clerkUserId: "viewer_clerk_user",
+    fullName: "Viewer Collaborator",
+    email: null,
+    department: "ການເງິນ",
+  };
+  state.store.usersTable = [{ id: 2, department: "ການເງິນ" }];
+  state.store.tripCollaboratorsTable.push({
+    tripId,
+    userId: 2,
+    role: "VIEWER",
+  });
 }
 
 const VALID_TRIP = {
@@ -490,6 +563,7 @@ describe("external-user trip flow", () => {
     state.store.activitiesTable = [];
     state.store.dailyExpensesTable = [];
     state.store.attachmentsTable = [];
+    state.store.usersTable = [];
     state.seq = {};
     state.missingObjects.clear();
     state.deletedObjects = [];
@@ -497,10 +571,11 @@ describe("external-user trip flow", () => {
   });
 
   // -------------------------------------------------------------------------
-  // Isolation: employees are rejected
+  // Access model: CREATE stays external-only; LIST is owner-or-collaborator
+  // (plan sharing dropped the blanket requireExternal gate from LIST).
   // -------------------------------------------------------------------------
 
-  describe("requireExternal gate", () => {
+  describe("external access gate", () => {
     it("rejects a non-external (employee) account from creating an external trip", async () => {
       asEmployee();
       const res = await request(app).post("/api/external/trips").send(VALID_TRIP);
@@ -508,10 +583,15 @@ describe("external-user trip flow", () => {
       expect(state.store.tripsTable).toHaveLength(0);
     });
 
-    it("rejects a non-external account from listing external trips", async () => {
+    it("lets a non-external account list (only their shared external plans)", async () => {
       asEmployee();
       const res = await request(app).get("/api/external/trips");
-      expect(res.status).toBe(403);
+      // Plan sharing dropped the requireExternal gate on LIST so employee
+      // collaborators can reach shared external plans. With no shares seeded,
+      // the EXTERNAL_DEPT owner filter leaves the employee with an empty list
+      // (their own per-diem trips never appear here).
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual([]);
     });
 
     it("allows an external account through the gate", async () => {
@@ -910,9 +990,9 @@ describe("external-user trip flow", () => {
       expect(after.amountLak).toBe(250000);
     });
 
-    it("rejects a non-external (employee) account with 403", async () => {
+    it("rejects a view-only collaborator with 403", async () => {
       const tripId = await createTrip();
-      asEmployee();
+      asViewer(tripId);
       const res = await request(app)
         .patch(`/api/external/trips/${tripId}`)
         .send({ exchangeRates: [{ currency: "USD", rate: 21000 }] });
@@ -986,9 +1066,9 @@ describe("external-user trip flow", () => {
       return { tripId, expense: state.store.dailyExpensesTable[0] };
     }
 
-    it("rejects a non-external (employee) account", async () => {
-      const { expense } = await seedExpense();
-      asEmployee();
+    it("rejects a view-only collaborator", async () => {
+      const { tripId, expense } = await seedExpense();
+      asViewer(tripId);
       const res = await request(app)
         .patch(`/api/external/expenses/${expense.id}`)
         .send({ amountPaid: 25 });
@@ -1370,9 +1450,9 @@ describe("external-user trip flow", () => {
       return { tripId, expense: state.store.dailyExpensesTable[0] };
     }
 
-    it("rejects a non-external (employee) account", async () => {
-      const { expense } = await seedExpense();
-      asEmployee();
+    it("rejects a view-only collaborator", async () => {
+      const { tripId, expense } = await seedExpense();
+      asViewer(tripId);
       const res = await request(app).delete(
         `/api/external/expenses/${expense.id}`,
       );
@@ -1515,10 +1595,10 @@ describe("external-user trip flow", () => {
       return create.body.id as number;
     }
 
-    it("rejects a non-external (employee) account", async () => {
-      await seedTrip();
+    it("rejects a view-only collaborator", async () => {
+      const tripId = await seedTrip();
       const activity = state.store.activitiesTable[0];
-      asEmployee();
+      asViewer(tripId);
       const res = await request(app)
         .patch(`/api/external/activities/${activity.id}`)
         .send({ name: "Hacked" });
@@ -1577,10 +1657,13 @@ describe("external-user trip flow", () => {
   // -------------------------------------------------------------------------
 
   describe("DELETE /api/external/activities/:activityId", () => {
-    it("rejects a non-external (employee) account", async () => {
-      await request(app).post("/api/external/trips").send(VALID_TRIP);
+    it("rejects a view-only collaborator", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
       const activity = state.store.activitiesTable[0];
-      asEmployee();
+      asViewer(tripId);
       const res = await request(app).delete(
         `/api/external/activities/${activity.id}`,
       );
