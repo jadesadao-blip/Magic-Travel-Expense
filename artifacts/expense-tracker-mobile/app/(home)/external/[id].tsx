@@ -77,8 +77,19 @@ export default function ExternalTripDetail() {
   // Exchange rate editor state
   const [ratesModalOpen, setRatesModalOpen] = useState(false);
   const [draftRates, setDraftRates] = useState<ExternalExchangeRate[]>([]);
+  const [draftRateInputs, setDraftRateInputs] = useState<Record<string, string>>({});
   const [newCurrency, setNewCurrency] = useState("");
   const [newRate, setNewRate] = useState("");
+
+  function isRateStringValid(s: string): boolean {
+    if (!s.trim()) return false;
+    const n = Number(s.replace(/,/g, ""));
+    return Number.isFinite(n) && n > 0;
+  }
+
+  const hasInvalidRate = draftRates.some(
+    (r) => !isRateStringValid(draftRateInputs[r.currency] ?? ""),
+  );
 
   async function refresh() {
     await queryClient.invalidateQueries({
@@ -90,7 +101,11 @@ export default function ExternalTripDetail() {
   }
 
   function openRatesModal(currentRates: ExternalExchangeRate[]) {
-    setDraftRates(currentRates.map((r) => ({ ...r })));
+    const rates = currentRates.map((r) => ({ ...r }));
+    setDraftRates(rates);
+    setDraftRateInputs(
+      Object.fromEntries(rates.map((r) => [r.currency, String(r.rate)])),
+    );
     setNewCurrency("");
     setNewRate("");
     setRatesModalOpen(true);
@@ -98,9 +113,8 @@ export default function ExternalTripDetail() {
 
   function handleAddDraftRate() {
     const currency = newCurrency.trim().toUpperCase();
-    const rate = Number(newRate.replace(/,/g, ""));
     if (!currency) return;
-    if (!Number.isFinite(rate) || rate <= 0) {
+    if (!isRateStringValid(newRate)) {
       showAlert(t.errorTitle, t.invalidRate);
       return;
     }
@@ -108,16 +122,24 @@ export default function ExternalTripDetail() {
       showAlert(t.errorTitle, t.duplicateCurrency);
       return;
     }
+    const rate = Number(newRate.replace(/,/g, ""));
     setDraftRates((prev) => [...prev, { currency, rate }]);
+    setDraftRateInputs((prev) => ({ ...prev, [currency]: newRate }));
     setNewCurrency("");
     setNewRate("");
   }
 
   function handleRemoveDraftRate(currency: string) {
     setDraftRates((prev) => prev.filter((r) => r.currency !== currency));
+    setDraftRateInputs((prev) => {
+      const next = { ...prev };
+      delete next[currency];
+      return next;
+    });
   }
 
   function handleEditDraftRate(currency: string, value: string) {
+    setDraftRateInputs((prev) => ({ ...prev, [currency]: value }));
     const rate = Number(value.replace(/,/g, ""));
     setDraftRates((prev) =>
       prev.map((r) => (r.currency === currency ? { ...r, rate } : r)),
@@ -540,32 +562,50 @@ export default function ExternalTripDetail() {
                   {t.noRates}
                 </Text>
               )}
-              {draftRates.map((r) => (
-                <View key={r.currency} style={s.rateRow}>
-                  <Text style={s.rateCurrencyLabel}>{r.currency}</Text>
-                  <Text style={s.rateEquals}>1 {r.currency} =</Text>
-                  <TextInput
-                    style={[s.input, { flex: 1, height: 40 }]}
-                    value={r.rate === 0 ? "" : String(r.rate)}
-                    onChangeText={(v) =>
-                      handleEditDraftRate(r.currency, v.replace(/[^0-9.]/g, ""))
-                    }
-                    keyboardType="decimal-pad"
-                    placeholder={t.ratePlaceholder}
-                    placeholderTextColor={colors.mutedForeground}
-                    testID={`external-rate-input-${r.currency}`}
-                  />
-                  <Text style={s.rateKipLabel}>₭</Text>
-                  <Pressable
-                    style={s.iconAction}
-                    onPress={() => handleRemoveDraftRate(r.currency)}
-                    hitSlop={6}
-                    testID={`external-remove-rate-${r.currency}`}
-                  >
-                    <Feather name="trash-2" size={15} color={colors.destructive} />
-                  </Pressable>
-                </View>
-              ))}
+              {draftRates.map((r) => {
+                const rawInput = draftRateInputs[r.currency] ?? "";
+                const fieldInvalid = !isRateStringValid(rawInput);
+                return (
+                  <View key={r.currency}>
+                    <View style={s.rateRow}>
+                      <Text style={s.rateCurrencyLabel}>{r.currency}</Text>
+                      <Text style={s.rateEquals}>1 {r.currency} =</Text>
+                      <TextInput
+                        style={[
+                          s.input,
+                          { flex: 1, height: 40 },
+                          fieldInvalid && { borderColor: colors.destructive },
+                        ]}
+                        value={rawInput}
+                        onChangeText={(v) =>
+                          handleEditDraftRate(r.currency, v.replace(/[^0-9.]/g, ""))
+                        }
+                        keyboardType="decimal-pad"
+                        placeholder={t.ratePlaceholder}
+                        placeholderTextColor={colors.mutedForeground}
+                        testID={`external-rate-input-${r.currency}`}
+                      />
+                      <Text style={s.rateKipLabel}>₭</Text>
+                      <Pressable
+                        style={s.iconAction}
+                        onPress={() => handleRemoveDraftRate(r.currency)}
+                        hitSlop={6}
+                        testID={`external-remove-rate-${r.currency}`}
+                      >
+                        <Feather name="trash-2" size={15} color={colors.destructive} />
+                      </Pressable>
+                    </View>
+                    {fieldInvalid && (
+                      <Text
+                        style={s.rateError}
+                        testID={`external-rate-error-${r.currency}`}
+                      >
+                        {t.invalidRate}
+                      </Text>
+                    )}
+                  </View>
+                );
+              })}
             </ScrollView>
 
             {/* Add new rate */}
@@ -613,10 +653,10 @@ export default function ExternalTripDetail() {
                 style={({ pressed }) => [
                   s.saveRatesBtn,
                   pressed && { opacity: 0.9 },
-                  savingRates && { opacity: 0.6 },
+                  (savingRates || hasInvalidRate) && { opacity: 0.5 },
                 ]}
                 onPress={handleSaveRates}
-                disabled={savingRates}
+                disabled={savingRates || hasInvalidRate}
                 testID="external-save-rates"
               >
                 <Text style={s.saveRatesBtnText}>
@@ -901,6 +941,13 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontFamily: "NotoSansLao_400Regular",
       fontSize: 13,
       color: colors.mutedForeground,
+    },
+    rateError: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.destructive,
+      paddingLeft: 4,
+      paddingBottom: 4,
     },
     addRateRow: {
       flexDirection: "row",

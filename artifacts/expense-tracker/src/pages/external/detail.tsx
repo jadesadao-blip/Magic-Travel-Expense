@@ -82,8 +82,15 @@ export default function ExternalTripDetail() {
   // Exchange rate editor state
   const [ratesDialogOpen, setRatesDialogOpen] = useState(false);
   const [draftRates, setDraftRates] = useState<ExternalExchangeRate[]>([]);
+  const [draftRateInputs, setDraftRateInputs] = useState<Record<string, string>>({});
   const [newCurrency, setNewCurrency] = useState("");
   const [newRate, setNewRate] = useState("");
+
+  function isRateStringValid(s: string): boolean {
+    if (!s.trim()) return false;
+    const n = Number(s.replace(/,/g, ""));
+    return Number.isFinite(n) && n > 0;
+  }
 
   async function refresh() {
     await qc.invalidateQueries({ queryKey: getGetExternalTripQueryKey(tripId) });
@@ -91,7 +98,11 @@ export default function ExternalTripDetail() {
   }
 
   function openRatesDialog(currentRates: ExternalExchangeRate[]) {
-    setDraftRates(currentRates.map((r) => ({ ...r })));
+    const rates = currentRates.map((r) => ({ ...r }));
+    setDraftRates(rates);
+    setDraftRateInputs(
+      Object.fromEntries(rates.map((r) => [r.currency, String(r.rate)])),
+    );
     setNewCurrency("");
     setNewRate("");
     setRatesDialogOpen(true);
@@ -99,9 +110,8 @@ export default function ExternalTripDetail() {
 
   function handleAddDraftRate() {
     const currency = newCurrency.trim().toUpperCase();
-    const rate = Number(newRate.replace(/,/g, ""));
     if (!currency) return;
-    if (!Number.isFinite(rate) || rate <= 0) {
+    if (!isRateStringValid(newRate)) {
       toast({ variant: "destructive", title: "ອັດຕາຕ້ອງຫຼາຍກວ່າ 0" });
       return;
     }
@@ -109,16 +119,24 @@ export default function ExternalTripDetail() {
       toast({ variant: "destructive", title: "ສະກຸນເງິນນີ້ມີຢູ່ແລ້ວ" });
       return;
     }
+    const rate = Number(newRate.replace(/,/g, ""));
     setDraftRates((prev) => [...prev, { currency, rate }]);
+    setDraftRateInputs((prev) => ({ ...prev, [currency]: newRate }));
     setNewCurrency("");
     setNewRate("");
   }
 
   function handleRemoveDraftRate(currency: string) {
     setDraftRates((prev) => prev.filter((r) => r.currency !== currency));
+    setDraftRateInputs((prev) => {
+      const next = { ...prev };
+      delete next[currency];
+      return next;
+    });
   }
 
   function handleEditDraftRate(currency: string, value: string) {
+    setDraftRateInputs((prev) => ({ ...prev, [currency]: value }));
     const rate = Number(value.replace(/,/g, ""));
     setDraftRates((prev) =>
       prev.map((r) => (r.currency === currency ? { ...r, rate } : r)),
@@ -529,37 +547,51 @@ export default function ExternalTripDetail() {
                 ຍັງບໍ່ມີອັດຕາ
               </p>
             )}
-            {draftRates.map((r) => (
-              <div key={r.currency} className="flex items-center gap-2">
-                <span className="w-16 shrink-0 text-sm font-medium">
-                  {r.currency}
-                </span>
-                <span className="text-xs text-muted-foreground shrink-0">
-                  1 {r.currency} =
-                </span>
-                <Input
-                  value={r.rate === 0 ? "" : String(r.rate)}
-                  onChange={(e) =>
-                    handleEditDraftRate(
-                      r.currency,
-                      e.target.value.replace(/[^0-9.]/g, ""),
-                    )
-                  }
-                  inputMode="decimal"
-                  placeholder="ອັດຕາ"
-                  className="flex-1 h-9"
-                  data-testid={`input-rate-${r.currency}`}
-                />
-                <span className="text-xs text-muted-foreground shrink-0">₭</span>
-                <button
-                  onClick={() => handleRemoveDraftRate(r.currency)}
-                  data-testid={`button-remove-rate-${r.currency}`}
-                  className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ))}
+            {draftRates.map((r) => {
+              const rawInput = draftRateInputs[r.currency] ?? "";
+              const fieldInvalid = !isRateStringValid(rawInput);
+              return (
+                <div key={r.currency} className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="w-16 shrink-0 text-sm font-medium">
+                      {r.currency}
+                    </span>
+                    <span className="text-xs text-muted-foreground shrink-0">
+                      1 {r.currency} =
+                    </span>
+                    <Input
+                      value={rawInput}
+                      onChange={(e) =>
+                        handleEditDraftRate(
+                          r.currency,
+                          e.target.value.replace(/[^0-9.]/g, ""),
+                        )
+                      }
+                      inputMode="decimal"
+                      placeholder="ອັດຕາ"
+                      className={`flex-1 h-9 ${fieldInvalid ? "border-destructive focus-visible:ring-destructive" : ""}`}
+                      data-testid={`input-rate-${r.currency}`}
+                    />
+                    <span className="text-xs text-muted-foreground shrink-0">₭</span>
+                    <button
+                      onClick={() => handleRemoveDraftRate(r.currency)}
+                      data-testid={`button-remove-rate-${r.currency}`}
+                      className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  {fieldInvalid && (
+                    <p
+                      className="text-xs text-destructive pl-[88px]"
+                      data-testid={`error-rate-${r.currency}`}
+                    >
+                      ອັດຕາຕ້ອງຫຼາຍກວ່າ 0
+                    </p>
+                  )}
+                </div>
+              );
+            })}
 
             {/* Add new rate row */}
             <div className="flex items-center gap-2 border-t border-border pt-3">
@@ -610,7 +642,12 @@ export default function ExternalTripDetail() {
             </button>
             <button
               onClick={handleSaveRates}
-              disabled={updateTrip.isPending}
+              disabled={
+                updateTrip.isPending ||
+                draftRates.some(
+                  (r) => !isRateStringValid(draftRateInputs[r.currency] ?? ""),
+                )
+              }
               data-testid="button-save-rates"
               className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-bold hover:bg-primary/90 transition-all disabled:opacity-50"
             >
