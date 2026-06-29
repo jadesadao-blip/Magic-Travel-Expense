@@ -12,6 +12,9 @@
  *   ✓ the kip total reflects amount × exchange rate
  *   ✓ saving creates the expense with the typed payload + trip id
  *   ✓ saving invalidates the trip + list caches and closes the sheet
+ *   ✓ a successful scan fills amount, currency, derived rate, and date
+ *   ✓ the kip total reflects the scanned amount × derived rate
+ *   ✓ the merchant fills the category only when it is empty (no overwrite)
  *   ✓ missing category blocks the create call (validation)
  *   ✓ a create failure alerts and keeps the sheet open (no caches invalidated)
  *   ✓ a failed upload alerts and clears the busy/uploading state (submit re-enabled)
@@ -208,6 +211,11 @@ function typeText(tree: ReactTestRenderer, testID: string, value: string) {
   act(() => onChangeText(value));
 }
 
+// Reads the current `value` prop off a TextInput by testID.
+function inputValue(tree: ReactTestRenderer, testID: string): string {
+  return tree.root.findByProps({ testID }).props.value as string;
+}
+
 async function pressAsync(tree: ReactTestRenderer, testID: string) {
   const onPress = tree.root.findByProps({ testID }).props.onPress as () => void;
   await act(async () => {
@@ -362,6 +370,61 @@ describe("ExternalExpenseSheet — create", () => {
     expect(mockShowAlert).toHaveBeenCalledWith(t.maxAttachments(5));
     expect(mockRequestUpload).not.toHaveBeenCalled();
     expect(mockScanReceipt).not.toHaveBeenCalled();
+  });
+
+  it("fills amount, currency, rate, and date from a successful scan", async () => {
+    // Camera path uploads the first attachment (wasEmpty) then auto-scans it.
+    mockFetchOk();
+    mockScanReceipt.mockResolvedValueOnce({
+      amount: 250,
+      currency: "thb",
+      date: "2026-03-15",
+    });
+    const tree = renderSheet();
+
+    await pressAsync(tree, "external-scan-receipt");
+
+    // The scanned amount + date land on the form…
+    expect(inputValue(tree, "external-input-amount")).toBe("250");
+    expect(inputValue(tree, "external-input-date")).toBe("2026-03-15");
+    // …the returned currency (case-insensitive) is applied, which re-derives
+    // the exchange rate from the trip's rates (THB → 600).
+    expect(inputValue(tree, "external-input-rate")).toBe("600");
+  });
+
+  it("reflects the scanned amount × derived rate in the kip total", async () => {
+    mockFetchOk();
+    mockScanReceipt.mockResolvedValueOnce({ amount: 250, currency: "thb" });
+    const tree = renderSheet();
+
+    await pressAsync(tree, "external-scan-receipt");
+
+    // 250 × 600 = 150,000 kip
+    expect(totalText(tree)).toContain("150,000");
+  });
+
+  it("fills the category from the merchant only when it is empty", async () => {
+    mockFetchOk();
+    mockScanReceipt.mockResolvedValueOnce({ merchant: "Starbucks" });
+    const tree = renderSheet();
+
+    await pressAsync(tree, "external-scan-receipt");
+
+    expect(inputValue(tree, "external-input-category")).toBe("Starbucks");
+  });
+
+  it("does not overwrite a category the user already typed when scanning", async () => {
+    mockFetchOk();
+    mockScanReceipt.mockResolvedValueOnce({ merchant: "Starbucks" });
+    const tree = renderSheet();
+
+    // The user has already typed a category before scanning…
+    typeText(tree, "external-input-category", "Coffee");
+
+    await pressAsync(tree, "external-scan-receipt");
+
+    // …so the scanned merchant must not clobber it.
+    expect(inputValue(tree, "external-input-category")).toBe("Coffee");
   });
 
   it("alerts and never launches the camera when permission is denied", async () => {
