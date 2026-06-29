@@ -314,15 +314,60 @@ function HomeRedirect() {
         <Redirect to="/dashboard" />
       </Show>
       <Show when="signed-out">
-        <div className="min-h-screen flex flex-col items-center justify-center bg-background p-6 text-center">
-          <img src="/logo.png" alt="Magic Travel Expense Manager" className="h-20 w-20 rounded-2xl mb-6" />
-          <h1 className="text-3xl font-bold text-foreground mb-4">Magic Travel Expense Manager</h1>
-          <p className="text-muted-foreground max-w-sm mb-8 leading-relaxed">
-            {t.app.landing.tagline}
-          </p>
-          <a href={`${basePath}/sign-in`} className="bg-primary text-primary-foreground hover:bg-primary/90 px-8 py-3 rounded-full font-bold shadow-md transition-all active:scale-95">
-            {t.app.landing.signIn}
-          </a>
+        <div className="min-h-screen flex flex-col bg-background">
+          {/* Top bar */}
+          <div className="flex items-center justify-between px-6 py-4 border-b border-border/40">
+            <div className="flex items-center gap-3">
+              <img src="/logo.png" alt="AIDC" className="h-8 w-8 rounded-lg" />
+              <span className="text-sm font-semibold text-foreground tracking-wide">AIDC</span>
+            </div>
+            <a
+              href={`${basePath}/sign-in`}
+              className="text-xs font-semibold text-muted-foreground hover:text-primary transition-colors"
+            >
+              {t.app.landing.signIn}
+            </a>
+          </div>
+
+          {/* Hero */}
+          <div className="flex-1 flex flex-col items-center justify-center px-6 py-16 text-center">
+            {/* Glow ring */}
+            <div className="relative mb-8">
+              <div className="absolute inset-0 rounded-3xl bg-primary/20 blur-2xl scale-125" />
+              <img
+                src="/logo.png"
+                alt="Magic Travel Expense Manager"
+                className="relative h-28 w-28 rounded-3xl shadow-2xl border border-primary/30"
+              />
+            </div>
+
+            <div className="space-y-3 mb-10 max-w-xs">
+              <p className="text-xs font-semibold uppercase tracking-widest text-primary">
+                AIDC · ລະບົບການເດີນທາງ
+              </p>
+              <h1 className="text-3xl font-bold text-foreground leading-tight">
+                Magic Travel<br />Expense Manager
+              </h1>
+              <p className="text-sm text-muted-foreground leading-relaxed">
+                {t.app.landing.tagline}
+              </p>
+            </div>
+
+            <a
+              href={`${basePath}/sign-in`}
+              className="inline-flex items-center gap-2 bg-primary text-black font-bold px-10 py-3.5 rounded-full shadow-lg hover:bg-primary/90 transition-all active:scale-95 text-sm"
+            >
+              {t.app.landing.signIn}
+            </a>
+          </div>
+
+          {/* Footer */}
+          <div className="px-6 py-4 text-center border-t border-border/40">
+            <p className="text-[10px] text-muted-foreground/60">
+              © {new Date().getFullYear()} AIDC · Agricultural & Infrastructure Development Company
+            </p>
+          </div>
+
           {DevTestUserPanel && (
             <React.Suspense fallback={null}>
               <DevTestUserPanel />

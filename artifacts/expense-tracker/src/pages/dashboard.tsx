@@ -48,6 +48,42 @@ const CHART_COLORS = [
   "#F59E0B", "#EF4444", "#06B6D4", "#F97316",
 ];
 
+const CATEGORY_EN: Record<string, string> = {
+  "ຄ່າປ່ຽນໄປ-ກັບ": "Round-trip airfare",
+  "ຄ່າປີ້ຍົນໄປ-ກັບ": "Round-trip airfare",
+  "ອັດຕາກິນຊອງພະນັກງານ": "Meal allowance",
+  "ອັດຕາກິນຂອງພະນັກງານ": "Meal allowance",
+  "ຄ່າທີ່ພັກ": "Accommodation",
+  "ຄ່າທີ່ພັກ ຂອງພະນັກງານ": "Employee accommodation",
+  "ກຸ້ມແຮ": "Reserve cash",
+  "ຕຸ້ມແຮ": "Reserve cash",
+  "ເງິນແຮ": "Reserve cash",
+  "ຄ່າວີຊາ": "Visa fee",
+  "ຄ່າຮັບຮອງ": "VIP reception",
+  "ຄ່າຮັບຮອງ/ການທ່ອງທ່ຽວ": "VIP reception / tourism",
+  "ຄ່າເດີນທາງ": "Transport",
+  "ຄ່າລົດ": "Vehicle",
+  "ຄ່າອາຫານ": "Meals",
+  "ຄ່າໂທລະສັບ": "Phone",
+  "ຄ່າໃຊ້ຈ່າຍອື່ນໆ": "Other expenses",
+  "ອື່ນໆ": "Others",
+};
+
+function translateCategoryName(name: string, lang: string): string {
+  if (lang !== "en") return name;
+  if (CATEGORY_EN[name]) return CATEGORY_EN[name];
+  const catMatch = name.match(/^ໝວດ\s+(.+)$/);
+  if (catMatch) return `Category ${catMatch[1]}`;
+  const prefixMatch = name.match(/^([IVX]+\.\s*)(.+)$/);
+  if (prefixMatch) {
+    const translated = CATEGORY_EN[prefixMatch[2]];
+    if (translated) return `${prefixMatch[1]}${translated}`;
+    const innerCat = prefixMatch[2].match(/^ໝວດ\s+(.+)$/);
+    if (innerCat) return `${prefixMatch[1]}Category ${innerCat[1]}`;
+  }
+  return name;
+}
+
 type PersonalAnalytics = {
   ytdTotal: number;
   monthly: { month: number; total: number }[];
@@ -551,7 +587,7 @@ export default function Dashboard() {
                     {companyAnalytics.categories.slice(0, 6).map((cat, i) => (
                       <div key={cat.categoryName} className="flex items-center gap-1.5">
                         <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: CHART_COLORS[i % CHART_COLORS.length] }} />
-                        <span className="text-[10px] text-muted-foreground truncate flex-1">{cat.categoryName}</span>
+                        <span className="text-[10px] text-muted-foreground truncate flex-1">{translateCategoryName(cat.categoryName, lang)}</span>
                         <span className="text-[10px] font-num font-bold tabular-nums shrink-0">{cat.pct}%</span>
                       </div>
                     ))}
@@ -663,7 +699,7 @@ export default function Dashboard() {
                   <div key={cat.categoryName} className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: CHART_COLORS[i % CHART_COLORS.length] }} />
-                      <span className="text-xs text-muted-foreground truncate">{cat.categoryName}</span>
+                      <span className="text-xs text-muted-foreground truncate">{translateCategoryName(cat.categoryName, lang)}</span>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="text-[10px] font-num text-muted-foreground">{cat.pct}%</span>
@@ -781,7 +817,7 @@ export default function Dashboard() {
                               : "bg-primary/10 text-primary"
                           }`}>
                             {trip.topCategory.over && <AlertTriangle className="w-3 h-3 shrink-0" />}
-                            <span className="text-[10px] font-semibold truncate">{trip.topCategory.categoryName}</span>
+                            <span className="text-[10px] font-semibold truncate">{translateCategoryName(trip.topCategory.categoryName, lang)}</span>
                             <span className="text-[10px] font-num font-bold tabular-nums shrink-0">{trip.topCategory.pct}%</span>
                           </div>
                         )}
