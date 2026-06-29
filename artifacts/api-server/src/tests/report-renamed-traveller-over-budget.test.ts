@@ -146,7 +146,7 @@ vi.mock("../lib/logger", () => ({
 // ---------------------------------------------------------------------------
 
 import { buildTripReportModel, type SectionGroup } from "../lib/reportModel";
-import { isOverBudget } from "../lib/budgetOverage";
+import { isOverBudget } from "@workspace/budget";
 import { logger } from "../lib/logger";
 
 // ---------------------------------------------------------------------------

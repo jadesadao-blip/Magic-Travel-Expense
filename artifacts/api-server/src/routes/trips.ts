@@ -78,7 +78,7 @@ import {
   buildParticipantUserIdResolver,
   toFiniteNumber,
 } from "../lib/tripData";
-import { computeBudgetSummary } from "../lib/budgetOverage";
+import { computeBudgetSummary } from "@workspace/budget";
 
 const router: IRouter = Router();
 

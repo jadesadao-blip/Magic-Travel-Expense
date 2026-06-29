@@ -14,7 +14,7 @@ import {
   computeBudgetWarning,
   computeBudgetSummary,
   isOverBudget,
-} from "../lib/budgetOverage";
+} from "../index";
 
 // ---------------------------------------------------------------------------
 // isOverBudget — relative rounding tolerance

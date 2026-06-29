@@ -11,7 +11,7 @@ import {
 } from "@workspace/db";
 import { isExpenseDateOutsideRange } from "./dateValidation";
 import { logger } from "./logger";
-import { isOverBudget } from "./budgetOverage";
+import { isOverBudget } from "@workspace/budget";
 
 type ExchangeRates = { currency: string; rate: number }[];
 

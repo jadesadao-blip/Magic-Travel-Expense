@@ -137,7 +137,7 @@ vi.mock("../lib/logger", () => ({
 // ---------------------------------------------------------------------------
 
 import { spentByCategories } from "../lib/tripData";
-import { isOverBudget, computeBudgetSummary } from "../lib/budgetOverage";
+import { isOverBudget, computeBudgetSummary } from "@workspace/budget";
 import { logger } from "../lib/logger";
 
 // ---------------------------------------------------------------------------

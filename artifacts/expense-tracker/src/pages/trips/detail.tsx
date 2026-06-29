@@ -73,7 +73,7 @@ import { Input } from "@/components/ui/input";
 import { categoryLabel } from "@/lib/utils";
 import { storageUrl } from "@/lib/storage";
 import { formatParticipantName } from "@/lib/participantName";
-import { isOverBudget } from "@/lib/budgetOverage";
+import { isOverBudget } from "@workspace/budget";
 import ExpenseEntryModal from "@/components/ExpenseEntryModal";
 import TripLedgerCard from "@/components/TripLedgerCard";
 import EditExpenseModal from "@/components/EditExpenseModal";

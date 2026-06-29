@@ -281,7 +281,7 @@ vi.mock("../lib/notifications", () => ({
   createNotification: vi.fn(),
 }));
 
-vi.mock("../lib/budgetOverage", () => ({
+vi.mock("@workspace/budget", () => ({
   computeBudgetSummary: vi.fn(),
 }));
 

@@ -1,3 +1,14 @@
+/**
+ * Shared over-budget rule — the single source of truth for both the API server
+ * and the web client.
+ *
+ * The over-budget tolerance + `isOverBudget` helper used to be defined twice:
+ * once in the server and once in the web client, kept in sync only by a parity
+ * test. When the two drifted, a category could read "over budget" (ເກີນງົບ) in
+ * the UI but not in the report (or vice versa). This package is the one copy
+ * both sides import, so the rule can only ever change in a single place.
+ */
+
 export type BudgetWarningRow = {
   subItem: string | null;
   allocatedLak: number;
@@ -54,9 +65,6 @@ export type CategoryBudgetRowInput = {
  * rounding differences can leave the actual a few LAK above the allocation and
  * falsely trip the "over budget" (ເກີນງົບ) flag. A small relative tolerance
  * absorbs that rounding gap without masking a genuine overspend.
- *
- * Must stay in sync with the web client's identical helper in
- * `artifacts/expense-tracker/src/pages/trips/detail.tsx`.
  */
 export const OVER_BUDGET_TOLERANCE = 0.01; // 1%
 

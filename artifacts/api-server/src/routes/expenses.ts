@@ -29,7 +29,7 @@ import {
   spentByCategories,
   type AttachmentRow,
 } from "../lib/tripData";
-import { computeBudgetWarning } from "../lib/budgetOverage";
+import { computeBudgetWarning } from "@workspace/budget";
 import { validateExpenseDate } from "../lib/dateValidation";
 import { calculateSplit, type SplitDetail } from "../lib/roomSplit";
 import {
@@ -388,7 +388,7 @@ router.post(
 
     type ResponseBody = typeof serialized & {
       warning?: { code: string };
-      budgetWarning?: import("../lib/budgetOverage").BudgetWarning;
+      budgetWarning?: import("@workspace/budget").BudgetWarning;
     };
     const responseBody: ResponseBody = serialized;
 
@@ -648,7 +648,7 @@ router.patch(
 
     type PatchResponseBody = typeof patchParsed & {
       warning?: { code: string };
-      budgetWarning?: import("../lib/budgetOverage").BudgetWarning;
+      budgetWarning?: import("@workspace/budget").BudgetWarning;
     };
     const patchResponseBody: PatchResponseBody = { ...patchParsed };
 

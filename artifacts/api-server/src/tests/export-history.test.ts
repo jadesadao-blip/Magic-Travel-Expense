@@ -129,7 +129,7 @@ vi.mock("../lib/tripData", () => ({
   lakRate: () => 1,
 }));
 
-vi.mock("../lib/budgetOverage", () => ({
+vi.mock("@workspace/budget", () => ({
   computeBudgetSummary: () => ({ categories: [] }),
 }));
 
