@@ -32,6 +32,7 @@ vi.mock("@workspace/api-client-react", () => ({
   useGetCurrentUser: (...args: unknown[]) => mockUseGetCurrentUser(...args),
   getGetCurrentUserQueryKey: () => ["currentUser"],
   getListTripsQueryKey: () => ["trips"],
+  useListExternalTrips: () => ({ data: undefined }),
   useTransitionTripStatus: () => ({
     mutate: mockMutate,
     isPending: false,

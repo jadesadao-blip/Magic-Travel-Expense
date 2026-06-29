@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useGetCurrentUser } from "@workspace/api-client-react";
 import NotificationBell from "./NotificationBell";
+import LanguageToggle from "@/components/LanguageToggle";
 import { allNavItems } from "@/config/adminNavItems";
 import { useI18n } from "@/i18n";
 import type { Strings } from "@/i18n";
@@ -75,6 +76,7 @@ export default function AdminTopBar({ onToggleMobile }: AdminTopBarProps) {
       </div>
 
       <div className="ml-auto flex items-center gap-1">
+        <LanguageToggle />
         <NotificationBell />
 
         {/* Avatar dropdown */}

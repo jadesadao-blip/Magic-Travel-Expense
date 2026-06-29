@@ -250,6 +250,12 @@
 }
 
 @layer base {
+  html {
+    /* Slightly larger root so all rem-based (Tailwind) sizes scale up.
+       Default is 16px; 17px is a modest ~6% bump. */
+    font-size: 17px;
+  }
+
   * {
     @apply border-border;
   }
