@@ -12,6 +12,7 @@ import {
   MSG_RECORD_NOT_FOUND,
   MSG_PER_DIEM_CLOSED_TRIP,
 } from "../lib/messages";
+import { msg } from "../lib/locale";
 
 const router: IRouter = Router();
 
@@ -33,7 +34,7 @@ router.get("/trips/:tripId/per-diem", requireAuth, async (req, res): Promise<voi
 
   const trip = await loadTrip(tripId);
   if (!trip) {
-    res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
+    res.status(404).json({ error: msg(req, MSG_TRIP_NOT_FOUND) });
     return;
   }
 
@@ -86,7 +87,7 @@ router.post("/trips/:tripId/per-diem/generate", requireAuth, async (req, res): P
 
   const trip = await loadTrip(tripId);
   if (!trip) {
-    res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
+    res.status(404).json({ error: msg(req, MSG_TRIP_NOT_FOUND) });
     return;
   }
 
@@ -103,7 +104,7 @@ router.post("/trips/:tripId/per-diem/generate", requireAuth, async (req, res): P
 
   const CLOSED_STATUSES = ["CLEARED", "APPROVED"] as const;
   if (CLOSED_STATUSES.includes(trip.status as typeof CLOSED_STATUSES[number])) {
-    res.status(409).json({ error: MSG_PER_DIEM_CLOSED_TRIP.lo });
+    res.status(409).json({ error: msg(req, MSG_PER_DIEM_CLOSED_TRIP) });
     return;
   }
 
@@ -126,13 +127,13 @@ router.patch("/per-diem/:recordId", requireAuth, async (req, res): Promise<void>
     .limit(1);
 
   if (!existing) {
-    res.status(404).json({ error: MSG_RECORD_NOT_FOUND.lo });
+    res.status(404).json({ error: msg(req, MSG_RECORD_NOT_FOUND) });
     return;
   }
 
   const trip = await loadTrip(existing.tripId);
   if (!trip) {
-    res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
+    res.status(404).json({ error: msg(req, MSG_TRIP_NOT_FOUND) });
     return;
   }
 
@@ -180,13 +181,13 @@ router.delete("/per-diem/:recordId", requireAuth, async (req, res): Promise<void
     .limit(1);
 
   if (!existing) {
-    res.status(404).json({ error: MSG_RECORD_NOT_FOUND.lo });
+    res.status(404).json({ error: msg(req, MSG_RECORD_NOT_FOUND) });
     return;
   }
 
   const trip = await loadTrip(existing.tripId);
   if (!trip) {
-    res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
+    res.status(404).json({ error: msg(req, MSG_TRIP_NOT_FOUND) });
     return;
   }
 

@@ -37,6 +37,7 @@ import {
   MSG_PER_DIEM_AUTO_DELETE_FORBIDDEN,
   MSG_NO_BILL_REMARK_REQUIRED,
 } from "../lib/messages";
+import { msg } from "../lib/locale";
 import { toDateOnly } from "../lib/dates";
 import {
   serializeExpense,
@@ -176,7 +177,7 @@ router.get(
     }
     const trip = await loadTrip(params.data.tripId);
     if (!trip) {
-      res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
+      res.status(404).json({ error: msg(req, MSG_TRIP_NOT_FOUND) });
       return;
     }
     const user = req.appUser!;
@@ -252,7 +253,7 @@ router.post(
     const data = parsed.data;
     const trip = await loadTrip(params.data.tripId);
     if (!trip) {
-      res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
+      res.status(404).json({ error: msg(req, MSG_TRIP_NOT_FOUND) });
       return;
     }
     const createUser = req.appUser!;
@@ -265,13 +266,13 @@ router.post(
     // Fix 4 — Status Mutation Lock (bypassed for SUPER_ADMIN)
     if (LOCKED_STATUSES.includes(trip.status) && !isSuperAdmin(req.appUser!)) {
       res.status(403).json({
-        error: `${MSG_EXPENSE_LOCKED_ADD.lo} ${trip.status}`,
+        error: `${msg(req, MSG_EXPENSE_LOCKED_ADD)} ${trip.status}`,
       });
       return;
     }
 
     if (activeTripLocks.has(trip.id)) {
-      res.status(409).json({ code: "CONCURRENT_LOCK", error: MSG_CONCURRENT_REQUEST.lo });
+      res.status(409).json({ code: "CONCURRENT_LOCK", error: msg(req, MSG_CONCURRENT_REQUEST) });
       return;
     }
     activeTripLocks.add(trip.id);
@@ -279,7 +280,7 @@ router.post(
 
     // Fix 2 — Cross-Trip CategoryId Injection Guard
     if (!(await validateCategoryOwnership(data.categoryId, trip.id))) {
-      res.status(400).json({ error: MSG_INVALID_CATEGORY_ID.lo });
+      res.status(400).json({ error: msg(req, MSG_INVALID_CATEGORY_ID) });
       return;
     }
 
@@ -296,7 +297,7 @@ router.post(
         cat != null && cat.categoryName.toLowerCase().includes("ອັດຕາກິນ");
       if (isPerDiemCategory) {
         res.status(409).json({
-          error: MSG_PER_DIEM_AUTO_MANAGED.lo,
+          error: msg(req, MSG_PER_DIEM_AUTO_MANAGED),
         });
         return;
       }
@@ -312,7 +313,7 @@ router.post(
     if (data.isNoBill && (!data.remark || data.remark.trim() === "")) {
       res
         .status(422)
-        .json({ error: MSG_NO_BILL_REMARK_REQUIRED.lo });
+        .json({ error: msg(req, MSG_NO_BILL_REMARK_REQUIRED) });
       return;
     }
 
@@ -369,7 +370,7 @@ router.post(
     } catch (err) {
       const pgCode = (err as { code?: string })?.code;
       if (pgCode === "23505") {
-        res.status(409).json({ error: MSG_EXPENSE_ALREADY_SAVED.lo });
+        res.status(409).json({ error: msg(req, MSG_EXPENSE_ALREADY_SAVED) });
         return;
       }
       throw err;
@@ -468,7 +469,7 @@ router.patch(
       .from(dailyExpensesTable)
       .where(and(eq(dailyExpensesTable.id, params.data.expenseId), isNull(dailyExpensesTable.deletedAt)));
     if (!existing) {
-      res.status(404).json({ error: MSG_EXPENSE_NOT_FOUND.lo });
+      res.status(404).json({ error: msg(req, MSG_EXPENSE_NOT_FOUND) });
       return;
     }
     const trip = await loadTrip(existing.tripId);
@@ -484,20 +485,20 @@ router.patch(
       return;
     }
     if (canEditExpenses(patchRole) && patchRole !== "OWNER" && !patchIsRecorder && !canManageAllTrips(patchUser)) {
-      res.status(403).json({ error: MSG_EXPENSE_EDIT_OWN_ONLY.lo });
+      res.status(403).json({ error: msg(req, MSG_EXPENSE_EDIT_OWN_ONLY) });
       return;
     }
 
     // Fix 4 — Status Mutation Lock (bypassed for SUPER_ADMIN)
     if (LOCKED_STATUSES.includes(trip.status) && !isSuperAdmin(req.appUser!)) {
       res.status(403).json({
-        error: `${MSG_EXPENSE_LOCKED_EDIT.lo} ${trip.status}`,
+        error: `${msg(req, MSG_EXPENSE_LOCKED_EDIT)} ${trip.status}`,
       });
       return;
     }
 
     if (activeTripLocks.has(trip.id)) {
-      res.status(409).json({ code: "CONCURRENT_LOCK", error: MSG_CONCURRENT_REQUEST.lo });
+      res.status(409).json({ code: "CONCURRENT_LOCK", error: msg(req, MSG_CONCURRENT_REQUEST) });
       return;
     }
     activeTripLocks.add(trip.id);
@@ -506,7 +507,7 @@ router.patch(
     // Fix 2 — Cross-Trip CategoryId Injection Guard (only when categoryId is being changed)
     if (data.categoryId !== undefined) {
       if (!(await validateCategoryOwnership(data.categoryId, trip.id))) {
-        res.status(400).json({ error: MSG_INVALID_CATEGORY_ID.lo });
+        res.status(400).json({ error: msg(req, MSG_INVALID_CATEGORY_ID) });
         return;
       }
       // Block converting an expense into the auto-managed per-diem category.
@@ -518,7 +519,7 @@ router.patch(
           .limit(1);
         if (cat != null && cat.categoryName.toLowerCase().includes("ອັດຕາກິນ")) {
           res.status(409).json({
-            error: MSG_PER_DIEM_AUTO_MANAGED.lo,
+            error: msg(req, MSG_PER_DIEM_AUTO_MANAGED),
           });
           return;
         }
@@ -542,7 +543,7 @@ router.patch(
     if (nextIsNoBill && (!nextRemark || nextRemark.trim() === "")) {
       res
         .status(422)
-        .json({ error: MSG_NO_BILL_REMARK_REQUIRED.lo });
+        .json({ error: msg(req, MSG_NO_BILL_REMARK_REQUIRED) });
       return;
     }
 
@@ -721,7 +722,7 @@ router.delete(
       .from(dailyExpensesTable)
       .where(and(eq(dailyExpensesTable.id, params.data.expenseId), isNull(dailyExpensesTable.deletedAt)));
     if (!existing) {
-      res.status(404).json({ error: MSG_EXPENSE_NOT_FOUND.lo });
+      res.status(404).json({ error: msg(req, MSG_EXPENSE_NOT_FOUND) });
       return;
     }
     const trip = await loadTrip(existing.tripId);
@@ -734,7 +735,7 @@ router.delete(
     // Auto-generated per-diem rows are locked: only Finance/Admin may delete them.
     if (existing.isAutoGenerated && !canManageAllTrips(user)) {
       res.status(403).json({
-        error: MSG_PER_DIEM_AUTO_DELETE_FORBIDDEN.lo,
+        error: msg(req, MSG_PER_DIEM_AUTO_DELETE_FORBIDDEN),
       });
       return;
     }
@@ -748,13 +749,13 @@ router.delete(
       if (deleteRole === null) {
         res.status(403).json({ error: "Forbidden" });
       } else {
-        res.status(403).json({ error: MSG_EXPENSE_DELETE_OWN_ONLY.lo });
+        res.status(403).json({ error: msg(req, MSG_EXPENSE_DELETE_OWN_ONLY) });
       }
       return;
     }
     // Lock gate — ADMIN respects the lock; only SUPER_ADMIN may delete on a locked trip
     if (!statusOk && !isSuperAdmin(user)) {
-      res.status(403).json({ error: `${MSG_EXPENSE_LOCKED_DELETE.lo} ${trip.status}` });
+      res.status(403).json({ error: `${msg(req, MSG_EXPENSE_LOCKED_DELETE)} ${trip.status}` });
       return;
     }
 

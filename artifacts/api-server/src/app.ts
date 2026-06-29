@@ -7,6 +7,7 @@ import {
   clerkProxyMiddleware,
 } from "./middlewares/clerkProxyMiddleware";
 import router from "./routes";
+import { attachLocale } from "./lib/locale";
 import { logger } from "./lib/logger";
 import { ipLimiter } from "./lib/rateLimiters";
 import { getMigrationStatus } from "./lib/migrationStatus";
@@ -40,6 +41,8 @@ app.use(express.json({ limit: "25mb" }));
 app.use(express.urlencoded({ extended: true, limit: "25mb" }));
 
 app.use(clerkMiddleware());
+
+app.use(attachLocale);
 
 app.use(ipLimiter);
 

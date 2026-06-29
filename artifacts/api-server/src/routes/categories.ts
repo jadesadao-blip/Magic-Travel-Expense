@@ -21,6 +21,7 @@ import {
   MSG_TRIP_LOCKED,
   MSG_BUDGET_CATEGORY_NOT_FOUND,
 } from "../lib/messages";
+import { msg } from "../lib/locale";
 import type { User } from "@workspace/db";
 
 const router: IRouter = Router();
@@ -69,7 +70,7 @@ router.post(
     }
     const { result, exchangeRates } = await checkTripMutation(params.data.tripId, req.appUser!);
     if (result === "not_found") {
-      res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
+      res.status(404).json({ error: msg(req, MSG_TRIP_NOT_FOUND) });
       return;
     }
     if (result === "forbidden") {
@@ -77,7 +78,7 @@ router.post(
       return;
     }
     if (result === "locked") {
-      res.status(403).json({ error: MSG_TRIP_LOCKED.lo });
+      res.status(403).json({ error: msg(req, MSG_TRIP_LOCKED) });
       return;
     }
 
@@ -119,12 +120,12 @@ router.patch(
       .from(budgetCategoriesTable)
       .where(eq(budgetCategoriesTable.id, params.data.categoryId));
     if (!existing) {
-      res.status(404).json({ error: MSG_BUDGET_CATEGORY_NOT_FOUND.lo });
+      res.status(404).json({ error: msg(req, MSG_BUDGET_CATEGORY_NOT_FOUND) });
       return;
     }
     const { result, exchangeRates } = await checkTripMutation(existing.tripId, req.appUser!);
     if (result === "locked") {
-      res.status(403).json({ error: MSG_TRIP_LOCKED.lo });
+      res.status(403).json({ error: msg(req, MSG_TRIP_LOCKED) });
       return;
     }
     if (result !== "ok") {
@@ -160,12 +161,12 @@ router.delete(
       .from(budgetCategoriesTable)
       .where(eq(budgetCategoriesTable.id, params.data.categoryId));
     if (!existing) {
-      res.status(404).json({ error: MSG_BUDGET_CATEGORY_NOT_FOUND.lo });
+      res.status(404).json({ error: msg(req, MSG_BUDGET_CATEGORY_NOT_FOUND) });
       return;
     }
     const { result } = await checkTripMutation(existing.tripId, req.appUser!);
     if (result === "locked") {
-      res.status(403).json({ error: MSG_TRIP_LOCKED.lo });
+      res.status(403).json({ error: msg(req, MSG_TRIP_LOCKED) });
       return;
     }
     if (result !== "ok") {

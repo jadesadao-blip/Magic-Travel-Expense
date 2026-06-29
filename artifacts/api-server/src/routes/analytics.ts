@@ -9,6 +9,7 @@ import {
 } from "@workspace/db";
 import { requireAuth } from "../lib/auth";
 import { MSG_REQUIRE_MANAGER_OR_ADMIN } from "../lib/messages";
+import { msg } from "../lib/locale";
 
 function requireManagerOrAdmin(
   req: Request,
@@ -17,7 +18,7 @@ function requireManagerOrAdmin(
 ): void {
   const role = req.appUser?.role;
   if (role !== "PRESIDENT" && role !== "ADMIN" && role !== "SUPER_ADMIN") {
-    res.status(403).json({ error: MSG_REQUIRE_MANAGER_OR_ADMIN.lo });
+    res.status(403).json({ error: msg(req, MSG_REQUIRE_MANAGER_OR_ADMIN) });
     return;
   }
   next();

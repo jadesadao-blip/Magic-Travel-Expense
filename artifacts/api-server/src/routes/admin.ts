@@ -12,13 +12,14 @@ import {
   MSG_REQUIRE_SUPER_ADMIN_ROLE,
   MSG_TRIP_IDS_REQUIRED,
 } from "../lib/messages";
+import { msg } from "../lib/locale";
 
 const router: IRouter = Router();
 
 function requireAdmin(req: Request, res: Response, next: NextFunction): void {
   const role = req.appUser?.role;
   if (role !== "ADMIN" && role !== "SUPER_ADMIN") {
-    res.status(403).json({ error: MSG_REQUIRE_ADMIN_ROLE.lo });
+    res.status(403).json({ error: msg(req, MSG_REQUIRE_ADMIN_ROLE) });
     return;
   }
   next();
@@ -27,7 +28,7 @@ function requireAdmin(req: Request, res: Response, next: NextFunction): void {
 function requireSuperAdmin(req: Request, res: Response, next: NextFunction): void {
   const role = req.appUser?.role;
   if (role !== "SUPER_ADMIN") {
-    res.status(403).json({ error: MSG_REQUIRE_SUPER_ADMIN_ROLE.lo });
+    res.status(403).json({ error: msg(req, MSG_REQUIRE_SUPER_ADMIN_ROLE) });
     return;
   }
   next();
@@ -107,7 +108,7 @@ router.post(
       .where(and(eq(tripsTable.id, tripId), isNotNull(tripsTable.deletedAt)));
 
     if (!trip) {
-      res.status(404).json({ error: MSG_TRIP_NOT_FOUND_OR_NOT_DELETED.lo });
+      res.status(404).json({ error: msg(req, MSG_TRIP_NOT_FOUND_OR_NOT_DELETED) });
       return;
     }
 
@@ -147,7 +148,7 @@ router.post(
       .where(and(eq(dailyExpensesTable.id, expenseId), isNotNull(dailyExpensesTable.deletedAt)));
 
     if (!expense) {
-      res.status(404).json({ error: MSG_EXPENSE_NOT_FOUND_OR_NOT_DELETED.lo });
+      res.status(404).json({ error: msg(req, MSG_EXPENSE_NOT_FOUND_OR_NOT_DELETED) });
       return;
     }
 
@@ -173,7 +174,7 @@ router.delete(
       tripIds.length === 0 ||
       tripIds.some((id) => typeof id !== "number" || !Number.isInteger(id))
     ) {
-      res.status(400).json({ error: MSG_TRIP_IDS_REQUIRED.lo });
+      res.status(400).json({ error: msg(req, MSG_TRIP_IDS_REQUIRED) });
       return;
     }
     const ids = tripIds as number[];
@@ -256,7 +257,7 @@ router.post(
   async (req: Request, res: Response): Promise<void> => {
     const to = (req.body as { to?: unknown })?.to;
     if (typeof to !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
-      res.status(400).json({ error: MSG_INVALID_EMAIL_ADDRESS.lo });
+      res.status(400).json({ error: msg(req, MSG_INVALID_EMAIL_ADDRESS) });
       return;
     }
     const sent = await sendTestEmail(to);
@@ -265,7 +266,7 @@ router.post(
     } else {
       res.status(502).json({
         success: false,
-        error: MSG_EMAIL_SEND_FAILED.lo,
+        error: msg(req, MSG_EMAIL_SEND_FAILED),
       });
     }
   },

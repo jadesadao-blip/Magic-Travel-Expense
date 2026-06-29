@@ -8,6 +8,7 @@ import {
   MSG_ADVANCE_CASH_ALREADY_SAVED,
   MSG_LINE_ITEM_NOT_FOUND,
 } from "../lib/messages";
+import { msg } from "../lib/locale";
 
 const router: IRouter = Router();
 
@@ -60,7 +61,7 @@ router.get(
       .from(tripsTable)
       .where(eq(tripsTable.id, tripId));
     if (!trip) {
-      res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
+      res.status(404).json({ error: msg(req, MSG_TRIP_NOT_FOUND) });
       return;
     }
     if (!canViewAdvanceCash(user, trip, user.id)) {
@@ -118,11 +119,11 @@ router.post(
       .from(tripsTable)
       .where(eq(tripsTable.id, tripId));
     if (!trip) {
-      res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
+      res.status(404).json({ error: msg(req, MSG_TRIP_NOT_FOUND) });
       return;
     }
     if (trip.status !== "ACTIVE" && trip.status !== "APPROVED") {
-      res.status(400).json({ error: MSG_ADVANCE_CASH_ACTIVE_OR_APPROVED_ONLY.lo });
+      res.status(400).json({ error: msg(req, MSG_ADVANCE_CASH_ACTIVE_OR_APPROVED_ONLY) });
       return;
     }
 
@@ -187,7 +188,7 @@ router.post(
     } catch (err) {
       const pgCode = (err as { code?: string })?.code;
       if (pgCode === "23505") {
-        res.status(409).json({ error: MSG_ADVANCE_CASH_ALREADY_SAVED.lo });
+        res.status(409).json({ error: msg(req, MSG_ADVANCE_CASH_ALREADY_SAVED) });
         return;
       }
       throw err;
@@ -239,7 +240,7 @@ router.delete(
       .from(tripsTable)
       .where(eq(tripsTable.id, tripId));
     if (!trip) {
-      res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
+      res.status(404).json({ error: msg(req, MSG_TRIP_NOT_FOUND) });
       return;
     }
 
@@ -254,7 +255,7 @@ router.delete(
       .returning({ id: advanceCashRecordsTable.id });
 
     if (!deleted) {
-      res.status(404).json({ error: MSG_LINE_ITEM_NOT_FOUND.lo });
+      res.status(404).json({ error: msg(req, MSG_LINE_ITEM_NOT_FOUND) });
       return;
     }
 

@@ -25,13 +25,14 @@ import {
   MSG_ACCOUNT_CREATION_FAILED,
   MSG_PASSWORD_MIN_LENGTH,
 } from "../lib/messages";
+import { msg } from "../lib/locale";
 import { isExternalUser } from "../constants/external";
 import { ObjectStorageService, ObjectNotFoundError, parseUploadOwnerId } from "../lib/objectStorage";
 
 function requireAdmin(req: Request, res: Response, next: NextFunction): void {
   const role = req.appUser?.role;
   if (role !== "ADMIN" && role !== "SUPER_ADMIN") {
-    res.status(403).json({ error: MSG_ADMIN_ONLY.lo });
+    res.status(403).json({ error: msg(req, MSG_ADMIN_ONLY) });
     return;
   }
   next();
@@ -264,7 +265,7 @@ router.post("/admin/users/create", requireAuth, requireAdmin, async (req: Reques
     return;
   }
   if (typeof password !== "string" || password.length < 8) {
-    res.status(400).json({ error: MSG_PASSWORD_MIN_LENGTH.lo });
+    res.status(400).json({ error: msg(req, MSG_PASSWORD_MIN_LENGTH) });
     return;
   }
   // Compose fullName from first + last when provided; otherwise fall back to the
@@ -298,7 +299,7 @@ router.post("/admin/users/create", requireAuth, requireAdmin, async (req: Reques
       ? ["EMPLOYEE", "PRESIDENT", "FINANCE", "ADMIN", "SUPER_ADMIN"]
       : ["EMPLOYEE", "PRESIDENT", "FINANCE"];
   if (typeof role !== "string" || !allowedRoles.includes(role)) {
-    res.status(403).json({ error: MSG_CANNOT_CREATE_ROLE.lo });
+    res.status(403).json({ error: msg(req, MSG_CANNOT_CREATE_ROLE) });
     return;
   }
   const levelId = employeeLevelId == null ? null : Number(employeeLevelId);
@@ -314,7 +315,7 @@ router.post("/admin/users/create", requireAuth, requireAdmin, async (req: Reques
     .from(usersTable)
     .where(ilike(usersTable.email, normalizedEmail));
   if (existingDb) {
-    res.status(409).json({ error: MSG_EMAIL_ALREADY_EXISTS.lo });
+    res.status(409).json({ error: msg(req, MSG_EMAIL_ALREADY_EXISTS) });
     return;
   }
 
@@ -343,11 +344,11 @@ router.post("/admin/users/create", requireAuth, requireAdmin, async (req: Reques
       const firstErr = clerkErr.errors?.[0];
       const code = firstErr?.code ?? "";
       if (code.includes("taken") || code.includes("duplicate")) {
-        res.status(409).json({ error: MSG_EMAIL_ALREADY_EXISTS_IN_CLERK.lo });
+        res.status(409).json({ error: msg(req, MSG_EMAIL_ALREADY_EXISTS_IN_CLERK) });
       } else if (code.includes("password") || code.includes("pwned") || code.includes("weak")) {
-        res.status(400).json({ error: firstErr?.longMessage ?? firstErr?.message ?? MSG_PASSWORD_REJECTED.lo });
+        res.status(400).json({ error: firstErr?.longMessage ?? firstErr?.message ?? msg(req, MSG_PASSWORD_REJECTED) });
       } else {
-        res.status(400).json({ error: firstErr?.longMessage ?? firstErr?.message ?? MSG_ACCOUNT_CREATION_FAILED.lo });
+        res.status(400).json({ error: firstErr?.longMessage ?? firstErr?.message ?? msg(req, MSG_ACCOUNT_CREATION_FAILED) });
       }
       return;
     }
@@ -409,7 +410,7 @@ router.post("/admin/users/create", requireAuth, requireAdmin, async (req: Reques
 
 router.post("/admin/users", requireAuth, requireAdmin, async (req: Request, res: Response): Promise<void> => {
   if (req.appUser!.role !== "SUPER_ADMIN") {
-    res.status(403).json({ error: MSG_SUPER_ADMIN_ONLY.lo });
+    res.status(403).json({ error: msg(req, MSG_SUPER_ADMIN_ONLY) });
     return;
   }
   const { fullName, email, role, employeeLevelId } = req.body as {
@@ -442,7 +443,7 @@ router.post("/admin/users", requireAuth, requireAdmin, async (req: Request, res:
     .from(usersTable)
     .where(ilike(usersTable.email, email.trim()));
   if (existing) {
-    res.status(409).json({ error: MSG_EMAIL_ALREADY_EXISTS.lo });
+    res.status(409).json({ error: msg(req, MSG_EMAIL_ALREADY_EXISTS) });
     return;
   }
   const provisionalClerkId = `__provisioned_${randomUUID()}`;
@@ -617,7 +618,7 @@ router.patch(
       ? ["EMPLOYEE", "PRESIDENT", "FINANCE", "ADMIN", "SUPER_ADMIN"]
       : ["EMPLOYEE", "PRESIDENT", "FINANCE"];
     if (typeof role !== "string" || !allowedSet.includes(role)) {
-      res.status(403).json({ error: MSG_CANNOT_ASSIGN_ROLE.lo });
+      res.status(403).json({ error: msg(req, MSG_CANNOT_ASSIGN_ROLE) });
       return;
     }
     if (role !== "ADMIN" && role !== "SUPER_ADMIN") {
@@ -664,7 +665,7 @@ router.patch(
   requireAdmin,
   async (req: Request, res: Response): Promise<void> => {
     if (req.appUser!.role !== "SUPER_ADMIN") {
-      res.status(403).json({ error: MSG_SUPER_ADMIN_ONLY.lo });
+      res.status(403).json({ error: msg(req, MSG_SUPER_ADMIN_ONLY) });
       return;
     }
     const userId = Number(req.params.userId);
@@ -751,7 +752,7 @@ router.patch(
         .from(usersTable)
         .where(and(ilike(usersTable.email, normalizedEmail), ne(usersTable.id, userId)));
       if (dup) {
-        res.status(409).json({ error: MSG_EMAIL_ALREADY_EXISTS.lo });
+        res.status(409).json({ error: msg(req, MSG_EMAIL_ALREADY_EXISTS) });
         return;
       }
       updateData.email = normalizedEmail;
@@ -828,7 +829,7 @@ router.patch(
           ),
         );
       if (remaining.length === 0) {
-        res.status(409).json({ error: MSG_CANNOT_CHANGE_LAST_ADMIN.lo });
+        res.status(409).json({ error: msg(req, MSG_CANNOT_CHANGE_LAST_ADMIN) });
         return;
       }
     }
@@ -872,7 +873,7 @@ router.delete(
       return;
     }
     if (userId === req.appUser!.id) {
-      res.status(403).json({ error: MSG_CANNOT_DELETE_OWN_ACCOUNT.lo });
+      res.status(403).json({ error: msg(req, MSG_CANNOT_DELETE_OWN_ACCOUNT) });
       return;
     }
     const [target] = await db
@@ -880,7 +881,7 @@ router.delete(
       .from(usersTable)
       .where(eq(usersTable.id, userId));
     if (!target) {
-      res.status(404).json({ error: MSG_USER_NOT_FOUND.lo });
+      res.status(404).json({ error: msg(req, MSG_USER_NOT_FOUND) });
       return;
     }
     // Prevent deactivating the last admin/super-admin
@@ -894,7 +895,7 @@ router.delete(
         .from(usersTable)
         .where(and(eq(usersTable.role, "SUPER_ADMIN"), ne(usersTable.id, userId)));
       if (remainingAdmins.length === 0 && remainingSuperAdmins.length === 0) {
-        res.status(409).json({ error: MSG_CANNOT_DEACTIVATE_LAST_ADMIN.lo });
+        res.status(409).json({ error: msg(req, MSG_CANNOT_DEACTIVATE_LAST_ADMIN) });
         return;
       }
     }

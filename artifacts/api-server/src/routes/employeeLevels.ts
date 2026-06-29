@@ -3,11 +3,12 @@ import { eq, asc } from "drizzle-orm";
 import { db, employeeLevelsTable, usersTable } from "@workspace/db";
 import { requireAuth } from "../lib/auth";
 import { MSG_ADMIN_ONLY } from "../lib/messages";
+import { msg } from "../lib/locale";
 
 function requireAdmin(req: Request, res: Response, next: NextFunction): void {
   const role = req.appUser?.role;
   if (role !== "ADMIN" && role !== "SUPER_ADMIN") {
-    res.status(403).json({ error: MSG_ADMIN_ONLY.lo });
+    res.status(403).json({ error: msg(req, MSG_ADMIN_ONLY) });
     return;
   }
   next();

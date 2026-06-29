@@ -11,13 +11,14 @@ import {
   MSG_INVALID_DATA,
   MSG_ADMIN_ONLY,
 } from "../lib/messages";
+import { msg } from "../lib/locale";
 
 const router: IRouter = Router();
 
 function requireAdminOrSuperAdmin(req: Request, res: Response, next: NextFunction): void {
   const role = req.appUser?.role;
   if (role !== "ADMIN" && role !== "SUPER_ADMIN") {
-    res.status(403).json({ error: MSG_ADMIN_ONLY.lo });
+    res.status(403).json({ error: msg(req, MSG_ADMIN_ONLY) });
     return;
   }
   next();
@@ -111,7 +112,7 @@ async function patchOverseasAllowance(req: Request, res: Response): Promise<void
     .where(eq(overseasAllowancesTable.id, id))
     .returning();
   if (!updated) {
-    res.status(404).json({ error: MSG_RECORD_NOT_FOUND.lo });
+    res.status(404).json({ error: msg(req, MSG_RECORD_NOT_FOUND) });
     return;
   }
   res.json(updated);
@@ -134,7 +135,7 @@ async function lookupOverseasAllowance(req: Request, res: Response): Promise<voi
     .where(and(eq(overseasAllowancesTable.country, country.trim()), eq(overseasAllowancesTable.level, lvl)))
     .limit(1);
   if (!row) {
-    res.status(404).json({ error: MSG_RECORD_NOT_FOUND.lo });
+    res.status(404).json({ error: msg(req, MSG_RECORD_NOT_FOUND) });
     return;
   }
   res.json(row);
@@ -151,7 +152,7 @@ async function deleteOverseasAllowance(req: Request, res: Response): Promise<voi
     .where(eq(overseasAllowancesTable.id, id))
     .returning({ id: overseasAllowancesTable.id });
   if (!deleted) {
-    res.status(404).json({ error: MSG_RECORD_NOT_FOUND.lo });
+    res.status(404).json({ error: msg(req, MSG_RECORD_NOT_FOUND) });
     return;
   }
   res.sendStatus(204);
@@ -174,7 +175,7 @@ router.put(
     const id = Number(req.params.id);
     const { mealRate } = req.body as { mealRate?: unknown };
     if (isNaN(id) || typeof mealRate !== "number" || mealRate < 0) {
-      res.status(400).json({ error: MSG_INVALID_DATA.lo });
+      res.status(400).json({ error: msg(req, MSG_INVALID_DATA) });
       return;
     }
     const [updated] = await db
@@ -183,7 +184,7 @@ router.put(
       .where(eq(overseasAllowancesTable.id, id))
       .returning();
     if (!updated) {
-      res.status(404).json({ error: MSG_RECORD_NOT_FOUND.lo });
+      res.status(404).json({ error: msg(req, MSG_RECORD_NOT_FOUND) });
       return;
     }
     res.json(updated);
@@ -226,7 +227,7 @@ router.put(
       perDiemRate < 0 ||
       accommodationRate < 0
     ) {
-      res.status(400).json({ error: MSG_INVALID_DATA.lo });
+      res.status(400).json({ error: msg(req, MSG_INVALID_DATA) });
       return;
     }
     const [updated] = await db
@@ -235,7 +236,7 @@ router.put(
       .where(eq(employeeLevelsTable.id, id))
       .returning();
     if (!updated) {
-      res.status(404).json({ error: MSG_RECORD_NOT_FOUND.lo });
+      res.status(404).json({ error: msg(req, MSG_RECORD_NOT_FOUND) });
       return;
     }
     res.json(updated);
@@ -313,8 +314,8 @@ router.get(
       }).from(usersTable).where(eq(usersTable.id, uid)).limit(1),
     ]);
 
-    if (!tripRow) { res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo }); return; }
-    if (!userRow) { res.status(404).json({ error: MSG_USER_NOT_FOUND.lo }); return; }
+    if (!tripRow) { res.status(404).json({ error: msg(req, MSG_TRIP_NOT_FOUND) }); return; }
+    if (!userRow) { res.status(404).json({ error: msg(req, MSG_USER_NOT_FOUND) }); return; }
 
     const [levelRow] = userRow.employeeLevelId
       ? await db.select().from(employeeLevelsTable).where(eq(employeeLevelsTable.id, userRow.employeeLevelId)).limit(1)
