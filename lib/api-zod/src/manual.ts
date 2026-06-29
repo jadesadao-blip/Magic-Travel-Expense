@@ -14,7 +14,7 @@ export const CreateTemplateBody = zod.object({
   categories: zod.array(
     zod.object({
       categoryName: zod.string().min(1),
-      allocatedAmount: zod.number(),
+      allocatedAmount: zod.number().finite(),
     }),
   ),
 });
@@ -33,7 +33,7 @@ export const UpdateTemplateBody = zod.object({
     .array(
       zod.object({
         categoryName: zod.string().min(1),
-        allocatedAmount: zod.number(),
+        allocatedAmount: zod.number().finite(),
       }),
     )
     .optional(),
@@ -100,12 +100,12 @@ export const SaveAsTemplateResponse = ListTemplatesResponseItem;
 
 const ExternalExchangeRate = zod.object({
   currency: zod.string().min(1),
-  rate: zod.number().positive(),
+  rate: zod.number().positive().finite(),
 });
 
 const ExternalActivityInput = zod.object({
   name: zod.string().min(1),
-  plannedAmount: zod.number().nonnegative().nullish(),
+  plannedAmount: zod.number().nonnegative().finite().nullish(),
 });
 
 export const CreateExternalTripBody = zod.object({
@@ -214,7 +214,7 @@ export const UpdateExternalActivityParams = zod.object({
 
 export const UpdateExternalActivityBody = zod.object({
   name: zod.string().min(1).optional(),
-  plannedAmount: zod.number().nonnegative().nullish(),
+  plannedAmount: zod.number().nonnegative().finite().nullish(),
 });
 
 export const DeleteExternalActivityParams = zod.object({
@@ -234,9 +234,9 @@ export const CreateExternalExpenseBody = zod.object({
   activityId: zod.number().nullish(),
   category: zod.string().min(1),
   expenseDate: zod.string().min(1),
-  amountPaid: zod.number().nonnegative(),
+  amountPaid: zod.number().nonnegative().finite(),
   currency: zod.string().min(1),
-  exchangeRate: zod.number().positive().optional(),
+  exchangeRate: zod.number().positive().finite().optional(),
   remark: zod.string().nullish(),
   attachments: zod.array(ExternalAttachmentInput).optional(),
 });
@@ -249,9 +249,9 @@ export const UpdateExternalExpenseBody = zod.object({
   activityId: zod.number().nullish(),
   category: zod.string().min(1).optional(),
   expenseDate: zod.string().min(1).optional(),
-  amountPaid: zod.number().nonnegative().optional(),
+  amountPaid: zod.number().nonnegative().finite().optional(),
   currency: zod.string().min(1).optional(),
-  exchangeRate: zod.number().positive().optional(),
+  exchangeRate: zod.number().positive().finite().optional(),
   remark: zod.string().nullish(),
   attachments: zod.array(ExternalAttachmentInput).optional(),
 });
