@@ -4,6 +4,7 @@ import path from "path";
 import { vitestWatcher } from "./lib/vitest-watcher";
 import { startOrphanPurgeScheduler, startCleanupOrphanedFilesScheduler, startAiJobsCleanupScheduler, startTripReminderScheduler } from "./lib/orphanPurgeScheduler";
 import { runStartupSeed, cleanupLegacyAdvanceCashCategories } from "./lib/startupSeed";
+import { reclaimDeletedReceipts } from "./lib/reclaimDeletedReceipts";
 import { runMigrations } from "./lib/runMigrations";
 import { getMigrationStatus } from "./lib/migrationStatus";
 
@@ -44,6 +45,13 @@ async function start() {
 
     // Seed reference data on every boot (idempotent — safe to re-run).
     void runStartupSeed();
+
+    // One-off (idempotent) backfill: reclaim receipt storage leaked by expenses
+    // soft-deleted before the per-delete cleanup fix. Runs post-listen so its
+    // storage I/O never delays the health check; non-fatal on failure.
+    void reclaimDeletedReceipts().catch((err) =>
+      logger.error({ err }, "Reclaim deleted receipts failed (non-fatal)"),
+    );
 
     // Start the recurring orphaned-upload cleanup job.
     startOrphanPurgeScheduler();

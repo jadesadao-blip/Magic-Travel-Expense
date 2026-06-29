@@ -71,3 +71,4 @@
 - [getCountryCode null fallback](getcountrycode-null-fallback.md) — unknown/domestic destinations return null (was slice(0,2)); overseas callers guard null, tripCode defaults `?? "LA"`; non-mocked domestic gen tests need NO overseas queue slot.
 - [Over-budget rule single source](over-budget-shared-lib.md) — OVER_BUDGET_TOLERANCE/isOverBudget + compute helpers live ONLY in @workspace/budget; server+web import it; no per-artifact copy, no parity test.
 - [Malformed expense amount guard](malformed-amount-guard.md) — amountLak/amountPaid are float8 (can hold NaN/Infinity); `Number(x)||0` misses Infinity; use toFiniteNumber from lib/tripData across summary+report aggregation.
+- [Reclaim leaked receipts guard ordering](reclaim-deleted-receipts.md) — delete soft-deleted-expense attachment rows BEFORE the freeDetachedReceipts reference check, or the guard spares everything and frees nothing.
