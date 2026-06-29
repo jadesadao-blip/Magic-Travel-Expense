@@ -33,12 +33,17 @@ const mockUpdateExpense = jest.fn().mockResolvedValue({});
 const mockInvalidateQueries = jest.fn().mockResolvedValue(undefined);
 const mockShowAlert = jest.fn();
 const mockOnClose = jest.fn();
+const mockRequestUpload = jest.fn();
+const mockScanReceipt = jest.fn();
+const mockRequestCameraPermissions = jest.fn();
+const mockLaunchCamera = jest.fn();
+const mockLaunchImageLibrary = jest.fn();
 
 // ── module mocks (must precede any component import) ──────────────────────────
 
 jest.mock("@workspace/api-client-react", () => ({
-  useScanReceipt: () => ({ mutateAsync: jest.fn() }),
-  useRequestUploadUrl: () => ({ mutateAsync: jest.fn() }),
+  useScanReceipt: () => ({ mutateAsync: mockScanReceipt }),
+  useRequestUploadUrl: () => ({ mutateAsync: mockRequestUpload }),
   useCreateExternalExpense: () => ({ mutateAsync: mockCreateExpense, isPending: false }),
   useUpdateExternalExpense: () => ({ mutateAsync: mockUpdateExpense, isPending: false }),
   getGetExternalTripQueryKey: (id: number) => ["external-trip", id],
@@ -54,9 +59,9 @@ jest.mock("react-native-safe-area-context", () => ({
 }));
 
 jest.mock("expo-image-picker", () => ({
-  requestCameraPermissionsAsync: jest.fn().mockResolvedValue({ granted: false }),
-  launchCameraAsync: jest.fn(),
-  launchImageLibraryAsync: jest.fn(),
+  requestCameraPermissionsAsync: (...a: unknown[]) => mockRequestCameraPermissions(...a),
+  launchCameraAsync: (...a: unknown[]) => mockLaunchCamera(...a),
+  launchImageLibraryAsync: (...a: unknown[]) => mockLaunchImageLibrary(...a),
 }));
 
 jest.mock("@/utils/alert", () => ({
@@ -229,6 +234,14 @@ function thumbnailUris(tree: ReactTestRenderer): string[] {
   return tree.root
     .findAllByType(Image)
     .map((n) => (n.props.source as { uri: string }).uri);
+}
+
+// Reads the `disabled` prop off the Save button — false means the sheet has
+// settled out of any busy (uploading/scanning/saving) state.
+function saveDisabled(tree: ReactTestRenderer): boolean {
+  return Boolean(
+    tree.root.findByProps({ testID: "external-save-expense" }).props.disabled,
+  );
 }
 
 // ── tests ─────────────────────────────────────────────────────────────────────
@@ -455,5 +468,114 @@ describe("ExternalExpenseSheet — edit attachments", () => {
       expenseId: 201,
       data: expect.objectContaining({ attachments: [] }),
     });
+  });
+});
+
+/**
+ * Receipt upload and scan failures must never fail silently in edit mode.
+ * These tests verify that:
+ *   • a failed upload shows the uploadFailed alert and does NOT add to the
+ *     pre-existing attachment list
+ *   • a failed scan shows the scanFailed alert and leaves the pre-filled
+ *     form fields (category, amount, date) exactly as they were
+ *   • attempting to attach a file when the sheet already holds MAX_ATTACHMENTS
+ *     shows the maxAttachments alert and never reaches the upload-URL request
+ */
+describe("ExternalExpenseSheet — edit receipt upload/scan failures", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    // Sensible defaults for each test; individual tests override as needed.
+    mockRequestCameraPermissions.mockResolvedValue({ granted: true });
+    mockLaunchCamera.mockResolvedValue({
+      canceled: false,
+      assets: [{ uri: "file://receipt.jpg", mimeType: "image/jpeg" }],
+    });
+    mockLaunchImageLibrary.mockResolvedValue({
+      canceled: false,
+      assets: [{ uri: "file://gallery.jpg", mimeType: "image/jpeg" }],
+    });
+    mockRequestUpload.mockResolvedValue({
+      uploadURL: "https://storage/put",
+      objectPath: "obj/uploaded.jpg",
+    });
+    mockScanReceipt.mockResolvedValue({});
+  });
+
+  // Mocks global fetch so uploadAsset can read the local file and PUT to the
+  // signed URL without hitting the network.
+  function mockFetchOk() {
+    (globalThis as { fetch: unknown }).fetch = jest
+      .fn()
+      .mockResolvedValueOnce({ blob: async () => ({ size: 512 }) })
+      .mockResolvedValueOnce({ ok: true });
+  }
+
+  it("shows uploadFailed alert and does not add an attachment when the upload rejects", async () => {
+    // Make the very first fetch (reading the local file) reject so uploadAsset
+    // falls straight into its catch block before touching the attachment list.
+    (globalThis as { fetch: unknown }).fetch = jest
+      .fn()
+      .mockRejectedValue(new Error("network"));
+
+    // existingExpense has no attachments; confirm none appear after the failure.
+    const tree = renderSheet(existingExpense);
+
+    await pressAsync(tree, "external-attach-file");
+
+    // The failure surfaces the upload-failed alert…
+    expect(mockShowAlert).toHaveBeenCalledWith(t.uploadFailed);
+    // …no upload URL is ever requested…
+    expect(mockRequestUpload).not.toHaveBeenCalled();
+    // …the attachment list remains empty (no phantom attachment added)…
+    expect(thumbnailUris(tree)).toHaveLength(0);
+    expect(removeButtons(tree)).toHaveLength(0);
+    // …and the busy/uploading state is cleared so Save is usable again.
+    expect(saveDisabled(tree)).toBe(false);
+  });
+
+  it("shows scanFailed alert and leaves pre-filled fields untouched when the scan rejects", async () => {
+    // Upload succeeds (camera path scans the first attachment automatically)
+    // but the scan request rejects, exercising runScan's catch + finally.
+    mockFetchOk();
+    mockScanReceipt.mockRejectedValueOnce(new Error("scan boom"));
+
+    // existingExpense pre-fills: category="Lodging", amount=5000, date="2026-04-02"
+    const tree = renderSheet(existingExpense);
+
+    await pressAsync(tree, "external-scan-receipt");
+
+    // The upload went through and the scan was attempted…
+    expect(mockRequestUpload).toHaveBeenCalledTimes(1);
+    expect(mockScanReceipt).toHaveBeenCalledTimes(1);
+    // …the failure surfaces the scan-failed alert…
+    expect(mockShowAlert).toHaveBeenCalledWith(t.scanFailed);
+    // …but the pre-filled fields are NOT overwritten by scan results…
+    expect(valueOf(tree, "external-input-category")).toBe("Lodging");
+    expect(valueOf(tree, "external-input-amount")).toBe("5000");
+    expect(valueOf(tree, "external-input-date")).toBe("2026-04-02");
+    // …and the scanning state is cleared so Save is usable again.
+    expect(saveDisabled(tree)).toBe(false);
+  });
+
+  it("shows maxAttachments alert and never requests an upload when already at the limit", async () => {
+    // Build an expense already at the MAX_ATTACHMENTS (5) ceiling.
+    const atLimit: ExternalExpense = {
+      ...existingExpense,
+      attachments: Array.from({ length: 5 }, (_, i) => ({
+        id: 100 + i,
+        fileType: "image/jpeg",
+        fileUrl: `https://store/receipt-${i}.jpg`,
+      })),
+    };
+    const tree = renderSheet(atLimit);
+
+    await pressAsync(tree, "external-attach-file");
+
+    expect(mockShowAlert).toHaveBeenCalledWith(t.maxAttachments(5));
+    // The guard fires before any upload work starts.
+    expect(mockRequestUpload).not.toHaveBeenCalled();
+    expect(mockScanReceipt).not.toHaveBeenCalled();
+    // Attachment count stays at 5; nothing was added or removed.
+    expect(thumbnailUris(tree)).toHaveLength(5);
   });
 });
