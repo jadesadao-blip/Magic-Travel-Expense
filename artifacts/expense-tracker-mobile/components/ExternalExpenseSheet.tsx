@@ -364,7 +364,11 @@ export function ExternalExpenseSheet({
           >
             <View style={s.captureRow}>
               <Pressable
-                style={({ pressed }) => [s.captureBtn, pressed && { opacity: 0.8 }]}
+                style={({ pressed }) => [
+                  s.captureBtn,
+                  busy && s.disabled,
+                  pressed && { opacity: 0.8 },
+                ]}
                 onPress={openCamera}
                 disabled={busy}
                 testID="external-scan-receipt"
@@ -373,7 +377,11 @@ export function ExternalExpenseSheet({
                 <Text style={s.captureText}>{t.scanReceipt}</Text>
               </Pressable>
               <Pressable
-                style={({ pressed }) => [s.captureBtn, pressed && { opacity: 0.8 }]}
+                style={({ pressed }) => [
+                  s.captureBtn,
+                  busy && s.disabled,
+                  pressed && { opacity: 0.8 },
+                ]}
                 onPress={openGallery}
                 disabled={busy}
                 testID="external-attach-file"

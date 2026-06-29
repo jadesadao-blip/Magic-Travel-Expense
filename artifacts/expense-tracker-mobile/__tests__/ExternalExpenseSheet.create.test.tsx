@@ -177,6 +177,11 @@ function saveDisabled(tree: ReactTestRenderer): boolean {
   );
 }
 
+// Reads the `disabled` prop off a capture (camera/gallery) button by testID.
+function attachDisabled(tree: ReactTestRenderer, testID: string): boolean {
+  return Boolean(tree.root.findByProps({ testID }).props.disabled);
+}
+
 function totalText(tree: ReactTestRenderer): string {
   const node = tree.root.findByProps({ testID: "external-amount-lak" });
   const children = node.props.children as unknown[];
@@ -594,7 +599,9 @@ describe("ExternalExpenseSheet — create", () => {
     expect(mockShowAlert).toHaveBeenCalledWith(t.maxAttachments(5));
     // No fetch call beyond the first two (file-read + signed PUT) should
     // have occurred — the second gallery pick never reached the fetch stage.
-    expect((globalThis as unknown as { fetch: jest.Mock }).fetch).toHaveBeenCalledTimes(2);
+    expect(
+      (globalThis as unknown as { fetch: jest.Mock }).fetch,
+    ).toHaveBeenCalledTimes(2);
   });
 
   it("two simultaneous camera uploads at count=4 result in exactly 5 attachments (race-guard)", async () => {
@@ -643,8 +650,39 @@ describe("ExternalExpenseSheet — create", () => {
     expect(mockShowAlert).toHaveBeenCalledWith(t.maxAttachments(5));
     // No fetch call beyond the first two (file-read + signed PUT) should
     // have occurred — the second camera capture never reached the fetch stage.
-    expect((globalThis as { fetch: jest.Mock }).fetch).toHaveBeenCalledTimes(2);
+    expect(
+      (globalThis as unknown as { fetch: jest.Mock }).fetch,
+    ).toHaveBeenCalledTimes(2);
     // The scan must never run on this path — the new slot is not the first.
     expect(mockScanReceipt).not.toHaveBeenCalled();
+  });
+
+  it("disables both capture buttons while an upload is in flight", async () => {
+    // Make the upload hang at the signed-URL request so `uploading` stays
+    // true while we inspect the buttons. The file-read fetch resolves so the
+    // flow reaches requestUpload, which never settles.
+    (globalThis as { fetch: unknown }).fetch = jest
+      .fn()
+      .mockResolvedValue({ blob: async () => ({ size: 1024 }) });
+    mockRequestUpload.mockReturnValue(new Promise(() => {}));
+    const tree = renderSheet();
+
+    // Both buttons start enabled.
+    expect(attachDisabled(tree, "external-scan-receipt")).toBe(false);
+    expect(attachDisabled(tree, "external-attach-file")).toBe(false);
+
+    // Kick off a gallery upload without awaiting its completion — it stalls
+    // inside requestUpload, leaving the sheet in the uploading state.
+    const onPress = tree.root.findByProps({ testID: "external-attach-file" })
+      .props.onPress as () => Promise<void>;
+    await act(async () => {
+      void onPress();
+      await flushPromises();
+    });
+
+    // While uploading, the user must get immediate visual feedback that no
+    // further upload will proceed: both capture buttons are disabled.
+    expect(attachDisabled(tree, "external-scan-receipt")).toBe(true);
+    expect(attachDisabled(tree, "external-attach-file")).toBe(true);
   });
 });
