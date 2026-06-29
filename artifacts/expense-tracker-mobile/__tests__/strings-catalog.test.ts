@@ -29,7 +29,12 @@
  *      cannot silently miss copy-pasted array entries.
  *
  *   4. ALLOWLIST INTEGRITY — every path in both allowlists still resolves to
- *      a real key in both locale trees, so stale exemptions are caught.
+ *      a real key in both locale trees, so stale exemptions are caught.  For
+ *      the leaf allowlist this also re-checks that lo and en are still equal:
+ *      if a previously-exempted string was later translated differently in the
+ *      two locales it is no longer "intentionally shared", and leaving it on
+ *      the allowlist would silently mask that real translation — so the test
+ *      fails and names the offending path.
  *
  *   5. ALLOWLIST JUSTIFICATION — every entry in both allowlists carries a
  *      non-empty `reason` string, enforced at test time so the schema cannot
@@ -252,6 +257,49 @@ function resolvePath(root: unknown, dotPath: string): unknown {
   );
 }
 
+/**
+ * Audit a set of leaf allowlist paths against the lo/en trees.
+ *
+ * Returns two independent buckets of problems:
+ *   • `missing` — the path no longer resolves to a string leaf in BOTH locales
+ *     (the key was renamed or removed), so the exemption is dead.
+ *   • `stale`   — the path still resolves, but lo and en have DIVERGED, so the
+ *     value is no longer genuinely shared.  A leaf only belongs on the allowlist
+ *     while it is deliberately identical in both locales; once it is translated
+ *     differently, keeping it exempt would silently mask that real translation
+ *     from the "every leaf is translated" content test.
+ *
+ * Both buckets carry the offending path so a failing assertion points straight
+ * at the allowlist entry that must be removed.
+ */
+function auditLeafAllowlist(
+  allowlistPaths: Iterable<string>,
+  lo: unknown,
+  en: unknown,
+): {
+  missing: string[];
+  stale: Array<{ path: string; lo: string; en: string }>;
+} {
+  const missing: string[] = [];
+  const stale: Array<{ path: string; lo: string; en: string }> = [];
+
+  for (const dotPath of allowlistPaths) {
+    const loVal = resolvePath(lo, dotPath);
+    const enVal = resolvePath(en, dotPath);
+
+    if (typeof loVal !== "string" || typeof enVal !== "string") {
+      missing.push(dotPath);
+      continue;
+    }
+
+    if (loVal !== enVal) {
+      stale.push({ path: dotPath, lo: loVal, en: enVal });
+    }
+  }
+
+  return { missing, stale };
+}
+
 // ── tests ─────────────────────────────────────────────────────────────────────
 
 describe("strings catalog — structural integrity", () => {
@@ -311,16 +359,41 @@ describe("strings catalog — structural integrity", () => {
     });
   });
 
-  it("leaf allowlist paths exist, resolve to strings, and are equal in both locales", () => {
-    for (const dotPath of SHARED_LEAF_PATHS) {
-      const loVal = resolvePath(strings.lo, dotPath);
-      const enVal = resolvePath(strings.en, dotPath);
+  it("leaf allowlist paths exist, resolve to strings, and are still equal in both locales", () => {
+    const { missing, stale } = auditLeafAllowlist(
+      SHARED_LEAF_PATHS,
+      strings.lo,
+      strings.en,
+    );
 
-      // Stale entries (path no longer exists) should be removed from the allowlist.
-      expect(typeof loVal).toBe("string"); // lo path: "${dotPath}"
-      expect(typeof enVal).toBe("string"); // en path: "${dotPath}"
-      expect(loVal).toBe(enVal);           // must still be equal: "${dotPath}"
-    }
+    // Dead exemptions: the path no longer resolves to a string leaf in both
+    // locales — the key was renamed or removed, so drop it from the allowlist.
+    // The failing diff lists each offending path.
+    expect(missing).toEqual([]);
+
+    // Stale exemptions: the leaf was later translated differently in lo and en,
+    // so it is no longer "intentionally shared". Leaving it allowlisted would
+    // silently mask a real translation from the content test — remove it. The
+    // failing diff lists each offending { path, lo, en }.
+    expect(stale).toEqual([]);
+  });
+
+  it("regression: an allowlisted leaf that was later translated is flagged as stale (and removed/renamed paths as missing)", () => {
+    // brand.name is still genuinely shared; brand.tagline was translated after
+    // being allowlisted (now divergent); brand.gone no longer exists.
+    const lo = { brand: { name: "MagicExpense", tagline: "ຕິດຕາມລາຍຈ່າຍ" } };
+    const en = { brand: { name: "MagicExpense", tagline: "Track expenses" } };
+
+    const { missing, stale } = auditLeafAllowlist(
+      ["brand.name", "brand.tagline", "brand.gone"],
+      lo,
+      en,
+    );
+
+    expect(missing).toEqual(["brand.gone"]);
+    expect(stale).toEqual([
+      { path: "brand.tagline", lo: "ຕິດຕາມລາຍຈ່າຍ", en: "Track expenses" },
+    ]);
   });
 
   it("subtree allowlist paths exist and are deeply equal in both locales", () => {
