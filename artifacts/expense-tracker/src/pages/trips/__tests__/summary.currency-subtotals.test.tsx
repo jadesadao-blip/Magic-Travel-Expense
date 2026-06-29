@@ -388,6 +388,39 @@ describe("TripSummary — per-currency subtotals reconcile to the kip grand tota
     expect(healthyCell.className).not.toContain("text-destructive");
   });
 
+  it("shows original currency plus the kip equivalent in the budget & spent body cells (foreign-currency row)", () => {
+    // Multi-currency trip. The USD category renders the original-currency value
+    // plus a "≈ kip" equivalent in BOTH the budget cell (summary.tsx ~491-498)
+    // and the spent cell (~499-506). rate = allocatedAmountLak / allocatedAmount
+    // = 20,000 kip per USD, so spentOrig = spentAmount / rate = $75.
+    //   budget: fmtOrig(100) = "$100"  ≈ formatMoney(2,000,000) = "2,000,000 ₭"
+    //   spent:  fmtOrig(75)  = "$75"   ≈ formatMoney(1,500,000) = "1,500,000 ₭"
+    // A LAK category makes the trip genuinely multi-currency.
+    const { container } = renderSummary([
+      cat(1, "USD", 100, 2_000_000, 1_500_000),
+      cat(2, "LAK", 1_000_000, 1_000_000, 500_000),
+    ]);
+
+    const rows = bodyRows(container);
+    expect(rows.length).toBe(2);
+
+    // Columns: [label, budget, spent, remaining].
+    const budgetCell = rows[0].querySelectorAll("td")[1];
+    const spentCell = rows[0].querySelectorAll("td")[2];
+
+    // Budget cell: original USD value plus the "≈" kip equivalent.
+    expect(budgetCell.textContent).toContain("$100");
+    expect(budgetCell.textContent).toContain("\u2248");
+    expect(parseKip(budgetCell)).toBe(2_000_000);
+    expect(budgetCell.textContent).toContain("2,000,000");
+
+    // Spent cell: spentOrig ($75) plus the "≈" kip equivalent.
+    expect(spentCell.textContent).toContain("$75");
+    expect(spentCell.textContent).toContain("\u2248");
+    expect(parseKip(spentCell)).toBe(1_500_000);
+    expect(spentCell.textContent).toContain("1,500,000");
+  });
+
   it("renders no per-currency subtotal rows for a single-currency trip", () => {
     const { container } = renderSummary([
       cat(1, "LAK", 3_000_000, 3_000_000, 1_000_000),
