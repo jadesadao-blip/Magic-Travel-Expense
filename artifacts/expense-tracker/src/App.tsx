@@ -418,6 +418,10 @@ function EmployeeRoutes() {
                 <Route path="/trips/new" component={TripNew} />
                 <Route path="/trips/:id" component={TripDetail} />
                 <Route path="/trips/:id/summary" component={TripSummary} />
+                {/* Employees can be invited onto an external (activities-based)
+                    plan; they reach it through the external detail view, not the
+                    per-diem trip flow. */}
+                <Route path="/external/trips/:id" component={ExternalTripDetail} />
                 <Route path="/settings" component={Settings} />
                 <Route path="/approvals" component={ApprovalsPage} />
                 <Route path="/advances" component={AdvancesPage} />

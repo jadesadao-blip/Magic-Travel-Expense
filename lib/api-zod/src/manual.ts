@@ -129,6 +129,8 @@ export const UpdateExternalTripBody = zod.object({
   exchangeRates: zod.array(ExternalExchangeRate),
 });
 
+export const ExternalSharePermission = zod.enum(["OWNER", "EDIT", "VIEW"]);
+
 export const ExternalTripListItem = zod.object({
   id: zod.number(),
   tripName: zod.string(),
@@ -139,6 +141,10 @@ export const ExternalTripListItem = zod.object({
   plannedTotal: zod.number(),
   actualTotalLak: zod.number(),
   expenseCount: zod.number(),
+  // Caller's permission on this plan and whether they own it. Lets a shared
+  // user's list distinguish owned vs shared plans and gate edit controls.
+  permission: ExternalSharePermission,
+  isOwner: zod.boolean(),
 });
 
 export const ListExternalTripsResponse = zod.array(ExternalTripListItem);
@@ -191,6 +197,9 @@ export const GetExternalTripResponse = zod.object({
     endDate: zod.string(),
     baseCurrency: zod.string(),
     exchangeRates: zod.array(ExternalExchangeRate),
+    // Caller's permission on this plan; the UI gates edit controls on it.
+    permission: ExternalSharePermission,
+    isOwner: zod.boolean(),
   }),
   activities: zod.array(ExternalActivity),
   expenses: zod.array(ExternalExpense),
@@ -263,3 +272,39 @@ export const DeleteExternalExpenseParams = zod.object({
 export const ExternalMutationResponse = zod.object({
   success: zod.boolean(),
 });
+
+// ── Plan sharing ─────────────────────────────────────────────────────────────
+// An external plan owner shares their plan with other users (external OR
+// employee), each granted VIEW (read-only) or EDIT. Backed by trip_collaborators
+// (OWNER/EDITOR/VIEWER); the API speaks OWNER/EDIT/VIEW.
+
+export const ExternalShareParams = zod.object({
+  tripId: zod.coerce.number(),
+});
+
+export const ExternalShareUserParams = zod.object({
+  tripId: zod.coerce.number(),
+  userId: zod.coerce.number(),
+});
+
+export const AddExternalShareBody = zod.object({
+  userId: zod.number().int().positive(),
+  permission: zod.enum(["EDIT", "VIEW"]),
+});
+
+export const UpdateExternalShareBody = zod.object({
+  permission: zod.enum(["EDIT", "VIEW"]),
+});
+
+export const ExternalShare = zod.object({
+  userId: zod.number(),
+  userName: zod.string(),
+  email: zod.string().nullable(),
+  avatarUrl: zod.string().nullable(),
+  department: zod.string().nullable(),
+  permission: ExternalSharePermission,
+  isOwner: zod.boolean(),
+  joinedAt: zod.string(),
+});
+
+export const ListExternalSharesResponse = zod.array(ExternalShare);

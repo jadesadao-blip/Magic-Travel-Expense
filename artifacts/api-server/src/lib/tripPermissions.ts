@@ -25,6 +25,28 @@ export function canEditExpenses(role: TripRole): boolean {
   return role === "OWNER" || role === "EDITOR";
 }
 
+/**
+ * Public-facing permission label for plan sharing. The trip_collaborators role
+ * column is the source of truth (OWNER/EDITOR/VIEWER); the external/share API
+ * speaks in OWNER/EDIT/VIEW. These two helpers translate between them so the
+ * stored vocabulary never leaks to clients and vice-versa.
+ */
+export type SharePermission = "OWNER" | "EDIT" | "VIEW";
+
+export function roleToPermission(role: TripRole): SharePermission | null {
+  if (role === "OWNER") return "OWNER";
+  if (role === "EDITOR") return "EDIT";
+  if (role === "VIEWER") return "VIEW";
+  return null;
+}
+
+/** Map an editable share permission (EDIT/VIEW) to its collaborator role. */
+export function permissionToRole(
+  permission: "EDIT" | "VIEW",
+): "EDITOR" | "VIEWER" {
+  return permission === "EDIT" ? "EDITOR" : "VIEWER";
+}
+
 export function canSubmitTrip(role: TripRole): boolean {
   return role === "OWNER";
 }

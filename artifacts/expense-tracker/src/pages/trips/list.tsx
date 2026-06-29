@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link, useLocation } from "wouter";
-import { getListTripsQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey, useTransitionTripStatus } from "@workspace/api-client-react";
+import { getListTripsQueryKey, useGetCurrentUser, getGetCurrentUserQueryKey, useTransitionTripStatus, useListExternalTrips } from "@workspace/api-client-react";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -81,6 +81,47 @@ function StatusBadge({ status }: { status: string }) {
     return <Badge className={`text-[10px] px-2 py-0.5 font-medium border ${cls}`}>{label}</Badge>;
   }
   return <Badge variant="secondary" className="text-[10px]">{status}</Badge>;
+}
+
+// External (ບຸກຄົນພາຍນອກ) plans an employee has been invited onto. Employees
+// cannot own external plans, so everything returned here was shared with them.
+function SharedExternalPlans() {
+  const { data: extTrips } = useListExternalTrips();
+  const shared = (extTrips ?? []).filter((t) => !t.isOwner);
+  if (shared.length === 0) return null;
+  return (
+    <div className="space-y-2" data-testid="section-shared-external-plans">
+      <div className="flex items-center gap-2">
+        <Users2 className="w-4 h-4 text-primary" />
+        <h2 className="text-sm font-bold tracking-tight">
+          ແຜນທີ່ແບ່ງປັນກັບຂ້ອຍ
+        </h2>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {shared.map((trip) => (
+          <Link
+            key={trip.id}
+            href={`/external/trips/${trip.id}`}
+            data-testid={`card-shared-external-${trip.id}`}
+            className="block rounded-xl border border-border bg-card p-3.5 hover:border-primary/40 hover:bg-muted/40 transition-colors"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-semibold text-sm truncate">{trip.tripName}</p>
+              <Badge className="text-[9px] px-1.5 py-0 font-semibold border bg-muted text-muted-foreground border-border/40 shrink-0">
+                {trip.permission === "EDIT" ? "ແກ້ໄຂ" : "ເບິ່ງ"}
+              </Badge>
+            </div>
+            <p className="text-xs text-muted-foreground mt-1">
+              {format(parseLocalDate(trip.startDate), "dd/MM/yyyy")} –{" "}
+              {format(parseLocalDate(trip.endDate), "dd/MM/yyyy")}
+              {" · "}
+              {trip.expenseCount} ລາຍຈ່າຍ
+            </p>
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export default function TripsList() {
@@ -408,6 +449,9 @@ export default function TripsList() {
           </button>
         )}
       </div>
+
+      {/* External plans shared with this employee */}
+      <SharedExternalPlans />
 
       {/* Search + Department filter */}
       <div className="flex flex-col sm:flex-row gap-2">

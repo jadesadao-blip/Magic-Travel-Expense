@@ -112,6 +112,25 @@ export const externalLo = {
   rateSaveFailed: "ບັນທຶກອັດຕາບໍ່ສຳເລັດ",
   duplicateCurrency: "ສະກຸນເງິນນີ້ມີຢູ່ແລ້ວ",
   invalidRate: "ອັດຕາຕ້ອງຫຼາຍກວ່າ 0",
+
+  // Sharing
+  share: "ແບ່ງປັນ",
+  viewOnly: "ເບິ່ງເທົ່ານັ້ນ",
+  shareTitle: "ແບ່ງປັນແຜນ",
+  shareSubtitle: "ເພີ່ມຜູ້ໃຊ້ໃຫ້ເບິ່ງ ຫຼື ແກ້ໄຂແຜນນີ້",
+  shareSearchPlaceholder: "ຄົ້ນຫາຊື່ ຫຼື ອີເມວ",
+  shareNoResults: "ບໍ່ພົບຜູ້ໃຊ້",
+  shareAccessList: "ຜູ້ມີສິດເຂົ້າເຖິງ",
+  shareOwner: "ເຈົ້າຂອງ",
+  sharePermView: "ເບິ່ງ",
+  sharePermEdit: "ແກ້ໄຂ",
+  shareLoading: "ກຳລັງໂຫຼດ...",
+  shareRemoveConfirm: (name: string) => `ລຶບ ${name} ອອກຈາກແຜນນີ້?`,
+  shareAddFailed: "ເພີ່ມບໍ່ສຳເລັດ",
+  shareUpdateFailed: "ປ່ຽນສິດບໍ່ສຳເລັດ",
+  shareRemoveFailed: "ລຶບບໍ່ສຳເລັດ",
+  shareAdded: "ເພີ່ມຜູ້ໃຊ້ສຳເລັດ",
+  shareRemoved: "ລຶບຜູ້ໃຊ້ສຳເລັດ",
 };
 
 export type ExternalStrings = typeof externalLo;
@@ -223,6 +242,25 @@ export const externalEn: ExternalStrings = {
   rateSaveFailed: "Could not save rates",
   duplicateCurrency: "This currency is already listed",
   invalidRate: "Rate must be greater than 0",
+
+  // Sharing
+  share: "Share",
+  viewOnly: "View only",
+  shareTitle: "Share plan",
+  shareSubtitle: "Add people to view or edit this plan",
+  shareSearchPlaceholder: "Search name or email",
+  shareNoResults: "No users found",
+  shareAccessList: "People with access",
+  shareOwner: "Owner",
+  sharePermView: "View",
+  sharePermEdit: "Edit",
+  shareLoading: "Loading...",
+  shareRemoveConfirm: (name: string) => `Remove ${name} from this plan?`,
+  shareAddFailed: "Could not add",
+  shareUpdateFailed: "Could not change permission",
+  shareRemoveFailed: "Could not remove",
+  shareAdded: "Person added",
+  shareRemoved: "Person removed",
 };
 
 /** Backward-compatible default export (Lao). */

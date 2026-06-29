@@ -963,6 +963,8 @@ export interface CreateExternalTripResponse {
   id: number;
 }
 
+export type ExternalSharePermission = "OWNER" | "EDIT" | "VIEW";
+
 export interface ExternalTripListItem {
   id: number;
   tripName: string;
@@ -974,6 +976,8 @@ export interface ExternalTripListItem {
   plannedTotal: number;
   actualTotalLak: number;
   expenseCount: number;
+  permission: ExternalSharePermission;
+  isOwner: boolean;
 }
 
 export type ListExternalTripsResponse = ExternalTripListItem[];
@@ -1027,6 +1031,33 @@ export interface ExternalTripDetail {
   endDate: string;
   baseCurrency: string;
   exchangeRates: ExternalExchangeRate[];
+  permission: ExternalSharePermission;
+  isOwner: boolean;
+}
+
+export interface ExternalShare {
+  userId: number;
+  userName: string;
+  /** @nullable */
+  email: string | null;
+  /** @nullable */
+  avatarUrl: string | null;
+  /** @nullable */
+  department: string | null;
+  permission: ExternalSharePermission;
+  isOwner: boolean;
+  joinedAt: string;
+}
+
+export type ListExternalSharesResponse = ExternalShare[];
+
+export interface AddExternalShareBody {
+  userId: number;
+  permission: "EDIT" | "VIEW";
+}
+
+export interface UpdateExternalShareBody {
+  permission: "EDIT" | "VIEW";
 }
 
 export interface ExternalTripSummary {

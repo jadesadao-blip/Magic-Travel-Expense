@@ -14,6 +14,7 @@ import {
   type ExternalExchangeRate,
 } from "@workspace/api-client-react";
 import ExternalExpenseModal from "@/components/ExternalExpenseModal";
+import ExternalShareDialog from "@/components/ExternalShareDialog";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -35,6 +36,8 @@ import {
   FileText,
   ImageIcon,
   RefreshCw,
+  Users,
+  Eye,
 } from "lucide-react";
 
 function fmtLak(n: number): string {
@@ -70,6 +73,7 @@ export default function ExternalTripDetail() {
   const [editingExpense, setEditingExpense] = useState<ExternalExpense | null>(
     null,
   );
+  const [shareDialogOpen, setShareDialogOpen] = useState(false);
 
   const [newActivityName, setNewActivityName] = useState("");
   const [newActivityAmount, setNewActivityAmount] = useState("");
@@ -270,6 +274,10 @@ export default function ExternalTripDetail() {
 
   const { trip, activities, expenses, summary } = data;
   const remaining = summary.plannedTotal - summary.actualTotal;
+  // VIEW collaborators get a read-only view; OWNER/EDIT can mutate. Only the
+  // owner manages sharing.
+  const canEdit = trip.permission !== "VIEW";
+  const isOwner = trip.isOwner;
 
   return (
     <div className="space-y-6">
@@ -298,25 +306,48 @@ export default function ExternalTripDetail() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => openRatesDialog(trip.exchangeRates)}
-            data-testid="button-edit-exchange-rates"
-            className="inline-flex items-center gap-2 border border-border hover:bg-muted px-3 py-2 rounded-xl font-medium text-sm transition-all active:scale-95"
-          >
-            <RefreshCw className="h-4 w-4" />
-            ອັດຕາແລກປ່ຽນ
-          </button>
-          <button
-            onClick={() => {
-              setEditingExpense(null);
-              setExpenseModalOpen(true);
-            }}
-            data-testid="button-add-external-expense"
-            className="inline-flex items-center gap-2 bg-primary text-primary-foreground hover:bg-primary/90 px-4 py-2 rounded-xl font-bold text-sm shadow-md transition-all active:scale-95"
-          >
-            <Plus className="h-4 w-4" />
-            ບັນທຶກລາຍຈ່າຍ
-          </button>
+          {!canEdit && (
+            <span
+              data-testid="badge-view-only"
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-3 py-1.5 text-xs font-medium text-muted-foreground"
+            >
+              <Eye className="h-3.5 w-3.5" />
+              ເບິ່ງເທົ່ານັ້ນ
+            </span>
+          )}
+          {isOwner && (
+            <button
+              onClick={() => setShareDialogOpen(true)}
+              data-testid="button-share-plan"
+              className="inline-flex items-center gap-2 border border-border hover:bg-muted px-3 py-2 rounded-xl font-medium text-sm transition-all active:scale-95"
+            >
+              <Users className="h-4 w-4" />
+              ແບ່ງປັນ
+            </button>
+          )}
+          {canEdit && (
+            <>
+              <button
+                onClick={() => openRatesDialog(trip.exchangeRates)}
+                data-testid="button-edit-exchange-rates"
+                className="inline-flex items-center gap-2 border border-border hover:bg-muted px-3 py-2 rounded-xl font-medium text-sm transition-all active:scale-95"
+              >
+                <RefreshCw className="h-4 w-4" />
+                ອັດຕາແລກປ່ຽນ
+              </button>
+              <button
+                onClick={() => {
+                  setEditingExpense(null);
+                  setExpenseModalOpen(true);
+                }}
+                data-testid="button-add-external-expense"
+                className="inline-flex items-center gap-2 bg-primary text-primary-foreground hover:bg-primary/90 px-4 py-2 rounded-xl font-bold text-sm shadow-md transition-all active:scale-95"
+              >
+                <Plus className="h-4 w-4" />
+                ບັນທຶກລາຍຈ່າຍ
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -358,14 +389,16 @@ export default function ExternalTripDetail() {
               1 {r.currency} = {r.rate.toLocaleString("en")} ₭
             </span>
           ))}
-          <button
-            onClick={() => openRatesDialog(trip.exchangeRates)}
-            className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
-            data-testid="button-edit-exchange-rates-badge"
-          >
-            <Pencil className="h-3 w-3" />
-            ແກ້ໄຂ
-          </button>
+          {canEdit && (
+            <button
+              onClick={() => openRatesDialog(trip.exchangeRates)}
+              className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+              data-testid="button-edit-exchange-rates-badge"
+            >
+              <Pencil className="h-3 w-3" />
+              ແກ້ໄຂ
+            </button>
+          )}
         </div>
       )}
 
@@ -432,22 +465,26 @@ export default function ExternalTripDetail() {
                         · ໃຊ້ຈິງ: {fmtLak(a.actualLak)}
                       </p>
                     </div>
-                    <button
-                      onClick={() =>
-                        startEditActivity(a.id, a.name, a.plannedAmount)
-                      }
-                      data-testid={`button-edit-activity-${a.id}`}
-                      className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      onClick={() => handleDeleteActivity(a.id)}
-                      data-testid={`button-delete-activity-${a.id}`}
-                      className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    {canEdit && (
+                      <>
+                        <button
+                          onClick={() =>
+                            startEditActivity(a.id, a.name, a.plannedAmount)
+                          }
+                          data-testid={`button-edit-activity-${a.id}`}
+                          className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteActivity(a.id)}
+                          data-testid={`button-delete-activity-${a.id}`}
+                          className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    )}
                   </>
                 )}
               </div>
@@ -456,6 +493,7 @@ export default function ExternalTripDetail() {
         </div>
 
         {/* Add activity inline */}
+        {canEdit && (
         <div className="flex gap-2 pt-2 border-t border-border">
           <Input
             data-testid="input-new-activity-name"
@@ -488,6 +526,7 @@ export default function ExternalTripDetail() {
             <Plus className="h-4 w-4" />
           </button>
         </div>
+        )}
       </div>
 
       {/* Expenses */}
@@ -526,23 +565,27 @@ export default function ExternalTripDetail() {
                 <p className="font-bold text-sm whitespace-nowrap">
                   {fmtLak(e.amountLak)}
                 </p>
-                <button
-                  onClick={() => {
-                    setEditingExpense(e);
-                    setExpenseModalOpen(true);
-                  }}
-                  data-testid={`button-edit-expense-${e.id}`}
-                  className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted"
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  onClick={() => handleDeleteExpense(e.id)}
-                  data-testid={`button-delete-expense-${e.id}`}
-                  className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                {canEdit && (
+                  <>
+                    <button
+                      onClick={() => {
+                        setEditingExpense(e);
+                        setExpenseModalOpen(true);
+                      }}
+                      data-testid={`button-edit-expense-${e.id}`}
+                      className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      onClick={() => handleDeleteExpense(e.id)}
+                      data-testid={`button-delete-expense-${e.id}`}
+                      className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </>
+                )}
               </div>
             ))}
           </div>
@@ -703,6 +746,14 @@ export default function ExternalTripDetail() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {isOwner && (
+        <ExternalShareDialog
+          tripId={tripId}
+          open={shareDialogOpen}
+          onOpenChange={setShareDialogOpen}
+        />
+      )}
     </div>
   );
 }

@@ -593,6 +593,6 @@ describe("ExternalExpenseSheet — create", () => {
     expect(mockShowAlert).toHaveBeenCalledWith(t.maxAttachments(5));
     // No fetch call beyond the first two (file-read + signed PUT) should
     // have occurred — the second gallery pick never reached the fetch stage.
-    expect((globalThis as { fetch: jest.Mock }).fetch).toHaveBeenCalledTimes(2);
+    expect((globalThis as unknown as { fetch: jest.Mock }).fetch).toHaveBeenCalledTimes(2);
   });
 });

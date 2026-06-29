@@ -26,6 +26,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { showAlert, showConfirm } from "@/utils/alert";
 import { ExternalExpenseSheet } from "@/components/ExternalExpenseSheet";
+import { ExternalShareSheet } from "@/components/ExternalShareSheet";
 import { useColors } from "@/hooks/useColors";
 import { parseLocalDate } from "@/utils/date";
 import { useI18n } from "@/i18n";
@@ -67,6 +68,7 @@ export default function ExternalTripDetail() {
 
   const [expenseSheetOpen, setExpenseSheetOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<ExternalExpense | null>(null);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
 
   const [newActivityName, setNewActivityName] = useState("");
   const [newActivityAmount, setNewActivityAmount] = useState("");
@@ -282,6 +284,10 @@ export default function ExternalTripDetail() {
 
   const { trip, activities, expenses, summary } = data;
   const remaining = summary.plannedTotal - summary.actualTotal;
+  // VIEW collaborators get a read-only screen; OWNER/EDIT can mutate. Only the
+  // owner manages sharing.
+  const canEdit = trip.permission !== "VIEW";
+  const isOwner = trip.isOwner;
 
   return (
     <View style={s.container}>
@@ -306,14 +312,34 @@ export default function ExternalTripDetail() {
               </View>
             </View>
           </View>
-          <Pressable
-            style={({ pressed }) => [s.editRatesBtn, pressed && { opacity: 0.8 }]}
-            onPress={() => openRatesModal(trip.exchangeRates)}
-            testID="external-edit-rates-btn"
-          >
-            <Feather name="refresh-cw" size={14} color={colors.foreground} />
-            <Text style={s.editRatesBtnText}>{t.editRates}</Text>
-          </Pressable>
+          <View style={{ gap: 8, alignItems: "flex-end" }}>
+            {!canEdit && (
+              <View style={s.viewOnlyBadge} testID="external-view-only-badge">
+                <Feather name="eye" size={12} color={colors.mutedForeground} />
+                <Text style={s.viewOnlyBadgeText}>{t.viewOnly}</Text>
+              </View>
+            )}
+            {isOwner && (
+              <Pressable
+                style={({ pressed }) => [s.editRatesBtn, pressed && { opacity: 0.8 }]}
+                onPress={() => setShareModalOpen(true)}
+                testID="external-share-btn"
+              >
+                <Feather name="users" size={14} color={colors.foreground} />
+                <Text style={s.editRatesBtnText}>{t.share}</Text>
+              </Pressable>
+            )}
+            {canEdit && (
+              <Pressable
+                style={({ pressed }) => [s.editRatesBtn, pressed && { opacity: 0.8 }]}
+                onPress={() => openRatesModal(trip.exchangeRates)}
+                testID="external-edit-rates-btn"
+              >
+                <Feather name="refresh-cw" size={14} color={colors.foreground} />
+                <Text style={s.editRatesBtnText}>{t.editRates}</Text>
+              </Pressable>
+            )}
+          </View>
         </View>
 
         {/* Exchange rate chips */}
@@ -414,22 +440,26 @@ export default function ExternalTripDetail() {
                             {t.actualLabel}: {fmtLak(a.actualLak)}
                           </Text>
                         </View>
-                        <Pressable
-                          style={s.iconAction}
-                          onPress={() => startEditActivity(a.id, a.name, a.plannedAmount)}
-                          hitSlop={6}
-                          testID={`external-edit-activity-${a.id}`}
-                        >
-                          <Feather name="edit-2" size={15} color={colors.mutedForeground} />
-                        </Pressable>
-                        <Pressable
-                          style={s.iconAction}
-                          onPress={() => handleDeleteActivity(a.id)}
-                          hitSlop={6}
-                          testID={`external-delete-activity-${a.id}`}
-                        >
-                          <Feather name="trash-2" size={15} color={colors.destructive} />
-                        </Pressable>
+                        {canEdit && (
+                          <>
+                            <Pressable
+                              style={s.iconAction}
+                              onPress={() => startEditActivity(a.id, a.name, a.plannedAmount)}
+                              hitSlop={6}
+                              testID={`external-edit-activity-${a.id}`}
+                            >
+                              <Feather name="edit-2" size={15} color={colors.mutedForeground} />
+                            </Pressable>
+                            <Pressable
+                              style={s.iconAction}
+                              onPress={() => handleDeleteActivity(a.id)}
+                              hitSlop={6}
+                              testID={`external-delete-activity-${a.id}`}
+                            >
+                              <Feather name="trash-2" size={15} color={colors.destructive} />
+                            </Pressable>
+                          </>
+                        )}
                       </>
                     )}
                   </View>
@@ -439,6 +469,7 @@ export default function ExternalTripDetail() {
           )}
 
           {/* Add activity inline */}
+          {canEdit && (
           <View style={s.addActivityRow}>
             <TextInput
               style={[s.input, { flex: 1, height: 42 }]}
@@ -475,6 +506,7 @@ export default function ExternalTripDetail() {
               <Feather name="plus" size={18} color={colors.primaryForeground} />
             </Pressable>
           </View>
+          )}
         </View>
 
         {/* Expenses */}
@@ -510,25 +542,29 @@ export default function ExternalTripDetail() {
                     </Text>
                   </View>
                   <Text style={s.expenseAmount}>{fmtLak(e.amountLak)}</Text>
-                  <Pressable
-                    style={s.iconAction}
-                    onPress={() => {
-                      setEditingExpense(e);
-                      setExpenseSheetOpen(true);
-                    }}
-                    hitSlop={6}
-                    testID={`external-edit-expense-${e.id}`}
-                  >
-                    <Feather name="edit-2" size={15} color={colors.mutedForeground} />
-                  </Pressable>
-                  <Pressable
-                    style={s.iconAction}
-                    onPress={() => handleDeleteExpense(e.id)}
-                    hitSlop={6}
-                    testID={`external-delete-expense-${e.id}`}
-                  >
-                    <Feather name="trash-2" size={15} color={colors.destructive} />
-                  </Pressable>
+                  {canEdit && (
+                    <>
+                      <Pressable
+                        style={s.iconAction}
+                        onPress={() => {
+                          setEditingExpense(e);
+                          setExpenseSheetOpen(true);
+                        }}
+                        hitSlop={6}
+                        testID={`external-edit-expense-${e.id}`}
+                      >
+                        <Feather name="edit-2" size={15} color={colors.mutedForeground} />
+                      </Pressable>
+                      <Pressable
+                        style={s.iconAction}
+                        onPress={() => handleDeleteExpense(e.id)}
+                        hitSlop={6}
+                        testID={`external-delete-expense-${e.id}`}
+                      >
+                        <Feather name="trash-2" size={15} color={colors.destructive} />
+                      </Pressable>
+                    </>
+                  )}
                 </View>
               ))}
             </View>
@@ -536,21 +572,23 @@ export default function ExternalTripDetail() {
         </View>
       </ScrollView>
 
-      <Pressable
-        style={({ pressed }) => [
-          s.fab,
-          { bottom: insets.bottom + 24 },
-          pressed && { opacity: 0.9 },
-        ]}
-        onPress={() => {
-          setEditingExpense(null);
-          setExpenseSheetOpen(true);
-        }}
-        testID="external-add-expense"
-      >
-        <Feather name="plus" size={20} color={colors.primaryForeground} />
-        <Text style={s.fabText}>{t.addExpense}</Text>
-      </Pressable>
+      {canEdit && (
+        <Pressable
+          style={({ pressed }) => [
+            s.fab,
+            { bottom: insets.bottom + 24 },
+            pressed && { opacity: 0.9 },
+          ]}
+          onPress={() => {
+            setEditingExpense(null);
+            setExpenseSheetOpen(true);
+          }}
+          testID="external-add-expense"
+        >
+          <Feather name="plus" size={20} color={colors.primaryForeground} />
+          <Text style={s.fabText}>{t.addExpense}</Text>
+        </Pressable>
+      )}
 
       <ExternalExpenseSheet
         visible={expenseSheetOpen}
@@ -560,6 +598,14 @@ export default function ExternalTripDetail() {
         expense={editingExpense}
         onClose={() => setExpenseSheetOpen(false)}
       />
+
+      {isOwner && (
+        <ExternalShareSheet
+          visible={shareModalOpen}
+          tripId={tripId}
+          onClose={() => setShareModalOpen(false)}
+        />
+      )}
 
       {/* Exchange rate editor modal */}
       <Modal
@@ -781,6 +827,22 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 12,
       color: colors.foreground,
+    },
+    viewOnlyBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 99,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.muted,
+    },
+    viewOnlyBadgeText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 11,
+      color: colors.mutedForeground,
     },
     ratesRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     rateChip: {

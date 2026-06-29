@@ -10,6 +10,7 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  AddExternalShareBody,
   CreateExternalActivityBody,
   CreateExternalExpenseBody,
   CreateExternalTripBody,
@@ -17,9 +18,11 @@ import type {
   ErrorEnvelope,
   ExternalMutationResponse,
   GetExternalTripResponse,
+  ListExternalSharesResponse,
   ListExternalTripsResponse,
   UpdateExternalActivityBody,
   UpdateExternalExpenseBody,
+  UpdateExternalShareBody,
   UpdateExternalTripBody,
 } from "./generated/api.schemas";
 import { customFetch } from "./custom-fetch";
@@ -654,3 +657,180 @@ export const useDeleteExternalExpense = <
   { expenseId: number },
   TContext
 > => useMutation(getDeleteExternalExpenseMutationOptions(options));
+
+// ── GET /external/trips/:tripId/shares ───────────────────────────────────────
+
+export const getListExternalSharesUrl = (tripId: number) =>
+  `/api/external/trips/${tripId}/shares`;
+
+export const listExternalShares = async (
+  tripId: number,
+  options?: RequestInit
+): Promise<ListExternalSharesResponse> =>
+  customFetch<ListExternalSharesResponse>(getListExternalSharesUrl(tripId), {
+    ...options,
+    method: "GET",
+  });
+
+export const getListExternalSharesQueryKey = (tripId: number) =>
+  [`/api/external/trips/${tripId}/shares`] as const;
+
+export const getListExternalSharesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listExternalShares>>,
+  TError = ErrorType<ErrorEnvelope>
+>(
+  tripId: number,
+  options?: {
+    query?: UseQueryOptions<Awaited<ReturnType<typeof listExternalShares>>, TError, TData>;
+    request?: SecondParameter<typeof customFetch>;
+  }
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+  const queryKey = queryOptions?.queryKey ?? getListExternalSharesQueryKey(tripId);
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listExternalShares>>> = ({
+    signal,
+  }) => listExternalShares(tripId, { signal, ...requestOptions });
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!tripId,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof listExternalShares>>, TError, TData> & {
+    queryKey: QueryKey;
+  };
+};
+
+export function useListExternalShares<
+  TData = Awaited<ReturnType<typeof listExternalShares>>,
+  TError = ErrorType<ErrorEnvelope>
+>(
+  tripId: number,
+  options?: {
+    query?: UseQueryOptions<Awaited<ReturnType<typeof listExternalShares>>, TError, TData>;
+    request?: SecondParameter<typeof customFetch>;
+  }
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListExternalSharesQueryOptions(tripId, options);
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+// ── POST /external/trips/:tripId/shares ──────────────────────────────────────
+
+export const addExternalShare = async (
+  tripId: number,
+  addExternalShareBody: AddExternalShareBody,
+  options?: RequestInit
+): Promise<ExternalMutationResponse> =>
+  customFetch<ExternalMutationResponse>(getListExternalSharesUrl(tripId), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(addExternalShareBody),
+  });
+
+export const useAddExternalShare = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof addExternalShare>>,
+    TError,
+    { tripId: number; data: BodyType<AddExternalShareBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof addExternalShare>>,
+  TError,
+  { tripId: number; data: BodyType<AddExternalShareBody> },
+  TContext
+> => {
+  const { mutation: mutationOptions, request: requestOptions } = options ?? {};
+  return useMutation({
+    mutationFn: ({ tripId, data }) => addExternalShare(tripId, data, requestOptions),
+    ...mutationOptions,
+  });
+};
+
+// ── PATCH /external/trips/:tripId/shares/:userId ─────────────────────────────
+
+export const updateExternalShare = async (
+  tripId: number,
+  userId: number,
+  updateExternalShareBody: UpdateExternalShareBody,
+  options?: RequestInit
+): Promise<ExternalMutationResponse> =>
+  customFetch<ExternalMutationResponse>(
+    `/api/external/trips/${tripId}/shares/${userId}`,
+    {
+      ...options,
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(updateExternalShareBody),
+    }
+  );
+
+export const useUpdateExternalShare = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateExternalShare>>,
+    TError,
+    { tripId: number; userId: number; data: BodyType<UpdateExternalShareBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateExternalShare>>,
+  TError,
+  { tripId: number; userId: number; data: BodyType<UpdateExternalShareBody> },
+  TContext
+> => {
+  const { mutation: mutationOptions, request: requestOptions } = options ?? {};
+  return useMutation({
+    mutationFn: ({ tripId, userId, data }) =>
+      updateExternalShare(tripId, userId, data, requestOptions),
+    ...mutationOptions,
+  });
+};
+
+// ── DELETE /external/trips/:tripId/shares/:userId ────────────────────────────
+
+export const removeExternalShare = async (
+  tripId: number,
+  userId: number,
+  options?: RequestInit
+): Promise<ExternalMutationResponse> =>
+  customFetch<ExternalMutationResponse>(
+    `/api/external/trips/${tripId}/shares/${userId}`,
+    { ...options, method: "DELETE" }
+  );
+
+export const useRemoveExternalShare = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof removeExternalShare>>,
+    TError,
+    { tripId: number; userId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof removeExternalShare>>,
+  TError,
+  { tripId: number; userId: number },
+  TContext
+> => {
+  const { mutation: mutationOptions, request: requestOptions } = options ?? {};
+  return useMutation({
+    mutationFn: ({ tripId, userId }) =>
+      removeExternalShare(tripId, userId, requestOptions),
+    ...mutationOptions,
+  });
+};

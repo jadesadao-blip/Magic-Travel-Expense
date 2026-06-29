@@ -5,7 +5,7 @@ import {
   type Response,
   type NextFunction,
 } from "express";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   db,
   tripsTable,
@@ -13,6 +13,7 @@ import {
   activitiesTable,
   dailyExpensesTable,
   attachmentsTable,
+  usersTable,
 } from "@workspace/db";
 import {
   CreateExternalTripBody,
@@ -33,9 +34,21 @@ import {
   UpdateExternalExpenseBody,
   DeleteExternalExpenseParams,
   ExternalMutationResponse,
+  ExternalShareParams,
+  ExternalShareUserParams,
+  AddExternalShareBody,
+  UpdateExternalShareBody,
+  ListExternalSharesResponse,
 } from "@workspace/api-zod";
 import { requireAuth } from "../lib/auth";
-import { isExternalUser } from "../constants/external";
+import { isExternalUser, EXTERNAL_DEPT } from "../constants/external";
+import {
+  getTripRole,
+  canEditExpenses,
+  roleToPermission,
+  permissionToRole,
+  type TripRole,
+} from "../lib/tripPermissions";
 import { generateTripCode } from "../lib/tripCode";
 import { toDateOnly } from "../lib/dates";
 import {
@@ -186,17 +199,50 @@ function lakRate(currency: string, rates: ExchangeRate[]): number {
 }
 
 /**
- * Load an external trip owned by the current user, or null. External users only
- * ever own their own trips (no collaboration), so ownership is a simple
- * ownerId match.
+ * Load an external trip the current user can access — as owner OR as a shared
+ * collaborator — and resolve their role. Plan sharing means an external trip is
+ * no longer owner-only: any collaborator (external OR employee) may reach it.
+ * Returns null when the trip is missing/deleted or the user has no relationship
+ * to it. The OWNER fallback covers legacy trips created before the owner
+ * collaborator row was seeded on create.
  */
-async function loadOwnedTrip(tripId: number, userId: number) {
+async function loadAccessibleTrip(
+  tripId: number,
+  userId: number,
+): Promise<{ trip: typeof tripsTable.$inferSelect; role: TripRole } | null> {
   const [trip] = await db
     .select()
     .from(tripsTable)
     .where(and(eq(tripsTable.id, tripId), isNull(tripsTable.deletedAt)));
-  if (!trip || trip.ownerId !== userId) return null;
-  return trip;
+  if (!trip) return null;
+  let role = await getTripRole(tripId, userId);
+  if (role === null && trip.ownerId === userId) role = "OWNER";
+  if (role === null) return null;
+  return { trip, role };
+}
+
+/**
+ * Resolve edit access to an external trip. Returns the trip when the caller may
+ * edit (OWNER/EDITOR). Otherwise writes the appropriate error response — 404
+ * when the caller has no access at all (don't leak existence), 403 when they are
+ * a VIEW-only collaborator — and returns null.
+ */
+async function requireTripEditor(
+  tripId: number,
+  userId: number,
+  res: Response,
+  notFoundMsg = "Trip not found",
+): Promise<typeof tripsTable.$inferSelect | null> {
+  const access = await loadAccessibleTrip(tripId, userId);
+  if (!access) {
+    res.status(404).json({ error: notFoundMsg });
+    return null;
+  }
+  if (!canEditExpenses(access.role)) {
+    res.status(403).json({ error: "You have view-only access to this plan" });
+    return null;
+  }
+  return access.trip;
 }
 
 // ---------------------------------------------------------------------------
@@ -263,15 +309,41 @@ router.post(
 router.get(
   "/external/trips",
   requireAuth,
-  requireExternal,
   async (req, res): Promise<void> => {
     const userId = req.appUser!.id;
 
+    // Trips the user collaborates on (shared with them), with their role.
+    const collabRows = await db
+      .select({ tripId: tripCollaboratorsTable.tripId, role: tripCollaboratorsTable.role })
+      .from(tripCollaboratorsTable)
+      .where(eq(tripCollaboratorsTable.userId, userId));
+    const collabRoleMap = new Map<number, TripRole>(
+      collabRows.map((r) => [r.tripId, r.role as TripRole]),
+    );
+    const collabTripIds = collabRows.map((r) => r.tripId);
+
+    // Show only EXTERNAL plans (owner is an external user) that the caller owns
+    // OR is shared on. Restricting to external-owned trips keeps an employee's
+    // own per-diem trips out of this activities-based list even if they happen
+    // to collaborate on them.
+    const ownerCond = eq(tripsTable.ownerId, userId);
+    const sharedCond =
+      collabTripIds.length > 0
+        ? inArray(tripsTable.id, collabTripIds)
+        : undefined;
     const trips = await db
       .select()
       .from(tripsTable)
-      .where(and(eq(tripsTable.ownerId, userId), isNull(tripsTable.deletedAt)))
-      .orderBy(desc(tripsTable.startDate));
+      .innerJoin(usersTable, eq(tripsTable.ownerId, usersTable.id))
+      .where(
+        and(
+          eq(usersTable.department, EXTERNAL_DEPT),
+          isNull(tripsTable.deletedAt),
+          sharedCond ? or(ownerCond, sharedCond) : ownerCond,
+        ),
+      )
+      .orderBy(desc(tripsTable.startDate))
+      .then((rows) => rows.map((r) => r.trips));
 
     const tripIds = trips.map((t) => t.id);
 
@@ -313,17 +385,25 @@ router.get(
 
     res.json(
       ListExternalTripsResponse.parse(
-        trips.map((t) => ({
-          id: t.id,
-          tripName: t.tripName,
-          destination: t.destination,
-          startDate: t.startDate,
-          endDate: t.endDate,
-          baseCurrency: t.baseCurrency,
-          plannedTotal: plannedMap.get(t.id) ?? 0,
-          actualTotalLak: actualMap.get(t.id) ?? 0,
-          expenseCount: countMap.get(t.id) ?? 0,
-        })),
+        trips.map((t) => {
+          const isOwner = t.ownerId === userId;
+          const role: TripRole = isOwner
+            ? "OWNER"
+            : collabRoleMap.get(t.id) ?? "VIEWER";
+          return {
+            id: t.id,
+            tripName: t.tripName,
+            destination: t.destination,
+            startDate: t.startDate,
+            endDate: t.endDate,
+            baseCurrency: t.baseCurrency,
+            plannedTotal: plannedMap.get(t.id) ?? 0,
+            actualTotalLak: actualMap.get(t.id) ?? 0,
+            expenseCount: countMap.get(t.id) ?? 0,
+            permission: roleToPermission(role),
+            isOwner,
+          };
+        }),
       ),
     );
   },
@@ -332,18 +412,18 @@ router.get(
 router.get(
   "/external/trips/:tripId",
   requireAuth,
-  requireExternal,
   async (req, res): Promise<void> => {
     const params = GetExternalTripParams.safeParse(req.params);
     if (!params.success) {
       res.status(400).json({ error: params.error.message });
       return;
     }
-    const trip = await loadOwnedTrip(params.data.tripId, req.appUser!.id);
-    if (!trip) {
+    const access = await loadAccessibleTrip(params.data.tripId, req.appUser!.id);
+    if (!access) {
       res.status(404).json({ error: "Trip not found" });
       return;
     }
+    const { trip, role } = access;
 
     const activities = await db
       .select()
@@ -450,6 +530,8 @@ router.get(
           endDate: trip.endDate,
           baseCurrency: trip.baseCurrency,
           exchangeRates: trip.exchangeRates ?? [],
+          permission: roleToPermission(role),
+          isOwner: trip.ownerId === req.appUser!.id,
         },
         activities: activitiesOut,
         expenses,
@@ -467,7 +549,6 @@ router.get(
 router.patch(
   "/external/trips/:tripId",
   requireAuth,
-  requireExternal,
   async (req, res): Promise<void> => {
     const params = UpdateExternalTripParams.safeParse(req.params);
     if (!params.success) {
@@ -479,11 +560,12 @@ router.patch(
       res.status(400).json({ error: body.error.message });
       return;
     }
-    const trip = await loadOwnedTrip(params.data.tripId, req.appUser!.id);
-    if (!trip) {
-      res.status(404).json({ error: "Trip not found" });
-      return;
-    }
+    const trip = await requireTripEditor(
+      params.data.tripId,
+      req.appUser!.id,
+      res,
+    );
+    if (!trip) return;
 
     // Only the rate table is editable here. Already-recorded expenses keep
     // their frozen exchangeRate/amountLak (no restatement); the new rates apply
@@ -504,7 +586,6 @@ router.patch(
 router.post(
   "/external/trips/:tripId/activities",
   requireAuth,
-  requireExternal,
   async (req, res): Promise<void> => {
     const params = CreateExternalActivityParams.safeParse(req.params);
     if (!params.success) {
@@ -516,11 +597,12 @@ router.post(
       res.status(400).json({ error: body.error.message });
       return;
     }
-    const trip = await loadOwnedTrip(params.data.tripId, req.appUser!.id);
-    if (!trip) {
-      res.status(404).json({ error: "Trip not found" });
-      return;
-    }
+    const trip = await requireTripEditor(
+      params.data.tripId,
+      req.appUser!.id,
+      res,
+    );
+    if (!trip) return;
 
     await db.insert(activitiesTable).values({
       tripId: trip.id,
@@ -535,7 +617,6 @@ router.post(
 router.patch(
   "/external/activities/:activityId",
   requireAuth,
-  requireExternal,
   async (req, res): Promise<void> => {
     const params = UpdateExternalActivityParams.safeParse(req.params);
     if (!params.success) {
@@ -556,11 +637,13 @@ router.patch(
       res.status(404).json({ error: "Activity not found" });
       return;
     }
-    const trip = await loadOwnedTrip(activity.tripId, req.appUser!.id);
-    if (!trip) {
-      res.status(404).json({ error: "Activity not found" });
-      return;
-    }
+    const trip = await requireTripEditor(
+      activity.tripId,
+      req.appUser!.id,
+      res,
+      "Activity not found",
+    );
+    if (!trip) return;
 
     const updates: { name?: string; plannedAmount?: number | null } = {};
     if (body.data.name !== undefined) updates.name = body.data.name.trim();
@@ -581,7 +664,6 @@ router.patch(
 router.delete(
   "/external/activities/:activityId",
   requireAuth,
-  requireExternal,
   async (req, res): Promise<void> => {
     const params = DeleteExternalActivityParams.safeParse(req.params);
     if (!params.success) {
@@ -597,11 +679,13 @@ router.delete(
       res.status(404).json({ error: "Activity not found" });
       return;
     }
-    const trip = await loadOwnedTrip(activity.tripId, req.appUser!.id);
-    if (!trip) {
-      res.status(404).json({ error: "Activity not found" });
-      return;
-    }
+    const trip = await requireTripEditor(
+      activity.tripId,
+      req.appUser!.id,
+      res,
+      "Activity not found",
+    );
+    if (!trip) return;
 
     // Detach any expenses referencing this activity (FK is ON DELETE SET NULL,
     // but be explicit so existing expenses are preserved as uncategorised).
@@ -635,7 +719,6 @@ async function resolveActivityId(
 router.post(
   "/external/trips/:tripId/expenses",
   requireAuth,
-  requireExternal,
   async (req, res): Promise<void> => {
     const params = CreateExternalExpenseParams.safeParse(req.params);
     if (!params.success) {
@@ -647,11 +730,12 @@ router.post(
       res.status(400).json({ error: body.error.message });
       return;
     }
-    const trip = await loadOwnedTrip(params.data.tripId, req.appUser!.id);
-    if (!trip) {
-      res.status(404).json({ error: "Trip not found" });
-      return;
-    }
+    const trip = await requireTripEditor(
+      params.data.tripId,
+      req.appUser!.id,
+      res,
+    );
+    if (!trip) return;
     const data = body.data;
 
     let activityId: number | null = null;
@@ -718,7 +802,6 @@ router.post(
 router.patch(
   "/external/expenses/:expenseId",
   requireAuth,
-  requireExternal,
   async (req, res): Promise<void> => {
     const params = UpdateExternalExpenseParams.safeParse(req.params);
     if (!params.success) {
@@ -744,11 +827,13 @@ router.patch(
       res.status(404).json({ error: "Expense not found" });
       return;
     }
-    const trip = await loadOwnedTrip(existing.tripId, req.appUser!.id);
-    if (!trip) {
-      res.status(404).json({ error: "Expense not found" });
-      return;
-    }
+    const trip = await requireTripEditor(
+      existing.tripId,
+      req.appUser!.id,
+      res,
+      "Expense not found",
+    );
+    if (!trip) return;
     const data = body.data;
 
     const rates = (trip.exchangeRates ?? []) as ExchangeRate[];
@@ -833,7 +918,6 @@ router.patch(
 router.delete(
   "/external/expenses/:expenseId",
   requireAuth,
-  requireExternal,
   async (req, res): Promise<void> => {
     const params = DeleteExternalExpenseParams.safeParse(req.params);
     if (!params.success) {
@@ -854,11 +938,13 @@ router.delete(
       res.status(404).json({ error: "Expense not found" });
       return;
     }
-    const trip = await loadOwnedTrip(existing.tripId, req.appUser!.id);
-    if (!trip) {
-      res.status(404).json({ error: "Expense not found" });
-      return;
-    }
+    const trip = await requireTripEditor(
+      existing.tripId,
+      req.appUser!.id,
+      res,
+      "Expense not found",
+    );
+    if (!trip) return;
 
     await db
       .update(dailyExpensesTable)
@@ -882,6 +968,298 @@ router.delete(
         attachments.map((a) => a.fileUrl),
       );
     }
+
+    res.json(ExternalMutationResponse.parse({ success: true }));
+  },
+);
+
+// ---------------------------------------------------------------------------
+// Plan sharing
+// ---------------------------------------------------------------------------
+
+/**
+ * GET the share roster for an external plan. Any collaborator (or the owner)
+ * may read who a plan is shared with — that's useful context for view-only
+ * users too. The owner appears as an OWNER entry (synthesised when no explicit
+ * OWNER collaborator row exists, e.g. legacy trips).
+ */
+router.get(
+  "/external/trips/:tripId/shares",
+  requireAuth,
+  async (req, res): Promise<void> => {
+    const params = ExternalShareParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const access = await loadAccessibleTrip(params.data.tripId, req.appUser!.id);
+    if (!access) {
+      res.status(404).json({ error: "Trip not found" });
+      return;
+    }
+    const { trip } = access;
+
+    const rows = await db
+      .select({
+        userId: tripCollaboratorsTable.userId,
+        userName: usersTable.fullName,
+        email: usersTable.email,
+        avatarUrl: usersTable.avatarUrl,
+        department: usersTable.department,
+        role: tripCollaboratorsTable.role,
+        joinedAt: tripCollaboratorsTable.joinedAt,
+      })
+      .from(tripCollaboratorsTable)
+      .innerJoin(usersTable, eq(tripCollaboratorsTable.userId, usersTable.id))
+      .where(eq(tripCollaboratorsTable.tripId, trip.id));
+
+    const shares = rows.map((r) => ({
+      userId: r.userId,
+      userName: r.userName,
+      email: r.email,
+      avatarUrl: r.avatarUrl,
+      department: r.department,
+      permission: roleToPermission(r.role as TripRole) ?? "VIEW",
+      isOwner: r.role === "OWNER",
+      joinedAt:
+        r.joinedAt instanceof Date ? r.joinedAt.toISOString() : r.joinedAt,
+    }));
+
+    // Guarantee the owner is always represented even if no collaborator row was
+    // ever seeded (legacy trips created before the owner-row convention).
+    if (!shares.some((s) => s.isOwner)) {
+      const [owner] = await db
+        .select({
+          userId: usersTable.id,
+          userName: usersTable.fullName,
+          email: usersTable.email,
+          avatarUrl: usersTable.avatarUrl,
+          department: usersTable.department,
+        })
+        .from(usersTable)
+        .where(eq(usersTable.id, trip.ownerId));
+      if (owner) {
+        shares.unshift({
+          userId: owner.userId,
+          userName: owner.userName,
+          email: owner.email,
+          avatarUrl: owner.avatarUrl,
+          department: owner.department,
+          permission: "OWNER",
+          isOwner: true,
+          joinedAt:
+            trip.createdAt instanceof Date
+              ? trip.createdAt.toISOString()
+              : new Date().toISOString(),
+        });
+      }
+    }
+
+    res.json(ListExternalSharesResponse.parse(shares));
+  },
+);
+
+/**
+ * Add (or re-permission) a collaborator on an external plan. Owner-only. The
+ * added user may be external OR an employee; either way they reach the plan via
+ * the external activities view. The owner cannot be added/demoted here.
+ */
+router.post(
+  "/external/trips/:tripId/shares",
+  requireAuth,
+  async (req, res): Promise<void> => {
+    const params = ExternalShareParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const body = AddExternalShareBody.safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ error: body.error.message });
+      return;
+    }
+    const access = await loadAccessibleTrip(params.data.tripId, req.appUser!.id);
+    if (!access) {
+      res.status(404).json({ error: "Trip not found" });
+      return;
+    }
+    if (access.role !== "OWNER") {
+      res.status(403).json({ error: "Only the plan owner can manage sharing" });
+      return;
+    }
+    const { trip } = access;
+
+    if (body.data.userId === trip.ownerId) {
+      res
+        .status(400)
+        .json({ error: "The plan owner already has full access" });
+      return;
+    }
+
+    const [target] = await db
+      .select({ id: usersTable.id })
+      .from(usersTable)
+      .where(eq(usersTable.id, body.data.userId));
+    if (!target) {
+      res.status(404).json({ error: "User not found" });
+      return;
+    }
+
+    const role = permissionToRole(body.data.permission);
+    const [existing] = await db
+      .select({ userId: tripCollaboratorsTable.userId })
+      .from(tripCollaboratorsTable)
+      .where(
+        and(
+          eq(tripCollaboratorsTable.tripId, trip.id),
+          eq(tripCollaboratorsTable.userId, body.data.userId),
+        ),
+      );
+
+    if (existing) {
+      await db
+        .update(tripCollaboratorsTable)
+        .set({ role })
+        .where(
+          and(
+            eq(tripCollaboratorsTable.tripId, trip.id),
+            eq(tripCollaboratorsTable.userId, body.data.userId),
+          ),
+        );
+    } else {
+      await db.insert(tripCollaboratorsTable).values({
+        tripId: trip.id,
+        userId: body.data.userId,
+        role,
+        invitedBy: req.appUser!.id,
+      });
+    }
+
+    res.json(ExternalMutationResponse.parse({ success: true }));
+  },
+);
+
+/**
+ * Change a collaborator's permission (EDIT/VIEW). Owner-only. The owner's own
+ * permission is immutable through this endpoint.
+ */
+router.patch(
+  "/external/trips/:tripId/shares/:userId",
+  requireAuth,
+  async (req, res): Promise<void> => {
+    const params = ExternalShareUserParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const body = UpdateExternalShareBody.safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ error: body.error.message });
+      return;
+    }
+    const access = await loadAccessibleTrip(params.data.tripId, req.appUser!.id);
+    if (!access) {
+      res.status(404).json({ error: "Trip not found" });
+      return;
+    }
+    if (access.role !== "OWNER") {
+      res.status(403).json({ error: "Only the plan owner can manage sharing" });
+      return;
+    }
+    const { trip } = access;
+
+    if (params.data.userId === trip.ownerId) {
+      res.status(400).json({ error: "The plan owner's access cannot be changed" });
+      return;
+    }
+
+    const [existing] = await db
+      .select({ role: tripCollaboratorsTable.role })
+      .from(tripCollaboratorsTable)
+      .where(
+        and(
+          eq(tripCollaboratorsTable.tripId, trip.id),
+          eq(tripCollaboratorsTable.userId, params.data.userId),
+        ),
+      );
+    if (!existing) {
+      res.status(404).json({ error: "Share not found" });
+      return;
+    }
+    if (existing.role === "OWNER") {
+      res.status(400).json({ error: "The plan owner's access cannot be changed" });
+      return;
+    }
+
+    await db
+      .update(tripCollaboratorsTable)
+      .set({ role: permissionToRole(body.data.permission) })
+      .where(
+        and(
+          eq(tripCollaboratorsTable.tripId, trip.id),
+          eq(tripCollaboratorsTable.userId, params.data.userId),
+        ),
+      );
+
+    res.json(ExternalMutationResponse.parse({ success: true }));
+  },
+);
+
+/**
+ * Remove a collaborator from an external plan. Owner-only. The owner cannot be
+ * removed.
+ */
+router.delete(
+  "/external/trips/:tripId/shares/:userId",
+  requireAuth,
+  async (req, res): Promise<void> => {
+    const params = ExternalShareUserParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const access = await loadAccessibleTrip(params.data.tripId, req.appUser!.id);
+    if (!access) {
+      res.status(404).json({ error: "Trip not found" });
+      return;
+    }
+    if (access.role !== "OWNER") {
+      res.status(403).json({ error: "Only the plan owner can manage sharing" });
+      return;
+    }
+    const { trip } = access;
+
+    if (params.data.userId === trip.ownerId) {
+      res.status(400).json({ error: "The plan owner cannot be removed" });
+      return;
+    }
+
+    const [existing] = await db
+      .select({ role: tripCollaboratorsTable.role })
+      .from(tripCollaboratorsTable)
+      .where(
+        and(
+          eq(tripCollaboratorsTable.tripId, trip.id),
+          eq(tripCollaboratorsTable.userId, params.data.userId),
+        ),
+      );
+    if (!existing) {
+      res.status(404).json({ error: "Share not found" });
+      return;
+    }
+    if (existing.role === "OWNER") {
+      res.status(400).json({ error: "The plan owner cannot be removed" });
+      return;
+    }
+
+    await db
+      .delete(tripCollaboratorsTable)
+      .where(
+        and(
+          eq(tripCollaboratorsTable.tripId, trip.id),
+          eq(tripCollaboratorsTable.userId, params.data.userId),
+        ),
+      );
 
     res.json(ExternalMutationResponse.parse({ success: true }));
   },
