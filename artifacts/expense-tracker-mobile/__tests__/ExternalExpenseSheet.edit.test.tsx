@@ -33,8 +33,8 @@ const mockUpdateExpense = jest.fn().mockResolvedValue({});
 const mockInvalidateQueries = jest.fn().mockResolvedValue(undefined);
 const mockShowAlert = jest.fn();
 const mockOnClose = jest.fn();
-const mockRequestUpload = jest.fn();
 const mockScanReceipt = jest.fn();
+const mockRequestUpload = jest.fn();
 const mockRequestCameraPermissions = jest.fn();
 const mockLaunchCamera = jest.fn();
 const mockLaunchImageLibrary = jest.fn();
@@ -246,9 +246,27 @@ function saveDisabled(tree: ReactTestRenderer): boolean {
 
 // ── tests ─────────────────────────────────────────────────────────────────────
 
+/** Sets up fetch so the file-read leg and the PUT leg both succeed. */
+function mockFetchOk() {
+  (globalThis as { fetch: unknown }).fetch = jest
+    .fn()
+    .mockResolvedValueOnce({ blob: async () => ({ size: 512 }) })
+    .mockResolvedValueOnce({ ok: true });
+}
+
 describe("ExternalExpenseSheet — edit", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockRequestCameraPermissions.mockResolvedValue({ granted: true });
+    mockLaunchCamera.mockResolvedValue({
+      canceled: false,
+      assets: [{ uri: "file://new-receipt.jpg", mimeType: "image/jpeg" }],
+    });
+    mockRequestUpload.mockResolvedValue({
+      uploadURL: "https://storage/put",
+      objectPath: "obj/new-upload.jpg",
+    });
+    mockScanReceipt.mockResolvedValue({});
   });
 
   it("pre-fills every field from the existing expense", () => {
@@ -380,6 +398,53 @@ describe("ExternalExpenseSheet — edit", () => {
     // A failed save must not invalidate caches or close the sheet.
     expect(mockInvalidateQueries).not.toHaveBeenCalled();
     expect(mockOnClose).not.toHaveBeenCalled();
+  });
+
+  // ── scan-guard tests (wasEmpty) ─────────────────────────────────────────────
+  //
+  // uploadAsset evaluates `wasEmpty = attachments.length === 0` BEFORE
+  // appending the new file. In edit mode the attachment list is pre-seeded
+  // with the expense's existing receipts, so wasEmpty is false and runScan
+  // is intentionally skipped — preventing OCR from overwriting fields the
+  // user has already reviewed and potentially edited. When an edited expense
+  // has no prior attachments wasEmpty is true and scan fires normally.
+
+  it("suppresses auto-scan when the expense already has attachments (wasEmpty guard)", async () => {
+    // expenseWithAttachments has 2 existing receipts, so attachments.length
+    // will be 2 when uploadAsset runs → wasEmpty = false → scan skipped.
+    mockFetchOk();
+    mockScanReceipt.mockResolvedValue({ amount: 9999, currency: "usd" });
+
+    const tree = renderSheet(expenseWithAttachments);
+
+    await pressAsync(tree, "external-scan-receipt");
+
+    // The upload completed (a third thumbnail was appended)…
+    expect(mockRequestUpload).toHaveBeenCalledTimes(1);
+    // …but the scan step must have been entirely skipped.
+    expect(mockScanReceipt).not.toHaveBeenCalled();
+    // The form fields must be unchanged (not overwritten by the would-be scan).
+    expect(valueOf(tree, "external-input-amount")).toBe("5000");
+    expect(valueOf(tree, "external-input-rate")).toBe("600");
+  });
+
+  it("fires auto-scan when the expense has no prior attachments (wasEmpty guard)", async () => {
+    // existingExpense has attachments:[] so wasEmpty = true after the first
+    // upload, which triggers runScan just as the create flow does.
+    mockFetchOk();
+    mockScanReceipt.mockResolvedValue({ amount: 200, currency: "thb", date: "2026-03-25" });
+
+    const tree = renderSheet(existingExpense);
+
+    await pressAsync(tree, "external-scan-receipt");
+
+    // Both upload and scan must have been called…
+    expect(mockRequestUpload).toHaveBeenCalledTimes(1);
+    expect(mockScanReceipt).toHaveBeenCalledTimes(1);
+    // …and the scanned values land on the form.
+    expect(valueOf(tree, "external-input-amount")).toBe("200");
+    expect(valueOf(tree, "external-input-date")).toBe("2026-03-25");
+    expect(valueOf(tree, "external-input-rate")).toBe("600");
   });
 });
 
