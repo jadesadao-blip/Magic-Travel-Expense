@@ -31,6 +31,10 @@
  *   4. ALLOWLIST INTEGRITY — every path in both allowlists still resolves to
  *      a real key in both locale trees, so stale exemptions are caught.
  *
+ *   5. ALLOWLIST JUSTIFICATION — every entry in both allowlists carries a
+ *      non-empty `reason` string, enforced at test time so the schema cannot
+ *      be silently bypassed.
+ *
  * What is intentionally skipped:
  *   • Function values — template functions are compared structurally (both
  *     locales must have the same key as "function"), but their output is not
@@ -41,54 +45,115 @@
 
 import { strings } from "../constants/strings";
 
+// ── allowlist types ───────────────────────────────────────────────────────────
+
+/**
+ * A single allowlist entry.  `reason` is required and must be non-empty —
+ * this is enforced by the "allowlist justification" test below so that a
+ * developer cannot silence a failing test by adding a path without explaining
+ * why the duplication is deliberate.
+ */
+interface LeafAllowlistEntry {
+  /** Dot-separated path to the string leaf (e.g. `"landing.title"`). */
+  path: string;
+  /** Why this leaf is intentionally identical in lo and en. Must be non-empty. */
+  reason: string;
+}
+
+interface SubtreeAllowlistEntry {
+  /** Dot-separated path to the subtree root (e.g. `"landing.devRoles"`). */
+  path: string;
+  /** Why every leaf within this subtree is intentionally the same in lo and en. Must be non-empty. */
+  reason: string;
+}
+
 // ── allowlists ────────────────────────────────────────────────────────────────
 
 /**
  * Full dot-separated paths of string LEAVES whose lo and en values are
  * intentionally identical (brand names, locale self-labels, etc.).
  *
- * Add a new entry here ONLY when the duplication is deliberate — and leave a
- * short comment explaining why.
+ * Add a new entry here ONLY when the duplication is deliberate.  The `reason`
+ * field is required and validated by the "allowlist justification" test — a
+ * blank or missing reason will fail CI.
  */
-const SHARED_LEAF_PATHS = new Set<string>([
-  // Brand name — same across all locales by design.
-  "landing.title",
-  // Accessibility label for the dismiss action — English-only string shared
-  // into the Lao build so screen-reader users always get the expected label.
-  "landing.dismissHintA11y",
-  // The Lao locale name written in Lao script — intentionally identical in
-  // both locales so settings UI always shows "ລາວ" regardless of language.
-  "settings.languageLao",
-  // The English locale name — always rendered as "English" regardless of the
-  // active language.
-  "settings.languageEnglish",
-  // Brand abbreviation and product name — not localised.
-  "summary.brandBadge",
-  "summary.brandName",
-  "newTrip.appName",
-  "newTrip.badge",
-  // ISO date format placeholder — universally understood, not localised.
-  "newTrip.datePlaceholder",
-  "external.datePlaceholder",
-  // Currency symbol + ISO code — not translated by convention.
-  "tripDetail.usdLabel",
-  "summary.usdLabel",
-]);
+const SHARED_LEAF_ALLOWLIST: readonly LeafAllowlistEntry[] = [
+  {
+    path: "landing.title",
+    reason:
+      "Brand name — same across all locales by design.",
+  },
+  {
+    path: "landing.dismissHintA11y",
+    reason:
+      "Accessibility label for the dismiss action — English-only string shared into the Lao build so screen-reader users always get the expected label.",
+  },
+  {
+    path: "settings.languageLao",
+    reason:
+      "The Lao locale name written in Lao script — intentionally identical in both locales so settings UI always shows 'ລາວ' regardless of language.",
+  },
+  {
+    path: "settings.languageEnglish",
+    reason:
+      "The English locale name — always rendered as 'English' regardless of the active language.",
+  },
+  {
+    path: "summary.brandBadge",
+    reason: "Brand abbreviation — not localised.",
+  },
+  {
+    path: "summary.brandName",
+    reason: "Product name — not localised.",
+  },
+  {
+    path: "newTrip.appName",
+    reason: "App name — not localised.",
+  },
+  {
+    path: "newTrip.badge",
+    reason: "Brand badge — not localised.",
+  },
+  {
+    path: "newTrip.datePlaceholder",
+    reason: "ISO date format placeholder — universally understood, not localised.",
+  },
+  {
+    path: "external.datePlaceholder",
+    reason: "ISO date format placeholder — universally understood, not localised.",
+  },
+  {
+    path: "tripDetail.usdLabel",
+    reason: "Currency symbol + ISO code — not translated by convention.",
+  },
+  {
+    path: "summary.usdLabel",
+    reason: "Currency symbol + ISO code — not translated by convention.",
+  },
+];
 
 /**
  * Full dot-separated paths of SUBTREES (arrays or nested objects) that are
  * intentionally identical in both locales and should be skipped entirely.
  *
- * Add a new entry here ONLY when every leaf within the subtree is
- * deliberately the same in lo and en — and leave a short comment explaining
- * why.
+ * Add a new entry here ONLY when every leaf within the subtree is deliberately
+ * the same in lo and en.  The `reason` field is required and validated by the
+ * "allowlist justification" test — a blank or missing reason will fail CI.
  */
-const SHARED_SUBTREE_PATHS = new Set<string>([
-  // devRoles is an array of { role, label, lao } objects used exclusively by
-  // the dev quick-login panel; its content is the same in both locales by
-  // design (role codes and Lao labels are not localised).
-  "landing.devRoles",
-]);
+const SHARED_SUBTREE_ALLOWLIST: readonly SubtreeAllowlistEntry[] = [
+  {
+    path: "landing.devRoles",
+    reason:
+      "devRoles is an array of { role, label, lao } objects used exclusively by the dev quick-login panel; its content is the same in both locales by design (role codes and Lao labels are not localised).",
+  },
+];
+
+// ── derived lookup sets (built from the structured allowlists above) ───────────
+
+const SHARED_LEAF_PATHS = new Set(SHARED_LEAF_ALLOWLIST.map((e) => e.path));
+const SHARED_SUBTREE_PATHS = new Set(
+  SHARED_SUBTREE_ALLOWLIST.map((e) => e.path),
+);
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -270,5 +335,30 @@ describe("strings catalog — structural integrity", () => {
       // is the definition of "intentionally shared".
       expect(loVal).toEqual(enVal); // must still be equal: "${dotPath}"
     }
+  });
+
+  it("every allowlist entry has a non-empty reason — entries without justification are rejected", () => {
+    // This test enforces the schema contract: a developer cannot silence a
+    // content test by adding a path to an allowlist without explaining why.
+    // The TypeScript type requires `reason: string` at compile time; this
+    // test ensures the value is actually non-empty at runtime.
+
+    const leafViolations = SHARED_LEAF_ALLOWLIST.filter(
+      (e) => typeof e.reason !== "string" || e.reason.trim() === "",
+    ).map((e) => e.path);
+
+    const subtreeViolations = SHARED_SUBTREE_ALLOWLIST.filter(
+      (e) => typeof e.reason !== "string" || e.reason.trim() === "",
+    ).map((e) => e.path);
+
+    expect(leafViolations).toEqual(
+      [],
+      // Each path listed above has a blank or missing reason — add one.
+    );
+
+    expect(subtreeViolations).toEqual(
+      [],
+      // Each path listed above has a blank or missing reason — add one.
+    );
   });
 });
