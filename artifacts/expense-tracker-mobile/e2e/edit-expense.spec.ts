@@ -7,12 +7,11 @@ import { signInAs } from './session';
  * E2E coverage for the expense edit flow — two interaction paths:
  *
  * PATH A — Long-press menu (Expo web build, requires Metro dev server):
- *   On web, `handleLongPressMenu` calls `globalThis.confirm()` twice:
- *     1. "…ແກ້ໄຂລາຍຈ່າຍນີ້?"  — OK → setEditingExpense (Edit)
- *     2. "…ລຶບລາຍຈ່າຍນີ້?"   — OK → handleDeletePress (Delete)
- *   Accepting the FIRST confirm is the correct way to trigger Edit from the
- *   long-press menu on the Expo web build. These tests target /trip/:id
- *   (Expo Router) and AddExpenseSheet ("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ").
+ *   On web, `handleLongPressMenu` calls `window.confirm()` once with the
+ *   delete-confirm message ("…ລຶບລາຍຈ່າຍນີ້?"). Dismissing that dialog takes
+ *   no action; accepting it proceeds to delete the expense via handleDeletePress.
+ *   These tests target /trip/:id (Expo Router) and AddExpenseSheet
+ *   ("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ").
  *   Requires the Expo Metro dev server (localhost:8082). Excluded from the
  *   one-command suite (test:e2e:all) because Metro is not running in the
  *   standard Replit environment.
@@ -148,9 +147,8 @@ describeMetroOnly("Edit Expense — Metro paths", () => {
         await expect(expenseRow).toBeVisible({ timeout: 20_000 });
         await expect(page.getByText(description)).toBeVisible();
 
-        // On the Expo web build, handleLongPressMenu calls globalThis.confirm()
-        // for Edit first. Accepting that dialog calls setEditingExpense and opens
-        // AddExpenseSheet in edit mode.
+        // On the Expo web build, handleLongPressMenu calls window.confirm() once
+        // with the delete-confirm message. Accepting that dialog deletes the expense.
         const dialogs: Array<{ type: string; message: string }> = [];
         page.on("dialog", async (dialog) => {
           dialogs.push({ type: dialog.type(), message: dialog.message() });
@@ -164,10 +162,10 @@ describeMetroOnly("Edit Expense — Metro paths", () => {
           timeout: 10_000,
         });
 
-        // Exactly one confirm dialog must have fired — the Edit confirm.
+        // Exactly one confirm dialog must have fired — the delete confirm.
         const confirmDialogs = dialogs.filter((d) => d.type === "confirm");
         expect(confirmDialogs).toHaveLength(1);
-        expect(confirmDialogs[0].message).toContain("ແກ້ໄຂລາຍຈ່າຍນີ້");
+        expect(confirmDialogs[0].message).toContain(t.tripDetail.longPressDeleteConfirm(description));
 
         // The description input must be pre-filled with the expense's description.
         const descriptionInput = page.getByTestId("expense-description-input");
@@ -186,8 +184,7 @@ describeMetroOnly("Edit Expense — Metro paths", () => {
         const expenseRow = page.getByTestId(`expense-row-${expenseId}`);
         await expect(expenseRow).toBeVisible({ timeout: 20_000 });
 
-        // Dismiss every dialog: the Edit confirm is dismissed (no edit), and the
-        // subsequent Delete confirm is also dismissed (no delete).
+        // Dismiss the delete confirm — no action should be taken.
         page.on("dialog", async (dialog) => {
           await dialog.dismiss();
         });
