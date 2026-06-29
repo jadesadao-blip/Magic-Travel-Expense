@@ -535,6 +535,28 @@ async function main() {
 
   await run("export_logs format column", `ALTER TABLE "export_logs" ADD COLUMN IF NOT EXISTS "format" text DEFAULT 'EXCEL' NOT NULL`);
 
+  // ── migration 0014 — budget_categories.participant_user_id ──────────────────
+  // Stable per-participant FK for per-person budget rows (flight/visa/transport).
+  // Nullable: shared rows and legacy rows keep it null and fall back to name matching.
+
+  await run("budget_categories.participant_user_id column", `ALTER TABLE "budget_categories" ADD COLUMN IF NOT EXISTS "participant_user_id" integer`);
+  await run("budget_categories fk participant_user_id", `
+    DO $$ BEGIN
+      ALTER TABLE "budget_categories" ADD CONSTRAINT "budget_categories_participant_user_id_users_id_fk"
+        FOREIGN KEY ("participant_user_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;
+    EXCEPTION WHEN duplicate_object THEN null; END $$
+  `);
+
+  // ── daily_expenses.participant_user_id (schema parity) ──────────────────────
+
+  await run("daily_expenses.participant_user_id column", `ALTER TABLE "daily_expenses" ADD COLUMN IF NOT EXISTS "participant_user_id" integer`);
+  await run("daily_expenses fk participant_user_id", `
+    DO $$ BEGIN
+      ALTER TABLE "daily_expenses" ADD CONSTRAINT "daily_expenses_participant_user_id_users_id_fk"
+        FOREIGN KEY ("participant_user_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;
+    EXCEPTION WHEN duplicate_object THEN null; END $$
+  `);
+
   console.log("\n✅ Migration complete\n");
   await pool.end();
 }
