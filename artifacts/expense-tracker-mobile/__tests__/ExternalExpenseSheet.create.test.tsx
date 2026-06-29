@@ -476,6 +476,24 @@ describe("ExternalExpenseSheet — create", () => {
     expect(totalText(tree)).not.toContain("60,000");
   });
 
+  it("renders the rate input and shows 1 after scanning an exotic currency code", async () => {
+    // Regression guard: the rate input is conditionally rendered only when
+    // `currency !== "LAK"`. An exotic code like "XYZ" sets currency to "XYZ"
+    // (not in CURRENCY_OPTIONS, not a known trip rate), so the rate field must
+    // still appear — otherwise the user has no way to correct the conversion.
+    mockFetchOk();
+    mockScanReceipt.mockResolvedValueOnce({ amount: 75, currency: "xyz" });
+    const tree = renderSheet();
+
+    await pressAsync(tree, "external-scan-receipt");
+
+    // The rate input must be in the tree (throws if absent).
+    const rateInput = tree.root.findByProps({ testID: "external-input-rate" });
+    expect(rateInput).toBeTruthy();
+    // And its value must be the safe fallback of "1".
+    expect(rateInput.props.value).toBe("1");
+  });
+
   it("alerts and never launches the camera when permission is denied", async () => {
     mockRequestCameraPermissions.mockResolvedValue({ granted: false });
     const tree = renderSheet();
