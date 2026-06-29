@@ -262,6 +262,10 @@ describe("ExternalExpenseSheet — edit", () => {
       canceled: false,
       assets: [{ uri: "file://new-receipt.jpg", mimeType: "image/jpeg" }],
     });
+    mockLaunchImageLibrary.mockResolvedValue({
+      canceled: false,
+      assets: [{ uri: "file://gallery-pick.jpg", mimeType: "image/jpeg" }],
+    });
     mockRequestUpload.mockResolvedValue({
       uploadURL: "https://storage/put",
       objectPath: "obj/new-upload.jpg",
@@ -444,6 +448,48 @@ describe("ExternalExpenseSheet — edit", () => {
     // …and the scanned values land on the form.
     expect(valueOf(tree, "external-input-amount")).toBe("200");
     expect(valueOf(tree, "external-input-date")).toBe("2026-03-25");
+    expect(valueOf(tree, "external-input-rate")).toBe("600");
+  });
+
+  // ── gallery scan-guard tests ────────────────────────────────────────────────
+  //
+  // openGallery always passes doScan=false to uploadAsset, so scanReceipt must
+  // never be called regardless of wasEmpty. These two tests lock that contract:
+  // a refactor that accidentally flips gallery to doScan=true would break them.
+
+  it("never calls scanReceipt on gallery upload when the expense already has attachments", async () => {
+    // expenseWithAttachments has 2 existing receipts → wasEmpty=false.
+    // Even if doScan were somehow true, wasEmpty would suppress it; but the
+    // real guarantee is doScan=false, so we assert scan stays silent in
+    // the has-attachments case too.
+    mockFetchOk();
+
+    const tree = renderSheet(expenseWithAttachments);
+
+    await pressAsync(tree, "external-attach-file");
+
+    // The upload completed successfully…
+    expect(mockRequestUpload).toHaveBeenCalledTimes(1);
+    // …but scanReceipt must never have been called.
+    expect(mockScanReceipt).not.toHaveBeenCalled();
+  });
+
+  it("never calls scanReceipt on gallery upload when the expense has no prior attachments", async () => {
+    // existingExpense has attachments:[] → wasEmpty=true after the upload,
+    // which would trigger runScan on the camera path. For gallery (doScan=false)
+    // scan must be skipped even though wasEmpty is true.
+    mockFetchOk();
+
+    const tree = renderSheet(existingExpense);
+
+    await pressAsync(tree, "external-attach-file");
+
+    // The upload completed successfully…
+    expect(mockRequestUpload).toHaveBeenCalledTimes(1);
+    // …but scanReceipt must never have been called, regardless of wasEmpty.
+    expect(mockScanReceipt).not.toHaveBeenCalled();
+    // Form fields must be unchanged (no phantom scan overwrote them).
+    expect(valueOf(tree, "external-input-amount")).toBe("5000");
     expect(valueOf(tree, "external-input-rate")).toBe("600");
   });
 });
