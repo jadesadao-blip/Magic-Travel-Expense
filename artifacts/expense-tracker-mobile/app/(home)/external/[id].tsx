@@ -80,6 +80,9 @@ export default function ExternalTripDetail() {
   const [draftRateInputs, setDraftRateInputs] = useState<Record<string, string>>({});
   const [newCurrency, setNewCurrency] = useState("");
   const [newRate, setNewRate] = useState("");
+  const [expenseCurrencyCounts, setExpenseCurrencyCounts] = useState<
+    Record<string, number>
+  >({});
 
   function isRateStringValid(s: string): boolean {
     if (!s.trim()) return false;
@@ -108,6 +111,13 @@ export default function ExternalTripDetail() {
     );
     setNewCurrency("");
     setNewRate("");
+    const counts: Record<string, number> = {};
+    for (const e of data?.expenses ?? []) {
+      if (e.currency && e.currency !== "LAK") {
+        counts[e.currency] = (counts[e.currency] ?? 0) + 1;
+      }
+    }
+    setExpenseCurrencyCounts(counts);
     setRatesModalOpen(true);
   }
 
@@ -553,6 +563,17 @@ export default function ExternalTripDetail() {
               </Pressable>
             </View>
 
+            {Object.keys(expenseCurrencyCounts).length > 0 && (
+              <View style={s.impactCallout} testID="external-rates-impact-callout">
+                <Text style={s.impactTitle}>{t.ratesImpactTitle}</Text>
+                {Object.entries(expenseCurrencyCounts).map(([currency, count]) => (
+                  <Text key={currency} style={s.impactRow}>
+                    {t.ratesImpactRow(count, currency)}
+                  </Text>
+                ))}
+              </View>
+            )}
+
             <ScrollView
               style={{ maxHeight: 320 }}
               keyboardShouldPersistTaps="handled"
@@ -917,6 +938,25 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontSize: 12,
       color: colors.mutedForeground,
       marginTop: 4,
+    },
+    impactCallout: {
+      backgroundColor: colors.muted,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      gap: 4,
+    },
+    impactTitle: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 12,
+      color: colors.foreground,
+    },
+    impactRow: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
     },
     rateRow: {
       flexDirection: "row",
