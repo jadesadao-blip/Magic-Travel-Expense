@@ -91,7 +91,7 @@ jest.mock("@expo/vector-icons", () => ({
 
 import React from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { Text } from "react-native";
+import { Image, Text } from "react-native";
 import { ExternalExpenseSheet } from "../components/ExternalExpenseSheet";
 import type {
   ExternalActivity,
@@ -128,6 +128,14 @@ const existingExpense: ExternalExpense = {
   amountLak: 3_000_000,
   remark: "First night",
   attachments: [],
+};
+
+const expenseWithAttachments: ExternalExpense = {
+  ...existingExpense,
+  attachments: [
+    { id: 11, fileType: "image/jpeg", fileUrl: "https://store/receipt-1.jpg" },
+    { id: 12, fileType: "image/png", fileUrl: "https://store/receipt-2.png" },
+  ],
 };
 
 // ── helpers ───────────────────────────────────────────────────────────────────
@@ -206,6 +214,21 @@ async function pressAsync(tree: ReactTestRenderer, testID: string) {
     onPress();
     await flushPromises();
   });
+}
+
+// The per-thumbnail remove buttons expose no testID, but they are the only
+// Pressables rendered with hitSlop={6} (the close button uses 8, the capture
+// buttons none), so we can locate them unambiguously and in render order.
+function removeButtons(tree: ReactTestRenderer) {
+  return tree.root.findAll(
+    (n) => n.props.hitSlop === 6 && typeof n.props.onPress === "function",
+  );
+}
+
+function thumbnailUris(tree: ReactTestRenderer): string[] {
+  return tree.root
+    .findAllByType(Image)
+    .map((n) => (n.props.source as { uri: string }).uri);
 }
 
 // ── tests ─────────────────────────────────────────────────────────────────────
@@ -344,5 +367,93 @@ describe("ExternalExpenseSheet — edit", () => {
     // A failed save must not invalidate caches or close the sheet.
     expect(mockInvalidateQueries).not.toHaveBeenCalled();
     expect(mockOnClose).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * Receipt attachments are proof of spend. A regression in the edit path could
+ * silently drop or duplicate them. These tests pin the attachment lifecycle:
+ * the sheet pre-fills existing receipt thumbnails, lets the user remove some or
+ * all of them, and submits an `attachments` payload that mirrors exactly what
+ * is still shown — id stripped, down to fileType + fileUrl only.
+ */
+describe("ExternalExpenseSheet — edit attachments", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("pre-fills receipt thumbnails from the existing expense", () => {
+    const tree = renderSheet(expenseWithAttachments);
+
+    // Both stored receipts render as thumbnails, previewing the saved file URL.
+    expect(thumbnailUris(tree)).toEqual([
+      "https://store/receipt-1.jpg",
+      "https://store/receipt-2.png",
+    ]);
+    expect(removeButtons(tree)).toHaveLength(2);
+  });
+
+  it("keeps every attachment when none are removed", async () => {
+    const tree = renderSheet(expenseWithAttachments);
+
+    await pressAsync(tree, "external-save-expense");
+
+    expect(mockUpdateExpense).toHaveBeenCalledTimes(1);
+    expect(mockUpdateExpense).toHaveBeenCalledWith({
+      expenseId: 201,
+      data: expect.objectContaining({
+        attachments: [
+          { fileType: "image/jpeg", fileUrl: "https://store/receipt-1.jpg" },
+          { fileType: "image/png", fileUrl: "https://store/receipt-2.png" },
+        ],
+      }),
+    });
+  });
+
+  it("drops only the removed attachment, keeping the rest", async () => {
+    const tree = renderSheet(expenseWithAttachments);
+
+    // Remove the first receipt; the second must survive.
+    act(() => {
+      (removeButtons(tree)[0].props.onPress as () => void)();
+    });
+
+    expect(thumbnailUris(tree)).toEqual(["https://store/receipt-2.png"]);
+
+    await pressAsync(tree, "external-save-expense");
+
+    expect(mockUpdateExpense).toHaveBeenCalledTimes(1);
+    expect(mockUpdateExpense).toHaveBeenCalledWith({
+      expenseId: 201,
+      data: expect.objectContaining({
+        attachments: [
+          { fileType: "image/png", fileUrl: "https://store/receipt-2.png" },
+        ],
+      }),
+    });
+  });
+
+  it("submits an empty array when all attachments are cleared", async () => {
+    const tree = renderSheet(expenseWithAttachments);
+
+    // Removing the first shifts the second into index 0, so removing index 0
+    // twice clears both.
+    act(() => {
+      (removeButtons(tree)[0].props.onPress as () => void)();
+    });
+    act(() => {
+      (removeButtons(tree)[0].props.onPress as () => void)();
+    });
+
+    expect(thumbnailUris(tree)).toEqual([]);
+    expect(removeButtons(tree)).toHaveLength(0);
+
+    await pressAsync(tree, "external-save-expense");
+
+    expect(mockUpdateExpense).toHaveBeenCalledTimes(1);
+    expect(mockUpdateExpense).toHaveBeenCalledWith({
+      expenseId: 201,
+      data: expect.objectContaining({ attachments: [] }),
+    });
   });
 });
