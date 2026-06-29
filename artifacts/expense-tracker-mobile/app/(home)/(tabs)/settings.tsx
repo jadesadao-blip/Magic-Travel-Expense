@@ -430,7 +430,7 @@ export default function SettingsScreen() {
             </View>
             <View style={s.onlineDot} />
           </View>
-          <Text style={s.userName}>
+          <Text style={s.userName} testID="profile-header-name">
             {genderTitle(user?.gender, settings) ? (
               <Text style={s.userNameMuted}>{genderTitle(user?.gender, settings)} </Text>
             ) : null}

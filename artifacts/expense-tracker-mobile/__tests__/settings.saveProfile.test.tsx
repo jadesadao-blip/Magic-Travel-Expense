@@ -182,6 +182,19 @@ async function tapSave(tree: ReactTestRenderer) {
   });
 }
 
+/** Recursively concatenate every string descendant of a node (in order). */
+function flattenText(node: ReactTestInstance): string {
+  let out = "";
+  for (const child of node.children) {
+    out += typeof child === "string" ? child : flattenText(child);
+  }
+  return out;
+}
+
+function headerText(tree: ReactTestRenderer): string {
+  return flattenText(tree.root.findByProps({ testID: "profile-header-name" }));
+}
+
 // ── tests ─────────────────────────────────────────────────────────────────────
 
 describe("SettingsScreen — saveEdit payload", () => {
@@ -242,6 +255,59 @@ describe("SettingsScreen — saveEdit payload", () => {
         nickName: null,
       },
     });
+  });
+
+  it("re-displays the persisted gender title + name + nickname after save", async () => {
+    // Persistence simulation: when the screen saves, write the payload back
+    // into the mocked current user so the next render reflects what the API
+    // would return after invalidation/refetch.
+    mockUpdateUser.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+      mockUser = baseUser({
+        ...mockUser,
+        ...data,
+      });
+      return undefined;
+    });
+
+    const tree = renderScreen();
+
+    // Header starts in the original (MALE / "Somchai Phongsavanh" / "Chai") state.
+    expect(headerText(tree)).toBe(`${strings.honorificMale} Somchai Phongsavanh (Chai)`);
+
+    press(tree, "edit-name-row");
+
+    // Switch to FEMALE and edit the displayed full name + nickname.
+    selectGender(tree, strings.genderFemale);
+    changeText(tree, "edit-fullname-input", "Daosavanh Vongsa");
+    changeText(tree, "edit-nickname-input", "Dao");
+
+    await tapSave(tree);
+
+    // Force a re-render so the screen reads the freshly persisted user.
+    act(() => {
+      tree.update(<SettingsScreen />);
+    });
+
+    expect(headerText(tree)).toBe(`${strings.honorificFemale} Daosavanh Vongsa (Dao)`);
+  });
+
+  it("drops the nickname suffix in the header when nickname is cleared", async () => {
+    mockUpdateUser.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+      mockUser = baseUser({ ...mockUser, ...data });
+      return undefined;
+    });
+
+    const tree = renderScreen();
+    press(tree, "edit-name-row");
+    changeText(tree, "edit-nickname-input", "   ");
+    await tapSave(tree);
+
+    act(() => {
+      tree.update(<SettingsScreen />);
+    });
+
+    // Nickname trimmed to null → no "( … )" suffix, title + name remain.
+    expect(headerText(tree)).toBe(`${strings.honorificMale} Somchai Phongsavanh`);
   });
 
   it("omits gender (undefined) when the user has no gender set", async () => {
