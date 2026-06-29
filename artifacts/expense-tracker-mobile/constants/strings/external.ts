@@ -62,6 +62,7 @@ export const externalLo = {
   addFailed: "ເພີ່ມບໍ່ສຳເລັດ",
   editFailed: "ແກ້ໄຂບໍ່ສຳເລັດ",
   deleteFailed: "ລຶບບໍ່ສຳເລັດ",
+  invalidBudget: "ຈຳນວນຕ້ອງຫຼາຍກວ່າ 0",
 
   // Expense sheet
   editExpenseTitle: "ແກ້ໄຂລາຍຈ່າຍ",
@@ -171,6 +172,7 @@ export const externalEn: ExternalStrings = {
   addFailed: "Could not add",
   editFailed: "Could not edit",
   deleteFailed: "Could not delete",
+  invalidBudget: "Amount must be positive",
 
   // Expense sheet
   editExpenseTitle: "Edit expense",

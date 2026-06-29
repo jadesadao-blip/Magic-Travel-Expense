@@ -90,6 +90,12 @@ export default function ExternalTripDetail() {
     return Number.isFinite(n) && n > 0;
   }
 
+  function isAmountStringInvalid(s: string): boolean {
+    if (s.trim() === "") return false;
+    const n = Number(s.replace(/,/g, ""));
+    return !Number.isFinite(n) || n <= 0;
+  }
+
   const hasInvalidRate = draftRates.some(
     (r) => !isRateStringValid(draftRateInputs[r.currency] ?? ""),
   );
@@ -174,6 +180,7 @@ export default function ExternalTripDetail() {
 
   async function handleAddActivity() {
     if (!newActivityName.trim()) return;
+    if (isAmountStringInvalid(newActivityAmount)) return;
     try {
       await createActivity({
         tripId,
@@ -201,6 +208,7 @@ export default function ExternalTripDetail() {
 
   async function saveEditActivity(id: number) {
     if (!editName.trim()) return;
+    if (isAmountStringInvalid(editAmount)) return;
     try {
       await updateActivity({
         activityId: id,
@@ -365,17 +373,22 @@ export default function ExternalTripDetail() {
                           onChangeText={setEditName}
                           testID={`external-edit-activity-name-${a.id}`}
                         />
-                        <TextInput
-                          style={[s.input, { width: 80, height: 40 }]}
-                          value={editAmount}
-                          onChangeText={(v) => setEditAmount(v.replace(/[^0-9.]/g, ""))}
-                          placeholder={t.budgetPlaceholder}
-                          placeholderTextColor={colors.mutedForeground}
-                          keyboardType="decimal-pad"
-                          testID={`external-edit-activity-amount-${a.id}`}
-                        />
+                        <View>
+                          <TextInput
+                            style={[s.input, { width: 80, height: 40 }]}
+                            value={editAmount}
+                            onChangeText={(v) => setEditAmount(v.replace(/[^0-9.]/g, ""))}
+                            placeholder={t.budgetPlaceholder}
+                            placeholderTextColor={colors.mutedForeground}
+                            keyboardType="decimal-pad"
+                            testID={`external-edit-activity-amount-${a.id}`}
+                          />
+                          {isAmountStringInvalid(editAmount) && (
+                            <Text style={s.amountError}>{t.invalidBudget}</Text>
+                          )}
+                        </View>
                         <Pressable
-                          style={s.iconAction}
+                          style={[s.iconAction, isAmountStringInvalid(editAmount) && { opacity: 0.4 }]}
                           onPress={() => saveEditActivity(a.id)}
                           hitSlop={6}
                           testID={`external-save-activity-${a.id}`}
@@ -435,19 +448,28 @@ export default function ExternalTripDetail() {
               placeholderTextColor={colors.mutedForeground}
               testID="external-new-activity-name"
             />
-            <TextInput
-              style={[s.input, { width: 80, height: 42 }]}
-              value={newActivityAmount}
-              onChangeText={(v) => setNewActivityAmount(v.replace(/[^0-9.]/g, ""))}
-              placeholder={t.budgetPlaceholder}
-              placeholderTextColor={colors.mutedForeground}
-              keyboardType="decimal-pad"
-              testID="external-new-activity-amount"
-            />
+            <View>
+              <TextInput
+                style={[s.input, { width: 80, height: 42 }]}
+                value={newActivityAmount}
+                onChangeText={(v) => setNewActivityAmount(v.replace(/[^0-9.]/g, ""))}
+                placeholder={t.budgetPlaceholder}
+                placeholderTextColor={colors.mutedForeground}
+                keyboardType="decimal-pad"
+                testID="external-new-activity-amount"
+              />
+              {isAmountStringInvalid(newActivityAmount) && (
+                <Text style={s.amountError}>{t.invalidBudget}</Text>
+              )}
+            </View>
             <Pressable
-              style={({ pressed }) => [s.addActivityBtn, pressed && { opacity: 0.85 }]}
+              style={({ pressed }) => [
+                s.addActivityBtn,
+                pressed && { opacity: 0.85 },
+                (addingActivity || isAmountStringInvalid(newActivityAmount)) && { opacity: 0.5 },
+              ]}
               onPress={handleAddActivity}
-              disabled={addingActivity}
+              disabled={addingActivity || isAmountStringInvalid(newActivityAmount)}
               testID="external-add-activity"
             >
               <Feather name="plus" size={18} color={colors.primaryForeground} />
@@ -819,6 +841,12 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       borderBottomWidth: 1,
       borderBottomColor: colors.border,
       paddingVertical: 10,
+    },
+    amountError: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.destructive,
+      marginTop: 2,
     },
     activityName: {
       fontFamily: "NotoSansLao_500Medium",

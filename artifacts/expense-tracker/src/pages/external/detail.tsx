@@ -93,6 +93,12 @@ export default function ExternalTripDetail() {
     return Number.isFinite(n) && n > 0;
   }
 
+  function isAmountStringInvalid(s: string): boolean {
+    if (s.trim() === "") return false;
+    const n = Number(s.replace(/,/g, ""));
+    return !Number.isFinite(n) || n <= 0;
+  }
+
   async function refresh() {
     await qc.invalidateQueries({ queryKey: getGetExternalTripQueryKey(tripId) });
     await qc.invalidateQueries({ queryKey: getListExternalTripsQueryKey() });
@@ -170,6 +176,7 @@ export default function ExternalTripDetail() {
 
   async function handleAddActivity() {
     if (!newActivityName.trim()) return;
+    if (isAmountStringInvalid(newActivityAmount)) return;
     try {
       await createActivity.mutateAsync({
         tripId,
@@ -197,6 +204,7 @@ export default function ExternalTripDetail() {
 
   async function saveEditActivity(id: number) {
     if (!editName.trim()) return;
+    if (isAmountStringInvalid(editAmount)) return;
     try {
       await updateActivity.mutateAsync({
         activityId: id,
@@ -384,18 +392,24 @@ export default function ExternalTripDetail() {
                       onChange={(e) => setEditName(e.target.value)}
                       className="flex-1 h-9"
                     />
-                    <Input
-                      value={editAmount}
-                      onChange={(e) =>
-                        setEditAmount(e.target.value.replace(/[^0-9.]/g, ""))
-                      }
-                      placeholder="ງົບ"
-                      inputMode="decimal"
-                      className="w-24 h-9"
-                    />
+                    <div className="flex flex-col gap-0.5">
+                      <Input
+                        value={editAmount}
+                        onChange={(e) =>
+                          setEditAmount(e.target.value.replace(/[^0-9.]/g, ""))
+                        }
+                        placeholder="ງົບ"
+                        inputMode="decimal"
+                        className="w-24 h-9"
+                      />
+                      {isAmountStringInvalid(editAmount) && (
+                        <p className="text-xs text-destructive px-1">ຈຳນວນຕ້ອງຫຼາຍກວ່າ 0</p>
+                      )}
+                    </div>
                     <button
                       onClick={() => saveEditActivity(a.id)}
-                      className="h-8 w-8 flex items-center justify-center rounded-lg text-primary hover:bg-primary/10"
+                      disabled={isAmountStringInvalid(editAmount)}
+                      className="h-8 w-8 flex items-center justify-center rounded-lg text-primary hover:bg-primary/10 disabled:opacity-40"
                     >
                       <Check className="h-4 w-4" />
                     </button>
@@ -450,19 +464,24 @@ export default function ExternalTripDetail() {
             placeholder="ເພີ່ມກິດจะกຳ"
             className="flex-1 h-9"
           />
-          <Input
-            data-testid="input-new-activity-amount"
-            value={newActivityAmount}
-            onChange={(e) =>
-              setNewActivityAmount(e.target.value.replace(/[^0-9.]/g, ""))
-            }
-            placeholder="ງົບ"
-            inputMode="decimal"
-            className="w-24 h-9"
-          />
+          <div className="flex flex-col gap-0.5">
+            <Input
+              data-testid="input-new-activity-amount"
+              value={newActivityAmount}
+              onChange={(e) =>
+                setNewActivityAmount(e.target.value.replace(/[^0-9.]/g, ""))
+              }
+              placeholder="ງົບ"
+              inputMode="decimal"
+              className="w-24 h-9"
+            />
+            {isAmountStringInvalid(newActivityAmount) && (
+              <p className="text-xs text-destructive px-1">ຈຳນວນຕ້ອງຫຼາຍກວ່າ 0</p>
+            )}
+          </div>
           <button
             onClick={handleAddActivity}
-            disabled={createActivity.isPending}
+            disabled={createActivity.isPending || isAmountStringInvalid(newActivityAmount)}
             data-testid="button-add-activity"
             className="h-9 px-3 rounded-lg bg-primary text-primary-foreground font-medium text-sm flex items-center gap-1 disabled:opacity-50"
           >
