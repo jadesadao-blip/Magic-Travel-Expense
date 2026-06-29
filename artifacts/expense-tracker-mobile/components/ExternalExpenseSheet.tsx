@@ -105,6 +105,7 @@ export function ExternalExpenseSheet({
   const [attachments, setAttachments] = useState<AttItem[]>([]);
   const [uploading, setUploading] = useState(false);
   const [scanning, setScanning] = useState(false);
+  const [noRateWarning, setNoRateWarning] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
@@ -140,13 +141,19 @@ export function ExternalExpenseSheet({
       setAttachments([]);
       hadAttachmentsOnOpen.current = false;
     }
+    setNoRateWarning(false);
   }, [visible, expense]);
 
   function applyCurrency(next: string) {
     setCurrency(next);
     const r = rateMap.get(next);
-    if (r != null && r > 0) setExchangeRate(String(r));
-    else setExchangeRate("1");
+    if (r != null && r > 0) {
+      setExchangeRate(String(r));
+      setNoRateWarning(false);
+    } else {
+      setExchangeRate("1");
+      setNoRateWarning(next !== "LAK");
+    }
   }
 
   const amountLak = useMemo(() => {
@@ -477,10 +484,18 @@ export function ExternalExpenseSheet({
                 <TextInput
                   style={s.input}
                   value={exchangeRate}
-                  onChangeText={(v) => setExchangeRate(v.replace(/[^0-9.]/g, ""))}
+                  onChangeText={(v) => {
+                    setExchangeRate(v.replace(/[^0-9.]/g, ""));
+                    setNoRateWarning(false);
+                  }}
                   keyboardType="decimal-pad"
                   testID="external-input-rate"
                 />
+                {noRateWarning && (
+                  <Text style={s.rateWarning} testID="external-rate-warning">
+                    {t.noRateWarning(currency)}
+                  </Text>
+                )}
               </View>
             )}
 
@@ -669,5 +684,10 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       color: colors.primaryForeground,
     },
     disabled: { opacity: 0.5 },
+    rateWarning: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: "#d97706",
+    },
   });
 }

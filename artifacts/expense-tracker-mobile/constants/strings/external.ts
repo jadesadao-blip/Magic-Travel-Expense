@@ -93,6 +93,7 @@ export const externalLo = {
   errorCategory: "ກະລຸນາໃສ່ປະເພດ",
   errorAmount: "ກະລຸນາໃສ່ຈຳນວນເງິນ",
   errorRate: "ອັດຕາແລກປ່ຽນບໍ່ຖືກຕ້ອງ",
+  noRateWarning: (currency: string) => `ບໍ່ມີອັດຕາ ${currency} — ກະລຸນາໃສ່ອັດຕາເອງ`,
   saveFailed: "ບັນທຶກບໍ່ສຳເລັດ",
 
   // Exchange rate editor
@@ -203,6 +204,7 @@ export const externalEn: ExternalStrings = {
   errorCategory: "Please enter a category",
   errorAmount: "Please enter an amount",
   errorRate: "Invalid exchange rate",
+  noRateWarning: (currency: string) => `No exchange rate on file for ${currency} — enter the rate manually`,
   saveFailed: "Could not save",
 
   // Exchange rate editor

@@ -17,6 +17,9 @@
  *   ✓ the merchant fills the category only when it is empty (no overwrite)
  *   ✓ a scanned currency with no trip rate resets the rate to 1 (not stale)
  *   ✓ a scanned currency absent from CURRENCY_OPTIONS resets the rate to 1
+ *   ✓ shows a no-rate warning when a chip currency has no trip rate
+ *   ✓ the no-rate warning disappears once the user edits the rate field
+ *   ✓ no warning shown when a currency with a configured rate is selected
  *   ✓ missing category blocks the create call (validation)
  *   ✓ a create failure alerts and keeps the sheet open (no caches invalidated)
  *   ✓ a failed upload alerts and clears the busy/uploading state (submit re-enabled)
@@ -492,6 +495,47 @@ describe("ExternalExpenseSheet — create", () => {
     expect(rateInput).toBeTruthy();
     // And its value must be the safe fallback of "1".
     expect(rateInput.props.value).toBe("1");
+  });
+
+  it("shows a no-rate warning when a chip currency has no trip rate", () => {
+    // The trip only has a THB rate; selecting USD (which has no rate) should
+    // show the inline warning so the user knows the rate is a placeholder.
+    const tree = renderSheet();
+
+    // No warning initially (LAK is selected).
+    expect(() => tree.root.findByProps({ testID: "external-rate-warning" })).toThrow();
+
+    // Select USD — not in exchangeRates, so warning must appear.
+    selectCurrency(tree, "$ USD");
+
+    const warningNode = tree.root.findByProps({ testID: "external-rate-warning" });
+    expect(warningNode).toBeTruthy();
+    const warningText = joinChildren(warningNode.props.children);
+    expect(warningText).toBe(t.noRateWarning("USD"));
+  });
+
+  it("clears the no-rate warning once the user edits the rate field", () => {
+    // After the warning appears, typing in the rate field means the user has
+    // acknowledged and corrected it — the warning should disappear.
+    const tree = renderSheet();
+
+    selectCurrency(tree, "$ USD");
+    expect(tree.root.findByProps({ testID: "external-rate-warning" })).toBeTruthy();
+
+    // User types a custom rate.
+    typeText(tree, "external-input-rate", "4500");
+
+    expect(() => tree.root.findByProps({ testID: "external-rate-warning" })).toThrow();
+  });
+
+  it("does not show a warning when a currency with a configured trip rate is selected", () => {
+    // THB is in exchangeRates (rate 600), so picking it must NOT trigger the
+    // no-rate warning.
+    const tree = renderSheet();
+
+    selectCurrency(tree, "฿ THB");
+
+    expect(() => tree.root.findByProps({ testID: "external-rate-warning" })).toThrow();
   });
 
   it("alerts and never launches the camera when permission is denied", async () => {
