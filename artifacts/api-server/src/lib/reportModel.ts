@@ -414,11 +414,38 @@ export async function buildTripReportModel(tripId: number): Promise<TripReportMo
   // ── Multi-currency ledger (mirrors TripLedgerCard logic) ───────────────────
   const mcEvents: MultiCurrencyLedgerRow[] = [];
 
-  // 1. Opening advances (IN) at trip start date.
-  for (const a of advancesByCurrency) {
+  // 1. Advances (IN) on the date each was given. Advances of the same currency
+  //    received on the same date fold into one opening row; a later top-up on a
+  //    different date renders as its own dated IN row that lifts the running
+  //    balance from that date forward (rather than being collapsed to the start).
+  const advByCurrencyDate = new Map<string, { date: string; currency: string; amount: number }>();
+  for (const a of advanceRows) {
+    const amount = toFiniteNumber(a.amount);
+    if (amount === 0) continue;
+    const cur = a.currency || "LAK";
+    // givenAt is a timestamp-with-timezone column (Drizzle returns a Date object).
+    // Normalize to YYYY-MM-DD so it sorts correctly against the date-only strings
+    // used by expenseDate and exchangeDate. String(Date) yields "Mon Jan 02..."
+    // which is NOT chronologically comparable with the YYYY-MM-DD date strings.
+    const raw: Date | string | null | undefined = a.givenAt as Date | string | null | undefined;
+    let dateStr: string;
+    if (!raw) {
+      dateStr = trip.startDate;
+    } else if (raw instanceof Date) {
+      dateStr = raw.toISOString().slice(0, 10);
+    } else {
+      // String path — handles "YYYY-MM-DD" or full ISO (e.g. serialized in tests)
+      dateStr = String(raw).slice(0, 10);
+    }
+    const key = `${cur}__${dateStr}`;
+    const existing = advByCurrencyDate.get(key);
+    if (existing) existing.amount += amount;
+    else advByCurrencyDate.set(key, { date: dateStr, currency: cur, amount });
+  }
+  for (const a of advByCurrencyDate.values()) {
     if (a.amount === 0) continue;
     mcEvents.push({
-      date: trip.startDate,
+      date: a.date,
       description: `ກຸ້ມແຮທີ່ໄດ້ຮັບ (${a.currency})`,
       kind: "advance",
       deltas: { [a.currency]: a.amount },
