@@ -109,6 +109,7 @@ test.describe("External trip: exchange rate editor (web)", () => {
   ) {
     const currentRates: Array<{ currency: string; rate: number }> =
       initialRates.map((r) => ({ ...r }));
+    let patchCount = 0;
 
     // Make the web app treat this session as an external user.
     await page.route("**/api/me", (route) =>
@@ -146,6 +147,7 @@ test.describe("External trip: exchange rate editor (web)", () => {
       }
 
       if (method === "PATCH") {
+        patchCount += 1;
         let body: { exchangeRates?: Array<{ currency: string; rate: number }> } =
           {};
         try {
@@ -166,6 +168,8 @@ test.describe("External trip: exchange rate editor (web)", () => {
 
       route.continue();
     });
+
+    return { patchCount: () => patchCount };
   }
 
   /** Navigate to the external trip detail page and wait for it to render. */
@@ -304,6 +308,58 @@ test.describe("External trip: exchange rate editor (web)", () => {
       timeout: 10_000,
     });
     await expect(page.getByText(/1 THB = 580/)).not.toBeVisible();
+  });
+
+  test("clearing an existing rate disables save and fires no PATCH", async ({
+    page,
+  }) => {
+    const mocks = await setupMocks(page, [{ currency: "USD", rate: 20_000 }]);
+    await openDetailPage(page);
+
+    await expect(page.getByText(/1 USD = 20,000/)).toBeVisible();
+
+    await page.getByTestId("button-edit-exchange-rates").click();
+    await expect(page.getByTestId("dialog-exchange-rates")).toBeVisible({
+      timeout: 5_000,
+    });
+
+    const saveBtn = page.getByTestId("button-save-rates");
+    // Save starts enabled because the loaded rate is valid.
+    await expect(saveBtn).toBeEnabled();
+
+    // Clear the existing USD rate so the field is blank.
+    await page.getByTestId("input-rate-USD").clear();
+
+    // The save button must become disabled and the inline error must show.
+    await expect(saveBtn).toBeDisabled();
+    await expect(page.getByTestId("error-rate-USD")).toBeVisible();
+
+    // No PATCH may have been fired — nothing should reach the server.
+    expect(mocks.patchCount()).toBe(0);
+  });
+
+  test("setting an existing rate to zero disables save and fires no PATCH", async ({
+    page,
+  }) => {
+    const mocks = await setupMocks(page, [{ currency: "USD", rate: 20_000 }]);
+    await openDetailPage(page);
+
+    await page.getByTestId("button-edit-exchange-rates").click();
+    await expect(page.getByTestId("dialog-exchange-rates")).toBeVisible({
+      timeout: 5_000,
+    });
+
+    const saveBtn = page.getByTestId("button-save-rates");
+    await expect(saveBtn).toBeEnabled();
+
+    const rateInput = page.getByTestId("input-rate-USD");
+    await rateInput.clear();
+    await rateInput.fill("0");
+
+    await expect(saveBtn).toBeDisabled();
+    await expect(page.getByTestId("error-rate-USD")).toBeVisible();
+
+    expect(mocks.patchCount()).toBe(0);
   });
 
   test("opening dialog via the badge-strip edit button also works", async ({

@@ -190,6 +190,13 @@ function isSaveButtonPresent(tree: ReactTestRenderer): boolean {
   return tree.root.findAllByProps({ testID: "external-save-rates" }).length > 0;
 }
 
+function isSaveButtonDisabled(tree: ReactTestRenderer): boolean {
+  return (
+    tree.root.findByProps({ testID: "external-save-rates" }).props.disabled ===
+    true
+  );
+}
+
 // ── tests ──────────────────────────────────────────────────────────────────────
 
 describe("ExternalTripDetail — exchange rate save flow", () => {
@@ -322,6 +329,44 @@ describe("ExternalTripDetail — exchange rate save flow", () => {
 
     // showAlert must have been called to inform the user
     expect(mockShowAlert).toHaveBeenCalled();
+  });
+
+  it("clearing an existing rate disables save and prevents the update from firing", async () => {
+    const tree = renderDetail();
+
+    // Open the rates modal (USD + THB pre-loaded from trip data)
+    press(tree, "external-edit-rates-btn");
+
+    // Save is enabled while every rate is valid
+    expect(isSaveButtonDisabled(tree)).toBe(false);
+
+    // Clear the existing USD rate input (leave it blank)
+    typeText(tree, "external-rate-input-USD", "");
+
+    // The save button must now be disabled — a blank rate is invalid
+    expect(isSaveButtonDisabled(tree)).toBe(true);
+
+    // Even if the press handler is invoked, the update must NOT fire
+    await pressAsync(tree, "external-save-rates");
+    expect(mockUpdateTrip).not.toHaveBeenCalled();
+
+    // The user is warned instead of silently persisting a zero rate
+    expect(mockShowAlert).toHaveBeenCalled();
+  });
+
+  it("setting an existing rate to zero disables save and prevents the update", async () => {
+    const tree = renderDetail();
+
+    press(tree, "external-edit-rates-btn");
+    expect(isSaveButtonDisabled(tree)).toBe(false);
+
+    // Set the existing USD rate to 0 (invalid)
+    typeText(tree, "external-rate-input-USD", "0");
+
+    expect(isSaveButtonDisabled(tree)).toBe(true);
+
+    await pressAsync(tree, "external-save-rates");
+    expect(mockUpdateTrip).not.toHaveBeenCalled();
   });
 
   it("duplicate currency is rejected and the existing rate is preserved", async () => {
