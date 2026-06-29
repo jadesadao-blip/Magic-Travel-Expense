@@ -410,6 +410,6 @@ test.describe("Multi-account export history", () => {
     }
 
     // Confirm the finance user's name is completely absent from the visible rows.
-    await expect(historyCard.getByText("ການເງິນ")).not.toBeVisible();
+    await expect(historyCard.getByText("ການເງິນ")).not.toBeVisible(); // i18n-data: seeded user display name
   });
 });

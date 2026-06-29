@@ -340,7 +340,7 @@ test.describe("Edit expense", () => {
         descriptionA,
       );
       await expect(page.getByTestId("input-amount")).toHaveValue("111,000");
-      await expect(page.getByTestId("select-category")).toContainText("ອາຫານ");
+      await expect(page.getByTestId("select-category")).toContainText("ອາຫານ"); // i18n-data: seeded category name
 
       await page.keyboard.press("Escape");
       await expect(page.getByTestId("button-save-expense")).toBeHidden({
@@ -355,7 +355,7 @@ test.describe("Edit expense", () => {
         descriptionB,
       );
       await expect(page.getByTestId("input-amount")).toHaveValue("999,000");
-      await expect(page.getByTestId("select-category")).toContainText("ທ່ອງທ່ຽວ");
+      await expect(page.getByTestId("select-category")).toContainText("ທ່ອງທ່ຽວ"); // i18n-data: seeded category name
     } finally {
       await apiFetch(page, "DELETE", `/trips/${tripId}`);
     }

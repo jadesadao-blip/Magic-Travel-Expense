@@ -192,8 +192,8 @@ test.describe("Budget file upload", () => {
 
     await expect(dialog).toContainText(t.modalCreateTrip.titlePreview, { timeout: 45_000 });
 
-    await expect(dialog.getByText("ອາຫານ")).toBeVisible({ timeout: 10_000 });
-    await expect(dialog.getByText("ທີ່ພັກ")).toBeVisible();
+    await expect(dialog.getByText("ອາຫານ")).toBeVisible({ timeout: 10_000 }); // i18n-data: seeded category name
+    await expect(dialog.getByText("ທີ່ພັກ")).toBeVisible(); // i18n-data: seeded category name
 
     const confirmBtn = dialog.getByRole("button", { name: CREATE_PLAN_LABEL });
     await expect(confirmBtn).toBeEnabled();
@@ -238,17 +238,17 @@ test.describe("Budget file upload", () => {
 
     await expect(dialog).toContainText(t.modalCreateTrip.titlePreview, { timeout: 45_000 });
 
-    await expect(dialog.getByText("ອາຫານ")).toBeVisible({ timeout: 10_000 });
-    await expect(dialog.getByText("ທີ່ພັກ")).toBeVisible();
-    await expect(dialog.getByText("ຂົນສົ່ງ")).toBeVisible();
+    await expect(dialog.getByText("ອາຫານ")).toBeVisible({ timeout: 10_000 }); // i18n-data: seeded category name
+    await expect(dialog.getByText("ທີ່ພັກ")).toBeVisible(); // i18n-data: seeded category name
+    await expect(dialog.getByText("ຂົນສົ່ງ")).toBeVisible(); // i18n-data: seeded category name
 
     await expect(dialog.getByRole("button", { name: CREATE_PLAN_LABEL })).toContainText("3");
 
-    await dialog.getByRole("button", { name: t.modalCreateTrip.removeCategoryLabel("ທີ່ພັກ") }).click();
+    await dialog.getByRole("button", { name: t.modalCreateTrip.removeCategoryLabel("ທີ່ພັກ") }).click(); // i18n-data: seeded category name
 
-    await expect(dialog.getByText("ທີ່ພັກ")).not.toBeVisible({ timeout: 5_000 });
-    await expect(dialog.getByText("ອາຫານ")).toBeVisible();
-    await expect(dialog.getByText("ຂົນສົ່ງ")).toBeVisible();
+    await expect(dialog.getByText("ທີ່ພັກ")).not.toBeVisible({ timeout: 5_000 }); // i18n-data: seeded category name
+    await expect(dialog.getByText("ອາຫານ")).toBeVisible(); // i18n-data: seeded category name
+    await expect(dialog.getByText("ຂົນສົ່ງ")).toBeVisible(); // i18n-data: seeded category name
 
     await expect(dialog.getByRole("button", { name: CREATE_PLAN_LABEL })).toContainText("2");
 

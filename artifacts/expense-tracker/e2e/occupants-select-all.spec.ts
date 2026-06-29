@@ -92,7 +92,7 @@ test.describe("Occupant Select-All button", () => {
 
       // Select the accommodation category so the occupant section appears.
       await page.getByTestId("select-category").click();
-      await page.getByRole("option", { name: "ຄ່າທີ່ພັກ" }).click();
+      await page.getByRole("option", { name: "ຄ່າທີ່ພັກ" }).click(); // i18n-data: seeded category name
 
       // The select-all button is now visible and shows the "select all" label.
       const selectAllBtn = page.getByTestId("occupants-select-all");
@@ -170,7 +170,7 @@ test.describe("Occupant Select-All button", () => {
 
       // Switch the category to accommodation to reveal the occupant section.
       await page.getByTestId("select-category").click();
-      await page.getByRole("option", { name: "ຄ່າທີ່ພັກ" }).click();
+      await page.getByRole("option", { name: "ຄ່າທີ່ພັກ" }).click(); // i18n-data: seeded category name
 
       // The select-all button should now be visible with the "select all" label.
       const selectAllBtn = page.getByTestId("occupants-select-all");
