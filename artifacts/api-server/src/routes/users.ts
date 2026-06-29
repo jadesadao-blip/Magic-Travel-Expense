@@ -10,13 +10,28 @@ import {
 } from "@workspace/api-zod";
 import { clerkClient } from "@clerk/express";
 import { requireAuth } from "../lib/auth";
+import {
+  MSG_ADMIN_ONLY,
+  MSG_SUPER_ADMIN_ONLY,
+  MSG_EMAIL_ALREADY_EXISTS,
+  MSG_EMAIL_ALREADY_EXISTS_IN_CLERK,
+  MSG_CANNOT_CREATE_ROLE,
+  MSG_CANNOT_ASSIGN_ROLE,
+  MSG_CANNOT_CHANGE_LAST_ADMIN,
+  MSG_CANNOT_DEACTIVATE_LAST_ADMIN,
+  MSG_CANNOT_DELETE_OWN_ACCOUNT,
+  MSG_USER_NOT_FOUND,
+  MSG_PASSWORD_REJECTED,
+  MSG_ACCOUNT_CREATION_FAILED,
+  MSG_PASSWORD_MIN_LENGTH,
+} from "../lib/messages";
 import { isExternalUser } from "../constants/external";
 import { ObjectStorageService, ObjectNotFoundError, parseUploadOwnerId } from "../lib/objectStorage";
 
 function requireAdmin(req: Request, res: Response, next: NextFunction): void {
   const role = req.appUser?.role;
   if (role !== "ADMIN" && role !== "SUPER_ADMIN") {
-    res.status(403).json({ error: "Admin ເທົ່ານັ້ນ" });
+    res.status(403).json({ error: MSG_ADMIN_ONLY.lo });
     return;
   }
   next();
@@ -249,7 +264,7 @@ router.post("/admin/users/create", requireAuth, requireAdmin, async (req: Reques
     return;
   }
   if (typeof password !== "string" || password.length < 8) {
-    res.status(400).json({ error: "ລະຫັດຜ່ານຕ້ອງມີຢ່າງໜ້ອຍ 8 ຕົວອັກສອນ" });
+    res.status(400).json({ error: MSG_PASSWORD_MIN_LENGTH.lo });
     return;
   }
   // Compose fullName from first + last when provided; otherwise fall back to the
@@ -283,7 +298,7 @@ router.post("/admin/users/create", requireAuth, requireAdmin, async (req: Reques
       ? ["EMPLOYEE", "PRESIDENT", "FINANCE", "ADMIN", "SUPER_ADMIN"]
       : ["EMPLOYEE", "PRESIDENT", "FINANCE"];
   if (typeof role !== "string" || !allowedRoles.includes(role)) {
-    res.status(403).json({ error: "ທ່ານບໍ່ມີສິດສ້າງຜູ້ໃຊ້ບົດບາດນີ້" });
+    res.status(403).json({ error: MSG_CANNOT_CREATE_ROLE.lo });
     return;
   }
   const levelId = employeeLevelId == null ? null : Number(employeeLevelId);
@@ -299,7 +314,7 @@ router.post("/admin/users/create", requireAuth, requireAdmin, async (req: Reques
     .from(usersTable)
     .where(ilike(usersTable.email, normalizedEmail));
   if (existingDb) {
-    res.status(409).json({ error: "ອີເມວນີ້ມີຢູ່ໃນລະບົບແລ້ວ" });
+    res.status(409).json({ error: MSG_EMAIL_ALREADY_EXISTS.lo });
     return;
   }
 
@@ -328,11 +343,11 @@ router.post("/admin/users/create", requireAuth, requireAdmin, async (req: Reques
       const firstErr = clerkErr.errors?.[0];
       const code = firstErr?.code ?? "";
       if (code.includes("taken") || code.includes("duplicate")) {
-        res.status(409).json({ error: "ອີເມວນີ້ມີຢູ່ໃນ Clerk ແລ້ວ" });
+        res.status(409).json({ error: MSG_EMAIL_ALREADY_EXISTS_IN_CLERK.lo });
       } else if (code.includes("password") || code.includes("pwned") || code.includes("weak")) {
-        res.status(400).json({ error: firstErr?.longMessage ?? firstErr?.message ?? "ລະຫັດຜ່ານນີ້ຖືກປະຕິເສດ (ອ່ອນເກີນໄປ ຫຼື ມີໃນ breach list)" });
+        res.status(400).json({ error: firstErr?.longMessage ?? firstErr?.message ?? MSG_PASSWORD_REJECTED.lo });
       } else {
-        res.status(400).json({ error: firstErr?.longMessage ?? firstErr?.message ?? "ສ້າງ account ບໍ່ສຳເລັດ" });
+        res.status(400).json({ error: firstErr?.longMessage ?? firstErr?.message ?? MSG_ACCOUNT_CREATION_FAILED.lo });
       }
       return;
     }
@@ -394,7 +409,7 @@ router.post("/admin/users/create", requireAuth, requireAdmin, async (req: Reques
 
 router.post("/admin/users", requireAuth, requireAdmin, async (req: Request, res: Response): Promise<void> => {
   if (req.appUser!.role !== "SUPER_ADMIN") {
-    res.status(403).json({ error: "Super Admin ເທົ່ານັ້ນ" });
+    res.status(403).json({ error: MSG_SUPER_ADMIN_ONLY.lo });
     return;
   }
   const { fullName, email, role, employeeLevelId } = req.body as {
@@ -427,7 +442,7 @@ router.post("/admin/users", requireAuth, requireAdmin, async (req: Request, res:
     .from(usersTable)
     .where(ilike(usersTable.email, email.trim()));
   if (existing) {
-    res.status(409).json({ error: "ອີເມວນີ້ມີຢູ່ໃນລະບົບແລ້ວ" });
+    res.status(409).json({ error: MSG_EMAIL_ALREADY_EXISTS.lo });
     return;
   }
   const provisionalClerkId = `__provisioned_${randomUUID()}`;
@@ -602,7 +617,7 @@ router.patch(
       ? ["EMPLOYEE", "PRESIDENT", "FINANCE", "ADMIN", "SUPER_ADMIN"]
       : ["EMPLOYEE", "PRESIDENT", "FINANCE"];
     if (typeof role !== "string" || !allowedSet.includes(role)) {
-      res.status(403).json({ error: "ທ່ານບໍ່ມີສິດມອບໝາຍບົດບາດນີ້" });
+      res.status(403).json({ error: MSG_CANNOT_ASSIGN_ROLE.lo });
       return;
     }
     if (role !== "ADMIN" && role !== "SUPER_ADMIN") {
@@ -649,7 +664,7 @@ router.patch(
   requireAdmin,
   async (req: Request, res: Response): Promise<void> => {
     if (req.appUser!.role !== "SUPER_ADMIN") {
-      res.status(403).json({ error: "Super Admin ເທົ່ານັ້ນ" });
+      res.status(403).json({ error: MSG_SUPER_ADMIN_ONLY.lo });
       return;
     }
     const userId = Number(req.params.userId);
@@ -736,7 +751,7 @@ router.patch(
         .from(usersTable)
         .where(and(ilike(usersTable.email, normalizedEmail), ne(usersTable.id, userId)));
       if (dup) {
-        res.status(409).json({ error: "ອີເມວນີ້ມີຢູ່ໃນລະບົບແລ້ວ" });
+        res.status(409).json({ error: MSG_EMAIL_ALREADY_EXISTS.lo });
         return;
       }
       updateData.email = normalizedEmail;
@@ -813,7 +828,7 @@ router.patch(
           ),
         );
       if (remaining.length === 0) {
-        res.status(409).json({ error: "ບໍ່ສາມາດປ່ຽນ Admin ຄົນສຸດທ້າຍໄດ້" });
+        res.status(409).json({ error: MSG_CANNOT_CHANGE_LAST_ADMIN.lo });
         return;
       }
     }
@@ -857,7 +872,7 @@ router.delete(
       return;
     }
     if (userId === req.appUser!.id) {
-      res.status(403).json({ error: "ທ່ານບໍ່ສາມາດລຶບບັນຊີຕົນເອງໄດ້" });
+      res.status(403).json({ error: MSG_CANNOT_DELETE_OWN_ACCOUNT.lo });
       return;
     }
     const [target] = await db
@@ -865,7 +880,7 @@ router.delete(
       .from(usersTable)
       .where(eq(usersTable.id, userId));
     if (!target) {
-      res.status(404).json({ error: "ບໍ່ພົບຜູ້ໃຊ້" });
+      res.status(404).json({ error: MSG_USER_NOT_FOUND.lo });
       return;
     }
     // Prevent deactivating the last admin/super-admin
@@ -879,7 +894,7 @@ router.delete(
         .from(usersTable)
         .where(and(eq(usersTable.role, "SUPER_ADMIN"), ne(usersTable.id, userId)));
       if (remainingAdmins.length === 0 && remainingSuperAdmins.length === 0) {
-        res.status(409).json({ error: "ບໍ່ສາມາດປິດໃຊ້ງານ Admin ຄົນສຸດທ້າຍໄດ້" });
+        res.status(409).json({ error: MSG_CANNOT_DEACTIVATE_LAST_ADMIN.lo });
         return;
       }
     }

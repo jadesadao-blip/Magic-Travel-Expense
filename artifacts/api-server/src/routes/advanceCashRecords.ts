@@ -2,6 +2,12 @@ import { Router, type IRouter } from "express";
 import { eq, sql, and } from "drizzle-orm";
 import { db, tripsTable, advanceCashRecordsTable, usersTable } from "@workspace/db";
 import { requireAuth } from "../lib/auth";
+import {
+  MSG_TRIP_NOT_FOUND,
+  MSG_ADVANCE_CASH_ACTIVE_OR_APPROVED_ONLY,
+  MSG_ADVANCE_CASH_ALREADY_SAVED,
+  MSG_LINE_ITEM_NOT_FOUND,
+} from "../lib/messages";
 
 const router: IRouter = Router();
 
@@ -54,7 +60,7 @@ router.get(
       .from(tripsTable)
       .where(eq(tripsTable.id, tripId));
     if (!trip) {
-      res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+      res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
       return;
     }
     if (!canViewAdvanceCash(user, trip, user.id)) {
@@ -112,11 +118,11 @@ router.post(
       .from(tripsTable)
       .where(eq(tripsTable.id, tripId));
     if (!trip) {
-      res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+      res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
       return;
     }
     if (trip.status !== "ACTIVE" && trip.status !== "APPROVED") {
-      res.status(400).json({ error: "ສາມາດເພີ່ມເງິນລ່ວງໜ້າໄດ້ສະເພາະການເດີນທາງທີ່ ACTIVE ຫຼື APPROVED ເທົ່ານັ້ນ" });
+      res.status(400).json({ error: MSG_ADVANCE_CASH_ACTIVE_OR_APPROVED_ONLY.lo });
       return;
     }
 
@@ -181,7 +187,7 @@ router.post(
     } catch (err) {
       const pgCode = (err as { code?: string })?.code;
       if (pgCode === "23505") {
-        res.status(409).json({ error: "ລາຍການນີ້ຖືກບັນທຶກແລ້ວ — ກະລຸນາໂຫຼດໜ້າໃໝ່" });
+        res.status(409).json({ error: MSG_ADVANCE_CASH_ALREADY_SAVED.lo });
         return;
       }
       throw err;
@@ -233,7 +239,7 @@ router.delete(
       .from(tripsTable)
       .where(eq(tripsTable.id, tripId));
     if (!trip) {
-      res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+      res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
       return;
     }
 
@@ -248,7 +254,7 @@ router.delete(
       .returning({ id: advanceCashRecordsTable.id });
 
     if (!deleted) {
-      res.status(404).json({ error: "ບໍ່ພົບລາຍການ" });
+      res.status(404).json({ error: MSG_LINE_ITEM_NOT_FOUND.lo });
       return;
     }
 

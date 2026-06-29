@@ -8,6 +8,7 @@ import {
   usersTable,
 } from "@workspace/db";
 import { requireAuth } from "../lib/auth";
+import { MSG_REQUIRE_MANAGER_OR_ADMIN } from "../lib/messages";
 
 function requireManagerOrAdmin(
   req: Request,
@@ -16,7 +17,7 @@ function requireManagerOrAdmin(
 ): void {
   const role = req.appUser?.role;
   if (role !== "PRESIDENT" && role !== "ADMIN" && role !== "SUPER_ADMIN") {
-    res.status(403).json({ error: "ຕ້ອງການສິດ Manager ຫຼື Admin" });
+    res.status(403).json({ error: MSG_REQUIRE_MANAGER_OR_ADMIN.lo });
     return;
   }
   next();

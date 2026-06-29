@@ -3,13 +3,22 @@ import { eq, and, isNotNull, gte, lte, inArray } from "drizzle-orm";
 import { db, tripsTable, dailyExpensesTable, usersTable, companySettingsTable } from "@workspace/db";
 import { requireAuth } from "../lib/auth";
 import { sendTestEmail } from "../lib/email";
+import {
+  MSG_TRIP_NOT_FOUND_OR_NOT_DELETED,
+  MSG_EXPENSE_NOT_FOUND_OR_NOT_DELETED,
+  MSG_INVALID_EMAIL_ADDRESS,
+  MSG_EMAIL_SEND_FAILED,
+  MSG_REQUIRE_ADMIN_ROLE,
+  MSG_REQUIRE_SUPER_ADMIN_ROLE,
+  MSG_TRIP_IDS_REQUIRED,
+} from "../lib/messages";
 
 const router: IRouter = Router();
 
 function requireAdmin(req: Request, res: Response, next: NextFunction): void {
   const role = req.appUser?.role;
   if (role !== "ADMIN" && role !== "SUPER_ADMIN") {
-    res.status(403).json({ error: "ຕ້ອງການສິດ ADMIN ຂຶ້ນໄປ" });
+    res.status(403).json({ error: MSG_REQUIRE_ADMIN_ROLE.lo });
     return;
   }
   next();
@@ -18,7 +27,7 @@ function requireAdmin(req: Request, res: Response, next: NextFunction): void {
 function requireSuperAdmin(req: Request, res: Response, next: NextFunction): void {
   const role = req.appUser?.role;
   if (role !== "SUPER_ADMIN") {
-    res.status(403).json({ error: "ຕ້ອງການສິດ SUPER_ADMIN ເທົ່ານັ້ນ" });
+    res.status(403).json({ error: MSG_REQUIRE_SUPER_ADMIN_ROLE.lo });
     return;
   }
   next();
@@ -98,7 +107,7 @@ router.post(
       .where(and(eq(tripsTable.id, tripId), isNotNull(tripsTable.deletedAt)));
 
     if (!trip) {
-      res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ ຫຼື ຍັງບໍ່ໄດ້ຖືກລຶບ" });
+      res.status(404).json({ error: MSG_TRIP_NOT_FOUND_OR_NOT_DELETED.lo });
       return;
     }
 
@@ -138,7 +147,7 @@ router.post(
       .where(and(eq(dailyExpensesTable.id, expenseId), isNotNull(dailyExpensesTable.deletedAt)));
 
     if (!expense) {
-      res.status(404).json({ error: "ບໍ່ພົບລາຍຈ່າຍ ຫຼື ຍັງບໍ່ໄດ້ຖືກລຶບ" });
+      res.status(404).json({ error: MSG_EXPENSE_NOT_FOUND_OR_NOT_DELETED.lo });
       return;
     }
 
@@ -164,7 +173,7 @@ router.delete(
       tripIds.length === 0 ||
       tripIds.some((id) => typeof id !== "number" || !Number.isInteger(id))
     ) {
-      res.status(400).json({ error: "tripIds ຕ້ອງເປັນ array ຂອງ integer ທີ່ບໍ່ຫວ່າງ" });
+      res.status(400).json({ error: MSG_TRIP_IDS_REQUIRED.lo });
       return;
     }
     const ids = tripIds as number[];
@@ -247,7 +256,7 @@ router.post(
   async (req: Request, res: Response): Promise<void> => {
     const to = (req.body as { to?: unknown })?.to;
     if (typeof to !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
-      res.status(400).json({ error: "ກະລຸນາລະບຸທີ່ຢູ່ອີເມວທີ່ຖືກຕ້ອງ" });
+      res.status(400).json({ error: MSG_INVALID_EMAIL_ADDRESS.lo });
       return;
     }
     const sent = await sendTestEmail(to);
@@ -256,8 +265,7 @@ router.post(
     } else {
       res.status(502).json({
         success: false,
-        error:
-          "ບໍ່ສາມາດສົ່ງອີເມວໄດ້ — ກວດສອບ RESEND_API_KEY ຫຼື ບັນທຶກຂອງ server",
+        error: MSG_EMAIL_SEND_FAILED.lo,
       });
     }
   },

@@ -22,6 +22,21 @@ import {
   DeleteExpenseParams,
 } from "@workspace/api-zod";
 import { requireAuth, canSeeAllTrips, isSuperAdmin, canManageAllTrips } from "../lib/auth";
+import {
+  MSG_TRIP_NOT_FOUND,
+  MSG_EXPENSE_NOT_FOUND,
+  MSG_EXPENSE_ALREADY_SAVED,
+  MSG_EXPENSE_LOCKED_ADD,
+  MSG_EXPENSE_LOCKED_EDIT,
+  MSG_EXPENSE_LOCKED_DELETE,
+  MSG_EXPENSE_EDIT_OWN_ONLY,
+  MSG_EXPENSE_DELETE_OWN_ONLY,
+  MSG_CONCURRENT_REQUEST,
+  MSG_INVALID_CATEGORY_ID,
+  MSG_PER_DIEM_AUTO_MANAGED,
+  MSG_PER_DIEM_AUTO_DELETE_FORBIDDEN,
+  MSG_NO_BILL_REMARK_REQUIRED,
+} from "../lib/messages";
 import { toDateOnly } from "../lib/dates";
 import {
   serializeExpense,
@@ -161,7 +176,7 @@ router.get(
     }
     const trip = await loadTrip(params.data.tripId);
     if (!trip) {
-      res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+      res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
       return;
     }
     const user = req.appUser!;
@@ -237,7 +252,7 @@ router.post(
     const data = parsed.data;
     const trip = await loadTrip(params.data.tripId);
     if (!trip) {
-      res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+      res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
       return;
     }
     const createUser = req.appUser!;
@@ -250,13 +265,13 @@ router.post(
     // Fix 4 — Status Mutation Lock (bypassed for SUPER_ADMIN)
     if (LOCKED_STATUSES.includes(trip.status) && !isSuperAdmin(req.appUser!)) {
       res.status(403).json({
-        error: `ບໍ່ສາມາດເພີ່ມລາຍຈ່າຍໄດ້: ທຣິບຢູ່ໃນຂັ້ນຕອນ ${trip.status}`,
+        error: `${MSG_EXPENSE_LOCKED_ADD.lo} ${trip.status}`,
       });
       return;
     }
 
     if (activeTripLocks.has(trip.id)) {
-      res.status(409).json({ code: "CONCURRENT_LOCK", error: "ມີຄຳຂໍກ່ອນໜ້ານີ້ກຳລັງດຳເນີນຢູ່ — concurrent request rejected" });
+      res.status(409).json({ code: "CONCURRENT_LOCK", error: MSG_CONCURRENT_REQUEST.lo });
       return;
     }
     activeTripLocks.add(trip.id);
@@ -264,7 +279,7 @@ router.post(
 
     // Fix 2 — Cross-Trip CategoryId Injection Guard
     if (!(await validateCategoryOwnership(data.categoryId, trip.id))) {
-      res.status(400).json({ error: "categoryId ບໍ່ຖືກຕ້ອງ ຫຼື ບໍ່ຂຶ້ນກັບທຣິບນີ້" });
+      res.status(400).json({ error: MSG_INVALID_CATEGORY_ID.lo });
       return;
     }
 
@@ -281,7 +296,7 @@ router.post(
         cat != null && cat.categoryName.toLowerCase().includes("ອັດຕາກິນ");
       if (isPerDiemCategory) {
         res.status(409).json({
-          error: "ອັດຕາກິນຖືກສ້າງໂດຍອັດຕະໂນມັດຈາກແຜນງົບ",
+          error: MSG_PER_DIEM_AUTO_MANAGED.lo,
         });
         return;
       }
@@ -297,7 +312,7 @@ router.post(
     if (data.isNoBill && (!data.remark || data.remark.trim() === "")) {
       res
         .status(422)
-        .json({ error: "ກະລຸນາໃສ່ໝາຍເຫດສຳລັບລາຍການທີ່ບໍ່ມີໃບບິນ" });
+        .json({ error: MSG_NO_BILL_REMARK_REQUIRED.lo });
       return;
     }
 
@@ -354,7 +369,7 @@ router.post(
     } catch (err) {
       const pgCode = (err as { code?: string })?.code;
       if (pgCode === "23505") {
-        res.status(409).json({ error: "ລາຍຈ່າຍນີ້ຖືກບັນທຶກແລ້ວ — ກະລຸນາໂຫຼດໜ້າໃໝ່" });
+        res.status(409).json({ error: MSG_EXPENSE_ALREADY_SAVED.lo });
         return;
       }
       throw err;
@@ -453,7 +468,7 @@ router.patch(
       .from(dailyExpensesTable)
       .where(and(eq(dailyExpensesTable.id, params.data.expenseId), isNull(dailyExpensesTable.deletedAt)));
     if (!existing) {
-      res.status(404).json({ error: "ບໍ່ພົບລາຍຈ່າຍ" });
+      res.status(404).json({ error: MSG_EXPENSE_NOT_FOUND.lo });
       return;
     }
     const trip = await loadTrip(existing.tripId);
@@ -469,20 +484,20 @@ router.patch(
       return;
     }
     if (canEditExpenses(patchRole) && patchRole !== "OWNER" && !patchIsRecorder && !canManageAllTrips(patchUser)) {
-      res.status(403).json({ error: "ທ່ານ ສາມາດແກ້ໄຂ ສະເພາະ ລາຍຈ່າຍ ທີ່ທ່ານ ໄດ້ບັນທຶກ ເທົ່ານັ້ນ" });
+      res.status(403).json({ error: MSG_EXPENSE_EDIT_OWN_ONLY.lo });
       return;
     }
 
     // Fix 4 — Status Mutation Lock (bypassed for SUPER_ADMIN)
     if (LOCKED_STATUSES.includes(trip.status) && !isSuperAdmin(req.appUser!)) {
       res.status(403).json({
-        error: `ບໍ່ສາມາດແກ້ໄຂໄດ້: ທຣິບຢູ່ໃນຂັ້ນຕອນ ${trip.status}`,
+        error: `${MSG_EXPENSE_LOCKED_EDIT.lo} ${trip.status}`,
       });
       return;
     }
 
     if (activeTripLocks.has(trip.id)) {
-      res.status(409).json({ code: "CONCURRENT_LOCK", error: "ມີຄຳຂໍກ່ອນໜ້ານີ້ກຳລັງດຳເນີນຢູ່ — concurrent request rejected" });
+      res.status(409).json({ code: "CONCURRENT_LOCK", error: MSG_CONCURRENT_REQUEST.lo });
       return;
     }
     activeTripLocks.add(trip.id);
@@ -491,7 +506,7 @@ router.patch(
     // Fix 2 — Cross-Trip CategoryId Injection Guard (only when categoryId is being changed)
     if (data.categoryId !== undefined) {
       if (!(await validateCategoryOwnership(data.categoryId, trip.id))) {
-        res.status(400).json({ error: "categoryId ບໍ່ຖືກຕ້ອງ ຫຼື ບໍ່ຂຶ້ນກັບທຣິບນີ້" });
+        res.status(400).json({ error: MSG_INVALID_CATEGORY_ID.lo });
         return;
       }
       // Block converting an expense into the auto-managed per-diem category.
@@ -503,7 +518,7 @@ router.patch(
           .limit(1);
         if (cat != null && cat.categoryName.toLowerCase().includes("ອັດຕາກິນ")) {
           res.status(409).json({
-            error: "ອັດຕາກິນຖືກສ້າງໂດຍອັດຕະໂນມັດຈາກແຜນງົບ",
+            error: MSG_PER_DIEM_AUTO_MANAGED.lo,
           });
           return;
         }
@@ -527,7 +542,7 @@ router.patch(
     if (nextIsNoBill && (!nextRemark || nextRemark.trim() === "")) {
       res
         .status(422)
-        .json({ error: "ກະລຸນາໃສ່ໝາຍເຫດສຳລັບລາຍການທີ່ບໍ່ມີໃບບິນ" });
+        .json({ error: MSG_NO_BILL_REMARK_REQUIRED.lo });
       return;
     }
 
@@ -706,7 +721,7 @@ router.delete(
       .from(dailyExpensesTable)
       .where(and(eq(dailyExpensesTable.id, params.data.expenseId), isNull(dailyExpensesTable.deletedAt)));
     if (!existing) {
-      res.status(404).json({ error: "ບໍ່ພົບລາຍຈ່າຍ" });
+      res.status(404).json({ error: MSG_EXPENSE_NOT_FOUND.lo });
       return;
     }
     const trip = await loadTrip(existing.tripId);
@@ -719,7 +734,7 @@ router.delete(
     // Auto-generated per-diem rows are locked: only Finance/Admin may delete them.
     if (existing.isAutoGenerated && !canManageAllTrips(user)) {
       res.status(403).json({
-        error: "ອັດຕາກິນອັດຕະໂນມັດ — ສະເພາະ Finance/Admin ສາມາດລຶບໄດ້",
+        error: MSG_PER_DIEM_AUTO_DELETE_FORBIDDEN.lo,
       });
       return;
     }
@@ -733,13 +748,13 @@ router.delete(
       if (deleteRole === null) {
         res.status(403).json({ error: "Forbidden" });
       } else {
-        res.status(403).json({ error: "ທ່ານ ສາມາດລຶບ ສະເພາະ ລາຍຈ່າຍ ທີ່ທ່ານ ໄດ້ບັນທຶກ ເທົ່ານັ້ນ" });
+        res.status(403).json({ error: MSG_EXPENSE_DELETE_OWN_ONLY.lo });
       }
       return;
     }
     // Lock gate — ADMIN respects the lock; only SUPER_ADMIN may delete on a locked trip
     if (!statusOk && !isSuperAdmin(user)) {
-      res.status(403).json({ error: `ບໍ່ສາມາດລຶບໄດ້: ທຣິບຢູ່ໃນຂັ້ນຕອນ ${trip.status}` });
+      res.status(403).json({ error: `${MSG_EXPENSE_LOCKED_DELETE.lo} ${trip.status}` });
       return;
     }
 

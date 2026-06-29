@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import { db, advanceCashSubCategoriesTable } from "@workspace/db";
 import { eq, asc } from "drizzle-orm";
 import { requireAuth } from "../lib/auth";
+import { MSG_LINE_ITEM_NOT_FOUND, MSG_ADMIN_ONLY } from "../lib/messages";
 import type { Request, Response, NextFunction } from "express";
 
 const router: IRouter = Router();
@@ -9,7 +10,7 @@ const router: IRouter = Router();
 function requireAdmin(req: Request, res: Response, next: NextFunction): void {
   const role = req.appUser?.role;
   if (role !== "ADMIN" && role !== "SUPER_ADMIN") {
-    res.status(403).json({ error: "Admin ເທົ່ານັ້ນ" });
+    res.status(403).json({ error: MSG_ADMIN_ONLY.lo });
     return;
   }
   next();
@@ -82,7 +83,7 @@ async function updateSubCategory(req: Request, res: Response): Promise<void> {
       isActive: advanceCashSubCategoriesTable.isActive,
     });
   if (!updated) {
-    res.status(404).json({ error: "ບໍ່ພົບລາຍການ" });
+    res.status(404).json({ error: MSG_LINE_ITEM_NOT_FOUND.lo });
     return;
   }
   res.json(updated);
@@ -99,7 +100,7 @@ async function toggleSubCategory(req: Request, res: Response): Promise<void> {
     .from(advanceCashSubCategoriesTable)
     .where(eq(advanceCashSubCategoriesTable.id, id));
   if (current.length === 0) {
-    res.status(404).json({ error: "ບໍ່ພົບລາຍການ" });
+    res.status(404).json({ error: MSG_LINE_ITEM_NOT_FOUND.lo });
     return;
   }
   const [updated] = await db
@@ -126,7 +127,7 @@ async function softDeleteSubCategory(req: Request, res: Response): Promise<void>
     .where(eq(advanceCashSubCategoriesTable.id, id))
     .returning({ id: advanceCashSubCategoriesTable.id });
   if (!deactivated) {
-    res.status(404).json({ error: "ບໍ່ພົບລາຍການ" });
+    res.status(404).json({ error: MSG_LINE_ITEM_NOT_FOUND.lo });
     return;
   }
   res.sendStatus(204);

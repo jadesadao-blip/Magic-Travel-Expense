@@ -2,6 +2,7 @@ import { Router, type IRouter, type Request, type Response } from "express";
 import { eq } from "drizzle-orm";
 import { ScanReceiptBody, ParsePlanBody } from "@workspace/api-zod";
 import { requireAuth } from "../lib/auth";
+import { MSG_RECEIPT_READ_FAILED, MSG_TRIP_NOT_FOUND } from "../lib/messages";
 import { scanReceipt, parsePlan } from "../lib/ai";
 import {
   ObjectStorageService,
@@ -101,7 +102,7 @@ router.post(
       res.json(result);
     } catch (error) {
       req.log.error({ err: error }, "Receipt scan failed");
-      res.status(500).json({ error: "ບໍ່ສາມາດອ່ານໃບບິນໄດ້" });
+      res.status(500).json({ error: MSG_RECEIPT_READ_FAILED.lo });
     }
   },
 );
@@ -129,7 +130,7 @@ router.post(
         .from(tripsTable)
         .where(eq(tripsTable.id, tripId));
       if (!trip) {
-        res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+        res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
         return;
       }
       if (trip.ownerId !== userId) {

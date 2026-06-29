@@ -7,6 +7,11 @@ import {
 } from "@workspace/db";
 import { requireAuth, canSeeAllTrips } from "../lib/auth";
 import { generatePerDiemRecords } from "../lib/perDiemGenerator";
+import {
+  MSG_TRIP_NOT_FOUND,
+  MSG_RECORD_NOT_FOUND,
+  MSG_PER_DIEM_CLOSED_TRIP,
+} from "../lib/messages";
 
 const router: IRouter = Router();
 
@@ -28,7 +33,7 @@ router.get("/trips/:tripId/per-diem", requireAuth, async (req, res): Promise<voi
 
   const trip = await loadTrip(tripId);
   if (!trip) {
-    res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+    res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
     return;
   }
 
@@ -81,7 +86,7 @@ router.post("/trips/:tripId/per-diem/generate", requireAuth, async (req, res): P
 
   const trip = await loadTrip(tripId);
   if (!trip) {
-    res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+    res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
     return;
   }
 
@@ -98,7 +103,7 @@ router.post("/trips/:tripId/per-diem/generate", requireAuth, async (req, res): P
 
   const CLOSED_STATUSES = ["CLEARED", "APPROVED"] as const;
   if (CLOSED_STATUSES.includes(trip.status as typeof CLOSED_STATUSES[number])) {
-    res.status(409).json({ error: "ບໍ່ສາມາດສ້າງຂໍ້ມູນ per diem ສຳລັບການເດີນທາງທີ່ປິດແລ້ວ" });
+    res.status(409).json({ error: MSG_PER_DIEM_CLOSED_TRIP.lo });
     return;
   }
 
@@ -121,13 +126,13 @@ router.patch("/per-diem/:recordId", requireAuth, async (req, res): Promise<void>
     .limit(1);
 
   if (!existing) {
-    res.status(404).json({ error: "ບໍ່ພົບຂໍ້ມູນ" });
+    res.status(404).json({ error: MSG_RECORD_NOT_FOUND.lo });
     return;
   }
 
   const trip = await loadTrip(existing.tripId);
   if (!trip) {
-    res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+    res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
     return;
   }
 
@@ -175,13 +180,13 @@ router.delete("/per-diem/:recordId", requireAuth, async (req, res): Promise<void
     .limit(1);
 
   if (!existing) {
-    res.status(404).json({ error: "ບໍ່ພົບຂໍ້ມູນ" });
+    res.status(404).json({ error: MSG_RECORD_NOT_FOUND.lo });
     return;
   }
 
   const trip = await loadTrip(existing.tripId);
   if (!trip) {
-    res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+    res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
     return;
   }
 

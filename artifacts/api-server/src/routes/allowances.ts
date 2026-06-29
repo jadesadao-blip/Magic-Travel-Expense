@@ -4,13 +4,20 @@ import { db, overseasAllowancesTable, employeeLevelsTable, tripsTable, usersTabl
 import { requireAuth } from "../lib/auth";
 import { getCountryCode } from "../constants/destinations";
 import { calculatePerDiem, formatPerDiemBreakdown } from "../lib/perDiem";
+import {
+  MSG_RECORD_NOT_FOUND,
+  MSG_TRIP_NOT_FOUND,
+  MSG_USER_NOT_FOUND,
+  MSG_INVALID_DATA,
+  MSG_ADMIN_ONLY,
+} from "../lib/messages";
 
 const router: IRouter = Router();
 
 function requireAdminOrSuperAdmin(req: Request, res: Response, next: NextFunction): void {
   const role = req.appUser?.role;
   if (role !== "ADMIN" && role !== "SUPER_ADMIN") {
-    res.status(403).json({ error: "Admin ເທົ່ານັ້ນ" });
+    res.status(403).json({ error: MSG_ADMIN_ONLY.lo });
     return;
   }
   next();
@@ -104,7 +111,7 @@ async function patchOverseasAllowance(req: Request, res: Response): Promise<void
     .where(eq(overseasAllowancesTable.id, id))
     .returning();
   if (!updated) {
-    res.status(404).json({ error: "ບໍ່ພົບຂໍ້ມູນ" });
+    res.status(404).json({ error: MSG_RECORD_NOT_FOUND.lo });
     return;
   }
   res.json(updated);
@@ -127,7 +134,7 @@ async function lookupOverseasAllowance(req: Request, res: Response): Promise<voi
     .where(and(eq(overseasAllowancesTable.country, country.trim()), eq(overseasAllowancesTable.level, lvl)))
     .limit(1);
   if (!row) {
-    res.status(404).json({ error: "ບໍ່ພົບຂໍ້ມູນ" });
+    res.status(404).json({ error: MSG_RECORD_NOT_FOUND.lo });
     return;
   }
   res.json(row);
@@ -144,7 +151,7 @@ async function deleteOverseasAllowance(req: Request, res: Response): Promise<voi
     .where(eq(overseasAllowancesTable.id, id))
     .returning({ id: overseasAllowancesTable.id });
   if (!deleted) {
-    res.status(404).json({ error: "ບໍ່ພົບຂໍ້ມູນ" });
+    res.status(404).json({ error: MSG_RECORD_NOT_FOUND.lo });
     return;
   }
   res.sendStatus(204);
@@ -167,7 +174,7 @@ router.put(
     const id = Number(req.params.id);
     const { mealRate } = req.body as { mealRate?: unknown };
     if (isNaN(id) || typeof mealRate !== "number" || mealRate < 0) {
-      res.status(400).json({ error: "ຂໍ້ມູນບໍ່ຖືກຕ້ອງ" });
+      res.status(400).json({ error: MSG_INVALID_DATA.lo });
       return;
     }
     const [updated] = await db
@@ -176,7 +183,7 @@ router.put(
       .where(eq(overseasAllowancesTable.id, id))
       .returning();
     if (!updated) {
-      res.status(404).json({ error: "ບໍ່ພົບຂໍ້ມູນ" });
+      res.status(404).json({ error: MSG_RECORD_NOT_FOUND.lo });
       return;
     }
     res.json(updated);
@@ -219,7 +226,7 @@ router.put(
       perDiemRate < 0 ||
       accommodationRate < 0
     ) {
-      res.status(400).json({ error: "ຂໍ້ມູນບໍ່ຖືກຕ້ອງ" });
+      res.status(400).json({ error: MSG_INVALID_DATA.lo });
       return;
     }
     const [updated] = await db
@@ -228,7 +235,7 @@ router.put(
       .where(eq(employeeLevelsTable.id, id))
       .returning();
     if (!updated) {
-      res.status(404).json({ error: "ບໍ່ພົບຂໍ້ມູນ" });
+      res.status(404).json({ error: MSG_RECORD_NOT_FOUND.lo });
       return;
     }
     res.json(updated);
@@ -306,8 +313,8 @@ router.get(
       }).from(usersTable).where(eq(usersTable.id, uid)).limit(1),
     ]);
 
-    if (!tripRow) { res.status(404).json({ error: "ບໍ່ພົບ Trip" }); return; }
-    if (!userRow) { res.status(404).json({ error: "ບໍ່ພົບ User" }); return; }
+    if (!tripRow) { res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo }); return; }
+    if (!userRow) { res.status(404).json({ error: MSG_USER_NOT_FOUND.lo }); return; }
 
     const [levelRow] = userRow.employeeLevelId
       ? await db.select().from(employeeLevelsTable).where(eq(employeeLevelsTable.id, userRow.employeeLevelId)).limit(1)

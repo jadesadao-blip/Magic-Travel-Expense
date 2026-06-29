@@ -2,11 +2,12 @@ import { Router, type IRouter, type Request, type Response, type NextFunction } 
 import { eq, asc } from "drizzle-orm";
 import { db, employeeLevelsTable, usersTable } from "@workspace/db";
 import { requireAuth } from "../lib/auth";
+import { MSG_ADMIN_ONLY } from "../lib/messages";
 
 function requireAdmin(req: Request, res: Response, next: NextFunction): void {
   const role = req.appUser?.role;
   if (role !== "ADMIN" && role !== "SUPER_ADMIN") {
-    res.status(403).json({ error: "Admin ເທົ່ານັ້ນ" });
+    res.status(403).json({ error: MSG_ADMIN_ONLY.lo });
     return;
   }
   next();

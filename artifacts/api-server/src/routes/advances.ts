@@ -2,13 +2,14 @@ import { Router, type IRouter, type Request, type Response, type NextFunction } 
 import { inArray, eq } from "drizzle-orm";
 import { db, tripsTable, budgetCategoriesTable, usersTable } from "@workspace/db";
 import { requireAuth } from "../lib/auth";
+import { MSG_REQUIRE_MANAGER_OR_FINANCE } from "../lib/messages";
 
 const router: IRouter = Router();
 
 function requireManagerOrFinance(req: Request, res: Response, next: NextFunction): void {
   const role = req.appUser?.role;
   if (role !== "PRESIDENT" && role !== "FINANCE" && role !== "ADMIN") {
-    res.status(403).json({ error: "ຕ້ອງການສິດ Manager ຫຼື Finance" });
+    res.status(403).json({ error: MSG_REQUIRE_MANAGER_OR_FINANCE.lo });
     return;
   }
   next();

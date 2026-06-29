@@ -16,6 +16,11 @@ import {
 } from "@workspace/api-zod";
 import { requireAuth, canManageAllTrips, isSuperAdmin } from "../lib/auth";
 import { serializeCategory, lakRate } from "../lib/tripData";
+import {
+  MSG_TRIP_NOT_FOUND,
+  MSG_TRIP_LOCKED,
+  MSG_BUDGET_CATEGORY_NOT_FOUND,
+} from "../lib/messages";
 import type { User } from "@workspace/db";
 
 const router: IRouter = Router();
@@ -64,7 +69,7 @@ router.post(
     }
     const { result, exchangeRates } = await checkTripMutation(params.data.tripId, req.appUser!);
     if (result === "not_found") {
-      res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+      res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
       return;
     }
     if (result === "forbidden") {
@@ -72,7 +77,7 @@ router.post(
       return;
     }
     if (result === "locked") {
-      res.status(403).json({ error: "ບໍ່ສາມາດແກ້ໄຂແຜນໄດ້: ການເດີນທາງຖືກລັອກແລ້ວ" });
+      res.status(403).json({ error: MSG_TRIP_LOCKED.lo });
       return;
     }
 
@@ -114,12 +119,12 @@ router.patch(
       .from(budgetCategoriesTable)
       .where(eq(budgetCategoriesTable.id, params.data.categoryId));
     if (!existing) {
-      res.status(404).json({ error: "ບໍ່ພົບໝວດງົບປະມານ" });
+      res.status(404).json({ error: MSG_BUDGET_CATEGORY_NOT_FOUND.lo });
       return;
     }
     const { result, exchangeRates } = await checkTripMutation(existing.tripId, req.appUser!);
     if (result === "locked") {
-      res.status(403).json({ error: "ບໍ່ສາມາດແກ້ໄຂແຜນໄດ້: ການເດີນທາງຖືກລັອກແລ້ວ" });
+      res.status(403).json({ error: MSG_TRIP_LOCKED.lo });
       return;
     }
     if (result !== "ok") {
@@ -155,12 +160,12 @@ router.delete(
       .from(budgetCategoriesTable)
       .where(eq(budgetCategoriesTable.id, params.data.categoryId));
     if (!existing) {
-      res.status(404).json({ error: "ບໍ່ພົບໝວດງົບປະມານ" });
+      res.status(404).json({ error: MSG_BUDGET_CATEGORY_NOT_FOUND.lo });
       return;
     }
     const { result } = await checkTripMutation(existing.tripId, req.appUser!);
     if (result === "locked") {
-      res.status(403).json({ error: "ບໍ່ສາມາດແກ້ໄຂແຜນໄດ້: ການເດີນທາງຖືກລັອກແລ້ວ" });
+      res.status(403).json({ error: MSG_TRIP_LOCKED.lo });
       return;
     }
     if (result !== "ok") {

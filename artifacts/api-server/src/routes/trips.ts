@@ -79,6 +79,39 @@ import {
   toFiniteNumber,
 } from "../lib/tripData";
 import { computeBudgetSummary } from "@workspace/budget";
+import {
+  MSG_TRIP_NOT_FOUND,
+  MSG_TRIP_LOCKED,
+  MSG_TRIP_OWNER_ONLY,
+  MSG_TRIP_STATUS_TRANSITION_FORBIDDEN,
+  MSG_TRIP_MUST_BE_ACTIVE_FOR_EXCHANGE,
+  MSG_TRIP_MUST_BE_ACTIVE_OR_DRAFT_TO_EDIT,
+  MSG_TRIP_MUST_BE_ACTIVE_OR_DRAFT_TO_DELETE,
+  MSG_REJECTION_REASON_REQUIRED,
+  MSG_SETTLEMENT_NOT_FOUND,
+  MSG_SETTLEMENT_ALREADY_RECORDED,
+  MSG_PAYMENT_METHOD_REQUIRED,
+  MSG_SALARY_DEDUCTION_REMARK_REQUIRED,
+  MSG_BANK_REFERENCE_OR_PAYMENT_REMARK_REQUIRED,
+  MSG_LINE_ITEM_NOT_FOUND,
+  MSG_USER_NOT_FOUND,
+  MSG_COLLABORATOR_ALREADY_EXISTS,
+  MSG_COLLABORATOR_NOT_FOUND,
+  MSG_CANNOT_CHANGE_OWNER_ROLE,
+  MSG_CANNOT_REMOVE_SELF_AS_OWNER,
+  MSG_CANNOT_REMOVE_OWNER,
+  MSG_BANK_REFERENCE_REQUIRED,
+  MSG_MUST_BE_OWNER,
+  MSG_COLLABORATOR_PARAMS_REQUIRED,
+  MSG_COLLABORATOR_ROLE_INVALID,
+  MSG_EXCHANGE_SAME_CURRENCY,
+  MSG_EXCHANGE_AMOUNT_OUT_OF_RANGE,
+  MSG_NOTIF_TRIP_SUBMITTED,
+  MSG_NOTIF_TRIP_RESUBMITTED,
+  MSG_NOTIF_TRIP_APPROVED,
+  MSG_NOTIF_TRIP_REJECTED,
+  MSG_NOTIF_TRIP_CLEARED,
+} from "../lib/messages";
 
 const router: IRouter = Router();
 
@@ -419,7 +452,7 @@ router.get("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
   }
   const row = await loadTripWithOwner(params.data.tripId);
   if (!row) {
-    res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+    res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
     return;
   }
   const user = req.appUser!;
@@ -538,7 +571,7 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
   const { tripId } = params.data;
   const row = await loadTripWithOwner(tripId);
   if (!row) {
-    res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+    res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
     return;
   }
   const user = req.appUser!;
@@ -577,7 +610,7 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
     LOCKED_TRIP_STATUSES.includes(row.trip.status as (typeof LOCKED_TRIP_STATUSES)[number]) &&
     !isSuperAdmin(user)
   ) {
-    res.status(403).json({ error: "ບໍ່ສາມາດແກ້ໄຂແຜນໄດ້: ການເດີນທາງຖືກລັອກແລ້ວ" });
+    res.status(403).json({ error: MSG_TRIP_LOCKED.lo });
     return;
   }
 
@@ -719,12 +752,12 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
     return;
   }
   if (status === "REJECTED" && (!reason || reason.trim() === "")) {
-    res.status(400).json({ error: "ຕ້ອງໃສ່ເຫດຜົນໃນການຕີກັບ" });
+    res.status(400).json({ error: MSG_REJECTION_REASON_REQUIRED.lo });
     return;
   }
   const row = await loadTripWithOwner(params.data.tripId);
   if (!row) {
-    res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+    res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
     return;
   }
   const user = req.appUser!;
@@ -765,7 +798,7 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
   if (isSuperAdmin(user) || user.role === "ADMIN") allowed = true;
 
   if (!allowed) {
-    res.status(403).json({ error: "ບໍ່ອະນຸຍາດການປ່ຽນສະຖານະນີ້" });
+    res.status(403).json({ error: MSG_TRIP_STATUS_TRANSITION_FORBIDDEN.lo });
     return;
   }
 
@@ -795,17 +828,17 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
     const validMethods = ["CASH", "BANK_TRANSFER", "SALARY_DEDUCTION"];
     // (1) Payment method is always required and must be one of the 3 options.
     if (!method || !validMethods.includes(method)) {
-      res.status(400).json({ error: "ກະລຸນາເລືອກວິທີການຈ່າຍເງິນ" });
+      res.status(400).json({ error: MSG_PAYMENT_METHOD_REQUIRED.lo });
       return;
     }
     // Bank transfer requires a bank reference.
     if (method === "BANK_TRANSFER" && !ref) {
-      res.status(400).json({ error: "ກະລຸນາໃສ່ເລກອ້າງອີງທະນາຄານ" });
+      res.status(400).json({ error: MSG_BANK_REFERENCE_REQUIRED.lo });
       return;
     }
     // Salary deduction requires a note.
     if (method === "SALARY_DEDUCTION" && !note) {
-      res.status(400).json({ error: "ກະລຸນາໃສ່ໝາຍເຫດການຫັກເງິນເດືອນ" });
+      res.status(400).json({ error: MSG_SALARY_DEDUCTION_REMARK_REQUIRED.lo });
       return;
     }
     // (2) When there is a non-zero balance, a bank reference OR a payment note
@@ -813,7 +846,7 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
     if (settlementAmount !== 0 && !ref && !note) {
       res
         .status(400)
-        .json({ error: "ກະລຸນາໃສ່ເລກອ້າງອີງທະນາຄານ ຫຼື ໝາຍເຫດການຈ່າຍເງິນ" });
+        .json({ error: MSG_BANK_REFERENCE_OR_PAYMENT_REMARK_REQUIRED.lo });
       return;
     }
 
@@ -939,7 +972,7 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
     // The constraint on trip_id ensures only one row wins; surface a clear 409.
     const pgCode = (err as { code?: string })?.code;
     if (pgCode === "23505") {
-      res.status(409).json({ error: "ການຊໍາລະນີ້ຖືກບັນທຶກແລ້ວ — ກະລຸນາໂຫຼດໜ້າໃໝ່" });
+      res.status(409).json({ error: MSG_SETTLEMENT_ALREADY_RECORDED.lo });
       return;
     }
     throw err;
@@ -953,7 +986,7 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
       const notifApproverId = updated.approverId;
       const notifType = status === "SUBMITTED" ? "TRIP_SUBMITTED" : "TRIP_RESUBMITTED";
       const notifTitle =
-        status === "SUBMITTED" ? "ການເດີນທາງຖືກສົ່ງສໍາລັບການອະນຸມັດ" : "ການເດີນທາງຖືກສົ່ງຄືນ";
+        status === "SUBMITTED" ? MSG_NOTIF_TRIP_SUBMITTED.lo : MSG_NOTIF_TRIP_RESUBMITTED.lo;
       const notifMessage =
         status === "SUBMITTED"
           ? `${user.fullName} ໄດ້ສົ່ງ "${tripName}" ສໍາລັບການອະນຸມັດ`
@@ -973,10 +1006,10 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
               : "TRIP_CLEARED";
         const notifTitle =
           status === "APPROVED"
-            ? "ການເດີນທາງໄດ້ຮັບການອະນຸມັດ"
+            ? MSG_NOTIF_TRIP_APPROVED.lo
             : status === "REJECTED"
-              ? "ການເດີນທາງຖືກປະຕິເສດ"
-              : "ການເດີນທາງໄດ້ຮັບການຈ່າຍເງິນ";
+              ? MSG_NOTIF_TRIP_REJECTED.lo
+              : MSG_NOTIF_TRIP_CLEARED.lo;
         const notifMessage =
           status === "APPROVED"
             ? `"${tripName}" ໄດ້ຮັບການອະນຸມັດໂດຍ ${user.fullName}`
@@ -1027,7 +1060,7 @@ router.delete("/trips/:tripId", requireAuth, async (req, res): Promise<void> => 
   }
   const row = await loadTripWithOwner(params.data.tripId);
   if (!row) {
-    res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+    res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
     return;
   }
   const user = req.appUser!;
@@ -1071,7 +1104,7 @@ router.get(
     }
     const row = await loadTripWithOwner(params.data.tripId);
     if (!row) {
-      res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+      res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
       return;
     }
     const user = req.appUser!;
@@ -1199,7 +1232,7 @@ router.get(
     }
     const row = await loadTripWithOwner(params.data.tripId);
     if (!row) {
-      res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+      res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
       return;
     }
     const user = req.appUser!;
@@ -1374,7 +1407,7 @@ router.get(
     }
     const row = await loadTripWithOwner(params.data.tripId);
     if (!row) {
-      res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+      res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
       return;
     }
     const user = req.appUser!;
@@ -1395,7 +1428,7 @@ router.get(
       .limit(1);
 
     if (!settlement) {
-      res.status(404).json({ error: "ບໍ່ພົບຂໍ້ມູນການຊໍາລະ" });
+      res.status(404).json({ error: MSG_SETTLEMENT_NOT_FOUND.lo });
       return;
     }
 
@@ -1416,7 +1449,7 @@ router.get(
     }
     const row = await loadTripWithOwner(params.data.tripId);
     if (!row) {
-      res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+      res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
       return;
     }
     const user = req.appUser!;
@@ -1457,7 +1490,7 @@ router.get(
     }
     const row = await loadTripWithOwner(params.data.tripId);
     if (!row) {
-      res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+      res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
       return;
     }
     const user = req.appUser!;
@@ -1513,7 +1546,7 @@ router.get(
     const params = ListExchangeLogsParams.safeParse(req.params);
     if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
     const row = await loadTripWithOwner(params.data.tripId);
-    if (!row) { res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" }); return; }
+    if (!row) { res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo }); return; }
     const user = req.appUser!;
     if (row.trip.ownerId !== user.id && user.role !== "MANAGER" && !canSeeAllTrips(user)) {
       res.status(403).json({ error: "Forbidden" }); return;
@@ -1551,25 +1584,25 @@ router.post(
     const body = CreateExchangeLogBody.safeParse(req.body);
     if (!body.success) { res.status(400).json({ error: body.error.message }); return; }
     const row = await loadTripWithOwner(params.data.tripId);
-    if (!row) { res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" }); return; }
+    if (!row) { res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo }); return; }
     const user = req.appUser!;
     if (row.trip.ownerId !== user.id && !canManageAllTrips(user)) {
-      res.status(403).json({ error: "Forbidden: ສະເພາະເຈົ້າຂອງການເດີນທາງເທົ່ານັ້ນ" }); return;
+      res.status(403).json({ error: MSG_TRIP_OWNER_ONLY.lo }); return;
     }
     // POST requires ACTIVE trip status; only SUPER_ADMIN may bypass the lock
     if (row.trip.status !== "ACTIVE" && !isSuperAdmin(user)) {
-      res.status(400).json({ error: "ການເດີນທາງຕ້ອງຢູ່ໃນສະຖານະ ACTIVE ເພື່ອບັນທຶກການແລກປ່ຽນ" }); return;
+      res.status(400).json({ error: MSG_TRIP_MUST_BE_ACTIVE_FOR_EXCHANGE.lo }); return;
     }
     // from ≠ to currency
     if (body.data.fromCurrency === body.data.toCurrency) {
-      res.status(400).json({ error: "fromCurrency ແລະ toCurrency ຕ້ອງຕ່າງກັນ" }); return;
+      res.status(400).json({ error: MSG_EXCHANGE_SAME_CURRENCY.lo }); return;
     }
     // ±2% cross-check: |toAmount - fromAmount × exchangeRate| / (fromAmount × exchangeRate) ≤ 0.02
     const expected = body.data.fromAmount * body.data.exchangeRate;
     if (expected > 0) {
       const deviation = Math.abs(body.data.toAmount - expected) / expected;
       if (deviation > 0.02) {
-        res.status(400).json({ error: "toAmount ຕ້ອງຢູ່ໃນຂອບ ±2% ຂອງ fromAmount × exchangeRate" }); return;
+        res.status(400).json({ error: MSG_EXCHANGE_AMOUNT_OUT_OF_RANGE.lo }); return;
       }
     }
     const exchangeDateStr = (body.data.exchangeDate instanceof Date ? body.data.exchangeDate.toISOString() : body.data.exchangeDate).split("T")[0];
@@ -1601,13 +1634,13 @@ router.patch(
     const body = UpdateExchangeLogBody.safeParse(req.body);
     if (!body.success) { res.status(400).json({ error: body.error.message }); return; }
     const row = await loadTripWithOwner(params.data.tripId);
-    if (!row) { res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" }); return; }
+    if (!row) { res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo }); return; }
     const user = req.appUser!;
     if (row.trip.ownerId !== user.id && !canManageAllTrips(user)) {
-      res.status(403).json({ error: "Forbidden: ສະເພາະເຈົ້າຂອງການເດີນທາງເທົ່ານັ້ນ" }); return;
+      res.status(403).json({ error: MSG_TRIP_OWNER_ONLY.lo }); return;
     }
     if (!EXCHANGE_LOG_MUTABLE_STATUSES.includes(row.trip.status as typeof EXCHANGE_LOG_MUTABLE_STATUSES[number]) && !isSuperAdmin(user)) {
-      res.status(400).json({ error: "ການເດີນທາງຕ້ອງຢູ່ໃນສະຖານະ ACTIVE ຫຼື DRAFT ເພື່ອແກ້ໄຂ" }); return;
+      res.status(400).json({ error: MSG_TRIP_MUST_BE_ACTIVE_OR_DRAFT_TO_EDIT.lo }); return;
     }
     // Fetch existing log to merge for cross-checks
     const [existing] = await db
@@ -1615,7 +1648,7 @@ router.patch(
       .from(exchangeLogsTable)
       .where(and(eq(exchangeLogsTable.id, params.data.logId), eq(exchangeLogsTable.tripId, params.data.tripId)))
       .limit(1);
-    if (!existing) { res.status(404).json({ error: "ບໍ່ພົບລາຍການ" }); return; }
+    if (!existing) { res.status(404).json({ error: MSG_LINE_ITEM_NOT_FOUND.lo }); return; }
 
     const mergedFrom = body.data.fromCurrency ?? existing.fromCurrency;
     const mergedTo = body.data.toCurrency ?? existing.toCurrency;
@@ -1624,13 +1657,13 @@ router.patch(
     const mergedRate = body.data.exchangeRate ?? existing.exchangeRate;
 
     if (mergedFrom === mergedTo) {
-      res.status(400).json({ error: "fromCurrency ແລະ toCurrency ຕ້ອງຕ່າງກັນ" }); return;
+      res.status(400).json({ error: MSG_EXCHANGE_SAME_CURRENCY.lo }); return;
     }
     const expected = mergedFromAmount * mergedRate;
     if (expected > 0) {
       const deviation = Math.abs(mergedToAmount - expected) / expected;
       if (deviation > 0.02) {
-        res.status(400).json({ error: "toAmount ຕ້ອງຢູ່ໃນຂອບ ±2% ຂອງ fromAmount × exchangeRate" }); return;
+        res.status(400).json({ error: MSG_EXCHANGE_AMOUNT_OUT_OF_RANGE.lo }); return;
       }
     }
 
@@ -1667,19 +1700,19 @@ router.delete(
     const params = DeleteExchangeLogParams.safeParse(req.params);
     if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
     const row = await loadTripWithOwner(params.data.tripId);
-    if (!row) { res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" }); return; }
+    if (!row) { res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo }); return; }
     const user = req.appUser!;
     if (row.trip.ownerId !== user.id && !canManageAllTrips(user)) {
-      res.status(403).json({ error: "Forbidden: ສະເພາະເຈົ້າຂອງການເດີນທາງເທົ່ານັ້ນ" }); return;
+      res.status(403).json({ error: MSG_TRIP_OWNER_ONLY.lo }); return;
     }
     if (!EXCHANGE_LOG_MUTABLE_STATUSES.includes(row.trip.status as typeof EXCHANGE_LOG_MUTABLE_STATUSES[number]) && !isSuperAdmin(user)) {
-      res.status(400).json({ error: "ການເດີນທາງຕ້ອງຢູ່ໃນສະຖານະ ACTIVE ຫຼື DRAFT ເພື່ອລຶບ" }); return;
+      res.status(400).json({ error: MSG_TRIP_MUST_BE_ACTIVE_OR_DRAFT_TO_DELETE.lo }); return;
     }
     const [deleted] = await db
       .delete(exchangeLogsTable)
       .where(and(eq(exchangeLogsTable.id, params.data.logId), eq(exchangeLogsTable.tripId, params.data.tripId)))
       .returning({ id: exchangeLogsTable.id });
-    if (!deleted) { res.status(404).json({ error: "ບໍ່ພົບລາຍການ" }); return; }
+    if (!deleted) { res.status(404).json({ error: MSG_LINE_ITEM_NOT_FOUND.lo }); return; }
     res.status(204).send();
   },
 );
@@ -1691,7 +1724,7 @@ router.get(
     const params = ListExchangeLogsParams.safeParse(req.params);
     if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
     const row = await loadTripWithOwner(params.data.tripId);
-    if (!row) { res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" }); return; }
+    if (!row) { res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo }); return; }
     const user = req.appUser!;
     const role = await getTripRole(params.data.tripId, user.id);
     if (!role && !canSeeAllTrips(user)) {
@@ -1729,7 +1762,7 @@ router.post(
 
     const row = await loadTripWithOwner(params.data.tripId);
     if (!row) {
-      res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+      res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
       return;
     }
 
@@ -1796,7 +1829,7 @@ router.get(
     }
     const row = await loadTripWithOwner(params.data.tripId);
     if (!row) {
-      res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+      res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
       return;
     }
     if (!canExportTrip(req.appUser!, row.trip)) {
@@ -1831,7 +1864,7 @@ router.get(
     }
     const row = await loadTripWithOwner(params.data.tripId);
     if (!row) {
-      res.status(404).json({ error: "ບໍ່ພົບການເດີນທາງ" });
+      res.status(404).json({ error: MSG_TRIP_NOT_FOUND.lo });
       return;
     }
     if (!canExportTrip(req.appUser!, row.trip)) {
@@ -1883,15 +1916,15 @@ router.post("/trips/:tripId/collaborators", requireAuth, async (req, res): Promi
   if (isNaN(tripId)) { res.status(400).json({ error: "Invalid tripId" }); return; }
   const user = req.appUser!;
   const myRole = await getTripRole(tripId, user.id);
-  if (!canInviteCollaborator(myRole)) { res.status(403).json({ error: "Forbidden: ຕ້ອງເປັນ OWNER" }); return; }
+  if (!canInviteCollaborator(myRole)) { res.status(403).json({ error: MSG_MUST_BE_OWNER.lo }); return; }
   const { userId, role } = req.body as { userId: number; role: string };
   if (!userId || !["EDITOR", "VIEWER"].includes(role)) {
-    res.status(400).json({ error: "userId ແລະ role (EDITOR|VIEWER) ຕ້ອງໃສ່" }); return;
+    res.status(400).json({ error: MSG_COLLABORATOR_PARAMS_REQUIRED.lo }); return;
   }
   const [targetUser] = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.id, userId));
-  if (!targetUser) { res.status(404).json({ error: "ບໍ່ພົບຜູ້ໃຊ້" }); return; }
+  if (!targetUser) { res.status(404).json({ error: MSG_USER_NOT_FOUND.lo }); return; }
   const existingRole = await getTripRole(tripId, userId);
-  if (existingRole !== null) { res.status(409).json({ error: "ຜູ້ໃຊ້ນີ້ ເປັນ collaborator ຢູ່ແລ້ວ" }); return; }
+  if (existingRole !== null) { res.status(409).json({ error: MSG_COLLABORATOR_ALREADY_EXISTS.lo }); return; }
   await db
     .insert(tripCollaboratorsTable)
     .values({ tripId, userId, role, invitedBy: user.id });
@@ -1915,10 +1948,10 @@ router.patch("/trips/:tripId/collaborators/:userId", requireAuth, async (req, re
   const myRole = await getTripRole(tripId, user.id);
   if (!canInviteCollaborator(myRole)) { res.status(403).json({ error: "Forbidden" }); return; }
   const { role } = req.body as { role: string };
-  if (!["EDITOR", "VIEWER"].includes(role)) { res.status(400).json({ error: "role ຕ້ອງເປັນ EDITOR ຫຼື VIEWER" }); return; }
+  if (!["EDITOR", "VIEWER"].includes(role)) { res.status(400).json({ error: MSG_COLLABORATOR_ROLE_INVALID.lo }); return; }
   const targetRole = await getTripRole(tripId, targetUserId);
-  if (targetRole === "OWNER") { res.status(400).json({ error: "ບໍ່ສາມາດປ່ຽນ role ຂອງ OWNER" }); return; }
-  if (targetRole === null) { res.status(404).json({ error: "ບໍ່ພົບ collaborator" }); return; }
+  if (targetRole === "OWNER") { res.status(400).json({ error: MSG_CANNOT_CHANGE_OWNER_ROLE.lo }); return; }
+  if (targetRole === null) { res.status(404).json({ error: MSG_COLLABORATOR_NOT_FOUND.lo }); return; }
   await db
     .update(tripCollaboratorsTable)
     .set({ role })
@@ -1933,9 +1966,9 @@ router.delete("/trips/:tripId/collaborators/:userId", requireAuth, async (req, r
   const user = req.appUser!;
   const myRole = await getTripRole(tripId, user.id);
   if (!canInviteCollaborator(myRole)) { res.status(403).json({ error: "Forbidden" }); return; }
-  if (targetUserId === user.id) { res.status(400).json({ error: "ບໍ່ສາມາດລຶບຕົວທ່ານເອງ (OWNER) ອອກໄດ້" }); return; }
+  if (targetUserId === user.id) { res.status(400).json({ error: MSG_CANNOT_REMOVE_SELF_AS_OWNER.lo }); return; }
   const targetRole = await getTripRole(tripId, targetUserId);
-  if (targetRole === "OWNER") { res.status(400).json({ error: "ບໍ່ສາມາດລຶບ OWNER ອອກໄດ້" }); return; }
+  if (targetRole === "OWNER") { res.status(400).json({ error: MSG_CANNOT_REMOVE_OWNER.lo }); return; }
   await db
     .delete(tripCollaboratorsTable)
     .where(and(eq(tripCollaboratorsTable.tripId, tripId), eq(tripCollaboratorsTable.userId, targetUserId)));
