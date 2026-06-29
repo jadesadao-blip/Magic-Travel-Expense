@@ -72,6 +72,10 @@ args = "e2e-tab-navigation-roles"
 task = "workflow.run"
 args = "test-api-server"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "catalog-api-server"
+
 [[workflows.workflow]]
 name = "typecheck-api-server"
 author = "agent"
@@ -222,6 +226,17 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "pnpm --filter @workspace/api-server test"
+
+[workflows.workflow.metadata]
+isValidation = true
+
+[[workflows.workflow]]
+name = "catalog-api-server"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "pnpm --filter @workspace/api-server run test:catalog"
 
 [workflows.workflow.metadata]
 isValidation = true
