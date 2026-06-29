@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { installExpoMetroProxy } from "./metro-proxy";
 import { todayString } from "@workspace/dates";
 import { describeMetroOnly } from "./helpers";
+import { t } from "./i18n";
 
 /**
  * E2E coverage: settlement-direction-label on the mobile trip detail screen
@@ -47,9 +48,9 @@ const API_ORIGIN =
     : "http://localhost:5000");
 
 const DIRECTION_LABEL: Record<string, string> = {
-  RETURN: "ສົ່ງເງິນຄືນບໍລິສັດ",
-  REIMBURSE: "ບໍລິສັດຈ່າຍຄືນໃຫ້",
-  SETTLED: "ຕ່ຽງກັນ",
+  RETURN: t.tripDetail.directionReturn,
+  REIMBURSE: t.tripDetail.directionReimburse,
+  SETTLED: t.tripDetail.directionSettled,
 };
 
 // ---------------------------------------------------------------------------

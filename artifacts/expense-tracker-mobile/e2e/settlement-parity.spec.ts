@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { todayString } from "@workspace/dates";
 import { toIso, describeMetroOnly } from './helpers';
+import { t } from "./i18n";
 
 /**
  * E2E coverage: a CLEARED trip's settlement summary shows the correct stored
@@ -230,7 +231,7 @@ async function assertWebMatchesStored(
   const title = page.getByTestId("settlement-title");
   await expect(title, "settlement title visible").toBeVisible({ timeout: 20_000 });
   await expect(title, "shows the CLEARED settlement header").toHaveText(
-    "ສະຫຼຸບການສະສາງ",
+    t.summary.settlementStoredTitle,
   );
   await expect(title, "title marked as stored (not live preview)").toHaveAttribute(
     "data-stored",

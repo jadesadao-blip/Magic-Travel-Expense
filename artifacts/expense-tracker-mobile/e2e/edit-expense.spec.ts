@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { toIso, describeMetroOnly } from './helpers';
+import { t } from "./i18n";
 import { signInAs } from './session';
 
 /**
@@ -159,7 +160,7 @@ describeMetroOnly("Edit Expense — Metro paths", () => {
         await longPress(page, expenseRow);
 
         // AddExpenseSheet must appear in edit mode.
-        await expect(page.getByText("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ")).toBeVisible({
+        await expect(page.getByText(t.addExpense.editTitle)).toBeVisible({
           timeout: 10_000,
         });
 
@@ -199,7 +200,7 @@ describeMetroOnly("Edit Expense — Metro paths", () => {
         await expect(page.getByText(description)).toBeVisible();
 
         // The edit sheet must NOT have opened.
-        await expect(page.getByText("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ")).toBeHidden();
+        await expect(page.getByText(t.addExpense.editTitle)).toBeHidden();
       },
     );
   });
@@ -247,7 +248,7 @@ test.describe("Edit Expense — Web app paths", () => {
       await expenseRow.click();
 
       // The edit modal is open and shows the edit-specific title.
-      await expect(page.getByText("ແກ້ໄຂລາຍຈ່າຍ")).toBeVisible({
+      await expect(page.getByText(t.external.editExpenseTitle)).toBeVisible({
         timeout: 10_000,
       });
 
@@ -290,7 +291,7 @@ test.describe("Edit Expense — Web app paths", () => {
 
       // Open the edit modal.
       await expenseRow.click();
-      await expect(page.getByText("ແກ້ໄຂລາຍຈ່າຍ")).toBeVisible({
+      await expect(page.getByText(t.external.editExpenseTitle)).toBeVisible({
         timeout: 10_000,
       });
 
@@ -346,7 +347,7 @@ test.describe("Edit Expense — Web app paths", () => {
 
       // Open the edit modal.
       await expenseRow.click();
-      await expect(page.getByText("ແກ້ໄຂລາຍຈ່າຍ")).toBeVisible({
+      await expect(page.getByText(t.external.editExpenseTitle)).toBeVisible({
         timeout: 10_000,
       });
 
@@ -447,7 +448,7 @@ test.describe("Edit Expense — Web app paths", () => {
 
       // Open the edit modal.
       await expenseRow.click();
-      await expect(page.getByText("ແກ້ໄຂລາຍຈ່າຍ")).toBeVisible({
+      await expect(page.getByText(t.external.editExpenseTitle)).toBeVisible({
         timeout: 10_000,
       });
 
@@ -523,7 +524,7 @@ test.describe("Edit Expense — Web app paths", () => {
 
       // Open the edit modal.
       await expenseRow.click();
-      await expect(page.getByText("ແກ້ໄຂລາຍຈ່າຍ")).toBeVisible({
+      await expect(page.getByText(t.external.editExpenseTitle)).toBeVisible({
         timeout: 10_000,
       });
 

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { toIso, describeMetroOnly } from './helpers';
+import { t } from "./i18n";
 
 /**
  * E2E coverage for the advance-cash total footer row on the trip summary page.
@@ -179,7 +180,7 @@ describeMetroOnly("Advance Cash Footer", () => {
         await expect(footerRow).toBeVisible({ timeout: 25_000 });
         await expect(footerValue).toBeVisible({ timeout: 5_000 });
 
-        await expect(footerRow).toContainText("ລວມທັງໝົດ");
+        await expect(footerRow).toContainText(t.summary.totalAll);
         await expect(footerValue).toContainText("8,000,000");
       } finally {
         await deleteTrip(page, tripId);
@@ -209,7 +210,7 @@ describeMetroOnly("Advance Cash Footer", () => {
         // Wait for the "ເງິນລ່ວງໜ້າ" advance-cash section heading to appear —
         // this confirms the React Query data has loaded and the summary card is
         // rendered before asserting the footer is absent.
-        await expect(page.getByText("ເງິນລ່ວງໜ້າ").first()).toBeVisible({
+        await expect(page.getByText(t.summary.advanceCashTitle).first()).toBeVisible({
           timeout: 25_000,
         });
 

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { toIso, describeMetroOnly } from "./helpers";
+import { t } from "./i18n";
 
 /**
  * E2E coverage for the Android long-press action sheet on the trip detail screen.
@@ -151,11 +152,11 @@ describeMetroOnly("Long Press Android Action Sheet", (ctx) => {
       await longPress(page, expenseRow);
 
       // The action sheet renders three buttons as actual DOM elements.
-      await expect(page.getByRole("button", { name: "ແກ້ໄຂ" })).toBeVisible({
+      await expect(page.getByRole("button", { name: t.tripDetail.expenseActionOptions[0] })).toBeVisible({
         timeout: 5_000,
       });
-      await expect(page.getByRole("button", { name: "ລຶບ" })).toBeVisible();
-      await expect(page.getByRole("button", { name: "ຍົກເລີກ" })).toBeVisible();
+      await expect(page.getByRole("button", { name: t.tripDetail.expenseActionOptions[1] })).toBeVisible();
+      await expect(page.getByRole("button", { name: t.tripDetail.expenseActionOptions[2] })).toBeVisible();
     },
   );
 
@@ -179,13 +180,13 @@ describeMetroOnly("Long Press Android Action Sheet", (ctx) => {
       await forceAndroidPlatform(page);
       await longPress(page, expenseRow);
 
-      const editButton = page.getByRole("button", { name: "ແກ້ໄຂ" });
+      const editButton = page.getByRole("button", { name: t.tripDetail.expenseActionOptions[0] });
       await expect(editButton).toBeVisible({ timeout: 5_000 });
       await editButton.click();
 
       // The edit form header "ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ" must appear, and the expense
       // description must still be visible inside the open form.
-      await expect(page.getByText("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ")).toBeVisible({
+      await expect(page.getByText(t.addExpense.editTitle)).toBeVisible({
         timeout: 5_000,
       });
       // The description text appears in the pre-filled input.
@@ -231,7 +232,7 @@ describeMetroOnly("Long Press Android Action Sheet", (ctx) => {
       await forceAndroidPlatform(page);
       await longPress(page, expenseRow);
 
-      const deleteButton = page.getByRole("button", { name: "ລຶບ" });
+      const deleteButton = page.getByRole("button", { name: t.tripDetail.expenseActionOptions[1] });
       await expect(deleteButton).toBeVisible({ timeout: 5_000 });
 
       // Allow the opening animation (225 ms) to settle so the action sheet is
@@ -268,7 +269,7 @@ describeMetroOnly("Long Press Android Action Sheet", (ctx) => {
       await forceAndroidPlatform(page);
       await longPress(page, expenseRow);
 
-      const cancelButton = page.getByRole("button", { name: "ຍົກເລີກ" });
+      const cancelButton = page.getByRole("button", { name: t.tripDetail.expenseActionOptions[2] });
       await expect(cancelButton).toBeVisible({ timeout: 5_000 });
       await cancelButton.click();
 
@@ -278,8 +279,8 @@ describeMetroOnly("Long Press Android Action Sheet", (ctx) => {
       await expect(page.getByText(description)).toBeVisible();
 
       // The action sheet buttons should no longer be in the DOM.
-      await expect(page.getByRole("button", { name: "ແກ້ໄຂ" })).toBeHidden();
-      await expect(page.getByRole("button", { name: "ລຶບ" })).toBeHidden();
+      await expect(page.getByRole("button", { name: t.tripDetail.expenseActionOptions[0] })).toBeHidden();
+      await expect(page.getByRole("button", { name: t.tripDetail.expenseActionOptions[1] })).toBeHidden();
     },
   );
 });

@@ -7,7 +7,12 @@ import React, {
   useMemo,
   useState,
 } from "react";
-import { strings, type Locale, type Strings } from "@/constants/strings";
+import {
+  strings,
+  DEFAULT_LOCALE,
+  type Locale,
+  type Strings,
+} from "@/constants/strings";
 
 /** AsyncStorage key for the persisted language preference. */
 const STORAGE_KEY = "mte_language";
@@ -29,8 +34,8 @@ interface I18nContextValue {
  * Lao copy instead of crashing. `setLang`/`toggle` are no-ops in that case.
  */
 const I18nContext = createContext<I18nContextValue>({
-  lang: "lo",
-  t: strings.lo,
+  lang: DEFAULT_LOCALE,
+  t: strings[DEFAULT_LOCALE],
   setLang: () => {},
   toggle: () => {},
 });
@@ -42,9 +47,9 @@ function persist(lang: Locale) {
 }
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  // Default to Lao; the stored preference (if any) is loaded asynchronously
-  // below and applied once it resolves.
-  const [lang, setLangState] = useState<Locale>("lo");
+  // Default to the default locale; the stored preference (if any) is loaded
+  // asynchronously below and applied once it resolves.
+  const [lang, setLangState] = useState<Locale>(DEFAULT_LOCALE);
 
   useEffect(() => {
     let active = true;

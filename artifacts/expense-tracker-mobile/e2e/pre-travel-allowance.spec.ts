@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { installExpoMetroProxy } from "./metro-proxy";
 import { toIso, describeMetroOnly } from "./helpers";
+import { t } from "./i18n";
 
 /**
  * E2E coverage: auto-generated per-diem ("ອັດຕາກິນ (PRE)") rows must render in
@@ -54,7 +55,7 @@ const API_ORIGIN =
 const METRO_PORT = process.env.METRO_PORT ?? "8082";
 const METRO_ORIGIN = `http://localhost:${METRO_PORT}`;
 
-const PREPAID_LABEL = "ຈ່າຍລ່ວງໜ້າ (ກ່ອນເດີນທາງ)";
+const PREPAID_LABEL = t.tripDetail.advancePayment;
 
 // ---------------------------------------------------------------------------
 // API helpers (Node-side; no CORS constraints)

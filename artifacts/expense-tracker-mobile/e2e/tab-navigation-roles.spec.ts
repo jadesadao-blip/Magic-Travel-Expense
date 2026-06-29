@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { describeMetroOnly } from "./helpers";
+import { t } from "./i18n";
 
 /**
  * E2E coverage: every role sees exactly the 3-tab bottom navigation bar
@@ -36,9 +37,9 @@ import { describeMetroOnly } from "./helpers";
  *     --grep "tab-navigation"
  */
 
-const TRIPS_TAB_LABEL = "ການເດີນທາງ";
-const WAITING_TAB_LABEL = "ລໍຖ້າ";
-const PROFILE_TAB_LABEL = "ໂປຣໄຟລ໌";
+const TRIPS_TAB_LABEL = t.nav.tabTrips;
+const WAITING_TAB_LABEL = t.nav.tabPending;
+const PROFILE_TAB_LABEL = t.nav.tabProfile;
 
 /**
  * Navigate to the Expo home screen and wait until the TripsScreen has mounted.

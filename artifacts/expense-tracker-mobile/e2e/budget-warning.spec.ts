@@ -1,5 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
 import { toIso, describeMetroOnly } from "./helpers";
+import { t } from "./i18n";
+
+// Over-budget alert title prefix sourced from the catalog (drops the trailing
+// ": " separator) so the assertion tracks wording changes in addExpense.overBudgetTitle.
+const OVER_BUDGET_PREFIX = t.addExpense.overBudgetTitle("").replace(/[:\s]+$/, "");
 
 /**
  * E2E coverage for the budget-overage alert in the mobile app.
@@ -207,7 +212,7 @@ describeMetroOnly("Budget Warning Alert", (ctx) => {
 
         // AddExpenseSheet opens in SELECT mode — switch to MANUAL by tapping
         // the "ບໍ່ມີໃບບິນ" (no-bill / manual entry) option.
-        await page.getByText("ບໍ່ມີໃບບິນ").click();
+        await page.getByText(t.addExpense.noBillTitle).click();
 
         // Wait for MANUAL mode form fields to appear.
         const descInput = page.getByTestId("expense-description-input");
@@ -227,9 +232,6 @@ describeMetroOnly("Budget Warning Alert", (ctx) => {
           el.dispatchEvent(new Event("input", { bubbles: true }));
         }, "20000");
 
-        // The remark field is required when isNoBill=true.
-        await page.locator('[placeholder="ລະບຸເຫດຜົນທີ່ບໍ່ມີໃບບິນ"]').fill("test reason");
-
         // Select the category.
         await page.getByTestId(`category-chip-${categoryId}`).click();
 
@@ -243,7 +245,7 @@ describeMetroOnly("Budget Warning Alert", (ctx) => {
         });
 
         // Submit the expense.
-        await page.getByText("ບັນທຶກ").click();
+        await page.getByText(t.addExpense.submit).click();
 
         // Wait up to 15 s for the budget-warning alert to fire.
         const alertMessage = await Promise.race([
@@ -261,7 +263,7 @@ describeMetroOnly("Budget Warning Alert", (ctx) => {
 
         // The alert text in web mode is "${title}: ${message}" (see utils/alert.ts).
         // Expected shape: "⚠️ ເກີນງົບ: ອາຫານ: ໃຊ້ 110,000 ₭ / ງົບ 100,000 ₭ (+10%)"
-        expect(alertMessage).toContain("ເກີນງົບ");
+        expect(alertMessage).toContain(OVER_BUDGET_PREFIX);
         expect(alertMessage).toContain("ອາຫານ");
         expect(alertMessage).toContain("+10%");
       } finally {
@@ -308,7 +310,7 @@ describeMetroOnly("Budget Warning Alert", (ctx) => {
         await longPress(page, expenseRow);
 
         // Tap the Edit button to open AddExpenseSheet in edit mode.
-        const editButton = page.getByRole("button", { name: "ແກ້ໄຂ" });
+        const editButton = page.getByRole("button", { name: t.tripDetail.expenseActionOptions[0] });
         await expect(editButton).toBeVisible({ timeout: 5_000 });
         // Allow the opening animation to settle before clicking.
         await page.waitForTimeout(350);
@@ -316,7 +318,7 @@ describeMetroOnly("Budget Warning Alert", (ctx) => {
 
         // AddExpenseSheet opens directly in MANUAL mode when isEditMode=true
         // (mode initialises to "MANUAL" — no "ບໍ່ມີໃບບິນ" tap needed).
-        await expect(page.getByText("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ")).toBeVisible({
+        await expect(page.getByText(t.addExpense.editTitle)).toBeVisible({
           timeout: 10_000,
         });
 
@@ -339,7 +341,7 @@ describeMetroOnly("Budget Warning Alert", (ctx) => {
         });
 
         // Submit the edited expense.
-        await page.getByText("ບັນທຶກ").click();
+        await page.getByText(t.addExpense.submit).click();
 
         // Wait up to 15 s for the budget-warning alert to fire.
         const alertMessage = await Promise.race([
@@ -358,7 +360,7 @@ describeMetroOnly("Budget Warning Alert", (ctx) => {
         ]);
 
         // Expected shape: "⚠️ ເກີນງົບ: ອາຫານ: ໃຊ້ 110,000 ₭ / ງົບ 100,000 ₭ (+10%)"
-        expect(alertMessage).toContain("ເກີນງົບ");
+        expect(alertMessage).toContain(OVER_BUDGET_PREFIX);
         expect(alertMessage).toContain("ອາຫານ");
         expect(alertMessage).toContain("+10%");
       } finally {

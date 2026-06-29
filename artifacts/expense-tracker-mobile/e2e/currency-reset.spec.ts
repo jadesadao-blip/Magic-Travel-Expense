@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { toIso, describeMetroOnly } from "./helpers";
+import { t } from "./i18n";
 
 /**
  * E2E coverage for currency-chip reset in AddExpenseSheet when switching
@@ -157,7 +158,7 @@ describeMetroOnly("Currency Chip Reset", (ctx) => {
       await rowA.click();
       await expect(sheet).toBeVisible({ timeout: 10_000 });
       // The edit-mode title confirms the sheet opened for an existing expense.
-      await expect(page.getByText("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ")).toBeVisible({ timeout: 5_000 });
+      await expect(page.getByText(t.addExpense.editTitle)).toBeVisible({ timeout: 5_000 });
 
       const usdChip = page.getByTestId("currency-chip-USD");
       const lakChip = page.getByTestId("currency-chip-LAK");
@@ -176,7 +177,7 @@ describeMetroOnly("Currency Chip Reset", (ctx) => {
       // ── open expense B (LAK) ──────────────────────────────────────────────────
       await rowB.click();
       await expect(sheet).toBeVisible({ timeout: 10_000 });
-      await expect(page.getByText("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ")).toBeVisible({ timeout: 5_000 });
+      await expect(page.getByText(t.addExpense.editTitle)).toBeVisible({ timeout: 5_000 });
 
       // After switching to expense B (LAK), the LAK chip must now be selected and
       // the USD chip from expense A must NOT be — confirming the state was reset

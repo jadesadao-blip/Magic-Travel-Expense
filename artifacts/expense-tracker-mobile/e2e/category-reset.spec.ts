@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { toIso, describeMetroOnly } from "./helpers";
+import { t } from "./i18n";
 
 /**
  * E2E coverage for category-chip reset in AddExpenseSheet when switching
@@ -183,7 +184,7 @@ describeMetroOnly("Category Chip Reset", (ctx) => {
       await rowA.click();
       await expect(sheet).toBeVisible({ timeout: 10_000 });
       // The edit-mode title confirms the sheet opened for an existing expense.
-      await expect(page.getByText("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ")).toBeVisible({ timeout: 5_000 });
+      await expect(page.getByText(t.addExpense.editTitle)).toBeVisible({ timeout: 5_000 });
 
       // The named-category chip must be selected; the null chip must not be.
       const catChipA = page.getByTestId(`category-chip-${categoryId}`);
@@ -200,7 +201,7 @@ describeMetroOnly("Category Chip Reset", (ctx) => {
       // ── open expense B ────────────────────────────────────────────────────────
       await rowB.click();
       await expect(sheet).toBeVisible({ timeout: 10_000 });
-      await expect(page.getByText("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ")).toBeVisible({ timeout: 5_000 });
+      await expect(page.getByText(t.addExpense.editTitle)).toBeVisible({ timeout: 5_000 });
 
       // After switching to expense B (no category), the null "ທົ່ວໄປ" chip must
       // now be selected and the named-category chip from expense A must NOT be —

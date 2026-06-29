@@ -1,5 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
 import { toIso, describeMetroOnly } from './helpers';
+import { t } from "./i18n";
+
+// Market-rate hint copy sourced from the catalog so wording changes in
+// exchangeLog.marketRate don't break these assertions.
+const RATE_LABEL = t.exchangeLog.marketRate(0).split(" · ")[0];
+const JUST_NOW = t.exchangeLog.marketRate(0).split(" · ")[1];
+const SECONDS_AGO_WORD = t.exchangeLog.marketRate(9).split(" ").pop()!;
 
 /**
  * E2E coverage for the live-rate auto-fill feature of the web ExchangeLogCard
@@ -131,7 +138,7 @@ describeMetroOnly("Exchange Log Autofill", (ctx) => {
         // fetch on mount. Wait for the market-rate hint to appear.
         const hint = page.getByTestId("exchange-rate-hint");
         await expect(hint).toBeVisible({ timeout: 15_000 });
-        await expect(hint).toContainText("ອັດຕາຕະຫຼາດ");
+        await expect(hint).toContainText(RATE_LABEL);
         // The timestamp badge ("ຫາກໆນີ້") appears alongside the hint.
         const timestamp = page.getByTestId("exchange-rate-updated-at");
         await expect(timestamp).toBeVisible({ timeout: 5_000 });
@@ -289,13 +296,13 @@ describeMetroOnly("Exchange Log Autofill", (ctx) => {
         await expect(timestamp).toBeVisible({ timeout: 15_000 });
 
         // Immediately after the fetch resolves, secondsAgo < 5 → "ຫາກໆນີ້".
-        await expect(timestamp).toContainText("ຫາກໆນີ້", { timeout: 5_000 });
+        await expect(timestamp).toContainText(JUST_NOW, { timeout: 5_000 });
 
         // After ~6 s the interval should transition to "Ns ກ່ອນ".
-        await expect(timestamp).toContainText("ກ່ອນ", { timeout: 12_000 });
+        await expect(timestamp).toContainText(SECONDS_AGO_WORD, { timeout: 12_000 });
 
         const label = await timestamp.textContent();
-        expect(label).toMatch(/\d+s ກ່ອນ/);
+        expect(label).toMatch(new RegExp(`\\d+s ${SECONDS_AGO_WORD}`));
       } finally {
         await deleteTrip(page, ctx.token, tripId);
       }

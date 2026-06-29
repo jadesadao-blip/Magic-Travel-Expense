@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { toIso, describeMetroOnly } from './helpers';
+import { t } from "./i18n";
 
 /**
  * E2E coverage for the budget-indicator row in the web trip-detail timeline.
@@ -274,7 +275,7 @@ describeMetroOnly("Budget Indicators", (ctx) => {
         await expect(remainingLabel).toBeVisible({ timeout: 5_000 });
 
         // Must show "50% ຂອງງົບ" (not ເກີນ)
-        await expect(pctLabel).toHaveText(/50%\s*ຂອງງົບ/);
+        await expect(pctLabel).toHaveText(new RegExp(`50%\\s*${t.tripDetail.ofBudget}`));
 
         // Remaining card shows the unspent portion: 50,000 LAK → "50K₭"
         await expect(remainingLabel).toContainText("50K₭");
@@ -306,7 +307,7 @@ describeMetroOnly("Budget Indicators", (ctx) => {
         await expect(remainingLabel).toBeVisible({ timeout: 5_000 });
 
         // Percentage is capped at 100 and the suffix switches to ເກີນ
-        await expect(pctLabel).toHaveText(/100%\s*ເກີນ/);
+        await expect(pctLabel).toHaveText(new RegExp(`100%\\s*${t.tripDetail.over}`));
 
         // Remaining card shows the overrun amount: 20,000 LAK → "20K₭"
         await expect(remainingLabel).toContainText("20K₭");
@@ -334,7 +335,7 @@ describeMetroOnly("Budget Indicators", (ctx) => {
 
         // Wait for the page to finish loading — initially 0% spent.
         await expect(pctLabel).toBeVisible({ timeout: 20_000 });
-        await expect(pctLabel).toHaveText(/0%\s*ຂອງງົບ/);
+        await expect(pctLabel).toHaveText(new RegExp(`0%\\s*${t.tripDetail.ofBudget}`));
         await expect(remainingLabel).toContainText("100K₭");
 
         // Seed an expense via fetch from inside the browser context (no reload).
@@ -376,7 +377,7 @@ describeMetroOnly("Budget Indicators", (ctx) => {
         });
 
         // Labels must update to reflect the new 50% spending — no page reload.
-        await expect(pctLabel).toHaveText(/50%\s*ຂອງງົບ/, { timeout: 15_000 });
+        await expect(pctLabel).toHaveText(new RegExp(`50%\\s*${t.tripDetail.ofBudget}`), { timeout: 15_000 });
         await expect(remainingLabel).toContainText("50K₭", { timeout: 5_000 });
       } finally {
         await deleteTrip(page, ctx.token, tripId);

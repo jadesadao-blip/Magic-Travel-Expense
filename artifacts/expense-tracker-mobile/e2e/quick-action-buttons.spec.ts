@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { toIso, describeMetroOnly } from "./helpers";
+import { t } from "./i18n";
 
 /**
  * E2E coverage for the quick-action buttons (Approve, Reject, Clear) on trip
@@ -196,13 +197,13 @@ describeMetroOnly(
           await approveBtn.click();
 
           // Toast "ອະນຸມັດແລ້ວ" (STATUS_LABELS.APPROVED) must appear.
-          await expect(page.getByText("ອະນຸມັດແລ້ວ")).toBeVisible({
+          await expect(page.getByText(t.home.statusLabels.APPROVED)).toBeVisible({
             timeout: 10_000,
           });
 
           // After the query invalidation re-fetch, the card badge must update.
           // statusLabel("APPROVED") returns "ລໍຖ້າສະສາງ".
-          await expect(card.getByText("ລໍຖ້າສະສາງ")).toBeVisible({
+          await expect(card.getByText(t.home.cardStatus.approved)).toBeVisible({
             timeout: 15_000,
           });
 
@@ -255,18 +256,18 @@ describeMetroOnly(
 
           // Pick "ເງິນສົດ" (CASH, index 1).  AndroidActionSheet renders each
           // non-cancel option with accessibilityLabel matching the option string.
-          const cashOption = page.getByRole("button", { name: "ເງິນສົດ" });
+          const cashOption = page.getByRole("button", { name: t.home.paymentSheetOptions[1] });
           await expect(cashOption).toBeVisible({ timeout: 10_000 });
           await cashOption.click();
 
           // Toast "ສະສາງສຳເລັດ" (STATUS_LABELS.CLEARED) must appear.
-          await expect(page.getByText("ສະສາງສຳເລັດ")).toBeVisible({
+          await expect(page.getByText(t.home.statusLabels.CLEARED)).toBeVisible({
             timeout: 10_000,
           });
 
           // After the re-fetch, the status badge must show the CLEARED label.
           // statusLabel("CLEARED") returns "ສະສາງສຳເລັດ" — same string.
-          await expect(card.getByText("ສະສາງສຳເລັດ")).toBeVisible({
+          await expect(card.getByText(t.home.cardStatus.cleared)).toBeVisible({
             timeout: 15_000,
           });
 

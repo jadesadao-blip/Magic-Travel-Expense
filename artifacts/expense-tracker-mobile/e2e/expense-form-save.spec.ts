@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { toIso, describeMetroOnly } from "./helpers";
+import { t } from "./i18n";
 
 /**
  * E2E coverage for the expense form save flow — end-to-end.
@@ -186,11 +187,6 @@ describeMetroOnly("Expense Form Save", (ctx) => {
         const amountInput = page.getByTestId("expense-amount-input");
         await amountInput.fill("35000");
 
-        // Fill remark — required when isNoBill=true.
-        await page
-          .locator('[placeholder="ລະບຸເຫດຜົນທີ່ບໍ່ມີໃບບິນ"]')
-          .fill("no receipt available");
-
         // Select the category chip so the form passes validation.
         await page.getByTestId(`category-chip-${categoryId}`).click();
 
@@ -251,7 +247,7 @@ describeMetroOnly("Expense Form Save", (ctx) => {
 
         // Update the remark field.
         const remarkLocator = page.locator(
-          '[placeholder="ໝາຍເຫດເພີ່ມເຕີມ (ຖ້າມີ)"]',
+          `[placeholder="${t.addExpense.remarkPlaceholder}"]`,
         );
         await remarkLocator.fill("updated via e2e test");
 

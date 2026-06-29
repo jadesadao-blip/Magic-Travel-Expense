@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { toIso, describeMetroOnly } from './helpers';
+import { t } from "./i18n";
 import { todayString } from "@workspace/dates";
 
 /**
@@ -343,7 +344,7 @@ describeMetroOnly("Exchange Log", (ctx) => {
         await expect(editDialog).toBeVisible({ timeout: 10_000 });
 
         // Click the cancel button inside the edit dialog.
-        await editDialog.getByText("ຍົກເລີກ").click();
+        await editDialog.getByText(t.tripDetail.cancel).click();
 
         // Dialog closes; no action taken.
         await expect(editDialog).toBeHidden({ timeout: 5_000 });

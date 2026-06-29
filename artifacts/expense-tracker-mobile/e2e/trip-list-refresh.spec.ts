@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { toIso, describeMetroOnly } from "./helpers";
+import { t } from "./i18n";
 
 /**
  * E2E coverage for trip-list auto-refresh after an expense is added.
@@ -155,11 +156,6 @@ describeMetroOnly("Trip list auto-refresh after expense added", (ctx) => {
         // Fill required fields.
         await descInput.fill("Lunch — trip list refresh test");
         await page.getByTestId("expense-amount-input").fill("35000");
-
-        // Fill remark (required when isNoBill=true).
-        await page
-          .locator('[placeholder="ລະບຸເຫດຜົນທີ່ບໍ່ມີໃບບິນ"]')
-          .fill("e2e test — no receipt");
 
         // Select the category chip so the form passes validation.
         await page.getByTestId(`category-chip-${categoryId}`).click();

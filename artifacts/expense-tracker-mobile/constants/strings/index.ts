@@ -24,6 +24,15 @@ import { navLo, navEn } from "./nav";
 /** Supported locales — Lao is the default. */
 export type Locale = "lo" | "en";
 
+/**
+ * The locale the app falls back to when no explicit preference is stored.
+ *
+ * Consumed by both `LanguageProvider` (initial state + unprovided-context
+ * fallback) and the e2e suite (`e2e/i18n.ts`), so switching the default updates
+ * the runtime app and the Playwright selectors in lockstep.
+ */
+export const DEFAULT_LOCALE: Locale = "lo";
+
 /** Master string tree keyed by locale, grouped by screen module. */
 export const strings = {
   lo: {

@@ -3,6 +3,7 @@ import { getUserIdByEmail, createSignInTicket } from "./clerk-backend";
 import { installExpoMetroProxy } from "./metro-proxy";
 import { todayString } from "@workspace/dates";
 import { toIso, describeMetroOnly } from "./helpers";
+import { t } from "./i18n";
 
 /**
  * E2E coverage: the LIVE settlement preview rendered on an ACTIVE trip shows
@@ -239,7 +240,7 @@ async function assertSurfaceMatchesPreview(
   await expect(
     title,
     `${surface}: shows the live-preview header`,
-  ).toHaveText("ຍອດຄົງເຫຼືອ");
+  ).toHaveText(t.summary.settlementPreviewTitle);
   await expect(
     title,
     `${surface}: title marked as NOT stored (live preview)`,

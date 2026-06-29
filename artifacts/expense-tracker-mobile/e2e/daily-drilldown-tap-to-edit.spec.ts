@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { installExpoMetroProxy } from "./metro-proxy";
 import { toIso, describeMetroOnly } from "./helpers";
+import { t } from "./i18n";
 import { todayString } from "@workspace/dates";
 
 /**
@@ -127,7 +128,7 @@ describeMetroOnly(
           //    The section has no testID, so locate it by its heading text.
           // ------------------------------------------------------------------
           await expect(
-            mobilePage.getByText("ສະຫຼຸບຕາມວັນ"),
+            mobilePage.getByText(t.summary.daySummaryTitle),
             '"ສະຫຼຸບຕາມວັນ" section heading should be visible',
           ).toBeVisible({ timeout: 30_000 });
 
@@ -153,7 +154,7 @@ describeMetroOnly(
           //    Click it to open AddExpenseSheet in edit mode.
           // ------------------------------------------------------------------
           const expenseRow = mobilePage.getByRole("button", {
-            name: `ແກ້ໄຂ: ${description}`,
+            name: t.summary.editA11y(description),
           });
           await expect(
             expenseRow,
@@ -168,7 +169,7 @@ describeMetroOnly(
           //    pre-filled with the seeded description.
           // ------------------------------------------------------------------
           await expect(
-            mobilePage.getByText("ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ"),
+            mobilePage.getByText(t.addExpense.editTitle),
             'AddExpenseSheet edit title "ແກ້ໄຂຄ່າໃຊ້ຈ່າຍ" should be visible',
           ).toBeVisible({ timeout: 10_000 });
 

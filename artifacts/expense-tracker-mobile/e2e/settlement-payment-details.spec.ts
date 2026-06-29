@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { installExpoMetroProxy } from "./metro-proxy";
 import { toIso, describeMetroOnly } from './helpers';
+import { t } from "./i18n";
 
 /**
  * E2E coverage: settlement payment-detail fields on the mobile summary screen.
@@ -155,14 +156,14 @@ describeMetroOnly(
           await expect(
             page.getByTestId("settlement-title"),
             "settlement title should show the cleared header",
-          ).toHaveText("ສະຫຼຸບການສະສາງ");
+          ).toHaveText(t.summary.settlementStoredTitle);
 
           // Payment method label
           const methodEl = page.getByTestId("settlement-payment-method");
           await expect(methodEl, "CASH payment method should be visible").toBeVisible({
             timeout: 10_000,
           });
-          await expect(methodEl, "CASH label should read ເງິນສົດ").toHaveText("ເງິນສົດ");
+          await expect(methodEl, "CASH label should read ເງິນສົດ").toHaveText(t.summary.paymentMethodCash);
 
           // Bank reference — must be visible and show the seeded value.
           const refEl = page.getByTestId("settlement-bank-reference");
@@ -214,7 +215,7 @@ describeMetroOnly(
           await expect(
             page.getByTestId("settlement-title"),
             "settlement title should show the cleared header",
-          ).toHaveText("ສະຫຼຸບການສະສາງ");
+          ).toHaveText(t.summary.settlementStoredTitle);
 
           // Payment method label
           const methodEl = page.getByTestId("settlement-payment-method");
@@ -222,7 +223,7 @@ describeMetroOnly(
             timeout: 10_000,
           });
           await expect(methodEl, "BANK_TRANSFER label should read ໂອນທະນາຄານ").toHaveText(
-            "ໂອນທະນາຄານ",
+            t.summary.paymentMethodBankTransfer,
           );
 
           // Bank reference — must be visible.
@@ -278,7 +279,7 @@ describeMetroOnly(
           await expect(
             page.getByTestId("settlement-title"),
             "settlement title should show the cleared header",
-          ).toHaveText("ສະຫຼຸບການສະສາງ");
+          ).toHaveText(t.summary.settlementStoredTitle);
 
           // Payment method label
           const methodEl = page.getByTestId("settlement-payment-method");
@@ -288,7 +289,7 @@ describeMetroOnly(
           await expect(
             methodEl,
             "SALARY_DEDUCTION label should read ຫັກຈາກເງິນເດືອນ",
-          ).toHaveText("ຫັກຈາກເງິນເດືອນ");
+          ).toHaveText(t.summary.paymentMethodSalaryDeduction);
 
           // Bank reference — must NOT be rendered when no reference was set.
           await expect(
