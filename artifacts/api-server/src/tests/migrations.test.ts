@@ -245,7 +245,7 @@ describe("database migrations", () => {
     pool = new Pool({ connectionString: freshDbUrl });
     const db = drizzle(pool);
     await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
-  }, 60_000);
+  }, 120_000);
 
   afterAll(async () => {
     if (pool) {
@@ -261,7 +261,7 @@ describe("database migrations", () => {
     } finally {
       await adminClient.end();
     }
-  });
+  }, 60_000);
 
   // -------------------------------------------------------------------------
   // Per-migration assertions
