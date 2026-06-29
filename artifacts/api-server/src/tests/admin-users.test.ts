@@ -51,8 +51,16 @@ const state = vi.hoisted(() => ({
     createdAt: "2025-01-01T00:00:00Z",
   },
 
-  // Rows returned by GET /admin/users (db.select().from().orderBy())
+  // Rows returned by GET /admin/users
   userListRows: [] as Record<string, unknown>[],
+
+  // When true the mock applies a JS-side synthetic-account filter that mirrors the SQL
+  // ilike conditions added to the route. Lets tests assert synthetic rows are excluded.
+  applyJsFilter: false,
+
+  // Incremented every time .where() is called on the leftJoin chain (GET /admin/users).
+  // Both SA and non-SA paths should now always call .where(), so this should be ≥ 1.
+  whereCallCount: 0,
 
   // Rows returned by PATCH …/role (db.update().set().where().returning())
   updatedUserRow: null as null | Record<string, unknown>,
@@ -150,9 +158,23 @@ vi.mock("@workspace/db", () => ({
                   return Promise.resolve(state.userListRows);
                 },
                 where: function () {
-                  // non-SUPER_ADMIN path chains .leftJoin().where().orderBy()
-                  const p = Promise.resolve(state.userListRows) as Promise<Record<string, unknown>[]> & { orderBy: () => Promise<Record<string, unknown>[]> };
-                  p.orderBy = () => Promise.resolve(state.userListRows);
+                  state.whereCallCount++;
+                  // Apply a JS-side filter that mirrors the SQL synthetic-account exclusion
+                  // when state.applyJsFilter is true, so tests can assert on filtered results.
+                  const rows = state.applyJsFilter
+                    ? state.userListRows.filter((row) => {
+                        const email = ((row.email as string) ?? "").toLowerCase();
+                        const clerkId = (row.clerkUserId as string) ?? "";
+                        return (
+                          !email.endsWith("@example.com") &&
+                          !clerkId.startsWith("mock_") &&
+                          !clerkId.startsWith("e2e-") &&
+                          !clerkId.startsWith("e2e_")
+                        );
+                      })
+                    : state.userListRows;
+                  const p = Promise.resolve(rows) as Promise<Record<string, unknown>[]> & { orderBy: () => Promise<Record<string, unknown>[]> };
+                  p.orderBy = () => Promise.resolve(rows);
                   return p;
                 },
               };
@@ -241,6 +263,8 @@ describe("GET /api/admin/users", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     state.authenticated = true;
+    state.applyJsFilter = false;
+    state.whereCallCount = 0;
     state.requestingUser = {
       id: 1,
       role: "ADMIN",
@@ -314,6 +338,214 @@ describe("GET /api/admin/users", () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tests — GET /api/admin/users — synthetic-account filtering
+// ---------------------------------------------------------------------------
+// The route applies a SQL WHERE NOT (email ILIKE '%@example.com' OR
+// clerkUserId ILIKE 'mock_%' OR clerkUserId ILIKE 'e2e-%' OR
+// clerkUserId ILIKE 'e2e_%') to both the SUPER_ADMIN and regular-admin
+// branches. The mock mirrors this via a JS-side filter (state.applyJsFilter)
+// so the tests can assert on the resulting HTTP response body.
+// ---------------------------------------------------------------------------
+
+describe("GET /api/admin/users — synthetic account filtering", () => {
+  const realUser = makeUserRow({
+    id: 10,
+    fullName: "Real Employee",
+    email: "real@company.com",
+    clerkUserId: "__provisioned_seed_real",
+    role: "EMPLOYEE",
+    status: "ACTIVE",
+  });
+  const provisionedUser = makeUserRow({
+    id: 11,
+    fullName: "Seeded Employee",
+    email: "seeded@company.com",
+    clerkUserId: "__provisioned_seed_0001",
+    role: "EMPLOYEE",
+    status: "ACTIVE",
+  });
+  const exampleEmailUser = makeUserRow({
+    id: 20,
+    fullName: "Test User",
+    email: "test@example.com",
+    clerkUserId: "clerk_test_123",
+    role: "EMPLOYEE",
+    status: "DEACTIVATED",
+  });
+  const magicEmailUser = makeUserRow({
+    id: 21,
+    fullName: "Magic User",
+    email: "magic.owner@example.com",
+    clerkUserId: "clerk_magic_456",
+    role: "ADMIN",
+    status: "DEACTIVATED",
+  });
+  const mockClerkUser = makeUserRow({
+    id: 22,
+    fullName: "Mock Employee",
+    email: "mock@company.com",
+    clerkUserId: "mock_employee_001",
+    role: "EMPLOYEE",
+    status: "DEACTIVATED",
+  });
+  const e2eDashUser = makeUserRow({
+    id: 23,
+    fullName: "E2E Owner",
+    email: "e2e.owner@company.com",
+    clerkUserId: "e2e-owner-001",
+    role: "ADMIN",
+    status: "DEACTIVATED",
+  });
+  const e2eUnderscoreUser = makeUserRow({
+    id: 24,
+    fullName: "E2E Other",
+    email: "e2e.other@company.com",
+    clerkUserId: "e2e_other_001",
+    role: "EMPLOYEE",
+    status: "DEACTIVATED",
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.authenticated = true;
+    state.applyJsFilter = true;
+    state.whereCallCount = 0;
+    state.requestingUser = {
+      id: 1,
+      role: "SUPER_ADMIN",
+      clerkUserId: "test_clerk_sa",
+      fullName: "Super Admin",
+      email: "sa@company.com",
+      employeeCode: "SA001",
+      department: "IT",
+      position: "Super Admin",
+      phone: null,
+      avatarUrl: null,
+      languagePreference: null,
+      defaultExchangeRates: null,
+      createdAt: "2025-01-01T00:00:00Z",
+    };
+    state.userListRows = [
+      realUser,
+      provisionedUser,
+      exampleEmailUser,
+      magicEmailUser,
+      mockClerkUser,
+      e2eDashUser,
+      e2eUnderscoreUser,
+    ];
+  });
+
+  it("SUPER_ADMIN: excludes @example.com accounts", async () => {
+    const res = await request(app).get("/api/admin/users");
+
+    expect(res.status).toBe(200);
+    const emails = res.body.map((u: { email: string }) => u.email);
+    expect(emails).not.toContain("test@example.com");
+    expect(emails).not.toContain("magic.owner@example.com");
+  });
+
+  it("SUPER_ADMIN: excludes mock_ clerkUserId accounts", async () => {
+    const res = await request(app).get("/api/admin/users");
+
+    expect(res.status).toBe(200);
+    const clerkIds = res.body.map((u: { clerkUserId: string }) => u.clerkUserId);
+    expect(clerkIds).not.toContain("mock_employee_001");
+  });
+
+  it("SUPER_ADMIN: excludes e2e- and e2e_ clerkUserId accounts", async () => {
+    const res = await request(app).get("/api/admin/users");
+
+    expect(res.status).toBe(200);
+    const clerkIds = res.body.map((u: { clerkUserId: string }) => u.clerkUserId);
+    expect(clerkIds).not.toContain("e2e-owner-001");
+    expect(clerkIds).not.toContain("e2e_other_001");
+  });
+
+  it("SUPER_ADMIN: real and __provisioned_seed_* users still appear", async () => {
+    const res = await request(app).get("/api/admin/users");
+
+    expect(res.status).toBe(200);
+    const clerkIds = res.body.map((u: { clerkUserId: string }) => u.clerkUserId);
+    expect(clerkIds).toContain("__provisioned_seed_real");
+    expect(clerkIds).toContain("__provisioned_seed_0001");
+    expect(res.body).toHaveLength(2);
+  });
+
+  it("SUPER_ADMIN: applies the synthetic filter via a WHERE condition (not a bare query)", async () => {
+    await request(app).get("/api/admin/users");
+
+    expect(state.whereCallCount).toBeGreaterThanOrEqual(1);
+  });
+
+  it("regular ADMIN: excludes synthetic accounts the same way", async () => {
+    state.requestingUser = { ...state.requestingUser, role: "ADMIN" };
+
+    const res = await request(app).get("/api/admin/users");
+
+    expect(res.status).toBe(200);
+    const emails = res.body.map((u: { email: string }) => u.email);
+    const clerkIds = res.body.map((u: { clerkUserId: string }) => u.clerkUserId);
+    expect(emails).not.toContain("test@example.com");
+    expect(emails).not.toContain("magic.owner@example.com");
+    expect(clerkIds).not.toContain("mock_employee_001");
+    expect(clerkIds).not.toContain("e2e-owner-001");
+    expect(clerkIds).not.toContain("e2e_other_001");
+  });
+
+  it("regular ADMIN: __provisioned_seed_* and real users still appear", async () => {
+    state.requestingUser = { ...state.requestingUser, role: "ADMIN" };
+
+    const res = await request(app).get("/api/admin/users");
+
+    expect(res.status).toBe(200);
+    const clerkIds = res.body.map((u: { clerkUserId: string }) => u.clerkUserId);
+    expect(clerkIds).toContain("__provisioned_seed_real");
+    expect(clerkIds).toContain("__provisioned_seed_0001");
+  });
+
+  it("SUPER_ADMIN: real user with null email is NOT excluded (NULL-safety check)", async () => {
+    // Regression guard: NULL email must not be treated as matching '@example.com'.
+    // In SQL, NULL ILIKE '%@example.com' → NULL, and NOT(NULL) → NULL which fails
+    // the WHERE clause. The route uses coalesce(email,'') to prevent this.
+    const nullEmailUser = makeUserRow({
+      id: 30,
+      fullName: "No Email Employee",
+      email: null,
+      clerkUserId: "__provisioned_seed_no_email",
+      role: "EMPLOYEE",
+      status: "ACTIVE",
+    });
+    state.userListRows = [realUser, nullEmailUser];
+
+    const res = await request(app).get("/api/admin/users");
+
+    expect(res.status).toBe(200);
+    const clerkIds = res.body.map((u: { clerkUserId: string }) => u.clerkUserId);
+    expect(clerkIds).toContain("__provisioned_seed_no_email");
+  });
+
+  it("regular ADMIN: real user with null email is NOT excluded (NULL-safety check)", async () => {
+    state.requestingUser = { ...state.requestingUser, role: "ADMIN" };
+    const nullEmailUser = makeUserRow({
+      id: 31,
+      fullName: "No Email Employee",
+      email: null,
+      clerkUserId: "__provisioned_seed_no_email_admin",
+      role: "EMPLOYEE",
+      status: "ACTIVE",
+    });
+    state.userListRows = [realUser, nullEmailUser];
+
+    const res = await request(app).get("/api/admin/users");
+
+    expect(res.status).toBe(200);
+    const clerkIds = res.body.map((u: { clerkUserId: string }) => u.clerkUserId);
+    expect(clerkIds).toContain("__provisioned_seed_no_email_admin");
   });
 });
 

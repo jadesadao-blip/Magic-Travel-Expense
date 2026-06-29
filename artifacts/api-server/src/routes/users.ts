@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
-import { eq, asc, and, ne, gt, notInArray, or, ilike } from "drizzle-orm";
+import { eq, asc, and, ne, gt, notInArray, or, not, ilike, sql } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { Readable } from "stream";
 import { db, usersTable, employeeLevelsTable } from "@workspace/db";
@@ -176,54 +176,54 @@ router.get("/me/avatar", requireAuth, async (req: Request, res: Response): Promi
 
 router.get("/admin/users", requireAuth, requireAdmin, async (req, res): Promise<void> => {
   const isSA = req.appUser!.role === "SUPER_ADMIN";
-  const query = db
-    .select({
-      id: usersTable.id,
-      clerkUserId: usersTable.clerkUserId,
-      employeeCode: usersTable.employeeCode,
-      fullName: usersTable.fullName,
-      firstName: usersTable.firstName,
-      lastName: usersTable.lastName,
-      nickName: usersTable.nickName,
-      gender: usersTable.gender,
-      email: usersTable.email,
-      role: usersTable.role,
-      status: usersTable.status,
-      department: usersTable.department,
-      position: usersTable.position,
-      createdAt: usersTable.createdAt,
-      employeeLevelId: usersTable.employeeLevelId,
-      levelName: employeeLevelsTable.levelName,
-    })
+
+  const selectFields = {
+    id: usersTable.id,
+    clerkUserId: usersTable.clerkUserId,
+    employeeCode: usersTable.employeeCode,
+    fullName: usersTable.fullName,
+    firstName: usersTable.firstName,
+    lastName: usersTable.lastName,
+    nickName: usersTable.nickName,
+    gender: usersTable.gender,
+    email: usersTable.email,
+    role: usersTable.role,
+    status: usersTable.status,
+    department: usersTable.department,
+    position: usersTable.position,
+    createdAt: usersTable.createdAt,
+    employeeLevelId: usersTable.employeeLevelId,
+    levelName: employeeLevelsTable.levelName,
+  };
+
+  // Exclude synthetic test/E2E/mock accounts from all admin views (including Super Admin).
+  // Rows are kept in the DB for referential integrity but must never appear in the UI.
+  //
+  // coalesce() is required for NULL safety: both email and clerkUserId are nullable.
+  // Without it, NULL ILIKE pattern → NULL, and NOT(NULL) → NULL, which would silently
+  // drop legitimate users who have no email address from the results.
+  const syntheticFilter = not(
+    or(
+      ilike(sql`coalesce(${usersTable.email}, '')`, "%@example.com"),
+      ilike(sql`coalesce(${usersTable.clerkUserId}, '')`, "mock\\_%"),
+      ilike(sql`coalesce(${usersTable.clerkUserId}, '')`, "e2e-%"),
+      ilike(sql`coalesce(${usersTable.clerkUserId}, '')`, "e2e\\_%"),
+    )!,
+  );
+
+  const baseQuery = db
+    .select(selectFields)
     .from(usersTable)
-    .leftJoin(employeeLevelsTable, eq(usersTable.employeeLevelId, employeeLevelsTable.id))
-    .orderBy(asc(usersTable.id));
-  // Regular admins cannot see deactivated users; super admins see all
+    .leftJoin(employeeLevelsTable, eq(usersTable.employeeLevelId, employeeLevelsTable.id));
+
+  // Regular admins cannot see deactivated users; super admins see all statuses.
+  // Both branches exclude synthetic accounts.
   const users = isSA
-    ? await query
-    : await db
-        .select({
-          id: usersTable.id,
-          clerkUserId: usersTable.clerkUserId,
-          employeeCode: usersTable.employeeCode,
-          fullName: usersTable.fullName,
-          firstName: usersTable.firstName,
-          lastName: usersTable.lastName,
-          nickName: usersTable.nickName,
-          gender: usersTable.gender,
-          email: usersTable.email,
-          role: usersTable.role,
-          status: usersTable.status,
-          department: usersTable.department,
-          position: usersTable.position,
-          createdAt: usersTable.createdAt,
-          employeeLevelId: usersTable.employeeLevelId,
-          levelName: employeeLevelsTable.levelName,
-        })
-        .from(usersTable)
-        .leftJoin(employeeLevelsTable, eq(usersTable.employeeLevelId, employeeLevelsTable.id))
-        .where(notInArray(usersTable.status, ["DEACTIVATED"]))
+    ? await baseQuery.where(syntheticFilter).orderBy(asc(usersTable.id))
+    : await baseQuery
+        .where(and(notInArray(usersTable.status, ["DEACTIVATED"]), syntheticFilter))
         .orderBy(asc(usersTable.id));
+
   res.json(users);
 });
 
