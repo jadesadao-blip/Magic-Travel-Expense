@@ -252,4 +252,52 @@ describe("ExternalTripDetail — rate-change callout", () => {
     // LAK must NOT appear as a callout row
     expect(screen.queryByTestId("callout-row-LAK")).not.toBeInTheDocument();
   });
+
+  // ── mid-session change (no dialog reopen between data updates) ───────────────
+  //
+  // openRatesDialog reads data?.expenses at the moment it is invoked, so a new
+  // non-LAK expense added after the first render — but before the dialog is
+  // opened — must be reflected in the callout count.
+
+  it("reflects a non-LAK expense added mid-session when the dialog is opened", () => {
+    // Start with a single USD expense.
+    mockTripData = makeTripData([{ id: 1, currency: "USD" }]);
+
+    const { rerender } = renderDetail();
+
+    // User adds another USD expense in the same session (query data refreshes).
+    mockTripData = makeTripData([
+      { id: 1, currency: "USD" },
+      { id: 2, currency: "USD" },
+    ]);
+    rerender(<ExternalTripDetail />);
+
+    // Only now is the rates dialog opened — count must include the new expense.
+    openRatesDialog();
+
+    const usdRow = screen.getByTestId("callout-row-USD");
+    expect(usdRow.textContent).toContain("2");
+    expect(usdRow.textContent).toContain("USD");
+  });
+
+  it("surfaces a brand-new currency added mid-session in the callout", () => {
+    // Trip starts with only LAK expenses → no callout would show.
+    mockTripData = makeTripData([{ id: 1, currency: "LAK" }]);
+
+    const { rerender } = renderDetail();
+
+    // A foreign-currency (THB) expense is added before the dialog is opened.
+    mockTripData = makeTripData([
+      { id: 1, currency: "LAK" },
+      { id: 2, currency: "THB" },
+    ]);
+    rerender(<ExternalTripDetail />);
+
+    openRatesDialog();
+
+    expect(screen.getByTestId("callout-affected-expenses")).toBeInTheDocument();
+    const thbRow = screen.getByTestId("callout-row-THB");
+    expect(thbRow.textContent).toContain("1");
+    expect(thbRow.textContent).toContain("THB");
+  });
 });

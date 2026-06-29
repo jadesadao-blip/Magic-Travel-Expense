@@ -289,4 +289,63 @@ describe("ExternalTripDetail — rate-change callout", () => {
     expect(String(calloutText)).toContain("USD");
     expect(String(calloutText)).not.toContain("LAK");
   });
+
+  // ── mid-session change (no modal reopen between data updates) ────────────────
+  //
+  // openRatesModal reads data?.expenses at the moment it is invoked, so a new
+  // non-LAK expense added after the first render — but before the modal is
+  // opened — must be reflected in the callout count.
+
+  it("reflects a non-LAK expense added mid-session when the modal is opened", () => {
+    // Start with a single USD expense.
+    mockExpenses = [makeExpense(1, "USD")];
+
+    const tree = renderDetail();
+
+    // User adds another USD expense in the same session (query data refreshes).
+    mockExpenses = [makeExpense(1, "USD"), makeExpense(2, "USD")];
+    act(() => tree.update(<ExternalTripDetail />));
+
+    // Only now is the rates modal opened — count must include the new expense.
+    press(tree, "external-edit-rates-btn");
+
+    const callouts = findCallout(tree);
+    expect(callouts.length).toBeGreaterThan(0);
+
+    const calloutText = callouts[0]
+      .findAllByType(Text)
+      .map((n) => n.props.children as unknown)
+      .flat(Infinity)
+      .filter((c): c is string | number => typeof c === "string" || typeof c === "number")
+      .join(" ");
+
+    expect(String(calloutText)).toContain("2");
+    expect(String(calloutText)).toContain("USD");
+  });
+
+  it("surfaces a brand-new currency added mid-session in the callout", () => {
+    // Trip starts with only LAK expenses → no callout would show.
+    mockExpenses = [makeExpense(1, "LAK")];
+
+    const tree = renderDetail();
+
+    // A foreign-currency (THB) expense is added before the modal is opened.
+    mockExpenses = [makeExpense(1, "LAK"), makeExpense(2, "THB")];
+    act(() => tree.update(<ExternalTripDetail />));
+
+    press(tree, "external-edit-rates-btn");
+
+    const callouts = findCallout(tree);
+    expect(callouts.length).toBeGreaterThan(0);
+
+    const calloutText = callouts[0]
+      .findAllByType(Text)
+      .map((n) => n.props.children as unknown)
+      .flat(Infinity)
+      .filter((c): c is string | number => typeof c === "string" || typeof c === "number")
+      .join(" ");
+
+    expect(String(calloutText)).toContain("1");
+    expect(String(calloutText)).toContain("THB");
+  });
 });
