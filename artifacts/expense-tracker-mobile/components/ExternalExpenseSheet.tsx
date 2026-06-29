@@ -120,13 +120,15 @@ export function ExternalExpenseSheet({
       setCurrency(expense.currency);
       setExchangeRate(String(expense.exchangeRate));
       setRemark(expense.remark ?? "");
-      setAttachments(
-        expense.attachments.map((a) => ({
-          attachment: { fileType: a.fileType, fileUrl: a.fileUrl },
-          previewUrl: a.fileUrl,
-          isPdf: a.fileType.toLowerCase().includes("pdf"),
-        })),
-      );
+      const seeded = expense.attachments.map((a) => ({
+        attachment: { fileType: a.fileType, fileUrl: a.fileUrl },
+        previewUrl: a.fileUrl,
+        isPdf: a.fileType.toLowerCase().includes("pdf"),
+      }));
+      setAttachments(seeded);
+      // Mirror the seeded count into the ref so uploadAsset can read it
+      // synchronously without relying on the state flush having occurred.
+      hadAttachmentsOnOpen.current = seeded.length > 0;
     } else {
       setCategory("");
       setActivityId(null);
@@ -136,6 +138,7 @@ export function ExternalExpenseSheet({
       setExchangeRate("1");
       setRemark("");
       setAttachments([]);
+      hadAttachmentsOnOpen.current = false;
     }
   }, [visible, expense]);
 
@@ -164,7 +167,10 @@ export function ExternalExpenseSheet({
       showAlert(t.maxAttachments(MAX_ATTACHMENTS));
       return;
     }
-    const wasEmpty = attachments.length === 0;
+    // Use the ref (not live state) so the guard is immune to batching: if the
+    // seeding useEffect's setState hasn't flushed yet, `attachments.length`
+    // could still read 0 in edit mode, incorrectly triggering an auto-scan.
+    const wasEmpty = !hadAttachmentsOnOpen.current;
     setUploading(true);
     try {
       const fileName = uri.split("/").pop() ?? "receipt.jpg";
@@ -239,6 +245,14 @@ export function ExternalExpenseSheet({
   function removeAttachment(index: number) {
     setAttachments((prev) => prev.filter((_, i) => i !== index));
   }
+
+  // Tracks whether the expense already had attachments at the moment the sheet
+  // was opened. Set in the same useEffect that seeds `attachments` state so the
+  // value is always consistent with the seeded list — immune to React batching
+  // timing that would make reading `attachments.length` inside uploadAsset
+  // unreliable (the state update from the seeding effect may not yet have
+  // flushed when uploadAsset is invoked).
+  const hadAttachmentsOnOpen = useRef(false);
 
   const submitBodyRef = useRef<() => Promise<void>>(async () => {});
   const handleSubmit = useMemo(
