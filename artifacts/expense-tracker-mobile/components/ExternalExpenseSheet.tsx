@@ -107,6 +107,18 @@ export function ExternalExpenseSheet({
   const [scanning, setScanning] = useState(false);
   const [noRateWarning, setNoRateWarning] = useState(false);
 
+  // Tracks the number of attachment slots that are either already committed to
+  // state or currently being uploaded (in-flight). Incremented synchronously
+  // before the first `await` in uploadAsset so that concurrent calls see the
+  // live count and can't both slip past the MAX_ATTACHMENTS guard.
+  const attachmentCountRef = useRef(0);
+
+  // Keep the ref in sync with committed state so removals and the initial-load
+  // reset are reflected before the next uploadAsset call.
+  useEffect(() => {
+    attachmentCountRef.current = attachments.length;
+  }, [attachments]);
+
   useEffect(() => {
     if (!visible) return;
     if (expense) {
@@ -170,14 +182,22 @@ export function ExternalExpenseSheet({
   };
 
   async function uploadAsset(uri: string, mimeType: string, doScan: boolean) {
-    if (attachments.length >= MAX_ATTACHMENTS) {
+    // Read and claim a slot via the ref *synchronously* (before any await) so
+    // concurrent calls both see the post-increment count and the second one
+    // correctly hits the guard even though React state hasn't updated yet.
+    if (attachmentCountRef.current >= MAX_ATTACHMENTS) {
       showAlert(t.maxAttachments(MAX_ATTACHMENTS));
       return;
     }
-    // Use the ref (not live state) so the guard is immune to batching: if the
-    // seeding useEffect's setState hasn't flushed yet, `attachments.length`
-    // could still read 0 in edit mode, incorrectly triggering an auto-scan.
-    const wasEmpty = !hadAttachmentsOnOpen.current;
+    // Claim a slot synchronously before any await (race-safe count).
+    const slotIndex = attachmentCountRef.current;
+    attachmentCountRef.current += 1;
+    // wasEmpty is true only when this is the first upload in the session AND
+    // the expense had no attachments when the sheet was opened. Using both refs
+    // (not live state) makes this immune to React batching: if the seeding
+    // useEffect's setState hasn't flushed yet, `attachments.length` could still
+    // read 0 in edit mode, incorrectly triggering an auto-scan.
+    const wasEmpty = slotIndex === 0 && !hadAttachmentsOnOpen.current;
     setUploading(true);
     try {
       const fileName = uri.split("/").pop() ?? "receipt.jpg";
@@ -201,6 +221,8 @@ export function ExternalExpenseSheet({
         await runScan(objectPath);
       }
     } catch {
+      // Release the slot we claimed so future attempts aren't mistakenly blocked.
+      attachmentCountRef.current -= 1;
       showAlert(t.uploadFailed);
     } finally {
       setUploading(false);
@@ -383,6 +405,7 @@ export function ExternalExpenseSheet({
                       style={s.thumbRemove}
                       onPress={() => removeAttachment(i)}
                       hitSlop={6}
+                      testID="thumbnail-remove"
                     >
                       <Feather name="x" size={12} color="#fff" />
                     </Pressable>
