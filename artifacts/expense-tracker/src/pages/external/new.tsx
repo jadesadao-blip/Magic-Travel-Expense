@@ -49,6 +49,24 @@ const BUDGET_CURRENCIES = [
   { code: "VND", symbol: "₫" },
 ] as const;
 
+const DEFAULT_RATES: Record<string, string> = {
+  USD: "22,000",
+  CNY: "3,100",
+  VND: "0.044",
+};
+
+function formatThousands(value: string): string {
+  const stripped = value.replace(/,/g, "");
+  const num = parseFloat(stripped);
+  if (!Number.isFinite(num)) return value;
+  if (stripped.includes(".")) {
+    const [intPart, decPart] = stripped.split(".");
+    const formatted = Number(intPart).toLocaleString("en-US");
+    return `${formatted}.${decPart}`;
+  }
+  return num.toLocaleString("en-US");
+}
+
 const FLAG_COMPONENTS: Record<string, ComponentType<{ className?: string; title?: string }>> = {
   KH, TH, VN, MM, CN, MY, SG, IN, JP, KR, US, AU, EU, RU, GB, AE,
 };
@@ -263,6 +281,11 @@ export default function ExternalTripNew() {
                     plannedAmount: e.target.value.replace(/[^0-9.,]/g, ""),
                   })
                 }
+                onBlur={() =>
+                  updateActivity(idx, {
+                    plannedAmount: formatThousands(row.plannedAmount),
+                  })
+                }
                 placeholder={`${t.external.budgetShort} (${currencySymbol})`}
                 inputMode="decimal"
                 className="w-32"
@@ -430,7 +453,11 @@ export default function ExternalTripNew() {
               value={budgetCurrency}
               onValueChange={(v) => {
                 setBudgetCurrency(v);
-                if (v === "LAK") setBudgetRate("");
+                if (v === "LAK") {
+                  setBudgetRate("");
+                } else {
+                  setBudgetRate(DEFAULT_RATES[v] ?? "");
+                }
               }}
             >
               <SelectTrigger
@@ -460,6 +487,7 @@ export default function ExternalTripNew() {
                 onChange={(e) =>
                   setBudgetRate(e.target.value.replace(/[^0-9.,]/g, ""))
                 }
+                onBlur={() => setBudgetRate((v) => formatThousands(v))}
                 placeholder={t.external.ratePlaceholder}
                 inputMode="decimal"
               />
@@ -545,6 +573,11 @@ export default function ExternalTripNew() {
                     onChange={(e) =>
                       updateActivity(i, {
                         plannedAmount: e.target.value.replace(/[^0-9.,]/g, ""),
+                      })
+                    }
+                    onBlur={() =>
+                      updateActivity(i, {
+                        plannedAmount: formatThousands(a.plannedAmount),
                       })
                     }
                     placeholder={`${t.external.budgetShort} (${currencySymbol})`}

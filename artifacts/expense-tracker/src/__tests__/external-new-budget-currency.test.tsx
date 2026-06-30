@@ -165,11 +165,70 @@ describe("ExternalTripNew — budget currency selector", () => {
     render(<ExternalTripNew />);
     fillBaseForm("100");
     fireEvent.click(screen.getByTestId("select-item-USD"));
+    // clear the pre-filled default so no valid rate remains
+    fireEvent.change(screen.getByTestId("input-budget-rate"), {
+      target: { value: "" },
+    });
     fireEvent.click(screen.getByTestId("button-submit-external-trip"));
 
     expect(mutateAsyncSpy).not.toHaveBeenCalled();
     expect(toastSpy).toHaveBeenCalledWith(
       expect.objectContaining({ variant: "destructive" }),
     );
+  });
+
+  it("pre-fills 22,000 when USD is selected", () => {
+    render(<ExternalTripNew />);
+    fireEvent.click(screen.getByTestId("select-item-USD"));
+    expect(screen.getByTestId("input-budget-rate")).toHaveValue("22,000");
+  });
+
+  it("pre-fills 3,100 when CNY is selected", () => {
+    render(<ExternalTripNew />);
+    fireEvent.click(screen.getByTestId("select-item-CNY"));
+    expect(screen.getByTestId("input-budget-rate")).toHaveValue("3,100");
+  });
+
+  it("pre-fills 0.044 when VND is selected", () => {
+    render(<ExternalTripNew />);
+    fireEvent.click(screen.getByTestId("select-item-VND"));
+    expect(screen.getByTestId("input-budget-rate")).toHaveValue("0.044");
+  });
+
+  it("clears the rate field when switching back to LAK", () => {
+    render(<ExternalTripNew />);
+    fireEvent.click(screen.getByTestId("select-item-USD"));
+    expect(screen.getByTestId("input-budget-rate")).toHaveValue("22,000");
+    fireEvent.click(screen.getByTestId("select-item-LAK"));
+    expect(screen.queryByTestId("input-budget-rate")).not.toBeInTheDocument();
+  });
+
+  it("formats the activity amount with commas on blur", () => {
+    render(<ExternalTripNew />);
+    const amountInput = screen.getByTestId("input-activity-amount-0");
+    fireEvent.change(amountInput, { target: { value: "20000" } });
+    fireEvent.blur(amountInput);
+    expect(amountInput).toHaveValue("20,000");
+  });
+
+  it("formats the rate field with commas on blur", () => {
+    render(<ExternalTripNew />);
+    fireEvent.click(screen.getByTestId("select-item-USD"));
+    const rateInput = screen.getByTestId("input-budget-rate");
+    fireEvent.change(rateInput, { target: { value: "23000" } });
+    fireEvent.blur(rateInput);
+    expect(rateInput).toHaveValue("23,000");
+  });
+
+  it("submits correctly using the pre-filled USD default rate", async () => {
+    render(<ExternalTripNew />);
+    fillBaseForm("1");
+    fireEvent.click(screen.getByTestId("select-item-USD"));
+    fireEvent.click(screen.getByTestId("button-submit-external-trip"));
+
+    await vi.waitFor(() => expect(mutateAsyncSpy).toHaveBeenCalledTimes(1));
+    const body = mutateAsyncSpy.mock.calls[0][0].data;
+    expect(body.activities[0].plannedAmount).toBe(22000);
+    expect(body.exchangeRates).toEqual([{ currency: "USD", rate: 22000 }]);
   });
 });
