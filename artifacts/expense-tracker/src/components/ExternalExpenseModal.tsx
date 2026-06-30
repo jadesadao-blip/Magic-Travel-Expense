@@ -92,6 +92,11 @@ export default function ExternalExpenseModal({
 
   const rateMap = useMemo(() => buildRateMap(exchangeRates), [exchangeRates]);
 
+  // Tracks whether the user has manually edited the exchange rate. When true,
+  // incoming fresh rates must NOT clobber their value. Reset to false whenever
+  // the rate is auto-applied from the rate map (currency pick / scan).
+  const manualRateRef = useRef(false);
+
   const [category, setCategory] = useState("");
   const [activityId, setActivityId] = useState<string>(NO_ACTIVITY);
   const [expenseDate, setExpenseDate] = useState(todayInput());
@@ -124,6 +129,9 @@ export default function ExternalExpenseModal({
       setAmountPaid(String(expense.amountPaid));
       setCurrency(expense.currency);
       setExchangeRate(String(expense.exchangeRate));
+      // The saved rate is the historical rate this expense was recorded at;
+      // treat it as a manual value so incoming live rates don't overwrite it.
+      manualRateRef.current = true;
       setRemark(expense.remark ?? "");
       setAttachments(
         expense.attachments.map((a) => ({
@@ -140,6 +148,7 @@ export default function ExternalExpenseModal({
       setAmountPaid("");
       setCurrency("LAK");
       setExchangeRate("1");
+      manualRateRef.current = false;
       setRemark("");
       setAttachments([]);
     }
@@ -148,6 +157,9 @@ export default function ExternalExpenseModal({
 
   function applyCurrency(next: string) {
     setCurrency(next);
+    // Picking a currency (re)applies the live rate, so any prior manual
+    // override is cleared and future incoming rates may auto-update again.
+    manualRateRef.current = false;
     const r = rateMap.get(next);
     if (r != null && r > 0) {
       setExchangeRate(String(r));
@@ -163,6 +175,21 @@ export default function ExternalExpenseModal({
       setNoRateWarning(true);
     }
   }
+
+  // When fresh exchange rates flow in while the modal is open and a non-LAK
+  // currency is already selected, refresh the rate + kip total to the new
+  // value — unless the user has manually overridden the rate.
+  useEffect(() => {
+    if (!open) return;
+    if (currency === "LAK") return;
+    if (manualRateRef.current) return;
+    const r = rateMap.get(currency);
+    if (r != null && r > 0) {
+      setExchangeRate(String(r));
+      setNoRateWarning(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rateMap]);
 
   const amountLak = useMemo(() => {
     const paid = parseFloat(amountPaid) || 0;
@@ -473,6 +500,7 @@ export default function ExternalExpenseModal({
                 onChange={(e) => {
                   setExchangeRate(e.target.value.replace(/[^0-9.]/g, ""));
                   setNoRateWarning(false);
+                  manualRateRef.current = true;
                 }}
                 inputMode="decimal"
               />

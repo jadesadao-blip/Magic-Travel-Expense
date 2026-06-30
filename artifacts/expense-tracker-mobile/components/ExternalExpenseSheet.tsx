@@ -113,6 +113,11 @@ export function ExternalExpenseSheet({
   // live count and can't both slip past the MAX_ATTACHMENTS guard.
   const attachmentCountRef = useRef(0);
 
+  // Tracks whether the user has manually edited the exchange rate. When true,
+  // incoming fresh rates must NOT clobber their value. Reset to false whenever
+  // the rate is auto-applied from the rate map (currency pick / scan).
+  const manualRateRef = useRef(false);
+
   // Keep the ref in sync with committed state so removals and the initial-load
   // reset are reflected before the next uploadAsset call.
   useEffect(() => {
@@ -132,6 +137,9 @@ export function ExternalExpenseSheet({
       setAmountPaid(String(expense.amountPaid));
       setCurrency(expense.currency);
       setExchangeRate(String(expense.exchangeRate));
+      // The saved rate is the historical rate this expense was recorded at;
+      // treat it as a manual value so incoming live rates don't overwrite it.
+      manualRateRef.current = true;
       setRemark(expense.remark ?? "");
       const seeded = expense.attachments.map((a) => ({
         attachment: { fileType: a.fileType, fileUrl: a.fileUrl },
@@ -149,6 +157,7 @@ export function ExternalExpenseSheet({
       setAmountPaid("");
       setCurrency("LAK");
       setExchangeRate("1");
+      manualRateRef.current = false;
       setRemark("");
       setAttachments([]);
       hadAttachmentsOnOpen.current = false;
@@ -158,6 +167,9 @@ export function ExternalExpenseSheet({
 
   function applyCurrency(next: string) {
     setCurrency(next);
+    // Picking a currency (re)applies the live rate, so any prior manual
+    // override is cleared and future incoming rates may auto-update again.
+    manualRateRef.current = false;
     const r = rateMap.get(next);
     if (r != null && r > 0) {
       setExchangeRate(String(r));
@@ -167,6 +179,21 @@ export function ExternalExpenseSheet({
       setNoRateWarning(next !== "LAK");
     }
   }
+
+  // When fresh exchange rates flow in while the form is open and a non-LAK
+  // currency is already selected, refresh the rate + kip total to the new
+  // value — unless the user has manually overridden the rate.
+  useEffect(() => {
+    if (!visible) return;
+    if (currency === "LAK") return;
+    if (manualRateRef.current) return;
+    const r = rateMap.get(currency);
+    if (r != null && r > 0) {
+      setExchangeRate(String(r));
+      setNoRateWarning(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rateMap]);
 
   const amountLak = useMemo(() => {
     const paid = parseFloat(amountPaid) || 0;
@@ -525,6 +552,7 @@ export function ExternalExpenseSheet({
                   onChangeText={(v) => {
                     setExchangeRate(v.replace(/[^0-9.]/g, ""));
                     setNoRateWarning(false);
+                    manualRateRef.current = true;
                   }}
                   keyboardType="decimal-pad"
                   testID="external-input-rate"

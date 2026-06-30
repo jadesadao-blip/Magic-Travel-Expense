@@ -153,6 +153,66 @@ describe("ExternalExpenseModal — live rate refresh on an open modal", () => {
     expect(totalText()).not.toContain("60,000");
   });
 
+  it("auto-updates the rate + kip total when fresh rates arrive WITHOUT re-selecting", async () => {
+    const { rerender } = renderModal([{ currency: "THB", rate: 600 }]);
+
+    await selectCurrency("THB");
+    fireEvent.change(screen.getByTestId("input-external-amount"), {
+      target: { value: "100" },
+    });
+
+    expect(rateInputValue()).toBe("600");
+    expect(totalText()).toContain("60,000");
+
+    // A fresh THB rate flows in as props on the SAME instance. The user has NOT
+    // re-selected the currency — the rate + total must refresh automatically.
+    rerender(
+      <ExternalExpenseModal
+        tripId={7}
+        exchangeRates={[{ currency: "THB", rate: 700 }]}
+        activities={[]}
+        expense={null}
+        open={true}
+        onOpenChange={() => {}}
+      />,
+    );
+
+    expect(rateInputValue()).toBe("700");
+    expect(totalText()).toContain("70,000");
+    expect(totalText()).not.toContain("60,000");
+  });
+
+  it("does NOT clobber a manually-overridden rate when fresh rates arrive", async () => {
+    const { rerender } = renderModal([{ currency: "THB", rate: 600 }]);
+
+    await selectCurrency("THB");
+    fireEvent.change(screen.getByTestId("input-external-amount"), {
+      target: { value: "100" },
+    });
+    // The user manually overrides the auto-filled rate.
+    fireEvent.change(screen.getByTestId("input-external-rate"), {
+      target: { value: "650" },
+    });
+
+    expect(rateInputValue()).toBe("650");
+    expect(totalText()).toContain("65,000");
+
+    // Fresh THB rate arrives, but the user's manual override must be preserved.
+    rerender(
+      <ExternalExpenseModal
+        tripId={7}
+        exchangeRates={[{ currency: "THB", rate: 700 }]}
+        activities={[]}
+        expense={null}
+        open={true}
+        onOpenChange={() => {}}
+      />,
+    );
+
+    expect(rateInputValue()).toBe("650");
+    expect(totalText()).toContain("65,000");
+  });
+
   it("derives a rate for a currency that only gains one in the updated props", async () => {
     const { rerender } = renderModal([{ currency: "THB", rate: 600 }]);
 

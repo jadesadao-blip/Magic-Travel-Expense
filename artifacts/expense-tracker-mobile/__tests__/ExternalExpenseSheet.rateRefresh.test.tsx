@@ -204,6 +204,41 @@ describe("ExternalExpenseSheet — live rate refresh on an open sheet", () => {
     expect(totalText(tree)).not.toContain("60,000");
   });
 
+  it("auto-updates the rate + kip total when fresh rates arrive WITHOUT re-selecting", () => {
+    // Open with THB at 600, select it (auto-fills the rate), enter 100.
+    const tree = renderSheet([{ currency: "THB", rate: 600 }]);
+    selectCurrency(tree, "฿ THB");
+    typeText(tree, "external-input-amount", "100");
+
+    expect(inputValue(tree, "external-input-rate")).toBe("600");
+    expect(totalText(tree)).toContain("60,000");
+
+    // A fresh THB rate flows in as props on the SAME instance. The user has NOT
+    // re-selected the currency — the rate + total must refresh automatically.
+    updateRates(tree, [{ currency: "THB", rate: 700 }]);
+
+    expect(inputValue(tree, "external-input-rate")).toBe("700");
+    expect(totalText(tree)).toContain("70,000");
+    expect(totalText(tree)).not.toContain("60,000");
+  });
+
+  it("does NOT clobber a manually-overridden rate when fresh rates arrive", () => {
+    // Open with THB at 600, select it, then manually override the rate to 650.
+    const tree = renderSheet([{ currency: "THB", rate: 600 }]);
+    selectCurrency(tree, "฿ THB");
+    typeText(tree, "external-input-amount", "100");
+    typeText(tree, "external-input-rate", "650");
+
+    expect(inputValue(tree, "external-input-rate")).toBe("650");
+    expect(totalText(tree)).toContain("65,000");
+
+    // Fresh THB rate arrives, but the user's manual override must be preserved.
+    updateRates(tree, [{ currency: "THB", rate: 700 }]);
+
+    expect(inputValue(tree, "external-input-rate")).toBe("650");
+    expect(totalText(tree)).toContain("65,000");
+  });
+
   it("derives a rate for a currency that only gains one in the updated props", () => {
     // Open with only a THB rate; USD has no trip rate yet. Selecting USD shows
     // the no-rate warning and resets the rate to 1.
