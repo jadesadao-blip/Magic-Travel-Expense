@@ -1,6 +1,7 @@
 import { Link } from "wouter";
 import { useListExternalTrips } from "@workspace/api-client-react";
 import { Plane, Plus, Calendar, MapPin } from "lucide-react";
+import { useI18n } from "@/i18n";
 
 function fmtLak(n: number): string {
   return `₭${Math.round(n).toLocaleString("en")}`;
@@ -18,14 +19,15 @@ function fmtDate(d: string): string {
 
 export default function ExternalTripsList() {
   const { data: trips, isLoading } = useListExternalTrips();
+  const { t } = useI18n();
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">ການເດີນທາງ</h1>
+          <h1 className="text-2xl font-bold tracking-tight">{t.external.listTitle}</h1>
           <p className="text-sm text-muted-foreground">
-            ວາງແຜນ ແລະ ບັນທຶກຄ່າໃຊ້ຈ່າຍຕາມกິດจะกຳ
+            {t.external.listSubtitle}
           </p>
         </div>
         <Link href="/external/trips/new">
@@ -34,7 +36,7 @@ export default function ExternalTripsList() {
             className="inline-flex items-center gap-2 bg-primary text-primary-foreground hover:bg-primary/90 px-4 py-2 rounded-xl font-bold text-sm shadow-md transition-all active:scale-95 cursor-pointer"
           >
             <Plus className="h-4 w-4" />
-            ສ້າງໃໝ່
+            {t.external.createNew}
           </span>
         </Link>
       </div>
@@ -48,14 +50,14 @@ export default function ExternalTripsList() {
           <div className="w-16 h-16 rounded-2xl bg-muted flex items-center justify-center mb-4">
             <Plane className="h-8 w-8 text-muted-foreground" />
           </div>
-          <p className="text-lg font-semibold">ຍັງບໍ່ມີການເດີນທາງ</p>
+          <p className="text-lg font-semibold">{t.external.emptyTitle}</p>
           <p className="text-sm text-muted-foreground mb-6">
-            ເລີ່ມຕົ້ນໂດຍການສ້າງການເດີນທາງໃໝ່
+            {t.external.emptyDesc}
           </p>
           <Link href="/external/trips/new">
             <span className="inline-flex items-center gap-2 bg-primary text-primary-foreground hover:bg-primary/90 px-4 py-2 rounded-xl font-bold text-sm cursor-pointer">
               <Plus className="h-4 w-4" />
-              ສ້າງການເດີນທາງ
+              {t.external.emptyCta}
             </span>
           </Link>
         </div>
@@ -86,14 +88,14 @@ export default function ExternalTripsList() {
                 </div>
                 <div className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-3">
                   <div>
-                    <p className="text-[11px] text-muted-foreground">ແຜນ</p>
+                    <p className="text-[11px] text-muted-foreground">{t.external.colPlanned}</p>
                     <p className="text-sm font-bold">
                       {fmtLak(trip.plannedTotal)}
                     </p>
                   </div>
                   <div>
                     <p className="text-[11px] text-muted-foreground">
-                      ໃຊ້ຈິງ ({trip.expenseCount})
+                      {t.external.actualWithCount(trip.expenseCount)}
                     </p>
                     <p className="text-sm font-bold">
                       {fmtLak(trip.actualTotalLak)}

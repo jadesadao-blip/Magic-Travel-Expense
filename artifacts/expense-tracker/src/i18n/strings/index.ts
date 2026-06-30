@@ -49,6 +49,7 @@ import { libLedgerLo, libLedgerEn } from "./libLedger";
 import { libParticipantLo, libParticipantEn } from "./libParticipant";
 import { libUtilsLo, libUtilsEn } from "./libUtils";
 import { libExcelLo, libExcelEn } from "./libExcel";
+import { externalLo, externalEn } from "./external";
 
 export const strings = {
   lo: {
@@ -92,6 +93,7 @@ export const strings = {
     libParticipant: libParticipantLo,
     libUtils: libUtilsLo,
     libExcel: libExcelLo,
+    external: externalLo,
   },
   en: {
     common: commonEn,
@@ -134,6 +136,7 @@ export const strings = {
     libParticipant: libParticipantEn,
     libUtils: libUtilsEn,
     libExcel: libExcelEn,
+    external: externalEn,
   },
 };
 

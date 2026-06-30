@@ -16,6 +16,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
+import { useI18n } from "@/i18n";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 
 interface ActivityRow {
@@ -31,6 +32,7 @@ export default function ExternalTripNew() {
   const [, setLocation] = useLocation();
   const qc = useQueryClient();
   const { toast } = useToast();
+  const { t } = useI18n();
   const createTrip = useCreateExternalTrip();
 
   const [tripName, setTripName] = useState("");
@@ -57,11 +59,11 @@ export default function ExternalTripNew() {
 
   async function handleSubmit() {
     if (!tripName.trim()) {
-      toast({ variant: "destructive", title: "ກະລຸນາໃສ່ຊື່ການເດີນທາງ" });
+      toast({ variant: "destructive", title: t.external.validateName });
       return;
     }
     if (!startDate || !endDate) {
-      toast({ variant: "destructive", title: "ກະລຸນາເລືອກວັນທີ" });
+      toast({ variant: "destructive", title: t.external.validateDates });
       return;
     }
     const cleanActivities = activities
@@ -85,10 +87,10 @@ export default function ExternalTripNew() {
         },
       });
       await qc.invalidateQueries({ queryKey: getListExternalTripsQueryKey() });
-      toast({ title: "ສ້າງການເດີນທາງສຳເລັດ" });
+      toast({ title: t.external.createSuccess });
       setLocation(`/external/trips/${res.id}`);
     } catch {
-      toast({ variant: "destructive", title: "ສ້າງບໍ່ສຳເລັດ" });
+      toast({ variant: "destructive", title: t.external.createFail });
     }
   }
 
@@ -99,30 +101,30 @@ export default function ExternalTripNew() {
         className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
       >
         <ArrowLeft className="h-4 w-4" />
-        ກັບຄືນ
+        {t.external.back}
       </button>
 
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">ສ້າງການເດີນທາງໃໝ່</h1>
+        <h1 className="text-2xl font-bold tracking-tight">{t.external.newTripTitle}</h1>
       </div>
 
       <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="tripName">ຊື່ການເດີນທາງ *</Label>
+          <Label htmlFor="tripName">{t.external.tripNameLabel}</Label>
           <Input
             id="tripName"
             data-testid="input-external-trip-name"
             value={tripName}
             onChange={(e) => setTripName(e.target.value)}
-            placeholder="ເຊັ່ນ: ປະຊຸມທີ່ບາງກອກ"
+            placeholder={t.external.tripNamePlaceholder}
           />
         </div>
 
         <div className="space-y-2">
-          <Label>ປາຍທາງ</Label>
+          <Label>{t.external.destinationLabel}</Label>
           <Select value={destination} onValueChange={setDestination}>
             <SelectTrigger data-testid="select-external-destination">
-              <SelectValue placeholder="ເລືອກປາຍທາງ (ບໍ່ບັງຄັບ)" />
+              <SelectValue placeholder={t.external.destinationPlaceholder} />
             </SelectTrigger>
             <SelectContent>
               {DESTINATION_LIST.map((d) => (
@@ -136,7 +138,7 @@ export default function ExternalTripNew() {
 
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
-            <Label htmlFor="startDate">ວັນທີເລີ່ມ *</Label>
+            <Label htmlFor="startDate">{t.external.startDateLabel}</Label>
             <Input
               id="startDate"
               type="date"
@@ -146,7 +148,7 @@ export default function ExternalTripNew() {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="endDate">ວັນທີສິ້ນສຸດ *</Label>
+            <Label htmlFor="endDate">{t.external.endDateLabel}</Label>
             <Input
               id="endDate"
               type="date"
@@ -161,9 +163,9 @@ export default function ExternalTripNew() {
       <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="font-bold">ກິດจะกຳ</h2>
+            <h2 className="font-bold">{t.external.activitiesTitle}</h2>
             <p className="text-xs text-muted-foreground">
-              ໃສ່ກິດจะกຳ ແລະ ງົບປະມານທີ່ວາງແຜນ (ບໍ່ບັງຄັບ)
+              {t.external.activitiesHint}
             </p>
           </div>
           <button
@@ -172,7 +174,7 @@ export default function ExternalTripNew() {
             className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
           >
             <Plus className="h-4 w-4" />
-            ເພີ່ມ
+            {t.external.add}
           </button>
         </div>
 
@@ -183,7 +185,7 @@ export default function ExternalTripNew() {
                 data-testid={`input-activity-name-${i}`}
                 value={a.name}
                 onChange={(e) => updateActivity(i, { name: e.target.value })}
-                placeholder="ຊື່ກິดจะกຳ"
+                placeholder={t.external.activityNamePlaceholder}
                 className="flex-1"
               />
               <Input
@@ -194,7 +196,7 @@ export default function ExternalTripNew() {
                     plannedAmount: e.target.value.replace(/[^0-9.]/g, ""),
                   })
                 }
-                placeholder="ງົບ (₭)"
+                placeholder={t.external.budgetPlaceholder}
                 inputMode="decimal"
                 className="w-32"
               />
@@ -221,7 +223,7 @@ export default function ExternalTripNew() {
         {createTrip.isPending && (
           <span className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
         )}
-        ສ້າງການເດີນທາງ
+        {t.external.createTrip}
       </button>
     </div>
   );

@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
+import { useI18n } from "@/i18n";
 import { Search, Trash2, Eye, Pencil, Crown, X } from "lucide-react";
 
 type SharePermission = "EDIT" | "VIEW";
@@ -39,6 +40,7 @@ function PermissionToggle({
   onChange: (v: SharePermission) => void;
   disabled?: boolean;
 }) {
+  const { t } = useI18n();
   return (
     <div className="inline-flex rounded-lg border border-border overflow-hidden text-xs">
       <button
@@ -52,7 +54,7 @@ function PermissionToggle({
         }`}
       >
         <Eye className="h-3 w-3" />
-        ເບິ່ງ
+        {t.external.view}
       </button>
       <button
         type="button"
@@ -65,7 +67,7 @@ function PermissionToggle({
         }`}
       >
         <Pencil className="h-3 w-3" />
-        ແກ້ໄຂ
+        {t.external.edit}
       </button>
     </div>
   );
@@ -82,6 +84,7 @@ export default function ExternalShareDialog({
 }) {
   const qc = useQueryClient();
   const { toast } = useToast();
+  const { t } = useI18n();
 
   const { data: shares, isLoading } = useListExternalShares(tripId, {
     query: {
@@ -119,9 +122,9 @@ export default function ExternalShareDialog({
       });
       setSearch("");
       await refresh();
-      toast({ title: "ເພີ່ມຜູ້ໃຊ້ສຳເລັດ" });
+      toast({ title: t.external.addUserSuccess });
     } catch {
-      toast({ variant: "destructive", title: "ເພີ່ມບໍ່ສຳເລັດ" });
+      toast({ variant: "destructive", title: t.external.addUserFail });
     }
   }
 
@@ -135,18 +138,18 @@ export default function ExternalShareDialog({
       });
       await refresh();
     } catch {
-      toast({ variant: "destructive", title: "ປ່ຽນສິດບໍ່ສຳເລັດ" });
+      toast({ variant: "destructive", title: t.external.changePermFail });
     }
   }
 
   async function handleRemove(share: ExternalShare) {
-    if (!globalThis.confirm(`ລຶບ ${share.userName} ອອກจากแผนนี้?`)) return;
+    if (!globalThis.confirm(t.external.removeUserConfirm(share.userName))) return;
     try {
       await removeShare.mutateAsync({ tripId, userId: share.userId });
       await refresh();
-      toast({ title: "ລຶບຜູ້ໃຊ້ສຳເລັດ" });
+      toast({ title: t.external.removeUserSuccess });
     } catch {
-      toast({ variant: "destructive", title: "ລຶບບໍ່ສຳເລັດ" });
+      toast({ variant: "destructive", title: t.external.removeUserFail });
     }
   }
 
@@ -154,9 +157,9 @@ export default function ExternalShareDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md" data-testid="dialog-share">
         <DialogHeader>
-          <DialogTitle>ແບ່ງປັນແຜນ</DialogTitle>
+          <DialogTitle>{t.external.shareTitle}</DialogTitle>
           <p className="text-xs text-muted-foreground pt-1">
-            ເພີ່ມຜູ້ໃຊ້ໃຫ້ເບິ່ງ ຫຼື ແກ້ໄຂແຜນນີ້
+            {t.external.shareHint}
           </p>
         </DialogHeader>
 
@@ -169,7 +172,7 @@ export default function ExternalShareDialog({
                 data-testid="input-share-search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="ຄົ້ນຫາชื่อ ຫຼື ອີເມວ"
+                placeholder={t.external.searchPlaceholder}
                 className="pl-8 h-9"
               />
               {search && (
@@ -192,7 +195,7 @@ export default function ExternalShareDialog({
               {(results ?? []).filter((u) => !sharedUserIds.has(u.id)).length ===
               0 ? (
                 <p className="text-xs text-muted-foreground px-3 py-3 text-center">
-                  ບໍ່ພົບຜູ້ໃຊ້
+                  {t.external.noUsersFound}
                 </p>
               ) : (
                 (results ?? [])
@@ -226,10 +229,10 @@ export default function ExternalShareDialog({
         {/* Current shares */}
         <div className="space-y-1.5 pt-1">
           <p className="text-xs font-medium text-muted-foreground">
-            ຜູ້ມີສິດເຂົ້າເຖິງ
+            {t.external.peopleWithAccess}
           </p>
           {isLoading ? (
-            <p className="text-xs text-muted-foreground py-2">ກຳລັງໂຫຼດ...</p>
+            <p className="text-xs text-muted-foreground py-2">{t.external.loading}</p>
           ) : (
             <div className="space-y-1.5" data-testid="list-shares">
               {(shares ?? []).map((s) => (
@@ -252,7 +255,7 @@ export default function ExternalShareDialog({
                   {s.isOwner ? (
                     <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground px-2 py-1">
                       <Crown className="h-3.5 w-3.5" />
-                      ເຈົ້າຂອງ
+                      {t.external.owner}
                     </span>
                   ) : (
                     <>

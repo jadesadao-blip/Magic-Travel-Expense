@@ -17,6 +17,7 @@ import ExternalExpenseModal from "@/components/ExternalExpenseModal";
 import ExternalShareDialog from "@/components/ExternalShareDialog";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
+import { useI18n } from "@/i18n";
 import {
   Dialog,
   DialogContent,
@@ -60,6 +61,7 @@ export default function ExternalTripDetail() {
   const tripId = params?.id ? Number(params.id) : 0;
   const qc = useQueryClient();
   const { toast } = useToast();
+  const { t } = useI18n();
 
   const { data, isLoading, isError } = useGetExternalTrip(tripId);
 
@@ -130,11 +132,11 @@ export default function ExternalTripDetail() {
     const currency = newCurrency.trim().toUpperCase();
     if (!currency) return;
     if (!isRateStringValid(newRate)) {
-      toast({ variant: "destructive", title: "ອັດຕາຕ້ອງຫຼາຍກວ່າ 0" });
+      toast({ variant: "destructive", title: t.external.rateMustBePositive });
       return;
     }
     if (draftRates.some((r) => r.currency === currency)) {
-      toast({ variant: "destructive", title: "ສະກຸນເງິນນີ້ມີຢູ່ແລ້ວ" });
+      toast({ variant: "destructive", title: t.external.currencyExists });
       return;
     }
     const rate = Number(newRate.replace(/,/g, ""));
@@ -164,7 +166,7 @@ export default function ExternalTripDetail() {
   async function handleSaveRates() {
     for (const r of draftRates) {
       if (!Number.isFinite(r.rate) || r.rate <= 0) {
-        toast({ variant: "destructive", title: `ອັດຕາຂອງ ${r.currency} ບໍ່ຖືກຕ້ອງ` });
+        toast({ variant: "destructive", title: t.external.rateInvalidFor(r.currency) });
         return;
       }
     }
@@ -172,9 +174,9 @@ export default function ExternalTripDetail() {
       await updateTrip.mutateAsync({ tripId, data: { exchangeRates: draftRates } });
       setRatesDialogOpen(false);
       await refresh();
-      toast({ title: "ບັນທຶກອັດຕາສຳເລັດ" });
+      toast({ title: t.external.saveRatesSuccess });
     } catch {
-      toast({ variant: "destructive", title: "ບັນທຶກອັດຕາບໍ່ສຳເລັດ" });
+      toast({ variant: "destructive", title: t.external.saveRatesFail });
     }
   }
 
@@ -196,7 +198,7 @@ export default function ExternalTripDetail() {
       setNewActivityAmount("");
       await refresh();
     } catch {
-      toast({ variant: "destructive", title: "ເພີ່ມບໍ່ສຳເລັດ" });
+      toast({ variant: "destructive", title: t.external.addFail });
     }
   }
 
@@ -223,27 +225,27 @@ export default function ExternalTripDetail() {
       setEditingActivityId(null);
       await refresh();
     } catch {
-      toast({ variant: "destructive", title: "ແກ້ໄຂບໍ່ສຳເລັດ" });
+      toast({ variant: "destructive", title: t.external.editFail });
     }
   }
 
   async function handleDeleteActivity(id: number) {
-    if (!globalThis.confirm("ລຶບກິດจะกຳນີ້? ລາຍຈ່າຍທີ່ກ່ຽວຂ້ອງຈະຍັງຄົງຢູ່.")) return;
+    if (!globalThis.confirm(t.external.deleteActivityConfirm)) return;
     try {
       await deleteActivity.mutateAsync({ activityId: id });
       await refresh();
     } catch {
-      toast({ variant: "destructive", title: "ລຶບບໍ່ສຳເລັດ" });
+      toast({ variant: "destructive", title: t.external.deleteFail });
     }
   }
 
   async function handleDeleteExpense(id: number) {
-    if (!globalThis.confirm("ລຶບລາຍຈ່າຍນີ້?")) return;
+    if (!globalThis.confirm(t.external.deleteExpenseConfirm)) return;
     try {
       await deleteExpense.mutateAsync({ expenseId: id });
       await refresh();
     } catch {
-      toast({ variant: "destructive", title: "ລຶບບໍ່ສຳເລັດ" });
+      toast({ variant: "destructive", title: t.external.deleteFail });
     }
   }
 
@@ -263,10 +265,10 @@ export default function ExternalTripDetail() {
           className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" />
-          ກັບຄືນ
+          {t.external.back}
         </button>
         <p className="text-center text-muted-foreground py-20">
-          ບໍ່ພົບການເດີນທາງ
+          {t.external.notFound}
         </p>
       </div>
     );
@@ -286,7 +288,7 @@ export default function ExternalTripDetail() {
         className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
       >
         <ArrowLeft className="h-4 w-4" />
-        ກັບຄືນ
+        {t.external.back}
       </button>
 
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -312,7 +314,7 @@ export default function ExternalTripDetail() {
               className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-3 py-1.5 text-xs font-medium text-muted-foreground"
             >
               <Eye className="h-3.5 w-3.5" />
-              ເບິ່ງເທົ່ານັ້ນ
+              {t.external.viewOnly}
             </span>
           )}
           {isOwner && (
@@ -322,7 +324,7 @@ export default function ExternalTripDetail() {
               className="inline-flex items-center gap-2 border border-border hover:bg-muted px-3 py-2 rounded-xl font-medium text-sm transition-all active:scale-95"
             >
               <Users className="h-4 w-4" />
-              ແບ່ງປັນ
+              {t.external.share}
             </button>
           )}
           {canEdit && (
@@ -333,7 +335,7 @@ export default function ExternalTripDetail() {
                 className="inline-flex items-center gap-2 border border-border hover:bg-muted px-3 py-2 rounded-xl font-medium text-sm transition-all active:scale-95"
               >
                 <RefreshCw className="h-4 w-4" />
-                ອັດຕາແລກປ່ຽນ
+                {t.external.exchangeRatesBtn}
               </button>
               <button
                 onClick={() => {
@@ -344,7 +346,7 @@ export default function ExternalTripDetail() {
                 className="inline-flex items-center gap-2 bg-primary text-primary-foreground hover:bg-primary/90 px-4 py-2 rounded-xl font-bold text-sm shadow-md transition-all active:scale-95"
               >
                 <Plus className="h-4 w-4" />
-                ບັນທຶກລາຍຈ່າຍ
+                {t.external.recordExpense}
               </button>
             </>
           )}
@@ -354,19 +356,19 @@ export default function ExternalTripDetail() {
       {/* Summary */}
       <div className="grid grid-cols-3 gap-3">
         <div className="rounded-2xl border border-border bg-card p-4">
-          <p className="text-[11px] text-muted-foreground">ແຜນ</p>
+          <p className="text-[11px] text-muted-foreground">{t.external.colPlanned}</p>
           <p data-testid="text-planned-total" className="text-lg font-bold">
             {fmtLak(summary.plannedTotal)}
           </p>
         </div>
         <div className="rounded-2xl border border-border bg-card p-4">
-          <p className="text-[11px] text-muted-foreground">ໃຊ້ຈິງ</p>
+          <p className="text-[11px] text-muted-foreground">{t.external.colActual}</p>
           <p data-testid="text-actual-total" className="text-lg font-bold">
             {fmtLak(summary.actualTotal)}
           </p>
         </div>
         <div className="rounded-2xl border border-border bg-card p-4">
-          <p className="text-[11px] text-muted-foreground">ຍັງເຫຼືອ</p>
+          <p className="text-[11px] text-muted-foreground">{t.external.remaining}</p>
           <p
             data-testid="text-remaining-total"
             className={`text-lg font-bold ${
@@ -396,7 +398,7 @@ export default function ExternalTripDetail() {
               data-testid="button-edit-exchange-rates-badge"
             >
               <Pencil className="h-3 w-3" />
-              ແກ້ໄຂ
+              {t.external.edit}
             </button>
           )}
         </div>
@@ -404,11 +406,11 @@ export default function ExternalTripDetail() {
 
       {/* Activities */}
       <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
-        <h2 className="font-bold">ກິດจะกຳ (ແຜນ ທຽບ ໃຊ້ຈິງ)</h2>
+        <h2 className="font-bold">{t.external.activitiesCompare}</h2>
 
         <div className="space-y-2">
           {activities.length === 0 && (
-            <p className="text-sm text-muted-foreground">ຍັງບໍ່ມີກິດจะกຳ</p>
+            <p className="text-sm text-muted-foreground">{t.external.noActivities}</p>
           )}
           {activities.map((a) => {
             const isEditing = editingActivityId === a.id;
@@ -431,12 +433,12 @@ export default function ExternalTripDetail() {
                         onChange={(e) =>
                           setEditAmount(e.target.value.replace(/[^0-9.]/g, ""))
                         }
-                        placeholder="ງົບ"
+                        placeholder={t.external.budgetPlaceholder}
                         inputMode="decimal"
                         className="w-24 h-9"
                       />
                       {isAmountStringInvalid(editAmount) && (
-                        <p className="text-xs text-destructive px-1">ຈຳນວນຕ້ອງຫຼາຍກວ່າ 0</p>
+                        <p className="text-xs text-destructive px-1">{t.external.amountMustBePositive}</p>
                       )}
                     </div>
                     <button
@@ -458,11 +460,11 @@ export default function ExternalTripDetail() {
                     <div className="flex-1 min-w-0">
                       <p className="font-medium truncate">{a.name}</p>
                       <p className="text-xs text-muted-foreground">
-                        ແຜນ:{" "}
+                        {t.external.planLabel}{" "}
                         {a.plannedAmount != null
                           ? fmtLak(a.plannedAmount)
                           : "—"}{" "}
-                        · ໃຊ້ຈິງ: {fmtLak(a.actualLak)}
+                        · {t.external.actualLabel} {fmtLak(a.actualLak)}
                       </p>
                     </div>
                     {canEdit && (
@@ -499,7 +501,7 @@ export default function ExternalTripDetail() {
             data-testid="input-new-activity-name"
             value={newActivityName}
             onChange={(e) => setNewActivityName(e.target.value)}
-            placeholder="ເພີ່ມກິດจะกຳ"
+            placeholder={t.external.addActivityPlaceholder}
             className="flex-1 h-9"
           />
           <div className="flex flex-col gap-0.5">
@@ -509,12 +511,12 @@ export default function ExternalTripDetail() {
               onChange={(e) =>
                 setNewActivityAmount(e.target.value.replace(/[^0-9.]/g, ""))
               }
-              placeholder="ງົບ"
+              placeholder={t.external.budgetPlaceholder}
               inputMode="decimal"
               className="w-24 h-9"
             />
             {isAmountStringInvalid(newActivityAmount) && (
-              <p className="text-xs text-destructive px-1">ຈຳນວນຕ້ອງຫຼາຍກວ່າ 0</p>
+              <p className="text-xs text-destructive px-1">{t.external.amountMustBePositive}</p>
             )}
           </div>
           <button
@@ -531,9 +533,9 @@ export default function ExternalTripDetail() {
 
       {/* Expenses */}
       <div className="rounded-2xl border border-border bg-card p-5 space-y-3">
-        <h2 className="font-bold">ລາຍຈ່າຍ ({expenses.length})</h2>
+        <h2 className="font-bold">{t.external.expensesTitle(expenses.length)}</h2>
         {expenses.length === 0 ? (
-          <p className="text-sm text-muted-foreground">ຍັງບໍ່ມີລາຍຈ່າຍ</p>
+          <p className="text-sm text-muted-foreground">{t.external.noExpenses}</p>
         ) : (
           <div className="space-y-2">
             {expenses.map((e) => (
@@ -605,9 +607,9 @@ export default function ExternalTripDetail() {
       <Dialog open={ratesDialogOpen} onOpenChange={setRatesDialogOpen}>
         <DialogContent className="max-w-md" data-testid="dialog-exchange-rates">
           <DialogHeader>
-            <DialogTitle>ແກ້ໄຂອັດຕາແລກປ່ຽນ</DialogTitle>
+            <DialogTitle>{t.external.rateEditTitle}</DialogTitle>
             <p className="text-xs text-muted-foreground pt-1">
-              ອັດຕາໃໝ່ໃຊ້ກັບລາຍຈ່າຍທີ່ບັນທຶກຫຼັງຈາກນີ້ເທົ່ານັ້ນ
+              {t.external.rateEditHint}
             </p>
           </DialogHeader>
 
@@ -617,7 +619,7 @@ export default function ExternalTripDetail() {
               data-testid="callout-affected-expenses"
             >
               <p className="text-xs font-medium">
-                ລາຍຈ່າຍທີ່ໃຊ້ອັດຕາເກົ່າ (ຈຳນວນເງິນຍັງຄົງເດີມ):
+                {t.external.affectedTitle}
               </p>
               {Object.entries(expenseCurrencyCounts).map(([currency, count]) => (
                 <p
@@ -625,7 +627,7 @@ export default function ExternalTripDetail() {
                   className="text-xs text-muted-foreground"
                   data-testid={`callout-row-${currency}`}
                 >
-                  · {count} ລາຍຈ່າຍ {currency}
+                  {t.external.affectedRow(count, currency)}
                 </p>
               ))}
             </div>
@@ -634,7 +636,7 @@ export default function ExternalTripDetail() {
           <div className="space-y-3 py-2">
             {draftRates.length === 0 && (
               <p className="text-sm text-muted-foreground text-center py-2">
-                ຍັງບໍ່ມີອັດຕາ
+                {t.external.noRates}
               </p>
             )}
             {draftRates.map((r) => {
@@ -658,7 +660,7 @@ export default function ExternalTripDetail() {
                         )
                       }
                       inputMode="decimal"
-                      placeholder="ອັດຕາ"
+                      placeholder={t.external.ratePlaceholder}
                       className={`flex-1 h-9 ${fieldInvalid ? "border-destructive focus-visible:ring-destructive" : ""}`}
                       data-testid={`input-rate-${r.currency}`}
                     />
@@ -676,7 +678,7 @@ export default function ExternalTripDetail() {
                       className="text-xs text-destructive pl-[88px]"
                       data-testid={`error-rate-${r.currency}`}
                     >
-                      ອັດຕາຕ້ອງຫຼາຍກວ່າ 0
+                      {t.external.rateMustBePositive}
                     </p>
                   )}
                 </div>
@@ -705,7 +707,7 @@ export default function ExternalTripDetail() {
                   setNewRate(e.target.value.replace(/[^0-9.]/g, ""))
                 }
                 inputMode="decimal"
-                placeholder="ອັດຕາ"
+                placeholder={t.external.ratePlaceholder}
                 className="flex-1 h-9"
                 data-testid="input-new-rate-value"
                 onKeyDown={(e) => {
@@ -728,7 +730,7 @@ export default function ExternalTripDetail() {
               onClick={() => setRatesDialogOpen(false)}
               className="px-4 py-2 rounded-xl border border-border text-sm font-medium hover:bg-muted transition-all"
             >
-              ຍົກເລີກ
+              {t.external.cancel}
             </button>
             <button
               onClick={handleSaveRates}
@@ -741,7 +743,7 @@ export default function ExternalTripDetail() {
               data-testid="button-save-rates"
               className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-bold hover:bg-primary/90 transition-all disabled:opacity-50"
             >
-              {updateTrip.isPending ? "ກຳລັງບັນທຶກ..." : "ບັນທຶກ"}
+              {updateTrip.isPending ? t.external.saving : t.external.save}
             </button>
           </DialogFooter>
         </DialogContent>

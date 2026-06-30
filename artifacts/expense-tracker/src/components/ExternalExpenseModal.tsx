@@ -30,6 +30,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import { useI18n } from "@/i18n";
 import { Camera, FileText, X, Save } from "lucide-react";
 
 const CURRENCY_OPTIONS = [
@@ -83,6 +84,7 @@ export default function ExternalExpenseModal({
 }: Props) {
   const qc = useQueryClient();
   const { toast } = useToast();
+  const { t } = useI18n();
   const scanReceipt = useScanReceipt();
   const requestUpload = useRequestUploadUrl();
   const createExpense = useCreateExternalExpense();
@@ -128,7 +130,7 @@ export default function ExternalExpenseModal({
           attachment: { fileType: a.fileType, fileUrl: a.fileUrl },
           previewUrl: a.fileUrl,
           isPdf: a.fileType.toLowerCase().includes("pdf"),
-          fileName: "ໄຟລ໌ແນບ",
+          fileName: t.external.attachedFile,
         })),
       );
     } else {
@@ -191,12 +193,12 @@ export default function ExternalExpenseModal({
       if (scan.currency) applyCurrency(scan.currency.toUpperCase());
       if (scan.date) setExpenseDate(scan.date);
       if (scan.merchant && !category) setCategory(scan.merchant);
-      toast({ title: "ສະແກນສຳເລັດ", description: "ກວດກາ ແລະ ແກ້ໄຂຕາມຕ້ອງການ." });
+      toast({ title: t.external.scanSuccess, description: t.external.scanSuccessDesc });
     } catch {
       toast({
         variant: "destructive",
-        title: "ສະແກນບໍ່ສຳເລັດ",
-        description: "ກະລຸນາປ້ອນຂໍ້ມູນດ້ວຍຕົນເອງ.",
+        title: t.external.scanFail,
+        description: t.external.scanFailDesc,
       });
     } finally {
       setScanning(false);
@@ -208,12 +210,12 @@ export default function ExternalExpenseModal({
     const picked = Array.from(fileList);
     const room = MAX_ATTACHMENTS - attachments.length;
     if (room <= 0) {
-      toast({ variant: "destructive", title: `ແນບໄດ້ສູງສຸດ ${MAX_ATTACHMENTS} ໄຟລ໌` });
+      toast({ variant: "destructive", title: t.external.maxAttachments(MAX_ATTACHMENTS) });
       return;
     }
     const allowed = picked.filter(isAllowedFile);
     if (allowed.length < picked.length) {
-      toast({ variant: "destructive", title: "ຮອງຮັບສະເພາະ ຮູບພາບ ແລະ PDF" });
+      toast({ variant: "destructive", title: t.external.onlyImagesPdf });
     }
     const toUpload = allowed.slice(0, room);
     if (toUpload.length === 0) return;
@@ -243,11 +245,11 @@ export default function ExternalExpenseModal({
       if (doScan && wasEmpty && uploaded.length > 0) {
         await runScan(uploaded[0].attachment.fileUrl);
       } else {
-        toast({ title: "ອັບໂຫຼດສຳເລັດ", description: `ແນບ ${uploaded.length} ໄຟລ໌ແລ້ວ.` });
+        toast({ title: t.external.uploadSuccess, description: t.external.attachedCount(uploaded.length) });
       }
     } catch {
       uploaded.forEach((a) => URL.revokeObjectURL(a.previewUrl));
-      toast({ variant: "destructive", title: "ອັບໂຫຼດບໍ່ສຳເລັດ" });
+      toast({ variant: "destructive", title: t.external.uploadFail });
     } finally {
       setUploading(false);
     }
@@ -255,23 +257,23 @@ export default function ExternalExpenseModal({
 
   async function handleSubmit() {
     if (!category.trim()) {
-      toast({ variant: "destructive", title: "ກະລຸນາໃສ່ປະເພດ" });
+      toast({ variant: "destructive", title: t.external.enterCategory });
       return;
     }
     const paid = parseFloat(amountPaid);
     if (!(paid >= 0) || amountPaid.trim() === "") {
-      toast({ variant: "destructive", title: "ກະລຸນາໃສ່ຈຳນວນເງິນ" });
+      toast({ variant: "destructive", title: t.external.enterAmount });
       return;
     }
     const rate = parseFloat(exchangeRate);
     if (!(rate > 0)) {
-      toast({ variant: "destructive", title: "ອັດຕາແລກປ່ຽນບໍ່ຖືກຕ້ອງ" });
+      toast({ variant: "destructive", title: t.external.rateInvalid });
       return;
     }
     if (noRateWarning) {
       toast({
         variant: "destructive",
-        title: `ບໍ່ມີອັດຕາ ${currency} — ກະລຸນາໃສ່ອັດຕາເອງ`,
+        title: t.external.noRateWarning(currency),
       });
       return;
     }
@@ -296,10 +298,10 @@ export default function ExternalExpenseModal({
       }
       await qc.invalidateQueries({ queryKey: getGetExternalTripQueryKey(tripId) });
       await qc.invalidateQueries({ queryKey: getListExternalTripsQueryKey() });
-      toast({ title: isEdit ? "ແກ້ໄຂສຳເລັດ" : "ບັນທຶກສຳເລັດ" });
+      toast({ title: isEdit ? t.external.editSuccess : t.external.saveSuccess });
       onOpenChange(false);
     } catch {
-      toast({ variant: "destructive", title: "ບັນທຶກບໍ່ສຳເລັດ" });
+      toast({ variant: "destructive", title: t.external.saveFail });
     }
   }
 
@@ -310,7 +312,7 @@ export default function ExternalExpenseModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{isEdit ? "ແກ້ໄຂລາຍຈ່າຍ" : "ບັນທຶກລາຍຈ່າຍ"}</DialogTitle>
+          <DialogTitle>{isEdit ? t.external.editExpenseTitle : t.external.newExpenseTitle}</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -340,7 +342,7 @@ export default function ExternalExpenseModal({
               className="flex-1 h-11 rounded-xl border border-border flex items-center justify-center gap-2 text-sm font-medium hover:bg-muted transition-colors disabled:opacity-50"
             >
               <Camera className="h-4 w-4" />
-              ສະແກນໃບບິນ
+              {t.external.scanReceipt}
             </button>
             <button
               type="button"
@@ -350,14 +352,14 @@ export default function ExternalExpenseModal({
               className="flex-1 h-11 rounded-xl border border-border flex items-center justify-center gap-2 text-sm font-medium hover:bg-muted transition-colors disabled:opacity-50"
             >
               <FileText className="h-4 w-4" />
-              ແນບໄຟລ໌
+              {t.external.attachFile}
             </button>
           </div>
 
           {(uploading || scanning) && (
             <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
               <span className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
-              {scanning ? "ກຳລັງສະແກນ..." : "ກຳລັງອັບໂຫຼດ..."}
+              {scanning ? t.external.scanning : t.external.uploading}
             </div>
           )}
 
@@ -390,25 +392,25 @@ export default function ExternalExpenseModal({
           )}
 
           <div className="space-y-2">
-            <Label htmlFor="ext-category">ປະເພດ *</Label>
+            <Label htmlFor="ext-category">{t.external.categoryLabel}</Label>
             <Input
               id="ext-category"
               data-testid="input-external-category"
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              placeholder="ເຊັ່ນ: ຄ່າອາຫານ, ຄ່າແທັກຊີ"
+              placeholder={t.external.categoryPlaceholder}
             />
           </div>
 
           {activities.length > 0 && (
             <div className="space-y-2">
-              <Label>ກິดจะกຳ</Label>
+              <Label>{t.external.activityFieldLabel}</Label>
               <Select value={activityId} onValueChange={setActivityId}>
                 <SelectTrigger data-testid="select-external-activity">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={NO_ACTIVITY}>— ບໍ່ມີ —</SelectItem>
+                  <SelectItem value={NO_ACTIVITY}>{t.external.noActivityOption}</SelectItem>
                   {activities.map((a) => (
                     <SelectItem key={a.id} value={String(a.id)}>
                       {a.name}
@@ -420,7 +422,7 @@ export default function ExternalExpenseModal({
           )}
 
           <div className="space-y-2">
-            <Label htmlFor="ext-date">ວັນທີ *</Label>
+            <Label htmlFor="ext-date">{t.external.dateLabel}</Label>
             <Input
               id="ext-date"
               type="date"
@@ -432,7 +434,7 @@ export default function ExternalExpenseModal({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
-              <Label htmlFor="ext-amount">ຈຳນວນ *</Label>
+              <Label htmlFor="ext-amount">{t.external.amountLabel}</Label>
               <Input
                 id="ext-amount"
                 data-testid="input-external-amount"
@@ -445,7 +447,7 @@ export default function ExternalExpenseModal({
               />
             </div>
             <div className="space-y-2">
-              <Label>ສະກຸນເງິນ</Label>
+              <Label>{t.external.currencyLabel}</Label>
               <Select value={currency} onValueChange={applyCurrency}>
                 <SelectTrigger data-testid="select-external-currency">
                   <SelectValue />
@@ -463,7 +465,7 @@ export default function ExternalExpenseModal({
 
           {currency !== "LAK" && (
             <div className="space-y-2">
-              <Label htmlFor="ext-rate">ອັດຕາແລກປ່ຽນ (1 {currency} = ? ₭)</Label>
+              <Label htmlFor="ext-rate">{t.external.rateLabel(currency)}</Label>
               <Input
                 id="ext-rate"
                 data-testid="input-external-rate"
@@ -479,14 +481,14 @@ export default function ExternalExpenseModal({
                   data-testid="text-external-rate-warning"
                   className="text-xs text-destructive"
                 >
-                  ບໍ່ມີອັດຕາ {currency} — ກະລຸນາໃສ່ອັດຕາເອງ
+                  {t.external.noRateWarning(currency)}
                 </p>
               )}
             </div>
           )}
 
           <div className="rounded-xl bg-muted px-4 py-3 flex items-center justify-between">
-            <span className="text-sm text-muted-foreground">ລວມ (ກີບ)</span>
+            <span className="text-sm text-muted-foreground">{t.external.totalKip}</span>
             <span
               data-testid="text-external-amount-lak"
               className="text-lg font-bold"
@@ -496,14 +498,14 @@ export default function ExternalExpenseModal({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="ext-remark">ໝາຍເຫດ</Label>
+            <Label htmlFor="ext-remark">{t.external.remarkLabel}</Label>
             <Textarea
               id="ext-remark"
               data-testid="input-external-remark"
               value={remark}
               onChange={(e) => setRemark(e.target.value)}
               rows={2}
-              placeholder="(ບໍ່ບັງຄັບ)"
+              placeholder={t.external.remarkPlaceholder}
             />
           </div>
         </div>
@@ -520,7 +522,7 @@ export default function ExternalExpenseModal({
             ) : (
               <Save className="h-4 w-4" />
             )}
-            {isEdit ? "ບັນທຶກການແກ້ໄຂ" : "ບັນທຶກ"}
+            {isEdit ? t.external.saveExpenseEdit : t.external.save}
           </button>
         </DialogFooter>
       </DialogContent>

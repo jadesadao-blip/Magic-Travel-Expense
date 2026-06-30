@@ -2,6 +2,8 @@ import React from "react";
 import { Link, useLocation } from "wouter";
 import { useClerk } from "@clerk/react";
 import { Plane, LogOut } from "lucide-react";
+import { useI18n } from "@/i18n";
+import LanguageToggle from "@/components/LanguageToggle";
 
 interface ExternalLayoutProps {
   children: React.ReactNode;
@@ -10,6 +12,7 @@ interface ExternalLayoutProps {
 export default function ExternalLayout({ children }: ExternalLayoutProps) {
   const [location] = useLocation();
   const { signOut } = useClerk();
+  const { t } = useI18n();
 
   const isActive =
     location === "/external" || location.startsWith("/external/trips");
@@ -30,18 +33,19 @@ export default function ExternalLayout({ children }: ExternalLayoutProps) {
               }`}
             >
               <Plane className="h-4 w-4" />
-              ການເດີນທາງ
+              {t.external.brandNav}
             </span>
           </Link>
         </nav>
-        <div className="ml-auto flex items-center">
+        <div className="ml-auto flex items-center gap-2">
+          <LanguageToggle />
           <button
             onClick={() => signOut()}
             data-testid="button-external-signout"
             className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-primary transition-colors"
           >
             <LogOut className="h-4 w-4" />
-            <span className="hidden sm:inline">ອອກຈາກລະບົບ</span>
+            <span className="hidden sm:inline">{t.external.signOut}</span>
           </button>
         </div>
       </header>
