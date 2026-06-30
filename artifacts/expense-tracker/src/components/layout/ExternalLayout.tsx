@@ -18,7 +18,7 @@ export default function ExternalLayout({ children }: ExternalLayoutProps) {
     location === "/external" || location.startsWith("/external/trips");
 
   return (
-    <div className="relative min-h-[100dvh] flex flex-col bg-background">
+    <div className="relative min-h-[100dvh] flex flex-col">
       <header className="relative z-10 flex h-16 items-center px-4 md:px-8 border-b bg-card">
         <div className="flex items-center gap-2 text-primary font-bold text-xl">
           <img src="/logo.png" alt="MTE" className="h-8 w-8 rounded-lg" />

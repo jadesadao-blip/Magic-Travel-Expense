@@ -30,7 +30,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
   const handleToggleMobile = useCallback(() => setMobileOpen((prev) => !prev), []);
 
   return (
-    <div className="relative min-h-[100dvh] bg-background">
+    <div className="relative min-h-[100dvh]">
       <AdminSidebar
         collapsed={collapsed}
         mobileOpen={mobileOpen}
