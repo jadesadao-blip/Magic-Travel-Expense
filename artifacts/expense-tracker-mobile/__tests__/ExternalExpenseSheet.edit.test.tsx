@@ -390,6 +390,61 @@ describe("ExternalExpenseSheet — edit", () => {
     expect(mockOnClose).not.toHaveBeenCalled();
   });
 
+  it("warns and blocks the update when the expense's currency rate was removed", async () => {
+    // The expense is in THB, but the trip's rate list no longer carries THB
+    // (the owner removed it). Opening it for edit must surface the inline
+    // warning and block save until a real rate is re-entered — never keep the
+    // now-unvalidated saved rate or fall back to a silent 1:1.
+    let tree!: ReactTestRenderer;
+    act(() => {
+      tree = create(
+        <ExternalExpenseSheet
+          visible
+          tripId={7}
+          exchangeRates={[{ currency: "USD", rate: 21_000 }]}
+          activities={activities}
+          expense={existingExpense}
+          onClose={mockOnClose}
+        />,
+      );
+    });
+
+    // The inline warning is shown on open.
+    expect(
+      tree.root.findByProps({ testID: "external-rate-warning" }),
+    ).toBeTruthy();
+
+    await pressAsync(tree, "external-save-expense");
+
+    expect(mockShowAlert).toHaveBeenCalledWith(t.errorTitle, t.noRateWarning("THB"));
+    expect(mockUpdateExpense).not.toHaveBeenCalled();
+    expect(mockOnClose).not.toHaveBeenCalled();
+
+    // Re-entering a rate by hand clears the warning and lets the update through.
+    typeText(tree, "external-input-rate", "650");
+    expect(
+      tree.root.findAllByProps({ testID: "external-rate-warning" }),
+    ).toHaveLength(0);
+
+    await pressAsync(tree, "external-save-expense");
+
+    expect(mockUpdateExpense).toHaveBeenCalledTimes(1);
+    expect(mockUpdateExpense).toHaveBeenCalledWith({
+      expenseId: 201,
+      data: expect.objectContaining({ currency: "THB", exchangeRate: 650 }),
+    });
+  });
+
+  it("does not warn when editing an expense whose currency rate still exists", () => {
+    // existingExpense is THB and the default exchangeRates fixture carries THB,
+    // so no warning should appear on open.
+    const tree = renderSheet();
+
+    expect(
+      tree.root.findAllByProps({ testID: "external-rate-warning" }),
+    ).toHaveLength(0);
+  });
+
   it("surfaces the save-failed alert and keeps the sheet open when the update rejects", async () => {
     mockUpdateExpense.mockRejectedValueOnce(new Error("network down"));
     const tree = renderSheet();

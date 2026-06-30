@@ -150,6 +150,14 @@ export function ExternalExpenseSheet({
       // Mirror the seeded count into the ref so uploadAsset can read it
       // synchronously without relying on the state flush having occurred.
       hadAttachmentsOnOpen.current = seeded.length > 0;
+      // If the currency this expense was recorded in no longer has a configured
+      // rate on the trip (the owner removed it), warn and block save until the
+      // user re-enters a rate or corrects the currency — never let a foreign
+      // expense keep an unvalidated rate that can't be checked against the trip.
+      const savedRate = rateMap.get(expense.currency);
+      setNoRateWarning(
+        expense.currency !== "LAK" && !(savedRate != null && savedRate > 0),
+      );
     } else {
       setCategory("");
       setActivityId(null);
@@ -161,8 +169,9 @@ export function ExternalExpenseSheet({
       setRemark("");
       setAttachments([]);
       hadAttachmentsOnOpen.current = false;
+      setNoRateWarning(false);
     }
-    setNoRateWarning(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, expense]);
 
   function applyCurrency(next: string) {

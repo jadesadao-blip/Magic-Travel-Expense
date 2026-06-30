@@ -245,6 +245,95 @@ describe("ExternalExpenseModal — no-saved-rate guard", () => {
     });
   });
 
+  it("warns and blocks save when editing an expense whose currency rate was removed", async () => {
+    // The expense was recorded in THB, but the owner has since removed THB's
+    // rate from the trip — the modal now receives an empty rate list. Opening
+    // the expense for edit must surface the warning and block save until a real
+    // rate is re-entered, never silently keep the now-unvalidated saved rate.
+    const expense = {
+      id: 42,
+      activityId: null,
+      category: "Hotel",
+      expenseDate: "2026-06-20",
+      amountPaid: 100,
+      currency: "THB",
+      exchangeRate: 600,
+      remark: null,
+      attachments: [],
+    };
+    render(
+      <ExternalExpenseModal
+        tripId={7}
+        exchangeRates={[]}
+        activities={[]}
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        expense={expense as any}
+        open
+        onOpenChange={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByTestId("text-external-rate-warning"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("button-external-save-expense"));
+
+    await waitFor(() => {
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({ variant: "destructive" }),
+      );
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+
+    // Re-entering a rate by hand clears the warning and lets the edit through.
+    fireEvent.change(screen.getByTestId("input-external-rate"), {
+      target: { value: "21000" },
+    });
+    expect(
+      screen.queryByTestId("text-external-rate-warning"),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("button-external-save-expense"));
+
+    await waitFor(() => {
+      expect(mockUpdate).toHaveBeenCalledTimes(1);
+    });
+    expect(mockUpdate).toHaveBeenCalledWith({
+      expenseId: 42,
+      data: expect.objectContaining({ currency: "THB", exchangeRate: 21000 }),
+    });
+  });
+
+  it("does not warn when editing an expense whose currency rate still exists", async () => {
+    const expense = {
+      id: 43,
+      activityId: null,
+      category: "Hotel",
+      expenseDate: "2026-06-20",
+      amountPaid: 100,
+      currency: "THB",
+      exchangeRate: 600,
+      remark: null,
+      attachments: [],
+    };
+    render(
+      <ExternalExpenseModal
+        tripId={7}
+        exchangeRates={[{ currency: "THB", rate: 600 }]}
+        activities={[]}
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        expense={expense as any}
+        open
+        onOpenChange={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.queryByTestId("text-external-rate-warning"),
+    ).not.toBeInTheDocument();
+  });
+
   it("does not let an expense save at 1:1 when its rate was removed in the editor", async () => {
     // Models the post-removal state: the editor deleted THB's rate, so the
     // modal now receives an empty rate list. Picking THB must NOT slip through
