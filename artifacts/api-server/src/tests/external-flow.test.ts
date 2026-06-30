@@ -638,6 +638,47 @@ describe("external-user trip flow", () => {
       expect(res.status).toBe(400);
       expect(state.store.tripsTable).toHaveLength(0);
     });
+
+    it("creates a USD-budget trip with comma-formatted rate and persists activities in LAK", async () => {
+      // Mirrors the exact user scenario: USD budget, rate 22,000 (already
+      // parsed on the client to 22000), amounts pre-converted to LAK.
+      const body = {
+        tripName: "Workshop Visit",
+        destination: "Bangkok",
+        startDate: "2026-07-01",
+        endDate: "2026-07-05",
+        exchangeRates: [{ currency: "USD", rate: 22000 }],
+        activities: [
+          { name: "Transport", plannedAmount: 33_000_000 },   // 1,500 USD
+          { name: "Accommodation", plannedAmount: 66_000_000 }, // 3,000 USD
+          { name: "Meals", plannedAmount: 11_000_000 },        //   500 USD
+          { name: "Misc", plannedAmount: 4_400_000 },          //   200 USD
+        ],
+      };
+
+      const res = await request(app).post("/api/external/trips").send(body);
+
+      expect(res.status).toBe(200);
+      expect(typeof res.body.id).toBe("number");
+
+      const [trip] = state.store.tripsTable;
+      expect(trip.status).toBe("ACTIVE");
+      expect(trip.perDiemEnabled).toBe(false);
+      expect(trip.exchangeRates).toEqual([{ currency: "USD", rate: 22000 }]);
+
+      const activities = state.store.activitiesTable;
+      expect(activities).toHaveLength(4);
+      expect(activities.map((a: Row) => a.name)).toEqual([
+        "Transport",
+        "Accommodation",
+        "Meals",
+        "Misc",
+      ]);
+      expect(activities.map((a: Row) => a.plannedAmount)).toEqual([
+        33_000_000, 66_000_000, 11_000_000, 4_400_000,
+      ]);
+      expect(activities.every((a: Row) => a.dayNumber === null)).toBe(true);
+    });
   });
 
   // -------------------------------------------------------------------------

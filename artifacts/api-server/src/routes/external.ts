@@ -265,48 +265,56 @@ router.post(
     const data = parsed.data;
     const rates = data.exchangeRates ?? [];
 
-    const projectCode = data.destination
-      ? await generateTripCode(data.destination, new Date(data.startDate))
-      : null;
+    try {
+      const projectCode = data.destination
+        ? await generateTripCode(data.destination, new Date(data.startDate))
+        : null;
 
-    const [trip] = await db
-      .insert(tripsTable)
-      .values({
-        ownerId: req.appUser!.id,
-        tripName: data.tripName,
-        destination: data.destination ?? null,
-        projectCode,
-        startDate: toDateOnly(data.startDate),
-        endDate: toDateOnly(data.endDate),
-        baseCurrency: "LAK",
-        // External trips are immediately active: no draft/approval lifecycle.
-        status: "ACTIVE",
-        exchangeRates: rates,
-        // No employee model: no per-diem, no participants.
-        perDiemEnabled: false,
-        participants: null,
-      })
-      .returning();
+      const [trip] = await db
+        .insert(tripsTable)
+        .values({
+          ownerId: req.appUser!.id,
+          tripName: data.tripName,
+          destination: data.destination ?? null,
+          projectCode,
+          startDate: toDateOnly(data.startDate),
+          endDate: toDateOnly(data.endDate),
+          baseCurrency: "LAK",
+          // External trips are immediately active: no draft/approval lifecycle.
+          status: "ACTIVE",
+          exchangeRates: rates,
+          // No employee model: no per-diem, no participants.
+          perDiemEnabled: false,
+          participants: null,
+        })
+        .returning();
 
-    await db
-      .insert(tripCollaboratorsTable)
-      .values({ tripId: trip.id, userId: req.appUser!.id, role: "OWNER" })
-      .onConflictDoNothing();
+      await db
+        .insert(tripCollaboratorsTable)
+        .values({ tripId: trip.id, userId: req.appUser!.id, role: "OWNER" })
+        .onConflictDoNothing();
 
-    if (data.activities && data.activities.length > 0) {
-      await db.insert(activitiesTable).values(
-        data.activities
-          .filter((a) => a.name.trim().length > 0)
-          .map((a) => ({
-            tripId: trip.id,
-            name: a.name.trim(),
-            plannedAmount: a.plannedAmount ?? null,
-            dayNumber: a.dayNumber ?? null,
-          })),
+      const activityRows = (data.activities ?? [])
+        .filter((a) => a.name.trim().length > 0)
+        .map((a) => ({
+          tripId: trip.id,
+          name: a.name.trim(),
+          plannedAmount: a.plannedAmount ?? null,
+          dayNumber: a.dayNumber ?? null,
+        }));
+
+      if (activityRows.length > 0) {
+        await db.insert(activitiesTable).values(activityRows);
+      }
+
+      res.json(CreateExternalTripResponse.parse({ id: trip.id }));
+    } catch (err) {
+      req.log.error(
+        { err, body: req.body, userId: req.appUser?.id },
+        "POST /api/external/trips failed",
       );
+      res.status(500).json({ error: "Could not create trip" });
     }
-
-    res.json(CreateExternalTripResponse.parse({ id: trip.id }));
   },
 );
 

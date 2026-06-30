@@ -215,13 +215,9 @@ vi.mock("@workspace/db", () => {
 
         const tx = { select: dbSelect, update: txUpdate };
 
-        try {
-          await cb(tx);
-        } catch (err) {
-          // Rollback: staged writes discarded; state.expenseRows is unchanged
-          // because we never mutated it during the callback (staging only).
-          throw err;
-        }
+        // Any exception propagates out; staged writes are discarded and
+        // state.expenseRows is unchanged because we only staged, never committed.
+        await cb(tx);
 
         // Commit: apply staged writes to state.expenseRows and updateCalls.
         for (const w of staged) {
