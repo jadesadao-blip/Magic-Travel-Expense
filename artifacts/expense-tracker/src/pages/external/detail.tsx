@@ -138,6 +138,7 @@ export default function ExternalTripDetail() {
   );
   const [editName, setEditName] = useState("");
   const [editAmount, setEditAmount] = useState("");
+  const [editDayNumber, setEditDayNumber] = useState<number | null>(null);
 
   // Exchange rate editor state
   const [ratesDialogOpen, setRatesDialogOpen] = useState(false);
@@ -285,10 +286,11 @@ export default function ExternalTripDetail() {
     }
   }
 
-  function startEditActivity(id: number, name: string, amount: number | null) {
+  function startEditActivity(id: number, name: string, amount: number | null, dayNumber: number | null) {
     setEditingActivityId(id);
     setEditName(name);
     setEditAmount(amount != null ? String(amount) : "");
+    setEditDayNumber(dayNumber);
   }
 
   async function saveEditActivity(id: number) {
@@ -303,6 +305,7 @@ export default function ExternalTripDetail() {
             editAmount.trim() === ""
               ? null
               : Number(editAmount.replace(/,/g, "")),
+          dayNumber: editDayNumber,
         },
       });
       setEditingActivityId(null);
@@ -434,6 +437,8 @@ export default function ExternalTripDetail() {
 
   const useGroupedExpenses = expenseGroups.length > 0;
 
+  const tripLength = diffDays(trip.endDate, trip.startDate) + 1;
+
   function ActivityRow({ a }: { a: ExternalActivity }) {
     const isEditing = editingActivityId === a.id;
     const actOver = a.plannedAmount != null && a.actualLak > a.plannedAmount;
@@ -444,39 +449,67 @@ export default function ExternalTripDetail() {
         className="border-b border-border pb-3 last:border-0 last:pb-0 space-y-1.5"
       >
         {isEditing ? (
-          <div className="flex items-center gap-2">
-            <Input
-              value={editName}
-              onChange={(e) => setEditName(e.target.value)}
-              className="flex-1 h-9"
-            />
-            <div className="flex flex-col gap-0.5">
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
               <Input
-                value={editAmount}
-                onChange={(e) =>
-                  setEditAmount(e.target.value.replace(/[^0-9.]/g, ""))
-                }
-                placeholder={t.external.budgetPlaceholder}
-                inputMode="decimal"
-                className="w-24 h-9"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                className="flex-1 h-9"
               />
-              {isAmountStringInvalid(editAmount) && (
-                <p className="text-xs text-destructive px-1">{t.external.amountMustBePositive}</p>
-              )}
+              <div className="flex flex-col gap-0.5">
+                <Input
+                  value={editAmount}
+                  onChange={(e) =>
+                    setEditAmount(e.target.value.replace(/[^0-9.]/g, ""))
+                  }
+                  placeholder={t.external.budgetPlaceholder}
+                  inputMode="decimal"
+                  className="w-24 h-9"
+                />
+                {isAmountStringInvalid(editAmount) && (
+                  <p className="text-xs text-destructive px-1">{t.external.amountMustBePositive}</p>
+                )}
+              </div>
+              <button
+                onClick={() => saveEditActivity(a.id)}
+                disabled={isAmountStringInvalid(editAmount)}
+                className="h-8 w-8 flex items-center justify-center rounded-lg text-primary hover:bg-primary/10 disabled:opacity-40"
+              >
+                <Check className="h-4 w-4" />
+              </button>
+              <button
+                onClick={() => setEditingActivityId(null)}
+                className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:bg-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
-            <button
-              onClick={() => saveEditActivity(a.id)}
-              disabled={isAmountStringInvalid(editAmount)}
-              className="h-8 w-8 flex items-center justify-center rounded-lg text-primary hover:bg-primary/10 disabled:opacity-40"
-            >
-              <Check className="h-4 w-4" />
-            </button>
-            <button
-              onClick={() => setEditingActivityId(null)}
-              className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:bg-muted"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            {hasDaySplit && (
+              <div className="flex items-center gap-2 pl-0.5">
+                <span className="text-xs text-muted-foreground shrink-0">
+                  {t.external.dayPickerLabel}:
+                </span>
+                <select
+                  value={editDayNumber ?? ""}
+                  onChange={(e) =>
+                    setEditDayNumber(e.target.value === "" ? null : Number(e.target.value))
+                  }
+                  data-testid={`select-activity-day-${a.id}`}
+                  className="h-8 rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                >
+                  <option value="">{t.external.noDayOption}</option>
+                  {Array.from({ length: tripLength }, (_, i) => {
+                    const dn = i + 1;
+                    const dateStr = addDays(trip.startDate, i);
+                    return (
+                      <option key={dn} value={dn}>
+                        {t.external.daySection(dn, fmtDateShort(dateStr))}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            )}
           </div>
         ) : (
           <>
@@ -500,7 +533,7 @@ export default function ExternalTripDetail() {
                 <>
                   <button
                     onClick={() =>
-                      startEditActivity(a.id, a.name, a.plannedAmount)
+                      startEditActivity(a.id, a.name, a.plannedAmount, a.dayNumber ?? null)
                     }
                     data-testid={`button-edit-activity-${a.id}`}
                     className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted"

@@ -144,6 +144,8 @@ export const externalLo = {
   splitByDay: "ແຍກຕາມມື້ / Split by day",
   daySection: (n: number, date: string) => `ມື້ທີ ${n} — ${date}`,
   generalSection: "ທົ່ວໄປ / General",
+  dayPickerLabel: "ວັນ",
+  noDayOption: "ທົ່ວໄປ / General",
 
   // Expense grouping by day
   dayGroup: (n: number, date: string) => `ມື້ທີ ${n} · ${date}`,
@@ -310,6 +312,8 @@ export const externalEn: ExternalStrings = {
   splitByDay: "ແຍກຕາມມື້ / Split by day",
   daySection: (n: number, date: string) => `Day ${n} — ${date}`,
   generalSection: "General",
+  dayPickerLabel: "Day",
+  noDayOption: "General (no day)",
 
   // Expense grouping by day
   dayGroup: (n: number, date: string) => `Day ${n} · ${date}`,

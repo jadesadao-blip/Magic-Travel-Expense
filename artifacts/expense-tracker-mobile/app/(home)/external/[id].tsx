@@ -95,6 +95,7 @@ export default function ExternalTripDetail() {
   const [editingActivityId, setEditingActivityId] = useState<number | null>(null);
   const [editName, setEditName] = useState("");
   const [editAmount, setEditAmount] = useState("");
+  const [editDayNumber, setEditDayNumber] = useState<number | null>(null);
 
   // Exchange rate editor state
   const [ratesModalOpen, setRatesModalOpen] = useState(false);
@@ -253,10 +254,11 @@ export default function ExternalTripDetail() {
     }
   }
 
-  function startEditActivity(id: number, name: string, amount: number | null) {
+  function startEditActivity(id: number, name: string, amount: number | null, dayNumber: number | null) {
     setEditingActivityId(id);
     setEditName(name);
     setEditAmount(amount != null ? String(amount) : "");
+    setEditDayNumber(dayNumber);
   }
 
   async function saveEditActivity(id: number) {
@@ -269,6 +271,7 @@ export default function ExternalTripDetail() {
           name: editName.trim(),
           plannedAmount:
             editAmount.trim() === "" ? null : Number(editAmount.replace(/,/g, "")),
+          dayNumber: editDayNumber,
         },
       });
       setEditingActivityId(null);
@@ -358,6 +361,10 @@ export default function ExternalTripDetail() {
   }
   const sortedDayNumbers = Array.from(dayActivitiesMap.keys()).sort((a, b) => a - b);
 
+  const tripStart = trip.startDate.includes("T") ? trip.startDate.split("T")[0] : trip.startDate;
+  const tripEnd = trip.endDate.includes("T") ? trip.endDate.split("T")[0] : trip.endDate;
+  const tripLength = diffDays(tripEnd, tripStart) + 1;
+
   // Group expenses by day relative to trip start
   interface ExpenseGroup {
     label: string;
@@ -368,8 +375,6 @@ export default function ExternalTripDetail() {
   const otherExpenses: ExternalExpense[] = [];
 
   if (expenses.length > 0) {
-    const tripStart = trip.startDate.includes("T") ? trip.startDate.split("T")[0] : trip.startDate;
-    const tripEnd = trip.endDate.includes("T") ? trip.endDate.split("T")[0] : trip.endDate;
     const dayMap = new Map<number, ExternalExpense[]>();
     for (const e of expenses) {
       const rawDate = e.expenseDate.includes("T") ? e.expenseDate.split("T")[0] : e.expenseDate;
@@ -414,44 +419,83 @@ export default function ExternalTripDetail() {
     return (
       <View style={s.activityRow} testID={`external-activity-${a.id}`}>
         {isEditing ? (
-          <>
-            <TextInput
-              style={[s.input, { flex: 1, height: 40 }]}
-              value={editName}
-              onChangeText={setEditName}
-              testID={`external-edit-activity-name-${a.id}`}
-            />
-            <View>
+          <View style={{ flex: 1, gap: 8 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
               <TextInput
-                style={[s.input, { width: 80, height: 40 }]}
-                value={editAmount}
-                onChangeText={(v) => setEditAmount(v.replace(/[^0-9.]/g, ""))}
-                placeholder={t.budgetPlaceholder}
-                placeholderTextColor={colors.mutedForeground}
-                keyboardType="decimal-pad"
-                testID={`external-edit-activity-amount-${a.id}`}
+                style={[s.input, { flex: 1, height: 40 }]}
+                value={editName}
+                onChangeText={setEditName}
+                testID={`external-edit-activity-name-${a.id}`}
               />
-              {isAmountStringInvalid(editAmount) && (
-                <Text style={s.amountError}>{t.invalidBudget}</Text>
-              )}
+              <View>
+                <TextInput
+                  style={[s.input, { width: 80, height: 40 }]}
+                  value={editAmount}
+                  onChangeText={(v) => setEditAmount(v.replace(/[^0-9.]/g, ""))}
+                  placeholder={t.budgetPlaceholder}
+                  placeholderTextColor={colors.mutedForeground}
+                  keyboardType="decimal-pad"
+                  testID={`external-edit-activity-amount-${a.id}`}
+                />
+                {isAmountStringInvalid(editAmount) && (
+                  <Text style={s.amountError}>{t.invalidBudget}</Text>
+                )}
+              </View>
+              <Pressable
+                style={[s.iconAction, isAmountStringInvalid(editAmount) && { opacity: 0.4 }]}
+                onPress={() => saveEditActivity(a.id)}
+                hitSlop={6}
+                testID={`external-save-activity-${a.id}`}
+              >
+                <Feather name="check" size={18} color={colors.primary} />
+              </Pressable>
+              <Pressable
+                style={s.iconAction}
+                onPress={() => setEditingActivityId(null)}
+                hitSlop={6}
+                testID={`external-cancel-activity-${a.id}`}
+              >
+                <Feather name="x" size={18} color={colors.mutedForeground} />
+              </Pressable>
             </View>
-            <Pressable
-              style={[s.iconAction, isAmountStringInvalid(editAmount) && { opacity: 0.4 }]}
-              onPress={() => saveEditActivity(a.id)}
-              hitSlop={6}
-              testID={`external-save-activity-${a.id}`}
-            >
-              <Feather name="check" size={18} color={colors.primary} />
-            </Pressable>
-            <Pressable
-              style={s.iconAction}
-              onPress={() => setEditingActivityId(null)}
-              hitSlop={6}
-              testID={`external-cancel-activity-${a.id}`}
-            >
-              <Feather name="x" size={18} color={colors.mutedForeground} />
-            </Pressable>
-          </>
+            {hasDaySplit && (
+              <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+                <Text style={s.suggestLabel}>{t.dayPickerLabel}:</Text>
+                <Pressable
+                  style={[
+                    s.chip,
+                    editDayNumber === null && { backgroundColor: colors.primary, borderColor: colors.primary },
+                  ]}
+                  onPress={() => setEditDayNumber(null)}
+                  testID={`external-day-chip-none-${a.id}`}
+                >
+                  <Text style={[s.chipText, editDayNumber === null && { color: colors.primaryForeground }]}>
+                    {t.generalSection}
+                  </Text>
+                </Pressable>
+                {Array.from({ length: tripLength }, (_, i) => {
+                  const dn = i + 1;
+                  const dateStr = addDays(tripStart, i);
+                  const selected = editDayNumber === dn;
+                  return (
+                    <Pressable
+                      key={dn}
+                      style={[
+                        s.chip,
+                        selected && { backgroundColor: colors.primary, borderColor: colors.primary },
+                      ]}
+                      onPress={() => setEditDayNumber(dn)}
+                      testID={`external-day-chip-${dn}-${a.id}`}
+                    >
+                      <Text style={[s.chipText, selected && { color: colors.primaryForeground }]}>
+                        {t.daySection(dn, fmtDateShort(dateStr))}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+          </View>
         ) : (
           <View style={{ flex: 1, gap: 6 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -468,7 +512,7 @@ export default function ExternalTripDetail() {
                 <>
                   <Pressable
                     style={s.iconAction}
-                    onPress={() => startEditActivity(a.id, a.name, a.plannedAmount)}
+                    onPress={() => startEditActivity(a.id, a.name, a.plannedAmount, a.dayNumber ?? null)}
                     hitSlop={6}
                     testID={`external-edit-activity-${a.id}`}
                   >
