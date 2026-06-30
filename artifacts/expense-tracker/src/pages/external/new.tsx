@@ -552,6 +552,8 @@ export default function ExternalTripNew() {
                 onChange={(e) => {
                   setBudgetRate(e.target.value.replace(/[^0-9.,]/g, ""));
                   setBudgetRateLoggedAt(null);
+                  // Manual edit locks out any future live-rate overwrite.
+                  liveRatesAppliedRef.current = true;
                 }}
                 onBlur={() => setBudgetRate((v) => formatThousands(v))}
                 placeholder={t.external.ratePlaceholder}

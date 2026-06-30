@@ -1413,7 +1413,9 @@ export default function TripNew() {
                     const nextRates = [...exchangeRates];
                     nextRates[idx] = { ...nextRates[idx], rate: parseCurrencyInput(raw) };
                     setExchangeRates(nextRates);
-                    // Manual edit clears the log-source indicator
+                    // Manual edit locks out any future live-rate overwrite and
+                    // clears the log-source indicator for this row.
+                    liveRatesAppliedRef.current = true;
                     const nextLoggedAt = [...rateLoggedAt];
                     nextLoggedAt[idx] = null;
                     setRateLoggedAt(nextLoggedAt);
