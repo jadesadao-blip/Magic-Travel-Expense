@@ -384,11 +384,37 @@ export function autoAssignRooms(
 
 const TRIP_PREFILL_KEY = "trip_prefill";
 
+const DEFAULT_USD_RATE = 22000;
+
 const FALLBACK_RATES: ExchangeRate[] = [
-  { currency: "USD", rate: 22000 },
+  { currency: "USD", rate: DEFAULT_USD_RATE },
   { currency: "CNY", rate: 3000 },
   { currency: "VND", rate: 1 },
 ];
+
+// Ensure the USD row always carries a usable rate (defaulting to 22,000) so the
+// new-trip form is never blank, even when a saved rate set exists but its USD
+// entry is missing or blank/zero.
+function ensureUsdDefault(rates: ExchangeRate[]): ExchangeRate[] {
+  const usdIdx = rates.findIndex((r) => r.currency === "USD");
+  if (usdIdx === -1) {
+    return [{ currency: "USD", rate: DEFAULT_USD_RATE }, ...rates];
+  }
+  if (!(rates[usdIdx].rate > 0)) {
+    const next = [...rates];
+    next[usdIdx] = { ...next[usdIdx], rate: DEFAULT_USD_RATE };
+    return next;
+  }
+  return rates;
+}
+
+function initialExchangeRates(cachedUser: unknown): ExchangeRate[] {
+  const saved = (cachedUser as Record<string, unknown> | undefined)?.defaultExchangeRates;
+  if (Array.isArray(saved) && saved.length > 0) {
+    return ensureUsdDefault(saved as ExchangeRate[]);
+  }
+  return FALLBACK_RATES;
+}
 
 const LAO_PROVINCES = [
   "ນະຄອນຫຼວງວຽງຈັນ",
@@ -553,19 +579,14 @@ export default function TripNew() {
     staleTime: 5 * 60 * 1000,
   });
 
-  const [exchangeRates, setExchangeRates] = useState<ExchangeRate[]>(() => {
-    const saved = (cachedUser as unknown as Record<string, unknown>)?.defaultExchangeRates;
-    if (Array.isArray(saved) && saved.length > 0) return saved as ExchangeRate[];
-    return FALLBACK_RATES;
-  });
-  const [rawRateStrings, setRawRateStrings] = useState<string[]>(() => {
-    const saved = (cachedUser as unknown as Record<string, unknown>)?.defaultExchangeRates;
-    const initial: ExchangeRate[] =
-      Array.isArray(saved) && (saved as ExchangeRate[]).length > 0
-        ? (saved as ExchangeRate[])
-        : FALLBACK_RATES;
-    return initial.map((r) => (r.rate > 0 ? formatCurrencyDisplay(r.rate) : ""));
-  });
+  const [exchangeRates, setExchangeRates] = useState<ExchangeRate[]>(() =>
+    initialExchangeRates(cachedUser),
+  );
+  const [rawRateStrings, setRawRateStrings] = useState<string[]>(() =>
+    initialExchangeRates(cachedUser).map((r) =>
+      r.rate > 0 ? formatCurrencyDisplay(r.rate) : "",
+    ),
+  );
   const [prefillBanner, setPrefillBanner] = useState("");
   const [prefillApplied, setPrefillApplied] = useState(false);
   const [editTripId, setEditTripId] = useState<number | null>(null);
