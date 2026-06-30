@@ -37,6 +37,13 @@ import { describeMetroOnly } from "./helpers";
 const MOCK_TRIP_ID = 9902;
 const MOCK_EXPENSE_ID = 101;
 
+/**
+ * Second fixture trip: no expenses, so removing the USD rate fires NO
+ * confirmation dialog and the removal is applied immediately. Used to test
+ * that the Save button stays enabled when the rate list becomes empty.
+ */
+const MOCK_TRIP_ID_EMPTY = 9903;
+
 const MOCK_USER = {
   id: 2,
   clerkId: "user_mock_removal",
@@ -123,6 +130,71 @@ async function installMocks(
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({ id: MOCK_TRIP_ID }),
+      });
+    } else {
+      route.continue();
+    }
+  });
+
+  await page.route("**/api/external/trips", (route) => {
+    if (route.request().method() === "GET") {
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([]),
+      });
+    } else {
+      route.continue();
+    }
+  });
+}
+
+const MOCK_TRIP_EMPTY_RESPONSE = {
+  trip: {
+    id: MOCK_TRIP_ID_EMPTY,
+    tripName: "Empty Expenses Rate Removal Trip",
+    destination: "Tokyo",
+    startDate: "2026-08-01",
+    endDate: "2026-08-05",
+    baseCurrency: "LAK",
+    exchangeRates: [{ currency: "USD", rate: 18500 }],
+    permission: "EDIT",
+    isOwner: true,
+  },
+  activities: [],
+  expenses: [],
+  summary: {
+    plannedTotal: 0,
+    actualTotal: 0,
+    byActivity: [],
+    byCategory: [],
+  },
+};
+
+async function installEmptyMocks(
+  page: import("@playwright/test").Page,
+): Promise<void> {
+  await page.route("**/api/users/me", (route) => {
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(MOCK_USER),
+    });
+  });
+
+  await page.route(`**/api/external/trips/${MOCK_TRIP_ID_EMPTY}`, (route) => {
+    const method = route.request().method();
+    if (method === "GET") {
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(MOCK_TRIP_EMPTY_RESPONSE),
+      });
+    } else if (method === "PATCH" || method === "PUT") {
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ id: MOCK_TRIP_ID_EMPTY }),
       });
     } else {
       route.continue();
@@ -233,5 +305,85 @@ describeMetroOnly("Rate-removal confirmation — mobile", (_ctx) => {
     await page.getByTestId(`external-edit-expense-${MOCK_EXPENSE_ID}`).click();
 
     await expect(page.getByTestId("external-rate-warning")).toBeVisible({ timeout: 5_000 });
+  });
+});
+
+describeMetroOnly("Empty-rates save — mobile", (_ctx) => {
+  /**
+   * Core regression guard for the task: when ALL rates are removed (no
+   * confirmation dialog because the trip has no expenses in that currency),
+   * the Save button must remain ENABLED — `hasInvalidRate` is false for an
+   * empty list because Array.prototype.some() on [] always returns false.
+   */
+  test("removing the last rate (no expenses) keeps the Save button enabled", async ({
+    page,
+  }) => {
+    await installEmptyMocks(page);
+
+    await page.goto(`/external/${MOCK_TRIP_ID_EMPTY}`, {
+      waitUntil: "domcontentloaded",
+    });
+
+    await expect(
+      page.getByText(MOCK_TRIP_EMPTY_RESPONSE.trip.tripName),
+    ).toBeVisible({ timeout: 15_000 });
+
+    await page.getByTestId("external-edit-rates-btn").click();
+
+    const rateInput = page.getByTestId("external-rate-input-USD");
+    await expect(rateInput).toBeVisible({ timeout: 5_000 });
+
+    const saveBtn = page.getByTestId("external-save-rates");
+    await expect(saveBtn).not.toBeDisabled();
+
+    await page.getByTestId("external-remove-rate-USD").click();
+
+    await expect(rateInput).toBeHidden({ timeout: 3_000 });
+
+    await expect(saveBtn).not.toBeDisabled({ timeout: 3_000 });
+  });
+
+  /**
+   * Verifies that saving an empty rate list sends `{ exchangeRates: [] }` in
+   * the PATCH body and that the modal closes on a 200 response.
+   */
+  test("saving with an empty rate list sends exchangeRates:[] and closes the modal", async ({
+    page,
+  }) => {
+    await installEmptyMocks(page);
+
+    await page.goto(`/external/${MOCK_TRIP_ID_EMPTY}`, {
+      waitUntil: "domcontentloaded",
+    });
+
+    await expect(
+      page.getByText(MOCK_TRIP_EMPTY_RESPONSE.trip.tripName),
+    ).toBeVisible({ timeout: 15_000 });
+
+    await page.getByTestId("external-edit-rates-btn").click();
+
+    const rateInput = page.getByTestId("external-rate-input-USD");
+    await expect(rateInput).toBeVisible({ timeout: 5_000 });
+
+    const patchBodyPromise = page.waitForRequest(
+      (req) =>
+        req.url().includes(`/api/external/trips/${MOCK_TRIP_ID_EMPTY}`) &&
+        (req.method() === "PATCH" || req.method() === "PUT"),
+    );
+
+    await page.getByTestId("external-remove-rate-USD").click();
+    await expect(rateInput).toBeHidden({ timeout: 3_000 });
+
+    await page.getByTestId("external-save-rates").click();
+
+    const patchRequest = await patchBodyPromise;
+    const body = JSON.parse(patchRequest.postData() ?? "{}") as {
+      exchangeRates?: unknown;
+    };
+    expect(body).toMatchObject({ exchangeRates: [] });
+
+    await expect(page.getByTestId("external-save-rates")).toBeHidden({
+      timeout: 5_000,
+    });
   });
 });
