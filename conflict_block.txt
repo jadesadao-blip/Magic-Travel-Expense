@@ -1,0 +1,78 @@
+        {/* Add activity inline */}
+        {canEdit && (
+<<<<<<< HEAD
+          <div className="space-y-3 pt-2 border-t border-border">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground mb-2">
+                {t.external.activitySuggestionsLabel}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {t.external.activitySuggestions.map((sug) => (
+                  <button
+                    key={sug.key}
+                    type="button"
+                    onClick={() => applySuggestion(sug.key, sug.label)}
+                    data-testid={`chip-activity-suggestion-detail-${sug.key}`}
+                    className="inline-flex items-center rounded-full border border-border bg-muted/50 px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted hover:border-primary/40 active:scale-95 transition-all"
+                  >
+                    {sug.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <Input
+                ref={newActivityNameRef}
+                data-testid="input-new-activity-name"
+                value={newActivityName}
+                onChange={(e) => setNewActivityName(e.target.value)}
+                placeholder={t.external.addActivityPlaceholder}
+                className="flex-1 h-9"
+              />
+              <div className="flex flex-col gap-0.5">
+                <Input
+                  data-testid="input-new-activity-amount"
+                  value={newActivityAmount}
+                  onChange={(e) =>
+                    setNewActivityAmount(e.target.value.replace(/[^0-9.]/g, ""))
+                  }
+                  placeholder={t.external.budgetPlaceholder}
+                  inputMode="decimal"
+                  className="w-24 h-9"
+                />
+                {isAmountStringInvalid(newActivityAmount) && (
+                  <p className="text-xs text-destructive px-1">{t.external.amountMustBePositive}</p>
+                )}
+              </div>
+              <button
+                onClick={handleAddActivity}
+                disabled={createActivity.isPending || isAmountStringInvalid(newActivityAmount)}
+                data-testid="button-add-activity"
+                className="h-9 px-3 rounded-lg bg-primary text-primary-foreground font-medium text-sm flex items-center gap-1 disabled:opacity-50"
+              >
+                <Plus className="h-4 w-4" />
+              </button>
+=======
+        <div className="space-y-3 pt-2 border-t border-border">
+          <div>
+            <p className="text-xs font-medium text-muted-foreground mb-2">
+              {t.external.activitySuggestionsLabel}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {t.external.activitySuggestions.map((sug) => (
+                <button
+                  key={sug.key}
+                  type="button"
+                  onClick={() => applySuggestion(sug.key, sug.label)}
+                  disabled={createActivity.isPending}
+                  data-testid={`chip-activity-suggestion-detail-${sug.key}`}
+                  className="inline-flex items-center rounded-full border border-border bg-muted/50 px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted hover:border-primary/40 active:scale-95 transition-all disabled:opacity-50 disabled:pointer-events-none"
+                >
+                  {sug.label}
+                </button>
+              ))}
+>>>>>>> 8d86273a (Prevent duplicate activity submissions by disabling chips during processing)
+            </div>
+          </div>
+        )}
+      </div>

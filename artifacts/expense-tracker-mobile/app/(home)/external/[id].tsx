@@ -236,7 +236,7 @@ export default function ExternalTripDetail() {
     }
   }
 
-  function applySuggestion(key: string, label: string) {
+  async function applySuggestion(key: string, label: string) {
     if (key === "other") {
       setNewActivityName("");
       requestAnimationFrame(() => newActivityNameRef.current?.focus());
@@ -249,8 +249,12 @@ export default function ExternalTripDetail() {
       showAlert(t.errorTitle, t.activityAlreadyExists);
       return;
     }
-    setNewActivityName(label);
-    requestAnimationFrame(() => newActivityNameRef.current?.focus());
+    try {
+      await createActivity({ tripId, data: { name: label, plannedAmount: null } });
+      await refresh();
+    } catch {
+      showAlert(t.errorTitle, t.addFailed);
+    }
   }
 
   async function handleAddActivity() {
@@ -726,66 +730,67 @@ export default function ExternalTripDetail() {
 
           {/* Add activity inline */}
           {canEdit && (
-            <View style={{ gap: 10, marginTop: 8 }}>
-              <View style={{ gap: 6 }}>
-                <Text style={s.suggestLabel}>{t.activitySuggestionsLabel}</Text>
-                <View style={s.chipWrap}>
-                  {t.activitySuggestions.map((sug) => (
-                    <Pressable
-                      key={sug.key}
-                      style={({ pressed }) => [s.chip, pressed && { opacity: 0.6 }]}
-                      onPress={() => applySuggestion(sug.key, sug.label)}
-                      testID={`external-activity-suggestion-detail-${sug.key}`}
-                    >
-                      <Text style={s.chipText}>{sug.label}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
-              <View style={s.addActivityRow}>
-                <TextInput
-                  ref={newActivityNameRef}
-                  style={[s.input, { flex: 1, height: 42 }]}
-                  value={newActivityName}
-                  onChangeText={setNewActivityName}
-                  placeholder={t.addActivityPlaceholder}
-                  placeholderTextColor={colors.mutedForeground}
-                  testID="external-new-activity-name"
-                />
-                <View>
-                  <TextInput
-                    style={[s.input, { width: 80, height: 42 }]}
-                    value={newActivityAmount}
-                    onChangeText={(v) => setNewActivityAmount(v.replace(/[^0-9.]/g, ""))}
-                    placeholder={t.budgetPlaceholder}
-                    placeholderTextColor={colors.mutedForeground}
-                    keyboardType="decimal-pad"
-                    testID="external-new-activity-amount"
-                  />
-                  {isAmountStringInvalid(newActivityAmount) && (
-                    <Text style={s.amountError}>{t.invalidBudget}</Text>
-                  )}
-                </View>
-                <Pressable
-                  style={({ pressed }) => [
-                    s.addActivityBtn,
-                    pressed && { opacity: 0.85 },
-                    (addingActivity || isAmountStringInvalid(newActivityAmount)) && { opacity: 0.5 },
-                  ]}
-                  onPress={handleAddActivity}
-                  disabled={addingActivity || isAmountStringInvalid(newActivityAmount)}
-                  testID="external-add-activity"
-                >
-                  <Feather name="plus" size={18} color={colors.primaryForeground} />
-                </Pressable>
+          <View style={{ gap: 10, marginTop: 8 }}>
+            <View style={{ gap: 6 }}>
+              <Text style={s.suggestLabel}>{t.activitySuggestionsLabel}</Text>
+              <View style={s.chipWrap}>
+                {t.activitySuggestions.map((sug) => (
+                  <Pressable
+                    key={sug.key}
+                    style={({ pressed }) => [s.chip, (pressed || addingActivity) && { opacity: 0.6 }]}
+                    onPress={() => applySuggestion(sug.key, sug.label)}
+                    disabled={addingActivity}
+                    testID={`external-activity-suggestion-detail-${sug.key}`}
+                  >
+                    <Text style={s.chipText}>{sug.label}</Text>
+                  </Pressable>
+                ))}
               </View>
             </View>
-          )}
-        </View>
+            <View style={s.addActivityRow}>
+              <TextInput
+                ref={newActivityNameRef}
+                style={[s.input, { flex: 1, height: 42 }]}
+                value={newActivityName}
+                onChangeText={setNewActivityName}
+                placeholder={t.addActivityPlaceholder}
+                placeholderTextColor={colors.mutedForeground}
+                testID="external-new-activity-name"
+              />
+              <View>
+                <TextInput
+                  style={[s.input, { width: 80, height: 42 }]}
+                  value={newActivityAmount}
+                  onChangeText={(v) => setNewActivityAmount(v.replace(/[^0-9.]/g, ""))}
+                  placeholder={t.budgetPlaceholder}
+                  placeholderTextColor={colors.mutedForeground}
+                  keyboardType="decimal-pad"
+                  testID="external-new-activity-amount"
+                />
+                {isAmountStringInvalid(newActivityAmount) && (
+                  <Text style={s.amountError}>{t.invalidBudget}</Text>
+                )}
+              </View>
+              <Pressable
+                style={({ pressed }) => [
+                  s.addActivityBtn,
+                  pressed && { opacity: 0.85 },
+                  (addingActivity || isAmountStringInvalid(newActivityAmount)) && { opacity: 0.5 },
+                ]}
+                onPress={handleAddActivity}
+                disabled={addingActivity || isAmountStringInvalid(newActivityAmount)}
+                testID="external-add-activity"
+              >
+                <Feather name="plus" size={18} color={colors.primaryForeground} />
+              </Pressable>
+            </View>
+          </View>
+        )}
+      </View>
 
-        {/* Expenses */}
-        <View style={s.card}>
-          <Text style={s.cardTitle}>{t.expensesTitle(expenses.length)}</Text>
+      {/* Expenses */}
+      <View style={s.card}>
+        <Text style={s.cardTitle}>{t.expensesTitle(expenses.length)}</Text>
           {expenses.length === 0 ? (
             <Text style={s.muted}>{t.noExpenses}</Text>
           ) : useGroupedExpenses ? (

@@ -240,7 +240,7 @@ export default function ExternalTripDetail() {
     }
   }
 
-  function applySuggestion(key: string, label: string) {
+  async function applySuggestion(key: string, label: string) {
     if (key === "other") {
       setNewActivityName("");
       requestAnimationFrame(() => newActivityNameRef.current?.focus());
@@ -253,8 +253,15 @@ export default function ExternalTripDetail() {
       toast({ title: t.external.activityAlreadyExists });
       return;
     }
-    setNewActivityName(label);
-    requestAnimationFrame(() => newActivityNameRef.current?.focus());
+    try {
+      await createActivity.mutateAsync({
+        tripId,
+        data: { name: label, plannedAmount: null },
+      });
+      await refresh();
+    } catch {
+      toast({ variant: "destructive", title: t.external.addFail });
+    }
   }
 
   async function handleAddActivity() {
@@ -766,8 +773,9 @@ export default function ExternalTripDetail() {
                     key={sug.key}
                     type="button"
                     onClick={() => applySuggestion(sug.key, sug.label)}
+                    disabled={createActivity.isPending}
                     data-testid={`chip-activity-suggestion-detail-${sug.key}`}
-                    className="inline-flex items-center rounded-full border border-border bg-muted/50 px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted hover:border-primary/40 active:scale-95 transition-all"
+                    className="inline-flex items-center rounded-full border border-border bg-muted/50 px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted hover:border-primary/40 active:scale-95 transition-all disabled:opacity-50 disabled:pointer-events-none"
                   >
                     {sug.label}
                   </button>
