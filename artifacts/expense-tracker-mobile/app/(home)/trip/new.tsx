@@ -1,10 +1,11 @@
 import {
   useCreateTrip,
   useListTemplates,
+  useUpdateCurrentUser,
   getListTripsQueryKey,
+  getGetCurrentUserQueryKey,
   BASE_CURRENCIES,
   EXCHANGE_RATE_CURRENCIES,
-  getGetCurrentUserQueryKey,
 } from "@workspace/api-client-react";
 import type { CategoryInput, ExchangeRate, CurrentUser } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
@@ -65,6 +66,7 @@ export default function NewTripScreen() {
 
   const { data: templates } = useListTemplates();
   const { mutateAsync: createTrip, isPending } = useCreateTrip();
+  const { mutateAsync: updateUser } = useUpdateCurrentUser();
 
   const [step, setStep] = useState<Step>("form");
   const [name, setName] = useState("");
@@ -216,6 +218,15 @@ export default function NewTripScreen() {
           exchangeRates: validRates.length > 0 ? validRates : undefined,
         },
       });
+      if (validRates.length > 0) {
+        try {
+          const updatedUser = await updateUser({ data: { defaultExchangeRates: validRates } });
+          queryClient.setQueryData(getGetCurrentUserQueryKey(), updatedUser);
+          queryClient.invalidateQueries({ queryKey: getGetCurrentUserQueryKey() });
+        } catch {
+          // Profile update is best-effort; don't block trip navigation on failure.
+        }
+      }
       queryClient.invalidateQueries({ queryKey: getListTripsQueryKey() });
       router.replace(`/(home)/trip/${trip.id}` as never);
     } catch (_e) {

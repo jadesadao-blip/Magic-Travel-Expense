@@ -879,6 +879,10 @@ components:
         role:
           type: string
           enum: [EMPLOYEE, PRESIDENT, FINANCE, ADMIN, SUPER_ADMIN]
+        defaultExchangeRates:
+          type: ["array", "null"]
+          items:
+            $ref: "#/components/schemas/ExchangeRate"
 
     ExchangeRate:
       type: object

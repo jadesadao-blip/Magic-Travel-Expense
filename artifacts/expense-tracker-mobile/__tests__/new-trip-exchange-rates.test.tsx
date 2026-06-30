@@ -23,7 +23,9 @@
 // ── mock variables ─────────────────────────────────────────────────────────────
 
 const mockCreateTrip = jest.fn().mockResolvedValue({ id: 99 });
+const mockUpdateUser = jest.fn().mockResolvedValue({ id: 1, fullName: "Test User" });
 const mockInvalidateQueries = jest.fn().mockResolvedValue(undefined);
+const mockSetQueryData = jest.fn();
 const mockReplace = jest.fn();
 const mockShowAlert = jest.fn();
 
@@ -35,6 +37,7 @@ const mockGetQueryData = jest.fn((_key: unknown) => mockCachedUser);
 jest.mock("@workspace/api-client-react", () => ({
   useCreateTrip: () => ({ mutateAsync: mockCreateTrip, isPending: false }),
   useListTemplates: () => ({ data: [] }),
+  useUpdateCurrentUser: () => ({ mutateAsync: mockUpdateUser }),
   BASE_CURRENCIES: ["LAK", "USD", "CNY", "VND", "THB", "EUR", "JPY", "KRW", "SGD"],
   EXCHANGE_RATE_CURRENCIES: ["USD", "CNY", "VND", "THB", "EUR", "JPY", "KRW", "SGD"],
   getGetCurrentUserQueryKey: () => ["current-user"],
@@ -44,6 +47,7 @@ jest.mock("@workspace/api-client-react", () => ({
 jest.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({
     getQueryData: mockGetQueryData,
+    setQueryData: mockSetQueryData,
     invalidateQueries: mockInvalidateQueries,
   }),
 }));
@@ -319,5 +323,79 @@ describe("NewTripScreen — ensureUsdDefault from cachedUser.defaultExchangeRate
         }),
       }),
     );
+  });
+});
+
+describe("NewTripScreen — exchange rates persisted to user profile after trip creation", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockCachedUser = undefined;
+  });
+
+  it("calls updateUser with the valid exchange rates after createTrip succeeds", async () => {
+    const tree = renderNew();
+    fillRequiredFields(tree);
+
+    typeText(tree, "rate-input-USD", "24000");
+
+    await pressAsync(tree, "new-trip-submit");
+
+    expect(mockUpdateUser).toHaveBeenCalledTimes(1);
+    expect(mockUpdateUser).toHaveBeenCalledWith({
+      data: { defaultExchangeRates: [{ currency: "USD", rate: 24000 }] },
+    });
+  });
+
+  it("writes the updateUser response into the query cache so subsequent opens pick it up", async () => {
+    const updatedUser = {
+      id: 1,
+      fullName: "Test User",
+      defaultExchangeRates: [{ currency: "USD", rate: 24000 }],
+    };
+    mockUpdateUser.mockResolvedValueOnce(updatedUser);
+
+    const tree = renderNew();
+    fillRequiredFields(tree);
+
+    await pressAsync(tree, "new-trip-submit");
+
+    expect(mockSetQueryData).toHaveBeenCalledWith(
+      ["current-user"],
+      updatedUser,
+    );
+  });
+
+  it("does not call updateUser when all exchange rate rows are removed", async () => {
+    const tree = renderNew();
+    fillRequiredFields(tree);
+
+    press(tree, "rate-remove-USD");
+
+    await pressAsync(tree, "new-trip-submit");
+
+    expect(mockUpdateUser).not.toHaveBeenCalled();
+  });
+
+  it("does not call updateUser when rate inputs are all cleared to 0", async () => {
+    const tree = renderNew();
+    fillRequiredFields(tree);
+
+    typeText(tree, "rate-input-USD", "");
+
+    await pressAsync(tree, "new-trip-submit");
+
+    expect(mockUpdateUser).not.toHaveBeenCalled();
+  });
+
+  it("still navigates to the new trip even if updateUser throws", async () => {
+    mockUpdateUser.mockRejectedValueOnce(new Error("network error"));
+
+    const tree = renderNew();
+    fillRequiredFields(tree);
+
+    await pressAsync(tree, "new-trip-submit");
+
+    expect(mockReplace).toHaveBeenCalledWith("/(home)/trip/99");
+    expect(mockShowAlert).not.toHaveBeenCalled();
   });
 });

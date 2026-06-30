@@ -107,6 +107,7 @@ export interface UserUpdate {
   languagePreference?: string;
   role?: UserUpdateRole;
   gender?: string;
+  defaultExchangeRates?: ExchangeRate[] | null;
 }
 
 export interface TemplateCategory {

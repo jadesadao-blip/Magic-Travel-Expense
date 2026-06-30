@@ -68,7 +68,11 @@ export const UpdateCurrentUserBody = zod.object({
   "avatarUrl": zod.string().optional(),
   "languagePreference": zod.string().optional(),
   "gender": zod.enum(['MALE', 'FEMALE', 'UNSPECIFIED']).optional(),
-  "role": zod.enum(['EMPLOYEE', 'PRESIDENT', 'FINANCE', 'ADMIN', 'SUPER_ADMIN']).optional()
+  "role": zod.enum(['EMPLOYEE', 'PRESIDENT', 'FINANCE', 'ADMIN', 'SUPER_ADMIN']).optional(),
+  "defaultExchangeRates": zod.array(zod.object({
+  "currency": zod.string().min(1),
+  "rate": zod.number()
+})).nullish()
 })
 
 
