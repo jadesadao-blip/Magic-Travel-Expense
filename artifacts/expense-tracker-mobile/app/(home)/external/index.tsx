@@ -16,29 +16,7 @@ import { showConfirm } from "@/utils/alert";
 import { useColors } from "@/hooks/useColors";
 import { parseLocalDate } from "@/utils/date";
 import { useI18n } from "@/i18n";
-
-const DESTINATION_EMOJI: Record<string, string> = {
-  "ກຳປູເຈຍ (Cambodia)": "🇰🇭",
-  "ໄທ (Thailand)": "🇹🇭",
-  "ຫວຽດນາມ (Vietnam)": "🇻🇳",
-  "ມຽນມາ (Myanmar)": "🇲🇲",
-  "ຈີນ/ຮົງກົງ (China/HK)": "🇨🇳",
-  "ມາເລເຊຍ/ອິນໂດ (Malaysia/Indonesia)": "🇲🇾",
-  "ສິງກະໂປ (Singapore)": "🇸🇬",
-  "ອິນເດຍ (India)": "🇮🇳",
-  "ຍີ່ປຸ່ນ (Japan)": "🇯🇵",
-  "ເກົາຫຼີໃຕ້ (South Korea)": "🇰🇷",
-  "ອາເມລິກາ (America)": "🇺🇸",
-  "ອົດສະຕຣາລີ/NZ (Australia/NZ)": "🇦🇺",
-  "ຢູໂລບ (Europe)": "🇪🇺",
-  "ລັດເຊຍ (Russia)": "🇷🇺",
-  "ອັງກິດ (United Kingdom)": "🇬🇧",
-  "ສະຫະລັດອາລັບເອມິເລດ (UAE)": "🇦🇪",
-};
-
-function getDestinationEmoji(destination: string): string {
-  return DESTINATION_EMOJI[destination] ?? "";
-}
+import { getDestinationEmoji } from "@/constants/destinations";
 
 function fmtLak(n: number): string {
   return `₭${Math.round(n).toLocaleString("en-US")}`;
