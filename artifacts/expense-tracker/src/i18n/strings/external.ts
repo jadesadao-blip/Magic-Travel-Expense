@@ -51,6 +51,8 @@ export const externalLo = {
   validateDates: "ກະລຸນາເລືອກວັນທີ",
   createSuccess: "ສ້າງການເດີນທາງສຳເລັດ",
   createFail: "ສ້າງບໍ່ສຳເລັດ",
+  totalBudgetLabel: "ຍອດລວມງົບປະມານ",
+  approxKip: (amount: string) => `≈ ₭${amount}`,
 
   // Detail
   notFound: "ບໍ່ພົບການເດີນທາງ",
@@ -233,6 +235,8 @@ export const externalEn: ExternalStrings = {
   validateDates: "Please select the dates",
   createSuccess: "Trip created successfully",
   createFail: "Could not create",
+  totalBudgetLabel: "Total budget",
+  approxKip: (amount: string) => `≈ ₭${amount}`,
 
   // Detail
   notFound: "Trip not found",

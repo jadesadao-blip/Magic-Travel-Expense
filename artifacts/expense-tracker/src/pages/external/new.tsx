@@ -274,6 +274,13 @@ export default function ExternalTripNew() {
     }
   }
 
+  const rateNum = isForeign ? Number(budgetRate.replace(/,/g, "")) : 1;
+  const totalInCurrency = activities.reduce((sum, a) => {
+    const n = parseFloat(a.plannedAmount.replace(/,/g, ""));
+    return sum + (Number.isFinite(n) && n > 0 ? n : 0);
+  }, 0);
+  const totalInKip = totalInCurrency * (Number.isFinite(rateNum) && rateNum > 0 ? rateNum : 1);
+
   const dayActivitiesByDay: Map<number, { row: ActivityRow; idx: number }[]> = new Map();
   const generalActivities: { row: ActivityRow; idx: number }[] = [];
   activities.forEach((row, idx) => {
@@ -660,6 +667,30 @@ export default function ExternalTripNew() {
               ))}
             </div>
           </>
+        )}
+
+        {/* Running budget total */}
+        {totalInCurrency > 0 && (
+          <div
+            data-testid="budget-total-row"
+            className="flex items-center justify-between rounded-lg bg-muted/60 px-3 py-2 text-sm font-medium"
+          >
+            <span className="text-muted-foreground">{t.external.totalBudgetLabel}</span>
+            <span className="flex items-center gap-2 text-foreground">
+              {!isForeign ? (
+                <span>₭{formatThousands(String(Math.round(totalInCurrency)))}</span>
+              ) : (
+                <>
+                  <span>{formatThousands(String(totalInCurrency))} {budgetCurrency}</span>
+                  {Number.isFinite(rateNum) && rateNum > 0 && (
+                    <span className="text-muted-foreground">
+                      {t.external.approxKip(formatThousands(String(Math.round(totalInKip))))}
+                    </span>
+                  )}
+                </>
+              )}
+            </span>
+          </div>
         )}
       </div>
 
