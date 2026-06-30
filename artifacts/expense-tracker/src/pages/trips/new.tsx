@@ -1302,7 +1302,12 @@ export default function TripNew() {
                 size="sm"
                 data-testid="button-add-rate"
                 onClick={() => {
-                  const defaultRate = FALLBACK_RATES.find((r) => r.currency === "USD")?.rate ?? 0;
+                  const liveMap = new Map((liveLogRates ?? []).map((r) => [r.currency, r.rate]));
+                  const liveUsd = liveMap.get("USD");
+                  const defaultRate =
+                    liveUsd && liveUsd > 0
+                      ? liveUsd
+                      : (FALLBACK_RATES.find((r) => r.currency === "USD")?.rate ?? 0);
                   setExchangeRates([...exchangeRates, { currency: "USD", rate: defaultRate }]);
                   setRawRateStrings([...rawRateStrings, defaultRate > 0 ? formatCurrencyDisplay(defaultRate) : ""]);
                 }}
@@ -1325,23 +1330,27 @@ export default function TripNew() {
                   value={rate.currency}
                   onValueChange={(v) => {
                     const next = [...exchangeRates];
+                    const liveMap = new Map((liveLogRates ?? []).map((r) => [r.currency, r.rate]));
+                    const liveRate = liveMap.get(v);
                     const fallback = FALLBACK_RATES.find((r) => r.currency === v);
-                    // When switching currency, apply the fallback rate if one
-                    // exists — mirrors the external form's DEFAULT_RATES logic.
-                    // If the current raw string is not one of the default values
-                    // (user typed something custom), preserve it instead.
+                    // Prefer the live log rate, then the static fallback.
+                    const candidateRate =
+                      liveRate && liveRate > 0 ? liveRate : fallback?.rate;
+                    // When switching currency, apply the candidate rate if one
+                    // exists — but only if the field is empty or still holds an
+                    // auto-seeded value (i.e. the user hasn't typed something custom).
                     const currentRaw = rawRateStrings[idx] ?? "";
-                    const isDefaultValue = FALLBACK_RATES.some(
-                      (r) => currentRaw === formatCurrencyDisplay(r.rate),
-                    );
+                    const isDefaultValue =
+                      FALLBACK_RATES.some((r) => currentRaw === formatCurrencyDisplay(r.rate)) ||
+                      (liveLogRates ?? []).some((r) => currentRaw === formatCurrencyDisplay(r.rate));
                     const currentRateIsEmpty = !(next[idx].rate > 0);
-                    const shouldPrefill = fallback && (currentRateIsEmpty || isDefaultValue);
-                    const newRate = shouldPrefill ? fallback.rate : next[idx].rate;
+                    const shouldPrefill = candidateRate && (currentRateIsEmpty || isDefaultValue);
+                    const newRate = shouldPrefill ? candidateRate : next[idx].rate;
                     next[idx] = { ...next[idx], currency: v, rate: newRate };
                     setExchangeRates(next);
                     if (shouldPrefill) {
                       const nextRaw = [...rawRateStrings];
-                      nextRaw[idx] = formatCurrencyDisplay(fallback.rate);
+                      nextRaw[idx] = formatCurrencyDisplay(candidateRate);
                       setRawRateStrings(nextRaw);
                     }
                   }}
