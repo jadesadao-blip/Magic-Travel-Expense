@@ -12,7 +12,7 @@ import type { ExternalExpense, ExternalExchangeRate } from "@workspace/api-clien
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -72,6 +72,7 @@ export default function ExternalTripDetail() {
 
   const [newActivityName, setNewActivityName] = useState("");
   const [newActivityAmount, setNewActivityAmount] = useState("");
+  const newActivityNameRef = useRef<TextInput>(null);
   const [editingActivityId, setEditingActivityId] = useState<number | null>(null);
   const [editName, setEditName] = useState("");
   const [editAmount, setEditAmount] = useState("");
@@ -192,6 +193,23 @@ export default function ExternalTripDetail() {
     } catch {
       showAlert(t.errorTitle, t.rateSaveFailed);
     }
+  }
+
+  function applySuggestion(key: string, label: string) {
+    if (key === "other") {
+      setNewActivityName("");
+      requestAnimationFrame(() => newActivityNameRef.current?.focus());
+      return;
+    }
+    const alreadyExists = (data?.activities ?? []).some(
+      (a) => a.name.trim().toLowerCase() === label.toLowerCase(),
+    );
+    if (alreadyExists) {
+      showAlert(t.errorTitle, t.activityAlreadyExists);
+      return;
+    }
+    setNewActivityName(label);
+    requestAnimationFrame(() => newActivityNameRef.current?.focus());
   }
 
   async function handleAddActivity() {
@@ -484,8 +502,25 @@ export default function ExternalTripDetail() {
 
           {/* Add activity inline */}
           {canEdit && (
+          <View style={{ gap: 10, marginTop: 8 }}>
+            <View style={{ gap: 6 }}>
+              <Text style={s.suggestLabel}>{t.activitySuggestionsLabel}</Text>
+              <View style={s.chipWrap}>
+                {t.activitySuggestions.map((sug) => (
+                  <Pressable
+                    key={sug.key}
+                    style={({ pressed }) => [s.chip, pressed && { opacity: 0.6 }]}
+                    onPress={() => applySuggestion(sug.key, sug.label)}
+                    testID={`external-activity-suggestion-detail-${sug.key}`}
+                  >
+                    <Text style={s.chipText}>{sug.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
           <View style={s.addActivityRow}>
             <TextInput
+              ref={newActivityNameRef}
               style={[s.input, { flex: 1, height: 42 }]}
               value={newActivityName}
               onChangeText={setNewActivityName}
@@ -519,6 +554,7 @@ export default function ExternalTripDetail() {
             >
               <Feather name="plus" size={18} color={colors.primaryForeground} />
             </Pressable>
+          </View>
           </View>
           )}
         </View>
@@ -950,6 +986,25 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       height: 32,
       alignItems: "center",
       justifyContent: "center",
+    },
+    suggestLabel: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 12,
+      color: colors.mutedForeground,
+    },
+    chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    chip: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.muted,
+      borderRadius: 999,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+    },
+    chipText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 13,
+      color: colors.foreground,
     },
     addActivityRow: {
       flexDirection: "row",

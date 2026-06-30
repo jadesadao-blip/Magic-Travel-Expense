@@ -73,6 +73,7 @@ export const externalLo = {
   addFail: "ເພີ່ມບໍ່ສຳເລັດ",
   editFail: "ແກ້ໄຂບໍ່ສຳເລັດ",
   deleteFail: "ລຶບບໍ່ສຳເລັດ",
+  activityAlreadyExists: "ກິດຈະກຳນີ້ມີຢູ່ແລ້ວ",
 
   // Exchange rate editor dialog
   rateEditTitle: "ແກ້ໄຂອັດຕາແລກປ່ຽນ",
@@ -218,6 +219,7 @@ export const externalEn: ExternalStrings = {
   addFail: "Could not add",
   editFail: "Could not edit",
   deleteFail: "Could not delete",
+  activityAlreadyExists: "Activity already exists",
 
   // Exchange rate editor dialog
   rateEditTitle: "Edit exchange rates",

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useLocation, useRoute } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -79,6 +79,7 @@ export default function ExternalTripDetail() {
 
   const [newActivityName, setNewActivityName] = useState("");
   const [newActivityAmount, setNewActivityAmount] = useState("");
+  const newActivityNameRef = useRef<HTMLInputElement>(null);
   const [editingActivityId, setEditingActivityId] = useState<number | null>(
     null,
   );
@@ -185,6 +186,23 @@ export default function ExternalTripDetail() {
     } catch {
       toast({ variant: "destructive", title: t.external.saveRatesFail });
     }
+  }
+
+  function applySuggestion(key: string, label: string) {
+    if (key === "other") {
+      setNewActivityName("");
+      requestAnimationFrame(() => newActivityNameRef.current?.focus());
+      return;
+    }
+    const alreadyExists = (data?.activities ?? []).some(
+      (a) => a.name.trim().toLowerCase() === label.toLowerCase(),
+    );
+    if (alreadyExists) {
+      toast({ title: t.external.activityAlreadyExists });
+      return;
+    }
+    setNewActivityName(label);
+    requestAnimationFrame(() => newActivityNameRef.current?.focus());
   }
 
   async function handleAddActivity() {
@@ -503,8 +521,28 @@ export default function ExternalTripDetail() {
 
         {/* Add activity inline */}
         {canEdit && (
-        <div className="flex gap-2 pt-2 border-t border-border">
+        <div className="space-y-3 pt-2 border-t border-border">
+          <div>
+            <p className="text-xs font-medium text-muted-foreground mb-2">
+              {t.external.activitySuggestionsLabel}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {t.external.activitySuggestions.map((sug) => (
+                <button
+                  key={sug.key}
+                  type="button"
+                  onClick={() => applySuggestion(sug.key, sug.label)}
+                  data-testid={`chip-activity-suggestion-detail-${sug.key}`}
+                  className="inline-flex items-center rounded-full border border-border bg-muted/50 px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted hover:border-primary/40 active:scale-95 transition-all"
+                >
+                  {sug.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex gap-2">
           <Input
+            ref={newActivityNameRef}
             data-testid="input-new-activity-name"
             value={newActivityName}
             onChange={(e) => setNewActivityName(e.target.value)}
@@ -534,6 +572,7 @@ export default function ExternalTripDetail() {
           >
             <Plus className="h-4 w-4" />
           </button>
+          </div>
         </div>
         )}
       </div>
