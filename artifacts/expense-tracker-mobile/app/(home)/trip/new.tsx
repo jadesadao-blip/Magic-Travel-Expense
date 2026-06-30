@@ -86,6 +86,9 @@ export default function NewTripScreen() {
       r.rate > 0 ? String(r.rate) : "",
     ),
   );
+  const [rateErrors, setRateErrors] = useState<string[]>(() =>
+    initialExchangeRates(cachedUser).map(() => ""),
+  );
 
   const availableCurrencies = EXCHANGE_RATE_CURRENCIES.filter(
     (c) => !exchangeRates.some((r) => r.currency === c),
@@ -134,18 +137,28 @@ export default function NewTripScreen() {
     const next = availableCurrencies[0];
     setExchangeRates((prev) => [...prev, { currency: next, rate: 0 }]);
     setRawRateStrings((prev) => [...prev, ""]);
+    setRateErrors((prev) => [...prev, ""]);
   };
 
   const handleRemoveRate = (index: number) => {
     setExchangeRates((prev) => prev.filter((_, i) => i !== index));
     setRawRateStrings((prev) => prev.filter((_, i) => i !== index));
+    setRateErrors((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleRateChange = (index: number, text: string) => {
+    const stripped = text.replace(/[^0-9.,]/g, "");
+    const hasInvalid = stripped !== text;
+
     const newRaw = [...rawRateStrings];
-    newRaw[index] = text;
+    newRaw[index] = stripped;
     setRawRateStrings(newRaw);
-    const parsed = parseFloat(text.replace(/,/g, ""));
+
+    const newErrors = [...rateErrors];
+    newErrors[index] = hasInvalid ? newTrip.rateInvalidChars : "";
+    setRateErrors(newErrors);
+
+    const parsed = parseFloat(stripped.replace(/,/g, ""));
     const newRates = [...exchangeRates];
     newRates[index] = { ...newRates[index], rate: isFinite(parsed) && parsed > 0 ? parsed : 0 };
     setExchangeRates(newRates);
@@ -411,37 +424,47 @@ export default function NewTripScreen() {
           <Text style={s.hint}>{newTrip.exchangeRatesHint}</Text>
           <View style={{ gap: 8, marginTop: 8 }}>
             {exchangeRates.map((rate, index) => (
-              <View key={`${rate.currency}-${index}`} style={s.rateRow} testID={`rate-row-${rate.currency}`}>
-                <Pressable
-                  style={({ pressed }) => [
-                    s.rateCurrencyBadge,
-                    pressed && { opacity: 0.7 },
-                  ]}
-                  onPress={() => handleOpenCurrencyPicker(index)}
-                  hitSlop={4}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${newTrip.selectCurrency}: ${rate.currency}`}
-                >
-                  <Text style={s.rateCurrencyText}>{rate.currency}</Text>
-                  <Feather name="chevron-down" size={10} color={colors.mutedForeground} />
-                </Pressable>
-                <TextInput
-                  style={s.rateInput}
-                  value={rawRateStrings[index] ?? ""}
-                  onChangeText={(t) => handleRateChange(index, t)}
-                  placeholder={newTrip.ratePlaceholder}
-                  placeholderTextColor={colors.mutedForeground}
-                  keyboardType="numeric"
-                  testID={`rate-input-${rate.currency}`}
-                />
-                <Pressable
-                  style={({ pressed }) => [s.rateRemoveBtn, pressed && { opacity: 0.6 }]}
-                  onPress={() => handleRemoveRate(index)}
-                  hitSlop={8}
-                  testID={`rate-remove-${rate.currency}`}
-                >
-                  <Feather name="x" size={14} color={colors.destructive} />
-                </Pressable>
+              <View key={`${rate.currency}-${index}`}>
+                <View style={s.rateRow} testID={`rate-row-${rate.currency}`}>
+                  <Pressable
+                    style={({ pressed }) => [
+                      s.rateCurrencyBadge,
+                      pressed && { opacity: 0.7 },
+                    ]}
+                    onPress={() => handleOpenCurrencyPicker(index)}
+                    hitSlop={4}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${newTrip.selectCurrency}: ${rate.currency}`}
+                  >
+                    <Text style={s.rateCurrencyText}>{rate.currency}</Text>
+                    <Feather name="chevron-down" size={10} color={colors.mutedForeground} />
+                  </Pressable>
+                  <TextInput
+                    style={[s.rateInput, rateErrors[index] ? s.rateInputError : undefined]}
+                    value={rawRateStrings[index] ?? ""}
+                    onChangeText={(t) => handleRateChange(index, t)}
+                    placeholder={newTrip.ratePlaceholder}
+                    placeholderTextColor={colors.mutedForeground}
+                    keyboardType="numeric"
+                    testID={`rate-input-${rate.currency}`}
+                  />
+                  <Pressable
+                    style={({ pressed }) => [s.rateRemoveBtn, pressed && { opacity: 0.6 }]}
+                    onPress={() => handleRemoveRate(index)}
+                    hitSlop={8}
+                    testID={`rate-remove-${rate.currency}`}
+                  >
+                    <Feather name="x" size={14} color={colors.destructive} />
+                  </Pressable>
+                </View>
+                {rateErrors[index] ? (
+                  <Text
+                    style={s.rateError}
+                    testID={`rate-error-${rate.currency}`}
+                  >
+                    {rateErrors[index]}
+                  </Text>
+                ) : null}
               </View>
             ))}
           </View>
@@ -775,6 +798,16 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 13,
       color: colors.primary,
+    },
+    rateInputError: {
+      borderColor: colors.destructive,
+    },
+    rateError: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.destructive,
+      marginTop: 3,
+      marginLeft: 64,
     },
     buttonRow: {
       flexDirection: "row",

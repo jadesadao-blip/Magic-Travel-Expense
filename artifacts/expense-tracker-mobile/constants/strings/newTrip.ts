@@ -33,6 +33,7 @@ export const newTripLo = {
   ratePlaceholder: "ອັດຕາ vs LAK",
   selectCurrency: "ເລືອກສະກຸນເງິນ",
   cancel: "ຍົກເລີກ",
+  rateInvalidChars: "ຕົວເລກເທົ່ານັ້ນ",
 };
 
 export type NewTripStrings = typeof newTripLo;
@@ -71,6 +72,7 @@ export const newTripEn: NewTripStrings = {
   ratePlaceholder: "Rate vs LAK",
   selectCurrency: "Select currency",
   cancel: "Cancel",
+  rateInvalidChars: "Numbers only",
 };
 
 /** Backward-compatible default export (Lao). */

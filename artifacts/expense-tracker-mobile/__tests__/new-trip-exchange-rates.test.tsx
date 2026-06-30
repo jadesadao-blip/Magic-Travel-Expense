@@ -251,6 +251,93 @@ describe("NewTripScreen — exchange-rate editing", () => {
   });
 });
 
+describe("NewTripScreen — rate input validation (non-numeric rejection)", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockCachedUser = undefined;
+  });
+
+  it("strips alphabetic characters and keeps only the numeric portion", () => {
+    const tree = renderNew();
+
+    typeText(tree, "rate-input-USD", "22abc");
+
+    expect(getRateInputValue(tree, "USD")).toBe("22");
+  });
+
+  it("shows an inline error when non-numeric characters are stripped", () => {
+    const tree = renderNew();
+
+    typeText(tree, "rate-input-USD", "22abc");
+
+    const errorEl = tree.root.findAllByProps({ testID: "rate-error-USD" });
+    expect(errorEl.length).toBeGreaterThan(0);
+    expect(errorEl[0].props.children).toBeTruthy();
+  });
+
+  it("leaves the field empty (not a previous valid value) when only non-numeric chars are typed", () => {
+    const tree = renderNew();
+
+    typeText(tree, "rate-input-USD", "abc");
+
+    expect(getRateInputValue(tree, "USD")).toBe("");
+  });
+
+  it("shows an error for pure-alphabetic input", () => {
+    const tree = renderNew();
+
+    typeText(tree, "rate-input-USD", "abc");
+
+    const errorEl = tree.root.findAllByProps({ testID: "rate-error-USD" });
+    expect(errorEl.length).toBeGreaterThan(0);
+  });
+
+  it("clears the error when the user corrects to valid numeric input", () => {
+    const tree = renderNew();
+
+    typeText(tree, "rate-input-USD", "22abc");
+    expect(tree.root.findAllByProps({ testID: "rate-error-USD" }).length).toBeGreaterThan(0);
+
+    typeText(tree, "rate-input-USD", "22000");
+    expect(tree.root.findAllByProps({ testID: "rate-error-USD" }).length).toBe(0);
+  });
+
+  it("does not show an error for a valid decimal input", () => {
+    const tree = renderNew();
+
+    typeText(tree, "rate-input-USD", "22000.50");
+
+    expect(tree.root.findAllByProps({ testID: "rate-error-USD" }).length).toBe(0);
+    expect(getRateInputValue(tree, "USD")).toBe("22000.50");
+  });
+
+  it("does not show an error for comma-separated values like 22,000", () => {
+    const tree = renderNew();
+
+    typeText(tree, "rate-input-USD", "22,000");
+
+    expect(tree.root.findAllByProps({ testID: "rate-error-USD" }).length).toBe(0);
+    expect(getRateInputValue(tree, "USD")).toBe("22,000");
+  });
+
+  it("stripped value is submitted — not the raw text with invalid chars", async () => {
+    const tree = renderNew();
+    fillRequiredFields(tree);
+
+    typeText(tree, "rate-input-USD", "25abc");
+
+    await pressAsync(tree, "new-trip-submit");
+
+    expect(mockCreateTrip).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          exchangeRates: [{ currency: "USD", rate: 25 }],
+        }),
+      }),
+    );
+  });
+});
+
 describe("NewTripScreen — ensureUsdDefault from cachedUser.defaultExchangeRates", () => {
   beforeEach(() => {
     jest.clearAllMocks();
