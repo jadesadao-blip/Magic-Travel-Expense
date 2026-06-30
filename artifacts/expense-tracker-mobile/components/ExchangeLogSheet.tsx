@@ -1,13 +1,15 @@
 import {
   useCreateExchangeLog,
   useUpdateExchangeLog,
+  useUpdateCurrentUser,
   useRequestUploadUrl,
   useGetStorageObject,
   getGetStorageObjectQueryKey,
   getListExchangeLogsQueryKey,
+  getGetCurrentUserQueryKey,
   customFetch,
 } from "@workspace/api-client-react";
-import type { ExchangeLog } from "@workspace/api-client-react";
+import type { ExchangeLog, CurrentUser, ExchangeRate } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useQueryClient } from "@tanstack/react-query";
@@ -66,6 +68,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
 
   const { mutateAsync: createLog, isPending: isCreating } = useCreateExchangeLog();
   const { mutateAsync: updateLog, isPending: isUpdating } = useUpdateExchangeLog();
+  const { mutateAsync: updateUser } = useUpdateCurrentUser();
   const { mutateAsync: requestUpload } = useRequestUploadUrl();
   const isSubmitting = isCreating || isUpdating;
 
@@ -387,6 +390,40 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
       }
 
       queryClient.invalidateQueries({ queryKey: getListExchangeLogsQueryKey(tripId) });
+
+      // Sync the saved rate back to the user's defaultExchangeRates so
+      // subsequent new-trip opens see the latest rates.
+      try {
+        const fcy =
+          fromCurrency !== "LAK" && toCurrency === "LAK"
+            ? fromCurrency
+            : fromCurrency === "LAK" && toCurrency !== "LAK"
+              ? toCurrency
+              : null;
+        const lakRate =
+          fcy === null
+            ? null
+            : fromCurrency !== "LAK"
+              ? rateValue
+              : rateValue > 0
+                ? 1 / rateValue
+                : null;
+
+        if (fcy !== null && lakRate !== null && lakRate > 0) {
+          const cachedUser = queryClient.getQueryData<CurrentUser>(getGetCurrentUserQueryKey());
+          const existing: ExchangeRate[] = Array.isArray(cachedUser?.defaultExchangeRates)
+            ? (cachedUser!.defaultExchangeRates as ExchangeRate[])
+            : [];
+          const updatedRates = existing.some((r) => r.currency === fcy)
+            ? existing.map((r) => (r.currency === fcy ? { ...r, rate: lakRate } : r))
+            : [...existing, { currency: fcy, rate: lakRate }];
+          const updatedUser = await updateUser({ data: { defaultExchangeRates: updatedRates } });
+          queryClient.setQueryData(getGetCurrentUserQueryKey(), updatedUser);
+          queryClient.invalidateQueries({ queryKey: getGetCurrentUserQueryKey() });
+        }
+      } catch {
+        // Best-effort: profile update failure must not block the main flow.
+      }
 
       if (!isEditMode) reset();
       onClose();
