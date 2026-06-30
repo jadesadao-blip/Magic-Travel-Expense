@@ -2,7 +2,6 @@ import React, { useState, useCallback } from "react";
 import { cn } from "@/lib/utils";
 import AdminSidebar from "./AdminSidebar";
 import AdminTopBar from "./AdminTopBar";
-import { TravelBackground } from "@/components/auth/TravelBackground";
 
 interface AdminLayoutProps {
   children: React.ReactNode;
@@ -32,7 +31,6 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
 
   return (
     <div className="relative min-h-[100dvh] bg-background">
-      <TravelBackground />
       <AdminSidebar
         collapsed={collapsed}
         mobileOpen={mobileOpen}

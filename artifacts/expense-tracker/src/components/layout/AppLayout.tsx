@@ -7,7 +7,6 @@ import AdminLayout from "./AdminLayout";
 import NotificationBell from "./NotificationBell";
 import LanguageToggle from "@/components/LanguageToggle";
 import { useI18n } from "@/i18n";
-import { TravelBackground } from "@/components/auth/TravelBackground";
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -79,7 +78,6 @@ function TopNavLayout({ children }: AppLayoutProps) {
 
   return (
     <div className="relative min-h-[100dvh] flex flex-col bg-background">
-      <TravelBackground />
       {/* Top Header - Desktop only */}
       <header className="relative z-10 hidden md:flex h-16 items-center px-8 border-b bg-card">
         <div className="flex items-center gap-2 text-primary font-bold text-xl">

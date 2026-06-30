@@ -4,7 +4,6 @@ import { useClerk } from "@clerk/react";
 import { Plane, LogOut } from "lucide-react";
 import { useI18n } from "@/i18n";
 import LanguageToggle from "@/components/LanguageToggle";
-import { TravelBackground } from "@/components/auth/TravelBackground";
 
 interface ExternalLayoutProps {
   children: React.ReactNode;
@@ -20,7 +19,6 @@ export default function ExternalLayout({ children }: ExternalLayoutProps) {
 
   return (
     <div className="relative min-h-[100dvh] flex flex-col bg-background">
-      <TravelBackground />
       <header className="relative z-10 flex h-16 items-center px-4 md:px-8 border-b bg-card">
         <div className="flex items-center gap-2 text-primary font-bold text-xl">
           <img src="/logo.png" alt="MTE" className="h-8 w-8 rounded-lg" />

@@ -268,7 +268,7 @@ export function TravelBackground() {
     <>
       <style>{animStyles}</style>
       <div
-        className="pointer-events-none absolute inset-0 overflow-hidden z-0"
+        className="pointer-events-none fixed inset-0 overflow-hidden z-0"
         aria-hidden="true"
       >
         {icons.map((icon) => {

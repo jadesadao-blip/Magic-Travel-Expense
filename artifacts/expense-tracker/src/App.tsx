@@ -324,7 +324,6 @@ function SignInPage() {
   const { t } = useI18n();
   return (
     <div className="relative min-h-screen flex flex-col bg-background">
-      <TravelBackground />
       {/* Branding header */}
       <div className="relative z-10 flex items-center gap-3 px-6 py-4 border-b border-border/40">
         <img src="/logo.png" alt="AIDC" className="h-8 w-8 rounded-lg" />
@@ -375,7 +374,6 @@ function SignInPage() {
 function SignUpPage() {
   return (
     <div className="relative flex min-h-[100dvh] items-center justify-center bg-muted/30 px-4 py-8">
-      <TravelBackground />
       <div className="relative z-10">
         <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />
       </div>
@@ -538,6 +536,7 @@ function App() {
   return (
     <WouterRouter base={basePath}>
       <LanguageProvider>
+        <TravelBackground />
         <ClerkProviderWithRoutes />
       </LanguageProvider>
     </WouterRouter>
