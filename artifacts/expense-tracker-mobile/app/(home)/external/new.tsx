@@ -8,13 +8,17 @@ import { useQueryClient } from "@tanstack/react-query";
 import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
+  FlatList,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  TouchableOpacity,
   View,
 } from "react-native";
 import { showAlert } from "@/utils/alert";
@@ -28,6 +32,25 @@ interface ActivityRow {
   plannedAmount: string;
 }
 
+const DESTINATION_LIST = [
+  { label: "ກຳປູເຈຍ (Cambodia)", code: "KH", emoji: "🇰🇭" },
+  { label: "ໄທ (Thailand)", code: "TH", emoji: "🇹🇭" },
+  { label: "ຫວຽດນາມ (Vietnam)", code: "VN", emoji: "🇻🇳" },
+  { label: "ມຽນມາ (Myanmar)", code: "MM", emoji: "🇲🇲" },
+  { label: "ຈີນ/ຮົງກົງ (China/HK)", code: "CN", emoji: "🇨🇳" },
+  { label: "ມາເລເຊຍ/ອິນໂດ (Malaysia/Indonesia)", code: "MY", emoji: "🇲🇾" },
+  { label: "ສິງກະໂປ (Singapore)", code: "SG", emoji: "🇸🇬" },
+  { label: "ອິນເດຍ (India)", code: "IN", emoji: "🇮🇳" },
+  { label: "ຍີ່ປຸ່ນ (Japan)", code: "JP", emoji: "🇯🇵" },
+  { label: "ເກົາຫຼີໃຕ້ (South Korea)", code: "KR", emoji: "🇰🇷" },
+  { label: "ອາເມລິກາ (America)", code: "US", emoji: "🇺🇸" },
+  { label: "ອົດສະຕຣາລີ/NZ (Australia/NZ)", code: "AU", emoji: "🇦🇺" },
+  { label: "ຢູໂລບ (Europe)", code: "EU", emoji: "🇪🇺" },
+  { label: "ລັດເຊຍ (Russia)", code: "RU", emoji: "🇷🇺" },
+  { label: "ອັງກິດ (United Kingdom)", code: "GB", emoji: "🇬🇧" },
+  { label: "ສະຫະລັດອາລັບເອມິເລດ (UAE)", code: "AE", emoji: "🇦🇪" },
+] as const;
+
 export default function ExternalTripNew() {
   const colors = useColors();
   const t = useI18n().t.external;
@@ -40,12 +63,36 @@ export default function ExternalTripNew() {
 
   const [tripName, setTripName] = useState("");
   const [destination, setDestination] = useState("");
+  const [pickerVisible, setPickerVisible] = useState(false);
   const [startDate, setStartDate] = useState(todayString());
   const [endDate, setEndDate] = useState(todayString());
   const nameInputs = useRef<Record<number, TextInput | null>>({});
   const [activities, setActivities] = useState<ActivityRow[]>([
     { name: "", plannedAmount: "" },
   ]);
+
+  const flagOpacity = useRef(new Animated.Value(0)).current;
+
+  const selectedDest = DESTINATION_LIST.find((d) => d.label === destination) ?? null;
+
+  function selectDestination(label: string) {
+    setDestination(label);
+    setPickerVisible(false);
+    Animated.timing(flagOpacity, {
+      toValue: 0.08,
+      duration: 500,
+      useNativeDriver: true,
+    }).start();
+  }
+
+  function clearDestination() {
+    setDestination("");
+    Animated.timing(flagOpacity, {
+      toValue: 0,
+      duration: 300,
+      useNativeDriver: true,
+    }).start();
+  }
 
   const formatDateInput = (text: string) => {
     const clean = text.replace(/\D/g, "");
@@ -147,6 +194,15 @@ export default function ExternalTripNew() {
         <Text style={s.screenTitle}>{t.newTitle}</Text>
 
         <View style={s.card}>
+          {selectedDest && (
+            <Animated.View
+              style={[s.flagOverlay, { opacity: flagOpacity }]}
+              pointerEvents="none"
+            >
+              <Text style={s.flagEmoji}>{selectedDest.emoji}</Text>
+            </Animated.View>
+          )}
+
           <View style={s.field}>
             <Text style={s.label}>{t.nameLabel}</Text>
             <TextInput
@@ -161,14 +217,33 @@ export default function ExternalTripNew() {
 
           <View style={s.field}>
             <Text style={s.label}>{t.destinationLabel}</Text>
-            <TextInput
-              style={s.input}
-              value={destination}
-              onChangeText={setDestination}
-              placeholder={t.destinationPlaceholder}
-              placeholderTextColor={colors.mutedForeground}
+            <Pressable
+              style={({ pressed }) => [s.input, s.pickerRow, pressed && { opacity: 0.7 }]}
+              onPress={() => setPickerVisible(true)}
               testID="external-destination"
-            />
+              accessibilityRole="button"
+            >
+              {selectedDest ? (
+                <>
+                  <Text style={s.flagInRow}>{selectedDest.emoji}</Text>
+                  <Text style={[s.pickerText, { color: colors.foreground }]} numberOfLines={1}>
+                    {selectedDest.label}
+                  </Text>
+                  <Pressable
+                    onPress={clearDestination}
+                    hitSlop={8}
+                    style={{ marginLeft: "auto" }}
+                    accessibilityLabel="Clear destination"
+                  >
+                    <Feather name="x" size={16} color={colors.mutedForeground} />
+                  </Pressable>
+                </>
+              ) : (
+                <Text style={[s.pickerText, { color: colors.mutedForeground }]}>
+                  {t.destinationPlaceholder}
+                </Text>
+              )}
+            </Pressable>
           </View>
 
           <View style={s.row}>
@@ -288,6 +363,50 @@ export default function ExternalTripNew() {
           )}
         </Pressable>
       </ScrollView>
+
+      <Modal
+        visible={pickerVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setPickerVisible(false)}
+      >
+        <View style={s.modalOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setPickerVisible(false)} />
+          <View style={[s.modalSheet, { paddingBottom: insets.bottom + 16 }]}>
+            <View style={s.modalHandle} />
+            <Text style={s.modalTitle}>{t.destinationLabel}</Text>
+            <FlatList
+              data={DESTINATION_LIST}
+              keyExtractor={(item) => item.code}
+              style={s.pickerList}
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  style={[
+                    s.pickerItem,
+                    item.label === destination && { backgroundColor: colors.primary + "18" },
+                  ]}
+                  onPress={() => selectDestination(item.label)}
+                  activeOpacity={0.7}
+                >
+                  <Text style={s.pickerItemEmoji}>{item.emoji}</Text>
+                  <Text
+                    style={[
+                      s.pickerItemLabel,
+                      item.label === destination && { color: colors.primary, fontFamily: "NotoSansLao_700Bold" },
+                    ]}
+                  >
+                    {item.label}
+                  </Text>
+                  {item.label === destination && (
+                    <Feather name="check" size={16} color={colors.primary} style={{ marginLeft: "auto" }} />
+                  )}
+                </TouchableOpacity>
+              )}
+              ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: colors.border }} />}
+            />
+          </View>
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -307,6 +426,21 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       borderColor: colors.border,
       padding: 16,
       gap: 14,
+      overflow: "hidden",
+    },
+    flagOverlay: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      alignItems: "center",
+      justifyContent: "center",
+      pointerEvents: "none",
+    },
+    flagEmoji: {
+      fontSize: 160,
+      textAlign: "center",
     },
     field: { gap: 8 },
     row: { flexDirection: "row", gap: 12 },
@@ -325,6 +459,19 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       color: colors.foreground,
       fontFamily: "NotoSansLao_400Regular",
       fontSize: 15,
+    },
+    pickerRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    flagInRow: {
+      fontSize: 20,
+    },
+    pickerText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 15,
+      flex: 1,
     },
     activityHeader: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
     cardTitle: {
@@ -384,5 +531,51 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       color: colors.primaryForeground,
     },
     disabled: { opacity: 0.5 },
+    modalOverlay: {
+      flex: 1,
+      justifyContent: "flex-end",
+      backgroundColor: "rgba(0,0,0,0.45)",
+    },
+    modalSheet: {
+      backgroundColor: colors.card,
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      paddingTop: 12,
+      maxHeight: "75%",
+    },
+    modalHandle: {
+      width: 36,
+      height: 4,
+      backgroundColor: colors.border,
+      borderRadius: 2,
+      alignSelf: "center",
+      marginBottom: 12,
+    },
+    modalTitle: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 16,
+      color: colors.foreground,
+      paddingHorizontal: 16,
+      paddingBottom: 10,
+    },
+    pickerList: {
+      flexGrow: 0,
+    },
+    pickerItem: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+    },
+    pickerItemEmoji: {
+      fontSize: 24,
+    },
+    pickerItemLabel: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 15,
+      color: colors.foreground,
+      flex: 1,
+    },
   });
 }

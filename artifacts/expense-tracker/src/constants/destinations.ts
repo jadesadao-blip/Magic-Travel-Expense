@@ -28,6 +28,18 @@ export function getCountryCodePreview(destination: string): string {
 }
 
 /**
+ * Convert an ISO 3166-1 alpha-2 country code (or "EU") to its Unicode flag emoji.
+ * e.g. "KH" → "🇰🇭", "EU" → "🇪🇺"
+ */
+export function getFlagEmoji(code: string): string {
+  if (code === "EU") return "🇪🇺";
+  const codePoints = [...code.toUpperCase()].map(
+    (c) => 0x1f1e6 + c.charCodeAt(0) - 65,
+  );
+  return String.fromCodePoint(...codePoints);
+}
+
+/**
  * Resolve a stored destination value (always the canonical Lao `label`) to the
  * label shown in the active locale. Unknown / free-text values pass through
  * unchanged so we never hide custom destinations.

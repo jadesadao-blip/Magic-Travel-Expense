@@ -71,6 +71,10 @@ overrides:
 importers:
 
   .:
+    dependencies:
+      country-flag-icons:
+        specifier: ^1.6.19
+        version: 1.6.19
     devDependencies:
       prettier:
         specifier: ^3.8.3
@@ -220,6 +224,9 @@ importers:
       '@dnd-kit/utilities':
         specifier: ^3.2.2
         version: 3.2.2(react@19.1.0)
+      country-flag-icons:
+        specifier: ^1.5.13
+        version: 1.6.19
       xlsx:
         specifier: ^0.18.5
         version: 0.18.5
@@ -5589,6 +5596,9 @@ packages:
   cors@2.8.6:
     resolution: {integrity: sha512-tJtZBBHA6vjIAaF6EnIaq6laBBP9aq/Y3ouVJjEfoHbRBcHBAHYcMh/w8LDrk2PvIMMq8gmopa5D4V8RmbrxGw==}
     engines: {node: '>= 0.10'}
+
+  country-flag-icons@1.6.19:
+    resolution: {integrity: sha512-ykd9jAeW5A0JO0H2fveiX4JScA8BUQNTm8J+DKcYrLXbF0yn7WgzNGR56iAWFTmL3Gnj2kgqkybUUjx4+EUA0Q==}
 
   crc-32@1.2.2:
     resolution: {integrity: sha512-ROmzCKrTnOwybPcJApAA6WBWij23HVfGVNKqqrZpuyZOHqK2CwHSvpGuyt/UNNvaIjEd8X5IFGp4Mh+Ie1IHJQ==}
@@ -15206,6 +15216,8 @@ snapshots:
     dependencies:
       object-assign: 4.1.1
       vary: 1.1.2
+
+  country-flag-icons@1.6.19: {}
 
   crc-32@1.2.2: {}
 

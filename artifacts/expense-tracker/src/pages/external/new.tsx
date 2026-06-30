@@ -5,7 +5,24 @@ import {
   useCreateExternalTrip,
   getListExternalTripsQueryKey,
 } from "@workspace/api-client-react";
-import { DESTINATION_LIST } from "@/constants/destinations";
+import { DESTINATION_LIST, getCountryCodePreview, getFlagEmoji } from "@/constants/destinations";
+import type { ComponentType } from "react";
+import KH from "country-flag-icons/react/3x2/KH";
+import TH from "country-flag-icons/react/3x2/TH";
+import VN from "country-flag-icons/react/3x2/VN";
+import MM from "country-flag-icons/react/3x2/MM";
+import CN from "country-flag-icons/react/3x2/CN";
+import MY from "country-flag-icons/react/3x2/MY";
+import SG from "country-flag-icons/react/3x2/SG";
+import IN from "country-flag-icons/react/3x2/IN";
+import JP from "country-flag-icons/react/3x2/JP";
+import KR from "country-flag-icons/react/3x2/KR";
+import US from "country-flag-icons/react/3x2/US";
+import AU from "country-flag-icons/react/3x2/AU";
+import EU from "country-flag-icons/react/3x2/EU";
+import RU from "country-flag-icons/react/3x2/RU";
+import GB from "country-flag-icons/react/3x2/GB";
+import AE from "country-flag-icons/react/3x2/AE";
 import {
   Select,
   SelectContent,
@@ -30,6 +47,16 @@ const BUDGET_CURRENCIES = [
   { code: "CNY", symbol: "¥" },
   { code: "VND", symbol: "₫" },
 ] as const;
+
+const FLAG_COMPONENTS: Record<string, ComponentType<{ className?: string; title?: string }>> = {
+  KH, TH, VN, MM, CN, MY, SG, IN, JP, KR, US, AU, EU, RU, GB, AE,
+};
+
+function FlagIcon({ code, className }: { code: string; className?: string }) {
+  const Comp = FLAG_COMPONENTS[code];
+  if (!Comp) return null;
+  return <Comp className={className} />;
+}
 
 function todayInput(): string {
   return new Date().toISOString().split("T")[0];
@@ -61,6 +88,9 @@ export default function ExternalTripNew() {
   function focusRow(i: number) {
     requestAnimationFrame(() => nameInputs.current[i]?.focus());
   }
+
+  const selectedCode = destination ? getCountryCodePreview(destination) : null;
+  const showFlag = !!selectedCode && selectedCode !== "LA";
 
   function updateActivity(i: number, patch: Partial<ActivityRow>) {
     setActivities((prev) =>
@@ -156,7 +186,20 @@ export default function ExternalTripNew() {
   }
 
   return (
-    <div className="space-y-6 max-w-2xl">
+    <div className="relative overflow-hidden space-y-6 max-w-2xl">
+      {showFlag && selectedCode && (
+        <div
+          className="pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity duration-500"
+          style={{ opacity: showFlag ? 1 : 0 }}
+          aria-hidden="true"
+        >
+          <FlagIcon
+            code={selectedCode}
+            className="w-[480px] opacity-[0.10] select-none"
+          />
+        </div>
+      )}
+
       <button
         onClick={() => setLocation("/external")}
         className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
@@ -185,12 +228,32 @@ export default function ExternalTripNew() {
           <Label>{t.external.destinationLabel}</Label>
           <Select value={destination} onValueChange={setDestination}>
             <SelectTrigger data-testid="select-external-destination">
-              <SelectValue placeholder={t.external.destinationPlaceholder} />
+              <SelectValue placeholder={t.external.destinationPlaceholder}>
+                {destination && (() => {
+                  const found = DESTINATION_LIST.find((d) => d.label === destination);
+                  if (!found) return destination;
+                  return (
+                    <span className="flex items-center gap-2">
+                      <FlagIcon
+                        code={found.code}
+                        className="w-5 h-[14px] rounded-[2px] shrink-0 overflow-hidden"
+                      />
+                      {found.label}
+                    </span>
+                  );
+                })()}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               {DESTINATION_LIST.map((d) => (
                 <SelectItem key={d.code} value={d.label}>
-                  {d.label}
+                  <span className="flex items-center gap-2">
+                    <FlagIcon
+                      code={d.code}
+                      className="w-5 h-[14px] rounded-[2px] shrink-0 overflow-hidden"
+                    />
+                    {d.label}
+                  </span>
                 </SelectItem>
               ))}
             </SelectContent>

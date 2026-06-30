@@ -15,6 +15,7 @@
  *   ✓ blank activity rows are dropped; empty planned amount → null
  *   ✓ success invalidates the trips list cache and navigates to the new trip
  *   ✓ a missing trip name blocks the create call (validation)
+ *   ✓ destination picker opens modal and selects item (sets Lao label value)
  */
 
 // ── mock variables (names start with "mock" so jest hoisting allows them) ─────
@@ -113,6 +114,25 @@ async function pressAsync(tree: ReactTestRenderer, testID: string) {
   });
 }
 
+/** Select a destination from the picker modal by its Lao label text. */
+function selectDestination(tree: ReactTestRenderer, label: string) {
+  // Open the picker
+  press(tree, "external-destination");
+  // Find the TouchableOpacity that matches the label and tap it
+  const items = tree.root.findAllByType(
+    require("react-native").TouchableOpacity,
+  );
+  const item = items.find((el) => {
+    try {
+      return el.findAll((node) => node.props.children === label).length > 0;
+    } catch {
+      return false;
+    }
+  });
+  if (!item) throw new Error(`Destination item not found: ${label}`);
+  act(() => item.props.onPress());
+}
+
 // ── tests ─────────────────────────────────────────────────────────────────────
 
 describe("ExternalTripNew", () => {
@@ -124,7 +144,10 @@ describe("ExternalTripNew", () => {
     const tree = renderNew();
 
     typeText(tree, "external-trip-name", "Bangkok Conference");
-    typeText(tree, "external-destination", "Bangkok");
+
+    // Select Thailand destination via the picker
+    selectDestination(tree, "ໄທ (Thailand)");
+
     typeText(tree, "external-start-date", "2026-05-01");
     typeText(tree, "external-end-date", "2026-05-04");
 
@@ -145,7 +168,7 @@ describe("ExternalTripNew", () => {
     expect(mockCreateTrip).toHaveBeenCalledWith({
       data: {
         tripName: "Bangkok Conference",
-        destination: "Bangkok",
+        destination: "ໄທ (Thailand)",
         startDate: "2026-05-01",
         endDate: "2026-05-04",
         activities: [
@@ -179,5 +202,19 @@ describe("ExternalTripNew", () => {
 
     expect(mockCreateTrip).not.toHaveBeenCalled();
     expect(mockShowAlert).toHaveBeenCalled();
+  });
+
+  it("opens the destination picker and sets the selected label", () => {
+    const tree = renderNew();
+
+    selectDestination(tree, "ກຳປູເຈຍ (Cambodia)");
+
+    // After selection, the pressable should display the selected label
+    const destPressable = tree.root.findByProps({ testID: "external-destination" });
+    const texts = destPressable.findAllByType(require("react-native").Text);
+    const hasLabel = texts.some(
+      (t) => t.props.children === "ກຳປູເຈຍ (Cambodia)",
+    );
+    expect(hasLabel).toBe(true);
   });
 });

@@ -109,6 +109,7 @@
     "@dnd-kit/modifiers": "^9.0.0",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
+    "country-flag-icons": "^1.5.13",
     "xlsx": "^0.18.5"
   }
 }
