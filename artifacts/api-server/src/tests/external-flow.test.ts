@@ -2164,6 +2164,71 @@ describe("external-user trip flow", () => {
       expect(state.store.dailyExpensesTable).toHaveLength(0);
     });
 
+    // A negative amount is a finite number, so it would persist as a real
+    // (negative) row and silently subtract from the trip's actual total. The
+    // write route must reject it outright.
+    it("rejects creating an expense with a negative amountPaid and writes nothing", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+
+      const res = await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Taxi",
+          expenseDate: "2026-03-02",
+          amountPaid: -100,
+          currency: "LAK",
+        });
+
+      expect(res.status).toBe(400);
+      expect(state.store.dailyExpensesTable).toHaveLength(0);
+    });
+
+    // A zero rate makes the derived amountLak collapse to 0 (losing the spend);
+    // a negative rate flips it negative. Either way the explicit, non-positive
+    // exchangeRate must be rejected before it reaches daily_expenses.
+    it("rejects creating an expense with a zero explicit exchangeRate and writes nothing", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+
+      const res = await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Taxi",
+          expenseDate: "2026-03-02",
+          amountPaid: 10,
+          currency: "USD",
+          exchangeRate: 0,
+        });
+
+      expect(res.status).toBe(400);
+      expect(state.store.dailyExpensesTable).toHaveLength(0);
+    });
+
+    it("rejects creating an expense with a negative explicit exchangeRate and writes nothing", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+
+      const res = await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Taxi",
+          expenseDate: "2026-03-02",
+          amountPaid: 10,
+          currency: "USD",
+          exchangeRate: -20000,
+        });
+
+      expect(res.status).toBe(400);
+      expect(state.store.dailyExpensesTable).toHaveLength(0);
+    });
+
     it("rejects updating an expense to a non-finite amountPaid and leaves the row unchanged", async () => {
       const create = await request(app)
         .post("/api/external/trips")
