@@ -1091,14 +1091,18 @@ router.post(
         ),
       );
 
-    for (const e of affected) {
-      const amountPaid = toFiniteNumber(e.amountPaid);
-      const amountLak = amountPaid * toRate;
-      await db
-        .update(dailyExpensesTable)
-        .set({ currency: toCurrency, exchangeRate: toRate, amountLak })
-        .where(eq(dailyExpensesTable.id, e.id));
-    }
+    // All updates run inside a single transaction so a mid-loop failure
+    // rolls back every already-applied change, leaving no half-reassigned rows.
+    await db.transaction(async (tx) => {
+      for (const e of affected) {
+        const amountPaid = toFiniteNumber(e.amountPaid);
+        const amountLak = amountPaid * toRate;
+        await tx
+          .update(dailyExpensesTable)
+          .set({ currency: toCurrency, exchangeRate: toRate, amountLak })
+          .where(eq(dailyExpensesTable.id, e.id));
+      }
+    });
 
     res.json(ExternalMutationResponse.parse({ success: true }));
   },
