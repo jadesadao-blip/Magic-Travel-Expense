@@ -241,7 +241,7 @@ export default function ExternalTripNew() {
                 data-testid="input-budget-rate"
                 value={budgetRate}
                 onChange={(e) =>
-                  setBudgetRate(e.target.value.replace(/[^0-9.]/g, ""))
+                  setBudgetRate(e.target.value.replace(/[^0-9.,]/g, ""))
                 }
                 placeholder={t.external.ratePlaceholder}
                 inputMode="decimal"
@@ -270,7 +270,7 @@ export default function ExternalTripNew() {
                 value={a.plannedAmount}
                 onChange={(e) =>
                   updateActivity(i, {
-                    plannedAmount: e.target.value.replace(/[^0-9.]/g, ""),
+                    plannedAmount: e.target.value.replace(/[^0-9.,]/g, ""),
                   })
                 }
                 placeholder={`${t.external.budgetShort} (${currencySymbol})`}
