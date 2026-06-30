@@ -32,6 +32,10 @@ function fmtLak(n: number): string {
   return `₭${Math.round(n).toLocaleString("en")}`;
 }
 
+function fmtForeignAmount(currency: string, amount: number): string {
+  return `${currency} ${amount.toLocaleString("en", { maximumFractionDigits: 2 })}`;
+}
+
 function fmtDate(d: string): string {
   const date = new Date(d.includes("T") ? d : `${d}T00:00:00`);
   if (isNaN(date.getTime())) return d;
@@ -153,7 +157,22 @@ export default function ExternalTripsList() {
                     </div>
                   </div>
                 </div>
-              </Link>
+                {trip.currencyTotals.filter((c) => c.currency !== "LAK").length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {trip.currencyTotals
+                      .filter((c) => c.currency !== "LAK")
+                      .map((c) => (
+                        <span
+                          key={c.currency}
+                          className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+                        >
+                          {fmtForeignAmount(c.currency, c.amount)}
+                        </span>
+                      ))}
+                  </div>
+                )}
+              </div>
+            </Link>
 
               {trip.isOwner && (
                 <DropdownMenu>

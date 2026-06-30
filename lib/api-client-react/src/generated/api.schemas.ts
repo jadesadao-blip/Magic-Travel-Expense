@@ -968,6 +968,11 @@ export interface CreateExternalTripResponse {
 
 export type ExternalSharePermission = "OWNER" | "EDIT" | "VIEW";
 
+export interface ExternalCurrencyTotal {
+  currency: string;
+  amount: number;
+}
+
 export interface ExternalTripListItem {
   id: number;
   tripName: string;
@@ -979,6 +984,7 @@ export interface ExternalTripListItem {
   plannedTotal: number;
   actualTotalLak: number;
   expenseCount: number;
+  currencyTotals: ExternalCurrencyTotal[];
   permission: ExternalSharePermission;
   isOwner: boolean;
 }
@@ -1070,6 +1076,7 @@ export interface ExternalTripSummary {
   actualTotal: number;
   byActivity: ExternalSummaryRow[];
   byCategory: ExternalSummaryRow[];
+  currencyTotals: ExternalCurrencyTotal[];
 }
 
 export interface GetExternalTripResponse {

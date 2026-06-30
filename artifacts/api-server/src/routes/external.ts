@@ -363,6 +363,8 @@ router.get(
     const actualMap = new Map<number, number>();
     const countMap = new Map<number, number>();
 
+    const currencyTotalsMap = new Map<number, { currency: string; amount: number }[]>();
+
     if (tripIds.length > 0) {
       const planned = await db
         .select({
@@ -393,6 +395,32 @@ router.get(
         actualMap.set(row.tripId, toFiniteNumber(row.total));
         countMap.set(row.tripId, toFiniteNumber(row.count));
       }
+
+      const currencyRows = await db
+        .select({
+          tripId: dailyExpensesTable.tripId,
+          currency: dailyExpensesTable.currency,
+          total: sql<number>`coalesce(sum(${dailyExpensesTable.amountPaid}), 0)`,
+        })
+        .from(dailyExpensesTable)
+        .where(
+          and(
+            inArray(dailyExpensesTable.tripId, tripIds),
+            isNull(dailyExpensesTable.deletedAt),
+          ),
+        )
+        .groupBy(dailyExpensesTable.tripId, dailyExpensesTable.currency);
+      for (const row of currencyRows) {
+        const amount = toFiniteNumber(row.total);
+        if (amount <= 0) continue;
+        const list = currencyTotalsMap.get(row.tripId) ?? [];
+        list.push({ currency: row.currency, amount });
+        currencyTotalsMap.set(row.tripId, list);
+      }
+      for (const [tripId, list] of currencyTotalsMap) {
+        list.sort((a, b) => a.currency.localeCompare(b.currency));
+        currencyTotalsMap.set(tripId, list);
+      }
     }
 
     res.json(
@@ -412,6 +440,7 @@ router.get(
             plannedTotal: plannedMap.get(t.id) ?? 0,
             actualTotalLak: actualMap.get(t.id) ?? 0,
             expenseCount: countMap.get(t.id) ?? 0,
+            currencyTotals: currencyTotalsMap.get(t.id) ?? [],
             permission: roleToPermission(role),
             isOwner,
           };
@@ -533,6 +562,17 @@ router.get(
       .map(([key, actualLak]) => ({ key, plannedAmount: null, actualLak }))
       .sort((x, y) => y.actualLak - x.actualLak);
 
+    const currencyTotalsAccum = new Map<string, number>();
+    for (const e of expenseRows) {
+      const amountPaid = toFiniteNumber(e.amountPaid);
+      const currency = e.currency ?? "LAK";
+      currencyTotalsAccum.set(currency, (currencyTotalsAccum.get(currency) ?? 0) + amountPaid);
+    }
+    const currencyTotals = Array.from(currencyTotalsAccum.entries())
+      .filter(([, amount]) => amount > 0)
+      .map(([currency, amount]) => ({ currency, amount }))
+      .sort((a, b) => a.currency.localeCompare(b.currency));
+
     res.json(
       GetExternalTripResponse.parse({
         trip: {
@@ -553,6 +593,7 @@ router.get(
           actualTotal,
           byActivity,
           byCategory,
+          currencyTotals,
         },
       }),
     );

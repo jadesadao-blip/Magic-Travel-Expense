@@ -18,6 +18,7 @@ export const externalLo = {
   colPlanned: "ແຜນ",
   colActual: "ໃຊ້ຈິງ",
   actualWithCount: (n: number) => `ໃຊ້ຈິງ (${n})`,
+  currencyBreakdown: "ຍອດລວມຕາມສະກຸນເງິນ",
 
   // Create form
   back: "ກັບຄືນ",
@@ -202,6 +203,7 @@ export const externalEn: ExternalStrings = {
   colPlanned: "Planned",
   colActual: "Actual",
   actualWithCount: (n: number) => `Actual (${n})`,
+  currencyBreakdown: "By currency",
 
   // Create form
   back: "Back",

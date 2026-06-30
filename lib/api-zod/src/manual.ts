@@ -132,6 +132,11 @@ export const UpdateExternalTripBody = zod.object({
 
 export const ExternalSharePermission = zod.enum(["OWNER", "EDIT", "VIEW"]);
 
+export const ExternalCurrencyTotal = zod.object({
+  currency: zod.string(),
+  amount: zod.number(),
+});
+
 export const ExternalTripListItem = zod.object({
   id: zod.number(),
   tripName: zod.string(),
@@ -142,6 +147,7 @@ export const ExternalTripListItem = zod.object({
   plannedTotal: zod.number(),
   actualTotalLak: zod.number(),
   expenseCount: zod.number(),
+  currencyTotals: zod.array(ExternalCurrencyTotal),
   // Caller's permission on this plan and whether they own it. Lets a shared
   // user's list distinguish owned vs shared plans and gate edit controls.
   permission: ExternalSharePermission,
@@ -210,6 +216,7 @@ export const GetExternalTripResponse = zod.object({
     actualTotal: zod.number(),
     byActivity: zod.array(ExternalSummaryRow),
     byCategory: zod.array(ExternalSummaryRow),
+    currencyTotals: zod.array(ExternalCurrencyTotal),
   }),
 });
 

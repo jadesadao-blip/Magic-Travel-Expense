@@ -29,6 +29,10 @@ function fmtLak(n: number): string {
   return `₭${Math.round(n).toLocaleString("en-US")}`;
 }
 
+function fmtForeignAmount(currency: string, amount: number): string {
+  return `${currency} ${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+}
+
 function fmtDate(d: string): string {
   const date = parseLocalDate(d);
   if (isNaN(date.getTime())) return d;
@@ -204,6 +208,17 @@ export default function ExternalTripsList() {
                   <Text style={s.statValue}>{fmtLak(item.actualTotalLak)}</Text>
                 </View>
               </View>
+              {item.currencyTotals.filter((c) => c.currency !== "LAK").length > 0 && (
+                <View style={s.currencyRow}>
+                  {item.currencyTotals
+                    .filter((c) => c.currency !== "LAK")
+                    .map((c) => (
+                      <View key={c.currency} style={s.currencyChip}>
+                        <Text style={s.currencyChipText}>{fmtForeignAmount(c.currency, c.amount)}</Text>
+                      </View>
+                    ))}
+                </View>
+              )}
             </Pressable>
           )}
         />
@@ -346,6 +361,23 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontSize: 15,
       color: colors.foreground,
       marginTop: 2,
+    },
+    currencyRow: {
+      flexDirection: "row" as const,
+      flexWrap: "wrap" as const,
+      gap: 6,
+      marginTop: 8,
+    },
+    currencyChip: {
+      backgroundColor: colors.muted,
+      borderRadius: 999,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+    },
+    currencyChipText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
     },
     fab: {
       position: "absolute",
