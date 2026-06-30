@@ -2266,6 +2266,31 @@ describe("external-user trip flow", () => {
       expect(state.store.dailyExpensesTable).toHaveLength(0);
     });
 
+    // The amountLak finiteness check is the last line of defense zod cannot
+    // replicate: amountPaid and exchangeRate are each finite and positive, so
+    // every per-field .finite() passes, yet their product (1e308 * 1e308)
+    // overflows the double to Infinity. Only the write-time guard on the
+    // derived amountLak catches this, so it must reject and write nothing.
+    it("rejects creating an expense whose finite amountPaid x exchangeRate overflows amountLak to Infinity", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+
+      const res = await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Taxi",
+          expenseDate: "2026-03-02",
+          amountPaid: 1e308,
+          currency: "LAK",
+          exchangeRate: 1e308,
+        });
+
+      expect(res.status).toBe(400);
+      expect(state.store.dailyExpensesTable).toHaveLength(0);
+    });
+
     // A negative amount is a finite number, so it would persist as a real
     // (negative) row and silently subtract from the trip's actual total. The
     // write route must reject it outright.
@@ -2440,6 +2465,37 @@ describe("external-user trip flow", () => {
       const res = await request(app)
         .patch(`/api/external/expenses/${before.id}`)
         .send({ exchangeRate: -20000 });
+
+      expect(res.status).toBe(400);
+      const after = state.store.dailyExpensesTable[0];
+      expect(after.amountPaid).toBe(before.amountPaid);
+      expect(after.exchangeRate).toBe(before.exchangeRate);
+      expect(after.amountLak).toBe(before.amountLak);
+    });
+
+    // PATCH equivalent of the overflow case: the edited amountPaid and
+    // exchangeRate are each finite and positive (passing every per-field zod
+    // .finite()), but their product overflows the derived amountLak to
+    // Infinity. The write-time guard must reject and leave the row untouched.
+    it("rejects updating an expense whose finite amountPaid x exchangeRate overflows amountLak to Infinity", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          activityId: state.store.activitiesTable[0].id,
+          category: "Taxi",
+          expenseDate: "2026-03-02",
+          amountPaid: 10,
+          currency: "LAK",
+        });
+      const before = { ...state.store.dailyExpensesTable[0] };
+
+      const res = await request(app)
+        .patch(`/api/external/expenses/${before.id}`)
+        .send({ amountPaid: 1e308, currency: "LAK", exchangeRate: 1e308 });
 
       expect(res.status).toBe(400);
       const after = state.store.dailyExpensesTable[0];
