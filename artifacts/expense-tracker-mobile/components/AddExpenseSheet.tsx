@@ -364,7 +364,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
       showAlert(addExpense.errorTitle, addExpense.occupantsRequired);
       return;
     }
-    if (currency !== trip.baseCurrency && liveRate === null) {
+    if (currency !== trip.baseCurrency && (liveRate === null || liveRate <= 0)) {
       showAlert(addExpense.noRateTitle, addExpense.noRateDesc(currency));
       return;
     }
