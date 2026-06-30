@@ -852,6 +852,7 @@ export default function TripDetail() {
   })();
 
   const tripExchangeRates = (trip as unknown as { exchangeRates?: { currency: string; rate: number }[] }).exchangeRates ?? [];
+  const tripRateSet = new Set<string>(tripExchangeRates.filter((r) => r.rate > 0).map((r) => r.currency));
 
   // ── Per-currency aggregations for the 4 summary cards ──
   type CurAgg = { currency: string; amount: number; amountLak: number };
@@ -2515,6 +2516,7 @@ export default function TripDetail() {
                   <div className="space-y-2">
                     {day.expenses.map((exp) => {
                       const isDeletedCategory = exp.categoryId != null && !exp.categoryName;
+                      const isStranded = exp.currency !== "LAK" && !tripRateSet.has(exp.currency);
                       const catDotColor = exp.categoryId != null
                         ? categoryColorMap.get(exp.categoryId)
                         : undefined;
@@ -2607,6 +2609,16 @@ export default function TripDetail() {
                                     data-testid={`expense-over-budget-badge-${exp.id}`}
                                   >
                                     {t.tripDetail.overBudgetBadge}
+                                  </Badge>
+                                )}
+                                {isStranded && (
+                                  <Badge
+                                    variant="outline"
+                                    className="text-[10px] px-1.5 py-0 border-amber-500/40 text-amber-500 bg-amber-500/10 flex items-center gap-1"
+                                    data-testid={`expense-stranded-rate-badge-${exp.id}`}
+                                  >
+                                    <AlertTriangle className="w-2.5 h-2.5" />
+                                    {t.tripDetail.strandedRateBadge}
                                   </Badge>
                                 )}
                                 <Badge

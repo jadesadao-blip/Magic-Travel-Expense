@@ -393,6 +393,7 @@ function ExpenseRow({
   testID,
   dailyBudget,
   isOverBudget,
+  isStranded,
   participants,
 }: {
   expense: Expense;
@@ -404,6 +405,7 @@ function ExpenseRow({
   testID?: string;
   dailyBudget?: number;
   isOverBudget?: boolean;
+  isStranded?: boolean;
   participants?: TripParticipant[];
 }) {
   const colors = useColors();
@@ -596,6 +598,29 @@ function ExpenseRow({
             )}
           </View>
         ) : null}
+        {isStranded && (
+          <View
+            testID={`expense-stranded-rate-badge-${expense.id}`}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 3,
+              alignSelf: "flex-start",
+              backgroundColor: "#f59e0b22",
+              borderRadius: 4,
+              paddingHorizontal: 5,
+              paddingVertical: 1,
+              borderWidth: 1,
+              borderColor: "#f59e0b66",
+              marginTop: 2,
+            }}
+          >
+            <Feather name="alert-triangle" size={9} color="#f59e0b" />
+            <Text style={{ fontFamily: "NotoSansLao_700Bold", fontSize: 9, color: "#f59e0b" }}>
+              {tripDetail.strandedRateBadge}
+            </Text>
+          </View>
+        )}
         {recordedByLabel && (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 1 }}>
             <Feather name="user" size={10} color={colors.mutedForeground} />
@@ -1081,6 +1106,14 @@ export default function TripDetailScreen() {
     return s;
   }, [trip]);
 
+  const tripRateSet = useMemo(() => {
+    const s = new Set<string>(["LAK"]);
+    (trip?.exchangeRates ?? []).forEach((r) => {
+      if (r.rate > 0) s.add(r.currency);
+    });
+    return s;
+  }, [trip]);
+
   const isLoading = tripLoading || timelineLoading;
 
   if (isLoading) {
@@ -1547,6 +1580,7 @@ export default function TripDetailScreen() {
                         categoryColor={exp.categoryId != null ? categoryColorMap.get(exp.categoryId) : undefined}
                         testID={`expense-row-${exp.id}`}
                         isOverBudget={exp.categoryId != null && overBudgetCategoryIds.has(exp.categoryId)}
+                        isStranded={exp.currency !== "LAK" && !tripRateSet.has(exp.currency)}
                         participants={trip?.participants ?? []}
                       />
                     ))}
