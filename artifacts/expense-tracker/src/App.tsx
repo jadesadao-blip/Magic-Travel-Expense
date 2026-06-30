@@ -28,6 +28,7 @@ import AdminCategories from "@/pages/admin/categories";
 import AdminUsers from "@/pages/admin/users";
 import AdminLevels from "@/pages/admin/levels";
 import AdminAdvanceCash from "@/pages/admin/advanceCash";
+import { TravelBackground } from "@/components/auth/TravelBackground";
 import AdminAllowances from "@/pages/admin/allowances";
 import AdminTemplates from "@/pages/admin/templates";
 import AdminDeletedRecords from "@/pages/admin/deletedRecords";
@@ -322,15 +323,16 @@ function HomeRedirect() {
 function SignInPage() {
   const { t } = useI18n();
   return (
-    <div className="min-h-screen flex flex-col bg-background">
+    <div className="relative min-h-screen flex flex-col bg-background">
+      <TravelBackground />
       {/* Branding header */}
-      <div className="flex items-center gap-3 px-6 py-4 border-b border-border/40">
+      <div className="relative z-10 flex items-center gap-3 px-6 py-4 border-b border-border/40">
         <img src="/logo.png" alt="AIDC" className="h-8 w-8 rounded-lg" />
         <span className="text-sm font-semibold text-foreground tracking-wide">AIDC</span>
       </div>
 
       {/* Logo + Clerk sign-in form */}
-      <div className="flex-1 flex flex-col items-center justify-center px-4 py-10 gap-6">
+      <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 py-10 gap-6">
         {/* Logo glow */}
         <div className="relative">
           <div className="absolute inset-0 rounded-3xl bg-primary/20 blur-2xl scale-125" />
@@ -361,7 +363,7 @@ function SignInPage() {
       </div>
 
       {/* Footer */}
-      <div className="px-6 py-4 text-center border-t border-border/40">
+      <div className="relative z-10 px-6 py-4 text-center border-t border-border/40">
         <p className="text-[10px] text-muted-foreground/60">
           © {new Date().getFullYear()} AIDC · Agricultural & Infrastructure Development Company
         </p>
@@ -372,8 +374,11 @@ function SignInPage() {
 
 function SignUpPage() {
   return (
-    <div className="flex min-h-[100dvh] items-center justify-center bg-muted/30 px-4 py-8">
-      <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />
+    <div className="relative flex min-h-[100dvh] items-center justify-center bg-muted/30 px-4 py-8">
+      <TravelBackground />
+      <div className="relative z-10">
+        <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />
+      </div>
     </div>
   );
 }
