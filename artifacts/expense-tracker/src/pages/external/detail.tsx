@@ -246,7 +246,7 @@ export default function ExternalTripDetail() {
     }
   }
 
-  async function applySuggestion(key: string, label: string) {
+  function applySuggestion(key: string, label: string) {
     if (key === "other") {
       setNewActivityName("");
       requestAnimationFrame(() => newActivityNameRef.current?.focus());
@@ -259,15 +259,8 @@ export default function ExternalTripDetail() {
       toast({ title: t.external.activityAlreadyExists });
       return;
     }
-    try {
-      await createActivity.mutateAsync({
-        tripId,
-        data: { name: label, plannedAmount: null },
-      });
-      await refresh();
-    } catch {
-      toast({ variant: "destructive", title: t.external.addFail });
-    }
+    setNewActivityName(label);
+    requestAnimationFrame(() => newActivityNameRef.current?.focus());
   }
 
   async function handleAddActivity() {
