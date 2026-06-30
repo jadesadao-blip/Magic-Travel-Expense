@@ -982,6 +982,37 @@ describe("PATCH /api/expenses/:expenseId", () => {
   });
 
   // -------------------------------------------------------------------------
+  // Overflow guard — amountPaid × exchangeRate → Infinity
+  // -------------------------------------------------------------------------
+
+  it("returns 400 and leaves the row unchanged when amountPaid × exchangeRate overflows to Infinity", async () => {
+    // Two large-but-finite numbers whose product exceeds Number.MAX_VALUE.
+    // The existing row has a sane amountPaid=250; we send a new amountPaid that
+    // will make the product overflow when multiplied by the existing exchangeRate.
+    const hugeAmount = Number.MAX_VALUE;  // ~1.8e308, finite
+    const bigRate    = 2;                  // finite; product = Infinity
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ amountPaid: hugeAmount, exchangeRate: bigRate });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("Invalid expense amount");
+    // The guard must fire before the DB UPDATE is reached
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  it("returns 400 and leaves the row unchanged when the patched amountPaid is negative", async () => {
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ amountPaid: -100 });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("Invalid expense amount");
+    expect(state.updateCallCount).toBe(0);
+  });
+
+  // -------------------------------------------------------------------------
   // Input validation
   // -------------------------------------------------------------------------
 
@@ -1593,13 +1624,13 @@ describe("PATCH /api/expenses/:expenseId", () => {
     expect(res.body.error).toMatch(/exchange rate/i);
   });
 
-  it("returns 422 when a foreign-currency expense is updated to a non-positive rate", async () => {
+  it("returns 400 when a foreign-currency expense is updated to a non-positive rate", async () => {
     const res = await request(app)
       .patch(PATCH_ROUTE)
       .send({ currency: "THB", exchangeRate: 0 });
 
-    expect(res.status).toBe(422);
-    expect(res.body.error).toMatch(/exchange rate/i);
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("Invalid expense amount");
   });
 
   it("returns 422 when only the currency is switched to foreign and the existing rate is the 1:1 placeholder", async () => {

@@ -718,6 +718,38 @@ describe("POST /api/trips/:tripId/expenses", () => {
   });
 
   // -------------------------------------------------------------------------
+  // Overflow guard — amountPaid × exchangeRate → Infinity
+  // -------------------------------------------------------------------------
+
+  it("returns 400 and writes no row when amountPaid × exchangeRate overflows to Infinity", async () => {
+    // Two large-but-finite numbers whose product exceeds Number.MAX_VALUE
+    const hugeAmount = Number.MAX_VALUE;      // ~1.8e308, finite
+    const bigRate    = 2;                      // finite; product = Infinity
+    const overflowBody = {
+      ...VALID_BODY,
+      amountPaid:   hugeAmount,
+      exchangeRate: bigRate,
+    };
+
+    const res = await request(app).post(BASE_ROUTE).send(overflowBody);
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("Invalid expense amount");
+    // The guard must fire before any DB write
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  it("returns 400 and writes no row when amountPaid is negative", async () => {
+    const res = await request(app)
+      .post(BASE_ROUTE)
+      .send({ ...VALID_BODY, amountPaid: -100, exchangeRate: 160 });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("Invalid expense amount");
+    expect(state.insertCallCount).toBe(0);
+  });
+
+  // -------------------------------------------------------------------------
   // Budget warning on POST /expenses
   // -------------------------------------------------------------------------
 

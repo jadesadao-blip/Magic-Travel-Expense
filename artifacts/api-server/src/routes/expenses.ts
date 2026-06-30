@@ -53,6 +53,31 @@ import {
   ObjectNotFoundError,
   ObjectStorageService,
 } from "../lib/objectStorage";
+import type { Response } from "express";
+
+/**
+ * Guard that rejects the request with 400 when amountPaid or exchangeRate are
+ * non-finite / out-of-range, or when the derived amountLak overflows to
+ * Infinity.  Returns true when a 400 was already sent.
+ */
+function rejectNonFiniteAmounts(
+  res: Response,
+  amountPaid: number,
+  exchangeRate: number,
+  amountLak: number,
+): boolean {
+  if (
+    !Number.isFinite(amountPaid) ||
+    amountPaid < 0 ||
+    !Number.isFinite(exchangeRate) ||
+    exchangeRate <= 0 ||
+    !Number.isFinite(amountLak)
+  ) {
+    res.status(400).json({ error: "Invalid expense amount" });
+    return true;
+  }
+  return false;
+}
 
 const router: IRouter = Router();
 
@@ -324,6 +349,10 @@ router.post(
 
     const amountLak = data.amountPaid * data.exchangeRate;
 
+    if (rejectNonFiniteAmounts(res, data.amountPaid, data.exchangeRate, amountLak)) {
+      return;
+    }
+
     const postSplitMethod = data.splitMethod ?? "PROPORTIONAL";
     const postTripParticipants = (trip.participants as { userId: number | null; userName: string; role: string; accommodationRate: number }[] | null) ?? [];
     const postSplitDetails: SplitDetail[] | null = data.roomOccupants && data.roomOccupants.length > 0
@@ -556,6 +585,10 @@ router.patch(
     const exchangeRate = data.exchangeRate ?? existing.exchangeRate;
     const nextCurrency = data.currency ?? existing.currency;
     const amountLak = amountPaid * exchangeRate;
+
+    if (rejectNonFiniteAmounts(res, amountPaid, exchangeRate, amountLak)) {
+      return;
+    }
 
     if (rejectPlaceholderForeignRate(res, nextCurrency, exchangeRate)) {
       return;
