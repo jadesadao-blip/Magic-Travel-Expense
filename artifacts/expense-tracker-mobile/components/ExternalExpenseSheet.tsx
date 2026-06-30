@@ -210,6 +210,26 @@ export function ExternalExpenseSheet({
     return Math.round(paid * rate);
   }, [amountPaid, exchangeRate]);
 
+  // A live rate exists for this non-LAK currency that differs from the value
+  // currently in the field (a manual override or a saved historical rate). Show
+  // a quiet, non-blocking hint offering to switch — never auto-change the value.
+  const liveRate = currency === "LAK" ? null : (rateMap.get(currency) ?? null);
+  const enteredRate = parseFloat(exchangeRate);
+  const showLiveRateHint =
+    !noRateWarning &&
+    liveRate != null &&
+    liveRate > 0 &&
+    (!Number.isFinite(enteredRate) ||
+      Math.abs(enteredRate - liveRate) > 1e-6);
+
+  function applyLiveRate() {
+    if (liveRate == null || !(liveRate > 0)) return;
+    setExchangeRate(String(liveRate));
+    setNoRateWarning(false);
+    // The value now matches the live rate; let future fresh rates keep tracking.
+    manualRateRef.current = false;
+  }
+
   const formatDateInput = (text: string) => {
     const clean = text.replace(/\D/g, "");
     if (clean.length <= 4) return clean;
@@ -571,6 +591,18 @@ export function ExternalExpenseSheet({
                     {t.noRateWarning(currency)}
                   </Text>
                 )}
+                {showLiveRateHint && liveRate != null && (
+                  <Text style={s.liveRateHint} testID="external-live-rate">
+                    {t.liveRateHint(liveRate)}{" "}
+                    <Text
+                      style={s.liveRateAction}
+                      onPress={applyLiveRate}
+                      testID="external-use-live-rate"
+                    >
+                      {t.useLiveRate}
+                    </Text>
+                  </Text>
+                )}
               </View>
             )}
 
@@ -763,6 +795,17 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontFamily: "NotoSansLao_400Regular",
       fontSize: 12,
       color: "#d97706",
+    },
+    liveRateHint: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+    },
+    liveRateAction: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 12,
+      color: colors.primary,
+      textDecorationLine: "underline",
     },
   });
 }

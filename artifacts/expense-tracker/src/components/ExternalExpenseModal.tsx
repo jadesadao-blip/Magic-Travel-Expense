@@ -206,6 +206,26 @@ export default function ExternalExpenseModal({
     return Math.round(paid * rate);
   }, [amountPaid, exchangeRate]);
 
+  // A live rate exists for this non-LAK currency that differs from the value
+  // currently in the field (a manual override or a saved historical rate). Show
+  // a quiet, non-blocking hint offering to switch — never auto-change the value.
+  const liveRate = currency === "LAK" ? null : (rateMap.get(currency) ?? null);
+  const enteredRate = parseFloat(exchangeRate);
+  const showLiveRateHint =
+    !noRateWarning &&
+    liveRate != null &&
+    liveRate > 0 &&
+    (!Number.isFinite(enteredRate) ||
+      Math.abs(enteredRate - liveRate) > 1e-6);
+
+  function applyLiveRate() {
+    if (liveRate == null || !(liveRate > 0)) return;
+    setExchangeRate(String(liveRate));
+    setNoRateWarning(false);
+    // The value now matches the live rate; let future fresh rates keep tracking.
+    manualRateRef.current = false;
+  }
+
   function isAllowedFile(f: File): boolean {
     return f.type.startsWith("image/") || f.type.toLowerCase().includes("pdf");
   }
@@ -519,6 +539,22 @@ export default function ExternalExpenseModal({
                   className="text-xs text-destructive"
                 >
                   {t.external.noRateWarning(currency)}
+                </p>
+              )}
+              {showLiveRateHint && liveRate != null && (
+                <p
+                  data-testid="text-external-live-rate"
+                  className="text-xs text-muted-foreground"
+                >
+                  {t.external.liveRateHint(liveRate)}{" "}
+                  <button
+                    type="button"
+                    data-testid="button-external-use-live-rate"
+                    onClick={applyLiveRate}
+                    className="font-medium text-primary underline underline-offset-2 hover:opacity-80"
+                  >
+                    {t.external.useLiveRate}
+                  </button>
                 </p>
               )}
             </div>
