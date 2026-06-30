@@ -71,6 +71,28 @@ function formatThousands(value: string): string {
   return num.toLocaleString("en-US");
 }
 
+/**
+ * Live-format a numeric field as the user types: insert thousands separators in
+ * the integer part while preserving an in-progress decimal (trailing dot, any
+ * number of decimal digits). Strips any non-numeric characters and collapses
+ * multiple dots so the comma/decimal mark always renders immediately rather than
+ * only on blur.
+ */
+function formatLiveNumber(value: string): string {
+  let cleaned = value.replace(/[^0-9.]/g, "");
+  const firstDot = cleaned.indexOf(".");
+  if (firstDot !== -1) {
+    cleaned =
+      cleaned.slice(0, firstDot + 1) +
+      cleaned.slice(firstDot + 1).replace(/\./g, "");
+  }
+  if (cleaned === "") return "";
+  const [intPart, decPart] = cleaned.split(".");
+  const intFormatted =
+    intPart === "" ? "0" : Number(intPart).toLocaleString("en-US");
+  return cleaned.includes(".") ? `${intFormatted}.${decPart ?? ""}` : intFormatted;
+}
+
 const FLAG_COMPONENTS: Record<string, ComponentType<{ className?: string; title?: string }>> = {
   KH, TH, VN, MM, CN, MY, SG, IN, JP, KR, US, AU, EU, RU, GB, AE,
 };
@@ -323,7 +345,7 @@ export default function ExternalTripNew() {
                 value={row.plannedAmount}
                 onChange={(e) =>
                   updateActivity(idx, {
-                    plannedAmount: e.target.value.replace(/[^0-9.,]/g, ""),
+                    plannedAmount: formatLiveNumber(e.target.value),
                   })
                 }
                 onBlur={() =>
@@ -550,7 +572,7 @@ export default function ExternalTripNew() {
                 data-testid="input-budget-rate"
                 value={budgetRate}
                 onChange={(e) => {
-                  setBudgetRate(e.target.value.replace(/[^0-9.,]/g, ""));
+                  setBudgetRate(formatLiveNumber(e.target.value));
                   setBudgetRateLoggedAt(null);
                   // Manual edit locks out any future live-rate overwrite.
                   liveRatesAppliedRef.current = true;
@@ -645,7 +667,7 @@ export default function ExternalTripNew() {
                     value={a.plannedAmount}
                     onChange={(e) =>
                       updateActivity(i, {
-                        plannedAmount: e.target.value.replace(/[^0-9.,]/g, ""),
+                        plannedAmount: formatLiveNumber(e.target.value),
                       })
                     }
                     onBlur={() =>

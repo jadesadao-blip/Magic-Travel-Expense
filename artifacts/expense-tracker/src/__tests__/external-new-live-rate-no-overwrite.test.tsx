@@ -164,7 +164,7 @@ describe("ExternalTripNew — typed rate is not overwritten by arriving live rat
       "input-budget-rate",
     ) as HTMLInputElement;
     fireEvent.change(rateInput, { target: { value: "25000" } });
-    expect(rateInput.value).toBe("25000");
+    expect(rateInput.value).toBe("25,000");
 
     // Live rates now arrive carrying a different USD rate (23,000).
     // Without the fix, the useEffect would re-run with ref=false and overwrite
@@ -181,7 +181,7 @@ describe("ExternalTripNew — typed rate is not overwritten by arriving live rat
     // The user's typed value must be preserved.
     expect(
       (screen.getByTestId("input-budget-rate") as HTMLInputElement).value,
-    ).toBe("25000");
+    ).toBe("25,000");
   });
 
   it("still applies live rates when the user has NOT manually typed anything", async () => {
