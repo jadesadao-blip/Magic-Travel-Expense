@@ -5,7 +5,7 @@ import {
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -42,6 +42,7 @@ export default function ExternalTripNew() {
   const [destination, setDestination] = useState("");
   const [startDate, setStartDate] = useState(todayString());
   const [endDate, setEndDate] = useState(todayString());
+  const nameInputs = useRef<Record<number, TextInput | null>>({});
   const [activities, setActivities] = useState<ActivityRow[]>([
     { name: "", plannedAmount: "" },
   ]);
@@ -63,6 +64,35 @@ export default function ExternalTripNew() {
 
   function removeActivity(i: number) {
     setActivities((prev) => prev.filter((_, idx) => idx !== i));
+  }
+
+  function focusRow(i: number) {
+    requestAnimationFrame(() => nameInputs.current[i]?.focus());
+  }
+
+  function applySuggestion(key: string, label: string) {
+    if (key === "other") {
+      setActivities((prev) => {
+        focusRow(prev.length);
+        return [...prev, { name: "", plannedAmount: "" }];
+      });
+      return;
+    }
+    const existingIdx = activities.findIndex((a) => a.name.trim() === label);
+    if (existingIdx >= 0) {
+      focusRow(existingIdx);
+      return;
+    }
+    const emptyIdx = activities.findIndex((a) => a.name.trim() === "");
+    if (emptyIdx >= 0) {
+      updateActivity(emptyIdx, { name: label });
+      focusRow(emptyIdx);
+    } else {
+      setActivities((prev) => {
+        focusRow(prev.length);
+        return [...prev, { name: label, plannedAmount: "" }];
+      });
+    }
   }
 
   async function handleSubmit() {
@@ -187,10 +217,27 @@ export default function ExternalTripNew() {
             </Pressable>
           </View>
 
+          <Text style={s.suggestLabel}>{t.activitySuggestionsLabel}</Text>
+          <View style={s.chipWrap}>
+            {t.activitySuggestions.map((sug) => (
+              <Pressable
+                key={sug.key}
+                style={({ pressed }) => [s.chip, pressed && { opacity: 0.6 }]}
+                onPress={() => applySuggestion(sug.key, sug.label)}
+                testID={`external-activity-suggestion-${sug.key}`}
+              >
+                <Text style={s.chipText}>{sug.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+
           <View style={{ gap: 10 }}>
             {activities.map((a, i) => (
               <View key={i} style={s.activityRow}>
                 <TextInput
+                  ref={(el) => {
+                    nameInputs.current[i] = el;
+                  }}
                   style={[s.input, { flex: 1 }]}
                   value={a.name}
                   onChangeText={(v) => updateActivity(i, { name: v })}
@@ -296,6 +343,25 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 14,
       color: colors.primary,
+    },
+    suggestLabel: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 12,
+      color: colors.mutedForeground,
+    },
+    chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    chip: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.muted,
+      borderRadius: 999,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+    },
+    chipText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 13,
+      color: colors.foreground,
     },
     activityRow: { flexDirection: "row", alignItems: "center", gap: 8 },
     removeBtn: {

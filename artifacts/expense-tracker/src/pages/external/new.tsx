@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -56,6 +56,12 @@ export default function ExternalTripNew() {
     BUDGET_CURRENCIES.find((c) => c.code === budgetCurrency)?.symbol ?? "₭";
   const isForeign = budgetCurrency !== "LAK";
 
+  const nameInputs = useRef<(HTMLInputElement | null)[]>([]);
+
+  function focusRow(i: number) {
+    requestAnimationFrame(() => nameInputs.current[i]?.focus());
+  }
+
   function updateActivity(i: number, patch: Partial<ActivityRow>) {
     setActivities((prev) =>
       prev.map((a, idx) => (idx === i ? { ...a, ...patch } : a)),
@@ -68,6 +74,33 @@ export default function ExternalTripNew() {
 
   function removeActivity(i: number) {
     setActivities((prev) => prev.filter((_, idx) => idx !== i));
+  }
+
+  function applySuggestion(key: string, label: string) {
+    if (key === "other") {
+      setActivities((prev) => {
+        focusRow(prev.length);
+        return [...prev, { name: "", plannedAmount: "" }];
+      });
+      return;
+    }
+    const existingIdx = activities.findIndex(
+      (a) => a.name.trim() === label,
+    );
+    if (existingIdx >= 0) {
+      focusRow(existingIdx);
+      return;
+    }
+    const emptyIdx = activities.findIndex((a) => a.name.trim() === "");
+    if (emptyIdx >= 0) {
+      updateActivity(emptyIdx, { name: label });
+      focusRow(emptyIdx);
+    } else {
+      setActivities((prev) => {
+        focusRow(prev.length);
+        return [...prev, { name: label, plannedAmount: "" }];
+      });
+    }
   }
 
   async function handleSubmit() {
@@ -255,10 +288,32 @@ export default function ExternalTripNew() {
           </p>
         )}
 
+        <div className="space-y-2">
+          <p className="text-xs font-medium text-muted-foreground">
+            {t.external.activitySuggestionsLabel}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {t.external.activitySuggestions.map((sug) => (
+              <button
+                key={sug.key}
+                type="button"
+                onClick={() => applySuggestion(sug.key, sug.label)}
+                data-testid={`chip-activity-suggestion-${sug.key}`}
+                className="inline-flex items-center rounded-full border border-border bg-muted/50 px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted hover:border-primary/40 active:scale-95 transition-all"
+              >
+                {sug.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="space-y-3">
           {activities.map((a, i) => (
             <div key={i} className="flex gap-2 items-start">
               <Input
+                ref={(el) => {
+                  nameInputs.current[i] = el;
+                }}
                 data-testid={`input-activity-name-${i}`}
                 value={a.name}
                 onChange={(e) => updateActivity(i, { name: e.target.value })}
