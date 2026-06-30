@@ -24,6 +24,13 @@ interface ActivityRow {
   plannedAmount: string;
 }
 
+const BUDGET_CURRENCIES = [
+  { code: "LAK", symbol: "₭" },
+  { code: "USD", symbol: "$" },
+  { code: "CNY", symbol: "¥" },
+  { code: "VND", symbol: "₫" },
+] as const;
+
 function todayInput(): string {
   return new Date().toISOString().split("T")[0];
 }
@@ -42,6 +49,12 @@ export default function ExternalTripNew() {
   const [activities, setActivities] = useState<ActivityRow[]>([
     { name: "", plannedAmount: "" },
   ]);
+  const [budgetCurrency, setBudgetCurrency] = useState("LAK");
+  const [budgetRate, setBudgetRate] = useState("");
+
+  const currencySymbol =
+    BUDGET_CURRENCIES.find((c) => c.code === budgetCurrency)?.symbol ?? "₭";
+  const isForeign = budgetCurrency !== "LAK";
 
   function updateActivity(i: number, patch: Partial<ActivityRow>) {
     setActivities((prev) =>
@@ -66,15 +79,27 @@ export default function ExternalTripNew() {
       toast({ variant: "destructive", title: t.external.validateDates });
       return;
     }
+    const hasBudgets = activities.some(
+      (a) => a.name.trim().length > 0 && a.plannedAmount.trim() !== "",
+    );
+    const rateNum = isForeign ? Number(budgetRate.replace(/,/g, "")) : 1;
+    if (isForeign && hasBudgets && (!Number.isFinite(rateNum) || rateNum <= 0)) {
+      toast({ variant: "destructive", title: t.external.rateMustBePositive });
+      return;
+    }
+
     const cleanActivities = activities
       .filter((a) => a.name.trim().length > 0)
-      .map((a) => ({
-        name: a.name.trim(),
-        plannedAmount:
+      .map((a) => {
+        const raw =
           a.plannedAmount.trim() === ""
             ? null
-            : Number(a.plannedAmount.replace(/,/g, "")),
-      }));
+            : Number(a.plannedAmount.replace(/,/g, ""));
+        return {
+          name: a.name.trim(),
+          plannedAmount: raw === null ? null : raw * rateNum,
+        };
+      });
 
     try {
       const res = await createTrip.mutateAsync({
@@ -84,6 +109,9 @@ export default function ExternalTripNew() {
           startDate,
           endDate,
           activities: cleanActivities,
+          ...(isForeign && hasBudgets
+            ? { exchangeRates: [{ currency: budgetCurrency, rate: rateNum }] }
+            : {}),
         },
       });
       await qc.invalidateQueries({ queryKey: getListExternalTripsQueryKey() });
@@ -178,6 +206,55 @@ export default function ExternalTripNew() {
           </button>
         </div>
 
+        <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
+          <div className="space-y-2">
+            <Label>{t.external.budgetCurrencyLabel}</Label>
+            <Select
+              value={budgetCurrency}
+              onValueChange={(v) => {
+                setBudgetCurrency(v);
+                if (v === "LAK") setBudgetRate("");
+              }}
+            >
+              <SelectTrigger
+                data-testid="select-budget-currency"
+                className="w-40"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {BUDGET_CURRENCIES.map((c) => (
+                  <SelectItem key={c.code} value={c.code}>
+                    {c.code} ({c.symbol})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {isForeign && (
+            <div className="space-y-2 flex-1">
+              <Label htmlFor="budgetRate">
+                {t.external.rateLabel(budgetCurrency)}
+              </Label>
+              <Input
+                id="budgetRate"
+                data-testid="input-budget-rate"
+                value={budgetRate}
+                onChange={(e) =>
+                  setBudgetRate(e.target.value.replace(/[^0-9.]/g, ""))
+                }
+                placeholder={t.external.ratePlaceholder}
+                inputMode="decimal"
+              />
+            </div>
+          )}
+        </div>
+        {isForeign && (
+          <p className="text-xs text-muted-foreground">
+            {t.external.budgetCurrencyHint}
+          </p>
+        )}
+
         <div className="space-y-3">
           {activities.map((a, i) => (
             <div key={i} className="flex gap-2 items-start">
@@ -196,7 +273,7 @@ export default function ExternalTripNew() {
                     plannedAmount: e.target.value.replace(/[^0-9.]/g, ""),
                   })
                 }
-                placeholder={t.external.budgetPlaceholder}
+                placeholder={`${t.external.budgetShort} (${currencySymbol})`}
                 inputMode="decimal"
                 className="w-32"
               />
