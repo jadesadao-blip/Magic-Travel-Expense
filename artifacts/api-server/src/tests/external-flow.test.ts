@@ -66,6 +66,7 @@ const state = vi.hoisted(() => ({
   // pre-existing attachment tests keep passing unchanged.
   missingObjects: new Set<string>(),
   deletedObjects: [] as string[],
+  tripInsertShouldThrow23505: false,
 }));
 
 // ---------------------------------------------------------------------------
@@ -416,6 +417,11 @@ vi.mock("@workspace/db", () => {
       const name = table.__name;
       return {
         values(vals: unknown) {
+          if (name === "tripsTable" && state.tripInsertShouldThrow23505) {
+            const err = new Error("duplicate key value violates unique constraint");
+            (err as any).code = "23505";
+            return { returning: () => Promise.reject(err) };
+          }
           return makeInsertResult(name, vals);
         },
       };
@@ -597,6 +603,7 @@ describe("external-user trip flow", () => {
     state.seq = {};
     state.missingObjects.clear();
     state.deletedObjects = [];
+    state.tripInsertShouldThrow23505 = false;
     asExternal();
   });
 
@@ -708,6 +715,23 @@ describe("external-user trip flow", () => {
         33_000_000, 66_000_000, 11_000_000, 4_400_000,
       ]);
       expect(activities.every((a: Row) => a.dayNumber === null)).toBe(true);
+    });
+
+    it("returns 409 when the generated project_code collides with an existing trip (unique_violation)", async () => {
+      // generateTripCode is mocked globally to always return "PRJ-001".
+      // First request succeeds; second request simulates the DB throwing a
+      // PostgreSQL unique_violation (code 23505) on the project_code column.
+      const firstRes = await request(app).post("/api/external/trips").send(VALID_TRIP);
+      expect(firstRes.status).toBe(200);
+
+      // Arm the flag so the next tripsTable insert throws 23505.
+      state.tripInsertShouldThrow23505 = true;
+
+      const secondRes = await request(app).post("/api/external/trips").send(VALID_TRIP);
+      expect(secondRes.status).toBe(409);
+      expect(secondRes.body.error).toMatch(/already exists/i);
+      // Only the first trip should have been stored.
+      expect(state.store.tripsTable).toHaveLength(1);
     });
   });
 

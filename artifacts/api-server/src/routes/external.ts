@@ -309,6 +309,10 @@ router.post(
 
       res.json(CreateExternalTripResponse.parse({ id: trip.id }));
     } catch (err) {
+      if ((err as { code?: string })?.code === "23505") {
+        res.status(409).json({ error: "A trip with this destination and date already exists" });
+        return;
+      }
       req.log.error(
         { err, body: req.body, userId: req.appUser?.id },
         "POST /api/external/trips failed",
