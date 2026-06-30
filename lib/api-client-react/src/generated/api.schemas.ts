@@ -947,6 +947,8 @@ export interface ExternalActivityInput {
   name: string;
   /** @nullable */
   plannedAmount?: number | null;
+  /** @nullable */
+  dayNumber?: number | null;
 }
 
 export interface CreateExternalTripBody {
@@ -989,6 +991,8 @@ export interface ExternalActivity {
   /** @nullable */
   plannedAmount: number | null;
   actualLak: number;
+  /** @nullable */
+  dayNumber: number | null;
 }
 
 export interface ExternalAttachment {
@@ -1078,12 +1082,16 @@ export interface CreateExternalActivityBody {
   name: string;
   /** @nullable */
   plannedAmount?: number | null;
+  /** @nullable */
+  dayNumber?: number | null;
 }
 
 export interface UpdateExternalActivityBody {
   name?: string;
   /** @nullable */
   plannedAmount?: number | null;
+  /** @nullable */
+  dayNumber?: number | null;
 }
 
 export interface ExternalAttachmentInput {

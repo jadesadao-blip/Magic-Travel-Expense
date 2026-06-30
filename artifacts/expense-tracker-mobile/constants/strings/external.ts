@@ -128,6 +128,20 @@ export const externalLo = {
   removeRateInUseConfirm: (count: number, currency: string) =>
     `ມີ ${count} ລາຍຈ່າຍທີ່ໃຊ້ສະກຸນເງິນ ${currency} ຢູ່ແລ້ວ. ການລຶບອັດຕານີ້ອາດເຮັດໃຫ້ການແກ້ໄຂລາຍຈ່າຍເຫຼົ່ານັ້ນຜິດພາດ. ລຶບຕໍ່ບໍ?`,
 
+  // Budget progress bars
+  overBudget: "ເກີນງົບ",
+  budgetUsed: (pct: number) => `${pct}% ໃຊ້ແລ້ວ`,
+
+  // Day-split toggle (create form)
+  splitByDay: "ແຍກຕາມມື້ / Split by day",
+  daySection: (n: number, date: string) => `ມື້ທີ ${n} — ${date}`,
+  generalSection: "ທົ່ວໄປ / General",
+
+  // Expense grouping by day
+  dayGroup: (n: number, date: string) => `ມື້ທີ ${n} · ${date}`,
+  otherGroup: "ອື່ນໆ / Other",
+  daySubtotal: (amount: string) => `ລວມ: ${amount}`,
+
   // Sharing
   share: "ແບ່ງປັນ",
   viewOnly: "ເບິ່ງເທົ່ານັ້ນ",
@@ -272,6 +286,20 @@ export const externalEn: ExternalStrings = {
   invalidRate: "Rate must be greater than 0",
   removeRateInUseConfirm: (count: number, currency: string) =>
     `${count} expense${count === 1 ? "" : "s"} already use ${currency}. Removing this rate may break editing those expenses. Remove anyway?`,
+
+  // Budget progress bars
+  overBudget: "Over budget",
+  budgetUsed: (pct: number) => `${pct}% used`,
+
+  // Day-split toggle (create form)
+  splitByDay: "ແຍກຕາມມື້ / Split by day",
+  daySection: (n: number, date: string) => `Day ${n} — ${date}`,
+  generalSection: "General",
+
+  // Expense grouping by day
+  dayGroup: (n: number, date: string) => `Day ${n} · ${date}`,
+  otherGroup: "Other",
+  daySubtotal: (amount: string) => `Total: ${amount}`,
 
   // Sharing
   share: "Share",

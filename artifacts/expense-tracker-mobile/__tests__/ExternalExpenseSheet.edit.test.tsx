@@ -116,8 +116,8 @@ const exchangeRates: ExternalExchangeRate[] = [
 ];
 
 const activities: ExternalActivity[] = [
-  { id: 101, tripId: 7, name: "Hotel", plannedAmount: 3_000_000, actualLak: 0 },
-  { id: 102, tripId: 7, name: "Transport", plannedAmount: 500_000, actualLak: 0 },
+  { id: 101, tripId: 7, name: "Hotel", plannedAmount: 3_000_000, actualLak: 0, dayNumber: null },
+  { id: 102, tripId: 7, name: "Transport", plannedAmount: 500_000, actualLak: 0, dayNumber: null },
 ];
 
 const existingExpense: ExternalExpense = {

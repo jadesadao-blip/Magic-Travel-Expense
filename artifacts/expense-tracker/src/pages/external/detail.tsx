@@ -11,6 +11,7 @@ import {
   getGetExternalTripQueryKey,
   getListExternalTripsQueryKey,
   type ExternalExpense,
+  type ExternalActivity,
   type ExternalExchangeRate,
 } from "@workspace/api-client-react";
 import ExternalExpenseModal from "@/components/ExternalExpenseModal";
@@ -54,6 +55,51 @@ function fmtDate(d: string): string {
     month: "short",
     year: "numeric",
   });
+}
+
+function fmtDateShort(d: string): string {
+  const date = new Date(d.includes("T") ? d : `${d}T00:00:00`);
+  if (isNaN(date.getTime())) return d;
+  return date.toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+  });
+}
+
+function addDays(dateStr: string, days: number): string {
+  const d = new Date(dateStr.includes("T") ? dateStr : `${dateStr}T00:00:00`);
+  d.setDate(d.getDate() + days);
+  return d.toISOString().split("T")[0];
+}
+
+function diffDays(a: string, b: string): number {
+  const da = new Date(a.includes("T") ? a : `${a}T00:00:00`).getTime();
+  const db = new Date(b.includes("T") ? b : `${b}T00:00:00`).getTime();
+  return Math.round((da - db) / 86400000);
+}
+
+function BudgetBar({
+  actual,
+  planned,
+  size = "md",
+}: {
+  actual: number;
+  planned: number | null;
+  size?: "sm" | "md";
+}) {
+  if (planned == null || planned <= 0) return null;
+  const pct = Math.min((actual / planned) * 100, 100);
+  const over = actual > planned;
+  const h = size === "sm" ? "h-1.5" : "h-2";
+  const barColor = over ? "bg-destructive" : pct >= 80 ? "bg-amber-500" : "bg-primary";
+  return (
+    <div className={`w-full rounded-full bg-muted ${h} overflow-hidden`}>
+      <div
+        className={`${h} rounded-full transition-all ${barColor}`}
+        style={{ width: `${pct}%` }}
+      />
+    </div>
+  );
 }
 
 export default function ExternalTripDetail() {
@@ -302,10 +348,225 @@ export default function ExternalTripDetail() {
 
   const { trip, activities, expenses, summary } = data;
   const remaining = summary.plannedTotal - summary.actualTotal;
-  // VIEW collaborators get a read-only view; OWNER/EDIT can mutate. Only the
-  // owner manages sharing.
+  const overallPct = summary.plannedTotal > 0
+    ? Math.round((summary.actualTotal / summary.plannedTotal) * 100)
+    : null;
+  const overallOver = summary.actualTotal > summary.plannedTotal;
+
   const canEdit = trip.permission !== "VIEW";
   const isOwner = trip.isOwner;
+
+  // Group activities by dayNumber for day-split display
+  const hasDaySplit = activities.some((a) => a.dayNumber != null);
+  const generalActivities: ExternalActivity[] = [];
+  const dayActivitiesMap = new Map<number, ExternalActivity[]>();
+  for (const a of activities) {
+    if (a.dayNumber != null) {
+      const list = dayActivitiesMap.get(a.dayNumber) ?? [];
+      list.push(a);
+      dayActivitiesMap.set(a.dayNumber, list);
+    } else {
+      generalActivities.push(a);
+    }
+  }
+  const sortedDayNumbers = Array.from(dayActivitiesMap.keys()).sort((a, b) => a - b);
+
+  // Group expenses by day relative to trip start
+  interface ExpenseGroup {
+    label: string;
+    date: string | null;
+    dayNumber: number | null;
+    expenses: ExternalExpense[];
+    total: number;
+  }
+  const expenseGroups: ExpenseGroup[] = [];
+  const otherExpenses: ExternalExpense[] = [];
+
+  if (expenses.length > 0) {
+    const tripStart = trip.startDate;
+    const tripEnd = trip.endDate;
+    const dayMap = new Map<number, ExternalExpense[]>();
+    for (const e of expenses) {
+      const rawDate = e.expenseDate.includes("T") ? e.expenseDate.split("T")[0] : e.expenseDate;
+      const dayNum = diffDays(rawDate, tripStart) + 1;
+      const endDayNum = diffDays(tripEnd, tripStart) + 1;
+      if (dayNum < 1 || dayNum > endDayNum) {
+        otherExpenses.push(e);
+      } else {
+        const list = dayMap.get(dayNum) ?? [];
+        list.push(e);
+        dayMap.set(dayNum, list);
+      }
+    }
+    const sortedDays = Array.from(dayMap.keys()).sort((a, b) => a - b);
+    for (const dn of sortedDays) {
+      const dayExpenses = dayMap.get(dn)!;
+      const dateStr = addDays(tripStart, dn - 1);
+      expenseGroups.push({
+        label: t.external.dayGroup(dn, fmtDateShort(dateStr)),
+        date: dateStr,
+        dayNumber: dn,
+        expenses: dayExpenses,
+        total: dayExpenses.reduce((s, e) => s + e.amountLak, 0),
+      });
+    }
+    if (otherExpenses.length > 0) {
+      expenseGroups.push({
+        label: t.external.otherGroup,
+        date: null,
+        dayNumber: null,
+        expenses: otherExpenses,
+        total: otherExpenses.reduce((s, e) => s + e.amountLak, 0),
+      });
+    }
+  }
+
+  const useGroupedExpenses = expenseGroups.length > 0;
+
+  function ActivityRow({ a }: { a: ExternalActivity }) {
+    const isEditing = editingActivityId === a.id;
+    const actOver = a.plannedAmount != null && a.actualLak > a.plannedAmount;
+    return (
+      <div
+        key={a.id}
+        data-testid={`row-activity-${a.id}`}
+        className="border-b border-border pb-3 last:border-0 last:pb-0 space-y-1.5"
+      >
+        {isEditing ? (
+          <div className="flex items-center gap-2">
+            <Input
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              className="flex-1 h-9"
+            />
+            <div className="flex flex-col gap-0.5">
+              <Input
+                value={editAmount}
+                onChange={(e) =>
+                  setEditAmount(e.target.value.replace(/[^0-9.]/g, ""))
+                }
+                placeholder={t.external.budgetPlaceholder}
+                inputMode="decimal"
+                className="w-24 h-9"
+              />
+              {isAmountStringInvalid(editAmount) && (
+                <p className="text-xs text-destructive px-1">{t.external.amountMustBePositive}</p>
+              )}
+            </div>
+            <button
+              onClick={() => saveEditActivity(a.id)}
+              disabled={isAmountStringInvalid(editAmount)}
+              className="h-8 w-8 flex items-center justify-center rounded-lg text-primary hover:bg-primary/10 disabled:opacity-40"
+            >
+              <Check className="h-4 w-4" />
+            </button>
+            <button
+              onClick={() => setEditingActivityId(null)}
+              className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:bg-muted"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="flex items-center gap-2">
+              <div className="flex-1 min-w-0">
+                <p className="font-medium truncate">{a.name}</p>
+                <p className="text-xs text-muted-foreground">
+                  {t.external.planLabel}{" "}
+                  {a.plannedAmount != null
+                    ? fmtLak(a.plannedAmount)
+                    : "—"}{" "}
+                  · {t.external.actualLabel} {fmtLak(a.actualLak)}
+                  {actOver && (
+                    <span className="ml-1 text-destructive font-medium">
+                      {t.external.overBudget}
+                    </span>
+                  )}
+                </p>
+              </div>
+              {canEdit && (
+                <>
+                  <button
+                    onClick={() =>
+                      startEditActivity(a.id, a.name, a.plannedAmount)
+                    }
+                    data-testid={`button-edit-activity-${a.id}`}
+                    className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    onClick={() => handleDeleteActivity(a.id)}
+                    data-testid={`button-delete-activity-${a.id}`}
+                    className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </>
+              )}
+            </div>
+            <BudgetBar actual={a.actualLak} planned={a.plannedAmount} size="sm" />
+          </>
+        )}
+      </div>
+    );
+  }
+
+  function ExpenseRow({ e }: { e: ExternalExpense }) {
+    return (
+      <div
+        key={e.id}
+        data-testid={`row-expense-${e.id}`}
+        className="flex items-center gap-3 border-b border-border pb-2 last:border-0 last:pb-0"
+      >
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <p className="font-medium truncate">{e.category}</p>
+            {e.attachments.length > 0 &&
+              (e.attachments[0].fileType
+                .toLowerCase()
+                .includes("pdf") ? (
+                <FileText className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+              ) : (
+                <ImageIcon className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+              ))}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {fmtDate(e.expenseDate)}
+            {e.activityName ? ` · ${e.activityName}` : ""}
+            {e.currency !== "LAK"
+              ? ` · ${e.amountPaid.toLocaleString("en")} ${e.currency}`
+              : ""}
+          </p>
+        </div>
+        <p className="font-bold text-sm whitespace-nowrap">
+          {fmtLak(e.amountLak)}
+        </p>
+        {canEdit && (
+          <>
+            <button
+              onClick={() => {
+                setEditingExpense(e);
+                setExpenseModalOpen(true);
+              }}
+              data-testid={`button-edit-expense-${e.id}`}
+              className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </button>
+            <button
+              onClick={() => handleDeleteExpense(e.id)}
+              data-testid={`button-delete-expense-${e.id}`}
+              className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          </>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -380,31 +641,48 @@ export default function ExternalTripDetail() {
         </div>
       </div>
 
-      {/* Summary */}
-      <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-2xl border border-border bg-card p-4">
-          <p className="text-[11px] text-muted-foreground">{t.external.colPlanned}</p>
-          <p data-testid="text-planned-total" className="text-lg font-bold">
-            {fmtLak(summary.plannedTotal)}
-          </p>
+      {/* Overall budget bar */}
+      <div className="rounded-2xl border border-border bg-card p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-xs text-muted-foreground">{t.external.colPlanned}</p>
+            <p data-testid="text-planned-total" className="text-xl font-bold">
+              {fmtLak(summary.plannedTotal)}
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="text-xs text-muted-foreground">{t.external.colActual}</p>
+            <p data-testid="text-actual-total" className="text-xl font-bold">
+              {fmtLak(summary.actualTotal)}
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="text-xs text-muted-foreground">{t.external.remaining}</p>
+            <p
+              data-testid="text-remaining-total"
+              className={`text-xl font-bold ${overallOver ? "text-destructive" : ""}`}
+            >
+              {fmtLak(remaining)}
+            </p>
+          </div>
         </div>
-        <div className="rounded-2xl border border-border bg-card p-4">
-          <p className="text-[11px] text-muted-foreground">{t.external.colActual}</p>
-          <p data-testid="text-actual-total" className="text-lg font-bold">
-            {fmtLak(summary.actualTotal)}
-          </p>
-        </div>
-        <div className="rounded-2xl border border-border bg-card p-4">
-          <p className="text-[11px] text-muted-foreground">{t.external.remaining}</p>
-          <p
-            data-testid="text-remaining-total"
-            className={`text-lg font-bold ${
-              remaining < 0 ? "text-destructive" : ""
-            }`}
-          >
-            {fmtLak(remaining)}
-          </p>
-        </div>
+        {summary.plannedTotal > 0 && (
+          <div className="space-y-1">
+            <BudgetBar actual={summary.actualTotal} planned={summary.plannedTotal} />
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              {overallPct != null && (
+                <span className={overallOver ? "text-destructive font-medium" : ""}>
+                  {overallOver
+                    ? t.external.overBudget
+                    : t.external.budgetUsed(overallPct)}
+                </span>
+              )}
+              <span className={overallOver ? "text-destructive" : ""}>
+                {overallOver ? `+${fmtLak(summary.actualTotal - summary.plannedTotal)}` : ""}
+              </span>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Exchange rates badge row */}
@@ -435,147 +713,96 @@ export default function ExternalTripDetail() {
       <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
         <h2 className="font-bold">{t.external.activitiesCompare}</h2>
 
-        <div className="space-y-2">
-          {activities.length === 0 && (
-            <p className="text-sm text-muted-foreground">{t.external.noActivities}</p>
-          )}
-          {activities.map((a) => {
-            const isEditing = editingActivityId === a.id;
-            return (
-              <div
-                key={a.id}
-                data-testid={`row-activity-${a.id}`}
-                className="flex items-center gap-2 border-b border-border pb-2 last:border-0 last:pb-0"
-              >
-                {isEditing ? (
-                  <>
-                    <Input
-                      value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
-                      className="flex-1 h-9"
-                    />
-                    <div className="flex flex-col gap-0.5">
-                      <Input
-                        value={editAmount}
-                        onChange={(e) =>
-                          setEditAmount(e.target.value.replace(/[^0-9.]/g, ""))
-                        }
-                        placeholder={t.external.budgetPlaceholder}
-                        inputMode="decimal"
-                        className="w-24 h-9"
-                      />
-                      {isAmountStringInvalid(editAmount) && (
-                        <p className="text-xs text-destructive px-1">{t.external.amountMustBePositive}</p>
-                      )}
-                    </div>
-                    <button
-                      onClick={() => saveEditActivity(a.id)}
-                      disabled={isAmountStringInvalid(editAmount)}
-                      className="h-8 w-8 flex items-center justify-center rounded-lg text-primary hover:bg-primary/10 disabled:opacity-40"
-                    >
-                      <Check className="h-4 w-4" />
-                    </button>
-                    <button
-                      onClick={() => setEditingActivityId(null)}
-                      className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:bg-muted"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium truncate">{a.name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {t.external.planLabel}{" "}
-                        {a.plannedAmount != null
-                          ? fmtLak(a.plannedAmount)
-                          : "—"}{" "}
-                        · {t.external.actualLabel} {fmtLak(a.actualLak)}
-                      </p>
-                    </div>
-                    {canEdit && (
-                      <>
-                        <button
-                          onClick={() =>
-                            startEditActivity(a.id, a.name, a.plannedAmount)
-                          }
-                          data-testid={`button-edit-activity-${a.id}`}
-                          className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          onClick={() => handleDeleteActivity(a.id)}
-                          data-testid={`button-delete-activity-${a.id}`}
-                          className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </>
-                    )}
-                  </>
-                )}
+        {hasDaySplit ? (
+          <div className="space-y-4">
+            {generalActivities.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                  {t.external.generalSection}
+                </p>
+                <div className="space-y-2">
+                  {generalActivities.map((a) => <ActivityRow key={a.id} a={a} />)}
+                </div>
               </div>
-            );
-          })}
-        </div>
+            )}
+            {sortedDayNumbers.map((dn) => {
+              const dayDate = addDays(trip.startDate, dn - 1);
+              return (
+                <div key={dn} className="space-y-1">
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                    {t.external.daySection(dn, fmtDateShort(dayDate))}
+                  </p>
+                  <div className="space-y-2">
+                    {(dayActivitiesMap.get(dn) ?? []).map((a) => <ActivityRow key={a.id} a={a} />)}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {activities.length === 0 && (
+              <p className="text-sm text-muted-foreground">{t.external.noActivities}</p>
+            )}
+            {activities.map((a) => <ActivityRow key={a.id} a={a} />)}
+          </div>
+        )}
 
         {/* Add activity inline */}
         {canEdit && (
-        <div className="space-y-3 pt-2 border-t border-border">
-          <div>
-            <p className="text-xs font-medium text-muted-foreground mb-2">
-              {t.external.activitySuggestionsLabel}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {t.external.activitySuggestions.map((sug) => (
-                <button
-                  key={sug.key}
-                  type="button"
-                  onClick={() => applySuggestion(sug.key, sug.label)}
-                  data-testid={`chip-activity-suggestion-detail-${sug.key}`}
-                  className="inline-flex items-center rounded-full border border-border bg-muted/50 px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted hover:border-primary/40 active:scale-95 transition-all"
-                >
-                  {sug.label}
-                </button>
-              ))}
+          <div className="space-y-3 pt-2 border-t border-border">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground mb-2">
+                {t.external.activitySuggestionsLabel}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {t.external.activitySuggestions.map((sug) => (
+                  <button
+                    key={sug.key}
+                    type="button"
+                    onClick={() => applySuggestion(sug.key, sug.label)}
+                    data-testid={`chip-activity-suggestion-detail-${sug.key}`}
+                    className="inline-flex items-center rounded-full border border-border bg-muted/50 px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted hover:border-primary/40 active:scale-95 transition-all"
+                  >
+                    {sug.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <Input
+                ref={newActivityNameRef}
+                data-testid="input-new-activity-name"
+                value={newActivityName}
+                onChange={(e) => setNewActivityName(e.target.value)}
+                placeholder={t.external.addActivityPlaceholder}
+                className="flex-1 h-9"
+              />
+              <div className="flex flex-col gap-0.5">
+                <Input
+                  data-testid="input-new-activity-amount"
+                  value={newActivityAmount}
+                  onChange={(e) =>
+                    setNewActivityAmount(e.target.value.replace(/[^0-9.]/g, ""))
+                  }
+                  placeholder={t.external.budgetPlaceholder}
+                  inputMode="decimal"
+                  className="w-24 h-9"
+                />
+                {isAmountStringInvalid(newActivityAmount) && (
+                  <p className="text-xs text-destructive px-1">{t.external.amountMustBePositive}</p>
+                )}
+              </div>
+              <button
+                onClick={handleAddActivity}
+                disabled={createActivity.isPending || isAmountStringInvalid(newActivityAmount)}
+                data-testid="button-add-activity"
+                className="h-9 px-3 rounded-lg bg-primary text-primary-foreground font-medium text-sm flex items-center gap-1 disabled:opacity-50"
+              >
+                <Plus className="h-4 w-4" />
+              </button>
             </div>
           </div>
-          <div className="flex gap-2">
-          <Input
-            ref={newActivityNameRef}
-            data-testid="input-new-activity-name"
-            value={newActivityName}
-            onChange={(e) => setNewActivityName(e.target.value)}
-            placeholder={t.external.addActivityPlaceholder}
-            className="flex-1 h-9"
-          />
-          <div className="flex flex-col gap-0.5">
-            <Input
-              data-testid="input-new-activity-amount"
-              value={newActivityAmount}
-              onChange={(e) =>
-                setNewActivityAmount(e.target.value.replace(/[^0-9.]/g, ""))
-              }
-              placeholder={t.external.budgetPlaceholder}
-              inputMode="decimal"
-              className="w-24 h-9"
-            />
-            {isAmountStringInvalid(newActivityAmount) && (
-              <p className="text-xs text-destructive px-1">{t.external.amountMustBePositive}</p>
-            )}
-          </div>
-          <button
-            onClick={handleAddActivity}
-            disabled={createActivity.isPending || isAmountStringInvalid(newActivityAmount)}
-            data-testid="button-add-activity"
-            className="h-9 px-3 rounded-lg bg-primary text-primary-foreground font-medium text-sm flex items-center gap-1 disabled:opacity-50"
-          >
-            <Plus className="h-4 w-4" />
-          </button>
-          </div>
-        </div>
         )}
       </div>
 
@@ -584,60 +811,27 @@ export default function ExternalTripDetail() {
         <h2 className="font-bold">{t.external.expensesTitle(expenses.length)}</h2>
         {expenses.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t.external.noExpenses}</p>
-        ) : (
-          <div className="space-y-2">
-            {expenses.map((e) => (
-              <div
-                key={e.id}
-                data-testid={`row-expense-${e.id}`}
-                className="flex items-center gap-3 border-b border-border pb-2 last:border-0 last:pb-0"
-              >
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <p className="font-medium truncate">{e.category}</p>
-                    {e.attachments.length > 0 &&
-                      (e.attachments[0].fileType
-                        .toLowerCase()
-                        .includes("pdf") ? (
-                        <FileText className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                      ) : (
-                        <ImageIcon className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                      ))}
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    {fmtDate(e.expenseDate)}
-                    {e.activityName ? ` · ${e.activityName}` : ""}
-                    {e.currency !== "LAK"
-                      ? ` · ${e.amountPaid.toLocaleString("en")} ${e.currency}`
-                      : ""}
+        ) : useGroupedExpenses ? (
+          <div className="space-y-4">
+            {expenseGroups.map((group) => (
+              <div key={group.label} className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                    {group.label}
+                  </p>
+                  <p className="text-xs font-medium text-muted-foreground">
+                    {t.external.daySubtotal(fmtLak(group.total))}
                   </p>
                 </div>
-                <p className="font-bold text-sm whitespace-nowrap">
-                  {fmtLak(e.amountLak)}
-                </p>
-                {canEdit && (
-                  <>
-                    <button
-                      onClick={() => {
-                        setEditingExpense(e);
-                        setExpenseModalOpen(true);
-                      }}
-                      data-testid={`button-edit-expense-${e.id}`}
-                      className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      onClick={() => handleDeleteExpense(e.id)}
-                      data-testid={`button-delete-expense-${e.id}`}
-                      className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </>
-                )}
+                <div className="space-y-2">
+                  {group.expenses.map((e) => <ExpenseRow key={e.id} e={e} />)}
+                </div>
               </div>
             ))}
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {expenses.map((e) => <ExpenseRow key={e.id} e={e} />)}
           </div>
         )}
       </div>

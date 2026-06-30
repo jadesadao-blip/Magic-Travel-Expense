@@ -299,6 +299,7 @@ router.post(
             tripId: trip.id,
             name: a.name.trim(),
             plannedAmount: a.plannedAmount ?? null,
+            dayNumber: a.dayNumber ?? null,
           })),
       );
     }
@@ -508,6 +509,7 @@ router.get(
         name: a.name,
         plannedAmount: planned,
         actualLak: actualByActivity.get(a.id) ?? 0,
+        dayNumber: a.dayNumber ?? null,
       };
     });
 
@@ -627,6 +629,7 @@ router.post(
       tripId: trip.id,
       name: body.data.name.trim(),
       plannedAmount: body.data.plannedAmount ?? null,
+      dayNumber: body.data.dayNumber ?? null,
     });
 
     res.json(ExternalMutationResponse.parse({ success: true }));
@@ -664,10 +667,12 @@ router.patch(
     );
     if (!trip) return;
 
-    const updates: { name?: string; plannedAmount?: number | null } = {};
+    const updates: { name?: string; plannedAmount?: number | null; dayNumber?: number | null } = {};
     if (body.data.name !== undefined) updates.name = body.data.name.trim();
     if (body.data.plannedAmount !== undefined)
       updates.plannedAmount = body.data.plannedAmount ?? null;
+    if (body.data.dayNumber !== undefined)
+      updates.dayNumber = body.data.dayNumber ?? null;
 
     if (Object.keys(updates).length > 0) {
       await db

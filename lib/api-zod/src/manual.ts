@@ -106,6 +106,7 @@ const ExternalExchangeRate = zod.object({
 const ExternalActivityInput = zod.object({
   name: zod.string().min(1),
   plannedAmount: zod.number().nonnegative().finite().nullish(),
+  dayNumber: zod.number().int().positive().nullish(),
 });
 
 export const CreateExternalTripBody = zod.object({
@@ -155,6 +156,7 @@ export const ExternalActivity = zod.object({
   name: zod.string(),
   plannedAmount: zod.number().nullable(),
   actualLak: zod.number(),
+  dayNumber: zod.number().int().nullable(),
 });
 
 export const ExternalAttachment = zod.object({
@@ -224,6 +226,7 @@ export const UpdateExternalActivityParams = zod.object({
 export const UpdateExternalActivityBody = zod.object({
   name: zod.string().min(1).optional(),
   plannedAmount: zod.number().nonnegative().finite().nullish(),
+  dayNumber: zod.number().int().positive().nullish(),
 });
 
 export const DeleteExternalActivityParams = zod.object({

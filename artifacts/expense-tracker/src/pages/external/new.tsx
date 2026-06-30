@@ -39,6 +39,7 @@ import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 interface ActivityRow {
   name: string;
   plannedAmount: string;
+  dayNumber?: number | null;
 }
 
 const BUDGET_CURRENCIES = [
@@ -62,6 +63,25 @@ function todayInput(): string {
   return new Date().toISOString().split("T")[0];
 }
 
+function addDays(dateStr: string, days: number): string {
+  const d = new Date(`${dateStr}T00:00:00`);
+  d.setDate(d.getDate() + days);
+  return d.toISOString().split("T")[0];
+}
+
+function fmtDateShort(dateStr: string): string {
+  const d = new Date(`${dateStr}T00:00:00`);
+  if (isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
+}
+
+function getDayCount(start: string, end: string): number {
+  const s = new Date(`${start}T00:00:00`).getTime();
+  const e = new Date(`${end}T00:00:00`).getTime();
+  if (isNaN(s) || isNaN(e) || e < s) return 0;
+  return Math.round((e - s) / 86400000) + 1;
+}
+
 export default function ExternalTripNew() {
   const [, setLocation] = useLocation();
   const qc = useQueryClient();
@@ -78,6 +98,7 @@ export default function ExternalTripNew() {
   ]);
   const [budgetCurrency, setBudgetCurrency] = useState("LAK");
   const [budgetRate, setBudgetRate] = useState("");
+  const [splitByDay, setSplitByDay] = useState(false);
 
   const currencySymbol =
     BUDGET_CURRENCIES.find((c) => c.code === budgetCurrency)?.symbol ?? "₭";
@@ -85,12 +106,15 @@ export default function ExternalTripNew() {
 
   const nameInputs = useRef<(HTMLInputElement | null)[]>([]);
 
-  function focusRow(i: number) {
-    requestAnimationFrame(() => nameInputs.current[i]?.focus());
-  }
+  const hasDates = !!startDate && !!endDate && endDate >= startDate;
+  const dayCount = hasDates ? getDayCount(startDate, endDate) : 0;
 
   const selectedCode = destination ? getCountryCodePreview(destination) : null;
   const showFlag = !!selectedCode && selectedCode !== "LA";
+
+  function focusRow(i: number) {
+    requestAnimationFrame(() => nameInputs.current[i]?.focus());
+  }
 
   function updateActivity(i: number, patch: Partial<ActivityRow>) {
     setActivities((prev) =>
@@ -98,37 +122,50 @@ export default function ExternalTripNew() {
     );
   }
 
-  function addActivity() {
-    setActivities((prev) => [...prev, { name: "", plannedAmount: "" }]);
+  function addActivity(dayNumber?: number | null) {
+    setActivities((prev) => [...prev, { name: "", plannedAmount: "", dayNumber: dayNumber ?? null }]);
   }
 
   function removeActivity(i: number) {
     setActivities((prev) => prev.filter((_, idx) => idx !== i));
   }
 
-  function applySuggestion(key: string, label: string) {
+  function handleToggleSplitByDay(on: boolean) {
+    setSplitByDay(on);
+    if (!on) {
+      setActivities((prev) => prev.map((a) => ({ ...a, dayNumber: null })));
+    } else if (on && dayCount > 0) {
+      setActivities((prev) =>
+        prev.map((a) => (a.dayNumber == null ? { ...a, dayNumber: 1 } : a)),
+      );
+    }
+  }
+
+  function applySuggestion(key: string, label: string, dayNumber?: number | null) {
     if (key === "other") {
       setActivities((prev) => {
         focusRow(prev.length);
-        return [...prev, { name: "", plannedAmount: "" }];
+        return [...prev, { name: "", plannedAmount: "", dayNumber: dayNumber ?? null }];
       });
       return;
     }
     const existingIdx = activities.findIndex(
-      (a) => a.name.trim() === label,
+      (a) => a.name.trim() === label && (dayNumber == null || a.dayNumber === dayNumber),
     );
     if (existingIdx >= 0) {
       focusRow(existingIdx);
       return;
     }
-    const emptyIdx = activities.findIndex((a) => a.name.trim() === "");
+    const emptyIdx = activities.findIndex(
+      (a) => a.name.trim() === "" && (dayNumber == null || a.dayNumber === dayNumber),
+    );
     if (emptyIdx >= 0) {
       updateActivity(emptyIdx, { name: label });
       focusRow(emptyIdx);
     } else {
       setActivities((prev) => {
         focusRow(prev.length);
-        return [...prev, { name: label, plannedAmount: "" }];
+        return [...prev, { name: label, plannedAmount: "", dayNumber: dayNumber ?? null }];
       });
     }
   }
@@ -161,6 +198,7 @@ export default function ExternalTripNew() {
         return {
           name: a.name.trim(),
           plannedAmount: raw === null ? null : raw * rateNum,
+          dayNumber: a.dayNumber ?? null,
         };
       });
 
@@ -183,6 +221,87 @@ export default function ExternalTripNew() {
     } catch {
       toast({ variant: "destructive", title: t.external.createFail });
     }
+  }
+
+  const dayActivitiesByDay: Map<number, { row: ActivityRow; idx: number }[]> = new Map();
+  const generalActivities: { row: ActivityRow; idx: number }[] = [];
+  activities.forEach((row, idx) => {
+    if (splitByDay && row.dayNumber != null) {
+      const list = dayActivitiesByDay.get(row.dayNumber) ?? [];
+      list.push({ row, idx });
+      dayActivitiesByDay.set(row.dayNumber, list);
+    } else {
+      generalActivities.push({ row, idx });
+    }
+  });
+
+  function DayActivityList({
+    items,
+    dayNumber,
+  }: {
+    items: { row: ActivityRow; idx: number }[];
+    dayNumber?: number | null;
+  }) {
+    return (
+      <>
+        <div className="space-y-3">
+          {items.map(({ row, idx }) => (
+            <div key={idx} className="flex gap-2 items-start">
+              <Input
+                ref={(el) => { nameInputs.current[idx] = el; }}
+                data-testid={`input-activity-name-${idx}`}
+                value={row.name}
+                onChange={(e) => updateActivity(idx, { name: e.target.value })}
+                placeholder={t.external.activityNamePlaceholder}
+                className="flex-1"
+              />
+              <Input
+                data-testid={`input-activity-amount-${idx}`}
+                value={row.plannedAmount}
+                onChange={(e) =>
+                  updateActivity(idx, {
+                    plannedAmount: e.target.value.replace(/[^0-9.,]/g, ""),
+                  })
+                }
+                placeholder={`${t.external.budgetShort} (${currencySymbol})`}
+                inputMode="decimal"
+                className="w-32"
+              />
+              {activities.length > 1 && (
+                <button
+                  onClick={() => removeActivity(idx)}
+                  data-testid={`button-remove-activity-${idx}`}
+                  className="h-10 w-10 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-2 mt-2">
+          {t.external.activitySuggestions.map((sug) => (
+            <button
+              key={sug.key}
+              type="button"
+              onClick={() => applySuggestion(sug.key, sug.label, dayNumber)}
+              data-testid={`chip-activity-suggestion-${sug.key}${dayNumber != null ? `-day${dayNumber}` : ""}`}
+              className="inline-flex items-center rounded-full border border-border bg-muted/50 px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted hover:border-primary/40 active:scale-95 transition-all"
+            >
+              {sug.label}
+            </button>
+          ))}
+        </div>
+        <button
+          onClick={() => addActivity(dayNumber)}
+          data-testid={`button-add-activity-row${dayNumber != null ? `-day${dayNumber}` : ""}`}
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
+        >
+          <Plus className="h-4 w-4" />
+          {t.external.add}
+        </button>
+      </>
+    );
   }
 
   return (
@@ -292,14 +411,16 @@ export default function ExternalTripNew() {
               {t.external.activitiesHint}
             </p>
           </div>
-          <button
-            onClick={addActivity}
-            data-testid="button-add-activity-row"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
-          >
-            <Plus className="h-4 w-4" />
-            {t.external.add}
-          </button>
+          {!splitByDay && (
+            <button
+              onClick={() => addActivity()}
+              data-testid="button-add-activity-row"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
+            >
+              <Plus className="h-4 w-4" />
+              {t.external.add}
+            </button>
+          )}
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
@@ -351,62 +472,99 @@ export default function ExternalTripNew() {
           </p>
         )}
 
-        <div className="space-y-2">
-          <p className="text-xs font-medium text-muted-foreground">
-            {t.external.activitySuggestionsLabel}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {t.external.activitySuggestions.map((sug) => (
-              <button
-                key={sug.key}
-                type="button"
-                onClick={() => applySuggestion(sug.key, sug.label)}
-                data-testid={`chip-activity-suggestion-${sug.key}`}
-                className="inline-flex items-center rounded-full border border-border bg-muted/50 px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted hover:border-primary/40 active:scale-95 transition-all"
-              >
-                {sug.label}
-              </button>
-            ))}
-          </div>
-        </div>
+        {/* Split by day toggle — only when dates are set */}
+        {hasDates && (
+          <label
+            className="flex items-center gap-2.5 cursor-pointer select-none"
+            data-testid="toggle-split-by-day"
+          >
+            <input
+              type="checkbox"
+              checked={splitByDay}
+              onChange={(e) => handleToggleSplitByDay(e.target.checked)}
+              className="h-4 w-4 rounded border-border accent-primary"
+            />
+            <span className="text-sm font-medium">{t.external.splitByDay}</span>
+          </label>
+        )}
 
-        <div className="space-y-3">
-          {activities.map((a, i) => (
-            <div key={i} className="flex gap-2 items-start">
-              <Input
-                ref={(el) => {
-                  nameInputs.current[i] = el;
-                }}
-                data-testid={`input-activity-name-${i}`}
-                value={a.name}
-                onChange={(e) => updateActivity(i, { name: e.target.value })}
-                placeholder={t.external.activityNamePlaceholder}
-                className="flex-1"
-              />
-              <Input
-                data-testid={`input-activity-amount-${i}`}
-                value={a.plannedAmount}
-                onChange={(e) =>
-                  updateActivity(i, {
-                    plannedAmount: e.target.value.replace(/[^0-9.,]/g, ""),
-                  })
-                }
-                placeholder={`${t.external.budgetShort} (${currencySymbol})`}
-                inputMode="decimal"
-                className="w-32"
-              />
-              {activities.length > 1 && (
-                <button
-                  onClick={() => removeActivity(i)}
-                  data-testid={`button-remove-activity-${i}`}
-                  className="h-10 w-10 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              )}
+        {/* Activity input sections */}
+        {splitByDay && dayCount > 0 ? (
+          <div className="space-y-5">
+            {Array.from({ length: dayCount }, (_, i) => {
+              const dn = i + 1;
+              const dateStr = addDays(startDate, i);
+              const items = dayActivitiesByDay.get(dn) ?? [];
+              return (
+                <div key={dn} className="space-y-3">
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide border-b border-border pb-1">
+                    {t.external.daySection(dn, fmtDateShort(dateStr))}
+                  </p>
+                  <DayActivityList items={items} dayNumber={dn} />
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <>
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-muted-foreground">
+                {t.external.activitySuggestionsLabel}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {t.external.activitySuggestions.map((sug) => (
+                  <button
+                    key={sug.key}
+                    type="button"
+                    onClick={() => applySuggestion(sug.key, sug.label)}
+                    data-testid={`chip-activity-suggestion-${sug.key}`}
+                    className="inline-flex items-center rounded-full border border-border bg-muted/50 px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted hover:border-primary/40 active:scale-95 transition-all"
+                  >
+                    {sug.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          ))}
-        </div>
+
+            <div className="space-y-3">
+              {activities.map((a, i) => (
+                <div key={i} className="flex gap-2 items-start">
+                  <Input
+                    ref={(el) => {
+                      nameInputs.current[i] = el;
+                    }}
+                    data-testid={`input-activity-name-${i}`}
+                    value={a.name}
+                    onChange={(e) => updateActivity(i, { name: e.target.value })}
+                    placeholder={t.external.activityNamePlaceholder}
+                    className="flex-1"
+                  />
+                  <Input
+                    data-testid={`input-activity-amount-${i}`}
+                    value={a.plannedAmount}
+                    onChange={(e) =>
+                      updateActivity(i, {
+                        plannedAmount: e.target.value.replace(/[^0-9.,]/g, ""),
+                      })
+                    }
+                    placeholder={`${t.external.budgetShort} (${currencySymbol})`}
+                    inputMode="decimal"
+                    className="w-32"
+                  />
+                  {activities.length > 1 && (
+                    <button
+                      onClick={() => removeActivity(i)}
+                      data-testid={`button-remove-activity-${i}`}
+                      className="h-10 w-10 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
       </div>
 
       <button

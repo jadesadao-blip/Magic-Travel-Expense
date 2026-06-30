@@ -130,6 +130,20 @@ export const externalLo = {
   saveSuccess: "ບັນທຶກສຳເລັດ",
   saveFail: "ບັນທຶກບໍ່ສຳເລັດ",
 
+  // Budget progress bars
+  overBudget: "ເກີນງົບ",
+  budgetUsed: (pct: number) => `${pct}% ໃຊ້ແລ້ວ`,
+
+  // Day-split
+  splitByDay: "ແຍກຕາມມື້ / Split by day",
+  daySection: (n: number, date: string) => `ມື້ທີ ${n} — ${date}`,
+  generalSection: "ທົ່ວໄປ / General",
+
+  // Expense grouping by day
+  dayGroup: (n: number, date: string) => `ມື້ທີ ${n} · ${date}`,
+  otherGroup: "ອື່ນໆ / Other",
+  daySubtotal: (amount: string) => `ລວມ: ${amount}`,
+
   // Share dialog
   view: "ເບິ່ງ",
   shareTitle: "ແບ່ງປັນແຜນ",
@@ -275,6 +289,20 @@ export const externalEn: ExternalStrings = {
   editSuccess: "Edited successfully",
   saveSuccess: "Saved successfully",
   saveFail: "Could not save",
+
+  // Budget progress bars
+  overBudget: "Over budget",
+  budgetUsed: (pct: number) => `${pct}% used`,
+
+  // Day-split
+  splitByDay: "ແຍກຕາມມື້ / Split by day",
+  daySection: (n: number, date: string) => `Day ${n} — ${date}`,
+  generalSection: "General",
+
+  // Expense grouping by day
+  dayGroup: (n: number, date: string) => `Day ${n} · ${date}`,
+  otherGroup: "Other",
+  daySubtotal: (amount: string) => `Total: ${amount}`,
 
   // Share dialog
   view: "View",

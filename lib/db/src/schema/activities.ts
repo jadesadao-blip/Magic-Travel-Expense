@@ -13,7 +13,7 @@ import { z } from "zod/v4";
 import { tripsTable } from "./trips";
 
 /**
- * Free-text activities (ກິດຈะກຳ) for external-user trips. External accounts
+ * Free-text activities (ກິດຈະກຳ) for external-user trips. External accounts
  * plan their trips around a list of named activities with an optional planned
  * amount instead of the employee budget-category / per-diem model. Kept fully
  * isolated from the employee tables so the employee experience is unaffected.
@@ -27,6 +27,7 @@ export const activitiesTable = pgTable(
       .references(() => tripsTable.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     plannedAmount: doublePrecision("planned_amount"),
+    dayNumber: integer("day_number"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
