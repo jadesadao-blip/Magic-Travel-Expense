@@ -1,6 +1,7 @@
 import {
   useCreateExternalTrip,
   getListExternalTripsQueryKey,
+  ApiError,
 } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -198,8 +199,9 @@ export default function ExternalTripNew() {
         queryKey: getListExternalTripsQueryKey(),
       });
       router.replace(`/(home)/external/${res.id}` as never);
-    } catch {
-      showAlert(t.errorTitle, t.errorCreateFailed);
+    } catch (e) {
+      const isConflict = e instanceof ApiError && e.status === 409;
+      showAlert(t.errorTitle, isConflict ? t.errorConflict : t.errorCreateFailed);
     }
   }
 

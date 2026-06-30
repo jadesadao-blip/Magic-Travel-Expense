@@ -34,10 +34,21 @@ const mockShowAlert = jest.fn();
 
 // ── module mocks (must precede any component import) ──────────────────────────
 
-jest.mock("@workspace/api-client-react", () => ({
-  useCreateExternalTrip: () => ({ mutateAsync: mockCreateTrip, isPending: false }),
-  getListExternalTripsQueryKey: () => ["external-trips"],
-}));
+jest.mock("@workspace/api-client-react", () => {
+  class ApiError extends Error {
+    readonly status: number;
+    constructor(status: number, message = "API error") {
+      super(message);
+      Object.setPrototypeOf(this, new.target.prototype);
+      this.status = status;
+    }
+  }
+  return {
+    useCreateExternalTrip: () => ({ mutateAsync: mockCreateTrip, isPending: false }),
+    getListExternalTripsQueryKey: () => ["external-trips"],
+    ApiError,
+  };
+});
 
 jest.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
@@ -241,6 +252,39 @@ describe("ExternalTripNew — submit flow", () => {
 
     expect(mockCreateTrip).not.toHaveBeenCalled();
     expect(mockShowAlert).toHaveBeenCalled();
+  });
+
+  it("shows the conflict message when the API returns 409", async () => {
+    const { ApiError } = jest.requireMock("@workspace/api-client-react") as {
+      ApiError: new (status: number, message?: string) => Error & { status: number };
+    };
+    mockCreateTrip.mockRejectedValueOnce(new ApiError(409, "Conflict"));
+
+    const tree = renderNew();
+    typeText(tree, "external-trip-name", "Duplicate Trip");
+
+    await pressAsync(tree, "external-submit-trip");
+
+    expect(mockShowAlert).toHaveBeenCalledWith(
+      externalLo.errorTitle,
+      externalLo.errorConflict,
+    );
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it("shows the generic error message for non-409 failures", async () => {
+    mockCreateTrip.mockRejectedValueOnce(new Error("Network error"));
+
+    const tree = renderNew();
+    typeText(tree, "external-trip-name", "Network Fail Trip");
+
+    await pressAsync(tree, "external-submit-trip");
+
+    expect(mockShowAlert).toHaveBeenCalledWith(
+      externalLo.errorTitle,
+      externalLo.errorCreateFailed,
+    );
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 
   it("opens the destination picker and sets the selected label", () => {

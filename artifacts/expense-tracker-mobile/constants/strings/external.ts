@@ -53,6 +53,7 @@ export const externalLo = {
   errorNameRequired: "ກະລຸນາໃສ່ຊື່ການເດີນທາງ",
   errorDateRequired: "ກະລຸນາເລືອກວັນທີ",
   errorCreateFailed: "ສ້າງບໍ່ສຳເລັດ",
+  errorConflict: "ການເດີນທາງທີ່ຄ້າຍຄືກັນມີຢູ່ແລ້ວ ກະລຸນາລອງໃຊ້ວັນທີອື່ນ",
   errorTitle: "ຂໍ້ຜິດພາດ",
 
   // Detail screen
@@ -231,6 +232,7 @@ export const externalEn: ExternalStrings = {
   errorNameRequired: "Please enter a trip name",
   errorDateRequired: "Please choose the dates",
   errorCreateFailed: "Could not create the trip",
+  errorConflict: "A trip with this destination and date already exists, please try a different date.",
   errorTitle: "Error",
 
   // Detail screen
