@@ -891,6 +891,40 @@ export default function ExternalTripDetail() {
             </View>
           )}
 
+          {/* Activities totals */}
+          {activities.length > 0 && (() => {
+            const totalPlanned = activities.reduce((s, a) => s + (a.plannedAmount ?? 0), 0);
+            const totalActual = activities.reduce((s, a) => s + a.actualLak, 0);
+            const hasAnyPlanned = activities.some((a) => a.plannedAmount != null);
+            const totalsOver = hasAnyPlanned && totalActual > totalPlanned;
+            return (
+              <View style={s.activitiesTotalsRow} testID="activities-totals-row">
+                <Text style={s.activitiesTotalsLabel}>{t.activitiesTotalLabel}</Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                  {hasAnyPlanned && (
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+                      <Text style={s.activitiesTotalsSubLabel}>{t.activitiesTotalPlanned}</Text>
+                      <Text style={s.activitiesTotalsValue} testID="activities-total-planned">
+                        {fmtLak(totalPlanned)}
+                      </Text>
+                    </View>
+                  )}
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+                    <Text style={[s.activitiesTotalsSubLabel, totalsOver && { color: colors.destructive }]}>
+                      {t.activitiesTotalActual}
+                    </Text>
+                    <Text
+                      style={[s.activitiesTotalsValueBold, totalsOver && { color: colors.destructive }]}
+                      testID="activities-total-actual"
+                    >
+                      {fmtLak(totalActual)}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            );
+          })()}
+
           {/* Add activity inline */}
           {canEdit && (
           <View style={{ gap: 10, marginTop: 8 }}>
@@ -1473,6 +1507,37 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontSize: 12,
       color: colors.mutedForeground,
       marginTop: 2,
+    },
+    activitiesTotalsRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginTop: 8,
+      paddingTop: 12,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    activitiesTotalsLabel: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 11,
+      color: colors.foreground,
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
+    },
+    activitiesTotalsSubLabel: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
+    },
+    activitiesTotalsValue: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 13,
+      color: colors.foreground,
+    },
+    activitiesTotalsValueBold: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 13,
+      color: colors.foreground,
     },
     input: {
       backgroundColor: colors.input,

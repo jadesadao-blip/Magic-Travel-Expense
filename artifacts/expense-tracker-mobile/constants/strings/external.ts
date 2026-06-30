@@ -138,6 +138,11 @@ export const externalLo = {
   remapSuccess: (from: string, to: string) => `ປ່ຽນ ${from} → ${to} ສຳເລັດ`,
   remapFail: "ປ່ຽນສະກຸນເງິນບໍ່ສຳເລັດ",
 
+  // Activities totals row
+  activitiesTotalLabel: "ລວມ",
+  activitiesTotalPlanned: "ແຜນ",
+  activitiesTotalActual: "ໃຊ້ຈິງ",
+
   // Budget progress bars
   overBudget: "ເກີນງົບ",
   budgetUsed: (pct: number) => `${pct}% ໃຊ້ແລ້ວ`,
@@ -316,6 +321,11 @@ export const externalEn: ExternalStrings = {
   remapNoTargets: "No other currencies — add a rate first",
   remapSuccess: (from: string, to: string) => `Moved ${from} → ${to} successfully`,
   remapFail: "Could not re-map expenses",
+
+  // Activities totals row
+  activitiesTotalLabel: "Total",
+  activitiesTotalPlanned: "Planned",
+  activitiesTotalActual: "Actual",
 
   // Budget progress bars
   overBudget: "Over budget",
