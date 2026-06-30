@@ -1251,8 +1251,9 @@ export default function TripNew() {
                 size="sm"
                 data-testid="button-add-rate"
                 onClick={() => {
-                  setExchangeRates([...exchangeRates, { currency: "USD", rate: 0 }]);
-                  setRawRateStrings([...rawRateStrings, ""]);
+                  const defaultRate = FALLBACK_RATES.find((r) => r.currency === "USD")?.rate ?? 0;
+                  setExchangeRates([...exchangeRates, { currency: "USD", rate: defaultRate }]);
+                  setRawRateStrings([...rawRateStrings, defaultRate > 0 ? formatCurrencyDisplay(defaultRate) : ""]);
                 }}
                 className="shrink-0"
               >
@@ -1273,8 +1274,25 @@ export default function TripNew() {
                   value={rate.currency}
                   onValueChange={(v) => {
                     const next = [...exchangeRates];
-                    next[idx] = { ...next[idx], currency: v };
+                    const fallback = FALLBACK_RATES.find((r) => r.currency === v);
+                    // When switching currency, apply the fallback rate if one
+                    // exists — mirrors the external form's DEFAULT_RATES logic.
+                    // If the current raw string is not one of the default values
+                    // (user typed something custom), preserve it instead.
+                    const currentRaw = rawRateStrings[idx] ?? "";
+                    const isDefaultValue = FALLBACK_RATES.some(
+                      (r) => currentRaw === formatCurrencyDisplay(r.rate),
+                    );
+                    const currentRateIsEmpty = !(next[idx].rate > 0);
+                    const shouldPrefill = fallback && (currentRateIsEmpty || isDefaultValue);
+                    const newRate = shouldPrefill ? fallback.rate : next[idx].rate;
+                    next[idx] = { ...next[idx], currency: v, rate: newRate };
                     setExchangeRates(next);
+                    if (shouldPrefill) {
+                      const nextRaw = [...rawRateStrings];
+                      nextRaw[idx] = formatCurrencyDisplay(fallback.rate);
+                      setRawRateStrings(nextRaw);
+                    }
                   }}
                 >
                   <SelectTrigger className="w-24" data-testid={`select-rate-currency-${idx}`}>
