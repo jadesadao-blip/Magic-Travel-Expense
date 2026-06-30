@@ -173,6 +173,13 @@ export const externalLo = {
   removeUserConfirm: (name: string) => `ລຶບ ${name} ອອກຈາກແຜນນີ້?`,
   removeUserSuccess: "ລຶບຜູ້ໃຊ້ສຳເລັດ",
   removeUserFail: "ລຶບບໍ່ສຳເລັດ",
+
+  // Delete trip (from list)
+  deleteTripLabel: "ລຶບການເດີນທາງ",
+  deleteTripConfirmTitle: "ລຶບການເດີນທາງ?",
+  deleteTripConfirmDesc: (name: string) => `ທ່ານກຳລັງລຶບ "${name}". ການກະທຳນີ້ບໍ່ສາມາດຍ້ອນຄືນໄດ້.`,
+  deleteTripSuccess: "ລຶບການເດີນທາງສຳເລັດ",
+  deleteTripStatusError: "ບໍ່ສາມາດລຶບແຜນທີ່ຢູ່ໃນຂະບວນການ",
 };
 
 export type ExternalStrings = typeof externalLo;
@@ -347,4 +354,11 @@ export const externalEn: ExternalStrings = {
   removeUserConfirm: (name: string) => `Remove ${name} from this plan?`,
   removeUserSuccess: "User removed successfully",
   removeUserFail: "Could not remove",
+
+  // Delete trip (from list)
+  deleteTripLabel: "Delete trip",
+  deleteTripConfirmTitle: "Delete trip?",
+  deleteTripConfirmDesc: (name: string) => `You are about to delete "${name}". This cannot be undone.`,
+  deleteTripSuccess: "Trip deleted successfully",
+  deleteTripStatusError: "ບໍ່ສາມາດລຶບແຜນທີ່ຢູ່ໃນຂະບວນການ",
 };

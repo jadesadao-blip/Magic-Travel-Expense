@@ -1,8 +1,32 @@
+import { useState } from "react";
 import { Link } from "wouter";
-import { useListExternalTrips } from "@workspace/api-client-react";
-import { Plane, Plus, Calendar, MapPin } from "lucide-react";
+import {
+  useListExternalTrips,
+  useDeleteTrip,
+  getListExternalTripsQueryKey,
+} from "@workspace/api-client-react";
+import type { ExternalTripListItem } from "@workspace/api-client-react";
+import { Plane, Plus, Calendar, MapPin, MoreVertical, Trash2 } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { getFlagEmoji, getCountryCodePreview } from "@/constants/destinations";
+import { useQueryClient } from "@tanstack/react-query";
+import { useToast } from "@/hooks/use-toast";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 function fmtLak(n: number): string {
   return `₭${Math.round(n).toLocaleString("en")}`;
@@ -21,6 +45,29 @@ function fmtDate(d: string): string {
 export default function ExternalTripsList() {
   const { data: trips, isLoading } = useListExternalTrips();
   const { t } = useI18n();
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const { mutateAsync: deleteTrip, isPending: isDeleting } = useDeleteTrip();
+
+  const [tripToDelete, setTripToDelete] = useState<ExternalTripListItem | null>(null);
+
+  async function handleConfirmDelete() {
+    if (!tripToDelete) return;
+    try {
+      await deleteTrip({ tripId: tripToDelete.id });
+      await qc.invalidateQueries({ queryKey: getListExternalTripsQueryKey() });
+      toast({ title: t.external.deleteTripSuccess });
+    } catch (err: unknown) {
+      const status = (err as { status?: number })?.status;
+      if (status === 403 || status === 400) {
+        toast({ variant: "destructive", title: t.external.deleteTripStatusError });
+      } else {
+        toast({ variant: "destructive", title: t.external.deleteFail });
+      }
+    } finally {
+      setTripToDelete(null);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -65,50 +112,97 @@ export default function ExternalTripsList() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           {trips.map((trip) => (
-            <Link key={trip.id} href={`/external/trips/${trip.id}`}>
-              <div
-                data-testid={`card-external-trip-${trip.id}`}
-                className="rounded-2xl border border-border bg-card p-5 hover:border-primary/50 transition-colors cursor-pointer"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <h2 className="text-lg font-bold leading-tight">
-                    {trip.tripName}
-                  </h2>
-                </div>
-                <div className="mt-2 space-y-1 text-xs text-muted-foreground">
-                  {trip.destination && (
+            <div key={trip.id} className="relative">
+              <Link href={`/external/trips/${trip.id}`}>
+                <div
+                  data-testid={`card-external-trip-${trip.id}`}
+                  className="rounded-2xl border border-border bg-card p-5 hover:border-primary/50 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <h2 className="text-lg font-bold leading-tight pr-6">
+                      {trip.tripName}
+                    </h2>
+                  </div>
+                  <div className="mt-2 space-y-1 text-xs text-muted-foreground">
+                    {trip.destination && (
+                      <div className="flex items-center gap-1.5">
+                        <MapPin className="h-3.5 w-3.5" />
+                        <span>{getFlagEmoji(getCountryCodePreview(trip.destination))}</span>
+                        {trip.destination}
+                      </div>
+                    )}
                     <div className="flex items-center gap-1.5">
-                      <MapPin className="h-3.5 w-3.5" />
-                      <span>{getFlagEmoji(getCountryCodePreview(trip.destination))}</span>
-                      {trip.destination}
+                      <Calendar className="h-3.5 w-3.5" />
+                      {fmtDate(trip.startDate)} – {fmtDate(trip.endDate)}
                     </div>
-                  )}
-                  <div className="flex items-center gap-1.5">
-                    <Calendar className="h-3.5 w-3.5" />
-                    {fmtDate(trip.startDate)} – {fmtDate(trip.endDate)}
+                  </div>
+                  <div className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-3">
+                    <div>
+                      <p className="text-[11px] text-muted-foreground">{t.external.colPlanned}</p>
+                      <p className="text-sm font-bold">
+                        {fmtLak(trip.plannedTotal)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-muted-foreground">
+                        {t.external.actualWithCount(trip.expenseCount)}
+                      </p>
+                      <p className="text-sm font-bold">
+                        {fmtLak(trip.actualTotalLak)}
+                      </p>
+                    </div>
                   </div>
                 </div>
-                <div className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-3">
-                  <div>
-                    <p className="text-[11px] text-muted-foreground">{t.external.colPlanned}</p>
-                    <p className="text-sm font-bold">
-                      {fmtLak(trip.plannedTotal)}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] text-muted-foreground">
-                      {t.external.actualWithCount(trip.expenseCount)}
-                    </p>
-                    <p className="text-sm font-bold">
-                      {fmtLak(trip.actualTotalLak)}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </Link>
+              </Link>
+
+              {trip.isOwner && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      data-testid={`btn-trip-menu-${trip.id}`}
+                      className="absolute top-3 right-3 w-7 h-7 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors z-10"
+                      onClick={(e) => e.preventDefault()}
+                    >
+                      <MoreVertical className="h-4 w-4" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem
+                      data-testid={`btn-delete-trip-${trip.id}`}
+                      className="text-destructive focus:text-destructive gap-2"
+                      onSelect={() => setTripToDelete(trip)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      {t.external.deleteTripLabel}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
           ))}
         </div>
       )}
+
+      <AlertDialog open={!!tripToDelete} onOpenChange={(open) => !open && setTripToDelete(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t.external.deleteTripConfirmTitle}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t.external.deleteTripConfirmDesc(tripToDelete?.tripName ?? "")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t.external.cancel}</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={handleConfirmDelete}
+              disabled={isDeleting}
+            >
+              {t.external.deleteTripLabel}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

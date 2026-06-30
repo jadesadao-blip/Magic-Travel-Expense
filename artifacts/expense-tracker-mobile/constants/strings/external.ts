@@ -170,6 +170,14 @@ export const externalLo = {
   shareRemoveFailed: "ລຶບບໍ່ສຳເລັດ",
   shareAdded: "ເພີ່ມຜູ້ໃຊ້ສຳເລັດ",
   shareRemoved: "ລຶບຜູ້ໃຊ້ສຳເລັດ",
+
+  // Delete trip (from list)
+  deleteTripLabel: "ລຶບການເດີນທາງ",
+  deleteTripConfirmTitle: "ລຶບການເດີນທາງ?",
+  deleteTripConfirmDesc: (name: string) => `ທ່ານກຳລັງລຶບ "${name}". ການກະທຳນີ້ບໍ່ສາມາດຍ້ອນຄືນໄດ້.`,
+  deleteTripSuccess: "ລຶບການເດີນທາງສຳເລັດ",
+  deleteTripStatusError: "ບໍ່ສາມາດລຶບແຜນທີ່ຢູ່ໃນຂະບວນການ",
+  deleteTripError: "ລຶບບໍ່ສຳເລັດ",
 };
 
 export type ExternalStrings = typeof externalLo;
@@ -339,6 +347,14 @@ export const externalEn: ExternalStrings = {
   shareRemoveFailed: "Could not remove",
   shareAdded: "Person added",
   shareRemoved: "Person removed",
+
+  // Delete trip (from list)
+  deleteTripLabel: "Delete trip",
+  deleteTripConfirmTitle: "Delete trip?",
+  deleteTripConfirmDesc: (name: string) => `You are about to delete "${name}". This cannot be undone.`,
+  deleteTripSuccess: "Trip deleted successfully",
+  deleteTripStatusError: "ບໍ່ສາມາດລຶບແຜນທີ່ຢູ່ໃນຂະບວນການ",
+  deleteTripError: "Could not delete trip",
 };
 
 /** Backward-compatible default export (Lao). */

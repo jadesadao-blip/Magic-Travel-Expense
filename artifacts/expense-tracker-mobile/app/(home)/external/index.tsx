@@ -1,11 +1,17 @@
-import { useListExternalTrips } from "@workspace/api-client-react";
+import {
+  useListExternalTrips,
+  useDeleteTrip,
+  getListExternalTripsQueryKey,
+} from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
 import { useClerk } from "@clerk/expo";
 import { useRouter } from "expo-router";
 import React from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -17,6 +23,7 @@ import { useColors } from "@/hooks/useColors";
 import { parseLocalDate } from "@/utils/date";
 import { useI18n } from "@/i18n";
 import { getDestinationEmoji } from "@/constants/destinations";
+import { useQueryClient } from "@tanstack/react-query";
 
 function fmtLak(n: number): string {
   return `₭${Math.round(n).toLocaleString("en-US")}`;
@@ -39,8 +46,10 @@ export default function ExternalTripsList() {
   const router = useRouter();
   const { signOut } = useClerk();
   const s = makeStyles(colors);
+  const qc = useQueryClient();
 
   const { data: trips, isLoading, isError, refetch } = useListExternalTrips();
+  const { mutateAsync: deleteTrip } = useDeleteTrip();
 
   function handleSignOut() {
     showConfirm(t.signOut, t.signOutMessage, () => signOut(), {
@@ -48,6 +57,49 @@ export default function ExternalTripsList() {
       cancelText: t.cancel,
       destructive: true,
     });
+  }
+
+  function handleLongPress(tripId: number, tripName: string) {
+    if (Platform.OS === "web") {
+      if (globalThis.confirm(`${t.deleteTripConfirmTitle}\n\n${t.deleteTripConfirmDesc(tripName)}`)) {
+        performDelete(tripId, tripName);
+      }
+      return;
+    }
+    Alert.alert(
+      t.deleteTripConfirmTitle,
+      t.deleteTripConfirmDesc(tripName),
+      [
+        { text: t.cancel, style: "cancel" },
+        {
+          text: t.deleteTripLabel,
+          style: "destructive",
+          onPress: () => performDelete(tripId, tripName),
+        },
+      ],
+    );
+  }
+
+  async function performDelete(tripId: number, _tripName: string) {
+    try {
+      await deleteTrip({ tripId });
+      await qc.invalidateQueries({ queryKey: getListExternalTripsQueryKey() });
+      if (Platform.OS === "web") {
+        globalThis.alert(t.deleteTripSuccess);
+      } else {
+        Alert.alert(t.deleteTripSuccess);
+      }
+    } catch (err: unknown) {
+      const status = (err as { status?: number })?.status;
+      const msg = status === 403 || status === 400
+        ? t.deleteTripStatusError
+        : t.deleteTripError;
+      if (Platform.OS === "web") {
+        globalThis.alert(msg);
+      } else {
+        Alert.alert(msg);
+      }
+    }
   }
 
   return (
@@ -112,11 +164,20 @@ export default function ExternalTripsList() {
             <Pressable
               style={({ pressed }) => [s.card, pressed && { opacity: 0.9 }]}
               onPress={() => router.push(`/(home)/external/${item.id}` as never)}
+              onLongPress={item.isOwner ? () => handleLongPress(item.id, item.tripName) : undefined}
+              delayLongPress={500}
               testID={`external-trip-card-${item.id}`}
             >
-              <Text style={s.cardTitle} numberOfLines={1}>
-                {item.tripName}
-              </Text>
+              <View style={s.cardHeader}>
+                <Text style={[s.cardTitle, { flex: 1 }]} numberOfLines={1}>
+                  {item.tripName}
+                </Text>
+                {item.isOwner && (
+                  <View style={s.ownerBadge}>
+                    <Feather name="user" size={10} color={colors.mutedForeground} />
+                  </View>
+                )}
+              </View>
               {item.destination ? (
                 <View style={s.metaRow}>
                   <Feather name="map-pin" size={13} color={colors.mutedForeground} />
@@ -243,10 +304,23 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       padding: 16,
       gap: 6,
     },
+    cardHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
     cardTitle: {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 17,
       color: colors.foreground,
+    },
+    ownerBadge: {
+      width: 20,
+      height: 20,
+      borderRadius: 10,
+      backgroundColor: colors.muted,
+      alignItems: "center",
+      justifyContent: "center",
     },
     metaRow: { flexDirection: "row", alignItems: "center", gap: 6 },
     metaText: {
