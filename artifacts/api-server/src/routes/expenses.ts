@@ -586,11 +586,11 @@ router.patch(
     const nextCurrency = data.currency ?? existing.currency;
     const amountLak = amountPaid * exchangeRate;
 
-    if (rejectNonFiniteAmounts(res, amountPaid, exchangeRate, amountLak)) {
+    if (rejectPlaceholderForeignRate(res, nextCurrency, exchangeRate)) {
       return;
     }
 
-    if (rejectPlaceholderForeignRate(res, nextCurrency, exchangeRate)) {
+    if (rejectNonFiniteAmounts(res, amountPaid, exchangeRate, amountLak)) {
       return;
     }
 

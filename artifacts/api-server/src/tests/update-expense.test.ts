@@ -1624,13 +1624,13 @@ describe("PATCH /api/expenses/:expenseId", () => {
     expect(res.body.error).toMatch(/exchange rate/i);
   });
 
-  it("returns 400 when a foreign-currency expense is updated to a non-positive rate", async () => {
+  it("returns 422 when a foreign-currency expense is updated to a non-positive rate", async () => {
     const res = await request(app)
       .patch(PATCH_ROUTE)
       .send({ currency: "THB", exchangeRate: 0 });
 
-    expect(res.status).toBe(400);
-    expect(res.body.error).toBe("Invalid expense amount");
+    expect(res.status).toBe(422);
+    expect(res.body.error).toMatch(/exchange rate/i);
   });
 
   it("returns 422 when only the currency is switched to foreign and the existing rate is the 1:1 placeholder", async () => {
