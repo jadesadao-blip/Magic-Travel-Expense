@@ -435,6 +435,51 @@ describe("ExternalExpenseSheet — edit", () => {
     });
   });
 
+  it("clears the warning and updates the rate when the user switches to a currency that has a valid rate", async () => {
+    // The expense is in THB, but the trip no longer carries a THB rate → the
+    // warning is shown on open (same setup as the test above).
+    let tree!: ReactTestRenderer;
+    act(() => {
+      tree = create(
+        <ExternalExpenseSheet
+          visible
+          tripId={7}
+          exchangeRates={[{ currency: "USD", rate: 21_000 }]}
+          activities={activities}
+          expense={existingExpense}
+          onClose={mockOnClose}
+        />,
+      );
+    });
+
+    // Confirm the warning is present before we act.
+    expect(
+      tree.root.findByProps({ testID: "external-rate-warning" }),
+    ).toBeTruthy();
+
+    // Switch to USD — it has a valid rate in the trip's exchange-rate list.
+    pressChip(tree, "$ USD");
+
+    // The warning must be gone immediately.
+    expect(
+      tree.root.findAllByProps({ testID: "external-rate-warning" }),
+    ).toHaveLength(0);
+
+    // The rate field must show the USD rate (21 000).
+    expect(valueOf(tree, "external-input-rate")).toBe("21000");
+
+    // Save must succeed (no validation alert, mutation called once, sheet closes).
+    await pressAsync(tree, "external-save-expense");
+
+    expect(mockShowAlert).not.toHaveBeenCalled();
+    expect(mockUpdateExpense).toHaveBeenCalledTimes(1);
+    expect(mockUpdateExpense).toHaveBeenCalledWith({
+      expenseId: 201,
+      data: expect.objectContaining({ currency: "USD", exchangeRate: 21_000 }),
+    });
+    expect(mockOnClose).toHaveBeenCalled();
+  });
+
   it("does not warn when editing an expense whose currency rate still exists", () => {
     // existingExpense is THB and the default exchangeRates fixture carries THB,
     // so no warning should appear on open.
