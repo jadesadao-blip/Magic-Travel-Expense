@@ -26,6 +26,11 @@ export const newTripLo = {
   noTemplate: "ບໍ່ໃຊ້ແບບຟອມ",
   templateCategoryCount: (count: number) => `${count} ໝວດໝູ່`,
   viewCategories: "ເບິ່ງໝວດໝູ່",
+  exchangeRatesLabel: "ອັດຕາແລກປ່ຽນ",
+  exchangeRatesHint: "ທາງເລືອກ. ຕັ້ງອັດຕາໄວ້ລ່ວງໜ້າ.",
+  addRate: "ເພີ່ມສະກຸນເງິນ",
+  removeRate: "ລຶບ",
+  ratePlaceholder: "ອັດຕາ vs LAK",
 };
 
 export type NewTripStrings = typeof newTripLo;
@@ -57,6 +62,11 @@ export const newTripEn: NewTripStrings = {
   noTemplate: "No template",
   templateCategoryCount: (count: number) => `${count} categories`,
   viewCategories: "View categories",
+  exchangeRatesLabel: "Exchange rates",
+  exchangeRatesHint: "Optional. Pre-fill rates for budgeting.",
+  addRate: "Add currency",
+  removeRate: "Remove",
+  ratePlaceholder: "Rate vs LAK",
 };
 
 /** Backward-compatible default export (Lao). */

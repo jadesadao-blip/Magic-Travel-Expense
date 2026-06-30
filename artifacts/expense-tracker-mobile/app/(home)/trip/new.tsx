@@ -3,8 +3,10 @@ import {
   useListTemplates,
   getListTripsQueryKey,
   BASE_CURRENCIES,
+  EXCHANGE_RATE_CURRENCIES,
+  getGetCurrentUserQueryKey,
 } from "@workspace/api-client-react";
-import type { CategoryInput } from "@workspace/api-client-react";
+import type { CategoryInput, ExchangeRate, CurrentUser } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -27,12 +29,37 @@ import { useI18n } from "@/i18n";
 
 type Step = "form" | "preview";
 
+const DEFAULT_USD_RATE = 22000;
+
+const FALLBACK_RATES: ExchangeRate[] = [{ currency: "USD", rate: DEFAULT_USD_RATE }];
+
+function ensureUsdDefault(rates: ExchangeRate[]): ExchangeRate[] {
+  const usdIdx = rates.findIndex((r) => r.currency === "USD");
+  if (usdIdx === -1) return [{ currency: "USD", rate: DEFAULT_USD_RATE }, ...rates];
+  if (!(rates[usdIdx].rate > 0)) {
+    const next = [...rates];
+    next[usdIdx] = { ...next[usdIdx], rate: DEFAULT_USD_RATE };
+    return next;
+  }
+  return rates;
+}
+
+function initialExchangeRates(cachedUser: unknown): ExchangeRate[] {
+  const saved = (cachedUser as Record<string, unknown> | undefined)?.defaultExchangeRates;
+  if (Array.isArray(saved) && saved.length > 0) {
+    return ensureUsdDefault(saved as ExchangeRate[]);
+  }
+  return FALLBACK_RATES;
+}
+
 export default function NewTripScreen() {
   const colors = useColors();
   const newTrip = useI18n().t.newTrip;
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const queryClient = useQueryClient();
+
+  const cachedUser = queryClient.getQueryData<CurrentUser>(getGetCurrentUserQueryKey());
 
   const { data: templates } = useListTemplates();
   const { mutateAsync: createTrip, isPending } = useCreateTrip();
@@ -46,6 +73,41 @@ export default function NewTripScreen() {
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [previewCategories, setPreviewCategories] = useState<CategoryInput[]>([]);
   const [previewedTemplateId, setPreviewedTemplateId] = useState<string | null>(null);
+
+  const [exchangeRates, setExchangeRates] = useState<ExchangeRate[]>(() =>
+    initialExchangeRates(cachedUser),
+  );
+  const [rawRateStrings, setRawRateStrings] = useState<string[]>(() =>
+    initialExchangeRates(cachedUser).map((r) =>
+      r.rate > 0 ? String(r.rate) : "",
+    ),
+  );
+
+  const availableCurrencies = EXCHANGE_RATE_CURRENCIES.filter(
+    (c) => !exchangeRates.some((r) => r.currency === c),
+  );
+
+  const handleAddRate = () => {
+    if (availableCurrencies.length === 0) return;
+    const next = availableCurrencies[0];
+    setExchangeRates((prev) => [...prev, { currency: next, rate: 0 }]);
+    setRawRateStrings((prev) => [...prev, ""]);
+  };
+
+  const handleRemoveRate = (index: number) => {
+    setExchangeRates((prev) => prev.filter((_, i) => i !== index));
+    setRawRateStrings((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleRateChange = (index: number, text: string) => {
+    const newRaw = [...rawRateStrings];
+    newRaw[index] = text;
+    setRawRateStrings(newRaw);
+    const parsed = parseFloat(text.replace(/,/g, ""));
+    const newRates = [...exchangeRates];
+    newRates[index] = { ...newRates[index], rate: isFinite(parsed) && parsed > 0 ? parsed : 0 };
+    setExchangeRates(newRates);
+  };
 
   const s = makeStyles(colors);
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
@@ -102,6 +164,7 @@ export default function NewTripScreen() {
 
   const handleCreate = async (categories: CategoryInput[]) => {
     try {
+      const validRates = exchangeRates.filter((r) => r.rate > 0);
       const trip = await createTrip({
         data: {
           tripName: name.trim(),
@@ -110,6 +173,7 @@ export default function NewTripScreen() {
           endDate,
           baseCurrency: currency,
           categories: categories.length > 0 ? categories : undefined,
+          exchangeRates: validRates.length > 0 ? validRates : undefined,
         },
       });
       queryClient.invalidateQueries({ queryKey: getListTripsQueryKey() });
@@ -286,6 +350,44 @@ export default function NewTripScreen() {
               </Pressable>
             ))}
           </View>
+        </View>
+
+        <View style={s.section}>
+          <Text style={s.label}>{newTrip.exchangeRatesLabel}</Text>
+          <Text style={s.hint}>{newTrip.exchangeRatesHint}</Text>
+          <View style={{ gap: 8, marginTop: 8 }}>
+            {exchangeRates.map((rate, index) => (
+              <View key={rate.currency} style={s.rateRow}>
+                <View style={s.rateCurrencyBadge}>
+                  <Text style={s.rateCurrencyText}>{rate.currency}</Text>
+                </View>
+                <TextInput
+                  style={s.rateInput}
+                  value={rawRateStrings[index] ?? ""}
+                  onChangeText={(t) => handleRateChange(index, t)}
+                  placeholder={newTrip.ratePlaceholder}
+                  placeholderTextColor={colors.mutedForeground}
+                  keyboardType="numeric"
+                />
+                <Pressable
+                  style={({ pressed }) => [s.rateRemoveBtn, pressed && { opacity: 0.6 }]}
+                  onPress={() => handleRemoveRate(index)}
+                  hitSlop={8}
+                >
+                  <Feather name="x" size={14} color={colors.destructive} />
+                </Pressable>
+              </View>
+            ))}
+          </View>
+          {availableCurrencies.length > 0 && (
+            <Pressable
+              style={({ pressed }) => [s.addRateBtn, pressed && { opacity: 0.7 }]}
+              onPress={handleAddRate}
+            >
+              <Feather name="plus" size={14} color={colors.primary} />
+              <Text style={s.addRateBtnText}>{newTrip.addRate}</Text>
+            </Pressable>
+          )}
         </View>
 
         {templates && templates.length > 0 && (
@@ -520,6 +622,69 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontFamily: "NotoSansLao_400Regular",
       fontSize: 14,
       color: colors.mutedForeground,
+    },
+    hint: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      marginBottom: 4,
+    },
+    rateRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    rateCurrencyBadge: {
+      width: 56,
+      height: 40,
+      borderRadius: colors.radius,
+      backgroundColor: colors.secondary,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    rateCurrencyText: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 12,
+      color: colors.foreground,
+    },
+    rateInput: {
+      flex: 1,
+      height: 40,
+      backgroundColor: colors.input,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 10,
+      color: colors.foreground,
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 14,
+    },
+    rateRemoveBtn: {
+      width: 32,
+      height: 32,
+      borderRadius: colors.radius / 2,
+      backgroundColor: colors.destructive + "18",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    addRateBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      marginTop: 10,
+      alignSelf: "flex-start",
+      paddingVertical: 6,
+      paddingHorizontal: 12,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: colors.primary,
+    },
+    addRateBtnText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 13,
+      color: colors.primary,
     },
     buttonRow: {
       flexDirection: "row",
