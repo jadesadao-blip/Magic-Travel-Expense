@@ -10,12 +10,19 @@
  * new trip. None of that was covered, so a regression could silently break
  * trip creation or corrupt the activities payload.
  *
- * Covered
+ * Covered (submit flow)
  *   ✓ submitting sends the normalized trip + activities payload
  *   ✓ blank activity rows are dropped; empty planned amount → null
  *   ✓ success invalidates the trips list cache and navigates to the new trip
  *   ✓ a missing trip name blocks the create call (validation)
  *   ✓ destination picker opens modal and selects item (sets Lao label value)
+ *
+ * Covered (activity quick-pick chips)
+ *   ✓ named chip fills the default blank row (no extra row added)
+ *   ✓ second distinct chip appends a new named row
+ *   ✓ re-clicking an existing chip does not add a duplicate row
+ *   ✓ ອື່ນໆ chip always appends a fresh blank row
+ *   ✓ ອື່ນໆ appends blank even when an empty slot already exists
  */
 
 // ── mock variables (names start with "mock" so jest hoisting allows them) ─────
@@ -60,6 +67,7 @@ jest.mock("@/hooks/useColors", () => ({
     border: "#e5e7eb",
     primary: "#0ea5e9",
     primaryForeground: "#fff",
+    muted: "#f3f4f6",
     mutedForeground: "#9ca3af",
     destructive: "#ef4444",
     input: "#f9fafb",
@@ -78,6 +86,7 @@ jest.mock("@expo/vector-icons", () => ({
 import React from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import ExternalTripNew from "../app/(home)/external/new";
+import { externalLo } from "../constants/strings/external";
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -133,9 +142,39 @@ function selectDestination(tree: ReactTestRenderer, label: string) {
   act(() => item.props.onPress());
 }
 
+// ── chip-test helpers ─────────────────────────────────────────────────────────
+
+// react-test-renderer's findAllByProps does not support RegExp; iterate instead.
+function countActivityRows(tree: ReactTestRenderer): number {
+  let count = 0;
+  while (true) {
+    const nodes = tree.root.findAllByProps({
+      testID: `external-activity-name-${count}`,
+    });
+    if (nodes.length === 0) break;
+    count++;
+  }
+  return count;
+}
+
+function getRowValue(tree: ReactTestRenderer, i: number): string {
+  return tree.root.findByProps({ testID: `external-activity-name-${i}` }).props
+    .value as string;
+}
+
+function hasRow(tree: ReactTestRenderer, i: number): boolean {
+  return (
+    tree.root.findAllByProps({ testID: `external-activity-name-${i}` })
+      .length > 0
+  );
+}
+
+const chipLabel = (key: string) =>
+  externalLo.activitySuggestions.find((s) => s.key === key)!.label;
+
 // ── tests ─────────────────────────────────────────────────────────────────────
 
-describe("ExternalTripNew", () => {
+describe("ExternalTripNew — submit flow", () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
@@ -216,5 +255,81 @@ describe("ExternalTripNew", () => {
       (t) => t.props.children === "ກຳປູເຈຍ (Cambodia)",
     );
     expect(hasLabel).toBe(true);
+  });
+});
+
+describe("ExternalTripNew — activity quick-pick chips", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("fills the default blank row when a named chip is pressed — no extra row added", () => {
+    const tree = renderNew();
+
+    expect(countActivityRows(tree)).toBe(1);
+    expect(getRowValue(tree, 0)).toBe("");
+
+    press(tree, "external-activity-suggestion-transport");
+
+    expect(getRowValue(tree, 0)).toBe(chipLabel("transport"));
+    expect(countActivityRows(tree)).toBe(1);
+    expect(hasRow(tree, 1)).toBe(false);
+  });
+
+  it("appends a new named row when a second distinct chip is pressed on a full form", () => {
+    const tree = renderNew();
+
+    press(tree, "external-activity-suggestion-transport");
+    press(tree, "external-activity-suggestion-food");
+
+    expect(countActivityRows(tree)).toBe(2);
+    expect(getRowValue(tree, 0)).toBe(chipLabel("transport"));
+    expect(getRowValue(tree, 1)).toBe(chipLabel("food"));
+    expect(hasRow(tree, 2)).toBe(false);
+  });
+
+  it("does not add a duplicate row when a chip whose label is already present is pressed again", () => {
+    const tree = renderNew();
+
+    press(tree, "external-activity-suggestion-transport");
+    press(tree, "external-activity-suggestion-food");
+
+    // Press transport again — label is already in row 0.
+    press(tree, "external-activity-suggestion-transport");
+
+    expect(countActivityRows(tree)).toBe(2);
+    expect(getRowValue(tree, 0)).toBe(chipLabel("transport"));
+    expect(getRowValue(tree, 1)).toBe(chipLabel("food"));
+    expect(hasRow(tree, 2)).toBe(false);
+  });
+
+  it("appends a fresh blank row when the ອື່ນໆ chip is pressed", () => {
+    const tree = renderNew();
+
+    // Fill the initial blank row so there is no empty slot.
+    press(tree, "external-activity-suggestion-transport");
+    expect(countActivityRows(tree)).toBe(1);
+
+    press(tree, "external-activity-suggestion-other");
+
+    expect(countActivityRows(tree)).toBe(2);
+    expect(getRowValue(tree, 0)).toBe(chipLabel("transport"));
+    expect(getRowValue(tree, 1)).toBe("");
+    expect(hasRow(tree, 2)).toBe(false);
+  });
+
+  it("ອື່ນໆ always appends blank even when an empty slot already exists", () => {
+    const tree = renderNew();
+
+    // Default state: one empty row.
+    expect(countActivityRows(tree)).toBe(1);
+    expect(getRowValue(tree, 0)).toBe("");
+
+    press(tree, "external-activity-suggestion-other");
+
+    // A second blank row is appended; the first blank row is NOT consumed.
+    expect(countActivityRows(tree)).toBe(2);
+    expect(getRowValue(tree, 0)).toBe("");
+    expect(getRowValue(tree, 1)).toBe("");
   });
 });
