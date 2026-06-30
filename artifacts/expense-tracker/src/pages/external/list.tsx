@@ -171,7 +171,6 @@ export default function ExternalTripsList() {
                       ))}
                   </div>
                 )}
-              </div>
             </Link>
 
               {trip.isOwner && (
