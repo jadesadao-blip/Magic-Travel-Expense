@@ -546,6 +546,64 @@ describe("PATCH /api/me", () => {
     expect(state.capturedUpdateValues).not.toHaveProperty("nickName");
     expect(state.capturedUpdateValues).not.toHaveProperty("gender");
   });
+
+  it("persists defaultExchangeRates to the DB and returns them in the response", async () => {
+    const rates = [
+      { currency: "USD", rate: 20500 },
+      { currency: "THB", rate: 580 },
+    ];
+    state.updatedUserRow = makeUserRow({ defaultExchangeRates: rates });
+
+    const res = await request(app)
+      .patch("/api/me")
+      .send({ defaultExchangeRates: rates });
+
+    expect(res.status).toBe(200);
+
+    // The route must write the rates array through to db.update().set().
+    expect(state.capturedUpdateValues).toMatchObject({
+      defaultExchangeRates: rates,
+    });
+
+    // The serialized response includes the persisted rates.
+    expect(res.body.defaultExchangeRates).toEqual(rates);
+  });
+
+  it("returns 400 when a rate entry is missing the currency field", async () => {
+    const res = await request(app)
+      .patch("/api/me")
+      .send({ defaultExchangeRates: [{ rate: 20500 }] }); // currency is required (min(1))
+
+    expect(res.status).toBe(400);
+  });
+
+  it("returns 400 when a rate entry has an empty currency string", async () => {
+    const res = await request(app)
+      .patch("/api/me")
+      .send({ defaultExchangeRates: [{ currency: "", rate: 20500 }] }); // min(1) rejects ""
+
+    expect(res.status).toBe(400);
+  });
+
+  it("returns 400 when a rate entry is missing the rate field", async () => {
+    const res = await request(app)
+      .patch("/api/me")
+      .send({ defaultExchangeRates: [{ currency: "USD" }] }); // rate is required
+
+    expect(res.status).toBe(400);
+  });
+
+  it("persists an explicit null defaultExchangeRates (clearing saved rates)", async () => {
+    state.updatedUserRow = makeUserRow({ defaultExchangeRates: null });
+
+    const res = await request(app)
+      .patch("/api/me")
+      .send({ defaultExchangeRates: null });
+
+    expect(res.status).toBe(200);
+    expect(state.capturedUpdateValues).toMatchObject({ defaultExchangeRates: null });
+    expect(res.body.defaultExchangeRates).toBeNull();
+  });
 });
 
 // ---------------------------------------------------------------------------
