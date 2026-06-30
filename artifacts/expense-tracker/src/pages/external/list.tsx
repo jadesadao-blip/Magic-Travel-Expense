@@ -157,9 +157,9 @@ export default function ExternalTripsList() {
                     </div>
                   </div>
                 </div>
-                {trip.currencyTotals.filter((c) => c.currency !== "LAK").length > 0 && (
+                {(trip.currencyTotals ?? []).filter((c) => c.currency !== "LAK").length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1.5">
-                    {trip.currencyTotals
+                    {(trip.currencyTotals ?? [])
                       .filter((c) => c.currency !== "LAK")
                       .map((c) => (
                         <span
