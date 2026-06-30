@@ -126,7 +126,9 @@ export const externalLo = {
   duplicateCurrency: "ສະກຸນເງິນນີ້ມີຢູ່ແລ້ວ",
   invalidRate: "ອັດຕາຕ້ອງຫຼາຍກວ່າ 0",
   removeRateInUseConfirm: (count: number, currency: string) =>
-    `ມີ ${count} ລາຍຈ່າຍທີ່ໃຊ້ສະກຸນເງິນ ${currency} ຢູ່ແລ້ວ. ການລຶບອັດຕານີ້ອາດເຮັດໃຫ້ການແກ້ໄຂລາຍຈ່າຍເຫຼົ່ານັ້ນຜິດພາດ. ລຶບຕໍ່ບໍ?`,
+    `ລຶບອັດຕາ ${currency}? ມີ ${count} ລາຍຈ່າຍທີ່ໃຊ້ສະກຸນເງິນນີ້.\n\nຫາກລຶບ, ລາຍຈ່າຍເຫຼົ່ານີ້ຈະບໍ່ມີອັດຕາ ແລະ ທ່ານຈຳເປັນຕ້ອງໃສ່ອັດຕາດ້ວຍຕົນເອງທຸກຄັ້ງທີ່ແກ້ໄຂ. ພິຈາລະນາປ່ຽນອັດຕາໃໝ່ແທນການລຶບ.`,
+  removeRateAnyway: "ລຶບຕໍ່ໄປ",
+  keepRate: "ຮັກສາອັດຕາ",
 
   // Budget progress bars
   overBudget: "ເກີນງົບ",
@@ -285,7 +287,9 @@ export const externalEn: ExternalStrings = {
   duplicateCurrency: "This currency is already listed",
   invalidRate: "Rate must be greater than 0",
   removeRateInUseConfirm: (count: number, currency: string) =>
-    `${count} expense${count === 1 ? "" : "s"} already use ${currency}. Removing this rate may break editing those expenses. Remove anyway?`,
+    `Remove ${currency} rate? ${count} expense${count === 1 ? "" : "s"} use this currency.\n\nIf you remove it, those expenses will have no rate on file and you will need to enter the rate manually each time you edit one. Consider updating the rate value instead.`,
+  removeRateAnyway: "Remove anyway",
+  keepRate: "Keep rate",
 
   // Budget progress bars
   overBudget: "Over budget",

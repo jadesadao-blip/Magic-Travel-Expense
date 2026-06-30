@@ -6,20 +6,21 @@
  * ─────────────────────
  * Removing an exchange rate that existing expenses still reference can leave the
  * trip in a confusing state (those expenses can no longer be edited cleanly).
- * The editor must CONFIRM before removing a currency that one or more recorded
- * expenses use, while keeping removal of an unused currency frictionless.
+ * The editor must show an inline confirmation panel before removing a currency
+ * that one or more recorded expenses use, while keeping removal of an unused
+ * currency frictionless.
  *
  * Covered
- *   ✓ removing a referenced rate prompts a confirm() (with count + currency)
- *   ✓ confirming removes the rate row
- *   ✓ cancelling keeps the rate row
- *   ✓ removing an unused rate skips the confirm() entirely
+ *   ✓ removing a referenced rate shows the inline confirm panel (with count + currency)
+ *   ✓ clicking "Remove anyway" in the panel removes the rate row
+ *   ✓ clicking "Keep rate" in the panel keeps the rate row
+ *   ✓ removing an unused rate skips the confirm panel entirely
  *
  * @vitest-environment jsdom
  */
 
 import React from "react";
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
@@ -164,39 +165,37 @@ function rateInputExists(currency: string): boolean {
   return screen.queryByTestId(`input-rate-${currency}`) !== null;
 }
 
-describe("ExternalTripDetail — guarded rate removal", () => {
-  let confirmSpy: ReturnType<typeof vi.spyOn>;
+function confirmPanelVisible(): boolean {
+  return screen.queryByTestId("confirm-remove-rate") !== null;
+}
 
+describe("ExternalTripDetail — guarded rate removal", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    confirmSpy = vi.spyOn(globalThis, "confirm");
   });
 
-  afterEach(() => {
-    confirmSpy.mockRestore();
-  });
-
-  it("prompts for confirmation when removing a rate referenced by expenses", () => {
+  it("shows the inline confirm panel when removing a rate referenced by expenses", () => {
     mockTripData = makeTripData([
       { id: 1, currency: "USD" },
       { id: 2, currency: "USD" },
     ]);
-    confirmSpy.mockReturnValue(false); // user cancels
 
     render(<ExternalTripDetail />);
     openRatesDialog();
 
+    expect(confirmPanelVisible()).toBe(false);
+
     fireEvent.click(screen.getByTestId("button-remove-rate-USD"));
 
-    expect(confirmSpy).toHaveBeenCalledTimes(1);
-    const msg = String(confirmSpy.mock.calls[0][0]);
-    expect(msg).toContain("USD");
-    expect(msg).toContain("2");
+    expect(confirmPanelVisible()).toBe(true);
+    // Panel title must mention the currency and count
+    const panel = screen.getByTestId("confirm-remove-rate");
+    expect(panel.textContent).toContain("USD");
+    expect(panel.textContent).toContain("2");
   });
 
-  it("removes the rate when the confirmation is accepted", () => {
+  it("removes the rate when the user clicks 'Remove anyway'", () => {
     mockTripData = makeTripData([{ id: 1, currency: "USD" }]);
-    confirmSpy.mockReturnValue(true); // user confirms
 
     render(<ExternalTripDetail />);
     openRatesDialog();
@@ -204,14 +203,16 @@ describe("ExternalTripDetail — guarded rate removal", () => {
     expect(rateInputExists("USD")).toBe(true);
 
     fireEvent.click(screen.getByTestId("button-remove-rate-USD"));
+    expect(confirmPanelVisible()).toBe(true);
 
-    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId("button-confirm-remove-rate"));
+
+    expect(confirmPanelVisible()).toBe(false);
     expect(rateInputExists("USD")).toBe(false);
   });
 
-  it("keeps the rate when the confirmation is cancelled", () => {
+  it("keeps the rate when the user clicks 'Keep rate'", () => {
     mockTripData = makeTripData([{ id: 1, currency: "USD" }]);
-    confirmSpy.mockReturnValue(false); // user cancels
 
     render(<ExternalTripDetail />);
     openRatesDialog();
@@ -219,12 +220,15 @@ describe("ExternalTripDetail — guarded rate removal", () => {
     expect(rateInputExists("USD")).toBe(true);
 
     fireEvent.click(screen.getByTestId("button-remove-rate-USD"));
+    expect(confirmPanelVisible()).toBe(true);
 
-    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId("button-keep-rate"));
+
+    expect(confirmPanelVisible()).toBe(false);
     expect(rateInputExists("USD")).toBe(true);
   });
 
-  it("removes an unused rate immediately without prompting", () => {
+  it("removes an unused rate immediately without showing the confirm panel", () => {
     // Only USD expenses exist; THB is unreferenced.
     mockTripData = makeTripData([{ id: 1, currency: "USD" }]);
 
@@ -235,7 +239,7 @@ describe("ExternalTripDetail — guarded rate removal", () => {
 
     fireEvent.click(screen.getByTestId("button-remove-rate-THB"));
 
-    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(confirmPanelVisible()).toBe(false);
     expect(rateInputExists("THB")).toBe(false);
   });
 });

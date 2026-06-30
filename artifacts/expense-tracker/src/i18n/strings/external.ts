@@ -90,6 +90,12 @@ export const externalLo = {
   cancel: "ຍົກເລີກ",
   save: "ບັນທຶກ",
   saving: "ກຳລັງບັນທຶກ...",
+  removeRateInUseTitle: (count: number, currency: string) =>
+    `ລຶບອັດຕາ ${currency}? ມີ ${count} ລາຍຈ່າຍທີ່ໃຊ້ສະກຸນເງິນນີ້`,
+  removeRateInUseBody:
+    "ຫາກລຶບ, ລາຍຈ່າຍເຫຼົ່ານີ້ຈະບໍ່ມີອັດຕາ ແລະ ທ່ານຈຳເປັນຕ້ອງໃສ່ອັດຕາດ້ວຍຕົນເອງທຸກຄັ້ງທີ່ແກ້ໄຂ. ພິຈາລະນາປ່ຽນອັດຕາໃໝ່ແທນການລຶບ.",
+  keepRate: "ຮັກສາອັດຕາ",
+  removeRateAnyway: "ລຶບຕໍ່ໄປ",
 
   // Expense modal
   editExpenseTitle: "ແກ້ໄຂລາຍຈ່າຍ",
@@ -250,6 +256,12 @@ export const externalEn: ExternalStrings = {
   cancel: "Cancel",
   save: "Save",
   saving: "Saving...",
+  removeRateInUseTitle: (count: number, currency: string) =>
+    `Remove ${currency} rate? ${count} expense${count === 1 ? "" : "s"} use this currency`,
+  removeRateInUseBody:
+    "If you remove this rate, those expenses will have no rate on file. You will need to enter the rate manually each time you edit one of them. Consider updating the rate value instead of removing it.",
+  keepRate: "Keep rate",
+  removeRateAnyway: "Remove anyway",
 
   // Expense modal
   editExpenseTitle: "Edit expense",

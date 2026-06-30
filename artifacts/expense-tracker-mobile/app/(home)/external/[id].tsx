@@ -205,7 +205,7 @@ export default function ExternalTripDetail() {
         t.removeRateInUseConfirm(usedCount, currency),
         undefined,
         () => removeDraftRate(currency),
-        { destructive: true, confirmText: t.delete },
+        { destructive: true, confirmText: t.removeRateAnyway, cancelText: t.keepRate },
       );
       return;
     }

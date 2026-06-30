@@ -140,6 +140,7 @@ export default function ExternalTripDetail() {
   const [newCurrency, setNewCurrency] = useState("");
   const [newRate, setNewRate] = useState("");
   const [expenseCurrencyCounts, setExpenseCurrencyCounts] = useState<Record<string, number>>({});
+  const [pendingRemoveCurrency, setPendingRemoveCurrency] = useState<string | null>(null);
 
   function isRateStringValid(s: string): boolean {
     if (!s.trim()) return false;
@@ -166,6 +167,7 @@ export default function ExternalTripDetail() {
     );
     setNewCurrency("");
     setNewRate("");
+    setPendingRemoveCurrency(null);
     const counts: Record<string, number> = {};
     for (const e of data?.expenses ?? []) {
       if (e.currency && e.currency !== "LAK") {
@@ -194,20 +196,23 @@ export default function ExternalTripDetail() {
     setNewRate("");
   }
 
-  function handleRemoveDraftRate(currency: string) {
-    const usedCount = expenseCurrencyCounts[currency] ?? 0;
-    if (usedCount > 0) {
-      const ok = globalThis.confirm(
-        `ມີ ${usedCount} ລາຍຈ່າຍທີ່ໃຊ້ສະກຸນເງິນ ${currency} ຢູ່ແລ້ວ. ການລຶບອັດຕານີ້ອາດເຮັດໃຫ້ການແກ້ໄຂລາຍຈ່າຍເຫຼົ່ານັ້ນຜິດພາດ. ລຶບຕໍ່ບໍ?`,
-      );
-      if (!ok) return;
-    }
+  function doRemoveDraftRate(currency: string) {
     setDraftRates((prev) => prev.filter((r) => r.currency !== currency));
     setDraftRateInputs((prev) => {
       const next = { ...prev };
       delete next[currency];
       return next;
     });
+    setPendingRemoveCurrency(null);
+  }
+
+  function handleRemoveDraftRate(currency: string) {
+    const usedCount = expenseCurrencyCounts[currency] ?? 0;
+    if (usedCount > 0) {
+      setPendingRemoveCurrency(currency);
+      return;
+    }
+    doRemoveDraftRate(currency);
   }
 
   function handleEditDraftRate(currency: string, value: string) {
@@ -846,7 +851,13 @@ export default function ExternalTripDetail() {
       />
 
       {/* Exchange rate editor dialog */}
-      <Dialog open={ratesDialogOpen} onOpenChange={setRatesDialogOpen}>
+      <Dialog
+        open={ratesDialogOpen}
+        onOpenChange={(open) => {
+          if (!open) setPendingRemoveCurrency(null);
+          setRatesDialogOpen(open);
+        }}
+      >
         <DialogContent className="max-w-md" data-testid="dialog-exchange-rates">
           <DialogHeader>
             <DialogTitle>{t.external.rateEditTitle}</DialogTitle>
@@ -855,139 +866,177 @@ export default function ExternalTripDetail() {
             </p>
           </DialogHeader>
 
-          {Object.keys(expenseCurrencyCounts).length > 0 && (
+          {/* Inline remove-rate confirmation */}
+          {pendingRemoveCurrency !== null ? (
             <div
-              className="rounded-lg border border-border bg-muted px-3 py-2.5 space-y-1"
-              data-testid="callout-affected-expenses"
+              className="space-y-4"
+              data-testid="confirm-remove-rate"
             >
-              <p className="text-xs font-medium">
-                {t.external.affectedTitle}
-              </p>
-              {Object.entries(expenseCurrencyCounts).map(([currency, count]) => (
-                <p
-                  key={currency}
-                  className="text-xs text-muted-foreground"
-                  data-testid={`callout-row-${currency}`}
-                >
-                  {t.external.affectedRow(count, currency)}
-                </p>
-              ))}
-            </div>
-          )}
-
-          <div className="space-y-3 py-2">
-            {draftRates.length === 0 && (
-              <p className="text-sm text-muted-foreground text-center py-2">
-                {t.external.noRates}
-              </p>
-            )}
-            {draftRates.map((r) => {
-              const rawInput = draftRateInputs[r.currency] ?? "";
-              const fieldInvalid = !isRateStringValid(rawInput);
-              return (
-                <div key={r.currency} className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="w-16 shrink-0 text-sm font-medium">
-                      {r.currency}
-                    </span>
-                    <span className="text-xs text-muted-foreground shrink-0">
-                      1 {r.currency} =
-                    </span>
-                    <Input
-                      value={rawInput}
-                      onChange={(e) =>
-                        handleEditDraftRate(
-                          r.currency,
-                          e.target.value.replace(/[^0-9.]/g, ""),
-                        )
-                      }
-                      inputMode="decimal"
-                      placeholder={t.external.ratePlaceholder}
-                      className={`flex-1 h-9 ${fieldInvalid ? "border-destructive focus-visible:ring-destructive" : ""}`}
-                      data-testid={`input-rate-${r.currency}`}
-                    />
-                    <span className="text-xs text-muted-foreground shrink-0">₭</span>
-                    <button
-                      onClick={() => handleRemoveDraftRate(r.currency)}
-                      data-testid={`button-remove-rate-${r.currency}`}
-                      className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                  {fieldInvalid && (
-                    <p
-                      className="text-xs text-destructive pl-[88px]"
-                      data-testid={`error-rate-${r.currency}`}
-                    >
-                      {t.external.rateMustBePositive}
-                    </p>
+              <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 space-y-2">
+                <p className="text-sm font-semibold text-destructive">
+                  {t.external.removeRateInUseTitle(
+                    expenseCurrencyCounts[pendingRemoveCurrency] ?? 0,
+                    pendingRemoveCurrency,
                   )}
-                </div>
-              );
-            })}
-
-            {/* Add new rate row */}
-            <div className="flex items-center gap-2 border-t border-border pt-3">
-              <Input
-                value={newCurrency}
-                onChange={(e) =>
-                  setNewCurrency(e.target.value.replace(/[^a-zA-Z]/g, "").toUpperCase())
-                }
-                placeholder="USD"
-                maxLength={5}
-                className="w-20 h-9 uppercase"
-                data-testid="input-new-rate-currency"
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") handleAddDraftRate();
-                }}
-              />
-              <span className="text-xs text-muted-foreground shrink-0">=</span>
-              <Input
-                value={newRate}
-                onChange={(e) =>
-                  setNewRate(e.target.value.replace(/[^0-9.]/g, ""))
-                }
-                inputMode="decimal"
-                placeholder={t.external.ratePlaceholder}
-                className="flex-1 h-9"
-                data-testid="input-new-rate-value"
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") handleAddDraftRate();
-                }}
-              />
-              <span className="text-xs text-muted-foreground shrink-0">₭</span>
-              <button
-                onClick={handleAddDraftRate}
-                data-testid="button-add-rate"
-                className="h-9 px-3 rounded-lg bg-muted hover:bg-muted/80 font-medium text-sm flex items-center gap-1"
-              >
-                <Plus className="h-4 w-4" />
-              </button>
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {t.external.removeRateInUseBody}
+                </p>
+              </div>
+              <div className="flex gap-2 justify-end">
+                <button
+                  onClick={() => setPendingRemoveCurrency(null)}
+                  data-testid="button-keep-rate"
+                  className="px-4 py-2 rounded-xl border border-border text-sm font-medium hover:bg-muted transition-all"
+                >
+                  {t.external.keepRate}
+                </button>
+                <button
+                  onClick={() => doRemoveDraftRate(pendingRemoveCurrency)}
+                  data-testid="button-confirm-remove-rate"
+                  className="px-4 py-2 rounded-xl bg-destructive text-destructive-foreground text-sm font-bold hover:bg-destructive/90 transition-all"
+                >
+                  {t.external.removeRateAnyway}
+                </button>
+              </div>
             </div>
-          </div>
+          ) : (
+            <>
+              {Object.keys(expenseCurrencyCounts).length > 0 && (
+                <div
+                  className="rounded-lg border border-border bg-muted px-3 py-2.5 space-y-1"
+                  data-testid="callout-affected-expenses"
+                >
+                  <p className="text-xs font-medium">
+                    {t.external.affectedTitle}
+                  </p>
+                  {Object.entries(expenseCurrencyCounts).map(([currency, count]) => (
+                    <p
+                      key={currency}
+                      className="text-xs text-muted-foreground"
+                      data-testid={`callout-row-${currency}`}
+                    >
+                      {t.external.affectedRow(count, currency)}
+                    </p>
+                  ))}
+                </div>
+              )}
 
-          <DialogFooter>
-            <button
-              onClick={() => setRatesDialogOpen(false)}
-              className="px-4 py-2 rounded-xl border border-border text-sm font-medium hover:bg-muted transition-all"
-            >
-              {t.external.cancel}
-            </button>
-            <button
-              onClick={handleSaveRates}
-              disabled={
-                updateTrip.isPending ||
-                draftRates.some(
-                  (r) => !isRateStringValid(draftRateInputs[r.currency] ?? ""),
-                )
-              }
-              data-testid="button-save-rates"
-              className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-bold hover:bg-primary/90 transition-all disabled:opacity-50"
-            >
-              {updateTrip.isPending ? t.external.saving : t.external.save}
-            </button>
-          </DialogFooter>
+              <div className="space-y-3 py-2">
+                {draftRates.length === 0 && (
+                  <p className="text-sm text-muted-foreground text-center py-2">
+                    {t.external.noRates}
+                  </p>
+                )}
+                {draftRates.map((r) => {
+                  const rawInput = draftRateInputs[r.currency] ?? "";
+                  const fieldInvalid = !isRateStringValid(rawInput);
+                  return (
+                    <div key={r.currency} className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="w-16 shrink-0 text-sm font-medium">
+                          {r.currency}
+                        </span>
+                        <span className="text-xs text-muted-foreground shrink-0">
+                          1 {r.currency} =
+                        </span>
+                        <Input
+                          value={rawInput}
+                          onChange={(e) =>
+                            handleEditDraftRate(
+                              r.currency,
+                              e.target.value.replace(/[^0-9.]/g, ""),
+                            )
+                          }
+                          inputMode="decimal"
+                          placeholder={t.external.ratePlaceholder}
+                          className={`flex-1 h-9 ${fieldInvalid ? "border-destructive focus-visible:ring-destructive" : ""}`}
+                          data-testid={`input-rate-${r.currency}`}
+                        />
+                        <span className="text-xs text-muted-foreground shrink-0">₭</span>
+                        <button
+                          onClick={() => handleRemoveDraftRate(r.currency)}
+                          data-testid={`button-remove-rate-${r.currency}`}
+                          className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      {fieldInvalid && (
+                        <p
+                          className="text-xs text-destructive pl-[88px]"
+                          data-testid={`error-rate-${r.currency}`}
+                        >
+                          {t.external.rateMustBePositive}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {/* Add new rate row */}
+                <div className="flex items-center gap-2 border-t border-border pt-3">
+                  <Input
+                    value={newCurrency}
+                    onChange={(e) =>
+                      setNewCurrency(e.target.value.replace(/[^a-zA-Z]/g, "").toUpperCase())
+                    }
+                    placeholder="USD"
+                    maxLength={5}
+                    className="w-20 h-9 uppercase"
+                    data-testid="input-new-rate-currency"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") handleAddDraftRate();
+                    }}
+                  />
+                  <span className="text-xs text-muted-foreground shrink-0">=</span>
+                  <Input
+                    value={newRate}
+                    onChange={(e) =>
+                      setNewRate(e.target.value.replace(/[^0-9.]/g, ""))
+                    }
+                    inputMode="decimal"
+                    placeholder={t.external.ratePlaceholder}
+                    className="flex-1 h-9"
+                    data-testid="input-new-rate-value"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") handleAddDraftRate();
+                    }}
+                  />
+                  <span className="text-xs text-muted-foreground shrink-0">₭</span>
+                  <button
+                    onClick={handleAddDraftRate}
+                    data-testid="button-add-rate"
+                    className="h-9 px-3 rounded-lg bg-muted hover:bg-muted/80 font-medium text-sm flex items-center gap-1"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              <DialogFooter>
+                <button
+                  onClick={() => setRatesDialogOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-border text-sm font-medium hover:bg-muted transition-all"
+                >
+                  {t.external.cancel}
+                </button>
+                <button
+                  onClick={handleSaveRates}
+                  disabled={
+                    updateTrip.isPending ||
+                    draftRates.some(
+                      (r) => !isRateStringValid(draftRateInputs[r.currency] ?? ""),
+                    )
+                  }
+                  data-testid="button-save-rates"
+                  className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-bold hover:bg-primary/90 transition-all disabled:opacity-50"
+                >
+                  {updateTrip.isPending ? t.external.saving : t.external.save}
+                </button>
+              </DialogFooter>
+            </>
+          )}
         </DialogContent>
       </Dialog>
 
