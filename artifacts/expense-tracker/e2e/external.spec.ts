@@ -235,6 +235,31 @@ test.describe("External trip: day-split planning and budget bars (web)", () => {
     await expect(page.getByText(/ມື້ທີ 3/)).toBeVisible({ timeout: 3_000 });
   });
 
+  test("14-day trip renders all 14 day sections when split-by-day is enabled", async ({
+    page,
+  }) => {
+    const emptyPayload = makeDetailPayload([], []);
+    await setupMocks(page, emptyPayload);
+    await openNewForm(page);
+
+    // Set a 14-day trip (2026-05-01 → 2026-05-14 inclusive = 14 days).
+    await page.getByTestId("input-external-start-date").fill("2026-05-01");
+    await page.getByTestId("input-external-end-date").fill("2026-05-14");
+
+    // Enable split-by-day.
+    await page.getByTestId("toggle-split-by-day").click();
+
+    // All 14 day-section headers must be present. Checking every day confirms
+    // the form does not truncate at 7 or any other arbitrary limit.
+    // Use "ມື້ທີ N —" (with the em-dash separator) so day 1 does not
+    // accidentally match day 10, 11, 12, 13, or 14.
+    for (let day = 1; day <= 14; day++) {
+      await expect(
+        page.getByText(new RegExp(`ມື້ທີ ${day} —`)).first(),
+      ).toBeVisible({ timeout: 3_000 });
+    }
+  });
+
   test("submitting with day-split enabled includes dayNumber in the activities payload", async ({
     page,
   }) => {

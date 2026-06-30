@@ -424,3 +424,57 @@ describe("ExternalTripNew — day-split planning", () => {
     expect(transport!.dayNumber).toBe(1);
   });
 });
+
+describe("ExternalTripNew — day-split long trips (>7 days)", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("renders all 10 per-day add buttons for a 10-day trip", () => {
+    const tree = renderNew();
+
+    // Set a 10-day trip (2026-04-02 → 2026-04-11 inclusive = 10 days).
+    typeText(tree, "external-start-date", "2026-04-02");
+    typeText(tree, "external-end-date", "2026-04-11");
+
+    // Enable split-by-day.
+    press(tree, "external-split-by-day-toggle");
+
+    // Every day from 1 to 10 must have its own per-day "add activity" button.
+    // Use > 0 because Pressable propagates testID to internal fiber nodes.
+    for (let day = 1; day <= 10; day++) {
+      expect(
+        tree.root.findAllByProps({ testID: `external-add-activity-row-day${day}` }).length,
+      ).toBeGreaterThan(0);
+    }
+  });
+
+  it("adding an activity to Day 10 sends dayNumber=10 in the submitted payload", async () => {
+    const tree = renderNew();
+
+    typeText(tree, "external-trip-name", "10-Day Conference");
+    // 10-day trip: Apr 2 → Apr 11 inclusive.
+    typeText(tree, "external-start-date", "2026-04-02");
+    typeText(tree, "external-end-date", "2026-04-11");
+
+    // Enable split-by-day — existing blank row gets dayNumber=1.
+    press(tree, "external-split-by-day-toggle");
+
+    // Add a fresh row under Day 10.
+    press(tree, "external-add-activity-row-day10");
+
+    // The new row is appended at index 1 (index 0 belongs to the day-1 blank row).
+    typeText(tree, "external-activity-name-1", "Gala Dinner");
+    typeText(tree, "external-activity-amount-1", "4000000");
+
+    await pressAsync(tree, "external-submit-trip");
+
+    expect(mockCreateTrip).toHaveBeenCalledTimes(1);
+    const call = mockCreateTrip.mock.calls[0][0] as {
+      data: { activities: Array<{ name: string; dayNumber: number | null }> };
+    };
+    const gala = call.data.activities.find((a) => a.name === "Gala Dinner");
+    expect(gala).toBeDefined();
+    expect(gala!.dayNumber).toBe(10);
+  });
+});
