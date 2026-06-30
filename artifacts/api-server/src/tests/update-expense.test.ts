@@ -1656,6 +1656,64 @@ describe("PATCH /api/expenses/:expenseId", () => {
 
     expect(res.status).toBe(200);
   });
+
+  // -------------------------------------------------------------------------
+  // Pre-existing corrupt row (legacy non-LAK expense stored at rate 1)
+  // -------------------------------------------------------------------------
+  //
+  // Before the guard existed, a non-LAK expense could be saved at the 1:1
+  // placeholder. The guard must NOT permanently lock out edits to these rows.
+  // Specifically:
+  //   - Supplying a valid rate in the PATCH must succeed (200) — this is the
+  //     primary repair path.
+  //   - Switching the currency to LAK in the PATCH must succeed (200) — the
+  //     user can also repair by converting the expense to a domestic LAK entry.
+  //   - A no-op PATCH that leaves the expense at foreign + rate 1 is the ONLY
+  //     edit that stays rejected (422), because it would still persist corrupt
+  //     data.
+
+  it("returns 200 when a corrupt legacy row (foreign at rate 1) is corrected by supplying a valid rate", async () => {
+    // Simulate a row that was saved before the guard existed: THB at rate 1.
+    state.existingExpenseRow = makeExpenseRow({ currency: "THB", exchangeRate: 1, amountLak: 250 });
+    state.updatedExpenseRow = makeExpenseRow({ currency: "THB", exchangeRate: 170, amountLak: 42500 });
+
+    // The PATCH explicitly provides a real rate — this is the repair path.
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ exchangeRate: 170 });
+
+    expect(res.status).toBe(200);
+    expect(res.body.exchangeRate).toBe(170);
+  });
+
+  it("returns 200 when a corrupt legacy row (foreign at rate 1) is repaired by switching to LAK", async () => {
+    // Same legacy corrupt row; the user chooses to convert it to a LAK expense
+    // instead of hunting down the correct THB rate.
+    state.existingExpenseRow = makeExpenseRow({ currency: "THB", exchangeRate: 1, amountLak: 250 });
+    state.updatedExpenseRow = makeExpenseRow({ currency: "LAK", exchangeRate: 1, amountLak: 250 });
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ currency: "LAK" });
+
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 422 when a corrupt legacy row (foreign at rate 1) is edited without fixing the rate", async () => {
+    // A no-op on the rate/currency fields: the resolved expense is still
+    // foreign at rate 1 → rejected. The user is not permanently locked out
+    // (the two tests above confirm repair is possible), but the corrupt state
+    // must not be re-persisted unchanged.
+    state.existingExpenseRow = makeExpenseRow({ currency: "THB", exchangeRate: 1, amountLak: 250 });
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ description: "Updated description only" });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error).toMatch(/exchange rate/i);
+    expect(state.updateCallCount).toBe(0);
+  });
 });
 
 // ---------------------------------------------------------------------------
