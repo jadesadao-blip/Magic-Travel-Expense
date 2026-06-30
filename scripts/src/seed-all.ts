@@ -17,6 +17,7 @@
 
 import { db, employeeLevelsTable, overseasAllowancesTable, usersTable, advanceCashSubCategoriesTable } from "@workspace/db";
 import { eq, inArray, and } from "drizzle-orm";
+import { checkMigrateProdCoverage } from "./check-migrate-prod-coverage";
 import { backfill as backfillFlightVisaParticipantId } from "./backfill-flight-visa-participant-id";
 import { backfill as backfillBudgetRowParticipantId } from "./backfill-budget-row-participant-id";
 import { backfill as backfillPerDiemTravellerCategory } from "./backfill-perdiem-traveller-category";
@@ -253,6 +254,9 @@ async function main() {
   console.log("  Production Seed — Magic Travel Expense Manager");
   console.log(`  DATABASE_URL target: ${process.env.DATABASE_URL?.replace(/:\/\/[^@]+@/, "://<credentials>@") ?? "(not set)"}`);
   console.log("═══════════════════════════════════════════════════════\n");
+
+  console.log("🔍 Step 0 — Schema drift check (migrate-prod coverage)");
+  checkMigrateProdCoverage();
 
   console.log("🧹 Step 1/4 — Cleanup stale level data");
   await cleanupStaleLevels();

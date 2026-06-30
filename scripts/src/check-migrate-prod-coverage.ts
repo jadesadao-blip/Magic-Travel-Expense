@@ -204,9 +204,17 @@ function mergeCoverage(a: CoveredSet, b: CoveredSet): CoveredSet {
   return merged;
 }
 
-// ── Main ─────────────────────────────────────────────────────────────────────
+// ── Core check (importable) ───────────────────────────────────────────────────
 
-function main() {
+/**
+ * Run the coverage check and return a summary.
+ * Throws an Error (with a human-readable message) if any schema columns are
+ * missing from migrate-prod.ts or the baseline SQL.
+ *
+ * This function does NOT call process.exit() — callers decide how to handle
+ * the result.  The standalone CLI entry-point below wraps it with exit codes.
+ */
+export function checkMigrateProdCoverage(): void {
   console.log("\n══════════════════════════════════════════════════");
   console.log("  migrate-prod coverage check");
   console.log("══════════════════════════════════════════════════\n");
@@ -236,7 +244,7 @@ function main() {
   // 4. Report
   if (missing.length === 0) {
     console.log("  ✅ All schema columns are covered by migrate-prod.ts or the baseline.\n");
-    process.exit(0);
+    return;
   }
 
   console.error("  ❌ The following schema columns are NOT covered by migrate-prod.ts or the baseline SQL:\n");
@@ -248,21 +256,41 @@ function main() {
     byTable.get(sc.table)!.push(sc);
   }
 
+  let report = "";
   for (const [table, cols] of byTable) {
     const files = [...new Set(cols.map((c) => c.file))].join(", ");
     console.error(`  Table: "${table}" (${files})`);
+    report += `\n  Table: "${table}" (${files})\n`;
     for (const c of cols) {
       console.error(`    • "${c.column}"`);
+      report += `    • "${c.column}"\n`;
     }
     console.error();
   }
 
-  console.error(
+  const fix =
     "  Fix: add ALTER TABLE \"<table>\" ADD COLUMN IF NOT EXISTS \"<col>\" …\n" +
-    "       to scripts/src/migrate-prod.ts for each missing column.\n",
-  );
+    "       to scripts/src/migrate-prod.ts for each missing column.\n";
+  console.error(fix);
 
-  process.exit(1);
+  throw new Error(
+    `migrate-prod coverage check FAILED — ${missing.length} column(s) missing from migrate-prod.ts or baseline SQL:${report}\n${fix}`,
+  );
 }
 
-main();
+// ── Standalone CLI entry-point ────────────────────────────────────────────────
+
+function main() {
+  try {
+    checkMigrateProdCoverage();
+    process.exit(0);
+  } catch (err) {
+    process.exit(1);
+  }
+}
+
+// Only run when invoked directly (not when imported as a module).
+// ESM equivalent of CommonJS `if (require.main === module)`.
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  main();
+}
