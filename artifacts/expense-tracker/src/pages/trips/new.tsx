@@ -1445,7 +1445,7 @@ export default function TripNew() {
                 </button>
                 </div>
                 {rateLoggedAt[idx] && (
-                  <p className="text-xs text-muted-foreground pl-[104px]">
+                  <p data-testid={`hint-rate-logged-at-${idx}`} className="text-xs text-muted-foreground pl-[104px]">
                     {t.tripNew.rateFromLog(formatRateDate(rateLoggedAt[idx]!))}
                   </p>
                 )}

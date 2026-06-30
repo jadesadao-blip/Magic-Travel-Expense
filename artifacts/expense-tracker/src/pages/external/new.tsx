@@ -553,7 +553,7 @@ export default function ExternalTripNew() {
                 inputMode="decimal"
               />
               {budgetRateLoggedAt && (
-                <p className="text-xs text-muted-foreground mt-1">
+                <p data-testid="hint-budget-rate-logged-at" className="text-xs text-muted-foreground mt-1">
                   {t.external.rateFromLog(formatRateDate(budgetRateLoggedAt))}
                 </p>
               )}
