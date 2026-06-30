@@ -91,6 +91,7 @@ export default function ExternalTripDetail() {
 
   const [newActivityName, setNewActivityName] = useState("");
   const [newActivityAmount, setNewActivityAmount] = useState("");
+  const [newActivityDayNumber, setNewActivityDayNumber] = useState<number | null>(null);
   const newActivityNameRef = useRef<TextInput>(null);
   const [editingActivityId, setEditingActivityId] = useState<number | null>(null);
   const [editName, setEditName] = useState("");
@@ -244,10 +245,12 @@ export default function ExternalTripDetail() {
             newActivityAmount.trim() === ""
               ? null
               : Number(newActivityAmount.replace(/,/g, "")),
+          dayNumber: newActivityDayNumber ?? undefined,
         },
       });
       setNewActivityName("");
       setNewActivityAmount("");
+      setNewActivityDayNumber(null);
       await refresh();
     } catch {
       showAlert(t.errorTitle, t.addFailed);
@@ -802,6 +805,43 @@ export default function ExternalTripDetail() {
                 <Feather name="plus" size={18} color={colors.primaryForeground} />
               </Pressable>
             </View>
+            {hasDaySplit && (
+              <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
+                <Text style={s.suggestLabel}>{t.dayPickerLabel}:</Text>
+                <Pressable
+                  style={[
+                    s.chip,
+                    newActivityDayNumber === null && { backgroundColor: colors.primary, borderColor: colors.primary },
+                  ]}
+                  onPress={() => setNewActivityDayNumber(null)}
+                  testID="external-new-activity-day-chip-none"
+                >
+                  <Text style={[s.chipText, newActivityDayNumber === null && { color: colors.primaryForeground }]}>
+                    {t.generalSection}
+                  </Text>
+                </Pressable>
+                {Array.from({ length: tripLength }, (_, i) => {
+                  const dn = i + 1;
+                  const dateStr = addDays(tripStart, i);
+                  const selected = newActivityDayNumber === dn;
+                  return (
+                    <Pressable
+                      key={dn}
+                      style={[
+                        s.chip,
+                        selected && { backgroundColor: colors.primary, borderColor: colors.primary },
+                      ]}
+                      onPress={() => setNewActivityDayNumber(dn)}
+                      testID={`external-new-activity-day-chip-${dn}`}
+                    >
+                      <Text style={[s.chipText, selected && { color: colors.primaryForeground }]}>
+                        {t.daySection(dn, fmtDateShort(dateStr))}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
           </View>
         )}
       </View>

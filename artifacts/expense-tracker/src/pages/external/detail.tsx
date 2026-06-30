@@ -132,6 +132,7 @@ export default function ExternalTripDetail() {
 
   const [newActivityName, setNewActivityName] = useState("");
   const [newActivityAmount, setNewActivityAmount] = useState("");
+  const [newActivityDayNumber, setNewActivityDayNumber] = useState<number | null>(null);
   const newActivityNameRef = useRef<HTMLInputElement>(null);
   const [editingActivityId, setEditingActivityId] = useState<number | null>(
     null,
@@ -276,10 +277,12 @@ export default function ExternalTripDetail() {
             newActivityAmount.trim() === ""
               ? null
               : Number(newActivityAmount.replace(/,/g, "")),
+          dayNumber: newActivityDayNumber ?? undefined,
         },
       });
       setNewActivityName("");
       setNewActivityAmount("");
+      setNewActivityDayNumber(null);
       await refresh();
     } catch {
       toast({ variant: "destructive", title: t.external.addFail });
@@ -847,6 +850,32 @@ export default function ExternalTripDetail() {
                 <Plus className="h-4 w-4" />
               </button>
             </div>
+            {hasDaySplit && (
+              <div className="flex items-center gap-2 pl-0.5">
+                <span className="text-xs text-muted-foreground shrink-0">
+                  {t.external.dayPickerLabel}:
+                </span>
+                <select
+                  value={newActivityDayNumber ?? ""}
+                  onChange={(e) =>
+                    setNewActivityDayNumber(e.target.value === "" ? null : Number(e.target.value))
+                  }
+                  data-testid="select-new-activity-day"
+                  className="h-8 rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                >
+                  <option value="">{t.external.noDayOption}</option>
+                  {Array.from({ length: tripLength }, (_, i) => {
+                    const dn = i + 1;
+                    const dateStr = addDays(trip.startDate, i);
+                    return (
+                      <option key={dn} value={dn}>
+                        {t.external.daySection(dn, fmtDateShort(dateStr))}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            )}
           </div>
         )}
       </div>
