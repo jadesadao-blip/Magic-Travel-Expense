@@ -773,7 +773,7 @@ export default function ExternalTripDetail() {
           ) : hasDaySplit ? (
             <View style={{ gap: 12 }}>
               {generalActivities.length > 0 && (
-                <View style={{ gap: 6 }}>
+                <View style={{ gap: 6 }} testID="external-activity-section-general">
                   <Text style={s.daySectionLabel}>{t.generalSection}</Text>
                   {generalActivities.map((a) => <ActivityItem key={a.id} a={a} />)}
                 </View>
@@ -782,7 +782,7 @@ export default function ExternalTripDetail() {
                 const tripStart = trip.startDate.includes("T") ? trip.startDate.split("T")[0] : trip.startDate;
                 const dateStr = addDays(tripStart, dn - 1);
                 return (
-                  <View key={dn} style={{ gap: 6 }}>
+                  <View key={dn} style={{ gap: 6 }} testID={`external-activity-section-day-${dn}`}>
                     <Text style={s.daySectionLabel}>{t.daySection(dn, fmtDateShort(dateStr))}</Text>
                     {(dayActivitiesMap.get(dn) ?? []).map((a) => <ActivityItem key={a.id} a={a} />)}
                   </View>

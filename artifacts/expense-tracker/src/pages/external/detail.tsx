@@ -502,6 +502,7 @@ export default function ExternalTripDetail() {
               <button
                 onClick={() => saveEditActivity(a.id)}
                 disabled={isAmountStringInvalid(editAmount)}
+                data-testid={`button-save-activity-${a.id}`}
                 className="h-8 w-8 flex items-center justify-center rounded-lg text-primary hover:bg-primary/10 disabled:opacity-40"
               >
                 <Check className="h-4 w-4" />
@@ -789,7 +790,7 @@ export default function ExternalTripDetail() {
         {hasDaySplit ? (
           <div className="space-y-4">
             {generalActivities.length > 0 && (
-              <div className="space-y-1">
+              <div className="space-y-1" data-testid="activity-section-general">
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
                   {t.external.generalSection}
                 </p>
@@ -801,7 +802,7 @@ export default function ExternalTripDetail() {
             {sortedDayNumbers.map((dn) => {
               const dayDate = addDays(trip.startDate, dn - 1);
               return (
-                <div key={dn} className="space-y-1">
+                <div key={dn} className="space-y-1" data-testid={`activity-section-day-${dn}`}>
                   <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
                     {t.external.daySection(dn, fmtDateShort(dayDate))}
                   </p>

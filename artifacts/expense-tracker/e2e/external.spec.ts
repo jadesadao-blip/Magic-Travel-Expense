@@ -516,4 +516,105 @@ test.describe("External trip: day-split planning and budget bars (web)", () => {
     // The i18n key for "Other" group is t.external.otherGroup — "ອື່ນໆ / Other"
     await expect(page.getByText(/ອື່ນໆ/)).toBeVisible();
   });
+
+  // ── day re-assignment ─────────────────────────────────────────────────────────
+
+  test("re-assigning a General activity to Day 1 via the day-picker saves and moves it to the Day 1 section", async ({
+    page,
+  }) => {
+    const GENERAL_ACTIVITY_ID = 901;
+    const DAY1_ANCHOR_ID = 902;
+
+    // currentPayload is mutated by the PATCH mock so the subsequent GET
+    // re-fetch returns the post-edit state.
+    let currentPayload = makeDetailPayload(
+      [
+        { id: GENERAL_ACTIVITY_ID, name: "General Task", plannedAmount: 1_000_000, actualLak: 0, dayNumber: null },
+        { id: DAY1_ANCHOR_ID, name: "Day 1 Hotel", plannedAmount: 2_000_000, actualLak: 0, dayNumber: 1 },
+      ],
+      [],
+    );
+
+    // Mock /api/me so the app renders the external shell.
+    await page.route("**/api/me", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(EXTERNAL_USER),
+      }),
+    );
+
+    // Mock the external trips list (needed for routing guard).
+    await page.route("**/api/external/trips", (route) => {
+      if (route.request().method() !== "GET") { route.continue(); return; }
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+    });
+
+    // Mock the trip detail — always serves currentPayload so the POST-save
+    // re-fetch automatically gets the updated state.
+    await page.route(`**/api/external/trips/${TRIP_ID}`, (route) => {
+      if (route.request().method() === "GET") {
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(currentPayload),
+        });
+        return;
+      }
+      route.continue();
+    });
+
+    // Mock the activity PATCH — update currentPayload so the next GET returns
+    // the activity in Day 1.
+    await page.route(`**/api/external/activities/${GENERAL_ACTIVITY_ID}`, (route) => {
+      if (route.request().method() === "PATCH") {
+        currentPayload = makeDetailPayload(
+          [
+            { id: GENERAL_ACTIVITY_ID, name: "General Task", plannedAmount: 1_000_000, actualLak: 0, dayNumber: 1 },
+            { id: DAY1_ANCHOR_ID, name: "Day 1 Hotel", plannedAmount: 2_000_000, actualLak: 0, dayNumber: 1 },
+          ],
+          [],
+        );
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
+        return;
+      }
+      route.continue();
+    });
+
+    await openDetailPage(page);
+
+    // ── initial state: 901 in General, 902 in Day 1 ──────────────────────────
+    const generalSection = page.getByTestId("activity-section-general");
+    const day1Section = page.getByTestId("activity-section-day-1");
+
+    await expect(generalSection).toBeVisible({ timeout: 5_000 });
+    await expect(generalSection.getByTestId(`row-activity-${GENERAL_ACTIVITY_ID}`)).toBeVisible();
+    await expect(day1Section).toBeVisible();
+    await expect(day1Section.getByTestId(`row-activity-${DAY1_ANCHOR_ID}`)).toBeVisible();
+
+    // ── open edit for the General activity ───────────────────────────────────
+    await page.getByTestId(`button-edit-activity-${GENERAL_ACTIVITY_ID}`).click();
+
+    // The day-picker `<select>` appears only when hasDaySplit is true (it is).
+    const dayPicker = page.getByTestId(`select-activity-day-${GENERAL_ACTIVITY_ID}`);
+    await expect(dayPicker).toBeVisible({ timeout: 3_000 });
+
+    // Picker starts on the "General" option (empty value).
+    await expect(dayPicker).toHaveValue("");
+
+    // Select Day 1 (option value "1").
+    await dayPicker.selectOption("1");
+
+    // ── save ─────────────────────────────────────────────────────────────────
+    await page.getByTestId(`button-save-activity-${GENERAL_ACTIVITY_ID}`).click();
+
+    // ── post-save state: General section gone, activity now in Day 1 ─────────
+    // React Query invalidates the cache → GET re-fetches → returns updated payload.
+    await expect(generalSection).toBeHidden({ timeout: 10_000 });
+    await expect(day1Section).toBeVisible();
+    await expect(day1Section.getByTestId(`row-activity-${GENERAL_ACTIVITY_ID}`)).toBeVisible({
+      timeout: 10_000,
+    });
+    await expect(day1Section.getByTestId(`row-activity-${DAY1_ANCHOR_ID}`)).toBeVisible();
+  });
 });
