@@ -305,9 +305,13 @@ export default function ExternalTripNew() {
                   })
                 }
                 onBlur={() =>
-                  updateActivity(idx, {
-                    plannedAmount: formatThousands(row.plannedAmount),
-                  })
+                  setActivities((prev) =>
+                    prev.map((item, j) =>
+                      j === idx
+                        ? { ...item, plannedAmount: formatThousands(item.plannedAmount) }
+                        : item
+                    )
+                  )
                 }
                 placeholder={`${t.external.budgetShort} (${currencySymbol})`}
                 inputMode="decimal"
@@ -612,9 +616,13 @@ export default function ExternalTripNew() {
                       })
                     }
                     onBlur={() =>
-                      updateActivity(i, {
-                        plannedAmount: formatThousands(a.plannedAmount),
-                      })
+                      setActivities((prev) =>
+                        prev.map((item, j) =>
+                          j === i
+                            ? { ...item, plannedAmount: formatThousands(item.plannedAmount) }
+                            : item
+                        )
+                      )
                     }
                     placeholder={`${t.external.budgetShort} (${currencySymbol})`}
                     inputMode="decimal"
