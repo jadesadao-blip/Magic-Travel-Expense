@@ -265,39 +265,58 @@ router.post(
     const data = parsed.data;
     const rates = data.exchangeRates ?? [];
 
+    const MAX_CODE_RETRIES = 3;
+
     try {
-      const projectCode = data.destination
+      let projectCode = data.destination
         ? await generateTripCode(data.destination, new Date(data.startDate))
         : null;
 
-      const [trip] = await db
-        .insert(tripsTable)
-        .values({
-          ownerId: req.appUser!.id,
-          tripName: data.tripName,
-          destination: data.destination ?? null,
-          projectCode,
-          startDate: toDateOnly(data.startDate),
-          endDate: toDateOnly(data.endDate),
-          baseCurrency: "LAK",
-          // External trips are immediately active: no draft/approval lifecycle.
-          status: "ACTIVE",
-          exchangeRates: rates,
-          // No employee model: no per-diem, no participants.
-          perDiemEnabled: false,
-          participants: null,
-        })
-        .returning();
+      let trip: { id: number } | undefined;
+      for (let attempt = 0; attempt <= MAX_CODE_RETRIES; attempt++) {
+        try {
+          const [inserted] = await db
+            .insert(tripsTable)
+            .values({
+              ownerId: req.appUser!.id,
+              tripName: data.tripName,
+              destination: data.destination ?? null,
+              projectCode,
+              startDate: toDateOnly(data.startDate),
+              endDate: toDateOnly(data.endDate),
+              baseCurrency: "LAK",
+              // External trips are immediately active: no draft/approval lifecycle.
+              status: "ACTIVE",
+              exchangeRates: rates,
+              // No employee model: no per-diem, no participants.
+              perDiemEnabled: false,
+              participants: null,
+            })
+            .returning();
+          trip = inserted;
+          break;
+        } catch (insertErr) {
+          const isCollision = (insertErr as { code?: string })?.code === "23505";
+          if (isCollision && data.destination && attempt < MAX_CODE_RETRIES) {
+            projectCode = await generateTripCode(
+              data.destination,
+              new Date(data.startDate),
+            );
+            continue;
+          }
+          throw insertErr;
+        }
+      }
 
       await db
         .insert(tripCollaboratorsTable)
-        .values({ tripId: trip.id, userId: req.appUser!.id, role: "OWNER" })
+        .values({ tripId: trip!.id, userId: req.appUser!.id, role: "OWNER" })
         .onConflictDoNothing();
 
       const activityRows = (data.activities ?? [])
         .filter((a) => a.name.trim().length > 0)
         .map((a) => ({
-          tripId: trip.id,
+          tripId: trip!.id,
           name: a.name.trim(),
           plannedAmount: a.plannedAmount ?? null,
           dayNumber: a.dayNumber ?? null,
@@ -307,7 +326,7 @@ router.post(
         await db.insert(activitiesTable).values(activityRows);
       }
 
-      res.json(CreateExternalTripResponse.parse({ id: trip.id }));
+      res.json(CreateExternalTripResponse.parse({ id: trip!.id }));
     } catch (err) {
       if ((err as { code?: string })?.code === "23505") {
         res.status(409).json({ error: "A trip with this destination and date already exists" });
@@ -318,13 +337,7 @@ router.post(
         "POST /api/external/trips failed",
       );
 
-      const pgCode = (err as { code?: string })?.code;
-      const userMessage =
-        pgCode === "23505"
-          ? "A trip with this destination and date already exists — please try a different destination or travel date."
-          : "Could not create trip. Please try again or contact support if the problem persists.";
-
-      res.status(500).json({ error: userMessage });
+      res.status(500).json({ error: "Could not create trip. Please try again or contact support if the problem persists." });
     }
   },
 );

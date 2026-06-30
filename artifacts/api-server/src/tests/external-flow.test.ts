@@ -67,6 +67,7 @@ const state = vi.hoisted(() => ({
   missingObjects: new Set<string>(),
   deletedObjects: [] as string[],
   tripInsertShouldThrow23505: false,
+  tripInsert23505FailCount: 0,
 }));
 
 // ---------------------------------------------------------------------------
@@ -417,7 +418,13 @@ vi.mock("@workspace/db", () => {
       const name = table.__name;
       return {
         values(vals: unknown) {
-          if (name === "tripsTable" && state.tripInsertShouldThrow23505) {
+          if (
+            name === "tripsTable" &&
+            (state.tripInsertShouldThrow23505 || state.tripInsert23505FailCount > 0)
+          ) {
+            if (!state.tripInsertShouldThrow23505) {
+              state.tripInsert23505FailCount -= 1;
+            }
             const err = new Error("duplicate key value violates unique constraint");
             (err as any).code = "23505";
             return { returning: () => Promise.reject(err) };
@@ -604,6 +611,7 @@ describe("external-user trip flow", () => {
     state.missingObjects.clear();
     state.deletedObjects = [];
     state.tripInsertShouldThrow23505 = false;
+    state.tripInsert23505FailCount = 0;
     asExternal();
   });
 
@@ -732,6 +740,30 @@ describe("external-user trip flow", () => {
       expect(secondRes.body.error).toMatch(/already exists/i);
       // Only the first trip should have been stored.
       expect(state.store.tripsTable).toHaveLength(1);
+    });
+
+    it("retries with a new code on collision and succeeds when the next attempt clears", async () => {
+      // Arm the insert to throw 23505 exactly once, then succeed on the retry.
+      state.tripInsert23505FailCount = 1;
+
+      const res = await request(app).post("/api/external/trips").send(VALID_TRIP);
+
+      // The route should have retried silently and the trip should be created.
+      expect(res.status).toBe(200);
+      expect(res.body.id).toBeDefined();
+      expect(state.store.tripsTable).toHaveLength(1);
+    });
+
+    it("returns 409 after exhausting all retries when every attempt collides", async () => {
+      // Arm the insert to always throw 23505 (retries > MAX_CODE_RETRIES = 3).
+      state.tripInsertShouldThrow23505 = true;
+
+      const res = await request(app).post("/api/external/trips").send(VALID_TRIP);
+
+      expect(res.status).toBe(409);
+      expect(res.body.error).toMatch(/already exists/i);
+      // No trip should have been persisted.
+      expect(state.store.tripsTable).toHaveLength(0);
     });
   });
 
