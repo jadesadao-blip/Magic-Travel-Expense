@@ -163,7 +163,7 @@ describeMetroOnly(
           await expect(methodEl, "CASH payment method should be visible").toBeVisible({
             timeout: 10_000,
           });
-          await expect(methodEl, "CASH label should read ເງິນສົດ").toHaveText(t.summary.paymentMethodCash);
+          await expect(methodEl, "CASH label should match paymentMethodCash").toHaveText(t.summary.paymentMethodCash);
 
           // Bank reference — must be visible and show the seeded value.
           const refEl = page.getByTestId("settlement-bank-reference");
@@ -222,7 +222,7 @@ describeMetroOnly(
           await expect(methodEl, "BANK_TRANSFER method should be visible").toBeVisible({
             timeout: 10_000,
           });
-          await expect(methodEl, "BANK_TRANSFER label should read ໂອນທະນາຄານ").toHaveText(
+          await expect(methodEl, "BANK_TRANSFER label should match paymentMethodBankTransfer").toHaveText(
             t.summary.paymentMethodBankTransfer,
           );
 

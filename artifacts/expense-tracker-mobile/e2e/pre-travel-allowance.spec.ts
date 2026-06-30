@@ -206,7 +206,7 @@ describeMetroOnly("Pre-travel allowances (mobile)", (ctx) => {
         // Expand day 0 → the PRE per-diem description appears under it.
         await preGroup.getByTestId("day-toggle-0").click();
         await expect(
-          preGroup.getByText(/ອັດຕາກິນ \(PRE\)/),
+          preGroup.getByText(/ອັດຕາກິນ \(PRE\)/), // i18n-data: auto-generated per-diem expense description from API
           "PRE per-diem description should appear inside the day-0 group",
         ).toBeVisible({ timeout: 10_000 });
 
@@ -217,7 +217,7 @@ describeMetroOnly("Pre-travel allowances (mobile)", (ctx) => {
           "manual expense should appear inside the day-1 group",
         ).toBeVisible({ timeout: 10_000 });
         await expect(
-          day1.getByText(/ອັດຕາກິນ \(PRE\)/),
+          day1.getByText(/ອັດຕາກິນ \(PRE\)/), // i18n-data: auto-generated per-diem expense description from API
           "PRE per-diem row must NOT appear under Day 1",
         ).toHaveCount(0);
       } finally {
