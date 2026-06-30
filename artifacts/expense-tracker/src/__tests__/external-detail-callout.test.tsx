@@ -159,6 +159,10 @@ vi.mock("@workspace/api-client-react", () => ({
     mutateAsync: vi.fn().mockResolvedValue({}),
     isPending: false,
   }),
+  useRemapExternalCurrency: () => ({
+    mutateAsync: vi.fn().mockResolvedValue({}),
+    isPending: false,
+  }),
   getGetExternalTripQueryKey: (id: number) => ["external-trip", id],
   getListExternalTripsQueryKey: () => ["external-trips"],
 }));

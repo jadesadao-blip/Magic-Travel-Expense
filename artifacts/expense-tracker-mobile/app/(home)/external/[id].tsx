@@ -199,8 +199,10 @@ export default function ExternalTripDetail() {
       setRemapFromCurrency("");
       await refresh();
       showAlert(t.remapSuccess(fromCurrency, toCurrency));
-    } catch {
-      showAlert(t.errorTitle, t.remapFail);
+    } catch (err) {
+      const apiMsg = (err as { data?: { error?: unknown } })?.data?.error;
+      const detail = typeof apiMsg === "string" && apiMsg ? apiMsg : t.remapFail;
+      showAlert(t.errorTitle, detail);
     }
   }
 

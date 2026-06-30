@@ -235,8 +235,10 @@ export default function ExternalTripDetail() {
       doRemoveDraftRate(fromCurrency);
       await refresh();
       toast({ title: t.external.remapSuccess(fromCurrency, toCurrency) });
-    } catch {
-      toast({ variant: "destructive", title: t.external.remapFail });
+    } catch (err) {
+      const apiMsg = (err as { data?: { error?: unknown } })?.data?.error;
+      const title = typeof apiMsg === "string" && apiMsg ? apiMsg : t.external.remapFail;
+      toast({ variant: "destructive", title });
     }
   }
 

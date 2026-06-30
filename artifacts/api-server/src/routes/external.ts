@@ -1059,6 +1059,21 @@ router.post(
     }
 
     const rates = (trip.exchangeRates ?? []) as ExchangeRate[];
+
+    // Validate that the target currency has a known rate in the trip's exchange
+    // rate table. LAK is the base currency and always resolves to 1; any other
+    // currency must have an explicit entry. Without this guard, lakRate() falls
+    // back silently to 1, producing corrupt amountLak values.
+    if (toCurrency !== "LAK") {
+      const hasRate = rates.some((r) => r.currency === toCurrency && r.rate > 0);
+      if (!hasRate) {
+        res.status(422).json({
+          error: `No exchange rate for ${toCurrency} exists in this trip. Add a rate for ${toCurrency} before remapping expenses to it.`,
+        });
+        return;
+      }
+    }
+
     const toRate = lakRate(toCurrency, rates);
 
     // Fetch all affected expenses so we can recompute amountLak individually.
