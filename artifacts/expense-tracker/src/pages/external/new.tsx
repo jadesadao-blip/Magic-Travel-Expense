@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 import { useLocation } from "wouter";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, useQuery } from "@tanstack/react-query";
 import {
   useCreateExternalTrip,
   getListExternalTripsQueryKey,
@@ -35,7 +35,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { useI18n } from "@/i18n";
-import { ArrowLeft, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Loader2 } from "lucide-react";
 
 interface ActivityRow {
   name: string;
@@ -113,6 +113,33 @@ export default function ExternalTripNew() {
   const [budgetCurrency, setBudgetCurrency] = useState("LAK");
   const [budgetRate, setBudgetRate] = useState("");
   const [splitByDay, setSplitByDay] = useState(false);
+
+  const {
+    data: liveLogRates,
+    isLoading: isLiveRatesLoading,
+  } = useQuery<Array<{ currency: string; rate: number; loggedAt: string }>>({
+    queryKey: ["/api/exchange-rates/latest"],
+    queryFn: async () => {
+      const res = await fetch("/api/exchange-rates/latest");
+      if (!res.ok) throw new Error("exchange-rates/latest: " + res.status);
+      return res.json();
+    },
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
+
+  // When live rates arrive, update the rate field if the user hasn't typed anything yet
+  // and a foreign currency is already selected.
+  const liveRatesAppliedRef = useRef(false);
+  useEffect(() => {
+    if (liveRatesAppliedRef.current) return;
+    if (!liveLogRates || liveLogRates.length === 0) return;
+    if (budgetCurrency === "LAK") return;
+    const live = liveLogRates.find((r) => r.currency === budgetCurrency);
+    if (!live || !(live.rate > 0)) return;
+    liveRatesAppliedRef.current = true;
+    setBudgetRate(formatThousands(String(live.rate)));
+  }, [liveLogRates, budgetCurrency]);
 
   const currencySymbol =
     BUDGET_CURRENCIES.find((c) => c.code === budgetCurrency)?.symbol ?? "₭";
@@ -449,11 +476,18 @@ export default function ExternalTripNew() {
               value={budgetCurrency}
               onValueChange={(v) => {
                 setBudgetCurrency(v);
+                liveRatesAppliedRef.current = false;
                 if (v === "LAK") {
                   setBudgetRate("");
                 } else {
-                  const defaultNum = DEFAULT_EXCHANGE_RATES[v];
-                  setBudgetRate(defaultNum != null ? formatThousands(String(defaultNum)) : "");
+                  const liveRate = liveLogRates?.find((r) => r.currency === v);
+                  if (liveRate && liveRate.rate > 0) {
+                    setBudgetRate(formatThousands(String(liveRate.rate)));
+                    liveRatesAppliedRef.current = true;
+                  } else {
+                    const defaultNum = DEFAULT_EXCHANGE_RATES[v];
+                    setBudgetRate(defaultNum != null ? formatThousands(String(defaultNum)) : "");
+                  }
                 }
               }}
             >
@@ -474,9 +508,14 @@ export default function ExternalTripNew() {
           </div>
           {isForeign && (
             <div className="space-y-2 flex-1">
-              <Label htmlFor="budgetRate">
-                {t.external.rateLabel(budgetCurrency)}
-              </Label>
+              <div className="flex items-center gap-1.5">
+                <Label htmlFor="budgetRate">
+                  {t.external.rateLabel(budgetCurrency)}
+                </Label>
+                {isLiveRatesLoading && (
+                  <Loader2 className="w-3 h-3 animate-spin text-muted-foreground" />
+                )}
+              </div>
               <Input
                 id="budgetRate"
                 data-testid="input-budget-rate"

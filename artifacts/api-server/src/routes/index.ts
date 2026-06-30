@@ -23,6 +23,7 @@ import adminRouter from "./admin";
 import participantsRouter from "./participants";
 import perDiemRouter from "./perDiem";
 import liveRateRouter from "./liveRate";
+import exchangeRatesRouter from "./exchangeRates";
 import exportRouter from "./export";
 import externalRouter from "./external";
 import devRouter, { devLoginEnabled } from "./dev";
@@ -54,6 +55,7 @@ router.use(adminRouter);
 router.use(participantsRouter);
 router.use(perDiemRouter);
 router.use(liveRateRouter);
+router.use(exchangeRatesRouter);
 router.use(exportRouter);
 router.use(externalRouter);
 

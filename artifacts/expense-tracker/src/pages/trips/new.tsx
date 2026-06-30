@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useLocation } from "wouter";
 import { parseISO, differenceInCalendarDays } from "date-fns";
 import { parseLocalDate } from "@/lib/date";
@@ -48,7 +48,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Trash2, ArrowLeft, MapPin, Globe, LayoutTemplate, CalendarIcon, RefreshCw, AlertTriangle } from "lucide-react";
+import { Plus, Trash2, ArrowLeft, MapPin, Globe, LayoutTemplate, CalendarIcon, RefreshCw, AlertTriangle, Loader2 } from "lucide-react";
 import BudgetCategoryBlock from "./BudgetCategoryBlock";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -586,9 +586,55 @@ export default function TripNew() {
       r.rate > 0 ? formatCurrencyDisplay(r.rate) : "",
     ),
   );
+
+  const {
+    data: liveLogRates,
+    isLoading: isLiveRatesLoading,
+  } = useQuery<Array<{ currency: string; rate: number; loggedAt: string }>>({
+    queryKey: ["/api/exchange-rates/latest"],
+    enabled: !!currentUser,
+    queryFn: async () => {
+      const res = await fetch("/api/exchange-rates/latest");
+      if (!res.ok) throw new Error("exchange-rates/latest: " + res.status);
+      return res.json();
+    },
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const liveRatesAppliedRef = useRef(false);
+
   const [prefillBanner, setPrefillBanner] = useState("");
   const [prefillApplied, setPrefillApplied] = useState(false);
   const [editTripId, setEditTripId] = useState<number | null>(null);
+
+  // Apply live exchange-log rates once available (non-edit mode only)
+  useEffect(() => {
+    if (!prefillApplied) return;
+    if (liveRatesAppliedRef.current) return;
+    if (editTripId) {
+      // Edit mode already has explicit rates from the trip; don't overwrite.
+      liveRatesAppliedRef.current = true;
+      return;
+    }
+    if (!liveLogRates || liveLogRates.length === 0) return;
+
+    liveRatesAppliedRef.current = true;
+    const liveMap = new Map(liveLogRates.map((r) => [r.currency, r.rate]));
+
+    setExchangeRates((prev) =>
+      prev.map((r) => {
+        const live = liveMap.get(r.currency);
+        return live && live > 0 ? { ...r, rate: live } : r;
+      }),
+    );
+    setRawRateStrings((prev) =>
+      prev.map((raw, idx) => {
+        const cur = exchangeRates[idx]?.currency;
+        const live = cur ? liveMap.get(cur) : undefined;
+        return live && live > 0 ? formatCurrencyDisplay(live) : raw;
+      }),
+    );
+  }, [prefillApplied, editTripId, liveLogRates, exchangeRates]);
 
   // Apply prefill from sessionStorage once master categories are loaded
   useEffect(() => {
@@ -1242,7 +1288,12 @@ export default function TripNew() {
           <CardContent className="p-4 space-y-3">
             <div className="flex justify-between items-center">
               <div>
-                <p className="text-sm font-bold">{t.tripNew.exchangeRatesTitle}</p>
+                <div className="flex items-center gap-1.5">
+                  <p className="text-sm font-bold">{t.tripNew.exchangeRatesTitle}</p>
+                  {isLiveRatesLoading && !editTripId && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground" />
+                  )}
+                </div>
                 <p className="text-xs text-muted-foreground mt-0.5">{t.tripNew.exchangeRatesHint}</p>
               </div>
               <Button

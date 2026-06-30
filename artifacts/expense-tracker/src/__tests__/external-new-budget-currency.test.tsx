@@ -28,6 +28,7 @@ vi.mock("lucide-react", () => ({
   ArrowLeft: () => null,
   Plus: () => null,
   Trash2: () => null,
+  Loader2: () => null,
 }));
 
 vi.mock("@/components/ui/input", () => ({
@@ -104,6 +105,7 @@ vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({
     invalidateQueries: vi.fn().mockResolvedValue(undefined),
   }),
+  useQuery: () => ({ data: undefined, isLoading: false }),
 }));
 
 const mutateAsyncSpy = vi.fn().mockResolvedValue({ id: 7 });
