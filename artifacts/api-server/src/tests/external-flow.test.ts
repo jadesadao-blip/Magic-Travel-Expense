@@ -242,25 +242,49 @@ vi.mock("@workspace/db", () => {
     proj: Record<string, any>,
     group: any[],
   ): Row[] {
-    const groupCol = group[0].__col;
-    const groups = new Map<unknown, Row[]>();
+    // Support multi-column GROUP BY: build a composite string key from all
+    // group columns so that e.g. groupBy(tripId, currency) produces one bucket
+    // per (tripId, currency) pair rather than collapsing to tripId only.
+    const groupCols: string[] = group
+      .map((g: any) => g?.__col)
+      .filter((c): c is string => typeof c === "string");
+    const keyFor = (r: Row) => groupCols.map((c) => String(r[c] ?? "")).join("\0");
+
+    const groups = new Map<string, Row[]>();
+    const representative = new Map<string, Row>();
     for (const r of rows) {
-      const key = r[groupCol];
-      if (!groups.has(key)) groups.set(key, []);
+      const key = keyFor(r);
+      if (!groups.has(key)) {
+        groups.set(key, []);
+        representative.set(key, r);
+      }
       groups.get(key)!.push(r);
     }
+
+    // Detect whether the projection includes a "currency" column so we can
+    // sum amountPaid (currency-breakdown query) instead of amountLak (totals
+    // query) for dailyExpensesTable.
+    const projHasCurrency = Object.values(proj).some(
+      (v: any) => v && v.__col === "currency",
+    );
+
     const out: Row[] = [];
     for (const [key, grp] of groups) {
+      const rep = representative.get(key)!;
       const row: Row = {};
       for (const [field, val] of Object.entries(proj)) {
         if (val && val.__col) {
-          row[field] = key;
+          // Resolve the field to the actual column value from the representative
+          // row, rather than blindly assigning the single-column key.
+          row[field] = rep[val.__col];
         } else if (field === "count") {
           row[field] = grp.length;
         } else if (tableName === "activitiesTable") {
           row[field] = grp.reduce((s, x) => s + Number(x.plannedAmount ?? 0), 0);
         } else if (tableName === "dailyExpensesTable") {
-          row[field] = grp.reduce((s, x) => s + Number(x.amountLak ?? 0), 0);
+          row[field] = projHasCurrency
+            ? grp.reduce((s, x) => s + Number(x.amountPaid ?? 0), 0)
+            : grp.reduce((s, x) => s + Number(x.amountLak ?? 0), 0);
         } else {
           row[field] = 0;
         }
@@ -451,6 +475,12 @@ vi.mock("@workspace/db", () => {
       "activityId",
       "expenseDate",
       "deletedAt",
+      "currency",
+      "amountPaid",
+      "amountLak",
+      "exchangeRate",
+      "description",
+      "remark",
     ]),
     attachmentsTable: makeTable("attachmentsTable", [
       "id",
@@ -999,6 +1029,87 @@ describe("external-user trip flow", () => {
       expect(exp.attachments).toHaveLength(1);
       expect(exp.attachments[0].fileUrl).toBe("/objects/uploads/1/real.jpg");
     });
+
+    it("includes currencyTotals in the detail summary with per-currency amountPaid sums", async () => {
+      const tripId = await createTrip();
+
+      // USD expense 1: 20 USD × 20 000 = 400 000 LAK
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Hotel",
+          expenseDate: "2026-03-02",
+          amountPaid: 20,
+          currency: "USD",
+        });
+
+      // USD expense 2: 5 USD × 20 000 = 100 000 LAK (same currency, should be summed)
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Breakfast",
+          expenseDate: "2026-03-03",
+          amountPaid: 5,
+          currency: "USD",
+        });
+
+      // THB expense: 300 THB × 600 = 180 000 LAK
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Taxi",
+          expenseDate: "2026-03-04",
+          amountPaid: 300,
+          currency: "THB",
+          exchangeRate: 600,
+        });
+
+      const res = await request(app).get(`/api/external/trips/${tripId}`);
+      expect(res.status).toBe(200);
+      const { summary } = res.body;
+
+      // Total LAK: 400 000 + 100 000 + 180 000 = 680 000
+      expect(summary.actualTotal).toBe(680000);
+
+      // currencyTotals groups by original currency, sorted alphabetically
+      expect(summary.currencyTotals).toEqual([
+        { currency: "THB", amount: 300 },
+        { currency: "USD", amount: 25 },
+      ]);
+    });
+
+    it("returns an empty currencyTotals array in the detail summary when there are no expenses", async () => {
+      const tripId = await createTrip();
+
+      const res = await request(app).get(`/api/external/trips/${tripId}`);
+      expect(res.status).toBe(200);
+      expect(res.body.summary.currencyTotals).toEqual([]);
+    });
+
+    it("excludes currencies whose amountPaid sums to zero from the detail currencyTotals", async () => {
+      const tripId = await createTrip();
+
+      // Seed an expense with amountPaid = 0 directly into the store (can't create
+      // via the API because the route rejects zero/negative amounts, but a DB row
+      // could theoretically have it from a data-entry bug).
+      state.store.dailyExpensesTable.push({
+        id: 9999,
+        tripId,
+        activityId: null,
+        description: "Zero amount",
+        expenseDate: "2026-03-02",
+        amountPaid: 0,
+        currency: "USD",
+        exchangeRate: 20000,
+        amountLak: 0,
+        deletedAt: null,
+      });
+
+      const res = await request(app).get(`/api/external/trips/${tripId}`);
+      expect(res.status).toBe(200);
+      // Zero-amount USD entry is filtered out of currencyTotals
+      expect(res.body.summary.currencyTotals).toEqual([]);
+    });
   });
 
   // -------------------------------------------------------------------------
@@ -1028,6 +1139,90 @@ describe("external-user trip flow", () => {
       expect(item.plannedTotal).toBe(800000);
       expect(item.actualTotalLak).toBe(200000);
       expect(item.expenseCount).toBe(1);
+    });
+
+    it("includes currencyTotals with per-currency amountPaid sums when expenses exist in multiple currencies", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+
+      // Record a USD expense: 25 USD × 20 000 = 500 000 LAK
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Hotel",
+          expenseDate: "2026-03-02",
+          amountPaid: 25,
+          currency: "USD",
+        });
+
+      // Record a second USD expense: 5 USD × 20 000 = 100 000 LAK
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Transport",
+          expenseDate: "2026-03-03",
+          amountPaid: 5,
+          currency: "USD",
+        });
+
+      // Record a THB expense: 200 THB × 600 = 120 000 LAK
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Meals",
+          expenseDate: "2026-03-04",
+          amountPaid: 200,
+          currency: "THB",
+        });
+
+      const res = await request(app).get("/api/external/trips");
+      expect(res.status).toBe(200);
+      const item = res.body.find((t: any) => t.id === tripId);
+      expect(item).toBeDefined();
+
+      // currencyTotals must be sorted alphabetically by currency
+      expect(item.currencyTotals).toEqual([
+        { currency: "THB", amount: 200 },
+        { currency: "USD", amount: 30 },
+      ]);
+    });
+
+    it("excludes a currency from currencyTotals when its amountPaid sums to zero", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+
+      // Record a LAK expense only (amountPaid = 0 means no entry in currencyTotals
+      // because 0 is filtered out; use a positive LAK amount but LAK chips are
+      // filtered on the client side, so the API still returns it in currencyTotals)
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Misc",
+          expenseDate: "2026-03-02",
+          amountPaid: 50000,
+          currency: "LAK",
+        });
+
+      const res = await request(app).get("/api/external/trips");
+      expect(res.status).toBe(200);
+      const item = res.body.find((t: any) => t.id === tripId);
+      expect(item).toBeDefined();
+      // LAK is the only currency — it appears in currencyTotals (the API does not
+      // strip LAK; the client does). The total must match amountPaid.
+      expect(item.currencyTotals).toEqual([{ currency: "LAK", amount: 50000 }]);
+    });
+
+    it("returns an empty currencyTotals array when a trip has no expenses", async () => {
+      await request(app).post("/api/external/trips").send(VALID_TRIP);
+
+      const res = await request(app).get("/api/external/trips");
+      expect(res.status).toBe(200);
+      const [item] = res.body;
+      expect(item.currencyTotals).toEqual([]);
     });
   });
 

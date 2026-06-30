@@ -67,6 +67,7 @@ jest.mock("@workspace/api-client-react", () => ({
         actualTotal: 3_000_000,
         byActivity: [],
         byCategory: [],
+        currencyTotals: [],
       },
     },
     isLoading: false,

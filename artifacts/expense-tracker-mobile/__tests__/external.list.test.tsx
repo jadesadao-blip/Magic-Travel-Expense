@@ -35,6 +35,11 @@ jest.mock("@workspace/api-client-react", () => ({
     isError: mockIsError,
     refetch: mockRefetch,
   }),
+  useDeleteTrip: () => ({ mutateAsync: jest.fn().mockResolvedValue(undefined) }),
+}));
+
+jest.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({ invalidateQueries: jest.fn().mockResolvedValue(undefined) }),
 }));
 
 jest.mock("@clerk/expo", () => ({
@@ -117,6 +122,7 @@ const TRIPS = [
     plannedTotal: 5_000_000,
     actualTotalLak: 3_200_000,
     expenseCount: 4,
+    currencyTotals: [],
   },
   {
     id: 12,
@@ -128,6 +134,7 @@ const TRIPS = [
     plannedTotal: 2_000_000,
     actualTotalLak: 0,
     expenseCount: 0,
+    currencyTotals: [],
   },
 ];
 

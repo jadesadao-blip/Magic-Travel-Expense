@@ -48,6 +48,7 @@ const BASE_TRIP_DATA = {
     actualTotal: 1_000_000,
     byActivity: [],
     byCategory: [],
+    currencyTotals: [],
   },
 };
 
@@ -80,6 +81,7 @@ jest.mock("@workspace/api-client-react", () => ({
   }),
   getGetExternalTripQueryKey: (id: number) => ["external-trip", id],
   getListExternalTripsQueryKey: () => ["external-trips"],
+  useRemapExternalCurrency: () => ({ mutateAsync: jest.fn().mockResolvedValue({}) }),
 }));
 
 jest.mock("@tanstack/react-query", () => ({

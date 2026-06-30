@@ -83,6 +83,7 @@ const mockTripData = {
     actualTotal: 3_300_000,
     byActivity: [],
     byCategory: [],
+    currencyTotals: [],
   },
 };
 
@@ -262,7 +263,7 @@ describe("ExternalTripDetail", () => {
 
     expect(mockUpdateActivity).toHaveBeenCalledWith({
       activityId: 101,
-      data: { name: "Hotel + Resort", plannedAmount: 3500000 },
+      data: { name: "Hotel + Resort", plannedAmount: 3500000, dayNumber: null },
     });
   });
 
@@ -538,7 +539,7 @@ describe("ExternalTripDetail — day-split activities", () => {
         attachments: [],
       },
     ] as unknown as typeof mockTripData.expenses;
-    mockTripData.summary = { plannedTotal: 5_000_000, actualTotal: 2_500_000, byActivity: [], byCategory: [] };
+    mockTripData.summary = { plannedTotal: 5_000_000, actualTotal: 2_500_000, byActivity: [], byCategory: [], currencyTotals: [] };
 
     const tree = renderDetail();
 
@@ -580,7 +581,7 @@ describe("ExternalTripDetail — day-split activities", () => {
         attachments: [],
       },
     ] as unknown as typeof mockTripData.expenses;
-    mockTripData.summary = { plannedTotal: 0, actualTotal: 300_000, byActivity: [], byCategory: [] };
+    mockTripData.summary = { plannedTotal: 0, actualTotal: 300_000, byActivity: [], byCategory: [], currencyTotals: [] };
 
     const tree = renderDetail();
 
