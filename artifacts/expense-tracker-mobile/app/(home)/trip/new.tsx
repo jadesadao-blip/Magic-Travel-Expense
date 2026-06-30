@@ -73,6 +73,8 @@ export default function NewTripScreen() {
   const [destination, setDestination] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+  const [startDateError, setStartDateError] = useState("");
+  const [endDateError, setEndDateError] = useState("");
   const [currency, setCurrency] = useState("LAK");
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [previewCategories, setPreviewCategories] = useState<CategoryInput[]>([]);
@@ -172,6 +174,18 @@ export default function NewTripScreen() {
     if (clean.length <= 4) return clean;
     if (clean.length <= 6) return `${clean.slice(0, 4)}-${clean.slice(4)}`;
     return `${clean.slice(0, 4)}-${clean.slice(4, 6)}-${clean.slice(6, 8)}`;
+  };
+
+  const handleStartDateChange = (text: string) => {
+    const hasInvalid = /\D/.test(text.replace(/-/g, ""));
+    setStartDateError(hasInvalid ? newTrip.dateInvalidChars : "");
+    setStartDate(formatDateInput(text));
+  };
+
+  const handleEndDateChange = (text: string) => {
+    const hasInvalid = /\D/.test(text.replace(/-/g, ""));
+    setEndDateError(hasInvalid ? newTrip.dateInvalidChars : "");
+    setEndDate(formatDateInput(text));
   };
 
   const handleSelectTemplate = (id: string | null) => {
@@ -377,28 +391,38 @@ export default function NewTripScreen() {
           <View style={{ flex: 1 }}>
             <Text style={s.label}>{newTrip.startDateLabel}</Text>
             <TextInput
-              style={s.input}
+              style={[s.input, startDateError ? s.rateInputError : undefined]}
               value={startDate}
-              onChangeText={(t) => setStartDate(formatDateInput(t))}
+              onChangeText={handleStartDateChange}
               placeholder={newTrip.datePlaceholder}
               placeholderTextColor={colors.mutedForeground}
               keyboardType="numeric"
               maxLength={10}
               testID="new-trip-start-date"
             />
+            {startDateError ? (
+              <Text style={s.rateError} testID="date-error-start">
+                {startDateError}
+              </Text>
+            ) : null}
           </View>
           <View style={{ flex: 1 }}>
             <Text style={s.label}>{newTrip.endDateLabel}</Text>
             <TextInput
-              style={s.input}
+              style={[s.input, endDateError ? s.rateInputError : undefined]}
               value={endDate}
-              onChangeText={(t) => setEndDate(formatDateInput(t))}
+              onChangeText={handleEndDateChange}
               placeholder={newTrip.datePlaceholder}
               placeholderTextColor={colors.mutedForeground}
               keyboardType="numeric"
               maxLength={10}
               testID="new-trip-end-date"
             />
+            {endDateError ? (
+              <Text style={s.rateError} testID="date-error-end">
+                {endDateError}
+              </Text>
+            ) : null}
           </View>
         </View>
 

@@ -34,6 +34,7 @@ export const newTripLo = {
   selectCurrency: "ເລືອກສະກຸນເງິນ",
   cancel: "ຍົກເລີກ",
   rateInvalidChars: "ຕົວເລກເທົ່ານັ້ນ",
+  dateInvalidChars: "ຕົວເລກເທົ່ານັ້ນ",
 };
 
 export type NewTripStrings = typeof newTripLo;
@@ -73,6 +74,7 @@ export const newTripEn: NewTripStrings = {
   selectCurrency: "Select currency",
   cancel: "Cancel",
   rateInvalidChars: "Numbers only",
+  dateInvalidChars: "Numbers only",
 };
 
 /** Backward-compatible default export (Lao). */
