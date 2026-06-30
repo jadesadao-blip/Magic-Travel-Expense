@@ -693,6 +693,108 @@ describe("external-user trip flow", () => {
       expect(exp.amountLak).toBe(65000);
     });
 
+    it("rejects a foreign expense with no saved rate and no explicit rate (silent 1:1)", async () => {
+      const tripId = await createTrip();
+
+      // EUR is not in the trip's exchangeRates, so the server falls back to the
+      // 1:1 placeholder. This must be rejected, not converted at 1:1.
+      const res = await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Conference fee",
+          expenseDate: "2026-03-02",
+          amountPaid: 50,
+          currency: "EUR",
+        });
+
+      expect(res.status).toBe(422);
+      expect(state.store.dailyExpensesTable).toHaveLength(0);
+    });
+
+    it("rejects a foreign expense whose explicit rate is the 1:1 placeholder", async () => {
+      const tripId = await createTrip();
+
+      const res = await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Souvenirs",
+          expenseDate: "2026-03-03",
+          amountPaid: 100,
+          currency: "USD",
+          exchangeRate: 1,
+        });
+
+      expect(res.status).toBe(422);
+      expect(state.store.dailyExpensesTable).toHaveLength(0);
+    });
+
+    it("saves a foreign expense that carries a real positive rate", async () => {
+      const tripId = await createTrip();
+
+      const res = await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Hotel",
+          expenseDate: "2026-03-03",
+          amountPaid: 80,
+          currency: "USD",
+          exchangeRate: 21000,
+        });
+
+      expect(res.status).toBe(200);
+      expect(state.store.dailyExpensesTable).toHaveLength(1);
+      const [exp] = state.store.dailyExpensesTable;
+      expect(exp.exchangeRate).toBe(21000);
+      expect(exp.amountLak).toBe(80 * 21000);
+    });
+
+    it("allows a LAK expense at a 1:1 rate (placeholder guard is foreign-only)", async () => {
+      const tripId = await createTrip();
+
+      const res = await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Local taxi",
+          expenseDate: "2026-03-03",
+          amountPaid: 50000,
+          currency: "LAK",
+        });
+
+      expect(res.status).toBe(200);
+      expect(state.store.dailyExpensesTable).toHaveLength(1);
+      const [exp] = state.store.dailyExpensesTable;
+      expect(exp.exchangeRate).toBe(1);
+      expect(exp.amountLak).toBe(50000);
+    });
+
+    it("rejects editing an expense to a foreign currency with no real rate", async () => {
+      const tripId = await createTrip();
+
+      // Seed a valid LAK expense to edit.
+      const createRes = await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Local taxi",
+          expenseDate: "2026-03-02",
+          amountPaid: 50000,
+          currency: "LAK",
+        });
+      expect(createRes.status).toBe(200);
+      const expenseId = state.store.dailyExpensesTable[0].id;
+
+      // Switch it to EUR (no saved rate) without supplying a rate → 1:1 fallback.
+      const res = await request(app)
+        .patch(`/api/external/expenses/${expenseId}`)
+        .send({ currency: "EUR", amountPaid: 50 });
+
+      expect(res.status).toBe(422);
+      // The row stays untouched at its original LAK values.
+      const [exp] = state.store.dailyExpensesTable;
+      expect(exp.currency).toBe("LAK");
+      expect(exp.exchangeRate).toBe(1);
+      expect(exp.amountLak).toBe(50000);
+    });
+
     it("rejects an expense linked to an activity from another trip", async () => {
       const tripId = await createTrip();
       // Seed an activity that belongs to a different trip id.
