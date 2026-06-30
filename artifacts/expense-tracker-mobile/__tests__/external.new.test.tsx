@@ -211,8 +211,8 @@ describe("ExternalTripNew — submit flow", () => {
         startDate: "2026-05-01",
         endDate: "2026-05-04",
         activities: [
-          { name: "Hotel", plannedAmount: 3000000 },
-          { name: "Meals", plannedAmount: null },
+          { name: "Hotel", plannedAmount: 3000000, dayNumber: null },
+          { name: "Meals", plannedAmount: null, dayNumber: null },
         ],
       },
     });
@@ -331,5 +331,96 @@ describe("ExternalTripNew — activity quick-pick chips", () => {
     expect(countActivityRows(tree)).toBe(2);
     expect(getRowValue(tree, 0)).toBe("");
     expect(getRowValue(tree, 1)).toBe("");
+  });
+});
+
+describe("ExternalTripNew — day-split planning", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("day-split toggle is visible when dates are set (default: today=today)", () => {
+    // The mock returns todayString() = "2026-04-02" for both start and end,
+    // so hasDates=true and the toggle must already be present on first render.
+    const tree = renderNew();
+
+    expect(tree.root.findAllByProps({ testID: "external-split-by-day-toggle" }).length).toBeGreaterThan(0);
+  });
+
+  it("pressing the toggle enables split-by-day and shows per-day sections", () => {
+    const tree = renderNew();
+
+    // Default state: start = end = "2026-04-02" (1 day). Toggle is visible.
+    press(tree, "external-split-by-day-toggle");
+
+    // Day 1 section header must now appear.
+    // daySection(1, fmtDateShort("2026-04-02")) = "ມື້ທີ 1 — 02 Apr"
+    const texts = tree.root
+      .findAllByType(require("react-native").Text)
+      .map((n) => n.props.children as unknown)
+      .flat(Infinity)
+      .filter((c) => typeof c === "string")
+      .join(" ");
+    expect(texts).toContain("ມື້ທີ 1");
+  });
+
+  it("pressing the toggle a second time disables split-by-day and hides day sections", () => {
+    const tree = renderNew();
+
+    press(tree, "external-split-by-day-toggle");
+    press(tree, "external-split-by-day-toggle");
+
+    // After toggling off, the per-day input (which only exists in split mode)
+    // for day-specific add button should be gone.
+    expect(tree.root.findAllByProps({ testID: "external-add-activity-row-day1" })).toHaveLength(0);
+  });
+
+  it("activities under split-by-day carry dayNumber in the submitted payload", async () => {
+    const tree = renderNew();
+
+    typeText(tree, "external-trip-name", "Split Trip");
+    // Set a 2-day trip.
+    typeText(tree, "external-start-date", "2026-05-01");
+    typeText(tree, "external-end-date", "2026-05-02");
+
+    // Enable split.
+    press(tree, "external-split-by-day-toggle");
+
+    // Fill Day 1's activity row (index 0 — the existing blank row becomes day-1 row).
+    typeText(tree, "external-activity-name-0", "Hotel");
+    typeText(tree, "external-activity-amount-0", "2000000");
+
+    await pressAsync(tree, "external-submit-trip");
+
+    expect(mockCreateTrip).toHaveBeenCalledTimes(1);
+    const call = mockCreateTrip.mock.calls[0][0] as {
+      data: { activities: Array<{ name: string; dayNumber: number | null }> };
+    };
+    const hotel = call.data.activities.find((a) => a.name === "Hotel");
+    expect(hotel).toBeDefined();
+    expect(hotel!.dayNumber).toBe(1);
+  });
+
+  it("per-day chip for Day 1 applies to that day and sends correct dayNumber", async () => {
+    const tree = renderNew();
+
+    typeText(tree, "external-trip-name", "Chip Trip");
+    typeText(tree, "external-start-date", "2026-05-01");
+    typeText(tree, "external-end-date", "2026-05-02");
+
+    press(tree, "external-split-by-day-toggle");
+
+    // Tap the transport chip scoped to Day 1.
+    press(tree, "external-activity-suggestion-transport-day1");
+
+    await pressAsync(tree, "external-submit-trip");
+
+    expect(mockCreateTrip).toHaveBeenCalledTimes(1);
+    const call = mockCreateTrip.mock.calls[0][0] as {
+      data: { activities: Array<{ name: string; dayNumber: number | null }> };
+    };
+    const transport = call.data.activities.find((a) => a.name === externalLo.activitySuggestions.find((s) => s.key === "transport")!.label);
+    expect(transport).toBeDefined();
+    expect(transport!.dayNumber).toBe(1);
   });
 });

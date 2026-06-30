@@ -408,3 +408,191 @@ describe("ExternalTripDetail", () => {
     expect(textOf(tree, "external-remaining-total")).toContain("₭700,000");
   });
 });
+
+describe("ExternalTripDetail — day-split activities", () => {
+  // Save and restore the parts of mockTripData we mutate in this suite.
+  const originalActivities = mockTripData.activities;
+  const originalExpenses = mockTripData.expenses;
+  const originalSummary = { ...mockTripData.summary };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockExpenseSheetProps.length = 0;
+    mockTripIsLoading = false;
+    mockTripIsError = false;
+    mockCreateActivity.mockResolvedValue({});
+    mockUpdateActivity.mockResolvedValue({});
+    mockDeleteActivity.mockResolvedValue({});
+    mockDeleteExpense.mockResolvedValue({});
+  });
+
+  afterEach(() => {
+    // Restore any mutations this suite made so other suites are not affected.
+    mockTripData.activities = originalActivities;
+    mockTripData.expenses = originalExpenses;
+    mockTripData.summary.plannedTotal = originalSummary.plannedTotal;
+    mockTripData.summary.actualTotal = originalSummary.actualTotal;
+  });
+
+  it("renders day-split section headers when activities carry a dayNumber", () => {
+    mockTripData.activities = [
+      { id: 301, tripId: 7, name: "Hotel", plannedAmount: 3_000_000, actualLak: 1_500_000, dayNumber: 1 },
+      { id: 302, tripId: 7, name: "Boat Tour", plannedAmount: 600_000, actualLak: 300_000, dayNumber: 2 },
+    ] as unknown as typeof mockTripData.activities;
+    mockTripData.expenses = [];
+
+    const tree = renderDetail();
+
+    const texts = tree.root
+      .findAllByType(Text)
+      .map((n) => n.props.children as unknown)
+      .flat(Infinity)
+      .filter((c) => typeof c === "string")
+      .join(" ");
+
+    // daySection(1, ...) = "ມື້ທີ 1 — ..."  daySection(2, ...) = "ມື້ທີ 2 — ..."
+    expect(texts).toContain("ມື້ທີ 1");
+    expect(texts).toContain("ມື້ທີ 2");
+  });
+
+  it("renders the activity name under its correct day-number section", () => {
+    mockTripData.activities = [
+      { id: 301, tripId: 7, name: "Day1Hotel", plannedAmount: 3_000_000, actualLak: 1_500_000, dayNumber: 1 },
+      { id: 302, tripId: 7, name: "Day2Tour", plannedAmount: 600_000, actualLak: 300_000, dayNumber: 2 },
+    ] as unknown as typeof mockTripData.activities;
+    mockTripData.expenses = [];
+
+    const tree = renderDetail();
+
+    // Activity rows for both IDs must appear in the tree.
+    expect(tree.root.findAllByProps({ testID: "external-activity-301" }).length).toBeGreaterThan(0);
+    expect(tree.root.findAllByProps({ testID: "external-activity-302" }).length).toBeGreaterThan(0);
+
+    // Verify the activity names appear in the rendered text.
+    const texts = tree.root
+      .findAllByType(Text)
+      .map((n) => n.props.children as unknown)
+      .flat(Infinity)
+      .filter((c) => typeof c === "string")
+      .join(" ");
+    expect(texts).toContain("Day1Hotel");
+    expect(texts).toContain("Day2Tour");
+  });
+
+  it("activities without dayNumber render in the general (non-day-split) flat list", () => {
+    // No dayNumber on any activity → hasDaySplit=false → flat list rendered.
+    mockTripData.activities = [
+      { id: 101, tripId: 7, name: "Hotel", plannedAmount: 3_000_000, actualLak: 2_500_000 },
+      { id: 102, tripId: 7, name: "Meals", plannedAmount: null, actualLak: 800_000 },
+    ] as unknown as typeof mockTripData.activities;
+    mockTripData.expenses = [];
+
+    const tree = renderDetail();
+
+    // Both activity rows must exist.
+    expect(tree.root.findAllByProps({ testID: "external-activity-101" }).length).toBeGreaterThan(0);
+    expect(tree.root.findAllByProps({ testID: "external-activity-102" }).length).toBeGreaterThan(0);
+
+    // No day-section headers expected.
+    const texts = tree.root
+      .findAllByType(Text)
+      .map((n) => n.props.children as unknown)
+      .flat(Infinity)
+      .filter((c) => typeof c === "string")
+      .join(" ");
+    expect(texts).not.toMatch(/ມື້ທີ 1 —/);
+  });
+
+  it("expenses are grouped by day when they fall within the trip date range", () => {
+    mockTripData.activities = [
+      { id: 501, tripId: 7, name: "Hotel", plannedAmount: 5_000_000, actualLak: 2_500_000, dayNumber: 1 },
+    ] as unknown as typeof mockTripData.activities;
+    mockTripData.expenses = [
+      {
+        id: 601,
+        tripId: 7,
+        activityId: 501,
+        activityName: "Hotel",
+        category: "Lodging",
+        expenseDate: "2026-04-01",
+        amountPaid: 2_000_000,
+        currency: "LAK",
+        exchangeRate: 1,
+        amountLak: 2_000_000,
+        remark: null,
+        attachments: [],
+      },
+      {
+        id: 602,
+        tripId: 7,
+        activityId: 501,
+        activityName: "Hotel",
+        category: "Food",
+        expenseDate: "2026-04-02",
+        amountPaid: 500_000,
+        currency: "LAK",
+        exchangeRate: 1,
+        amountLak: 500_000,
+        remark: null,
+        attachments: [],
+      },
+    ] as unknown as typeof mockTripData.expenses;
+    mockTripData.summary = { plannedTotal: 5_000_000, actualTotal: 2_500_000, byActivity: [], byCategory: [] };
+
+    const tree = renderDetail();
+
+    // Both expense rows must be present.
+    expect(tree.root.findAllByProps({ testID: "external-expense-601" }).length).toBeGreaterThan(0);
+    expect(tree.root.findAllByProps({ testID: "external-expense-602" }).length).toBeGreaterThan(0);
+
+    const texts = tree.root
+      .findAllByType(Text)
+      .map((n) => n.props.children as unknown)
+      .flat(Infinity)
+      .filter((c) => typeof c === "string")
+      .join(" ");
+
+    // Day-group headers: "ມື້ທີ 1 · ..." and "ມື້ທີ 2 · ..."
+    expect(texts).toContain("ມື້ທີ 1");
+    expect(texts).toContain("ມື້ທີ 2");
+
+    // Subtotals: "ລວມ: ₭2,000,000" and "ລວມ: ₭500,000"
+    expect(texts).toContain("ລວມ: ₭2,000,000");
+    expect(texts).toContain("ລວມ: ₭500,000");
+  });
+
+  it("expense outside the trip date range lands in the Other group", () => {
+    mockTripData.activities = [] as unknown as typeof mockTripData.activities;
+    mockTripData.expenses = [
+      {
+        id: 603,
+        tripId: 7,
+        activityId: null,
+        activityName: null,
+        category: "Pre-trip Taxi",
+        expenseDate: "2026-03-28",
+        amountPaid: 300_000,
+        currency: "LAK",
+        exchangeRate: 1,
+        amountLak: 300_000,
+        remark: null,
+        attachments: [],
+      },
+    ] as unknown as typeof mockTripData.expenses;
+    mockTripData.summary = { plannedTotal: 0, actualTotal: 300_000, byActivity: [], byCategory: [] };
+
+    const tree = renderDetail();
+
+    expect(tree.root.findAllByProps({ testID: "external-expense-603" }).length).toBeGreaterThan(0);
+
+    const texts = tree.root
+      .findAllByType(Text)
+      .map((n) => n.props.children as unknown)
+      .flat(Infinity)
+      .filter((c) => typeof c === "string")
+      .join(" ");
+
+    // otherGroup = "ອື່ນໆ"
+    expect(texts).toContain("ອື່ນໆ");
+  });
+});
