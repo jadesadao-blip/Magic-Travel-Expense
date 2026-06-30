@@ -128,6 +128,34 @@ const SHARED_LEAF_ALLOWLIST: readonly LeafAllowlistEntry[] = [
     reason: "ISO date format placeholder — universally understood, not localised.",
   },
   {
+    path: "external.activitySuggestions.0.key",
+    reason: "Identifier key used as a lookup code in the API — not a display string, intentionally the same in both locales.",
+  },
+  {
+    path: "external.activitySuggestions.1.key",
+    reason: "Identifier key used as a lookup code in the API — not a display string, intentionally the same in both locales.",
+  },
+  {
+    path: "external.activitySuggestions.2.key",
+    reason: "Identifier key used as a lookup code in the API — not a display string, intentionally the same in both locales.",
+  },
+  {
+    path: "external.activitySuggestions.3.key",
+    reason: "Identifier key used as a lookup code in the API — not a display string, intentionally the same in both locales.",
+  },
+  {
+    path: "external.activitySuggestions.4.key",
+    reason: "Identifier key used as a lookup code in the API — not a display string, intentionally the same in both locales.",
+  },
+  {
+    path: "external.activitySuggestions.5.key",
+    reason: "Identifier key used as a lookup code in the API — not a display string, intentionally the same in both locales.",
+  },
+  {
+    path: "external.activitySuggestions.6.key",
+    reason: "Identifier key used as a lookup code in the API — not a display string, intentionally the same in both locales.",
+  },
+  {
     path: "tripDetail.usdLabel",
     reason: "Currency symbol + ISO code — not translated by convention.",
   },

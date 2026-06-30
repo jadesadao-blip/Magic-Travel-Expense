@@ -135,7 +135,7 @@ export const externalLo = {
   budgetUsed: (pct: number) => `${pct}% ໃຊ້ແລ້ວ`,
 
   // Day-split toggle (create form)
-  splitByDay: "ແຍກຕາມມື້ / Split by day",
+  splitByDay: "ແຍກຕາມມື້",
   daySection: (n: number, date: string) => `ມື້ທີ ${n} — ${date}`,
   generalSection: "ທົ່ວໄປ / General",
   dayPickerLabel: "ວັນ",
@@ -298,7 +298,7 @@ export const externalEn: ExternalStrings = {
   budgetUsed: (pct: number) => `${pct}% used`,
 
   // Day-split toggle (create form)
-  splitByDay: "ແຍກຕາມມື້ / Split by day",
+  splitByDay: "Split by day",
   daySection: (n: number, date: string) => `Day ${n} — ${date}`,
   generalSection: "General",
   dayPickerLabel: "Day",
