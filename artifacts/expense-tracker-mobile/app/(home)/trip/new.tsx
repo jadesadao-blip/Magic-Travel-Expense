@@ -12,6 +12,7 @@ import { useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import React, { useState } from "react";
 import {
+  ActionSheetIOS,
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
@@ -22,6 +23,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { AndroidActionSheet } from "@/components/AndroidActionSheet";
 import { showAlert } from "@/utils/alert";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
@@ -86,6 +88,44 @@ export default function NewTripScreen() {
   const availableCurrencies = EXCHANGE_RATE_CURRENCIES.filter(
     (c) => !exchangeRates.some((r) => r.currency === c),
   );
+
+  const [pickerRowIndex, setPickerRowIndex] = useState<number | null>(null);
+  const [androidPickerVisible, setAndroidPickerVisible] = useState(false);
+
+  const currenciesForRow = (rowIndex: number) =>
+    EXCHANGE_RATE_CURRENCIES.filter(
+      (c) => !exchangeRates.some((r, j) => j !== rowIndex && r.currency === c),
+    );
+
+  const handleChangeCurrency = (rowIndex: number, newCurrency: string) => {
+    setExchangeRates((prev) =>
+      prev.map((r, i) => (i === rowIndex ? { ...r, currency: newCurrency } : r)),
+    );
+  };
+
+  const handleOpenCurrencyPicker = (index: number) => {
+    const options = currenciesForRow(index);
+    if (options.length === 0) return;
+    const effectivePlatform =
+      (globalThis as unknown as Record<string, string>).__testPlatform ?? Platform.OS;
+    if (effectivePlatform === "ios") {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          title: newTrip.selectCurrency,
+          options: [...options, newTrip.cancel],
+          cancelButtonIndex: options.length,
+        },
+        (buttonIndex) => {
+          if (buttonIndex < options.length) {
+            handleChangeCurrency(index, options[buttonIndex]);
+          }
+        },
+      );
+    } else {
+      setPickerRowIndex(index);
+      setAndroidPickerVisible(true);
+    }
+  };
 
   const handleAddRate = () => {
     if (availableCurrencies.length === 0) return;
@@ -360,10 +400,20 @@ export default function NewTripScreen() {
           <Text style={s.hint}>{newTrip.exchangeRatesHint}</Text>
           <View style={{ gap: 8, marginTop: 8 }}>
             {exchangeRates.map((rate, index) => (
-              <View key={rate.currency} style={s.rateRow} testID={`rate-row-${rate.currency}`}>
-                <View style={s.rateCurrencyBadge}>
+              <View key={`${rate.currency}-${index}`} style={s.rateRow} testID={`rate-row-${rate.currency}`}>
+                <Pressable
+                  style={({ pressed }) => [
+                    s.rateCurrencyBadge,
+                    pressed && { opacity: 0.7 },
+                  ]}
+                  onPress={() => handleOpenCurrencyPicker(index)}
+                  hitSlop={4}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${newTrip.selectCurrency}: ${rate.currency}`}
+                >
                   <Text style={s.rateCurrencyText}>{rate.currency}</Text>
-                </View>
+                  <Feather name="chevron-down" size={10} color={colors.mutedForeground} />
+                </Pressable>
                 <TextInput
                   style={s.rateInput}
                   value={rawRateStrings[index] ?? ""}
@@ -458,6 +508,26 @@ export default function NewTripScreen() {
           )}
         </Pressable>
       </ScrollView>
+
+      {pickerRowIndex !== null && (
+        <AndroidActionSheet
+          visible={androidPickerVisible}
+          title={newTrip.selectCurrency}
+          options={[
+            ...currenciesForRow(pickerRowIndex),
+            newTrip.cancel,
+          ]}
+          cancelButtonIndex={currenciesForRow(pickerRowIndex).length}
+          onPress={(buttonIndex) => {
+            const opts = currenciesForRow(pickerRowIndex!);
+            setAndroidPickerVisible(false);
+            if (buttonIndex < opts.length) {
+              handleChangeCurrency(pickerRowIndex!, opts[buttonIndex]);
+            }
+            setPickerRowIndex(null);
+          }}
+        />
+      )}
     </KeyboardAvoidingView>
   );
 }
@@ -642,14 +712,16 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       gap: 8,
     },
     rateCurrencyBadge: {
-      width: 56,
       height: 40,
+      paddingHorizontal: 8,
       borderRadius: colors.radius,
       backgroundColor: colors.secondary,
       borderWidth: 1,
       borderColor: colors.border,
+      flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
+      gap: 3,
     },
     rateCurrencyText: {
       fontFamily: "NotoSansLao_700Bold",
