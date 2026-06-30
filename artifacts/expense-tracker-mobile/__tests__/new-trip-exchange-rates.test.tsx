@@ -1,0 +1,323 @@
+/**
+ * Unit tests for the exchange-rate section of the new-trip screen
+ * (app/(home)/trip/new.tsx).
+ *
+ * WHY THESE TESTS EXIST
+ * ─────────────────────
+ * The exchange-rate pre-fill logic was added to new.tsx with no automated
+ * coverage.  Regressions such as "rate not sent to createTrip" or "UI always
+ * showing 0" would ship silently without these tests.
+ *
+ * Covered
+ *   ✓ USD row renders pre-filled with 22 000 when no saved rates exist
+ *   ✓ rawRateStrings representation is "22000" (the value shown in the input)
+ *   ✓ user can edit the USD rate; updated value is sent to createTrip
+ *   ✓ user can remove the USD row; exchangeRates is omitted from the payload
+ *   ✓ additional non-USD rate can be added and is included in the payload
+ *   ✓ cachedUser.defaultExchangeRates are restored on mount (ensureUsdDefault)
+ *   ✓ ensureUsdDefault: cached USD with 0 rate → reset to 22 000
+ *   ✓ ensureUsdDefault: cached rates without USD → USD prepended at 22 000
+ *   ✓ ensureUsdDefault: cached USD with valid rate → that rate is kept
+ */
+
+// ── mock variables ─────────────────────────────────────────────────────────────
+
+const mockCreateTrip = jest.fn().mockResolvedValue({ id: 99 });
+const mockInvalidateQueries = jest.fn().mockResolvedValue(undefined);
+const mockReplace = jest.fn();
+const mockShowAlert = jest.fn();
+
+let mockCachedUser: unknown = undefined;
+const mockGetQueryData = jest.fn((_key: unknown) => mockCachedUser);
+
+// ── module mocks (must precede any component import) ──────────────────────────
+
+jest.mock("@workspace/api-client-react", () => ({
+  useCreateTrip: () => ({ mutateAsync: mockCreateTrip, isPending: false }),
+  useListTemplates: () => ({ data: [] }),
+  BASE_CURRENCIES: ["LAK", "USD", "CNY", "VND", "THB", "EUR", "JPY", "KRW", "SGD"],
+  EXCHANGE_RATE_CURRENCIES: ["USD", "CNY", "VND", "THB", "EUR", "JPY", "KRW", "SGD"],
+  getGetCurrentUserQueryKey: () => ["current-user"],
+  getListTripsQueryKey: () => ["trips"],
+}));
+
+jest.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({
+    getQueryData: mockGetQueryData,
+    invalidateQueries: mockInvalidateQueries,
+  }),
+}));
+
+jest.mock("expo-router", () => ({
+  useRouter: () => ({ replace: mockReplace }),
+}));
+
+jest.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
+jest.mock("@/utils/alert", () => ({
+  showAlert: (...args: unknown[]) => mockShowAlert(...args),
+}));
+
+jest.mock("@/hooks/useColors", () => ({
+  useColors: () => ({
+    background: "#fff",
+    foreground: "#000",
+    card: "#fff",
+    border: "#e5e7eb",
+    primary: "#0ea5e9",
+    primaryForeground: "#fff",
+    muted: "#f3f4f6",
+    mutedForeground: "#9ca3af",
+    secondary: "#f1f5f9",
+    input: "#f9fafb",
+    destructive: "#ef4444",
+    radius: 8,
+    radiusInput: 6,
+    radiusCard: 12,
+  }),
+}));
+
+jest.mock("@expo/vector-icons", () => ({
+  Feather: () => null,
+}));
+
+// ── imports (after mocks) ─────────────────────────────────────────────────────
+
+import React from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import NewTripScreen from "../app/(home)/trip/new";
+
+// ── helpers ───────────────────────────────────────────────────────────────────
+
+async function flushPromises() {
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+}
+
+function renderNew(): ReactTestRenderer {
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(<NewTripScreen />);
+  });
+  return tree;
+}
+
+function typeText(tree: ReactTestRenderer, testID: string, value: string) {
+  const el = tree.root.findByProps({ testID });
+  const onChangeText = el.props.onChangeText as (v: string) => void;
+  act(() => onChangeText(value));
+}
+
+function press(tree: ReactTestRenderer, testID: string) {
+  const el = tree.root.findByProps({ testID });
+  const onPress = el.props.onPress as () => void;
+  act(() => onPress());
+}
+
+async function pressAsync(tree: ReactTestRenderer, testID: string) {
+  const el = tree.root.findByProps({ testID });
+  const onPress = el.props.onPress as () => void;
+  await act(async () => {
+    onPress();
+    await flushPromises();
+  });
+}
+
+function getRateInputValue(tree: ReactTestRenderer, currency: string): string {
+  return tree.root.findByProps({ testID: `rate-input-${currency}` }).props
+    .value as string;
+}
+
+function hasRateRow(tree: ReactTestRenderer, currency: string): boolean {
+  return (
+    tree.root.findAllByProps({ testID: `rate-row-${currency}` }).length > 0
+  );
+}
+
+/** Fill the minimum required fields so the form can submit. */
+function fillRequiredFields(tree: ReactTestRenderer) {
+  typeText(tree, "new-trip-name", "Test Trip");
+  typeText(tree, "new-trip-start-date", "2026-06-01");
+  typeText(tree, "new-trip-end-date", "2026-06-07");
+}
+
+// ── tests ─────────────────────────────────────────────────────────────────────
+
+describe("NewTripScreen — exchange-rate pre-fill (no saved rates)", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockCachedUser = undefined;
+  });
+
+  it("renders a USD row pre-filled with 22000 when no cached rates exist", () => {
+    const tree = renderNew();
+
+    expect(hasRateRow(tree, "USD")).toBe(true);
+    expect(getRateInputValue(tree, "USD")).toBe("22000");
+  });
+
+  it("does not render a CNY row by default", () => {
+    const tree = renderNew();
+
+    expect(hasRateRow(tree, "CNY")).toBe(false);
+  });
+});
+
+describe("NewTripScreen — exchange-rate editing", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockCachedUser = undefined;
+  });
+
+  it("sends the edited USD rate to createTrip", async () => {
+    const tree = renderNew();
+    fillRequiredFields(tree);
+
+    typeText(tree, "rate-input-USD", "25000");
+
+    await pressAsync(tree, "new-trip-submit");
+
+    expect(mockCreateTrip).toHaveBeenCalledTimes(1);
+    expect(mockCreateTrip).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          exchangeRates: [{ currency: "USD", rate: 25000 }],
+        }),
+      }),
+    );
+  });
+
+  it("omits exchangeRates from the payload when the USD row is removed", async () => {
+    const tree = renderNew();
+    fillRequiredFields(tree);
+
+    press(tree, "rate-remove-USD");
+
+    expect(hasRateRow(tree, "USD")).toBe(false);
+
+    await pressAsync(tree, "new-trip-submit");
+
+    expect(mockCreateTrip).toHaveBeenCalledTimes(1);
+    const callArg = mockCreateTrip.mock.calls[0][0] as {
+      data: Record<string, unknown>;
+    };
+    expect(callArg.data.exchangeRates).toBeUndefined();
+  });
+
+  it("includes additional non-USD rates added by the user in the payload", async () => {
+    const tree = renderNew();
+    fillRequiredFields(tree);
+
+    press(tree, "add-rate-btn");
+
+    const nextCurrency = "CNY";
+    expect(hasRateRow(tree, nextCurrency)).toBe(true);
+
+    typeText(tree, `rate-input-${nextCurrency}`, "3100");
+
+    await pressAsync(tree, "new-trip-submit");
+
+    expect(mockCreateTrip).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          exchangeRates: expect.arrayContaining([
+            { currency: "USD", rate: 22000 },
+            { currency: nextCurrency, rate: 3100 },
+          ]),
+        }),
+      }),
+    );
+  });
+
+  it("only sends rates with rate > 0 — a cleared input is excluded", async () => {
+    const tree = renderNew();
+    fillRequiredFields(tree);
+
+    typeText(tree, "rate-input-USD", "");
+
+    await pressAsync(tree, "new-trip-submit");
+
+    const callArg = mockCreateTrip.mock.calls[0][0] as {
+      data: Record<string, unknown>;
+    };
+    expect(callArg.data.exchangeRates).toBeUndefined();
+  });
+});
+
+describe("NewTripScreen — ensureUsdDefault from cachedUser.defaultExchangeRates", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("restores saved rates that include a valid USD entry", () => {
+    mockCachedUser = {
+      defaultExchangeRates: [{ currency: "USD", rate: 23500 }],
+    };
+
+    const tree = renderNew();
+
+    expect(hasRateRow(tree, "USD")).toBe(true);
+    expect(getRateInputValue(tree, "USD")).toBe("23500");
+  });
+
+  it("prepends USD at 22000 when saved rates contain no USD entry", () => {
+    mockCachedUser = {
+      defaultExchangeRates: [{ currency: "THB", rate: 650 }],
+    };
+
+    const tree = renderNew();
+
+    expect(hasRateRow(tree, "USD")).toBe(true);
+    expect(getRateInputValue(tree, "USD")).toBe("22000");
+    expect(hasRateRow(tree, "THB")).toBe(true);
+    expect(getRateInputValue(tree, "THB")).toBe("650");
+  });
+
+  it("resets USD to 22000 when the saved USD entry has a rate of 0", () => {
+    mockCachedUser = {
+      defaultExchangeRates: [{ currency: "USD", rate: 0 }],
+    };
+
+    const tree = renderNew();
+
+    expect(hasRateRow(tree, "USD")).toBe(true);
+    expect(getRateInputValue(tree, "USD")).toBe("22000");
+  });
+
+  it("falls back to the default USD 22000 when defaultExchangeRates is absent", () => {
+    mockCachedUser = { fullName: "Test User" };
+
+    const tree = renderNew();
+
+    expect(hasRateRow(tree, "USD")).toBe(true);
+    expect(getRateInputValue(tree, "USD")).toBe("22000");
+  });
+
+  it("sends saved rates (with ensureUsdDefault) when submitting", async () => {
+    mockCachedUser = {
+      defaultExchangeRates: [
+        { currency: "USD", rate: 21000 },
+        { currency: "THB", rate: 620 },
+      ],
+    };
+
+    const tree = renderNew();
+    fillRequiredFields(tree);
+
+    await pressAsync(tree, "new-trip-submit");
+
+    expect(mockCreateTrip).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          exchangeRates: expect.arrayContaining([
+            { currency: "USD", rate: 21000 },
+            { currency: "THB", rate: 620 },
+          ]),
+        }),
+      }),
+    );
+  });
+});

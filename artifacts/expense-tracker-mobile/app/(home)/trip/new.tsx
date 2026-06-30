@@ -294,6 +294,7 @@ export default function NewTripScreen() {
             onChangeText={setName}
             placeholder={newTrip.namePlaceholder}
             placeholderTextColor={colors.mutedForeground}
+            testID="new-trip-name"
           />
         </View>
 
@@ -319,6 +320,7 @@ export default function NewTripScreen() {
               placeholderTextColor={colors.mutedForeground}
               keyboardType="numeric"
               maxLength={10}
+              testID="new-trip-start-date"
             />
           </View>
           <View style={{ flex: 1 }}>
@@ -331,6 +333,7 @@ export default function NewTripScreen() {
               placeholderTextColor={colors.mutedForeground}
               keyboardType="numeric"
               maxLength={10}
+              testID="new-trip-end-date"
             />
           </View>
         </View>
@@ -357,7 +360,7 @@ export default function NewTripScreen() {
           <Text style={s.hint}>{newTrip.exchangeRatesHint}</Text>
           <View style={{ gap: 8, marginTop: 8 }}>
             {exchangeRates.map((rate, index) => (
-              <View key={rate.currency} style={s.rateRow}>
+              <View key={rate.currency} style={s.rateRow} testID={`rate-row-${rate.currency}`}>
                 <View style={s.rateCurrencyBadge}>
                   <Text style={s.rateCurrencyText}>{rate.currency}</Text>
                 </View>
@@ -368,11 +371,13 @@ export default function NewTripScreen() {
                   placeholder={newTrip.ratePlaceholder}
                   placeholderTextColor={colors.mutedForeground}
                   keyboardType="numeric"
+                  testID={`rate-input-${rate.currency}`}
                 />
                 <Pressable
                   style={({ pressed }) => [s.rateRemoveBtn, pressed && { opacity: 0.6 }]}
                   onPress={() => handleRemoveRate(index)}
                   hitSlop={8}
+                  testID={`rate-remove-${rate.currency}`}
                 >
                   <Feather name="x" size={14} color={colors.destructive} />
                 </Pressable>
@@ -383,6 +388,7 @@ export default function NewTripScreen() {
             <Pressable
               style={({ pressed }) => [s.addRateBtn, pressed && { opacity: 0.7 }]}
               onPress={handleAddRate}
+              testID="add-rate-btn"
             >
               <Feather name="plus" size={14} color={colors.primary} />
               <Text style={s.addRateBtnText}>{newTrip.addRate}</Text>
@@ -438,6 +444,7 @@ export default function NewTripScreen() {
           ]}
           onPress={handleNextFromForm}
           disabled={!name || isPending}
+          testID="new-trip-submit"
         >
           {isPending ? (
             <ActivityIndicator color={colors.primaryForeground} />
