@@ -115,7 +115,12 @@ type ActivityInput = {
 
 let mockTripData: ReturnType<typeof makeTripData> | null = null;
 
-function makeTripData(activities: ActivityInput[]) {
+type TripOverrides = {
+  baseCurrency?: string;
+  exchangeRates?: { currency: string; rate: number }[];
+};
+
+function makeTripData(activities: ActivityInput[], overrides: TripOverrides = {}) {
   const totalPlanned = activities.reduce((s, a) => s + (a.plannedAmount ?? 0), 0);
   const totalActual = activities.reduce((s, a) => s + a.actualLak, 0);
   return {
@@ -125,10 +130,10 @@ function makeTripData(activities: ActivityInput[]) {
       destination: "Hanoi",
       startDate: "2026-06-01",
       endDate: "2026-06-05",
-      baseCurrency: "LAK",
+      baseCurrency: overrides.baseCurrency ?? "LAK",
       isOwner: false,
       permission: "EDIT",
-      exchangeRates: [],
+      exchangeRates: overrides.exchangeRates ?? [],
     },
     activities: activities.map((a) => ({
       id: a.id,
@@ -256,5 +261,31 @@ describe("ExternalTripDetail — activities totals row", () => {
     renderDetail();
 
     expect(screen.queryByTestId("activities-totals-row")).not.toBeInTheDocument();
+  });
+
+  it("shows foreign-currency totals plus an approx-kip annotation when the base currency is non-LAK", () => {
+    // baseCurrency USD with a 1 USD = 20,000 ₭ rate.
+    //   planned 500,000 ₭ → USD 25
+    //   actual  430,000 ₭ → USD 21.5
+    mockTripData = makeTripData(
+      [
+        { id: 1, name: "Transport", plannedAmount: 300_000, actualLak: 250_000 },
+        { id: 2, name: "Hotel",     plannedAmount: 200_000, actualLak: 180_000 },
+      ],
+      {
+        baseCurrency: "USD",
+        exchangeRates: [{ currency: "USD", rate: 20_000 }],
+      },
+    );
+
+    renderDetail();
+
+    const plannedEl = screen.getByTestId("activities-total-planned");
+    expect(plannedEl.textContent).toContain("USD 25");
+    expect(plannedEl.textContent).toContain("≈ ₭500,000");
+
+    const actualEl = screen.getByTestId("activities-total-actual");
+    expect(actualEl.textContent).toContain("USD 21.5");
+    expect(actualEl.textContent).toContain("≈ ₭430,000");
   });
 });
