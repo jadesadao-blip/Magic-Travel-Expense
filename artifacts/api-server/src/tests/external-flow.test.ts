@@ -1006,7 +1006,10 @@ describe("external-user trip flow", () => {
       expect(res.status).toBe(404);
     });
 
-    it("returns 404 when the trip is owned by another user", async () => {
+    it("returns 403 when an external user tries to edit a trip owned by another user", async () => {
+      // Trip 77 belongs to user 2; the requester (external user id 1) does not
+      // own it. A trip that exists but is not yours is a 403 (forbidden), kept
+      // distinct from a 404 for a trip that does not exist at all.
       state.store.tripsTable.push({
         id: 77,
         ownerId: 2,
@@ -1019,26 +1022,69 @@ describe("external-user trip flow", () => {
       const res = await request(app)
         .patch("/api/external/trips/77")
         .send({ exchangeRates: [{ currency: "USD", rate: 21000 }] });
-      expect(res.status).toBe(404);
+      expect(res.status).toBe(403);
       // The other user's rates are untouched.
       const tripRow = state.store.tripsTable.find((t) => t.id === 77)!;
       expect(tripRow.exchangeRates).toEqual([]);
     });
 
-    it("returns 400 when a rate is non-positive", async () => {
+    it("returns 422 when a rate is zero", async () => {
       const tripId = await createTrip();
       const res = await request(app)
         .patch(`/api/external/trips/${tripId}`)
         .send({ exchangeRates: [{ currency: "USD", rate: 0 }] });
-      expect(res.status).toBe(400);
+      expect(res.status).toBe(422);
     });
 
-    it("returns 400 when exchangeRates is missing", async () => {
+    it("rejects a negative rate with 422 and leaves the stored rates untouched", async () => {
+      const tripId = await createTrip();
+      const before = state.store.tripsTable.find((t) => t.id === tripId)!
+        .exchangeRates;
+
+      const res = await request(app)
+        .patch(`/api/external/trips/${tripId}`)
+        .send({
+          exchangeRates: [
+            { currency: "USD", rate: 21000 },
+            { currency: "THB", rate: -640 },
+          ],
+        });
+      expect(res.status).toBe(422);
+
+      // A rejected payload must never partially apply: the original rates stand.
+      const tripRow = state.store.tripsTable.find((t) => t.id === tripId)!;
+      expect(tripRow.exchangeRates).toEqual(before);
+    });
+
+    it("clears all rates when given an empty exchangeRates array", async () => {
+      const tripId = await createTrip();
+      // The trip starts with USD + THB rates from VALID_TRIP.
+      expect(
+        state.store.tripsTable.find((t) => t.id === tripId)!.exchangeRates,
+      ).toHaveLength(2);
+
+      const res = await request(app)
+        .patch(`/api/external/trips/${tripId}`)
+        .send({ exchangeRates: [] });
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+
+      // Persisted as empty on the trip row...
+      const tripRow = state.store.tripsTable.find((t) => t.id === tripId)!;
+      expect(tripRow.exchangeRates).toEqual([]);
+
+      // ...and surfaced as empty by the detail endpoint.
+      const detail = await request(app).get(`/api/external/trips/${tripId}`);
+      expect(detail.status).toBe(200);
+      expect(detail.body.trip.exchangeRates).toEqual([]);
+    });
+
+    it("returns 422 when exchangeRates is missing", async () => {
       const tripId = await createTrip();
       const res = await request(app)
         .patch(`/api/external/trips/${tripId}`)
         .send({});
-      expect(res.status).toBe(400);
+      expect(res.status).toBe(422);
     });
   });
 

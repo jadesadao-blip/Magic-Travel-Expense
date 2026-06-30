@@ -555,17 +555,35 @@ router.patch(
       res.status(400).json({ error: params.error.message });
       return;
     }
+    // A malformed rate payload (missing/negative/zero/non-finite rate) is a
+    // semantic validation failure, not a malformed request line, so reject it
+    // with 422 — the bad payload must never reach the database.
     const body = UpdateExternalTripBody.safeParse(req.body);
     if (!body.success) {
-      res.status(400).json({ error: body.error.message });
+      res.status(422).json({ error: body.error.message });
       return;
     }
-    const trip = await requireTripEditor(
-      params.data.tripId,
-      req.appUser!.id,
-      res,
-    );
-    if (!trip) return;
+
+    // Distinguish "trip does not exist" (404) from "trip exists but you are not
+    // its owner" (403): only the owner may rewrite the rate table. loadOwnedTrip
+    // collapses both into null, so load the row directly here to tell them apart.
+    const [trip] = await db
+      .select()
+      .from(tripsTable)
+      .where(
+        and(
+          eq(tripsTable.id, params.data.tripId),
+          isNull(tripsTable.deletedAt),
+        ),
+      );
+    if (!trip) {
+      res.status(404).json({ error: "Trip not found" });
+      return;
+    }
+    if (trip.ownerId !== req.appUser!.id) {
+      res.status(403).json({ error: "You do not own this trip" });
+      return;
+    }
 
     // Only the rate table is editable here. Already-recorded expenses keep
     // their frozen exchangeRate/amountLak (no restatement); the new rates apply
