@@ -415,3 +415,59 @@ describe("ExternalTripDetail — activities totals row", () => {
     );
   });
 });
+
+describe("ExternalTripDetail — per-activity breakdown rendering (non-LAK base)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("shows the converted foreign amount plus an approx-kip annotation on an individual activity row", () => {
+    // baseCurrency USD with a 1 USD = 20,000 ₭ rate.
+    //   planned 300,000 ₭ → USD 15
+    //   actual  250,000 ₭ → USD 12.5
+    mockTripData = makeTripData(
+      [{ id: 1, name: "Transport", plannedAmount: 300_000, actualLak: 250_000 }],
+      {
+        baseCurrency: "USD",
+        exchangeRates: [{ currency: "USD", rate: 20_000 }],
+      },
+    );
+
+    renderDetail();
+
+    const row = screen.getByTestId("row-activity-1");
+
+    // Planned: USD 15 (≈ ₭300,000)
+    expect(row.textContent).toContain("USD 15");
+    expect(row.textContent).toContain("≈ ₭300,000");
+
+    // Actual: USD 12.5 (≈ ₭250,000)
+    expect(row.textContent).toContain("USD 12.5");
+    expect(row.textContent).toContain("≈ ₭250,000");
+
+    // It must NOT fall back to a bare kip-only amount for the foreign value.
+    expect(row.textContent).not.toContain("₭300,000 ·");
+  });
+
+  it("falls back to kip on the activity row when no matching exchange rate exists", () => {
+    // baseCurrency is USD but there is no USD rate, so amounts must stay in LAK
+    // (showBase is false) and the page must not crash.
+    mockTripData = makeTripData(
+      [{ id: 1, name: "Transport", plannedAmount: 300_000, actualLak: 250_000 }],
+      {
+        baseCurrency: "USD",
+        exchangeRates: [],
+      },
+    );
+
+    renderDetail();
+
+    const row = screen.getByTestId("row-activity-1");
+
+    // Plain kip amounts, no foreign-currency conversion or approx-kip annotation.
+    expect(row.textContent).toContain(fmtLak(300_000));
+    expect(row.textContent).toContain(fmtLak(250_000));
+    expect(row.textContent).not.toContain("USD");
+    expect(row.textContent).not.toContain("≈");
+  });
+});
