@@ -47,6 +47,7 @@ import {
 } from "../lib/tripData";
 import { computeBudgetWarning } from "@workspace/budget";
 import { validateExpenseDate } from "../lib/dateValidation";
+import { rejectPlaceholderForeignRate } from "../lib/foreignRate";
 import { calculateSplit, type SplitDetail } from "../lib/roomSplit";
 import {
   ObjectNotFoundError,
@@ -317,6 +318,10 @@ router.post(
       return;
     }
 
+    if (rejectPlaceholderForeignRate(res, data.currency, data.exchangeRate)) {
+      return;
+    }
+
     const amountLak = data.amountPaid * data.exchangeRate;
 
     const postSplitMethod = data.splitMethod ?? "PROPORTIONAL";
@@ -549,7 +554,12 @@ router.patch(
 
     const amountPaid = data.amountPaid ?? existing.amountPaid;
     const exchangeRate = data.exchangeRate ?? existing.exchangeRate;
+    const nextCurrency = data.currency ?? existing.currency;
     const amountLak = amountPaid * exchangeRate;
+
+    if (rejectPlaceholderForeignRate(res, nextCurrency, exchangeRate)) {
+      return;
+    }
 
     const patchNextRoomOccupants = data.roomOccupants !== undefined
       ? (data.roomOccupants ?? null)

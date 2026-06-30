@@ -1502,7 +1502,10 @@ describe("PATCH /api/expenses/:expenseId", () => {
         { userId: 3, userName: "Carol", role: "MEMBER", accommodationRate: 0 },
       ],
     } as typeof state.tripRow;
-    state.updatedExpenseRow = makeExpenseRow({ amountPaid: 4500000, amountLak: 4500000 });
+    // LAK expense so the 1:1 rate used to keep the split math simple is valid
+    // (the foreign-currency placeholder guard only rejects non-LAK at rate 1).
+    state.existingExpenseRow = makeExpenseRow({ currency: "LAK", exchangeRate: 1 });
+    state.updatedExpenseRow = makeExpenseRow({ currency: "LAK", exchangeRate: 1, amountPaid: 4500000, amountLak: 4500000 });
 
     const roomOccupants = [
       { userId: 1, userName: "Alice" },
@@ -1560,6 +1563,67 @@ describe("PATCH /api/expenses/:expenseId", () => {
     // Split is preserved untouched (no recalculation triggered)
     expect(setValues.splitDetails).toEqual(existingSplit);
     expect(setValues.splitMethod).toBe("EQUAL");
+  });
+
+  // -------------------------------------------------------------------------
+  // Foreign-currency placeholder-rate guard
+  // -------------------------------------------------------------------------
+  //
+  // A non-LAK expense must carry a real exchange rate. A PATCH that resolves
+  // the expense to a foreign currency at a missing/invalid rate or the silent
+  // 1:1 placeholder (rate === 1) is rejected with 422, mirroring the
+  // external-route guard (rejectPlaceholderForeignRate).
+
+  it("returns 200 when a foreign-currency expense is updated with a valid exchange rate", async () => {
+    state.updatedExpenseRow = makeExpenseRow({ currency: "THB", exchangeRate: 170, amountLak: 42500 });
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ currency: "THB", exchangeRate: 170 });
+
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 422 when a foreign-currency expense is updated to the 1:1 placeholder rate", async () => {
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ currency: "THB", exchangeRate: 1 });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error).toMatch(/exchange rate/i);
+  });
+
+  it("returns 422 when a foreign-currency expense is updated to a non-positive rate", async () => {
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ currency: "THB", exchangeRate: 0 });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error).toMatch(/exchange rate/i);
+  });
+
+  it("returns 422 when only the currency is switched to foreign and the existing rate is the 1:1 placeholder", async () => {
+    // Existing LAK expense at rate 1; switching currency alone leaves the rate
+    // at the 1:1 placeholder, which must be rejected.
+    state.existingExpenseRow = makeExpenseRow({ currency: "LAK", exchangeRate: 1 });
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ currency: "THB" });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error).toMatch(/exchange rate/i);
+  });
+
+  it("returns 200 when switching to LAK at the 1:1 rate (guard does not apply to LAK)", async () => {
+    state.existingExpenseRow = makeExpenseRow({ currency: "THB", exchangeRate: 160 });
+    state.updatedExpenseRow = makeExpenseRow({ currency: "LAK", exchangeRate: 1 });
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ currency: "LAK", exchangeRate: 1 });
+
+    expect(res.status).toBe(200);
   });
 });
 

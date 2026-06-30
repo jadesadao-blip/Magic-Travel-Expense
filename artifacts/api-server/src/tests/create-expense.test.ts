@@ -1039,6 +1039,52 @@ describe("POST /api/trips/:tripId/expenses", () => {
     expect(res.status).toBe(201);
     expect(res.body.isNoBill).toBe(true);
   });
+
+  // -------------------------------------------------------------------------
+  // Foreign-currency placeholder-rate guard
+  // -------------------------------------------------------------------------
+  //
+  // A non-LAK expense must carry a real exchange rate. A missing/invalid rate
+  // or the silent 1:1 placeholder (rate === 1) would convert the expense at
+  // 1:1 and corrupt every LAK total, so the route rejects it with 422. This
+  // mirrors the external-route guard (rejectPlaceholderForeignRate).
+
+  it("returns 201 for a foreign-currency expense carrying a valid exchange rate", async () => {
+    const res = await request(app)
+      .post(BASE_ROUTE)
+      .send({ ...VALID_BODY, currency: "THB", exchangeRate: 160 });
+
+    expect(res.status).toBe(201);
+    expect(res.body.currency).toBe("THB");
+  });
+
+  it("returns 422 for a foreign-currency expense at the 1:1 placeholder rate", async () => {
+    const res = await request(app)
+      .post(BASE_ROUTE)
+      .send({ ...VALID_BODY, currency: "THB", exchangeRate: 1 });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error).toMatch(/exchange rate/i);
+  });
+
+  it("returns 422 for a foreign-currency expense with a non-positive exchange rate", async () => {
+    const res = await request(app)
+      .post(BASE_ROUTE)
+      .send({ ...VALID_BODY, currency: "THB", exchangeRate: 0 });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error).toMatch(/exchange rate/i);
+  });
+
+  it("allows a LAK expense at the 1:1 rate (placeholder guard does not apply to LAK)", async () => {
+    state.expenseRow = makeExpenseRow({ currency: "LAK", exchangeRate: 1 });
+
+    const res = await request(app)
+      .post(BASE_ROUTE)
+      .send({ ...VALID_BODY, currency: "LAK", exchangeRate: 1 });
+
+    expect(res.status).toBe(201);
+  });
 });
 
 // ---------------------------------------------------------------------------
