@@ -47,7 +47,29 @@ interface Props {
   expense?: Expense;
 }
 
-const CURRENCIES = ["LAK", "USD", "THB", "EUR", "CNY", "KRW", "JPY", "VND", "SGD"];
+export const CURRENCIES = ["LAK", "USD", "THB", "EUR", "CNY", "KRW", "JPY", "VND", "SGD"];
+
+/**
+ * Returns true when the currency is safe to submit (its live rate is valid).
+ *
+ * The mobile app shows all CURRENCIES in the picker and enforces rate validity
+ * at submit time rather than filtering the picker list (unlike the web app's
+ * availableCurrencies() approach).  This function is the single source of
+ * truth for that guard so tests can import and assert against it directly.
+ *
+ * Mirrors the condition in AddExpenseSheet's handleSubmit:
+ *   if (currency !== baseCurrency && (liveRate === null || liveRate <= 0)) { block }
+ */
+export function isCurrencyAllowed(
+  currency: string,
+  baseCurrency: string,
+  liveRate: number | null,
+): boolean {
+  if (currency !== baseCurrency && (liveRate === null || liveRate <= 0)) {
+    return false;
+  }
+  return true;
+}
 
 type RoomOccupant = { userId: number | null; userName: string };
 
@@ -364,7 +386,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
       showAlert(addExpense.errorTitle, addExpense.occupantsRequired);
       return;
     }
-    if (currency !== trip.baseCurrency && (liveRate === null || liveRate <= 0)) {
+    if (!isCurrencyAllowed(currency, trip.baseCurrency, liveRate)) {
       showAlert(addExpense.noRateTitle, addExpense.noRateDesc(currency));
       return;
     }
