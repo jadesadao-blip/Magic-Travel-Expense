@@ -51,6 +51,14 @@ const BUDGET_CURRENCIES = [
 ] as const;
 
 
+/** Formats a loggedAt date string (date-only or ISO) as "DD/MM" for compact display. */
+function formatRateDate(isoStr: string): string {
+  const dateOnly = isoStr.includes("T") ? isoStr.split("T")[0] : isoStr;
+  const parts = dateOnly.split("-");
+  if (parts.length < 3) return dateOnly;
+  return `${parseInt(parts[2], 10)}/${parts[1]}`;
+}
+
 function formatThousands(value: string): string {
   const stripped = value.replace(/,/g, "");
   const num = parseFloat(stripped);
@@ -112,6 +120,7 @@ export default function ExternalTripNew() {
   ]);
   const [budgetCurrency, setBudgetCurrency] = useState("LAK");
   const [budgetRate, setBudgetRate] = useState("");
+  const [budgetRateLoggedAt, setBudgetRateLoggedAt] = useState<string | null>(null);
   const [splitByDay, setSplitByDay] = useState(false);
 
   const {
@@ -139,6 +148,7 @@ export default function ExternalTripNew() {
     if (!live || !(live.rate > 0)) return;
     liveRatesAppliedRef.current = true;
     setBudgetRate(formatThousands(String(live.rate)));
+    setBudgetRateLoggedAt(live.loggedAt);
   }, [liveLogRates, budgetCurrency]);
 
   const currencySymbol =
@@ -483,14 +493,17 @@ export default function ExternalTripNew() {
                 liveRatesAppliedRef.current = false;
                 if (v === "LAK") {
                   setBudgetRate("");
+                  setBudgetRateLoggedAt(null);
                 } else {
                   const liveRate = liveLogRates?.find((r) => r.currency === v);
                   if (liveRate && liveRate.rate > 0) {
                     setBudgetRate(formatThousands(String(liveRate.rate)));
+                    setBudgetRateLoggedAt(liveRate.loggedAt);
                     liveRatesAppliedRef.current = true;
                   } else {
                     const defaultNum = DEFAULT_EXCHANGE_RATES[v];
                     setBudgetRate(defaultNum != null ? formatThousands(String(defaultNum)) : "");
+                    setBudgetRateLoggedAt(null);
                   }
                 }
               }}
@@ -524,13 +537,19 @@ export default function ExternalTripNew() {
                 id="budgetRate"
                 data-testid="input-budget-rate"
                 value={budgetRate}
-                onChange={(e) =>
-                  setBudgetRate(e.target.value.replace(/[^0-9.,]/g, ""))
-                }
+                onChange={(e) => {
+                  setBudgetRate(e.target.value.replace(/[^0-9.,]/g, ""));
+                  setBudgetRateLoggedAt(null);
+                }}
                 onBlur={() => setBudgetRate((v) => formatThousands(v))}
                 placeholder={t.external.ratePlaceholder}
                 inputMode="decimal"
               />
+              {budgetRateLoggedAt && (
+                <p className="text-xs text-muted-foreground mt-1">
+                  {t.external.rateFromLog(formatRateDate(budgetRateLoggedAt))}
+                </p>
+              )}
             </div>
           )}
         </div>

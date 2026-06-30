@@ -385,6 +385,14 @@ export function autoAssignRooms(
 
 const TRIP_PREFILL_KEY = "trip_prefill";
 
+/** Formats a loggedAt date string (date-only or ISO) as "DD/MM" for compact display. */
+function formatRateDate(isoStr: string): string {
+  const dateOnly = isoStr.includes("T") ? isoStr.split("T")[0] : isoStr;
+  const parts = dateOnly.split("-");
+  if (parts.length < 3) return dateOnly;
+  return `${parseInt(parts[2], 10)}/${parts[1]}`;
+}
+
 const FALLBACK_RATES: ExchangeRate[] = [
   { currency: "USD", rate: DEFAULT_USD_RATE },
   { currency: "CNY", rate: DEFAULT_CNY_RATE },
@@ -586,6 +594,12 @@ export default function TripNew() {
       r.rate > 0 ? formatCurrencyDisplay(r.rate) : "",
     ),
   );
+  // Tracks the loggedAt date for each rate row if it was seeded from a live
+  // exchange-log entry. null means the rate came from a static default or was
+  // manually edited by the user.
+  const [rateLoggedAt, setRateLoggedAt] = useState<(string | null)[]>(() =>
+    initialExchangeRates(cachedUser).map(() => null),
+  );
 
   const {
     data: liveLogRates,
@@ -619,19 +633,25 @@ export default function TripNew() {
     if (!liveLogRates || liveLogRates.length === 0) return;
 
     liveRatesAppliedRef.current = true;
-    const liveMap = new Map(liveLogRates.map((r) => [r.currency, r.rate]));
+    const liveMap = new Map(liveLogRates.map((r) => [r.currency, r]));
 
     setExchangeRates((prev) =>
       prev.map((r) => {
         const live = liveMap.get(r.currency);
-        return live && live > 0 ? { ...r, rate: live } : r;
+        return live && live.rate > 0 ? { ...r, rate: live.rate } : r;
       }),
     );
     setRawRateStrings((prev) =>
       prev.map((raw, idx) => {
         const cur = exchangeRates[idx]?.currency;
         const live = cur ? liveMap.get(cur) : undefined;
-        return live && live > 0 ? formatCurrencyDisplay(live) : raw;
+        return live && live.rate > 0 ? formatCurrencyDisplay(live.rate) : raw;
+      }),
+    );
+    setRateLoggedAt(
+      exchangeRates.map((r) => {
+        const live = liveMap.get(r.currency);
+        return live && live.rate > 0 ? live.loggedAt : null;
       }),
     );
   }, [prefillApplied, editTripId, liveLogRates, exchangeRates]);
@@ -708,6 +728,7 @@ export default function TripNew() {
           const rates = data.exchangeRates as ExchangeRate[];
           setExchangeRates(rates);
           setRawRateStrings(rates.map((r) => (r.rate > 0 ? formatCurrencyDisplay(r.rate) : "")));
+          setRateLoggedAt(rates.map(() => null));
         }
         if (data.noBillLimitLak != null) {
           setNoBillLimitLak(String(data.noBillLimitLak));
@@ -1302,14 +1323,14 @@ export default function TripNew() {
                 size="sm"
                 data-testid="button-add-rate"
                 onClick={() => {
-                  const liveMap = new Map((liveLogRates ?? []).map((r) => [r.currency, r.rate]));
-                  const liveUsd = liveMap.get("USD");
-                  const defaultRate =
-                    liveUsd && liveUsd > 0
-                      ? liveUsd
-                      : (FALLBACK_RATES.find((r) => r.currency === "USD")?.rate ?? 0);
+                  const liveUsdEntry = liveLogRates?.find((r) => r.currency === "USD");
+                  const liveUsd = liveUsdEntry && liveUsdEntry.rate > 0 ? liveUsdEntry : null;
+                  const defaultRate = liveUsd
+                    ? liveUsd.rate
+                    : (FALLBACK_RATES.find((r) => r.currency === "USD")?.rate ?? 0);
                   setExchangeRates([...exchangeRates, { currency: "USD", rate: defaultRate }]);
                   setRawRateStrings([...rawRateStrings, defaultRate > 0 ? formatCurrencyDisplay(defaultRate) : ""]);
+                  setRateLoggedAt([...rateLoggedAt, liveUsd ? liveUsd.loggedAt : null]);
                 }}
                 className="shrink-0"
               >
@@ -1325,7 +1346,8 @@ export default function TripNew() {
             )}
 
             {exchangeRates.map((rate, idx) => (
-              <div key={idx} className="flex gap-2 items-center">
+              <div key={idx} className="space-y-1">
+                <div className="flex gap-2 items-center">
                 <Select
                   value={rate.currency}
                   onValueChange={(v) => {
@@ -1353,6 +1375,18 @@ export default function TripNew() {
                       nextRaw[idx] = formatCurrencyDisplay(candidateRate);
                       setRawRateStrings(nextRaw);
                     }
+                    // Update log-source indicator: only show badge when the live
+                    // rate was actually applied (shouldPrefill=true and a log
+                    // entry exists). If the user's existing rate was preserved
+                    // (shouldPrefill=false), clear the badge — the value wasn't
+                    // seeded from the log for this currency switch.
+                    const liveEntry = liveLogRates?.find((r) => r.currency === v);
+                    const nextLoggedAt = [...rateLoggedAt];
+                    nextLoggedAt[idx] =
+                      shouldPrefill && liveEntry && liveEntry.rate > 0
+                        ? liveEntry.loggedAt
+                        : null;
+                    setRateLoggedAt(nextLoggedAt);
                   }}
                 >
                   <SelectTrigger className="w-24" data-testid={`select-rate-currency-${idx}`}>
@@ -1379,6 +1413,10 @@ export default function TripNew() {
                     const nextRates = [...exchangeRates];
                     nextRates[idx] = { ...nextRates[idx], rate: parseCurrencyInput(raw) };
                     setExchangeRates(nextRates);
+                    // Manual edit clears the log-source indicator
+                    const nextLoggedAt = [...rateLoggedAt];
+                    nextLoggedAt[idx] = null;
+                    setRateLoggedAt(nextLoggedAt);
                   }}
                   onFocus={(e) => {
                     const stripped = e.target.value.replace(/,/g, "");
@@ -1399,11 +1437,18 @@ export default function TripNew() {
                   onClick={() => {
                     setExchangeRates(exchangeRates.filter((_, i) => i !== idx));
                     setRawRateStrings(rawRateStrings.filter((_, i) => i !== idx));
+                    setRateLoggedAt(rateLoggedAt.filter((_, i) => i !== idx));
                   }}
                   className="w-8 h-8 shrink-0 flex items-center justify-center rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
+                </div>
+                {rateLoggedAt[idx] && (
+                  <p className="text-xs text-muted-foreground pl-[104px]">
+                    {t.tripNew.rateFromLog(formatRateDate(rateLoggedAt[idx]!))}
+                  </p>
+                )}
               </div>
             ))}
           </CardContent>
