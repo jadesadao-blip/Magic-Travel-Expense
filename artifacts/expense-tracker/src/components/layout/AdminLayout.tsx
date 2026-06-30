@@ -2,6 +2,7 @@ import React, { useState, useCallback } from "react";
 import { cn } from "@/lib/utils";
 import AdminSidebar from "./AdminSidebar";
 import AdminTopBar from "./AdminTopBar";
+import { TravelBackground } from "@/components/auth/TravelBackground";
 
 interface AdminLayoutProps {
   children: React.ReactNode;
@@ -30,7 +31,8 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
   const handleToggleMobile = useCallback(() => setMobileOpen((prev) => !prev), []);
 
   return (
-    <div className="min-h-[100dvh] bg-background">
+    <div className="relative min-h-[100dvh] bg-background">
+      <TravelBackground />
       <AdminSidebar
         collapsed={collapsed}
         mobileOpen={mobileOpen}
@@ -41,7 +43,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
       {/* Main content area — offset by sidebar width on md+ (mobile: sidebar is overlay, no margin) */}
       <div
         className={cn(
-          "flex flex-col min-h-[100dvh] transition-[margin-left] duration-200 ease-in-out",
+          "relative z-10 flex flex-col min-h-[100dvh] transition-[margin-left] duration-200 ease-in-out",
           collapsed ? "md:ml-16" : "md:ml-[220px]"
         )}
       >

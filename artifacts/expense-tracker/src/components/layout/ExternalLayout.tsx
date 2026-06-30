@@ -4,6 +4,7 @@ import { useClerk } from "@clerk/react";
 import { Plane, LogOut } from "lucide-react";
 import { useI18n } from "@/i18n";
 import LanguageToggle from "@/components/LanguageToggle";
+import { TravelBackground } from "@/components/auth/TravelBackground";
 
 interface ExternalLayoutProps {
   children: React.ReactNode;
@@ -18,8 +19,9 @@ export default function ExternalLayout({ children }: ExternalLayoutProps) {
     location === "/external" || location.startsWith("/external/trips");
 
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-background">
-      <header className="flex h-16 items-center px-4 md:px-8 border-b bg-card">
+    <div className="relative min-h-[100dvh] flex flex-col bg-background">
+      <TravelBackground />
+      <header className="relative z-10 flex h-16 items-center px-4 md:px-8 border-b bg-card">
         <div className="flex items-center gap-2 text-primary font-bold text-xl">
           <img src="/logo.png" alt="MTE" className="h-8 w-8 rounded-lg" />
           MagicTravel
@@ -50,7 +52,7 @@ export default function ExternalLayout({ children }: ExternalLayoutProps) {
         </div>
       </header>
 
-      <main className="flex-1 overflow-y-auto pb-10">
+      <main className="relative z-10 flex-1 overflow-y-auto pb-10">
         <div className="max-w-5xl mx-auto w-full p-4 md:p-6">{children}</div>
       </main>
     </div>
