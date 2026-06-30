@@ -2359,6 +2359,95 @@ describe("external-user trip flow", () => {
       expect(after.amountLak).toBe(before.amountLak);
     });
 
+    // A negative amount is finite, so it would persist and silently subtract
+    // from the trip's actual total. The edit route must reject it and leave the
+    // existing row untouched.
+    it("rejects updating an expense to a negative amountPaid and leaves the row unchanged", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          activityId: state.store.activitiesTable[0].id,
+          category: "Taxi",
+          expenseDate: "2026-03-02",
+          amountPaid: 10,
+          currency: "USD",
+        });
+      const before = { ...state.store.dailyExpensesTable[0] };
+
+      const res = await request(app)
+        .patch(`/api/external/expenses/${before.id}`)
+        .send({ amountPaid: -100 });
+
+      expect(res.status).toBe(400);
+      const after = state.store.dailyExpensesTable[0];
+      expect(after.amountPaid).toBe(before.amountPaid);
+      expect(after.exchangeRate).toBe(before.exchangeRate);
+      expect(after.amountLak).toBe(before.amountLak);
+    });
+
+    // A zero rate collapses the derived amountLak to 0 (losing the spend); the
+    // edit route must reject the non-positive explicit rate and keep the
+    // existing row's frozen rate and LAK intact.
+    it("rejects updating an expense to a zero explicit exchangeRate and leaves the row unchanged", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          activityId: state.store.activitiesTable[0].id,
+          category: "Taxi",
+          expenseDate: "2026-03-02",
+          amountPaid: 10,
+          currency: "USD",
+        });
+      const before = { ...state.store.dailyExpensesTable[0] };
+
+      const res = await request(app)
+        .patch(`/api/external/expenses/${before.id}`)
+        .send({ exchangeRate: 0 });
+
+      expect(res.status).toBe(400);
+      const after = state.store.dailyExpensesTable[0];
+      expect(after.amountPaid).toBe(before.amountPaid);
+      expect(after.exchangeRate).toBe(before.exchangeRate);
+      expect(after.amountLak).toBe(before.amountLak);
+    });
+
+    // A negative rate flips the derived amountLak negative. The edit route must
+    // reject it and leave the existing row unchanged.
+    it("rejects updating an expense to a negative explicit exchangeRate and leaves the row unchanged", async () => {
+      const create = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = create.body.id as number;
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          activityId: state.store.activitiesTable[0].id,
+          category: "Taxi",
+          expenseDate: "2026-03-02",
+          amountPaid: 10,
+          currency: "USD",
+        });
+      const before = { ...state.store.dailyExpensesTable[0] };
+
+      const res = await request(app)
+        .patch(`/api/external/expenses/${before.id}`)
+        .send({ exchangeRate: -20000 });
+
+      expect(res.status).toBe(400);
+      const after = state.store.dailyExpensesTable[0];
+      expect(after.amountPaid).toBe(before.amountPaid);
+      expect(after.exchangeRate).toBe(before.exchangeRate);
+      expect(after.amountLak).toBe(before.amountLak);
+    });
+
     it("treats a malformed activity plannedAmount as null rather than NaN", async () => {
       const create = await request(app)
         .post("/api/external/trips")
