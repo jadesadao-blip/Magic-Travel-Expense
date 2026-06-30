@@ -604,6 +604,23 @@ async function main() {
     EXCEPTION WHEN duplicate_object THEN null; END $$
   `);
 
+  // ── migration 0000_add_budget_amount — daily_expenses.budget_amount ─────────
+  // Added very early via push-only migration; missed from the hand-maintained script.
+
+  await run("daily_expenses.budget_amount column", `ALTER TABLE "daily_expenses" ADD COLUMN IF NOT EXISTS "budget_amount" double precision`);
+
+  // ── migration 0008_push_only_columns_2 — is_auto_generated + direction ───────
+  // These push-only columns were applied to the dev DB directly and never added
+  // to this hand-maintained script, causing a production 500 on first use.
+
+  await run("daily_expenses.is_auto_generated column", `ALTER TABLE "daily_expenses" ADD COLUMN IF NOT EXISTS "is_auto_generated" boolean NOT NULL DEFAULT false`);
+  await run("exchange_logs.direction column", `ALTER TABLE "exchange_logs" ADD COLUMN IF NOT EXISTS "direction" varchar(3) NOT NULL DEFAULT 'OUT'`);
+
+  // ── migration 0002 — trips.plan_edited + trips.rejection_note ───────────────
+
+  await run("trips.plan_edited column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "plan_edited" boolean NOT NULL DEFAULT false`);
+  await run("trips.rejection_note column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "rejection_note" text`);
+
   console.log("\n✅ Migration complete\n");
   await pool.end();
 }

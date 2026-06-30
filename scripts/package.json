@@ -12,6 +12,7 @@
     "seed-allowances": "tsx ./src/seed-allowances.ts",
     "seed-all": "tsx ./src/seed-all.ts",
     "migrate-prod": "tsx ./src/migrate-prod.ts",
+    "check-migrate-prod-coverage": "tsx ./src/check-migrate-prod-coverage.ts",
     "backfill-settlement-breakdown": "tsx ./src/backfill-settlement-breakdown.ts",
     "backfill-perdiem-category": "tsx ./src/backfill-perdiem-category.ts",
     "backfill-perdiem-lumpsum": "tsx ./src/backfill-perdiem-lumpsum.ts",

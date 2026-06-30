@@ -76,6 +76,10 @@ args = "test-api-server"
 task = "workflow.run"
 args = "catalog-api-server"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "migrate-prod-coverage"
+
 [[workflows.workflow]]
 name = "typecheck-api-server"
 author = "agent"
@@ -237,6 +241,17 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "pnpm --filter @workspace/api-server run test:catalog"
+
+[workflows.workflow.metadata]
+isValidation = true
+
+[[workflows.workflow]]
+name = "migrate-prod-coverage"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "pnpm --filter @workspace/scripts run check-migrate-prod-coverage"
 
 [workflows.workflow.metadata]
 isValidation = true
