@@ -40,6 +40,7 @@ vi.mock("lucide-react", () => ({
   RefreshCw: () => null,
   Users: () => null,
   Eye: () => null,
+  MoreVertical: () => null,
 }));
 
 // ── Dialog: simple pass-through so content renders inline (no portal) ─────────
@@ -153,6 +154,10 @@ vi.mock("@workspace/api-client-react", () => ({
     isPending: false,
   }),
   useRemapExternalCurrency: () => ({
+    mutateAsync: vi.fn().mockResolvedValue({}),
+    isPending: false,
+  }),
+  useDeleteTrip: () => ({
     mutateAsync: vi.fn().mockResolvedValue({}),
     isPending: false,
   }),

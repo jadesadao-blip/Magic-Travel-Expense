@@ -901,6 +901,63 @@ export default function ExternalTripDetail() {
           </div>
         )}
 
+        {/* Activities totals summary */}
+        {activities.length > 0 && (() => {
+          const totalPlanned = activities.reduce((s, a) => s + (a.plannedAmount ?? 0), 0);
+          const totalActual = activities.reduce((s, a) => s + a.actualLak, 0);
+          const hasAnyPlanned = activities.some((a) => a.plannedAmount != null);
+          const totalsOver = hasAnyPlanned && totalActual > totalPlanned;
+          const isForeignBase = trip.baseCurrency !== "LAK";
+          const baseRate = isForeignBase
+            ? (trip.exchangeRates.find((r) => r.currency === trip.baseCurrency)?.rate ?? null)
+            : null;
+
+          function fmtTotal(lakAmount: number): React.ReactNode {
+            if (isForeignBase && baseRate) {
+              const foreignAmt = lakAmount / baseRate;
+              return (
+                <span>
+                  {fmtForeignAmount(trip.baseCurrency, foreignAmt)}
+                  <span className="text-xs text-muted-foreground ml-1">
+                    {t.external.approxKip(Math.round(lakAmount).toLocaleString("en"))}
+                  </span>
+                </span>
+              );
+            }
+            return fmtLak(lakAmount);
+          }
+
+          return (
+            <div
+              data-testid="activities-totals-row"
+              className="flex items-center justify-between border-t border-border pt-3 mt-1"
+            >
+              <span className="text-xs font-bold text-foreground uppercase tracking-wide">
+                {t.external.activitiesTotalLabel}
+              </span>
+              <div className="flex items-center gap-3 text-sm">
+                {hasAnyPlanned && (
+                  <span className="text-muted-foreground">
+                    <span className="text-xs mr-1">{t.external.activitiesTotalPlanned}</span>
+                    <span data-testid="activities-total-planned" className="font-semibold">
+                      {fmtTotal(totalPlanned)}
+                    </span>
+                  </span>
+                )}
+                <span className={totalsOver ? "text-destructive" : ""}>
+                  <span className="text-xs mr-1 text-muted-foreground">{t.external.activitiesTotalActual}</span>
+                  <span
+                    data-testid="activities-total-actual"
+                    className="font-bold"
+                  >
+                    {fmtTotal(totalActual)}
+                  </span>
+                </span>
+              </div>
+            </div>
+          );
+        })()}
+
         {/* Add activity inline */}
         {canEdit && (
           <div className="space-y-3 pt-2 border-t border-border">
