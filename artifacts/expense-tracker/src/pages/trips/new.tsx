@@ -56,6 +56,7 @@ import ParticipantSelector from "./ParticipantSelector";
 import type { CategoryBlock, SubItem, Participant, EmployeeOption } from "./tripTypes";
 import { parseCurrencyInput, formatCurrencyDisplay, formatCurrencyBlur, emptyBlock, emptySubItem } from "./currencyFormat";
 import { DESTINATION_LIST, getCountryCodePreview, localizeDestination } from "@/constants/destinations";
+import { DEFAULT_USD_RATE, DEFAULT_CNY_RATE, DEFAULT_VND_RATE } from "@/constants/exchangeRates";
 import { useI18n } from "@/i18n";
 import { getOverseasRates } from "./allowanceMatrix";
 import {
@@ -384,12 +385,10 @@ export function autoAssignRooms(
 
 const TRIP_PREFILL_KEY = "trip_prefill";
 
-const DEFAULT_USD_RATE = 22000;
-
 const FALLBACK_RATES: ExchangeRate[] = [
   { currency: "USD", rate: DEFAULT_USD_RATE },
-  { currency: "CNY", rate: 3000 },
-  { currency: "VND", rate: 1 },
+  { currency: "CNY", rate: DEFAULT_CNY_RATE },
+  { currency: "VND", rate: DEFAULT_VND_RATE },
 ];
 
 // Ensure the USD row always carries a usable rate (defaulting to 22,000) so the

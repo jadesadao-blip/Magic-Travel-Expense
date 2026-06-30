@@ -6,6 +6,7 @@ import {
   getListExternalTripsQueryKey,
 } from "@workspace/api-client-react";
 import { DESTINATION_LIST, getCountryCodePreview } from "@/constants/destinations";
+import { DEFAULT_EXCHANGE_RATES } from "@/constants/exchangeRates";
 import type { ComponentType } from "react";
 import KH from "country-flag-icons/react/3x2/KH";
 import TH from "country-flag-icons/react/3x2/TH";
@@ -49,11 +50,6 @@ const BUDGET_CURRENCIES = [
   { code: "VND", symbol: "₫" },
 ] as const;
 
-const DEFAULT_RATES: Record<string, string> = {
-  USD: "22,000",
-  CNY: "3,100",
-  VND: "0.044",
-};
 
 function formatThousands(value: string): string {
   const stripped = value.replace(/,/g, "");
@@ -456,7 +452,8 @@ export default function ExternalTripNew() {
                 if (v === "LAK") {
                   setBudgetRate("");
                 } else {
-                  setBudgetRate(DEFAULT_RATES[v] ?? "");
+                  const defaultNum = DEFAULT_EXCHANGE_RATES[v];
+                  setBudgetRate(defaultNum != null ? formatThousands(String(defaultNum)) : "");
                 }
               }}
             >
