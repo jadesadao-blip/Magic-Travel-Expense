@@ -147,13 +147,27 @@ export default function ExternalTripDetail() {
     setNewRate("");
   }
 
-  function handleRemoveDraftRate(currency: string) {
+  function removeDraftRate(currency: string) {
     setDraftRates((prev) => prev.filter((r) => r.currency !== currency));
     setDraftRateInputs((prev) => {
       const next = { ...prev };
       delete next[currency];
       return next;
     });
+  }
+
+  function handleRemoveDraftRate(currency: string) {
+    const usedCount = expenseCurrencyCounts[currency] ?? 0;
+    if (usedCount > 0) {
+      showConfirm(
+        t.removeRateInUseConfirm(usedCount, currency),
+        undefined,
+        () => removeDraftRate(currency),
+        { destructive: true, confirmText: t.delete },
+      );
+      return;
+    }
+    removeDraftRate(currency);
   }
 
   function handleEditDraftRate(currency: string, value: string) {

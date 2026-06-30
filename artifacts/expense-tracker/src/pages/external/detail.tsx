@@ -147,6 +147,13 @@ export default function ExternalTripDetail() {
   }
 
   function handleRemoveDraftRate(currency: string) {
+    const usedCount = expenseCurrencyCounts[currency] ?? 0;
+    if (usedCount > 0) {
+      const ok = globalThis.confirm(
+        `ມີ ${usedCount} ລາຍຈ່າຍທີ່ໃຊ້ສະກຸນເງິນ ${currency} ຢູ່ແລ້ວ. ການລຶບອັດຕານີ້ອາດເຮັດໃຫ້ການແກ້ໄຂລາຍຈ່າຍເຫຼົ່ານັ້ນຜິດພາດ. ລຶບຕໍ່ບໍ?`,
+      );
+      if (!ok) return;
+    }
     setDraftRates((prev) => prev.filter((r) => r.currency !== currency));
     setDraftRateInputs((prev) => {
       const next = { ...prev };

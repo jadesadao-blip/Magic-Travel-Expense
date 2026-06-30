@@ -112,6 +112,8 @@ export const externalLo = {
   rateSaveFailed: "ບັນທຶກອັດຕາບໍ່ສຳເລັດ",
   duplicateCurrency: "ສະກຸນເງິນນີ້ມີຢູ່ແລ້ວ",
   invalidRate: "ອັດຕາຕ້ອງຫຼາຍກວ່າ 0",
+  removeRateInUseConfirm: (count: number, currency: string) =>
+    `ມີ ${count} ລາຍຈ່າຍທີ່ໃຊ້ສະກຸນເງິນ ${currency} ຢູ່ແລ້ວ. ການລຶບອັດຕານີ້ອາດເຮັດໃຫ້ການແກ້ໄຂລາຍຈ່າຍເຫຼົ່ານັ້ນຜິດພາດ. ລຶບຕໍ່ບໍ?`,
 
   // Sharing
   share: "ແບ່ງປັນ",
@@ -242,6 +244,8 @@ export const externalEn: ExternalStrings = {
   rateSaveFailed: "Could not save rates",
   duplicateCurrency: "This currency is already listed",
   invalidRate: "Rate must be greater than 0",
+  removeRateInUseConfirm: (count: number, currency: string) =>
+    `${count} expense${count === 1 ? "" : "s"} already use ${currency}. Removing this rate may break editing those expenses. Remove anyway?`,
 
   // Sharing
   share: "Share",
