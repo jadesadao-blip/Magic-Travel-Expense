@@ -9,6 +9,7 @@ import {
   useDeleteExternalExpense,
   useUpdateExternalTrip,
   useRemapExternalCurrency,
+  useDeleteTrip,
   getGetExternalTripQueryKey,
   getListExternalTripsQueryKey,
   type ExternalExpense,
@@ -30,6 +31,22 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   ArrowLeft,
   Plus,
   Calendar,
@@ -43,6 +60,7 @@ import {
   RefreshCw,
   Users,
   Eye,
+  MoreVertical,
 } from "lucide-react";
 
 function fmtLak(n: number): string {
@@ -100,6 +118,9 @@ export default function ExternalTripDetail() {
   const deleteExpense = useDeleteExternalExpense();
   const updateTrip = useUpdateExternalTrip();
   const remapCurrency = useRemapExternalCurrency();
+  const { mutateAsync: deleteTrip, isPending: isDeleting } = useDeleteTrip();
+
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<ExternalExpense | null>(
@@ -338,6 +359,24 @@ export default function ExternalTripDetail() {
       await refresh();
     } catch {
       toast({ variant: "destructive", title: t.external.deleteFail });
+    }
+  }
+
+  async function handleConfirmDeleteTrip() {
+    try {
+      await deleteTrip({ tripId });
+      await qc.invalidateQueries({ queryKey: getListExternalTripsQueryKey() });
+      toast({ title: t.external.deleteTripSuccess });
+      setLocation("/external");
+    } catch (err: unknown) {
+      const status = (err as { status?: number })?.status;
+      if (status === 403 || status === 400) {
+        toast({ variant: "destructive", title: t.external.deleteTripStatusError });
+      } else {
+        toast({ variant: "destructive", title: t.external.deleteFail });
+      }
+    } finally {
+      setDeleteConfirmOpen(false);
     }
   }
 
@@ -692,6 +731,28 @@ export default function ExternalTripDetail() {
               <Users className="h-4 w-4" />
               {t.external.share}
             </button>
+          )}
+          {isOwner && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  data-testid="button-trip-menu"
+                  className="inline-flex items-center justify-center w-9 h-9 border border-border hover:bg-muted rounded-xl transition-all active:scale-95"
+                >
+                  <MoreVertical className="h-4 w-4" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  data-testid="button-delete-trip"
+                  className="text-destructive focus:text-destructive gap-2"
+                  onSelect={() => setDeleteConfirmOpen(true)}
+                >
+                  <Trash2 className="h-4 w-4" />
+                  {t.external.deleteTripLabel}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
           {canEdit && (
             <>
@@ -1215,6 +1276,27 @@ export default function ExternalTripDetail() {
           onOpenChange={setShareDialogOpen}
         />
       )}
+
+      <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t.external.deleteTripConfirmTitle}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t.external.deleteTripConfirmDesc(trip?.tripName ?? "")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t.external.cancel}</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={handleConfirmDeleteTrip}
+              disabled={isDeleting}
+            >
+              {t.external.deleteTripLabel}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

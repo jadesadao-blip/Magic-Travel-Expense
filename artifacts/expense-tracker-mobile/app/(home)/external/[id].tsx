@@ -6,6 +6,7 @@ import {
   useDeleteExternalExpense,
   useUpdateExternalTrip,
   useRemapExternalCurrency,
+  useDeleteTrip,
   getGetExternalTripQueryKey,
   getListExternalTripsQueryKey,
 } from "@workspace/api-client-react";
@@ -16,7 +17,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -91,6 +94,7 @@ export default function ExternalTripDetail() {
     useUpdateExternalTrip();
   const { mutateAsync: remapCurrency, isPending: remapping } =
     useRemapExternalCurrency();
+  const { mutateAsync: deleteTrip } = useDeleteTrip();
 
   const [expenseSheetOpen, setExpenseSheetOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<ExternalExpense | null>(null);
@@ -356,6 +360,45 @@ export default function ExternalTripDetail() {
         showAlert(t.errorTitle, t.deleteFailed);
       }
     }, { confirmText: t.delete, cancelText: t.cancel, destructive: true });
+  }
+
+  function handleDeleteTrip(tripName: string) {
+    if (Platform.OS === "web") {
+      if (globalThis.confirm(`${t.deleteTripConfirmTitle}\n\n${t.deleteTripConfirmDesc(tripName)}`)) {
+        performDeleteTrip();
+      }
+      return;
+    }
+    Alert.alert(
+      t.deleteTripConfirmTitle,
+      t.deleteTripConfirmDesc(tripName),
+      [
+        { text: t.cancel, style: "cancel" },
+        {
+          text: t.deleteTripLabel,
+          style: "destructive",
+          onPress: performDeleteTrip,
+        },
+      ],
+    );
+  }
+
+  async function performDeleteTrip() {
+    try {
+      await deleteTrip({ tripId });
+      await queryClient.invalidateQueries({ queryKey: getListExternalTripsQueryKey() });
+      router.replace("/(home)/external" as never);
+    } catch (err: unknown) {
+      const status = (err as { status?: number })?.status;
+      const msg = status === 403 || status === 400
+        ? t.deleteTripStatusError
+        : t.deleteTripError;
+      if (Platform.OS === "web") {
+        globalThis.alert(msg);
+      } else {
+        Alert.alert(msg);
+      }
+    }
   }
 
   if (isLoading) {
@@ -732,6 +775,16 @@ export default function ExternalTripDetail() {
               >
                 <Feather name="refresh-cw" size={14} color={colors.foreground} />
                 <Text style={s.editRatesBtnText}>{t.editRates}</Text>
+              </Pressable>
+            )}
+            {isOwner && (
+              <Pressable
+                style={({ pressed }) => [s.deleteTripBtn, pressed && { opacity: 0.8 }]}
+                onPress={() => handleDeleteTrip(trip.tripName)}
+                testID="external-delete-trip-btn"
+              >
+                <Feather name="trash-2" size={14} color={colors.destructive} />
+                <Text style={s.deleteTripBtnText}>{t.deleteTripLabel}</Text>
               </Pressable>
             )}
           </View>
@@ -1271,6 +1324,22 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 12,
       color: colors.foreground,
+    },
+    deleteTripBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: colors.destructive,
+      marginTop: 2,
+    },
+    deleteTripBtnText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 12,
+      color: colors.destructive,
     },
     viewOnlyBadge: {
       flexDirection: "row",
