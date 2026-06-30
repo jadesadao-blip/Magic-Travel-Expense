@@ -2,6 +2,26 @@ import { test, expect } from "@playwright/test";
 import * as path from "path";
 import * as os from "os";
 import { signInAs } from "./session";
+import { t } from "./i18n";
+
+// ── i18n regex helpers ────────────────────────────────────────────────────────
+// Derive patterns from the shared catalog so wording changes stay in sync.
+
+/** Matches "ມື°ທີ N" at the start of any day-section or day-group label. */
+const daySectionRe = (n: number) =>
+  new RegExp(t.external.daySection(n, "").split("—")[0].trim());
+
+/** Matches "ມື°ທີ N —" (with separator) so day 1 never matches day 10, 11, … */
+const daySectionWithSepRe = (n: number) =>
+  new RegExp(t.external.daySection(n, "").replace(/\s*$/, ""));
+
+/** Matches the day-subtotal label together with a specific formatted amount. */
+const daySubtotalRe = (amount: string) =>
+  new RegExp(t.external.daySubtotal(amount));
+
+/** Matches the "Other" group label prefix (locale-correct). */
+const otherGroupRe = () =>
+  new RegExp(t.external.otherGroup.split("/")[0].trim());
 
 /**
  * E2E coverage for the external trip day-split planning and budget bars
@@ -230,9 +250,9 @@ test.describe("External trip: day-split planning and budget bars (web)", () => {
 
     // Day sections must now be visible in the form.
     // The daySection string is "ມື້ທີ 1 — ..." (lo locale)
-    await expect(page.getByText(/ມື້ທີ 1/)).toBeVisible({ timeout: 3_000 });
-    await expect(page.getByText(/ມື້ທີ 2/)).toBeVisible({ timeout: 3_000 });
-    await expect(page.getByText(/ມື້ທີ 3/)).toBeVisible({ timeout: 3_000 });
+    await expect(page.getByText(daySectionRe(1))).toBeVisible({ timeout: 3_000 });
+    await expect(page.getByText(daySectionRe(2))).toBeVisible({ timeout: 3_000 });
+    await expect(page.getByText(daySectionRe(3))).toBeVisible({ timeout: 3_000 });
   });
 
   test("14-day trip renders all 14 day sections when split-by-day is enabled", async ({
@@ -251,11 +271,11 @@ test.describe("External trip: day-split planning and budget bars (web)", () => {
 
     // All 14 day-section headers must be present. Checking every day confirms
     // the form does not truncate at 7 or any other arbitrary limit.
-    // Use "ມື້ທີ N —" (with the em-dash separator) so day 1 does not
-    // accidentally match day 10, 11, 12, 13, or 14.
+    // Use daySectionWithSepRe(N) (includes the "—" separator) so day 1 does
+    // not accidentally match day 10, 11, 12, 13, or 14.
     for (let day = 1; day <= 14; day++) {
       await expect(
-        page.getByText(new RegExp(`ມື້ທີ ${day} —`)).first(),
+        page.getByText(daySectionWithSepRe(day)).first(),
       ).toBeVisible({ timeout: 3_000 });
     }
   });
@@ -279,7 +299,7 @@ test.describe("External trip: day-split planning and budget bars (web)", () => {
     await page.getByTestId("toggle-split-by-day").click();
 
     // Wait for day sections to render, then fill activity for Day 1.
-    await expect(page.getByText(/ມື້ທີ 1/)).toBeVisible({ timeout: 3_000 });
+    await expect(page.getByText(daySectionRe(1))).toBeVisible({ timeout: 3_000 });
     await page.getByTestId("input-activity-name-0").fill("Hotel");
     await page.getByTestId("input-activity-amount-0").fill("2000000");
 
@@ -315,8 +335,8 @@ test.describe("External trip: day-split planning and budget bars (web)", () => {
     await openDetailPage(page);
 
     // Both day-section headers must be visible.
-    await expect(page.getByText(/ມື້ທີ 1/)).toBeVisible({ timeout: 5_000 });
-    await expect(page.getByText(/ມື້ທີ 2/)).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByText(daySectionRe(1))).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByText(daySectionRe(2))).toBeVisible({ timeout: 5_000 });
   });
 
   test("activities appear under the correct day section header", async ({
@@ -333,13 +353,13 @@ test.describe("External trip: day-split planning and budget bars (web)", () => {
     await openDetailPage(page);
 
     // Check Day 1 section contains "Hotel".
-    const day1Section = page.locator("div").filter({ hasText: /ມື້ທີ 1/ }).first();
+    const day1Section = page.locator("div").filter({ hasText: daySectionRe(1) }).first();
     await expect(day1Section.getByTestId("row-activity-301")).toBeVisible({
       timeout: 5_000,
     });
 
     // Check Day 2 section contains "Boat Tour".
-    const day2Section = page.locator("div").filter({ hasText: /ມື້ທີ 2/ }).first();
+    const day2Section = page.locator("div").filter({ hasText: daySectionRe(2) }).first();
     await expect(day2Section.getByTestId("row-activity-302")).toBeVisible({
       timeout: 5_000,
     });
@@ -498,15 +518,15 @@ test.describe("External trip: day-split planning and budget bars (web)", () => {
     });
     await expect(page.getByTestId("row-expense-602")).toBeVisible();
 
-    // Day-group headers must be visible using dayGroup format: "ມື້ທີ N · DD Mon"
-    await expect(page.getByText(/ມື້ທີ 1/)).toBeVisible();
-    await expect(page.getByText(/ມື້ທີ 2/)).toBeVisible();
+    // Day-group headers must be visible using dayGroup format (catalog: t.external.dayGroup)
+    await expect(page.getByText(daySectionRe(1))).toBeVisible();
+    await expect(page.getByText(daySectionRe(2))).toBeVisible();
 
     // Subtotals must be shown for each group.
     // Day 1: ₭2,000,000 — daySubtotal string: "ລວມ: ₭2,000,000"
-    await expect(page.getByText(/ລວມ:.*₭2,000,000/)).toBeVisible();
+    await expect(page.getByText(daySubtotalRe("₭2,000,000"))).toBeVisible();
     // Day 2: ₭500,000
-    await expect(page.getByText(/ລວມ:.*₭500,000/)).toBeVisible();
+    await expect(page.getByText(daySubtotalRe("₭500,000"))).toBeVisible();
   });
 
   test("expense outside the trip date range lands in the Other group", async ({
@@ -538,8 +558,8 @@ test.describe("External trip: day-split planning and budget bars (web)", () => {
       timeout: 5_000,
     });
 
-    // The i18n key for "Other" group is t.external.otherGroup — "ອື່ນໆ / Other"
-    await expect(page.getByText(/ອື່ນໆ/)).toBeVisible();
+    // The i18n key for "Other" group is t.external.otherGroup
+    await expect(page.getByText(otherGroupRe())).toBeVisible();
   });
 
   // ── day re-assignment ─────────────────────────────────────────────────────────
