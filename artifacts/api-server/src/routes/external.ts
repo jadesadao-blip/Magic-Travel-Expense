@@ -34,6 +34,8 @@ import {
   UpdateExternalExpenseBody,
   DeleteExternalExpenseParams,
   ExternalMutationResponse,
+  RemapExternalCurrencyParams,
+  RemapExternalCurrencyBody,
   ExternalShareParams,
   ExternalShareUserParams,
   AddExternalShareBody,
@@ -552,6 +554,7 @@ router.get(
 router.patch(
   "/external/trips/:tripId",
   requireAuth,
+  requireExternal,
   async (req, res): Promise<void> => {
     const params = UpdateExternalTripParams.safeParse(req.params);
     if (!params.success) {
@@ -997,6 +1000,89 @@ router.delete(
         req,
         attachments.map((a) => a.fileUrl),
       );
+    }
+
+    res.json(ExternalMutationResponse.parse({ success: true }));
+  },
+);
+
+// ---------------------------------------------------------------------------
+// Currency re-map
+// ---------------------------------------------------------------------------
+
+/**
+ * POST /external/trips/:tripId/remap-currency
+ *
+ * Bulk-reassigns all non-deleted expenses in the trip that use `fromCurrency`
+ * to `toCurrency`, recalculating amountLak from the trip's current rate for
+ * the target currency. Only the trip owner may call this (same gate as rate
+ * edits). The fromCurrency rate does NOT need to still exist in the trip's
+ * exchangeRates — the call is typically made just before that rate is removed.
+ */
+router.post(
+  "/external/trips/:tripId/remap-currency",
+  requireAuth,
+  async (req, res): Promise<void> => {
+    const params = RemapExternalCurrencyParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const body = RemapExternalCurrencyBody.safeParse(req.body);
+    if (!body.success) {
+      res.status(422).json({ error: body.error.message });
+      return;
+    }
+
+    const [trip] = await db
+      .select()
+      .from(tripsTable)
+      .where(
+        and(
+          eq(tripsTable.id, params.data.tripId),
+          isNull(tripsTable.deletedAt),
+        ),
+      );
+    if (!trip) {
+      res.status(404).json({ error: "Trip not found" });
+      return;
+    }
+    if (trip.ownerId !== req.appUser!.id) {
+      res.status(403).json({ error: "You do not own this trip" });
+      return;
+    }
+
+    const { fromCurrency, toCurrency } = body.data;
+    if (fromCurrency === toCurrency) {
+      res.status(422).json({ error: "fromCurrency and toCurrency must differ" });
+      return;
+    }
+
+    const rates = (trip.exchangeRates ?? []) as ExchangeRate[];
+    const toRate = lakRate(toCurrency, rates);
+
+    // Fetch all affected expenses so we can recompute amountLak individually.
+    const affected = await db
+      .select({
+        id: dailyExpensesTable.id,
+        amountPaid: dailyExpensesTable.amountPaid,
+      })
+      .from(dailyExpensesTable)
+      .where(
+        and(
+          eq(dailyExpensesTable.tripId, trip.id),
+          eq(dailyExpensesTable.currency, fromCurrency),
+          isNull(dailyExpensesTable.deletedAt),
+        ),
+      );
+
+    for (const e of affected) {
+      const amountPaid = toFiniteNumber(e.amountPaid);
+      const amountLak = amountPaid * toRate;
+      await db
+        .update(dailyExpensesTable)
+        .set({ currency: toCurrency, exchangeRate: toRate, amountLak })
+        .where(eq(dailyExpensesTable.id, e.id));
     }
 
     res.json(ExternalMutationResponse.parse({ success: true }));

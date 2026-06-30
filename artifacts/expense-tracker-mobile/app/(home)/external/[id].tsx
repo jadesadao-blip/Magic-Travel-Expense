@@ -5,6 +5,7 @@ import {
   useDeleteExternalActivity,
   useDeleteExternalExpense,
   useUpdateExternalTrip,
+  useRemapExternalCurrency,
   getGetExternalTripQueryKey,
   getListExternalTripsQueryKey,
 } from "@workspace/api-client-react";
@@ -24,7 +25,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { showAlert, showConfirm } from "@/utils/alert";
+import { showAlert, showConfirm, showMenu } from "@/utils/alert";
 import { ExternalExpenseSheet } from "@/components/ExternalExpenseSheet";
 import { ExternalShareSheet } from "@/components/ExternalShareSheet";
 import { useColors } from "@/hooks/useColors";
@@ -84,6 +85,8 @@ export default function ExternalTripDetail() {
   const { mutateAsync: deleteExpense } = useDeleteExternalExpense();
   const { mutateAsync: updateTrip, isPending: savingRates } =
     useUpdateExternalTrip();
+  const { mutateAsync: remapCurrency, isPending: remapping } =
+    useRemapExternalCurrency();
 
   const [expenseSheetOpen, setExpenseSheetOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<ExternalExpense | null>(null);
@@ -107,6 +110,9 @@ export default function ExternalTripDetail() {
   const [expenseCurrencyCounts, setExpenseCurrencyCounts] = useState<
     Record<string, number>
   >({});
+  // Remap picker state
+  const [remapPickerVisible, setRemapPickerVisible] = useState(false);
+  const [remapFromCurrency, setRemapFromCurrency] = useState<string>("");
 
   function isRateStringValid(s: string): boolean {
     if (!s.trim()) return false;
@@ -178,14 +184,54 @@ export default function ExternalTripDetail() {
     });
   }
 
+  async function handleConfirmRemap(fromCurrency: string, toCurrency: string) {
+    try {
+      await remapCurrency({ tripId, data: { fromCurrency, toCurrency } });
+      setExpenseCurrencyCounts((prev) => {
+        const next = { ...prev };
+        const moved = next[fromCurrency] ?? 0;
+        delete next[fromCurrency];
+        if (moved > 0) next[toCurrency] = (next[toCurrency] ?? 0) + moved;
+        return next;
+      });
+      removeDraftRate(fromCurrency);
+      setRemapPickerVisible(false);
+      setRemapFromCurrency("");
+      await refresh();
+      showAlert(t.remapSuccess(fromCurrency, toCurrency));
+    } catch {
+      showAlert(t.errorTitle, t.remapFail);
+    }
+  }
+
   function handleRemoveDraftRate(currency: string) {
     const usedCount = expenseCurrencyCounts[currency] ?? 0;
     if (usedCount > 0) {
-      showConfirm(
+      const targets = draftRates.filter((r) => r.currency !== currency);
+      showMenu(
         t.removeRateInUseConfirm(usedCount, currency),
         undefined,
-        () => removeDraftRate(currency),
-        { destructive: true, confirmText: t.removeRateAnyway, cancelText: t.keepRate },
+        [
+          {
+            text: t.keepRate,
+            style: "cancel",
+          },
+          ...(targets.length > 0
+            ? [{
+                text: t.remapExpenses,
+                style: "default" as const,
+                onPress: () => {
+                  setRemapFromCurrency(currency);
+                  setRemapPickerVisible(true);
+                },
+              }]
+            : []),
+          {
+            text: t.removeRateAnyway,
+            style: "destructive" as const,
+            onPress: () => removeDraftRate(currency),
+          },
+        ],
       );
       return;
     }
@@ -906,6 +952,62 @@ export default function ExternalTripDetail() {
         />
       )}
 
+      {/* Remap-currency picker modal */}
+      <Modal
+        visible={remapPickerVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setRemapPickerVisible(false)}
+      >
+        <View style={s.modalOverlay}>
+          <View style={[s.modalSheet, { paddingBottom: insets.bottom + 16 }]}>
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>
+                {t.remapPickTitle(
+                  expenseCurrencyCounts[remapFromCurrency] ?? 0,
+                  remapFromCurrency,
+                )}
+              </Text>
+              <Pressable
+                onPress={() => setRemapPickerVisible(false)}
+                hitSlop={8}
+                testID="external-close-remap-picker"
+              >
+                <Feather name="x" size={20} color={colors.mutedForeground} />
+              </Pressable>
+            </View>
+            <ScrollView style={{ maxHeight: 320 }}>
+              {draftRates
+                .filter((r) => r.currency !== remapFromCurrency)
+                .map((r) => (
+                  <Pressable
+                    key={r.currency}
+                    style={({ pressed }) => [
+                      s.remapTargetRow,
+                      pressed && { opacity: 0.6 },
+                    ]}
+                    onPress={() => handleConfirmRemap(remapFromCurrency, r.currency)}
+                    disabled={remapping}
+                    testID={`external-remap-to-${r.currency}`}
+                  >
+                    <Text style={s.remapTargetText}>{r.currency}</Text>
+                    <Text style={s.remapTargetMeta}>
+                      1 {r.currency} = {r.rate.toLocaleString("en-US")} ₭
+                    </Text>
+                  </Pressable>
+                ))}
+            </ScrollView>
+            <Pressable
+              style={({ pressed }) => [s.cancelBtn, pressed && { opacity: 0.8 }, { marginTop: 8 }]}
+              onPress={() => setRemapPickerVisible(false)}
+              testID="external-cancel-remap"
+            >
+              <Text style={s.cancelBtnText}>{t.cancel}</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
       {/* Exchange rate editor modal */}
       <Modal
         visible={ratesModalOpen}
@@ -1459,6 +1561,26 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 14,
       color: colors.primaryForeground,
+    },
+    remapTargetRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingVertical: 14,
+      paddingHorizontal: 4,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+      gap: 8,
+    },
+    remapTargetText: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 15,
+      color: colors.primary,
+    },
+    remapTargetMeta: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
     },
   });
 }

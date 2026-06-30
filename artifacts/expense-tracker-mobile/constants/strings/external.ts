@@ -129,6 +129,12 @@ export const externalLo = {
     `ລຶບອັດຕາ ${currency}? ມີ ${count} ລາຍຈ່າຍທີ່ໃຊ້ສະກຸນເງິນນີ້.\n\nຫາກລຶບ, ລາຍຈ່າຍເຫຼົ່ານີ້ຈະບໍ່ມີອັດຕາ ແລະ ທ່ານຈຳເປັນຕ້ອງໃສ່ອັດຕາດ້ວຍຕົນເອງທຸກຄັ້ງທີ່ແກ້ໄຂ. ພິຈາລະນາປ່ຽນອັດຕາໃໝ່ແທນການລຶບ.`,
   removeRateAnyway: "ລຶບຕໍ່ໄປ",
   keepRate: "ຮັກສາອັດຕາ",
+  remapExpenses: "ປ່ຽນສະກຸນເງິນ",
+  remapPickTitle: (count: number, from: string) =>
+    `ປ່ຽນ ${count} ລາຍຈ່າຍ ${from} ໄປຫາສະກຸນໃດ?`,
+  remapNoTargets: "ບໍ່ມີສະກຸນເງິນອື່ນ — ເພີ່ມອັດຕາໃໝ່ກ່ອນ",
+  remapSuccess: (from: string, to: string) => `ປ່ຽນ ${from} → ${to} ສຳເລັດ`,
+  remapFail: "ປ່ຽນສະກຸນເງິນບໍ່ສຳເລັດ",
 
   // Budget progress bars
   overBudget: "ເກີນງົບ",
@@ -292,6 +298,12 @@ export const externalEn: ExternalStrings = {
     `Remove ${currency} rate? ${count} expense${count === 1 ? "" : "s"} use this currency.\n\nIf you remove it, those expenses will have no rate on file and you will need to enter the rate manually each time you edit one. Consider updating the rate value instead.`,
   removeRateAnyway: "Remove anyway",
   keepRate: "Keep rate",
+  remapExpenses: "Re-map expenses",
+  remapPickTitle: (count: number, from: string) =>
+    `Move ${count} ${from} expense${count === 1 ? "" : "s"} to which currency?`,
+  remapNoTargets: "No other currencies — add a rate first",
+  remapSuccess: (from: string, to: string) => `Moved ${from} → ${to} successfully`,
+  remapFail: "Could not re-map expenses",
 
   // Budget progress bars
   overBudget: "Over budget",

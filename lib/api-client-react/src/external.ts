@@ -20,6 +20,7 @@ import type {
   GetExternalTripResponse,
   ListExternalSharesResponse,
   ListExternalTripsResponse,
+  RemapExternalCurrencyBody,
   UpdateExternalActivityBody,
   UpdateExternalExpenseBody,
   UpdateExternalShareBody,
@@ -596,6 +597,73 @@ export const useUpdateExternalExpense = <
   { expenseId: number; data: BodyType<UpdateExternalExpenseBody> },
   TContext
 > => useMutation(getUpdateExternalExpenseMutationOptions(options));
+
+// ── POST /external/trips/:tripId/remap-currency ──────────────────────────────
+
+export const remapExternalCurrency = async (
+  tripId: number,
+  body: RemapExternalCurrencyBody,
+  options?: RequestInit
+): Promise<ExternalMutationResponse> =>
+  customFetch<ExternalMutationResponse>(
+    `/api/external/trips/${tripId}/remap-currency`,
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(body),
+    }
+  );
+
+export const getRemapExternalCurrencyMutationOptions = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof remapExternalCurrency>>,
+    TError,
+    { tripId: number; data: BodyType<RemapExternalCurrencyBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof remapExternalCurrency>>,
+  TError,
+  { tripId: number; data: BodyType<RemapExternalCurrencyBody> },
+  TContext
+> => {
+  const mutationKey = ["remapExternalCurrency"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof remapExternalCurrency>>,
+    { tripId: number; data: BodyType<RemapExternalCurrencyBody> }
+  > = ({ tripId, data }) => remapExternalCurrency(tripId, data, requestOptions);
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export const useRemapExternalCurrency = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof remapExternalCurrency>>,
+    TError,
+    { tripId: number; data: BodyType<RemapExternalCurrencyBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof remapExternalCurrency>>,
+  TError,
+  { tripId: number; data: BodyType<RemapExternalCurrencyBody> },
+  TContext
+> => useMutation(getRemapExternalCurrencyMutationOptions(options));
 
 // ── DELETE /external/expenses/:expenseId ─────────────────────────────────────
 

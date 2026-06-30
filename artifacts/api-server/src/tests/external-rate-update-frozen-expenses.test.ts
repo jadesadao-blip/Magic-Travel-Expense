@@ -282,14 +282,14 @@ describe("PATCH /api/external/trips/:tripId — frozen-expense rate contract", (
     });
   });
 
-  it("returns 404 (no write) when the trip is not owned by the caller", async () => {
+  it("returns 403 (no write) when the trip is not owned by the caller", async () => {
     state.tripRow = makeTripRow({ ownerId: 999 });
 
     const res = await request(app)
       .patch(PATCH_ROUTE)
       .send({ exchangeRates: NEW_RATES });
 
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(403);
     expect(state.updateCalls).toHaveLength(0);
   });
 

@@ -276,6 +276,15 @@ export const ExternalMutationResponse = zod.object({
   success: zod.boolean(),
 });
 
+export const RemapExternalCurrencyParams = zod.object({
+  tripId: zod.coerce.number(),
+});
+
+export const RemapExternalCurrencyBody = zod.object({
+  fromCurrency: zod.string().min(1),
+  toCurrency: zod.string().min(1),
+});
+
 // ── Plan sharing ─────────────────────────────────────────────────────────────
 // An external plan owner shares their plan with other users (external OR
 // employee), each granted VIEW (read-only) or EDIT. Backed by trip_collaborators

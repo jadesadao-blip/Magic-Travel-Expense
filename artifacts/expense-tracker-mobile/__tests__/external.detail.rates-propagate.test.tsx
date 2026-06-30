@@ -84,6 +84,10 @@ jest.mock("@workspace/api-client-react", () => ({
     mutateAsync: mockUpdateTrip,
     isPending: false,
   }),
+  useRemapExternalCurrency: () => ({
+    mutateAsync: jest.fn().mockResolvedValue({}),
+    isPending: false,
+  }),
   getGetExternalTripQueryKey: (id: number) => ["external-trip", id],
   getListExternalTripsQueryKey: () => ["external-trips"],
 }));

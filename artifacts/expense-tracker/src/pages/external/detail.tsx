@@ -8,6 +8,7 @@ import {
   useDeleteExternalActivity,
   useDeleteExternalExpense,
   useUpdateExternalTrip,
+  useRemapExternalCurrency,
   getGetExternalTripQueryKey,
   getListExternalTripsQueryKey,
   type ExternalExpense,
@@ -123,6 +124,7 @@ export default function ExternalTripDetail() {
   const deleteActivity = useDeleteExternalActivity();
   const deleteExpense = useDeleteExternalExpense();
   const updateTrip = useUpdateExternalTrip();
+  const remapCurrency = useRemapExternalCurrency();
 
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<ExternalExpense | null>(
@@ -149,6 +151,7 @@ export default function ExternalTripDetail() {
   const [newRate, setNewRate] = useState("");
   const [expenseCurrencyCounts, setExpenseCurrencyCounts] = useState<Record<string, number>>({});
   const [pendingRemoveCurrency, setPendingRemoveCurrency] = useState<string | null>(null);
+  const [remapStep, setRemapStep] = useState<"pick" | null>(null);
 
   function isRateStringValid(s: string): boolean {
     if (!s.trim()) return false;
@@ -176,6 +179,7 @@ export default function ExternalTripDetail() {
     setNewCurrency("");
     setNewRate("");
     setPendingRemoveCurrency(null);
+    setRemapStep(null);
     const counts: Record<string, number> = {};
     for (const e of data?.expenses ?? []) {
       if (e.currency && e.currency !== "LAK") {
@@ -212,6 +216,28 @@ export default function ExternalTripDetail() {
       return next;
     });
     setPendingRemoveCurrency(null);
+    setRemapStep(null);
+  }
+
+  async function handleConfirmRemap(toCurrency: string) {
+    if (!pendingRemoveCurrency) return;
+    const fromCurrency = pendingRemoveCurrency;
+    try {
+      await remapCurrency.mutateAsync({ tripId, data: { fromCurrency, toCurrency } });
+      // Update the local expense-currency counts so the callout reflects reality
+      setExpenseCurrencyCounts((prev) => {
+        const next = { ...prev };
+        const moved = next[fromCurrency] ?? 0;
+        delete next[fromCurrency];
+        if (moved > 0) next[toCurrency] = (next[toCurrency] ?? 0) + moved;
+        return next;
+      });
+      doRemoveDraftRate(fromCurrency);
+      await refresh();
+      toast({ title: t.external.remapSuccess(fromCurrency, toCurrency) });
+    } catch {
+      toast({ variant: "destructive", title: t.external.remapFail });
+    }
   }
 
   function handleRemoveDraftRate(currency: string) {
@@ -941,33 +967,87 @@ export default function ExternalTripDetail() {
               className="space-y-4"
               data-testid="confirm-remove-rate"
             >
-              <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 space-y-2">
-                <p className="text-sm font-semibold text-destructive">
-                  {t.external.removeRateInUseTitle(
-                    expenseCurrencyCounts[pendingRemoveCurrency] ?? 0,
-                    pendingRemoveCurrency,
+              {remapStep === "pick" ? (
+                /* Step 2: currency picker */
+                <>
+                  <div className="rounded-lg border border-border bg-muted px-4 py-3 space-y-1">
+                    <p className="text-sm font-semibold">
+                      {t.external.remapPickTitle(
+                        expenseCurrencyCounts[pendingRemoveCurrency] ?? 0,
+                        pendingRemoveCurrency,
+                      )}
+                    </p>
+                  </div>
+                  {draftRates.filter((r) => r.currency !== pendingRemoveCurrency).length === 0 ? (
+                    <p className="text-sm text-muted-foreground text-center py-2">
+                      {t.external.remapNoTargets}
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {draftRates
+                        .filter((r) => r.currency !== pendingRemoveCurrency)
+                        .map((r) => (
+                          <button
+                            key={r.currency}
+                            onClick={() => handleConfirmRemap(r.currency)}
+                            disabled={remapCurrency.isPending}
+                            data-testid={`button-remap-to-${r.currency}`}
+                            className="px-4 py-2 rounded-xl border border-primary text-primary text-sm font-semibold hover:bg-primary/10 transition-all disabled:opacity-50"
+                          >
+                            {r.currency}
+                          </button>
+                        ))}
+                    </div>
                   )}
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  {t.external.removeRateInUseBody}
-                </p>
-              </div>
-              <div className="flex gap-2 justify-end">
-                <button
-                  onClick={() => setPendingRemoveCurrency(null)}
-                  data-testid="button-keep-rate"
-                  className="px-4 py-2 rounded-xl border border-border text-sm font-medium hover:bg-muted transition-all"
-                >
-                  {t.external.keepRate}
-                </button>
-                <button
-                  onClick={() => doRemoveDraftRate(pendingRemoveCurrency)}
-                  data-testid="button-confirm-remove-rate"
-                  className="px-4 py-2 rounded-xl bg-destructive text-destructive-foreground text-sm font-bold hover:bg-destructive/90 transition-all"
-                >
-                  {t.external.removeRateAnyway}
-                </button>
-              </div>
+                  <div className="flex justify-end">
+                    <button
+                      onClick={() => setRemapStep(null)}
+                      data-testid="button-remap-back"
+                      className="px-4 py-2 rounded-xl border border-border text-sm font-medium hover:bg-muted transition-all"
+                    >
+                      {t.external.cancel}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                /* Step 1: choice — keep / remap / remove */
+                <>
+                  <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 space-y-2">
+                    <p className="text-sm font-semibold text-destructive">
+                      {t.external.removeRateInUseTitle(
+                        expenseCurrencyCounts[pendingRemoveCurrency] ?? 0,
+                        pendingRemoveCurrency,
+                      )}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      {t.external.removeRateInUseBody}
+                    </p>
+                  </div>
+                  <div className="flex gap-2 justify-end flex-wrap">
+                    <button
+                      onClick={() => setPendingRemoveCurrency(null)}
+                      data-testid="button-keep-rate"
+                      className="px-4 py-2 rounded-xl border border-border text-sm font-medium hover:bg-muted transition-all"
+                    >
+                      {t.external.keepRate}
+                    </button>
+                    <button
+                      onClick={() => setRemapStep("pick")}
+                      data-testid="button-remap-expenses"
+                      className="px-4 py-2 rounded-xl border border-primary text-primary text-sm font-semibold hover:bg-primary/10 transition-all"
+                    >
+                      {t.external.remapExpenses}
+                    </button>
+                    <button
+                      onClick={() => doRemoveDraftRate(pendingRemoveCurrency)}
+                      data-testid="button-confirm-remove-rate"
+                      className="px-4 py-2 rounded-xl bg-destructive text-destructive-foreground text-sm font-bold hover:bg-destructive/90 transition-all"
+                    >
+                      {t.external.removeRateAnyway}
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           ) : (
             <>

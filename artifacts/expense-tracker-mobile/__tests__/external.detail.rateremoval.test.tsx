@@ -33,17 +33,24 @@ const mockUpdateTrip = jest.fn().mockResolvedValue({});
 const mockInvalidateQueries = jest.fn().mockResolvedValue(undefined);
 const mockShowAlert = jest.fn();
 
-// showConfirm is controllable per-test: when `confirmAccepts` is true it invokes
-// the onConfirm callback synchronously (user pressed the destructive action);
-// when false it does nothing (user cancelled).
-let confirmAccepts = true;
-const mockShowConfirm = jest.fn(
+// showMenu is controllable per-test via `menuChoice`:
+//   "remove"  → the destructive "Remove anyway" button's onPress fires
+//   "cancel"  → no onPress fires (user tapped Keep / dismissed)
+// This replaces the old showConfirm pattern now that the removal flow uses a
+// 3-button menu (Keep / Re-map / Remove anyway).
+type MenuChoice = "remove" | "cancel";
+let menuChoice: MenuChoice = "remove";
+const mockShowMenu = jest.fn(
   (
     _title: string,
     _message: string | undefined,
-    onConfirm: () => void,
+    buttons: Array<{ text: string; style?: string; onPress?: () => void }>,
   ) => {
-    if (confirmAccepts) onConfirm();
+    if (menuChoice === "remove") {
+      const destructive = buttons.find((b) => b.style === "destructive");
+      destructive?.onPress?.();
+    }
+    // "cancel" → do nothing (no onPress call)
   },
 );
 
@@ -118,6 +125,10 @@ jest.mock("@workspace/api-client-react", () => ({
     mutateAsync: mockUpdateTrip,
     isPending: false,
   }),
+  useRemapExternalCurrency: () => ({
+    mutateAsync: jest.fn().mockResolvedValue({}),
+    isPending: false,
+  }),
   getGetExternalTripQueryKey: (id: number) => ["external-trip", id],
   getListExternalTripsQueryKey: () => ["external-trips"],
 }));
@@ -137,8 +148,8 @@ jest.mock("react-native-safe-area-context", () => ({
 
 jest.mock("@/utils/alert", () => ({
   showAlert: (...args: unknown[]) => mockShowAlert(...args),
-  showConfirm: (...args: unknown[]) =>
-    (mockShowConfirm as (...a: unknown[]) => void)(...args),
+  showMenu: (...args: unknown[]) =>
+    (mockShowMenu as (...a: unknown[]) => void)(...args),
 }));
 
 jest.mock("@/components/ExternalExpenseSheet", () => ({
@@ -205,7 +216,7 @@ function rateInputExists(tree: ReactTestRenderer, currency: string): boolean {
 describe("ExternalTripDetail — guarded rate removal", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    confirmAccepts = true;
+    menuChoice = "remove";
     mockUpdateTrip.mockResolvedValue({});
   });
 
@@ -213,17 +224,17 @@ describe("ExternalTripDetail — guarded rate removal", () => {
     const tree = renderDetail();
     press(tree, "external-edit-rates-btn");
 
-    // USD is referenced by two expenses → removal must ask first
+    // USD is referenced by two expenses → removal must show the menu first
     press(tree, "external-remove-rate-USD");
 
-    expect(mockShowConfirm).toHaveBeenCalledTimes(1);
-    const [title] = mockShowConfirm.mock.calls[0];
+    expect(mockShowMenu).toHaveBeenCalledTimes(1);
+    const [title] = mockShowMenu.mock.calls[0];
     expect(String(title)).toContain("USD");
     expect(String(title)).toContain("2");
   });
 
-  it("removes the rate when the confirmation is accepted", () => {
-    confirmAccepts = true;
+  it("removes the rate when 'Remove anyway' is chosen", () => {
+    menuChoice = "remove";
     const tree = renderDetail();
     press(tree, "external-edit-rates-btn");
 
@@ -231,12 +242,12 @@ describe("ExternalTripDetail — guarded rate removal", () => {
 
     press(tree, "external-remove-rate-USD");
 
-    // Confirmed → USD rate row is gone from the editor
+    // Destructive button pressed → USD rate row is gone from the editor
     expect(rateInputExists(tree, "USD")).toBe(false);
   });
 
-  it("keeps the rate when the confirmation is cancelled", () => {
-    confirmAccepts = false;
+  it("keeps the rate when the menu is cancelled", () => {
+    menuChoice = "cancel";
     const tree = renderDetail();
     press(tree, "external-edit-rates-btn");
 
@@ -245,7 +256,7 @@ describe("ExternalTripDetail — guarded rate removal", () => {
     press(tree, "external-remove-rate-USD");
 
     // Cancelled → USD rate row remains
-    expect(mockShowConfirm).toHaveBeenCalledTimes(1);
+    expect(mockShowMenu).toHaveBeenCalledTimes(1);
     expect(rateInputExists(tree, "USD")).toBe(true);
   });
 
@@ -258,7 +269,7 @@ describe("ExternalTripDetail — guarded rate removal", () => {
     // THB is not referenced by any expense → frictionless removal
     press(tree, "external-remove-rate-THB");
 
-    expect(mockShowConfirm).not.toHaveBeenCalled();
+    expect(mockShowMenu).not.toHaveBeenCalled();
     expect(rateInputExists(tree, "THB")).toBe(false);
   });
 });

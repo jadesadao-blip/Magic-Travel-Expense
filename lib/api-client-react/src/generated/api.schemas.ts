@@ -1133,3 +1133,8 @@ export interface UpdateExternalTripBody {
 export interface ExternalMutationResponse {
   success: boolean;
 }
+
+export interface RemapExternalCurrencyBody {
+  fromCurrency: string;
+  toCurrency: string;
+}
