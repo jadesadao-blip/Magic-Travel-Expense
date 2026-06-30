@@ -113,6 +113,13 @@
       "when": 1750953600000,
       "tag": "0014_budget_participant_user_id",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1751040000000,
+      "tag": "0015_activities_day_number",
+      "breakpoints": true
     }
   ]
 }

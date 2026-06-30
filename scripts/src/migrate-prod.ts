@@ -576,6 +576,12 @@ async function main() {
     EXCEPTION WHEN duplicate_object THEN null; END $$
   `);
 
+  // ── activities.day_number (added after 0013 via direct ALTER on dev) ────────
+  // The 0013 CREATE TABLE did not include day_number; it was backfilled on dev
+  // directly. Without this, all activities routes throw a 500 in production.
+
+  await run("activities.day_number column", `ALTER TABLE "activities" ADD COLUMN IF NOT EXISTS "day_number" integer`);
+
   // ── migration 0014 — budget_categories.participant_user_id ──────────────────
   // Stable per-participant FK for per-person budget rows (flight/visa/transport).
   // Nullable: shared rows and legacy rows keep it null and fall back to name matching.
