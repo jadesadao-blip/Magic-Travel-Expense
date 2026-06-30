@@ -685,4 +685,77 @@ describe("ExternalExpenseSheet — create", () => {
     expect(attachDisabled(tree, "external-scan-receipt")).toBe(true);
     expect(attachDisabled(tree, "external-attach-file")).toBe(true);
   });
+
+  it("blocks the create call when the chosen currency has no trip rate", async () => {
+    // The trip only has a THB rate; the user picks USD which has none. The
+    // rate falls back to the 1 placeholder — saving at that silent 1:1 would
+    // corrupt the trip totals, so the save must be blocked with an alert.
+    const tree = renderSheet();
+
+    typeText(tree, "external-input-category", "Taxi");
+    selectCurrency(tree, "$ USD");
+    typeText(tree, "external-input-amount", "100");
+
+    // The no-rate warning is showing and the kip total is the corrupt 1:1.
+    expect(tree.root.findByProps({ testID: "external-rate-warning" })).toBeTruthy();
+    expect(totalText(tree)).toContain("100");
+
+    await pressAsync(tree, "external-save-expense");
+
+    expect(mockCreateExpense).not.toHaveBeenCalled();
+    expect(mockShowAlert).toHaveBeenCalledWith(t.errorTitle, t.noRateWarning("USD"));
+  });
+
+  it("creates the expense once the user enters a manual rate for an unsupported currency", async () => {
+    // USD has no trip rate, but typing a real rate by hand clears the warning
+    // and lets the expense through at that rate — never the silent 1:1.
+    const tree = renderSheet();
+
+    typeText(tree, "external-input-category", "Taxi");
+    selectCurrency(tree, "$ USD");
+    typeText(tree, "external-input-rate", "21000");
+    typeText(tree, "external-input-amount", "100");
+
+    await pressAsync(tree, "external-save-expense");
+
+    expect(mockCreateExpense).toHaveBeenCalledTimes(1);
+    expect(mockCreateExpense).toHaveBeenCalledWith({
+      tripId: 7,
+      data: expect.objectContaining({
+        currency: "USD",
+        exchangeRate: 21000,
+        amountPaid: 100,
+      }),
+    });
+  });
+
+  it("does not let a new expense save at 1:1 when its currency's rate was removed", async () => {
+    // Models the post-removal state: the rate editor deleted THB's rate, so the
+    // sheet now receives an empty rate list. Selecting THB must not slip the
+    // expense through at the 1:1 placeholder.
+    let tree!: ReactTestRenderer;
+    act(() => {
+      tree = create(
+        <ExternalExpenseSheet
+          visible
+          tripId={7}
+          exchangeRates={[]}
+          activities={[]}
+          expense={null}
+          onClose={mockOnClose}
+        />,
+      );
+    });
+
+    typeText(tree, "external-input-category", "Hotel");
+    selectCurrency(tree, "฿ THB");
+    typeText(tree, "external-input-amount", "100");
+
+    expect(tree.root.findByProps({ testID: "external-rate-warning" })).toBeTruthy();
+
+    await pressAsync(tree, "external-save-expense");
+
+    expect(mockCreateExpense).not.toHaveBeenCalled();
+    expect(mockShowAlert).toHaveBeenCalledWith(t.errorTitle, t.noRateWarning("THB"));
+  });
 });

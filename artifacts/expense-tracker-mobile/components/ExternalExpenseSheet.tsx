@@ -304,6 +304,13 @@ export function ExternalExpenseSheet({
       showAlert(t.errorTitle, t.errorRate);
       return;
     }
+    // The chosen currency has no saved rate and the user hasn't entered one, so
+    // the rate is still the placeholder 1. Block the save rather than let the
+    // expense convert at a silent 1:1 and corrupt the trip totals.
+    if (noRateWarning) {
+      showAlert(t.errorTitle, t.noRateWarning(currency));
+      return;
+    }
 
     const payload = {
       activityId,

@@ -100,6 +100,7 @@ export default function ExternalExpenseModal({
   const [attachments, setAttachments] = useState<AttItem[]>([]);
   const [uploading, setUploading] = useState(false);
   const [scanning, setScanning] = useState(false);
+  const [noRateWarning, setNoRateWarning] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const attachInputRef = useRef<HTMLInputElement>(null);
@@ -140,13 +141,25 @@ export default function ExternalExpenseModal({
       setRemark("");
       setAttachments([]);
     }
+    setNoRateWarning(false);
   }, [open, expense]);
 
   function applyCurrency(next: string) {
     setCurrency(next);
     const r = rateMap.get(next);
-    if (r != null && r > 0) setExchangeRate(String(r));
-    else if (next === "LAK") setExchangeRate("1");
+    if (r != null && r > 0) {
+      setExchangeRate(String(r));
+      setNoRateWarning(false);
+    } else if (next === "LAK") {
+      setExchangeRate("1");
+      setNoRateWarning(false);
+    } else {
+      // No saved rate for this currency. Fall back to a placeholder of 1 and
+      // raise the warning so save is blocked until the user enters a real rate
+      // — never let a foreign expense silently convert at 1:1.
+      setExchangeRate("1");
+      setNoRateWarning(true);
+    }
   }
 
   const amountLak = useMemo(() => {
@@ -253,6 +266,13 @@ export default function ExternalExpenseModal({
     const rate = parseFloat(exchangeRate);
     if (!(rate > 0)) {
       toast({ variant: "destructive", title: "ອັດຕາແລກປ່ຽນບໍ່ຖືກຕ້ອງ" });
+      return;
+    }
+    if (noRateWarning) {
+      toast({
+        variant: "destructive",
+        title: `ບໍ່ມີອັດຕາ ${currency} — ກະລຸນາໃສ່ອັດຕາເອງ`,
+      });
       return;
     }
 
@@ -448,11 +468,20 @@ export default function ExternalExpenseModal({
                 id="ext-rate"
                 data-testid="input-external-rate"
                 value={exchangeRate}
-                onChange={(e) =>
-                  setExchangeRate(e.target.value.replace(/[^0-9.]/g, ""))
-                }
+                onChange={(e) => {
+                  setExchangeRate(e.target.value.replace(/[^0-9.]/g, ""));
+                  setNoRateWarning(false);
+                }}
                 inputMode="decimal"
               />
+              {noRateWarning && (
+                <p
+                  data-testid="text-external-rate-warning"
+                  className="text-xs text-destructive"
+                >
+                  ບໍ່ມີອັດຕາ {currency} — ກະລຸນາໃສ່ອັດຕາເອງ
+                </p>
+              )}
             </div>
           )}
 
