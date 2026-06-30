@@ -412,6 +412,13 @@ export default function ExternalExpenseModal({
             </button>
           </div>
 
+          <p
+            data-testid="text-external-attach-hint"
+            className="text-center text-[11px] text-muted-foreground"
+          >
+            {t.external.attachmentsHint(attachments.length, MAX_ATTACHMENTS)}
+          </p>
+
           {(uploading || scanning) && (
             <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
               <span className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
