@@ -2,6 +2,7 @@ import { Link } from "wouter";
 import { useListExternalTrips } from "@workspace/api-client-react";
 import { Plane, Plus, Calendar, MapPin } from "lucide-react";
 import { useI18n } from "@/i18n";
+import { getFlagEmoji, getCountryCodePreview } from "@/constants/destinations";
 
 function fmtLak(n: number): string {
   return `₭${Math.round(n).toLocaleString("en")}`;
@@ -78,6 +79,7 @@ export default function ExternalTripsList() {
                   {trip.destination && (
                     <div className="flex items-center gap-1.5">
                       <MapPin className="h-3.5 w-3.5" />
+                      <span>{getFlagEmoji(getCountryCodePreview(trip.destination))}</span>
                       {trip.destination}
                     </div>
                   )}

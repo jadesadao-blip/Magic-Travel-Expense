@@ -139,7 +139,7 @@ function selectDestination(tree: ReactTestRenderer, label: string) {
     }
   });
   if (!item) throw new Error(`Destination item not found: ${label}`);
-  act(() => item.props.onPress());
+  act(() => (item.props.onPress as () => void)());
 }
 
 // ── chip-test helpers ─────────────────────────────────────────────────────────

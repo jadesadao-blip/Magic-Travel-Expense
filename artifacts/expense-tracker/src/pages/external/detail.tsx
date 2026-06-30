@@ -18,6 +18,7 @@ import ExternalShareDialog from "@/components/ExternalShareDialog";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { useI18n } from "@/i18n";
+import { getFlagEmoji, getCountryCodePreview } from "@/constants/destinations";
 import {
   Dialog,
   DialogContent,
@@ -323,6 +324,7 @@ export default function ExternalTripDetail() {
             {trip.destination && (
               <span className="flex items-center gap-1.5">
                 <MapPin className="h-3.5 w-3.5" />
+                <span>{getFlagEmoji(getCountryCodePreview(trip.destination))}</span>
                 {trip.destination}
               </span>
             )}

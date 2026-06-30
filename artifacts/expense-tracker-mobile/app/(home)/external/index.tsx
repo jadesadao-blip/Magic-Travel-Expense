@@ -17,6 +17,29 @@ import { useColors } from "@/hooks/useColors";
 import { parseLocalDate } from "@/utils/date";
 import { useI18n } from "@/i18n";
 
+const DESTINATION_EMOJI: Record<string, string> = {
+  "ກຳປູເຈຍ (Cambodia)": "🇰🇭",
+  "ໄທ (Thailand)": "🇹🇭",
+  "ຫວຽດນາມ (Vietnam)": "🇻🇳",
+  "ມຽນມາ (Myanmar)": "🇲🇲",
+  "ຈີນ/ຮົງກົງ (China/HK)": "🇨🇳",
+  "ມາເລເຊຍ/ອິນໂດ (Malaysia/Indonesia)": "🇲🇾",
+  "ສິງກະໂປ (Singapore)": "🇸🇬",
+  "ອິນເດຍ (India)": "🇮🇳",
+  "ຍີ່ປຸ່ນ (Japan)": "🇯🇵",
+  "ເກົາຫຼີໃຕ້ (South Korea)": "🇰🇷",
+  "ອາເມລິກາ (America)": "🇺🇸",
+  "ອົດສະຕຣາລີ/NZ (Australia/NZ)": "🇦🇺",
+  "ຢູໂລບ (Europe)": "🇪🇺",
+  "ລັດເຊຍ (Russia)": "🇷🇺",
+  "ອັງກິດ (United Kingdom)": "🇬🇧",
+  "ສະຫະລັດອາລັບເອມິເລດ (UAE)": "🇦🇪",
+};
+
+function getDestinationEmoji(destination: string): string {
+  return DESTINATION_EMOJI[destination] ?? "";
+}
+
 function fmtLak(n: number): string {
   return `₭${Math.round(n).toLocaleString("en-US")}`;
 }
@@ -119,7 +142,11 @@ export default function ExternalTripsList() {
               {item.destination ? (
                 <View style={s.metaRow}>
                   <Feather name="map-pin" size={13} color={colors.mutedForeground} />
-                  <Text style={s.metaText}>{item.destination}</Text>
+                  <Text style={s.metaText}>
+                    {getDestinationEmoji(item.destination)
+                      ? `${getDestinationEmoji(item.destination)} ${item.destination}`
+                      : item.destination}
+                  </Text>
                 </View>
               ) : null}
               <View style={s.metaRow}>

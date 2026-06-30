@@ -5,7 +5,7 @@ import {
   useCreateExternalTrip,
   getListExternalTripsQueryKey,
 } from "@workspace/api-client-react";
-import { DESTINATION_LIST, getCountryCodePreview, getFlagEmoji } from "@/constants/destinations";
+import { DESTINATION_LIST, getCountryCodePreview } from "@/constants/destinations";
 import type { ComponentType } from "react";
 import KH from "country-flag-icons/react/3x2/KH";
 import TH from "country-flag-icons/react/3x2/TH";
