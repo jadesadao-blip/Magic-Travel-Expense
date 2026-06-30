@@ -364,6 +364,10 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
       showAlert(addExpense.errorTitle, addExpense.occupantsRequired);
       return;
     }
+    if (currency !== trip.baseCurrency && liveRate === null) {
+      showAlert(addExpense.noRateTitle, addExpense.noRateDesc(currency));
+      return;
+    }
 
     try {
       let budgetWarning: { categoryName: string; allocatedLak: number; actualLak: number; overagePercent: number } | undefined;
@@ -402,7 +406,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
             description: description.trim(),
             amountPaid: Number(amount),
             currency,
-            exchangeRate: 1,
+            exchangeRate: currency === trip.baseCurrency ? 1 : (liveRate ?? 1),
             expenseDate,
             categoryId: categoryId ?? null,
             isNoBill,
@@ -455,6 +459,8 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
             addExpense.duplicateMessage
           );
         }
+      } else if (status === 422) {
+        showAlert(addExpense.noRateTitle, addExpense.noRateDesc(currency));
       } else if (err instanceof TypeError || status == null) {
         showAlert(
           addExpense.offlineTitle,
@@ -866,7 +872,12 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
                   · {secondsAgo < 5 ? addExpense.justNow : addExpense.secondsAgo(secondsAgo)}
                 </Text>
               </>
-            ) : null}
+            ) : (
+              <View style={s.noRateWarning} testID="no-rate-warning">
+                <Feather name="alert-triangle" size={12} color={colors.destructive} />
+                <Text style={s.noRateWarningText}>{addExpense.noRateDesc(currency)}</Text>
+              </View>
+            )}
           </View>
         )}
 
@@ -1160,6 +1171,18 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontFamily: "NotoSansLao_400Regular",
       fontSize: 11,
       color: colors.mutedForeground,
+    },
+    noRateWarning: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 5,
+      flex: 1,
+    },
+    noRateWarningText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.destructive,
+      flex: 1,
     },
     currencyChip: {
       paddingHorizontal: 10,

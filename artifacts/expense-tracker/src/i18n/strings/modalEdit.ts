@@ -37,6 +37,9 @@ export const modalEditLo = {
   advanceCashNeedsSub: "ລາຍຈ່າຍເງິນແຮຕ້ອງລະບຸໝວດໝູ່ຍ່ອຍ.",
   selectOccupants: "ກະລຸນາເລືອກຜູ້ພັກ",
   selectOccupantsDesc: "ກະລຸນາລະບຸວ່າໃຜພັກຢູ່ຫ້ອງນີ້.",
+  noRateTitle: "ບໍ່ມີອັດຕາແລກປ່ຽນ",
+  noRateDesc: (currency: string) =>
+    `ການເດີນທາງນີ້ຍັງບໍ່ໄດ້ຕັ້ງອັດຕາ ${currency} — ກະລຸນາເພີ່ມກ່ອນ`,
 
   // UI labels
   scannedBadge: "ໃບບິນທີ່ສະແກນ",
@@ -151,6 +154,9 @@ export const modalEditEn: ModalEditStrings = {
   advanceCashNeedsSub: "Advance cash expenses require a sub-category.",
   selectOccupants: "Please select occupants",
   selectOccupantsDesc: "Please specify who stays in this room.",
+  noRateTitle: "No exchange rate",
+  noRateDesc: (currency: string) =>
+    `This trip has no exchange rate for ${currency} — add one first`,
 
   scannedBadge: "Scanned receipt",
   removeFile: "Remove file",

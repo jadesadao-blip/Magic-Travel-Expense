@@ -105,6 +105,9 @@ export const modalExpenseLo = {
   selectOccupantDesc: "ກະລຸນາລະບຸວ່າໃຜພັກຢູ່ຫ້ອງນີ້.",
   enterRemarkTitle: "ກະລຸນາປ້ອນໝາຍເຫດ",
   enterRemarkDesc: "ໂໝດບໍ່ມີໃບບິນຕ້ອງລະບຸໝາຍເຫດ.",
+  noRateTitle: "ບໍ່ມີອັດຕາແລກປ່ຽນ",
+  noRateDesc: (currency: string) =>
+    `ການເດີນທາງນີ້ຍັງບໍ່ໄດ້ຕັ້ງອັດຕາ ${currency} — ກະລຸນາເພີ່ມກ່ອນ`,
 };
 export type ModalExpenseStrings = typeof modalExpenseLo;
 export const modalExpenseEn: ModalExpenseStrings = {
@@ -199,4 +202,7 @@ export const modalExpenseEn: ModalExpenseStrings = {
   selectOccupantDesc: "Please specify who is staying in this room.",
   enterRemarkTitle: "Please enter a remark",
   enterRemarkDesc: "No-receipt mode requires a remark.",
+  noRateTitle: "No exchange rate",
+  noRateDesc: (currency: string) =>
+    `This trip has no exchange rate for ${currency} — add one first`,
 };

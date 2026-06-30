@@ -53,6 +53,9 @@ export const addExpenseLo = {
   noParticipants: "ບໍ່ມີຜູ້ເຂົ້າຮ່ວມ",
   remarkLabel: "ໝາຍເຫດ",
   remarkPlaceholder: "ໝາຍເຫດເພີ່ມເຕີມ (ຖ້າມີ)",
+  noRateTitle: "ບໍ່ພົບອັດຕາແລກປ່ຽນ",
+  noRateDesc: (currency: string) =>
+    `ໂຫຼດອັດຕາ ${currency} ບໍ່ໄດ້ — ກະລຸນາລໍຖ້າສັກຄູ່ ຫຼື ລອງໃໝ່`,
 };
 
 export type AddExpenseStrings = typeof addExpenseLo;
@@ -111,6 +114,9 @@ export const addExpenseEn: AddExpenseStrings = {
   noParticipants: "No participants",
   remarkLabel: "Note",
   remarkPlaceholder: "Additional note (optional)",
+  noRateTitle: "Exchange rate unavailable",
+  noRateDesc: (currency: string) =>
+    `Couldn't load a rate for ${currency} — please wait a moment or try again`,
 };
 
 /** Backward-compatible default export (Lao). */

@@ -434,7 +434,7 @@ describe("ExpenseEntryModal save validation", () => {
 });
 
 describe("ExpenseEntryModal scan-to-save", () => {
-  it("uses exchangeRate 1 and uppercases the currency when the scanned currency is unknown to the trip", async () => {
+  it("blocks save and shows a no-rate warning when the scanned currency is unknown to the trip", async () => {
     const user = userEvent.setup();
     mocks.scanFn.mockResolvedValueOnce({
       amount: 150,
@@ -450,19 +450,17 @@ describe("ExpenseEntryModal scan-to-save", () => {
       expect(screen.getByTestId("input-amount")).toHaveValue("150");
     });
 
+    // Inline warning should be visible before the user even tries to save.
+    expect(screen.getByTestId("no-rate-warning")).toBeInTheDocument();
+
     await user.click(screen.getByTestId("button-save-expense"));
 
-    expect(mocks.createFn).toHaveBeenCalledTimes(1);
-    expect(mocks.createFn).toHaveBeenCalledWith(
-      expect.objectContaining({
-        tripId: 1,
-        data: expect.objectContaining({
-          description: "US Store",
-          amountPaid: 150,
-          currency: "USD",
-          exchangeRate: 1,
-        }),
-      }),
+    // Save is blocked — no API call should be made.
+    expect(mocks.createFn).not.toHaveBeenCalled();
+
+    // A destructive toast should explain why.
+    expect(mocks.toastFn).toHaveBeenCalledWith(
+      expect.objectContaining({ variant: "destructive" }),
     );
   });
 

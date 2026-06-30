@@ -245,6 +245,10 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
           }
           return;
         }
+        if (status === 422) {
+          toast({ variant: "destructive", title: t.modalExpense.noRateTitle, description: t.modalExpense.noRateDesc(currency) });
+          return;
+        }
         if (err instanceof TypeError || status == null) {
           toast({ variant: "destructive", title: t.common.offlineTitle, description: t.common.offlineHint });
           return;
@@ -408,6 +412,8 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
       setUploading(false);
     }
   }
+
+  const noRateForCurrency = currency !== "LAK" && !currencyRates.has(currency);
 
   const amountLak = useMemo(() => {
     const paid = parseFloat(amountPaid) || 0;
@@ -582,6 +588,10 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
     }
     if (mode === "nobill" && !remark.trim()) {
       toast({ variant: "destructive", title: t.modalExpense.enterRemarkTitle, description: t.modalExpense.enterRemarkDesc });
+      return;
+    }
+    if (noRateForCurrency) {
+      toast({ variant: "destructive", title: t.modalExpense.noRateTitle, description: t.modalExpense.noRateDesc(currency) });
       return;
     }
 
@@ -1213,6 +1223,17 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
                   </div>
                 </div>
               </div>
+
+              {/* Warning: no derivable exchange rate for the selected currency */}
+              {noRateForCurrency && (
+                <div
+                  className="flex items-start gap-2 px-3 py-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs"
+                  data-testid="no-rate-warning"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <span>{t.modalExpense.noRateDesc(currency)}</span>
+                </div>
+              )}
 
               {/* Advance Cash balance — only shown when the selected category is
                   the advance-cash reserve and the trip has reserve allocation. */}

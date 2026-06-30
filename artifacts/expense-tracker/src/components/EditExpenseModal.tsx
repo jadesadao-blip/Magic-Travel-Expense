@@ -287,6 +287,10 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
           }
           return;
         }
+        if (status === 422) {
+          toast({ variant: "destructive", title: t.modalEdit.noRateTitle, description: t.modalEdit.noRateDesc(currency) });
+          return;
+        }
         if (err instanceof TypeError || status == null) {
           toast({ variant: "destructive", title: t.common.offlineTitle, description: t.common.offlineHint });
           return;
@@ -428,6 +432,8 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
     if (!first) return;
     await runScan(first.attachment.fileUrl);
   }
+
+  const noRateForCurrency = currency !== "LAK" && !currencyRates.has(currency);
 
   const amountLak = useMemo(() => {
     const paid = parseFloat(amountPaid) || 0;
@@ -580,6 +586,10 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
     }
     if (isAccommodationSelected && roomOccupants.length === 0) {
       toast({ variant: "destructive", title: t.modalEdit.selectOccupants, description: t.modalEdit.selectOccupantsDesc });
+      return;
+    }
+    if (noRateForCurrency) {
+      toast({ variant: "destructive", title: t.modalEdit.noRateTitle, description: t.modalEdit.noRateDesc(currency) });
       return;
     }
 
@@ -1349,6 +1359,17 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                     className="expense-modal-input"
                     data-testid="input-rate"
                   />
+                </div>
+              )}
+
+              {/* Warning: no derivable exchange rate for the selected currency */}
+              {noRateForCurrency && (
+                <div
+                  className="flex items-start gap-2 px-3 py-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs"
+                  data-testid="no-rate-warning"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <span>{t.modalEdit.noRateDesc(currency)}</span>
                 </div>
               )}
 
