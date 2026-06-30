@@ -39,6 +39,7 @@ import AdvancesPage from "@/pages/advances";
 import BatchExportPage from "@/pages/batch-export";
 import FinanceExportPage from "@/pages/finance/export";
 import PrivacyPolicy from "@/pages/privacy";
+import LandingPage from "@/pages/landing";
 
 // ---------------------------------------------------------------------------
 // Dev-only components
@@ -314,7 +315,7 @@ function HomeRedirect() {
         <Redirect to="/dashboard" />
       </Show>
       <Show when="signed-out">
-        <Redirect to="/sign-in" />
+        <LandingPage />
       </Show>
     </>
   );
