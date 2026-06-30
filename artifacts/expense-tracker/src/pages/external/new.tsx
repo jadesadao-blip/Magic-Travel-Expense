@@ -269,8 +269,13 @@ export default function ExternalTripNew() {
       await qc.invalidateQueries({ queryKey: getListExternalTripsQueryKey() });
       toast({ title: t.external.createSuccess });
       setLocation(`/external/trips/${res.id}`);
-    } catch {
-      toast({ variant: "destructive", title: t.external.createFail });
+    } catch (err: unknown) {
+      const serverMsg = (err as { data?: { error?: string } } | null)?.data?.error;
+      toast({
+        variant: "destructive",
+        title: t.external.createFail,
+        ...(serverMsg ? { description: serverMsg } : {}),
+      });
     }
   }
 

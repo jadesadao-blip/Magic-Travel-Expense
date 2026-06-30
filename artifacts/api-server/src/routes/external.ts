@@ -313,7 +313,14 @@ router.post(
         { err, body: req.body, userId: req.appUser?.id },
         "POST /api/external/trips failed",
       );
-      res.status(500).json({ error: "Could not create trip" });
+
+      const pgCode = (err as { code?: string })?.code;
+      const userMessage =
+        pgCode === "23505"
+          ? "A trip with this destination and date already exists — please try a different destination or travel date."
+          : "Could not create trip. Please try again or contact support if the problem persists.";
+
+      res.status(500).json({ error: userMessage });
     }
   },
 );
