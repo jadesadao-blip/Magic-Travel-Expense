@@ -129,6 +129,7 @@ function makeTripData(expenses: Array<{ id: number; currency: string }>) {
       actualTotal: 4_000_000,
       byActivity: [],
       byCategory: [],
+      currencyTotals: [],
     },
   };
 }

@@ -445,6 +445,21 @@ export default function ExternalTripDetail() {
 
   const tripLength = diffDays(trip.endDate, trip.startDate) + 1;
 
+  // Per-activity foreign-currency totals derived from already-fetched expenses.
+  // Map: activityId -> [{currency, amount}] (non-LAK only, sorted by currency).
+  const activityCurrencyTotals = new Map<number, { currency: string; amount: number }[]>();
+  for (const e of expenses) {
+    if (e.activityId == null || e.currency === "LAK") continue;
+    const list = activityCurrencyTotals.get(e.activityId) ?? [];
+    const found = list.find((c) => c.currency === e.currency);
+    if (found) {
+      found.amount += e.amountPaid;
+    } else {
+      list.push({ currency: e.currency, amount: e.amountPaid });
+    }
+    activityCurrencyTotals.set(e.activityId, list);
+  }
+
   function ActivityRow({ a }: { a: ExternalActivity }) {
     const isEditing = editingActivityId === a.id;
     const actOver = a.plannedAmount != null && a.actualLak > a.plannedAmount;
@@ -535,6 +550,18 @@ export default function ExternalTripDetail() {
                     </span>
                   )}
                 </p>
+                {(activityCurrencyTotals.get(a.id) ?? []).length > 0 && (
+                  <div className="flex flex-wrap gap-1 mt-1">
+                    {(activityCurrencyTotals.get(a.id) ?? []).map((c) => (
+                      <span
+                        key={c.currency}
+                        className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"
+                      >
+                        {fmtForeignAmount(c.currency, c.amount)}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
               {canEdit && (
                 <>

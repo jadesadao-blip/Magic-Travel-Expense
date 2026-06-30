@@ -420,6 +420,21 @@ export default function ExternalTripDetail() {
   const tripEnd = trip.endDate.includes("T") ? trip.endDate.split("T")[0] : trip.endDate;
   const tripLength = diffDays(tripEnd, tripStart) + 1;
 
+  // Per-activity foreign-currency totals derived from already-fetched expenses.
+  // Map: activityId -> [{currency, amount}] (non-LAK only).
+  const activityCurrencyTotals = new Map<number, { currency: string; amount: number }[]>();
+  for (const e of expenses) {
+    if (e.activityId == null || e.currency === "LAK") continue;
+    const list = activityCurrencyTotals.get(e.activityId) ?? [];
+    const found = list.find((c) => c.currency === e.currency);
+    if (found) {
+      found.amount += e.amountPaid;
+    } else {
+      list.push({ currency: e.currency, amount: e.amountPaid });
+    }
+    activityCurrencyTotals.set(e.activityId, list);
+  }
+
   // Group expenses by day relative to trip start
   interface ExpenseGroup {
     label: string;
@@ -562,6 +577,17 @@ export default function ExternalTripDetail() {
                   {t.actualLabel}: {fmtLak(a.actualLak)}
                   {actOver ? ` · ${t.overBudget}` : ""}
                 </Text>
+                {(activityCurrencyTotals.get(a.id) ?? []).length > 0 && (
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 4 }}>
+                    {(activityCurrencyTotals.get(a.id) ?? []).map((c) => (
+                      <View key={c.currency} style={s.currencyChip}>
+                        <Text style={s.currencyChipText}>
+                          {fmtForeignAmount(c.currency, c.amount)}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
               </View>
               {canEdit && (
                 <>

@@ -152,6 +152,7 @@ function currentTripData() {
       actualTotal: 4_000_000,
       byActivity: [],
       byCategory: [],
+      currencyTotals: [],
     },
   };
 }
