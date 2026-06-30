@@ -26,10 +26,12 @@ jest.mock("@workspace/api-client-react", () => ({
   customFetch: jest.fn(),
   useCreateExchangeLog: () => ({ mutateAsync: jest.fn(), isPending: false }),
   useUpdateExchangeLog: () => ({ mutateAsync: jest.fn(), isPending: false }),
+  useUpdateCurrentUser: () => ({ mutateAsync: jest.fn() }),
   useRequestUploadUrl: () => ({ mutateAsync: jest.fn() }),
   useGetStorageObject: () => ({ data: null }),
   getGetStorageObjectQueryKey: () => ["storage-object"],
   getListExchangeLogsQueryKey: (id: number) => ["exchange-logs", id],
+  getGetCurrentUserQueryKey: () => ["current-user"],
 }));
 
 jest.mock("@tanstack/react-query", () => ({

@@ -355,7 +355,7 @@ export const externalEn: ExternalStrings = {
   deleteTripConfirmTitle: "Delete trip?",
   deleteTripConfirmDesc: (name: string) => `You are about to delete "${name}". This cannot be undone.`,
   deleteTripSuccess: "Trip deleted successfully",
-  deleteTripStatusError: "ບໍ່ສາມາດລຶບແຜນທີ່ຢູ່ໃນຂະບວນການ",
+  deleteTripStatusError: "Cannot delete a trip that is in progress",
   deleteTripError: "Could not delete trip",
 };
 

@@ -156,10 +156,6 @@ const SHARED_LEAF_ALLOWLIST: readonly LeafAllowlistEntry[] = [
     reason: "Identifier key used as a lookup code in the API — not a display string, intentionally the same in both locales.",
   },
   {
-    path: "external.splitByDay",
-    reason: "Bilingual label intentionally shows both scripts side-by-side (Lao / English) in both locales — the mixed-script format is the display value itself.",
-  },
-  {
     path: "tripDetail.usdLabel",
     reason: "Currency symbol + ISO code — not translated by convention.",
   },
