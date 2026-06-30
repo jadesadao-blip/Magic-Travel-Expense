@@ -114,6 +114,7 @@ export const CreateExternalTripBody = zod.object({
   destination: zod.string().nullish(),
   startDate: zod.string().min(1),
   endDate: zod.string().min(1),
+  baseCurrency: zod.string().optional(),
   exchangeRates: zod.array(ExternalExchangeRate).optional(),
   activities: zod.array(ExternalActivityInput).optional(),
 });

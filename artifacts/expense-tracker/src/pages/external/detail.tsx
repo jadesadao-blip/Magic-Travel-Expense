@@ -415,6 +415,57 @@ export default function ExternalTripDetail() {
   const canEdit = trip.permission !== "VIEW";
   const isOwner = trip.isOwner;
 
+  // When the plan's budget is in a foreign currency, show amounts in that
+  // currency first with the kip (₭) equivalent underneath. All amounts are
+  // stored in LAK, so we divide by the base-currency rate for display.
+  const isForeignBase = trip.baseCurrency !== "LAK";
+  const baseRate = isForeignBase
+    ? (trip.exchangeRates.find((r) => r.currency === trip.baseCurrency)?.rate ?? null)
+    : null;
+  const showBase = isForeignBase && baseRate != null && baseRate > 0;
+
+  /** Inline "USD 200 (≈ ₭3,300,000)" when a foreign base currency applies, else "₭…". */
+  function fmtMoneyInline(lak: number): string {
+    if (showBase && baseRate) {
+      return `${fmtForeignAmount(trip.baseCurrency, lak / baseRate)} (${t.external.approxKip(
+        Math.round(lak).toLocaleString("en"),
+      )})`;
+    }
+    return fmtLak(lak);
+  }
+
+  /** Stacked total: foreign value (bold) with kip equivalent below, or kip only. */
+  function MoneyStacked({
+    lak,
+    testId,
+    over = false,
+  }: {
+    lak: number;
+    testId: string;
+    over?: boolean;
+  }) {
+    if (showBase && baseRate) {
+      return (
+        <>
+          <p data-testid={testId} className={`text-xl font-bold ${over ? "text-destructive" : ""}`}>
+            {fmtForeignAmount(trip.baseCurrency, lak / baseRate)}
+          </p>
+          <p
+            data-testid={`${testId}-kip`}
+            className="text-xs font-normal text-muted-foreground"
+          >
+            {t.external.approxKip(Math.round(lak).toLocaleString("en"))}
+          </p>
+        </>
+      );
+    }
+    return (
+      <p data-testid={testId} className={`text-xl font-bold ${over ? "text-destructive" : ""}`}>
+        {fmtLak(lak)}
+      </p>
+    );
+  }
+
   // Group activities by dayNumber for day-split display
   const hasDaySplit = activities.some((a) => a.dayNumber != null);
   const generalActivities: ExternalActivity[] = [];
@@ -580,9 +631,9 @@ export default function ExternalTripDetail() {
                 <p className="text-xs text-muted-foreground">
                   {t.external.planLabel}{" "}
                   {a.plannedAmount != null
-                    ? fmtLak(a.plannedAmount)
+                    ? fmtMoneyInline(a.plannedAmount)
                     : "—"}{" "}
-                  · {t.external.actualLabel} {fmtLak(a.actualLak)}
+                  · {t.external.actualLabel} {fmtMoneyInline(a.actualLak)}
                   {actOver && (
                     <span className="ml-1 text-destructive font-medium">
                       {t.external.overBudget}
@@ -785,24 +836,15 @@ export default function ExternalTripDetail() {
         <div className="flex items-center justify-between">
           <div>
             <p className="text-xs text-muted-foreground">{t.external.colPlanned}</p>
-            <p data-testid="text-planned-total" className="text-xl font-bold">
-              {fmtLak(summary.plannedTotal)}
-            </p>
+            <MoneyStacked lak={summary.plannedTotal} testId="text-planned-total" />
           </div>
           <div className="text-right">
             <p className="text-xs text-muted-foreground">{t.external.colActual}</p>
-            <p data-testid="text-actual-total" className="text-xl font-bold">
-              {fmtLak(summary.actualTotal)}
-            </p>
+            <MoneyStacked lak={summary.actualTotal} testId="text-actual-total" />
           </div>
           <div className="text-right">
             <p className="text-xs text-muted-foreground">{t.external.remaining}</p>
-            <p
-              data-testid="text-remaining-total"
-              className={`text-xl font-bold ${overallOver ? "text-destructive" : ""}`}
-            >
-              {fmtLak(remaining)}
-            </p>
+            <MoneyStacked lak={remaining} testId="text-remaining-total" over={overallOver} />
           </div>
         </div>
         {summary.plannedTotal > 0 && (
@@ -817,7 +859,7 @@ export default function ExternalTripDetail() {
                 </span>
               )}
               <span className={overallOver ? "text-destructive" : ""}>
-                {overallOver ? `+${fmtLak(summary.actualTotal - summary.plannedTotal)}` : ""}
+                {overallOver ? `+${fmtMoneyInline(summary.actualTotal - summary.plannedTotal)}` : ""}
               </span>
             </div>
           </div>

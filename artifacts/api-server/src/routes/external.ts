@@ -284,7 +284,7 @@ router.post(
               projectCode,
               startDate: toDateOnly(data.startDate),
               endDate: toDateOnly(data.endDate),
-              baseCurrency: "LAK",
+              baseCurrency: data.baseCurrency ?? "LAK",
               // External trips are immediately active: no draft/approval lifecycle.
               status: "ACTIVE",
               exchangeRates: rates,

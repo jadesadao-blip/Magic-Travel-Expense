@@ -35,7 +35,7 @@ export const externalLo = {
   activityNamePlaceholder: "ຊື່ກິດຈະກຳ",
   budgetPlaceholder: "ງົບ (₭)",
   budgetCurrencyLabel: "ສະກຸນເງິນຂອງງົບປະມານ",
-  budgetCurrencyHint: "ງົບຈະຖືກແປງເປັນກີບ (₭) ຕາມອັດຕານີ້; ຍອດລວມສະແດງເປັນກີບ",
+  budgetCurrencyHint: "ຍອດຈະສະແດງເປັນສະກຸນທີ່ເລືອກ ພ້ອມທຽບເທົ່າເປັນກີບ (₭) ຕາມອັດຕານີ້",
   rateFromLog: (date: string) => `ຈາກ: ${date}`,
   activitySuggestionsLabel: "ແນະນຳ",
   activitySuggestions: [
@@ -225,7 +225,7 @@ export const externalEn: ExternalStrings = {
   activityNamePlaceholder: "Activity name",
   budgetPlaceholder: "Budget (₭)",
   budgetCurrencyLabel: "Budget currency",
-  budgetCurrencyHint: "Budgets are converted to Kip (₭) at this rate; totals are shown in Kip",
+  budgetCurrencyHint: "Amounts are shown in the selected currency with the Kip (₭) equivalent at this rate",
   rateFromLog: (date: string) => `From log: ${date}`,
   activitySuggestionsLabel: "Suggestions",
   activitySuggestions: [

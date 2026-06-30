@@ -958,6 +958,7 @@ export interface CreateExternalTripBody {
   destination?: string | null;
   startDate: string;
   endDate: string;
+  baseCurrency?: string;
   exchangeRates?: ExternalExchangeRate[];
   activities?: ExternalActivityInput[];
 }

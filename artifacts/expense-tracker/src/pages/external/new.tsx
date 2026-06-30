@@ -275,6 +275,8 @@ export default function ExternalTripNew() {
         };
       });
 
+    const sendRate = isForeign && Number.isFinite(rateNum) && rateNum > 0;
+
     try {
       const res = await createTrip.mutateAsync({
         data: {
@@ -282,8 +284,11 @@ export default function ExternalTripNew() {
           destination: destination || null,
           startDate,
           endDate,
+          // Only mark a foreign base currency when we also have a valid rate to
+          // store, so the plan always has a displayable kip equivalent.
+          ...(sendRate ? { baseCurrency: budgetCurrency } : {}),
           activities: cleanActivities,
-          ...(isForeign && hasBudgets
+          ...(sendRate
             ? { exchangeRates: [{ currency: budgetCurrency, rate: rateNum }] }
             : {}),
         },
