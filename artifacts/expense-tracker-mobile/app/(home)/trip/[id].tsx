@@ -166,6 +166,19 @@ function formatAmountDecimals(amount: number, currency: string): string {
   });
 }
 
+// Format a foreign-currency amount with its symbol, mirroring the web
+// timeline (getCurrencySymbol + fixed decimals). Falls back to appending the
+// ISO code when there is no dedicated symbol.
+function fmtFcy(val: number, currency: string): string {
+  const sym = getCurrencySymbol(currency);
+  const decimals = ["LAK", "VND", "KRW", "JPY"].includes(currency) ? 0 : 2;
+  const num = val.toLocaleString("en-US", {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+  return sym !== currency ? `${sym}${num}` : `${num} ${currency}`;
+}
+
 function SettlementBanner({
   settlement,
   currency,
@@ -395,6 +408,8 @@ function ExpenseRow({
   isOverBudget,
   isStranded,
   participants,
+  planCurrency,
+  lakToPlan,
 }: {
   expense: Expense;
   onPress: () => void;
@@ -407,6 +422,8 @@ function ExpenseRow({
   isOverBudget?: boolean;
   isStranded?: boolean;
   participants?: TripParticipant[];
+  planCurrency?: string | null;
+  lakToPlan?: (lak: number) => number;
 }) {
   const colors = useColors();
   const tripDetail = useI18n().t.tripDetail;
@@ -652,14 +669,34 @@ function ExpenseRow({
         </Pressable>
       )}
       <View>
-        <Text
-          style={s.amount}
-          testID={expense.currency === "LAK" ? `expense-amount-lak-${expense.id}` : undefined}
-        >
-          {formatAmount(expense.amountPaid, expense.currency)}
-        </Text>
-        {expense.currency !== "LAK" && (
-          <Text testID={`expense-amount-lak-${expense.id}`} style={s.lak}>{formatLak(expense.amountLak)}</Text>
+        {expense.currency !== "LAK" && planCurrency && planCurrency !== expense.currency ? (
+          // Third-currency expense on a foreign-base trip (paid currency ≠ base
+          // ≠ LAK): show the base-currency equivalent as the headline so the row
+          // matches the plan totals, with the amount actually paid as small
+          // metadata and the kip equivalent below (mirrors the web timeline).
+          <>
+            <Text style={s.amount}>
+              {fmtFcy((lakToPlan ?? ((v: number) => v))(expense.amountLak), planCurrency)} {planCurrency}
+            </Text>
+            <Text testID={`expense-amount-paid-${expense.id}`} style={s.lak}>
+              {fmtFcy(expense.amountPaid, expense.currency)} {expense.currency}
+            </Text>
+            <Text testID={`expense-amount-lak-${expense.id}`} style={s.lak}>
+              ≈ {formatLak(expense.amountLak)}
+            </Text>
+          </>
+        ) : (
+          <>
+            <Text
+              style={s.amount}
+              testID={expense.currency === "LAK" ? `expense-amount-lak-${expense.id}` : undefined}
+            >
+              {formatAmount(expense.amountPaid, expense.currency)}
+            </Text>
+            {expense.currency !== "LAK" && (
+              <Text testID={`expense-amount-lak-${expense.id}`} style={s.lak}>{formatLak(expense.amountLak)}</Text>
+            )}
+          </>
         )}
       </View>
     </Pressable>
@@ -1112,6 +1149,40 @@ export default function TripDetailScreen() {
       if (r.rate > 0) s.add(r.currency);
     });
     return s;
+  }, [trip]);
+
+  // Plan (display) currency for the trip: the dominant non-LAK budget currency
+  // with a usable exchange rate, mirroring the web timeline. Third-currency
+  // expenses (paid in a currency other than this base) surface the base-currency
+  // equivalent as the row headline via lakToPlan().
+  const { planCurEff, lakToPlan } = useMemo(() => {
+    const budgetByCurrency = (() => {
+      const m = new Map<string, { amount: number; amountLak: number }>();
+      (trip?.categories ?? []).forEach((c) => {
+        const prev = m.get(c.currency) ?? { amount: 0, amountLak: 0 };
+        m.set(c.currency, {
+          amount: prev.amount + c.allocatedAmount,
+          amountLak: prev.amountLak + c.allocatedAmountLak,
+        });
+      });
+      return Array.from(m.entries()).map(([currency, v]) => ({ currency, ...v }));
+    })();
+    const planCur = (() => {
+      const nonLak = budgetByCurrency.filter((b) => b.currency !== "LAK" && b.amountLak > 0);
+      if (nonLak.length === 0) return null;
+      return nonLak.reduce((a, b) => (b.amountLak > a.amountLak ? b : a)).currency;
+    })();
+    const planRate = (() => {
+      if (!planCur) return 0;
+      const tr = (trip?.exchangeRates ?? []).find((r) => r.currency === planCur)?.rate;
+      if (tr && tr > 0) return tr;
+      const b = budgetByCurrency.find((x) => x.currency === planCur);
+      return b && b.amount > 0 ? b.amountLak / b.amount : 0;
+    })();
+    return {
+      planCurEff: planRate > 0 ? planCur : null,
+      lakToPlan: (lak: number) => (planRate > 0 ? lak / planRate : 0),
+    };
   }, [trip]);
 
   const isLoading = tripLoading || timelineLoading;
@@ -1582,6 +1653,8 @@ export default function TripDetailScreen() {
                         isOverBudget={exp.categoryId != null && overBudgetCategoryIds.has(exp.categoryId)}
                         isStranded={exp.currency !== "LAK" && !tripRateSet.has(exp.currency)}
                         participants={trip?.participants ?? []}
+                        planCurrency={planCurEff}
+                        lakToPlan={lakToPlan}
                       />
                     ))}
                   </View>
