@@ -1211,6 +1211,14 @@ export default function TripDetailScreen() {
     ? colors.warning
     : colors.success;
 
+  // When the trip is planned in a foreign currency, the summary cards and day
+  // totals lead with the plan-currency figure (with a kip sub-line), mirroring
+  // the web summary cards. On a LAK-base trip these fall back to kip only.
+  const fmtPlan = (lak: number) =>
+    planCurEff ? `${fmtFcy(lakToPlan(lak), planCurEff)} ${planCurEff}` : formatLak(lak);
+  const fmtPlanCompact = (lak: number) =>
+    planCurEff ? `${fmtFcy(lakToPlan(lak), planCurEff)} ${planCurEff}` : formatLakCompact(lak);
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView
@@ -1244,11 +1252,17 @@ export default function TripDetailScreen() {
           <View style={s.summaryGrid}>
             <View style={s.summaryCell}>
               <Text style={s.overviewLabel}>{tripDetail.spent}</Text>
-              <Text testID="trip-total-lak" style={s.overviewSpent}>{formatLak(trip.totalSpent)}</Text>
+              <Text testID={planCurEff ? undefined : "trip-total-lak"} style={s.overviewSpent}>{fmtPlan(trip.totalSpent)}</Text>
+              {planCurEff ? (
+                <Text testID="trip-total-lak" style={s.overviewKipSub}>≈ {formatLak(trip.totalSpent)}</Text>
+              ) : null}
             </View>
             <View style={s.summaryCell}>
               <Text style={s.overviewLabel}>{tripDetail.budget}</Text>
-              <Text style={s.overviewBudget}>{formatLak(trip.totalBudget)}</Text>
+              <Text style={s.overviewBudget}>{fmtPlan(trip.totalBudget)}</Text>
+              {planCurEff ? (
+                <Text style={s.overviewKipSub}>≈ {formatLak(trip.totalBudget)}</Text>
+              ) : null}
             </View>
             <View style={s.summaryCell}>
               <Text style={s.overviewLabel}>{tripDetail.usage}</Text>
@@ -1274,9 +1288,14 @@ export default function TripDetailScreen() {
                 }}
               >
                 {isOver
-                  ? tripDetail.overByAmount(formatLakCompact(trip.totalSpent - trip.totalBudget))
-                  : tripDetail.remainingByAmount(formatLakCompact(trip.totalBudget - trip.totalSpent))}
+                  ? tripDetail.overByAmount(fmtPlanCompact(trip.totalSpent - trip.totalBudget))
+                  : tripDetail.remainingByAmount(fmtPlanCompact(trip.totalBudget - trip.totalSpent))}
               </Text>
+              {planCurEff ? (
+                <Text style={s.overviewKipSub}>
+                  ≈ {formatLakCompact(Math.abs(trip.totalBudget - trip.totalSpent))}
+                </Text>
+              ) : null}
             </View>
           </View>
           <View style={s.progressBg}>
@@ -1632,9 +1651,20 @@ export default function TripDetailScreen() {
                         <Text style={s.dayNum} testID={`timeline-day-label-${day.dayNumber}`}>{day.dayNumber === 0 ? tripDetail.advancePayment : tripDetail.dayLabel(day.dayNumber)}</Text>
                       </View>
                       <Text style={s.dayDate}>{formatLocalDate(day.date)}</Text>
-                      <Text style={s.dayTotal}>
-                        {formatLak(day.totalLak)}
-                      </Text>
+                      {planCurEff ? (
+                        <View style={s.dayTotalStack}>
+                          <Text style={s.dayTotal} testID={`timeline-day-total-${day.dayNumber}`}>
+                            {fmtPlan(day.totalLak)}
+                          </Text>
+                          <Text style={s.dayTotalKipSub} testID={`timeline-day-total-lak-${day.dayNumber}`}>
+                            ≈ {formatLak(day.totalLak)}
+                          </Text>
+                        </View>
+                      ) : (
+                        <Text style={s.dayTotal} testID={`timeline-day-total-${day.dayNumber}`}>
+                          {formatLak(day.totalLak)}
+                        </Text>
+                      )}
                     </View>
                     {day.expenses.map((exp) => (
                       <ExpenseRow
@@ -2142,6 +2172,12 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontSize: 22,
       color: colors.mutedForeground,
     },
+    overviewKipSub: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
+      marginTop: 2,
+    },
     progressBg: {
       height: 4,
       backgroundColor: colors.border,
@@ -2228,10 +2264,19 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       color: colors.mutedForeground,
       flex: 1,
     },
+    dayTotalStack: {
+      alignItems: "flex-end",
+    },
     dayTotal: {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 13,
       color: colors.foreground,
+    },
+    dayTotalKipSub: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 10,
+      color: colors.mutedForeground,
+      marginTop: 1,
     },
     dayBudgetRow: {
       flexDirection: "row",
