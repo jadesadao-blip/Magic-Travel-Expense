@@ -148,7 +148,7 @@ describe("trip reminder job — end-to-end against a real database", () => {
       [ownerId, "Trip Already Ended", participantsJson],
     );
     endTripId = endRes.rows[0].id;
-  }, 60_000);
+  }, 120_000);
 
   afterAll(async () => {
     // Close every pool against the disposable DB before dropping it, otherwise
@@ -164,7 +164,7 @@ describe("trip reminder job — end-to-end against a real database", () => {
     } finally {
       await adminClient.end();
     }
-  });
+  }, 60_000);
 
   async function countNotifications(): Promise<{ start: number; end: number }> {
     const startRes = await migrationPool.query<{ n: string }>(
