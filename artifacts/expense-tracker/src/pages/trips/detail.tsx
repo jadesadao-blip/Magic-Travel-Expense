@@ -2582,6 +2582,19 @@ export default function TripDetail() {
                                         ≈ {formatMoney(exp.amountLak)}
                                       </p>
                                     </>
+                                  ) : planCurEff ? (
+                                    // Trip is planned in a foreign currency: show the LAK
+                                    // amount converted to that base currency (headline)
+                                    // with the kip equivalent below, so the row matches
+                                    // the totals instead of showing kip only.
+                                    <>
+                                      <p className={`font-num font-bold text-sm tabular-nums leading-tight ${amountColor}`}>
+                                        {fmtFcy(lakToPlan(exp.amountLak), planCurEff)} {planCurEff}
+                                      </p>
+                                      <p data-testid={`expense-amount-lak-${exp.id}`} className="text-[11px] text-muted-foreground tabular-nums leading-tight">
+                                        ≈ {formatMoney(exp.amountLak)}
+                                      </p>
+                                    </>
                                   ) : (
                                     <p data-testid={`expense-amount-lak-${exp.id}`} className={`font-num font-bold text-sm tabular-nums leading-tight ${amountColor}`}>
                                       {formatMoney(exp.amountLak)}
