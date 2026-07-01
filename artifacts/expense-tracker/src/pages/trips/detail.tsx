@@ -2574,14 +2574,34 @@ export default function TripDetail() {
                                 <p className="font-medium text-sm leading-snug pr-1">{exp.description}</p>
                                 <div className="text-right shrink-0">
                                   {exp.currency !== "LAK" ? (
-                                    <>
-                                      <p className={`font-num font-bold text-sm tabular-nums leading-tight ${amountColor}`}>
-                                        {fmtFcy(exp.amountPaid, exp.currency)} {exp.currency}
-                                      </p>
-                                      <p data-testid={`expense-amount-lak-${exp.id}`} className="text-[11px] text-muted-foreground tabular-nums leading-tight">
-                                        ≈ {formatMoney(exp.amountLak)}
-                                      </p>
-                                    </>
+                                    planCurEff && planCurEff !== exp.currency ? (
+                                      // Third-currency expense on a foreign-base
+                                      // trip (paid currency ≠ base ≠ LAK): show
+                                      // the base-currency equivalent as the
+                                      // headline so the row matches the totals,
+                                      // with the amount actually paid as small
+                                      // metadata and the kip equivalent below.
+                                      <>
+                                        <p className={`font-num font-bold text-sm tabular-nums leading-tight ${amountColor}`}>
+                                          {fmtFcy(lakToPlan(exp.amountLak), planCurEff)} {planCurEff}
+                                        </p>
+                                        <p data-testid={`expense-amount-paid-${exp.id}`} className="text-[11px] text-muted-foreground tabular-nums leading-tight">
+                                          {fmtFcy(exp.amountPaid, exp.currency)} {exp.currency}
+                                        </p>
+                                        <p data-testid={`expense-amount-lak-${exp.id}`} className="text-[11px] text-muted-foreground tabular-nums leading-tight">
+                                          ≈ {formatMoney(exp.amountLak)}
+                                        </p>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <p className={`font-num font-bold text-sm tabular-nums leading-tight ${amountColor}`}>
+                                          {fmtFcy(exp.amountPaid, exp.currency)} {exp.currency}
+                                        </p>
+                                        <p data-testid={`expense-amount-lak-${exp.id}`} className="text-[11px] text-muted-foreground tabular-nums leading-tight">
+                                          ≈ {formatMoney(exp.amountLak)}
+                                        </p>
+                                      </>
+                                    )
                                   ) : planCurEff ? (
                                     // Trip is planned in a foreign currency: show the LAK
                                     // amount converted to that base currency (headline)
