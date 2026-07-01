@@ -708,8 +708,11 @@ export default function ExternalTripDetail() {
               : ""}
           </p>
         </div>
-        <p className="font-bold text-sm whitespace-nowrap">
-          {fmtLak(e.amountLak)}
+        <p
+          data-testid={`expense-amount-${e.id}`}
+          className="font-bold text-sm whitespace-nowrap"
+        >
+          {fmtMoneyInline(e.amountLak)}
         </p>
         {canEdit && (
           <>

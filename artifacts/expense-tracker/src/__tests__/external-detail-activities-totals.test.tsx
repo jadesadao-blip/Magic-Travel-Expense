@@ -471,3 +471,58 @@ describe("ExternalTripDetail — per-activity breakdown rendering (non-LAK base)
     expect(row.textContent).not.toContain("≈");
   });
 });
+
+describe("ExternalTripDetail — individual expense row amount rendering", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function makeExpense(over: Record<string, unknown> = {}) {
+    return {
+      id: 7,
+      tripId: 42,
+      activityId: null,
+      activityName: null,
+      category: "Taxi",
+      currency: "LAK",
+      amountPaid: 0,
+      amountLak: 200_000,
+      // Within the trip range (2026-06-01 .. 2026-06-05) so it renders in a day group.
+      expenseDate: "2026-06-02",
+      attachments: [] as { fileType: string }[],
+      ...over,
+    };
+  }
+
+  it("shows the converted base-currency amount with an approx-kip annotation when the base currency is non-LAK", () => {
+    // 1 USD = 20,000 ₭, expense 200,000 ₭ → USD 10.
+    mockTripData = makeTripData([], {
+      baseCurrency: "USD",
+      exchangeRates: [{ currency: "USD", rate: 20_000 }],
+    });
+    mockTripData.expenses = [makeExpense({ amountLak: 200_000 })] as never;
+
+    renderDetail();
+
+    const amountEl = screen.getByTestId("expense-amount-7");
+    expect(amountEl.textContent).toContain("USD 10");
+    expect(amountEl.textContent).toContain("≈ ₭200,000");
+  });
+
+  it("falls back to a kip-only amount on the expense row when no matching exchange rate exists", () => {
+    // baseCurrency is USD but there is no USD rate, so the amount stays in LAK
+    // and the row must not crash.
+    mockTripData = makeTripData([], {
+      baseCurrency: "USD",
+      exchangeRates: [],
+    });
+    mockTripData.expenses = [makeExpense({ amountLak: 200_000 })] as never;
+
+    renderDetail();
+
+    const amountEl = screen.getByTestId("expense-amount-7");
+    expect(amountEl.textContent).toContain(fmtLak(200_000));
+    expect(amountEl.textContent).not.toContain("USD");
+    expect(amountEl.textContent).not.toContain("≈");
+  });
+});
