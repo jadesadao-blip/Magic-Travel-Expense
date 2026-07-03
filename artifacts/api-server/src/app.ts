@@ -14,6 +14,14 @@ import { getMigrationStatus } from "./lib/migrationStatus";
 
 const app: Express = express();
 
+// Replit's deployment proxy sits in front of the app and adds an
+// X-Forwarded-For header. Without telling Express to trust it, req.ip
+// resolves incorrectly AND express-rate-limit (v7+) throws a synchronous
+// ValidationError ("ERR_ERL_UNEXPECTED_X_FORWARDED_FOR") on every request,
+// which surfaces as a 500 on every route (including /api/healthz) in
+// production. Trusting exactly one hop matches Replit's single reverse proxy.
+app.set("trust proxy", 1);
+
 app.use(
   pinoHttp({
     logger,
