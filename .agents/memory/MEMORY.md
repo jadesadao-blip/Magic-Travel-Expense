@@ -78,3 +78,5 @@
 - [Reclaim leaked receipts guard ordering](reclaim-deleted-receipts.md) — delete soft-deleted-expense attachment rows BEFORE the freeDetachedReceipts reference check, or the guard spares everything and frees nothing.
 - [Advance ledger dated rows](advance-ledger-dated-rows.md) — report Section VI advances now grouped by (currency, givenAt) so mid-trip top-ups get their own dated IN row; web tripLedger still collapses to start.
 - [API per-request locale](api-locale-messages.md) — attachLocale sets req.locale (X-Locale > Accept-Language > lo); routes use msg(req, MSG_X); MSG_NOTIF_* stay .lo (target other users).
+- [Deploy healthcheck 500 vs crash-loop](deploy-crash-loop-vs-code-500.md) — deploy logs show only orchestrator events, not app stdout; "500 every request" can mean startup crash-loop (e.g. import-time throw), not Express error handling.
+- [Expo build.js vs start.sh offline parity](expo-build-vs-dev-offline-parity.md) — production build.js spawns `expo start` separately from dev start.sh; EXPO_OFFLINE and similar boot fixes must be applied to both independently.

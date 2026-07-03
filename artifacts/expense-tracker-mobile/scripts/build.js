@@ -140,6 +140,12 @@ async function startMetro(expoPublicDomain, expoPublicReplId) {
     ...process.env,
     EXPO_PUBLIC_DOMAIN: expoPublicDomain,
     EXPO_PUBLIC_REPL_ID: expoPublicReplId,
+    // Skip Expo CLI's network fetch of the bundled-native-modules list at
+    // boot. That request can hang or return an empty body in restricted/
+    // flaky container networks, which crashes Metro on startup with
+    // "Unexpected end of JSON input" before it ever binds its port — see
+    // scripts/start.sh (dev) which already sets this for the same reason.
+    EXPO_OFFLINE: process.env.EXPO_OFFLINE || "1",
   };
 
   if (expoPublicReplId) {
