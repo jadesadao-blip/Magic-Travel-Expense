@@ -19,7 +19,7 @@ export default function HomeLayout() {
   const { data: currentUser, isLoading: userLoading } = useGetCurrentUser();
 
   if (!isLoaded) return null;
-  if (!isSignedIn) return <Redirect href={"/(auth)/sign-in" as Href} />;
+  if (!isSignedIn) return <Redirect href={"/" as Href} />;
 
   // Wait for the profile before deciding which experience to render, so an
   // external (activities-based) user never flashes the employee dashboard.

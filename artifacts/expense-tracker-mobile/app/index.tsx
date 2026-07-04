@@ -1,5 +1,5 @@
-import { useAuth, useClerk } from "@clerk/expo";
-import { Redirect } from "expo-router";
+import { useAuth, useClerk, useSignIn } from "@clerk/expo";
+import { Redirect, useRouter, type Href } from "expo-router";
 
 import {
   ActivityIndicator,
@@ -8,6 +8,10 @@ import {
   Image,
   Pressable,
   StyleSheet,
+  TextInput,
+  ScrollView,
+  KeyboardAvoidingView,
+  Platform,
 } from "react-native";
 import Animated, {
   useSharedValue,
@@ -15,7 +19,6 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
-import * as Linking from "expo-linking";
 import { useState, useEffect, useRef } from "react";
 import appIcon from "../assets/appIcon";
 import { useI18n } from "@/i18n";
@@ -28,10 +31,19 @@ export default function Index() {
   const s = styles(colors);
   const { isSignedIn, isLoaded } = useAuth();
   const { client, setActive } = useClerk();
+  const { signIn, fetchStatus } = useSignIn();
+  const router = useRouter();
+
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [signInError, setSignInError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [needsCode, setNeedsCode] = useState(false);
+
   const [activeRole, setActiveRole] = useState<string | null>(null);
   const [devLoading, setDevLoading] = useState<string | null>(null);
   const [devError, setDevError] = useState<string | null>(null);
-  const [signInHint, setSignInHint] = useState<string | null>(null);
   const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const devBodyOpacity = useSharedValue(1);
@@ -67,17 +79,77 @@ export default function Index() {
     return <Redirect href="/(home)/(tabs)" />;
   }
 
-  function handleSignIn() {
-    const domain = process.env.EXPO_PUBLIC_DOMAIN;
-    if (domain) {
-      setSignInHint(null);
-      Linking.openURL(`https://${domain}`);
-    } else {
-      // Persist the "not configured" hint — it signals a configuration
-      // problem, not a transient error, so it stays until the user
-      // dismisses it (taps the hint) or taps the sign-in button again.
-      setSignInHint(landing.signInHint);
+  async function finalizeSignIn() {
+    // finalize() sets the created session active; once isSignedIn flips true
+    // the top-level Redirect above sends the user to the native tabs. We still
+    // navigate explicitly as a fallback for platforms where re-render is
+    // delayed.
+    await signIn.finalize({
+      navigate: ({ session }) => {
+        if (session?.currentTask) return;
+        router.replace("/(home)/(tabs)" as Href);
+      },
+    });
+  }
+
+  async function handleSignIn() {
+    if (submitting || !email.trim() || !password) return;
+    setSignInError(null);
+    setSubmitting(true);
+    try {
+      const { error } = await signIn.password({
+        emailAddress: email.trim(),
+        password,
+      });
+      if (error) {
+        setSignInError(landing.signInError);
+        return;
+      }
+      if (signIn.status === "complete") {
+        await finalizeSignIn();
+      } else if (signIn.status === "needs_client_trust") {
+        const emailFactor = signIn.supportedSecondFactors?.find(
+          (f) => f.strategy === "email_code",
+        );
+        if (emailFactor) {
+          await signIn.mfa.sendEmailCode();
+          setNeedsCode(true);
+        } else {
+          setSignInError(landing.signInError);
+        }
+      } else {
+        setSignInError(landing.signInError);
+      }
+    } catch {
+      setSignInError(landing.signInError);
+    } finally {
+      setSubmitting(false);
     }
+  }
+
+  async function handleVerifyCode() {
+    if (submitting || !code.trim()) return;
+    setSignInError(null);
+    setSubmitting(true);
+    try {
+      await signIn.mfa.verifyEmailCode({ code: code.trim() });
+      if (signIn.status === "complete") {
+        await finalizeSignIn();
+      } else {
+        setSignInError(landing.signInError);
+      }
+    } catch {
+      setSignInError(landing.signInError);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function resetToSignIn() {
+    setNeedsCode(false);
+    setCode("");
+    setSignInError(null);
+    signIn.reset?.();
   }
 
   async function handleDevLogin(role: string) {
@@ -111,108 +183,212 @@ export default function Index() {
     }
   }
 
+  const busy = submitting || fetchStatus === "fetching";
+
   return (
     <SafeAreaView style={s.container}>
-      <View style={s.content}>
-        <View style={s.logoWrap}>
-          <View style={s.glow} />
-          <Image
-            source={appIcon}
-            style={s.logo}
-            resizeMode="cover"
-            testID="landing-logo"
-          />
-        </View>
-
-        <Text style={s.title} testID="landing-title">{landing.title}</Text>
-
-        <Text style={s.subtitle} testID="landing-subtitle">
-          {landing.subtitle}
-        </Text>
-
-        <Pressable
-          style={({ pressed }) => [
-            s.signInButton,
-            pressed && s.signInButtonPressed,
-          ]}
-          onPress={handleSignIn}
-          testID="sign-in-button"
+      <KeyboardAvoidingView
+        style={s.flex}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={s.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
         >
-          <Text style={s.signInText}>{landing.signIn}</Text>
-        </Pressable>
+          <View style={s.content}>
+            <View style={s.logoWrap}>
+              <View style={s.glow} />
+              <Image
+                source={appIcon}
+                style={s.logo}
+                resizeMode="cover"
+                testID="landing-logo"
+              />
+            </View>
 
-        {signInHint ? (
-          <Pressable
-            testID="sign-in-hint"
-            onPress={() => setSignInHint(null)}
-            accessibilityRole="button"
-            accessibilityLabel={landing.dismissHintA11y}
-          >
-            <Text style={s.signInHint}>{signInHint}</Text>
-          </Pressable>
-        ) : null}
-      </View>
+            <Text style={s.title} testID="landing-title">
+              {landing.title}
+            </Text>
 
-      {__DEV__ && (
-        <View style={s.devSection}>
-          <Animated.View style={[s.devBody, devBodyAnimatedStyle]}>
-            <Text style={s.devLabel}>{landing.devLabel}</Text>
-            <View style={s.devButtons}>
-              {DEV_ROLES.map(({ role, label, lao }) => {
-                const isActive = activeRole === role;
-                const isLoading = devLoading === role;
-                return (
+            {needsCode ? (
+              <>
+                <Text style={s.subtitle}>{landing.verifyHint}</Text>
+                <View style={s.form}>
+                  <Text style={s.label}>{landing.verifyTitle}</Text>
+                  <TextInput
+                    style={s.input}
+                    value={code}
+                    onChangeText={setCode}
+                    placeholder={landing.verifyPlaceholder}
+                    placeholderTextColor={colors.mutedForeground}
+                    keyboardType="number-pad"
+                    autoFocus
+                    testID="verify-code-input"
+                  />
+
+                  {signInError ? (
+                    <Text style={s.formError} testID="sign-in-error">
+                      {signInError}
+                    </Text>
+                  ) : null}
+
                   <Pressable
-                    key={role}
-                    testID={`dev-login-${role.toLowerCase()}`}
-                    style={[s.devButton, isActive && s.devButtonActive]}
-                    onPress={() => handleDevLogin(role)}
-                    disabled={!!devLoading}
+                    style={({ pressed }) => [
+                      s.signInButton,
+                      busy && s.signInButtonDisabled,
+                      pressed && s.signInButtonPressed,
+                    ]}
+                    onPress={handleVerifyCode}
+                    disabled={busy}
+                    testID="verify-code-button"
                   >
-                    {isLoading ? (
-                      <ActivityIndicator
-                        size="small"
-                        color={isActive ? colors.primaryForeground : colors.primary}
-                      />
+                    {busy ? (
+                      <ActivityIndicator color={colors.primaryForeground} />
                     ) : (
-                      <>
-                        <Text
-                          style={[
-                            s.devButtonLabel,
-                            isActive && s.devButtonLabelActive,
-                          ]}
-                        >
-                          {label}
-                        </Text>
-                        <Text
-                          style={[
-                            s.devButtonLao,
-                            isActive && s.devButtonLaoActive,
-                          ]}
-                        >
-                          {lao}
-                        </Text>
-                      </>
+                      <Text style={s.signInText}>{landing.verifyButton}</Text>
                     )}
                   </Pressable>
-                );
-              })}
-            </View>
-          </Animated.View>
-          {devLoading ? (
-            <Text style={s.devStatus}>
-              {landing.devSigningIn(devLoading)}
-            </Text>
-          ) : null}
-          {devError ? (
-            <Text testID="dev-login-error" style={s.devError}>
-              {devError}
-            </Text>
-          ) : null}
-        </View>
-      )}
 
-      <Text style={s.version}>{landing.version}</Text>
+                  <View style={s.secondaryRow}>
+                    <Pressable
+                      onPress={() => signIn.mfa.sendEmailCode()}
+                      disabled={busy}
+                      hitSlop={8}
+                    >
+                      <Text style={s.secondaryLink}>{landing.resendCode}</Text>
+                    </Pressable>
+                    <Pressable onPress={resetToSignIn} hitSlop={8}>
+                      <Text style={s.secondaryLink}>{landing.startOver}</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              </>
+            ) : (
+              <>
+                <Text style={s.subtitle} testID="landing-subtitle">
+                  {landing.subtitle}
+                </Text>
+
+                <View style={s.form}>
+                  <Text style={s.label}>{landing.email}</Text>
+                  <TextInput
+                    style={s.input}
+                    value={email}
+                    onChangeText={setEmail}
+                    placeholder={landing.emailPlaceholder}
+                    placeholderTextColor={colors.mutedForeground}
+                    autoCapitalize="none"
+                    autoComplete="email"
+                    keyboardType="email-address"
+                    testID="email-input"
+                  />
+
+                  <Text style={s.label}>{landing.password}</Text>
+                  <TextInput
+                    style={s.input}
+                    value={password}
+                    onChangeText={setPassword}
+                    placeholder={landing.passwordPlaceholder}
+                    placeholderTextColor={colors.mutedForeground}
+                    secureTextEntry
+                    autoComplete="password"
+                    onSubmitEditing={handleSignIn}
+                    testID="password-input"
+                  />
+
+                  {signInError ? (
+                    <Text style={s.formError} testID="sign-in-error">
+                      {signInError}
+                    </Text>
+                  ) : null}
+
+                  <Pressable
+                    style={({ pressed }) => [
+                      s.signInButton,
+                      (busy || !email.trim() || !password) &&
+                        s.signInButtonDisabled,
+                      pressed && s.signInButtonPressed,
+                    ]}
+                    onPress={handleSignIn}
+                    disabled={busy || !email.trim() || !password}
+                    testID="sign-in-button"
+                  >
+                    {busy ? (
+                      <ActivityIndicator color={colors.primaryForeground} />
+                    ) : (
+                      <Text style={s.signInText}>{landing.signIn}</Text>
+                    )}
+                  </Pressable>
+                </View>
+              </>
+            )}
+          </View>
+
+          {__DEV__ && !needsCode && (
+            <View style={s.devSection}>
+              <Animated.View style={[s.devBody, devBodyAnimatedStyle]}>
+                <Text style={s.devLabel}>{landing.devLabel}</Text>
+                <View style={s.devButtons}>
+                  {DEV_ROLES.map(({ role, label, lao }) => {
+                    const isActive = activeRole === role;
+                    const isLoading = devLoading === role;
+                    return (
+                      <Pressable
+                        key={role}
+                        testID={`dev-login-${role.toLowerCase()}`}
+                        style={[s.devButton, isActive && s.devButtonActive]}
+                        onPress={() => handleDevLogin(role)}
+                        disabled={!!devLoading}
+                      >
+                        {isLoading ? (
+                          <ActivityIndicator
+                            size="small"
+                            color={
+                              isActive ? colors.primaryForeground : colors.primary
+                            }
+                          />
+                        ) : (
+                          <>
+                            <Text
+                              style={[
+                                s.devButtonLabel,
+                                isActive && s.devButtonLabelActive,
+                              ]}
+                            >
+                              {label}
+                            </Text>
+                            <Text
+                              style={[
+                                s.devButtonLao,
+                                isActive && s.devButtonLaoActive,
+                              ]}
+                            >
+                              {lao}
+                            </Text>
+                          </>
+                        )}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </Animated.View>
+              {devLoading ? (
+                <Text style={s.devStatus}>
+                  {landing.devSigningIn(devLoading)}
+                </Text>
+              ) : null}
+              {devError ? (
+                <Text testID="dev-login-error" style={s.devError}>
+                  {devError}
+                </Text>
+              ) : null}
+            </View>
+          )}
+
+          <Text style={s.version}>{landing.version}</Text>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -229,8 +405,15 @@ function styles(colors: ReturnType<typeof useColors>) {
       flex: 1,
       backgroundColor: colors.background,
     },
-    content: {
+    flex: {
       flex: 1,
+    },
+    scrollContent: {
+      flexGrow: 1,
+      justifyContent: "center",
+      paddingVertical: 24,
+    },
+    content: {
       alignItems: "center",
       justifyContent: "center",
       paddingHorizontal: 32,
@@ -238,7 +421,7 @@ function styles(colors: ReturnType<typeof useColors>) {
     logoWrap: {
       alignItems: "center",
       justifyContent: "center",
-      marginBottom: 32,
+      marginBottom: 24,
     },
     glow: {
       position: "absolute",
@@ -249,17 +432,17 @@ function styles(colors: ReturnType<typeof useColors>) {
       opacity: 0.16,
     },
     logo: {
-      width: 100,
-      height: 100,
+      width: 88,
+      height: 88,
       borderRadius: 24,
     },
     title: {
       fontFamily: "Inter_700Bold",
-      fontSize: 26,
+      fontSize: 24,
       color: colors.foreground,
       textAlign: "center",
-      marginBottom: 14,
-      lineHeight: 34,
+      marginBottom: 12,
+      lineHeight: 32,
     },
     subtitle: {
       fontFamily: "NotoSansLao_400Regular",
@@ -267,13 +450,47 @@ function styles(colors: ReturnType<typeof useColors>) {
       color: colors.mutedForeground,
       textAlign: "center",
       lineHeight: 22,
-      marginBottom: 44,
+      marginBottom: 28,
+    },
+    form: {
+      width: "100%",
+      maxWidth: 400,
+    },
+    label: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 13,
+      color: colors.foreground,
+      marginBottom: 8,
+    },
+    input: {
+      width: "100%",
+      minHeight: 48,
+      backgroundColor: colors.input,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: colors.radiusInput,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 15,
+      color: colors.foreground,
+      marginBottom: 16,
+    },
+    formError: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 13,
+      color: colors.destructive,
+      marginBottom: 14,
     },
     signInButton: {
+      width: "100%",
+      minHeight: 50,
       backgroundColor: colors.primary,
-      paddingVertical: 15,
-      paddingHorizontal: 48,
+      paddingVertical: 14,
+      paddingHorizontal: 24,
       borderRadius: 999,
+      alignItems: "center",
+      justifyContent: "center",
       shadowColor: colors.primary,
       shadowOffset: { width: 0, height: 4 },
       shadowOpacity: 0.3,
@@ -283,13 +500,29 @@ function styles(colors: ReturnType<typeof useColors>) {
     signInButtonPressed: {
       opacity: 0.85,
     },
+    signInButtonDisabled: {
+      opacity: 0.5,
+    },
     signInText: {
       fontFamily: "Inter_700Bold",
       fontSize: 16,
       color: colors.primaryForeground,
     },
+    secondaryRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      marginTop: 18,
+      paddingHorizontal: 4,
+    },
+    secondaryLink: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 13,
+      color: colors.primary,
+      paddingVertical: 6,
+    },
     devSection: {
       paddingHorizontal: 20,
+      paddingTop: 28,
       paddingBottom: 12,
       alignItems: "center",
     },
@@ -355,18 +588,12 @@ function styles(colors: ReturnType<typeof useColors>) {
       marginTop: 10,
       textAlign: "center",
     },
-    signInHint: {
-      fontFamily: "NotoSansLao_400Regular",
-      fontSize: 13,
-      color: colors.warning,
-      marginTop: 12,
-      textAlign: "center",
-    },
     version: {
       fontFamily: "Inter_400Regular",
       fontSize: 11,
       color: colors.mutedForeground,
       textAlign: "center",
+      paddingTop: 16,
       paddingBottom: 16,
       opacity: 0.5,
     },

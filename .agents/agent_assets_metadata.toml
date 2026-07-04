@@ -89,3 +89,9 @@ id = "5UYEOL6ht4lhVdil24mU_"
 uri = "file://attached_assets/generated_images/screenshot_4_budget.png"
 type = "image"
 title = "Screenshot 4 — Budget Summary"
+
+[[outputs]]
+id = "-l9CbrVGqi0P2IaZZDl-r"
+uri = "file://artifacts/expense-tracker-mobile/screenshots/native-signin.png"
+type = "image"
+title = "Native in-app sign-in screen"
