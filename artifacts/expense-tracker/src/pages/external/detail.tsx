@@ -392,7 +392,7 @@ export default function ExternalTripDetail() {
     return (
       <div className="space-y-4">
         <button
-          onClick={() => setLocation("/external")}
+          onClick={() => window.history.back()}
           className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -742,7 +742,7 @@ export default function ExternalTripDetail() {
   return (
     <div className="space-y-6">
       <button
-        onClick={() => setLocation("/external")}
+        onClick={() => window.history.back()}
         className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
       >
         <ArrowLeft className="h-4 w-4" />

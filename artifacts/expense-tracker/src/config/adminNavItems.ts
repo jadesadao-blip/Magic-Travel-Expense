@@ -12,6 +12,7 @@ import {
   DollarSign,
   Settings,
   ClipboardList,
+  Globe,
   type LucideIcon,
 } from "lucide-react";
 
@@ -22,6 +23,7 @@ export type AdminLabelKey =
   | "trips"
   | "approvals"
   | "advancesList"
+  | "externalPlans"
   | "batchExport"
   | "excelExport"
   | "auditTrail"
@@ -55,6 +57,7 @@ export const adminNavGroups: NavGroup[] = [
       { labelKey: "trips",         icon: Plane,           href: "/trips",                 roles: ["ADMIN", "SUPER_ADMIN"], badge: "trips_pending" },
       { labelKey: "approvals",     icon: CheckSquare,     href: "/approvals",             roles: ["ADMIN", "SUPER_ADMIN"], badge: "approvals_pending" },
       { labelKey: "advancesList",  icon: FileText,        href: "/advances",              roles: ["ADMIN", "SUPER_ADMIN"] },
+      { labelKey: "externalPlans", icon: Globe,           href: "/admin/external-plans",  roles: ["ADMIN", "SUPER_ADMIN"] },
     ],
   },
   {

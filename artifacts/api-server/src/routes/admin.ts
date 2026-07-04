@@ -1,7 +1,8 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
-import { eq, and, isNotNull, gte, lte, inArray } from "drizzle-orm";
-import { db, tripsTable, dailyExpensesTable, usersTable, companySettingsTable } from "@workspace/db";
+import { eq, and, isNotNull, isNull, gte, lte, inArray, desc, sql } from "drizzle-orm";
+import { db, tripsTable, dailyExpensesTable, activitiesTable, usersTable, companySettingsTable } from "@workspace/db";
 import { requireAuth } from "../lib/auth";
+import { EXTERNAL_DEPT } from "../constants/external";
 import { sendTestEmail } from "../lib/email";
 import {
   MSG_TRIP_NOT_FOUND_OR_NOT_DELETED,
@@ -65,6 +66,96 @@ router.get(
       .orderBy(tripsTable.deletedAt);
 
     res.json({ data: rows });
+  },
+);
+
+/**
+ * Read-only oversight list of every EXTERNAL-user plan (owner is in the external
+ * department), with planned (sum of activity budgets) vs actual (sum of expense
+ * amountLak) totals. Admins/super-admins only. This pulls no per-diem/approval
+ * data — external plans have none — it is purely a management overview.
+ */
+router.get(
+  "/admin/external-trips",
+  requireAuth,
+  requireAdmin,
+  async (_req: Request, res: Response): Promise<void> => {
+    const coerce = (v: unknown): number => {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : 0;
+    };
+
+    const trips = await db
+      .select({
+        id: tripsTable.id,
+        tripName: tripsTable.tripName,
+        destination: tripsTable.destination,
+        startDate: tripsTable.startDate,
+        endDate: tripsTable.endDate,
+        baseCurrency: tripsTable.baseCurrency,
+        ownerId: tripsTable.ownerId,
+        ownerName: usersTable.fullName,
+      })
+      .from(tripsTable)
+      .innerJoin(usersTable, eq(tripsTable.ownerId, usersTable.id))
+      .where(
+        and(
+          eq(usersTable.department, EXTERNAL_DEPT),
+          isNull(tripsTable.deletedAt),
+        ),
+      )
+      .orderBy(desc(tripsTable.startDate));
+
+    const tripIds = trips.map((t) => t.id);
+    const plannedMap = new Map<number, number>();
+    const actualMap = new Map<number, number>();
+    const countMap = new Map<number, number>();
+
+    if (tripIds.length > 0) {
+      const planned = await db
+        .select({
+          tripId: activitiesTable.tripId,
+          total: sql<number>`coalesce(sum(${activitiesTable.plannedAmount}), 0)`,
+        })
+        .from(activitiesTable)
+        .where(inArray(activitiesTable.tripId, tripIds))
+        .groupBy(activitiesTable.tripId);
+      for (const row of planned) plannedMap.set(row.tripId, coerce(row.total));
+
+      const actual = await db
+        .select({
+          tripId: dailyExpensesTable.tripId,
+          total: sql<number>`coalesce(sum(${dailyExpensesTable.amountLak}), 0)`,
+          count: sql<number>`count(*)`,
+        })
+        .from(dailyExpensesTable)
+        .where(
+          and(
+            inArray(dailyExpensesTable.tripId, tripIds),
+            isNull(dailyExpensesTable.deletedAt),
+          ),
+        )
+        .groupBy(dailyExpensesTable.tripId);
+      for (const row of actual) {
+        actualMap.set(row.tripId, coerce(row.total));
+        countMap.set(row.tripId, coerce(row.count));
+      }
+    }
+
+    res.json({
+      data: trips.map((t) => ({
+        id: t.id,
+        tripName: t.tripName,
+        destination: t.destination,
+        startDate: t.startDate,
+        endDate: t.endDate,
+        baseCurrency: t.baseCurrency,
+        ownerName: t.ownerName,
+        plannedTotal: plannedMap.get(t.id) ?? 0,
+        actualTotalLak: actualMap.get(t.id) ?? 0,
+        expenseCount: countMap.get(t.id) ?? 0,
+      })),
+    });
   },
 );
 

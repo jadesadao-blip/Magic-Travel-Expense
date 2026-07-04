@@ -34,6 +34,7 @@ import AdminTemplates from "@/pages/admin/templates";
 import AdminDeletedRecords from "@/pages/admin/deletedRecords";
 import AdminCompanySettings from "@/pages/admin/companySettings";
 import AdminAuditTrail from "@/pages/admin/auditTrail";
+import AdminExternalPlans from "@/pages/admin/externalPlans";
 import ApprovalsPage from "@/pages/approvals";
 import AdvancesPage from "@/pages/advances";
 import BatchExportPage from "@/pages/batch-export";
@@ -429,6 +430,7 @@ function EmployeeRoutes() {
                 <Route path="/settings" component={Settings} />
                 <Route path="/approvals" component={ApprovalsPage} />
                 <Route path="/advances" component={AdvancesPage} />
+                <Route path="/admin/external-plans" component={AdminExternalPlans} />
                 <Route path="/batch-export" component={BatchExportPage} />
                 <Route path="/finance/export" component={FinanceExportPage} />
                 <Route path="/admin/categories" component={AdminCategories} />

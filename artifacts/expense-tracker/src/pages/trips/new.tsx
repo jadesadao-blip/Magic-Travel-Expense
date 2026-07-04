@@ -56,6 +56,7 @@ import ParticipantSelector from "./ParticipantSelector";
 import type { CategoryBlock, SubItem, Participant, EmployeeOption } from "./tripTypes";
 import { parseCurrencyInput, formatCurrencyDisplay, formatCurrencyBlur, emptyBlock, emptySubItem } from "./currencyFormat";
 import { DESTINATION_LIST, getCountryCodePreview, localizeDestination } from "@/constants/destinations";
+import { LAO_PROVINCES } from "@/constants/laoProvinces";
 import { DEFAULT_USD_RATE, DEFAULT_CNY_RATE, DEFAULT_VND_RATE } from "@/constants/exchangeRates";
 import { useI18n } from "@/i18n";
 import { getOverseasRates } from "./allowanceMatrix";
@@ -422,27 +423,6 @@ function initialExchangeRates(cachedUser: unknown): ExchangeRate[] {
   }
   return FALLBACK_RATES;
 }
-
-const LAO_PROVINCES = [
-  "ນະຄອນຫຼວງວຽງຈັນ",
-  "ຜົ້ງສາລີ",
-  "ຫຼວງນ້ຳທາ",
-  "ອຸດົມໄຊ",
-  "ບໍ່ແກ້ວ",
-  "ຫຼວງພະບາງ",
-  "ໄຊຍະບູລີ",
-  "ຫົວພັນ",
-  "ໄຊສົມບູນ",
-  "ວຽງຈັນ (ແຂວງ)",
-  "ບໍລິຄຳໄຊ",
-  "ຄຳມ່ວນ",
-  "ສາວັນນະເຂດ",
-  "ສາລະວັນ",
-  "ເຊກອງ",
-  "ຈຳປາສັກ",
-  "ອັດຕາປື",
-  "ໄຊສົມບູນ (ເຂດ)",
-];
 
 const INTERNATIONAL_DESTINATIONS = DESTINATION_LIST.map((d) => d.label);
 

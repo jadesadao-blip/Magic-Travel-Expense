@@ -6,8 +6,10 @@ import {
   getListExternalTripsQueryKey,
 } from "@workspace/api-client-react";
 import { DESTINATION_LIST, getCountryCodePreview } from "@/constants/destinations";
+import { LAO_PROVINCES } from "@/constants/laoProvinces";
 import { DEFAULT_EXCHANGE_RATES } from "@/constants/exchangeRates";
 import type { ComponentType } from "react";
+import LA from "country-flag-icons/react/3x2/LA";
 import KH from "country-flag-icons/react/3x2/KH";
 import TH from "country-flag-icons/react/3x2/TH";
 import VN from "country-flag-icons/react/3x2/VN";
@@ -94,8 +96,11 @@ function formatLiveNumber(value: string): string {
 }
 
 const FLAG_COMPONENTS: Record<string, ComponentType<{ className?: string; title?: string }>> = {
-  KH, TH, VN, MM, CN, MY, SG, IN, JP, KR, US, AU, EU, RU, GB, AE,
+  LA, KH, TH, VN, MM, CN, MY, SG, IN, JP, KR, US, AU, EU, RU, GB, AE,
 };
+
+/** Sentinel option value for the domestic (within-Laos) destination choice. */
+const DOMESTIC_OPTION = "__DOMESTIC__";
 
 function FlagIcon({ code, className }: { code: string; className?: string }) {
   const Comp = FLAG_COMPONENTS[code];
@@ -135,6 +140,7 @@ export default function ExternalTripNew() {
 
   const [tripName, setTripName] = useState("");
   const [destination, setDestination] = useState("");
+  const [destType, setDestType] = useState<"international" | "domestic">("international");
   const [startDate, setStartDate] = useState(todayInput());
   const [endDate, setEndDate] = useState(todayInput());
   const [activities, setActivities] = useState<ActivityRow[]>([
@@ -182,8 +188,16 @@ export default function ExternalTripNew() {
   const hasDates = !!startDate && !!endDate && endDate >= startDate;
   const dayCount = hasDates ? getDayCount(startDate, endDate) : 0;
 
-  const selectedCode = destination ? getCountryCodePreview(destination) : null;
-  const showFlag = !!selectedCode && selectedCode !== "LA";
+  // Domestic (within-Laos) plans always preview the Lao flag; international
+  // plans map the selected country label to its ISO code. Both are shown as a
+  // very faint watermark behind the form (see the flag block below).
+  const selectedCode =
+    destType === "domestic"
+      ? "LA"
+      : destination
+        ? getCountryCodePreview(destination)
+        : null;
+  const showFlag = !!selectedCode;
 
   function focusRow(i: number) {
     requestAnimationFrame(() => nameInputs.current[i]?.focus());
@@ -408,13 +422,14 @@ export default function ExternalTripNew() {
       {showFlag && selectedCode && (
         <div
           className="pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity duration-500"
-          style={{ opacity: showFlag ? 1 : 0 }}
           aria-hidden="true"
         >
           <FlagIcon
             code={selectedCode}
-            className="w-[480px] opacity-[0.10] select-none"
+            className="w-[480px] opacity-[0.05] select-none"
           />
+          {/* Dark scrim over the flag so form fields/labels stay high-contrast. */}
+          <div className="absolute inset-0 bg-background/70" />
         </div>
       )}
 
@@ -444,25 +459,57 @@ export default function ExternalTripNew() {
 
         <div className="space-y-2">
           <Label>{t.external.destinationLabel}</Label>
-          <Select value={destination} onValueChange={setDestination}>
+          <Select
+            value={destType === "domestic" ? DOMESTIC_OPTION : destination}
+            onValueChange={(v) => {
+              if (v === DOMESTIC_OPTION) {
+                setDestType("domestic");
+                // Clear any previously-chosen country; the province sub-select
+                // will set the stored destination to a Lao province.
+                setDestination("");
+              } else {
+                setDestType("international");
+                setDestination(v);
+              }
+            }}
+          >
             <SelectTrigger data-testid="select-external-destination">
               <SelectValue placeholder={t.external.destinationPlaceholder}>
-                {destination && (() => {
-                  const found = DESTINATION_LIST.find((d) => d.label === destination);
-                  if (!found) return destination;
-                  return (
-                    <span className="flex items-center gap-2">
-                      <FlagIcon
-                        code={found.code}
-                        className="w-5 h-[14px] rounded-[2px] shrink-0 overflow-hidden"
-                      />
-                      {found.label}
-                    </span>
-                  );
-                })()}
+                {destType === "domestic" ? (
+                  <span className="flex items-center gap-2">
+                    <FlagIcon
+                      code="LA"
+                      className="w-5 h-[14px] rounded-[2px] shrink-0 overflow-hidden"
+                    />
+                    {t.external.destinationDomestic}
+                  </span>
+                ) : (
+                  destination && (() => {
+                    const found = DESTINATION_LIST.find((d) => d.label === destination);
+                    if (!found) return destination;
+                    return (
+                      <span className="flex items-center gap-2">
+                        <FlagIcon
+                          code={found.code}
+                          className="w-5 h-[14px] rounded-[2px] shrink-0 overflow-hidden"
+                        />
+                        {found.label}
+                      </span>
+                    );
+                  })()
+                )}
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
+              <SelectItem value={DOMESTIC_OPTION}>
+                <span className="flex items-center gap-2">
+                  <FlagIcon
+                    code="LA"
+                    className="w-5 h-[14px] rounded-[2px] shrink-0 overflow-hidden"
+                  />
+                  {t.external.destinationDomestic}
+                </span>
+              </SelectItem>
               {DESTINATION_LIST.map((d) => (
                 <SelectItem key={d.code} value={d.label}>
                   <span className="flex items-center gap-2">
@@ -476,6 +523,21 @@ export default function ExternalTripNew() {
               ))}
             </SelectContent>
           </Select>
+
+          {destType === "domestic" && (
+            <Select value={destination} onValueChange={setDestination}>
+              <SelectTrigger data-testid="select-external-province">
+                <SelectValue placeholder={t.external.selectProvince} />
+              </SelectTrigger>
+              <SelectContent>
+                {LAO_PROVINCES.map((p) => (
+                  <SelectItem key={p} value={p}>
+                    {p}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-3">

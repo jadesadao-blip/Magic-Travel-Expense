@@ -8,6 +8,24 @@ export const externalLo = {
   brandNav: "ການເດີນທາງ",
   signOut: "ອອກຈາກລະບົບ",
 
+  // Admin oversight page (/admin/external-plans) — read-only
+  adminPlans: {
+    title: "ແຜນການເດີນທາງບຸກຄົນພາຍນອກ",
+    subtitle: "ເບິ່ງພຽງຢ່າງດຽວ: ແຜນທັງໝົດຂອງບຸກຄົນພາຍນອກ",
+    colOwner: "ເຈົ້າຂອງ",
+    colName: "ຊື່ການເດີນທາງ",
+    colDestination: "ປາຍທາງ",
+    colDates: "ວັນທີ",
+    colPlanned: "ວາງແຜນ",
+    colActual: "ຕົວຈິງ",
+    colExpenses: "ລາຍການ",
+    empty: "ຍັງບໍ່ມີແຜນຂອງບຸກຄົນພາຍນອກ",
+    loadError: "ບໍ່ສາມາດໂຫຼດຂໍ້ມູນໄດ້",
+    noPermission: "ທ່ານບໍ່ມີສິດເຂົ້າເຖິງໜ້ານີ້",
+    view: "ເບິ່ງ",
+    unknownOwner: "—",
+  },
+
   // Trips list
   listTitle: "ການເດີນທາງ",
   listSubtitle: "ວາງແຜນ ແລະ ບັນທຶກຄ່າໃຊ້ຈ່າຍຕາມກິດຈະກຳ",
@@ -27,6 +45,8 @@ export const externalLo = {
   tripNamePlaceholder: "ເຊັ່ນ: ປະຊຸມທີ່ບາງກອກ",
   destinationLabel: "ປາຍທາງ",
   destinationPlaceholder: "ເລືອກປາຍທາງ (ບໍ່ບັງຄັບ)",
+  destinationDomestic: "ເດີນທາງພາຍໃນປະເທດ",
+  selectProvince: "ເລືອກແຂວງ...",
   startDateLabel: "ວັນທີເລີ່ມ *",
   endDateLabel: "ວັນທີສິ້ນສຸດ *",
   activitiesTitle: "ກິດຈະກຳ",
@@ -198,6 +218,24 @@ export const externalEn: ExternalStrings = {
   brandNav: "Trips",
   signOut: "Sign out",
 
+  // Admin oversight page (/admin/external-plans) — read-only
+  adminPlans: {
+    title: "External User Plans",
+    subtitle: "Read-only oversight of all external-user trips",
+    colOwner: "Owner",
+    colName: "Trip name",
+    colDestination: "Destination",
+    colDates: "Dates",
+    colPlanned: "Planned",
+    colActual: "Actual",
+    colExpenses: "Expenses",
+    empty: "No external-user plans yet",
+    loadError: "Could not load data",
+    noPermission: "You don't have access to this page",
+    view: "View",
+    unknownOwner: "—",
+  },
+
   // Trips list
   listTitle: "Trips",
   listSubtitle: "Plan and record expenses by activity",
@@ -217,6 +255,8 @@ export const externalEn: ExternalStrings = {
   tripNamePlaceholder: "e.g. Meeting in Bangkok",
   destinationLabel: "Destination",
   destinationPlaceholder: "Select destination (optional)",
+  destinationDomestic: "Within Laos (domestic)",
+  selectProvince: "Select province...",
   startDateLabel: "Start date *",
   endDateLabel: "End date *",
   activitiesTitle: "Activities",

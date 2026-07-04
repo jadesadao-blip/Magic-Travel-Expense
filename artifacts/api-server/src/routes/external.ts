@@ -212,6 +212,7 @@ function lakRate(currency: string, rates: ExchangeRate[]): number {
 async function loadAccessibleTrip(
   tripId: number,
   userId: number,
+  opts?: { adminViewerRole?: string | null },
 ): Promise<{ trip: typeof tripsTable.$inferSelect; role: TripRole } | null> {
   const [trip] = await db
     .select()
@@ -220,6 +221,21 @@ async function loadAccessibleTrip(
   if (!trip) return null;
   let role = await getTripRole(tripId, userId);
   if (role === null && trip.ownerId === userId) role = "OWNER";
+  // Read-only oversight: an ADMIN/SUPER_ADMIN with no owner/collaborator
+  // relationship may still VIEW an external-owned plan (never edit — VIEWER
+  // fails canEditExpenses, and this fallback is opt-in per call site so it never
+  // grants access on the mutation routes). Scoped to external-owned trips so it
+  // stays "external plan oversight", not blanket admin access to employee trips.
+  if (
+    role === null &&
+    (opts?.adminViewerRole === "ADMIN" || opts?.adminViewerRole === "SUPER_ADMIN")
+  ) {
+    const [owner] = await db
+      .select({ department: usersTable.department })
+      .from(usersTable)
+      .where(eq(usersTable.id, trip.ownerId));
+    if (isExternalUser(owner)) role = "VIEWER";
+  }
   if (role === null) return null;
   return { trip, role };
 }
@@ -483,7 +499,9 @@ router.get(
       res.status(400).json({ error: params.error.message });
       return;
     }
-    const access = await loadAccessibleTrip(params.data.tripId, req.appUser!.id);
+    const access = await loadAccessibleTrip(params.data.tripId, req.appUser!.id, {
+      adminViewerRole: req.appUser!.role,
+    });
     if (!access) {
       res.status(404).json({ error: "Trip not found" });
       return;
