@@ -517,7 +517,7 @@ export default function TripSummary() {
                     </td>
                   </tr>
                   {hasBar && (
-                    <tr className={`border-b border-border/30 ${i % 2 === 0 ? "" : "bg-muted/10"}`}>
+                    <tr data-testid="category-usage-bar-row" className={`border-b border-border/30 ${i % 2 === 0 ? "" : "bg-muted/10"}`}>
                       <td colSpan={4} className="px-3 pb-2.5 pt-0.5">
                         <BudgetBar
                           actual={cat.spentAmount}

@@ -215,7 +215,11 @@ function bodyRows(container: HTMLElement): HTMLTableRowElement[] {
     '[data-testid="category-table-container"] tbody',
   );
   if (!tbody) return [];
-  return Array.from(tbody.querySelectorAll("tr"));
+  // Exclude the per-category usage-bar sub-rows (decorative BudgetBar rows) so
+  // only the real category rows are counted/mapped.
+  return Array.from(tbody.querySelectorAll("tr")).filter(
+    (row) => row.getAttribute("data-testid") !== "category-usage-bar-row",
+  );
 }
 
 function footerRows(container: HTMLElement): HTMLTableRowElement[] {
