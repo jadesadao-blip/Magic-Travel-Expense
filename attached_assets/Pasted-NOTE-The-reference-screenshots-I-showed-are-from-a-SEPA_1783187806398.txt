@@ -1,0 +1,52 @@
+NOTE: The reference screenshots I showed are from a 
+SEPARATE app (Magic Finance) — use ONLY as visual 
+inspiration for native quality (card depth, glowing 
+circular action icons, layout, motion). Do NOT copy its 
+code, and do NOT copy its blue colors. Keep Magic Travel's 
+own dark + yellow (#eab308) brand.
+
+Redesign the MOBILE app (expense-tracker-mobile) to be 
+truly native. Do these in order:
+
+━━━ 0. FIX LOGIN / API CONNECTION (prerequisite) ━━━
+Currently mobile login fails: "check API connection". 
+Fix first so the app can be tested.
+- What API base URL does the mobile app use? Is the 
+  EXPO_PUBLIC API URL an absolute, publicly reachable URL 
+  (not localhost/relative)?
+- Fix so DEV role buttons AND email/password login succeed 
+  and land on the native Trips screen.
+- Report the wrong URL and the fix.
+
+━━━ 1. LAO FONT: Noto Sans Lao ━━━
+- Load Noto Sans Lao (expo-font / @expo-google-fonts) and 
+  set it as the DEFAULT font family app-wide so all Lao 
+  text renders in Noto Sans Lao.
+
+━━━ 2. DATA PARITY WITH WEB ━━━
+- The web shows complete data but mobile screens show 
+  incomplete/empty data. Make mobile fetch + display the 
+  SAME full data as web (dashboard stats, trips, expenses, 
+  categories, summaries).
+- Diagnose why data was missing (endpoint/params/auth/
+  mapping) and fix. Report the cause.
+
+━━━ 3. TRULY NATIVE UI (reference = style only) ━━━
+Match the native QUALITY of the reference (NOT its colors):
+- Rich cards with depth (subtle gradient/elevation), 
+  rounded corners, native spacing.
+- Circular quick-action buttons with icons.
+- Native bottom tab bar; native stack headers with back.
+- SafeAreaView everywhere; large touch targets (44px+); 
+  NO horizontal overflow; no cut-off headers/buttons.
+- Subtle motion (press feedback, transitions) via Reanimated.
+- ALL colors = Magic Travel dark + yellow #eab308. Do NOT 
+  use the reference's blue. Do NOT clone the web look.
+
+Apply to every mobile screen (login, dashboard, Trips, 
+Trip detail, Record expense, external screens, Settings). 
+Test each at phone width.
+
+Report: login fixed (root cause), font applied, data 
+parity fixed (cause), and show 4-5 redesigned native 
+screens.

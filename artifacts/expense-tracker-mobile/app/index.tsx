@@ -455,6 +455,11 @@ function styles(colors: ReturnType<typeof useColors>) {
     form: {
       width: "100%",
       maxWidth: 400,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: colors.radiusCard,
+      padding: 20,
     },
     label: {
       fontFamily: "NotoSansLao_500Medium",
@@ -465,7 +470,7 @@ function styles(colors: ReturnType<typeof useColors>) {
     input: {
       width: "100%",
       minHeight: 48,
-      backgroundColor: colors.input,
+      backgroundColor: colors.background,
       borderWidth: 1,
       borderColor: colors.border,
       borderRadius: colors.radiusInput,
