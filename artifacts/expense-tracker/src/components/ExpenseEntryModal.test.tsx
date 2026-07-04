@@ -356,24 +356,21 @@ describe("ExpenseEntryModal save validation", () => {
     expect(mocks.createFn).not.toHaveBeenCalled();
   });
 
-  it("does not call the create-expense mutation in 'no bill' mode without a remark", async () => {
+  it("hides the remark field in 'no bill' mode (only content/description is kept)", async () => {
     const user = userEvent.setup();
 
     renderModal();
 
-    // Switch to the "no bill" tab, which makes the remark required.
+    // Remark is available in scan mode...
+    expect(screen.getByTestId("input-remark")).toBeInTheDocument();
+
+    // ...but the no-bill tab drops the separate remark field entirely.
     await user.click(screen.getByTestId("tab-nobill"));
 
-    // Fill the otherwise-required fields but leave the remark blank.
-    await user.type(screen.getByTestId("input-description"), "Tip");
-    await user.type(screen.getByTestId("input-amount"), "50");
-
-    await user.click(screen.getByTestId("button-save-expense"));
-
-    expect(mocks.createFn).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("input-remark")).not.toBeInTheDocument();
   });
 
-  it("calls the create-expense mutation in 'no bill' mode once a remark is provided", async () => {
+  it("calls the create-expense mutation in 'no bill' mode without a remark", async () => {
     const user = userEvent.setup();
 
     renderModal();
@@ -381,7 +378,6 @@ describe("ExpenseEntryModal save validation", () => {
     await user.click(screen.getByTestId("tab-nobill"));
     await user.type(screen.getByTestId("input-description"), "Tip");
     await user.type(screen.getByTestId("input-amount"), "50");
-    await user.type(screen.getByTestId("input-remark"), "No receipt issued");
 
     await user.click(screen.getByTestId("button-save-expense"));
 

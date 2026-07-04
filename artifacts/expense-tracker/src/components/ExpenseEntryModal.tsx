@@ -586,10 +586,6 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
       toast({ variant: "destructive", title: t.modalExpense.selectOccupantTitle, description: t.modalExpense.selectOccupantDesc });
       return;
     }
-    if (mode === "nobill" && !remark.trim()) {
-      toast({ variant: "destructive", title: t.modalExpense.enterRemarkTitle, description: t.modalExpense.enterRemarkDesc });
-      return;
-    }
     if (noRateForCurrency) {
       toast({ variant: "destructive", title: t.modalExpense.noRateTitle, description: t.modalExpense.noRateDesc(currency) });
       return;
@@ -1282,20 +1278,23 @@ export default function ExpenseEntryModal({ trip, open, onOpenChange }: Props) {
               />
             </div>
 
-            {/* Remark */}
-            <div className="space-y-1.5">
-              <Label className="text-xs text-white/50">
-                {t.modalExpense.remarkLabel}{mode === "nobill" ? " *" : ""}
-              </Label>
-              <Textarea
-                value={remark}
-                onChange={(e) => setRemark(e.target.value)}
-                placeholder={mode === "nobill" ? t.modalExpense.remarkPlaceholderRequired : t.modalExpense.remarkPlaceholderOptional}
-                rows={2}
-                className="expense-modal-input resize-none"
-                data-testid="input-remark"
-              />
-            </div>
+            {/* Remark — optional, and only for scanned (billed) expenses. For
+                no-bill expenses the content/description field is the only note. */}
+            {mode !== "nobill" && (
+              <div className="space-y-1.5">
+                <Label className="text-xs text-white/50">
+                  {t.modalExpense.remarkLabel}
+                </Label>
+                <Textarea
+                  value={remark}
+                  onChange={(e) => setRemark(e.target.value)}
+                  placeholder={t.modalExpense.remarkPlaceholderOptional}
+                  rows={2}
+                  className="expense-modal-input resize-none"
+                  data-testid="input-remark"
+                />
+              </div>
+            )}
 
             {/* Footer buttons */}
             <DialogFooter className="pt-2 border-t border-white/10">

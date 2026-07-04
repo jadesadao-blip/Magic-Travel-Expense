@@ -77,6 +77,27 @@ function isAccommodation(categoryName: string | null | undefined): boolean {
   return categoryName === "ຄ່າທີ່ພັກ";
 }
 
+function isAdvanceCash(categoryName: string | null | undefined): boolean {
+  if (!categoryName) return false;
+  return categoryName === "ເງິນແຮ" || categoryName.startsWith("V.");
+}
+
+// Per-person categories (flight / visa / transport) where an expense is recorded
+// against one or more travellers and split equally, mirroring the web app so
+// each traveller's actual is attributed to their own budget row.
+const PERSON_PICK_KEYWORDS = [
+  "ຄ່າປີ້ຍົນ", "ຄ່າປີ້", "flight", "ticket",
+  "ຄ່າວີຊາ", "visa",
+  "ຄ່າເດີນທາງ", "transport", "travel",
+];
+
+function isPersonPick(categoryName: string | null | undefined): boolean {
+  if (!categoryName) return false;
+  if (isAccommodation(categoryName) || isAdvanceCash(categoryName)) return false;
+  const lower = categoryName.toLowerCase();
+  return PERSON_PICK_KEYWORDS.some((k) => lower.includes(k.toLowerCase()));
+}
+
 export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
   const colors = useColors();
   const addExpense = useI18n().t.addExpense;
@@ -213,6 +234,8 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
     [categoryId, trip.categories]
   );
   const isAccommodationSelected = isAccommodation(selectedCatName);
+  const isPersonPickSelected = isPersonPick(selectedCatName);
+  const showOccupantPicker = isAccommodationSelected || isPersonPickSelected;
   const allParticipants = trip.participants ?? [];
   const allOccupantsSelected =
     allParticipants.length > 0 && roomOccupants.length === allParticipants.length;
@@ -414,7 +437,8 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
             categoryId: categoryId ?? null,
             isNoBill,
             remark: remark.trim() || undefined,
-            roomOccupants: isAccommodationSelected && roomOccupants.length > 0 ? roomOccupants : null,
+            roomOccupants: showOccupantPicker && roomOccupants.length > 0 ? roomOccupants : null,
+            splitMethod: isPersonPickSelected && roomOccupants.length > 0 ? "EQUAL" : undefined,
             attachments: updatedAttachments,
           },
         });
@@ -433,7 +457,8 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
             categoryId: categoryId ?? null,
             isNoBill,
             remark: remark.trim() || undefined,
-            roomOccupants: isAccommodationSelected && roomOccupants.length > 0 ? roomOccupants : null,
+            roomOccupants: showOccupantPicker && roomOccupants.length > 0 ? roomOccupants : null,
+            splitMethod: isPersonPickSelected && roomOccupants.length > 0 ? "EQUAL" : undefined,
             attachments: objectPath
               ? [{ fileType: "image/jpeg", fileUrl: objectPath }]
               : [],
@@ -966,10 +991,12 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
           </View>
         )}
 
-        {isAccommodationSelected && (
+        {showOccupantPicker && (
           <View>
             <View style={s.occupantHeader}>
-              <Text style={s.label}>{addExpense.occupantsLabel}</Text>
+              <Text style={s.label}>
+                {isPersonPickSelected ? addExpense.travellersLabel : addExpense.occupantsLabel}
+              </Text>
               {allParticipants.length > 0 && (
                 <Pressable
                   testID="occupants-select-all"

@@ -15,6 +15,7 @@ import {
 } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { BudgetBar } from "@/components/BudgetBar";
 import {
   ArrowLeft,
   Download,
@@ -480,8 +481,10 @@ export default function TripSummary() {
                   const showOrig = cat.currency !== "LAK" && rate > 0;
                   const spentOrig = rate > 0 ? cat.spentAmount / rate : 0;
                   const remainingOrig = rate > 0 ? cat.remaining / rate : 0;
+                  const hasBar = cat.allocatedAmountLak > 0;
                   return (
-                  <tr key={cat.id} className={`border-b border-border/30 ${i % 2 === 0 ? "" : "bg-muted/10"}`}>
+                  <React.Fragment key={cat.id}>
+                  <tr className={`${hasBar ? "" : "border-b border-border/30"} ${i % 2 === 0 ? "" : "bg-muted/10"}`}>
                     <td className="px-3 py-2.5 font-medium align-top">
                       <div>{cat.categoryName}</div>
                       {cat.subItem && (
@@ -513,6 +516,21 @@ export default function TripSummary() {
                       ) : formatMoney(cat.remaining)}
                     </td>
                   </tr>
+                  {hasBar && (
+                    <tr className={`border-b border-border/30 ${i % 2 === 0 ? "" : "bg-muted/10"}`}>
+                      <td colSpan={4} className="px-3 pb-2.5 pt-0.5">
+                        <BudgetBar
+                          actual={cat.spentAmount}
+                          planned={cat.allocatedAmountLak}
+                          size="sm"
+                          testId={`cat-${cat.id}`}
+                          leftLabel={`${t.tripSummary.colBudget}: ${formatMoney(cat.allocatedAmountLak)}`}
+                          rightLabel={`${t.tripSummary.colSpent} ${formatMoney(cat.spentAmount)} · ${t.tripSummary.colRemaining} ${formatMoney(cat.remaining)}`}
+                        />
+                      </td>
+                    </tr>
+                  )}
+                  </React.Fragment>
                   );
                 })}
               </tbody>

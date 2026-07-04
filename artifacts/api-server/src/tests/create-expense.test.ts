@@ -687,22 +687,26 @@ describe("POST /api/trips/:tripId/expenses", () => {
     expect(state.insertCallCount).toBe(0);
   });
 
-  it("returns 422 when isNoBill is true but remark is absent", async () => {
+  it("returns 201 when isNoBill is true and no remark is provided (remark no longer required)", async () => {
+    state.expenseRow = makeExpenseRow({ isNoBill: true, remark: null });
+
     const res = await request(app)
       .post(BASE_ROUTE)
       .send({ ...VALID_BODY, isNoBill: true });
 
-    expect(res.status).toBe(422);
-    expect(state.insertCallCount).toBe(0);
+    expect(res.status).toBe(201);
+    expect(res.body.isNoBill).toBe(true);
   });
 
-  it("returns 422 when isNoBill is true but remark is blank", async () => {
+  it("returns 201 when isNoBill is true and remark is blank (remark no longer required)", async () => {
+    state.expenseRow = makeExpenseRow({ isNoBill: true, remark: null });
+
     const res = await request(app)
       .post(BASE_ROUTE)
       .send({ ...VALID_BODY, isNoBill: true, remark: "   " });
 
-    expect(res.status).toBe(422);
-    expect(state.insertCallCount).toBe(0);
+    expect(res.status).toBe(201);
+    expect(res.body.isNoBill).toBe(true);
   });
 
   it("returns 201 when isNoBill is true and a non-empty remark is provided", async () => {

@@ -1026,26 +1026,28 @@ describe("PATCH /api/expenses/:expenseId", () => {
     expect(state.updateCallCount).toBe(0);
   });
 
-  it("returns 422 when isNoBill is set to true but no remark is provided and existing remark is null", async () => {
+  it("returns 200 when isNoBill is set to true with no remark and existing remark is null (remark no longer required)", async () => {
     // existing expense has remark: null
     state.existingExpenseRow = makeExpenseRow({ isNoBill: false, remark: null });
+    state.updatedExpenseRow = makeExpenseRow({ isNoBill: true, remark: null });
 
     const res = await request(app)
       .patch(PATCH_ROUTE)
       .send({ isNoBill: true });
-    // nextRemark falls back to existing.remark = null → validation fails
 
-    expect(res.status).toBe(422);
-    expect(state.updateCallCount).toBe(0);
+    expect(res.status).toBe(200);
+    expect(state.updateCallCount).toBe(1);
   });
 
-  it("returns 422 when isNoBill is set to true but the provided remark is blank", async () => {
+  it("returns 200 when isNoBill is set to true and the provided remark is blank (remark no longer required)", async () => {
+    state.updatedExpenseRow = makeExpenseRow({ isNoBill: true, remark: null });
+
     const res = await request(app)
       .patch(PATCH_ROUTE)
       .send({ isNoBill: true, remark: "   " });
 
-    expect(res.status).toBe(422);
-    expect(state.updateCallCount).toBe(0);
+    expect(res.status).toBe(200);
+    expect(state.updateCallCount).toBe(1);
   });
 
   it("returns 200 when isNoBill is true and a valid remark is provided", async () => {

@@ -35,7 +35,6 @@ import {
   MSG_INVALID_CATEGORY_ID,
   MSG_PER_DIEM_AUTO_MANAGED,
   MSG_PER_DIEM_AUTO_DELETE_FORBIDDEN,
-  MSG_NO_BILL_REMARK_REQUIRED,
 } from "../lib/messages";
 import { msg } from "../lib/locale";
 import { toDateOnly } from "../lib/dates";
@@ -336,13 +335,6 @@ router.post(
       return;
     }
 
-    if (data.isNoBill && (!data.remark || data.remark.trim() === "")) {
-      res
-        .status(422)
-        .json({ error: msg(req, MSG_NO_BILL_REMARK_REQUIRED) });
-      return;
-    }
-
     if (rejectPlaceholderForeignRate(res, data.currency, data.exchangeRate)) {
       return;
     }
@@ -574,12 +566,6 @@ router.patch(
     const nextIsNoBill = data.isNoBill ?? existing.isNoBill;
     const nextRemark =
       data.remark !== undefined ? data.remark : existing.remark;
-    if (nextIsNoBill && (!nextRemark || nextRemark.trim() === "")) {
-      res
-        .status(422)
-        .json({ error: msg(req, MSG_NO_BILL_REMARK_REQUIRED) });
-      return;
-    }
 
     const amountPaid = data.amountPaid ?? existing.amountPaid;
     const exchangeRate = data.exchangeRate ?? existing.exchangeRate;
