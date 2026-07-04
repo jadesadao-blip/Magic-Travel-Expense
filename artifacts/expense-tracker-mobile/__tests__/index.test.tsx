@@ -1,49 +1,55 @@
 /**
- * Unit tests for the sign-in button in app/index.tsx.
+ * Unit tests for the in-app sign-in form in app/index.tsx.
  *
  * WHY THESE TESTS EXIST
  * ─────────────────────
- * The `handleSignIn` guard — "only call Linking.openURL when
- * EXPO_PUBLIC_DOMAIN is set" — was previously exercised only by a
- * Playwright e2e test that requires Metro to be running.  These tests
- * replicate the same two paths (domain absent / domain present) at the
- * component level using react-test-renderer, so they run in CI without
- * Metro or any network connection.
+ * The landing screen used to redirect to the web app via
+ * `Linking.openURL`. It now signs in directly with Clerk's
+ * `signIn.password(...)` flow (email + password entered in the app).
+ * These tests exercise that flow at the component level using
+ * react-test-renderer, so they run in CI without Metro or a network.
  *
  * Covered
- *   ✓ Sign-in button press does NOT call Linking.openURL when domain is unset
- *   ✓ Sign-in button press DOES call Linking.openURL with the correct URL
- *     when domain is set
+ *   ✓ The sign-in button does NOT call signIn.password while the email /
+ *     password fields are empty (the guard short-circuits).
+ *   ✓ Entering an email + password and pressing sign-in calls
+ *     signIn.password with the trimmed credentials.
  */
 
 // ── module mocks (must come before any component import) ─────────────────────
 
+const mockPassword = jest.fn().mockResolvedValue({ error: null });
+const mockFinalize = jest.fn().mockResolvedValue(undefined);
+const mockSignIn = {
+  password: mockPassword,
+  finalize: mockFinalize,
+  status: "complete",
+  supportedSecondFactors: [],
+  mfa: {
+    sendEmailCode: jest.fn().mockResolvedValue(undefined),
+    verifyEmailCode: jest.fn().mockResolvedValue(undefined),
+  },
+  reset: jest.fn(),
+};
+
 jest.mock("@clerk/expo", () => ({
   useAuth: () => ({ isSignedIn: false, isLoaded: true }),
   useClerk: () => ({ client: null, setActive: jest.fn() }),
+  useSignIn: () => ({ signIn: mockSignIn, fetchStatus: "idle" }),
 }));
 
 jest.mock("expo-router", () => ({
   Redirect: () => null,
+  useRouter: () => ({ replace: jest.fn(), push: jest.fn() }),
 }));
-
-jest.mock("expo-linking", () => ({
-  openURL: jest.fn(),
-}));
-
-// PNG assets are not handled by Jest's transformer; map them to a plain string.
-jest.mock("../assets/icon.png", () => "icon-stub", { virtual: true });
 
 // ── imports (after mocks) ─────────────────────────────────────────────────────
 
 import React from "react";
 import { act, create } from "react-test-renderer";
-import * as Linking from "expo-linking";
 import Index from "../app/index";
 
 // ── helpers ───────────────────────────────────────────────────────────────────
-
-const mockOpenURL = () => Linking.openURL as jest.Mock;
 
 let currentTree: ReturnType<typeof create> | null = null;
 
@@ -54,22 +60,28 @@ function renderIndex() {
   return currentTree!;
 }
 
-function tapSignIn(tree: ReturnType<typeof create>) {
+function setInput(tree: ReturnType<typeof create>, testID: string, value: string) {
+  const input = tree.root.findByProps({ testID });
+  const onChangeText = input.props.onChangeText as (text: string) => void;
+  act(() => {
+    onChangeText(value);
+  });
+}
+
+async function tapSignIn(tree: ReturnType<typeof create>) {
   const button = tree.root.findByProps({ testID: "sign-in-button" });
   const onPress = button.props.onPress as () => void;
-  // onPress receives a GestureResponderEvent; we don't need to supply it.
-  act(() => {
+  await act(async () => {
     onPress();
   });
 }
 
 // ── tests ─────────────────────────────────────────────────────────────────────
 
-describe("Index — sign-in button", () => {
-  const ORIGINAL_DOMAIN = process.env.EXPO_PUBLIC_DOMAIN;
-
+describe("Index — sign-in form", () => {
   beforeEach(() => {
-    mockOpenURL().mockClear();
+    mockPassword.mockClear();
+    mockFinalize.mockClear();
   });
 
   afterEach(() => {
@@ -82,34 +94,28 @@ describe("Index — sign-in button", () => {
       });
       currentTree = null;
     }
-    // Restore whatever was in place before the test ran.
-    if (ORIGINAL_DOMAIN === undefined) {
-      delete process.env.EXPO_PUBLIC_DOMAIN;
-    } else {
-      process.env.EXPO_PUBLIC_DOMAIN = ORIGINAL_DOMAIN;
-    }
   });
 
-  it("does NOT call Linking.openURL when EXPO_PUBLIC_DOMAIN is unset", () => {
-    delete process.env.EXPO_PUBLIC_DOMAIN;
-
+  it("does NOT call signIn.password while email/password are empty", async () => {
     const tree = renderIndex();
 
-    tapSignIn(tree);
+    await tapSignIn(tree);
 
-    expect(mockOpenURL()).not.toHaveBeenCalled();
+    expect(mockPassword).not.toHaveBeenCalled();
   });
 
-  it("calls Linking.openURL with the expected URL when EXPO_PUBLIC_DOMAIN is set", () => {
-    process.env.EXPO_PUBLIC_DOMAIN = "example.replit.app";
-
+  it("calls signIn.password with the entered credentials", async () => {
     const tree = renderIndex();
 
-    tapSignIn(tree);
+    setInput(tree, "email-input", "  user@example.com  ");
+    setInput(tree, "password-input", "s3cret");
 
-    expect(mockOpenURL()).toHaveBeenCalledTimes(1);
-    expect(mockOpenURL()).toHaveBeenCalledWith(
-      "https://example.replit.app"
-    );
+    await tapSignIn(tree);
+
+    expect(mockPassword).toHaveBeenCalledTimes(1);
+    expect(mockPassword).toHaveBeenCalledWith({
+      emailAddress: "user@example.com",
+      password: "s3cret",
+    });
   });
 });

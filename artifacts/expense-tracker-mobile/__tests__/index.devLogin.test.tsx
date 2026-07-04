@@ -31,10 +31,14 @@ const mockClient = { signIn: { create: mockSignInCreate } };
 jest.mock("@clerk/expo", () => ({
   useAuth: () => ({ isSignedIn: false, isLoaded: true }),
   useClerk: () => ({ client: mockClient, setActive: mockSetActive }),
+  // index.tsx calls useSignIn() at render time for the in-app password
+  // flow; dev-login does not exercise it, so a stub is sufficient here.
+  useSignIn: () => ({ signIn: null, fetchStatus: "idle" }),
 }));
 
 jest.mock("expo-router", () => ({
   Redirect: () => null,
+  useRouter: () => ({ replace: jest.fn(), push: jest.fn() }),
 }));
 
 jest.mock("expo-linking", () => ({

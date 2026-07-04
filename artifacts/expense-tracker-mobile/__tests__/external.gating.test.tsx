@@ -157,6 +157,8 @@ describe("HomeLayout — external vs employee gating", () => {
 
     await renderLayout();
 
-    expect(mockRedirectHref).toBe("/(auth)/sign-in");
+    // Sign-in lives at the root route (app/index.tsx); there is no
+    // separate /(auth)/sign-in route in this app.
+    expect(mockRedirectHref).toBe("/");
   });
 });
