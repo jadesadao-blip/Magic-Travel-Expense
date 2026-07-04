@@ -7,6 +7,25 @@ echo "[start.sh] REPLIT_EXPO_DEV_DOMAIN = '${REPLIT_EXPO_DEV_DOMAIN:-<unset>}'"
 export EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=${CLERK_PUBLISHABLE_KEY:-}
 export EXPO_PUBLIC_DOMAIN=${REPLIT_DEV_DOMAIN:-}
 export EXPO_PUBLIC_REPL_ID=${REPL_ID:-}
+
+# Regenerate .env.local from the live Replit env on every start so the values
+# baked into the bundle can never go stale. This matters most for the Clerk
+# publishable key: if .env.local pins an OLD Clerk instance while the API mints
+# dev-login tickets / stores users under the CURRENT instance (from
+# CLERK_SECRET_KEY), every sign-in fails with an opaque "check API connection"
+# error because the app's Clerk client rejects tickets from a different
+# instance. The dev domain can likewise change between runs. Only write when we
+# actually have a publishable key so we never clobber it with an empty value.
+ENV_LOCAL="$(dirname "$0")/../.env.local"
+if [ -n "${CLERK_PUBLISHABLE_KEY:-}" ]; then
+  {
+    echo "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=${CLERK_PUBLISHABLE_KEY}"
+    echo "EXPO_PUBLIC_DOMAIN=${REPLIT_DEV_DOMAIN:-}"
+  } > "$ENV_LOCAL"
+  echo "[start.sh] Regenerated .env.local for the current Clerk instance + dev domain."
+else
+  echo "[start.sh] WARNING: CLERK_PUBLISHABLE_KEY unset — leaving .env.local untouched."
+fi
 export REACT_NATIVE_PACKAGER_HOSTNAME=${REPLIT_DEV_DOMAIN:-}
 export EXPO_PACKAGER_PROXY_URL="https://${REPLIT_EXPO_DEV_DOMAIN:-${REPLIT_DEV_DOMAIN:-}}"
 export EXPO_DEVTOOLS_LISTEN_ADDRESS=0.0.0.0
