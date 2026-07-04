@@ -1,0 +1,52 @@
+Redesign the MOBILE app (expense-tracker-mobile) to be 
+TRULY native — matching the quality of a reference native 
+app (rich gradient cards, glowing circular quick-action 
+icons, proper native layout, bottom tabs, subtle motion). 
+⛔ Do NOT copy the reference's colors or the web app's 
+exact shades — keep Magic Travel's OWN brand (dark 
+background + yellow #eab308 accent).
+
+━━━ 1. LAO FONT: Noto Sans Lao ━━━
+- Use "Noto Sans Lao" for ALL Lao text across the entire 
+  mobile app.
+- Load the font (expo-font / @expo-google-fonts/noto-sans-lao), 
+  set it as the default font family globally so every 
+  screen/component renders Lao in Noto Sans Lao.
+- Latin text can stay in the current font; Lao must be 
+  Noto Sans Lao.
+
+━━━ 2. DATA PARITY WITH WEB (important) ━━━
+The web app shows complete data, but the mobile screens 
+show incomplete/empty data. Fix so the mobile app FETCHES 
+and DISPLAYS the same full data the web app does.
+- Check every mobile screen's data queries — are they 
+  hitting the same API endpoints as the web with the same 
+  params? 
+- Why is data missing on mobile? (wrong endpoint, missing 
+  query, auth/token not passed, wrong base URL, fields not 
+  mapped)
+- Make dashboard stats, trips, expenses, categories, 
+  summaries all load the same complete data as the web.
+- Report exactly why data wasn't loading on mobile.
+
+━━━ 3. TRULY NATIVE UI (use reference for STYLE only) ━━━
+Match the native QUALITY of the reference screenshots 
+(NOT its colors):
+- Rich cards with depth (subtle gradients/elevation), 
+  rounded corners, proper native spacing.
+- Circular quick-action buttons with icons (like the 
+  reference's action row).
+- Native bottom tab bar, native stack headers with back.
+- SafeAreaView everywhere; large touch targets; no 
+  horizontal overflow; no cut-off buttons/headers.
+- Subtle motion/animation (press feedback, transitions) 
+  using Reanimated.
+- BUT all colors = Magic Travel's dark + yellow #eab308 
+  identity. Do NOT use the reference's blue palette. Do 
+  NOT just clone the web app's look.
+
+Apply to all mobile screens. Test each at phone width — 
+native feel, Noto Sans Lao, full data, no layout bugs.
+
+Report: font applied, why data was missing + fix, and 
+show 3-4 redesigned native screens.
