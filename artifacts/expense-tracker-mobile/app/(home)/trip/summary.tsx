@@ -119,6 +119,16 @@ function formatAmount(amount: number): string {
   return `${Math.round(amount).toLocaleString("en-US")}`;
 }
 
+/** Original-currency amount with its symbol, e.g. "$500" or "฿1,200.50". */
+function fmtOrig(amount: number, currency: string): string {
+  return `${getCurrencySymbol(currency)}${formatAmountDecimals(amount, currency)}`;
+}
+
+/** Kip amount with the ₭ symbol, matching the web `formatMoney` output. */
+function fmtKip(lak: number): string {
+  return `₭ ${formatAmount(lak)}`;
+}
+
 interface SettlementView {
   advanceUsd: number;
   exchangedUsd: number;
@@ -281,6 +291,56 @@ export default function TripSummaryScreen() {
       : strings.balanceEven;
 
   const currency = summary.baseCurrency;
+
+  // Per-currency subtotals for the category card footer, mirroring the web
+  // summary. Each category's original-currency figures are derived from its
+  // LAK values using the category's own allocation rate.
+  const grandBudgetLak = summary.categories.reduce((sum, c) => sum + c.allocatedAmountLak, 0);
+  const grandSpentLak = summary.categories.reduce((sum, c) => sum + c.spentAmount, 0);
+  const grandRemainingLak = summary.categories.reduce((sum, c) => sum + c.remaining, 0);
+
+  const currencySubtotals = (() => {
+    const map = new Map<
+      string,
+      {
+        currency: string;
+        budgetOrig: number;
+        spentOrig: number;
+        remainingOrig: number;
+        budgetLak: number;
+        spentLak: number;
+        remainingLak: number;
+      }
+    >();
+    for (const cat of summary.categories) {
+      const rate = cat.allocatedAmount > 0 ? cat.allocatedAmountLak / cat.allocatedAmount : 0;
+      let entry = map.get(cat.currency);
+      if (!entry) {
+        entry = {
+          currency: cat.currency,
+          budgetOrig: 0,
+          spentOrig: 0,
+          remainingOrig: 0,
+          budgetLak: 0,
+          spentLak: 0,
+          remainingLak: 0,
+        };
+        map.set(cat.currency, entry);
+      }
+      entry.budgetOrig += cat.allocatedAmount;
+      entry.spentOrig += rate > 0 ? cat.spentAmount / rate : 0;
+      entry.remainingOrig += rate > 0 ? cat.remaining / rate : 0;
+      entry.budgetLak += cat.allocatedAmountLak;
+      entry.spentLak += cat.spentAmount;
+      entry.remainingLak += cat.remaining;
+    }
+    return Array.from(map.values()).sort((a, b) => {
+      if (a.currency === "LAK") return 1;
+      if (b.currency === "LAK") return -1;
+      return a.currency.localeCompare(b.currency);
+    });
+  })();
+  const multiCurrency = currencySubtotals.length > 1;
 
   // For a cleared trip, show the figures locked in at clearing time (the stored
   // settlement record). For any other status, use the live preview.
@@ -726,16 +786,21 @@ export default function TripSummaryScreen() {
         <View style={s.card}>
           <Text style={s.sectionTitle}>{strings.categoriesTitle}</Text>
           {summary.categories.map((cat) => {
+            const rate = cat.allocatedAmount > 0 ? cat.allocatedAmountLak / cat.allocatedAmount : 0;
+            const showOrig = cat.currency !== "LAK" && rate > 0;
+            const spentOrig = rate > 0 ? cat.spentAmount / rate : 0;
+            const remainingOrig = rate > 0 ? cat.remaining / rate : 0;
             const pct =
-              cat.allocatedAmount > 0
-                ? Math.min(cat.spentAmount / cat.allocatedAmount, 1)
+              cat.allocatedAmountLak > 0
+                ? Math.min(cat.spentAmount / cat.allocatedAmountLak, 1)
                 : 0;
-            const isOver = cat.spentAmount > cat.allocatedAmount;
+            const isOver = cat.spentAmount > cat.allocatedAmountLak;
             const barColor = isOver
               ? colors.destructive
               : pct > 0.85
               ? colors.warning
               : colors.success;
+            const remainingColor = cat.remaining < 0 ? colors.destructive : colors.success;
 
             return (
               <View key={cat.id} style={{ marginBottom: 16 }}>
@@ -746,13 +811,31 @@ export default function TripSummaryScreen() {
                       <Text style={s.catSubItem}>{cat.subItem}</Text>
                     ) : null}
                   </View>
-                  <Text style={s.catAmount}>
-                    {formatAmount(cat.spentAmount)} {currency}
-                  </Text>
+                  <View style={s.catAmountWrap}>
+                    <Text style={s.catAmount}>
+                      {showOrig ? fmtOrig(spentOrig, cat.currency) : fmtKip(cat.spentAmount)}
+                    </Text>
+                    {showOrig ? (
+                      <Text style={s.catAmountSub}>≈ {fmtKip(cat.spentAmount)}</Text>
+                    ) : null}
+                  </View>
                 </View>
-                <Text style={s.catBudget}>
-                  {strings.categoryBudgetLabel} {formatAmount(cat.allocatedAmount)} {currency}
-                </Text>
+                <View style={s.catMetaRow}>
+                  <Text style={s.catBudget}>
+                    {strings.categoryBudgetLabel}{" "}
+                    {showOrig ? fmtOrig(cat.allocatedAmount, cat.currency) : fmtKip(cat.allocatedAmountLak)}
+                    {showOrig ? ` (≈ ${fmtKip(cat.allocatedAmountLak)})` : ""}
+                  </Text>
+                  <View style={s.catRemainingWrap}>
+                    <Text style={[s.catRemaining, { color: remainingColor }]}>
+                      {strings.remaining}{" "}
+                      {showOrig ? fmtOrig(remainingOrig, cat.currency) : fmtKip(cat.remaining)}
+                    </Text>
+                    {showOrig ? (
+                      <Text style={s.catRemainingSub}>≈ {fmtKip(cat.remaining)}</Text>
+                    ) : null}
+                  </View>
+                </View>
                 <View style={s.progressBg}>
                   <View
                     style={[
@@ -766,13 +849,92 @@ export default function TripSummaryScreen() {
                 </View>
                 {isOver && (
                   <Text style={s.overText}>
-                    {strings.overBadge} {formatAmount(cat.spentAmount - cat.allocatedAmount)}{" "}
-                    {currency}
+                    {strings.overBadge}{" "}
+                    {showOrig
+                      ? fmtOrig(spentOrig - cat.allocatedAmount, cat.currency)
+                      : fmtKip(cat.spentAmount - cat.allocatedAmountLak)}
                   </Text>
                 )}
               </View>
             );
           })}
+
+          {multiCurrency && (
+            <View style={s.catFooter} testID="category-subtotals">
+              {currencySubtotals.map((sub) => {
+                const isLak = sub.currency === "LAK";
+                const remainingColor =
+                  sub.remainingLak < 0 ? colors.destructive : colors.success;
+                return (
+                  <View
+                    key={sub.currency}
+                    style={s.catSubtotalBlock}
+                    testID={`category-subtotal-${sub.currency}`}
+                  >
+                    <Text style={s.catSubtotalLabel}>{strings.subtotalLabel(sub.currency)}</Text>
+                    <View style={s.catSubtotalRow}>
+                      <Text style={s.catSubtotalColLabel}>{strings.categoryBudgetLabel}</Text>
+                      <View style={s.catSubtotalColValue}>
+                        <Text style={s.catSubtotalValue}>
+                          {isLak ? fmtKip(sub.budgetLak) : fmtOrig(sub.budgetOrig, sub.currency)}
+                        </Text>
+                        {!isLak ? (
+                          <Text style={s.catSubtotalValueSub}>≈ {fmtKip(sub.budgetLak)}</Text>
+                        ) : null}
+                      </View>
+                    </View>
+                    <View style={s.catSubtotalRow}>
+                      <Text style={s.catSubtotalColLabel}>{strings.totalSpent}</Text>
+                      <View style={s.catSubtotalColValue}>
+                        <Text style={s.catSubtotalValue}>
+                          {isLak ? fmtKip(sub.spentLak) : fmtOrig(sub.spentOrig, sub.currency)}
+                        </Text>
+                        {!isLak ? (
+                          <Text style={s.catSubtotalValueSub}>≈ {fmtKip(sub.spentLak)}</Text>
+                        ) : null}
+                      </View>
+                    </View>
+                    <View style={s.catSubtotalRow}>
+                      <Text style={s.catSubtotalColLabel}>{strings.remaining}</Text>
+                      <View style={s.catSubtotalColValue}>
+                        <Text style={[s.catSubtotalValue, { color: remainingColor }]}>
+                          {isLak ? fmtKip(sub.remainingLak) : fmtOrig(sub.remainingOrig, sub.currency)}
+                        </Text>
+                        {!isLak ? (
+                          <Text style={s.catSubtotalValueSub}>≈ {fmtKip(sub.remainingLak)}</Text>
+                        ) : null}
+                      </View>
+                    </View>
+                  </View>
+                );
+              })}
+              <View
+                style={s.catGrandTotalBlock}
+                testID="category-grand-total"
+              >
+                <Text style={s.catGrandTotalLabel}>{strings.totalAll}</Text>
+                <View style={s.catSubtotalRow}>
+                  <Text style={s.catSubtotalColLabel}>{strings.categoryBudgetLabel}</Text>
+                  <Text style={s.catGrandTotalValue}>{fmtKip(grandBudgetLak)}</Text>
+                </View>
+                <View style={s.catSubtotalRow}>
+                  <Text style={s.catSubtotalColLabel}>{strings.totalSpent}</Text>
+                  <Text style={s.catGrandTotalValue}>{fmtKip(grandSpentLak)}</Text>
+                </View>
+                <View style={s.catSubtotalRow}>
+                  <Text style={s.catSubtotalColLabel}>{strings.remaining}</Text>
+                  <Text
+                    style={[
+                      s.catGrandTotalValue,
+                      { color: grandRemainingLak < 0 ? colors.destructive : colors.success },
+                    ]}
+                  >
+                    {fmtKip(grandRemainingLak)}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          )}
         </View>
       )}
 
@@ -1272,11 +1434,100 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontSize: 14,
       color: colors.foreground,
     },
+    catAmountWrap: {
+      alignItems: "flex-end",
+    },
+    catAmountSub: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
+      marginTop: 1,
+    },
+    catMetaRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "flex-start",
+      marginBottom: 6,
+    },
     catBudget: {
       fontFamily: "NotoSansLao_400Regular",
       fontSize: 12,
       color: colors.mutedForeground,
-      marginBottom: 6,
+      flex: 1,
+      paddingRight: 8,
+    },
+    catRemainingWrap: {
+      alignItems: "flex-end",
+    },
+    catRemaining: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 12,
+    },
+    catRemainingSub: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
+      marginTop: 1,
+    },
+    catFooter: {
+      marginTop: 4,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      paddingTop: 12,
+    },
+    catSubtotalBlock: {
+      marginBottom: 12,
+    },
+    catSubtotalLabel: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 12,
+      color: colors.foreground,
+      textTransform: "uppercase",
+      marginBottom: 4,
+    },
+    catSubtotalRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "flex-start",
+      paddingVertical: 2,
+    },
+    catSubtotalColLabel: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      flex: 1,
+      paddingRight: 8,
+    },
+    catSubtotalColValue: {
+      alignItems: "flex-end",
+    },
+    catSubtotalValue: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 12,
+      color: colors.foreground,
+    },
+    catSubtotalValueSub: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
+      marginTop: 1,
+    },
+    catGrandTotalBlock: {
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      paddingTop: 10,
+    },
+    catGrandTotalLabel: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 13,
+      color: colors.foreground,
+      textTransform: "uppercase",
+      marginBottom: 4,
+    },
+    catGrandTotalValue: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 13,
+      color: colors.foreground,
     },
     progressBg: {
       height: 4,

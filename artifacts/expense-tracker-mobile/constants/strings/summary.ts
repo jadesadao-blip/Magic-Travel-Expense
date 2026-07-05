@@ -57,6 +57,7 @@ export const summaryLo = {
 
   categoriesTitle: "ໝວດໝູ່ງົບ",
   categoryBudgetLabel: "ງົບ:",
+  subtotalLabel: (currency: string) => `ລວມ ${currency}`,
 
   advanceCashTitle: bi("ເງິນລ່ວງໜ້າ", "Advance Cash"),
   advanceAccessibility: (name: string, amount: string) =>
@@ -143,6 +144,7 @@ export const summaryEn: SummaryStrings = {
 
   categoriesTitle: "Budget categories",
   categoryBudgetLabel: "Budget:",
+  subtotalLabel: (currency: string) => `Total ${currency}`,
 
   advanceCashTitle: "Advance Cash",
   advanceAccessibility: (name: string, amount: string) =>
