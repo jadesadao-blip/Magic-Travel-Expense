@@ -740,7 +740,12 @@ export default function TripSummaryScreen() {
             return (
               <View key={cat.id} style={{ marginBottom: 16 }}>
                 <View style={s.catHeader}>
-                  <Text style={s.catName}>{cat.categoryName}</Text>
+                  <View style={s.catNameWrap}>
+                    <Text style={s.catName}>{cat.categoryName}</Text>
+                    {cat.subItem ? (
+                      <Text style={s.catSubItem}>{cat.subItem}</Text>
+                    ) : null}
+                  </View>
                   <Text style={s.catAmount}>
                     {formatAmount(cat.spentAmount)} {currency}
                   </Text>
@@ -1247,10 +1252,20 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       alignItems: "flex-end",
       marginBottom: 2,
     },
+    catNameWrap: {
+      flex: 1,
+      paddingRight: 8,
+    },
     catName: {
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 14,
       color: colors.foreground,
+    },
+    catSubItem: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      marginTop: 2,
     },
     catAmount: {
       fontFamily: "NotoSansLao_700Bold",
