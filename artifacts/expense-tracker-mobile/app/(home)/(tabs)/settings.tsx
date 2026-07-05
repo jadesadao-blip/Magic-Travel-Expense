@@ -323,6 +323,10 @@ export default function SettingsScreen() {
 
   const isFinance =
     user?.role === "FINANCE" || user?.role === "ADMIN" || user?.role === "SUPER_ADMIN";
+  // The President sits above all departments, so they are never asked to pick
+  // one — providing a name is enough for the server to auto-activate them.
+  // This mirrors the web onboarding flow against the same PATCH /me endpoint.
+  const isPresident = user?.role === "PRESIDENT";
 
   const startEdit = () => {
     setFullName(user?.fullName ?? "");
@@ -340,11 +344,12 @@ export default function SettingsScreen() {
       data: {
         fullName,
         phone,
-        department,
         gender: gender || undefined,
         firstName: firstName.trim() ? firstName.trim() : null,
         lastName: lastName.trim() ? lastName.trim() : null,
         nickName: nickName.trim() ? nickName.trim() : null,
+        // A President never picks a department, so omit it from the payload.
+        ...(isPresident ? {} : { department }),
       },
     });
     queryClient.invalidateQueries({ queryKey: getGetCurrentUserQueryKey() });
@@ -680,9 +685,13 @@ export default function SettingsScreen() {
               testID="edit-phone-input"
             />
 
-            <Text style={s.fieldLabel}>{settings.departmentLabel}</Text>
-            <DepartmentPicker value={department} onChange={setDepartment} colors={colors} />
-            <View style={{ height: 4 }} />
+            {!isPresident && (
+              <>
+                <Text style={s.fieldLabel}>{settings.departmentLabel}</Text>
+                <DepartmentPicker value={department} onChange={setDepartment} colors={colors} />
+                <View style={{ height: 4 }} />
+              </>
+            )}
             </ScrollView>
 
             <View style={s.editActions}>

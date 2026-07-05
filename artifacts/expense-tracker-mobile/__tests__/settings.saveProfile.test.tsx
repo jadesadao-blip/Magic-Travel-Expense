@@ -310,6 +310,34 @@ describe("SettingsScreen — saveEdit payload", () => {
     expect(headerText(tree)).toBe(`${strings.honorificMale} Somchai Phongsavanh`);
   });
 
+  it("omits department from the payload for a President", async () => {
+    // The President sits above all departments and is never asked to pick one,
+    // so the mobile profile save must not send `department` (mirrors web).
+    mockUser = baseUser({ role: "PRESIDENT", department: null });
+    const tree = renderScreen();
+
+    press(tree, "edit-name-row");
+    changeText(tree, "edit-fullname-input", "Khamla President");
+
+    await tapSave(tree);
+
+    expect(mockUpdateUser).toHaveBeenCalledTimes(1);
+    const payload = mockUpdateUser.mock.calls[0][0].data;
+    expect(payload).not.toHaveProperty("department");
+    expect(payload.fullName).toBe("Khamla President");
+  });
+
+  it("still sends department for non-President roles", async () => {
+    mockUser = baseUser({ role: "EMPLOYEE" });
+    const tree = renderScreen();
+
+    press(tree, "edit-name-row");
+    await tapSave(tree);
+
+    const payload = mockUpdateUser.mock.calls[0][0].data;
+    expect(payload.department).toBe("Finance");
+  });
+
   it("omits gender (undefined) when the user has no gender set", async () => {
     mockUser = baseUser({ gender: null });
     const tree = renderScreen();
