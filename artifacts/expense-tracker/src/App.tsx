@@ -210,7 +210,7 @@ function LanguagePreferenceSync() {
 
 const ONBOARDING_PLACEHOLDER = "ຜູ້ໃຊ້ໃໝ່";
 
-function needsOnboarding(user: {
+export function needsOnboarding(user: {
   fullName: string;
   department?: string | null;
   role?: string | null;

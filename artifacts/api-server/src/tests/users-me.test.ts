@@ -604,6 +604,85 @@ describe("PATCH /api/me", () => {
     expect(state.capturedUpdateValues).toMatchObject({ defaultExchangeRates: null });
     expect(res.body.defaultExchangeRates).toBeNull();
   });
+
+  // -------------------------------------------------------------------------
+  // PENDING → ACTIVE auto-activation on profile completion.
+  //
+  // The President sits above all departments and is never asked to pick one,
+  // so submitting a name alone must flip them to ACTIVE. Every other role
+  // still needs BOTH a name and a department; a name alone keeps them PENDING.
+  // These guard the onboarding gate against silently forcing the President
+  // back into department selection.
+  // -------------------------------------------------------------------------
+
+  it("auto-activates a PENDING PRESIDENT who submits only a fullName (no department)", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      role: "PRESIDENT",
+      status: "PENDING",
+    };
+    state.updatedUserRow = makeUserRow({
+      role: "PRESIDENT",
+      status: "ACTIVE",
+      fullName: "Bounnhong",
+      department: null,
+    });
+
+    const res = await request(app)
+      .patch("/api/me")
+      .send({ fullName: "Bounnhong" });
+
+    expect(res.status).toBe(200);
+    // The route must promote the President to ACTIVE without a department.
+    expect(state.capturedUpdateValues).toMatchObject({ status: "ACTIVE" });
+    expect(state.capturedUpdateValues).not.toHaveProperty("department");
+    expect(res.body.status).toBe("ACTIVE");
+  });
+
+  it("keeps a PENDING EMPLOYEE PENDING when they submit a fullName but no department", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      role: "EMPLOYEE",
+      status: "PENDING",
+    };
+    state.updatedUserRow = makeUserRow({
+      role: "EMPLOYEE",
+      status: "PENDING",
+      fullName: "Somchai",
+      department: null,
+    });
+
+    const res = await request(app)
+      .patch("/api/me")
+      .send({ fullName: "Somchai" });
+
+    expect(res.status).toBe(200);
+    // Without a department, a non-President must NOT be auto-activated.
+    expect(state.capturedUpdateValues).not.toHaveProperty("status");
+    expect(res.body.status).toBe("PENDING");
+  });
+
+  it("auto-activates a PENDING EMPLOYEE once they submit both a fullName and a department", async () => {
+    state.requestingUser = {
+      ...state.requestingUser,
+      role: "EMPLOYEE",
+      status: "PENDING",
+    };
+    state.updatedUserRow = makeUserRow({
+      role: "EMPLOYEE",
+      status: "ACTIVE",
+      fullName: "Somchai",
+      department: "Finance",
+    });
+
+    const res = await request(app)
+      .patch("/api/me")
+      .send({ fullName: "Somchai", department: "Finance" });
+
+    expect(res.status).toBe(200);
+    expect(state.capturedUpdateValues).toMatchObject({ status: "ACTIVE" });
+    expect(res.body.status).toBe("ACTIVE");
+  });
 });
 
 // ---------------------------------------------------------------------------
