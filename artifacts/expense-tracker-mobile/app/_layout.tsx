@@ -26,6 +26,15 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AnimatedSplash } from "@/components/AnimatedSplash";
 import { LanguageProvider } from "@/i18n";
+import { injectWebFonts } from "@/constants/webFonts";
+
+// On web, the dev-server HTML shell does NOT run `app/+html.tsx`, and expo-font's
+// runtime FontFace loader is unreliable in a sandboxed iframe — so Lao text
+// falls back to a system serif. Inject the real @font-face rules at module load
+// so the browser has Noto Sans Lao + Inter regardless. No-op on native.
+if (Platform.OS === "web") {
+  injectWebFonts();
+}
 
 /**
  * Module-level flag so the animated splash plays only on a cold launch.

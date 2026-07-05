@@ -1,5 +1,7 @@
 import type { PropsWithChildren } from "react";
 
+import { FONT_FACE_CSS } from "@/constants/webFonts";
+
 export default function Root({ children }: PropsWithChildren) {
   return (
     <html lang="lo">
@@ -9,6 +11,12 @@ export default function Root({ children }: PropsWithChildren) {
         <meta
           name="viewport"
           content="width=device-width, initial-scale=1, shrink-to-fit=no"
+        />
+        <style
+          id="app-web-font-faces"
+          dangerouslySetInnerHTML={{
+            __html: FONT_FACE_CSS,
+          }}
         />
         <style
           dangerouslySetInnerHTML={{
