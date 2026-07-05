@@ -662,6 +662,61 @@ describe("PATCH /api/me", () => {
     expect(res.body.status).toBe("PENDING");
   });
 
+  // -------------------------------------------------------------------------
+  // needsProfileUpdate name-entry gate.
+  //
+  // Auto-provisioned accounts carry a placeholder name and are held behind the
+  // ProfileSetupGate via the needsProfileUpdate flag. PATCH /me must clear that
+  // flag ONLY when a real (non-empty) name is submitted, and must NOT clear it
+  // for a whitespace-only name — otherwise a user could slip past the gate with
+  // a blank name, or a real user could be trapped forever.
+  // -------------------------------------------------------------------------
+
+  it("clears needsProfileUpdate when a non-empty fullName is submitted", async () => {
+    state.updatedUserRow = makeUserRow({
+      fullName: "Somchai Vong",
+      needsProfileUpdate: false,
+    });
+
+    const res = await request(app)
+      .patch("/api/me")
+      .send({ fullName: "Somchai Vong" });
+
+    expect(res.status).toBe(200);
+    // The route must flip the gate flag off on a real name.
+    expect(state.capturedUpdateValues).toMatchObject({
+      fullName: "Somchai Vong",
+      needsProfileUpdate: false,
+    });
+    expect(res.body.needsProfileUpdate).toBe(false);
+  });
+
+  it("does NOT clear needsProfileUpdate when the fullName is only whitespace", async () => {
+    // A whitespace-only name passes schema validation (min length 1) but must
+    // not satisfy the gate — the flag stays untouched so the user is kept in.
+    state.updatedUserRow = makeUserRow({ needsProfileUpdate: true });
+
+    const res = await request(app)
+      .patch("/api/me")
+      .send({ fullName: "   " });
+
+    expect(res.status).toBe(200);
+    // The route must NOT write needsProfileUpdate at all for a blank name.
+    expect(state.capturedUpdateValues).not.toHaveProperty("needsProfileUpdate");
+  });
+
+  it("does NOT touch needsProfileUpdate when fullName is absent from the body", async () => {
+    state.updatedUserRow = makeUserRow({ phone: "+8562011112222" });
+
+    const res = await request(app)
+      .patch("/api/me")
+      .send({ phone: "+8562011112222" });
+
+    expect(res.status).toBe(200);
+    // With no name in the payload the gate flag must be left as-is.
+    expect(state.capturedUpdateValues).not.toHaveProperty("needsProfileUpdate");
+  });
+
   it("auto-activates a PENDING EMPLOYEE once they submit both a fullName and a department", async () => {
     state.requestingUser = {
       ...state.requestingUser,
