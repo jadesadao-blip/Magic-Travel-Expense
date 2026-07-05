@@ -102,10 +102,13 @@ router.patch("/me", requireAuth, async (req: Request, res: Response): Promise<vo
   }
   // Auto-activate PENDING users who complete their profile (fullName + department).
   // This unblocks the onboarding flow for newly provisioned accounts.
+  // The President sits above all departments, so a name alone activates them —
+  // they are never asked to pick a department.
+  const isPresident = req.appUser!.role === "PRESIDENT";
   if (
     req.appUser!.status === "PENDING" &&
     rest.fullName?.trim() &&
-    rest.department?.trim()
+    (isPresident || rest.department?.trim())
   ) {
     updateData.status = "ACTIVE";
   }

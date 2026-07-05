@@ -58,8 +58,14 @@ export default function Onboarding() {
     }
   }, [user]);
 
+  // The President sits above all departments, so they are never asked to
+  // pick one — providing a name is enough to complete onboarding.
+  const isPresident = user?.role === "PRESIDENT";
+
   useEffect(() => {
-    if (!isLoading && user?.department && user.fullName && user.fullName !== PLACEHOLDER_NAME) {
+    const nameSet = !!user?.fullName && user.fullName !== PLACEHOLDER_NAME;
+    const deptSatisfied = user?.role === "PRESIDENT" || !!user?.department;
+    if (!isLoading && nameSet && deptSatisfied) {
       setLocation("/dashboard");
     }
   }, [user, isLoading, setLocation]);
@@ -70,14 +76,16 @@ export default function Onboarding() {
       toast({ variant: "destructive", title: t.common.errorTitle, description: t.pages.onboarding.nameRequired });
       return;
     }
-    if (!department) {
+    if (!isPresident && !department) {
       toast({ variant: "destructive", title: t.common.errorTitle, description: t.pages.onboarding.departmentRequired });
       return;
     }
     setSaving(true);
     try {
       const updated = await updateMutation.mutateAsync({
-        data: { fullName: fullName.trim(), department },
+        data: isPresident
+          ? { fullName: fullName.trim() }
+          : { fullName: fullName.trim(), department },
       });
       queryClient.setQueryData(getGetCurrentUserQueryKey(), updated);
       toast({ title: t.common.successTitle, description: t.pages.onboarding.saveSuccess });
@@ -133,28 +141,30 @@ export default function Onboarding() {
             />
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="department" className="text-sm font-medium">
-              {t.pages.onboarding.departmentLabel} <span className="text-destructive">*</span>
-            </Label>
-            <Select value={department} onValueChange={setDepartment}>
-              <SelectTrigger id="department" className="h-10">
-                <SelectValue placeholder={t.pages.onboarding.departmentPlaceholder} />
-              </SelectTrigger>
-              <SelectContent>
-                {DEPARTMENTS.map((d) => (
-                  <SelectItem key={d.value} value={d.value}>
-                    {d.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          {!isPresident && (
+            <div className="space-y-2">
+              <Label htmlFor="department" className="text-sm font-medium">
+                {t.pages.onboarding.departmentLabel} <span className="text-destructive">*</span>
+              </Label>
+              <Select value={department} onValueChange={setDepartment}>
+                <SelectTrigger id="department" className="h-10">
+                  <SelectValue placeholder={t.pages.onboarding.departmentPlaceholder} />
+                </SelectTrigger>
+                <SelectContent>
+                  {DEPARTMENTS.map((d) => (
+                    <SelectItem key={d.value} value={d.value}>
+                      {d.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
 
           <Button
             type="submit"
             className="w-full h-11 text-base font-bold gap-2"
-            disabled={saving || !fullName.trim() || !department}
+            disabled={saving || !fullName.trim() || (!isPresident && !department)}
           >
             {saving ? (
               <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />

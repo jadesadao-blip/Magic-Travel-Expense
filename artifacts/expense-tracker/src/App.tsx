@@ -40,7 +40,6 @@ import AdvancesPage from "@/pages/advances";
 import BatchExportPage from "@/pages/batch-export";
 import FinanceExportPage from "@/pages/finance/export";
 import PrivacyPolicy from "@/pages/privacy";
-import LandingPage from "@/pages/landing";
 
 // ---------------------------------------------------------------------------
 // Dev-only components
@@ -211,8 +210,18 @@ function LanguagePreferenceSync() {
 
 const ONBOARDING_PLACEHOLDER = "ຜູ້ໃຊ້ໃໝ່";
 
-function needsOnboarding(user: { fullName: string; department?: string | null }): boolean {
-  return !user.department || !user.fullName || user.fullName === ONBOARDING_PLACEHOLDER;
+function needsOnboarding(user: {
+  fullName: string;
+  department?: string | null;
+  role?: string | null;
+}): boolean {
+  const nameMissing = !user.fullName || user.fullName === ONBOARDING_PLACEHOLDER;
+  // The President sits above all departments and is never asked to pick one,
+  // so a missing department must not send them back into onboarding.
+  if (user.role === "PRESIDENT") {
+    return nameMissing;
+  }
+  return !user.department || nameMissing;
 }
 
 function PendingApprovalScreen() {
@@ -310,13 +319,17 @@ function OnboardingGuard({ children }: { children: React.ReactNode }) {
 }
 
 function HomeRedirect() {
+  // The main page IS the login page: signed-out visitors land straight on the
+  // branded sign-in screen (logo + Clerk login form) with no splash step in
+  // between. The Clerk <SignIn> uses path-based routing pinned to /sign-in, so
+  // we redirect there rather than mounting the form at "/".
   return (
     <>
       <Show when="signed-in">
         <Redirect to="/dashboard" />
       </Show>
       <Show when="signed-out">
-        <LandingPage />
+        <Redirect to="/sign-in" />
       </Show>
     </>
   );
