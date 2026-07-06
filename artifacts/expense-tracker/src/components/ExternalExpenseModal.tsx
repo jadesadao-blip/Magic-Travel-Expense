@@ -6,7 +6,6 @@ import {
   useUpdateExternalExpense,
   getGetExternalTripQueryKey,
   getListExternalTripsQueryKey,
-  type ExternalActivity,
   type ExternalExpense,
   type ExternalExchangeRate,
   type ExternalAttachmentInput,
@@ -21,7 +20,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -71,6 +69,17 @@ function addDaysShort(start: string, offset: number): string {
   return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
 }
 
+/** Trip start plus offset days, as a local YYYY-MM-DD string. */
+function addDaysISO(start: string, offset: number): string {
+  const d = new Date(`${start.split("T")[0]}T00:00:00`);
+  d.setDate(d.getDate() + offset);
+  if (isNaN(d.getTime())) return todayInput();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 function buildRateMap(rates: ExternalExchangeRate[]): Map<string, number> {
   const m = new Map<string, number>([["LAK", 1]]);
   for (const r of rates) if (r.rate > 0) m.set(r.currency, r.rate);
@@ -92,22 +101,21 @@ interface Props {
   tripId: number;
   tripStartDate: string;
   tripEndDate: string;
+  baseCurrency: string;
   exchangeRates: ExternalExchangeRate[];
-  activities: ExternalActivity[];
   expense?: ExternalExpense | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
 const MAX_ATTACHMENTS = 5;
-const NO_ACTIVITY = "__none__";
 
 export default function ExternalExpenseModal({
   tripId,
   tripStartDate,
   tripEndDate,
+  baseCurrency,
   exchangeRates,
-  activities,
   expense,
   open,
   onOpenChange,
@@ -141,12 +149,10 @@ export default function ExternalExpenseModal({
   const [category, setCategory] = useState("");
   const [dayNumber, setDayNumber] = useState<number | null>(null);
   const [timeSlot, setTimeSlot] = useState<TimeSlot | null>(null);
-  const [activityId, setActivityId] = useState<string>(NO_ACTIVITY);
   const [expenseDate, setExpenseDate] = useState(todayInput());
   const [amountPaid, setAmountPaid] = useState("");
   const [currency, setCurrency] = useState("LAK");
   const [exchangeRate, setExchangeRate] = useState("1");
-  const [remark, setRemark] = useState("");
   const [attachments, setAttachments] = useState<AttItem[]>([]);
   const [uploading, setUploading] = useState(false);
   const [scanning, setScanning] = useState(false);
@@ -179,9 +185,6 @@ export default function ExternalExpenseModal({
           ? (expense.timeSlot as TimeSlot)
           : null,
       );
-      setActivityId(
-        expense.activityId != null ? String(expense.activityId) : NO_ACTIVITY,
-      );
       setExpenseDate(
         expense.expenseDate.includes("T")
           ? expense.expenseDate.split("T")[0]
@@ -193,7 +196,6 @@ export default function ExternalExpenseModal({
       // The saved rate is the historical rate this expense was recorded at;
       // treat it as a manual value so incoming live rates don't overwrite it.
       manualRateRef.current = true;
-      setRemark(expense.remark ?? "");
       setAttachments(
         expense.attachments.map((a) => ({
           attachment: { fileType: a.fileType, fileUrl: a.fileUrl },
@@ -214,15 +216,26 @@ export default function ExternalExpenseModal({
       setCategory("");
       setDayNumber(null);
       setTimeSlot(null);
-      setActivityId(NO_ACTIVITY);
       setExpenseDate(todayInput());
       setAmountPaid("");
-      setCurrency("LAK");
-      setExchangeRate("1");
+      // Currency defaults to the trip's own currency so external users never
+      // have to pick it each time; the live rate for that currency is applied.
+      const initCur =
+        baseCurrency && baseCurrency.trim() !== "" ? baseCurrency : "LAK";
+      setCurrency(initCur);
+      const initRate = rateMap.get(initCur);
+      if (initCur === "LAK") {
+        setExchangeRate("1");
+        setNoRateWarning(false);
+      } else if (initRate != null && initRate > 0) {
+        setExchangeRate(String(initRate));
+        setNoRateWarning(false);
+      } else {
+        setExchangeRate("1");
+        setNoRateWarning(true);
+      }
       manualRateRef.current = false;
-      setRemark("");
       setAttachments([]);
-      setNoRateWarning(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, expense]);
@@ -397,17 +410,22 @@ export default function ExternalExpenseModal({
       return;
     }
 
+    // The visible date field is gone — recording an expense IS the activity, so
+    // the date is derived from the chosen trip day (or defaults to today when no
+    // day is selected / a scan provided one).
+    const finalDate =
+      dayNumber != null ? addDaysISO(tripStartDate, dayNumber - 1) : expenseDate;
+
     const payload = {
-      activityId:
-        activityId === NO_ACTIVITY ? null : Number(activityId),
+      activityId: null,
       category: category.trim(),
       dayNumber,
       timeSlot,
-      expenseDate,
+      expenseDate: finalDate,
       amountPaid: paid,
       currency,
       exchangeRate: rate,
-      remark: remark.trim() === "" ? null : remark.trim(),
+      remark: null,
       attachments: attachments.map((a) => a.attachment),
     };
 
@@ -622,36 +640,6 @@ export default function ExternalExpenseModal({
             />
           </div>
 
-          {activities.length > 0 && (
-            <div className="space-y-2">
-              <Label>{t.external.activityFieldLabel}</Label>
-              <Select value={activityId} onValueChange={setActivityId}>
-                <SelectTrigger data-testid="select-external-activity">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NO_ACTIVITY}>{t.external.noActivityOption}</SelectItem>
-                  {activities.map((a) => (
-                    <SelectItem key={a.id} value={String(a.id)}>
-                      {a.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-
-          <div className="space-y-2">
-            <Label htmlFor="ext-date">{t.external.dateLabel}</Label>
-            <Input
-              id="ext-date"
-              type="date"
-              data-testid="input-external-date"
-              value={expenseDate}
-              onChange={(e) => setExpenseDate(e.target.value)}
-            />
-          </div>
-
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
               <Label htmlFor="ext-amount">{t.external.amountLabel}</Label>
@@ -732,18 +720,6 @@ export default function ExternalExpenseModal({
             >
               ₭{amountLak.toLocaleString("en")}
             </span>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="ext-remark">{t.external.remarkLabel}</Label>
-            <Textarea
-              id="ext-remark"
-              data-testid="input-external-remark"
-              value={remark}
-              onChange={(e) => setRemark(e.target.value)}
-              rows={2}
-              placeholder={t.external.remarkPlaceholder}
-            />
           </div>
         </div>
 

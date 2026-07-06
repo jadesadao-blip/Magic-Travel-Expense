@@ -172,7 +172,7 @@ function renderModal(
       tripEndDate="2026-01-05"
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       exchangeRates={exchangeRates as any}
-      activities={[]}
+      baseCurrency="LAK"
       expense={null}
       open
       onOpenChange={vi.fn()}
@@ -288,7 +288,7 @@ describe("ExternalExpenseModal — no-saved-rate guard", () => {
         tripStartDate="2026-01-01"
         tripEndDate="2026-01-05"
         exchangeRates={[]}
-        activities={[]}
+        baseCurrency="LAK"
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         expense={expense as any}
         open
@@ -348,7 +348,7 @@ describe("ExternalExpenseModal — no-saved-rate guard", () => {
         tripStartDate="2026-01-01"
         tripEndDate="2026-01-05"
         exchangeRates={[{ currency: "THB", rate: 600 }]}
-        activities={[]}
+        baseCurrency="LAK"
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         expense={expense as any}
         open

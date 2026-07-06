@@ -108,7 +108,7 @@ function renderSheet(rates: ExternalExchangeRate[]): ReactTestRenderer {
         tripStartDate="2026-01-01"
         tripEndDate="2026-01-05"
         exchangeRates={rates}
-        activities={[]}
+        baseCurrency="LAK"
         expense={null}
         onClose={mockOnClose}
       />,
@@ -126,7 +126,7 @@ function updateRates(tree: ReactTestRenderer, rates: ExternalExchangeRate[]) {
         tripStartDate="2026-01-01"
         tripEndDate="2026-01-05"
         exchangeRates={rates}
-        activities={[]}
+        baseCurrency="LAK"
         expense={null}
         onClose={mockOnClose}
       />,

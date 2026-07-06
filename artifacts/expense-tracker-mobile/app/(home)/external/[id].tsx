@@ -435,10 +435,16 @@ export default function ExternalTripDetail() {
   }
 
   const { trip, activities, expenses, summary } = data;
-  const remaining = summary.plannedTotal - summary.actualTotal;
-  const overallOver = summary.actualTotal > summary.plannedTotal;
-  const overallPct = summary.plannedTotal > 0
-    ? Math.min(Math.round((summary.actualTotal / summary.plannedTotal) * 100), 100)
+  const planBaseline =
+    summary.plannedTotal > 0
+      ? summary.plannedTotal
+      : trip.totalCash != null && trip.totalCash > 0
+        ? trip.totalCash
+        : 0;
+  const remaining = planBaseline - summary.actualTotal;
+  const overallOver = summary.actualTotal > planBaseline;
+  const overallPct = planBaseline > 0
+    ? Math.min(Math.round((summary.actualTotal / planBaseline) * 100), 100)
     : 0;
 
   const canEdit = trip.permission !== "VIEW";
@@ -918,7 +924,7 @@ export default function ExternalTripDetail() {
           <View style={s.summaryRow}>
             <View style={s.summaryCard}>
               <Text style={s.summaryLabel}>{t.planned}</Text>
-              <MoneyStacked lak={summary.plannedTotal} testID="external-planned-total" />
+              <MoneyStacked lak={planBaseline} testID="external-planned-total" />
             </View>
             <View style={s.summaryCard}>
               <Text style={s.summaryLabel}>{t.actual}</Text>
@@ -929,7 +935,7 @@ export default function ExternalTripDetail() {
               <MoneyStacked lak={remaining} testID="external-remaining-total" over={overallOver} />
             </View>
           </View>
-          {summary.plannedTotal > 0 && (
+          {planBaseline > 0 && (
             <View style={{ gap: 4 }}>
               <View style={s.budgetBarTrack}>
                 <View
@@ -944,7 +950,7 @@ export default function ExternalTripDetail() {
               </View>
               <Text style={[s.budgetBarLabel, overallOver && { color: colors.destructive }]}>
                 {overallOver
-                  ? `${t.overBudget} (+${fmtMoneyInline(summary.actualTotal - summary.plannedTotal)})`
+                  ? `${t.overBudget} (+${fmtMoneyInline(summary.actualTotal - planBaseline)})`
                   : t.budgetUsed(overallPct)}
               </Text>
             </View>
@@ -1186,8 +1192,8 @@ export default function ExternalTripDetail() {
         tripId={tripId}
         tripStartDate={trip.startDate}
         tripEndDate={trip.endDate}
+        baseCurrency={trip.baseCurrency}
         exchangeRates={trip.exchangeRates}
-        activities={activities}
         expense={editingExpense}
         onClose={() => setExpenseSheetOpen(false)}
       />

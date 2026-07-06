@@ -127,7 +127,7 @@ function renderSheet(): ReactTestRenderer {
         tripStartDate="2026-01-01"
         tripEndDate="2026-01-05"
         exchangeRates={[{ currency: "THB", rate: 600 }]}
-        activities={[]}
+        baseCurrency="LAK"
         expense={null}
         onClose={mockOnClose}
       />,
@@ -165,7 +165,7 @@ function renderEditSheetWithAttachments(count: number): ReactTestRenderer {
         tripStartDate="2026-01-01"
         tripEndDate="2026-01-05"
         exchangeRates={[{ currency: "THB", rate: 600 }]}
-        activities={[]}
+        baseCurrency="LAK"
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         expense={expense as any}
         onClose={mockOnClose}
@@ -402,9 +402,8 @@ describe("ExternalExpenseSheet — create", () => {
 
     await pressAsync(tree, "external-scan-receipt");
 
-    // The scanned amount + date land on the form…
+    // The scanned amount lands on the form…
     expect(inputValue(tree, "external-input-amount")).toBe("250");
-    expect(inputValue(tree, "external-input-date")).toBe("2026-03-15");
     // …the returned currency (case-insensitive) is applied, which re-derives
     // the exchange rate from the trip's rates (THB → 600).
     expect(inputValue(tree, "external-input-rate")).toBe("600");
@@ -748,7 +747,7 @@ describe("ExternalExpenseSheet — create", () => {
           tripStartDate="2026-01-01"
           tripEndDate="2026-01-05"
           exchangeRates={[]}
-          activities={[]}
+          baseCurrency="LAK"
           expense={null}
           onClose={mockOnClose}
         />,

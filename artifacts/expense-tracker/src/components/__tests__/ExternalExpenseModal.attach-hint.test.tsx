@@ -121,7 +121,7 @@ function renderModal() {
       tripStartDate="2026-01-01"
       tripEndDate="2026-01-05"
       exchangeRates={[]}
-      activities={[]}
+      baseCurrency="LAK"
       expense={null}
       open
       onOpenChange={vi.fn()}

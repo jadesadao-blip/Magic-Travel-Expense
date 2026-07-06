@@ -7,7 +7,6 @@ import {
   getListExternalTripsQueryKey,
 } from "@workspace/api-client-react";
 import type {
-  ExternalActivity,
   ExternalExpense,
   ExternalExchangeRate,
   ExternalAttachmentInput,
@@ -60,6 +59,17 @@ function addDaysShort(start: string, offset: number): string {
   return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
 }
 
+/** Trip start plus offset days, as a local YYYY-MM-DD string. */
+function addDaysISO(start: string, offset: number): string {
+  const d = new Date(`${start.split("T")[0]}T00:00:00`);
+  d.setDate(d.getDate() + offset);
+  if (isNaN(d.getTime())) return todayString();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 function buildRateMap(rates: ExternalExchangeRate[]): Map<string, number> {
   const m = new Map<string, number>([["LAK", 1]]);
   for (const r of rates) if (r.rate > 0) m.set(r.currency, r.rate);
@@ -79,8 +89,8 @@ interface Props {
   tripId: number;
   tripStartDate: string;
   tripEndDate: string;
+  baseCurrency: string;
   exchangeRates: ExternalExchangeRate[];
-  activities: ExternalActivity[];
   expense?: ExternalExpense | null;
   onClose: () => void;
 }
@@ -90,8 +100,8 @@ export function ExternalExpenseSheet({
   tripId,
   tripStartDate,
   tripEndDate,
+  baseCurrency,
   exchangeRates,
-  activities,
   expense,
   onClose,
 }: Props) {
@@ -125,12 +135,10 @@ export function ExternalExpenseSheet({
   const [category, setCategory] = useState("");
   const [dayNumber, setDayNumber] = useState<number | null>(null);
   const [timeSlot, setTimeSlot] = useState<TimeSlot | null>(null);
-  const [activityId, setActivityId] = useState<number | null>(null);
   const [expenseDate, setExpenseDate] = useState(todayString());
   const [amountPaid, setAmountPaid] = useState("");
   const [currency, setCurrency] = useState("LAK");
   const [exchangeRate, setExchangeRate] = useState("1");
-  const [remark, setRemark] = useState("");
   const [attachments, setAttachments] = useState<AttItem[]>([]);
   const [uploading, setUploading] = useState(false);
   const [scanning, setScanning] = useState(false);
@@ -160,7 +168,6 @@ export function ExternalExpenseSheet({
       setCategory(expense.category);
       setDayNumber(expense.dayNumber ?? null);
       setTimeSlot((expense.timeSlot as TimeSlot | null) ?? null);
-      setActivityId(expense.activityId ?? null);
       setExpenseDate(
         expense.expenseDate.includes("T")
           ? expense.expenseDate.split("T")[0]
@@ -172,7 +179,6 @@ export function ExternalExpenseSheet({
       // The saved rate is the historical rate this expense was recorded at;
       // treat it as a manual value so incoming live rates don't overwrite it.
       manualRateRef.current = true;
-      setRemark(expense.remark ?? "");
       const seeded = expense.attachments.map((a) => ({
         attachment: { fileType: a.fileType, fileUrl: a.fileUrl },
         previewUrl: a.fileUrl,
@@ -194,16 +200,27 @@ export function ExternalExpenseSheet({
       setCategory("");
       setDayNumber(null);
       setTimeSlot(null);
-      setActivityId(null);
       setExpenseDate(todayString());
       setAmountPaid("");
-      setCurrency("LAK");
-      setExchangeRate("1");
+      // Currency defaults to the trip's own currency so external users never
+      // have to pick it each time; the live rate for that currency is applied.
+      const initCur =
+        baseCurrency && baseCurrency.trim() !== "" ? baseCurrency : "LAK";
+      setCurrency(initCur);
+      const initRate = rateMap.get(initCur);
+      if (initCur === "LAK") {
+        setExchangeRate("1");
+        setNoRateWarning(false);
+      } else if (initRate != null && initRate > 0) {
+        setExchangeRate(String(initRate));
+        setNoRateWarning(false);
+      } else {
+        setExchangeRate("1");
+        setNoRateWarning(true);
+      }
       manualRateRef.current = false;
-      setRemark("");
       setAttachments([]);
       hadAttachmentsOnOpen.current = false;
-      setNoRateWarning(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, expense]);
@@ -263,13 +280,6 @@ export function ExternalExpenseSheet({
     // The value now matches the live rate; let future fresh rates keep tracking.
     manualRateRef.current = false;
   }
-
-  const formatDateInput = (text: string) => {
-    const clean = text.replace(/\D/g, "");
-    if (clean.length <= 4) return clean;
-    if (clean.length <= 6) return `${clean.slice(0, 4)}-${clean.slice(4)}`;
-    return `${clean.slice(0, 4)}-${clean.slice(4, 6)}-${clean.slice(6, 8)}`;
-  };
 
   async function uploadAsset(uri: string, mimeType: string, doScan: boolean) {
     // Read and claim a slot via the ref *synchronously* (before any await) so
@@ -402,16 +412,22 @@ export function ExternalExpenseSheet({
       return;
     }
 
+    // The visible date field is gone — recording an expense IS the activity, so
+    // the date is derived from the chosen trip day (or defaults to today when no
+    // day is selected / a scan provided one).
+    const finalDate =
+      dayNumber != null ? addDaysISO(tripStartDate, dayNumber - 1) : expenseDate;
+
     const payload = {
-      activityId,
+      activityId: null,
       category: category.trim(),
       dayNumber,
       timeSlot,
-      expenseDate,
+      expenseDate: finalDate,
       amountPaid: paid,
       currency,
       exchangeRate: rate,
-      remark: remark.trim() === "" ? null : remark.trim(),
+      remark: null,
       attachments: attachments.map((a) => a.attachment),
     };
 
@@ -619,49 +635,6 @@ export function ExternalExpenseSheet({
               />
             </View>
 
-            {activities.length > 0 && (
-              <View style={s.field}>
-                <Text style={s.label}>{t.activityLabel}</Text>
-                <View style={s.chipWrap}>
-                  <Pressable
-                    style={[s.chip, activityId === null && s.chipActive]}
-                    onPress={() => setActivityId(null)}
-                  >
-                    <Text style={[s.chipText, activityId === null && s.chipTextActive]}>
-                      {t.noActivityOption}
-                    </Text>
-                  </Pressable>
-                  {activities.map((a) => (
-                    <Pressable
-                      key={a.id}
-                      style={[s.chip, activityId === a.id && s.chipActive]}
-                      onPress={() => setActivityId(a.id)}
-                    >
-                      <Text
-                        style={[s.chipText, activityId === a.id && s.chipTextActive]}
-                      >
-                        {a.name}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
-            )}
-
-            <View style={s.field}>
-              <Text style={s.label}>{t.dateLabel}</Text>
-              <TextInput
-                style={s.input}
-                value={expenseDate}
-                onChangeText={(v) => setExpenseDate(formatDateInput(v))}
-                placeholder={t.datePlaceholder}
-                placeholderTextColor={colors.mutedForeground}
-                keyboardType="numeric"
-                maxLength={10}
-                testID="external-input-date"
-              />
-            </View>
-
             <View style={s.row}>
               <View style={{ flex: 1 }}>
                 <Text style={s.label}>{t.amountLabel}</Text>
@@ -733,19 +706,6 @@ export function ExternalExpenseSheet({
               <Text style={s.totalValue} testID="external-amount-lak">
                 ₭{amountLak.toLocaleString("en-US")}
               </Text>
-            </View>
-
-            <View style={s.field}>
-              <Text style={s.label}>{t.remarkLabel}</Text>
-              <TextInput
-                style={[s.input, s.textarea]}
-                value={remark}
-                onChangeText={setRemark}
-                placeholder={t.remarkPlaceholder}
-                placeholderTextColor={colors.mutedForeground}
-                multiline
-                testID="external-input-remark"
-              />
             </View>
 
             <Pressable

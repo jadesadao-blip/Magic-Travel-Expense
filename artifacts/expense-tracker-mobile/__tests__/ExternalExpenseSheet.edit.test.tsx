@@ -99,7 +99,6 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { Image, Text } from "react-native";
 import { ExternalExpenseSheet } from "../components/ExternalExpenseSheet";
 import type {
-  ExternalActivity,
   ExternalExchangeRate,
   ExternalExpense,
 } from "@workspace/api-client-react";
@@ -113,11 +112,6 @@ import { external as t } from "@/constants/strings";
 const exchangeRates: ExternalExchangeRate[] = [
   { currency: "THB", rate: 600 },
   { currency: "USD", rate: 21_000 },
-];
-
-const activities: ExternalActivity[] = [
-  { id: 101, tripId: 7, name: "Hotel", plannedAmount: 3_000_000, actualLak: 0, dayNumber: null },
-  { id: 102, tripId: 7, name: "Transport", plannedAmount: 500_000, actualLak: 0, dayNumber: null },
 ];
 
 const existingExpense: ExternalExpense = {
@@ -163,7 +157,7 @@ function renderSheet(expense: ExternalExpense = existingExpense): ReactTestRende
         tripStartDate="2026-01-01"
         tripEndDate="2026-01-05"
         exchangeRates={exchangeRates}
-        activities={activities}
+        baseCurrency="LAK"
         expense={expense}
         onClose={mockOnClose}
       />,
@@ -281,20 +275,17 @@ describe("ExternalExpenseSheet — edit", () => {
     const tree = renderSheet();
 
     expect(valueOf(tree, "external-input-category")).toBe("Lodging");
-    expect(valueOf(tree, "external-input-date")).toBe("2026-04-02");
     expect(valueOf(tree, "external-input-amount")).toBe("5000");
     expect(valueOf(tree, "external-input-rate")).toBe("600");
-    expect(valueOf(tree, "external-input-remark")).toBe("First night");
     // 5000 THB × 600 = 3,000,000 kip
     expect(totalText(tree)).toContain("3,000,000");
   });
 
-  it("submits an UPDATE with the edited amount, currency, rate and activity", async () => {
+  it("submits an UPDATE with the edited amount, currency and rate", async () => {
     const tree = renderSheet();
 
-    // Change activity Hotel → Transport, currency THB → USD (auto-fills rate
-    // 21,000 from the trip's exchange rates) and the amount 5000 → 200.
-    pressChip(tree, "Transport");
+    // Change currency THB → USD (auto-fills rate 21,000 from the trip's
+    // exchange rates) and the amount 5000 → 200.
     pressChip(tree, "$ USD");
     typeText(tree, "external-input-amount", "200");
 
@@ -312,8 +303,8 @@ describe("ExternalExpenseSheet — edit", () => {
         amountPaid: 200,
         currency: "USD",
         exchangeRate: 21_000,
-        activityId: 102,
-        remark: "First night",
+        activityId: null,
+        remark: null,
         dayNumber: null,
         timeSlot: null,
       }),
@@ -410,7 +401,7 @@ describe("ExternalExpenseSheet — edit", () => {
           tripStartDate="2026-01-01"
           tripEndDate="2026-01-05"
           exchangeRates={[{ currency: "USD", rate: 21_000 }]}
-          activities={activities}
+          baseCurrency="LAK"
           expense={existingExpense}
           onClose={mockOnClose}
         />,
@@ -455,7 +446,7 @@ describe("ExternalExpenseSheet — edit", () => {
           tripStartDate="2026-01-01"
           tripEndDate="2026-01-05"
           exchangeRates={[{ currency: "USD", rate: 21_000 }]}
-          activities={activities}
+          baseCurrency="LAK"
           expense={existingExpense}
           onClose={mockOnClose}
         />,
@@ -557,7 +548,6 @@ describe("ExternalExpenseSheet — edit", () => {
     expect(mockScanReceipt).toHaveBeenCalledTimes(1);
     // …and the scanned values land on the form.
     expect(valueOf(tree, "external-input-amount")).toBe("200");
-    expect(valueOf(tree, "external-input-date")).toBe("2026-03-25");
     expect(valueOf(tree, "external-input-rate")).toBe("600");
   });
 
@@ -773,7 +763,6 @@ describe("ExternalExpenseSheet — edit receipt upload/scan failures", () => {
     // …but the pre-filled fields are NOT overwritten by scan results…
     expect(valueOf(tree, "external-input-category")).toBe("Lodging");
     expect(valueOf(tree, "external-input-amount")).toBe("5000");
-    expect(valueOf(tree, "external-input-date")).toBe("2026-04-02");
     // …and the scanning state is cleared so Save is usable again.
     expect(saveDisabled(tree)).toBe(false);
   });

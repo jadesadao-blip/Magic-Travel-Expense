@@ -406,11 +406,21 @@ export default function ExternalTripDetail() {
   }
 
   const { trip, activities, expenses, summary } = data;
-  const remaining = summary.plannedTotal - summary.actualTotal;
-  const overallPct = summary.plannedTotal > 0
-    ? Math.round((summary.actualTotal / summary.plannedTotal) * 100)
+  // For external users, recording spend IS the plan — there is no separate
+  // activity budget. When no activities carry a planned amount, the "Plan"
+  // figure falls back to the cash the traveler brought, so the summary shows a
+  // meaningful baseline instead of 0.
+  const planBaseline =
+    summary.plannedTotal > 0
+      ? summary.plannedTotal
+      : trip.totalCash != null && trip.totalCash > 0
+        ? trip.totalCash
+        : 0;
+  const remaining = planBaseline - summary.actualTotal;
+  const overallPct = planBaseline > 0
+    ? Math.round((summary.actualTotal / planBaseline) * 100)
     : null;
-  const overallOver = summary.actualTotal > summary.plannedTotal;
+  const overallOver = summary.actualTotal > planBaseline;
 
   const canEdit = trip.permission !== "VIEW";
   const isOwner = trip.isOwner;
@@ -901,7 +911,7 @@ export default function ExternalTripDetail() {
         <div className="flex items-center justify-between">
           <div>
             <p className="text-xs text-muted-foreground">{t.external.colPlanned}</p>
-            <MoneyStacked lak={summary.plannedTotal} testId="text-planned-total" />
+            <MoneyStacked lak={planBaseline} testId="text-planned-total" />
           </div>
           <div className="text-right">
             <p className="text-xs text-muted-foreground">{t.external.colActual}</p>
@@ -912,9 +922,9 @@ export default function ExternalTripDetail() {
             <MoneyStacked lak={remaining} testId="text-remaining-total" over={overallOver} />
           </div>
         </div>
-        {summary.plannedTotal > 0 && (
+        {planBaseline > 0 && (
           <div className="space-y-1">
-            <BudgetBar actual={summary.actualTotal} planned={summary.plannedTotal} testId="overall" />
+            <BudgetBar actual={summary.actualTotal} planned={planBaseline} testId="overall" />
             <div className="flex items-center justify-between text-xs text-muted-foreground">
               {overallPct != null && (
                 <span className={overallOver ? "text-destructive font-medium" : ""}>
@@ -924,7 +934,7 @@ export default function ExternalTripDetail() {
                 </span>
               )}
               <span className={overallOver ? "text-destructive" : ""}>
-                {overallOver ? `+${fmtMoneyInline(summary.actualTotal - summary.plannedTotal)}` : ""}
+                {overallOver ? `+${fmtMoneyInline(summary.actualTotal - planBaseline)}` : ""}
               </span>
             </div>
           </div>
@@ -1209,8 +1219,8 @@ export default function ExternalTripDetail() {
         tripId={tripId}
         tripStartDate={trip.startDate}
         tripEndDate={trip.endDate}
+        baseCurrency={trip.baseCurrency}
         exchangeRates={trip.exchangeRates}
-        activities={activities}
         expense={editingExpense}
         open={expenseModalOpen}
         onOpenChange={setExpenseModalOpen}

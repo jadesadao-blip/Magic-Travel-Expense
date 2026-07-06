@@ -80,7 +80,7 @@ function renderCreate(rates: ExternalExchangeRate[]) {
       tripStartDate="2026-01-01"
       tripEndDate="2026-01-05"
       exchangeRates={rates}
-      activities={[]}
+      baseCurrency="LAK"
       expense={null}
       open={true}
       onOpenChange={() => {}}
@@ -138,7 +138,7 @@ describe("ExternalExpenseModal — live rate hint", () => {
         tripStartDate="2026-01-01"
         tripEndDate="2026-01-05"
         exchangeRates={[{ currency: "THB", rate: 700 }]}
-        activities={[]}
+        baseCurrency="LAK"
         expense={makeExpense({ exchangeRate: 600 })}
         open={true}
         onOpenChange={() => {}}
@@ -158,7 +158,7 @@ describe("ExternalExpenseModal — live rate hint", () => {
         tripStartDate="2026-01-01"
         tripEndDate="2026-01-05"
         exchangeRates={[{ currency: "THB", rate: 600 }]}
-        activities={[]}
+        baseCurrency="LAK"
         expense={makeExpense({ exchangeRate: 600 })}
         open={true}
         onOpenChange={() => {}}

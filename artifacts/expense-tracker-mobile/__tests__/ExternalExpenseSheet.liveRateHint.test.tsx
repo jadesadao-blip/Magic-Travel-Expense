@@ -99,7 +99,7 @@ function renderSheet(
         tripStartDate="2026-01-01"
         tripEndDate="2026-01-05"
         exchangeRates={rates}
-        activities={[]}
+        baseCurrency="LAK"
         expense={expense}
         onClose={mockOnClose}
       />,
