@@ -41,6 +41,10 @@ export const externalLo = {
   // Create form
   back: "ກັບຄືນ",
   newTripTitle: "ສ້າງການເດີນທາງໃໝ່",
+  newTripSubtitle: "ໃສ່ພຽງຂໍ້ມູນພື້ນຖານ ແລະ ເງິນທີ່ນຳໄປ — ວາງແຜນກິດຈະກຳ ຫຼື ບັນທຶກລາຍຈ່າຍໄດ້ພາຍຫຼັງ",
+  moneyTitle: "ງົບປະມານ ແລະ ເງິນສົດ",
+  moneyHint: "ເລືອກສະກຸນເງິນ ແລະ ໃສ່ຈຳນວນເງິນສົດທັງໝົດທີ່ນຳໄປ",
+  planLaterHint: "ຫຼັງຈາກສ້າງແລ້ວ, ທ່ານສາມາດເພີ່ມກິດຈະກຳທີ່ວາງແຜນ (ບໍ່ບັງຄັບ) ຫຼື ບັນທຶກລາຍຈ່າຍໂດຍກົງໃນໜ້າລາຍລະອຽດການເດີນທາງ",
   tripNameLabel: "ຊື່ການເດີນທາງ *",
   tripNamePlaceholder: "ເຊັ່ນ: ປະຊຸມທີ່ບາງກອກ",
   destinationLabel: "ປາຍທາງ",
@@ -288,6 +292,10 @@ export const externalEn: ExternalStrings = {
   // Create form
   back: "Back",
   newTripTitle: "Create a new trip",
+  newTripSubtitle: "Just the basics and the money you're bringing — plan activities or log expenses later",
+  moneyTitle: "Budget & cash",
+  moneyHint: "Choose a currency and enter the total cash you're bringing",
+  planLaterHint: "After creating the trip, you can add planned activities (optional) or record expenses directly on the trip detail page",
   tripNameLabel: "Trip name *",
   tripNamePlaceholder: "e.g. Meeting in Bangkok",
   destinationLabel: "Destination",

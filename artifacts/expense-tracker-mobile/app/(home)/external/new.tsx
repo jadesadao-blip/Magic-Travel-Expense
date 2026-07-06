@@ -34,12 +34,6 @@ import {
   getCurrencySymbol,
 } from "@workspace/currency";
 
-interface ActivityRow {
-  name: string;
-  plannedAmount: string;
-  dayNumber?: number | null;
-}
-
 function formatThousands(value: string): string {
   const stripped = value.replace(/,/g, "");
   const num = parseFloat(stripped);
@@ -49,25 +43,6 @@ function formatThousands(value: string): string {
     return `${Number(intPart).toLocaleString("en-US")}.${decPart}`;
   }
   return num.toLocaleString("en-US");
-}
-
-function getDayCount(start: string, end: string): number {
-  const s = new Date(`${start}T00:00:00`).getTime();
-  const e = new Date(`${end}T00:00:00`).getTime();
-  if (isNaN(s) || isNaN(e) || e < s) return 0;
-  return Math.round((e - s) / 86400000) + 1;
-}
-
-function addDays(dateStr: string, days: number): string {
-  const d = new Date(`${dateStr}T00:00:00`);
-  d.setDate(d.getDate() + days);
-  return d.toISOString().split("T")[0];
-}
-
-function fmtDateShort(dateStr: string): string {
-  const d = new Date(`${dateStr}T00:00:00`);
-  if (isNaN(d.getTime())) return dateStr;
-  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
 }
 
 export default function ExternalTripNew() {
@@ -85,11 +60,6 @@ export default function ExternalTripNew() {
   const [pickerVisible, setPickerVisible] = useState(false);
   const [startDate, setStartDate] = useState(todayString());
   const [endDate, setEndDate] = useState(todayString());
-  const nameInputs = useRef<Record<number, TextInput | null>>({});
-  const [activities, setActivities] = useState<ActivityRow[]>([
-    { name: "", plannedAmount: "" },
-  ]);
-  const [splitByDay, setSplitByDay] = useState(false);
   const [budgetCurrency, setBudgetCurrency] = useState("LAK");
   const [budgetRate, setBudgetRate] = useState("");
   const [totalCash, setTotalCash] = useState("");
@@ -153,66 +123,6 @@ export default function ExternalTripNew() {
     return `${clean.slice(0, 4)}-${clean.slice(4, 6)}-${clean.slice(6, 8)}`;
   };
 
-  function updateActivity(i: number, patch: Partial<ActivityRow>) {
-    setActivities((prev) => prev.map((a, idx) => (idx === i ? { ...a, ...patch } : a)));
-  }
-
-  function addActivity(dayNumber?: number | null) {
-    setActivities((prev) => [...prev, { name: "", plannedAmount: "", dayNumber: dayNumber ?? null }]);
-  }
-
-  function handleToggleSplitByDay(on: boolean) {
-    setSplitByDay(on);
-    if (!on) {
-      setActivities((prev) => prev.map((a) => ({ ...a, dayNumber: null })));
-    } else {
-      setActivities((prev) =>
-        prev.map((a) => (a.dayNumber == null ? { ...a, dayNumber: 1 } : a)),
-      );
-    }
-  }
-
-  function removeActivity(i: number) {
-    setActivities((prev) => prev.filter((_, idx) => idx !== i));
-  }
-
-  function focusRow(i: number) {
-    requestAnimationFrame(() => nameInputs.current[i]?.focus());
-  }
-
-  function applySuggestion(key: string, label: string, dayNumber?: number | null) {
-    if (key === "other") {
-      setActivities((prev) => {
-        focusRow(prev.length);
-        return [...prev, { name: "", plannedAmount: "", dayNumber: dayNumber ?? null }];
-      });
-      return;
-    }
-    const existingIdx = activities.findIndex(
-      (a) => a.name.trim() === label && (dayNumber == null || a.dayNumber === dayNumber),
-    );
-    if (existingIdx >= 0) {
-      focusRow(existingIdx);
-      return;
-    }
-    const emptyIdx = activities.findIndex(
-      (a) => a.name.trim() === "" && (dayNumber == null || a.dayNumber === dayNumber),
-    );
-    if (emptyIdx >= 0) {
-      updateActivity(emptyIdx, { name: label });
-      focusRow(emptyIdx);
-    } else {
-      setActivities((prev) => {
-        focusRow(prev.length);
-        return [...prev, { name: label, plannedAmount: "", dayNumber: dayNumber ?? null }];
-      });
-    }
-  }
-
-  const hasDates =
-    !!startDate && !!endDate && endDate >= startDate && startDate.length === 10;
-  const dayCount = hasDates ? getDayCount(startDate, endDate) : 0;
-
   async function handleSubmit() {
     if (!tripName.trim()) {
       showAlert(t.errorTitle, t.errorNameRequired);
@@ -222,34 +132,18 @@ export default function ExternalTripNew() {
       showAlert(t.errorTitle, t.errorDateRequired);
       return;
     }
-    const hasBudgets = activities.some(
-      (a) => a.name.trim().length > 0 && a.plannedAmount.trim() !== "",
-    );
     const hasCash = totalCash.trim() !== "";
     const rateNum = isForeign ? Number(budgetRate.replace(/,/g, "")) : 1;
-    // A foreign rate is required whenever any amount (activity budget OR total
-    // cash) would be converted to kip; otherwise the value is silently dropped.
+    // A foreign rate is required whenever total cash would be converted to kip;
+    // otherwise the value is silently dropped.
     if (
       isForeign &&
-      (hasBudgets || hasCash) &&
+      hasCash &&
       (!Number.isFinite(rateNum) || rateNum <= 0)
     ) {
       showAlert(t.errorTitle, t.errorRate);
       return;
     }
-    const cleanActivities = activities
-      .filter((a) => a.name.trim().length > 0)
-      .map((a) => {
-        const raw =
-          a.plannedAmount.trim() === ""
-            ? null
-            : Number(a.plannedAmount.replace(/,/g, ""));
-        return {
-          name: a.name.trim(),
-          plannedAmount: raw === null ? null : raw * rateNum,
-          dayNumber: a.dayNumber ?? null,
-        };
-      });
 
     const sendRate = isForeign && Number.isFinite(rateNum) && rateNum > 0;
 
@@ -270,7 +164,6 @@ export default function ExternalTripNew() {
           startDate,
           endDate,
           ...(sendRate ? { baseCurrency: budgetCurrency } : {}),
-          activities: cleanActivities,
           ...(totalCashLak != null ? { totalCash: totalCashLak } : {}),
           ...(sendRate
             ? { exchangeRates: [{ currency: budgetCurrency, rate: rateNum }] }
@@ -287,19 +180,6 @@ export default function ExternalTripNew() {
     }
   }
 
-  // Build day-sectioned activity map
-  const dayActivitiesByDay = new Map<number, { row: ActivityRow; idx: number }[]>();
-  const generalActivities: { row: ActivityRow; idx: number }[] = [];
-  activities.forEach((row, idx) => {
-    if (splitByDay && row.dayNumber != null) {
-      const list = dayActivitiesByDay.get(row.dayNumber) ?? [];
-      list.push({ row, idx });
-      dayActivitiesByDay.set(row.dayNumber, list);
-    } else {
-      generalActivities.push({ row, idx });
-    }
-  });
-
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
   return (
@@ -311,7 +191,10 @@ export default function ExternalTripNew() {
         contentContainerStyle={[s.scroll, { paddingBottom: bottomPad + 32 }]}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={s.screenTitle}>{t.newTitle}</Text>
+        <View>
+          <Text style={s.screenTitle}>{t.newTitle}</Text>
+          <Text style={s.screenSubtitle}>{t.newSubtitle}</Text>
+        </View>
 
         <View style={s.card}>
           {selectedDest && (
@@ -470,174 +353,9 @@ export default function ExternalTripNew() {
           </View>
         </View>
 
-        <View style={s.card}>
-          <View style={s.activityHeader}>
-            <View style={{ flex: 1 }}>
-              <Text style={s.cardTitle}>{t.activitiesTitle}</Text>
-              <Text style={s.cardSubtitle}>{t.activitiesSubtitle}</Text>
-            </View>
-            {!splitByDay && (
-              <Pressable
-                style={({ pressed }) => [s.addBtn, pressed && { opacity: 0.7 }]}
-                onPress={() => addActivity()}
-                testID="external-add-activity-row"
-              >
-                <Feather name="plus" size={16} color={colors.primary} />
-                <Text style={s.addBtnText}>{t.addActivity}</Text>
-              </Pressable>
-            )}
-          </View>
-
-          {/* Split by day toggle — only when dates are valid */}
-          {hasDates && (
-            <Pressable
-              style={s.toggleRow}
-              onPress={() => handleToggleSplitByDay(!splitByDay)}
-              testID="external-split-by-day-toggle"
-            >
-              <View
-                style={[
-                  s.toggleCheckbox,
-                  splitByDay && { backgroundColor: colors.primary, borderColor: colors.primary },
-                ]}
-              >
-                {splitByDay && (
-                  <Feather name="check" size={12} color={colors.primaryForeground} />
-                )}
-              </View>
-              <Text style={s.toggleLabel}>{t.splitByDay}</Text>
-            </Pressable>
-          )}
-
-          {splitByDay && dayCount > 0 ? (
-            /* Day-sectioned activities */
-            <View style={{ gap: 16 }}>
-              {Array.from({ length: dayCount }, (_, i) => {
-                const dn = i + 1;
-                const dateStr = addDays(startDate, i);
-                const items = dayActivitiesByDay.get(dn) ?? [];
-                return (
-                  <View key={dn} style={{ gap: 8 }}>
-                    <Text style={s.daySectionHeader}>
-                      {t.daySection(dn, fmtDateShort(dateStr))}
-                    </Text>
-                    {/* Suggestions for this day */}
-                    <View style={s.chipWrap}>
-                      {t.activitySuggestions.map((sug) => (
-                        <Pressable
-                          key={sug.key}
-                          style={({ pressed }) => [s.chip, pressed && { opacity: 0.6 }]}
-                          onPress={() => applySuggestion(sug.key, sug.label, dn)}
-                          testID={`external-activity-suggestion-${sug.key}-day${dn}`}
-                        >
-                          <Text style={s.chipText}>{sug.label}</Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                    {/* Activity rows for this day */}
-                    {items.map(({ row, idx }) => (
-                      <View key={idx} style={s.activityRow}>
-                        <TextInput
-                          ref={(el) => { nameInputs.current[idx] = el; }}
-                          style={[s.input, { flex: 1 }]}
-                          value={row.name}
-                          onChangeText={(v) => updateActivity(idx, { name: v })}
-                          placeholder={t.activityNamePlaceholder}
-                          placeholderTextColor={colors.mutedForeground}
-                          testID={`external-activity-name-${idx}`}
-                        />
-                        <TextInput
-                          style={[s.input, { width: 100 }]}
-                          value={row.plannedAmount}
-                          onChangeText={(v) =>
-                            updateActivity(idx, { plannedAmount: v.replace(/[^0-9.]/g, "") })
-                          }
-                          placeholder={t.activityBudgetPlaceholder}
-                          placeholderTextColor={colors.mutedForeground}
-                          keyboardType="decimal-pad"
-                          testID={`external-activity-amount-${idx}`}
-                        />
-                        {activities.length > 1 && (
-                          <Pressable
-                            style={({ pressed }) => [s.removeBtn, pressed && { opacity: 0.6 }]}
-                            onPress={() => removeActivity(idx)}
-                            hitSlop={6}
-                            testID={`external-remove-activity-${idx}`}
-                          >
-                            <Feather name="trash-2" size={16} color={colors.destructive} />
-                          </Pressable>
-                        )}
-                      </View>
-                    ))}
-                    <Pressable
-                      style={({ pressed }) => [s.addBtn, pressed && { opacity: 0.7 }]}
-                      onPress={() => addActivity(dn)}
-                      testID={`external-add-activity-row-day${dn}`}
-                    >
-                      <Feather name="plus" size={14} color={colors.primary} />
-                      <Text style={s.addBtnText}>{t.addActivity}</Text>
-                    </Pressable>
-                  </View>
-                );
-              })}
-            </View>
-          ) : (
-            /* Normal activity list */
-            <>
-              <Text style={s.suggestLabel}>{t.activitySuggestionsLabel}</Text>
-              <View style={s.chipWrap}>
-                {t.activitySuggestions.map((sug) => (
-                  <Pressable
-                    key={sug.key}
-                    style={({ pressed }) => [s.chip, pressed && { opacity: 0.6 }]}
-                    onPress={() => applySuggestion(sug.key, sug.label)}
-                    testID={`external-activity-suggestion-${sug.key}`}
-                  >
-                    <Text style={s.chipText}>{sug.label}</Text>
-                  </Pressable>
-                ))}
-              </View>
-
-              <View style={{ gap: 10 }}>
-                {activities.map((a, i) => (
-                  <View key={i} style={s.activityRow}>
-                    <TextInput
-                      ref={(el) => {
-                        nameInputs.current[i] = el;
-                      }}
-                      style={[s.input, { flex: 1 }]}
-                      value={a.name}
-                      onChangeText={(v) => updateActivity(i, { name: v })}
-                      placeholder={t.activityNamePlaceholder}
-                      placeholderTextColor={colors.mutedForeground}
-                      testID={`external-activity-name-${i}`}
-                    />
-                    <TextInput
-                      style={[s.input, { width: 110 }]}
-                      value={a.plannedAmount}
-                      onChangeText={(v) =>
-                        updateActivity(i, { plannedAmount: v.replace(/[^0-9.]/g, "") })
-                      }
-                      placeholder={t.activityBudgetPlaceholder}
-                      placeholderTextColor={colors.mutedForeground}
-                      keyboardType="decimal-pad"
-                      testID={`external-activity-amount-${i}`}
-                    />
-                    {activities.length > 1 && (
-                      <Pressable
-                        style={({ pressed }) => [s.removeBtn, pressed && { opacity: 0.6 }]}
-                        onPress={() => removeActivity(i)}
-                        hitSlop={6}
-                        testID={`external-remove-activity-${i}`}
-                      >
-                        <Feather name="trash-2" size={16} color={colors.destructive} />
-                      </Pressable>
-                    )}
-                  </View>
-                ))}
-              </View>
-            </>
-          )}
+        <View style={s.hintCard} testID="external-plan-later-hint">
+          <Feather name="info" size={16} color={colors.mutedForeground} />
+          <Text style={s.hintText}>{t.planLaterHint}</Text>
         </View>
 
         <Pressable
@@ -713,6 +431,12 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontSize: 24,
       color: colors.foreground,
     },
+    screenSubtitle: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 13,
+      color: colors.mutedForeground,
+      marginTop: 4,
+    },
     card: {
       backgroundColor: colors.card,
       borderRadius: colors.radiusCard,
@@ -767,28 +491,11 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontSize: 15,
       flex: 1,
     },
-    activityHeader: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-    cardTitle: {
-      fontFamily: "NotoSansLao_700Bold",
-      fontSize: 16,
-      color: colors.foreground,
-    },
     cardSubtitle: {
       fontFamily: "NotoSansLao_400Regular",
       fontSize: 12,
       color: colors.mutedForeground,
       marginTop: 2,
-    },
-    addBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 4 },
-    addBtnText: {
-      fontFamily: "NotoSansLao_500Medium",
-      fontSize: 14,
-      color: colors.primary,
-    },
-    suggestLabel: {
-      fontFamily: "NotoSansLao_500Medium",
-      fontSize: 12,
-      color: colors.mutedForeground,
     },
     chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     chip: {
@@ -836,38 +543,24 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontSize: 15,
       color: colors.mutedForeground,
     },
-    toggleRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-    toggleCheckbox: {
-      width: 20,
-      height: 20,
-      borderRadius: 4,
-      borderWidth: 1.5,
+    hintCard: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 10,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderStyle: "dashed",
       borderColor: colors.border,
-      alignItems: "center",
-      justifyContent: "center",
+      backgroundColor: colors.muted,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
     },
-    toggleLabel: {
-      fontFamily: "NotoSansLao_500Medium",
-      fontSize: 14,
-      color: colors.foreground,
-    },
-    daySectionHeader: {
-      fontFamily: "NotoSansLao_700Bold",
-      fontSize: 11,
+    hintText: {
+      flex: 1,
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 13,
       color: colors.mutedForeground,
-      textTransform: "uppercase",
-      letterSpacing: 0.5,
-      paddingBottom: 4,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.border,
-    },
-    activityRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-    removeBtn: {
-      width: 40,
-      height: 40,
-      borderRadius: colors.radiusInput,
-      alignItems: "center",
-      justifyContent: "center",
+      lineHeight: 19,
     },
     submitBtn: {
       height: 52,

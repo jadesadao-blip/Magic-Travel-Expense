@@ -1,19 +1,20 @@
 /**
- * Unit tests for the per-activity BUDGET CURRENCY selector on the external
- * create-trip form (artifacts/expense-tracker/src/pages/external/new.tsx).
+ * Unit tests for the BUDGET CURRENCY selector on the external create-trip form
+ * (artifacts/expense-tracker/src/pages/external/new.tsx).
  *
  * WHY THESE TESTS EXIST
  * ─────────────────────
- * External users plan activity budgets that may be quoted in a foreign currency
- * (USD/CNY/VND), but the trip's stored/displayed totals stay in Kip (LAK). The
- * form therefore converts each foreign budget to LAK at submit time using the
- * rate the user provides, and seeds that rate onto the trip. A missing/invalid
- * rate must block submission (the app forbids silent 1:1 conversions).
+ * The external create-trip form is intentionally minimal: basics + the money
+ * brought. There are NO activity/planned-budget inputs at create time (those
+ * moved to the trip detail page). The only foreign-currency amount entered here
+ * is "total cash brought", which is stored in Kip (LAK) at the rate the user
+ * provides. A missing/invalid rate must block submission (the app forbids silent
+ * 1:1 conversions).
  *
  * Covered
- *   ✓ LAK (default): amount stored as-is, no exchangeRates sent
- *   ✓ foreign currency: amount × rate stored as LAK, rate seeded on the trip
- *   ✓ foreign currency with a budget but no valid rate: submission blocked
+ *   ✓ LAK (default): total cash stored as-is, no exchangeRates sent
+ *   ✓ foreign currency: total cash × rate stored as LAK, rate seeded on the trip
+ *   ✓ foreign currency with cash but no valid rate: submission blocked
  *
  * @vitest-environment jsdom
  */
@@ -120,15 +121,12 @@ vi.mock("@workspace/api-client-react", () => ({
 
 import ExternalTripNew from "@/pages/external/new";
 
-function fillBaseForm(activityAmount: string) {
+function fillBaseForm(totalCash: string) {
   fireEvent.change(screen.getByTestId("input-external-trip-name"), {
     target: { value: "Bangkok Conference" },
   });
-  fireEvent.change(screen.getByTestId("input-activity-name-0"), {
-    target: { value: "Hotel" },
-  });
-  fireEvent.change(screen.getByTestId("input-activity-amount-0"), {
-    target: { value: activityAmount },
+  fireEvent.change(screen.getByTestId("input-total-cash"), {
+    target: { value: totalCash },
   });
 }
 
@@ -138,18 +136,19 @@ describe("ExternalTripNew — budget currency selector", () => {
     mutateAsyncSpy.mockResolvedValue({ id: 7 });
   });
 
-  it("stores LAK budgets as-is and sends no exchangeRates", async () => {
+  it("stores LAK cash as-is and sends no exchangeRates", async () => {
     render(<ExternalTripNew />);
     fillBaseForm("500000");
     fireEvent.click(screen.getByTestId("button-submit-external-trip"));
 
     await vi.waitFor(() => expect(mutateAsyncSpy).toHaveBeenCalledTimes(1));
     const body = mutateAsyncSpy.mock.calls[0][0].data;
-    expect(body.activities[0].plannedAmount).toBe(500000);
+    expect(body.totalCash).toBe(500000);
+    expect(body.activities).toBeUndefined();
     expect(body.exchangeRates).toBeUndefined();
   });
 
-  it("converts a foreign budget to LAK and seeds the trip rate", async () => {
+  it("converts foreign total cash to LAK and seeds the trip rate", async () => {
     render(<ExternalTripNew />);
     fillBaseForm("100");
     fireEvent.click(screen.getByTestId("select-item-USD"));
@@ -160,11 +159,12 @@ describe("ExternalTripNew — budget currency selector", () => {
 
     await vi.waitFor(() => expect(mutateAsyncSpy).toHaveBeenCalledTimes(1));
     const body = mutateAsyncSpy.mock.calls[0][0].data;
-    expect(body.activities[0].plannedAmount).toBe(2_000_000);
+    expect(body.totalCash).toBe(2_000_000);
+    expect(body.baseCurrency).toBe("USD");
     expect(body.exchangeRates).toEqual([{ currency: "USD", rate: 20000 }]);
   });
 
-  it("blocks submission when a foreign budget has no valid rate", async () => {
+  it("blocks submission when foreign cash has no valid rate", async () => {
     render(<ExternalTripNew />);
     fillBaseForm("100");
     fireEvent.click(screen.getByTestId("select-item-USD"));
@@ -209,12 +209,12 @@ describe("ExternalTripNew — budget currency selector", () => {
     expect(screen.queryByTestId("input-budget-rate")).not.toBeInTheDocument();
   });
 
-  it("formats the activity amount with commas on blur", () => {
+  it("formats the total cash field with commas on blur", () => {
     render(<ExternalTripNew />);
-    const amountInput = screen.getByTestId("input-activity-amount-0");
-    fireEvent.change(amountInput, { target: { value: "20000" } });
-    fireEvent.blur(amountInput);
-    expect(amountInput).toHaveValue("20,000");
+    const cashInput = screen.getByTestId("input-total-cash");
+    fireEvent.change(cashInput, { target: { value: "20000" } });
+    fireEvent.blur(cashInput);
+    expect(cashInput).toHaveValue("20,000");
   });
 
   it("formats the rate field with commas on blur", () => {
@@ -234,7 +234,7 @@ describe("ExternalTripNew — budget currency selector", () => {
 
     await vi.waitFor(() => expect(mutateAsyncSpy).toHaveBeenCalledTimes(1));
     const body = mutateAsyncSpy.mock.calls[0][0].data;
-    expect(body.activities[0].plannedAmount).toBe(22000);
+    expect(body.totalCash).toBe(22000);
     expect(body.exchangeRates).toEqual([{ currency: "USD", rate: 22000 }]);
   });
 });

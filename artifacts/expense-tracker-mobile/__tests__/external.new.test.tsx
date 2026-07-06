@@ -3,26 +3,23 @@
  *
  * WHY THESE TESTS EXIST
  * ─────────────────────
- * This screen is how an external (activities-based) user starts a trip: they
- * enter the trip name/destination/dates, add one or more planned activities,
- * and submit. On success it must send a normalized payload to
- * useCreateExternalTrip, invalidate the trips list cache, and navigate to the
- * new trip. None of that was covered, so a regression could silently break
- * trip creation or corrupt the activities payload.
+ * The create screen is intentionally minimal: an external user enters the trip
+ * name/destination/dates and the money they're bringing (budget currency + rate
+ * + total cash), then submits. Activity/expense planning happens AFTER creation
+ * on the trip detail page, so there are NO activity rows here. On success the
+ * screen must send a normalized payload to useCreateExternalTrip, invalidate the
+ * trips list cache, and navigate to the new trip.
  *
  * Covered (submit flow)
- *   ✓ submitting sends the normalized trip + activities payload
- *   ✓ blank activity rows are dropped; empty planned amount → null
+ *   ✓ submitting sends the normalized trip payload (no activities key)
  *   ✓ success invalidates the trips list cache and navigates to the new trip
  *   ✓ a missing trip name blocks the create call (validation)
+ *   ✓ a 409 shows the conflict message; other failures show the generic error
  *   ✓ destination picker opens modal and selects item (sets Lao label value)
  *
- * Covered (activity quick-pick chips)
- *   ✓ named chip fills the default blank row (no extra row added)
- *   ✓ second distinct chip appends a new named row
- *   ✓ re-clicking an existing chip does not add a duplicate row
- *   ✓ ອື່ນໆ chip always appends a fresh blank row
- *   ✓ ອື່ນໆ appends blank even when an empty slot already exists
+ * Covered (foreign rate gate)
+ *   ✓ foreign currency + total cash but blank rate → submission blocked
+ *   ✓ foreign currency + valid rate → total cash converted to kip, rate seeded
  */
 
 // ── mock variables (names start with "mock" so jest hoisting allows them) ─────
@@ -153,36 +150,6 @@ function selectDestination(tree: ReactTestRenderer, label: string) {
   act(() => (item.props.onPress as () => void)());
 }
 
-// ── chip-test helpers ─────────────────────────────────────────────────────────
-
-// react-test-renderer's findAllByProps does not support RegExp; iterate instead.
-function countActivityRows(tree: ReactTestRenderer): number {
-  let count = 0;
-  while (true) {
-    const nodes = tree.root.findAllByProps({
-      testID: `external-activity-name-${count}`,
-    });
-    if (nodes.length === 0) break;
-    count++;
-  }
-  return count;
-}
-
-function getRowValue(tree: ReactTestRenderer, i: number): string {
-  return tree.root.findByProps({ testID: `external-activity-name-${i}` }).props
-    .value as string;
-}
-
-function hasRow(tree: ReactTestRenderer, i: number): boolean {
-  return (
-    tree.root.findAllByProps({ testID: `external-activity-name-${i}` })
-      .length > 0
-  );
-}
-
-const chipLabel = (key: string) =>
-  externalLo.activitySuggestions.find((s) => s.key === key)!.label;
-
 // ── tests ─────────────────────────────────────────────────────────────────────
 
 describe("ExternalTripNew — submit flow", () => {
@@ -190,7 +157,7 @@ describe("ExternalTripNew — submit flow", () => {
     jest.clearAllMocks();
   });
 
-  it("creates a trip with the normalized trip + activities payload", async () => {
+  it("creates a trip with the normalized trip payload (no activities)", async () => {
     const tree = renderNew();
 
     typeText(tree, "external-trip-name", "Bangkok Conference");
@@ -201,17 +168,6 @@ describe("ExternalTripNew — submit flow", () => {
     typeText(tree, "external-start-date", "2026-05-01");
     typeText(tree, "external-end-date", "2026-05-04");
 
-    // First activity (pre-existing row 0): has a planned amount.
-    typeText(tree, "external-activity-name-0", "Hotel");
-    typeText(tree, "external-activity-amount-0", "3000000");
-
-    // Add a second row with no amount → plannedAmount should normalize to null.
-    press(tree, "external-add-activity-row");
-    typeText(tree, "external-activity-name-1", "Meals");
-
-    // Add a third blank row that must be dropped from the payload.
-    press(tree, "external-add-activity-row");
-
     await pressAsync(tree, "external-submit-trip");
 
     expect(mockCreateTrip).toHaveBeenCalledTimes(1);
@@ -221,19 +177,19 @@ describe("ExternalTripNew — submit flow", () => {
         destination: "ໄທ (Thailand)",
         startDate: "2026-05-01",
         endDate: "2026-05-04",
-        activities: [
-          { name: "Hotel", plannedAmount: 3000000, dayNumber: null },
-          { name: "Meals", plannedAmount: null, dayNumber: null },
-        ],
       },
     });
+    // Planning moved to the detail page — the create payload must not carry it.
+    const payload = mockCreateTrip.mock.calls[0][0] as {
+      data: Record<string, unknown>;
+    };
+    expect(payload.data.activities).toBeUndefined();
   });
 
   it("invalidates the trips list cache and navigates to the new trip on success", async () => {
     const tree = renderNew();
 
     typeText(tree, "external-trip-name", "Hanoi Workshop");
-    typeText(tree, "external-activity-name-0", "Transport");
 
     await pressAsync(tree, "external-submit-trip");
 
@@ -245,8 +201,6 @@ describe("ExternalTripNew — submit flow", () => {
 
   it("blocks the create call when the trip name is empty", async () => {
     const tree = renderNew();
-
-    typeText(tree, "external-activity-name-0", "Hotel");
 
     await pressAsync(tree, "external-submit-trip");
 
@@ -302,187 +256,19 @@ describe("ExternalTripNew — submit flow", () => {
   });
 });
 
-describe("ExternalTripNew — activity quick-pick chips", () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
-
-  it("fills the default blank row when a named chip is pressed — no extra row added", () => {
-    const tree = renderNew();
-
-    expect(countActivityRows(tree)).toBe(1);
-    expect(getRowValue(tree, 0)).toBe("");
-
-    press(tree, "external-activity-suggestion-transport");
-
-    expect(getRowValue(tree, 0)).toBe(chipLabel("transport"));
-    expect(countActivityRows(tree)).toBe(1);
-    expect(hasRow(tree, 1)).toBe(false);
-  });
-
-  it("appends a new named row when a second distinct chip is pressed on a full form", () => {
-    const tree = renderNew();
-
-    press(tree, "external-activity-suggestion-transport");
-    press(tree, "external-activity-suggestion-food");
-
-    expect(countActivityRows(tree)).toBe(2);
-    expect(getRowValue(tree, 0)).toBe(chipLabel("transport"));
-    expect(getRowValue(tree, 1)).toBe(chipLabel("food"));
-    expect(hasRow(tree, 2)).toBe(false);
-  });
-
-  it("does not add a duplicate row when a chip whose label is already present is pressed again", () => {
-    const tree = renderNew();
-
-    press(tree, "external-activity-suggestion-transport");
-    press(tree, "external-activity-suggestion-food");
-
-    // Press transport again — label is already in row 0.
-    press(tree, "external-activity-suggestion-transport");
-
-    expect(countActivityRows(tree)).toBe(2);
-    expect(getRowValue(tree, 0)).toBe(chipLabel("transport"));
-    expect(getRowValue(tree, 1)).toBe(chipLabel("food"));
-    expect(hasRow(tree, 2)).toBe(false);
-  });
-
-  it("appends a fresh blank row when the ອື່ນໆ chip is pressed", () => {
-    const tree = renderNew();
-
-    // Fill the initial blank row so there is no empty slot.
-    press(tree, "external-activity-suggestion-transport");
-    expect(countActivityRows(tree)).toBe(1);
-
-    press(tree, "external-activity-suggestion-other");
-
-    expect(countActivityRows(tree)).toBe(2);
-    expect(getRowValue(tree, 0)).toBe(chipLabel("transport"));
-    expect(getRowValue(tree, 1)).toBe("");
-    expect(hasRow(tree, 2)).toBe(false);
-  });
-
-  it("ອື່ນໆ always appends blank even when an empty slot already exists", () => {
-    const tree = renderNew();
-
-    // Default state: one empty row.
-    expect(countActivityRows(tree)).toBe(1);
-    expect(getRowValue(tree, 0)).toBe("");
-
-    press(tree, "external-activity-suggestion-other");
-
-    // A second blank row is appended; the first blank row is NOT consumed.
-    expect(countActivityRows(tree)).toBe(2);
-    expect(getRowValue(tree, 0)).toBe("");
-    expect(getRowValue(tree, 1)).toBe("");
-  });
-});
-
-describe("ExternalTripNew — day-split planning", () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
-
-  it("day-split toggle is visible when dates are set (default: today=today)", () => {
-    // The mock returns todayString() = "2026-04-02" for both start and end,
-    // so hasDates=true and the toggle must already be present on first render.
-    const tree = renderNew();
-
-    expect(tree.root.findAllByProps({ testID: "external-split-by-day-toggle" }).length).toBeGreaterThan(0);
-  });
-
-  it("pressing the toggle enables split-by-day and shows per-day sections", () => {
-    const tree = renderNew();
-
-    // Default state: start = end = "2026-04-02" (1 day). Toggle is visible.
-    press(tree, "external-split-by-day-toggle");
-
-    // Day 1 section header must now appear.
-    // daySection(1, fmtDateShort("2026-04-02")) = "ມື້ທີ 1 — 02 Apr"
-    const texts = tree.root
-      .findAllByType(require("react-native").Text)
-      .map((n) => n.props.children as unknown)
-      .flat(Infinity)
-      .filter((c) => typeof c === "string")
-      .join(" ");
-    expect(texts).toContain("ມື້ທີ 1");
-  });
-
-  it("pressing the toggle a second time disables split-by-day and hides day sections", () => {
-    const tree = renderNew();
-
-    press(tree, "external-split-by-day-toggle");
-    press(tree, "external-split-by-day-toggle");
-
-    // After toggling off, the per-day input (which only exists in split mode)
-    // for day-specific add button should be gone.
-    expect(tree.root.findAllByProps({ testID: "external-add-activity-row-day1" })).toHaveLength(0);
-  });
-
-  it("activities under split-by-day carry dayNumber in the submitted payload", async () => {
-    const tree = renderNew();
-
-    typeText(tree, "external-trip-name", "Split Trip");
-    // Set a 2-day trip.
-    typeText(tree, "external-start-date", "2026-05-01");
-    typeText(tree, "external-end-date", "2026-05-02");
-
-    // Enable split.
-    press(tree, "external-split-by-day-toggle");
-
-    // Fill Day 1's activity row (index 0 — the existing blank row becomes day-1 row).
-    typeText(tree, "external-activity-name-0", "Hotel");
-    typeText(tree, "external-activity-amount-0", "2000000");
-
-    await pressAsync(tree, "external-submit-trip");
-
-    expect(mockCreateTrip).toHaveBeenCalledTimes(1);
-    const call = mockCreateTrip.mock.calls[0][0] as {
-      data: { activities: Array<{ name: string; dayNumber: number | null }> };
-    };
-    const hotel = call.data.activities.find((a) => a.name === "Hotel");
-    expect(hotel).toBeDefined();
-    expect(hotel!.dayNumber).toBe(1);
-  });
-
-  it("per-day chip for Day 1 applies to that day and sends correct dayNumber", async () => {
-    const tree = renderNew();
-
-    typeText(tree, "external-trip-name", "Chip Trip");
-    typeText(tree, "external-start-date", "2026-05-01");
-    typeText(tree, "external-end-date", "2026-05-02");
-
-    press(tree, "external-split-by-day-toggle");
-
-    // Tap the transport chip scoped to Day 1.
-    press(tree, "external-activity-suggestion-transport-day1");
-
-    await pressAsync(tree, "external-submit-trip");
-
-    expect(mockCreateTrip).toHaveBeenCalledTimes(1);
-    const call = mockCreateTrip.mock.calls[0][0] as {
-      data: { activities: Array<{ name: string; dayNumber: number | null }> };
-    };
-    const transport = call.data.activities.find((a) => a.name === externalLo.activitySuggestions.find((s) => s.key === "transport")!.label);
-    expect(transport).toBeDefined();
-    expect(transport!.dayNumber).toBe(1);
-  });
-});
-
 describe("ExternalTripNew — foreign rate gate", () => {
   // WHY THIS EXISTS
   // ───────────────
-  // The external plan converts any entered amount (an activity budget OR the
-  // "total cash brought" figure) into kip using the editable foreign rate. If
-  // that rate is blank/zero, the conversion would silently drop the value, so
-  // submission must be blocked with the errorRate alert. The web form has the
-  // same guard + test; this mirrors it so a future edit can't quietly re-break
-  // the mobile path and lose a traveler's cash figure.
+  // The external plan converts the "total cash brought" figure into kip using
+  // the editable foreign rate. If that rate is blank/zero, the conversion would
+  // silently drop the value, so submission must be blocked with the errorRate
+  // alert. The web form has the same guard + test; this mirrors it so a future
+  // edit can't quietly re-break the mobile path and lose a traveler's cash.
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  it("blocks submission when a foreign rate is blank but total cash is entered (cash-only plan)", async () => {
+  it("blocks submission when a foreign rate is blank but total cash is entered", async () => {
     const tree = renderNew();
 
     typeText(tree, "external-trip-name", "Bangkok Cash Trip");
@@ -492,7 +278,6 @@ describe("ExternalTripNew — foreign rate gate", () => {
     // ...then clear the rate, leaving it invalid.
     typeText(tree, "external-budget-rate", "");
 
-    // Only total cash is entered (no activity budgets).
     typeText(tree, "external-total-cash", "500");
 
     await pressAsync(tree, "external-submit-trip");
@@ -504,29 +289,7 @@ describe("ExternalTripNew — foreign rate gate", () => {
     );
   });
 
-  it("blocks submission when a foreign rate is blank but an activity budget is entered", async () => {
-    const tree = renderNew();
-
-    typeText(tree, "external-trip-name", "Bangkok Budget Trip");
-
-    // Select a foreign currency, then clear the pre-filled rate.
-    press(tree, "external-budget-currency-USD");
-    typeText(tree, "external-budget-rate", "");
-
-    // An activity budget is entered (name + planned amount) but no total cash.
-    typeText(tree, "external-activity-name-0", "Hotel");
-    typeText(tree, "external-activity-amount-0", "300");
-
-    await pressAsync(tree, "external-submit-trip");
-
-    expect(mockCreateTrip).not.toHaveBeenCalled();
-    expect(mockShowAlert).toHaveBeenCalledWith(
-      externalLo.errorTitle,
-      externalLo.errorRate,
-    );
-  });
-
-  it("multiplies total cash and activity budgets to kip when a valid foreign rate is entered", async () => {
+  it("converts total cash to kip when a valid foreign rate is entered", async () => {
     const tree = renderNew();
 
     typeText(tree, "external-trip-name", "Bangkok Valid Rate Trip");
@@ -535,10 +298,8 @@ describe("ExternalTripNew — foreign rate gate", () => {
     press(tree, "external-budget-currency-USD");
     typeText(tree, "external-budget-rate", "21000");
 
-    // Total cash brought (500 USD) and one activity budget (300 USD).
+    // Total cash brought (500 USD).
     typeText(tree, "external-total-cash", "500");
-    typeText(tree, "external-activity-name-0", "Hotel");
-    typeText(tree, "external-activity-amount-0", "300");
 
     await pressAsync(tree, "external-submit-trip");
 
@@ -550,68 +311,10 @@ describe("ExternalTripNew — foreign rate gate", () => {
         startDate: "2026-04-02",
         endDate: "2026-04-02",
         baseCurrency: "USD",
-        activities: [
-          // 300 USD × 21,000 = 6,300,000 kip
-          { name: "Hotel", plannedAmount: 6_300_000, dayNumber: null },
-        ],
         // 500 USD × 21,000 = 10,500,000 kip
         totalCash: 10_500_000,
         exchangeRates: [{ currency: "USD", rate: 21000 }],
       },
     });
-  });
-});
-
-describe("ExternalTripNew — day-split long trips (>7 days)", () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
-
-  it("renders all 10 per-day add buttons for a 10-day trip", () => {
-    const tree = renderNew();
-
-    // Set a 10-day trip (2026-04-02 → 2026-04-11 inclusive = 10 days).
-    typeText(tree, "external-start-date", "2026-04-02");
-    typeText(tree, "external-end-date", "2026-04-11");
-
-    // Enable split-by-day.
-    press(tree, "external-split-by-day-toggle");
-
-    // Every day from 1 to 10 must have its own per-day "add activity" button.
-    // Use > 0 because Pressable propagates testID to internal fiber nodes.
-    for (let day = 1; day <= 10; day++) {
-      expect(
-        tree.root.findAllByProps({ testID: `external-add-activity-row-day${day}` }).length,
-      ).toBeGreaterThan(0);
-    }
-  });
-
-  it("adding an activity to Day 10 sends dayNumber=10 in the submitted payload", async () => {
-    const tree = renderNew();
-
-    typeText(tree, "external-trip-name", "10-Day Conference");
-    // 10-day trip: Apr 2 → Apr 11 inclusive.
-    typeText(tree, "external-start-date", "2026-04-02");
-    typeText(tree, "external-end-date", "2026-04-11");
-
-    // Enable split-by-day — existing blank row gets dayNumber=1.
-    press(tree, "external-split-by-day-toggle");
-
-    // Add a fresh row under Day 10.
-    press(tree, "external-add-activity-row-day10");
-
-    // The new row is appended at index 1 (index 0 belongs to the day-1 blank row).
-    typeText(tree, "external-activity-name-1", "Gala Dinner");
-    typeText(tree, "external-activity-amount-1", "4000000");
-
-    await pressAsync(tree, "external-submit-trip");
-
-    expect(mockCreateTrip).toHaveBeenCalledTimes(1);
-    const call = mockCreateTrip.mock.calls[0][0] as {
-      data: { activities: Array<{ name: string; dayNumber: number | null }> };
-    };
-    const gala = call.data.activities.find((a) => a.name === "Gala Dinner");
-    expect(gala).toBeDefined();
-    expect(gala!.dayNumber).toBe(10);
   });
 });

@@ -27,6 +27,8 @@ export const externalLo = {
 
   // New trip screen
   newTitle: "ສ້າງການເດີນທາງໃໝ່",
+  newSubtitle: "ໃສ່ພຽງຂໍ້ມູນພື້ນຖານ ແລະ ເງິນທີ່ນຳໄປ — ວາງແຜນກິດຈະກຳ ຫຼື ບັນທຶກລາຍຈ່າຍໄດ້ພາຍຫຼັງ",
+  planLaterHint: "ຫຼັງຈາກສ້າງແລ້ວ, ທ່ານສາມາດເພີ່ມກິດຈະກຳທີ່ວາງແຜນ ຫຼື ບັນທຶກລາຍຈ່າຍໂດຍກົງໃນໜ້າລາຍລະອຽດການເດີນທາງ",
   back: "ກັບຄືນ",
   nameLabel: "ຊື່ການເດີນທາງ *",
   namePlaceholder: "ເຊັ່ນ: ປະຊຸມທີ່ບາງກອກ",
@@ -251,6 +253,8 @@ export const externalEn: ExternalStrings = {
 
   // New trip screen
   newTitle: "Create a new trip",
+  newSubtitle: "Just the basics and the money you're bringing — plan activities or log expenses later",
+  planLaterHint: "After creating the trip, you can add planned activities or record expenses directly on the trip detail page",
   back: "Back",
   nameLabel: "Trip name *",
   namePlaceholder: "e.g. Meeting in Bangkok",

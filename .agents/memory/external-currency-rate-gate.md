@@ -20,20 +20,24 @@ from the employee per-diem/exchange-rate machinery. Do NOT wire live FX into it.
 - "Total cash brought" (ຈຳນວນເງິນທັງໝົດທີ່ເອົາໄປ) is entered in the selected
   budget currency but **stored in LAK** (`trips.total_cash`), so it stays
   comparable to expenses.
+- The create form is intentionally **minimal**: name, destination, dates, budget
+  currency (+rate), total cash — nothing else. Activity/day-split planning was
+  removed from create; it happens AFTER creation on the detail page. The create
+  payload never sends an `activities` key. Do NOT re-add activity rows, chips, or
+  the split-by-day toggle to `external/new.tsx` (web or mobile).
 
 ## Foreign-rate submit gate (both web + mobile create-trip)
 
-**Rule:** when a foreign budget currency is selected AND any amount would be
-converted to kip — an activity budget OR the total-cash field — the estimated
-rate must be `> 0` or submit is blocked with a user-facing error
-(`rateMustBePositive` on web, `errorRate` on mobile).
+**Rule:** when a foreign budget currency is selected AND the total-cash field has
+a value, the estimated rate must be `> 0` or submit is blocked with a
+user-facing error (`rateMustBePositive` on web, `errorRate` on mobile).
 
-**Why:** an early version gated only on activity budgets, so a total-cash-only
-plan with a blank/zero rate silently dropped the cash figure (`x * rateNum`
-where rateNum is 0/NaN). Gate on `(hasBudgets || hasCash)`, not `hasBudgets`
-alone.
+**Why:** a total-cash-only plan with a blank/zero rate would silently drop the
+cash figure (`x * rateNum` where rateNum is 0/NaN). Total cash is now the ONLY
+convertible amount on the create form (activity budgets moved to the detail
+page), so the gate is `hasCash`-only.
 
-**How to apply:** if you touch either `external/new.tsx` (web or mobile
-`app/(home)/external/new.tsx`), keep the `hasBudgets || hasCash` condition and
-the `sendRate` guard in lockstep — `baseCurrency`/`exchangeRates` are only sent
-when the rate is valid.
+**How to apply:** if you touch `external/new.tsx` (web or mobile
+`app/(home)/external/new.tsx`), keep the `hasCash` gate and the `sendRate` guard
+in lockstep — `baseCurrency`/`exchangeRates` are only sent when the rate is
+valid.
