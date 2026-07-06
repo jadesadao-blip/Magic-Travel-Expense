@@ -525,6 +525,41 @@ describe("ExternalTripNew — foreign rate gate", () => {
       externalLo.errorRate,
     );
   });
+
+  it("multiplies total cash and activity budgets to kip when a valid foreign rate is entered", async () => {
+    const tree = renderNew();
+
+    typeText(tree, "external-trip-name", "Bangkok Valid Rate Trip");
+
+    // Select a foreign currency, then set a positive rate (1 USD = 21,000 kip).
+    press(tree, "external-budget-currency-USD");
+    typeText(tree, "external-budget-rate", "21000");
+
+    // Total cash brought (500 USD) and one activity budget (300 USD).
+    typeText(tree, "external-total-cash", "500");
+    typeText(tree, "external-activity-name-0", "Hotel");
+    typeText(tree, "external-activity-amount-0", "300");
+
+    await pressAsync(tree, "external-submit-trip");
+
+    expect(mockCreateTrip).toHaveBeenCalledTimes(1);
+    expect(mockCreateTrip).toHaveBeenCalledWith({
+      data: {
+        tripName: "Bangkok Valid Rate Trip",
+        destination: null,
+        startDate: "2026-04-02",
+        endDate: "2026-04-02",
+        baseCurrency: "USD",
+        activities: [
+          // 300 USD × 21,000 = 6,300,000 kip
+          { name: "Hotel", plannedAmount: 6_300_000, dayNumber: null },
+        ],
+        // 500 USD × 21,000 = 10,500,000 kip
+        totalCash: 10_500_000,
+        exchangeRates: [{ currency: "USD", rate: 21000 }],
+      },
+    });
+  });
 });
 
 describe("ExternalTripNew — day-split long trips (>7 days)", () => {
