@@ -52,7 +52,7 @@ vi.mock("@/hooks/use-toast", () => ({
 vi.mock("@/i18n", () => ({
   useI18n: () => ({
     t: {
-      common: { save: "Save", saving: "Saving" },
+      common: { save: "Save", saving: "Saving", retry: "Retry" },
       pages: {
         profileSetup: {
           title: "Please enter your first and last name",
@@ -61,6 +61,8 @@ vi.mock("@/i18n", () => ({
           lastNameLabel: "Last name",
           saveSuccess: "Name saved successfully",
           saveFailed: "Failed to save",
+          saveErrorHint:
+            "We couldn't save your name. Your typed-in names are still here — please try again.",
         },
       },
     },
@@ -99,7 +101,7 @@ function renderGate() {
 }
 
 function saveButton() {
-  return screen.getByRole("button", { name: /save/i });
+  return screen.getByRole("button", { name: /save|retry/i });
 }
 
 /* ── Tests ───────────────────────────────────────────────────────────────── */
@@ -233,10 +235,71 @@ describe("ProfileSetupGate component behavior", () => {
     // The cached current user is left untouched — no stale/optimistic write.
     expect(queryClient.getQueryData(CURRENT_USER_KEY)).toBeUndefined();
 
-    // The overlay stays put: the user is not let through on failure.
+    // A persistent inline error state is shown (not just the transient toast).
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/couldn't save your name/i);
+    expect(alert).toHaveTextContent("Network unreachable");
+
+    // The overlay stays put: the user is not let through on failure, and the
+    // action now clearly invites a retry while keeping the typed-in names.
     expect(saveButton()).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("First name")).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("Last name")).toBeInTheDocument();
+    expect(saveButton()).toHaveTextContent(/retry/i);
+    expect(screen.getByPlaceholderText("First name")).toHaveValue("Somchai");
+    expect(screen.getByPlaceholderText("Last name")).toHaveValue("Vongsa");
+  });
+
+  it("recovers on retry: a second attempt after a failure succeeds without losing typed-in names", async () => {
+    setUser({ needsProfileUpdate: true });
+    const updatedUser = {
+      id: 1,
+      fullName: "Somchai Vongsa",
+      needsProfileUpdate: false,
+    };
+    // First attempt rejects, second attempt resolves.
+    mockMutateAsync
+      .mockRejectedValueOnce(new Error("Network unreachable"))
+      .mockResolvedValueOnce(updatedUser);
+
+    const { queryClient } = renderGate();
+
+    fireEvent.change(screen.getByPlaceholderText("First name"), {
+      target: { value: "Somchai" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Last name"), {
+      target: { value: "Vongsa" },
+    });
+
+    // First save fails → inline error appears and button flips to Retry.
+    fireEvent.click(saveButton());
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/couldn't save your name/i);
+    await waitFor(() => expect(saveButton()).toHaveTextContent(/retry/i));
+
+    // The typed-in names survive the failure — no re-entry needed.
+    expect(screen.getByPlaceholderText("First name")).toHaveValue("Somchai");
+    expect(screen.getByPlaceholderText("Last name")).toHaveValue("Vongsa");
+
+    // Retry: the second attempt succeeds.
+    fireEvent.click(saveButton());
+
+    await waitFor(() => {
+      expect(queryClient.getQueryData(CURRENT_USER_KEY)).toEqual(updatedUser);
+    });
+
+    // The composed fullName was sent on both attempts.
+    expect(mockMutateAsync).toHaveBeenCalledTimes(2);
+    expect(mockMutateAsync).toHaveBeenLastCalledWith({
+      data: { fullName: "Somchai Vongsa" },
+    });
+
+    // The success toast fires and the inline error is cleared.
+    expect(mockToast).toHaveBeenLastCalledWith({
+      title: "Name saved successfully",
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
   });
 
   it("does not call updateUser when Save is somehow triggered with an empty field", async () => {

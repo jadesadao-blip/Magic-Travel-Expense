@@ -27,6 +27,7 @@ export const pagesLo = {
     lastNameLabel: "ນາມສະກຸນ",
     saveSuccess: "ບັນທຶກຊື່ສຳເລັດ",
     saveFailed: "ບັນທຶກບໍ່ສຳເລັດ",
+    saveErrorHint: "ບໍ່ສາມາດບັນທຶກຊື່ຂອງທ່ານໄດ້. ຊື່ທີ່ທ່ານພິມແມ່ນຍັງຢູ່ — ກະລຸນາລອງໃໝ່.",
   },
 
   approvals: {
@@ -156,6 +157,7 @@ export const pagesEn: PagesStrings = {
     lastNameLabel: "Last name",
     saveSuccess: "Name saved successfully",
     saveFailed: "Failed to save",
+    saveErrorHint: "We couldn't save your name. Your typed-in names are still here — please try again.",
   },
 
   approvals: {

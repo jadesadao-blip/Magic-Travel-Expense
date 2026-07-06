@@ -7,7 +7,7 @@ import {
 } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { UserCircle2 } from "lucide-react";
+import { UserCircle2, AlertTriangle } from "lucide-react";
 import { useI18n } from "@/i18n";
 
 /**
@@ -26,6 +26,8 @@ export default function ProfileSetupGate() {
 
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [hasError, setHasError] = useState(false);
+  const [errorDetail, setErrorDetail] = useState<string | null>(null);
 
   if (!user || !user.needsProfileUpdate) {
     return null;
@@ -36,15 +38,20 @@ export default function ProfileSetupGate() {
 
   const handleSave = async () => {
     if (!canSave) return;
+    setHasError(false);
+    setErrorDetail(null);
     try {
       const updated = await updateMutation.mutateAsync({ data: { fullName } });
       queryClient.setQueryData(getGetCurrentUserQueryKey(), updated);
       toast({ title: t.pages.profileSetup.saveSuccess });
     } catch (err) {
+      const detail = err instanceof Error ? err.message : null;
+      setHasError(true);
+      setErrorDetail(detail);
       toast({
         variant: "destructive",
         title: t.pages.profileSetup.saveFailed,
-        description: err instanceof Error ? err.message : undefined,
+        description: detail ?? undefined,
       });
     }
   };
@@ -87,12 +94,34 @@ export default function ProfileSetupGate() {
             />
           </div>
         </div>
+        {hasError && (
+          <div
+            role="alert"
+            className="mt-4 flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-left"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+            <div className="space-y-0.5">
+              <p className="text-xs font-semibold text-destructive">
+                {t.pages.profileSetup.saveErrorHint}
+              </p>
+              {errorDetail && (
+                <p className="text-xs text-destructive/80 break-words">
+                  {errorDetail}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
         <Button
           className="w-full mt-5"
           disabled={!canSave || updateMutation.isPending}
           onClick={handleSave}
         >
-          {updateMutation.isPending ? `${t.common.saving}...` : t.common.save}
+          {updateMutation.isPending
+            ? `${t.common.saving}...`
+            : hasError
+              ? t.common.retry
+              : t.common.save}
         </Button>
       </div>
     </div>
