@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  useScanReceipt,
   useRequestUploadUrl,
   useCreateExternalExpense,
   useUpdateExternalExpense,
@@ -34,25 +33,10 @@ import {
   TIME_SLOTS,
   type TimeSlot,
 } from "@workspace/currency";
-import { Camera, FileText, X, Save } from "lucide-react";
-
-const CURRENCY_OPTIONS = [
-  "LAK", "THB", "USD", "VND", "CNY", "EUR", "SGD", "KRW", "JPY", "MYR", "GBP",
-];
+import { FileText, X, Save } from "lucide-react";
 
 /** Sentinel value for the "General / no day" day option. */
 const NO_DAY = "__no_day__";
-
-/** localStorage key remembering that the day/slot nudge was dismissed. */
-const DAY_SLOT_NUDGE_KEY = "ext-day-slot-nudge-dismissed";
-
-function readNudgeDismissed(key: string): boolean {
-  try {
-    return localStorage.getItem(key) === "1";
-  } catch {
-    return false;
-  }
-}
 
 /** Number of days in a trip, inclusive of start and end. */
 function tripDayCount(start: string, end: string): number {
@@ -123,7 +107,6 @@ export default function ExternalExpenseModal({
   const qc = useQueryClient();
   const { toast } = useToast();
   const { t } = useI18n();
-  const scanReceipt = useScanReceipt();
   const requestUpload = useRequestUploadUrl();
   const createExpense = useCreateExternalExpense();
   const updateExpense = useUpdateExternalExpense();
@@ -133,17 +116,10 @@ export default function ExternalExpenseModal({
     () => tripDayCount(tripStartDate, tripEndDate),
     [tripStartDate, tripEndDate],
   );
-  // Currency picker offers the standard list plus any currency the trip owner
-  // configured a rate for (e.g. the destination country's own currency).
-  const currencyOptions = useMemo(() => {
-    const set = new Set<string>(CURRENCY_OPTIONS);
-    for (const r of exchangeRates) set.add(r.currency);
-    return [...set];
-  }, [exchangeRates]);
 
-  // Tracks whether the user has manually edited the exchange rate. When true,
-  // incoming fresh rates must NOT clobber their value. Reset to false whenever
-  // the rate is auto-applied from the rate map (currency pick / scan).
+  // Tracks whether the exchange rate carries a saved historical value (edit
+  // mode). When true, incoming fresh rates must NOT clobber it. Reset whenever
+  // the rate is auto-applied from the rate map.
   const manualRateRef = useRef(false);
 
   const [category, setCategory] = useState("");
@@ -151,26 +127,15 @@ export default function ExternalExpenseModal({
   const [timeSlot, setTimeSlot] = useState<TimeSlot | null>(null);
   const [expenseDate, setExpenseDate] = useState(todayInput());
   const [amountPaid, setAmountPaid] = useState("");
+  // Currency is fixed to the trip's own currency (auto-applied); external users
+  // never pick it. The exchange rate is applied silently from the trip's rates.
   const [currency, setCurrency] = useState("LAK");
   const [exchangeRate, setExchangeRate] = useState("1");
+  const [description, setDescription] = useState("");
   const [attachments, setAttachments] = useState<AttItem[]>([]);
   const [uploading, setUploading] = useState(false);
-  const [scanning, setScanning] = useState(false);
   const [noRateWarning, setNoRateWarning] = useState(false);
-  const [daySlotNudgeDismissed, setDaySlotNudgeDismissed] = useState(
-    () => readNudgeDismissed(DAY_SLOT_NUDGE_KEY),
-  );
 
-  function dismissDaySlotNudge() {
-    setDaySlotNudgeDismissed(true);
-    try {
-      localStorage.setItem(DAY_SLOT_NUDGE_KEY, "1");
-    } catch {
-      /* ignore storage errors */
-    }
-  }
-
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const attachInputRef = useRef<HTMLInputElement>(null);
 
   const isEdit = !!expense;
@@ -193,6 +158,7 @@ export default function ExternalExpenseModal({
       setAmountPaid(String(expense.amountPaid));
       setCurrency(expense.currency);
       setExchangeRate(String(expense.exchangeRate));
+      setDescription(expense.remark ?? "");
       // The saved rate is the historical rate this expense was recorded at;
       // treat it as a manual value so incoming live rates don't overwrite it.
       manualRateRef.current = true;
@@ -205,9 +171,8 @@ export default function ExternalExpenseModal({
         })),
       );
       // If the currency this expense was recorded in no longer has a configured
-      // rate on the trip (the owner removed it), warn and block save until the
-      // user re-enters a rate or corrects the currency — never let a foreign
-      // expense keep an unvalidated rate that can't be checked against the trip.
+      // rate on the trip (the owner removed it), block save until the currency
+      // has a valid rate — never let a foreign expense keep an unvalidated rate.
       const savedRate = rateMap.get(expense.currency);
       setNoRateWarning(
         expense.currency !== "LAK" && !(savedRate != null && savedRate > 0),
@@ -218,8 +183,9 @@ export default function ExternalExpenseModal({
       setTimeSlot(null);
       setExpenseDate(todayInput());
       setAmountPaid("");
+      setDescription("");
       // Currency defaults to the trip's own currency so external users never
-      // have to pick it each time; the live rate for that currency is applied.
+      // have to pick it; the trip's live rate for that currency is applied.
       const initCur =
         baseCurrency && baseCurrency.trim() !== "" ? baseCurrency : "LAK";
       setCurrency(initCur);
@@ -240,30 +206,9 @@ export default function ExternalExpenseModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, expense]);
 
-  function applyCurrency(next: string) {
-    setCurrency(next);
-    // Picking a currency (re)applies the live rate, so any prior manual
-    // override is cleared and future incoming rates may auto-update again.
-    manualRateRef.current = false;
-    const r = rateMap.get(next);
-    if (r != null && r > 0) {
-      setExchangeRate(String(r));
-      setNoRateWarning(false);
-    } else if (next === "LAK") {
-      setExchangeRate("1");
-      setNoRateWarning(false);
-    } else {
-      // No saved rate for this currency. Fall back to a placeholder of 1 and
-      // raise the warning so save is blocked until the user enters a real rate
-      // — never let a foreign expense silently convert at 1:1.
-      setExchangeRate("1");
-      setNoRateWarning(true);
-    }
-  }
-
   // When fresh exchange rates flow in while the modal is open and a non-LAK
-  // currency is already selected, refresh the rate + kip total to the new
-  // value — unless the user has manually overridden the rate.
+  // currency is selected, refresh the rate + kip total — unless the value is a
+  // saved historical rate from edit mode.
   useEffect(() => {
     if (!open) return;
     if (currency === "LAK") return;
@@ -272,35 +217,14 @@ export default function ExternalExpenseModal({
     if (r != null && r > 0) {
       setExchangeRate(String(r));
       setNoRateWarning(false);
+    } else {
+      // The trip currency lost its configured rate while the modal was open.
+      // There is no manual-rate field to recover, so block save rather than
+      // silently storing a corrupt 1:1 conversion.
+      setNoRateWarning(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rateMap]);
-
-  const amountLak = useMemo(() => {
-    const paid = parseFloat(amountPaid) || 0;
-    const rate = parseFloat(exchangeRate) || 0;
-    return Math.round(paid * rate);
-  }, [amountPaid, exchangeRate]);
-
-  // A live rate exists for this non-LAK currency that differs from the value
-  // currently in the field (a manual override or a saved historical rate). Show
-  // a quiet, non-blocking hint offering to switch — never auto-change the value.
-  const liveRate = currency === "LAK" ? null : (rateMap.get(currency) ?? null);
-  const enteredRate = parseFloat(exchangeRate);
-  const showLiveRateHint =
-    !noRateWarning &&
-    liveRate != null &&
-    liveRate > 0 &&
-    (!Number.isFinite(enteredRate) ||
-      Math.abs(enteredRate - liveRate) > 1e-6);
-
-  function applyLiveRate() {
-    if (liveRate == null || !(liveRate > 0)) return;
-    setExchangeRate(String(liveRate));
-    setNoRateWarning(false);
-    // The value now matches the live rate; let future fresh rates keep tracking.
-    manualRateRef.current = false;
-  }
 
   function isAllowedFile(f: File): boolean {
     return f.type.startsWith("image/") || f.type.toLowerCase().includes("pdf");
@@ -313,31 +237,10 @@ export default function ExternalExpenseModal({
         URL.revokeObjectURL(item.previewUrl);
       return prev.filter((_, i) => i !== index);
     });
-    if (fileInputRef.current) fileInputRef.current.value = "";
     if (attachInputRef.current) attachInputRef.current.value = "";
   }
 
-  async function runScan(objectPath: string) {
-    setScanning(true);
-    try {
-      const scan = await scanReceipt.mutateAsync({ data: { objectPath } });
-      if (scan.amount != null) setAmountPaid(String(scan.amount));
-      if (scan.currency) applyCurrency(scan.currency.toUpperCase());
-      if (scan.date) setExpenseDate(scan.date);
-      if (scan.merchant && !category) setCategory(scan.merchant);
-      toast({ title: t.external.scanSuccess, description: t.external.scanSuccessDesc });
-    } catch {
-      toast({
-        variant: "destructive",
-        title: t.external.scanFail,
-        description: t.external.scanFailDesc,
-      });
-    } finally {
-      setScanning(false);
-    }
-  }
-
-  async function handleFiles(fileList: FileList | null, doScan: boolean) {
+  async function handleFiles(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
     const picked = Array.from(fileList);
     const room = MAX_ATTACHMENTS - attachments.length;
@@ -352,7 +255,6 @@ export default function ExternalExpenseModal({
     const toUpload = allowed.slice(0, room);
     if (toUpload.length === 0) return;
 
-    const wasEmpty = attachments.length === 0;
     const uploaded: AttItem[] = [];
     setUploading(true);
     try {
@@ -374,11 +276,7 @@ export default function ExternalExpenseModal({
         });
       }
       setAttachments((prev) => [...prev, ...uploaded]);
-      if (doScan && wasEmpty && uploaded.length > 0) {
-        await runScan(uploaded[0].attachment.fileUrl);
-      } else {
-        toast({ title: t.external.uploadSuccess, description: t.external.attachedCount(uploaded.length) });
-      }
+      toast({ title: t.external.uploadSuccess, description: t.external.attachedCount(uploaded.length) });
     } catch {
       uploaded.forEach((a) => URL.revokeObjectURL(a.previewUrl));
       toast({ variant: "destructive", title: t.external.uploadFail });
@@ -410,9 +308,8 @@ export default function ExternalExpenseModal({
       return;
     }
 
-    // The visible date field is gone — recording an expense IS the activity, so
-    // the date is derived from the chosen trip day (or defaults to today when no
-    // day is selected / a scan provided one).
+    // Recording an expense IS the activity, so the date is derived from the
+    // chosen trip day (or defaults to today when no day is selected).
     const finalDate =
       dayNumber != null ? addDaysISO(tripStartDate, dayNumber - 1) : expenseDate;
 
@@ -425,7 +322,7 @@ export default function ExternalExpenseModal({
       amountPaid: paid,
       currency,
       exchangeRate: rate,
-      remark: null,
+      remark: description.trim() || null,
       attachments: attachments.map((a) => a.attachment),
     };
 
@@ -444,8 +341,7 @@ export default function ExternalExpenseModal({
     }
   }
 
-  const busy =
-    createExpense.isPending || updateExpense.isPending || uploading || scanning;
+  const busy = createExpense.isPending || updateExpense.isPending || uploading;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -455,45 +351,25 @@ export default function ExternalExpenseModal({
         </DialogHeader>
 
         <div className="space-y-4">
-          {/* Receipt upload / scan */}
-          <div className="flex gap-2">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*,application/pdf"
-              capture="environment"
-              className="hidden"
-              onChange={(e) => handleFiles(e.target.files, true)}
-            />
-            <input
-              ref={attachInputRef}
-              type="file"
-              accept="image/*,application/pdf"
-              multiple
-              className="hidden"
-              onChange={(e) => handleFiles(e.target.files, false)}
-            />
-            <button
-              type="button"
-              data-testid="button-external-scan"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={busy}
-              className="flex-1 h-11 rounded-xl border border-border flex items-center justify-center gap-2 text-sm font-medium hover:bg-muted transition-colors disabled:opacity-50"
-            >
-              <Camera className="h-4 w-4" />
-              {t.external.scanReceipt}
-            </button>
-            <button
-              type="button"
-              data-testid="button-external-attach"
-              onClick={() => attachInputRef.current?.click()}
-              disabled={busy}
-              className="flex-1 h-11 rounded-xl border border-border flex items-center justify-center gap-2 text-sm font-medium hover:bg-muted transition-colors disabled:opacity-50"
-            >
-              <FileText className="h-4 w-4" />
-              {t.external.attachFile}
-            </button>
-          </div>
+          {/* 1. Photo upload — up to 5 images/PDFs, plain upload only */}
+          <input
+            ref={attachInputRef}
+            type="file"
+            accept="image/*,application/pdf"
+            multiple
+            className="hidden"
+            onChange={(e) => handleFiles(e.target.files)}
+          />
+          <button
+            type="button"
+            data-testid="button-external-attach"
+            onClick={() => attachInputRef.current?.click()}
+            disabled={busy}
+            className="w-full h-11 rounded-xl border border-border flex items-center justify-center gap-2 text-sm font-medium hover:bg-muted transition-colors disabled:opacity-50"
+          >
+            <FileText className="h-4 w-4" />
+            {t.external.attachFile}
+          </button>
 
           <p
             data-testid="text-external-attach-hint"
@@ -502,10 +378,10 @@ export default function ExternalExpenseModal({
             {t.external.attachmentsHint(attachments.length, MAX_ATTACHMENTS)}
           </p>
 
-          {(uploading || scanning) && (
+          {uploading && (
             <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
               <span className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
-              {scanning ? t.external.scanning : t.external.uploading}
+              {t.external.uploading}
             </div>
           )}
 
@@ -537,24 +413,7 @@ export default function ExternalExpenseModal({
             </div>
           )}
 
-          {!daySlotNudgeDismissed && (
-            <div
-              data-testid="nudge-day-slot"
-              className="flex items-start gap-2 rounded-lg bg-primary/5 border border-primary/20 px-3 py-2 text-xs text-muted-foreground"
-            >
-              <span className="flex-1">{t.external.nudgeDaySlot}</span>
-              <button
-                type="button"
-                onClick={dismissDaySlotNudge}
-                data-testid="button-dismiss-day-slot-nudge"
-                className="shrink-0 font-medium text-primary hover:underline"
-              >
-                {t.external.nudgeDismiss}
-              </button>
-            </div>
-          )}
-
-          {/* Day picker — which day of the trip this expense belongs to */}
+          {/* 2. Day picker — which day of the trip this expense belongs to */}
           {dayCount > 0 && (
             <div className="space-y-2">
               <Label>{t.external.dayLabel}</Label>
@@ -579,7 +438,7 @@ export default function ExternalExpenseModal({
             </div>
           )}
 
-          {/* Time slot chips */}
+          {/* 3. Time slot chips */}
           <div className="space-y-2">
             <Label>{t.external.slotLabel}</Label>
             <div className="flex gap-2">
@@ -607,7 +466,7 @@ export default function ExternalExpenseModal({
             </div>
           </div>
 
-          {/* Type chips — fill the category with a common label */}
+          {/* 4. Type chips — set the expense category */}
           <div className="space-y-2">
             <Label>{t.external.expenseTypeLabel}</Label>
             <div className="flex flex-wrap gap-2">
@@ -629,20 +488,22 @@ export default function ExternalExpenseModal({
             </div>
           </div>
 
+          {/* 5. Description — free text detail (e.g. "Burger King") */}
           <div className="space-y-2">
-            <Label htmlFor="ext-category">{t.external.categoryLabel}</Label>
+            <Label htmlFor="ext-description">{t.external.descLabel}</Label>
             <Input
-              id="ext-category"
-              data-testid="input-external-category"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              placeholder={t.external.categoryPlaceholder}
+              id="ext-description"
+              data-testid="input-external-description"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder={t.external.descPlaceholder}
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-2">
-              <Label htmlFor="ext-amount">{t.external.amountLabel}</Label>
+          {/* 6. Amount — currency fixed to the trip's default currency */}
+          <div className="space-y-2">
+            <Label htmlFor="ext-amount">{t.external.amountLabel}</Label>
+            <div className="relative">
               <Input
                 id="ext-amount"
                 data-testid="input-external-amount"
@@ -652,78 +513,20 @@ export default function ExternalExpenseModal({
                 }
                 inputMode="decimal"
                 placeholder="0"
+                className="pr-16"
               />
+              <span
+                data-testid="text-external-currency"
+                className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm font-medium text-muted-foreground"
+              >
+                {getCurrencySymbol(currency)} {currency}
+              </span>
             </div>
-            <div className="space-y-2">
-              <Label>{t.external.currencyLabel}</Label>
-              <Select value={currency} onValueChange={applyCurrency}>
-                <SelectTrigger data-testid="select-external-currency">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {currencyOptions.map((c) => (
-                    <SelectItem key={c} value={c}>
-                      {getCurrencySymbol(c)} {c}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          {currency !== "LAK" && (
-            <div className="space-y-2">
-              <Label htmlFor="ext-rate">{t.external.rateLabel(currency)}</Label>
-              <Input
-                id="ext-rate"
-                data-testid="input-external-rate"
-                value={exchangeRate}
-                onChange={(e) => {
-                  setExchangeRate(e.target.value.replace(/[^0-9.]/g, ""));
-                  setNoRateWarning(false);
-                  manualRateRef.current = true;
-                }}
-                inputMode="decimal"
-              />
-              {noRateWarning && (
-                <p
-                  data-testid="text-external-rate-warning"
-                  className="text-xs text-destructive"
-                >
-                  {t.external.noRateWarning(currency)}
-                </p>
-              )}
-              {showLiveRateHint && liveRate != null && (
-                <p
-                  data-testid="text-external-live-rate"
-                  className="text-xs text-muted-foreground"
-                >
-                  {t.external.liveRateHint(liveRate)}{" "}
-                  <button
-                    type="button"
-                    data-testid="button-external-use-live-rate"
-                    onClick={applyLiveRate}
-                    className="font-medium text-primary underline underline-offset-2 hover:opacity-80"
-                  >
-                    {t.external.useLiveRate}
-                  </button>
-                </p>
-              )}
-            </div>
-          )}
-
-          <div className="rounded-xl bg-muted px-4 py-3 flex items-center justify-between">
-            <span className="text-sm text-muted-foreground">{t.external.totalKip}</span>
-            <span
-              data-testid="text-external-amount-lak"
-              className="text-lg font-bold"
-            >
-              ₭{amountLak.toLocaleString("en")}
-            </span>
           </div>
         </div>
 
         <DialogFooter>
+          {/* 7. Save */}
           <button
             onClick={handleSubmit}
             disabled={busy}

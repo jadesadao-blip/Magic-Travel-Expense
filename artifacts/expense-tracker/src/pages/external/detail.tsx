@@ -1,9 +1,8 @@
-import { useState, useRef } from "react";
+import { useState } from "react";
 import { useLocation, useRoute } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useGetExternalTrip,
-  useCreateExternalActivity,
   useUpdateExternalActivity,
   useDeleteExternalActivity,
   useDeleteExternalExpense,
@@ -113,7 +112,6 @@ export default function ExternalTripDetail() {
 
   const { data, isLoading, isError } = useGetExternalTrip(tripId);
 
-  const createActivity = useCreateExternalActivity();
   const updateActivity = useUpdateExternalActivity();
   const deleteActivity = useDeleteExternalActivity();
   const deleteExpense = useDeleteExternalExpense();
@@ -136,10 +134,6 @@ export default function ExternalTripDetail() {
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
 
-  const [newActivityName, setNewActivityName] = useState("");
-  const [newActivityAmount, setNewActivityAmount] = useState("");
-  const [newActivityDayNumber, setNewActivityDayNumber] = useState<number | null>(null);
-  const newActivityNameRef = useRef<HTMLInputElement>(null);
   const [editingActivityId, setEditingActivityId] = useState<number | null>(
     null,
   );
@@ -277,47 +271,6 @@ export default function ExternalTripDetail() {
       toast({ title: t.external.saveRatesSuccess });
     } catch {
       toast({ variant: "destructive", title: t.external.saveRatesFail });
-    }
-  }
-
-  function applySuggestion(key: string, label: string) {
-    if (key === "other") {
-      setNewActivityName("");
-      requestAnimationFrame(() => newActivityNameRef.current?.focus());
-      return;
-    }
-    const alreadyExists = (data?.activities ?? []).some(
-      (a) => a.name.trim().toLowerCase() === label.toLowerCase(),
-    );
-    if (alreadyExists) {
-      toast({ title: t.external.activityAlreadyExists });
-      return;
-    }
-    setNewActivityName(label);
-    requestAnimationFrame(() => newActivityNameRef.current?.focus());
-  }
-
-  async function handleAddActivity() {
-    if (!newActivityName.trim()) return;
-    if (isAmountStringInvalid(newActivityAmount)) return;
-    try {
-      await createActivity.mutateAsync({
-        tripId,
-        data: {
-          name: newActivityName.trim(),
-          plannedAmount:
-            newActivityAmount.trim() === ""
-              ? null
-              : Number(newActivityAmount.replace(/,/g, "")),
-          dayNumber: newActivityDayNumber ?? undefined,
-        },
-      });
-      setNewActivityName("");
-      setNewActivityAmount("");
-      setNewActivityDayNumber(null);
-      await refresh();
-    } catch {
-      toast({ variant: "destructive", title: t.external.addFail });
     }
   }
 
@@ -1109,89 +1062,6 @@ export default function ExternalTripDetail() {
           );
         })()}
 
-        {/* Add activity inline */}
-        {canEdit && (
-          <div className="space-y-3 pt-2 border-t border-border">
-            <div>
-              <p className="text-xs font-medium text-muted-foreground mb-2">
-                {t.external.activitySuggestionsLabel}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {t.external.activitySuggestions.map((sug) => (
-                  <button
-                    key={sug.key}
-                    type="button"
-                    onClick={() => applySuggestion(sug.key, sug.label)}
-                    disabled={createActivity.isPending}
-                    data-testid={`chip-activity-suggestion-detail-${sug.key}`}
-                    className="inline-flex items-center rounded-full border border-border bg-muted/50 px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted hover:border-primary/40 active:scale-95 transition-all disabled:opacity-50 disabled:pointer-events-none"
-                  >
-                    {sug.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <Input
-                ref={newActivityNameRef}
-                data-testid="input-new-activity-name"
-                value={newActivityName}
-                onChange={(e) => setNewActivityName(e.target.value)}
-                placeholder={t.external.addActivityPlaceholder}
-                className="flex-1 h-9"
-              />
-              <div className="flex flex-col gap-0.5">
-                <Input
-                  data-testid="input-new-activity-amount"
-                  value={newActivityAmount}
-                  onChange={(e) =>
-                    setNewActivityAmount(e.target.value.replace(/[^0-9.]/g, ""))
-                  }
-                  placeholder={t.external.budgetPlaceholder}
-                  inputMode="decimal"
-                  className="w-24 h-9"
-                />
-                {isAmountStringInvalid(newActivityAmount) && (
-                  <p className="text-xs text-destructive px-1">{t.external.amountMustBePositive}</p>
-                )}
-              </div>
-              <button
-                onClick={handleAddActivity}
-                disabled={createActivity.isPending || isAmountStringInvalid(newActivityAmount)}
-                data-testid="button-add-activity"
-                className="h-9 px-3 rounded-lg bg-primary text-primary-foreground font-medium text-sm flex items-center gap-1 disabled:opacity-50"
-              >
-                <Plus className="h-4 w-4" />
-              </button>
-            </div>
-            {hasDaySplit && (
-              <div className="flex items-center gap-2 pl-0.5">
-                <span className="text-xs text-muted-foreground shrink-0">
-                  {t.external.dayPickerLabel}:
-                </span>
-                <select
-                  value={newActivityDayNumber ?? ""}
-                  onChange={(e) =>
-                    setNewActivityDayNumber(e.target.value === "" ? null : Number(e.target.value))
-                  }
-                  data-testid="select-new-activity-day"
-                  className="h-8 rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                >
-                  <option value="">{t.external.noDayOption}</option>
-                  {Array.from({ length: tripLength }, (_, i) => {
-                    const dn = i + 1;
-                    const dateStr = addDays(trip.startDate, i);
-                    return (
-                      <option key={dn} value={dn}>
-                        {t.external.daySection(dn, fmtDateShort(dateStr))}
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
-            )}
-          </div>
-        )}
       </div>
 
       {/* Expenses */}

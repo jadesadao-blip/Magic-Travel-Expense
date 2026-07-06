@@ -7,12 +7,27 @@ For EXTERNAL (EXTERNAL_DEPT) users, **recording an activity and recording an
 expense are the same action**, so the external record-expense form is stripped to
 the bare minimum. Employee expense forms are unrelated and must NOT be touched.
 
-External record-expense form keeps ONLY: optional attach photo/file; Day; Time
-slot; Type chips; Description; Amount (currency **defaults to the trip's base
-currency**, still changeable); Save. There is NO activity dropdown, NO remark
-field, and NO separate calendar date field — the date is derived from the selected
-Day number (`addDaysISO(tripStart, day-1)`). The create payload always sends
-`activityId: null` and `remark: null`.
+External record-expense form is EXACTLY 7 items in order: (1) photo/file upload
+(up to 5, plain — no scan); (2) Day; (3) Time slot; (4) Type chips; (5)
+Description; (6) Amount; (7) Save. Currency is **fixed to the trip's base
+currency** (no picker) and the exchange rate is applied silently from the trip's
+rate map — there is NO currency re-select and NO manual-rate field. There is also
+NO scan-receipt button, NO activity dropdown, NO with/without-bill toggle, NO
+separate remark field, and NO separate calendar date field — the date is derived
+from the selected Day number (`addDaysISO(tripStart, day-1)`).
+
+**Field→column mapping (non-obvious):** the "Type" chip writes `category`; the
+"Description" text writes `remark`. The create payload sends `activityId: null`
+and `remark: <description or null>` (NOT always null). The server maps
+`category`→description column and `remark`→remark column.
+
+**Missing-rate guard:** because there is no manual-rate field to recover, if the
+trip currency has no configured rate the form BLOCKS save (a warning) rather than
+silently storing a corrupt 1:1 conversion — enforced on init AND on live
+rate-map changes while the modal is open. LAK is always rate 1.
+
+The external trip DETAIL page has NO inline "add activity" block — only existing
+activities can be edited/deleted; recording an expense IS the activity.
 
 **Why:** external users think in "what happened today", not in planned activities
 vs. actual expenses; forcing activity selection / remarks / re-picking currency

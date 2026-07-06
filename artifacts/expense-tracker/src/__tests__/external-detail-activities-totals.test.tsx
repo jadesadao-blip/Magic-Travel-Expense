@@ -22,7 +22,7 @@
 
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
 // ── Lucide icons: lightweight stubs ──────────────────────────────────────────
@@ -315,104 +315,6 @@ describe("ExternalTripDetail — activities totals row", () => {
     const actualEl = screen.getByTestId("activities-total-actual");
     expect(actualEl.textContent).toContain("USD 21.5");
     expect(actualEl.textContent).toContain("≈ ₭430,000");
-  });
-
-  it("re-derives the planned and actual totals after a new activity is added inline", async () => {
-    mockTripData = makeTripData([
-      { id: 1, name: "Transport", plannedAmount: 300_000, actualLak: 250_000 },
-    ]);
-    // Simulate the post-refresh query data carrying actuals for the new activity.
-    mockCreatedActualLak = 150_000;
-
-    renderDetail();
-
-    // Baseline totals before adding anything.
-    expect(screen.getByTestId("activities-total-planned").textContent).toContain(
-      fmtLak(300_000),
-    );
-    expect(screen.getByTestId("activities-total-actual").textContent).toContain(
-      fmtLak(250_000),
-    );
-
-    // Fill the inline form (name + planned amount) and submit.
-    fireEvent.change(screen.getByTestId("input-new-activity-name"), {
-      target: { value: "Hotel" },
-    });
-    fireEvent.change(screen.getByTestId("input-new-activity-amount"), {
-      target: { value: "200000" },
-    });
-    fireEvent.click(screen.getByTestId("button-add-activity"));
-
-    // After the create resolves and the component re-renders, both totals must
-    // reflect the new activity's contribution (planned +200k, actual +150k).
-    await waitFor(
-      () => {
-        expect(
-          screen.getByTestId("activities-total-planned").textContent,
-        ).toContain(fmtLak(500_000));
-      },
-      { timeout: 10000 },
-    );
-    expect(screen.getByTestId("activities-total-actual").textContent).toContain(
-      fmtLak(400_000),
-    );
-
-    expect(mockCreateActivityMutate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        tripId: 42,
-        data: expect.objectContaining({ name: "Hotel", plannedAmount: 200_000 }),
-      }),
-    );
-  });
-
-  it("keeps the totals-over flag correct when the new activity has no plannedAmount", async () => {
-    // One under-budget activity to start (actual < planned, so not over).
-    mockTripData = makeTripData([
-      { id: 1, name: "Transport", plannedAmount: 200_000, actualLak: 150_000 },
-    ]);
-    // The new activity has actuals but no plannedAmount, pushing actual > planned.
-    mockCreatedActualLak = 100_000;
-
-    renderDetail();
-
-    // Initially under budget: the actual total is not destructive.
-    const actualBefore = screen.getByTestId("activities-total-actual");
-    expect((actualBefore.parentElement as HTMLElement).className).not.toContain(
-      "text-destructive",
-    );
-
-    // Add an activity with a name but no planned amount.
-    fireEvent.change(screen.getByTestId("input-new-activity-name"), {
-      target: { value: "Tips" },
-    });
-    fireEvent.click(screen.getByTestId("button-add-activity"));
-
-    // Planned total is unchanged (new activity contributes nothing planned),
-    // actual total grows, and the over flag flips on once actual > planned.
-    await waitFor(
-      () => {
-        expect(
-          screen.getByTestId("activities-total-actual").textContent,
-        ).toContain(fmtLak(250_000));
-      },
-      { timeout: 10000 },
-    );
-
-    expect(screen.getByTestId("activities-total-planned").textContent).toContain(
-      fmtLak(200_000),
-    );
-
-    const actualAfter = screen.getByTestId("activities-total-actual");
-    expect((actualAfter.parentElement as HTMLElement).className).toContain(
-      "text-destructive",
-    );
-
-    expect(mockCreateActivityMutate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        tripId: 42,
-        data: expect.objectContaining({ name: "Tips", plannedAmount: null }),
-      }),
-    );
   });
 });
 
