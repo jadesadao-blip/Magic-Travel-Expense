@@ -4,6 +4,7 @@ import { type Href, Redirect, Stack, useSegments } from "expo-router";
 import { useEffect } from "react";
 import { ActivityIndicator, View } from "react-native";
 import OnboardingGate, { needsOnboarding } from "@/components/OnboardingGate";
+import PendingApprovalGate from "@/components/PendingApprovalGate";
 import { useColors } from "@/hooks/useColors";
 import { useI18n } from "@/i18n";
 
@@ -45,6 +46,14 @@ export default function HomeLayout() {
   // profile setup by never opening the Settings tab.
   if (!currentUser.isExternal && needsOnboarding(currentUser)) {
     return <OnboardingGate />;
+  }
+
+  // A user who has finished their profile but hasn't yet been activated by an
+  // admin sits in PENDING. Without this branch they'd be dropped into the tabs
+  // where API calls return empty/failing with no explanation. Mirrors the web
+  // PendingApprovalScreen (OnboardingGuard branch in App.tsx).
+  if (!currentUser.isExternal && currentUser.status === "PENDING") {
+    return <PendingApprovalGate />;
   }
 
   return (

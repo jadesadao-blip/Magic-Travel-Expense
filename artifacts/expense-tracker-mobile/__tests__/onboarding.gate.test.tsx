@@ -26,10 +26,17 @@ import { needsOnboarding } from "../components/OnboardingGate";
 
 let mockSegments: string[] = [];
 let mockCurrentUser:
-  | { isExternal?: boolean; fullName?: string | null; department?: string | null; role?: string | null }
+  | {
+      isExternal?: boolean;
+      fullName?: string | null;
+      department?: string | null;
+      role?: string | null;
+      status?: string | null;
+    }
   | undefined = undefined;
 let mockRedirectHref: string | null = null;
 let mockGateRendered = false;
+let mockPendingGateRendered = false;
 
 // ── module mocks (must precede any component import) ──────────────────────────
 
@@ -78,6 +85,19 @@ jest.mock("@/components/OnboardingGate", () => {
     needsOnboarding: actual.needsOnboarding,
     default: () => {
       mockGateRendered = true;
+      return React.createElement(React.Fragment, null);
+    },
+  };
+});
+
+// A light stand-in for the pending-approval screen so the layout tests can
+// assert the branch was chosen without pulling in Clerk / safe-area / i18n.
+jest.mock("@/components/PendingApprovalGate", () => {
+  const React = require("react");
+  return {
+    __esModule: true,
+    default: () => {
+      mockPendingGateRendered = true;
       return React.createElement(React.Fragment, null);
     },
   };
@@ -137,6 +157,7 @@ describe("HomeLayout — onboarding gate", () => {
     mockCurrentUser = undefined;
     mockRedirectHref = null;
     mockGateRendered = false;
+    mockPendingGateRendered = false;
   });
 
   afterEach(() => {
@@ -155,17 +176,64 @@ describe("HomeLayout — onboarding gate", () => {
     expect(mockRedirectHref).toBeNull();
   });
 
-  it("does NOT render the gate for a complete employee profile", async () => {
+  it("does NOT render the gate for a complete, active employee profile", async () => {
     mockCurrentUser = {
       isExternal: false,
       fullName: "Somchai Phongsavanh",
       department: "Finance",
       role: "EMPLOYEE",
+      status: "ACTIVE",
     };
 
     await renderLayout();
 
     expect(mockGateRendered).toBe(false);
+    expect(mockPendingGateRendered).toBe(false);
+  });
+
+  it("renders the pending screen for a complete profile that is still PENDING", async () => {
+    mockCurrentUser = {
+      isExternal: false,
+      fullName: "Somchai Phongsavanh",
+      department: "Finance",
+      role: "EMPLOYEE",
+      status: "PENDING",
+    };
+
+    await renderLayout();
+
+    expect(mockGateRendered).toBe(false);
+    expect(mockPendingGateRendered).toBe(true);
+    expect(mockRedirectHref).toBeNull();
+  });
+
+  it("shows onboarding (not the pending screen) when a PENDING user's profile is incomplete", async () => {
+    mockCurrentUser = {
+      isExternal: false,
+      fullName: "",
+      department: null,
+      role: "EMPLOYEE",
+      status: "PENDING",
+    };
+
+    await renderLayout();
+
+    expect(mockGateRendered).toBe(true);
+    expect(mockPendingGateRendered).toBe(false);
+  });
+
+  it("does NOT render the pending screen for an external PENDING user", async () => {
+    mockSegments = ["(home)", "external"];
+    mockCurrentUser = {
+      isExternal: true,
+      fullName: "Ext User",
+      department: null,
+      status: "PENDING",
+    };
+
+    await renderLayout();
+
+    expect(mockPendingGateRendered).toBe(false);
   });
 
   it("does NOT render the gate for a President who has a name but no department", async () => {
