@@ -288,16 +288,70 @@ function PendingApprovalScreen() {
   );
 }
 
+function FullScreenSpinner() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-background">
+      <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+    </div>
+  );
+}
+
+function LoadFailedScreen({ onRetry }: { onRetry: () => void }) {
+  const { t } = useI18n();
+  return (
+    <div
+      data-testid="screen-load-failed"
+      className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-6 text-center"
+    >
+      <div className="space-y-1">
+        <p className="text-base font-semibold text-foreground">{t.common.loadFailed}</p>
+        <p className="text-sm text-muted-foreground">{t.common.genericLoadHint}</p>
+      </div>
+      <button
+        onClick={onRetry}
+        data-testid="button-retry-load"
+        className="inline-flex h-10 items-center justify-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 active:scale-95 transition-all"
+      >
+        {t.common.retry}
+      </button>
+    </div>
+  );
+}
+
+function isAuthError(error: unknown): boolean {
+  const status = (error as { status?: number } | null | undefined)?.status;
+  return status === 401 || status === 403;
+}
+
+function ReauthScreen() {
+  // A persistent auth failure (e.g. a desynced session token while Clerk still
+  // reports signed-in) must not trap the user on a retry-only screen — sign out
+  // and send them back to the sign-in form so they can re-authenticate.
+  const { signOut } = useClerk();
+  const [, setLocation] = useLocation();
+  useEffect(() => {
+    void signOut(() => setLocation("/sign-in"));
+  }, [signOut, setLocation]);
+  return <FullScreenSpinner />;
+}
+
 function OnboardingGuard({ children }: { children: React.ReactNode }) {
-  const { data: user, isLoading } = useGetCurrentUser({
+  const { data: user, isLoading, isError, error, refetch } = useGetCurrentUser({
     query: { queryKey: getGetCurrentUserQueryKey(), retry: false },
   });
 
   if (isLoading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
-        <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-      </div>
+    return <FullScreenSpinner />;
+  }
+
+  // A failed /api/me load must never leave the user stuck on a permanent
+  // spinner. An auth failure (401/403) forces re-authentication; any other
+  // failure surfaces a retry action.
+  if (isError) {
+    return isAuthError(error) ? (
+      <ReauthScreen />
+    ) : (
+      <LoadFailedScreen onRetry={() => refetch()} />
     );
   }
 
@@ -318,15 +372,38 @@ function OnboardingGuard({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function SignedInHomeRedirect() {
+  // Route signed-in users by role: external users must land on their own trips
+  // list (/external), never the employee dashboard. Wait for /api/me to resolve
+  // so the destination is chosen from isExternal, and fall back to a retry
+  // screen (not an endless spinner) if the load fails.
+  const { data: user, isLoading, isError, error, refetch } = useGetCurrentUser({
+    query: { queryKey: getGetCurrentUserQueryKey(), retry: false },
+  });
+
+  if (isLoading) {
+    return <FullScreenSpinner />;
+  }
+  if (isError) {
+    return isAuthError(error) ? (
+      <ReauthScreen />
+    ) : (
+      <LoadFailedScreen onRetry={() => refetch()} />
+    );
+  }
+  return <Redirect to={user?.isExternal ? "/external" : "/dashboard"} />;
+}
+
 function HomeRedirect() {
   // The main page IS the login page: signed-out visitors land straight on the
   // branded sign-in screen (logo + Clerk login form) with no splash step in
   // between. The Clerk <SignIn> uses path-based routing pinned to /sign-in, so
-  // we redirect there rather than mounting the form at "/".
+  // we redirect there rather than mounting the form at "/". Signed-in visitors
+  // are routed by role via SignedInHomeRedirect (external → /external).
   return (
     <>
       <Show when="signed-in">
-        <Redirect to="/dashboard" />
+        <SignedInHomeRedirect />
       </Show>
       <Show when="signed-out">
         <Redirect to="/sign-in" />

@@ -418,10 +418,10 @@ export default function ExternalTripNew() {
   }
 
   return (
-    <div className="relative overflow-hidden space-y-6 max-w-2xl">
+    <div className="relative overflow-hidden max-w-2xl">
       {showFlag && selectedCode && (
         <div
-          className="pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity duration-500"
+          className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center transition-opacity duration-500"
           aria-hidden="true"
         >
           <FlagIcon
@@ -433,6 +433,9 @@ export default function ExternalTripNew() {
         </div>
       )}
 
+      {/* Form content sits above the destination watermark (relative z-10) so
+          the faint flag + scrim never cover the fields. */}
+      <div className="relative z-10 space-y-6">
       <button
         onClick={() => setLocation("/external")}
         className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
@@ -801,6 +804,7 @@ export default function ExternalTripNew() {
         )}
         {t.external.createTrip}
       </button>
+      </div>
     </div>
   );
 }

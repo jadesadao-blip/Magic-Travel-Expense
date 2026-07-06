@@ -47,7 +47,7 @@ function fmtDate(d: string): string {
 }
 
 export default function ExternalTripsList() {
-  const { data: trips, isLoading } = useListExternalTrips();
+  const { data: trips, isLoading, isError, refetch } = useListExternalTrips();
   const { t } = useI18n();
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -96,6 +96,20 @@ export default function ExternalTripsList() {
       {isLoading ? (
         <div className="flex justify-center py-20">
           <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+        </div>
+      ) : isError ? (
+        <div
+          data-testid="external-list-error"
+          className="flex flex-col items-center justify-center gap-4 py-20 text-center"
+        >
+          <p className="text-base font-semibold text-foreground">{t.common.loadFailed}</p>
+          <button
+            onClick={() => refetch()}
+            data-testid="button-retry-external-list"
+            className="inline-flex h-10 items-center justify-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 active:scale-95 transition-all"
+          >
+            {t.common.retry}
+          </button>
         </div>
       ) : !trips || trips.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 text-center">
