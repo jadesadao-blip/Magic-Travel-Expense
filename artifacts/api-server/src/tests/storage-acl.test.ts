@@ -3,7 +3,9 @@
  *
  * Verifies that:
  *  - A user who owns the trip linked to a receipt can fetch it (200)
- *  - A different employee who does NOT own that trip is rejected (403)
+ *  - A collaborator on the trip (e.g. an external user shared into the plan via
+ *    trip_collaborators, who never "owns" the trip) can fetch it (200)
+ *  - A different employee who is neither owner nor collaborator is rejected (403)
  *  - A MANAGER / FINANCE role user can bypass the owner check (200)
  *
  * All cloud storage and database I/O is stubbed — no real GCS or Postgres
@@ -25,6 +27,9 @@ import request from "supertest";
 const state = vi.hoisted(() => ({
   requestingUser: { id: 1, role: "EMPLOYEE" as string },
   tripOwnerId: 1 as number | null,
+  // Role the requesting user holds on the owning trip via trip_collaborators,
+  // or null if they are not a collaborator. Consulted only for non-owners.
+  collaboratorRole: null as string | null,
   dbCallCount: 0,
   noAttachment: false,
   getObjectEntityFile: vi.fn(),
@@ -74,7 +79,10 @@ vi.mock("../lib/auth", () => ({
     next();
   },
   canSeeAllTrips: (user: any) =>
-    user.role === "PRESIDENT" || user.role === "FINANCE",
+    user.role === "PRESIDENT" ||
+    user.role === "FINANCE" ||
+    user.role === "ADMIN" ||
+    user.role === "SUPER_ADMIN",
 }));
 
 // Mock Drizzle DB — the storage route calls db.select().from().where() three
@@ -99,7 +107,18 @@ vi.mock("@workspace/db", () => ({
               }
               if (state.dbCallCount === 3) {
                 if (state.tripOwnerId !== null) {
-                  return Promise.resolve([{ ownerId: state.tripOwnerId }]);
+                  return Promise.resolve([
+                    { id: 1, ownerId: state.tripOwnerId },
+                  ]);
+                }
+                return Promise.resolve([]);
+              }
+              // Call 4 = getTripRole() collaborator lookup, only reached for a
+              // non-owner. Returns the requester's trip_collaborators role row,
+              // or [] when they are not a collaborator.
+              if (state.dbCallCount === 4) {
+                if (state.collaboratorRole !== null) {
+                  return Promise.resolve([{ role: state.collaboratorRole }]);
                 }
                 return Promise.resolve([]);
               }
@@ -180,6 +199,7 @@ describe("GET /api/storage/objects/* — receipt image ACL", () => {
     state.noAttachment = false;
     state.requestingUser = { id: 1, role: "EMPLOYEE" };
     state.tripOwnerId = 1;
+    state.collaboratorRole = null;
 
     // Default storage stubs for the 200 (owner) path
     state.getObjectEntityFile.mockResolvedValue({ name: "mock-file" });
@@ -202,9 +222,24 @@ describe("GET /api/storage/objects/* — receipt image ACL", () => {
     expect(state.downloadObject).toHaveBeenCalledOnce();
   });
 
-  it("returns 403 when a different employee requests the receipt", async () => {
+  it("returns 200 when a non-owner collaborator (shared plan) requests the receipt", async () => {
+    // External-style user who was shared into the trip via trip_collaborators.
+    // They do NOT own the trip (owner is id 1) and hold only a VIEWER role.
+    state.requestingUser = { id: 2, role: "EXTERNAL_DEPT" };
+    state.tripOwnerId = 1;
+    state.collaboratorRole = "VIEWER";
+
+    const res = await request(app).get(OBJECT_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(state.getObjectEntityFile).toHaveBeenCalledOnce();
+    expect(state.downloadObject).toHaveBeenCalledOnce();
+  });
+
+  it("returns 403 when a different user is neither owner nor collaborator", async () => {
     state.requestingUser = { id: 2, role: "EMPLOYEE" };
     state.tripOwnerId = 1;
+    state.collaboratorRole = null; // not a collaborator on the trip
 
     const res = await request(app).get(OBJECT_ROUTE);
 
@@ -218,7 +253,7 @@ describe("GET /api/storage/objects/* — receipt image ACL", () => {
   it("returns 403 when no expense is linked to the object (unattached upload)", async () => {
     state.requestingUser = { id: 1, role: "EMPLOYEE" };
     // noAttachment = true makes the DB mock return [] on the first call, so
-    // getObjectOwnerId returns null and the route responds with 403
+    // getObjectTrip returns null and the route responds with 403
     state.noAttachment = true;
 
     const res = await request(app).get(OBJECT_ROUTE);
@@ -245,6 +280,17 @@ describe("GET /api/storage/objects/* — receipt image ACL", () => {
     const res = await request(app).get(OBJECT_ROUTE);
 
     expect(res.status).toBe(200);
+    expect(state.dbCallCount).toBe(0);
+  });
+
+  it("returns 200 for an ADMIN role user regardless of trip ownership", async () => {
+    state.requestingUser = { id: 55, role: "ADMIN" };
+    state.tripOwnerId = 1;
+
+    const res = await request(app).get(OBJECT_ROUTE);
+
+    expect(res.status).toBe(200);
+    // ADMIN is an all-trips role, so it bypasses the DB owner/collaborator lookup
     expect(state.dbCallCount).toBe(0);
   });
 });

@@ -13,6 +13,7 @@ import {
 } from "@workspace/api-zod";
 import { ObjectStorageService, ObjectNotFoundError } from "../lib/objectStorage";
 import { requireAuth, canSeeAllTrips, isSuperAdmin } from "../lib/auth";
+import { getTripRole } from "../lib/tripPermissions";
 import { cleanupOrphanedFiles } from "../jobs/cleanupOrphanedFiles";
 import type { Logger } from "pino";
 
@@ -21,10 +22,12 @@ const objectStorageService = new ObjectStorageService();
 
 /**
  * Resolve the owning trip for a stored object by walking
- * attachment.fileUrl -> expense -> trip. Returns the trip owner id, or null
- * if the object is not linked to any expense yet.
+ * attachment.fileUrl -> expense -> trip. Returns the trip id and owner id, or
+ * null if the object is not linked to any expense yet.
  */
-async function getObjectOwnerId(objectPath: string): Promise<number | null> {
+async function getObjectTrip(
+  objectPath: string,
+): Promise<{ tripId: number; ownerId: number | null } | null> {
   const [attachment] = await db
     .select({ expenseId: attachmentsTable.expenseId })
     .from(attachmentsTable)
@@ -38,10 +41,12 @@ async function getObjectOwnerId(objectPath: string): Promise<number | null> {
   if (!expense) return null;
 
   const [trip] = await db
-    .select({ ownerId: tripsTable.ownerId })
+    .select({ id: tripsTable.id, ownerId: tripsTable.ownerId })
     .from(tripsTable)
     .where(eq(tripsTable.id, expense.tripId));
-  return trip?.ownerId ?? null;
+  if (!trip) return null;
+
+  return { tripId: trip.id, ownerId: trip.ownerId ?? null };
 }
 
 /**
@@ -330,13 +335,23 @@ router.get("/storage/objects/*path", requireAuth, async (req: Request, res: Resp
 
     // Authorize before touching storage so non-owners cannot enumerate which
     // objects exist. Receipts are private: the requester may view an object only
-    // if they own the trip it belongs to, or have an all-trips visibility role.
+    // if they have an all-trips visibility role, own the trip it belongs to, or
+    // are a collaborator on that trip (shared plans grant access via
+    // trip_collaborators, e.g. external users who never "own" the trip).
     const user = req.appUser!;
     if (!canSeeAllTrips(user)) {
-      const ownerId = await getObjectOwnerId(objectPath);
-      if (ownerId === null || ownerId !== user.id) {
+      const objectTrip = await getObjectTrip(objectPath);
+      if (objectTrip === null) {
         res.status(403).json({ error: "Forbidden" });
         return;
+      }
+      const isOwner = objectTrip.ownerId === user.id;
+      if (!isOwner) {
+        const role = await getTripRole(objectTrip.tripId, user.id);
+        if (role === null) {
+          res.status(403).json({ error: "Forbidden" });
+          return;
+        }
       }
     }
 
