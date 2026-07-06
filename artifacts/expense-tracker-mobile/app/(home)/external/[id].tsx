@@ -444,6 +444,60 @@ export default function ExternalTripDetail() {
   const canEdit = trip.permission !== "VIEW";
   const isOwner = trip.isOwner;
 
+  // When the plan's budget is in a foreign currency, show amounts in that
+  // currency first with the kip (₭) equivalent underneath. All amounts are
+  // stored in LAK, so we divide by the base-currency rate for display.
+  const isForeignBase = trip.baseCurrency !== "LAK";
+  const baseRate = isForeignBase
+    ? (trip.exchangeRates.find((r) => r.currency === trip.baseCurrency)?.rate ?? null)
+    : null;
+  const showBase = isForeignBase && baseRate != null && baseRate > 0;
+
+  /** Inline "USD 200 (≈ ₭3,300,000)" when a foreign base currency applies, else "₭…". */
+  function fmtMoneyInline(lak: number): string {
+    if (showBase && baseRate) {
+      return `${fmtForeignAmount(trip.baseCurrency, lak / baseRate)} (${t.approxKip(
+        Math.round(lak).toLocaleString("en-US"),
+      )})`;
+    }
+    return fmtLak(lak);
+  }
+
+  /** Stacked total: foreign value (bold) with kip equivalent below, or kip only. */
+  function MoneyStacked({
+    lak,
+    testID,
+    over = false,
+  }: {
+    lak: number;
+    testID: string;
+    over?: boolean;
+  }) {
+    if (showBase && baseRate) {
+      return (
+        <View>
+          <Text
+            style={[s.summaryValue, over && { color: colors.destructive }]}
+            testID={testID}
+          >
+            {fmtForeignAmount(trip.baseCurrency, lak / baseRate)}
+          </Text>
+          <Text style={s.summaryValueKip} testID={`${testID}-kip`}>
+            {t.approxKip(Math.round(lak).toLocaleString("en-US"))}
+          </Text>
+        </View>
+      );
+    }
+    return (
+      <Text
+        style={[s.summaryValue, over && { color: colors.destructive }]}
+        testID={testID}
+      >
+        {fmtLak(lak)}
+      </Text>
+    );
+  }
+
   // Group activities by dayNumber for day-split display
   const hasDaySplit = activities.some((a) => a.dayNumber != null);
   const generalActivities: ExternalActivity[] = [];
@@ -649,8 +703,8 @@ export default function ExternalTripDetail() {
                 <Text style={s.activityName} numberOfLines={1}>{a.name}</Text>
                 <Text style={s.activityMeta}>
                   {t.planLabel}:{" "}
-                  {a.plannedAmount != null ? fmtLak(a.plannedAmount) : "—"} ·{" "}
-                  {t.actualLabel}: {fmtLak(a.actualLak)}
+                  {a.plannedAmount != null ? fmtMoneyInline(a.plannedAmount) : "—"} ·{" "}
+                  {t.actualLabel}: {fmtMoneyInline(a.actualLak)}
                   {actOver ? ` · ${t.overBudget}` : ""}
                 </Text>
                 {(activityCurrencyTotals.get(a.id) ?? []).length > 0 && (
@@ -849,24 +903,15 @@ export default function ExternalTripDetail() {
           <View style={s.summaryRow}>
             <View style={s.summaryCard}>
               <Text style={s.summaryLabel}>{t.planned}</Text>
-              <Text style={s.summaryValue} testID="external-planned-total">
-                {fmtLak(summary.plannedTotal)}
-              </Text>
+              <MoneyStacked lak={summary.plannedTotal} testID="external-planned-total" />
             </View>
             <View style={s.summaryCard}>
               <Text style={s.summaryLabel}>{t.actual}</Text>
-              <Text style={s.summaryValue} testID="external-actual-total">
-                {fmtLak(summary.actualTotal)}
-              </Text>
+              <MoneyStacked lak={summary.actualTotal} testID="external-actual-total" />
             </View>
             <View style={s.summaryCard}>
               <Text style={s.summaryLabel}>{t.remaining}</Text>
-              <Text
-                style={[s.summaryValue, overallOver && { color: colors.destructive }]}
-                testID="external-remaining-total"
-              >
-                {fmtLak(remaining)}
-              </Text>
+              <MoneyStacked lak={remaining} testID="external-remaining-total" over={overallOver} />
             </View>
           </View>
           {summary.plannedTotal > 0 && (
@@ -884,7 +929,7 @@ export default function ExternalTripDetail() {
               </View>
               <Text style={[s.budgetBarLabel, overallOver && { color: colors.destructive }]}>
                 {overallOver
-                  ? `${t.overBudget} (+${fmtLak(summary.actualTotal - summary.plannedTotal)})`
+                  ? `${t.overBudget} (+${fmtMoneyInline(summary.actualTotal - summary.plannedTotal)})`
                   : t.budgetUsed(overallPct)}
               </Text>
             </View>
@@ -904,7 +949,7 @@ export default function ExternalTripDetail() {
             <View style={s.totalCashRow}>
               <Text style={s.muted}>{t.totalCashDisplay}</Text>
               <Text style={s.totalCashValue} testID="text-total-cash">
-                {fmtLak(trip.totalCash)}
+                {fmtMoneyInline(trip.totalCash)}
               </Text>
             </View>
           )}
@@ -954,7 +999,7 @@ export default function ExternalTripDetail() {
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
                       <Text style={s.activitiesTotalsSubLabel}>{t.activitiesTotalPlanned}</Text>
                       <Text style={s.activitiesTotalsValue} testID="activities-total-planned">
-                        {fmtLak(totalPlanned)}
+                        {fmtMoneyInline(totalPlanned)}
                       </Text>
                     </View>
                   )}
@@ -966,7 +1011,7 @@ export default function ExternalTripDetail() {
                       style={[s.activitiesTotalsValueBold, totalsOver && { color: colors.destructive }]}
                       testID="activities-total-actual"
                     >
-                      {fmtLak(totalActual)}
+                      {fmtMoneyInline(totalActual)}
                     </Text>
                   </View>
                 </View>
@@ -1475,6 +1520,12 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontSize: 16,
       color: colors.foreground,
       marginTop: 2,
+    },
+    summaryValueKip: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
+      marginTop: 1,
     },
     budgetBarTrack: {
       height: 6,

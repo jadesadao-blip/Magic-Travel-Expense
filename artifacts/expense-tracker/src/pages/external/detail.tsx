@@ -931,7 +931,7 @@ export default function ExternalTripDetail() {
               data-testid="text-total-cash"
               className="text-sm font-semibold whitespace-nowrap"
             >
-              {fmtLak(trip.totalCash)}
+              {fmtMoneyInline(trip.totalCash)}
             </p>
           </div>
         )}

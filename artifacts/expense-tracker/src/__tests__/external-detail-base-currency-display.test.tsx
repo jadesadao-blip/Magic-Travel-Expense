@@ -87,6 +87,7 @@ function makeTripData({ baseCurrency, rate }: MockOpts) {
       baseCurrency,
       exchangeRates:
         baseCurrency === "LAK" ? [] : [{ currency: baseCurrency, rate }],
+      totalCash: 33_000_000,
       permission: "OWNER",
       isOwner: true,
     },
@@ -169,6 +170,28 @@ describe("ExternalTripDetail — foreign budget-currency display", () => {
     expect(row.textContent).toContain("USD");
     expect(row.textContent).toContain("3,000");
     expect(row.textContent).toContain("49,500,000");
+  });
+
+  it("shows total cash in the selected currency with a kip equivalent", () => {
+    mockTripData = makeTripData({ baseCurrency: "USD", rate: 16_500 });
+    render(<ExternalTripDetail />);
+
+    // Total cash 33,000,000 / 16,500 = 2,000 USD (≈ ₭33,000,000)
+    const cash = screen.getByTestId("text-total-cash");
+    expect(cash.textContent).toContain("USD");
+    expect(cash.textContent).toContain("2,000");
+    expect(cash.textContent).toContain("33,000,000");
+    expect(cash.textContent).toContain("₭");
+  });
+
+  it("keeps total cash kip-only for a LAK-base plan", () => {
+    mockTripData = makeTripData({ baseCurrency: "LAK", rate: 0 });
+    render(<ExternalTripDetail />);
+
+    const cash = screen.getByTestId("text-total-cash");
+    expect(cash.textContent).toContain("₭");
+    expect(cash.textContent).toContain("33,000,000");
+    expect(cash.textContent).not.toContain("USD");
   });
 
   it("keeps kip-only display for a LAK-base plan (no foreign value, no kip line)", () => {
