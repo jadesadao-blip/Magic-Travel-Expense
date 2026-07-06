@@ -132,6 +132,8 @@ const existingExpense: ExternalExpense = {
   exchangeRate: 600,
   amountLak: 3_000_000,
   remark: "First night",
+  dayNumber: null,
+  timeSlot: null,
   attachments: [],
 };
 
@@ -158,6 +160,8 @@ function renderSheet(expense: ExternalExpense = existingExpense): ReactTestRende
       <ExternalExpenseSheet
         visible
         tripId={7}
+        tripStartDate="2026-01-01"
+        tripEndDate="2026-01-05"
         exchangeRates={exchangeRates}
         activities={activities}
         expense={expense}
@@ -310,6 +314,8 @@ describe("ExternalExpenseSheet — edit", () => {
         exchangeRate: 21_000,
         activityId: 102,
         remark: "First night",
+        dayNumber: null,
+        timeSlot: null,
       }),
     });
 
@@ -401,6 +407,8 @@ describe("ExternalExpenseSheet — edit", () => {
         <ExternalExpenseSheet
           visible
           tripId={7}
+          tripStartDate="2026-01-01"
+          tripEndDate="2026-01-05"
           exchangeRates={[{ currency: "USD", rate: 21_000 }]}
           activities={activities}
           expense={existingExpense}
@@ -444,6 +452,8 @@ describe("ExternalExpenseSheet — edit", () => {
         <ExternalExpenseSheet
           visible
           tripId={7}
+          tripStartDate="2026-01-01"
+          tripEndDate="2026-01-05"
           exchangeRates={[{ currency: "USD", rate: 21_000 }]}
           activities={activities}
           expense={existingExpense}

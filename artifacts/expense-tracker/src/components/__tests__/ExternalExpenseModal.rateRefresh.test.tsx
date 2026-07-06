@@ -65,6 +65,8 @@ function renderModal(rates: ExternalExchangeRate[]) {
   return render(
     <ExternalExpenseModal
       tripId={7}
+      tripStartDate="2026-01-01"
+      tripEndDate="2026-01-05"
       exchangeRates={rates}
       activities={[]}
       expense={null}
@@ -131,6 +133,8 @@ describe("ExternalExpenseModal — live rate refresh on an open modal", () => {
     rerender(
       <ExternalExpenseModal
         tripId={7}
+        tripStartDate="2026-01-01"
+        tripEndDate="2026-01-05"
         exchangeRates={[{ currency: "THB", rate: 700 }]}
         activities={[]}
         expense={null}
@@ -169,6 +173,8 @@ describe("ExternalExpenseModal — live rate refresh on an open modal", () => {
     rerender(
       <ExternalExpenseModal
         tripId={7}
+        tripStartDate="2026-01-01"
+        tripEndDate="2026-01-05"
         exchangeRates={[{ currency: "THB", rate: 700 }]}
         activities={[]}
         expense={null}
@@ -201,6 +207,8 @@ describe("ExternalExpenseModal — live rate refresh on an open modal", () => {
     rerender(
       <ExternalExpenseModal
         tripId={7}
+        tripStartDate="2026-01-01"
+        tripEndDate="2026-01-05"
         exchangeRates={[{ currency: "THB", rate: 700 }]}
         activities={[]}
         expense={null}
@@ -229,6 +237,8 @@ describe("ExternalExpenseModal — live rate refresh on an open modal", () => {
     rerender(
       <ExternalExpenseModal
         tripId={7}
+        tripStartDate="2026-01-01"
+        tripEndDate="2026-01-05"
         exchangeRates={[
           { currency: "THB", rate: 600 },
           { currency: "USD", rate: 21000 },

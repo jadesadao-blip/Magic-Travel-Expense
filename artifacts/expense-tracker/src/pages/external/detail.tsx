@@ -496,10 +496,12 @@ export default function ExternalTripDetail() {
     const tripStart = trip.startDate;
     const tripEnd = trip.endDate;
     const dayMap = new Map<number, ExternalExpense[]>();
+    const endDayNum = diffDays(tripEnd, tripStart) + 1;
     for (const e of expenses) {
+      // Prefer the day the user explicitly tagged the expense with; fall back to
+      // deriving it from the expense date for older/untagged rows.
       const rawDate = e.expenseDate.includes("T") ? e.expenseDate.split("T")[0] : e.expenseDate;
-      const dayNum = diffDays(rawDate, tripStart) + 1;
-      const endDayNum = diffDays(tripEnd, tripStart) + 1;
+      const dayNum = e.dayNumber ?? diffDays(rawDate, tripStart) + 1;
       if (dayNum < 1 || dayNum > endDayNum) {
         otherExpenses.push(e);
       } else {
@@ -681,6 +683,37 @@ export default function ExternalTripDetail() {
     );
   }
 
+  function slotLabel(slot: string): string {
+    return slot === "morning"
+      ? t.external.slotMorning
+      : slot === "noon"
+        ? t.external.slotNoon
+        : slot === "night"
+          ? t.external.slotNight
+          : slot;
+  }
+
+  // Order a day's expenses into time-slot subgroups (morning → noon → night),
+  // with any untagged expenses last, so the detail view reads chronologically.
+  function slotSubgroups(
+    rows: ExternalExpense[],
+  ): { slot: string | null; rows: ExternalExpense[] }[] {
+    const order = ["morning", "noon", "night"];
+    const buckets = new Map<string | null, ExternalExpense[]>();
+    for (const e of rows) {
+      const key = e.timeSlot ?? null;
+      const list = buckets.get(key) ?? [];
+      list.push(e);
+      buckets.set(key, list);
+    }
+    const out: { slot: string | null; rows: ExternalExpense[] }[] = [];
+    for (const s of order) {
+      if (buckets.has(s)) out.push({ slot: s, rows: buckets.get(s)! });
+    }
+    if (buckets.has(null)) out.push({ slot: null, rows: buckets.get(null)! });
+    return out;
+  }
+
   function ExpenseRow({ e }: { e: ExternalExpense }) {
     return (
       <div
@@ -691,6 +724,11 @@ export default function ExternalTripDetail() {
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
             <p className="font-medium truncate">{e.category}</p>
+            {e.timeSlot && (
+              <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                {slotLabel(e.timeSlot)}
+              </span>
+            )}
             {e.attachments.length > 0 &&
               (e.attachments[0].fileType
                 .toLowerCase()
@@ -700,6 +738,9 @@ export default function ExternalTripDetail() {
                 <ImageIcon className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
               ))}
           </div>
+          {e.remark && (
+            <p className="text-xs text-foreground/80 truncate">{e.remark}</p>
+          )}
           <p className="text-xs text-muted-foreground">
             {fmtDate(e.expenseDate)}
             {e.activityName ? ` · ${e.activityName}` : ""}
@@ -879,6 +920,19 @@ export default function ExternalTripDetail() {
                   {fmtForeignAmount(c.currency, c.amount)}
                 </span>
               ))}
+          </div>
+        )}
+        {trip.totalCash != null && trip.totalCash > 0 && (
+          <div className="flex items-center justify-between pt-2 border-t border-border">
+            <p className="text-xs text-muted-foreground">
+              {t.external.totalCashDisplay}
+            </p>
+            <p
+              data-testid="text-total-cash"
+              className="text-sm font-semibold whitespace-nowrap"
+            >
+              {fmtLak(trip.totalCash)}
+            </p>
           </div>
         )}
       </div>
@@ -1105,8 +1159,20 @@ export default function ExternalTripDetail() {
                     {t.external.daySubtotal(fmtLak(group.total))}
                   </p>
                 </div>
-                <div className="space-y-2">
-                  {group.expenses.map((e) => <ExpenseRow key={e.id} e={e} />)}
+                <div className="space-y-3">
+                  {slotSubgroups(group.expenses).map((sub) => (
+                    <div key={sub.slot ?? "__none__"} className="space-y-2">
+                      {sub.slot && (
+                        <p
+                          data-testid={`slot-header-${sub.slot}`}
+                          className="text-[11px] font-medium text-muted-foreground"
+                        >
+                          {slotLabel(sub.slot)}
+                        </p>
+                      )}
+                      {sub.rows.map((e) => <ExpenseRow key={e.id} e={e} />)}
+                    </div>
+                  ))}
                 </div>
               </div>
             ))}
@@ -1120,6 +1186,8 @@ export default function ExternalTripDetail() {
 
       <ExternalExpenseModal
         tripId={tripId}
+        tripStartDate={trip.startDate}
+        tripEndDate={trip.endDate}
         exchangeRates={trip.exchangeRates}
         activities={activities}
         expense={editingExpense}

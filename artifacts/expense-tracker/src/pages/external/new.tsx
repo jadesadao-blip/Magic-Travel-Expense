@@ -1,13 +1,17 @@
 import { useRef, useState, useEffect } from "react";
 import { useLocation } from "wouter";
-import { useQueryClient, useQuery } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   useCreateExternalTrip,
   getListExternalTripsQueryKey,
 } from "@workspace/api-client-react";
 import { DESTINATION_LIST, getCountryCodePreview } from "@/constants/destinations";
 import { LAO_PROVINCES } from "@/constants/laoProvinces";
-import { DEFAULT_EXCHANGE_RATES } from "@/constants/exchangeRates";
+import {
+  getCurrencyOptions,
+  getDefaultRate,
+  getCurrencySymbol,
+} from "@workspace/currency";
 import type { ComponentType } from "react";
 import LA from "country-flag-icons/react/3x2/LA";
 import KH from "country-flag-icons/react/3x2/KH";
@@ -37,7 +41,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { useI18n } from "@/i18n";
-import { ArrowLeft, Plus, Trash2, Loader2 } from "lucide-react";
+import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 
 interface ActivityRow {
   name: string;
@@ -45,21 +49,8 @@ interface ActivityRow {
   dayNumber?: number | null;
 }
 
-const BUDGET_CURRENCIES = [
-  { code: "LAK", symbol: "₭" },
-  { code: "USD", symbol: "$" },
-  { code: "CNY", symbol: "¥" },
-  { code: "VND", symbol: "₫" },
-] as const;
-
-
-/** Formats a loggedAt date string (date-only or ISO) as "DD/MM" for compact display. */
-function formatRateDate(isoStr: string): string {
-  const dateOnly = isoStr.includes("T") ? isoStr.split("T")[0] : isoStr;
-  const parts = dateOnly.split("-");
-  if (parts.length < 3) return dateOnly;
-  return `${parseInt(parts[2], 10)}/${parts[1]}`;
-}
+/** Key used to remember the currency nudge dismissal across sessions. */
+const CURRENCY_NUDGE_KEY = "external.nudge.currency.dismissed";
 
 function formatThousands(value: string): string {
   const stripped = value.replace(/,/g, "");
@@ -148,39 +139,21 @@ export default function ExternalTripNew() {
   ]);
   const [budgetCurrency, setBudgetCurrency] = useState("LAK");
   const [budgetRate, setBudgetRate] = useState("");
-  const [budgetRateLoggedAt, setBudgetRateLoggedAt] = useState<string | null>(null);
+  const [totalCash, setTotalCash] = useState("");
   const [splitByDay, setSplitByDay] = useState(false);
+  const [currencyNudgeDismissed, setCurrencyNudgeDismissed] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      window.localStorage.getItem(CURRENCY_NUDGE_KEY) === "1",
+  );
 
-  const {
-    data: liveLogRates,
-    isLoading: isLiveRatesLoading,
-  } = useQuery<Array<{ currency: string; rate: number; loggedAt: string }>>({
-    queryKey: ["/api/exchange-rates/latest"],
-    queryFn: async () => {
-      const res = await fetch("/api/exchange-rates/latest");
-      if (!res.ok) throw new Error("exchange-rates/latest: " + res.status);
-      return res.json();
-    },
-    staleTime: 5 * 60 * 1000,
-    retry: false,
-  });
+  function dismissCurrencyNudge() {
+    setCurrencyNudgeDismissed(true);
+    if (typeof window !== "undefined")
+      window.localStorage.setItem(CURRENCY_NUDGE_KEY, "1");
+  }
 
-  // When live rates arrive, update the rate field if the user hasn't typed anything yet
-  // and a foreign currency is already selected.
-  const liveRatesAppliedRef = useRef(false);
-  useEffect(() => {
-    if (liveRatesAppliedRef.current) return;
-    if (!liveLogRates || liveLogRates.length === 0) return;
-    if (budgetCurrency === "LAK") return;
-    const live = liveLogRates.find((r) => r.currency === budgetCurrency);
-    if (!live || !(live.rate > 0)) return;
-    liveRatesAppliedRef.current = true;
-    setBudgetRate(formatThousands(String(live.rate)));
-    setBudgetRateLoggedAt(live.loggedAt);
-  }, [liveLogRates, budgetCurrency]);
-
-  const currencySymbol =
-    BUDGET_CURRENCIES.find((c) => c.code === budgetCurrency)?.symbol ?? "₭";
+  const currencySymbol = getCurrencySymbol(budgetCurrency);
   const isForeign = budgetCurrency !== "LAK";
 
   const nameInputs = useRef<(HTMLInputElement | null)[]>([]);
@@ -198,6 +171,32 @@ export default function ExternalTripNew() {
         ? getCountryCodePreview(destination)
         : null;
   const showFlag = !!selectedCode;
+
+  // Currency options: base set (LAK/USD/CNY/THB) plus the destination's own
+  // currency, resolved from the selected country. Rates come from the built-in
+  // default table (no live FX API) and stay editable in the form.
+  const currencyOptions = getCurrencyOptions(selectedCode);
+
+  // Apply a foreign currency, seeding the editable rate from the default table.
+  function selectBudgetCurrency(next: string) {
+    setBudgetCurrency(next);
+    if (next === "LAK") {
+      setBudgetRate("");
+    } else {
+      const def = getDefaultRate(next);
+      setBudgetRate(def > 0 ? formatThousands(String(def)) : "");
+    }
+  }
+
+  // When the destination changes such that the previously-picked currency is no
+  // longer offered, fall back to LAK so the select never shows a stale value.
+  useEffect(() => {
+    if (!currencyOptions.includes(budgetCurrency)) {
+      setBudgetCurrency("LAK");
+      setBudgetRate("");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedCode]);
 
   function focusRow(i: number) {
     requestAnimationFrame(() => nameInputs.current[i]?.focus());
@@ -269,8 +268,15 @@ export default function ExternalTripNew() {
     const hasBudgets = activities.some(
       (a) => a.name.trim().length > 0 && a.plannedAmount.trim() !== "",
     );
+    const hasCash = totalCash.trim() !== "";
     const rateNum = isForeign ? Number(budgetRate.replace(/,/g, "")) : 1;
-    if (isForeign && hasBudgets && (!Number.isFinite(rateNum) || rateNum <= 0)) {
+    // A foreign rate is required whenever any amount (activity budget OR total
+    // cash) would be converted to kip; otherwise the value is silently dropped.
+    if (
+      isForeign &&
+      (hasBudgets || hasCash) &&
+      (!Number.isFinite(rateNum) || rateNum <= 0)
+    ) {
       toast({ variant: "destructive", title: t.external.rateMustBePositive });
       return;
     }
@@ -291,6 +297,15 @@ export default function ExternalTripNew() {
 
     const sendRate = isForeign && Number.isFinite(rateNum) && rateNum > 0;
 
+    // Total cash is entered in the selected budget currency; store it in kip so
+    // it stays comparable to expenses regardless of the currency it was typed in.
+    const cashRaw =
+      totalCash.trim() === "" ? null : Number(totalCash.replace(/,/g, ""));
+    const totalCashLak =
+      cashRaw != null && Number.isFinite(cashRaw) && cashRaw > 0
+        ? cashRaw * rateNum
+        : null;
+
     try {
       const res = await createTrip.mutateAsync({
         data: {
@@ -302,6 +317,7 @@ export default function ExternalTripNew() {
           // store, so the plan always has a displayable kip equivalent.
           ...(sendRate ? { baseCurrency: budgetCurrency } : {}),
           activities: cleanActivities,
+          ...(totalCashLak != null ? { totalCash: totalCashLak } : {}),
           ...(sendRate
             ? { exchangeRates: [{ currency: budgetCurrency, rate: rateNum }] }
             : {}),
@@ -590,28 +606,7 @@ export default function ExternalTripNew() {
         <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
           <div className="space-y-2">
             <Label>{t.external.budgetCurrencyLabel}</Label>
-            <Select
-              value={budgetCurrency}
-              onValueChange={(v) => {
-                setBudgetCurrency(v);
-                liveRatesAppliedRef.current = false;
-                if (v === "LAK") {
-                  setBudgetRate("");
-                  setBudgetRateLoggedAt(null);
-                } else {
-                  const liveRate = liveLogRates?.find((r) => r.currency === v);
-                  if (liveRate && liveRate.rate > 0) {
-                    setBudgetRate(formatThousands(String(liveRate.rate)));
-                    setBudgetRateLoggedAt(liveRate.loggedAt);
-                    liveRatesAppliedRef.current = true;
-                  } else {
-                    const defaultNum = DEFAULT_EXCHANGE_RATES[v];
-                    setBudgetRate(defaultNum != null ? formatThousands(String(defaultNum)) : "");
-                    setBudgetRateLoggedAt(null);
-                  }
-                }
-              }}
-            >
+            <Select value={budgetCurrency} onValueChange={selectBudgetCurrency}>
               <SelectTrigger
                 data-testid="select-budget-currency"
                 className="w-40"
@@ -619,9 +614,9 @@ export default function ExternalTripNew() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {BUDGET_CURRENCIES.map((c) => (
-                  <SelectItem key={c.code} value={c.code}>
-                    {c.code} ({c.symbol})
+                {currencyOptions.map((code) => (
+                  <SelectItem key={code} value={code}>
+                    {code} ({getCurrencySymbol(code)})
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -629,33 +624,18 @@ export default function ExternalTripNew() {
           </div>
           {isForeign && (
             <div className="space-y-2 flex-1">
-              <div className="flex items-center gap-1.5">
-                <Label htmlFor="budgetRate">
-                  {t.external.rateLabel(budgetCurrency)}
-                </Label>
-                {isLiveRatesLoading && (
-                  <Loader2 className="w-3 h-3 animate-spin text-muted-foreground" />
-                )}
-              </div>
+              <Label htmlFor="budgetRate">
+                {t.external.rateLabel(budgetCurrency)}
+              </Label>
               <Input
                 id="budgetRate"
                 data-testid="input-budget-rate"
                 value={budgetRate}
-                onChange={(e) => {
-                  setBudgetRate(formatLiveNumber(e.target.value));
-                  setBudgetRateLoggedAt(null);
-                  // Manual edit locks out any future live-rate overwrite.
-                  liveRatesAppliedRef.current = true;
-                }}
+                onChange={(e) => setBudgetRate(formatLiveNumber(e.target.value))}
                 onBlur={() => setBudgetRate((v) => formatThousands(v))}
                 placeholder={t.external.ratePlaceholder}
                 inputMode="decimal"
               />
-              {budgetRateLoggedAt && (
-                <p data-testid="hint-budget-rate-logged-at" className="text-xs text-muted-foreground mt-1">
-                  {t.external.rateFromLog(formatRateDate(budgetRateLoggedAt))}
-                </p>
-              )}
             </div>
           )}
         </div>
@@ -664,6 +644,45 @@ export default function ExternalTripNew() {
             {t.external.budgetCurrencyHint}
           </p>
         )}
+        {!currencyNudgeDismissed && (
+          <div
+            data-testid="nudge-currency"
+            className="flex items-start gap-2 rounded-lg bg-primary/5 border border-primary/20 px-3 py-2 text-xs text-muted-foreground"
+          >
+            <span className="flex-1">{t.external.nudgeCurrency}</span>
+            <button
+              type="button"
+              onClick={dismissCurrencyNudge}
+              data-testid="button-dismiss-currency-nudge"
+              className="shrink-0 font-medium text-primary hover:underline"
+            >
+              {t.external.nudgeDismiss}
+            </button>
+          </div>
+        )}
+
+        {/* Total cash brought */}
+        <div className="space-y-2">
+          <Label htmlFor="totalCash">{t.external.totalCashLabel}</Label>
+          <div className="flex items-center gap-2">
+            <Input
+              id="totalCash"
+              data-testid="input-total-cash"
+              value={totalCash}
+              onChange={(e) => setTotalCash(formatLiveNumber(e.target.value))}
+              onBlur={() => setTotalCash((v) => formatThousands(v))}
+              placeholder={t.external.totalCashPlaceholder}
+              inputMode="decimal"
+              className="flex-1"
+            />
+            <span className="text-sm text-muted-foreground w-10 text-center">
+              {currencySymbol}
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {t.external.totalCashHint}
+          </p>
+        </div>
 
         {/* Split by day toggle — only when dates are set */}
         {hasDates && (

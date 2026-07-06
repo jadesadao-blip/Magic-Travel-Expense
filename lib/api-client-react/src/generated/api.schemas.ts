@@ -961,6 +961,8 @@ export interface CreateExternalTripBody {
   baseCurrency?: string;
   exchangeRates?: ExternalExchangeRate[];
   activities?: ExternalActivityInput[];
+  /** @nullable */
+  totalCash?: number | null;
 }
 
 export interface CreateExternalTripResponse {
@@ -968,6 +970,8 @@ export interface CreateExternalTripResponse {
 }
 
 export type ExternalSharePermission = "OWNER" | "EDIT" | "VIEW";
+
+export type ExternalTimeSlot = "morning" | "noon" | "night";
 
 export interface ExternalCurrencyTotal {
   currency: string;
@@ -1024,6 +1028,10 @@ export interface ExternalExpense {
   amountLak: number;
   /** @nullable */
   remark: string | null;
+  /** @nullable */
+  dayNumber: number | null;
+  /** @nullable */
+  timeSlot: ExternalTimeSlot | null;
   attachments: ExternalAttachment[];
 }
 
@@ -1043,6 +1051,8 @@ export interface ExternalTripDetail {
   endDate: string;
   baseCurrency: string;
   exchangeRates: ExternalExchangeRate[];
+  /** @nullable */
+  totalCash: number | null;
   permission: ExternalSharePermission;
   isOwner: boolean;
 }
@@ -1118,6 +1128,10 @@ export interface CreateExternalExpenseBody {
   exchangeRate?: number;
   /** @nullable */
   remark?: string | null;
+  /** @nullable */
+  dayNumber?: number | null;
+  /** @nullable */
+  timeSlot?: ExternalTimeSlot | null;
   attachments?: ExternalAttachmentInput[];
 }
 
@@ -1131,11 +1145,17 @@ export interface UpdateExternalExpenseBody {
   exchangeRate?: number;
   /** @nullable */
   remark?: string | null;
+  /** @nullable */
+  dayNumber?: number | null;
+  /** @nullable */
+  timeSlot?: ExternalTimeSlot | null;
   attachments?: ExternalAttachmentInput[];
 }
 
 export interface UpdateExternalTripBody {
-  exchangeRates: ExternalExchangeRate[];
+  exchangeRates?: ExternalExchangeRate[];
+  /** @nullable */
+  totalCash?: number | null;
 }
 
 export interface ExternalMutationResponse {

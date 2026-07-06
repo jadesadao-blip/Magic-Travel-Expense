@@ -124,6 +124,8 @@ function renderSheet(): ReactTestRenderer {
       <ExternalExpenseSheet
         visible
         tripId={7}
+        tripStartDate="2026-01-01"
+        tripEndDate="2026-01-05"
         exchangeRates={[{ currency: "THB", rate: 600 }]}
         activities={[]}
         expense={null}
@@ -150,6 +152,8 @@ function renderEditSheetWithAttachments(count: number): ReactTestRenderer {
     currency: "LAK",
     exchangeRate: 1,
     remark: null,
+    dayNumber: null,
+    timeSlot: null,
     attachments,
   };
   let tree!: ReactTestRenderer;
@@ -158,6 +162,8 @@ function renderEditSheetWithAttachments(count: number): ReactTestRenderer {
       <ExternalExpenseSheet
         visible
         tripId={7}
+        tripStartDate="2026-01-01"
+        tripEndDate="2026-01-05"
         exchangeRates={[{ currency: "THB", rate: 600 }]}
         activities={[]}
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -739,6 +745,8 @@ describe("ExternalExpenseSheet — create", () => {
         <ExternalExpenseSheet
           visible
           tripId={7}
+          tripStartDate="2026-01-01"
+          tripEndDate="2026-01-05"
           exchangeRates={[]}
           activities={[]}
           expense={null}

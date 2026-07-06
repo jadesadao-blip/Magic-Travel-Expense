@@ -6,7 +6,7 @@ import {
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -28,11 +28,27 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useI18n } from "@/i18n";
 import { DESTINATION_LIST } from "@/constants/destinations";
+import {
+  getCurrencyOptions,
+  getDefaultRate,
+  getCurrencySymbol,
+} from "@workspace/currency";
 
 interface ActivityRow {
   name: string;
   plannedAmount: string;
   dayNumber?: number | null;
+}
+
+function formatThousands(value: string): string {
+  const stripped = value.replace(/,/g, "");
+  const num = parseFloat(stripped);
+  if (!Number.isFinite(num)) return value;
+  if (stripped.includes(".")) {
+    const [intPart, decPart] = stripped.split(".");
+    return `${Number(intPart).toLocaleString("en-US")}.${decPart}`;
+  }
+  return num.toLocaleString("en-US");
 }
 
 function getDayCount(start: string, end: string): number {
@@ -74,10 +90,42 @@ export default function ExternalTripNew() {
     { name: "", plannedAmount: "" },
   ]);
   const [splitByDay, setSplitByDay] = useState(false);
+  const [budgetCurrency, setBudgetCurrency] = useState("LAK");
+  const [budgetRate, setBudgetRate] = useState("");
+  const [totalCash, setTotalCash] = useState("");
+  const [currencyNudgeDismissed, setCurrencyNudgeDismissed] = useState(false);
 
   const flagOpacity = useRef(new Animated.Value(0)).current;
 
   const selectedDest = DESTINATION_LIST.find((d) => d.label === destination) ?? null;
+
+  // Destination country code drives the currency options (base set + the
+  // destination's own currency). Null when no destination selected.
+  const selectedCode = selectedDest?.code ?? null;
+  const currencyOptions = getCurrencyOptions(selectedCode);
+  const currencySymbol = getCurrencySymbol(budgetCurrency);
+  const isForeign = budgetCurrency !== "LAK";
+
+  // Apply a foreign currency, seeding the editable rate from the default table.
+  function selectBudgetCurrency(next: string) {
+    setBudgetCurrency(next);
+    if (next === "LAK") {
+      setBudgetRate("");
+    } else {
+      const def = getDefaultRate(next);
+      setBudgetRate(def > 0 ? formatThousands(String(def)) : "");
+    }
+  }
+
+  // When the destination changes such that the previously-picked currency is no
+  // longer offered, fall back to LAK so the picker never shows a stale value.
+  useEffect(() => {
+    if (!currencyOptions.includes(budgetCurrency)) {
+      setBudgetCurrency("LAK");
+      setBudgetRate("");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedCode]);
 
   function selectDestination(label: string) {
     setDestination(label);
@@ -174,16 +222,45 @@ export default function ExternalTripNew() {
       showAlert(t.errorTitle, t.errorDateRequired);
       return;
     }
+    const hasBudgets = activities.some(
+      (a) => a.name.trim().length > 0 && a.plannedAmount.trim() !== "",
+    );
+    const hasCash = totalCash.trim() !== "";
+    const rateNum = isForeign ? Number(budgetRate.replace(/,/g, "")) : 1;
+    // A foreign rate is required whenever any amount (activity budget OR total
+    // cash) would be converted to kip; otherwise the value is silently dropped.
+    if (
+      isForeign &&
+      (hasBudgets || hasCash) &&
+      (!Number.isFinite(rateNum) || rateNum <= 0)
+    ) {
+      showAlert(t.errorTitle, t.errorRate);
+      return;
+    }
     const cleanActivities = activities
       .filter((a) => a.name.trim().length > 0)
-      .map((a) => ({
-        name: a.name.trim(),
-        plannedAmount:
+      .map((a) => {
+        const raw =
           a.plannedAmount.trim() === ""
             ? null
-            : Number(a.plannedAmount.replace(/,/g, "")),
-        dayNumber: a.dayNumber ?? null,
-      }));
+            : Number(a.plannedAmount.replace(/,/g, ""));
+        return {
+          name: a.name.trim(),
+          plannedAmount: raw === null ? null : raw * rateNum,
+          dayNumber: a.dayNumber ?? null,
+        };
+      });
+
+    const sendRate = isForeign && Number.isFinite(rateNum) && rateNum > 0;
+
+    // Total cash is entered in the selected budget currency; store it in kip so
+    // it stays comparable to expenses regardless of the currency it was typed in.
+    const cashRaw =
+      totalCash.trim() === "" ? null : Number(totalCash.replace(/,/g, ""));
+    const totalCashLak =
+      cashRaw != null && Number.isFinite(cashRaw) && cashRaw > 0
+        ? cashRaw * rateNum
+        : null;
 
     try {
       const res = await createTrip({
@@ -192,7 +269,12 @@ export default function ExternalTripNew() {
           destination: destination.trim() || null,
           startDate,
           endDate,
+          ...(sendRate ? { baseCurrency: budgetCurrency } : {}),
           activities: cleanActivities,
+          ...(totalCashLak != null ? { totalCash: totalCashLak } : {}),
+          ...(sendRate
+            ? { exchangeRates: [{ currency: budgetCurrency, rate: rateNum }] }
+            : {}),
         },
       });
       await queryClient.invalidateQueries({
@@ -311,6 +393,80 @@ export default function ExternalTripNew() {
                 testID="external-end-date"
               />
             </View>
+          </View>
+
+          {/* Budget currency + estimated rate */}
+          <View style={s.field}>
+            <Text style={s.label}>{t.budgetCurrencyLabel}</Text>
+            <View style={s.chipWrap}>
+              {currencyOptions.map((code) => (
+                <Pressable
+                  key={code}
+                  style={({ pressed }) => [
+                    s.chip,
+                    budgetCurrency === code && { backgroundColor: colors.primary, borderColor: colors.primary },
+                    pressed && { opacity: 0.7 },
+                  ]}
+                  onPress={() => selectBudgetCurrency(code)}
+                  testID={`external-budget-currency-${code}`}
+                >
+                  <Text style={[s.chipText, budgetCurrency === code && { color: colors.primaryForeground }]}>
+                    {code} ({getCurrencySymbol(code)})
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+
+          {isForeign && (
+            <View style={s.field}>
+              <Text style={s.label}>{t.rateLabel(budgetCurrency)}</Text>
+              <TextInput
+                style={s.input}
+                value={budgetRate}
+                onChangeText={(v) => setBudgetRate(v.replace(/[^0-9.]/g, ""))}
+                onBlur={() => setBudgetRate((v) => formatThousands(v))}
+                placeholder={t.ratePlaceholder}
+                placeholderTextColor={colors.mutedForeground}
+                keyboardType="decimal-pad"
+                testID="external-budget-rate"
+              />
+              <Text style={s.cardSubtitle}>{t.budgetCurrencyHint}</Text>
+            </View>
+          )}
+
+          {!currencyNudgeDismissed && (
+            <View style={s.nudge} testID="external-currency-nudge">
+              <Text style={s.nudgeText}>{t.nudgeCurrency}</Text>
+              <Pressable
+                onPress={() => setCurrencyNudgeDismissed(true)}
+                hitSlop={8}
+                testID="external-dismiss-currency-nudge"
+              >
+                <Text style={s.nudgeDismiss}>{t.nudgeDismiss}</Text>
+              </Pressable>
+            </View>
+          )}
+
+          {/* Total cash brought */}
+          <View style={s.field}>
+            <Text style={s.label}>{t.totalCashLabel}</Text>
+            <View style={s.row}>
+              <TextInput
+                style={[s.input, { flex: 1 }]}
+                value={totalCash}
+                onChangeText={(v) => setTotalCash(v.replace(/[^0-9.]/g, ""))}
+                onBlur={() => setTotalCash((v) => formatThousands(v))}
+                placeholder={t.totalCashPlaceholder}
+                placeholderTextColor={colors.mutedForeground}
+                keyboardType="decimal-pad"
+                testID="external-total-cash"
+              />
+              <View style={s.cashSymbol}>
+                <Text style={s.cashSymbolText}>{currencySymbol}</Text>
+              </View>
+            </View>
+            <Text style={s.cardSubtitle}>{t.totalCashHint}</Text>
           </View>
         </View>
 
@@ -647,6 +803,38 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 13,
       color: colors.foreground,
+    },
+    nudge: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 8,
+      borderRadius: colors.radius,
+      borderWidth: 1,
+      borderColor: colors.primary + "33",
+      backgroundColor: colors.primary + "0D",
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+    },
+    nudgeText: {
+      flex: 1,
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+    },
+    nudgeDismiss: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 12,
+      color: colors.primary,
+    },
+    cashSymbol: {
+      width: 44,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    cashSymbolText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 15,
+      color: colors.mutedForeground,
     },
     toggleRow: { flexDirection: "row", alignItems: "center", gap: 10 },
     toggleCheckbox: {

@@ -48,6 +48,9 @@ export const tripsTable = pgTable(
     approverId: integer("approver_id").references(() => usersTable.id, { onDelete: "set null" }),
     advanceAmount: doublePrecision("advance_amount").notNull().default(0),
     noBillLimitLak: doublePrecision("no_bill_limit_lak"),
+    // External-mode only: total cash the traveller physically brought on the
+    // trip (ຈຳນວນເງິນທັງໝົດທີ່ເອົາໄປ). Nullable — never set for employee trips.
+    totalCash: doublePrecision("total_cash"),
     planEdited: boolean("plan_edited").notNull().default(false),
     perDiemEnabled: boolean("per_diem_enabled").notNull().default(true),
     projectCode: varchar("project_code", { length: 20 }).unique(),

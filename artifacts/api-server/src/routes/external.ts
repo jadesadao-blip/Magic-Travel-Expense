@@ -304,6 +304,7 @@ router.post(
               // External trips are immediately active: no draft/approval lifecycle.
               status: "ACTIVE",
               exchangeRates: rates,
+              totalCash: data.totalCash ?? null,
               // No employee model: no per-diem, no participants.
               perDiemEnabled: false,
               participants: null,
@@ -576,6 +577,8 @@ router.get(
         exchangeRate: toFiniteNumber(e.exchangeRate),
         amountLak,
         remark: e.remark ?? null,
+        dayNumber: e.dayNumber ?? null,
+        timeSlot: (e.timeSlot as "morning" | "noon" | "night" | null) ?? null,
         attachments: attMap.get(e.id) ?? [],
       };
     });
@@ -625,6 +628,7 @@ router.get(
           endDate: trip.endDate,
           baseCurrency: trip.baseCurrency,
           exchangeRates: trip.exchangeRates ?? [],
+          totalCash: toFiniteOrNull(trip.totalCash),
           permission: roleToPermission(role),
           isOwner: trip.ownerId === req.appUser!.id,
         },
@@ -682,13 +686,21 @@ router.patch(
       return;
     }
 
-    // Only the rate table is editable here. Already-recorded expenses keep
-    // their frozen exchangeRate/amountLak (no restatement); the new rates apply
-    // solely to expenses recorded after this change.
-    await db
-      .update(tripsTable)
-      .set({ exchangeRates: body.data.exchangeRates })
-      .where(eq(tripsTable.id, trip.id));
+    // Only the rate table and total-cash figure are editable here.
+    // Already-recorded expenses keep their frozen exchangeRate/amountLak (no
+    // restatement); new rates apply solely to expenses recorded afterwards.
+    const tripUpdates: { exchangeRates?: typeof body.data.exchangeRates; totalCash?: number | null } = {};
+    if (body.data.exchangeRates !== undefined)
+      tripUpdates.exchangeRates = body.data.exchangeRates;
+    if (body.data.totalCash !== undefined)
+      tripUpdates.totalCash = body.data.totalCash ?? null;
+
+    if (Object.keys(tripUpdates).length > 0) {
+      await db
+        .update(tripsTable)
+        .set(tripUpdates)
+        .where(eq(tripsTable.id, trip.id));
+    }
 
     res.json(ExternalMutationResponse.parse({ success: true }));
   },
@@ -895,6 +907,8 @@ router.post(
         exchangeRate,
         amountLak,
         remark: data.remark ?? null,
+        dayNumber: data.dayNumber ?? null,
+        timeSlot: data.timeSlot ?? null,
         recordedBy: req.appUser!.fullName,
         recordedByUserId: req.appUser!.id,
       })
@@ -1000,6 +1014,8 @@ router.patch(
         exchangeRate,
         amountLak,
         ...(data.remark !== undefined ? { remark: data.remark ?? null } : {}),
+        ...(data.dayNumber !== undefined ? { dayNumber: data.dayNumber ?? null } : {}),
+        ...(data.timeSlot !== undefined ? { timeSlot: data.timeSlot ?? null } : {}),
       })
       .where(eq(dailyExpensesTable.id, existing.id));
 

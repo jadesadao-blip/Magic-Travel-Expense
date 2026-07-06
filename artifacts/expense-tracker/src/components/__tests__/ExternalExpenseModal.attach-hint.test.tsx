@@ -118,6 +118,8 @@ function renderModal() {
   return render(
     <ExternalExpenseModal
       tripId={7}
+      tripStartDate="2026-01-01"
+      tripEndDate="2026-01-05"
       exchangeRates={[]}
       activities={[]}
       expense={null}

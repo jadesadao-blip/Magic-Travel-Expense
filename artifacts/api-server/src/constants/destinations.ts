@@ -18,26 +18,11 @@ export const DESTINATION_LIST = [
 ] as const;
 
 // Foreign currency (FCY) used at each destination. Used by the export
-// templates for the "destination currency" columns. Defaults to USD when a
-// destination has no well-defined local trading currency for the company.
-export const COUNTRY_CURRENCY: Record<string, string> = {
-  KH: "USD", // Cambodia (USD widely used)
-  TH: "THB",
-  VN: "VND",
-  MM: "MMK",
-  CN: "CNY",
-  MY: "MYR",
-  SG: "SGD",
-  IN: "INR",
-  JP: "JPY",
-  KR: "KRW",
-  US: "USD",
-  AU: "AUD",
-  EU: "EUR",
-  RU: "RUB",
-  GB: "GBP",
-  AE: "AED",
-};
+// templates for the "destination currency" columns. Single source of truth is
+// @workspace/currency (shared with the web + mobile external UIs) so the three
+// surfaces never drift.
+export { DESTINATION_CURRENCY as COUNTRY_CURRENCY } from "@workspace/currency";
+import { DESTINATION_CURRENCY } from "@workspace/currency";
 
 /**
  * Returns the foreign currency (FCY) for a trip's destination, e.g. VND for
@@ -46,7 +31,7 @@ export const COUNTRY_CURRENCY: Record<string, string> = {
 export function getDestinationCurrency(destination: string | null | undefined): string {
   if (!destination) return "USD";
   const code = getCountryCode(destination);
-  return (code ? COUNTRY_CURRENCY[code] : undefined) ?? "USD";
+  return (code ? DESTINATION_CURRENCY[code] : undefined) ?? "USD";
 }
 
 /**

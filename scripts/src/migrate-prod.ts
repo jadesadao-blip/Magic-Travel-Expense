@@ -310,6 +310,9 @@ async function main() {
   await run("trips.deleted_at column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "deleted_at" timestamp with time zone`);
   await run("trips.deleted_by_id column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "deleted_by_id" integer`);
 
+  // ── external-mode trip field: total cash brought ────────────────────────────
+  await run("trips.total_cash column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "total_cash" double precision`);
+
   // ── migration 0012 — trip reminder dedupe columns ───────────────────────────
   await run("trips.start_reminder_sent_at column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "start_reminder_sent_at" timestamp with time zone`);
   await run("trips.end_reminder_sent_at column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "end_reminder_sent_at" timestamp with time zone`);
@@ -326,6 +329,10 @@ async function main() {
   await run("daily_expenses.recorded_by_user_id column", `ALTER TABLE "daily_expenses" ADD COLUMN IF NOT EXISTS "recorded_by_user_id" integer`);
   await run("daily_expenses.deleted_at column", `ALTER TABLE "daily_expenses" ADD COLUMN IF NOT EXISTS "deleted_at" timestamp with time zone`);
   await run("daily_expenses.deleted_by_id column", `ALTER TABLE "daily_expenses" ADD COLUMN IF NOT EXISTS "deleted_by_id" integer`);
+
+  // ── external-mode expense fields: day + time-of-day slot ─────────────────────
+  await run("daily_expenses.day_number column", `ALTER TABLE "daily_expenses" ADD COLUMN IF NOT EXISTS "day_number" integer`);
+  await run("daily_expenses.time_slot column", `ALTER TABLE "daily_expenses" ADD COLUMN IF NOT EXISTS "time_slot" text`);
 
   // ── migration 0006 — trip_settlements multicurrency columns ─────────────────
   // The startup baseline (baselineIfProvisioned in runMigrations.ts) uses

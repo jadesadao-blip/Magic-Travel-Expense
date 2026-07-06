@@ -489,10 +489,12 @@ export default function ExternalTripDetail() {
 
   if (expenses.length > 0) {
     const dayMap = new Map<number, ExternalExpense[]>();
+    const endDayNum = diffDays(tripEnd, tripStart) + 1;
     for (const e of expenses) {
+      // Prefer the day the user explicitly tagged the expense with; fall back to
+      // deriving it from the expense date for older/untagged rows.
       const rawDate = e.expenseDate.includes("T") ? e.expenseDate.split("T")[0] : e.expenseDate;
-      const dayNum = diffDays(rawDate, tripStart) + 1;
-      const endDayNum = diffDays(tripEnd, tripStart) + 1;
+      const dayNum = e.dayNumber ?? diffDays(rawDate, tripStart) + 1;
       if (dayNum < 1 || dayNum > endDayNum) {
         otherExpenses.push(e);
       } else {
@@ -520,6 +522,37 @@ export default function ExternalTripDetail() {
     }
   }
   const useGroupedExpenses = expenseGroups.length > 0;
+
+  function slotLabel(slot: string): string {
+    return slot === "morning"
+      ? t.slotMorning
+      : slot === "noon"
+        ? t.slotNoon
+        : slot === "night"
+          ? t.slotNight
+          : slot;
+  }
+
+  // Order a day's expenses into time-slot subgroups (morning → noon → night),
+  // with any untagged expenses last, so the detail view reads chronologically.
+  function slotSubgroups(
+    rows: ExternalExpense[],
+  ): { slot: string | null; rows: ExternalExpense[] }[] {
+    const order = ["morning", "noon", "night"];
+    const buckets = new Map<string | null, ExternalExpense[]>();
+    for (const e of rows) {
+      const key = e.timeSlot ?? null;
+      const list = buckets.get(key) ?? [];
+      list.push(e);
+      buckets.set(key, list);
+    }
+    const out: { slot: string | null; rows: ExternalExpense[] }[] = [];
+    for (const sl of order) {
+      if (buckets.has(sl)) out.push({ slot: sl, rows: buckets.get(sl)! });
+    }
+    if (buckets.has(null)) out.push({ slot: null, rows: buckets.get(null)! });
+    return out;
+  }
 
   function ActivityItem({ a }: { a: ExternalActivity }) {
     const isEditing = editingActivityId === a.id;
@@ -675,6 +708,11 @@ export default function ExternalTripDetail() {
         <View style={{ flex: 1 }}>
           <View style={s.expenseTitleRow}>
             <Text style={s.expenseCategory} numberOfLines={1}>{e.category}</Text>
+            {e.timeSlot && (
+              <View style={s.slotBadge}>
+                <Text style={s.slotBadgeText}>{slotLabel(e.timeSlot)}</Text>
+              </View>
+            )}
             {e.attachments.length > 0 && (
               <Feather
                 name={
@@ -687,6 +725,9 @@ export default function ExternalTripDetail() {
               />
             )}
           </View>
+          {e.remark ? (
+            <Text style={s.expenseRemark} numberOfLines={1}>{e.remark}</Text>
+          ) : null}
           <Text style={s.expenseMeta} numberOfLines={1}>
             {fmtDate(e.expenseDate)}
             {e.activityName ? ` · ${e.activityName}` : ""}
@@ -857,6 +898,14 @@ export default function ExternalTripDetail() {
                     <Text style={s.currencyChipText}>{fmtForeignAmount(c.currency, c.amount)}</Text>
                   </View>
                 ))}
+            </View>
+          )}
+          {trip.totalCash != null && trip.totalCash > 0 && (
+            <View style={s.totalCashRow}>
+              <Text style={s.muted}>{t.totalCashDisplay}</Text>
+              <Text style={s.totalCashValue} testID="text-total-cash">
+                {fmtLak(trip.totalCash)}
+              </Text>
             </View>
           )}
         </View>
@@ -1035,7 +1084,14 @@ export default function ExternalTripDetail() {
                     <Text style={s.daySectionLabel}>{group.label}</Text>
                     <Text style={s.daySectionSubtotal}>{t.daySubtotal(fmtLak(group.total))}</Text>
                   </View>
-                  {group.expenses.map((e) => <ExpenseItem key={e.id} e={e} />)}
+                  {slotSubgroups(group.expenses).map((sub) => (
+                    <View key={sub.slot ?? "none"} style={{ gap: 4 }}>
+                      {sub.slot && (
+                        <Text style={s.slotSubheader}>{slotLabel(sub.slot)}</Text>
+                      )}
+                      {sub.rows.map((e) => <ExpenseItem key={e.id} e={e} />)}
+                    </View>
+                  ))}
                 </View>
               ))}
             </View>
@@ -1068,6 +1124,8 @@ export default function ExternalTripDetail() {
       <ExternalExpenseSheet
         visible={expenseSheetOpen}
         tripId={tripId}
+        tripStartDate={trip.startDate}
+        tripEndDate={trip.endDate}
         exchangeRates={trip.exchangeRates}
         activities={activities}
         expense={editingExpense}
@@ -1610,6 +1668,42 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontSize: 12,
       color: colors.mutedForeground,
       marginTop: 2,
+    },
+    expenseRemark: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.foreground,
+      marginTop: 2,
+    },
+    slotBadge: {
+      borderRadius: 999,
+      backgroundColor: colors.muted,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+    },
+    slotBadgeText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 10,
+      color: colors.mutedForeground,
+    },
+    slotSubheader: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 11,
+      color: colors.mutedForeground,
+      marginTop: 2,
+    },
+    totalCashRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingTop: 8,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    totalCashValue: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 14,
+      color: colors.foreground,
     },
     expenseAmount: {
       fontFamily: "NotoSansLao_700Bold",

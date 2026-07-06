@@ -82,35 +82,52 @@ vi.mock("@/components/ui/textarea", () => ({
 // activities=[] the modal renders only the currency Select, so the lone
 // combobox in the tree is always the currency picker.
 
-vi.mock("@/components/ui/select", () => ({
-  Select: ({
-    value,
-    onValueChange,
-    children,
-  }: {
-    value: string;
-    onValueChange: (v: string) => void;
-    children: React.ReactNode;
-  }) => (
-    <select
-      data-testid="currency-select"
-      value={value}
-      onChange={(e) => onValueChange(e.target.value)}
-    >
-      {children}
-    </select>
-  ),
-  SelectTrigger: () => null,
-  SelectValue: () => null,
-  SelectContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  SelectItem: ({
-    value,
-    children,
-  }: {
-    value: string;
-    children: React.ReactNode;
-  }) => <option value={value}>{children}</option>,
-}));
+vi.mock("@/components/ui/select", () => {
+  // The modal renders several Selects (day, activity, currency). Derive each
+  // native <select>'s testid from its SelectTrigger child's data-testid so every
+  // picker is addressable (the currency one is "select-external-currency").
+  const findTestId = (children: React.ReactNode): string => {
+    let id = "select";
+    React.Children.forEach(children, (child) => {
+      if (React.isValidElement(child)) {
+        const tid = (child.props as { "data-testid"?: string })["data-testid"];
+        if (tid) id = tid;
+      }
+    });
+    return id;
+  };
+  return {
+    Select: ({
+      value,
+      onValueChange,
+      children,
+    }: {
+      value: string;
+      onValueChange: (v: string) => void;
+      children: React.ReactNode;
+    }) => (
+      <select
+        data-testid={findTestId(children)}
+        value={value}
+        onChange={(e) => onValueChange(e.target.value)}
+      >
+        {children}
+      </select>
+    ),
+    SelectTrigger: () => null,
+    SelectValue: () => null,
+    SelectContent: ({ children }: { children: React.ReactNode }) => (
+      <>{children}</>
+    ),
+    SelectItem: ({
+      value,
+      children,
+    }: {
+      value: string;
+      children: React.ReactNode;
+    }) => <option value={value}>{children}</option>,
+  };
+});
 
 // ── Toast: capture calls ──────────────────────────────────────────────────────
 
@@ -151,6 +168,8 @@ function renderModal(
   return render(
     <ExternalExpenseModal
       tripId={7}
+      tripStartDate="2026-01-01"
+      tripEndDate="2026-01-05"
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       exchangeRates={exchangeRates as any}
       activities={[]}
@@ -162,7 +181,7 @@ function renderModal(
 }
 
 function selectCurrency(code: string) {
-  fireEvent.change(screen.getByTestId("currency-select"), {
+  fireEvent.change(screen.getByTestId("select-external-currency"), {
     target: { value: code },
   });
 }
@@ -259,11 +278,15 @@ describe("ExternalExpenseModal — no-saved-rate guard", () => {
       currency: "THB",
       exchangeRate: 600,
       remark: null,
+      dayNumber: null,
+      timeSlot: null,
       attachments: [],
     };
     render(
       <ExternalExpenseModal
         tripId={7}
+        tripStartDate="2026-01-01"
+        tripEndDate="2026-01-05"
         exchangeRates={[]}
         activities={[]}
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -315,11 +338,15 @@ describe("ExternalExpenseModal — no-saved-rate guard", () => {
       currency: "THB",
       exchangeRate: 600,
       remark: null,
+      dayNumber: null,
+      timeSlot: null,
       attachments: [],
     };
     render(
       <ExternalExpenseModal
         tripId={7}
+        tripStartDate="2026-01-01"
+        tripEndDate="2026-01-05"
         exchangeRates={[{ currency: "THB", rate: 600 }]}
         activities={[]}
         // eslint-disable-next-line @typescript-eslint/no-explicit-any

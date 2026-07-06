@@ -31,18 +31,44 @@ import {
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { useI18n } from "@/i18n";
+import {
+  getCurrencySymbol,
+  TIME_SLOTS,
+  type TimeSlot,
+} from "@workspace/currency";
 import { Camera, FileText, X, Save } from "lucide-react";
 
 const CURRENCY_OPTIONS = [
   "LAK", "THB", "USD", "VND", "CNY", "EUR", "SGD", "KRW", "JPY", "MYR", "GBP",
 ];
 
-function getCurrencySymbol(c: string): string {
-  const m: Record<string, string> = {
-    LAK: "₭", USD: "$", THB: "฿", EUR: "€", CNY: "¥",
-    SGD: "S$", KRW: "₩", JPY: "¥", VND: "₫", MYR: "RM", GBP: "£",
-  };
-  return m[c] ?? c;
+/** Sentinel value for the "General / no day" day option. */
+const NO_DAY = "__no_day__";
+
+/** localStorage key remembering that the day/slot nudge was dismissed. */
+const DAY_SLOT_NUDGE_KEY = "ext-day-slot-nudge-dismissed";
+
+function readNudgeDismissed(key: string): boolean {
+  try {
+    return localStorage.getItem(key) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Number of days in a trip, inclusive of start and end. */
+function tripDayCount(start: string, end: string): number {
+  const s = new Date(`${start.split("T")[0]}T00:00:00`).getTime();
+  const e = new Date(`${end.split("T")[0]}T00:00:00`).getTime();
+  if (isNaN(s) || isNaN(e) || e < s) return 0;
+  return Math.round((e - s) / 86400000) + 1;
+}
+
+function addDaysShort(start: string, offset: number): string {
+  const d = new Date(`${start.split("T")[0]}T00:00:00`);
+  d.setDate(d.getDate() + offset);
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
 }
 
 function buildRateMap(rates: ExternalExchangeRate[]): Map<string, number> {
@@ -64,6 +90,8 @@ interface AttItem {
 
 interface Props {
   tripId: number;
+  tripStartDate: string;
+  tripEndDate: string;
   exchangeRates: ExternalExchangeRate[];
   activities: ExternalActivity[];
   expense?: ExternalExpense | null;
@@ -76,6 +104,8 @@ const NO_ACTIVITY = "__none__";
 
 export default function ExternalExpenseModal({
   tripId,
+  tripStartDate,
+  tripEndDate,
   exchangeRates,
   activities,
   expense,
@@ -91,6 +121,17 @@ export default function ExternalExpenseModal({
   const updateExpense = useUpdateExternalExpense();
 
   const rateMap = useMemo(() => buildRateMap(exchangeRates), [exchangeRates]);
+  const dayCount = useMemo(
+    () => tripDayCount(tripStartDate, tripEndDate),
+    [tripStartDate, tripEndDate],
+  );
+  // Currency picker offers the standard list plus any currency the trip owner
+  // configured a rate for (e.g. the destination country's own currency).
+  const currencyOptions = useMemo(() => {
+    const set = new Set<string>(CURRENCY_OPTIONS);
+    for (const r of exchangeRates) set.add(r.currency);
+    return [...set];
+  }, [exchangeRates]);
 
   // Tracks whether the user has manually edited the exchange rate. When true,
   // incoming fresh rates must NOT clobber their value. Reset to false whenever
@@ -98,6 +139,8 @@ export default function ExternalExpenseModal({
   const manualRateRef = useRef(false);
 
   const [category, setCategory] = useState("");
+  const [dayNumber, setDayNumber] = useState<number | null>(null);
+  const [timeSlot, setTimeSlot] = useState<TimeSlot | null>(null);
   const [activityId, setActivityId] = useState<string>(NO_ACTIVITY);
   const [expenseDate, setExpenseDate] = useState(todayInput());
   const [amountPaid, setAmountPaid] = useState("");
@@ -108,6 +151,18 @@ export default function ExternalExpenseModal({
   const [uploading, setUploading] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [noRateWarning, setNoRateWarning] = useState(false);
+  const [daySlotNudgeDismissed, setDaySlotNudgeDismissed] = useState(
+    () => readNudgeDismissed(DAY_SLOT_NUDGE_KEY),
+  );
+
+  function dismissDaySlotNudge() {
+    setDaySlotNudgeDismissed(true);
+    try {
+      localStorage.setItem(DAY_SLOT_NUDGE_KEY, "1");
+    } catch {
+      /* ignore storage errors */
+    }
+  }
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const attachInputRef = useRef<HTMLInputElement>(null);
@@ -118,6 +173,12 @@ export default function ExternalExpenseModal({
     if (!open) return;
     if (expense) {
       setCategory(expense.category);
+      setDayNumber(expense.dayNumber ?? null);
+      setTimeSlot(
+        expense.timeSlot && TIME_SLOTS.includes(expense.timeSlot as TimeSlot)
+          ? (expense.timeSlot as TimeSlot)
+          : null,
+      );
       setActivityId(
         expense.activityId != null ? String(expense.activityId) : NO_ACTIVITY,
       );
@@ -151,6 +212,8 @@ export default function ExternalExpenseModal({
       );
     } else {
       setCategory("");
+      setDayNumber(null);
+      setTimeSlot(null);
       setActivityId(NO_ACTIVITY);
       setExpenseDate(todayInput());
       setAmountPaid("");
@@ -338,6 +401,8 @@ export default function ExternalExpenseModal({
       activityId:
         activityId === NO_ACTIVITY ? null : Number(activityId),
       category: category.trim(),
+      dayNumber,
+      timeSlot,
       expenseDate,
       amountPaid: paid,
       currency,
@@ -454,6 +519,98 @@ export default function ExternalExpenseModal({
             </div>
           )}
 
+          {!daySlotNudgeDismissed && (
+            <div
+              data-testid="nudge-day-slot"
+              className="flex items-start gap-2 rounded-lg bg-primary/5 border border-primary/20 px-3 py-2 text-xs text-muted-foreground"
+            >
+              <span className="flex-1">{t.external.nudgeDaySlot}</span>
+              <button
+                type="button"
+                onClick={dismissDaySlotNudge}
+                data-testid="button-dismiss-day-slot-nudge"
+                className="shrink-0 font-medium text-primary hover:underline"
+              >
+                {t.external.nudgeDismiss}
+              </button>
+            </div>
+          )}
+
+          {/* Day picker — which day of the trip this expense belongs to */}
+          {dayCount > 0 && (
+            <div className="space-y-2">
+              <Label>{t.external.dayLabel}</Label>
+              <Select
+                value={dayNumber == null ? NO_DAY : String(dayNumber)}
+                onValueChange={(v) =>
+                  setDayNumber(v === NO_DAY ? null : Number(v))
+                }
+              >
+                <SelectTrigger data-testid="select-external-day">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_DAY}>{t.external.dayNoneOption}</SelectItem>
+                  {Array.from({ length: dayCount }, (_, i) => i + 1).map((d) => (
+                    <SelectItem key={d} value={String(d)}>
+                      {t.external.dayOption(d, addDaysShort(tripStartDate, d - 1))}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          {/* Time slot chips */}
+          <div className="space-y-2">
+            <Label>{t.external.slotLabel}</Label>
+            <div className="flex gap-2">
+              {TIME_SLOTS.map((slot) => (
+                <button
+                  key={slot}
+                  type="button"
+                  data-testid={`chip-slot-${slot}`}
+                  onClick={() =>
+                    setTimeSlot((cur) => (cur === slot ? null : slot))
+                  }
+                  className={`flex-1 h-10 rounded-xl border text-sm font-medium transition-colors ${
+                    timeSlot === slot
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border hover:bg-muted"
+                  }`}
+                >
+                  {slot === "morning"
+                    ? t.external.slotMorning
+                    : slot === "noon"
+                      ? t.external.slotNoon
+                      : t.external.slotNight}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Type chips — fill the category with a common label */}
+          <div className="space-y-2">
+            <Label>{t.external.expenseTypeLabel}</Label>
+            <div className="flex flex-wrap gap-2">
+              {t.external.expenseTypes.map((type) => (
+                <button
+                  key={type.key}
+                  type="button"
+                  data-testid={`chip-type-${type.key}`}
+                  onClick={() => setCategory(type.label)}
+                  className={`px-3 h-9 rounded-full border text-sm font-medium transition-colors ${
+                    category === type.label
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border hover:bg-muted"
+                  }`}
+                >
+                  {type.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="space-y-2">
             <Label htmlFor="ext-category">{t.external.categoryLabel}</Label>
             <Input
@@ -516,7 +673,7 @@ export default function ExternalExpenseModal({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {CURRENCY_OPTIONS.map((c) => (
+                  {currencyOptions.map((c) => (
                     <SelectItem key={c} value={c}>
                       {getCurrencySymbol(c)} {c}
                     </SelectItem>

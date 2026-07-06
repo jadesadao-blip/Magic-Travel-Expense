@@ -1473,11 +1473,19 @@ describe("external-user trip flow", () => {
       expect(detail.body.trip.exchangeRates).toEqual([]);
     });
 
-    it("returns 422 when exchangeRates is missing", async () => {
+    it("treats an empty body as a no-op (200) now that exchangeRates is optional", async () => {
       const tripId = await createTrip();
       const res = await request(app)
         .patch(`/api/external/trips/${tripId}`)
         .send({});
+      expect(res.status).toBe(200);
+    });
+
+    it("returns 422 when a rate is malformed", async () => {
+      const tripId = await createTrip();
+      const res = await request(app)
+        .patch(`/api/external/trips/${tripId}`)
+        .send({ exchangeRates: [{ currency: "USD", rate: 0 }] });
       expect(res.status).toBe(422);
     });
   });

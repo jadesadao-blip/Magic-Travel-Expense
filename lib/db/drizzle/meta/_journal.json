@@ -120,6 +120,13 @@
       "when": 1751040000000,
       "tag": "0015_activities_day_number",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1751126400000,
+      "tag": "0016_external_currency_day_slot",
+      "breakpoints": true
     }
   ]
 }

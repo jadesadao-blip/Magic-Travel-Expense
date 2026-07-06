@@ -35,17 +35,29 @@ import { withInFlightGuard } from "@/utils/withInFlightGuard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useI18n } from "@/i18n";
+import {
+  getCurrencySymbol,
+  TIME_SLOTS,
+  type TimeSlot,
+} from "@workspace/currency";
 
 const CURRENCY_OPTIONS = [
   "LAK", "THB", "USD", "VND", "CNY", "EUR", "SGD", "KRW", "JPY", "MYR", "GBP",
 ];
 
-function currencySymbol(c: string): string {
-  const m: Record<string, string> = {
-    LAK: "₭", USD: "$", THB: "฿", EUR: "€", CNY: "¥",
-    SGD: "S$", KRW: "₩", JPY: "¥", VND: "₫", MYR: "RM", GBP: "£",
-  };
-  return m[c] ?? c;
+/** Number of days in a trip, inclusive of start and end. */
+function tripDayCount(start: string, end: string): number {
+  const s = new Date(`${start.split("T")[0]}T00:00:00`).getTime();
+  const e = new Date(`${end.split("T")[0]}T00:00:00`).getTime();
+  if (isNaN(s) || isNaN(e) || e < s) return 0;
+  return Math.round((e - s) / 86400000) + 1;
+}
+
+function addDaysShort(start: string, offset: number): string {
+  const d = new Date(`${start.split("T")[0]}T00:00:00`);
+  d.setDate(d.getDate() + offset);
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
 }
 
 function buildRateMap(rates: ExternalExchangeRate[]): Map<string, number> {
@@ -65,6 +77,8 @@ interface AttItem {
 interface Props {
   visible: boolean;
   tripId: number;
+  tripStartDate: string;
+  tripEndDate: string;
   exchangeRates: ExternalExchangeRate[];
   activities: ExternalActivity[];
   expense?: ExternalExpense | null;
@@ -74,6 +88,8 @@ interface Props {
 export function ExternalExpenseSheet({
   visible,
   tripId,
+  tripStartDate,
+  tripEndDate,
   exchangeRates,
   activities,
   expense,
@@ -94,8 +110,21 @@ export function ExternalExpenseSheet({
     useUpdateExternalExpense();
 
   const rateMap = useMemo(() => buildRateMap(exchangeRates), [exchangeRates]);
+  const dayCount = useMemo(
+    () => tripDayCount(tripStartDate, tripEndDate),
+    [tripStartDate, tripEndDate],
+  );
+  // Currency picker offers the standard list plus any currency the trip owner
+  // configured a rate for (e.g. the destination country's own currency).
+  const currencyOptions = useMemo(() => {
+    const set = new Set<string>(CURRENCY_OPTIONS);
+    for (const r of exchangeRates) set.add(r.currency);
+    return [...set];
+  }, [exchangeRates]);
 
   const [category, setCategory] = useState("");
+  const [dayNumber, setDayNumber] = useState<number | null>(null);
+  const [timeSlot, setTimeSlot] = useState<TimeSlot | null>(null);
   const [activityId, setActivityId] = useState<number | null>(null);
   const [expenseDate, setExpenseDate] = useState(todayString());
   const [amountPaid, setAmountPaid] = useState("");
@@ -106,6 +135,7 @@ export function ExternalExpenseSheet({
   const [uploading, setUploading] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [noRateWarning, setNoRateWarning] = useState(false);
+  const [daySlotNudgeDismissed, setDaySlotNudgeDismissed] = useState(false);
 
   // Tracks the number of attachment slots that are either already committed to
   // state or currently being uploaded (in-flight). Incremented synchronously
@@ -128,6 +158,8 @@ export function ExternalExpenseSheet({
     if (!visible) return;
     if (expense) {
       setCategory(expense.category);
+      setDayNumber(expense.dayNumber ?? null);
+      setTimeSlot((expense.timeSlot as TimeSlot | null) ?? null);
       setActivityId(expense.activityId ?? null);
       setExpenseDate(
         expense.expenseDate.includes("T")
@@ -160,6 +192,8 @@ export function ExternalExpenseSheet({
       );
     } else {
       setCategory("");
+      setDayNumber(null);
+      setTimeSlot(null);
       setActivityId(null);
       setExpenseDate(todayString());
       setAmountPaid("");
@@ -371,6 +405,8 @@ export function ExternalExpenseSheet({
     const payload = {
       activityId,
       category: category.trim(),
+      dayNumber,
+      timeSlot,
       expenseDate,
       amountPaid: paid,
       currency,
@@ -485,6 +521,92 @@ export function ExternalExpenseSheet({
               </View>
             )}
 
+            {!daySlotNudgeDismissed && (
+              <View style={s.nudge} testID="nudge-day-slot">
+                <Text style={s.nudgeText}>{t.nudgeDaySlot}</Text>
+                <Pressable
+                  onPress={() => setDaySlotNudgeDismissed(true)}
+                  hitSlop={8}
+                  testID="button-dismiss-day-slot-nudge"
+                >
+                  <Text style={s.nudgeDismiss}>{t.nudgeDismiss}</Text>
+                </Pressable>
+              </View>
+            )}
+
+            {dayCount > 0 && (
+              <View style={s.field}>
+                <Text style={s.label}>{t.dayLabel}</Text>
+                <View style={s.chipWrap}>
+                  <Pressable
+                    style={[s.chip, dayNumber === null && s.chipActive]}
+                    onPress={() => setDayNumber(null)}
+                    testID="chip-day-none"
+                  >
+                    <Text style={[s.chipText, dayNumber === null && s.chipTextActive]}>
+                      {t.dayNoneOption}
+                    </Text>
+                  </Pressable>
+                  {Array.from({ length: dayCount }, (_, i) => i + 1).map((d) => (
+                    <Pressable
+                      key={d}
+                      style={[s.chip, dayNumber === d && s.chipActive]}
+                      onPress={() => setDayNumber(d)}
+                      testID={`chip-day-${d}`}
+                    >
+                      <Text style={[s.chipText, dayNumber === d && s.chipTextActive]}>
+                        {t.dayOption(d, addDaysShort(tripStartDate, d - 1))}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            )}
+
+            <View style={s.field}>
+              <Text style={s.label}>{t.slotLabel}</Text>
+              <View style={s.chipWrap}>
+                {TIME_SLOTS.map((slot) => (
+                  <Pressable
+                    key={slot}
+                    style={[s.chip, timeSlot === slot && s.chipActive]}
+                    onPress={() =>
+                      setTimeSlot((cur) => (cur === slot ? null : slot))
+                    }
+                    testID={`chip-slot-${slot}`}
+                  >
+                    <Text style={[s.chipText, timeSlot === slot && s.chipTextActive]}>
+                      {slot === "morning"
+                        ? t.slotMorning
+                        : slot === "noon"
+                          ? t.slotNoon
+                          : t.slotNight}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+
+            <View style={s.field}>
+              <Text style={s.label}>{t.expenseTypeLabel}</Text>
+              <View style={s.chipWrap}>
+                {t.expenseTypes.map((type) => (
+                  <Pressable
+                    key={type.key}
+                    style={[s.chip, category === type.label && s.chipActive]}
+                    onPress={() => setCategory(type.label)}
+                    testID={`chip-type-${type.key}`}
+                  >
+                    <Text
+                      style={[s.chipText, category === type.label && s.chipTextActive]}
+                    >
+                      {type.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+
             <View style={s.field}>
               <Text style={s.label}>{t.categoryLabel}</Text>
               <TextInput
@@ -558,14 +680,14 @@ export function ExternalExpenseSheet({
             <View style={s.field}>
               <Text style={s.label}>{t.currencyLabel}</Text>
               <View style={s.chipWrap}>
-                {CURRENCY_OPTIONS.map((c) => (
+                {currencyOptions.map((c) => (
                   <Pressable
                     key={c}
                     style={[s.chip, currency === c && s.chipActive]}
                     onPress={() => applyCurrency(c)}
                   >
                     <Text style={[s.chipText, currency === c && s.chipTextActive]}>
-                      {currencySymbol(c)} {c}
+                      {getCurrencySymbol(c)} {c}
                     </Text>
                   </Pressable>
                 ))}
@@ -758,6 +880,28 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       color: colors.mutedForeground,
     },
     chipTextActive: { color: colors.primaryForeground },
+    nudge: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 8,
+      backgroundColor: colors.primary + "14",
+      borderWidth: 1,
+      borderColor: colors.primary + "33",
+      borderRadius: colors.radius,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+    },
+    nudgeText: {
+      flex: 1,
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+    },
+    nudgeDismiss: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 12,
+      color: colors.primary,
+    },
     totalRow: {
       flexDirection: "row",
       alignItems: "center",

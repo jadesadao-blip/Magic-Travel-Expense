@@ -69,6 +69,7 @@
     "@vitest/coverage-v8": "^4.1.8",
     "@workspace/api-client-react": "workspace:*",
     "@workspace/budget": "workspace:*",
+    "@workspace/currency": "workspace:*",
     "@workspace/dates": "workspace:*",
     "@workspace/perdiem-rules": "workspace:*",
     "class-variance-authority": "catalog:",

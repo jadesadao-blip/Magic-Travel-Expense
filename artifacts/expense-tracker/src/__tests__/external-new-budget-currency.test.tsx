@@ -23,6 +23,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { externalLo } from "@/i18n/strings/external";
+import { DESTINATION_LIST } from "@/constants/destinations";
 
 vi.mock("lucide-react", () => ({
   ArrowLeft: () => null,
@@ -185,16 +186,19 @@ describe("ExternalTripNew — budget currency selector", () => {
     expect(screen.getByTestId("input-budget-rate")).toHaveValue("22,000");
   });
 
-  it("pre-fills 3,100 when CNY is selected", () => {
+  it("pre-fills 3,050 when CNY is selected", () => {
     render(<ExternalTripNew />);
     fireEvent.click(screen.getByTestId("select-item-CNY"));
-    expect(screen.getByTestId("input-budget-rate")).toHaveValue("3,100");
+    expect(screen.getByTestId("input-budget-rate")).toHaveValue("3,050");
   });
 
-  it("pre-fills 0.044 when VND is selected", () => {
+  it("pre-fills 0.87 when the destination (Vietnam) adds VND", () => {
     render(<ExternalTripNew />);
+    // VND is not a base currency; it only appears once Vietnam is the destination.
+    const vietnam = DESTINATION_LIST.find((d) => d.code === "VN")!.label;
+    fireEvent.click(screen.getByTestId(`select-item-${vietnam}`));
     fireEvent.click(screen.getByTestId("select-item-VND"));
-    expect(screen.getByTestId("input-budget-rate")).toHaveValue("0.044");
+    expect(screen.getByTestId("input-budget-rate")).toHaveValue("0.87");
   });
 
   it("clears the rate field when switching back to LAK", () => {

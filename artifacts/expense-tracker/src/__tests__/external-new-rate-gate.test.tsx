@@ -1,40 +1,44 @@
 /**
- * Tests that the external new-trip form shows a Loader2 spinner next to the
- * budget-rate label while live rates are loading, and hides it once data arrives.
+ * Rate-gate regression coverage for the external new-trip form.
  *
  * WHY THESE TESTS EXIST
  * ─────────────────────
- * The component renders (inside the {isForeign && …} block):
+ * The external plan uses a BUILT-IN default rate table (no live FX). When a
+ * foreign budget currency is selected, any amount the user enters — an activity
+ * budget OR the "total cash brought" field — is converted to kip using the
+ * editable rate. If that rate is blank/zero the conversion would silently drop
+ * or zero the value, so submission must be blocked with a clear error.
  *
- *   {isLiveRatesLoading && (
- *     <Loader2 className="w-3 h-3 animate-spin text-muted-foreground" />
- *   )}
- *
- * A future JSX/CSS refactor could accidentally remove the spinner or keep it
- * stuck. These tests lock that behaviour in place.
- *
- * NOTE: The spinner is only rendered when a foreign currency (non-LAK) is
- * selected. The tests click "USD" first to make the section visible.
+ * Previously the guard only fired when activity budgets were present, so a
+ * total-cash-only plan with a bad rate slipped through and lost the cash figure.
+ * These tests keep the guard (and the built-in default pre-fill) from
+ * regressing.
  *
  * @vitest-environment jsdom
  */
 
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { externalLo } from "@/i18n/strings/external";
 
 // ---------------------------------------------------------------------------
-// Mocks — registered before the component is imported
+// Stable spies (referenced from the mocks below so tests can assert on them).
 // ---------------------------------------------------------------------------
 
-// Render Loader2 as a testable element instead of the real SVG icon.
+const toastSpy = vi.fn();
+const mutateAsyncSpy = vi.fn().mockResolvedValue({ id: 7 });
+
+// ---------------------------------------------------------------------------
+// Mocks
+// ---------------------------------------------------------------------------
+
 vi.mock("lucide-react", () => ({
   ArrowLeft: () => null,
   Plus: () => null,
   Trash2: () => null,
-  Loader2: () => <span data-testid="live-rates-spinner" />,
+  Loader2: () => null,
 }));
 
 vi.mock("@/components/ui/input", () => ({
@@ -44,12 +48,14 @@ vi.mock("@/components/ui/input", () => ({
 }));
 
 vi.mock("@/components/ui/label", () => ({
-  Label: ({ children, ...p }: React.LabelHTMLAttributes<HTMLLabelElement>) => (
+  Label: ({
+    children,
+    ...p
+  }: React.LabelHTMLAttributes<HTMLLabelElement>) => (
     <label {...p}>{children}</label>
   ),
 }));
 
-// Radix Select stub: each SelectItem is a clickable button that calls onValueChange.
 vi.mock("@/components/ui/select", () => {
   const Ctx = React.createContext<{ onValueChange: (v: string) => void }>({
     onValueChange: () => {},
@@ -93,7 +99,7 @@ vi.mock("@/components/ui/select", () => {
 });
 
 vi.mock("@/hooks/use-toast", () => ({
-  useToast: () => ({ toast: vi.fn() }),
+  useToast: () => ({ toast: toastSpy }),
 }));
 
 vi.mock("@/i18n", () => ({
@@ -106,21 +112,16 @@ vi.mock("wouter", () => ({
 
 vi.mock("@workspace/api-client-react", () => ({
   useCreateExternalTrip: () => ({
-    mutateAsync: vi.fn().mockResolvedValue({ id: 7 }),
+    mutateAsync: mutateAsyncSpy,
     isPending: false,
   }),
   getListExternalTripsQueryKey: () => ["external-trips"],
 }));
 
-// We control isLoading via this variable, updated before each test.
-let mockIsLoading = true;
-let mockData: Array<{ currency: string; rate: number; loggedAt: string }> = [];
-
 vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({
     invalidateQueries: vi.fn().mockResolvedValue(undefined),
   }),
-  useQuery: () => ({ data: mockData, isLoading: mockIsLoading }),
 }));
 
 // ---------------------------------------------------------------------------
@@ -133,38 +134,54 @@ import ExternalTripNew from "@/pages/external/new";
 // Tests
 // ---------------------------------------------------------------------------
 
-describe("ExternalTripNew — live-rates spinner", () => {
+describe("ExternalTripNew — foreign rate gate & built-in default rate", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("shows the spinner while exchange rates are loading", async () => {
-    mockIsLoading = true;
-    mockData = [];
-
+  it("pre-fills the rate from the built-in default table when a foreign currency is selected", () => {
     render(<ExternalTripNew />);
 
-    // Switch to a foreign currency so the rate section (and spinner) renders.
-    await act(async () => {
-      fireEvent.click(screen.getByTestId("select-item-USD"));
-    });
+    fireEvent.click(screen.getByTestId("select-item-USD"));
 
-    expect(screen.getByTestId("live-rates-spinner")).toBeInTheDocument();
+    const rateInput = screen.getByTestId(
+      "input-budget-rate",
+    ) as HTMLInputElement;
+    expect(rateInput.value).not.toBe("");
+    expect(Number(rateInput.value.replace(/,/g, ""))).toBeGreaterThan(0);
   });
 
-  it("hides the spinner once live rates have loaded", async () => {
-    mockIsLoading = false;
-    mockData = [
-      { currency: "USD", rate: 23000, loggedAt: "2026-06-30T10:00:00Z" },
-    ];
-
+  it("blocks submission when a foreign rate is blank but total cash is entered (cash-only plan)", () => {
     render(<ExternalTripNew />);
 
-    // Switch to a foreign currency so the rate section renders.
-    await act(async () => {
-      fireEvent.click(screen.getByTestId("select-item-USD"));
+    fireEvent.change(screen.getByTestId("input-external-trip-name"), {
+      target: { value: "Bangkok trip" },
+    });
+    fireEvent.change(screen.getByTestId("input-external-start-date"), {
+      target: { value: "2026-07-01" },
+    });
+    fireEvent.change(screen.getByTestId("input-external-end-date"), {
+      target: { value: "2026-07-05" },
     });
 
-    expect(screen.queryByTestId("live-rates-spinner")).toBeNull();
+    // Foreign currency selected...
+    fireEvent.click(screen.getByTestId("select-item-USD"));
+
+    // ...but the user clears the rate, leaving it invalid.
+    fireEvent.change(screen.getByTestId("input-budget-rate"), {
+      target: { value: "" },
+    });
+
+    // Only total cash is entered (no activity budgets).
+    fireEvent.change(screen.getByTestId("input-total-cash"), {
+      target: { value: "500" },
+    });
+
+    fireEvent.click(screen.getByTestId("button-submit-external-trip"));
+
+    expect(toastSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ title: externalLo.rateMustBePositive }),
+    );
+    expect(mutateAsyncSpy).not.toHaveBeenCalled();
   });
 });

@@ -77,6 +77,8 @@ function renderCreate(rates: ExternalExchangeRate[]) {
   return render(
     <ExternalExpenseModal
       tripId={7}
+      tripStartDate="2026-01-01"
+      tripEndDate="2026-01-05"
       exchangeRates={rates}
       activities={[]}
       expense={null}
@@ -99,6 +101,8 @@ function makeExpense(over: Partial<ExternalExpense>): ExternalExpense {
     exchangeRate: 600,
     amountLak: 60000,
     remark: null,
+    dayNumber: null,
+    timeSlot: null,
     attachments: [],
   };
   return { ...base, ...over };
@@ -131,6 +135,8 @@ describe("ExternalExpenseModal — live rate hint", () => {
     render(
       <ExternalExpenseModal
         tripId={7}
+        tripStartDate="2026-01-01"
+        tripEndDate="2026-01-05"
         exchangeRates={[{ currency: "THB", rate: 700 }]}
         activities={[]}
         expense={makeExpense({ exchangeRate: 600 })}
@@ -149,6 +155,8 @@ describe("ExternalExpenseModal — live rate hint", () => {
     render(
       <ExternalExpenseModal
         tripId={7}
+        tripStartDate="2026-01-01"
+        tripEndDate="2026-01-05"
         exchangeRates={[{ currency: "THB", rate: 600 }]}
         activities={[]}
         expense={makeExpense({ exchangeRate: 600 })}

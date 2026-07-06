@@ -105,6 +105,8 @@ function renderSheet(rates: ExternalExchangeRate[]): ReactTestRenderer {
       <ExternalExpenseSheet
         visible
         tripId={7}
+        tripStartDate="2026-01-01"
+        tripEndDate="2026-01-05"
         exchangeRates={rates}
         activities={[]}
         expense={null}
@@ -121,6 +123,8 @@ function updateRates(tree: ReactTestRenderer, rates: ExternalExchangeRate[]) {
       <ExternalExpenseSheet
         visible
         tripId={7}
+        tripStartDate="2026-01-01"
+        tripEndDate="2026-01-05"
         exchangeRates={rates}
         activities={[]}
         expense={null}

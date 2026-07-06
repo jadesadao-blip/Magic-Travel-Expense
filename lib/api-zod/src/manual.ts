@@ -109,6 +109,9 @@ const ExternalActivityInput = zod.object({
   dayNumber: zod.number().int().positive().nullish(),
 });
 
+// Time-of-day slot an external expense is recorded for: morning / noon / night.
+export const ExternalTimeSlot = zod.enum(["morning", "noon", "night"]);
+
 export const CreateExternalTripBody = zod.object({
   tripName: zod.string().min(1),
   destination: zod.string().nullish(),
@@ -117,6 +120,8 @@ export const CreateExternalTripBody = zod.object({
   baseCurrency: zod.string().optional(),
   exchangeRates: zod.array(ExternalExchangeRate).optional(),
   activities: zod.array(ExternalActivityInput).optional(),
+  // Total cash the traveller physically brought on the trip (LAK equivalent).
+  totalCash: zod.number().nonnegative().finite().nullish(),
 });
 
 export const CreateExternalTripResponse = zod.object({
@@ -128,7 +133,8 @@ export const UpdateExternalTripParams = zod.object({
 });
 
 export const UpdateExternalTripBody = zod.object({
-  exchangeRates: zod.array(ExternalExchangeRate),
+  exchangeRates: zod.array(ExternalExchangeRate).optional(),
+  totalCash: zod.number().nonnegative().finite().nullish(),
 });
 
 export const ExternalSharePermission = zod.enum(["OWNER", "EDIT", "VIEW"]);
@@ -184,6 +190,8 @@ export const ExternalExpense = zod.object({
   exchangeRate: zod.number(),
   amountLak: zod.number(),
   remark: zod.string().nullable(),
+  dayNumber: zod.number().int().nullable(),
+  timeSlot: ExternalTimeSlot.nullable(),
   attachments: zod.array(ExternalAttachment),
 });
 
@@ -206,6 +214,7 @@ export const GetExternalTripResponse = zod.object({
     endDate: zod.string(),
     baseCurrency: zod.string(),
     exchangeRates: zod.array(ExternalExchangeRate),
+    totalCash: zod.number().nullable(),
     // Caller's permission on this plan; the UI gates edit controls on it.
     permission: ExternalSharePermission,
     isOwner: zod.boolean(),
@@ -258,6 +267,8 @@ export const CreateExternalExpenseBody = zod.object({
   currency: zod.string().min(1),
   exchangeRate: zod.number().positive().finite().optional(),
   remark: zod.string().nullish(),
+  dayNumber: zod.number().int().positive().nullish(),
+  timeSlot: ExternalTimeSlot.nullish(),
   attachments: zod.array(ExternalAttachmentInput).optional(),
 });
 
@@ -273,6 +284,8 @@ export const UpdateExternalExpenseBody = zod.object({
   currency: zod.string().min(1).optional(),
   exchangeRate: zod.number().positive().finite().optional(),
   remark: zod.string().nullish(),
+  dayNumber: zod.number().int().positive().nullish(),
+  timeSlot: ExternalTimeSlot.nullish(),
   attachments: zod.array(ExternalAttachmentInput).optional(),
 });
 

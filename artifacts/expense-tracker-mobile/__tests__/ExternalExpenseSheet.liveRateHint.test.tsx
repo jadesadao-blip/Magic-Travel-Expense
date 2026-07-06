@@ -96,6 +96,8 @@ function renderSheet(
       <ExternalExpenseSheet
         visible
         tripId={7}
+        tripStartDate="2026-01-01"
+        tripEndDate="2026-01-05"
         exchangeRates={rates}
         activities={[]}
         expense={expense}
@@ -156,6 +158,8 @@ function makeExpense(over: Partial<ExternalExpense>): ExternalExpense {
     exchangeRate: 600,
     amountLak: 60000,
     remark: null,
+    dayNumber: null,
+    timeSlot: null,
     attachments: [],
   };
   return { ...base, ...over };

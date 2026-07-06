@@ -159,6 +159,45 @@ export const externalLo = {
   otherGroup: "ອື່ນໆ / Other",
   daySubtotal: (amount: string) => `ລວມ: ${amount}`,
 
+  // Day picker (expense sheet)
+  dayLabel: "ມື້",
+  dayNoneOption: "ທົ່ວໄປ / General",
+  dayOption: (n: number, date: string) => `ມື້ທີ ${n} · ${date}`,
+
+  // Total cash brought
+  totalCashLabel: "ຈຳນວນເງິນທັງໝົດທີ່ເອົາໄປ",
+  totalCashPlaceholder: "0",
+  totalCashHint: "ເງິນສົດທັງໝົດທີ່ນຳໄປ (ທຽບເທົ່າ ₭)",
+  totalCashDisplay: "ເງິນທີ່ເອົາໄປ",
+
+  // Time-of-day slots
+  slotLabel: "ຊ່ວງເວລາ",
+  slotMorning: "ເຊົ້າ",
+  slotNoon: "ສວຍ",
+  slotNight: "ກາງຄືນ",
+
+  // Expense type chips
+  expenseTypeLabel: "ປະເພດ",
+  expenseTypes: [
+    { key: "transport", label: "ຄ່າລົດ" },
+    { key: "food", label: "ຄ່າອາຫານ" },
+    { key: "drinks", label: "ຄ່າເຄື່ອງດື່ມ" },
+    { key: "accommodation", label: "ຄ່າທີ່ພັກ" },
+    { key: "admission", label: "ຄ່າເຂົ້າຊົມ" },
+    { key: "shopping", label: "ຊື້ເຄື່ອງ" },
+    { key: "souvenirs", label: "ຄ່າຂອງຝາກ" },
+    { key: "other", label: "ອື່ນໆ" },
+  ],
+
+  // Budget currency (create form)
+  budgetCurrencyLabel: "ສະກຸນເງິນຂອງງົບປະມານ",
+  budgetCurrencyHint: "ຍອດຈະສະແດງເປັນສະກຸນທີ່ເລືອກ ພ້ອມທຽບເທົ່າເປັນກີບ (₭) ຕາມອັດຕານີ້",
+
+  // Dismissable nudges
+  nudgeDaySlot: "ເລືອກມື້ ແລະ ຊ່ວງເວລາ ເພື່ອຈັດລຽງລາຍຈ່າຍໃຫ້ເປັນລະບຽບ",
+  nudgeCurrency: "ເລືອກສະກຸນເງິນຂອງປະເທດປາຍທາງ ພ້ອມອັດຕາເລີ່ມຕົ້ນ ທີ່ແກ້ໄຂໄດ້",
+  nudgeDismiss: "ເຂົ້າໃຈແລ້ວ",
+
   // Sharing
   share: "ແບ່ງປັນ",
   viewOnly: "ເບິ່ງເທົ່ານັ້ນ",
@@ -342,6 +381,45 @@ export const externalEn: ExternalStrings = {
   dayGroup: (n: number, date: string) => `Day ${n} · ${date}`,
   otherGroup: "Other",
   daySubtotal: (amount: string) => `Total: ${amount}`,
+
+  // Day picker (expense sheet)
+  dayLabel: "Day",
+  dayNoneOption: "General / no day",
+  dayOption: (n: number, date: string) => `Day ${n} · ${date}`,
+
+  // Total cash brought
+  totalCashLabel: "Total cash brought",
+  totalCashPlaceholder: "0",
+  totalCashHint: "Total cash you're bringing (Kip ₭ equivalent)",
+  totalCashDisplay: "Cash brought",
+
+  // Time-of-day slots
+  slotLabel: "Time of day",
+  slotMorning: "Morning",
+  slotNoon: "Noon",
+  slotNight: "Night",
+
+  // Expense type chips
+  expenseTypeLabel: "Type",
+  expenseTypes: [
+    { key: "transport", label: "Transport" },
+    { key: "food", label: "Food" },
+    { key: "drinks", label: "Drinks" },
+    { key: "accommodation", label: "Accommodation" },
+    { key: "admission", label: "Admission" },
+    { key: "shopping", label: "Shopping" },
+    { key: "souvenirs", label: "Souvenirs" },
+    { key: "other", label: "Other" },
+  ],
+
+  // Budget currency (create form)
+  budgetCurrencyLabel: "Budget currency",
+  budgetCurrencyHint: "Amounts are shown in the selected currency with the Kip (₭) equivalent at this rate",
+
+  // Dismissable nudges
+  nudgeDaySlot: "Pick a day and time of day to keep expenses tidy",
+  nudgeCurrency: "Pick the destination's currency with an editable starting rate",
+  nudgeDismiss: "Got it",
 
   // Sharing
   share: "Share",
