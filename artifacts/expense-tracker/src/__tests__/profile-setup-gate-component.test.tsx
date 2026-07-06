@@ -201,6 +201,44 @@ describe("ProfileSetupGate component behavior", () => {
     });
   });
 
+  it("surfaces a destructive toast and keeps the user trapped when the save fails", async () => {
+    setUser({ needsProfileUpdate: true });
+    mockMutateAsync.mockRejectedValueOnce(new Error("Network unreachable"));
+
+    const { queryClient } = renderGate();
+
+    fireEvent.change(screen.getByPlaceholderText("First name"), {
+      target: { value: "Somchai" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Last name"), {
+      target: { value: "Vongsa" },
+    });
+
+    fireEvent.click(saveButton());
+
+    // The failure is announced with a destructive toast carrying the error text.
+    await waitFor(() => {
+      expect(mockToast).toHaveBeenCalledWith({
+        variant: "destructive",
+        title: "Failed to save",
+        description: "Network unreachable",
+      });
+    });
+
+    // The success toast must never fire on a rejected save.
+    expect(mockToast).not.toHaveBeenCalledWith({
+      title: "Name saved successfully",
+    });
+
+    // The cached current user is left untouched — no stale/optimistic write.
+    expect(queryClient.getQueryData(CURRENT_USER_KEY)).toBeUndefined();
+
+    // The overlay stays put: the user is not let through on failure.
+    expect(saveButton()).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("First name")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Last name")).toBeInTheDocument();
+  });
+
   it("does not call updateUser when Save is somehow triggered with an empty field", async () => {
     setUser({ needsProfileUpdate: true });
     renderGate();
