@@ -418,6 +418,13 @@ export default function ExternalTripDetail() {
   // When the plan's budget is in a foreign currency, show amounts in that
   // currency first with the kip (₭) equivalent underneath. All amounts are
   // stored in LAK, so we divide by the base-currency rate for display.
+  //
+  // CONTRACT — "derive foreign display from the stored rate":
+  //   foreignShown = storedLak / baseRate
+  // The base rate is a *display lens*, not a stored amount. If a traveler edits
+  // it mid-trip, the foreign figures MUST shift while the kip totals (source of
+  // truth) stay fixed. Do NOT store the foreign amount or couple the kip line to
+  // the rate. Pinned by external-detail-rate-edit-recompute.test.tsx.
   const isForeignBase = trip.baseCurrency !== "LAK";
   const baseRate = isForeignBase
     ? (trip.exchangeRates.find((r) => r.currency === trip.baseCurrency)?.rate ?? null)
