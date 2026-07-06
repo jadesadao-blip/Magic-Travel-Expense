@@ -744,17 +744,31 @@ export default function ExternalTripDetail() {
           <p className="text-xs text-muted-foreground">
             {fmtDate(e.expenseDate)}
             {e.activityName ? ` · ${e.activityName}` : ""}
-            {e.currency !== "LAK"
-              ? ` · ${e.amountPaid.toLocaleString("en")} ${e.currency}`
-              : ""}
           </p>
         </div>
-        <p
-          data-testid={`expense-amount-${e.id}`}
-          className="font-bold text-sm whitespace-nowrap"
-        >
-          {fmtMoneyInline(e.amountLak)}
-        </p>
+        {e.currency !== "LAK" ? (
+          <div className="text-right whitespace-nowrap">
+            <p
+              data-testid={`expense-amount-${e.id}`}
+              className="font-bold text-sm"
+            >
+              {fmtForeignAmount(e.currency, e.amountPaid)}
+            </p>
+            <p
+              data-testid={`expense-amount-${e.id}-kip`}
+              className="text-xs font-normal text-muted-foreground"
+            >
+              {t.external.approxKip(Math.round(e.amountLak).toLocaleString("en"))}
+            </p>
+          </div>
+        ) : (
+          <p
+            data-testid={`expense-amount-${e.id}`}
+            className="font-bold text-sm whitespace-nowrap"
+          >
+            {fmtMoneyInline(e.amountLak)}
+          </p>
+        )}
         {canEdit && (
           <>
             <button

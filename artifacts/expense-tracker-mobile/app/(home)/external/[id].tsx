@@ -785,12 +785,20 @@ export default function ExternalTripDetail() {
           <Text style={s.expenseMeta} numberOfLines={1}>
             {fmtDate(e.expenseDate)}
             {e.activityName ? ` · ${e.activityName}` : ""}
-            {e.currency !== "LAK"
-              ? ` · ${e.amountPaid.toLocaleString("en-US")} ${e.currency}`
-              : ""}
           </Text>
         </View>
-        <Text style={s.expenseAmount}>{fmtLak(e.amountLak)}</Text>
+        {e.currency !== "LAK" ? (
+          <View style={{ alignItems: "flex-end" }}>
+            <Text style={s.expenseAmount}>
+              {fmtForeignAmount(e.currency, e.amountPaid)}
+            </Text>
+            <Text style={s.expenseAmountKip}>
+              {t.approxKip(Math.round(e.amountLak).toLocaleString("en-US"))}
+            </Text>
+          </View>
+        ) : (
+          <Text style={s.expenseAmount}>{fmtLak(e.amountLak)}</Text>
+        )}
         {canEdit && (
           <>
             <Pressable
@@ -1760,6 +1768,12 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 14,
       color: colors.foreground,
+    },
+    expenseAmountKip: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      marginTop: 2,
     },
     fab: {
       position: "absolute",
