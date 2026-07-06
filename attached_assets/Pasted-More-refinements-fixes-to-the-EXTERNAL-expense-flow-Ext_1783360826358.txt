@@ -1,0 +1,48 @@
+More refinements + fixes to the EXTERNAL expense flow. 
+⛔ External only — don't touch employee.
+
+━━━ 1. DAY SELECTION — remove "General", fix wrong dates ━━━
+- In the record-expense modal, remove the "ທົ່ວໄປ / 
+  General" day option. The user must pick an actual day 
+  (ມື້ທີ 1, ມື້ທີ 2, …) directly. Default to Day 1.
+- FIX the day-date labels — they're OFF BY ONE: 
+  "ມື້ທີ 1 · 26 Jul" shows for a trip starting 27 Jul, 
+  and a 27 Jul expense is grouped under "Day 1 · 26 Jul". 
+  Day 1's date must equal the trip start date. Fix the 
+  timezone/off-by-one in both the modal day list and the 
+  summary day headers.
+
+━━━ 2. RENAME the modal ━━━
+Change the modal title from "ບັນທຶກລາຍຈ່າຍ" to 
+"ກິດຈະກຳ/ລາຍຈ່າຍ" (and the opening button if it says the 
+same).
+
+━━━ 3. FIX image upload (currently broken) ━━━
+Uploading a photo fails with "ອັບໂຫຼດບໍ່ສຳເລັດ / upload 
+failed". Diagnose and fix so external users can attach up 
+to 5 images. Check the upload endpoint/URL, auth token, 
+and object-storage path for the external flow. Confirm an 
+image actually uploads and shows.
+
+━━━ 4. REMOVE the "Activities (planned vs actual)" section ━━━
+On the external trip detail page, DELETE the entire 
+"ກິດຈະກຳ (ແຜນ ທຽບ ໃຊ້ຈິງ)" block (the "ຍັງບໍ່ມີກິດຈະກຳ" 
+section). Activity == expense now — no separate 
+planned-activities section.
+
+━━━ 5. BEAUTIFY the expense summary (ລາຍຈ່າຍ) ━━━
+Make the ລາຍຈ່າຍ list prettier and easy to scan:
+- One SECTION per day: "ມື້ທີ N · [correct date]"
+- Within each day, SUB-SECTIONS by time slot: 
+  ເຊົ້າ / ສວຍ / ກາງຄືນ
+- Each row: a TYPE tag chip, the description, the amount 
+  in a soft/subtle color (not harsh white), and the 
+  ≈ LAK equivalent below.
+- Clean spacing, clear day + slot headers, a per-day 
+  subtotal.
+
+APPLY TO: web + mobile external screens.
+
+Report files changed + confirm: no General option + 
+correct day dates, renamed modal, working image upload, 
+no planned-activities section, and the redesigned summary.

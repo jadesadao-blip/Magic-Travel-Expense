@@ -133,7 +133,7 @@ export function ExternalExpenseSheet({
   }, [exchangeRates]);
 
   const [category, setCategory] = useState("");
-  const [dayNumber, setDayNumber] = useState<number | null>(null);
+  const [dayNumber, setDayNumber] = useState<number | null>(1);
   const [timeSlot, setTimeSlot] = useState<TimeSlot | null>(null);
   const [expenseDate, setExpenseDate] = useState(todayString());
   const [amountPaid, setAmountPaid] = useState("");
@@ -166,7 +166,7 @@ export function ExternalExpenseSheet({
     if (!visible) return;
     if (expense) {
       setCategory(expense.category);
-      setDayNumber(expense.dayNumber ?? null);
+      setDayNumber(expense.dayNumber ?? 1);
       setTimeSlot((expense.timeSlot as TimeSlot | null) ?? null);
       setExpenseDate(
         expense.expenseDate.includes("T")
@@ -198,7 +198,7 @@ export function ExternalExpenseSheet({
       );
     } else {
       setCategory("");
-      setDayNumber(null);
+      setDayNumber(1);
       setTimeSlot(null);
       setExpenseDate(todayString());
       setAmountPaid("");
@@ -554,15 +554,6 @@ export function ExternalExpenseSheet({
               <View style={s.field}>
                 <Text style={s.label}>{t.dayLabel}</Text>
                 <View style={s.chipWrap}>
-                  <Pressable
-                    style={[s.chip, dayNumber === null && s.chipActive]}
-                    onPress={() => setDayNumber(null)}
-                    testID="chip-day-none"
-                  >
-                    <Text style={[s.chipText, dayNumber === null && s.chipTextActive]}>
-                      {t.dayNoneOption}
-                    </Text>
-                  </Pressable>
                   {Array.from({ length: dayCount }, (_, i) => i + 1).map((d) => (
                     <Pressable
                       key={d}

@@ -238,46 +238,6 @@ describe("ExternalTripDetail", () => {
     expect(textOf(tree, "external-remaining-total")).toContain("₭-300,000");
   });
 
-  it("adds an activity with the trip id and entered name/amount", async () => {
-    const tree = renderDetail();
-
-    typeText(tree, "external-new-activity-name", "Transport");
-    typeText(tree, "external-new-activity-amount", "450000");
-
-    await pressAsync(tree, "external-add-activity");
-
-    expect(mockCreateActivity).toHaveBeenCalledWith({
-      tripId: 7,
-      data: { name: "Transport", plannedAmount: 450000 },
-    });
-    expect(mockInvalidateQueries).toHaveBeenCalled();
-  });
-
-  it("edits an activity and saves the new name + amount", async () => {
-    const tree = renderDetail();
-
-    // Enter edit mode for the "Hotel" activity (id 101).
-    press(tree, "external-edit-activity-101");
-
-    typeText(tree, "external-edit-activity-name-101", "Hotel + Resort");
-    typeText(tree, "external-edit-activity-amount-101", "3500000");
-
-    await pressAsync(tree, "external-save-activity-101");
-
-    expect(mockUpdateActivity).toHaveBeenCalledWith({
-      activityId: 101,
-      data: { name: "Hotel + Resort", plannedAmount: 3500000, dayNumber: null },
-    });
-  });
-
-  it("deletes an activity after confirmation", async () => {
-    const tree = renderDetail();
-
-    await pressAsync(tree, "external-delete-activity-102");
-
-    expect(mockDeleteActivity).toHaveBeenCalledWith({ activityId: 102 });
-  });
-
   it("deletes an expense after confirmation", async () => {
     const tree = renderDetail();
 
@@ -346,46 +306,6 @@ describe("ExternalTripDetail", () => {
 
   // ── mutation failures must alert and not leave a wrong UI state ───────────────
 
-  it("alerts and keeps the typed input when adding an activity fails", async () => {
-    mockCreateActivity.mockRejectedValueOnce(new Error("network"));
-    const tree = renderDetail();
-
-    typeText(tree, "external-new-activity-name", "Transport");
-    await pressAsync(tree, "external-add-activity");
-
-    // The failure surfaces an alert…
-    expect(mockShowAlert).toHaveBeenCalled();
-    // …and the caches are NOT optimistically invalidated…
-    expect(mockInvalidateQueries).not.toHaveBeenCalled();
-    // …and the typed name is preserved (input not wrongly cleared) so the user can retry.
-    expect(
-      tree.root.findByProps({ testID: "external-new-activity-name" }).props.value,
-    ).toBe("Transport");
-  });
-
-  it("alerts and stays in edit mode when saving an activity edit fails", async () => {
-    mockUpdateActivity.mockRejectedValueOnce(new Error("network"));
-    const tree = renderDetail();
-
-    press(tree, "external-edit-activity-101");
-    typeText(tree, "external-edit-activity-name-101", "Hotel + Resort");
-    await pressAsync(tree, "external-save-activity-101");
-
-    expect(mockShowAlert).toHaveBeenCalled();
-    // The row is still in edit mode (save button present), not collapsed into a wrong state.
-    expect(tree.root.findByProps({ testID: "external-save-activity-101" })).toBeTruthy();
-  });
-
-  it("alerts when deleting an activity fails", async () => {
-    mockDeleteActivity.mockRejectedValueOnce(new Error("network"));
-    const tree = renderDetail();
-
-    await pressAsync(tree, "external-delete-activity-102");
-
-    expect(mockDeleteActivity).toHaveBeenCalledWith({ activityId: 102 });
-    expect(mockShowAlert).toHaveBeenCalled();
-  });
-
   it("alerts when deleting an expense fails", async () => {
     mockDeleteExpense.mockRejectedValueOnce(new Error("network"));
     const tree = renderDetail();
@@ -414,7 +334,7 @@ describe("ExternalTripDetail", () => {
   });
 });
 
-describe("ExternalTripDetail — day-split activities", () => {
+describe("ExternalTripDetail — expense day grouping", () => {
   // Save and restore the parts of mockTripData we mutate in this suite.
   const originalActivities = mockTripData.activities;
   const originalExpenses = mockTripData.expenses;
@@ -437,75 +357,6 @@ describe("ExternalTripDetail — day-split activities", () => {
     mockTripData.expenses = originalExpenses;
     mockTripData.summary.plannedTotal = originalSummary.plannedTotal;
     mockTripData.summary.actualTotal = originalSummary.actualTotal;
-  });
-
-  it("renders day-split section headers when activities carry a dayNumber", () => {
-    mockTripData.activities = [
-      { id: 301, tripId: 7, name: "Hotel", plannedAmount: 3_000_000, actualLak: 1_500_000, dayNumber: 1 },
-      { id: 302, tripId: 7, name: "Boat Tour", plannedAmount: 600_000, actualLak: 300_000, dayNumber: 2 },
-    ] as unknown as typeof mockTripData.activities;
-    mockTripData.expenses = [];
-
-    const tree = renderDetail();
-
-    const texts = tree.root
-      .findAllByType(Text)
-      .map((n) => n.props.children as unknown)
-      .flat(Infinity)
-      .filter((c) => typeof c === "string")
-      .join(" ");
-
-    // daySection(1, ...) = "ມື້ທີ 1 — ..."  daySection(2, ...) = "ມື້ທີ 2 — ..."
-    expect(texts).toContain("ມື້ທີ 1");
-    expect(texts).toContain("ມື້ທີ 2");
-  });
-
-  it("renders the activity name under its correct day-number section", () => {
-    mockTripData.activities = [
-      { id: 301, tripId: 7, name: "Day1Hotel", plannedAmount: 3_000_000, actualLak: 1_500_000, dayNumber: 1 },
-      { id: 302, tripId: 7, name: "Day2Tour", plannedAmount: 600_000, actualLak: 300_000, dayNumber: 2 },
-    ] as unknown as typeof mockTripData.activities;
-    mockTripData.expenses = [];
-
-    const tree = renderDetail();
-
-    // Activity rows for both IDs must appear in the tree.
-    expect(tree.root.findAllByProps({ testID: "external-activity-301" }).length).toBeGreaterThan(0);
-    expect(tree.root.findAllByProps({ testID: "external-activity-302" }).length).toBeGreaterThan(0);
-
-    // Verify the activity names appear in the rendered text.
-    const texts = tree.root
-      .findAllByType(Text)
-      .map((n) => n.props.children as unknown)
-      .flat(Infinity)
-      .filter((c) => typeof c === "string")
-      .join(" ");
-    expect(texts).toContain("Day1Hotel");
-    expect(texts).toContain("Day2Tour");
-  });
-
-  it("activities without dayNumber render in the general (non-day-split) flat list", () => {
-    // No dayNumber on any activity → hasDaySplit=false → flat list rendered.
-    mockTripData.activities = [
-      { id: 101, tripId: 7, name: "Hotel", plannedAmount: 3_000_000, actualLak: 2_500_000 },
-      { id: 102, tripId: 7, name: "Meals", plannedAmount: null, actualLak: 800_000 },
-    ] as unknown as typeof mockTripData.activities;
-    mockTripData.expenses = [];
-
-    const tree = renderDetail();
-
-    // Both activity rows must exist.
-    expect(tree.root.findAllByProps({ testID: "external-activity-101" }).length).toBeGreaterThan(0);
-    expect(tree.root.findAllByProps({ testID: "external-activity-102" }).length).toBeGreaterThan(0);
-
-    // No day-section headers expected.
-    const texts = tree.root
-      .findAllByType(Text)
-      .map((n) => n.props.children as unknown)
-      .flat(Infinity)
-      .filter((c) => typeof c === "string")
-      .join(" ");
-    expect(texts).not.toMatch(/ມື້ທີ 1 —/);
   });
 
   it("expenses are grouped by day when they fall within the trip date range", () => {

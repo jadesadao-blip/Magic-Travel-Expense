@@ -84,7 +84,7 @@ export const externalLo = {
   viewOnly: "ເບິ່ງເທົ່ານັ້ນ",
   share: "ແບ່ງປັນ",
   exchangeRatesBtn: "ອັດຕາແລກປ່ຽນ",
-  recordExpense: "ບັນທຶກລາຍຈ່າຍ",
+  recordExpense: "ກິດຈະກຳ/ລາຍຈ່າຍ",
   remaining: "ຍັງເຫຼືອ",
   edit: "ແກ້ໄຂ",
   activitiesCompare: "ກິດຈະກຳ (ແຜນ ທຽບ ໃຊ້ຈິງ)",
@@ -136,7 +136,7 @@ export const externalLo = {
 
   // Expense modal
   editExpenseTitle: "ແກ້ໄຂລາຍຈ່າຍ",
-  newExpenseTitle: "ບັນທຶກລາຍຈ່າຍ",
+  newExpenseTitle: "ກິດຈະກຳ/ລາຍຈ່າຍ",
   scanReceipt: "ສະແກນໃບບິນ",
   attachFile: "ແນບໄຟລ໌",
   scanning: "ກຳລັງສະແກນ...",
@@ -343,7 +343,7 @@ export const externalEn: ExternalStrings = {
   viewOnly: "View only",
   share: "Share",
   exchangeRatesBtn: "Exchange rates",
-  recordExpense: "Record expense",
+  recordExpense: "Activity / Expense",
   remaining: "Remaining",
   edit: "Edit",
   activitiesCompare: "Activities (planned vs actual)",
@@ -395,7 +395,7 @@ export const externalEn: ExternalStrings = {
 
   // Expense modal
   editExpenseTitle: "Edit expense",
-  newExpenseTitle: "Record expense",
+  newExpenseTitle: "Activity / Expense",
   scanReceipt: "Scan receipt",
   attachFile: "Attach file",
   scanning: "Scanning...",

@@ -305,7 +305,7 @@ describe("ExternalExpenseSheet — edit", () => {
         exchangeRate: 21_000,
         activityId: null,
         remark: null,
-        dayNumber: null,
+        dayNumber: 1,
         timeSlot: null,
       }),
     });

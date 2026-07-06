@@ -3,8 +3,6 @@ import { useLocation, useRoute } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useGetExternalTrip,
-  useUpdateExternalActivity,
-  useDeleteExternalActivity,
   useDeleteExternalExpense,
   useUpdateExternalTrip,
   useRemapExternalCurrency,
@@ -12,7 +10,6 @@ import {
   getGetExternalTripQueryKey,
   getListExternalTripsQueryKey,
   type ExternalExpense,
-  type ExternalActivity,
   type ExternalExchangeRate,
 } from "@workspace/api-client-react";
 import { BudgetBar } from "@/components/BudgetBar";
@@ -53,8 +50,6 @@ import {
   MapPin,
   Pencil,
   Trash2,
-  Check,
-  X,
   FileText,
   ImageIcon,
   RefreshCw,
@@ -91,14 +86,25 @@ function fmtDateShort(d: string): string {
 }
 
 function addDays(dateStr: string, days: number): string {
-  const d = new Date(dateStr.includes("T") ? dateStr : `${dateStr}T00:00:00`);
+  // Format from local Y/M/D components — NOT toISOString(), which converts to
+  // UTC and shifts the date back a day in positive-offset zones (e.g. Laos,
+  // UTC+7), producing an off-by-one where "Day 1" renders as the day before
+  // the trip start.
+  const d = new Date(`${dateStr.split("T")[0]}T00:00:00`);
   d.setDate(d.getDate() + days);
-  return d.toISOString().split("T")[0];
+  if (isNaN(d.getTime())) return dateStr;
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
 }
 
 function diffDays(a: string, b: string): number {
-  const da = new Date(a.includes("T") ? a : `${a}T00:00:00`).getTime();
-  const db = new Date(b.includes("T") ? b : `${b}T00:00:00`).getTime();
+  // Normalize both sides to local midnight of their date-only component so a
+  // stored ISO timestamp (…T…Z) never skews the day count against a date-only
+  // string.
+  const da = new Date(`${a.split("T")[0]}T00:00:00`).getTime();
+  const db = new Date(`${b.split("T")[0]}T00:00:00`).getTime();
   return Math.round((da - db) / 86400000);
 }
 
@@ -112,8 +118,6 @@ export default function ExternalTripDetail() {
 
   const { data, isLoading, isError } = useGetExternalTrip(tripId);
 
-  const updateActivity = useUpdateExternalActivity();
-  const deleteActivity = useDeleteExternalActivity();
   const deleteExpense = useDeleteExternalExpense();
   const updateTrip = useUpdateExternalTrip();
   const remapCurrency = useRemapExternalCurrency();
@@ -134,13 +138,6 @@ export default function ExternalTripDetail() {
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
 
-  const [editingActivityId, setEditingActivityId] = useState<number | null>(
-    null,
-  );
-  const [editName, setEditName] = useState("");
-  const [editAmount, setEditAmount] = useState("");
-  const [editDayNumber, setEditDayNumber] = useState<number | null>(null);
-
   // Exchange rate editor state
   const [ratesDialogOpen, setRatesDialogOpen] = useState(false);
   const [draftRates, setDraftRates] = useState<ExternalExchangeRate[]>([]);
@@ -155,12 +152,6 @@ export default function ExternalTripDetail() {
     if (!s.trim()) return false;
     const n = Number(s.replace(/,/g, ""));
     return Number.isFinite(n) && n > 0;
-  }
-
-  function isAmountStringInvalid(s: string): boolean {
-    if (s.trim() === "") return false;
-    const n = Number(s.replace(/,/g, ""));
-    return !Number.isFinite(n) || n <= 0;
   }
 
   async function refresh() {
@@ -274,45 +265,6 @@ export default function ExternalTripDetail() {
     }
   }
 
-  function startEditActivity(id: number, name: string, amount: number | null, dayNumber: number | null) {
-    setEditingActivityId(id);
-    setEditName(name);
-    setEditAmount(amount != null ? String(amount) : "");
-    setEditDayNumber(dayNumber);
-  }
-
-  async function saveEditActivity(id: number) {
-    if (!editName.trim()) return;
-    if (isAmountStringInvalid(editAmount)) return;
-    try {
-      await updateActivity.mutateAsync({
-        activityId: id,
-        data: {
-          name: editName.trim(),
-          plannedAmount:
-            editAmount.trim() === ""
-              ? null
-              : Number(editAmount.replace(/,/g, "")),
-          dayNumber: editDayNumber,
-        },
-      });
-      setEditingActivityId(null);
-      await refresh();
-    } catch {
-      toast({ variant: "destructive", title: t.external.editFail });
-    }
-  }
-
-  async function handleDeleteActivity(id: number) {
-    if (!globalThis.confirm(t.external.deleteActivityConfirm)) return;
-    try {
-      await deleteActivity.mutateAsync({ activityId: id });
-      await refresh();
-    } catch {
-      toast({ variant: "destructive", title: t.external.deleteFail });
-    }
-  }
-
   async function handleDeleteExpense(id: number) {
     if (!globalThis.confirm(t.external.deleteExpenseConfirm)) return;
     try {
@@ -366,7 +318,7 @@ export default function ExternalTripDetail() {
     );
   }
 
-  const { trip, activities, expenses, summary } = data;
+  const { trip, expenses, summary } = data;
   // For external users, recording spend IS the plan — there is no separate
   // activity budget. When no activities carry a planned amount, the "Plan"
   // figure falls back to the cash the traveler brought, so the summary shows a
@@ -444,21 +396,6 @@ export default function ExternalTripDetail() {
     );
   }
 
-  // Group activities by dayNumber for day-split display
-  const hasDaySplit = activities.some((a) => a.dayNumber != null);
-  const generalActivities: ExternalActivity[] = [];
-  const dayActivitiesMap = new Map<number, ExternalActivity[]>();
-  for (const a of activities) {
-    if (a.dayNumber != null) {
-      const list = dayActivitiesMap.get(a.dayNumber) ?? [];
-      list.push(a);
-      dayActivitiesMap.set(a.dayNumber, list);
-    } else {
-      generalActivities.push(a);
-    }
-  }
-  const sortedDayNumbers = Array.from(dayActivitiesMap.keys()).sort((a, b) => a - b);
-
   // Group expenses by day relative to trip start
   interface ExpenseGroup {
     label: string;
@@ -512,154 +449,6 @@ export default function ExternalTripDetail() {
   }
 
   const useGroupedExpenses = expenseGroups.length > 0;
-
-  const tripLength = diffDays(trip.endDate, trip.startDate) + 1;
-
-  // Per-activity foreign-currency totals derived from already-fetched expenses.
-  // Map: activityId -> [{currency, amount}] (non-LAK only, sorted by currency).
-  const activityCurrencyTotals = new Map<number, { currency: string; amount: number }[]>();
-  for (const e of expenses) {
-    if (e.activityId == null || e.currency === "LAK") continue;
-    const list = activityCurrencyTotals.get(e.activityId) ?? [];
-    const found = list.find((c) => c.currency === e.currency);
-    if (found) {
-      found.amount += e.amountPaid;
-    } else {
-      list.push({ currency: e.currency, amount: e.amountPaid });
-    }
-    activityCurrencyTotals.set(e.activityId, list);
-  }
-
-  function ActivityRow({ a }: { a: ExternalActivity }) {
-    const isEditing = editingActivityId === a.id;
-    const actOver = a.plannedAmount != null && a.actualLak > a.plannedAmount;
-    return (
-      <div
-        key={a.id}
-        data-testid={`row-activity-${a.id}`}
-        className="border-b border-border pb-3 last:border-0 last:pb-0 space-y-1.5"
-      >
-        {isEditing ? (
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <Input
-                value={editName}
-                onChange={(e) => setEditName(e.target.value)}
-                className="flex-1 h-9"
-              />
-              <div className="flex flex-col gap-0.5">
-                <Input
-                  value={editAmount}
-                  onChange={(e) =>
-                    setEditAmount(e.target.value.replace(/[^0-9.]/g, ""))
-                  }
-                  placeholder={t.external.budgetPlaceholder}
-                  inputMode="decimal"
-                  className="w-24 h-9"
-                />
-                {isAmountStringInvalid(editAmount) && (
-                  <p className="text-xs text-destructive px-1">{t.external.amountMustBePositive}</p>
-                )}
-              </div>
-              <button
-                onClick={() => saveEditActivity(a.id)}
-                disabled={isAmountStringInvalid(editAmount)}
-                data-testid={`button-save-activity-${a.id}`}
-                className="h-8 w-8 flex items-center justify-center rounded-lg text-primary hover:bg-primary/10 disabled:opacity-40"
-              >
-                <Check className="h-4 w-4" />
-              </button>
-              <button
-                onClick={() => setEditingActivityId(null)}
-                className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:bg-muted"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            {hasDaySplit && (
-              <div className="flex items-center gap-2 pl-0.5">
-                <span className="text-xs text-muted-foreground shrink-0">
-                  {t.external.dayPickerLabel}:
-                </span>
-                <select
-                  value={editDayNumber ?? ""}
-                  onChange={(e) =>
-                    setEditDayNumber(e.target.value === "" ? null : Number(e.target.value))
-                  }
-                  data-testid={`select-activity-day-${a.id}`}
-                  className="h-8 rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                >
-                  <option value="">{t.external.noDayOption}</option>
-                  {Array.from({ length: tripLength }, (_, i) => {
-                    const dn = i + 1;
-                    const dateStr = addDays(trip.startDate, i);
-                    return (
-                      <option key={dn} value={dn}>
-                        {t.external.daySection(dn, fmtDateShort(dateStr))}
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
-            )}
-          </div>
-        ) : (
-          <>
-            <div className="flex items-center gap-2">
-              <div className="flex-1 min-w-0">
-                <p className="font-medium truncate">{a.name}</p>
-                <p className="text-xs text-muted-foreground">
-                  {t.external.planLabel}{" "}
-                  {a.plannedAmount != null
-                    ? fmtMoneyInline(a.plannedAmount)
-                    : "—"}{" "}
-                  · {t.external.actualLabel} {fmtMoneyInline(a.actualLak)}
-                  {actOver && (
-                    <span className="ml-1 text-destructive font-medium">
-                      {t.external.overBudget}
-                    </span>
-                  )}
-                </p>
-                {(activityCurrencyTotals.get(a.id) ?? []).length > 0 && (
-                  <div className="flex flex-wrap gap-1 mt-1">
-                    {(activityCurrencyTotals.get(a.id) ?? []).map((c) => (
-                      <span
-                        key={c.currency}
-                        className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"
-                      >
-                        {fmtForeignAmount(c.currency, c.amount)}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-              {canEdit && (
-                <>
-                  <button
-                    onClick={() =>
-                      startEditActivity(a.id, a.name, a.plannedAmount, a.dayNumber ?? null)
-                    }
-                    data-testid={`button-edit-activity-${a.id}`}
-                    className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    onClick={() => handleDeleteActivity(a.id)}
-                    data-testid={`button-delete-activity-${a.id}`}
-                    className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </>
-              )}
-            </div>
-            <BudgetBar actual={a.actualLak} planned={a.plannedAmount} size="sm" testId={`activity-${a.id}`} />
-          </>
-        )}
-      </div>
-    );
-  }
 
   function slotLabel(slot: string): string {
     return slot === "morning"
@@ -737,7 +526,7 @@ export default function ExternalTripDetail() {
           <div className="text-right whitespace-nowrap">
             <p
               data-testid={`expense-amount-${e.id}`}
-              className="font-bold text-sm"
+              className="font-bold text-sm text-primary/90"
             >
               {fmtForeignAmount(e.currency, e.amountPaid)}
             </p>
@@ -751,7 +540,7 @@ export default function ExternalTripDetail() {
         ) : (
           <p
             data-testid={`expense-amount-${e.id}`}
-            className="font-bold text-sm whitespace-nowrap"
+            className="font-bold text-sm text-primary/90 whitespace-nowrap"
           >
             {fmtMoneyInline(e.amountLak)}
           </p>
@@ -965,104 +754,6 @@ export default function ExternalTripDetail() {
           )}
         </div>
       )}
-
-      {/* Activities */}
-      <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
-        <h2 className="font-bold">{t.external.activitiesCompare}</h2>
-
-        {hasDaySplit ? (
-          <div className="space-y-4">
-            {generalActivities.length > 0 && (
-              <div className="space-y-1" data-testid="activity-section-general">
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                  {t.external.generalSection}
-                </p>
-                <div className="space-y-2">
-                  {generalActivities.map((a) => <ActivityRow key={a.id} a={a} />)}
-                </div>
-              </div>
-            )}
-            {sortedDayNumbers.map((dn) => {
-              const dayDate = addDays(trip.startDate, dn - 1);
-              return (
-                <div key={dn} className="space-y-1" data-testid={`activity-section-day-${dn}`}>
-                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                    {t.external.daySection(dn, fmtDateShort(dayDate))}
-                  </p>
-                  <div className="space-y-2">
-                    {(dayActivitiesMap.get(dn) ?? []).map((a) => <ActivityRow key={a.id} a={a} />)}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {activities.length === 0 && (
-              <p className="text-sm text-muted-foreground">{t.external.noActivities}</p>
-            )}
-            {activities.map((a) => <ActivityRow key={a.id} a={a} />)}
-          </div>
-        )}
-
-        {/* Activities totals summary */}
-        {activities.length > 0 && (() => {
-          const totalPlanned = activities.reduce((s, a) => s + (a.plannedAmount ?? 0), 0);
-          const totalActual = activities.reduce((s, a) => s + a.actualLak, 0);
-          const hasAnyPlanned = activities.some((a) => a.plannedAmount != null);
-          const totalsOver = hasAnyPlanned && totalActual > totalPlanned;
-          const isForeignBase = trip.baseCurrency !== "LAK";
-          const baseRate = isForeignBase
-            ? (trip.exchangeRates.find((r) => r.currency === trip.baseCurrency)?.rate ?? null)
-            : null;
-
-          function fmtTotal(lakAmount: number): React.ReactNode {
-            if (isForeignBase && baseRate) {
-              const foreignAmt = lakAmount / baseRate;
-              return (
-                <span>
-                  {fmtForeignAmount(trip.baseCurrency, foreignAmt)}
-                  <span className="text-xs text-muted-foreground ml-1">
-                    {t.external.approxKip(Math.round(lakAmount).toLocaleString("en"))}
-                  </span>
-                </span>
-              );
-            }
-            return fmtLak(lakAmount);
-          }
-
-          return (
-            <div
-              data-testid="activities-totals-row"
-              className="flex items-center justify-between border-t border-border pt-3 mt-1"
-            >
-              <span className="text-xs font-bold text-foreground uppercase tracking-wide">
-                {t.external.activitiesTotalLabel}
-              </span>
-              <div className="flex items-center gap-3 text-sm">
-                {hasAnyPlanned && (
-                  <span className="text-muted-foreground">
-                    <span className="text-xs mr-1">{t.external.activitiesTotalPlanned}</span>
-                    <span data-testid="activities-total-planned" className="font-semibold">
-                      {fmtTotal(totalPlanned)}
-                    </span>
-                  </span>
-                )}
-                <span className={totalsOver ? "text-destructive" : ""}>
-                  <span className="text-xs mr-1 text-muted-foreground">{t.external.activitiesTotalActual}</span>
-                  <span
-                    data-testid="activities-total-actual"
-                    className="font-bold"
-                  >
-                    {fmtTotal(totalActual)}
-                  </span>
-                </span>
-              </div>
-            </div>
-          );
-        })()}
-
-      </div>
 
       {/* Expenses */}
       <div className="rounded-2xl border border-border bg-card p-5 space-y-3">

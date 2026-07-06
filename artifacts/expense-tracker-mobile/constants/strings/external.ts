@@ -60,7 +60,7 @@ export const externalLo = {
 
   // Detail screen
   notFound: "ບໍ່ພົບການເດີນທາງ",
-  addExpense: "ບັນທຶກລາຍຈ່າຍ",
+  addExpense: "ກິດຈະກຳ / ລາຍຈ່າຍ",
   remaining: "ຍັງເຫຼືອ",
   activitiesPlanVsActual: "ກິດຈະກຳ (ແຜນ ທຽບ ໃຊ້ຈິງ)",
   noActivities: "ຍັງບໍ່ມີກິດຈະກຳ",
@@ -81,8 +81,8 @@ export const externalLo = {
   activityAlreadyExists: "ກິດຈະກຳນີ້ມີຢູ່ແລ້ວ",
 
   // Expense sheet
-  editExpenseTitle: "ແກ້ໄຂລາຍຈ່າຍ",
-  addExpenseTitle: "ບັນທຶກລາຍຈ່າຍ",
+  editExpenseTitle: "ແກ້ໄຂກິດຈະກຳ / ລາຍຈ່າຍ",
+  addExpenseTitle: "ກິດຈະກຳ / ລາຍຈ່າຍ",
   scanReceipt: "ສະແກນໃບບິນ",
   attachFile: "ແນບຮູບ",
   scanning: "ກຳລັງສະແກນ...",
@@ -294,7 +294,7 @@ export const externalEn: ExternalStrings = {
 
   // Detail screen
   notFound: "Trip not found",
-  addExpense: "Log expense",
+  addExpense: "Activity / Expense",
   remaining: "Remaining",
   activitiesPlanVsActual: "Activities (planned vs actual)",
   noActivities: "No activities yet",
@@ -315,8 +315,8 @@ export const externalEn: ExternalStrings = {
   activityAlreadyExists: "Activity already exists",
 
   // Expense sheet
-  editExpenseTitle: "Edit expense",
-  addExpenseTitle: "Log expense",
+  editExpenseTitle: "Edit activity / expense",
+  addExpenseTitle: "Activity / Expense",
   scanReceipt: "Scan receipt",
   attachFile: "Attach file",
   scanning: "Scanning...",

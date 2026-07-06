@@ -161,17 +161,6 @@ describe("ExternalTripDetail — foreign budget-currency display", () => {
     expect(screen.getByTestId("text-remaining-total-kip").textContent).toContain("52,800,000");
   });
 
-  it("shows per-activity planned amounts in the selected currency with kip equivalent", () => {
-    mockTripData = makeTripData({ baseCurrency: "USD", rate: 16_500 });
-    render(<ExternalTripDetail />);
-
-    // Activity planned 49,500,000 / 16,500 = 3,000 USD (₭49,500,000)
-    const row = screen.getByTestId("row-activity-1");
-    expect(row.textContent).toContain("USD");
-    expect(row.textContent).toContain("3,000");
-    expect(row.textContent).toContain("49,500,000");
-  });
-
   it("shows total cash in the selected currency with a kip equivalent", () => {
     mockTripData = makeTripData({ baseCurrency: "USD", rate: 16_500 });
     render(<ExternalTripDetail />);

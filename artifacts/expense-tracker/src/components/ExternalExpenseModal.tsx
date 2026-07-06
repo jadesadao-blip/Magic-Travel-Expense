@@ -35,9 +35,6 @@ import {
 } from "@workspace/currency";
 import { FileText, X, Save } from "lucide-react";
 
-/** Sentinel value for the "General / no day" day option. */
-const NO_DAY = "__no_day__";
-
 /** Number of days in a trip, inclusive of start and end. */
 function tripDayCount(start: string, end: string): number {
   const s = new Date(`${start.split("T")[0]}T00:00:00`).getTime();
@@ -123,7 +120,8 @@ export default function ExternalExpenseModal({
   const manualRateRef = useRef(false);
 
   const [category, setCategory] = useState("");
-  const [dayNumber, setDayNumber] = useState<number | null>(null);
+  // A trip day is always required — default to Day 1 (trip start).
+  const [dayNumber, setDayNumber] = useState<number | null>(1);
   const [timeSlot, setTimeSlot] = useState<TimeSlot | null>(null);
   const [expenseDate, setExpenseDate] = useState(todayInput());
   const [amountPaid, setAmountPaid] = useState("");
@@ -144,7 +142,7 @@ export default function ExternalExpenseModal({
     if (!open) return;
     if (expense) {
       setCategory(expense.category);
-      setDayNumber(expense.dayNumber ?? null);
+      setDayNumber(expense.dayNumber ?? 1);
       setTimeSlot(
         expense.timeSlot && TIME_SLOTS.includes(expense.timeSlot as TimeSlot)
           ? (expense.timeSlot as TimeSlot)
@@ -179,7 +177,7 @@ export default function ExternalExpenseModal({
       );
     } else {
       setCategory("");
-      setDayNumber(null);
+      setDayNumber(1);
       setTimeSlot(null);
       setExpenseDate(todayInput());
       setAmountPaid("");
@@ -418,16 +416,13 @@ export default function ExternalExpenseModal({
             <div className="space-y-2">
               <Label>{t.external.dayLabel}</Label>
               <Select
-                value={dayNumber == null ? NO_DAY : String(dayNumber)}
-                onValueChange={(v) =>
-                  setDayNumber(v === NO_DAY ? null : Number(v))
-                }
+                value={String(dayNumber ?? 1)}
+                onValueChange={(v) => setDayNumber(Number(v))}
               >
                 <SelectTrigger data-testid="select-external-day">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={NO_DAY}>{t.external.dayNoneOption}</SelectItem>
                   {Array.from({ length: dayCount }, (_, i) => i + 1).map((d) => (
                     <SelectItem key={d} value={String(d)}>
                       {t.external.dayOption(d, addDaysShort(tripStartDate, d - 1))}
