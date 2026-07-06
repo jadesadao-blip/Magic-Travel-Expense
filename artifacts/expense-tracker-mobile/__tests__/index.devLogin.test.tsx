@@ -18,6 +18,8 @@
  *     returned session ID
  *   ✓ A non-ok fetch response surfaces the dev-login error (dev-login-error
  *     testID appears)
+ *   ✓ A rejected (network-failed) fetch surfaces the dev-login error via the
+ *     catch branch (distinct message from the non-ok branch)
  */
 
 // ── mutable Clerk doubles (read by the hoisted mock below) ──────────────────
@@ -175,6 +177,29 @@ describe("Index — dev-login buttons", () => {
       "ເຂົ້າສູ່ລະບົບບໍ່ສຳເລັດ — ແລ່ນ seed-test-users (Login failed — run seed-test-users)",
     );
     // Clerk sign-in must never run when the ticket fetch failed.
+    expect(mockSignInCreate).not.toHaveBeenCalled();
+    expect(mockSetActive).not.toHaveBeenCalled();
+  });
+
+  it("surfaces the dev-login error when the ticket fetch rejects (network failure)", async () => {
+    // A rejected fetch (e.g. API unreachable) is caught by handleDevLogin's
+    // try/catch, which shows a distinct "check API connection" message rather
+    // than the non-ok "run seed-test-users" one.
+    const fetchMock = jest.fn().mockRejectedValue(new Error("network down"));
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const tree = renderIndex();
+
+    await act(async () => {
+      await devButtonOnPress(tree, "MANAGER")();
+    });
+
+    const errorNode = tree.root.findByProps({ testID: "dev-login-error" });
+    expect(errorNode).toBeTruthy();
+    expect(errorNode.props.children).toBe(
+      "ເຂົ້າສູ່ລະບົບບໍ່ສຳເລັດ — ກວດສອບການເຊື່ອມຕໍ່ API (Login failed — check API connection)",
+    );
+    // Neither Clerk sign-in nor session activation should run on failure.
     expect(mockSignInCreate).not.toHaveBeenCalled();
     expect(mockSetActive).not.toHaveBeenCalled();
   });
