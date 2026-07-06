@@ -10,6 +10,9 @@ export const onboardingLo = {
   nameRequired: "ກະລຸນາປ້ອນຊື່",
   departmentRequired: "ກະລຸນາເລືອກພະແນກ",
   saveFailed: "ບັນທຶກບໍ່ສຳເລັດ ກະລຸນາລອງໃໝ່",
+  saveFailedTitle: "ບັນທຶກບໍ່ສຳເລັດ",
+  saveFailedNetwork: "ການເຊື່ອມຕໍ່ລົ້ມເຫລວ — ກວດສອບ internet ຂອງທ່ານ ແລ້ວກົດ “ບັນທຶກ” ອີກຄັ້ງ. ຂໍ້ມູນທີ່ທ່ານປ້ອນຍັງຄົງຢູ່.",
+  saveFailedServer: "ເຊີບເວີມີບັນຫາ ກະລຸນາລອງໃໝ່ໃນອີກບໍ່ດົນ. ຂໍ້ມູນທີ່ທ່ານປ້ອນຍັງຄົງຢູ່.",
 };
 
 export type OnboardingStrings = typeof onboardingLo;
@@ -24,6 +27,11 @@ export const onboardingEn: OnboardingStrings = {
   nameRequired: "Please enter your name",
   departmentRequired: "Please select a department",
   saveFailed: "Could not save, please try again",
+  saveFailedTitle: "Couldn’t save",
+  saveFailedNetwork:
+    "Connection failed — check your internet and press “Save” again. What you typed is still here.",
+  saveFailedServer:
+    "The server had a problem — please try again in a moment. What you typed is still here.",
 };
 
 /** Backward-compatible default export (Lao). */

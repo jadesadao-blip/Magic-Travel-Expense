@@ -1,5 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import {
+  ApiError,
   getGetCurrentUserQueryKey,
   useGetCurrentUser,
   useUpdateCurrentUser,
@@ -96,7 +97,16 @@ export default function OnboardingGate() {
       queryClient.invalidateQueries({ queryKey: getGetCurrentUserQueryKey() });
     } catch (err) {
       console.error("[OnboardingGate] save failed:", err);
-      showAlert(strings.saveFailed);
+      // Distinguish a reachable-but-failing server (ApiError carries an HTTP
+      // status) from a connectivity/offline failure (fetch rejects with a
+      // TypeError before any response). The user keeps everything they typed —
+      // fullName/department live in local state and are untouched here — so the
+      // Save button simply re-enables and they can retry.
+      const isServerError = err instanceof ApiError;
+      showAlert(
+        strings.saveFailedTitle,
+        isServerError ? strings.saveFailedServer : strings.saveFailedNetwork,
+      );
     }
   };
 

@@ -83,3 +83,4 @@
 - [Clerk instance mismatch via stale .env.local](clerk-instance-mismatch-env-local.md) — mobile "check API connection" on ALL sign-in = bundle's publishable key points at a different Clerk instance than CLERK_SECRET_KEY; start.sh now rewrites .env.local from live env each start.
 - [Deploy healthcheck 500 vs crash-loop](deploy-crash-loop-vs-code-500.md) — deploy logs show only orchestrator events, not app stdout; "500 every request" can mean startup crash-loop (e.g. import-time throw), not Express error handling.
 - [Expo build.js vs start.sh offline parity](expo-build-vs-dev-offline-parity.md) — production build.js spawns `expo start` separately from dev start.sh; EXPO_OFFLINE and similar boot fixes must be applied to both independently.
+- [Mobile API error classification](mobile-api-error-classification.md) — customFetch throws ApiError only for HTTP responses; offline is a plain TypeError. Branch `err instanceof ApiError` for network-vs-server copy.

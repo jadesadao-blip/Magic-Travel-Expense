@@ -8,7 +8,6 @@ import {
   Text,
   TouchableOpacity,
 } from "react-native";
-import { useColors } from "@/hooks/useColors";
 import { useI18n } from "@/i18n";
 
 /**
