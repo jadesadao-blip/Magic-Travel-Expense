@@ -192,6 +192,14 @@ export const externalLo = {
     { key: "other", label: "ອື່ນໆ" },
   ],
 
+  // Read-only expense detail view
+  viewDetails: "ລາຍລະອຽດລາຍຈ່າຍ",
+  detailDate: "ວັນທີ",
+  detailAmount: "ຈຳນວນ",
+  attachedFile: "ໄຟລ໌ແນບ",
+  noAttachment: "ບໍ່ມີໄຟລ໌ແນບ",
+  openFile: "ເປີດໄຟລ໌",
+
   // Budget currency (create form)
   budgetCurrencyLabel: "ສະກຸນເງິນຂອງງົບປະມານ",
   budgetCurrencyHint: "ຍອດຈະສະແດງເປັນສະກຸນທີ່ເລືອກ ພ້ອມທຽບເທົ່າເປັນກີບ (₭) ຕາມອັດຕານີ້",
@@ -417,6 +425,14 @@ export const externalEn: ExternalStrings = {
     { key: "souvenirs", label: "Souvenirs" },
     { key: "other", label: "Other" },
   ],
+
+  // Read-only expense detail view
+  viewDetails: "Expense details",
+  detailDate: "Date",
+  detailAmount: "Amount",
+  attachedFile: "Attachment",
+  noAttachment: "No attachment",
+  openFile: "Open file",
 
   // Budget currency (create form)
   budgetCurrencyLabel: "Budget currency",

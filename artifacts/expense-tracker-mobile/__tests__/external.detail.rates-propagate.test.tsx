@@ -48,6 +48,8 @@ const mockUpdateTrip = jest.fn(
 // ── module mocks ────────────────────────────────────────────────────────────────
 
 jest.mock("@workspace/api-client-react", () => ({
+  useGetStorageObject: () => ({ data: undefined, isLoading: false, isError: false }),
+  getGetStorageObjectQueryKey: (p: string) => ["storage-object", p],
   useGetExternalTrip: () => ({
     data: {
       trip: {

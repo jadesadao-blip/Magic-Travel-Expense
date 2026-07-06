@@ -31,6 +31,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { showAlert, showConfirm, showMenu } from "@/utils/alert";
 import { ExternalExpenseSheet } from "@/components/ExternalExpenseSheet";
 import { ExternalShareSheet } from "@/components/ExternalShareSheet";
+import { ReceiptViewerModal } from "@/components/ReceiptViewerModal";
 import { useColors } from "@/hooks/useColors";
 import { parseLocalDate } from "@/utils/date";
 import { useI18n } from "@/i18n";
@@ -98,6 +99,11 @@ export default function ExternalTripDetail() {
 
   const [expenseSheetOpen, setExpenseSheetOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<ExternalExpense | null>(null);
+  // Read-only detail view: reopen a recorded expense to see its details and
+  // attached receipt without entering edit mode (also the only way view-only
+  // users can open the receipt).
+  const [viewingExpense, setViewingExpense] = useState<ExternalExpense | null>(null);
+  const [viewerAttachmentPath, setViewerAttachmentPath] = useState<string | null>(null);
   const [shareModalOpen, setShareModalOpen] = useState(false);
 
   const [newActivityName, setNewActivityName] = useState("");
@@ -772,46 +778,52 @@ export default function ExternalTripDetail() {
   function ExpenseItem({ e }: { e: ExternalExpense }) {
     return (
       <View style={s.expenseRow} testID={`external-expense-${e.id}`}>
-        <View style={{ flex: 1 }}>
-          <View style={s.expenseTitleRow}>
-            <Text style={s.expenseCategory} numberOfLines={1}>{e.category}</Text>
-            {e.timeSlot && (
-              <View style={s.slotBadge}>
-                <Text style={s.slotBadgeText}>{slotLabel(e.timeSlot)}</Text>
-              </View>
-            )}
-            {e.attachments.length > 0 && (
-              <Feather
-                name={
-                  e.attachments[0].fileType.toLowerCase().includes("pdf")
-                    ? "file-text"
-                    : "image"
-                }
-                size={13}
-                color={colors.mutedForeground}
-              />
-            )}
-          </View>
-          {e.remark ? (
-            <Text style={s.expenseRemark} numberOfLines={1}>{e.remark}</Text>
-          ) : null}
-          <Text style={s.expenseMeta} numberOfLines={1}>
-            {fmtDate(e.expenseDate)}
-            {e.activityName ? ` · ${e.activityName}` : ""}
-          </Text>
-        </View>
-        {e.currency !== "LAK" ? (
-          <View style={{ alignItems: "flex-end" }}>
-            <Text style={s.expenseAmount}>
-              {fmtForeignAmount(e.currency, e.amountPaid)}
-            </Text>
-            <Text style={s.expenseAmountKip}>
-              {t.approxKip(Math.round(e.amountLak).toLocaleString("en-US"))}
+        <Pressable
+          style={s.expenseTapArea}
+          onPress={() => setViewingExpense(e)}
+          testID={`external-expense-open-${e.id}`}
+        >
+          <View style={{ flex: 1 }}>
+            <View style={s.expenseTitleRow}>
+              <Text style={s.expenseCategory} numberOfLines={1}>{e.category}</Text>
+              {e.timeSlot && (
+                <View style={s.slotBadge}>
+                  <Text style={s.slotBadgeText}>{slotLabel(e.timeSlot)}</Text>
+                </View>
+              )}
+              {e.attachments.length > 0 && (
+                <Feather
+                  name={
+                    e.attachments[0].fileType.toLowerCase().includes("pdf")
+                      ? "file-text"
+                      : "image"
+                  }
+                  size={13}
+                  color={colors.mutedForeground}
+                />
+              )}
+            </View>
+            {e.remark ? (
+              <Text style={s.expenseRemark} numberOfLines={1}>{e.remark}</Text>
+            ) : null}
+            <Text style={s.expenseMeta} numberOfLines={1}>
+              {fmtDate(e.expenseDate)}
+              {e.activityName ? ` · ${e.activityName}` : ""}
             </Text>
           </View>
-        ) : (
-          <Text style={s.expenseAmount}>{fmtLak(e.amountLak)}</Text>
-        )}
+          {e.currency !== "LAK" ? (
+            <View style={{ alignItems: "flex-end" }}>
+              <Text style={s.expenseAmount}>
+                {fmtForeignAmount(e.currency, e.amountPaid)}
+              </Text>
+              <Text style={s.expenseAmountKip}>
+                {t.approxKip(Math.round(e.amountLak).toLocaleString("en-US"))}
+              </Text>
+            </View>
+          ) : (
+            <Text style={s.expenseAmount}>{fmtLak(e.amountLak)}</Text>
+          )}
+        </Pressable>
         {canEdit && (
           <>
             <Pressable
@@ -1205,6 +1217,109 @@ export default function ExternalTripDetail() {
           onClose={() => setShareModalOpen(false)}
         />
       )}
+
+      {/* Read-only expense detail modal */}
+      <Modal
+        visible={viewingExpense !== null}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setViewingExpense(null)}
+      >
+        <View style={s.modalOverlay}>
+          <View style={[s.modalSheet, { paddingBottom: insets.bottom + 16 }]}>
+            {viewingExpense && (
+              <>
+                <View style={s.detailHeader}>
+                  <Text style={s.detailTitle}>{t.viewDetails}</Text>
+                  <Pressable
+                    onPress={() => setViewingExpense(null)}
+                    hitSlop={8}
+                    testID="external-detail-close"
+                  >
+                    <Feather name="x" size={22} color={colors.mutedForeground} />
+                  </Pressable>
+                </View>
+
+                <View style={s.detailRow}>
+                  <Text style={s.detailLabel}>{t.expenseTypeLabel}</Text>
+                  <Text style={s.detailValue} testID="external-detail-category">
+                    {viewingExpense.category}
+                  </Text>
+                </View>
+                {viewingExpense.timeSlot ? (
+                  <View style={s.detailRow}>
+                    <Text style={s.detailLabel}>{t.slotLabel}</Text>
+                    <Text style={s.detailValue}>
+                      {slotLabel(viewingExpense.timeSlot)}
+                    </Text>
+                  </View>
+                ) : null}
+                <View style={s.detailRow}>
+                  <Text style={s.detailLabel}>{t.detailDate}</Text>
+                  <Text style={s.detailValue} testID="external-detail-date">
+                    {fmtDate(viewingExpense.expenseDate)}
+                  </Text>
+                </View>
+                {viewingExpense.activityName ? (
+                  <View style={s.detailRow}>
+                    <Text style={s.detailLabel}>{t.activityLabel}</Text>
+                    <Text style={s.detailValue}>{viewingExpense.activityName}</Text>
+                  </View>
+                ) : null}
+                <View style={s.detailRow}>
+                  <Text style={s.detailLabel}>{t.detailAmount}</Text>
+                  <Text style={s.detailValueStrong} testID="external-detail-amount">
+                    {viewingExpense.currency !== "LAK"
+                      ? `${fmtForeignAmount(viewingExpense.currency, viewingExpense.amountPaid)} · ${t.approxKip(Math.round(viewingExpense.amountLak).toLocaleString("en-US"))}`
+                      : fmtLak(viewingExpense.amountLak)}
+                  </Text>
+                </View>
+                {viewingExpense.remark ? (
+                  <View style={s.detailRow}>
+                    <Text style={s.detailLabel}>{t.remarkLabel}</Text>
+                    <Text style={s.detailValue}>{viewingExpense.remark}</Text>
+                  </View>
+                ) : null}
+
+                <Text style={s.detailAttachLabel}>{t.attachedFile}</Text>
+                {viewingExpense.attachments.length > 0 ? (
+                  <View style={s.detailAttachRow}>
+                    {viewingExpense.attachments.map((a, i) => {
+                      const isPdf = a.fileType.toLowerCase().includes("pdf");
+                      return (
+                        <Pressable
+                          key={i}
+                          style={s.detailAttachThumb}
+                          onPress={() => setViewerAttachmentPath(a.fileUrl)}
+                          testID={`external-detail-attachment-${i}`}
+                        >
+                          <Feather
+                            name={isPdf ? "file-text" : "image"}
+                            size={22}
+                            color={colors.mutedForeground}
+                          />
+                          {isPdf ? (
+                            <Text style={s.detailAttachThumbText}>{t.openFile}</Text>
+                          ) : null}
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ) : (
+                  <Text style={s.detailNoAttach} testID="external-detail-no-attachment">
+                    {t.noAttachment}
+                  </Text>
+                )}
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
+
+      <ReceiptViewerModal
+        objectPath={viewerAttachmentPath}
+        onClose={() => setViewerAttachmentPath(null)}
+      />
 
       {/* Remap-currency picker modal */}
       <Modal
@@ -1727,6 +1842,81 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       borderBottomWidth: 1,
       borderBottomColor: colors.border,
       paddingVertical: 10,
+    },
+    expenseTapArea: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    detailHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: 8,
+    },
+    detailTitle: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 17,
+      color: colors.foreground,
+    },
+    detailRow: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      justifyContent: "space-between",
+      gap: 16,
+      paddingVertical: 8,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    detailLabel: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 13,
+      color: colors.mutedForeground,
+      flexShrink: 0,
+    },
+    detailValue: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 14,
+      color: colors.foreground,
+      flexShrink: 1,
+      textAlign: "right",
+    },
+    detailValueStrong: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 14,
+      color: colors.foreground,
+      flexShrink: 1,
+      textAlign: "right",
+    },
+    detailAttachLabel: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      marginTop: 14,
+      marginBottom: 8,
+    },
+    detailAttachRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    detailAttachThumb: {
+      width: 72,
+      height: 72,
+      borderRadius: colors.radiusInput,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.muted,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 2,
+    },
+    detailAttachThumbText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 10,
+      color: colors.mutedForeground,
+    },
+    detailNoAttach: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 13,
+      color: colors.mutedForeground,
     },
     expenseTitleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
     expenseCategory: {

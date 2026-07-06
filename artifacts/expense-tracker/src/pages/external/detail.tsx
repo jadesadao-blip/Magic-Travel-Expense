@@ -22,6 +22,7 @@ import ExternalShareDialog from "@/components/ExternalShareDialog";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { useI18n } from "@/i18n";
+import { storageUrl } from "@/lib/storage";
 import { getFlagEmoji, getCountryCodePreview } from "@/constants/destinations";
 import {
   Dialog,
@@ -126,6 +127,13 @@ export default function ExternalTripDetail() {
   const [editingExpense, setEditingExpense] = useState<ExternalExpense | null>(
     null,
   );
+  // Read-only detail view: external users record an expense and later want to
+  // reopen it to see what they logged (type, date, amount, receipt) without
+  // having to enter edit mode.
+  const [viewingExpense, setViewingExpense] = useState<ExternalExpense | null>(
+    null,
+  );
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
 
   const [newActivityName, setNewActivityName] = useState("");
@@ -736,7 +744,16 @@ export default function ExternalTripDetail() {
       <div
         key={e.id}
         data-testid={`row-expense-${e.id}`}
-        className="flex items-center gap-3 border-b border-border pb-2 last:border-0 last:pb-0"
+        role="button"
+        tabIndex={0}
+        onClick={() => setViewingExpense(e)}
+        onKeyDown={(ev) => {
+          if (ev.key === "Enter" || ev.key === " ") {
+            ev.preventDefault();
+            setViewingExpense(e);
+          }
+        }}
+        className="flex items-center gap-3 border-b border-border pb-2 last:border-0 last:pb-0 cursor-pointer rounded-lg hover:bg-muted/40 transition-colors"
       >
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
@@ -789,7 +806,8 @@ export default function ExternalTripDetail() {
         {canEdit && (
           <>
             <button
-              onClick={() => {
+              onClick={(ev) => {
+                ev.stopPropagation();
                 setEditingExpense(e);
                 setExpenseModalOpen(true);
               }}
@@ -799,7 +817,10 @@ export default function ExternalTripDetail() {
               <Pencil className="h-3.5 w-3.5" />
             </button>
             <button
-              onClick={() => handleDeleteExpense(e.id)}
+              onClick={(ev) => {
+                ev.stopPropagation();
+                handleDeleteExpense(e.id);
+              }}
               data-testid={`button-delete-expense-${e.id}`}
               className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10"
             >
@@ -1498,6 +1519,183 @@ export default function ExternalTripDetail() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Read-only expense detail — lets any user (incl. view-only) reopen a
+          recorded expense to see its details and attached receipt. */}
+      <Dialog
+        open={viewingExpense !== null}
+        onOpenChange={(o) => {
+          if (!o) setViewingExpense(null);
+        }}
+      >
+        <DialogContent className="max-w-md" data-testid="dialog-expense-detail">
+          {viewingExpense && (
+            <>
+              <DialogHeader>
+                <DialogTitle>{t.external.viewDetails}</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4">
+                <div className="space-y-3 text-sm">
+                  <div className="flex items-start justify-between gap-4">
+                    <span className="text-muted-foreground shrink-0">
+                      {t.external.expenseTypeLabel}
+                    </span>
+                    <span
+                      className="font-medium text-right"
+                      data-testid="detail-category"
+                    >
+                      {viewingExpense.category}
+                    </span>
+                  </div>
+                  {viewingExpense.timeSlot && (
+                    <div className="flex items-start justify-between gap-4">
+                      <span className="text-muted-foreground shrink-0">
+                        {t.external.slotLabel}
+                      </span>
+                      <span
+                        className="font-medium text-right"
+                        data-testid="detail-slot"
+                      >
+                        {slotLabel(viewingExpense.timeSlot)}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex items-start justify-between gap-4">
+                    <span className="text-muted-foreground shrink-0">
+                      {t.external.detailDate}
+                    </span>
+                    <span
+                      className="font-medium text-right"
+                      data-testid="detail-date"
+                    >
+                      {fmtDate(viewingExpense.expenseDate)}
+                    </span>
+                  </div>
+                  {viewingExpense.activityName && (
+                    <div className="flex items-start justify-between gap-4">
+                      <span className="text-muted-foreground shrink-0">
+                        {t.external.activityFieldLabel}
+                      </span>
+                      <span
+                        className="font-medium text-right"
+                        data-testid="detail-activity"
+                      >
+                        {viewingExpense.activityName}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex items-start justify-between gap-4">
+                    <span className="text-muted-foreground shrink-0">
+                      {t.external.detailAmount}
+                    </span>
+                    <span
+                      className="font-bold text-right"
+                      data-testid="detail-amount"
+                    >
+                      {viewingExpense.currency !== "LAK"
+                        ? `${fmtForeignAmount(viewingExpense.currency, viewingExpense.amountPaid)} · ${t.external.approxKip(Math.round(viewingExpense.amountLak).toLocaleString("en"))}`
+                        : fmtMoneyInline(viewingExpense.amountLak)}
+                    </span>
+                  </div>
+                  {viewingExpense.remark && (
+                    <div className="flex items-start justify-between gap-4">
+                      <span className="text-muted-foreground shrink-0">
+                        {t.external.remarkLabel}
+                      </span>
+                      <span
+                        className="font-medium text-right"
+                        data-testid="detail-remark"
+                      >
+                        {viewingExpense.remark}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-muted-foreground">
+                    {t.external.attachedFile}
+                  </p>
+                  {viewingExpense.attachments.length > 0 ? (
+                    <div className="flex flex-wrap gap-2">
+                      {viewingExpense.attachments.map((a, i) => {
+                        const isPdf = a.fileType.toLowerCase().includes("pdf");
+                        const url = storageUrl(a.fileUrl);
+                        return isPdf ? (
+                          <a
+                            key={i}
+                            href={url}
+                            target="_blank"
+                            rel="noreferrer"
+                            data-testid={`detail-attachment-${i}`}
+                            className="flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-lg border border-border bg-muted text-muted-foreground hover:bg-muted/70"
+                          >
+                            <FileText className="h-6 w-6" />
+                            <span className="text-[10px] font-medium">
+                              {t.external.openFile}
+                            </span>
+                          </a>
+                        ) : (
+                          <button
+                            key={i}
+                            type="button"
+                            onClick={() => setLightboxUrl(url)}
+                            data-testid={`detail-attachment-${i}`}
+                            className="h-20 w-20 overflow-hidden rounded-lg border border-border bg-muted"
+                          >
+                            <img
+                              src={url}
+                              alt=""
+                              className="h-full w-full object-cover"
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p
+                      className="text-sm text-muted-foreground"
+                      data-testid="detail-no-attachment"
+                    >
+                      {t.external.noAttachment}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <DialogFooter>
+                <button
+                  onClick={() => setViewingExpense(null)}
+                  data-testid="button-close-detail"
+                  className="px-4 py-2 rounded-xl border border-border text-sm font-medium hover:bg-muted transition-all"
+                >
+                  {t.external.closeLabel}
+                </button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Full-size receipt image lightbox */}
+      <Dialog
+        open={lightboxUrl !== null}
+        onOpenChange={(o) => {
+          if (!o) setLightboxUrl(null);
+        }}
+      >
+        <DialogContent
+          className="max-w-3xl p-2"
+          data-testid="dialog-receipt-lightbox"
+        >
+          {lightboxUrl && (
+            <img
+              src={lightboxUrl}
+              alt=""
+              className="max-h-[80vh] w-full rounded-lg object-contain"
+            />
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

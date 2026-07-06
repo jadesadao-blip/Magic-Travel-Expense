@@ -62,6 +62,8 @@ let mockActivities: Array<{
 }> = [];
 
 jest.mock("@workspace/api-client-react", () => ({
+  useGetStorageObject: () => ({ data: undefined, isLoading: false, isError: false }),
+  getGetStorageObjectQueryKey: (p: string) => ["storage-object", p],
   useGetExternalTrip: () => ({
     data: { ...BASE_TRIP_DATA, activities: mockActivities },
     isLoading: false,

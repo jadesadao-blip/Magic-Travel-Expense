@@ -223,6 +223,14 @@ export const externalLo = {
   descLabel: "ລາຍລະອຽດ",
   descPlaceholder: "(ບໍ່ບັງຄັບ)",
 
+  // Read-only expense detail view
+  viewDetails: "ລາຍລະອຽດລາຍຈ່າຍ",
+  detailDate: "ວັນທີ",
+  detailAmount: "ຈຳນວນ",
+  noAttachment: "ບໍ່ມີໄຟລ໌ແນບ",
+  openFile: "ເປີດໄຟລ໌",
+  closeLabel: "ປິດ",
+
   // Dismissable nudges
   nudgeDaySlot: "ເລືອກມື້ ແລະ ຊ່ວງເວລາ ເພື່ອຈັດລຽງລາຍຈ່າຍໃຫ້ເປັນລະບຽບ",
   nudgeCurrency: "ເລືອກສະກຸນເງິນຂອງປະເທດປາຍທາງ ພ້ອມອັດຕາເລີ່ມຕົ້ນ ທີ່ແກ້ໄຂໄດ້",
@@ -473,6 +481,14 @@ export const externalEn: ExternalStrings = {
   ],
   descLabel: "Details",
   descPlaceholder: "(optional)",
+
+  // Read-only expense detail view
+  viewDetails: "Expense details",
+  detailDate: "Date",
+  detailAmount: "Amount",
+  noAttachment: "No attachment",
+  openFile: "Open file",
+  closeLabel: "Close",
 
   // Dismissable nudges
   nudgeDaySlot: "Pick a day and time of day to keep expenses tidy",

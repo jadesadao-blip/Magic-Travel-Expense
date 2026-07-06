@@ -77,6 +77,8 @@ function mockCurrentTripData() {
 jest.mock("@workspace/api-client-react", () => {
   const react = require("react");
   return {
+    useGetStorageObject: () => ({ data: undefined, isLoading: false, isError: false }),
+    getGetStorageObjectQueryKey: (p: string) => ["storage-object", p],
     useGetExternalTrip: () => {
       const [, force] = react.useState(0);
       mockBumpRender = () => force((n: number) => n + 1);
