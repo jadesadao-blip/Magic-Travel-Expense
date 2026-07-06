@@ -1,0 +1,49 @@
+Two big enhancements to the EXTERNAL user experience. 
+⛔ External only — don't touch employee.
+
+━━━ 1. CURRENCY + DESTINATION CURRENCY + TOTAL CASH ━━━
+On the external create-trip form:
+- Currency options: LAK, USD, CNY, THB — PLUS the 
+  destination country's own currency, added automatically 
+  based on the chosen destination:
+    Singapore → SGD, Thailand → THB, Japan → JPY, 
+    China/HK → CNY, Korea → KRW, Vietnam → VND, 
+    Malaysia/Indonesia → MYR, India → INR, Europe → EUR, 
+    UK → GBP, US → USD, Australia/NZ → AUD, Cambodia → USD,
+    domestic Laos → LAK. Still allow picking any base 
+    currency too.
+- Auto-ESTIMATE the exchange rate from a built-in default 
+  rate table (no live FX API needed). Pre-fill the rate; 
+  keep it EDITABLE.
+- Add a "ຈຳນວນເງິນທັງໝົດທີ່ເອົາໄປ / Total cash brought" 
+  field on the trip.
+
+━━━ 2. EASY DAY + TIME-OF-DAY EXPENSE RECORDING ━━━
+Make external expense entry super simple, organized by 
+day and time slot.
+- Recording flow:
+  1. Pick DAY (Day 1 / Day 2 / … from trip dates)
+  2. Pick TIME SLOT: ເຊົ້າ (morning) / ສວຍ (noon) / 
+     ກາງຄືນ (night)
+  3. Pick expense TYPE (food, shopping, transport, drinks, 
+     admission, souvenirs, other — existing chips)
+  4. Free DESCRIPTION, e.g. "Burger King"
+  5. AMOUNT + currency (defaults to trip currency)
+  → saved as e.g. "Burger King: $20"
+- Store day_number + time_slot (morning/noon/night) on 
+  the expense.
+- Trip detail: group expenses by Day, and within each day 
+  by time slot (ເຊົ້າ/ສວຍ/ກາງຄືນ), showing 
+  "type · description · amount".
+- REMINDERS / NUDGES: a gentle, dismissable prompt nudging 
+  the user to log each slot, e.g. 
+  "ຊ່ວງເຊົ້ານີ້ ຈ່າຍຫຍັງໄປແດ່? / What did you spend on this 
+  morning?" — non-intrusive.
+
+APPLY TO: web + mobile external screens.
+⛔ Do not change employee per-diem/approval logic.
+
+Report files/columns changed (day_number, time_slot, trip 
+total_cash, destination-currency map, default rate table) 
++ show the currency picker with destination currency and 
+the day/time-slot expense entry.

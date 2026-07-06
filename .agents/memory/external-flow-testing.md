@@ -41,7 +41,3 @@ Test the real routing graph, don't reimplement it.
   Keep `ExternalLayout` REAL — it carries the `nav-external-trips` testid that detects the shell.
 - Set the URL with `window.history.pushState` before `render(<App/>)`; use `findBy*` for the
   redirect to settle.
-
-## Pre-existing external e2e failures (not regressions)
-- `external-destination-picker.spec.ts` "faded background flag" asserts `[aria-hidden="true"]` with an svg has count 0 before selection, but a layout element (nav) matches → fails on ORIGINAL code too. Not a watermark bug.
-- `external.spec.ts` `openNewForm` navigates to `/external/new`, but the real route is `/external/trips/new` (App.tsx) → redirects to the list, so day-split tests fail. Spec bug, not app bug.

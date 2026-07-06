@@ -1,0 +1,55 @@
+Two big enhancements to the EXTERNAL user experience. 
+⛔ External only — don't touch employee.
+
+━━━ 1. CURRENCY + DESTINATION CURRENCY + TOTAL CASH ━━━
+On the external create-trip form:
+- Currency options: LAK, USD, CNY, THB — PLUS the 
+  destination country's own currency, added automatically 
+  based on the chosen destination:
+    Singapore → SGD, Thailand → THB, Japan → JPY, 
+    China/HK → CNY, Korea → KRW, Vietnam → VND, 
+    Malaysia/Indonesia → MYR, India → INR, Europe → EUR, 
+    UK → GBP, US → USD, Australia/NZ → AUD, Cambodia → USD,
+    domestic Laos → LAK. (Map each destination to its 
+    currency; still allow the user to pick any of the 
+    base currencies too.)
+- Auto-ESTIMATE the exchange rate for each currency 
+  (pre-fill an approximate rate; if a live FX source is 
+  available use it, otherwise a sensible default table). 
+  The rate is EDITABLE by the user.
+- Add a "ຈຳນວນເງິນທັງໝົດທີ່ເອົາໄປ / Total cash brought" 
+  field on the trip (total budget the traveler is taking).
+
+━━━ 2. EASY DAY + TIME-OF-DAY EXPENSE RECORDING ━━━
+Make external expense entry super simple ("a kid could 
+use it"), organized by day and time slot.
+
+- When recording an expense, the flow is:
+  1. Pick DAY (Day 1 / Day 2 / … based on trip dates)
+  2. Pick TIME SLOT: ເຊົ້າ (morning) / ສວຍ (noon) / 
+     ແລງ (evening)
+  3. Pick expense TYPE (food, shopping, transport, 
+     drinks, admission, souvenirs, other — the existing 
+     chips)
+  4. Free DESCRIPTION, e.g. "Burger King" 
+  5. AMOUNT + currency (defaults to trip currency)
+  → saved as e.g. "Burger King: $20"
+- Store day_number + time_slot (morning/noon/evening) on 
+  the expense.
+- Trip detail: group expenses by Day, and within each day 
+  by time slot (morning/noon/evening), showing 
+  "type · description · amount".
+
+- REMINDERS / NUDGES: show a gentle prompt/popup nudging 
+  the user to log the day's activities, e.g. 
+  "ຊ່ວງເຊົ້ານີ້ ບັນທຶກຫຍັງໄປແດ່? / What did you spend on 
+  this morning?" — a simple reminder to record per slot. 
+  Keep it non-intrusive (dismissable).
+
+APPLY TO: web + mobile external screens.
+⛔ Do not change employee per-diem/approval logic.
+
+Report files/columns changed (day_number, time_slot, trip 
+total_cash, destination-currency mapping, estimated rates) 
++ show the currency picker with destination currency and 
+the day/time-slot expense entry.
