@@ -28,7 +28,9 @@
 // ── mock variables (names start with "mock" so jest hoisting allows them) ─────
 
 let mockSegments: string[] = [];
-let mockCurrentUser: { isExternal?: boolean } | undefined = undefined;
+let mockCurrentUser:
+  | { isExternal?: boolean; fullName?: string | null; department?: string | null; role?: string | null }
+  | undefined = undefined;
 let mockUserLoading = false;
 let mockIsSignedIn = true;
 let mockRedirectHref: string | null = null;
@@ -144,7 +146,13 @@ describe("HomeLayout — external vs employee gating", () => {
   });
 
   it("does NOT redirect an employee user inside the employee tabs", async () => {
-    mockCurrentUser = { isExternal: false };
+    // A complete profile so the onboarding gate does not intercept.
+    mockCurrentUser = {
+      isExternal: false,
+      fullName: "Somchai Phongsavanh",
+      department: "Finance",
+      role: "EMPLOYEE",
+    };
     mockSegments = ["(home)", "(tabs)"];
 
     await renderLayout();

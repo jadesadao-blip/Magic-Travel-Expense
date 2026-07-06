@@ -20,6 +20,7 @@ import { externalLo, externalEn } from "./external";
 import { batchExportLo, batchExportEn } from "./batchExport";
 import { addExpenseLo, addExpenseEn } from "./addExpense";
 import { navLo, navEn } from "./nav";
+import { onboardingLo, onboardingEn } from "./onboarding";
 
 /** Supported locales — Lao is the default. */
 export type Locale = "lo" | "en";
@@ -48,6 +49,7 @@ export const strings = {
     batchExport: batchExportLo,
     addExpense: addExpenseLo,
     nav: navLo,
+    onboarding: onboardingLo,
   },
   en: {
     landing: landingEn,
@@ -62,6 +64,7 @@ export const strings = {
     batchExport: batchExportEn,
     addExpense: addExpenseEn,
     nav: navEn,
+    onboarding: onboardingEn,
   },
 } as const;
 
@@ -82,3 +85,4 @@ export { external } from "./external";
 export { batchExport } from "./batchExport";
 export { addExpense } from "./addExpense";
 export { nav } from "./nav";
+export { onboarding } from "./onboarding";

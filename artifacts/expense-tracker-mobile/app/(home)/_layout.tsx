@@ -3,6 +3,7 @@ import { setAuthTokenGetter, useGetCurrentUser } from "@workspace/api-client-rea
 import { type Href, Redirect, Stack, useSegments } from "expo-router";
 import { useEffect } from "react";
 import { ActivityIndicator, View } from "react-native";
+import OnboardingGate, { needsOnboarding } from "@/components/OnboardingGate";
 import { useColors } from "@/hooks/useColors";
 import { useI18n } from "@/i18n";
 
@@ -37,6 +38,13 @@ export default function HomeLayout() {
   }
   if (!currentUser.isExternal && inExternal) {
     return <Redirect href={"/(home)/(tabs)" as Href} />;
+  }
+
+  // Employee (non-external) users must finish their profile before reaching the
+  // tabs. This mirrors the web OnboardingGuard so a new/PENDING user can't skip
+  // profile setup by never opening the Settings tab.
+  if (!currentUser.isExternal && needsOnboarding(currentUser)) {
+    return <OnboardingGate />;
   }
 
   return (
