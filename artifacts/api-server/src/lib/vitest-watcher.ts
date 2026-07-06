@@ -40,6 +40,12 @@ class VitestWatcher extends EventEmitter {
         FORCE_COLOR: "0",
         NO_COLOR: "1",
         TZ: "America/New_York",
+        // Scope the in-app dev health pill to the deterministic suite.
+        // The DB-dependent e2e/migration tests require a real (cold) Neon
+        // database and flake under concurrent load, so they are excluded here
+        // (see vitest.config.ts). They still run in full via the dedicated CI
+        // workflows (test-api-server, api-migration-test, check-all).
+        VITEST_PILL: "1",
       },
       stdio: ["pipe", "pipe", "pipe"],
     });

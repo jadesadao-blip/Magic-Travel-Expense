@@ -38,3 +38,19 @@ watcher runs under extra load (dev server + cold Neon) that trips an e2e
 failed", first confirm the standalone suite is green under both UTC and
 America/New_York; if so, the culprit is a flaky e2e DB hook timeout, not a
 code bug — bump the hook timeout rather than chasing an assertion.
+
+## The pill is now scoped to the deterministic suite via VITEST_PILL
+
+`vitest-watcher.ts` spawns its `vitest --watch` child with env `VITEST_PILL=1`.
+`vitest.config.ts` reads that flag and, ONLY when set, appends
+`['**/*.e2e.test.ts', '**/migrations.test.ts']` to `configDefaults.exclude`, so
+the four DB-dependent flaky files (3 e2e + migrations) never run in the pill.
+
+**Why:** Those files need a real cold Neon DB and time out under concurrent
+load, making the pill perpetually red for no real reason (`red≠real bug`).
+
+**How to apply:** Full e2e still runs in CI — the workflows (`test-api-server`,
+`api-migration-test`, `check-all`) call `vitest run` WITHOUT `VITEST_PILL`, so
+never export `VITEST_PILL` globally in the runner or CI e2e/migrations get
+excluded. Any NEW flaky DB-only test that should stay out of the dev pill must
+match one of those two globs (or extend the `pillExclude` list).
