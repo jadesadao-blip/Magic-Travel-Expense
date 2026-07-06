@@ -469,6 +469,64 @@ describe("ExternalTripNew — day-split planning", () => {
   });
 });
 
+describe("ExternalTripNew — foreign rate gate", () => {
+  // WHY THIS EXISTS
+  // ───────────────
+  // The external plan converts any entered amount (an activity budget OR the
+  // "total cash brought" figure) into kip using the editable foreign rate. If
+  // that rate is blank/zero, the conversion would silently drop the value, so
+  // submission must be blocked with the errorRate alert. The web form has the
+  // same guard + test; this mirrors it so a future edit can't quietly re-break
+  // the mobile path and lose a traveler's cash figure.
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("blocks submission when a foreign rate is blank but total cash is entered (cash-only plan)", async () => {
+    const tree = renderNew();
+
+    typeText(tree, "external-trip-name", "Bangkok Cash Trip");
+
+    // Select a foreign currency (pre-fills the rate from the default table)...
+    press(tree, "external-budget-currency-USD");
+    // ...then clear the rate, leaving it invalid.
+    typeText(tree, "external-budget-rate", "");
+
+    // Only total cash is entered (no activity budgets).
+    typeText(tree, "external-total-cash", "500");
+
+    await pressAsync(tree, "external-submit-trip");
+
+    expect(mockCreateTrip).not.toHaveBeenCalled();
+    expect(mockShowAlert).toHaveBeenCalledWith(
+      externalLo.errorTitle,
+      externalLo.errorRate,
+    );
+  });
+
+  it("blocks submission when a foreign rate is blank but an activity budget is entered", async () => {
+    const tree = renderNew();
+
+    typeText(tree, "external-trip-name", "Bangkok Budget Trip");
+
+    // Select a foreign currency, then clear the pre-filled rate.
+    press(tree, "external-budget-currency-USD");
+    typeText(tree, "external-budget-rate", "");
+
+    // An activity budget is entered (name + planned amount) but no total cash.
+    typeText(tree, "external-activity-name-0", "Hotel");
+    typeText(tree, "external-activity-amount-0", "300");
+
+    await pressAsync(tree, "external-submit-trip");
+
+    expect(mockCreateTrip).not.toHaveBeenCalled();
+    expect(mockShowAlert).toHaveBeenCalledWith(
+      externalLo.errorTitle,
+      externalLo.errorRate,
+    );
+  });
+});
+
 describe("ExternalTripNew — day-split long trips (>7 days)", () => {
   beforeEach(() => {
     jest.clearAllMocks();
