@@ -297,23 +297,53 @@ function FullScreenSpinner() {
 }
 
 function LoadFailedScreen({ onRetry }: { onRetry: () => void }) {
+  // Branded fallback: even when /api/me fails, the page must still look like
+  // the system home — logo + app name — and offer a path back to the login
+  // screen, never a bare error on a black background.
   const { t } = useI18n();
+  const { signOut } = useClerk();
+  const [, setLocation] = useLocation();
   return (
     <div
       data-testid="screen-load-failed"
-      className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-6 text-center"
+      className="flex min-h-screen flex-col items-center justify-center gap-6 bg-background px-6 text-center"
     >
+      <div className="flex flex-col items-center gap-4">
+        <div className="relative">
+          <div className="absolute inset-0 rounded-3xl bg-primary/20 blur-2xl scale-125" />
+          <img
+            src="/logo.png"
+            alt="Magic Travel Expense Manager"
+            className="relative h-20 w-20 rounded-3xl shadow-2xl border border-primary/30"
+          />
+        </div>
+        <div className="space-y-1">
+          <p className="text-xs font-semibold uppercase tracking-widest text-primary">
+            AIDC · ລະບົບການເດີນທາງ
+          </p>
+          <h1 className="text-xl font-bold text-foreground">Magic Travel Expense Manager</h1>
+        </div>
+      </div>
       <div className="space-y-1">
         <p className="text-base font-semibold text-foreground">{t.common.loadFailed}</p>
         <p className="text-sm text-muted-foreground">{t.common.genericLoadHint}</p>
       </div>
-      <button
-        onClick={onRetry}
-        data-testid="button-retry-load"
-        className="inline-flex h-10 items-center justify-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 active:scale-95 transition-all"
-      >
-        {t.common.retry}
-      </button>
+      <div className="flex w-full max-w-xs flex-col gap-2">
+        <button
+          onClick={onRetry}
+          data-testid="button-retry-load"
+          className="inline-flex h-10 items-center justify-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 active:scale-95 transition-all"
+        >
+          {t.common.retry}
+        </button>
+        <button
+          onClick={() => void signOut(() => setLocation("/sign-in"))}
+          data-testid="button-go-to-login"
+          className="inline-flex h-10 items-center justify-center rounded-xl border border-border px-5 text-sm font-medium text-muted-foreground hover:bg-muted transition-colors"
+        >
+          {t.common.goToLogin}
+        </button>
+      </div>
     </div>
   );
 }
@@ -321,6 +351,13 @@ function LoadFailedScreen({ onRetry }: { onRetry: () => void }) {
 function isAuthError(error: unknown): boolean {
   const status = (error as { status?: number } | null | undefined)?.status;
   return status === 401 || status === 403;
+}
+
+// Transient failures (server restarting, network hiccup) get a couple of
+// automatic retries before the failure screen shows; auth errors never retry
+// so the re-auth redirect stays immediate.
+function retryTransientOnly(failureCount: number, error: unknown): boolean {
+  return !isAuthError(error) && failureCount < 2;
 }
 
 function ReauthScreen() {
@@ -337,7 +374,7 @@ function ReauthScreen() {
 
 function OnboardingGuard({ children }: { children: React.ReactNode }) {
   const { data: user, isLoading, isError, error, refetch } = useGetCurrentUser({
-    query: { queryKey: getGetCurrentUserQueryKey(), retry: false },
+    query: { queryKey: getGetCurrentUserQueryKey(), retry: retryTransientOnly },
   });
 
   if (isLoading) {
@@ -378,7 +415,7 @@ function SignedInHomeRedirect() {
   // so the destination is chosen from isExternal, and fall back to a retry
   // screen (not an endless spinner) if the load fails.
   const { data: user, isLoading, isError, error, refetch } = useGetCurrentUser({
-    query: { queryKey: getGetCurrentUserQueryKey(), retry: false },
+    query: { queryKey: getGetCurrentUserQueryKey(), retry: retryTransientOnly },
   });
 
   if (isLoading) {
