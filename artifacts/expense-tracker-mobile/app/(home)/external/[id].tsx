@@ -736,7 +736,20 @@ export default function ExternalTripDetail() {
                     <Text style={s.daySectionLabel} numberOfLines={1}>
                       {group.label}
                     </Text>
-                    <Text style={s.daySectionSubtotal}>{t.daySubtotal(fmtLak(group.total))}</Text>
+                    {showBase && baseRate ? (
+                      <View style={{ alignItems: "flex-end" }}>
+                        <Text style={s.daySectionSubtotalBase}>
+                          {t.daySubtotal(
+                            fmtForeignAmount(trip.baseCurrency, group.total / baseRate),
+                          )}
+                        </Text>
+                        <Text style={s.daySectionSubtotalKip}>
+                          {t.approxKip(Math.round(group.total).toLocaleString("en-US"))}
+                        </Text>
+                      </View>
+                    ) : (
+                      <Text style={s.daySectionSubtotal}>{t.daySubtotal(fmtLak(group.total))}</Text>
+                    )}
                   </View>
                   <View style={s.daySectionBody}>
                     {slotSubgroups(group.expenses).map((sub) => (
@@ -1329,6 +1342,17 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 11,
       color: colors.mutedForeground,
+    },
+    daySectionSubtotalBase: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 12,
+      color: colors.foreground,
+    },
+    daySectionSubtotalKip: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 10,
+      color: colors.mutedForeground,
+      marginTop: 1,
     },
     card: {
       backgroundColor: colors.card,

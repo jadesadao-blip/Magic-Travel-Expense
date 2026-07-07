@@ -75,11 +75,12 @@ vi.mock("@tanstack/react-query", () => ({
 interface MockOpts {
   baseCurrency: string;
   rate: number;
+  expenses?: Array<Record<string, unknown>>;
 }
 
 let mockTripData: ReturnType<typeof makeTripData> | null = null;
 
-function makeTripData({ baseCurrency, rate }: MockOpts) {
+function makeTripData({ baseCurrency, rate, expenses = [] }: MockOpts) {
   return {
     trip: {
       id: 42,
@@ -104,7 +105,7 @@ function makeTripData({ baseCurrency, rate }: MockOpts) {
         dayNumber: null,
       },
     ],
-    expenses: [],
+    expenses,
     summary: {
       plannedTotal: 52_800_000,
       actualTotal: 0,
@@ -184,6 +185,55 @@ describe("ExternalTripDetail — foreign budget-currency display", () => {
     expect(cash.textContent).toContain("₭");
     expect(cash.textContent).toContain("33,000,000");
     expect(cash.textContent).not.toContain("USD");
+  });
+
+  const dayOneExpense = {
+    id: 900,
+    tripId: 42,
+    category: "ຄ່າອາຫານ",
+    expenseDate: "2026-06-30",
+    dayNumber: 1,
+    timeSlot: "noon",
+    amountPaid: 100,
+    currency: "USD",
+    amountLak: 1_650_000,
+    remark: "Burger King",
+    activityName: null,
+    attachments: [],
+  };
+
+  it("shows day subtotals in the selected currency with a kip equivalent line", () => {
+    mockTripData = makeTripData({
+      baseCurrency: "USD",
+      rate: 16_500,
+      expenses: [dayOneExpense],
+    });
+    render(<ExternalTripDetail />);
+
+    // Day 1 total 1,650,000 / 16,500 = 100 USD, kip equivalent below
+    const sub = screen.getByTestId("day-subtotal-1");
+    expect(sub.textContent).toContain("USD");
+    expect(sub.textContent).toContain("100");
+    const subKip = screen.getByTestId("day-subtotal-1-kip");
+    expect(subKip.textContent).toContain("1,650,000");
+    expect(subKip.textContent).toContain("₭");
+  });
+
+  it("keeps day subtotals kip-only for a LAK-base plan", () => {
+    mockTripData = makeTripData({
+      baseCurrency: "LAK",
+      rate: 0,
+      expenses: [
+        { ...dayOneExpense, currency: "LAK", amountPaid: 1_650_000 },
+      ],
+    });
+    render(<ExternalTripDetail />);
+
+    const sub = screen.getByTestId("day-subtotal-1");
+    expect(sub.textContent).toContain("₭");
+    expect(sub.textContent).toContain("1,650,000");
+    expect(sub.textContent).not.toContain("USD");
+    expect(screen.queryByTestId("day-subtotal-1-kip")).not.toBeInTheDocument();
   });
 
   it("keeps kip-only display for a LAK-base plan (no foreign value, no kip line)", () => {

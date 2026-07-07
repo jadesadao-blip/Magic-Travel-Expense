@@ -777,9 +777,31 @@ export default function ExternalTripDetail() {
               >
                 <div className="flex items-center justify-between gap-2 bg-muted/60 px-3 py-2 border-b border-border">
                   <p className="text-sm font-bold truncate">{group.label}</p>
-                  <p className="text-xs font-semibold text-muted-foreground whitespace-nowrap">
-                    {t.external.daySubtotal(fmtLak(group.total))}
-                  </p>
+                  {showBase && baseRate ? (
+                    <div className="text-right shrink-0">
+                      <p
+                        data-testid={`day-subtotal-${group.dayNumber ?? "other"}`}
+                        className="text-xs font-semibold whitespace-nowrap"
+                      >
+                        {t.external.daySubtotal(
+                          fmtForeignAmount(trip.baseCurrency, group.total / baseRate),
+                        )}
+                      </p>
+                      <p
+                        data-testid={`day-subtotal-${group.dayNumber ?? "other"}-kip`}
+                        className="text-[10px] text-muted-foreground whitespace-nowrap"
+                      >
+                        {t.external.approxKip(Math.round(group.total).toLocaleString("en"))}
+                      </p>
+                    </div>
+                  ) : (
+                    <p
+                      data-testid={`day-subtotal-${group.dayNumber ?? "other"}`}
+                      className="text-xs font-semibold text-muted-foreground whitespace-nowrap"
+                    >
+                      {t.external.daySubtotal(fmtLak(group.total))}
+                    </p>
+                  )}
                 </div>
                 <div className="px-3 py-2.5 space-y-4">
                   {slotSubgroups(group.expenses).map((sub) => (

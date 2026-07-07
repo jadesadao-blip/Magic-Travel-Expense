@@ -11,6 +11,7 @@
  */
 
 let mockTripBaseCurrency = "USD";
+let mockExpenses: Array<Record<string, unknown>> = [];
 
 const mockTripData = {
   trip: {
@@ -30,7 +31,9 @@ const mockTripData = {
   activities: [
     { id: 101, tripId: 7, name: "Hotel", plannedAmount: 49_500_000, actualLak: 0 },
   ],
-  expenses: [],
+  get expenses() {
+    return mockExpenses;
+  },
   summary: {
     plannedTotal: 52_800_000,
     actualTotal: 0,
@@ -139,6 +142,7 @@ function textOf(tree: ReactTestRenderer, testID: string): string {
 describe("ExternalTripDetail — foreign budget-currency display", () => {
   beforeEach(() => {
     mockTripBaseCurrency = "USD";
+    mockExpenses = [];
   });
 
   it("shows header totals in the selected currency with a kip equivalent line", () => {
@@ -158,6 +162,36 @@ describe("ExternalTripDetail — foreign budget-currency display", () => {
     expect(cash).toContain("2,000");
     expect(cash).toContain("33,000,000");
     expect(cash).toContain("₭");
+  });
+
+  it("shows day subtotals in the selected currency with a kip line", () => {
+    mockExpenses = [
+      {
+        id: 900,
+        tripId: 7,
+        category: "ຄ່າອາຫານ",
+        expenseDate: "2026-04-01",
+        dayNumber: 1,
+        timeSlot: "noon",
+        amountPaid: 100,
+        currency: "USD",
+        amountLak: 1_650_000,
+        remark: "Burger King",
+        activityName: null,
+        attachments: [],
+      },
+    ];
+    const tree = renderDetail();
+    const all = tree.root
+      .findAllByType(Text)
+      .map((n) => {
+        const c = n.props.children as unknown;
+        return Array.isArray(c) ? c.join("") : String(c ?? "");
+      });
+    // Day 1 total 1,650,000 / 16,500 = 100 USD primary, kip below
+    expect(all.some((s) => s.includes("ລວມ:") && s.includes("USD") && s.includes("100"))).toBe(true);
+    expect(all.some((s) => s.includes("1,650,000") && s.includes("₭"))).toBe(true);
+    expect(all.some((s) => s.includes("ລວມ:") && s.includes("₭"))).toBe(false);
   });
 
   it("keeps kip-only display for a LAK-base plan", () => {
