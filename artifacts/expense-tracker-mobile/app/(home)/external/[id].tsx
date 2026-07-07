@@ -104,7 +104,10 @@ export default function ExternalTripDetail() {
   // attached receipt without entering edit mode (also the only way view-only
   // users can open the receipt).
   const [viewingExpense, setViewingExpense] = useState<ExternalExpense | null>(null);
-  const [viewerAttachmentPath, setViewerAttachmentPath] = useState<string | null>(null);
+  const [viewerAttachment, setViewerAttachment] = useState<{
+    path: string;
+    fileType: string;
+  } | null>(null);
   const [shareModalOpen, setShareModalOpen] = useState(false);
 
   // Exchange rate editor state
@@ -905,7 +908,9 @@ export default function ExternalTripDetail() {
                         <Pressable
                           key={i}
                           style={s.detailAttachThumb}
-                          onPress={() => setViewerAttachmentPath(a.fileUrl)}
+                          onPress={() =>
+                            setViewerAttachment({ path: a.fileUrl, fileType: a.fileType })
+                          }
                           testID={`external-detail-attachment-${i}`}
                         >
                           <Feather
@@ -932,8 +937,9 @@ export default function ExternalTripDetail() {
       </Modal>
 
       <ReceiptViewerModal
-        objectPath={viewerAttachmentPath}
-        onClose={() => setViewerAttachmentPath(null)}
+        objectPath={viewerAttachment?.path ?? null}
+        fileType={viewerAttachment?.fileType ?? null}
+        onClose={() => setViewerAttachment(null)}
       />
 
       {/* Remap-currency picker modal */}

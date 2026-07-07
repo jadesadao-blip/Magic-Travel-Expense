@@ -850,7 +850,10 @@ export default function TripDetailScreen() {
   const [sheetVisible, setSheetVisible] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [deletingExpenseId, setDeletingExpenseId] = useState<number | null>(null);
-  const [viewingAttachmentPath, setViewingAttachmentPath] = useState<string | null>(null);
+  const [viewingAttachment, setViewingAttachment] = useState<{
+    path: string;
+    fileType: string;
+  } | null>(null);
   const [androidSheet, setAndroidSheet] = useState<{
     visible: boolean;
     expense: Expense | null;
@@ -1674,7 +1677,11 @@ export default function TripDetailScreen() {
                         onLongPress={() => handleLongPressMenu(exp)}
                         onAttachmentPress={
                           (exp.attachments?.length ?? 0) > 0
-                            ? () => setViewingAttachmentPath(exp.attachments![0].fileUrl)
+                            ? () =>
+                                setViewingAttachment({
+                                  path: exp.attachments![0].fileUrl,
+                                  fileType: exp.attachments![0].fileType,
+                                })
                             : undefined
                         }
                         isDeleting={deletingExpenseId === exp.id}
@@ -2028,8 +2035,9 @@ export default function TripDetailScreen() {
       />
 
       <ReceiptViewerModal
-        objectPath={viewingAttachmentPath}
-        onClose={() => setViewingAttachmentPath(null)}
+        objectPath={viewingAttachment?.path ?? null}
+        fileType={viewingAttachment?.fileType ?? null}
+        onClose={() => setViewingAttachment(null)}
       />
 
       <Animated.View

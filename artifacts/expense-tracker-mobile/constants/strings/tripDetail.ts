@@ -99,6 +99,8 @@ export const tripDetailLo = {
   iosExpenseOptions: ["ຍົກເລີກ", "ແກ້ໄຂ", "ລຶບ"],
 
   statusUpdated: "ສະຖານະອັບເດດແລ້ວ",
+
+  receiptLoadError: "ບໍ່ສາມາດໂຫຼດຮູບໃບເກັບເງິນໄດ້",
 };
 
 export type TripDetailStrings = typeof tripDetailLo;
@@ -203,6 +205,8 @@ export const tripDetailEn: TripDetailStrings = {
   iosExpenseOptions: ["Cancel", "Edit", "Delete"],
 
   statusUpdated: "Status updated",
+
+  receiptLoadError: "Could not load the receipt image",
 };
 
 /** Backward-compatible default export (Lao). */
