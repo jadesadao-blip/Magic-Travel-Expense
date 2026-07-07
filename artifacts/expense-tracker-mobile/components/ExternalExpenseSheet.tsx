@@ -35,6 +35,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useI18n } from "@/i18n";
 import {
+  externalExpenseTypeKey,
+  formatExternalExpenseType,
+} from "@/utils/externalExpenseTypes";
+import {
   getCurrencySymbol,
   TIME_SLOTS,
   type TimeSlot,
@@ -165,7 +169,9 @@ export function ExternalExpenseSheet({
   useEffect(() => {
     if (!visible) return;
     if (expense) {
-      setCategory(expense.category);
+      // Normalize legacy label-stored categories to their stable type key so
+      // chip selection and saving are language-independent.
+      setCategory(externalExpenseTypeKey(expense.category) ?? expense.category);
       setDayNumber(expense.dayNumber ?? 1);
       setTimeSlot((expense.timeSlot as TimeSlot | null) ?? null);
       setExpenseDate(
@@ -420,7 +426,9 @@ export function ExternalExpenseSheet({
 
     const payload = {
       activityId: null,
-      category: category.trim(),
+      // Store the stable type key (never the localized label) so the tag can
+      // be rendered in whichever language the viewer has selected.
+      category: externalExpenseTypeKey(category) ?? category.trim(),
       dayNumber,
       timeSlot,
       expenseDate: finalDate,
@@ -600,12 +608,12 @@ export function ExternalExpenseSheet({
                 {t.expenseTypes.map((type) => (
                   <Pressable
                     key={type.key}
-                    style={[s.chip, category === type.label && s.chipActive]}
-                    onPress={() => setCategory(type.label)}
+                    style={[s.chip, category === type.key && s.chipActive]}
+                    onPress={() => setCategory(type.key)}
                     testID={`chip-type-${type.key}`}
                   >
                     <Text
-                      style={[s.chipText, category === type.label && s.chipTextActive]}
+                      style={[s.chipText, category === type.key && s.chipTextActive]}
                     >
                       {type.label}
                     </Text>
@@ -618,7 +626,7 @@ export function ExternalExpenseSheet({
               <Text style={s.label}>{t.categoryLabel}</Text>
               <TextInput
                 style={s.input}
-                value={category}
+                value={formatExternalExpenseType(t.expenseTypes, category)}
                 onChangeText={setCategory}
                 placeholder={t.categoryPlaceholder}
                 placeholderTextColor={colors.mutedForeground}

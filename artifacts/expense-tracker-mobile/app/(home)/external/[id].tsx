@@ -32,6 +32,7 @@ import { ReceiptViewerModal } from "@/components/ReceiptViewerModal";
 import { useColors } from "@/hooks/useColors";
 import { parseLocalDate } from "@/utils/date";
 import { useI18n } from "@/i18n";
+import { formatExternalExpenseType } from "@/utils/externalExpenseTypes";
 import { getDestinationEmoji } from "@/constants/destinations";
 
 function fmtLak(n: number): string {
@@ -515,7 +516,9 @@ export default function ExternalTripDetail() {
           <View style={{ flex: 1 }}>
             <View style={s.expenseTitleRow}>
               <View style={s.categoryTag}>
-                <Text style={s.categoryTagText} numberOfLines={1}>{e.category}</Text>
+                <Text style={s.categoryTagText} numberOfLines={1}>
+                  {formatExternalExpenseType(t.expenseTypes, e.category)}
+                </Text>
               </View>
               {e.remark ? (
                 <Text
@@ -855,7 +858,7 @@ export default function ExternalTripDetail() {
                 <View style={s.detailRow}>
                   <Text style={s.detailLabel}>{t.expenseTypeLabel}</Text>
                   <Text style={s.detailValue} testID="external-detail-category">
-                    {viewingExpense.category}
+                    {formatExternalExpenseType(t.expenseTypes, viewingExpense.category)}
                   </Text>
                 </View>
                 {viewingExpense.timeSlot ? (

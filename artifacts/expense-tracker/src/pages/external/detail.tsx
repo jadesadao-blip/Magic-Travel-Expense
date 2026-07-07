@@ -18,6 +18,7 @@ import ExternalShareDialog from "@/components/ExternalShareDialog";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { useI18n } from "@/i18n";
+import { formatExternalExpenseType } from "@/lib/externalExpenseTypes";
 import { storageUrl } from "@/lib/storage";
 import { getFlagEmoji, getCountryCodePreview } from "@/constants/destinations";
 import {
@@ -503,7 +504,7 @@ export default function ExternalTripDetail() {
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
             <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-              {e.category}
+              {formatExternalExpenseType(t.external.expenseTypes, e.category)}
             </span>
             {e.remark && (
               <p
@@ -1145,7 +1146,10 @@ export default function ExternalTripDetail() {
                       className="font-medium text-right"
                       data-testid="detail-category"
                     >
-                      {viewingExpense.category}
+                      {formatExternalExpenseType(
+                        t.external.expenseTypes,
+                        viewingExpense.category,
+                      )}
                     </span>
                   </div>
                   {viewingExpense.timeSlot && (

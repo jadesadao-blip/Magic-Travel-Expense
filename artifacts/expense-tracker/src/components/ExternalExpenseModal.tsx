@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { useI18n } from "@/i18n";
+import { externalExpenseTypeKey } from "@/lib/externalExpenseTypes";
 import {
   getCurrencySymbol,
   TIME_SLOTS,
@@ -141,7 +142,9 @@ export default function ExternalExpenseModal({
   useEffect(() => {
     if (!open) return;
     if (expense) {
-      setCategory(expense.category);
+      // Normalize legacy label-stored categories to their stable type key so
+      // chip selection and saving are language-independent.
+      setCategory(externalExpenseTypeKey(expense.category) ?? expense.category);
       setDayNumber(expense.dayNumber ?? 1);
       setTimeSlot(
         expense.timeSlot && TIME_SLOTS.includes(expense.timeSlot as TimeSlot)
@@ -313,7 +316,9 @@ export default function ExternalExpenseModal({
 
     const payload = {
       activityId: null,
-      category: category.trim(),
+      // Store the stable type key (never the localized label) so the tag can
+      // be rendered in whichever language the viewer has selected.
+      category: externalExpenseTypeKey(category) ?? category.trim(),
       dayNumber,
       timeSlot,
       expenseDate: finalDate,
@@ -470,9 +475,9 @@ export default function ExternalExpenseModal({
                   key={type.key}
                   type="button"
                   data-testid={`chip-type-${type.key}`}
-                  onClick={() => setCategory(type.label)}
+                  onClick={() => setCategory(type.key)}
                   className={`px-3 h-9 rounded-full border text-sm font-medium transition-colors ${
-                    category === type.label
+                    category === type.key
                       ? "border-primary bg-primary/10 text-primary"
                       : "border-border hover:bg-muted"
                   }`}
