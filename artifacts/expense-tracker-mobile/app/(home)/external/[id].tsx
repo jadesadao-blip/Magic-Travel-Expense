@@ -431,6 +431,7 @@ export default function ExternalTripDetail() {
     label: string;
     expenses: ExternalExpense[];
     total: number;
+    isOther?: boolean;
   }
   const expenseGroups: ExpenseGroup[] = [];
   const otherExpenses: ExternalExpense[] = [];
@@ -466,6 +467,7 @@ export default function ExternalTripDetail() {
         label: t.otherGroup,
         expenses: otherExpenses,
         total: otherExpenses.reduce((sum, e) => sum + e.amountLak, 0),
+        isOther: true,
       });
     }
   }
@@ -502,7 +504,7 @@ export default function ExternalTripDetail() {
     return out;
   }
 
-  function ExpenseItem({ e }: { e: ExternalExpense }) {
+  function ExpenseItem({ e, showDate = false }: { e: ExternalExpense; showDate?: boolean }) {
     return (
       <View style={s.expenseRow} testID={`external-expense-${e.id}`}>
         <Pressable
@@ -512,12 +514,18 @@ export default function ExternalTripDetail() {
         >
           <View style={{ flex: 1 }}>
             <View style={s.expenseTitleRow}>
-              <Text style={s.expenseCategory} numberOfLines={1}>{e.category}</Text>
-              {e.timeSlot && (
-                <View style={s.slotBadge}>
-                  <Text style={s.slotBadgeText}>{slotLabel(e.timeSlot)}</Text>
-                </View>
-              )}
+              <View style={s.categoryTag}>
+                <Text style={s.categoryTagText} numberOfLines={1}>{e.category}</Text>
+              </View>
+              {e.remark ? (
+                <Text
+                  style={s.expenseDesc}
+                  numberOfLines={1}
+                  testID={`external-expense-desc-${e.id}`}
+                >
+                  {e.remark}
+                </Text>
+              ) : null}
               {e.attachments.length > 0 && (
                 <Feather
                   name={
@@ -530,13 +538,13 @@ export default function ExternalTripDetail() {
                 />
               )}
             </View>
-            {e.remark ? (
-              <Text style={s.expenseRemark} numberOfLines={1}>{e.remark}</Text>
+            {showDate || e.activityName ? (
+              <Text style={s.expenseMeta} numberOfLines={1}>
+                {showDate ? fmtDate(e.expenseDate) : ""}
+                {showDate && e.activityName ? " · " : ""}
+                {e.activityName ?? ""}
+              </Text>
             ) : null}
-            <Text style={s.expenseMeta} numberOfLines={1}>
-              {fmtDate(e.expenseDate)}
-              {e.activityName ? ` · ${e.activityName}` : ""}
-            </Text>
           </View>
           {e.currency !== "LAK" ? (
             <View style={{ alignItems: "flex-end" }}>
@@ -721,27 +729,52 @@ export default function ExternalTripDetail() {
           {expenses.length === 0 ? (
             <Text style={s.muted}>{t.noExpenses}</Text>
           ) : useGroupedExpenses ? (
-            <View style={{ gap: 12 }}>
+            <View style={{ gap: 14 }}>
               {expenseGroups.map((group) => (
-                <View key={group.label} style={{ gap: 6 }}>
-                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                    <Text style={s.daySectionLabel}>{group.label}</Text>
+                <View key={group.label} style={s.daySection}>
+                  <View style={s.daySectionHeader}>
+                    <Text style={s.daySectionLabel} numberOfLines={1}>
+                      {group.label}
+                    </Text>
                     <Text style={s.daySectionSubtotal}>{t.daySubtotal(fmtLak(group.total))}</Text>
                   </View>
-                  {slotSubgroups(group.expenses).map((sub) => (
-                    <View key={sub.slot ?? "none"} style={{ gap: 4 }}>
-                      {sub.slot && (
-                        <Text style={s.slotSubheader}>{slotLabel(sub.slot)}</Text>
-                      )}
-                      {sub.rows.map((e) => <ExpenseItem key={e.id} e={e} />)}
-                    </View>
-                  ))}
+                  <View style={s.daySectionBody}>
+                    {slotSubgroups(group.expenses).map((sub) => (
+                      <View key={sub.slot ?? "none"} style={{ gap: 2 }}>
+                        {sub.slot && (
+                          <View style={s.slotSubheaderRow}>
+                            <Feather
+                              name={
+                                sub.slot === "morning"
+                                  ? "sunrise"
+                                  : sub.slot === "noon"
+                                    ? "sun"
+                                    : "moon"
+                              }
+                              size={13}
+                              color={
+                                sub.slot === "morning"
+                                  ? "#f59e0b"
+                                  : sub.slot === "noon"
+                                    ? "#eab308"
+                                    : "#818cf8"
+                              }
+                            />
+                            <Text style={s.slotSubheader}>{slotLabel(sub.slot)}</Text>
+                          </View>
+                        )}
+                        {sub.rows.map((e) => (
+                          <ExpenseItem key={e.id} e={e} showDate={group.isOther} />
+                        ))}
+                      </View>
+                    ))}
+                  </View>
                 </View>
               ))}
             </View>
           ) : (
             <View style={{ gap: 4 }}>
-              {expenses.map((e) => <ExpenseItem key={e.id} e={e} />)}
+              {expenses.map((e) => <ExpenseItem key={e.id} e={e} showDate />)}
             </View>
           )}
         </View>
@@ -1264,15 +1297,36 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontSize: 11,
       color: colors.mutedForeground,
     },
+    daySection: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 12,
+      overflow: "hidden",
+    },
+    daySectionHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+      backgroundColor: colors.muted,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    daySectionBody: {
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      gap: 12,
+    },
     daySectionLabel: {
       fontFamily: "NotoSansLao_700Bold",
-      fontSize: 11,
-      color: colors.mutedForeground,
-      textTransform: "uppercase",
-      letterSpacing: 0.5,
+      fontSize: 13,
+      color: colors.foreground,
+      flexShrink: 1,
     },
     daySectionSubtotal: {
-      fontFamily: "NotoSansLao_400Regular",
+      fontFamily: "NotoSansLao_500Medium",
       fontSize: 11,
       color: colors.mutedForeground,
     },
@@ -1485,11 +1539,23 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       color: colors.mutedForeground,
     },
     expenseTitleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-    expenseCategory: {
+    expenseDesc: {
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 14,
       color: colors.foreground,
       flexShrink: 1,
+    },
+    categoryTag: {
+      borderRadius: 6,
+      backgroundColor: colors.muted,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      maxWidth: "45%",
+    },
+    categoryTagText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 10,
+      color: colors.mutedForeground,
     },
     expenseMeta: {
       fontFamily: "NotoSansLao_400Regular",
@@ -1497,28 +1563,20 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       color: colors.mutedForeground,
       marginTop: 2,
     },
-    expenseRemark: {
-      fontFamily: "NotoSansLao_400Regular",
-      fontSize: 12,
-      color: colors.foreground,
+    slotSubheaderRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingBottom: 4,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
       marginTop: 2,
-    },
-    slotBadge: {
-      borderRadius: 999,
-      backgroundColor: colors.muted,
-      paddingHorizontal: 6,
-      paddingVertical: 2,
-    },
-    slotBadgeText: {
-      fontFamily: "NotoSansLao_500Medium",
-      fontSize: 10,
-      color: colors.mutedForeground,
     },
     slotSubheader: {
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 11,
       color: colors.mutedForeground,
-      marginTop: 2,
+      letterSpacing: 0.3,
     },
     totalCashRow: {
       flexDirection: "row",

@@ -37,6 +37,9 @@ vi.mock("lucide-react", () => ({
   Users: () => null,
   Eye: () => null,
   MoreVertical: () => null,
+  Sunrise: () => null,
+  Sun: () => null,
+  Moon: () => null,
 }));
 
 vi.mock("@/components/ui/dialog", () => ({

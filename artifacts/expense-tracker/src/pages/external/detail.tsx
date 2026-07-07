@@ -56,6 +56,9 @@ import {
   Users,
   Eye,
   MoreVertical,
+  Sunrise,
+  Sun,
+  Moon,
 } from "lucide-react";
 
 function fmtLak(n: number): string {
@@ -481,7 +484,7 @@ export default function ExternalTripDetail() {
     return out;
   }
 
-  function ExpenseRow({ e }: { e: ExternalExpense }) {
+  function ExpenseRow({ e, showDate = false }: { e: ExternalExpense; showDate?: boolean }) {
     return (
       <div
         key={e.id}
@@ -495,15 +498,20 @@ export default function ExternalTripDetail() {
             setViewingExpense(e);
           }
         }}
-        className="flex items-center gap-3 border-b border-border pb-2 last:border-0 last:pb-0 cursor-pointer rounded-lg hover:bg-muted/40 transition-colors"
+        className="flex items-center gap-3 border-b border-border/60 py-2 first:pt-0 last:border-0 last:pb-0 cursor-pointer rounded-lg hover:bg-muted/40 transition-colors"
       >
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <p className="font-medium truncate">{e.category}</p>
-            {e.timeSlot && (
-              <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                {slotLabel(e.timeSlot)}
-              </span>
+            <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+              {e.category}
+            </span>
+            {e.remark && (
+              <p
+                data-testid={`expense-desc-${e.id}`}
+                className="font-medium truncate"
+              >
+                {e.remark}
+              </p>
             )}
             {e.attachments.length > 0 &&
               (e.attachments[0].fileType
@@ -514,13 +522,13 @@ export default function ExternalTripDetail() {
                 <ImageIcon className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
               ))}
           </div>
-          {e.remark && (
-            <p className="text-xs text-foreground/80 truncate">{e.remark}</p>
+          {(showDate || e.activityName) && (
+            <p className="mt-0.5 text-xs text-muted-foreground truncate">
+              {showDate ? fmtDate(e.expenseDate) : ""}
+              {showDate && e.activityName ? " · " : ""}
+              {e.activityName ?? ""}
+            </p>
           )}
-          <p className="text-xs text-muted-foreground">
-            {fmtDate(e.expenseDate)}
-            {e.activityName ? ` · ${e.activityName}` : ""}
-          </p>
         </div>
         {e.currency !== "LAK" ? (
           <div className="text-right whitespace-nowrap">
@@ -763,27 +771,37 @@ export default function ExternalTripDetail() {
         ) : useGroupedExpenses ? (
           <div className="space-y-4">
             {expenseGroups.map((group) => (
-              <div key={group.label} className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                    {group.label}
-                  </p>
-                  <p className="text-xs font-medium text-muted-foreground">
+              <div
+                key={group.label}
+                className="rounded-xl border border-border overflow-hidden"
+              >
+                <div className="flex items-center justify-between gap-2 bg-muted/60 px-3 py-2 border-b border-border">
+                  <p className="text-sm font-bold truncate">{group.label}</p>
+                  <p className="text-xs font-semibold text-muted-foreground whitespace-nowrap">
                     {t.external.daySubtotal(fmtLak(group.total))}
                   </p>
                 </div>
-                <div className="space-y-3">
+                <div className="px-3 py-2.5 space-y-4">
                   {slotSubgroups(group.expenses).map((sub) => (
-                    <div key={sub.slot ?? "__none__"} className="space-y-2">
+                    <div key={sub.slot ?? "__none__"} className="space-y-1">
                       {sub.slot && (
                         <p
                           data-testid={`slot-header-${sub.slot}`}
-                          className="text-[11px] font-medium text-muted-foreground"
+                          className="flex items-center gap-1.5 pb-1 border-b border-border/60 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
                         >
+                          {sub.slot === "morning" ? (
+                            <Sunrise className="h-3.5 w-3.5 text-amber-500" />
+                          ) : sub.slot === "noon" ? (
+                            <Sun className="h-3.5 w-3.5 text-yellow-500" />
+                          ) : (
+                            <Moon className="h-3.5 w-3.5 text-indigo-400" />
+                          )}
                           {slotLabel(sub.slot)}
                         </p>
                       )}
-                      {sub.rows.map((e) => <ExpenseRow key={e.id} e={e} />)}
+                      {sub.rows.map((e) => (
+                        <ExpenseRow key={e.id} e={e} showDate={group.dayNumber == null} />
+                      ))}
                     </div>
                   ))}
                 </div>
@@ -792,7 +810,7 @@ export default function ExternalTripDetail() {
           </div>
         ) : (
           <div className="space-y-2">
-            {expenses.map((e) => <ExpenseRow key={e.id} e={e} />)}
+            {expenses.map((e) => <ExpenseRow key={e.id} e={e} showDate />)}
           </div>
         )}
       </div>
