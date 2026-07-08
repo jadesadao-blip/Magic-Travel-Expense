@@ -76,6 +76,21 @@ const TEST_USERS = [
     role: "EMPLOYEE" as const,
     department: "HR and Administration",
   },
+  {
+    // Dedicated user for the mobile onboarding-gate e2e spec. Seeded with a
+    // COMPLETE profile so it is clean by default and never trips other suites;
+    // the spec resets it at runtime to an INCOMPLETE profile (placeholder name
+    // + empty department) and flips its status to PENDING via the admin API to
+    // exercise the OnboardingGate, then submits a real name + department to
+    // verify PATCH /me auto-activates the account and lands the user in the
+    // tabs. Kept separate from magic.employee/magic.pending so the profile +
+    // status toggling never corrupts other suites.
+    email: "magic.onboarding@example.com",
+    firstName: "ທົດສອບ",
+    lastName: "ລົງທະບຽນ",
+    role: "EMPLOYEE" as const,
+    department: "HR and Administration",
+  },
 ];
 
 async function seedUser(def: (typeof TEST_USERS)[number]) {
