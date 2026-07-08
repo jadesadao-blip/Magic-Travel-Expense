@@ -195,4 +195,35 @@ describe("ExternalTripDetail — read-only expense detail view", () => {
     const last = mockReceiptViewerProps[mockReceiptViewerProps.length - 1];
     expect(last.objectPath).toBe("/uploads/receipt-201.jpg");
   });
+
+  it("shows only kip for a LAK expense in the detail modal (no currency code)", () => {
+    const tree = renderDetail();
+
+    press(tree, "external-expense-open-201");
+
+    const amount = tree.root.findByProps({ testID: "external-detail-amount" }).props
+      .children as string;
+    expect(amount).toBe("₭250,000");
+    expect(amount).not.toContain("LAK");
+    expect(amount).not.toContain("≈");
+  });
+
+  it("shows the paid foreign currency and kip equivalent for a non-LAK expense", () => {
+    mockTripData.expenses[0].currency = "USD";
+    mockTripData.expenses[0].amountPaid = 50;
+    mockTripData.expenses[0].amountLak = 1_000_000;
+
+    const tree = renderDetail();
+
+    press(tree, "external-expense-open-201");
+
+    const amount = tree.root.findByProps({ testID: "external-detail-amount" }).props
+      .children as string;
+    expect(amount).toContain("USD 50");
+    expect(amount).toContain("≈ ₭1,000,000");
+
+    mockTripData.expenses[0].currency = "LAK";
+    mockTripData.expenses[0].amountPaid = 250_000;
+    mockTripData.expenses[0].amountLak = 250_000;
+  });
 });

@@ -196,4 +196,29 @@ describe("ExternalTripDetail — read-only expense detail view", () => {
 
     expect(screen.getByTestId("dialog-receipt-lightbox")).toBeInTheDocument();
   });
+
+  it("shows only kip for a LAK expense in the detail dialog (no currency code)", () => {
+    render(<ExternalTripDetail />);
+
+    fireEvent.click(screen.getByTestId("row-expense-501"));
+
+    const amount = screen.getByTestId("detail-amount").textContent ?? "";
+    expect(amount).toContain("₭250,000");
+    expect(amount).not.toContain("LAK");
+    expect(amount).not.toContain("≈");
+  });
+
+  it("shows the paid foreign currency and kip equivalent for a non-LAK expense", () => {
+    mockTripData!.expenses[0].currency = "USD";
+    mockTripData!.expenses[0].amountPaid = 50;
+    mockTripData!.expenses[0].amountLak = 1_000_000;
+
+    render(<ExternalTripDetail />);
+
+    fireEvent.click(screen.getByTestId("row-expense-501"));
+
+    const amount = screen.getByTestId("detail-amount").textContent ?? "";
+    expect(amount).toContain("USD 50");
+    expect(amount).toContain("≈ ₭1,000,000");
+  });
 });
