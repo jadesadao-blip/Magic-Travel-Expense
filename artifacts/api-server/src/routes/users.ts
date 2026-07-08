@@ -193,6 +193,60 @@ router.get("/me/avatar", requireAuth, async (req: Request, res: Response): Promi
   }
 });
 
+/**
+ * GET /users/:id/avatar
+ *
+ * Serve any user's avatar image from object storage (authenticated). Lets a
+ * shared external viewer see the trip owner's avatar, and vice-versa. Avatars
+ * are not sensitive, so any signed-in user may load them; a missing avatar 404s.
+ */
+router.get("/users/:id/avatar", requireAuth, async (req: Request, res: Response): Promise<void> => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid user id" });
+    return;
+  }
+
+  const [target] = await db
+    .select({ avatarUrl: usersTable.avatarUrl })
+    .from(usersTable)
+    .where(eq(usersTable.id, id))
+    .limit(1);
+
+  const avatarObjectPath = target?.avatarUrl;
+  if (!avatarObjectPath || !avatarObjectPath.startsWith("/objects/")) {
+    res.status(404).json({ error: "No avatar uploaded" });
+    return;
+  }
+
+  try {
+    const objectFile = await objectStorageService.getObjectEntityFile(avatarObjectPath);
+    const response = await objectStorageService.downloadObject(objectFile, 300);
+
+    res.status(response.status);
+    response.headers.forEach((value, key) => res.setHeader(key, value));
+
+    if (response.body) {
+      const nodeStream = Readable.fromWeb(response.body as ReadableStream<Uint8Array>);
+      nodeStream.on("error", (streamErr) => {
+        req.log.error({ err: streamErr }, "Stream error serving user avatar");
+        if (!res.headersSent) res.status(500).json({ error: "Stream error" });
+        else res.destroy(streamErr);
+      });
+      nodeStream.pipe(res);
+    } else {
+      res.end();
+    }
+  } catch (error) {
+    if (error instanceof ObjectNotFoundError) {
+      res.status(404).json({ error: "Avatar not found" });
+      return;
+    }
+    req.log.error({ err: error }, "Error serving user avatar");
+    res.status(500).json({ error: "Failed to serve user avatar" });
+  }
+});
+
 router.get("/admin/users", requireAuth, requireAdmin, async (req, res): Promise<void> => {
   const isSA = req.appUser!.role === "SUPER_ADMIN";
 

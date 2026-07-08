@@ -258,6 +258,24 @@ export const externalLo = {
   deleteTripConfirmDesc: (name: string) => `ທ່ານກຳລັງລຶບ "${name}". ການກະທຳນີ້ບໍ່ສາມາດຍ້ອນຄືນໄດ້.`,
   deleteTripSuccess: "ລຶບການເດີນທາງສຳເລັດ",
   deleteTripStatusError: "ບໍ່ສາມາດລຶບແຜນທີ່ຢູ່ໃນຂະບວນການ",
+
+  // Trip list money card (base currency, with ≈ Kip line)
+  cardSpent: "ໃຊ້ໄປ",
+  cardRemaining: "ຍັງເຫຼືອ",
+  pctLeft: (pct: number) => `ເຫຼືອ ${pct}%`,
+
+  // Detail header
+  travellerLabel: "ຜູ້ເດີນທາງ",
+  sharedWith: "ແບ່ງປັນກັບ",
+
+  // Profile editor
+  profile: "ໂປຣໄຟລ໌",
+  profileTitle: "ແກ້ໄຂໂປຣໄຟລ໌",
+  displayNameLabel: "ຊື່ທີ່ສະແດງ",
+  changePhoto: "ປ່ຽນຮູບ",
+  profileNameRequired: "ກະລຸນາໃສ່ຊື່",
+  profileSaveSuccess: "ບັນທຶກໂປຣໄຟລ໌ສຳເລັດ",
+  profileSaveFail: "ບັນທຶກໂປຣໄຟລ໌ບໍ່ສຳເລັດ",
 };
 
 export type ExternalStrings = typeof externalLo;
@@ -517,4 +535,22 @@ export const externalEn: ExternalStrings = {
   deleteTripConfirmDesc: (name: string) => `You are about to delete "${name}". This cannot be undone.`,
   deleteTripSuccess: "Trip deleted successfully",
   deleteTripStatusError: "Cannot delete a trip that is in progress",
+
+  // Trip list money card (base currency, with ≈ Kip line)
+  cardSpent: "Spent",
+  cardRemaining: "Remaining",
+  pctLeft: (pct: number) => `${pct}% left`,
+
+  // Detail header
+  travellerLabel: "Traveller",
+  sharedWith: "Shared with",
+
+  // Profile editor
+  profile: "Profile",
+  profileTitle: "Edit profile",
+  displayNameLabel: "Display name",
+  changePhoto: "Change photo",
+  profileNameRequired: "Please enter a name",
+  profileSaveSuccess: "Profile saved",
+  profileSaveFail: "Could not save profile",
 };

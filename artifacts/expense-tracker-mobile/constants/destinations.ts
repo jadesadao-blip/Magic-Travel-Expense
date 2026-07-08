@@ -20,3 +20,19 @@ export const DESTINATION_LIST = [
 export function getDestinationEmoji(destination: string): string {
   return DESTINATION_LIST.find((d) => d.label === destination)?.emoji ?? "";
 }
+
+/**
+ * ISO 3166-1 alpha-2 code for a stored destination. Falls back to "LA" (Laos)
+ * for domestic / unknown destinations so the flag image always resolves.
+ */
+export function getCountryCode(destination: string): string {
+  return DESTINATION_LIST.find((d) => d.label === destination)?.code ?? "LA";
+}
+
+/**
+ * Country flag IMAGE url (flagcdn). A hosted PNG renders consistently across
+ * platforms, unlike Unicode flag emoji which fall back to letters on some OSes.
+ */
+export function getFlagImageUrl(code: string, width = 40): string {
+  return `https://flagcdn.com/w${width}/${code.toLowerCase()}.png`;
+}

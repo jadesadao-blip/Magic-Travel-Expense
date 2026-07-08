@@ -20,7 +20,8 @@ import { useToast } from "@/hooks/use-toast";
 import { useI18n } from "@/i18n";
 import { formatExternalExpenseType } from "@/lib/externalExpenseTypes";
 import { storageUrl } from "@/lib/storage";
-import { getFlagEmoji, getCountryCodePreview } from "@/constants/destinations";
+import { getFlagImageUrl, getCountryCodePreview } from "@/constants/destinations";
+import UserAvatar from "@/components/UserAvatar";
 import {
   Dialog,
   DialogContent,
@@ -595,12 +596,16 @@ export default function ExternalTripDetail() {
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight break-words">{trip.tripName}</h1>
-          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          <h1 className="text-3xl font-bold tracking-tight break-words">{trip.tripName}</h1>
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
             {trip.destination && (
               <span className="flex items-center gap-1.5">
                 <MapPin className="h-3.5 w-3.5" />
-                <span>{getFlagEmoji(getCountryCodePreview(trip.destination))}</span>
+                <img
+                  src={getFlagImageUrl(getCountryCodePreview(trip.destination))}
+                  alt=""
+                  className="h-3.5 w-5 rounded-[2px] object-cover"
+                />
                 {trip.destination}
               </span>
             )}
@@ -609,6 +614,25 @@ export default function ExternalTripDetail() {
               {fmtDate(trip.startDate)} – {fmtDate(trip.endDate)}
             </span>
           </div>
+          {trip.ownerName && (
+            <div
+              className="mt-3 flex items-center gap-2"
+              data-testid="detail-traveller"
+            >
+              <UserAvatar
+                userId={trip.ownerId}
+                name={trip.ownerName}
+                hasAvatar={!!trip.ownerAvatarUrl}
+                size={32}
+              />
+              <div className="min-w-0 leading-tight">
+                <p className="text-[11px] text-muted-foreground">
+                  {t.external.travellerLabel}
+                </p>
+                <p className="text-sm font-semibold truncate">{trip.ownerName}</p>
+              </div>
+            </div>
+          )}
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {!canEdit && (

@@ -2,6 +2,7 @@ import {
   useListExternalTrips,
   useDeleteTrip,
   getListExternalTripsQueryKey,
+  useGetCurrentUser,
 } from "@workspace/api-client-react";
 import { Feather } from "@expo/vector-icons";
 import { useClerk } from "@clerk/expo";
@@ -11,6 +12,7 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Image,
   Platform,
   Pressable,
   StyleSheet,
@@ -18,15 +20,27 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { showConfirm } from "@/utils/alert";
+import { showConfirm, showMenu } from "@/utils/alert";
 import { useColors } from "@/hooks/useColors";
 import { parseLocalDate } from "@/utils/date";
 import { useI18n } from "@/i18n";
-import { getDestinationEmoji } from "@/constants/destinations";
+import { getCountryCode, getFlagImageUrl } from "@/constants/destinations";
+import UserAvatar from "@/components/UserAvatar";
 import { useQueryClient } from "@tanstack/react-query";
 
 function fmtLak(n: number): string {
   return `₭${Math.round(n).toLocaleString("en-US")}`;
+}
+
+/**
+ * Format a LAK amount in the trip's base currency (dividing by baseRate). When
+ * the base currency is LAK (no baseRate) the Kip value is shown directly.
+ */
+function fmtBase(currency: string, lak: number, baseRate: number | null): string {
+  if (baseRate && baseRate > 0) {
+    return `${currency} ${(lak / baseRate).toLocaleString("en", { maximumFractionDigits: 2 })}`;
+  }
+  return fmtLak(lak);
 }
 
 function fmtForeignAmount(currency: string, amount: number): string {
@@ -53,6 +67,7 @@ export default function ExternalTripsList() {
   const qc = useQueryClient();
 
   const { data: trips, isLoading, isError, refetch } = useListExternalTrips();
+  const { data: user } = useGetCurrentUser();
   const { mutateAsync: deleteTrip } = useDeleteTrip();
 
   function handleSignOut() {
@@ -61,6 +76,17 @@ export default function ExternalTripsList() {
       cancelText: t.cancel,
       destructive: true,
     });
+  }
+
+  function handleAvatarMenu() {
+    showMenu(user?.fullName ?? t.profile, undefined, [
+      {
+        text: t.profile,
+        onPress: () => router.push("/(home)/external/profile" as never),
+      },
+      { text: t.signOut, style: "destructive", onPress: handleSignOut },
+      { text: t.cancel, style: "cancel" },
+    ]);
   }
 
   function handleLongPress(tripId: number, tripName: string) {
@@ -114,12 +140,16 @@ export default function ExternalTripsList() {
           <Text style={s.subtitle}>{t.listSubtitle}</Text>
         </View>
         <Pressable
-          style={({ pressed }) => [s.iconBtn, pressed && { opacity: 0.7 }]}
-          onPress={handleSignOut}
+          onPress={handleAvatarMenu}
           hitSlop={8}
-          testID="external-sign-out"
+          testID="external-profile-menu"
         >
-          <Feather name="log-out" size={18} color={colors.mutedForeground} />
+          <UserAvatar
+            userId={user?.id}
+            name={user?.fullName ?? "?"}
+            hasAvatar={!!user?.avatarUrl}
+            size={40}
+          />
         </Pressable>
       </View>
 
@@ -185,11 +215,11 @@ export default function ExternalTripsList() {
               {item.destination ? (
                 <View style={s.metaRow}>
                   <Feather name="map-pin" size={13} color={colors.mutedForeground} />
-                  <Text style={s.metaText}>
-                    {getDestinationEmoji(item.destination)
-                      ? `${getDestinationEmoji(item.destination)} ${item.destination}`
-                      : item.destination}
-                  </Text>
+                  <Image
+                    source={{ uri: getFlagImageUrl(getCountryCode(item.destination)) }}
+                    style={s.flag}
+                  />
+                  <Text style={s.metaText}>{item.destination}</Text>
                 </View>
               ) : null}
               <View style={s.metaRow}>
@@ -198,16 +228,47 @@ export default function ExternalTripsList() {
                   {fmtDate(item.startDate)} – {fmtDate(item.endDate)}
                 </Text>
               </View>
-              <View style={s.statsRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.statLabel}>{t.planned}</Text>
-                  <Text style={s.statValue}>{fmtLak(item.plannedTotal)}</Text>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.statLabel}>{t.actualCount(item.expenseCount)}</Text>
-                  <Text style={s.statValue}>{fmtLak(item.actualTotalLak)}</Text>
-                </View>
-              </View>
+              {(() => {
+                const cash = item.totalCash;
+                const spent = item.actualTotalLak;
+                const remaining = cash != null ? cash - spent : null;
+                const pctLeft =
+                  cash != null && cash > 0
+                    ? Math.round((remaining! / cash) * 100)
+                    : null;
+                return (
+                  <View style={s.statsRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.statLabel}>{t.totalCashDisplay}</Text>
+                      <Text style={s.statValue}>
+                        {cash != null ? fmtBase(item.baseCurrency, cash, item.baseRate) : "—"}
+                      </Text>
+                      {cash != null && item.baseRate ? (
+                        <Text style={s.statApprox}>{t.approxKip(fmtLak(cash).replace("₭", ""))}</Text>
+                      ) : null}
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.statLabel}>{t.cardSpent}</Text>
+                      <Text style={s.statValue}>{fmtBase(item.baseCurrency, spent, item.baseRate)}</Text>
+                      {item.baseRate ? (
+                        <Text style={s.statApprox}>{t.approxKip(fmtLak(spent).replace("₭", ""))}</Text>
+                      ) : null}
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.statLabel}>{t.cardRemaining}</Text>
+                      <Text style={s.statValue}>
+                        {remaining != null ? fmtBase(item.baseCurrency, remaining, item.baseRate) : "—"}
+                      </Text>
+                      {remaining != null && item.baseRate ? (
+                        <Text style={s.statApprox}>{t.approxKip(fmtLak(remaining).replace("₭", ""))}</Text>
+                      ) : null}
+                      {pctLeft != null ? (
+                        <Text style={s.statPct}>{t.pctLeft(pctLeft)}</Text>
+                      ) : null}
+                    </View>
+                  </View>
+                );
+              })()}
               {item.currencyTotals.filter((c) => c.currency !== "LAK").length > 0 && (
                 <View style={s.currencyRow}>
                   {item.currencyTotals
@@ -343,9 +404,15 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontSize: 12,
       color: colors.mutedForeground,
     },
+    flag: {
+      width: 18,
+      height: 12,
+      borderRadius: 2,
+      backgroundColor: colors.muted,
+    },
     statsRow: {
       flexDirection: "row",
-      gap: 12,
+      gap: 10,
       marginTop: 10,
       borderTopWidth: 1,
       borderTopColor: colors.border,
@@ -358,8 +425,20 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
     },
     statValue: {
       fontFamily: "NotoSansLao_700Bold",
-      fontSize: 15,
+      fontSize: 14,
       color: colors.foreground,
+      marginTop: 2,
+    },
+    statApprox: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 10,
+      color: colors.mutedForeground,
+      marginTop: 1,
+    },
+    statPct: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 10,
+      color: colors.primary,
       marginTop: 2,
     },
     currencyRow: {

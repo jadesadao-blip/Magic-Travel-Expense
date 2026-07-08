@@ -8,7 +8,7 @@ import {
 import type { ExternalTripListItem } from "@workspace/api-client-react";
 import { Plane, Plus, Calendar, MapPin, MoreVertical, Trash2 } from "lucide-react";
 import { useI18n } from "@/i18n";
-import { getFlagEmoji, getCountryCodePreview } from "@/constants/destinations";
+import { getFlagImageUrl, getCountryCodePreview } from "@/constants/destinations";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -34,6 +34,62 @@ function fmtLak(n: number): string {
 
 function fmtForeignAmount(currency: string, amount: number): string {
   return `${currency} ${amount.toLocaleString("en", { maximumFractionDigits: 2 })}`;
+}
+
+/**
+ * Format a LAK amount in the trip's base currency (dividing by baseRate). When
+ * the base currency is LAK (no baseRate), the Kip value is shown directly.
+ */
+function fmtBase(currency: string, lak: number, baseRate: number | null): string {
+  if (baseRate && baseRate > 0) {
+    return `${currency} ${(lak / baseRate).toLocaleString("en", { maximumFractionDigits: 2 })}`;
+  }
+  return fmtLak(lak);
+}
+
+/**
+ * One money cell on a trip card: a base-currency value with a small ≈ Kip
+ * secondary line (only when the base currency differs from LAK), plus an
+ * optional "% left" line for the remaining cell. A null value renders "—".
+ */
+function CardMoneyCell({
+  label,
+  currency,
+  lak,
+  baseRate,
+  pct,
+  pctLabel,
+  testid,
+}: {
+  label: string;
+  currency: string;
+  lak: number | null;
+  baseRate: number | null;
+  pct?: number | null;
+  pctLabel?: (n: number) => string;
+  testid?: string;
+}) {
+  const hasBase = baseRate != null && baseRate > 0;
+  return (
+    <div className="min-w-0" data-testid={testid}>
+      <p className="text-[11px] text-muted-foreground truncate">{label}</p>
+      {lak == null ? (
+        <p className="text-sm font-bold">—</p>
+      ) : (
+        <>
+          <p className="text-sm font-bold truncate">{fmtBase(currency, lak, baseRate)}</p>
+          {hasBase && (
+            <p className="text-[10px] text-muted-foreground truncate">
+              ≈ {fmtLak(lak)}
+            </p>
+          )}
+        </>
+      )}
+      {pct != null && pctLabel && (
+        <p className="text-[10px] font-medium text-primary">{pctLabel(pct)}</p>
+      )}
+    </div>
+  );
 }
 
 function fmtDate(d: string): string {
@@ -145,7 +201,11 @@ export default function ExternalTripsList() {
                     {trip.destination && (
                       <div className="flex items-center gap-1.5">
                         <MapPin className="h-3.5 w-3.5" />
-                        <span>{getFlagEmoji(getCountryCodePreview(trip.destination))}</span>
+                        <img
+                          src={getFlagImageUrl(getCountryCodePreview(trip.destination))}
+                          alt=""
+                          className="h-3 w-4 rounded-[2px] object-cover"
+                        />
                         {trip.destination}
                       </div>
                     )}
@@ -154,21 +214,40 @@ export default function ExternalTripsList() {
                       {fmtDate(trip.startDate)} – {fmtDate(trip.endDate)}
                     </div>
                   </div>
-                  <div className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-3">
-                    <div>
-                      <p className="text-[11px] text-muted-foreground">{t.external.colPlanned}</p>
-                      <p className="text-sm font-bold">
-                        {fmtLak(trip.plannedTotal)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] text-muted-foreground">
-                        {t.external.actualWithCount(trip.expenseCount)}
-                      </p>
-                      <p className="text-sm font-bold">
-                        {fmtLak(trip.actualTotalLak)}
-                      </p>
-                    </div>
+                  <div className="mt-4 grid grid-cols-3 gap-2 border-t border-border pt-3">
+                    <CardMoneyCell
+                      label={t.external.totalCashDisplay}
+                      currency={trip.baseCurrency}
+                      lak={trip.totalCash}
+                      baseRate={trip.baseRate}
+                      testid={`card-cash-${trip.id}`}
+                    />
+                    <CardMoneyCell
+                      label={t.external.cardSpent}
+                      currency={trip.baseCurrency}
+                      lak={trip.actualTotalLak}
+                      baseRate={trip.baseRate}
+                      testid={`card-spent-${trip.id}`}
+                    />
+                    <CardMoneyCell
+                      label={t.external.cardRemaining}
+                      currency={trip.baseCurrency}
+                      lak={
+                        trip.totalCash != null
+                          ? trip.totalCash - trip.actualTotalLak
+                          : null
+                      }
+                      baseRate={trip.baseRate}
+                      pct={
+                        trip.totalCash != null && trip.totalCash > 0
+                          ? Math.round(
+                              ((trip.totalCash - trip.actualTotalLak) / trip.totalCash) * 100,
+                            )
+                          : null
+                      }
+                      pctLabel={t.external.pctLeft}
+                      testid={`card-remaining-${trip.id}`}
+                    />
                   </div>
                 </div>
                 {(trip.currencyTotals ?? []).filter((c) => c.currency !== "LAK").length > 0 && (

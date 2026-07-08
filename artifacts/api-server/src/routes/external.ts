@@ -471,6 +471,13 @@ router.get(
           const role: TripRole = isOwner
             ? "OWNER"
             : collabRoleMap.get(t.id) ?? "VIEWER";
+          // LAK per 1 unit of the base currency, so the card can show cash /
+          // spent / remaining in the trip's own currency (with a ≈ LAK line).
+          const rates = (t.exchangeRates ?? []) as { currency: string; rate: number }[];
+          const baseRate =
+            t.baseCurrency !== "LAK"
+              ? toFiniteOrNull(rates.find((r) => r.currency === t.baseCurrency)?.rate)
+              : null;
           return {
             id: t.id,
             tripName: t.tripName,
@@ -480,6 +487,8 @@ router.get(
             baseCurrency: t.baseCurrency,
             plannedTotal: plannedMap.get(t.id) ?? 0,
             actualTotalLak: actualMap.get(t.id) ?? 0,
+            totalCash: toFiniteOrNull(t.totalCash),
+            baseRate,
             expenseCount: countMap.get(t.id) ?? 0,
             currencyTotals: currencyTotalsMap.get(t.id) ?? [],
             permission: roleToPermission(role),
@@ -508,6 +517,13 @@ router.get(
       return;
     }
     const { trip, role } = access;
+
+    // Owner (traveller) identity for the detail header. Loaded separately so a
+    // shared viewer still sees who the trip belongs to.
+    const [owner] = await db
+      .select({ fullName: usersTable.fullName, avatarUrl: usersTable.avatarUrl })
+      .from(usersTable)
+      .where(eq(usersTable.id, trip.ownerId));
 
     const activities = await db
       .select()
@@ -629,6 +645,9 @@ router.get(
           baseCurrency: trip.baseCurrency,
           exchangeRates: trip.exchangeRates ?? [],
           totalCash: toFiniteOrNull(trip.totalCash),
+          ownerId: trip.ownerId,
+          ownerName: owner?.fullName ?? "",
+          ownerAvatarUrl: owner?.avatarUrl ?? null,
           permission: roleToPermission(role),
           isOwner: trip.ownerId === req.appUser!.id,
         },

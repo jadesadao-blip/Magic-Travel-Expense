@@ -988,6 +988,10 @@ export interface ExternalTripListItem {
   baseCurrency: string;
   plannedTotal: number;
   actualTotalLak: number;
+  /** @nullable */
+  totalCash: number | null;
+  /** @nullable */
+  baseRate: number | null;
   expenseCount: number;
   currencyTotals: ExternalCurrencyTotal[];
   permission: ExternalSharePermission;
@@ -1053,6 +1057,10 @@ export interface ExternalTripDetail {
   exchangeRates: ExternalExchangeRate[];
   /** @nullable */
   totalCash: number | null;
+  ownerId: number;
+  ownerName: string;
+  /** @nullable */
+  ownerAvatarUrl: string | null;
   permission: ExternalSharePermission;
   isOwner: boolean;
 }

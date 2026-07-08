@@ -1,0 +1,53 @@
+URGENT mobile bugs + native quality. The mobile app is 
+broken visually:
+1. ALL text renders in a SERIF font (Times-like) — 
+   Noto Sans Lao is NOT loading, so it falls back to serif.
+2. ALL icons render as empty boxes □ (tofu) — the icon font 
+   is NOT loading.
+3. Layout/components still look like web, not native.
+
+━━━ FIX 1: FONT NOT LOADING (serif fallback) ━━━
+- The serif fallback proves the custom font never loaded.
+- Load Noto Sans Lao with expo-font / useFonts AND do NOT 
+  render the app until fontsLoaded === true (render null / 
+  a splash until then).
+- Verify the package is installed and the font NAME string 
+  in fontFamily EXACTLY matches the registered name (e.g. 
+  "NotoSansLao_400Regular"). A mismatch silently falls back.
+- React Native does NOT cascade fontFamily — apply it 
+  globally by overriding the default Text component (e.g. 
+  Text.defaultProps.style) or a themed <AppText> used 
+  everywhere. Setting it on a root View does nothing.
+- Map bold/medium text to the correct font weights.
+
+━━━ FIX 2: ICONS SHOWING AS □ BOXES ━━━
+- The icon font isn't loading. Diagnose: which icon library 
+  is used (@expo/vector-icons / Ionicons / Feather / 
+  MaterialIcons)?
+- Ensure the icon font is loaded (it also needs to be in 
+  useFonts on web/RN-for-Web) and the app waits for it.
+- Confirm icons actually render (location pin, calendar, 
+  share, FAB, chevrons) — no tofu boxes anywhere.
+
+━━━ FIX 3: TRIP CARD CURRENCY (mobile parity) ━━━
+The mobile trip card still shows "Planned ₭0 / Actual 
+₭1,587,600" with a separate "SGD 98" chip.
+Apply the same fix as web: show the trip's MAIN currency 
+primary — "Cash brought: SGD X", "Spent: SGD Y", 
+"Remaining: SGD Z · N% left", with ≈ LAK small below. 
+Drop the meaningless "Planned ₭0".
+
+━━━ FIX 4: MAKE IT ACTUALLY NATIVE ━━━
+- Native components, native spacing, SafeAreaView, bottom 
+  tabs, native stack headers, 44px+ touch targets.
+- No web-style layouts, no horizontal overflow, nothing 
+  cut off.
+- Subtle press feedback / transitions (Reanimated).
+- Keep Magic Travel's dark + yellow (#eab308) brand.
+
+VERIFY by actually loading the mobile app: fonts render in 
+Noto Sans Lao (no serif), every icon renders (no □), trip 
+cards show the trip currency, and screens feel native.
+
+Report the root cause of the font + icon failures and the 
+fix.

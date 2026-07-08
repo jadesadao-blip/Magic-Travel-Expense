@@ -1,9 +1,19 @@
-import React from "react";
+import React, { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useClerk } from "@clerk/react";
-import { Plane, LogOut } from "lucide-react";
+import { useGetCurrentUser } from "@workspace/api-client-react";
+import { Plane, LogOut, User } from "lucide-react";
 import { useI18n } from "@/i18n";
 import LanguageToggle from "@/components/LanguageToggle";
+import UserAvatar from "@/components/UserAvatar";
+import ExternalProfileModal from "@/components/ExternalProfileModal";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 interface ExternalLayoutProps {
   children: React.ReactNode;
@@ -13,6 +23,8 @@ export default function ExternalLayout({ children }: ExternalLayoutProps) {
   const [location] = useLocation();
   const { signOut } = useClerk();
   const { t } = useI18n();
+  const { data: user } = useGetCurrentUser();
+  const [profileOpen, setProfileOpen] = useState(false);
 
   const isActive =
     location === "/external" || location.startsWith("/external/trips");
@@ -39,20 +51,49 @@ export default function ExternalLayout({ children }: ExternalLayoutProps) {
         </nav>
         <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
           <LanguageToggle />
-          <button
-            onClick={() => signOut()}
-            data-testid="button-external-signout"
-            className="flex items-center gap-2 whitespace-nowrap text-sm font-medium text-muted-foreground hover:text-primary transition-colors"
-          >
-            <LogOut className="h-4 w-4 shrink-0" />
-            <span className="hidden sm:inline">{t.external.signOut}</span>
-          </button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                data-testid="button-external-avatar-menu"
+                className="flex items-center rounded-full outline-none ring-offset-2 transition-transform active:scale-95 focus-visible:ring-2 focus-visible:ring-primary"
+                aria-label={t.external.profile}
+              >
+                <UserAvatar
+                  userId={user?.id}
+                  name={user?.fullName ?? ""}
+                  hasAvatar={!!user?.avatarUrl}
+                  size={36}
+                />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                data-testid="menu-external-profile"
+                className="gap-2"
+                onSelect={() => setProfileOpen(true)}
+              >
+                <User className="h-4 w-4" />
+                {t.external.profile}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                data-testid="button-external-signout"
+                className="gap-2"
+                onSelect={() => signOut()}
+              >
+                <LogOut className="h-4 w-4" />
+                {t.external.signOut}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </header>
 
       <main className="relative z-10 flex-1 overflow-y-auto pb-10">
         <div className="max-w-5xl mx-auto w-full p-4 md:p-6">{children}</div>
       </main>
+
+      <ExternalProfileModal open={profileOpen} onOpenChange={setProfileOpen} />
     </div>
   );
 }

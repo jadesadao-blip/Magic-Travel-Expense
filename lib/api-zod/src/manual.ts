@@ -153,6 +153,12 @@ export const ExternalTripListItem = zod.object({
   baseCurrency: zod.string(),
   plannedTotal: zod.number(),
   actualTotalLak: zod.number(),
+  // Cash the traveller brought, stored as a LAK-equivalent (divide by baseRate
+  // to show it in the trip's base currency). Null when never set.
+  totalCash: zod.number().nullable(),
+  // LAK per 1 unit of the trip's base currency. Null when the base currency is
+  // LAK or no matching rate is configured; callers then treat amounts as LAK.
+  baseRate: zod.number().nullable(),
   expenseCount: zod.number(),
   currencyTotals: zod.array(ExternalCurrencyTotal),
   // Caller's permission on this plan and whether they own it. Lets a shared
@@ -215,6 +221,11 @@ export const GetExternalTripResponse = zod.object({
     baseCurrency: zod.string(),
     exchangeRates: zod.array(ExternalExchangeRate),
     totalCash: zod.number().nullable(),
+    // Trip owner (the traveller) — shown in the detail header. ownerAvatarUrl is
+    // the object-storage path; clients load it via GET /users/:id/avatar.
+    ownerId: zod.number(),
+    ownerName: zod.string(),
+    ownerAvatarUrl: zod.string().nullable(),
     // Caller's permission on this plan; the UI gates edit controls on it.
     permission: ExternalSharePermission,
     isOwner: zod.boolean(),

@@ -40,6 +40,16 @@ export function getFlagEmoji(code: string): string {
 }
 
 /**
+ * Build a country flag IMAGE url (flagcdn) from an ISO 3166-1 alpha-2 code.
+ * Unlike Unicode flag emoji — which fall back to plain letters (e.g. "SG") on
+ * Windows and some Android builds — a hosted PNG renders consistently.
+ * `width` is the CDN asset width; render smaller for a crisp result.
+ */
+export function getFlagImageUrl(code: string, width = 40): string {
+  return `https://flagcdn.com/w${width}/${code.toLowerCase()}.png`;
+}
+
+/**
  * Resolve a stored destination value (always the canonical Lao `label`) to the
  * label shown in the active locale. Unknown / free-text values pass through
  * unchanged so we never hide custom destinations.

@@ -503,7 +503,12 @@ vi.mock("@workspace/db", () => {
     ]),
 
     budgetCategoriesTable: {},
-    usersTable: makeTable("usersTable", ["id", "department"]),
+    usersTable: makeTable("usersTable", [
+      "id",
+      "department",
+      "fullName",
+      "avatarUrl",
+    ]),
     tripTemplatesTable: {},
     employeeLevelsTable: {},
     masterCategoriesTable: {},

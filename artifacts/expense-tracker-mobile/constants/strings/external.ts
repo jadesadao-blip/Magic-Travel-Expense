@@ -173,6 +173,22 @@ export const externalLo = {
   totalCashHint: "ເງິນສົດທັງໝົດທີ່ນຳໄປ (ທຽບເທົ່າ ₭)",
   totalCashDisplay: "ເງິນທີ່ເອົາໄປ",
 
+  // Trip card money rows (base currency, with ≈ Kip line)
+  cardSpent: "ໃຊ້ໄປ",
+  cardRemaining: "ຍັງເຫຼືອ",
+  pctLeft: (pct: number) => `ເຫຼືອ ${pct}%`,
+
+  // Detail header + profile
+  travellerLabel: "ຜູ້ເດີນທາງ",
+  sharedWith: "ແບ່ງປັນກັບ",
+  profile: "ໂປຣໄຟລ໌",
+  profileTitle: "ແກ້ໄຂໂປຣໄຟລ໌",
+  displayNameLabel: "ຊື່ທີ່ສະແດງ",
+  changePhoto: "ປ່ຽນຮູບ",
+  profileNameRequired: "ກະລຸນາໃສ່ຊື່",
+  profileSaveSuccess: "ບັນທຶກໂປຣໄຟລ໌ສຳເລັດ",
+  profileSaveFail: "ບັນທຶກໂປຣໄຟລ໌ບໍ່ສຳເລັດ",
+
   // Time-of-day slots
   slotLabel: "ຊ່ວງເວລາ",
   slotMorning: "ເຊົ້າ",
@@ -406,6 +422,22 @@ export const externalEn: ExternalStrings = {
   totalCashPlaceholder: "0",
   totalCashHint: "Total cash you're bringing (Kip ₭ equivalent)",
   totalCashDisplay: "Cash brought",
+
+  // Trip card money rows (base currency, with ≈ Kip line)
+  cardSpent: "Spent",
+  cardRemaining: "Remaining",
+  pctLeft: (pct: number) => `${pct}% left`,
+
+  // Detail header + profile
+  travellerLabel: "Traveller",
+  sharedWith: "Shared with",
+  profile: "Profile",
+  profileTitle: "Edit profile",
+  displayNameLabel: "Display name",
+  changePhoto: "Change photo",
+  profileNameRequired: "Please enter a name",
+  profileSaveSuccess: "Profile saved",
+  profileSaveFail: "Could not save profile",
 
   // Time-of-day slots
   slotLabel: "Time of day",

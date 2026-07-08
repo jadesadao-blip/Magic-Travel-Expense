@@ -15,6 +15,7 @@ import React, { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Image,
   Modal,
   Platform,
   Pressable,
@@ -33,7 +34,8 @@ import { useColors } from "@/hooks/useColors";
 import { parseLocalDate } from "@/utils/date";
 import { useI18n } from "@/i18n";
 import { formatExternalExpenseType } from "@/utils/externalExpenseTypes";
-import { getDestinationEmoji } from "@/constants/destinations";
+import { getCountryCode, getFlagImageUrl } from "@/constants/destinations";
+import UserAvatar from "@/components/UserAvatar";
 
 function fmtLak(n: number): string {
   return `₭${Math.round(n).toLocaleString("en-US")}`;
@@ -604,11 +606,11 @@ export default function ExternalTripDetail() {
               {trip.destination ? (
                 <View style={s.metaRow}>
                   <Feather name="map-pin" size={13} color={colors.mutedForeground} />
-                  <Text style={s.metaText}>
-                    {getDestinationEmoji(trip.destination)
-                      ? `${getDestinationEmoji(trip.destination)} ${trip.destination}`
-                      : trip.destination}
-                  </Text>
+                  <Image
+                    source={{ uri: getFlagImageUrl(getCountryCode(trip.destination)) }}
+                    style={s.flag}
+                  />
+                  <Text style={s.metaText}>{trip.destination}</Text>
                 </View>
               ) : null}
               <View style={s.metaRow}>
@@ -618,6 +620,22 @@ export default function ExternalTripDetail() {
                 </Text>
               </View>
             </View>
+            {trip.ownerName ? (
+              <View style={s.travellerRow} testID="external-detail-traveller">
+                <UserAvatar
+                  userId={trip.ownerId}
+                  name={trip.ownerName}
+                  hasAvatar={!!trip.ownerAvatarUrl}
+                  size={32}
+                />
+                <View style={{ flex: 1 }}>
+                  <Text style={s.travellerLabel}>{t.travellerLabel}</Text>
+                  <Text style={s.travellerName} numberOfLines={1}>
+                    {trip.ownerName}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
           </View>
           <View style={{ gap: 8, alignItems: "flex-end" }}>
             {!canEdit && (
@@ -1202,6 +1220,29 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontFamily: "NotoSansLao_400Regular",
       fontSize: 12,
       color: colors.mutedForeground,
+    },
+    flag: {
+      width: 20,
+      height: 13,
+      borderRadius: 2,
+      backgroundColor: colors.muted,
+    },
+    travellerRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      marginTop: 12,
+    },
+    travellerLabel: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
+    },
+    travellerName: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 14,
+      color: colors.foreground,
+      marginTop: 1,
     },
     editRatesBtn: {
       flexDirection: "row",
