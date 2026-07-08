@@ -559,6 +559,33 @@ router.get(
       }
     }
 
+    // Batch-load the users who recorded each expense so the detail view can
+    // show "Recorded by" with an avatar. recordedByUserId is null on older rows.
+    const recorderIds = Array.from(
+      new Set(
+        expenseRows
+          .map((e) => e.recordedByUserId)
+          .filter((id): id is number => id != null),
+      ),
+    );
+    const recorderMap = new Map<
+      number,
+      { fullName: string; avatarUrl: string | null }
+    >();
+    if (recorderIds.length > 0) {
+      const recorders = await db
+        .select({
+          id: usersTable.id,
+          fullName: usersTable.fullName,
+          avatarUrl: usersTable.avatarUrl,
+        })
+        .from(usersTable)
+        .where(inArray(usersTable.id, recorderIds));
+      for (const r of recorders) {
+        recorderMap.set(r.id, { fullName: r.fullName, avatarUrl: r.avatarUrl });
+      }
+    }
+
     const activityName = new Map<number, string>();
     for (const a of activities) activityName.set(a.id, a.name);
 
@@ -596,6 +623,19 @@ router.get(
         dayNumber: e.dayNumber ?? null,
         timeSlot: (e.timeSlot as "morning" | "noon" | "night" | null) ?? null,
         attachments: attMap.get(e.id) ?? [],
+        recordedBy: e.recordedBy ?? null,
+        recordedByUser:
+          e.recordedByUserId != null
+            ? {
+                userId: e.recordedByUserId,
+                name:
+                  recorderMap.get(e.recordedByUserId)?.fullName ??
+                  e.recordedBy ??
+                  null,
+                avatarUrl:
+                  recorderMap.get(e.recordedByUserId)?.avatarUrl ?? null,
+              }
+            : null,
       };
     });
 

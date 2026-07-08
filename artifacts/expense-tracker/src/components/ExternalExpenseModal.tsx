@@ -31,6 +31,8 @@ import { useI18n } from "@/i18n";
 import { externalExpenseTypeKey } from "@/lib/externalExpenseTypes";
 import {
   getCurrencySymbol,
+  formatAmountInput,
+  parseAmountInput,
   TIME_SLOTS,
   type TimeSlot,
 } from "@workspace/currency";
@@ -507,9 +509,9 @@ export default function ExternalExpenseModal({
               <Input
                 id="ext-amount"
                 data-testid="input-external-amount"
-                value={amountPaid}
+                value={formatAmountInput(amountPaid)}
                 onChange={(e) =>
-                  setAmountPaid(e.target.value.replace(/[^0-9.]/g, ""))
+                  setAmountPaid(parseAmountInput(e.target.value))
                 }
                 inputMode="decimal"
                 placeholder="0"

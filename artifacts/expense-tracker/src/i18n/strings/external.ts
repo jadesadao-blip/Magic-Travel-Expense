@@ -230,6 +230,11 @@ export const externalLo = {
   noAttachment: "ບໍ່ມີໄຟລ໌ແນບ",
   openFile: "ເປີດໄຟລ໌",
   closeLabel: "ປິດ",
+  detailsLabel: "ລາຍລະອຽດ",
+  recordedByLabel: "ບັນທຶກໂດຍ",
+  sectionOverview: "ຂໍ້ມູນລວມ",
+  sectionAmount: "ຈຳນວນ",
+  sectionAttachments: "ໄຟລ໌ແນບ",
 
   // Dismissable nudges
   nudgeDaySlot: "ເລືອກມື້ ແລະ ຊ່ວງເວລາ ເພື່ອຈັດລຽງລາຍຈ່າຍໃຫ້ເປັນລະບຽບ",
@@ -507,6 +512,11 @@ export const externalEn: ExternalStrings = {
   noAttachment: "No attachment",
   openFile: "Open file",
   closeLabel: "Close",
+  detailsLabel: "Details",
+  recordedByLabel: "Recorded by",
+  sectionOverview: "Overview",
+  sectionAmount: "Amount",
+  sectionAttachments: "Attachments",
 
   // Dismissable nudges
   nudgeDaySlot: "Pick a day and time of day to keep expenses tidy",

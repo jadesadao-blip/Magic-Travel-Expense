@@ -42,6 +42,8 @@ import {
   getCurrencySymbol,
   TIME_SLOTS,
   type TimeSlot,
+  formatAmountInput,
+  parseAmountInput,
 } from "@workspace/currency";
 
 const CURRENCY_OPTIONS = [
@@ -639,8 +641,8 @@ export function ExternalExpenseSheet({
                 <Text style={s.label}>{t.amountLabel}</Text>
                 <TextInput
                   style={s.input}
-                  value={amountPaid}
-                  onChangeText={(v) => setAmountPaid(v.replace(/[^0-9.]/g, ""))}
+                  value={formatAmountInput(amountPaid)}
+                  onChangeText={(v) => setAmountPaid(parseAmountInput(v))}
                   placeholder="0"
                   placeholderTextColor={colors.mutedForeground}
                   keyboardType="decimal-pad"

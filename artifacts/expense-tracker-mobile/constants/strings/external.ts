@@ -215,6 +215,11 @@ export const externalLo = {
   attachedFile: "ໄຟລ໌ແນບ",
   noAttachment: "ບໍ່ມີໄຟລ໌ແນບ",
   openFile: "ເປີດໄຟລ໌",
+  detailsLabel: "ລາຍລະອຽດ",
+  recordedByLabel: "ບັນທຶກໂດຍ",
+  sectionOverview: "ຂໍ້ມູນລວມ",
+  sectionAmount: "ຈຳນວນ",
+  sectionAttachments: "ໄຟລ໌ແນບ",
 
   // Budget currency (create form)
   budgetCurrencyLabel: "ສະກຸນເງິນຂອງງົບປະມານ",
@@ -465,6 +470,11 @@ export const externalEn: ExternalStrings = {
   attachedFile: "Attachment",
   noAttachment: "No attachment",
   openFile: "Open file",
+  detailsLabel: "Details",
+  recordedByLabel: "Recorded by",
+  sectionOverview: "Overview",
+  sectionAmount: "Amount",
+  sectionAttachments: "Attachments",
 
   // Budget currency (create form)
   budgetCurrencyLabel: "Budget currency",

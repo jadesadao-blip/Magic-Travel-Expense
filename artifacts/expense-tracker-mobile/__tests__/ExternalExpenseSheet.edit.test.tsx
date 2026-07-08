@@ -129,6 +129,8 @@ const existingExpense: ExternalExpense = {
   dayNumber: null,
   timeSlot: null,
   attachments: [],
+  recordedBy: null,
+  recordedByUser: null,
 };
 
 const expenseWithAttachments: ExternalExpense = {
@@ -275,7 +277,7 @@ describe("ExternalExpenseSheet — edit", () => {
     const tree = renderSheet();
 
     expect(valueOf(tree, "external-input-category")).toBe("Lodging");
-    expect(valueOf(tree, "external-input-amount")).toBe("5000");
+    expect(valueOf(tree, "external-input-amount")).toBe("5,000");
     expect(valueOf(tree, "external-input-rate")).toBe("600");
     // 5000 THB × 600 = 3,000,000 kip
     expect(totalText(tree)).toContain("3,000,000");
@@ -529,7 +531,7 @@ describe("ExternalExpenseSheet — edit", () => {
     // …but the scan step must have been entirely skipped.
     expect(mockScanReceipt).not.toHaveBeenCalled();
     // The form fields must be unchanged (not overwritten by the would-be scan).
-    expect(valueOf(tree, "external-input-amount")).toBe("5000");
+    expect(valueOf(tree, "external-input-amount")).toBe("5,000");
     expect(valueOf(tree, "external-input-rate")).toBe("600");
   });
 
@@ -589,7 +591,7 @@ describe("ExternalExpenseSheet — edit", () => {
     // …but scanReceipt must never have been called, regardless of wasEmpty.
     expect(mockScanReceipt).not.toHaveBeenCalled();
     // Form fields must be unchanged (no phantom scan overwrote them).
-    expect(valueOf(tree, "external-input-amount")).toBe("5000");
+    expect(valueOf(tree, "external-input-amount")).toBe("5,000");
     expect(valueOf(tree, "external-input-rate")).toBe("600");
   });
 });
@@ -762,7 +764,7 @@ describe("ExternalExpenseSheet — edit receipt upload/scan failures", () => {
     expect(mockShowAlert).toHaveBeenCalledWith(t.scanFailed);
     // …but the pre-filled fields are NOT overwritten by scan results…
     expect(valueOf(tree, "external-input-category")).toBe("Lodging");
-    expect(valueOf(tree, "external-input-amount")).toBe("5000");
+    expect(valueOf(tree, "external-input-amount")).toBe("5,000");
     // …and the scanning state is cleared so Save is usable again.
     expect(saveDisabled(tree)).toBe(false);
   });

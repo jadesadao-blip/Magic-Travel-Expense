@@ -1160,14 +1160,15 @@ export default function ExternalTripDetail() {
               <DialogHeader>
                 <DialogTitle>{t.external.viewDetails}</DialogTitle>
               </DialogHeader>
-              <div className="space-y-4">
-                <div className="space-y-3 text-sm">
-                  <div className="flex items-start justify-between gap-4">
-                    <span className="text-muted-foreground shrink-0">
-                      {t.external.expenseTypeLabel}
-                    </span>
+              <div className="space-y-5">
+                {/* Overview — scannable tag chips for type, day and time of day */}
+                <div className="space-y-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    {t.external.sectionOverview}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
                     <span
-                      className="font-medium text-right"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-3 py-1 text-xs font-medium"
                       data-testid="detail-category"
                     >
                       {formatExternalExpenseType(
@@ -1175,75 +1176,144 @@ export default function ExternalTripDetail() {
                         viewingExpense.category,
                       )}
                     </span>
-                  </div>
-                  {viewingExpense.timeSlot && (
-                    <div className="flex items-start justify-between gap-4">
-                      <span className="text-muted-foreground shrink-0">
-                        {t.external.slotLabel}
-                      </span>
-                      <span
-                        className="font-medium text-right"
-                        data-testid="detail-slot"
-                      >
-                        {slotLabel(viewingExpense.timeSlot)}
-                      </span>
-                    </div>
-                  )}
-                  <div className="flex items-start justify-between gap-4">
-                    <span className="text-muted-foreground shrink-0">
-                      {t.external.detailDate}
-                    </span>
                     <span
-                      className="font-medium text-right"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-3 py-1 text-xs font-medium"
                       data-testid="detail-date"
                     >
-                      {fmtDate(viewingExpense.expenseDate)}
+                      <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
+                      {t.external.dayGroup(
+                        viewingExpense.dayNumber ??
+                          diffDays(
+                            viewingExpense.expenseDate.includes("T")
+                              ? viewingExpense.expenseDate.split("T")[0]
+                              : viewingExpense.expenseDate,
+                            trip.startDate,
+                          ) + 1,
+                        fmtDateShort(viewingExpense.expenseDate),
+                      )}
                     </span>
+                    {viewingExpense.timeSlot && (
+                      <span
+                        className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-3 py-1 text-xs font-medium"
+                        data-testid="detail-slot"
+                      >
+                        {viewingExpense.timeSlot === "morning" ? (
+                          <Sunrise className="h-3.5 w-3.5 text-muted-foreground" />
+                        ) : viewingExpense.timeSlot === "noon" ? (
+                          <Sun className="h-3.5 w-3.5 text-muted-foreground" />
+                        ) : (
+                          <Moon className="h-3.5 w-3.5 text-muted-foreground" />
+                        )}
+                        {slotLabel(viewingExpense.timeSlot)}
+                      </span>
+                    )}
                   </div>
                   {viewingExpense.activityName && (
-                    <div className="flex items-start justify-between gap-4">
-                      <span className="text-muted-foreground shrink-0">
+                    <div className="flex items-start justify-between gap-4 text-sm">
+                      <span className="shrink-0 text-muted-foreground">
                         {t.external.activityFieldLabel}
                       </span>
                       <span
-                        className="font-medium text-right"
+                        className="text-right font-medium"
                         data-testid="detail-activity"
                       >
                         {viewingExpense.activityName}
                       </span>
                     </div>
                   )}
-                  <div className="flex items-start justify-between gap-4">
-                    <span className="text-muted-foreground shrink-0">
-                      {t.external.detailAmount}
-                    </span>
-                    <span
-                      className="font-bold text-right"
-                      data-testid="detail-amount"
-                    >
-                      {viewingExpense.currency !== "LAK"
-                        ? `${fmtForeignAmount(viewingExpense.currency, viewingExpense.amountPaid)} · ${t.external.approxKip(Math.round(viewingExpense.amountLak).toLocaleString("en"))}`
-                        : fmtMoneyInline(viewingExpense.amountLak)}
-                    </span>
-                  </div>
                   {viewingExpense.remark && (
-                    <div className="flex items-start justify-between gap-4">
-                      <span className="text-muted-foreground shrink-0">
-                        {t.external.remarkLabel}
+                    <div className="flex items-start justify-between gap-4 text-sm">
+                      <span className="shrink-0 text-muted-foreground">
+                        {t.external.detailsLabel}
                       </span>
                       <span
-                        className="font-medium text-right"
+                        className="text-right font-medium"
                         data-testid="detail-remark"
                       >
                         {viewingExpense.remark}
                       </span>
                     </div>
                   )}
+                  {viewingExpense.recordedByUser && (
+                    <div
+                      className="flex items-center gap-2 pt-1"
+                      data-testid="detail-recorded-by"
+                    >
+                      <UserAvatar
+                        userId={viewingExpense.recordedByUser.userId}
+                        name={viewingExpense.recordedByUser.name ?? ""}
+                        hasAvatar={!!viewingExpense.recordedByUser.avatarUrl}
+                        size={28}
+                      />
+                      <div className="min-w-0 leading-tight">
+                        <p className="text-[11px] text-muted-foreground">
+                          {t.external.recordedByLabel}
+                        </p>
+                        <p className="truncate text-sm font-semibold">
+                          {viewingExpense.recordedByUser.name}
+                        </p>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
-                <div className="space-y-2">
-                  <p className="text-xs font-medium text-muted-foreground">
-                    {t.external.attachedFile}
+                {/* Amount — prominent, accent-coloured, with kip equivalent below */}
+                <div className="space-y-1 border-t border-border pt-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    {t.external.sectionAmount}
+                  </p>
+                  {viewingExpense.currency !== "LAK" ? (
+                    <>
+                      <p
+                        className="text-3xl font-bold text-primary"
+                        data-testid="detail-amount"
+                      >
+                        {fmtForeignAmount(
+                          viewingExpense.currency,
+                          viewingExpense.amountPaid,
+                        )}
+                      </p>
+                      <p className="text-sm text-muted-foreground">
+                        {t.external.approxKip(
+                          Math.round(viewingExpense.amountLak).toLocaleString(
+                            "en",
+                          ),
+                        )}
+                      </p>
+                    </>
+                  ) : showBase && baseRate ? (
+                    <>
+                      <p
+                        className="text-3xl font-bold text-primary"
+                        data-testid="detail-amount"
+                      >
+                        {fmtForeignAmount(
+                          trip.baseCurrency,
+                          viewingExpense.amountLak / baseRate,
+                        )}
+                      </p>
+                      <p className="text-sm text-muted-foreground">
+                        {t.external.approxKip(
+                          Math.round(viewingExpense.amountLak).toLocaleString(
+                            "en",
+                          ),
+                        )}
+                      </p>
+                    </>
+                  ) : (
+                    <p
+                      className="text-3xl font-bold text-primary"
+                      data-testid="detail-amount"
+                    >
+                      {fmtLak(viewingExpense.amountLak)}
+                    </p>
+                  )}
+                </div>
+
+                {/* Attachments — own section; click opens full size */}
+                <div className="space-y-2 border-t border-border pt-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    {t.external.sectionAttachments}
                   </p>
                   {viewingExpense.attachments.length > 0 ? (
                     <div className="flex flex-wrap gap-2">

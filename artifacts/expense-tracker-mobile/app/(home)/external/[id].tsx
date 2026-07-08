@@ -893,25 +893,54 @@ export default function ExternalTripDetail() {
                   </Pressable>
                 </View>
 
-                <View style={s.detailRow}>
-                  <Text style={s.detailLabel}>{t.expenseTypeLabel}</Text>
-                  <Text style={s.detailValue} testID="external-detail-category">
-                    {formatExternalExpenseType(t.expenseTypes, viewingExpense.category)}
-                  </Text>
-                </View>
-                {viewingExpense.timeSlot ? (
-                  <View style={s.detailRow}>
-                    <Text style={s.detailLabel}>{t.slotLabel}</Text>
-                    <Text style={s.detailValue}>
-                      {slotLabel(viewingExpense.timeSlot)}
+                {/* Overview — tag chips for type, day and time of day */}
+                <Text style={s.detailSectionLabel}>{t.sectionOverview}</Text>
+                <View style={s.detailChipRow}>
+                  <View style={s.detailChip}>
+                    <Text
+                      style={s.detailChipText}
+                      testID="external-detail-category"
+                    >
+                      {formatExternalExpenseType(t.expenseTypes, viewingExpense.category)}
                     </Text>
                   </View>
-                ) : null}
-                <View style={s.detailRow}>
-                  <Text style={s.detailLabel}>{t.detailDate}</Text>
-                  <Text style={s.detailValue} testID="external-detail-date">
-                    {fmtDate(viewingExpense.expenseDate)}
-                  </Text>
+                  <View style={s.detailChip}>
+                    <Feather
+                      name="calendar"
+                      size={12}
+                      color={colors.mutedForeground}
+                    />
+                    <Text style={s.detailChipText} testID="external-detail-date">
+                      {t.dayGroup(
+                        viewingExpense.dayNumber ??
+                          diffDays(
+                            viewingExpense.expenseDate.includes("T")
+                              ? viewingExpense.expenseDate.split("T")[0]
+                              : viewingExpense.expenseDate,
+                            trip.startDate,
+                          ) + 1,
+                        fmtDateShort(viewingExpense.expenseDate),
+                      )}
+                    </Text>
+                  </View>
+                  {viewingExpense.timeSlot ? (
+                    <View style={s.detailChip}>
+                      <Feather
+                        name={
+                          viewingExpense.timeSlot === "morning"
+                            ? "sunrise"
+                            : viewingExpense.timeSlot === "noon"
+                              ? "sun"
+                              : "moon"
+                        }
+                        size={12}
+                        color={colors.mutedForeground}
+                      />
+                      <Text style={s.detailChipText}>
+                        {slotLabel(viewingExpense.timeSlot)}
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
                 {viewingExpense.activityName ? (
                   <View style={s.detailRow}>
@@ -919,22 +948,60 @@ export default function ExternalTripDetail() {
                     <Text style={s.detailValue}>{viewingExpense.activityName}</Text>
                   </View>
                 ) : null}
-                <View style={s.detailRow}>
-                  <Text style={s.detailLabel}>{t.detailAmount}</Text>
-                  <Text style={s.detailValueStrong} testID="external-detail-amount">
-                    {viewingExpense.currency !== "LAK"
-                      ? `${fmtForeignAmount(viewingExpense.currency, viewingExpense.amountPaid)} · ${t.approxKip(Math.round(viewingExpense.amountLak).toLocaleString("en-US"))}`
-                      : fmtLak(viewingExpense.amountLak)}
-                  </Text>
-                </View>
                 {viewingExpense.remark ? (
                   <View style={s.detailRow}>
-                    <Text style={s.detailLabel}>{t.remarkLabel}</Text>
+                    <Text style={s.detailLabel}>{t.detailsLabel}</Text>
                     <Text style={s.detailValue}>{viewingExpense.remark}</Text>
                   </View>
                 ) : null}
+                {viewingExpense.recordedByUser ? (
+                  <View
+                    style={s.recordedRow}
+                    testID="external-detail-recorded-by"
+                  >
+                    <UserAvatar
+                      userId={viewingExpense.recordedByUser.userId}
+                      name={viewingExpense.recordedByUser.name ?? ""}
+                      hasAvatar={!!viewingExpense.recordedByUser.avatarUrl}
+                      size={28}
+                    />
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.recordedLabel}>{t.recordedByLabel}</Text>
+                      <Text style={s.recordedName} numberOfLines={1}>
+                        {viewingExpense.recordedByUser.name}
+                      </Text>
+                    </View>
+                  </View>
+                ) : null}
 
-                <Text style={s.detailAttachLabel}>{t.attachedFile}</Text>
+                {/* Amount — prominent, accent-coloured, kip below */}
+                <View style={s.detailAmountSection}>
+                  <Text style={s.detailSectionLabel}>{t.sectionAmount}</Text>
+                  <Text style={s.detailAmountBig} testID="external-detail-amount">
+                    {viewingExpense.currency !== "LAK"
+                      ? fmtForeignAmount(
+                          viewingExpense.currency,
+                          viewingExpense.amountPaid,
+                        )
+                      : showBase && baseRate
+                        ? fmtForeignAmount(
+                            trip.baseCurrency,
+                            viewingExpense.amountLak / baseRate,
+                          )
+                        : fmtLak(viewingExpense.amountLak)}
+                  </Text>
+                  {viewingExpense.currency !== "LAK" || (showBase && baseRate) ? (
+                    <Text style={s.detailAmountSub}>
+                      {t.approxKip(
+                        Math.round(viewingExpense.amountLak).toLocaleString(
+                          "en-US",
+                        ),
+                      )}
+                    </Text>
+                  ) : null}
+                </View>
+
+                <Text style={s.detailAttachLabel}>{t.sectionAttachments}</Text>
                 {viewingExpense.attachments.length > 0 ? (
                   <View style={s.detailAttachRow}>
                     {viewingExpense.attachments.map((a, i) => {
@@ -1606,12 +1673,81 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       flexShrink: 1,
       textAlign: "right",
     },
-    detailAttachLabel: {
+    detailSectionLabel: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 11,
+      letterSpacing: 0.5,
+      textTransform: "uppercase",
+      color: colors.mutedForeground,
+      marginBottom: 8,
+    },
+    detailChipRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+      marginBottom: 4,
+    },
+    detailChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.muted,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+    },
+    detailChipText: {
       fontFamily: "NotoSansLao_500Medium",
       fontSize: 12,
+      color: colors.foreground,
+    },
+    detailAmountSection: {
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      paddingTop: 14,
+      marginTop: 14,
+    },
+    detailAmountBig: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 28,
+      color: colors.primary,
+    },
+    detailAmountSub: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 13,
+      color: colors.mutedForeground,
+      marginTop: 2,
+    },
+    recordedRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      marginTop: 10,
+    },
+    recordedLabel: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 11,
+      color: colors.mutedForeground,
+    },
+    recordedName: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 14,
+      color: colors.foreground,
+      marginTop: 1,
+    },
+    detailAttachLabel: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 11,
+      letterSpacing: 0.5,
+      textTransform: "uppercase",
       color: colors.mutedForeground,
       marginTop: 14,
       marginBottom: 8,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      paddingTop: 14,
     },
     detailAttachRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     detailAttachThumb: {

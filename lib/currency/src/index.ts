@@ -121,3 +121,36 @@ export function getCurrencyOptions(
 /** Time-of-day slots for external expense recording. */
 export const TIME_SLOTS = ["morning", "noon", "night"] as const;
 export type TimeSlot = (typeof TIME_SLOTS)[number];
+
+/**
+ * Strip thousands separators (and any other non-numeric characters) from a
+ * display value, returning the raw numeric string suitable for storage and
+ * `parseFloat`. Keeps a single decimal point; collapses any extra dots.
+ */
+export function parseAmountInput(display: string): string {
+  const cleaned = (display ?? "").replace(/[^0-9.]/g, "");
+  const firstDot = cleaned.indexOf(".");
+  if (firstDot === -1) return cleaned;
+  return (
+    cleaned.slice(0, firstDot + 1) +
+    cleaned.slice(firstDot + 1).replace(/\./g, "")
+  );
+}
+
+/**
+ * Format a raw numeric string for display in an amount input, grouping the
+ * integer part with commas as the user types (e.g. "5000000" → "5,000,000").
+ * Preserves a trailing dot and decimal digits so typing "5000.5" stays intact.
+ * Works for all currencies; the caller stores/submits the raw value from
+ * `parseAmountInput`.
+ */
+export function formatAmountInput(raw: string): string {
+  const cleaned = parseAmountInput(raw);
+  if (cleaned === "") return "";
+  const firstDot = cleaned.indexOf(".");
+  const intDigits = firstDot === -1 ? cleaned : cleaned.slice(0, firstDot);
+  const decDigits = firstDot === -1 ? "" : cleaned.slice(firstDot + 1);
+  const intFormatted = intDigits.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  if (firstDot === -1) return intFormatted;
+  return `${intFormatted}.${decDigits}`;
+}

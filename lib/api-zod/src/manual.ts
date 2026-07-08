@@ -199,6 +199,16 @@ export const ExternalExpense = zod.object({
   dayNumber: zod.number().int().nullable(),
   timeSlot: ExternalTimeSlot.nullable(),
   attachments: zod.array(ExternalAttachment),
+  // Who logged this expense — surfaced as "Recorded by" (avatar + name) in the
+  // detail view. Null on older rows recorded before this was captured.
+  recordedBy: zod.string().nullable(),
+  recordedByUser: zod
+    .object({
+      userId: zod.number(),
+      name: zod.string().nullable(),
+      avatarUrl: zod.string().nullable().optional(),
+    })
+    .nullable(),
 });
 
 export const ExternalSummaryRow = zod.object({

@@ -161,6 +161,8 @@ function makeExpense(over: Partial<ExternalExpense>): ExternalExpense {
     dayNumber: null,
     timeSlot: null,
     attachments: [],
+    recordedBy: null,
+    recordedByUser: null,
   };
   return { ...base, ...over };
 }

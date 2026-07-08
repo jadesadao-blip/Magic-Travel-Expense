@@ -1037,6 +1037,14 @@ export interface ExternalExpense {
   /** @nullable */
   timeSlot: ExternalTimeSlot | null;
   attachments: ExternalAttachment[];
+  /** @nullable */
+  recordedBy: string | null;
+  /** @nullable */
+  recordedByUser: {
+    userId: number;
+    name: string | null;
+    avatarUrl?: string | null;
+  } | null;
 }
 
 export interface ExternalSummaryRow {
