@@ -12,7 +12,28 @@
  *   ✓ image fileType renders the receipt image, not the PDF button
  *   ✓ PDF fileType renders the open-file button instead of an <Image>
  *   ✓ pressing the button on web opens the blob in a new tab
+ *   ✓ pressing the button on native writes the PDF to cache and opens the OS
+ *     share sheet (expo-file-system/legacy + expo-sharing)
+ *   ✓ a native sharing failure surfaces the receipt-load error alert
  */
+
+const mockWriteAsStringAsync = jest.fn<Promise<void>, unknown[]>();
+const mockShareAsync = jest.fn<Promise<void>, unknown[]>();
+
+// The native branch loads expo-file-system/legacy + expo-sharing through this
+// helper (see utils/lazyNativeModules.ts). Mocking the helper — rather than the
+// raw modules — lets us exercise openPdfBlob's native path without a real
+// dynamic import(), which jest's CJS runtime cannot execute.
+jest.mock("@/utils/lazyNativeModules", () => ({
+  importFileSystem: async () => ({
+    cacheDirectory: "file:///cache/",
+    EncodingType: { Base64: "base64" },
+    writeAsStringAsync: (...args: unknown[]) => mockWriteAsStringAsync(...args),
+  }),
+  importSharing: async () => ({
+    shareAsync: (...args: unknown[]) => mockShareAsync(...args),
+  }),
+}));
 
 const mockBlob = { size: 3, type: "application/pdf" };
 let mockStorageResult: {
@@ -51,6 +72,7 @@ class FakeFileReader {
 import React from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { ReceiptViewerModal } from "../components/ReceiptViewerModal";
+import { showAlert } from "@/utils/alert";
 
 function render(fileType: string | null): ReactTestRenderer {
   let tree!: ReactTestRenderer;
@@ -126,6 +148,70 @@ describe("ReceiptViewerModal — PDF attachments", () => {
     } finally {
       g.URL.createObjectURL = originalCreate;
       g.URL.revokeObjectURL = originalRevoke;
+      Object.defineProperty(Platform, "OS", {
+        value: originalOS,
+        configurable: true,
+      });
+    }
+  });
+
+  it("writes the PDF to cache and opens the OS share sheet (native)", async () => {
+    const { Platform } = jest.requireActual<typeof import("react-native")>(
+      "react-native",
+    );
+    const originalOS = Platform.OS;
+    Object.defineProperty(Platform, "OS", { value: "ios", configurable: true });
+    mockWriteAsStringAsync.mockResolvedValue(undefined);
+    mockShareAsync.mockResolvedValue(undefined);
+
+    try {
+      const tree = render("application/pdf");
+      const btn = tree.root.findByProps({ testID: "receipt-viewer-open-pdf" });
+      const onPress = btn.props.onPress as () => Promise<void>;
+      await act(async () => {
+        await onPress();
+      });
+
+      // base64 comes from the FakeFileReader dataUri ("...base64,QUJD").
+      expect(mockWriteAsStringAsync).toHaveBeenCalledTimes(1);
+      const [fileUri, base64, options] = mockWriteAsStringAsync.mock.calls[0];
+      expect(fileUri).toMatch(/^file:\/\/\/cache\/receipt-\d+\.pdf$/);
+      expect(base64).toBe("QUJD");
+      expect(options).toEqual({ encoding: "base64" });
+
+      expect(mockShareAsync).toHaveBeenCalledTimes(1);
+      expect(mockShareAsync).toHaveBeenCalledWith(fileUri, {
+        mimeType: "application/pdf",
+      });
+      expect(showAlert).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(Platform, "OS", {
+        value: originalOS,
+        configurable: true,
+      });
+    }
+  });
+
+  it("shows the receipt-load error alert when native sharing fails", async () => {
+    const { Platform } = jest.requireActual<typeof import("react-native")>(
+      "react-native",
+    );
+    const originalOS = Platform.OS;
+    Object.defineProperty(Platform, "OS", { value: "ios", configurable: true });
+    mockWriteAsStringAsync.mockResolvedValue(undefined);
+    mockShareAsync.mockRejectedValue(new Error("sharing unavailable"));
+
+    try {
+      const tree = render("application/pdf");
+      const btn = tree.root.findByProps({ testID: "receipt-viewer-open-pdf" });
+      const onPress = btn.props.onPress as () => Promise<void>;
+      await act(async () => {
+        await onPress();
+      });
+
+      expect(mockShareAsync).toHaveBeenCalledTimes(1);
+      expect(showAlert).toHaveBeenCalledTimes(1);
+    } finally {
       Object.defineProperty(Platform, "OS", {
         value: originalOS,
         configurable: true,

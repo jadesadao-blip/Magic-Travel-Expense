@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useI18n } from "@/i18n";
 import { showAlert } from "@/utils/alert";
+import { importFileSystem, importSharing } from "@/utils/lazyNativeModules";
 
 interface Props {
   objectPath: string | null;
@@ -38,8 +39,8 @@ async function openPdfBlob(blob: Blob, dataUri: string | null): Promise<void> {
   if (!dataUri) throw new Error("PDF data not ready");
   const base64 = dataUri.split(",")[1];
   if (!base64) throw new Error("PDF data not ready");
-  const FileSystem = await import("expo-file-system/legacy");
-  const Sharing = await import("expo-sharing");
+  const FileSystem = await importFileSystem();
+  const Sharing = await importSharing();
   const fileUri = `${FileSystem.cacheDirectory}receipt-${Date.now()}.pdf`;
   await FileSystem.writeAsStringAsync(fileUri, base64, {
     encoding: FileSystem.EncodingType.Base64,
