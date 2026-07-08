@@ -74,7 +74,21 @@ const INTER_LAO_FALLBACK: Array<{ interFamily: string; notoDir: string; notoFile
   { interFamily: "Inter_700Bold", notoDir: "700Bold", notoFile: "NotoSansLao_700Bold", weight: 700 },
 ];
 
-/** The full stylesheet text: one `@font-face` per weight for Noto Sans Lao + Inter. */
+/**
+ * Icon font. `@expo/vector-icons` registers each icon set under its own CSS
+ * `font-family` (this app only uses `Feather`, whose family name is literally
+ * `"Feather"`). On the sandboxed web preview expo-font's runtime loader is
+ * unreliable — same problem as the text fonts — so icons render as tofu boxes
+ * (□) unless we declare the `@font-face` ourselves. Version-matched to the
+ * installed `@expo/vector-icons` so the glyph map matches the TTF; `font-display`
+ * is `block` so an icon shows nothing (not a tofu box) during the brief load.
+ */
+const VECTOR_ICONS_VERSION = "15.1.1";
+const ICON_FACE_CSS =
+  `@font-face{font-family:"Feather";font-style:normal;font-weight:normal;font-display:block;` +
+  `src:url("${CDN.replace("/@expo-google-fonts", "")}/@expo/vector-icons@${VECTOR_ICONS_VERSION}/build/vendor/react-native-vector-icons/Fonts/Feather.ttf") format("truetype");}`;
+
+/** The full stylesheet text: one `@font-face` per weight for Noto Sans Lao + Inter, plus icon fonts. */
 export const FONT_FACE_CSS = [
   ...NOTO_WEIGHTS.map(faceRule("noto-sans-lao", NOTO_VERSION)),
   ...INTER_WEIGHTS.map(faceRule("inter", INTER_VERSION, LATIN_UNICODE_RANGE)),
@@ -83,6 +97,7 @@ export const FONT_FACE_CSS = [
     ({ interFamily, notoDir, notoFile, weight }) =>
       `@font-face{font-family:"${interFamily}";font-style:normal;font-weight:${weight};font-display:swap;unicode-range:${LAO_UNICODE_RANGE};src:url("${CDN}/noto-sans-lao@${NOTO_VERSION}/${notoDir}/${notoFile}.ttf") format("truetype");}`,
   ),
+  ICON_FACE_CSS,
 ].join("");
 
 const STYLE_ELEMENT_ID = "app-web-font-faces";

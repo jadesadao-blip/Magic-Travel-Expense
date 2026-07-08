@@ -1,0 +1,46 @@
+---
+name: Expo web icon font + global default font
+description: Why @expo/vector-icons render as tofu and unstyled Text renders serif on the web preview, and how the fix is applied/verified.
+---
+
+# Feather icons tofu on web
+
+`constants/webFonts.ts` injects `@font-face` rules for the sandboxed web preview
+(expo-font's runtime FontFace loader is unreliable inside the iframe). It only
+covered the text families (Noto Sans Lao + Inter), so every `@expo/vector-icons`
+**Feather** glyph rendered as a tofu box (□) on web — the `Feather` face was
+never declared.
+
+**Fix:** add a `@font-face` with `font-family:"Feather"` (the literal RN-web
+family name for the Feather set) pointing at the version-matched TTF on jsDelivr
+(`@expo/vector-icons@<installed version>/build/vendor/react-native-vector-icons/Fonts/Feather.ttf`),
+`font-display:block` so icons stay blank (not tofu) during the brief load.
+**Why:** keep `VECTOR_ICONS_VERSION` in lockstep with the installed package so the
+glyph map matches the TTF.
+
+# Unstyled Text renders serif — web only
+
+React Native does **not** cascade `fontFamily` like CSS. A `<Text>` with no
+explicit family (or a `style` that omits `fontFamily`) falls back to the platform
+default — which on **web** is a serif (Times). On native the default is already a
+sans-serif, so there is no serif bug there.
+
+**Fix:** `constants/defaultFont.ts` monkey-patches `RNText`/`RNTextInput`'s
+`.render` to prepend `{fontFamily: "NotoSansLao_400Regular"}` *behind* the
+component's own style (explicit fonts still win). Installed at module load in
+`app/_layout.tsx` **only when `Platform.OS === "web"`**.
+**Why web-only:** patching Text on native overrides nested weight inheritance for
+no benefit (native isn't serif). Guarding on web also makes it a no-op in jest.
+**How to verify:** headless chromium against raw Metro `http://localhost:8099/`
+(login screen has Lao text, no auth needed); use canvas `measureText` to prove
+Lao composes to a non-serif width, and read `document.getElementById("app-web-font-faces").textContent`
+for the injected faces (`document.fonts.check('16px "Feather"')` alone gives
+false positives).
+
+# Metro CI mode does not hot-reload
+
+The expo workflow runs Metro with `CI=true` → "reloads are disabled". Editing
+`constants/webFonts.ts` (or anything bundled) does **not** take effect on a fresh
+page load — Metro serves the bundle it built at startup. You must **restart the
+expo workflow** to rebundle. Symptom of stale bundle in the font diagnostic:
+`fontFacesCount` unchanged and the new `@font-face` missing from the injected CSS.

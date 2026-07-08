@@ -27,13 +27,22 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AnimatedSplash } from "@/components/AnimatedSplash";
 import { LanguageProvider } from "@/i18n";
 import { injectWebFonts } from "@/constants/webFonts";
+import { installDefaultFont } from "@/constants/defaultFont";
 
 // On web, the dev-server HTML shell does NOT run `app/+html.tsx`, and expo-font's
 // runtime FontFace loader is unreliable in a sandboxed iframe — so Lao text
 // falls back to a system serif. Inject the real @font-face rules at module load
 // so the browser has Noto Sans Lao + Inter regardless. No-op on native.
+//
+// React Native also does not cascade fontFamily the way CSS does: a <Text> with
+// no explicit family renders in the platform default — which on web is a serif.
+// Install a global default (Noto Sans Lao, which also covers Latin) so nothing
+// falls back to serif; explicit per-component fonts still win. Web-only: native's
+// default font is already a sans-serif, and patching Text there would override
+// nested weight inheritance for no benefit.
 if (Platform.OS === "web") {
   injectWebFonts();
+  installDefaultFont();
 }
 
 /**

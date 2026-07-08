@@ -364,6 +364,9 @@ export default function ExternalTripDetail() {
   const overallPct = planBaseline > 0
     ? Math.min(Math.round((summary.actualTotal / planBaseline) * 100), 100)
     : 0;
+  // Percentage of the cash brought that is still unspent, mirroring the list
+  // card's "N% left". Null when there is no baseline to divide by.
+  const pctLeft = planBaseline > 0 ? Math.round((remaining / planBaseline) * 100) : null;
 
   const canEdit = trip.permission !== "VIEW";
   const isOwner = trip.isOwner;
@@ -690,20 +693,29 @@ export default function ExternalTripDetail() {
           </View>
         )}
 
-        {/* Overall budget bar */}
+        {/* Overall budget summary — cash brought / spent / remaining in the
+            trip's base currency (matching the list card), not "Planned ₭0". */}
         <View style={s.card}>
           <View style={s.summaryRow}>
             <View style={s.summaryCard}>
-              <Text style={s.summaryLabel}>{t.planned}</Text>
+              <Text style={s.summaryLabel}>{t.totalCashDisplay}</Text>
               <MoneyStacked lak={planBaseline} testID="external-planned-total" />
             </View>
             <View style={s.summaryCard}>
-              <Text style={s.summaryLabel}>{t.actual}</Text>
+              <Text style={s.summaryLabel}>{t.cardSpent}</Text>
               <MoneyStacked lak={summary.actualTotal} testID="external-actual-total" />
             </View>
             <View style={s.summaryCard}>
-              <Text style={s.summaryLabel}>{t.remaining}</Text>
+              <Text style={s.summaryLabel}>{t.cardRemaining}</Text>
               <MoneyStacked lak={remaining} testID="external-remaining-total" over={overallOver} />
+              {pctLeft != null && (
+                <Text
+                  style={[s.summaryPct, overallOver && { color: colors.destructive }]}
+                  testID="external-remaining-pct"
+                >
+                  {t.pctLeft(pctLeft)}
+                </Text>
+              )}
             </View>
           </View>
           {planBaseline > 0 && (
@@ -737,14 +749,19 @@ export default function ExternalTripDetail() {
                 ))}
             </View>
           )}
-          {trip.totalCash != null && trip.totalCash > 0 && (
-            <View style={s.totalCashRow}>
-              <Text style={s.muted}>{t.totalCashDisplay}</Text>
-              <Text style={s.totalCashValue} testID="text-total-cash">
-                {fmtMoneyInline(trip.totalCash)}
-              </Text>
-            </View>
-          )}
+          {/* Cash brought is already the primary figure above; only surface this
+              line when the recorded cash differs from that baseline (e.g. a plan
+              with activity budgets), so we don't repeat the same number twice. */}
+          {trip.totalCash != null &&
+            trip.totalCash > 0 &&
+            Math.round(trip.totalCash) !== Math.round(planBaseline) && (
+              <View style={s.totalCashRow}>
+                <Text style={s.muted}>{t.totalCashDisplay}</Text>
+                <Text style={s.totalCashValue} testID="text-total-cash">
+                  {fmtMoneyInline(trip.totalCash)}
+                </Text>
+              </View>
+            )}
         </View>
 
       {/* Expenses */}
@@ -1324,6 +1341,12 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontSize: 11,
       color: colors.mutedForeground,
       marginTop: 1,
+    },
+    summaryPct: {
+      fontFamily: "NotoSansLao_600SemiBold",
+      fontSize: 11,
+      color: colors.primary,
+      marginTop: 2,
     },
     budgetBarTrack: {
       height: 6,
