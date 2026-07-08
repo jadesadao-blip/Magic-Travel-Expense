@@ -8,6 +8,7 @@
  *   magic.finance@example.com     — FINANCE
  *   magic.admin@example.com       — ADMIN
  *   magic.superadmin@example.com  — SUPER_ADMIN
+ *   magic.pending@example.com     — EMPLOYEE (dedicated pending-gate e2e user)
  * Password (all): Test@Magic123!
  *
  * Pass --reset to also reset the Clerk password on already-existing accounts,
@@ -62,6 +63,18 @@ const TEST_USERS = [
     lastName: "ພາຍນອກ",
     role: "EMPLOYEE" as const,
     department: "ບຸກຄົນພາຍນອກ",
+  },
+  {
+    // Dedicated user for the mobile pending-approval-gate e2e spec. Seeded with
+    // a COMPLETE profile (fullName + department) so it never trips the
+    // onboarding gate — the spec flips its status to PENDING/ACTIVE via the
+    // admin API at runtime to exercise the PendingApprovalGate. Kept separate
+    // from magic.employee so status toggling never corrupts other suites.
+    email: "magic.pending@example.com",
+    firstName: "ທົດສອບ",
+    lastName: "ລໍຖ້າອະນຸມັດ",
+    role: "EMPLOYEE" as const,
+    department: "HR and Administration",
   },
 ];
 
