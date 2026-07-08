@@ -317,4 +317,42 @@ describe("ExternalTripNew — foreign rate gate", () => {
       },
     });
   });
+
+  it("keeps LAK amounts unmultiplied and omits baseCurrency/exchangeRates", async () => {
+    // WHY THIS EXISTS
+    // ───────────────
+    // The complementary case to the foreign-rate happy path: when the traveler
+    // keeps the default LAK currency there is no conversion (rate = 1), so the
+    // amounts must pass through untouched and the payload must NOT carry a
+    // baseCurrency or exchangeRates. A future edit that always attached a rate,
+    // or applied a multiplier to LAK plans, would silently corrupt kip figures
+    // — this test fails loudly if that happens.
+    const tree = renderNew();
+
+    typeText(tree, "external-trip-name", "Vientiane Kip Trip");
+
+    // Leave the currency at its LAK default — no foreign rate field is shown.
+    // Total cash brought, entered directly in kip.
+    typeText(tree, "external-total-cash", "2500000");
+
+    await pressAsync(tree, "external-submit-trip");
+
+    expect(mockCreateTrip).toHaveBeenCalledTimes(1);
+    // Raw kip figure stored as-is (no × rate), and no currency/rate keys.
+    expect(mockCreateTrip).toHaveBeenCalledWith({
+      data: {
+        tripName: "Vientiane Kip Trip",
+        destination: null,
+        startDate: "2026-04-02",
+        endDate: "2026-04-02",
+        totalCash: 2_500_000,
+      },
+    });
+
+    const payload = mockCreateTrip.mock.calls[0][0] as {
+      data: Record<string, unknown>;
+    };
+    expect(payload.data.baseCurrency).toBeUndefined();
+    expect(payload.data.exchangeRates).toBeUndefined();
+  });
 });
