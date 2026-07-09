@@ -30,6 +30,11 @@ replaced by a single auto-derived "reserve remaining" figure.
 **Why:** the disbursement-tracking UI was unused/confusing; the reserve budget vs
 actual spend already carries the "how much cash to return" signal.
 
+**Retention reaffirmed:** a later dedicated "retire the vestigial storage" decision
+was made WITH the user — they chose to KEEP `advance_cash_records` +
+`trips.advance_amount` in place (no drop migration). Do not propose dropping them
+again without a fresh user decision. `/advances` dashboard stays (reserve-derived).
+
 **Test-mock gotcha:** api-server test files with multiple top-level `describe`
 blocks (e.g. `trip-status-history.test.ts`) each have their OWN `beforeEach`;
 any new mock-state field (e.g. `reserveCategories`) must be reset in EVERY one of
