@@ -370,10 +370,17 @@ export function autoAssignRooms(
   }
 
   // RULE 2: L1-L6 (and unknown level) share, grouped by gender, 2 per room.
+  // Females are grouped via the shared heuristic (explicit FEMALE gender, or a
+  // Ms/Mrs/Miss courtesy title when the gender field is unset) so two women are
+  // auto-paired into one shared room even when their gender was never recorded.
+  // An explicit MALE is never treated as female; anyone left (gender unset with
+  // a non-courtesy name) only shares with their own bucket.
   const sharedPeople = valid.filter(p => (p.levelNumber ?? 0) < 7);
+  const females = sharedPeople.filter(p => isFemaleParticipant(p.gender, p.userName));
   const males = sharedPeople.filter(p => p.gender === "MALE");
-  const females = sharedPeople.filter(p => p.gender === "FEMALE");
-  const unspecified = sharedPeople.filter(p => p.gender !== "MALE" && p.gender !== "FEMALE");
+  const unspecified = sharedPeople.filter(
+    p => !isFemaleParticipant(p.gender, p.userName) && p.gender !== "MALE",
+  );
   for (const group of [males, females, unspecified]) {
     for (let i = 0; i < group.length; i += 2) {
       const ids = group.slice(i, i + 2).map(p => p.id);

@@ -107,6 +107,40 @@ describe("autoAssignRooms — room assignment rules", () => {
     expect(rooms[0].roomOccupantIds).toEqual(["u1", "u2"]);
   });
 
+  it("pairs two Ms-titled women whose gender field is unset (courtesy-title fallback)", () => {
+    const participants = [
+      makeParticipant({ id: "f1", userName: "Ms Nunu Khodyotha", levelNumber: 2, gender: undefined }),
+      makeParticipant({ id: "f2", userName: "Ms Boutthida Saysitthideth", levelNumber: 4, gender: undefined }),
+    ];
+    const rooms = autoAssignRooms(participants, 2, "domestic");
+    expect(rooms).toHaveLength(1);
+    expect(rooms[0].roomType).toBe("shared");
+    expect(rooms[0].roomOccupantIds).toEqual(["f1", "f2"]);
+  });
+
+  it("pairs a FEMALE-gender woman with a Ms-titled unset-gender woman into one room", () => {
+    const participants = [
+      makeParticipant({ id: "f1", userName: "Ms Nunu", levelNumber: 2, gender: "FEMALE" }),
+      makeParticipant({ id: "f2", userName: "Ms Boutthida", levelNumber: 4, gender: undefined }),
+    ];
+    const rooms = autoAssignRooms(participants, 2, "domestic");
+    expect(rooms).toHaveLength(1);
+    expect(rooms[0].roomType).toBe("shared");
+    expect(rooms[0].roomOccupantIds).toEqual(["f1", "f2"]);
+  });
+
+  it("never treats an explicit MALE with a Ms-like name as female", () => {
+    const participants = [
+      makeParticipant({ id: "m1", userName: "Man1", levelNumber: 3, gender: "MALE" }),
+      makeParticipant({ id: "f1", userName: "Ms Woman", levelNumber: 3, gender: undefined }),
+    ];
+    const rooms = autoAssignRooms(participants, 2, "domestic");
+    // MALE and a courtesy-title female stay in separate rooms.
+    expect(rooms).toHaveLength(2);
+    expect(rooms.every((r) => r.roomOccupantIds?.length === 1)).toBe(true);
+    expect(rooms.map((r) => r.roomOccupantIds?.[0]).sort()).toEqual(["f1", "m1"]);
+  });
+
   it("treats a participant with a null level as a sharer (not private)", () => {
     const participants = [
       makeParticipant({ id: "x", userName: "Unknown", levelNumber: null, gender: "MALE" }),
