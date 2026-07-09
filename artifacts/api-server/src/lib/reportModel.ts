@@ -6,7 +6,6 @@ import {
   dailyExpensesTable,
   employeeLevelsTable,
   overseasAllowancesTable,
-  exchangeLogsTable,
   type Trip,
 } from "@workspace/db";
 import { eq, asc, and, isNull, inArray } from "drizzle-orm";
@@ -156,7 +155,7 @@ export async function buildTripReportModel(tripId: number): Promise<TripReportMo
   if (!tripRow) throw new Error("Trip not found");
   const { trip, ownerName } = tripRow;
 
-  const [categories, expenseRows, exchangeLogRows] = await Promise.all([
+  const [categories, expenseRows] = await Promise.all([
     db
       .select()
       .from(budgetCategoriesTable)
@@ -168,11 +167,6 @@ export async function buildTripReportModel(tripId: number): Promise<TripReportMo
       .leftJoin(budgetCategoriesTable, eq(dailyExpensesTable.categoryId, budgetCategoriesTable.id))
       .where(and(eq(dailyExpensesTable.tripId, tripId), isNull(dailyExpensesTable.deletedAt)))
       .orderBy(asc(dailyExpensesTable.expenseDate), asc(dailyExpensesTable.id)),
-    db
-      .select()
-      .from(exchangeLogsTable)
-      .where(eq(exchangeLogsTable.tripId, tripId))
-      .orderBy(asc(exchangeLogsTable.exchangeDate), asc(exchangeLogsTable.id)),
   ]);
 
   const convert = makeConverter(trip.exchangeRates ?? []);

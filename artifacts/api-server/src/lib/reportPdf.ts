@@ -139,13 +139,9 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   const notoFontBytes = fs.readFileSync(NOTO_SANS_LAO_PATH);
   const regularFont = await doc.embedFont(notoFontBytes, { subset: true });
   // Helvetica Bold is used only for hardcoded English labels and section headers.
+  // Every Lao-bearing string is drawn with the embedded Noto Sans Lao font
+  // (regular weight); Helvetica Bold is WinAnsi-only and throws on Lao code points.
   const boldFont = await doc.embedFont(StandardFonts.HelveticaBold);
-  // Helvetica (and every @pdf-lib standard font) is WinAnsi-only and throws on
-  // Lao code points. Any "bold" text that contains Lao must fall back to the
-  // embedded Noto Sans Lao font (regular weight) so it renders instead of
-  // crashing the whole export. Latin-only bold text keeps Helvetica Bold.
-  const laoRe = /[\u0E80-\u0EFF]/;
-  const boldFontFor = (t: string): PDFFont => (laoRe.test(t ?? "") ? regularFont : boldFont);
 
   const firstPage = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
   const pages: PDFPage[] = [firstPage];

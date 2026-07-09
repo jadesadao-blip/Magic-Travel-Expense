@@ -66,9 +66,6 @@ const EXPECTED_GRAND_BUDGET = CATEGORY_BUDGET_LAK + PER_DIEM_LAK; // 2,300,000
 const EXPECTED_GRAND_ACTUAL = NORMAL_EXPENSE_LAK + PER_DIEM_LAK; // 1,375,000
 const EXPECTED_GRAND_REMAINING = EXPECTED_GRAND_BUDGET - EXPECTED_GRAND_ACTUAL; // 925,000
 
-// Section VI expected: advance − normal expense only (malformed → 0).
-const EXPECTED_USD_BALANCE = USD_ADVANCE - NORMAL_EXPENSE_PAID; // 950
-
 const mockUserRows = [
   { id: 1, fullName: "Traveller T", employeeLevelId: 15, gender: "MALE" },
 ];
@@ -218,11 +215,6 @@ import { buildTripExcel } from "../lib/reportExcel";
 
 const PLAN_SHEET = "ແຜນງົບ & ສະສາງ";
 const TOTAL_LABEL = "ລວມທັງໝົດ";
-const LEDGER_LABEL = "ສະສາງກຸ້ມແຮ";
-const SUMMARY_LABEL = "ຍອດຄົງເຫຼືອ";
-const IN_SUFFIX = "ເຂົ້າ";
-const OUT_SUFFIX = "ອອກ";
-const BAL_SUFFIX = "ຍອດ";
 
 async function loadWorkbook(buf: Buffer): Promise<ExcelJS.Workbook> {
   const wb = new ExcelJS.Workbook();
@@ -230,34 +222,8 @@ async function loadWorkbook(buf: Buffer): Promise<ExcelJS.Workbook> {
   return wb;
 }
 
-interface CurrencyCols {
-  currency: string;
-  inCol: number;
-  outCol: number;
-  balCol: number;
-}
-
-function parseLedgerHeader(headerRow: ExcelJS.Row): Map<string, CurrencyCols> {
-  const map = new Map<string, CurrencyCols>();
-  headerRow.eachCell((cell, col) => {
-    const text = String(cell.value ?? "");
-    const spaceIdx = text.lastIndexOf(" ");
-    if (spaceIdx <= 0) return;
-    const currency = text.slice(0, spaceIdx);
-    const suffix = text.slice(spaceIdx + 1);
-    if (![IN_SUFFIX, OUT_SUFFIX, BAL_SUFFIX].includes(suffix)) return;
-    const entry =
-      map.get(currency) ?? { currency, inCol: 0, outCol: 0, balCol: 0 };
-    if (suffix === IN_SUFFIX) entry.inCol = col;
-    else if (suffix === OUT_SUFFIX) entry.outCol = col;
-    else entry.balCol = col;
-    map.set(currency, entry);
-  });
-  return map;
-}
-
 describe("buildTripExcel — malformed amountLak/amountPaid guard", () => {
-  it("grand-total and Section VI ledger stay finite when an expense has NaN/Infinity amounts", async () => {
+  it("grand-total stays finite when an expense has NaN/Infinity amounts", async () => {
     const buf = await buildTripExcel(1);
     const wb = await loadWorkbook(buf);
     const ws = wb.getWorksheet(PLAN_SHEET)!;

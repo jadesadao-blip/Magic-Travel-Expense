@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
-import { sql, eq, and, isNull } from "drizzle-orm";
+import { sql, eq, and, isNull, ne } from "drizzle-orm";
 import {
   db,
   tripsTable,
@@ -49,6 +49,7 @@ router.get(
       .where(
         and(
           sql`${tripsTable.ownerId} = ${userId} AND EXTRACT(YEAR FROM ${dailyExpensesTable.expenseDate}::date) = ${year}`,
+          ne(tripsTable.status, "DRAFT"),
           isNull(tripsTable.deletedAt),
           isNull(dailyExpensesTable.deletedAt),
         ),
@@ -72,6 +73,7 @@ router.get(
       .where(
         and(
           sql`${tripsTable.ownerId} = ${userId} AND EXTRACT(YEAR FROM ${dailyExpensesTable.expenseDate}::date) = ${year}`,
+          ne(tripsTable.status, "DRAFT"),
           isNull(tripsTable.deletedAt),
           isNull(dailyExpensesTable.deletedAt),
         ),
@@ -129,6 +131,7 @@ router.get(
       .where(
         and(
           sql`EXTRACT(YEAR FROM ${dailyExpensesTable.expenseDate}::date) = ${year}`,
+          ne(tripsTable.status, "DRAFT"),
           isNull(tripsTable.deletedAt),
           isNull(dailyExpensesTable.deletedAt),
         ),
@@ -148,9 +151,12 @@ router.get(
         budgetCategoriesTable,
         eq(dailyExpensesTable.categoryId, budgetCategoriesTable.id),
       )
+      .innerJoin(tripsTable, eq(dailyExpensesTable.tripId, tripsTable.id))
       .where(
         and(
           sql`EXTRACT(YEAR FROM ${dailyExpensesTable.expenseDate}::date) = ${year}`,
+          ne(tripsTable.status, "DRAFT"),
+          isNull(tripsTable.deletedAt),
           isNull(dailyExpensesTable.deletedAt),
         ),
       )

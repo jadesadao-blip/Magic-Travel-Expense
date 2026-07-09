@@ -294,7 +294,9 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
   sectionHeader("V", "ເງິນແຮ");
   const secV = getSection(5);
   if (secV && secV.rows.length > 0) {
-    secV.rows.forEach((r, i) => dataRow(i + 1, r.subItem || stripRoman(r.categoryName), r.budgetLak, r.actualLak));
+    secV.rows.forEach((r, i) =>
+      dataRow(i + 1, r.subItem || stripRoman(r.categoryName), r.currency, r.budgetNative, r.actualNative, r.budgetLak, r.actualLak),
+    );
   }
 
   // ── Total row ───────────────────────────────────────────────────────────────
