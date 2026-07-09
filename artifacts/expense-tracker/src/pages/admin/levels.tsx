@@ -89,7 +89,7 @@ async function deleteLevel(id: number): Promise<void> {
 
 // ── Draft types ───────────────────────────────────────────────────────────────
 
-type DraftRates = Record<number, { levelNumber: string; roomType: string }>;
+type DraftRates = Record<number, { levelName: string; levelNumber: string; roomType: string }>;
 
 interface NewLevelDraft {
   levelName: string;
@@ -184,16 +184,19 @@ export default function AdminLevels() {
     },
   });
 
-  const handleChange = (id: number, field: "levelNumber" | "roomType", value: string) => {
-    setDrafts((prev) => ({
-      ...prev,
-      [id]: {
-        levelNumber: field === "levelNumber" ? value : (prev[id]?.levelNumber ?? ""),
-        roomType: field === "roomType" ? value : (prev[id]?.roomType ?? ""),
-      },
-    }));
+  const handleChange = (id: number, field: "levelName" | "levelNumber" | "roomType", value: string) => {
+    setDrafts((prev) => {
+      const base = prev[id] ?? {
+        levelName: levels?.find((l) => l.id === id)?.levelName ?? "",
+        levelNumber: String(levels?.find((l) => l.id === id)?.levelNumber ?? ""),
+        roomType: levels?.find((l) => l.id === id)?.roomType ?? "",
+      };
+      return { ...prev, [id]: { ...base, [field]: value } };
+    });
   };
 
+  const getLevelName = (level: EmployeeLevel) =>
+    drafts[level.id]?.levelName ?? level.levelName;
   const getLevelNumber = (level: EmployeeLevel) =>
     drafts[level.id]?.levelNumber ?? String(level.levelNumber);
   const getRoomType = (level: EmployeeLevel) =>
@@ -203,6 +206,7 @@ export default function AdminLevels() {
     const d = drafts[level.id];
     if (!d) return false;
     return (
+      d.levelName !== level.levelName ||
       d.levelNumber !== String(level.levelNumber) ||
       d.roomType !== level.roomType
     );
@@ -210,13 +214,18 @@ export default function AdminLevels() {
 
   const handleSave = (level: EmployeeLevel) => {
     const d = drafts[level.id];
+    const levelName = (d?.levelName ?? level.levelName).trim();
     const levelNumber = parseInt(d?.levelNumber ?? String(level.levelNumber), 10);
     const roomType = d?.roomType ?? level.roomType;
+    if (!levelName) {
+      toast({ variant: "destructive", title: t.adminLevels.toast.missingName });
+      return;
+    }
     if (isNaN(levelNumber) || levelNumber < 0) {
       toast({ variant: "destructive", title: t.adminLevels.toast.invalidNumber });
       return;
     }
-    saveMutation.mutate({ id: level.id, levelName: level.levelName, levelNumber, roomType });
+    saveMutation.mutate({ id: level.id, levelName, levelNumber, roomType });
   };
 
   const handleCancel = (id: number) => {
@@ -422,7 +431,7 @@ export default function AdminLevels() {
 
             {!isLoading && !isError && levels && levels.length > 0 && (
               <div className="space-y-2">
-                <div className="hidden md:grid md:grid-cols-[140px_1fr_1fr_auto] gap-3 px-3 pb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide border-b border-border">
+                <div className="hidden md:grid md:grid-cols-[1.5fr_1fr_1fr_auto] gap-3 px-3 pb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide border-b border-border">
                   <span>{t.adminLevels.levelColumn}</span>
                   <span>{t.adminLevels.levelNumber}</span>
                   <span>{t.adminLevels.roomTypeLabel}</span>
@@ -437,9 +446,18 @@ export default function AdminLevels() {
                   return (
                     <div
                       key={level.id}
-                      className="grid grid-cols-1 md:grid-cols-[140px_1fr_1fr_auto] gap-2 md:gap-3 items-center p-3 rounded-xl border border-border bg-card/50"
+                      className="grid grid-cols-1 md:grid-cols-[1.5fr_1fr_1fr_auto] gap-2 md:gap-3 items-center p-3 rounded-xl border border-border bg-card/50"
                     >
-                      <span className="text-sm font-semibold">{level.levelName}</span>
+                      <div className="flex flex-col gap-0.5">
+                        <label className="text-[10px] text-muted-foreground md:hidden">{t.adminLevels.levelColumn}</label>
+                        <input
+                          type="text"
+                          value={getLevelName(level)}
+                          onChange={(e) => handleChange(level.id, "levelName", e.target.value)}
+                          disabled={saving || deleting}
+                          className="text-sm font-semibold bg-background border border-border rounded px-3 py-1.5 w-full focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
+                        />
+                      </div>
 
                       <div className="flex flex-col gap-0.5">
                         <label className="text-[10px] text-muted-foreground md:hidden">{t.adminLevels.levelNumber}</label>
