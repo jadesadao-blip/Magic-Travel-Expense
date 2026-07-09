@@ -270,7 +270,14 @@ vi.mock("@workspace/db", () => ({
             state.callSequence.push("insert:dailyExpensesTable");
             state.insertedPerDiem = vals;
           }
-          return Promise.resolve();
+          // addParticipantViewers chains .onConflictDoNothing() on the
+          // tripCollaborators insert; per-diem inserts await values() directly.
+          // Return a thenable that also carries onConflictDoNothing so both work.
+          const p = Promise.resolve() as Promise<void> & {
+            onConflictDoNothing: () => Promise<void>;
+          };
+          p.onConflictDoNothing = () => Promise.resolve();
+          return p;
         },
       };
     },

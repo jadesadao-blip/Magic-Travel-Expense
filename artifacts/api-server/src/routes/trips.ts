@@ -144,6 +144,35 @@ async function loadTripWithOwner(
   return row ?? null;
 }
 
+/**
+ * Grant VIEWER plan access to every participant that maps to a real user
+ * account. Called on trip create and whenever the roster changes on update.
+ * onConflictDoNothing makes this add-only: the owner's OWNER row and any
+ * manually granted EDITOR/VIEWER rows are never overwritten or downgraded.
+ */
+async function addParticipantViewers(
+  tripId: number,
+  participants:
+    | { userId?: number | null }[]
+    | null
+    | undefined,
+  ownerId: number,
+): Promise<void> {
+  if (!participants || participants.length === 0) return;
+  const userIds = [
+    ...new Set(
+      participants
+        .map((p) => p.userId)
+        .filter((id): id is number => id != null && id !== ownerId),
+    ),
+  ];
+  if (userIds.length === 0) return;
+  await db
+    .insert(tripCollaboratorsTable)
+    .values(userIds.map((userId) => ({ tripId, userId, role: "VIEWER" as const })))
+    .onConflictDoNothing();
+}
+
 // ── List-trips query param helpers ─────────────────────────────────────────
 
 const VALID_TRIP_STATUSES = ["DRAFT", "ACTIVE", "SUBMITTED", "APPROVED", "CLEARED", "REJECTED"];
@@ -356,6 +385,11 @@ router.post("/trips", requireAuth, async (req, res): Promise<void> => {
     .values({ tripId: trip.id, userId: req.appUser!.id, role: "OWNER" })
     .onConflictDoNothing();
 
+  // Travellers picked as participants automatically get VIEWER access to the
+  // plan (same mechanism as an invited collaborator). onConflictDoNothing keeps
+  // the owner's OWNER row and never downgrades an existing role.
+  await addParticipantViewers(trip.id, data.participants, req.appUser!.id);
+
   // Attachments uploaded on the flight/accommodation/visa category blocks at
   // plan creation. Populated below (keyed by the inserted budget row id) and
   // linked to the auto-generated pre-trip expenses once those are created.
@@ -497,10 +531,15 @@ router.get("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
   }
   const user = req.appUser!;
   const viewRole = await getTripRole(row.trip.id, user.id);
-  if (viewRole === null && !canSeeAllTrips(user)) {
+  if (viewRole === null && user.id !== row.trip.ownerId && !canSeeAllTrips(user)) {
     res.status(403).json({ error: "Forbidden" });
     return;
   }
+  // The trip owner always has OWNER rights even without an explicit
+  // trip_collaborators row; surface that in myRole so the client keeps full
+  // edit access rather than being forced read-only.
+  const effectiveRole =
+    viewRole ?? (user.id === row.trip.ownerId ? "OWNER" : null);
 
   const categories = await db
     .select()
@@ -591,7 +630,7 @@ router.get("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
         totalBudget,
         tripSpent.get(row.trip.id) ?? 0,
         serializedCategories,
-        viewRole,
+        effectiveRole,
       ),
     ),
   );
@@ -757,6 +796,13 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
       return;
     }
     throw err;
+  }
+
+  // Keep plan viewers in sync when the traveller roster changes: any newly
+  // added participant gets VIEWER access (add-only — existing OWNER/EDITOR rows
+  // are preserved and roster removals never strip a manually granted role).
+  if (newParticipants !== undefined) {
+    await addParticipantViewers(updated.id, newParticipants, updated.ownerId);
   }
 
   // When an already-activated trip's budget plan is edited, the per-diem
@@ -1199,7 +1245,8 @@ router.get(
       return;
     }
     const user = req.appUser!;
-    if (row.trip.ownerId !== user.id && !canSeeAllTrips(user)) {
+    const timelineRole = await getTripRole(row.trip.id, user.id);
+    if (timelineRole === null && user.id !== row.trip.ownerId && !canSeeAllTrips(user)) {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
@@ -1336,7 +1383,8 @@ router.get(
       return;
     }
     const user = req.appUser!;
-    if (row.trip.ownerId !== user.id && !canSeeAllTrips(user)) {
+    const summaryRole = await getTripRole(row.trip.id, user.id);
+    if (summaryRole === null && user.id !== row.trip.ownerId && !canSeeAllTrips(user)) {
       res.status(403).json({ error: "Forbidden" });
       return;
     }

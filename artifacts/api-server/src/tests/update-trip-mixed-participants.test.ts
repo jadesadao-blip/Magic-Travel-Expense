@@ -211,6 +211,20 @@ vi.mock("@workspace/db", () => ({
       };
     },
 
+    // addParticipantViewers grants participants VIEWER access via
+    // db.insert(tripCollaborators).values(...).onConflictDoNothing().
+    insert: function (_table: unknown) {
+      return {
+        values: function (_vals: Record<string, unknown>[]) {
+          return {
+            onConflictDoNothing: function () {
+              return Promise.resolve();
+            },
+          };
+        },
+      };
+    },
+
     transaction: async function (callback: (tx: unknown) => Promise<unknown>) {
       const self = this as any;
       const tx = {

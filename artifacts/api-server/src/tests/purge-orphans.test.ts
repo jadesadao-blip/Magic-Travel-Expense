@@ -99,6 +99,13 @@ vi.mock("../lib/auth", () => ({
 // "linked".
 vi.mock("drizzle-orm", () => ({
   eq: () => ({}),
+  // users.ts builds a synthetic-user filter with not(or(ilike(...))) at module
+  // load; the route under test never exercises it, so a no-op keeps app import
+  // from throwing when this suite mounts the router.
+  not: () => ({}),
+  or: () => ({}),
+  ilike: () => ({}),
+  sql: () => ({}),
   inArray: (_col: unknown, values: Array<string>) => {
     state.queriedPaths = values;
     return {};

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   useUpdateExpense,
   useDeleteExpense,
@@ -64,6 +64,7 @@ import {
   Eye,
   Shield,
   ZoomIn,
+  Clock,
 } from "lucide-react";
 
 const MAX_ATTACHMENTS = 5;
@@ -110,6 +111,25 @@ interface Props {
 
 function toDateInput(d: Date): string {
   return d.toISOString().split("T")[0];
+}
+
+/**
+ * Format an ISO timestamp (the row's system createdAt) as a human date + time.
+ * Shown in the detail view so a reviewer can see exactly when a row was saved.
+ */
+function formatRecordedAt(iso: string): string {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  const date = d.toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+  const time = d.toLocaleTimeString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return `${date} ${time}`;
 }
 
 function formatAmountDisplay(raw: string): string {
@@ -213,9 +233,20 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
   const [occupantsOpen, setOccupantsOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  // Clicking an expense always opens the read-only detail view first; the pencil
+  // button flips this to true to reveal the edit form (only when the caller can
+  // actually edit, i.e. readOnly is false).
+  const [editing, setEditing] = useState(false);
+
+  // Reset to detail view every time the modal (re)opens so a prior edit session
+  // never leaks into the next expense that is clicked.
+  useEffect(() => {
+    if (open) setEditing(false);
+  }, [open]);
 
   if (expense && expense.id !== lastExpenseId) {
     setLastExpenseId(expense.id);
+    setEditing(false);
     setDeleteConfirm(false);
     setMode(expense.isNoBill ? "nobill" : "scan");
     setCategoryId(expense.categoryId != null ? String(expense.categoryId) : "");
@@ -654,7 +685,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
     );
   }
 
-  if (readOnly) {
+  if (readOnly || !editing) {
     return (
       <Dialog open={open} onOpenChange={(o) => { if (!o) { setLightboxUrl(null); onOpenChange(false); } }}>
         <DialogContent
@@ -694,13 +725,24 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                   <div className="p-2.5 bg-[#E8FF00]/10 rounded-xl text-[#E8FF00] shrink-0">
                     <Eye className="w-5 h-5" />
                   </div>
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <DialogTitle className="text-base font-bold leading-tight text-white">
                       {t.modalEdit.detailTitle}
                     </DialogTitle>
                     <DialogDescription className="sr-only">{t.modalEdit.detailSrDesc}</DialogDescription>
                     <p className="text-xs text-white/40 mt-0.5">{t.modalEdit.readOnlyHint}</p>
                   </div>
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      onClick={() => setEditing(true)}
+                      data-testid="button-edit-expense"
+                      className="flex items-center gap-1.5 shrink-0 px-3 py-2 rounded-xl border border-[#E8FF00]/40 bg-[#E8FF00]/10 text-[#E8FF00] text-sm font-semibold hover:bg-[#E8FF00]/20 transition-all"
+                    >
+                      <Pencil className="w-4 h-4" />
+                      {t.modalEdit.editButton}
+                    </button>
+                  )}
                 </div>
               </DialogHeader>
 
@@ -888,6 +930,15 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
                   <span className="text-xs text-white/70">
                     {(expense as { recordedByUser?: { name: string | null } | null })?.recordedByUser?.name ?? expense?.recordedBy}
                   </span>
+                </div>
+              )}
+
+              {/* System record timestamp (date + time the row was saved) */}
+              {expense?.createdAt && (
+                <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl border border-white/10 bg-white/5">
+                  <Clock className="w-3.5 h-3.5 text-white/40 shrink-0" />
+                  <span className="text-xs text-white/50">{t.modalEdit.recordedAt}</span>
+                  <span className="text-xs text-white/70">{formatRecordedAt(expense.createdAt)}</span>
                 </div>
               )}
 

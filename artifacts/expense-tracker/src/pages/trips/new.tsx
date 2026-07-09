@@ -1081,14 +1081,18 @@ export default function TripNew() {
             attachments?: { fileType: string; fileUrl: string }[];
           };
         });
-      // Pre-trip supporting documents are captured at the block level; carry
-      // them on the block's first budget row so the server can link them to
-      // that row's auto-generated pre-trip ("already paid") expense.
+      // Pre-trip supporting documents are captured at the block level. Carry
+      // them on EVERY budget row of the block so the server links the doc to
+      // each person's auto-generated pre-trip ("already paid") expense — that
+      // way every traveller's row is marked "with receipt", not just the first.
       if (block.attachments && block.attachments.length > 0 && rows.length > 0) {
-        rows[0].attachments = block.attachments.map((a) => ({
+        const blockAttachments = block.attachments.map((a) => ({
           fileType: a.fileType,
           fileUrl: a.fileUrl,
         }));
+        for (const row of rows) {
+          row.attachments = blockAttachments.map((a) => ({ ...a }));
+        }
       }
       return rows;
     });

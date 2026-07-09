@@ -68,6 +68,7 @@ import {
   ChevronDown, ChevronUp, Clock, ArrowRight, LayoutTemplate,
   Download, FileSpreadsheet, Copy, Users2, UserPlus, UserMinus, Shield,
   CalendarDays, MapPin, Lock, FileX, Loader2, Wallet, RefreshCw,
+  Search,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { categoryLabel } from "@/lib/utils";
@@ -289,6 +290,7 @@ export default function TripDetail() {
   const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
   const [inviteRole, setInviteRole] = useState<"EDITOR" | "VIEWER">("VIEWER");
   const [inviteUserId, setInviteUserId] = useState<number | null>(null);
+  const [inviteSearch, setInviteSearch] = useState("");
 
   const { data: currentUserForSubCats } = useGetCurrentUser({
     query: { queryKey: getGetCurrentUserQueryKey() },
@@ -424,8 +426,15 @@ export default function TripDetail() {
   const invitableEmployees = useMemo(() => {
     const taken = new Set<number>(collaborators.map((c) => c.userId));
     if (trip?.ownerId != null) taken.add(trip.ownerId);
-    return employeeList.filter((e) => !taken.has(e.id));
-  }, [employeeList, collaborators, trip?.ownerId]);
+    const available = employeeList.filter((e) => !taken.has(e.id));
+    const q = inviteSearch.trim().toLowerCase();
+    if (!q) return available;
+    return available.filter((e) => {
+      const name = (e.fullName ?? "").toLowerCase();
+      const code = (e.employeeCode ?? "").toLowerCase();
+      return name.includes(q) || code.includes(q);
+    });
+  }, [employeeList, collaborators, trip?.ownerId, inviteSearch]);
 
   const {
     data: statusHistory = [],
@@ -2544,17 +2553,17 @@ export default function TripDetail() {
                                   {exp.currency !== "LAK" ? (
                                     planCurEff && planCurEff !== exp.currency ? (
                                       // Third-currency expense on a foreign-base
-                                      // trip (paid currency ≠ base ≠ LAK): show
-                                      // the base-currency equivalent as the
-                                      // headline so the row matches the totals,
-                                      // with the amount actually paid as small
-                                      // metadata and the kip equivalent below.
+                                      // trip (paid currency ≠ base ≠ LAK): lead
+                                      // with what was ACTUALLY paid (currency +
+                                      // amount) so the row reflects reality, with
+                                      // the base-currency and kip equivalents as
+                                      // small secondary lines for reconciliation.
                                       <>
-                                        <p className={`font-num font-bold text-sm tabular-nums leading-tight ${amountColor}`}>
-                                          {fmtFcy(lakToPlan(exp.amountLak), planCurEff)} {planCurEff}
-                                        </p>
-                                        <p data-testid={`expense-amount-paid-${exp.id}`} className="text-[11px] text-muted-foreground tabular-nums leading-tight">
+                                        <p data-testid={`expense-amount-paid-${exp.id}`} className={`font-num font-bold text-sm tabular-nums leading-tight ${amountColor}`}>
                                           {fmtFcy(exp.amountPaid, exp.currency)} {exp.currency}
+                                        </p>
+                                        <p className="text-[11px] text-muted-foreground tabular-nums leading-tight">
+                                          ≈ {fmtFcy(lakToPlan(exp.amountLak), planCurEff)} {planCurEff}
                                         </p>
                                         <p data-testid={`expense-amount-lak-${exp.id}`} className="text-[11px] text-muted-foreground tabular-nums leading-tight">
                                           ≈ {formatMoney(exp.amountLak)}
@@ -2766,7 +2775,7 @@ export default function TripDetail() {
       )}
 
       {/* ── Invite Collaborator Dialog ── */}
-      <Dialog open={inviteDialogOpen} onOpenChange={(o) => { setInviteDialogOpen(o); if (!o) { setInviteUserId(null); } }}>
+      <Dialog open={inviteDialogOpen} onOpenChange={(o) => { setInviteDialogOpen(o); if (!o) { setInviteUserId(null); setInviteSearch(""); } }}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -2778,6 +2787,16 @@ export default function TripDetail() {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-1">
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
+              <Input
+                value={inviteSearch}
+                onChange={(e) => setInviteSearch(e.target.value)}
+                placeholder={t.tripDetail.searchEmployee}
+                className="pl-8"
+                data-testid="input-invite-search"
+              />
+            </div>
             <Select
               value={inviteUserId != null ? String(inviteUserId) : undefined}
               onValueChange={(v) => setInviteUserId(Number(v))}
@@ -2788,7 +2807,7 @@ export default function TripDetail() {
               <SelectContent>
                 {invitableEmployees.length === 0 ? (
                   <div className="px-3 py-2 text-xs text-muted-foreground text-center">
-                    {t.tripDetail.noEmployeesToInvite}
+                    {inviteSearch.trim() ? t.tripDetail.noEmployeesMatch : t.tripDetail.noEmployeesToInvite}
                   </div>
                 ) : (
                   invitableEmployees.map((e) => (

@@ -10,7 +10,7 @@ import {
 import { toFiniteNumber } from "./tripData";
 import { ObjectNotFoundError, ObjectStorageService } from "./objectStorage";
 
-type Executor = Pick<typeof db, "select" | "insert" | "delete">;
+type Executor = Pick<typeof db, "select" | "insert" | "delete" | "update">;
 
 export type PreTripAttachmentInput = { fileType: string; fileUrl: string };
 
@@ -247,5 +247,15 @@ export async function linkPreTripAttachments(
 
   if (rows.length === 0) return 0;
   await executor.insert(attachmentsTable).values(rows);
+
+  // A pre-trip row that now carries a supporting document is a "with receipt"
+  // expense — flip isNoBill=false so the detail view's bill badge matches the
+  // card's "with receipt" indicator (which keys off attachment presence).
+  const linkedExpenseIds = [...new Set(rows.map((r) => r.expenseId))];
+  await executor
+    .update(dailyExpensesTable)
+    .set({ isNoBill: false })
+    .where(inArray(dailyExpensesTable.id, linkedExpenseIds));
+
   return rows.length;
 }

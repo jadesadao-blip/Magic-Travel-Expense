@@ -12,14 +12,18 @@ and become locked auto-generated pre-trip expenses.
 **Data flow (create-only):**
 - UI: attachments are captured at the **block level** (one upload zone per pre-trip block,
   gated by an `isPreTripCategory` prop), NOT per sub-item row.
-- Payload: the block's attachments are carried on the block's **first emitted budget row**
-  (`rows[0].attachments`) when flattening blocks → category rows.
+- Payload: the block's attachments are carried on **every emitted budget row** of that block
+  (each per-person row gets `attachments`), NOT just `rows[0]`. This is deliberate so that
+  ALL per-person auto pre-trip expense rows get marked "with receipt" when a doc is uploaded.
 - Server: category insert uses `INSERT ... RETURNING {id}`; the returned ids line up with
   the input categories **by index** (Postgres/drizzle preserve VALUES order in one insert).
   A `preTripAttachmentPlan` maps each budget row id → its attachments.
 - `linkPreTripAttachments(tripId, plan)` runs AFTER `generatePreTripExpenses`: each generated
   pre-trip expense carries its budget row id as `categoryId`, so attachments are joined to the
-  expense by `categoryId` and inserted into `attachmentsTable`.
+  expense by `categoryId` and inserted into `attachmentsTable`. It then flips
+  `daily_expenses.isNoBill = false` for **all** linked expense ids (single
+  `update(...).set({isNoBill:false}).where(inArray(id, linkedExpenseIds))`), so the locked
+  "already paid" rows render as "with receipt" not "no bill".
 
 **Why:** the pre-trip generator creates one expense per pre-trip budget row (categoryId = row id),
 so linking by categoryId is the reliable join. Block-level capture matches the task wording
