@@ -66,6 +66,11 @@ export default function ExternalTripsList() {
   const s = makeStyles(colors);
   const qc = useQueryClient();
 
+  // Match the internal trips list (tabs/index.tsx): the web preview shell needs
+  // a fixed top/bottom safe-area offset because RN-Web reports insets as 0.
+  const topPad = Platform.OS === "web" ? 67 : insets.top + 12;
+  const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
+
   const { data: trips, isLoading, isError, refetch } = useListExternalTrips();
   const { data: user } = useGetCurrentUser();
   const { mutateAsync: deleteTrip } = useDeleteTrip();
@@ -133,7 +138,7 @@ export default function ExternalTripsList() {
   }
 
   return (
-    <View style={[s.container, { paddingTop: insets.top + 12 }]}>
+    <View style={[s.container, { paddingTop: topPad }]}>
       <View style={s.headerRow}>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={s.title}>{t.listTitle}</Text>
@@ -193,7 +198,7 @@ export default function ExternalTripsList() {
         <FlatList
           data={trips}
           keyExtractor={(item) => String(item.id)}
-          contentContainerStyle={{ padding: 20, gap: 12, paddingBottom: 100 }}
+          contentContainerStyle={{ padding: 20, gap: 12, paddingBottom: bottomPad + 100 }}
           renderItem={({ item }) => (
             <Pressable
               style={({ pressed }) => [s.card, pressed && { opacity: 0.9 }]}

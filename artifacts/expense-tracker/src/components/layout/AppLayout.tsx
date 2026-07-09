@@ -113,9 +113,23 @@ function TopNavLayout({ children }: AppLayoutProps) {
         </div>
       </header>
 
-      {/* Mobile top bar - language toggle reachable without leaving the page */}
-      <div className="relative z-10 md:hidden flex items-center justify-end h-12 px-4 border-b bg-card">
+      {/* Mobile top bar - language toggle + settings/logout reachable without
+          leaving the page. Settings lives here so every role (incl. FINANCE,
+          whose 6 nav items overflow the 5-slot bottom bar) can always reach the
+          logout action on the settings page. */}
+      <div className="relative z-10 md:hidden flex items-center justify-end gap-1 h-12 px-4 border-b bg-card">
         <LanguageToggle />
+        <Link href="/settings">
+          <span
+            data-testid="nav-mobile-top-settings"
+            aria-label={t.nav.settings}
+            className={`flex items-center justify-center p-2 rounded-full transition-colors ${
+              location.startsWith("/settings") ? "bg-primary/10 text-primary" : "text-muted-foreground"
+            }`}
+          >
+            <SettingsIcon className="h-5 w-5" />
+          </span>
+        </Link>
       </div>
 
       {/* Main Content */}

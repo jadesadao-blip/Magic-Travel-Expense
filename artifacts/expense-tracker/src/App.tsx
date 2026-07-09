@@ -23,7 +23,6 @@ import TripsList from "@/pages/trips/list";
 import TripNew from "@/pages/trips/new";
 import TripDetail from "@/pages/trips/detail";
 import TripSummary from "@/pages/trips/summary";
-import NotFound from "@/pages/not-found";
 import AdminCategories from "@/pages/admin/categories";
 import AdminUsers from "@/pages/admin/users";
 import AdminLevels from "@/pages/admin/levels";
@@ -569,7 +568,12 @@ function EmployeeRoutes() {
                 <Route path="/admin/deleted" component={AdminDeletedRecords} />
                 <Route path="/admin/company-settings" component={AdminCompanySettings} />
                 <Route path="/admin/audit-trail" component={AdminAuditTrail} />
-                <Route component={NotFound} />
+                {/* Any unmatched internal path resolves to the dashboard so an
+                    authenticated user is never dropped on a dead 404 link
+                    (mirrors ExternalRoutes redirecting to /external). */}
+                <Route>
+                  <Redirect to="/dashboard" />
+                </Route>
               </Switch>
               </ErrorBoundary>
             </AppLayout>
