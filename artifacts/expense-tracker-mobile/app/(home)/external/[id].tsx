@@ -521,7 +521,7 @@ export default function ExternalTripDetail() {
           onPress={() => setViewingExpense(e)}
           testID={`external-expense-open-${e.id}`}
         >
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <View style={s.expenseTitleRow}>
               <View style={s.categoryTag}>
                 <Text style={s.categoryTagText} numberOfLines={1}>
@@ -603,7 +603,7 @@ export default function ExternalTripDetail() {
         contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: insets.bottom + 100 }}
       >
         <View style={s.titleRow}>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={s.tripName}>{trip.tripName}</Text>
             <View style={s.metaWrap}>
               {trip.destination ? (
@@ -631,7 +631,7 @@ export default function ExternalTripDetail() {
                   hasAvatar={!!trip.ownerAvatarUrl}
                   size={32}
                 />
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={s.travellerLabel}>{t.travellerLabel}</Text>
                   <Text style={s.travellerName} numberOfLines={1}>
                     {trip.ownerName}
@@ -965,7 +965,7 @@ export default function ExternalTripDetail() {
                       hasAvatar={!!viewingExpense.recordedByUser.avatarUrl}
                       size={28}
                     />
-                    <View style={{ flex: 1 }}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={s.recordedLabel}>{t.recordedByLabel}</Text>
                       <Text style={s.recordedName} numberOfLines={1}>
                         {viewingExpense.recordedByUser.name}
@@ -991,7 +991,7 @@ export default function ExternalTripDetail() {
                         : fmtLak(viewingExpense.amountLak)}
                   </Text>
                   {viewingExpense.currency !== "LAK" || (showBase && baseRate) ? (
-                    <Text style={s.detailAmountSub}>
+                    <Text style={s.detailAmountSub} testID="external-detail-amount-sub">
                       {t.approxKip(
                         Math.round(viewingExpense.amountLak).toLocaleString(
                           "en-US",
@@ -1111,7 +1111,7 @@ export default function ExternalTripDetail() {
           <View style={[s.modalSheet, { paddingBottom: insets.bottom + 16 }]}>
             {/* Header */}
             <View style={s.modalHeader}>
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={s.modalTitle}>{t.ratesTitle}</Text>
                 <Text style={s.modalSubtitle}>{t.ratesSubtitle}</Text>
               </View>

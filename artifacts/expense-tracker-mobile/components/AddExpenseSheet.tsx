@@ -550,7 +550,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
 
           <KeyboardAvoidingView
             behavior={Platform.OS === "ios" ? "padding" : undefined}
-            style={{ flex: 1 }}
+            style={{ flex: 1, minWidth: 0 }}
           >
             <ScrollView
               showsVerticalScrollIndicator={false}
@@ -868,7 +868,7 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
               keyboardType="decimal-pad"
             />
           </View>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={s.label}>{addExpense.currencyLabel}</Text>
             <View style={s.currencyPicker}>
               <Text style={s.currencyPickerText}>{currency}</Text>

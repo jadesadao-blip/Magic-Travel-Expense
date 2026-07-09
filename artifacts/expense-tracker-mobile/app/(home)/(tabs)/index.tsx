@@ -159,7 +159,7 @@ function TripCard({
       testID={`trip-card-${trip.id}`}
     >
       <View style={s.header}>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={s.tripName} numberOfLines={1}>{trip.tripName}</Text>
           {trip.destination ? (
             <Text style={s.destination} numberOfLines={1}>{trip.destination}</Text>
@@ -419,7 +419,7 @@ function DashboardHeader({
               <Text style={s.avatarInitials}>{initialsOf(name)}</Text>
             </View>
           )}
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={s.greeting}>{home.greeting}</Text>
             <Text style={s.name} numberOfLines={1}>{name || home.title}</Text>
             {roleLabel ? <Text style={s.role}>{roleLabel}</Text> : null}
@@ -832,7 +832,7 @@ export default function TripsScreen() {
         statusBarTranslucent
       >
         <KeyboardAvoidingView
-          style={{ flex: 1 }}
+          style={{ flex: 1, minWidth: 0 }}
           behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
           <Pressable

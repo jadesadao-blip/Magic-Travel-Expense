@@ -219,6 +219,6 @@ describe("ExternalTripDetail — read-only expense detail view", () => {
 
     const amount = screen.getByTestId("detail-amount").textContent ?? "";
     expect(amount).toContain("USD 50");
-    expect(amount).toContain("≈ ₭1,000,000");
+    expect(screen.getByText("≈ ₭1,000,000")).toBeTruthy();
   });
 });

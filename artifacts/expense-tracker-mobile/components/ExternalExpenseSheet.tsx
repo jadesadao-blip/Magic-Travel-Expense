@@ -637,7 +637,7 @@ export function ExternalExpenseSheet({
             </View>
 
             <View style={s.row}>
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={s.label}>{t.amountLabel}</Text>
                 <TextInput
                   style={s.input}

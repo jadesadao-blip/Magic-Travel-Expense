@@ -121,7 +121,7 @@ export default function RootLayout() {
       <ErrorBoundary>
         <LanguageProvider>
           <QueryClientProvider client={queryClient}>
-            <GestureHandlerRootView style={{ flex: 1 }}>
+            <GestureHandlerRootView style={{ flex: 1, minWidth: 0 }}>
               <ActionSheetProvider>
                 <RootLayoutNav />
               </ActionSheetProvider>

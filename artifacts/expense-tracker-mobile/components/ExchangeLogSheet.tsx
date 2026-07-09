@@ -476,7 +476,7 @@ export function ExchangeLogSheet({ visible, tripId, onClose, log }: Props) {
 
           <KeyboardAvoidingView
             behavior={Platform.OS === "ios" ? "padding" : undefined}
-            style={{ flex: 1 }}
+            style={{ flex: 1, minWidth: 0 }}
           >
             <ScrollView
               showsVerticalScrollIndicator={false}

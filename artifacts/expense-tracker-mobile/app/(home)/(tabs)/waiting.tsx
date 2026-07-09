@@ -488,7 +488,7 @@ export default function WaitingScreen() {
         statusBarTranslucent
       >
         <KeyboardAvoidingView
-          style={{ flex: 1 }}
+          style={{ flex: 1, minWidth: 0 }}
           behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
           <Pressable

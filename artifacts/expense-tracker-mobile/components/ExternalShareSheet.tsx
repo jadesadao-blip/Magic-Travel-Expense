@@ -181,7 +181,7 @@ export function ExternalShareSheet({ visible, tripId, onClose }: Props) {
           onPress={(e) => e.stopPropagation()}
         >
           <View style={s.header}>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={s.title}>{t.shareTitle}</Text>
               <Text style={s.subtitle}>{t.shareSubtitle}</Text>
             </View>
@@ -232,7 +232,7 @@ export function ExternalShareSheet({ visible, tripId, onClose }: Props) {
                       <View style={s.avatar}>
                         <Text style={s.avatarText}>{initials(u.name)}</Text>
                       </View>
-                      <View style={{ flex: 1 }}>
+                      <View style={{ flex: 1, minWidth: 0 }}>
                         <Text style={s.rowName} numberOfLines={1}>
                           {u.name}
                         </Text>
@@ -263,7 +263,7 @@ export function ExternalShareSheet({ visible, tripId, onClose }: Props) {
                     <View style={s.avatar}>
                       <Text style={s.avatarText}>{initials(sh.userName)}</Text>
                     </View>
-                    <View style={{ flex: 1 }}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={s.rowName} numberOfLines={1}>
                         {sh.userName}
                       </Text>

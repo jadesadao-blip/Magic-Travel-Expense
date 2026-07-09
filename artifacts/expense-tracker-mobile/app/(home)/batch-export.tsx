@@ -275,7 +275,7 @@ export default function BatchExportScreen() {
         {/* Date range */}
         <Text style={s.sectionLabel}>{batchExport.dateRange}</Text>
         <View style={s.dateRow}>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={s.fieldLabel}>{batchExport.fromDate}</Text>
             <TextInput
               style={s.input}
@@ -288,7 +288,7 @@ export default function BatchExportScreen() {
               testID="from-date-input"
             />
           </View>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={s.fieldLabel}>{batchExport.toDate}</Text>
             <TextInput
               style={s.input}

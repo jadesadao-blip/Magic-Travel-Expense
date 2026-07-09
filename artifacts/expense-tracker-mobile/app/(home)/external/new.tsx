@@ -250,7 +250,7 @@ export default function ExternalTripNew() {
           </View>
 
           <View style={s.row}>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={s.label}>{t.startDateLabel}</Text>
               <TextInput
                 style={s.input}
@@ -263,7 +263,7 @@ export default function ExternalTripNew() {
                 testID="external-start-date"
               />
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={s.label}>{t.endDateLabel}</Text>
               <TextInput
                 style={s.input}

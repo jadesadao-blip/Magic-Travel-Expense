@@ -220,7 +220,9 @@ describe("ExternalTripDetail — read-only expense detail view", () => {
     const amount = tree.root.findByProps({ testID: "external-detail-amount" }).props
       .children as string;
     expect(amount).toContain("USD 50");
-    expect(amount).toContain("≈ ₭1,000,000");
+    const sub = tree.root.findByProps({ testID: "external-detail-amount-sub" }).props
+      .children as string;
+    expect(sub).toContain("≈ ₭1,000,000");
 
     mockTripData.expenses[0].currency = "LAK";
     mockTripData.expenses[0].amountPaid = 250_000;

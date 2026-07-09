@@ -409,7 +409,7 @@ export default function SettingsScreen() {
                 <View style={s.reportIcon}>
                   <Feather name="file-text" size={18} color={colors.primary} />
                 </View>
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={s.reportTitle}>{settings.exportExcel}</Text>
                   <Text style={s.reportSub}>{settings.exportExcelSub}</Text>
                 </View>
@@ -425,7 +425,7 @@ export default function SettingsScreen() {
             <View style={[s.settingIcon, { backgroundColor: `${colors.primary}1A` }]}>
               <Feather name="bell" size={17} color={colors.primary} />
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={s.settingTitle}>{settings.notifications}</Text>
               <Text style={s.settingSub}>{settings.notificationsSub}</Text>
             </View>
@@ -442,7 +442,7 @@ export default function SettingsScreen() {
             <View style={[s.settingIcon, { backgroundColor: `${colors.primary}1A` }]}>
               <Feather name="globe" size={17} color={colors.primary} />
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={s.settingTitle}>{settings.language}</Text>
             </View>
             <Text style={s.settingValue}>
@@ -460,7 +460,7 @@ export default function SettingsScreen() {
             <View style={[s.settingIcon, { backgroundColor: `${colors.primary}1A` }]}>
               <Feather name="lock" size={17} color={colors.primary} />
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={s.settingTitle}>{settings.security}</Text>
               <Text style={s.settingSub}>{settings.securitySub}</Text>
             </View>
@@ -488,7 +488,7 @@ export default function SettingsScreen() {
         statusBarTranslucent
       >
         <KeyboardAvoidingView
-          style={{ flex: 1 }}
+          style={{ flex: 1, minWidth: 0 }}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
           <Pressable

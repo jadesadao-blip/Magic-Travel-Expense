@@ -294,7 +294,7 @@ export default function NewTripScreen() {
               <View style={{ gap: 8 }}>
                 {previewCategories.map((cat, index) => (
                   <View key={index} style={s.categoryRow}>
-                    <View style={{ flex: 1 }}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={s.categoryName}>{cat.categoryName}</Text>
                       <Text style={s.categoryAmount}>
                         {formatAmount(cat.allocatedAmount)} {currency}
@@ -388,7 +388,7 @@ export default function NewTripScreen() {
         </View>
 
         <View style={s.row}>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={s.label}>{newTrip.startDateLabel}</Text>
             <TextInput
               style={[s.input, startDateError ? s.rateInputError : undefined]}
@@ -406,7 +406,7 @@ export default function NewTripScreen() {
               </Text>
             ) : null}
           </View>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={s.label}>{newTrip.endDateLabel}</Text>
             <TextInput
               style={[s.input, endDateError ? s.rateInputError : undefined]}
@@ -522,7 +522,7 @@ export default function NewTripScreen() {
                   style={[s.templateChip, selectedTemplateId === t.id && s.templateChipActive]}
                   onPress={() => handleSelectTemplate(t.id)}
                 >
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={[s.templateText, selectedTemplateId === t.id && s.templateTextActive]}>
                       {t.name}
                     </Text>

@@ -135,7 +135,7 @@ export default function ExternalTripsList() {
   return (
     <View style={[s.container, { paddingTop: insets.top + 12 }]}>
       <View style={s.headerRow}>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={s.title}>{t.listTitle}</Text>
           <Text style={s.subtitle}>{t.listSubtitle}</Text>
         </View>
@@ -238,7 +238,7 @@ export default function ExternalTripsList() {
                     : null;
                 return (
                   <View style={s.statsRow}>
-                    <View style={{ flex: 1 }}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={s.statLabel}>{t.totalCashDisplay}</Text>
                       <Text style={s.statValue}>
                         {cash != null ? fmtBase(item.baseCurrency, cash, item.baseRate) : "—"}
@@ -247,14 +247,14 @@ export default function ExternalTripsList() {
                         <Text style={s.statApprox}>{t.approxKip(fmtLak(cash).replace("₭", ""))}</Text>
                       ) : null}
                     </View>
-                    <View style={{ flex: 1 }}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={s.statLabel}>{t.cardSpent}</Text>
                       <Text style={s.statValue}>{fmtBase(item.baseCurrency, spent, item.baseRate)}</Text>
                       {item.baseRate ? (
                         <Text style={s.statApprox}>{t.approxKip(fmtLak(spent).replace("₭", ""))}</Text>
                       ) : null}
                     </View>
-                    <View style={{ flex: 1 }}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={s.statLabel}>{t.cardRemaining}</Text>
                       <Text style={s.statValue}>
                         {remaining != null ? fmtBase(item.baseCurrency, remaining, item.baseRate) : "—"}

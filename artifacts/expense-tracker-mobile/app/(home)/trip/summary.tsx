@@ -398,7 +398,7 @@ export default function TripSummaryScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
     <ScrollView
-      style={{ flex: 1 }}
+      style={{ flex: 1, minWidth: 0 }}
       contentContainerStyle={{
         paddingHorizontal: 16,
         paddingTop: 16,
@@ -961,7 +961,7 @@ export default function TripSummaryScreen() {
                   accessibilityLabel={strings.advanceAccessibility(rec.givenByName ?? "—", formatAmount(rec.amountLak))}
                   accessibilityState={{ expanded: isExpanded }}
                 >
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={s.advanceGivenBy}>
                       {rec.givenByName ?? "—"}
                     </Text>

@@ -55,7 +55,7 @@ export default function PendingApprovalGate() {
             <View style={s.badge}>
               <Text style={s.badgeText}>!</Text>
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={s.statusHeading}>{p.statusHeading}</Text>
               <Text style={s.detailLine}>
                 {p.nameLabel}{" "}
