@@ -52,7 +52,14 @@ timeout <n> node_modules/.bin/playwright test --workers=1 > /tmp/e2e.log 2>&1
 ```
 
 Direct stdout sometimes produces no output / bad exit; capturing to a log file
-is reliable.
+is reliable. Piping to `| tail` buffers everything until the end, so a `timeout`
+kill yields ZERO output even though tests ran — redirect to a file, don't pipe.
+
+Before running, confirm the API server is *actually listening* (`curl
+localhost:8080/` → any HTTP code, not `000`). A workflow that shows FAILED with
+`EADDRINUSE` is NOT serving — it means a stale process held the port and the
+real server never bound; kill stale `dist/index.mjs` procs and restart the
+workflow first, or every spec hangs waiting on the API.
 
 ## Config notes
 
