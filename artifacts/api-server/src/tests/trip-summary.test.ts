@@ -1136,11 +1136,15 @@ describe("GET /api/trips/:tripId/summary", () => {
   });
 
   // -------------------------------------------------------------------------
-  // Advance cash totals — totalAdvanceLak / remainingAdvanceLak
+  // Reserve-derived advance figure & settlement
+  //
+  // The advance-cash disbursement feature was removed. `advanceAmountLak` is now
+  // the one-time reserve category budget (ເງິນແຮ / "V."-prefixed), and
+  // settlementAmount = totalSpent − advanceAmountLak. The old
+  // totalAdvanceLak / remainingAdvanceLak fields no longer exist.
   // -------------------------------------------------------------------------
 
-  it("returns totalAdvanceLak=0 and remainingAdvanceLak=0 when no advance cash records exist and no expenses have been recorded", async () => {
-    state.advanceCashRecordRows = [];
+  it("returns advanceAmountLak=0 and reserveRemaining=null when the trip has no reserve category", async () => {
     state.categoryRows = [makeCategoryRow(1, "Meals", 300000)];
     state.spentByCategoryRows = [];
     state.spentByTripRows = [];
@@ -1148,143 +1152,53 @@ describe("GET /api/trips/:tripId/summary", () => {
     const res = await request(app).get(SUMMARY_ROUTE);
 
     expect(res.status).toBe(200);
-    expect(res.body).toHaveProperty("totalAdvanceLak", 0);
-    expect(res.body).toHaveProperty("remainingAdvanceLak", 0);
+    expect(res.body).toHaveProperty("advanceAmountLak", 0);
+    expect(res.body).toHaveProperty("reserveRemaining", null);
   });
 
-  it("computes totalAdvanceLak as the sum of all advance cash record amountLak values", async () => {
-    state.advanceCashRecordRows = [
-      {
-        record: {
-          id: 1, tripId: 10, amount: 500, currency: "USD", exchangeRate: 20000,
-          amountLak: 10000000, givenById: 2, givenAt: "2025-06-01T08:00:00Z",
-          note: null, createdAt: "2025-06-01T08:00:00Z",
-        },
-        givenByName: "Finance Manager",
-      },
-      {
-        record: {
-          id: 2, tripId: 10, amount: 200, currency: "USD", exchangeRate: 20000,
-          amountLak: 4000000, givenById: 2, givenAt: "2025-06-02T08:00:00Z",
-          note: "Top-up", createdAt: "2025-06-02T08:00:00Z",
-        },
-        givenByName: "Finance Manager",
-      },
-    ];
-    state.categoryRows = [makeCategoryRow(1, "Meals", 20000000)];
+  it("no longer exposes the removed advance-disbursement fields", async () => {
+    state.categoryRows = [makeCategoryRow(1, "ເງິນແຮ", 5000000)];
+    state.spentByCategoryRows = [];
+    state.spentByTripRows = [];
+
+    const res = await request(app).get(SUMMARY_ROUTE);
+
+    expect(res.status).toBe(200);
+    expect(res.body).not.toHaveProperty("totalAdvanceLak");
+    expect(res.body).not.toHaveProperty("remainingAdvanceLak");
+    expect(res.body).not.toHaveProperty("advanceCashRecords");
+  });
+
+  it("derives advanceAmountLak from the reserve category (ເງິນແຮ) budget", async () => {
+    state.categoryRows = [makeCategoryRow(1, "ເງິນແຮ", 14000000)];
     state.spentByCategoryRows = [{ categoryId: 1, total: 8000000 }];
     state.spentByTripRows = [{ tripId: 10, total: 8000000 }];
 
     const res = await request(app).get(SUMMARY_ROUTE);
 
     expect(res.status).toBe(200);
-    // totalAdvanceLak = 10 000 000 + 4 000 000
-    expect(res.body).toHaveProperty("totalAdvanceLak", 14000000);
-    // remainingAdvanceLak = totalAdvanceLak − totalSpent = 14 000 000 − 8 000 000
-    expect(res.body).toHaveProperty("remainingAdvanceLak", 6000000);
-  });
-
-  it("returns a negative remainingAdvanceLak when totalSpent exceeds totalAdvanceLak", async () => {
-    state.advanceCashRecordRows = [
-      {
-        record: {
-          id: 3, tripId: 10, amount: 100, currency: "USD", exchangeRate: 20000,
-          amountLak: 2000000, givenById: 2, givenAt: "2025-06-01T08:00:00Z",
-          note: null, createdAt: "2025-06-01T08:00:00Z",
-        },
-        givenByName: "Finance Manager",
-      },
-    ];
-    state.categoryRows = [makeCategoryRow(1, "Accommodation", 5000000)];
-    state.spentByCategoryRows = [{ categoryId: 1, total: 3500000 }];
-    state.spentByTripRows = [{ tripId: 10, total: 3500000 }];
-
-    const res = await request(app).get(SUMMARY_ROUTE);
-
-    expect(res.status).toBe(200);
-    expect(res.body).toHaveProperty("totalAdvanceLak", 2000000);
-    // 2 000 000 − 3 500 000 = −1 500 000
-    expect(res.body).toHaveProperty("remainingAdvanceLak", -1500000);
-  });
-
-  it("returns advanceAmountLak equal to the total of all advance cash record amountLak values", async () => {
-    // Two records: 10 000 000 + 4 000 000 = 14 000 000
-    state.advanceCashRecordRows = [
-      {
-        record: {
-          id: 1, tripId: 10, amount: 500, currency: "USD", exchangeRate: 20000,
-          amountLak: 10000000, givenById: 2, givenAt: "2025-06-01T08:00:00Z",
-          note: null, createdAt: "2025-06-01T08:00:00Z",
-        },
-        givenByName: "Finance Manager",
-      },
-      {
-        record: {
-          id: 2, tripId: 10, amount: 200, currency: "USD", exchangeRate: 20000,
-          amountLak: 4000000, givenById: 2, givenAt: "2025-06-02T08:00:00Z",
-          note: "Top-up", createdAt: "2025-06-02T08:00:00Z",
-        },
-        givenByName: "Finance Manager",
-      },
-    ];
-    state.categoryRows = [makeCategoryRow(1, "Meals", 20000000)];
-    state.spentByCategoryRows = [{ categoryId: 1, total: 8000000 }];
-    state.spentByTripRows = [{ tripId: 10, total: 8000000 }];
-
-    const res = await request(app).get(SUMMARY_ROUTE);
-
-    expect(res.status).toBe(200);
-    // advanceAmountLak mirrors totalAdvanceLak — it is the authoritative advance figure
+    // advanceAmountLak = reserve budget (allocated), not a sum of disbursements
     expect(res.body).toHaveProperty("advanceAmountLak", 14000000);
   });
 
-  it("computes settlementAmount as totalSpent minus advanceAmountLak", async () => {
-    // advance = 14 000 000, spent = 8 000 000  →  settlementAmount = 8 000 000 - 14 000 000 = -6 000 000
-    state.advanceCashRecordRows = [
-      {
-        record: {
-          id: 1, tripId: 10, amount: 500, currency: "USD", exchangeRate: 20000,
-          amountLak: 10000000, givenById: 2, givenAt: "2025-06-01T08:00:00Z",
-          note: null, createdAt: "2025-06-01T08:00:00Z",
-        },
-        givenByName: "Finance Manager",
-      },
-      {
-        record: {
-          id: 2, tripId: 10, amount: 200, currency: "USD", exchangeRate: 20000,
-          amountLak: 4000000, givenById: 2, givenAt: "2025-06-02T08:00:00Z",
-          note: "Top-up", createdAt: "2025-06-02T08:00:00Z",
-        },
-        givenByName: "Finance Manager",
-      },
-    ];
-    state.categoryRows = [makeCategoryRow(1, "Meals", 20000000)];
+  it("computes settlementAmount as totalSpent minus the reserve budget (RETURN when negative)", async () => {
+    // reserve budget = 14 000 000, spent = 8 000 000  →  8M − 14M = −6M (RETURN)
+    state.categoryRows = [makeCategoryRow(1, "ເງິນແຮ", 14000000)];
     state.spentByCategoryRows = [{ categoryId: 1, total: 8000000 }];
     state.spentByTripRows = [{ tripId: 10, total: 8000000 }];
 
     const res = await request(app).get(SUMMARY_ROUTE);
 
     expect(res.status).toBe(200);
-    // settlementAmount = totalSpent(8 000 000) - advanceAmountLak(14 000 000) = -6 000 000
-    // Negative means the employee should RETURN funds
+    // Negative means cash should be RETURNed to the company (ສົ່ງຄືນ)
     expect(res.body).toHaveProperty("settlementAmount", -6000000);
     expect(res.body).toHaveProperty("settlementDirection", "RETURN");
   });
 
-  it("shows a positive settlementAmount when totalSpent exceeds the advance total", async () => {
-    // advance = 2 000 000, spent = 3 500 000  →  settlementAmount = 1 500 000 (REIMBURSE)
-    state.advanceCashRecordRows = [
-      {
-        record: {
-          id: 3, tripId: 10, amount: 100, currency: "USD", exchangeRate: 20000,
-          amountLak: 2000000, givenById: 2, givenAt: "2025-06-01T08:00:00Z",
-          note: null, createdAt: "2025-06-01T08:00:00Z",
-        },
-        givenByName: "Finance Manager",
-      },
-    ];
-    state.categoryRows = [makeCategoryRow(1, "Accommodation", 5000000)];
-    state.spentByCategoryRows = [{ categoryId: 1, total: 3500000 }];
+  it("shows a positive settlementAmount (REIMBURSE) when total spent exceeds the reserve budget", async () => {
+    // reserve budget = 2 000 000, spent = 3 500 000  →  1 500 000 (REIMBURSE)
+    state.categoryRows = [makeCategoryRow(1, "V. ເງິນແຮ", 2000000)];
+    state.spentByCategoryRows = [{ categoryId: 1, total: 2000000 }];
     state.spentByTripRows = [{ tripId: 10, total: 3500000 }];
 
     const res = await request(app).get(SUMMARY_ROUTE);
@@ -1296,26 +1210,15 @@ describe("GET /api/trips/:tripId/summary", () => {
     expect(res.body).toHaveProperty("settlementDirection", "REIMBURSE");
   });
 
-  it("shows settlementDirection as SETTLED and settlementAmount as 0 when totalSpent equals the advance total", async () => {
-    // advance = 5 000 000, spent = 5 000 000  →  settlementAmount = 0 (SETTLED)
-    state.advanceCashRecordRows = [
-      {
-        record: {
-          id: 5, tripId: 10, amount: 250, currency: "USD", exchangeRate: 20000,
-          amountLak: 5000000, givenById: 2, givenAt: "2025-06-01T08:00:00Z",
-          note: null, createdAt: "2025-06-01T08:00:00Z",
-        },
-        givenByName: "Finance Manager",
-      },
-    ];
-    state.categoryRows = [makeCategoryRow(1, "Meals", 10000000)];
+  it("shows settlementDirection SETTLED and settlementAmount 0 when total spent equals the reserve budget", async () => {
+    // reserve budget = 5 000 000, spent = 5 000 000  →  0 (SETTLED)
+    state.categoryRows = [makeCategoryRow(1, "ເງິນແຮ", 5000000)];
     state.spentByCategoryRows = [{ categoryId: 1, total: 5000000 }];
     state.spentByTripRows = [{ tripId: 10, total: 5000000 }];
 
     const res = await request(app).get(SUMMARY_ROUTE);
 
     expect(res.status).toBe(200);
-    // settlementAmount = totalSpent(5 000 000) - advanceAmountLak(5 000 000) = 0
     expect(res.body).toHaveProperty("settlementAmount", 0);
     expect(res.body).toHaveProperty("settlementDirection", "SETTLED");
   });

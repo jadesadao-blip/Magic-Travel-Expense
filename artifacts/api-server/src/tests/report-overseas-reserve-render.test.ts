@@ -2,22 +2,17 @@
  * Rendering regression test for the OVERSEAS reserve (Section V, ເງິນແຮ) of the
  * trip Excel report.
  *
- * Background: Section V has TWO distinct rendering paths in reportExcel.ts:
- *   1. Budget-category path — when one or more ເງິນແຮ budget categories exist,
- *      each prints allocatedAmount × rateSnapshot in the budget LAK column and
- *      its attributed expense in the actual LAK column. A foreign-currency
- *      reserve category (e.g. USD) must therefore be converted by its frozen
- *      rate, exactly like Sections I/IV.
- *   2. Advance fallback path — when NO ເງິນແຮ category exists, the section falls
- *      back to advancesByCurrency, printing each advance's pre-computed amountLak
- *      in the budget column and 0 in the actual column. A foreign-currency
- *      advance (USD/VND) must print its stored amountLak unchanged.
+ * Background: Section V renders the ເງິນແຮ reserve budget category(ies) —
+ * each prints allocatedAmount × rateSnapshot in the budget LAK column and its
+ * attributed expense in the actual LAK column. A foreign-currency reserve
+ * category (e.g. USD) must therefore be converted by its frozen rate, exactly
+ * like Sections I/IV.
  *
- * A regression in either path would silently mis-state the reserve in the
- * printed report, just like the accommodation bug did. Sections I–IV already
- * have overseas rendering coverage; this fills the Section V gap by rendering the
- * REAL buildTripExcel for an overseas trip and asserting the EMITTED budget
- * (col 3) and actual (col 6) LAK cells for both paths.
+ * A regression here would silently mis-state the reserve in the printed report,
+ * just like the accommodation bug did. Sections I–IV already have overseas
+ * rendering coverage; this fills the Section V gap by rendering the REAL
+ * buildTripExcel for an overseas trip and asserting the EMITTED budget (col 3)
+ * and actual (col 6) LAK cells.
  */
 
 import type { DbMockModule } from "./helpers/dbMock";
@@ -33,13 +28,6 @@ const END_DATE = "2026-01-03"; // inclusive = 3 days
 const RESERVE_USD = 100; // USD-denominated reserve budget
 const RESERVE_ACTUAL_LAK = 1_500_000; // attributed actual expense LAK
 
-// ── Path 2: advancesByCurrency fallback (no Section V category) ────────────────
-const ADVANCE_USD_LAK = 6_450_000; // stored amountLak for the USD advance
-const ADVANCE_VND_LAK = 9_000_000; // stored amountLak for the VND advance
-
-// Toggle, flipped per test, that switches the db mock between the two paths.
-let mockUseAdvanceFallback = false;
-
 const mockUserRows = [
   { id: 1, fullName: "Overseas O", employeeLevelId: 15, gender: "MALE" },
 ];
@@ -51,7 +39,7 @@ const mockOverseasRows = [
   { level: 5, mealRate: 90, accommodationRate: 60, countryCode: "VN" },
 ];
 
-// Path 1 only: a single USD reserve budget category. The Latin marker RESV keeps
+// A single USD reserve budget category. The Latin marker RESV keeps
 // the data row findable and distinct from the Lao ເງິນແຮ section-header text.
 const mockReserveCategoryRows = [
   {
@@ -66,8 +54,8 @@ const mockReserveCategoryRows = [
   },
 ];
 
-// Path 1 only: one actual expense for the reserve category so the attributed
-// actual LAK is the whole amount (single-row categories attribute as-is).
+// One actual expense for the reserve category so the attributed actual LAK is
+// the whole amount (single-row categories attribute as-is).
 const mockReserveExpenseRows = [
   {
     exp: {
@@ -85,13 +73,6 @@ const mockReserveExpenseRows = [
     },
     catName: "V. ເງິນແຮ",
   },
-];
-
-// Path 2 only: two foreign-currency advances, each carrying its own pre-computed
-// amountLak. The fallback prints these verbatim in the budget column.
-const mockAdvanceRows = [
-  { currency: "USD", amount: 300, amountLak: ADVANCE_USD_LAK, givenAt: START_DATE },
-  { currency: "VND", amount: 5_000_000, amountLak: ADVANCE_VND_LAK, givenAt: START_DATE },
 ];
 
 const mockTripRow = {
@@ -127,24 +108,15 @@ vi.mock("@workspace/db", () => ({
           case "budgetCategories":
             return {
               where: () => ({
-                orderBy: () =>
-                  Promise.resolve(mockUseAdvanceFallback ? [] : mockReserveCategoryRows),
+                orderBy: () => Promise.resolve(mockReserveCategoryRows),
               }),
             };
           case "dailyExpenses":
             return {
               leftJoin: () => ({
                 where: () => ({
-                  orderBy: () =>
-                    Promise.resolve(mockUseAdvanceFallback ? [] : mockReserveExpenseRows),
+                  orderBy: () => Promise.resolve(mockReserveExpenseRows),
                 }),
-              }),
-            };
-          case "advanceCashRecords":
-            return {
-              where: () => ({
-                orderBy: () =>
-                  Promise.resolve(mockUseAdvanceFallback ? mockAdvanceRows : []),
               }),
             };
           case "exchangeLogs":
@@ -210,8 +182,7 @@ function findRowByContent(ws: ExcelJS.Worksheet, ...fragments: string[]): ExcelJ
 }
 
 describe("buildTripExcel — overseas reserve (Section V) rendering", () => {
-  it("path 1: converts a USD reserve budget category to LAK and emits its actual", async () => {
-    mockUseAdvanceFallback = false;
+  it("converts a USD reserve budget category to LAK and emits its actual", async () => {
     const buf = await buildTripExcel(1);
     const wb = await loadWorkbook(buf);
     const ws = wb.getWorksheet(PLAN_SHEET)!;
@@ -229,33 +200,5 @@ describe("buildTripExcel — overseas reserve (Section V) rendering", () => {
     expect(reserveRow!.getCell(8).value).toBe(
       Math.round((RESERVE_ACTUAL_LAK / USD_RATE) * 100) / 100,
     );
-  });
-
-  it("path 2: falls back to advancesByCurrency, printing each advance's amountLak as budget and 0 actual", async () => {
-    mockUseAdvanceFallback = true;
-    const buf = await buildTripExcel(1);
-    const wb = await loadWorkbook(buf);
-    const ws = wb.getWorksheet(PLAN_SHEET)!;
-    expect(ws).toBeTruthy();
-
-    // The fallback row label is `ເງິນແຮ <CCY> <amount>`; the Section V header
-    // row carries only "ເງິນແຮ", so adding the currency fragment isolates the
-    // data row.
-    const usdRow = findRowByContent(ws, "ເງິນແຮ", "USD");
-    expect(usdRow).not.toBeNull();
-    // USD advance goes to the USD budget sub-column (native amount), LAK null.
-    expect(usdRow!.getCell(3).value).toBeNull();
-    expect(usdRow!.getCell(5).value).toBe(300);
-    expect(usdRow!.getCell(6).value).toBeNull();
-    expect(usdRow!.getCell(8).value).toBe(0);
-
-    const vndRow = findRowByContent(ws, "ເງິນແຮ", "VND");
-    expect(vndRow).not.toBeNull();
-    // The trip's FCY is VND (Vietnam), so the VND advance lands in the FCY
-    // sub-column (budget col 4) as its native amount, LAK col empty.
-    expect(vndRow!.getCell(3).value).toBeNull();
-    expect(vndRow!.getCell(4).value).toBe(5_000_000);
-    expect(vndRow!.getCell(6).value).toBeNull();
-    expect(vndRow!.getCell(7).value).toBe(0);
   });
 });

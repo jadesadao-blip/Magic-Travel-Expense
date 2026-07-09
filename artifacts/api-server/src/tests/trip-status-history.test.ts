@@ -80,6 +80,13 @@ const state = vi.hoisted(() => ({
 
   // Advance cash total (LAK) returned from advance_cash_records aggregate query.
   advanceTotalLak: 0,
+  // Reserve (ເງິນແຮ / "V."-prefixed) budget categories returned by the
+  // budgetCategoriesTable select the CLEARED path uses to derive advanceAmountLak.
+  reserveCategories: [] as Array<{
+    categoryName: string;
+    allocatedAmount: number;
+    rateSnapshot: number | null;
+  }>,
 
   // Captures what was passed to db.insert(tripSettlementsTable).values(...)
   insertedSettlementValues: null as Record<string, unknown> | null,
@@ -219,7 +226,16 @@ vi.mock("@workspace/db", () => ({
   db: {
     select: function (_fields?: unknown) {
       return {
-        from: function (_table: unknown) {
+        from: function (table: any) {
+          // The CLEARED path derives advanceAmountLak from the reserve BUDGET
+          // categories (ເງິນແຮ / "V."-prefixed) via a plain
+          // select().from(budgetCategoriesTable).where(...) — branch on the
+          // table so only that query receives reserve rows; every other direct
+          // -await select keeps its prior empty/ignored shape.
+          const directRows =
+            table && table.__table === "budgetCategories"
+              ? state.reserveCategories
+              : [{ total: state.advanceTotalLak }];
           return {
             // Path used by loadTripWithOwner
             innerJoin: function (_other: unknown, _on: unknown) {
@@ -236,22 +252,21 @@ vi.mock("@workspace/db", () => ({
             // Returns a thenable (so direct await works) that also exposes .orderBy() and .limit().
             where: function () {
               return {
-                // Direct await → returns [{ total: state.advanceTotalLak }] so
-                // that the advance_cash_records aggregate query gets a real value.
-                // Other direct-await queries (e.g. usersTable managerId lookup)
-                // receive the same row but ignore the `total` field, so they
-                // continue to behave as if no row was found (managerId undefined).
+                // Direct await → the reserve budget-category select receives
+                // state.reserveCategories; other direct-await queries (e.g.
+                // usersTable managerId lookup) receive [{ total }] and ignore
+                // the `total` field, so they behave as if no row was found.
                 then(
                   onFulfilled: (v: unknown[]) => unknown,
                   onRejected?: (e: unknown) => unknown,
                 ) {
-                  return Promise.resolve([{ total: state.advanceTotalLak }]).then(onFulfilled, onRejected);
+                  return Promise.resolve(directRows).then(onFulfilled, onRejected);
                 },
                 catch(onRejected: (e: unknown) => unknown) {
-                  return Promise.resolve([{ total: state.advanceTotalLak }]).catch(onRejected);
+                  return Promise.resolve(directRows).catch(onRejected);
                 },
                 finally(onFinally: () => void) {
-                  return Promise.resolve([{ total: state.advanceTotalLak }]).finally(onFinally);
+                  return Promise.resolve(directRows).finally(onFinally);
                 },
                 // Chained by history / categories queries
                 orderBy: function () {
@@ -331,7 +346,7 @@ vi.mock("@workspace/db", () => ({
 
   tripsTable: {},
   usersTable: {},
-  budgetCategoriesTable: {},
+  budgetCategoriesTable: { __table: "budgetCategories" },
   activitiesTable: {},
   dailyExpensesTable: {},
   attachmentsTable: {},
@@ -412,6 +427,7 @@ describe("GET /api/trips/:tripId/history", () => {
     state.insertCallCount = 0;
     state.tripSpentLak = 0;
     state.advanceTotalLak = 0;
+    state.reserveCategories = [];
     state.tripWithOwner = { trip: makeTripRow(), ownerName: "Test User" };
     state.secondSelectResult = [];
     state.updatedTripRow = null;
@@ -554,6 +570,7 @@ describe("POST /api/trips/:tripId/status — audit row insertion", () => {
     state.insertCallCount = 0;
     state.tripSpentLak = 0;
     state.advanceTotalLak = 0;
+    state.reserveCategories = [];
     state.tripWithOwner = {
       trip: makeTripRow({ status: "ACTIVE", ownerId: 1 }),
       ownerName: "Test User",
@@ -1139,10 +1156,12 @@ describe("POST /api/trips/:tripId/status — audit row insertion", () => {
       ownerName: "Test User",
     };
     state.updatedTripRow = makeTripRow({ status: "CLEARED" });
-    // Employee was given a 500,000 LAK advance but spent 1,500,000 LAK,
+    // Employee's reserve budget (ເງິນແຮ) is 500,000 LAK but spent 1,500,000 LAK,
     // so the settlement amount owed back to finance is 1,000,000 LAK.
     state.tripSpentLak = 1_500_000;
-    state.advanceTotalLak = 500_000;
+    state.reserveCategories = [
+      { categoryName: "ເງິນແຮ", allocatedAmount: 500_000, rateSnapshot: 1 },
+    ];
 
     const res = await request(app)
       .post(STATUS_ROUTE)
@@ -1153,8 +1172,8 @@ describe("POST /api/trips/:tripId/status — audit row insertion", () => {
       });
 
     expect(res.status).toBe(200);
-    // The advance total read from advance_cash_records must flow through to the
-    // stored settlement record unchanged.
+    // The advance total derived from the reserve budget category must flow
+    // through to the stored settlement record unchanged.
     expect(state.insertedSettlementValues).toMatchObject({
       advanceAmountLak: 500_000,
       // settlementAmount = actualTotalLak − advanceAmountLak = 1,500,000 − 500,000
@@ -1305,6 +1324,7 @@ describe("POST /api/trips/:tripId/status — notification payloads", () => {
     state.updateCallCount = 0;
     state.insertCallCount = 0;
     state.tripSpentLak = 0;
+    state.reserveCategories = [];
     state.insertedHistoryValues = null;
     state.insertedNotificationValues = null;
     state.secondSelectResult = [];

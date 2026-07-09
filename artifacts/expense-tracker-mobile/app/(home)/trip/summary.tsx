@@ -469,20 +469,6 @@ export default function TripSummaryScreen() {
         })()}
         <View style={s.divider} />
         <View style={s.row}>
-          <Text style={s.rowLabel}>{strings.totalAdvance}</Text>
-          <Text style={s.rowValue}>
-            ₭ {formatAmount(summary.totalAdvanceLak ?? 0)}
-          </Text>
-        </View>
-        <View style={s.divider} />
-        <View style={s.row}>
-          <Text style={s.rowLabel}>{strings.remainingAdvance}</Text>
-          <Text style={[s.rowValue, { color: (summary.remainingAdvanceLak ?? 0) < 0 ? colors.warning : colors.success }]}>
-            ₭ {formatAmount(summary.remainingAdvanceLak ?? 0)}
-          </Text>
-        </View>
-        <View style={s.divider} />
-        <View style={s.row}>
           <Text style={s.rowLabel}>{balanceLabel}</Text>
           <Text style={[s.rowValue, { color: balanceColor }]}>
             {formatAmount(Math.abs(summary.balance))} {currency}
@@ -938,148 +924,41 @@ export default function TripSummaryScreen() {
         </View>
       )}
 
-      {summary.advanceCashRecords && summary.advanceCashRecords.length > 0 && (
-        <View style={s.card}>
-          <Text style={s.sectionTitle}>{strings.advanceCashTitle}</Text>
-          {[...summary.advanceCashRecords]
-            .sort((a, b) => {
-              const dateDiff =
-                parseLocalDate(a.givenAt).getTime() - parseLocalDate(b.givenAt).getTime();
-              if (dateDiff !== 0) return dateDiff;
-              return (a.currency ?? "").localeCompare(b.currency ?? "");
-            })
-            .map((rec, i) => {
-            const isExpanded = expandedIds.has(rec.id);
-            return (
-              <View key={rec.id}>
-                {i > 0 && <View style={s.divider} />}
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={() => toggleExpand(rec.id)}
-                  style={s.advanceRow}
-                  accessibilityRole="button"
-                  accessibilityLabel={strings.advanceAccessibility(rec.givenByName ?? "—", formatAmount(rec.amountLak))}
-                  accessibilityState={{ expanded: isExpanded }}
-                >
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={s.advanceGivenBy}>
-                      {rec.givenByName ?? "—"}
-                    </Text>
-                    <Text style={s.advanceDate}>
-                      {formatLocalDate(rec.givenAt)}
-                    </Text>
-                  </View>
-                  <View style={s.advanceSummaryRight}>
-                    <Text style={s.advanceLak}>
-                      ₭ {formatAmount(rec.amountLak)}
-                    </Text>
-                    <AnimatedChevron expanded={isExpanded} size={16} color={colors.mutedForeground} />
-                  </View>
-                </TouchableOpacity>
-
-                <CollapsiblePanel visible={isExpanded} style={s.advanceDetailWrapper}>
-                  <View style={s.advanceDetail}>
-                    <View style={s.detailRow}>
-                      <Text style={s.detailLabel}>{strings.dateLabel}</Text>
-                      <Text style={s.detailValue}>
-                        {formatLocalDate(rec.givenAt)}
-                      </Text>
-                    </View>
-                    <View style={s.detailRow}>
-                      <Text style={s.detailLabel}>{strings.givenByLabel}</Text>
-                      <Text style={s.detailValue}>{rec.givenByName ?? "—"}</Text>
-                    </View>
-                    <View style={s.detailRow}>
-                      <Text style={s.detailLabel}>{strings.currencyLabel}</Text>
-                      <Text style={s.detailValue}>{rec.currency}</Text>
-                    </View>
-                    <View style={s.detailRow}>
-                      <Text style={s.detailLabel}>{strings.amountLabel}</Text>
-                      <Text style={s.detailValue}>
-                        {getCurrencySymbol(rec.currency)}{formatAmountDecimals(rec.amount, rec.currency)} {rec.currency}
-                      </Text>
-                    </View>
-                    {rec.currency !== "LAK" && (
-                      <View style={s.detailRow}>
-                        <Text style={s.detailLabel}>{strings.exchangeRateLabel}</Text>
-                        <Text style={s.detailValue}>
-                          1 {rec.currency} = ₭ {formatAmount(rec.exchangeRate)}
-                        </Text>
-                      </View>
-                    )}
-                    <View style={s.detailRow}>
-                      <Text style={s.detailLabel}>{strings.equalsLak}</Text>
-                      <Text style={[s.detailValue, s.detailValueBold]}>
-                        ₭ {formatAmount(rec.amountLak)}
-                      </Text>
-                    </View>
-                    {rec.note ? (
-                      <View style={s.detailNoteRow}>
-                        <Text style={s.detailLabel}>{strings.noteLabel}</Text>
-                        <Text style={[s.detailValue, s.detailNote]}>{rec.note}</Text>
-                      </View>
-                    ) : null}
-                  </View>
-                </CollapsiblePanel>
-              </View>
-            );
-          })}
-          {summary.advanceCashRecords.length >= 2 && (() => {
-            const groups = summary.advanceCashRecords.reduce<
-              Record<string, { amount: number; amountLak: number }>
-            >((acc, rec) => {
-              if (!acc[rec.currency]) acc[rec.currency] = { amount: 0, amountLak: 0 };
-              acc[rec.currency].amount += rec.amount;
-              acc[rec.currency].amountLak += rec.amountLak;
-              return acc;
-            }, {});
-            const entries = Object.entries(groups).sort(([a], [b]) => {
-              if (a === "LAK") return 1;
-              if (b === "LAK") return -1;
-              return a.localeCompare(b);
-            });
-            return (
-              <>
-                <View style={s.divider} />
-                {entries.length >= 2 && entries.map(([cur, totals]) => (
-                  <View key={cur}>
-                    <View style={s.advanceCurrencyRow}>
-                      {cur === "LAK" ? (
-                        <Text style={s.advanceCurrencyLabel}>
-                          ₭ {formatAmount(totals.amount)}
-                        </Text>
-                      ) : (
-                        <Text style={s.advanceCurrencyLabel}>
-                          {getCurrencySymbol(cur)}{formatAmountDecimals(totals.amount, cur)}
-                          {"  →  "}₭ {formatAmount(totals.amountLak)}
-                        </Text>
-                      )}
-                    </View>
-                    <View style={s.divider} />
-                  </View>
-                ))}
-                <View style={s.advanceTotalRow}>
-                  <Text style={s.advanceTotalLabel}>{strings.totalAll}</Text>
-                  <Text style={s.advanceTotalValue}>
-                    ₭ {formatAmount(summary.totalAdvanceLak ?? 0)}
-                  </Text>
-                </View>
-              </>
-            );
-          })()}
-          {summary.advanceCashRecords.length >= 2 && (
-            <>
-              <View style={s.divider} />
-              <View testID="advance-cash-total-row" style={s.advanceTotalRow}>
-                <Text style={s.advanceTotalLabel}>{strings.totalAll}</Text>
-                <Text testID="advance-cash-total-value" style={s.advanceTotalValue}>
-                  ₭ {formatAmount(summary.totalAdvanceLak ?? 0)}
-                </Text>
-              </View>
-            </>
-          )}
-        </View>
-      )}
+      {summary.reserveRemaining && (() => {
+        const rr = summary.reserveRemaining;
+        const positive = rr.remainingLak >= 0;
+        const fcy = rr.currency !== "LAK";
+        const accent = positive ? colors.success : colors.warning;
+        return (
+          <View style={s.card} testID="reserve-remaining-card">
+            <Text style={s.sectionTitle}>
+              {positive ? strings.reserveReturn : strings.reserveShortfall}
+            </Text>
+            <Text style={[s.reserveValue, { color: accent }]} testID="reserve-remaining-value">
+              {fcy
+                ? `${getCurrencySymbol(rr.currency)}${formatAmountDecimals(Math.abs(rr.remainingOrig), rr.currency)}`
+                : `₭ ${formatAmount(Math.abs(rr.remainingLak))}`}
+            </Text>
+            {fcy && (
+              <Text style={s.reserveApprox}>≈ ₭ {formatAmount(Math.abs(rr.remainingLak))}</Text>
+            )}
+            <View style={s.divider} />
+            <View style={s.row}>
+              <Text style={s.rowLabel}>{strings.reserveBudget}</Text>
+              <Text style={s.rowValue}>
+                {fcy
+                  ? `${getCurrencySymbol(rr.currency)}${formatAmountDecimals(rr.budgetOrig, rr.currency)}`
+                  : `₭ ${formatAmount(rr.budgetLak)}`}
+              </Text>
+            </View>
+            <View style={s.divider} />
+            <View style={s.row}>
+              <Text style={s.rowLabel}>{strings.reserveSpent}</Text>
+              <Text style={s.rowValue}>₭ {formatAmount(rr.spentLak)}</Text>
+            </View>
+          </View>
+        );
+      })()}
 
       {summary.days && summary.days.length > 0 && (
         <View style={s.card}>
@@ -1348,6 +1227,17 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontSize: 15,
       color: colors.foreground,
       marginBottom: 16,
+    },
+    reserveValue: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 26,
+      marginBottom: 4,
+    },
+    reserveApprox: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      marginBottom: 4,
     },
     row: {
       flexDirection: "row",

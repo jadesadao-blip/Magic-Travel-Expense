@@ -577,6 +577,15 @@ export interface AdvanceCashRecord {
   createdAt: string;
 }
 
+export interface ReserveRemaining {
+  currency: string;
+  budgetLak: number;
+  spentLak: number;
+  remainingLak: number;
+  budgetOrig: number;
+  remainingOrig: number;
+}
+
 export interface TripSummary {
   tripId: number;
   tripName: string;
@@ -590,6 +599,7 @@ export interface TripSummary {
   totalAdvanceLak?: number;
   remainingAdvanceLak?: number;
   advanceCashRecords?: AdvanceCashRecord[];
+  reserveRemaining?: ReserveRemaining | null;
   settlementAmount?: number;
   settlementDirection?: TripSummarySettlementDirection;
   settlement?: TripSummarySettlement;

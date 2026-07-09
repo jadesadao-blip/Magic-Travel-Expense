@@ -60,6 +60,13 @@ const state = vi.hoisted(() => ({
 
   // Advance cash total (LAK) from advance_cash_records aggregate
   advanceTotalLak: 0,
+  // Reserve (ເງິນແຮ / "V."-prefixed) budget categories returned by the
+  // budgetCategoriesTable select the CLEARED path uses to derive advanceAmountLak.
+  reserveCategories: [] as Array<{
+    categoryName: string;
+    allocatedAmount: number;
+    rateSnapshot: number | null;
+  }>,
 
   // Return value of calculateTripSettlement — override per-test for multi-currency scenarios
   settlementResult: {
@@ -236,7 +243,16 @@ vi.mock("@workspace/db", () => {
 
     select: function (_fields?: unknown) {
       return {
-        from: function (_table: unknown) {
+        from: function (table: any) {
+          // The CLEARED path derives advanceAmountLak from the reserve BUDGET
+          // categories (ເງິນແຮ / "V."-prefixed) via a plain
+          // select().from(budgetCategoriesTable).where(...) — branch on the
+          // table so only that query receives reserve rows; every other direct
+          // -await select keeps its prior empty/ignored shape.
+          const directRows =
+            table && table.__table === "budgetCategories"
+              ? state.reserveCategories
+              : [{ total: state.advanceTotalLak }];
           return {
             // Used by loadTripWithOwner
             innerJoin: function (_other: unknown, _on: unknown) {
@@ -248,23 +264,23 @@ vi.mock("@workspace/db", () => {
                 },
               };
             },
-            // Used by advance_cash_records aggregate and other selects
+            // Used by the reserve budget-category select and other selects
             where: function () {
               return {
                 then(
                   onFulfilled: (v: unknown[]) => unknown,
                   onRejected?: (e: unknown) => unknown,
                 ) {
-                  return Promise.resolve([{ total: state.advanceTotalLak }]).then(
+                  return Promise.resolve(directRows).then(
                     onFulfilled,
                     onRejected,
                   );
                 },
                 catch(onRejected: (e: unknown) => unknown) {
-                  return Promise.resolve([{ total: state.advanceTotalLak }]).catch(onRejected);
+                  return Promise.resolve(directRows).catch(onRejected);
                 },
                 finally(onFinally: () => void) {
-                  return Promise.resolve([{ total: state.advanceTotalLak }]).finally(onFinally);
+                  return Promise.resolve(directRows).finally(onFinally);
                 },
                 orderBy: function () {
                   return Promise.resolve([]);
@@ -355,7 +371,7 @@ vi.mock("@workspace/db", () => {
     db,
     tripsTable: {},
     usersTable: {},
-    budgetCategoriesTable: {},
+    budgetCategoriesTable: { __table: "budgetCategories" },
     activitiesTable: {},
     dailyExpensesTable: {},
     attachmentsTable: {},
@@ -433,6 +449,7 @@ beforeEach(() => {
   state.insertedHistoryValues = null;
   state.tripSpentLak = 0;
   state.advanceTotalLak = 0;
+  state.reserveCategories = [];
   state.settlementShouldThrow = false;
   state.settlementResult = {
     advance_usd: 0,
@@ -602,7 +619,10 @@ describe("APPROVED→CLEARED — multi-currency settlement write", () => {
 
   it("always writes the LAK single-currency columns alongside the multi-currency breakdown", async () => {
     state.tripSpentLak = 12_000_000;
-    state.advanceTotalLak = 10_000_000;
+    // Reserve budget (ເງິນແຮ) of 10,000,000 LAK is the "advance given".
+    state.reserveCategories = [
+      { categoryName: "ເງິນແຮ", allocatedAmount: 10_000_000, rateSnapshot: 1 },
+    ];
     state.settlementResult = {
       advance_usd: 1000,
       exchanged_usd: 800,
@@ -637,7 +657,9 @@ describe("APPROVED→CLEARED — multi-currency settlement write", () => {
 
   it("stores the resolvedPaymentMethod (SALARY_DEDUCTION) and paymentNote in the settlement row", async () => {
     state.tripSpentLak = 5_000_000;
-    state.advanceTotalLak = 7_000_000;
+    state.reserveCategories = [
+      { categoryName: "ເງິນແຮ", allocatedAmount: 7_000_000, rateSnapshot: 1 },
+    ];
 
     const res = await request(app)
       .post(ROUTE)

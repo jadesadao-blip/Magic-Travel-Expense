@@ -103,13 +103,10 @@ function makeModel(over: Partial<TripReportModel> = {}): TripReportModel {
     convert: makeConverter(),
     participants: [],
     sections: [],
-    advancesByCurrency: [],
-    ledger: [],
-    multiCurrencyLedger: [],
-    ledgerCurrencies: [],
+    reserveRemaining: null,
     expenses: [],
     noBillExpenses: [],
-    totals: { budgetLak: 0, actualLak: 0, remainingLak: 0, advanceLak: 0 },
+    totals: { budgetLak: 0, actualLak: 0, remainingLak: 0 },
     ...over,
   };
   return base as unknown as TripReportModel;
@@ -153,23 +150,6 @@ describe("buildTripExcel — AIDC plan / certificate sheets", () => {
     expect(wb.getWorksheet(CERT_SHEET)).toBeTruthy();
   });
 
-  it("renders Section V advance rows (currency + LAK) when there is no V budget", async () => {
-    state.model = makeModel({
-      advancesByCurrency: [{ currency: "USD", amount: 500, amountLak: 9_000_000 }],
-    });
-
-    const buf = await buildTripExcel(1);
-    const wb = await loadWorkbook(buf);
-    const ws = wb.getWorksheet(PLAN_SHEET)!;
-
-    const row = findRowByContent(ws, "ເງິນແຮ USD");
-    expect(row).not.toBeNull();
-    // A USD advance is recorded in the USD budget sub-column (col 5) as its
-    // native amount; the LAK column (col 3) stays empty.
-    expect(row!.getCell(3).value).toBeNull();
-    expect(row!.getCell(5).value).toBe(500);
-  });
-
   it("computes remaining (budget − actual) per row", async () => {
     state.model = makeModel({
       sections: [
@@ -202,23 +182,6 @@ describe("buildTripExcel — AIDC plan / certificate sheets", () => {
     expect(row).not.toBeNull();
     // Column 9 is the remaining LAK column = 10,000,000 − 12,000,000.
     expect(row!.getCell(9).value).toBe(-2_000_000);
-  });
-
-  it("sums the LAK budget column in the total row", async () => {
-    state.model = makeModel({
-      advancesByCurrency: [{ currency: "USD", amount: 500, amountLak: 9_000_000 }],
-    });
-
-    const buf = await buildTripExcel(1);
-    const wb = await loadWorkbook(buf);
-    const ws = wb.getWorksheet(PLAN_SHEET)!;
-
-    const totalRow = findRowByContent(ws, "ລວມທັງໝົດ");
-    expect(totalRow).not.toBeNull();
-    // The lone USD advance is summed into the USD budget column (col 5), so the
-    // LAK total column (col 3) is 0.
-    expect(totalRow!.getCell(3).value).toBe(0);
-    expect(totalRow!.getCell(5).value).toBe(500);
   });
 
   it("surfaces no-bill expenses in the certificate sheet with the correct total", async () => {

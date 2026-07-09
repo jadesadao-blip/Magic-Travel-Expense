@@ -257,46 +257,6 @@ describe("buildTripPdf — advance cash section", () => {
     await expect(buildTripPdf(1)).resolves.toBeInstanceOf(Uint8Array);
   });
 
-  it("draws the Total Advance label with the correct sum", async () => {
-    state.advanceRows = [
-      { rec: { amountLak: 3_000_000, amount: 3_000_000, currency: "LAK", givenAt: "2026-01-02" }, givenByName: "Finance" },
-      { rec: { amountLak: 7_000_000, amount: 7_000_000, currency: "LAK", givenAt: "2026-01-03" }, givenByName: "HR" },
-    ];
-
-    await buildTripPdf(1);
-
-    expect(state.drawnTexts).toContain("Total Advance (LAK):");
-    expect(state.drawnTexts).toContain("10,000,000");
-  });
-
-  it("draws the Advance Remaining label with totalAdvance − totalSpent", async () => {
-    state.advanceRows = [
-      { rec: { amountLak: 8_000_000, amount: 8_000_000, currency: "LAK", givenAt: "2026-01-02" }, givenByName: "Finance" },
-    ];
-    state.expenses = [
-      { exp: { amountLak: 3_000_000, amountPaid: 3_000_000, currency: "LAK", exchangeRate: 1, description: "Hotel", expenseDate: "2026-01-02" } },
-    ];
-
-    await buildTripPdf(1);
-
-    expect(state.drawnTexts).toContain("Advance Remaining (LAK):");
-    expect(state.drawnTexts).toContain("5,000,000");
-  });
-
-  it("draws a negative remaining when totalSpent exceeds totalAdvance", async () => {
-    state.advanceRows = [
-      { rec: { amountLak: 2_000_000, amount: 2_000_000, currency: "LAK", givenAt: "2026-01-02" }, givenByName: "Finance" },
-    ];
-    state.expenses = [
-      { exp: { amountLak: 5_000_000, amountPaid: 5_000_000, currency: "LAK", exchangeRate: 1, description: "Car", expenseDate: "2026-01-02" } },
-    ];
-
-    await buildTripPdf(1);
-
-    expect(state.drawnTexts).toContain("Advance Remaining (LAK):");
-    expect(state.drawnTexts).toContain("-3,000,000");
-  });
-
   it("shows advance-cash expenses in the DRAWN currency (USD), not the spent currency (VND)", async () => {
     // Advance cash was drawn in USD ($1 = 22,000 LAK), exchanged to VND, then
     // spent. The timeline must express the spend in USD, not VND.
@@ -362,18 +322,5 @@ describe("buildTripPdf — advance cash section", () => {
     // No advance-cash category → no conversion; original VND amount shown.
     expect(state.drawnTexts).toContain("500,000");
     expect(state.drawnTexts).toContain("VND");
-  });
-
-  it("draws totalAdvanceLak = 0 and remainingAdvanceLak = 0 when there are no advance records", async () => {
-    state.advanceRows = [];
-    state.expenses = [];
-
-    await buildTripPdf(1);
-
-    expect(state.drawnTexts).toContain("Total Advance (LAK):");
-    expect(state.drawnTexts).toContain("Advance Remaining (LAK):");
-
-    const zeros = state.drawnTexts.filter((t) => t === "0");
-    expect(zeros.length).toBeGreaterThanOrEqual(2);
   });
 });

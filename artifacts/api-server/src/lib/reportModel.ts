@@ -4,7 +4,6 @@ import {
   usersTable,
   budgetCategoriesTable,
   dailyExpensesTable,
-  advanceCashRecordsTable,
   employeeLevelsTable,
   overseasAllowancesTable,
   exchangeLogsTable,
@@ -15,6 +14,11 @@ import { getCountryCode, getDestinationCurrency } from "../constants/destination
 import { calculatePerDiem, type Gender, type PerDiemResult } from "./perDiem";
 import { getCompanyInfo, type CompanyInfo } from "./companySettings";
 import { attributeSpendByCategory, participantNameMap, toFiniteNumber } from "./tripData";
+import {
+  computeReserveRemaining,
+  isAdvanceCashCategory,
+  type ReserveRemaining,
+} from "./advanceCash";
 
 export interface EnrichedParticipant {
   userId: number | null;
@@ -56,21 +60,6 @@ export interface SectionGroup {
   actualLak: number;
 }
 
-export interface LedgerRow {
-  date: string;
-  description: string;
-  amountLak: number;
-  runningBalanceLak: number;
-}
-
-export interface MultiCurrencyLedgerRow {
-  date: string;
-  description: string;
-  kind: "advance" | "exchange" | "expense";
-  deltas: Record<string, number>;
-  snapshot: Record<string, number>;
-}
-
 export interface ExpenseRow {
   date: string;
   description: string;
@@ -80,12 +69,6 @@ export interface ExpenseRow {
   amountLak: number;
   isNoBill: boolean;
   remark: string | null;
-}
-
-export interface AdvanceByCurrency {
-  currency: string;
-  amount: number;
-  amountLak: number;
 }
 
 export interface CurrencyConverter {
@@ -107,17 +90,13 @@ export interface TripReportModel {
   convert: CurrencyConverter;
   participants: EnrichedParticipant[];
   sections: SectionGroup[];
-  advancesByCurrency: AdvanceByCurrency[];
-  ledger: LedgerRow[];
-  multiCurrencyLedger: MultiCurrencyLedgerRow[];
-  ledgerCurrencies: string[];
+  reserveRemaining: ReserveRemaining | null;
   expenses: ExpenseRow[];
   noBillExpenses: ExpenseRow[];
   totals: {
     budgetLak: number;
     actualLak: number;
     remainingLak: number;
-    advanceLak: number;
   };
 }
 
@@ -177,7 +156,7 @@ export async function buildTripReportModel(tripId: number): Promise<TripReportMo
   if (!tripRow) throw new Error("Trip not found");
   const { trip, ownerName } = tripRow;
 
-  const [categories, expenseRows, advanceRows, exchangeLogRows] = await Promise.all([
+  const [categories, expenseRows, exchangeLogRows] = await Promise.all([
     db
       .select()
       .from(budgetCategoriesTable)
@@ -189,11 +168,6 @@ export async function buildTripReportModel(tripId: number): Promise<TripReportMo
       .leftJoin(budgetCategoriesTable, eq(dailyExpensesTable.categoryId, budgetCategoriesTable.id))
       .where(and(eq(dailyExpensesTable.tripId, tripId), isNull(dailyExpensesTable.deletedAt)))
       .orderBy(asc(dailyExpensesTable.expenseDate), asc(dailyExpensesTable.id)),
-    db
-      .select()
-      .from(advanceCashRecordsTable)
-      .where(eq(advanceCashRecordsTable.tripId, tripId))
-      .orderBy(asc(advanceCashRecordsTable.givenAt)),
     db
       .select()
       .from(exchangeLogsTable)
@@ -391,22 +365,10 @@ export async function buildTripReportModel(tripId: number): Promise<TripReportMo
     return ai - bi;
   });
 
-  // ── Advances per currency ──────────────────────────────────────────────────
-  const advMap = new Map<string, AdvanceByCurrency>();
-  for (const a of advanceRows) {
-    const cur = a.currency || "LAK";
-    if (!advMap.has(cur)) advMap.set(cur, { currency: cur, amount: 0, amountLak: 0 });
-    const e = advMap.get(cur)!;
-    e.amount += toFiniteNumber(a.amount);
-    e.amountLak += toFiniteNumber(a.amountLak);
-  }
-  const advancesByCurrency = Array.from(advMap.values());
-  const advanceLak = advancesByCurrency.reduce((s, a) => s + a.amountLak, 0);
-
-  // ── Expenses + no-bill + running ledger ────────────────────────────────────
+  // ── Expenses + no-bill ─────────────────────────────────────────────────────
   // Coerce the doublePrecision amount columns to finite numbers so a single
   // malformed row (Postgres float8 can hold 'NaN'/'Infinity') cannot poison the
-  // actualLak total, the running cash-clearing ledger or the per-currency deltas.
+  // actualLak total.
   const expenses: ExpenseRow[] = expenseRows.map(({ exp, catName }) => ({
     date: typeof exp.expenseDate === "string" ? exp.expenseDate : String(exp.expenseDate),
     description: exp.description,
@@ -419,115 +381,32 @@ export async function buildTripReportModel(tripId: number): Promise<TripReportMo
   }));
   const noBillExpenses = expenses.filter((e) => e.isNoBill);
 
-  let running = advanceLak;
-  const ledger: LedgerRow[] = expenses.map((e) => {
-    running -= e.amountLak;
-    return {
-      date: e.date,
-      description: e.description,
-      amountLak: e.amountLak,
-      runningBalanceLak: running,
-    };
-  });
-
-  // ── Multi-currency ledger (mirrors TripLedgerCard logic) ───────────────────
-  const mcEvents: MultiCurrencyLedgerRow[] = [];
-
-  // 1. Advances (IN) on the date each was given. Advances of the same currency
-  //    received on the same date fold into one opening row; a later top-up on a
-  //    different date renders as its own dated IN row that lifts the running
-  //    balance from that date forward (rather than being collapsed to the start).
-  const advByCurrencyDate = new Map<string, { date: string; currency: string; amount: number }>();
-  for (const a of advanceRows) {
-    const amount = toFiniteNumber(a.amount);
-    if (amount === 0) continue;
-    const cur = a.currency || "LAK";
-    // givenAt is a timestamp-with-timezone column (Drizzle returns a Date object).
-    // Normalize to YYYY-MM-DD so it sorts correctly against the date-only strings
-    // used by expenseDate and exchangeDate. String(Date) yields "Mon Jan 02..."
-    // which is NOT chronologically comparable with the YYYY-MM-DD date strings.
-    const raw: Date | string | null | undefined = a.givenAt as Date | string | null | undefined;
-    let dateStr: string;
-    if (!raw) {
-      dateStr = trip.startDate;
-    } else if (raw instanceof Date) {
-      dateStr = raw.toISOString().slice(0, 10);
-    } else {
-      // String path — handles "YYYY-MM-DD" or full ISO (e.g. serialized in tests)
-      dateStr = String(raw).slice(0, 10);
-    }
-    const key = `${cur}__${dateStr}`;
-    const existing = advByCurrencyDate.get(key);
-    if (existing) existing.amount += amount;
-    else advByCurrencyDate.set(key, { date: dateStr, currency: cur, amount });
+  // ── Reserve remaining (single auto-derived figure) ─────────────────────────
+  // The multi-currency advance-cash disbursement ledger has been retired. The
+  // report now shows only the reserve remaining = reserve budget − reserve
+  // actual spent, computed from the reserve category(ies) ("ເງິນແຮ" / "V.").
+  const reserveSpentByCategory = new Map<number, number>();
+  for (const { exp } of expenseRows) {
+    if (exp.categoryId == null) continue;
+    reserveSpentByCategory.set(
+      exp.categoryId,
+      (reserveSpentByCategory.get(exp.categoryId) ?? 0) + toFiniteNumber(exp.amountLak),
+    );
   }
-  for (const a of advByCurrencyDate.values()) {
-    if (a.amount === 0) continue;
-    mcEvents.push({
-      date: a.date,
-      description: `ກຸ້ມແຮທີ່ໄດ້ຮັບ (${a.currency})`,
-      kind: "advance",
-      deltas: { [a.currency]: a.amount },
-      snapshot: {},
-    });
-  }
-
-  // 2. Exchange log entries: fromCurrency OUT, toCurrency IN.
-  for (const log of exchangeLogRows) {
-    const dateStr = typeof log.exchangeDate === "string" ? log.exchangeDate : String(log.exchangeDate);
-    const deltas: Record<string, number> = {};
-    deltas[log.fromCurrency] = (deltas[log.fromCurrency] ?? 0) - log.fromAmount;
-    deltas[log.toCurrency] = (deltas[log.toCurrency] ?? 0) + log.toAmount;
-    mcEvents.push({
-      date: dateStr,
-      description: log.notes?.trim() ? log.notes.trim() : `ແລກ ${log.fromCurrency} → ${log.toCurrency}`,
-      kind: "exchange",
-      deltas,
-      snapshot: {},
-    });
-  }
-
-  // 3. Expenses (OUT) in their native currency.
-  for (const e of expenses) {
-    mcEvents.push({
-      date: e.date,
-      description: e.description || "ຄ່າໃຊ້ຈ່າຍ",
-      kind: "expense",
-      deltas: { [e.currency]: -e.amountPaid },
-      snapshot: {},
-    });
-  }
-
-  // Sort by date then kind weight (advance → exchange → expense).
-  const kindWeight: Record<string, number> = { advance: 0, exchange: 1, expense: 2 };
-  mcEvents.sort((a, b) => {
-    const d = a.date.localeCompare(b.date);
-    if (d !== 0) return d;
-    return (kindWeight[a.kind] ?? 0) - (kindWeight[b.kind] ?? 0);
-  });
-
-  // Collect currencies that actually move.
-  const mcCurSet = new Set<string>();
-  for (const e of mcEvents) {
-    for (const [c, v] of Object.entries(e.deltas)) {
-      if (v !== 0) mcCurSet.add(c);
-    }
-  }
-  const ledgerCurrencies = Array.from(mcCurSet).sort((a, b) => {
-    if (a === "LAK") return 1;
-    if (b === "LAK") return -1;
-    return a.localeCompare(b);
-  });
-
-  // Compute running snapshots per currency.
-  const mcRunning: Record<string, number> = {};
-  for (const c of ledgerCurrencies) mcRunning[c] = 0;
-  const multiCurrencyLedger: MultiCurrencyLedgerRow[] = mcEvents.map((e) => {
-    for (const [c, v] of Object.entries(e.deltas)) {
-      mcRunning[c] = (mcRunning[c] ?? 0) + v;
-    }
-    return { ...e, snapshot: { ...mcRunning } };
-  });
+  const reserveRemaining: ReserveRemaining | null = computeReserveRemaining(
+    categories
+      .filter((c) => isAdvanceCashCategory(c.categoryName))
+      .map((c) => {
+        const rate = toFiniteNumber(c.rateSnapshot ?? 1);
+        return {
+          categoryName: c.categoryName,
+          currency: c.currency ?? "LAK",
+          allocatedAmount: toFiniteNumber(c.allocatedAmount),
+          allocatedAmountLak: toFiniteNumber(c.allocatedAmount) * rate,
+          spentAmount: reserveSpentByCategory.get(c.id) ?? 0,
+        };
+      }),
+  );
 
   const budgetLak = sections.reduce((s, g) => s + g.budgetLak, 0);
   const actualLak = expenses.reduce((s, e) => s + e.amountLak, 0);
@@ -545,17 +424,13 @@ export async function buildTripReportModel(tripId: number): Promise<TripReportMo
     convert,
     participants,
     sections,
-    advancesByCurrency,
-    ledger,
-    multiCurrencyLedger,
-    ledgerCurrencies,
+    reserveRemaining,
     expenses,
     noBillExpenses,
     totals: {
       budgetLak,
       actualLak,
       remainingLak: budgetLak - actualLak,
-      advanceLak,
     },
   };
 }

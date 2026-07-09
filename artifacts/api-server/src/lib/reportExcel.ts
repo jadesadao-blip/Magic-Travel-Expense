@@ -5,7 +5,6 @@ import {
   usersTable,
   budgetCategoriesTable,
   dailyExpensesTable,
-  advanceCashRecordsTable,
 } from "@workspace/db";
 import { eq, asc, and, isNull, gte, lte, inArray } from "drizzle-orm";
 import { buildTripReportModel, type TripReportModel } from "./reportModel";
@@ -141,7 +140,7 @@ function addCompanyHeader(
 }
 
 function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
-  const { trip, projectCode, destination, fcy, convert, participants, sections, advancesByCurrency, multiCurrencyLedger, ledgerCurrencies, totals, days } = model;
+  const { trip, projectCode, destination, fcy, convert, participants, sections, reserveRemaining, totals, days } = model;
   const LAST_COL = 12;
   const ws = wb.addWorksheet("ແຜນງົບ & ສະສາງ");
 
@@ -291,17 +290,11 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
     );
   }
 
-  // Section V — Reserve / ເງິນແຮ (from budget categories, else advances)
+  // Section V — Reserve / ເງິນແຮ (from budget categories)
   sectionHeader("V", "ເງິນແຮ");
   const secV = getSection(5);
   if (secV && secV.rows.length > 0) {
-    secV.rows.forEach((r, i) =>
-      dataRow(i + 1, r.subItem || stripRoman(r.categoryName), r.currency, r.budgetNative, r.actualNative, r.budgetLak, r.actualLak),
-    );
-  } else if (advancesByCurrency.length > 0) {
-    advancesByCurrency.forEach((a, i) =>
-      dataRow(i + 1, `ເງິນແຮ ${a.currency} ${fmt(a.amount).toLocaleString()}`, a.currency, a.amount, 0, a.amountLak, 0),
-    );
+    secV.rows.forEach((r, i) => dataRow(i + 1, r.subItem || stripRoman(r.categoryName), r.budgetLak, r.actualLak));
   }
 
   // ── Total row ───────────────────────────────────────────────────────────────
@@ -320,84 +313,31 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
     else if (c > 3) cell.numFmt = FCY_FMT;
   });
 
-  // ── Section VI — Multi-currency cash-clearing ledger ────────────────────────
+  // ── Reserve remaining (return-to-company vs shortfall) ──────────────────────
   ws.addRow([]);
-  const nCur = ledgerCurrencies.length;
-  const ledgerLastCol = Math.max(2 + nCur * 3, LAST_COL);
-  const vi = ws.addRow(["VI", "ສະສາງກຸ້ມແຮ"]);
-  if (ledgerLastCol > 2) ws.mergeCells(vi.number, 2, vi.number, ledgerLastCol);
-  vi.getCell(1).font = { bold: true };
-  vi.getCell(2).font = { bold: true };
+  const rr = ws.addRow(["VI", "ເງິນແຮ (ສົ່ງຄືນ / ເງິນບໍ່ພໍ)"]);
+  ws.mergeCells(rr.number, 2, rr.number, LAST_COL);
+  rr.getCell(1).font = { bold: true };
+  rr.getCell(2).font = { bold: true };
 
-  if (nCur === 0) {
-    const r = ws.addRow(["", "ບໍ່ມີລາຍການ"]);
-    r.getCell(2).alignment = { horizontal: "left" };
+  if (reserveRemaining) {
+    const isShortfall = reserveRemaining.remainingLak < 0;
+    const reserveRows: [string, number][] = [
+      ["ງົບເງິນແຮ (LAK)", Math.round(reserveRemaining.budgetLak)],
+      ["ໃຊ້ຈ່າຍຕົວຈິງ (LAK)", Math.round(reserveRemaining.spentLak)],
+      [
+        isShortfall ? "ເງິນບໍ່ພໍ (LAK)" : "ສົ່ງຄືນ (LAK)",
+        Math.round(Math.abs(reserveRemaining.remainingLak)),
+      ],
+    ];
+    for (const [label, value] of reserveRows) {
+      const r = ws.addRow(["", label, value]);
+      r.getCell(2).font = { bold: true };
+      r.getCell(3).numFmt = LAK_FMT;
+    }
   } else {
-    // Single header row: ວັນທີ | ລາຍການ | [CCY ເຂົ້າ | CCY ອອກ | CCY ຍອດ] x N
-    const hValues: (string | number)[] = ["ວັນທີ", "ລາຍການ"];
-    ledgerCurrencies.forEach((c) => { hValues.push(`${c} ເຂົ້າ`, `${c} ອອກ`, `${c} ຍອດ`); });
-    const hRow = ws.addRow(hValues);
-    for (let c = 1; c <= 2 + nCur * 3; c++) {
-      const cell = hRow.getCell(c);
-      cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF2E3859" } };
-      cell.alignment = { horizontal: "center" };
-      cell.border = THIN;
-    }
-
-    // Data rows
-    multiCurrencyLedger.forEach((row) => {
-      const vals: (string | number | null)[] = [row.date, row.description];
-      ledgerCurrencies.forEach((c) => {
-        const delta = row.deltas[c] ?? 0;
-        const inAmt = delta > 0 ? delta : null;
-        const outAmt = delta < 0 ? -delta : null;
-        const bal = row.snapshot[c] ?? 0;
-        vals.push(inAmt, outAmt, bal);
-      });
-      const r = ws.addRow(vals);
-      // Format numeric cells
-      ledgerCurrencies.forEach((c, ci) => {
-        const isLak = c === "LAK";
-        const numFmt = isLak ? LAK_FMT : FCY_FMT;
-        const baseCol = 3 + ci * 3;
-        for (let offset = 0; offset < 3; offset++) {
-          const cell = r.getCell(baseCol + offset);
-          if (cell.value != null) cell.numFmt = numFmt;
-        }
-      });
-      for (let c = 1; c <= 2 + nCur * 3; c++) r.getCell(c).border = THIN;
-    });
-
-    // Summary row: ຍອດຄົງເຫຼືອ with terminal balances
-    const lastRow = multiCurrencyLedger[multiCurrencyLedger.length - 1];
-    const summaryVals: (string | number | null)[] = ["ຍອດຄົງເຫຼືອ", ""];
-    ledgerCurrencies.forEach((c) => {
-      const bal = lastRow?.snapshot[c] ?? 0;
-      summaryVals.push(null, null, bal);
-    });
-    const sr = ws.addRow(summaryVals);
-    ws.mergeCells(sr.number, 1, sr.number, 2);
-    sr.getCell(1).font = { bold: true };
-    sr.getCell(1).alignment = { horizontal: "right" };
-    ledgerCurrencies.forEach((c, ci) => {
-      const isLak = c === "LAK";
-      const numFmt = isLak ? LAK_FMT : FCY_FMT;
-      const balCell = sr.getCell(3 + ci * 3 + 2);
-      if (balCell.value != null) {
-        balCell.numFmt = numFmt;
-        balCell.font = { bold: true };
-      }
-      for (let offset = 0; offset < 3; offset++) {
-        const cell = sr.getCell(3 + ci * 3 + offset);
-        cell.border = THIN;
-        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD7DCEC" } };
-      }
-    });
-    for (let c = 1; c <= 2; c++) {
-      sr.getCell(c).border = THIN;
-      sr.getCell(c).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD7DCEC" } };
-    }
+    const r = ws.addRow(["", "ບໍ່ມີໝວດເງິນແຮ"]);
+    r.getCell(2).alignment = { horizontal: "left" };
   }
 
   // ── Signature footer ────────────────────────────────────────────────────────
@@ -410,11 +350,9 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
   sig.font = { bold: true };
 
   // ── Column widths ───────────────────────────────────────────────────────────
-  // Col 1 = ວັນທີ (date) for Section VI; col 2 = ລາຍການ (description).
   ws.getColumn(1).width = 14;
   ws.getColumn(2).width = 46;
-  const totalDataCols = Math.max(LAST_COL, 2 + nCur * 3);
-  for (let c = 3; c <= totalDataCols; c++) ws.getColumn(c).width = 14;
+  for (let c = 3; c <= LAST_COL; c++) ws.getColumn(c).width = 14;
 
   void totals;
 }
@@ -541,18 +479,9 @@ export async function buildBatchExcel(filters: BatchExcelFilters = {}): Promise<
     const categories = await db.select().from(budgetCategoriesTable)
       .where(eq(budgetCategoriesTable.tripId, trip.id));
 
-    const advanceRows = await db
-      .select({ rec: advanceCashRecordsTable, givenByName: usersTable.fullName })
-      .from(advanceCashRecordsTable)
-      .leftJoin(usersTable, eq(advanceCashRecordsTable.givenById, usersTable.id))
-      .where(eq(advanceCashRecordsTable.tripId, trip.id))
-      .orderBy(asc(advanceCashRecordsTable.givenAt));
-
     const totalBudget = categories.reduce((s, c) => s + c.allocatedAmount * (c.rateSnapshot ?? 1), 0);
     const totalSpent = expenses.reduce((s, e) => s + e.exp.amountLak, 0);
     const balance = totalBudget - totalSpent;
-    const totalAdvance = advanceRows.reduce((s, r) => s + r.rec.amountLak, 0);
-    const remainingAdvance = totalAdvance - totalSpent;
 
     // Summary row
     const sr = wsSummary.addRow([
@@ -592,8 +521,6 @@ export async function buildBatchExcel(filters: BatchExcelFilters = {}): Promise<
       ["Total Budget (LAK)", fmt(totalBudget)],
       ["Total Spent (LAK)", fmt(totalSpent)],
       ["Balance (LAK)", fmt(balance)],
-      ["Total Advance (LAK)", fmt(totalAdvance)],
-      ["Advance Remaining (LAK)", fmt(remainingAdvance)],
     ];
     for (const [label, value] of tripInfoRows) {
       const row = wsTrip.addRow([label, value]);

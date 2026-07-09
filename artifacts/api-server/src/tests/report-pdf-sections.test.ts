@@ -1,6 +1,6 @@
 /**
- * Unit tests for buildTripPdf — Participants (Section 6), Status History
- * (Section 5) and the Multi-currency Ledger (Section VI).
+ * Unit tests for buildTripPdf — Participants (Section 6) and Status History
+ * (Section 5).
  *
  * What is covered:
  *  - Section 6 draws one row per participant with level, president marker,
@@ -9,13 +9,10 @@
  *  - Section 5 draws one line per status transition (formatting both Date and
  *    string timestamps and including notes); draws "No status history
  *    available." when there is none.
- *  - Section VI draws the per-currency in/out/balance columns and the closing
- *    balance summary row; draws "ບໍ່ມີລາຍການ" when the ledger is empty.
  *
  * The status-history rows are driven through the @workspace/db mock (the PDF
- * queries tripStatusHistoryTable directly), while the participants and
- * multi-currency ledger are driven through the ../lib/reportModel mock (the PDF
- * reads model.participants / model.multiCurrencyLedger / model.ledgerCurrencies).
+ * queries tripStatusHistoryTable directly), while the participants are driven
+ * through the ../lib/reportModel mock (the PDF reads model.participants).
  *
  * All external dependencies (DB, font file system reads, pdf-lib, fontkit) are
  * stubbed so this suite runs entirely offline. The pdf-lib mock captures every
@@ -45,14 +42,6 @@ const state = vi.hoisted(() => ({
     levelName: string;
     mealRateUsd: number;
   }>,
-  multiCurrencyLedger: [] as Array<{
-    date: string;
-    description: string;
-    kind: string;
-    deltas: Record<string, number>;
-    snapshot: Record<string, number>;
-  }>,
-  ledgerCurrencies: [] as string[],
   drawnTexts: [] as string[],
 }));
 
@@ -167,16 +156,13 @@ vi.mock("../lib/tripData", () => ({
 }));
 
 // ---------------------------------------------------------------------------
-// Mock: ../lib/reportModel — supplies participants (Section 6) and the
-// multi-currency ledger (Section VI), both driven from hoisted state.
+// Mock: ../lib/reportModel — supplies participants (Section 6), driven from
+// hoisted state.
 // ---------------------------------------------------------------------------
 
 vi.mock("../lib/reportModel", () => ({
   buildTripReportModel: async () => ({
     participants: [...state.participants],
-    advancesByCurrency: [],
-    multiCurrencyLedger: [...state.multiCurrencyLedger],
-    ledgerCurrencies: [...state.ledgerCurrencies],
     convert: {
       rateOf: (currency: string) => (currency === "USD" ? 22000 : currency === "LAK" ? 1 : 0),
       toLak: (amount: number, currency: string) => amount * (currency === "USD" ? 22000 : 1),
@@ -256,12 +242,10 @@ function drewLineContaining(...fragments: string[]): boolean {
 // Tests
 // ---------------------------------------------------------------------------
 
-describe("buildTripPdf — participants, status history & multi-currency ledger", () => {
+describe("buildTripPdf — participants & status history", () => {
   beforeEach(() => {
     state.statusHistory = [];
     state.participants = [];
-    state.multiCurrencyLedger = [];
-    state.ledgerCurrencies = [];
     state.drawnTexts = [];
   });
 
@@ -348,73 +332,4 @@ describe("buildTripPdf — participants, status history & multi-currency ledger"
     });
   });
 
-  // ── Section VI: Multi-currency ledger ─────────────────────────────────────
-  describe("Section VI — multi-currency ledger", () => {
-    beforeEach(() => {
-      state.ledgerCurrencies = ["USD", "LAK"];
-      state.multiCurrencyLedger = [
-        {
-          date: "2026-01-01",
-          description: "ກຸ້ມແຮທີ່ໄດ້ຮັບ (USD)",
-          kind: "advance",
-          deltas: { USD: 1000 },
-          snapshot: { USD: 1000, LAK: 0 },
-        },
-        {
-          date: "2026-01-02",
-          description: "ແລກ USD to LAK",
-          kind: "exchange",
-          deltas: { USD: -500, LAK: 11_000_000 },
-          snapshot: { USD: 500, LAK: 11_000_000 },
-        },
-        {
-          date: "2026-01-03",
-          description: "Hotel payment",
-          kind: "expense",
-          deltas: { LAK: -2_000_000 },
-          snapshot: { USD: 500, LAK: 9_000_000 },
-        },
-      ];
-    });
-
-    it("draws the per-currency column headers", async () => {
-      await buildTripPdf(1);
-
-      expect(state.drawnTexts).toContain("USD ເຂົ້າ");
-      expect(state.drawnTexts).toContain("USD ອອກ");
-      expect(state.drawnTexts).toContain("USD ຍອດ");
-      expect(state.drawnTexts).toContain("LAK ເຂົ້າ");
-    });
-
-    it("draws each ledger row's date, description and in/out amounts", async () => {
-      await buildTripPdf(1);
-
-      expect(state.drawnTexts).toContain("2026-01-01");
-      expect(state.drawnTexts).toContain("Hotel payment");
-      // USD advance IN of 1,000 (two decimals for a non-zero-decimal currency).
-      expect(state.drawnTexts).toContain("1,000.00");
-      // LAK exchange IN of 11,000,000 (no decimals).
-      expect(state.drawnTexts).toContain("11,000,000");
-      // LAK expense OUT of 2,000,000.
-      expect(state.drawnTexts).toContain("2,000,000");
-    });
-
-    it("draws the closing balance summary row", async () => {
-      await buildTripPdf(1);
-
-      expect(state.drawnTexts).toContain("ຍອດຄົງເຫຼືອ");
-      // Final snapshot balances: USD 500.00 and LAK 9,000,000.
-      expect(state.drawnTexts).toContain("500.00");
-      expect(state.drawnTexts).toContain("9,000,000");
-    });
-
-    it("draws 'ບໍ່ມີລາຍການ' when the ledger is empty", async () => {
-      state.multiCurrencyLedger = [];
-      state.ledgerCurrencies = [];
-
-      await buildTripPdf(1);
-
-      expect(state.drawnTexts).toContain("ບໍ່ມີລາຍການ");
-    });
-  });
 });

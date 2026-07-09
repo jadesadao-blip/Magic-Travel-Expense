@@ -29,6 +29,10 @@ export const summaryLo = {
   budgetRemaining: (amount: string) => `₭ ${amount} ຍັງເຫຼືອ`,
   totalAdvance: "ເງິນລ່ວງໜ້າທັງໝົດ",
   remainingAdvance: "ເງິນລ່ວງໜ້າຄົງເຫຼືອ",
+  reserveReturn: "ເງິນແຮສົ່ງຄືນ",
+  reserveShortfall: "ເງິນແຮບໍ່ພໍ",
+  reserveBudget: "ເງິນແຮທັງໝົດ",
+  reserveSpent: "ເງິນແຮໃຊ້ໄປ",
 
   settlementStoredTitle: "ສະຫຼຸບການສະສາງ",
   settlementPreviewTitle: "ຍອດຄົງເຫຼືອ",
@@ -116,6 +120,10 @@ export const summaryEn: SummaryStrings = {
   budgetRemaining: (amount: string) => `₭ ${amount} remaining`,
   totalAdvance: "Total advance",
   remainingAdvance: "Remaining advance",
+  reserveReturn: "Reserve to return",
+  reserveShortfall: "Reserve shortfall",
+  reserveBudget: "Reserve budget",
+  reserveSpent: "Reserve spent",
 
   settlementStoredTitle: "Settlement summary",
   settlementPreviewTitle: "Balance",

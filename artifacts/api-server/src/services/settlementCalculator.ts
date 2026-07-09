@@ -1,11 +1,11 @@
 import { eq, and, inArray, sql } from "drizzle-orm";
 import {
   db,
-  advanceCashRecordsTable,
+  budgetCategoriesTable,
   exchangeLogsTable,
   dailyExpensesTable,
 } from "@workspace/db";
-import { getAdvanceCashCategoryIds } from "../lib/advanceCash";
+import { getAdvanceCashCategoryIds, isAdvanceCashCategory } from "../lib/advanceCash";
 
 export interface TripSettlementResult {
   advance_usd: number;
@@ -23,17 +23,22 @@ export interface TripSettlementResult {
 }
 
 export async function calculateTripSettlement(tripId: number): Promise<TripSettlementResult> {
-  // STEP A: Get advance in USD
-  const advanceRows = await db
-    .select({ total: sql<number>`COALESCE(SUM(${advanceCashRecordsTable.amount}), 0)` })
-    .from(advanceCashRecordsTable)
-    .where(
-      and(
-        eq(advanceCashRecordsTable.tripId, tripId),
-        eq(advanceCashRecordsTable.currency, "USD"),
-      ),
-    );
-  const advance_usd = Number(advanceRows[0]?.total ?? 0);
+  // STEP A: Get advance in USD from the reserve category budget ("ເງິນແຮ" /
+  // "V."-prefixed) allocated in USD. The retired advance-cash disbursement
+  // records are no longer the source; the planned reserve budget is.
+  const reserveRows = await db
+    .select({
+      categoryName: budgetCategoriesTable.categoryName,
+      allocatedAmount: budgetCategoriesTable.allocatedAmount,
+      currency: budgetCategoriesTable.currency,
+    })
+    .from(budgetCategoriesTable)
+    .where(eq(budgetCategoriesTable.tripId, tripId));
+  const advance_usd = reserveRows
+    .filter(
+      (r) => isAdvanceCashCategory(r.categoryName) && r.currency === "USD",
+    )
+    .reduce((s, r) => s + Number(r.allocatedAmount ?? 0), 0);
 
   // STEP B: Get all OUT exchanges (USD → FCY)
   const outRows = await db

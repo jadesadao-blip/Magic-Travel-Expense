@@ -12,7 +12,6 @@ import {
   exchangeLogsTable,
   tripStatusHistoryTable,
   tripSettlementsTable,
-  advanceCashRecordsTable,
 } from "@workspace/db";
 import { eq, asc, and, isNull, gte, lte, inArray } from "drizzle-orm";
 import { spentByCategories } from "./tripData";
@@ -112,7 +111,7 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   if (!tripRow) throw new Error("Trip not found");
   const { trip, ownerName } = tripRow;
 
-  const [categories, expenses, _exchangeLogs, statusHistory, settlementRows, advanceRows] =
+  const [categories, expenses, _exchangeLogs, statusHistory, settlementRows] =
     await Promise.all([
       db.select().from(budgetCategoriesTable).where(eq(budgetCategoriesTable.tripId, tripId)).orderBy(asc(budgetCategoriesTable.id)),
       db.select({ exp: dailyExpensesTable, catName: budgetCategoriesTable.categoryName })
@@ -123,15 +122,10 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
       db.select().from(exchangeLogsTable).where(eq(exchangeLogsTable.tripId, tripId)).orderBy(asc(exchangeLogsTable.exchangeDate)),
       db.select().from(tripStatusHistoryTable).where(eq(tripStatusHistoryTable.tripId, tripId)).orderBy(asc(tripStatusHistoryTable.createdAt)),
       db.select().from(tripSettlementsTable).where(eq(tripSettlementsTable.tripId, tripId)).limit(1),
-      db.select({ rec: advanceCashRecordsTable, givenByName: usersTable.fullName })
-        .from(advanceCashRecordsTable)
-        .leftJoin(usersTable, eq(advanceCashRecordsTable.givenById, usersTable.id))
-        .where(eq(advanceCashRecordsTable.tripId, tripId))
-        .orderBy(asc(advanceCashRecordsTable.givenAt)),
     ]);
 
   const spentMap = await spentByCategories(tripId);
-  // Shared report model — used for participants, per-currency advances, etc.
+  // Shared report model — used for participants, reserve remaining, etc.
   const model = await buildTripReportModel(tripId);
 
   // ── Build PDF ─────────────────────────────────────────────────────────────
@@ -332,20 +326,31 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   }
   ctx.y -= 4;
 
-  // ── Section 4: Advance & Settlement ──────────────────────────────────────
+  // ── Section 4: Reserve Remaining & Settlement ────────────────────────────
   sectionHeader(ctx, "4. ເງິນແຮ ແລະ ການສະສາງ");
 
-  const totalAdvanceLak = advanceRows.reduce((s, r) => s + r.rec.amountLak, 0);
-  const remainingAdvanceLak = totalAdvanceLak - totalSpent;
+  const reserve = model.reserveRemaining;
+  if (reserve) {
+    ensureSpace(ctx, 14);
+    labelValue(ctx, "Reserve Budget (LAK)", fmt(reserve.budgetLak), 0);
+    labelValue(ctx, "Reserve Spent (LAK)", fmt(reserve.spentLak), 1);
+    ctx.y -= 14;
 
-  ensureSpace(ctx, 14);
-  labelValue(ctx, "Total Advance (LAK)", fmt(totalAdvanceLak), 0);
-  labelValue(ctx, "Total Spent (LAK)", fmt(totalSpent), 1);
-  ctx.y -= 14;
-
-  ensureSpace(ctx, 14);
-  labelValue(ctx, "Advance Remaining (LAK)", fmt(remainingAdvanceLak), 0);
-  ctx.y -= 14;
+    // Positive remaining = cash to return (ສົ່ງຄືນ); negative = shortfall (ເງິນບໍ່ພໍ).
+    const isShortfall = reserve.remainingLak < 0;
+    ensureSpace(ctx, 14);
+    labelValue(
+      ctx,
+      isShortfall ? "ເງິນບໍ່ພໍ (LAK)" : "ສົ່ງຄືນ (LAK)",
+      fmt(Math.abs(reserve.remainingLak)),
+      0,
+    );
+    ctx.y -= 14;
+  } else {
+    ensureSpace(ctx, 14);
+    drawText(ctx, "No reserve category.", MARGIN + 4, { size: 9, color: rgb(0.5, 0.5, 0.5) });
+    ctx.y -= 14;
+  }
 
   const settlement = settlementRows[0] ?? null;
   if (settlement) {
@@ -367,129 +372,6 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
     ensureSpace(ctx, 14);
     drawText(ctx, "No settlement record yet.", MARGIN + 4, { size: 9, color: rgb(0.5, 0.5, 0.5) });
     ctx.y -= 14;
-  }
-
-  // FIX3: show advances grouped per currency (e.g. USD and CNY each with their
-  // LAK equivalent) instead of one row per disbursement.
-  if (model.advancesByCurrency.length > 0) {
-    ctx.y -= 6;
-    ensureSpace(ctx, 16);
-    drawText(ctx, "ເງິນແຮ ຕາມສະກຸນເງິນ:", MARGIN + 4, { size: 9, font: ctx.font });
-    ctx.y -= 14;
-
-    const advColW = [120, 160, 160];   // currency, amount, LAK equiv
-    const advHeaders = ["Currency", "Amount", "LAK Equiv."];
-    ensureSpace(ctx, 16);
-    ctx.page.drawRectangle({ x: MARGIN, y: ctx.y - 14, width: COL_WIDTH, height: 16, color: rgb(0.9, 0.92, 0.96) });
-    let axh = MARGIN + 2;
-    advHeaders.forEach((h, i) => {
-      ctx.page.drawText(h, { x: axh, y: ctx.y - 11, size: 7, font: boldFont, color: rgb(0.1, 0.1, 0.1) });
-      axh += advColW[i];
-    });
-    ctx.y -= 18;
-    drawLine(ctx, MARGIN, ctx.y, MARGIN + COL_WIDTH);
-    ctx.y -= 2;
-
-    for (const a of model.advancesByCurrency) {
-      ensureSpace(ctx, 12);
-      const vals = [
-        a.currency,
-        fmt(a.amount),
-        a.currency !== "LAK" ? `${fmt(a.amountLak)} LAK` : "-",
-      ];
-      let axv = MARGIN + 2;
-      vals.forEach((v, i) => {
-        ctx.page.drawText(v, { x: axv, y: ctx.y, size: 7, font: regularFont, color: rgb(0, 0, 0) });
-        axv += advColW[i];
-      });
-      ctx.y -= 12;
-      drawLine(ctx, MARGIN, ctx.y, MARGIN + COL_WIDTH, rgb(0.88, 0.88, 0.88));
-      ctx.y -= 1;
-    }
-
-    // Totals row
-    ensureSpace(ctx, 16);
-    ctx.page.drawRectangle({ x: MARGIN, y: ctx.y - 14, width: COL_WIDTH, height: 16, color: rgb(0.9, 0.92, 0.96) });
-    ctx.page.drawText("TOTAL", { x: MARGIN + 2, y: ctx.y - 11, size: 7, font: boldFont, color: rgb(0.1, 0.1, 0.1) });
-    ctx.page.drawText(`${fmt(totalAdvanceLak)} LAK`, { x: MARGIN + 2 + advColW[0] + advColW[1], y: ctx.y - 11, size: 7, font: boldFont, color: rgb(0.1, 0.1, 0.1) });
-    ctx.y -= 22;
-  }
-  ctx.y -= 6;
-
-  // ── Section VI: ສະສາງກຸ້ມແຮ (Multi-currency ledger) ──────────────────────────
-  sectionHeader(ctx, "VI. ສະສາງກຸ້ມແຮ");
-
-  if (model.multiCurrencyLedger.length === 0 || model.ledgerCurrencies.length === 0) {
-    ensureSpace(ctx, 14);
-    drawText(ctx, "ບໍ່ມີລາຍການ", MARGIN + 4, { size: 9, color: rgb(0.5, 0.5, 0.5) });
-    ctx.y -= 14;
-  } else {
-    const nCurPdf = model.ledgerCurrencies.length;
-    // Fixed columns: date + description take fixed widths; remaining split per currency (3 sub-cols each).
-    const dateColW = 52;
-    const descColW = 110;
-    const fixedW = dateColW + descColW;
-    const perCurW = Math.min(Math.floor((COL_WIDTH - fixedW) / nCurPdf), 130);
-    const subColW = Math.floor(perCurW / 3);
-
-    const fmtNum = (n: number, currency: string): string => {
-      const noDecimals = ["LAK", "VND", "KRW", "JPY"].includes(currency);
-      return n.toLocaleString("en-US", {
-        minimumFractionDigits: noDecimals ? 0 : 2,
-        maximumFractionDigits: noDecimals ? 0 : 2,
-      });
-    };
-
-    // Single header row: ວັນທີ | ລາຍການ | [CCY ເຂົ້າ | CCY ອອກ | CCY ຍອດ] x N
-    ensureSpace(ctx, 16);
-    ctx.page.drawRectangle({ x: MARGIN, y: ctx.y - 14, width: COL_WIDTH, height: 16, color: rgb(0.18, 0.22, 0.35) });
-    ctx.page.drawText("ວັນທີ", { x: MARGIN + 2, y: ctx.y - 11, size: 7, font: boldFontFor("ວັນທີ"), color: rgb(1, 1, 1) });
-    ctx.page.drawText("ລາຍການ", { x: MARGIN + dateColW + 2, y: ctx.y - 11, size: 7, font: boldFontFor("ລາຍການ"), color: rgb(1, 1, 1) });
-    model.ledgerCurrencies.forEach((c, i) => {
-      const base = MARGIN + fixedW + i * perCurW;
-      const labels = [`${c} ເຂົ້າ`, `${c} ອອກ`, `${c} ຍອດ`];
-      labels.forEach((lbl, j) => {
-        ctx.page.drawText(lbl, { x: base + j * subColW + 2, y: ctx.y - 11, size: 6, font: boldFontFor(lbl), color: rgb(1, 1, 1) });
-      });
-    });
-    ctx.y -= 16;
-    drawLine(ctx, MARGIN, ctx.y, MARGIN + COL_WIDTH);
-    ctx.y -= 2;
-
-    // Data rows
-    for (const row of model.multiCurrencyLedger) {
-      ensureSpace(ctx, 12);
-      ctx.page.drawText(row.date, { x: MARGIN + 2, y: ctx.y, size: 6.5, font: regularFont, color: rgb(0, 0, 0) });
-      const descTrunc = row.description.substring(0, 22);
-      ctx.page.drawText(descTrunc, { x: MARGIN + dateColW + 2, y: ctx.y, size: 6.5, font: regularFont, color: rgb(0, 0, 0) });
-
-      model.ledgerCurrencies.forEach((c, i) => {
-        const delta = row.deltas[c] ?? 0;
-        const inAmt = delta > 0 ? fmtNum(delta, c) : "";
-        const outAmt = delta < 0 ? fmtNum(-delta, c) : "";
-        const bal = fmtNum(row.snapshot[c] ?? 0, c);
-        const base = MARGIN + fixedW + i * perCurW;
-        if (inAmt) ctx.page.drawText(inAmt, { x: base + 2, y: ctx.y, size: 6, font: regularFont, color: rgb(0, 0.4, 0) });
-        if (outAmt) ctx.page.drawText(outAmt, { x: base + subColW + 2, y: ctx.y, size: 6, font: regularFont, color: rgb(0.7, 0, 0) });
-        ctx.page.drawText(bal, { x: base + subColW * 2 + 2, y: ctx.y, size: 6, font: regularFont, color: rgb(0, 0, 0) });
-      });
-
-      ctx.y -= 11;
-      drawLine(ctx, MARGIN, ctx.y, MARGIN + COL_WIDTH, rgb(0.88, 0.88, 0.88));
-      ctx.y -= 1;
-    }
-
-    // Summary row: ຍອດຄົງເຫຼືອ
-    const lastRow = model.multiCurrencyLedger[model.multiCurrencyLedger.length - 1];
-    ensureSpace(ctx, 14);
-    ctx.page.drawRectangle({ x: MARGIN, y: ctx.y - 12, width: COL_WIDTH, height: 13, color: rgb(0.9, 0.92, 0.96) });
-    ctx.page.drawText("ຍອດຄົງເຫຼືອ", { x: MARGIN + dateColW + 2, y: ctx.y - 9, size: 7, font: boldFontFor("ຍອດຄົງເຫຼືອ"), color: rgb(0.1, 0.1, 0.1) });
-    model.ledgerCurrencies.forEach((c, i) => {
-      const bal = lastRow?.snapshot[c] ?? 0;
-      const base = MARGIN + fixedW + i * perCurW + subColW * 2;
-      ctx.page.drawText(fmtNum(bal, c), { x: base + 2, y: ctx.y - 9, size: 7, font: boldFont, color: rgb(0.1, 0.1, 0.1) });
-    });
-    ctx.y -= 16;
   }
   ctx.y -= 6;
 

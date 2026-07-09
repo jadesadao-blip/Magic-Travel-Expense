@@ -107,7 +107,6 @@ export default function TripSummary() {
   const getBalanceTypeLao = (type: string) =>
     t.status.balanceType[type] ?? t.status.balanceType.EVEN;
 
-  const [advanceOpen, setAdvanceOpen] = useState(true);
   const [ratesOpen, setRatesOpen] = useState(true);
 
   const handleSubmitForApproval = async () => {
@@ -291,100 +290,44 @@ export default function TripSummary() {
                 {useDisplay && <div className="text-xs text-muted-foreground/70">≈ {formatMoney(summary.totalBudget)}</div>}
               </div>
               <div>
-                <div className="text-muted-foreground mb-1">{t.tripSummary.advanceReserve}</div>
-                <div className="font-num font-bold tabular-nums">{fmtDisplay(summary.totalAdvanceLak ?? 0)}</div>
-                {useDisplay && <div className="text-xs text-muted-foreground/70">≈ {formatMoney(summary.totalAdvanceLak ?? 0)}</div>}
-              </div>
-              <div>
                 <div className="text-muted-foreground mb-1">{t.tripSummary.spent}</div>
                 <div className="font-num font-bold tabular-nums">{fmtDisplay(summary.totalSpent)}</div>
                 {useDisplay && <div className="text-xs text-muted-foreground/70">≈ {formatMoney(summary.totalSpent)}</div>}
-              </div>
-              <div>
-                <div className="text-muted-foreground mb-1">{t.tripSummary.remaining}</div>
-                <div className={`font-num font-bold tabular-nums ${(summary.remainingAdvanceLak ?? 0) < 0 ? "text-warning" : "text-success"}`}>
-                  {fmtDisplay(summary.remainingAdvanceLak ?? 0)}
-                </div>
-                {useDisplay && <div className="text-xs text-muted-foreground/70">≈ {formatMoney(summary.remainingAdvanceLak ?? 0)}</div>}
               </div>
             </div>
           </CardContent>
         </Card>
 
-        {/* Advance Cash Disbursements */}
-        <ErrorBoundary
-          resetKey={String(tripId)}
-          fallback={
-            <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-5 flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
-              <div>
-                <p className="text-sm font-semibold text-destructive mb-0.5">{t.tripSummary.advanceErrorTitle}</p>
-                <p className="text-xs text-muted-foreground">{t.tripSummary.advanceErrorDesc}</p>
-              </div>
-            </div>
-          }
-        >
-          {(summary.advanceCashRecords ?? []).length > 0 && (
-            <div className="space-y-3">
-              <button
-                className="w-full flex items-center justify-between"
-                onClick={() => setAdvanceOpen((o) => !o)}
-              >
-                <h3 className="font-bold flex items-center gap-2">
+        {/* Reserve Remaining (ເງິນແຮ) */}
+        {summary.reserveRemaining && (() => {
+          const rr = summary.reserveRemaining;
+          const positive = rr.remainingLak >= 0;
+          const fcy = rr.currency !== "LAK";
+          return (
+            <Card data-testid="reserve-remaining-card" className={positive ? "bg-success/10 border-success/20" : "bg-warning/10 border-warning/20"}>
+              <CardContent className="p-5">
+                <div className="flex items-center gap-2 mb-1">
                   <Banknote className="w-4 h-4 text-muted-foreground" />
-                  {t.tripSummary.advanceCash}
-                </h3>
-                {advanceOpen ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
-              </button>
-
-              {advanceOpen && (
-                <div className="bg-card rounded-xl border border-border/50 overflow-hidden">
-                  {(summary.advanceCashRecords ?? []).map((rec, i) => (
-                    <div
-                      key={rec.id}
-                      className={`flex items-start justify-between gap-3 px-4 py-3 ${i > 0 ? "border-t border-border/30" : ""}`}
-                    >
-                      <div className="flex-1 min-w-0">
-                        <div className="text-sm font-medium">{rec.givenByName ?? "—"}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {format(parseLocalDate(rec.givenAt), "dd/MM/yyyy")}
-                          {rec.note && <span> · {rec.note}</span>}
-                        </div>
-                      </div>
-                      <div className="font-num font-bold text-sm tabular-nums text-right shrink-0">
-                        {rec.currency !== "LAK" ? (
-                          <>
-                            <div>{fmtOrig(rec.amount, rec.currency)}</div>
-                            <div className="text-xs font-normal text-muted-foreground">= {formatMoney(rec.amountLak)}</div>
-                          </>
-                        ) : formatMoney(rec.amountLak)}
-                      </div>
-                    </div>
-                  ))}
-                  {(summary.advanceCashRecords ?? []).length >= 2 && (
-                    <div
-                      data-testid="advance-cash-total-row"
-                      className="flex items-center justify-between px-4 py-3 border-t border-border/50 bg-muted/30"
-                    >
-                      <span className="text-sm font-bold">{t.tripSummary.grandTotal}</span>
-                      <div
-                        data-testid="advance-cash-total-value"
-                        className="font-num font-bold text-sm tabular-nums text-right"
-                      >
-                        {useDisplay ? (
-                          <>
-                            <div>{fmtOrig(toDisplay(summary.totalAdvanceLak ?? 0), displayCurrency)}</div>
-                            <div className="text-xs font-normal text-muted-foreground">≈ {formatMoney(summary.totalAdvanceLak ?? 0)}</div>
-                          </>
-                        ) : formatMoney(summary.totalAdvanceLak ?? 0)}
-                      </div>
-                    </div>
-                  )}
+                  <p className="text-sm font-medium">{positive ? t.tripSummary.reserveReturn : t.tripSummary.reserveShortfall}</p>
                 </div>
-              )}
-            </div>
-          )}
-        </ErrorBoundary>
+                <div className={`text-3xl font-num font-black tabular-nums ${positive ? "text-success" : "text-warning"}`} data-testid="reserve-remaining-value">
+                  {fcy ? fmtOrig(Math.abs(rr.remainingOrig), rr.currency) : formatMoney(Math.abs(rr.remainingLak))}
+                </div>
+                {fcy && <div className="text-xs text-muted-foreground/70 mt-0.5">≈ {formatMoney(Math.abs(rr.remainingLak))}</div>}
+                <div className="grid grid-cols-2 gap-4 text-sm mt-4 pt-3 border-t border-border/50">
+                  <div>
+                    <div className="text-muted-foreground mb-1">{t.tripSummary.reserveBudget}</div>
+                    <div className="font-num font-bold tabular-nums">{fcy ? fmtOrig(rr.budgetOrig, rr.currency) : formatMoney(rr.budgetLak)}</div>
+                  </div>
+                  <div>
+                    <div className="text-muted-foreground mb-1">{t.tripSummary.reserveSpent}</div>
+                    <div className="font-num font-bold tabular-nums">{formatMoney(rr.spentLak)}</div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })()}
 
         {/* ── Trip Context ── */}
         <div className="space-y-3">

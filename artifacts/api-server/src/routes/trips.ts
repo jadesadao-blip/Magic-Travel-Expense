@@ -11,7 +11,6 @@ import {
   tripStatusHistoryTable,
   tripTemplatesTable,
   tripSettlementsTable,
-  advanceCashRecordsTable,
   perDiemRecordsTable,
   tripCollaboratorsTable,
   overseasAllowancesTable,
@@ -40,6 +39,7 @@ import {
 } from "../lib/preTripExpenseGenerator";
 import { calculateTripSettlement } from "../services/settlementCalculator";
 import { buildTripLedger } from "../services/ledgerBuilder";
+import { computeReserveRemaining, isAdvanceCashCategory } from "../lib/advanceCash";
 import {
   CreateTripBody,
   GetTripParams,
@@ -892,12 +892,15 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
   if (status === "CLEARED") {
     const spentMap = await spentByTrips([row.trip.id]);
     const actualTotalLak = spentMap.get(row.trip.id) ?? 0;
-    // Sum amount_lak directly from advance_cash_records — already in LAK.
-    const [advanceRow] = await db
-      .select({ total: sql<number>`coalesce(sum(${advanceCashRecordsTable.amountLak}), 0)` })
-      .from(advanceCashRecordsTable)
-      .where(eq(advanceCashRecordsTable.tripId, row.trip.id));
-    const advanceAmountLak = Number(advanceRow?.total ?? 0);
+    // "Advance given" is now the one-time reserve category budget (ເງິນແຮ / V.),
+    // not summed advance_cash_records (that disbursement feature was removed).
+    const clearedCats = await db
+      .select()
+      .from(budgetCategoriesTable)
+      .where(eq(budgetCategoriesTable.tripId, row.trip.id));
+    const advanceAmountLak = clearedCats
+      .filter((c) => isAdvanceCashCategory(c.categoryName))
+      .reduce((s, c) => s + c.allocatedAmount * (c.rateSnapshot ?? 1), 0);
     const settlementAmount = actualTotalLak - advanceAmountLak;
     clearedSettlement = { actualTotalLak, advanceAmountLak, settlementAmount };
 
@@ -1361,44 +1364,20 @@ router.get(
 
     const days = await buildTimeline(row.trip);
 
-    // Load settlement record and advance cash records in parallel
-    const [[settlementRow], advanceCashRows] = await Promise.all([
-      db
-        .select()
-        .from(tripSettlementsTable)
-        .where(eq(tripSettlementsTable.tripId, row.trip.id))
-        .limit(1),
-      db
-        .select({
-          record: advanceCashRecordsTable,
-          givenByName: usersTable.fullName,
-        })
-        .from(advanceCashRecordsTable)
-        .leftJoin(usersTable, eq(advanceCashRecordsTable.givenById, usersTable.id))
-        .where(eq(advanceCashRecordsTable.tripId, row.trip.id))
-        .orderBy(asc(advanceCashRecordsTable.givenAt)),
-    ]);
+    // Load settlement record.
+    const [settlementRow] = await db
+      .select()
+      .from(tripSettlementsTable)
+      .where(eq(tripSettlementsTable.tripId, row.trip.id))
+      .limit(1);
 
-    const advanceCashRecords = advanceCashRows.map(({ record, givenByName }) => ({
-      id: record.id,
-      tripId: record.tripId,
-      amount: record.amount,
-      currency: record.currency,
-      exchangeRate: record.exchangeRate,
-      amountLak: record.amountLak,
-      givenById: record.givenById ?? null,
-      givenByName: givenByName ?? null,
-      givenAt: record.givenAt instanceof Date ? record.givenAt.toISOString() : String(record.givenAt),
-      note: record.note ?? null,
-      createdAt: record.createdAt instanceof Date ? record.createdAt.toISOString() : String(record.createdAt),
-    }));
+    // Single auto-derived reserve remaining figure (reserve budget − reserve
+    // actual spent), computed only from the reserve category(ies).
+    const reserveRemaining = computeReserveRemaining(serializedCategories);
 
-    const totalAdvanceLak = advanceCashRecords.reduce((s, r) => s + r.amountLak, 0);
-    const remainingAdvanceLak = totalAdvanceLak - totalSpent;
-
-    // advance_cash_records.amount_lak is already in LAK; totalAdvanceLak is the
-    // authoritative total — no further lakRate conversion needed.
-    const advanceAmountLak = totalAdvanceLak;
+    // "Advance given" is now the one-time reserve category budget (ເງິນແຮ / V.),
+    // not summed advance_cash_records (that disbursement feature was removed).
+    const advanceAmountLak = reserveRemaining ? reserveRemaining.budgetLak : 0;
     const settlementAmount = totalSpent - advanceAmountLak;
     const settlementDirection =
       settlementAmount > 0 ? "REIMBURSE" : settlementAmount < 0 ? "RETURN" : "SETTLED";
@@ -1476,10 +1455,8 @@ router.get(
         settlementAmount,
         settlementDirection,
         settlement: settlementRow ? TripSettlementRecord.parse(settlementRow) : null,
-        advanceCashRecords,
-        totalAdvanceLak,
         totalSpentLak: totalSpent,
-        remainingAdvanceLak,
+        reserveRemaining,
         categories: serializedCategories,
         days,
         budgetSummary,
