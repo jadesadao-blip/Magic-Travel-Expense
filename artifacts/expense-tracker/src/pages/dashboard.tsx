@@ -15,6 +15,8 @@ import {
 } from "recharts";
 import { useI18n } from "@/i18n";
 import { localizeDestination } from "@/constants/destinations";
+import { buildCurrencyRates } from "@/lib/exchangeRates";
+import { fmtLedgerCurrency } from "@/lib/tripLedger";
 
 const formatMoney = (val: number) =>
   new Intl.NumberFormat("en-LA", {
@@ -217,9 +219,30 @@ export default function Dashboard() {
 
   const allTrips: Trip[] = tripsPage?.data ?? [];
 
-  const pendingClearanceBalance = allTrips
-    .filter((t) => t.status === "APPROVED")
-    .reduce((sum, t) => sum + (t.totalBudget ?? 0), 0);
+  // Amounts awaiting settlement, split per currency. Each APPROVED trip's
+  // total (stored in LAK) is converted back to its own base currency using the
+  // trip's configured exchange rates. Trips whose base-currency rate can't be
+  // resolved stay in LAK so we never mislabel an amount.
+  const pendingByCurrency = (() => {
+    const map = new Map<string, number>();
+    for (const t of allTrips) {
+      if (t.status !== "APPROVED") continue;
+      const lak = t.totalBudget ?? 0;
+      const cur = t.baseCurrency || "LAK";
+      const rate =
+        cur === "LAK"
+          ? 1
+          : buildCurrencyRates(t.exchangeRates ?? [], []).get(cur);
+      if (rate && rate > 0) {
+        map.set(cur, (map.get(cur) ?? 0) + lak / rate);
+      } else {
+        map.set("LAK", (map.get("LAK") ?? 0) + lak);
+      }
+    }
+    return Array.from(map.entries())
+      .map(([currency, amount]) => ({ currency, amount }))
+      .sort((a, b) => (a.currency === "LAK" ? 1 : b.currency === "LAK" ? -1 : a.currency.localeCompare(b.currency)));
+  })();
 
   const pendingApprovalTrips = allTrips.filter((t) => t.status === "SUBMITTED");
   const pendingClearTrips = allTrips.filter((t) => t.status === "APPROVED");
@@ -273,8 +296,18 @@ export default function Dashboard() {
               {t.dashboard.cardPendingClear}
             </span>
           </div>
-          <div className="text-sm md:text-xl font-num font-bold tabular-nums text-black leading-none truncate">
-            {formatMoney(pendingClearanceBalance)}
+          <div className="text-sm md:text-xl font-num font-bold tabular-nums text-black leading-none">
+            {pendingByCurrency.length === 0 ? (
+              <span className="block truncate">{fmtLedgerCurrency(0, "LAK")}</span>
+            ) : (
+              <div className="flex flex-col gap-0.5">
+                {pendingByCurrency.map((p) => (
+                  <span key={p.currency} className="block truncate">
+                    {fmtLedgerCurrency(p.amount, p.currency)}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
           <p className="text-[10px] md:text-sm text-black/60 leading-tight truncate">{t.dashboard.cardPendingClearSub}</p>
         </div>
