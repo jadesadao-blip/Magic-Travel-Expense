@@ -46,6 +46,14 @@ const state = vi.hoisted(() => ({
   // Call counters reset in beforeEach
   insertCallCount: 0,
   budgetByTripsArgs: null as number[] | null,
+
+  // Ids handed back from the budgetCategoriesTable INSERT … RETURNING {id}.
+  // Set per-test to prove the route lines returned ids up with input
+  // categories by index when building the pre-trip attachment plan.
+  categoryReturningIds: null as null | { id: number }[],
+
+  // Captures the plan passed to linkPreTripAttachments (categoryId → files).
+  linkPreTripPlanArg: null as unknown,
 }));
 
 // ---------------------------------------------------------------------------
@@ -153,6 +161,17 @@ vi.mock("../lib/perDiemExpenseGenerator", () => ({
   deletePerDiemExpenses: vi.fn(async () => 0),
 }));
 
+// Pre-trip generator/linker are exercised in isolation elsewhere; here we only
+// assert the create endpoint builds the attachment plan (categoryId → files)
+// from the INSERT … RETURNING ids and hands it to the linker.
+vi.mock("../lib/preTripExpenseGenerator", () => ({
+  generatePreTripExpenses: vi.fn(async () => 0),
+  linkPreTripAttachments: vi.fn(async (_tripId: number, plan: unknown) => {
+    state.linkPreTripPlanArg = plan;
+    return 0;
+  }),
+}));
+
 vi.mock("@workspace/db", () => ({
   db: {
     insert: function (_table: unknown) {
@@ -177,7 +196,15 @@ vi.mock("@workspace/db", () => ({
           if (state.insertCallCount === 3) {
             state.insertedCategoryValues = values;
             return {
-              returning: () => Promise.resolve([]),
+              // INSERT … RETURNING {id} — hands back one id per input row, in
+              // the same order the VALUES were supplied.
+              returning: () =>
+                Promise.resolve(
+                  state.categoryReturningIds ??
+                    (Array.isArray(values)
+                      ? values.map((_c: unknown, i: number) => ({ id: 100 + i }))
+                      : []),
+                ),
               onConflictDoNothing: () => Promise.resolve(),
             };
           }
@@ -244,8 +271,10 @@ vi.mock("@workspace/db", () => ({
 
 import app from "../app";
 import { generatePerDiemExpenses } from "../lib/perDiemExpenseGenerator";
+import { linkPreTripAttachments } from "../lib/preTripExpenseGenerator";
 
 const generatePerDiemMock = generatePerDiemExpenses as ReturnType<typeof vi.fn>;
+const linkPreTripMock = linkPreTripAttachments as ReturnType<typeof vi.fn>;
 
 // ---------------------------------------------------------------------------
 // Fixture helpers
@@ -501,5 +530,96 @@ describe("POST /api/trips", () => {
 
     expect(res.status).toBe(201);
     expect(res.body.id).toBe(7);
+  });
+
+  // -------------------------------------------------------------------------
+  // Pre-trip attachment plan — RETURNING id ↔ input category ordering
+  // -------------------------------------------------------------------------
+
+  it("maps each category's attachments to its RETURNING id by index for the pre-trip linker", async () => {
+    state.tripRow = makeTripRow({ status: "ACTIVE" });
+    // Non-contiguous ids in VALUES order — a plain index bug would surface as a
+    // mismatched categoryId.
+    state.categoryReturningIds = [{ id: 501 }, { id: 777 }, { id: 640 }];
+
+    const res = await request(app)
+      .post(POST_ROUTE)
+      .send({
+        ...VALID_BODY,
+        status: "ACTIVE",
+        categories: [
+          {
+            categoryName: "ຄ່າປີ້ຍົນ",
+            allocatedAmount: 1_000_000,
+            attachments: [{ fileType: "pdf", fileUrl: "/objects/flight.pdf" }],
+          },
+          {
+            categoryName: "ຄ່າທີ່ພັກ",
+            allocatedAmount: 2_000_000,
+            attachments: [{ fileType: "pdf", fileUrl: "/objects/accom.pdf" }],
+          },
+          {
+            categoryName: "ຄ່າວີຊາ",
+            allocatedAmount: 500_000,
+            attachments: [{ fileType: "pdf", fileUrl: "/objects/visa.pdf" }],
+          },
+        ],
+      });
+
+    expect(res.status).toBe(201);
+    expect(linkPreTripMock).toHaveBeenCalledTimes(1);
+
+    const [tripIdArg, planArg] = linkPreTripMock.mock.calls[0];
+    expect(tripIdArg).toBe(7);
+    // The i-th category's attachments must ride on the i-th RETURNING id.
+    expect(planArg).toEqual([
+      { categoryId: 501, attachments: [{ fileType: "pdf", fileUrl: "/objects/flight.pdf" }] },
+      { categoryId: 777, attachments: [{ fileType: "pdf", fileUrl: "/objects/accom.pdf" }] },
+      { categoryId: 640, attachments: [{ fileType: "pdf", fileUrl: "/objects/visa.pdf" }] },
+    ]);
+  });
+
+  it("only adds plan entries for categories that carry attachments", async () => {
+    state.tripRow = makeTripRow({ status: "ACTIVE" });
+    state.categoryReturningIds = [{ id: 501 }, { id: 777 }];
+
+    const res = await request(app)
+      .post(POST_ROUTE)
+      .send({
+        ...VALID_BODY,
+        status: "ACTIVE",
+        categories: [
+          { categoryName: "ຄ່າປີ້ຍົນ", allocatedAmount: 1_000_000 },
+          {
+            categoryName: "ຄ່າທີ່ພັກ",
+            allocatedAmount: 2_000_000,
+            attachments: [{ fileType: "pdf", fileUrl: "/objects/accom.pdf" }],
+          },
+        ],
+      });
+
+    expect(res.status).toBe(201);
+    expect(state.linkPreTripPlanArg).toEqual([
+      { categoryId: 777, attachments: [{ fileType: "pdf", fileUrl: "/objects/accom.pdf" }] },
+    ]);
+  });
+
+  it("does not attempt to link pre-trip attachments for DRAFT trips", async () => {
+    // DRAFT trips never auto-generate pre-trip expenses, so the linker is skipped.
+    const res = await request(app)
+      .post(POST_ROUTE)
+      .send({
+        ...VALID_BODY,
+        categories: [
+          {
+            categoryName: "ຄ່າປີ້ຍົນ",
+            allocatedAmount: 1_000_000,
+            attachments: [{ fileType: "pdf", fileUrl: "/objects/flight.pdf" }],
+          },
+        ],
+      });
+
+    expect(res.status).toBe(201);
+    expect(linkPreTripMock).not.toHaveBeenCalled();
   });
 });
