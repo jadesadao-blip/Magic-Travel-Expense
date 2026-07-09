@@ -236,6 +236,7 @@ vi.mock("@/pages/trips/allowanceMatrix", () => ({
 vi.mock("@workspace/api-client-react", () => ({
   useCreateTrip: () => ({ mutate: vi.fn(), isPending: false }),
   useUpdateTrip: () => ({ mutate: vi.fn(), isPending: false }),
+  useRequestUploadUrl: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useListMasterCategories: () => ({ data: [], isLoading: false }),
   useGetCurrentUser: () => ({ data: { role: "USER" }, isLoading: false }),
   getListTripsQueryKey: () => ["trips"],

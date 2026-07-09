@@ -32,7 +32,7 @@ test.describe("Create trip modal", () => {
     await context.close();
   });
 
-  test("dashboard CTA opens the creation choice modal with all three options", async ({
+  test("dashboard CTA opens the creation choice modal with template and manual options", async ({
     page,
   }) => {
     await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
@@ -45,7 +45,6 @@ test.describe("Create trip modal", () => {
     await expect(page.getByRole("dialog")).toBeVisible({ timeout: 10_000 });
     await expect(page.getByRole("dialog").getByText(t.modalCreateTrip.titleChoice)).toBeVisible();
 
-    await expect(page.getByRole("button", { name: t.modalCreateTrip.choiceUploadTitle })).toBeVisible();
     await expect(page.getByRole("button", { name: t.modalCreateTrip.choiceTemplateTitle })).toBeVisible();
     await expect(page.getByRole("button", { name: t.modalCreateTrip.choiceManualTitle })).toBeVisible();
   });
@@ -89,28 +88,6 @@ test.describe("Create trip modal", () => {
     }
   });
 
-  test("selecting Upload shows the upload step with a file picker button", async ({
-    page,
-  }) => {
-    await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
-    await page.waitForURL("**/dashboard", { timeout: 45_000 });
-
-    await expect(page.getByTestId("btn-new-trip")).toBeVisible({ timeout: 45_000 });
-    await page.getByTestId("btn-new-trip").click();
-
-    await expect(page.getByRole("dialog")).toBeVisible({ timeout: 10_000 });
-
-    await page.getByRole("button", { name: t.modalCreateTrip.choiceUploadTitle }).click();
-
-    await expect(page.getByRole("dialog")).toContainText(t.modalCreateTrip.titleUpload);
-
-    const filePickerBtn = page.getByRole("button", { name: t.modalCreateTrip.chooseFile });
-    await expect(filePickerBtn).toBeVisible({ timeout: 5_000 });
-    await expect(filePickerBtn).toBeEnabled();
-
-    await expect(page.getByRole("button", { name: t.modalCreateTrip.choiceManualTitle })).not.toBeVisible();
-  });
-
   test("back button from Template step restores the choice screen", async ({
     page,
   }) => {
@@ -129,32 +106,6 @@ test.describe("Create trip modal", () => {
     await expect(backBtn).toBeVisible({ timeout: 5_000 });
     await backBtn.click();
 
-    await expect(page.getByRole("button", { name: t.modalCreateTrip.choiceUploadTitle })).toBeVisible();
-    await expect(page.getByRole("button", { name: t.modalCreateTrip.choiceTemplateTitle })).toBeVisible();
-    await expect(page.getByRole("button", { name: t.modalCreateTrip.choiceManualTitle })).toBeVisible();
-
-    await expect(page.getByRole("dialog")).toContainText(t.modalCreateTrip.titleChoice);
-  });
-
-  test("back button from Upload step restores the choice screen", async ({
-    page,
-  }) => {
-    await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
-    await page.waitForURL("**/dashboard", { timeout: 45_000 });
-
-    await expect(page.getByTestId("btn-new-trip")).toBeVisible({ timeout: 45_000 });
-    await page.getByTestId("btn-new-trip").click();
-
-    await expect(page.getByRole("dialog")).toBeVisible({ timeout: 10_000 });
-
-    await page.getByRole("button", { name: t.modalCreateTrip.choiceUploadTitle }).click();
-    await expect(page.getByRole("dialog")).toContainText(t.modalCreateTrip.titleUpload);
-
-    const backBtn = page.locator('[role="dialog"] button.left-4');
-    await expect(backBtn).toBeVisible({ timeout: 5_000 });
-    await backBtn.click();
-
-    await expect(page.getByRole("button", { name: t.modalCreateTrip.choiceUploadTitle })).toBeVisible();
     await expect(page.getByRole("button", { name: t.modalCreateTrip.choiceTemplateTitle })).toBeVisible();
     await expect(page.getByRole("button", { name: t.modalCreateTrip.choiceManualTitle })).toBeVisible();
 

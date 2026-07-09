@@ -221,12 +221,18 @@ export const TripInputStatus = {
   REJECTED: 'REJECTED',
 } as const;
 
+export interface CategoryAttachmentInput {
+  fileType: string;
+  fileUrl: string;
+}
+
 export interface CategoryInput {
   /** @minLength 1 */
   categoryName: string;
   subItem?: string | null;
   allocatedAmount: number;
   currency?: string;
+  attachments?: CategoryAttachmentInput[];
 }
 
 export interface TripInput {

@@ -13,10 +13,17 @@ export interface SubItem {
   reducedByPresident?: boolean;
 }
 
+export interface CategoryAttachment {
+  fileType: string;
+  fileUrl: string;
+  fileName?: string;
+}
+
 export interface CategoryBlock {
   id: string;
   categoryName: string;
   subItems: SubItem[];
+  attachments?: CategoryAttachment[];
 }
 
 export interface Participant {

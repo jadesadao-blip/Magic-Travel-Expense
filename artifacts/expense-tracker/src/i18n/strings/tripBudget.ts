@@ -29,6 +29,13 @@ export const tripBudgetLo = {
   reducedByPresidentNote: "(ຫັກ 70% ຍ້ອນມີປະທານຮ່ວມເດີນທາງ)",
   deleteItem: "ລຶບລາຍການ",
   addSubItem: "ເພີ່ມລາຍການຍ່ອຍ",
+  attachDocuments: "ເອກະສານຄັດຕິດ",
+  attachHint: "ຈ່າຍກ່ອນເດີນທາງ — ຄັດຕິດໃບຮັບເງິນ/ໃບຢືນຢັນ",
+  attachAdd: "ຄັດຕິດເອກະສານ",
+  attachUploading: "ກຳລັງອັບໂຫລດ...",
+  attachRemove: "ລຶບ",
+  attachOnlyImagesPdf: "ຮອງຮັບສະເພາະຮູບພາບ ຫຼື PDF",
+  attachUploadFailed: "ອັບໂຫລດບໍ່ສຳເລັດ",
 };
 export type TripBudgetStrings = typeof tripBudgetLo;
 export const tripBudgetEn: TripBudgetStrings = {
@@ -61,4 +68,11 @@ export const tripBudgetEn: TripBudgetStrings = {
   reducedByPresidentNote: "(Reduced 70% due to president travelling)",
   deleteItem: "Delete item",
   addSubItem: "Add sub-item",
+  attachDocuments: "Attachments",
+  attachHint: "Paid before travel — attach receipts/confirmation",
+  attachAdd: "Attach document",
+  attachUploading: "Uploading...",
+  attachRemove: "Remove",
+  attachOnlyImagesPdf: "Only images or PDF are supported",
+  attachUploadFailed: "Upload failed",
 };

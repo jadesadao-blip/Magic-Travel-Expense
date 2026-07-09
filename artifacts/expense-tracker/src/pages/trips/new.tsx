@@ -1034,8 +1034,8 @@ export default function TripNew() {
     }
 
     // Flatten blocks → category rows
-    const categories = blocks.flatMap((block, bIdx) =>
-      block.subItems
+    const categories = blocks.flatMap((block, bIdx) => {
+      const rows = block.subItems
         .filter((item) => item.description.trim() || parseCurrencyInput(item.rawAmount) > 0)
         .map((item, sIdx) => {
           // Accommodation rooms have no free-typed description — derive the
@@ -1057,9 +1057,25 @@ export default function TripNew() {
               item.description.trim() || roomNames || `${bIdx + 1}.${sIdx + 1}`,
             allocatedAmount: parseCurrencyInput(item.rawAmount),
             currency: item.currency,
+          } as {
+            categoryName: string;
+            subItem: string;
+            allocatedAmount: number;
+            currency: typeof item.currency;
+            attachments?: { fileType: string; fileUrl: string }[];
           };
-        }),
-    );
+        });
+      // Pre-trip supporting documents are captured at the block level; carry
+      // them on the block's first budget row so the server can link them to
+      // that row's auto-generated pre-trip ("already paid") expense.
+      if (block.attachments && block.attachments.length > 0 && rows.length > 0) {
+        rows[0].attachments = block.attachments.map((a) => ({
+          fileType: a.fileType,
+          fileUrl: a.fileUrl,
+        }));
+      }
+      return rows;
+    });
 
     const parsedNoBillLimit = noBillLimitLak.trim() ? parseCurrencyInput(noBillLimitLak) : null;
 
@@ -1559,6 +1575,11 @@ export default function TripNew() {
                         : undefined
                     }
                     advanceCashNote={isNginHae}
+                    isPreTripCategory={
+                      block.categoryName === FLIGHT_TICKET_CATEGORY ||
+                      block.categoryName === ACCOMMODATION_CATEGORY ||
+                      block.categoryName === VISA_CATEGORY
+                    }
                     accommodationProps={
                       block.categoryName === ACCOMMODATION_CATEGORY
                         ? {

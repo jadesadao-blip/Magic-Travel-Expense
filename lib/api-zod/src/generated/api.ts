@@ -246,7 +246,11 @@ export const CreateTripBody = zod.object({
   "categoryName": zod.string().min(1),
   "subItem": zod.string().nullish(),
   "allocatedAmount": zod.number(),
-  "currency": zod.string().default(createTripBodyCategoriesItemCurrencyDefault)
+  "currency": zod.string().default(createTripBodyCategoriesItemCurrencyDefault),
+  "attachments": zod.array(zod.object({
+  "fileType": zod.string(),
+  "fileUrl": zod.string()
+})).optional()
 })).optional(),
   "participants": zod.array(zod.object({
   "userId": zod.number().nullish(),

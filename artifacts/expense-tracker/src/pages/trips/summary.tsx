@@ -54,6 +54,11 @@ type ParticipantWithLevel = {
   isExternalGuest?: boolean | null;
 };
 
+const SUMMARY_ROMAN = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV","XVI","XVII","XVIII","XIX","XX"];
+function toSummaryRoman(n: number): string {
+  return SUMMARY_ROMAN[n - 1] ?? String(n);
+}
+
 function getCurrencySymbol(c: string): string {
   const m: Record<string, string> = {
     LAK: "₭", USD: "$", THB: "฿", EUR: "€", CNY: "¥",
@@ -466,13 +471,15 @@ export default function TripSummary() {
         <div className="space-y-3">
           <h3 className="font-bold">{t.tripSummary.categorySummary}</h3>
           <div data-testid="category-table-container" className="bg-card rounded-xl border border-border/50 overflow-x-auto">
-            <table className="w-full text-sm min-w-[480px]">
+            <table className="w-full text-sm min-w-[560px] border-collapse">
               <thead>
-                <tr className="border-b border-border/50 bg-muted/30">
-                  <th className="text-left px-3 py-2.5 font-medium text-muted-foreground text-xs">{t.tripSummary.colCategory}</th>
-                  <th className="text-right px-3 py-2.5 font-medium text-muted-foreground text-xs">{t.tripSummary.colBudget}</th>
-                  <th className="text-right px-3 py-2.5 font-medium text-muted-foreground text-xs">{t.tripSummary.colSpent}</th>
-                  <th className="text-right px-3 py-2.5 font-medium text-muted-foreground text-xs">{t.tripSummary.colRemaining}</th>
+                <tr className="border-b border-border/50 bg-muted/30 text-muted-foreground">
+                  <th className="text-center px-3 py-2 font-semibold text-xs w-10">{t.tripSummary.colNo}</th>
+                  <th className="text-left px-3 py-2 font-semibold text-xs">{t.tripSummary.colContent}</th>
+                  <th className="text-right px-3 py-2 font-semibold text-xs border-l border-border/30 whitespace-nowrap">{t.tripSummary.colBudgetValue}</th>
+                  <th className="text-right px-3 py-2 font-semibold text-xs border-l border-border/30 whitespace-nowrap">{t.tripSummary.colActualValue}</th>
+                  <th className="text-right px-3 py-2 font-semibold text-xs border-l border-border/30 whitespace-nowrap">{t.tripSummary.colRemainingValue}</th>
+                  <th className="text-left px-3 py-2 font-semibold text-xs border-l border-border/30">{t.tripSummary.colNote}</th>
                 </tr>
               </thead>
               <tbody>
@@ -485,13 +492,14 @@ export default function TripSummary() {
                   return (
                   <React.Fragment key={cat.id}>
                   <tr className={`${hasBar ? "" : "border-b border-border/30"} ${i % 2 === 0 ? "" : "bg-muted/10"}`}>
+                    <td className="px-3 py-2.5 text-center font-bold text-muted-foreground align-top tabular-nums">{toSummaryRoman(i + 1)}</td>
                     <td className="px-3 py-2.5 font-medium align-top">
                       <div>{cat.categoryName}</div>
                       {cat.subItem && (
                         <div className="text-xs text-muted-foreground font-normal mt-0.5">{cat.subItem}</div>
                       )}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-num tabular-nums text-muted-foreground align-top whitespace-nowrap">
+                    <td className="px-3 py-2.5 text-right font-num tabular-nums text-muted-foreground align-top whitespace-nowrap border-l border-border/30">
                       {cat.currency !== "LAK" ? (
                         <div>
                           <div className="font-bold text-foreground">{fmtOrig(cat.allocatedAmount, cat.currency)}</div>
@@ -499,7 +507,7 @@ export default function TripSummary() {
                         </div>
                       ) : formatMoney(cat.allocatedAmountLak)}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-num tabular-nums align-top whitespace-nowrap">
+                    <td className="px-3 py-2.5 text-right font-num tabular-nums align-top whitespace-nowrap border-l border-border/30">
                       {showOrig ? (
                         <div>
                           <div className="font-bold text-foreground">{fmtOrig(spentOrig, cat.currency)}</div>
@@ -507,7 +515,7 @@ export default function TripSummary() {
                         </div>
                       ) : formatMoney(cat.spentAmount)}
                     </td>
-                    <td className={`px-3 py-2.5 text-right font-num font-bold tabular-nums align-top whitespace-nowrap ${cat.remaining < 0 ? "text-destructive" : "text-success"}`}>
+                    <td className={`px-3 py-2.5 text-right font-num font-bold tabular-nums align-top whitespace-nowrap border-l border-border/30 ${cat.remaining < 0 ? "text-destructive" : "text-success"}`}>
                       {showOrig ? (
                         <div>
                           <div>{fmtOrig(remainingOrig, cat.currency)}</div>
@@ -515,17 +523,18 @@ export default function TripSummary() {
                         </div>
                       ) : formatMoney(cat.remaining)}
                     </td>
+                    <td className="px-3 py-2.5 text-left text-xs text-muted-foreground align-top whitespace-nowrap border-l border-border/30">{cat.currency}</td>
                   </tr>
                   {hasBar && (
                     <tr data-testid="category-usage-bar-row" className={`border-b border-border/30 ${i % 2 === 0 ? "" : "bg-muted/10"}`}>
-                      <td colSpan={4} className="px-3 pb-2.5 pt-0.5">
+                      <td colSpan={6} className="px-3 pb-2.5 pt-0.5">
                         <BudgetBar
                           actual={cat.spentAmount}
                           planned={cat.allocatedAmountLak}
                           size="sm"
                           testId={`cat-${cat.id}`}
-                          leftLabel={`${t.tripSummary.colBudget}: ${formatMoney(cat.allocatedAmountLak)}`}
-                          rightLabel={`${t.tripSummary.colSpent} ${formatMoney(cat.spentAmount)} · ${t.tripSummary.colRemaining} ${formatMoney(cat.remaining)}`}
+                          leftLabel={`${t.tripSummary.colBudgetValue}: ${formatMoney(cat.allocatedAmountLak)}`}
+                          rightLabel={`${t.tripSummary.colActualValue} ${formatMoney(cat.spentAmount)} · ${t.tripSummary.colRemainingValue} ${formatMoney(cat.remaining)}`}
                         />
                       </td>
                     </tr>
@@ -539,8 +548,8 @@ export default function TripSummary() {
                   const isLak = sub.currency === "LAK";
                   return (
                     <tr key={sub.currency} className="bg-muted/20 border-t border-border/50">
-                      <td className="px-3 py-2.5 font-bold text-xs uppercase tracking-wide">{t.tripSummary.subtotal(sub.currency)}</td>
-                      <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap">
+                      <td colSpan={2} className="px-3 py-2.5 font-bold text-xs uppercase tracking-wide">{t.tripSummary.subtotal(sub.currency)}</td>
+                      <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap border-l border-border/30">
                         {isLak ? formatMoney(sub.budgetLak) : (
                           <div>
                             <div>{fmtOrig(sub.budgetOrig, sub.currency)}</div>
@@ -548,7 +557,7 @@ export default function TripSummary() {
                           </div>
                         )}
                       </td>
-                      <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap">
+                      <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap border-l border-border/30">
                         {isLak ? formatMoney(sub.spentLak) : (
                           <div>
                             <div>{fmtOrig(sub.spentOrig, sub.currency)}</div>
@@ -556,7 +565,7 @@ export default function TripSummary() {
                           </div>
                         )}
                       </td>
-                      <td className={`px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap ${sub.remainingLak < 0 ? "text-destructive" : "text-success"}`}>
+                      <td className={`px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap border-l border-border/30 ${sub.remainingLak < 0 ? "text-destructive" : "text-success"}`}>
                         {isLak ? formatMoney(sub.remainingLak) : (
                           <div>
                             <div>{fmtOrig(sub.remainingOrig, sub.currency)}</div>
@@ -564,26 +573,28 @@ export default function TripSummary() {
                           </div>
                         )}
                       </td>
+                      <td className="border-l border-border/30" />
                     </tr>
                   );
                 })}
                 <tr className="bg-muted/40 border-t-2 border-border">
-                  <td className="px-3 py-2.5 font-bold text-xs uppercase tracking-wide">{t.tripSummary.grandTotal}</td>
+                  <td colSpan={2} className="px-3 py-2.5 font-bold text-xs uppercase tracking-wide">{t.tripSummary.grandTotal}</td>
                   {multiCurrency ? (
                     <>
-                      <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap">
+                      <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap border-l border-border/30">
                         {formatMoney(grandBudget)}
                       </td>
-                      <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap">
+                      <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap border-l border-border/30">
                         {formatMoney(grandSpent)}
                       </td>
-                      <td className={`px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap ${grandRemaining < 0 ? "text-destructive" : "text-success"}`}>
+                      <td className={`px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap border-l border-border/30 ${grandRemaining < 0 ? "text-destructive" : "text-success"}`}>
                         {formatMoney(grandRemaining)}
                       </td>
+                      <td className="border-l border-border/30" />
                     </>
                   ) : (
                     <>
-                      <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap">
+                      <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap border-l border-border/30">
                         {useDisplay ? (
                           <div>
                             <div>{fmtOrig(toDisplay(grandBudget), displayCurrency)}</div>
@@ -591,7 +602,7 @@ export default function TripSummary() {
                           </div>
                         ) : formatMoney(grandBudget)}
                       </td>
-                      <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap">
+                      <td className="px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap border-l border-border/30">
                         {useDisplay ? (
                           <div>
                             <div>{fmtOrig(toDisplay(grandSpent), displayCurrency)}</div>
@@ -599,7 +610,7 @@ export default function TripSummary() {
                           </div>
                         ) : formatMoney(grandSpent)}
                       </td>
-                      <td className={`px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap ${grandRemaining < 0 ? "text-destructive" : "text-success"}`}>
+                      <td className={`px-3 py-2.5 text-right font-num font-bold tabular-nums text-sm whitespace-nowrap border-l border-border/30 ${grandRemaining < 0 ? "text-destructive" : "text-success"}`}>
                         {useDisplay ? (
                           <div>
                             <div>{fmtOrig(toDisplay(grandRemaining), displayCurrency)}</div>
@@ -607,6 +618,7 @@ export default function TripSummary() {
                           </div>
                         ) : formatMoney(grandRemaining)}
                       </td>
+                      <td className="border-l border-border/30" />
                     </>
                   )}
                 </tr>

@@ -30,6 +30,7 @@ import {
   generatePerDiemExpenses,
   deletePerDiemExpenses,
 } from "../lib/perDiemExpenseGenerator";
+import { generatePreTripExpenses, linkPreTripAttachments } from "../lib/preTripExpenseGenerator";
 import { calculateTripSettlement } from "../services/settlementCalculator";
 import { buildTripLedger } from "../services/ledgerBuilder";
 import {
@@ -348,26 +349,48 @@ router.post("/trips", requireAuth, async (req, res): Promise<void> => {
     .values({ tripId: trip.id, userId: req.appUser!.id, role: "OWNER" })
     .onConflictDoNothing();
 
+  // Attachments uploaded on the flight/accommodation/visa category blocks at
+  // plan creation. Populated below (keyed by the inserted budget row id) and
+  // linked to the auto-generated pre-trip expenses once those are created.
+  const preTripAttachmentPlan: {
+    categoryId: number;
+    attachments: { fileType: string; fileUrl: string }[];
+  }[] = [];
+
   if (data.categories && data.categories.length > 0) {
     const resolveParticipantUserId = buildParticipantUserIdResolver(
       (data.participants ?? null) as
         | { userId?: number | null; userName?: string | null }[]
         | null,
     );
-    await db.insert(budgetCategoriesTable).values(
-      data.categories.map((c) => {
-        const currency = c.currency ?? "LAK";
-        return {
-          tripId: trip.id,
-          categoryName: c.categoryName,
-          subItem: c.subItem ?? null,
-          participantUserId: resolveParticipantUserId(c.subItem),
-          allocatedAmount: c.allocatedAmount,
-          currency,
-          rateSnapshot: lakRate(currency, rates),
-        };
-      }),
-    );
+    const insertedCategories = await db
+      .insert(budgetCategoriesTable)
+      .values(
+        data.categories.map((c) => {
+          const currency = c.currency ?? "LAK";
+          return {
+            tripId: trip.id,
+            categoryName: c.categoryName,
+            subItem: c.subItem ?? null,
+            participantUserId: resolveParticipantUserId(c.subItem),
+            allocatedAmount: c.allocatedAmount,
+            currency,
+            rateSnapshot: lakRate(currency, rates),
+          };
+        }),
+      )
+      .returning({ id: budgetCategoriesTable.id });
+    // INSERT ... RETURNING preserves the VALUES order, so the returned ids line
+    // up with data.categories by index.
+    data.categories.forEach((c, idx) => {
+      const inserted = insertedCategories[idx];
+      if (inserted && c.attachments && c.attachments.length > 0) {
+        preTripAttachmentPlan.push({
+          categoryId: inserted.id,
+          attachments: c.attachments,
+        });
+      }
+    });
   } else if (templateRows.length > 0) {
     const template = templateRows[0];
     const templateCategories = (template.categories ?? []) as { categoryName: string; allocatedAmount: number }[];
@@ -408,6 +431,15 @@ router.post("/trips", requireAuth, async (req, res): Promise<void> => {
       req.log.error(
         { err, tripId: trip.id },
         "create-trip: per-diem auto-generation failed (non-fatal)",
+      );
+    }
+    try {
+      await generatePreTripExpenses(trip.id);
+      await linkPreTripAttachments(trip.id, preTripAttachmentPlan);
+    } catch (err) {
+      req.log.error(
+        { err, tripId: trip.id },
+        "create-trip: pre-trip auto-generation failed (non-fatal)",
       );
     }
   }
@@ -703,6 +735,9 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
   if (isPlanMutation && updated.status === "ACTIVE") {
     await deletePerDiemExpenses(updated.id);
     await generatePerDiemExpenses(updated.id);
+    // Re-sync the auto-deducted flight/accommodation/visa "already paid" rows
+    // from the edited plan (delete + regenerate is handled internally).
+    await generatePreTripExpenses(updated.id);
   }
 
   const categories = await db
@@ -913,6 +948,7 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
       // Idempotent: participants that already have an auto row are skipped.
       if (currentStatus === "DRAFT" && status === "ACTIVE") {
         await generatePerDiemExpenses(txUpdated.id, tx);
+        await generatePreTripExpenses(txUpdated.id, tx);
       }
 
       // When transitioning to CLEARED, create (or replace) a settlement record.

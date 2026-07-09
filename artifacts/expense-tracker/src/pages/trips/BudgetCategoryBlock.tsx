@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { Trash2, Plus, GripVertical, Lock, PencilLine, BedDouble, User, Users } from "lucide-react";
+import React, { useRef, useState } from "react";
+import { Trash2, Plus, GripVertical, Lock, PencilLine, BedDouble, User, Users, Paperclip, X, FileText } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -9,12 +9,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { type BudgetCurrency } from "@workspace/api-client-react";
+import { type BudgetCurrency, useRequestUploadUrl } from "@workspace/api-client-react";
 import { parseCurrencyInput, formatCurrencyDisplay, formatCurrencyBlur, emptySubItem } from "./currencyFormat";
-import type { SubItem, CategoryBlock, Participant } from "./tripTypes";
+import type { SubItem, CategoryBlock, Participant, CategoryAttachment } from "./tripTypes";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useI18n } from "@/i18n";
+import { useToast } from "@/hooks/use-toast";
 
 const ROMAN = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV","XVI","XVII","XVIII","XIX","XX"];
 function toRoman(n: number) { return ROMAN[n - 1] ?? String(n); }
@@ -42,9 +43,16 @@ interface Props {
   tripParticipants?: Participant[];
   perDiemNote?: { isOverseas: boolean; hasPresident: boolean };
   advanceCashNote?: boolean;
+  isPreTripCategory?: boolean;
   accommodationProps?: AccommodationProps;
   onChange: (updated: CategoryBlock) => void;
   onRemove: () => void;
+}
+
+const MAX_CATEGORY_ATTACHMENTS = 5;
+function isAllowedAttachment(file: File): boolean {
+  const type = file.type.toLowerCase();
+  return type.startsWith("image/") || type === "application/pdf";
 }
 
 function computeRoomAmount(room: SubItem, props: AccommodationProps): string {
@@ -76,11 +84,17 @@ export default function BudgetCategoryBlock({
   tripParticipants,
   perDiemNote,
   advanceCashNote = false,
+  isPreTripCategory = false,
   accommodationProps,
   onChange,
   onRemove,
 }: Props) {
   const { t } = useI18n();
+  const { toast } = useToast();
+  const requestUpload = useRequestUploadUrl();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  const attachments = block.attachments ?? [];
   const {
     attributes,
     listeners,
@@ -89,6 +103,46 @@ export default function BudgetCategoryBlock({
     transition,
     isDragging,
   } = useSortable({ id: block.id });
+
+  async function handleAttachmentFiles(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) return;
+    const picked = Array.from(fileList);
+    const room = MAX_CATEGORY_ATTACHMENTS - attachments.length;
+    if (room <= 0) return;
+    const allowed = picked.filter(isAllowedAttachment);
+    if (allowed.length < picked.length) {
+      toast({ variant: "destructive", title: t.tripBudget.attachOnlyImagesPdf });
+    }
+    const toUpload = allowed.slice(0, room);
+    if (toUpload.length === 0) return;
+
+    setUploadingAttachment(true);
+    const uploaded: CategoryAttachment[] = [];
+    try {
+      for (const file of toUpload) {
+        const info = await requestUpload.mutateAsync({
+          data: { name: file.name, size: file.size, contentType: file.type },
+        });
+        const putRes = await fetch(info.uploadURL, {
+          method: "PUT",
+          headers: { "Content-Type": file.type },
+          body: file,
+        });
+        if (!putRes.ok) throw new Error("upload failed");
+        uploaded.push({ fileType: file.type, fileUrl: info.objectPath, fileName: file.name });
+      }
+      onChange({ ...block, attachments: [...attachments, ...uploaded] });
+    } catch {
+      toast({ variant: "destructive", title: t.tripBudget.attachUploadFailed });
+    } finally {
+      setUploadingAttachment(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }
+
+  function removeAttachment(idx: number) {
+    onChange({ ...block, attachments: attachments.filter((_, i) => i !== idx) });
+  }
 
   const style: React.CSSProperties = {
     transform: CSS.Transform.toString(transform),
@@ -244,6 +298,61 @@ export default function BudgetCategoryBlock({
           <Trash2 className="w-3.5 h-3.5" />
         </button>
       </div>
+
+      {/* ── Pre-trip supporting documents (flight / accommodation / visa) ── */}
+      {isPreTripCategory && (
+        <div className="px-3 pt-2.5 pb-1 border-b border-border/60 bg-muted/10 space-y-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <Paperclip className="w-3 h-3 text-muted-foreground shrink-0" />
+            <span className="text-[11px] font-semibold text-foreground">{t.tripBudget.attachDocuments}</span>
+            <span className="text-[10px] text-muted-foreground">{t.tripBudget.attachHint}</span>
+          </div>
+          {attachments.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {attachments.map((a, i) => (
+                <span
+                  key={`${a.fileUrl}-${i}`}
+                  data-testid={`category-attachment-${blockIndex}-${i}`}
+                  className="inline-flex items-center gap-1 max-w-[12rem] text-[11px] px-2 py-0.5 rounded-full border border-border bg-background text-foreground"
+                >
+                  <FileText className="w-3 h-3 shrink-0 text-muted-foreground" />
+                  <span className="truncate">{a.fileName ?? a.fileUrl.split("/").pop()}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeAttachment(i)}
+                    aria-label={t.tripBudget.attachRemove}
+                    className="shrink-0 text-muted-foreground hover:text-destructive"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept="image/*,application/pdf"
+            className="hidden"
+            data-testid={`category-attachment-input-${blockIndex}`}
+            onChange={(e) => handleAttachmentFiles(e.target.files)}
+          />
+          {attachments.length < MAX_CATEGORY_ATTACHMENTS && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={uploadingAttachment}
+              onClick={() => fileInputRef.current?.click()}
+              className="h-7 text-[11px] text-primary hover:text-primary border border-dashed border-primary/40 hover:border-primary/60 hover:bg-primary/5"
+            >
+              <Paperclip className="w-3 h-3 mr-1" />
+              {uploadingAttachment ? t.tripBudget.attachUploading : t.tripBudget.attachAdd}
+            </Button>
+          )}
+        </div>
+      )}
 
       {/* ── Accommodation room-pairing UI ── */}
       {accommodationProps ? (

@@ -40,6 +40,21 @@ function requireAdmin(req: Request, res: Response, next: NextFunction): void {
 
 const SUPER_ADMIN_ASSIGNABLE_ROLES = new Set(["EMPLOYEE", "PRESIDENT", "FINANCE", "ADMIN", "SUPER_ADMIN"]);
 
+// Exclude synthetic test/E2E/mock accounts from user-facing lists. Rows are kept
+// in the DB for referential integrity but must never appear in the UI.
+//
+// coalesce() is required for NULL safety: both email and clerkUserId are nullable.
+// Without it, NULL ILIKE pattern → NULL, and NOT(NULL) → NULL, which would silently
+// drop legitimate users who have no email address from the results.
+const syntheticUserFilter = not(
+  or(
+    ilike(sql`coalesce(${usersTable.email}, '')`, "%@example.com"),
+    ilike(sql`coalesce(${usersTable.clerkUserId}, '')`, "mock\\_%"),
+    ilike(sql`coalesce(${usersTable.clerkUserId}, '')`, "e2e-%"),
+    ilike(sql`coalesce(${usersTable.clerkUserId}, '')`, "e2e\\_%"),
+  )!,
+);
+
 const router: IRouter = Router();
 const objectStorageService = new ObjectStorageService();
 
@@ -269,20 +284,9 @@ router.get("/admin/users", requireAuth, requireAdmin, async (req, res): Promise<
     levelName: employeeLevelsTable.levelName,
   };
 
-  // Exclude synthetic test/E2E/mock accounts from all admin views (including Super Admin).
-  // Rows are kept in the DB for referential integrity but must never appear in the UI.
-  //
-  // coalesce() is required for NULL safety: both email and clerkUserId are nullable.
-  // Without it, NULL ILIKE pattern → NULL, and NOT(NULL) → NULL, which would silently
-  // drop legitimate users who have no email address from the results.
-  const syntheticFilter = not(
-    or(
-      ilike(sql`coalesce(${usersTable.email}, '')`, "%@example.com"),
-      ilike(sql`coalesce(${usersTable.clerkUserId}, '')`, "mock\\_%"),
-      ilike(sql`coalesce(${usersTable.clerkUserId}, '')`, "e2e-%"),
-      ilike(sql`coalesce(${usersTable.clerkUserId}, '')`, "e2e\\_%"),
-    )!,
-  );
+  // Exclude synthetic test/E2E/mock accounts from all admin views (including
+  // Super Admin) via the shared module-level filter.
+  const syntheticFilter = syntheticUserFilter;
 
   const baseQuery = db
     .select(selectFields)
@@ -1079,7 +1083,7 @@ router.get("/users/list", requireAuth, async (_req, res): Promise<void> => {
     })
     .from(usersTable)
     .leftJoin(employeeLevelsTable, eq(usersTable.employeeLevelId, employeeLevelsTable.id))
-    .where(eq(usersTable.status, "ACTIVE"))
+    .where(and(eq(usersTable.status, "ACTIVE"), syntheticUserFilter))
     .orderBy(asc(usersTable.fullName));
   res.json(
     rows.map((u) => ({

@@ -63,6 +63,7 @@ vi.mock("@tanstack/react-query", () => ({
 vi.mock("@workspace/api-client-react", () => ({
   useCreateTrip: () => ({ isPending: false, mutate: mocks.createFn }),
   useUpdateTrip: () => ({ isPending: false, mutate: mocks.updateFn }),
+  useRequestUploadUrl: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useListMasterCategories: () => ({ data: [], isLoading: false }),
   useGetCurrentUser: () => ({ data: { id: 1, role: "EMPLOYEE" } }),
   getListTripsQueryKey: () => ["trips"],
