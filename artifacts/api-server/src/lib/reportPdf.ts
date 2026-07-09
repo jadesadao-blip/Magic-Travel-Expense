@@ -146,6 +146,12 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   const regularFont = await doc.embedFont(notoFontBytes, { subset: true });
   // Helvetica Bold is used only for hardcoded English labels and section headers.
   const boldFont = await doc.embedFont(StandardFonts.HelveticaBold);
+  // Helvetica (and every @pdf-lib standard font) is WinAnsi-only and throws on
+  // Lao code points. Any "bold" text that contains Lao must fall back to the
+  // embedded Noto Sans Lao font (regular weight) so it renders instead of
+  // crashing the whole export. Latin-only bold text keeps Helvetica Bold.
+  const laoRe = /[\u0E80-\u0EFF]/;
+  const boldFontFor = (t: string): PDFFont => (laoRe.test(t ?? "") ? regularFont : boldFont);
 
   const firstPage = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
   const pages: PDFPage[] = [firstPage];
@@ -437,13 +443,13 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
     // Single header row: ວັນທີ | ລາຍການ | [CCY ເຂົ້າ | CCY ອອກ | CCY ຍອດ] x N
     ensureSpace(ctx, 16);
     ctx.page.drawRectangle({ x: MARGIN, y: ctx.y - 14, width: COL_WIDTH, height: 16, color: rgb(0.18, 0.22, 0.35) });
-    ctx.page.drawText("ວັນທີ", { x: MARGIN + 2, y: ctx.y - 11, size: 7, font: boldFont, color: rgb(1, 1, 1) });
-    ctx.page.drawText("ລາຍການ", { x: MARGIN + dateColW + 2, y: ctx.y - 11, size: 7, font: boldFont, color: rgb(1, 1, 1) });
+    ctx.page.drawText("ວັນທີ", { x: MARGIN + 2, y: ctx.y - 11, size: 7, font: boldFontFor("ວັນທີ"), color: rgb(1, 1, 1) });
+    ctx.page.drawText("ລາຍການ", { x: MARGIN + dateColW + 2, y: ctx.y - 11, size: 7, font: boldFontFor("ລາຍການ"), color: rgb(1, 1, 1) });
     model.ledgerCurrencies.forEach((c, i) => {
       const base = MARGIN + fixedW + i * perCurW;
       const labels = [`${c} ເຂົ້າ`, `${c} ອອກ`, `${c} ຍອດ`];
       labels.forEach((lbl, j) => {
-        ctx.page.drawText(lbl, { x: base + j * subColW + 2, y: ctx.y - 11, size: 6, font: boldFont, color: rgb(1, 1, 1) });
+        ctx.page.drawText(lbl, { x: base + j * subColW + 2, y: ctx.y - 11, size: 6, font: boldFontFor(lbl), color: rgb(1, 1, 1) });
       });
     });
     ctx.y -= 16;
@@ -477,7 +483,7 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
     const lastRow = model.multiCurrencyLedger[model.multiCurrencyLedger.length - 1];
     ensureSpace(ctx, 14);
     ctx.page.drawRectangle({ x: MARGIN, y: ctx.y - 12, width: COL_WIDTH, height: 13, color: rgb(0.9, 0.92, 0.96) });
-    ctx.page.drawText("ຍອດຄົງເຫຼືອ", { x: MARGIN + dateColW + 2, y: ctx.y - 9, size: 7, font: boldFont, color: rgb(0.1, 0.1, 0.1) });
+    ctx.page.drawText("ຍອດຄົງເຫຼືອ", { x: MARGIN + dateColW + 2, y: ctx.y - 9, size: 7, font: boldFontFor("ຍອດຄົງເຫຼືອ"), color: rgb(0.1, 0.1, 0.1) });
     model.ledgerCurrencies.forEach((c, i) => {
       const bal = lastRow?.snapshot[c] ?? 0;
       const base = MARGIN + fixedW + i * perCurW + subColW * 2;

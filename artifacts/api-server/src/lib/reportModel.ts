@@ -38,6 +38,13 @@ export interface SectionCategoryRow {
   subItem: string | null;
   budgetLak: number;
   actualLak: number;
+  // Native currency of the category (the currency it was actually planned/paid
+  // in) plus the budget/actual expressed in that currency. The Excel export
+  // records each amount ONLY in its paid currency column instead of converting
+  // one figure into LAK + FCY + USD at once.
+  currency: string;
+  budgetNative: number;
+  actualNative: number;
 }
 
 export interface SectionGroup {
@@ -362,7 +369,19 @@ export async function buildTripReportModel(tripId: number): Promise<TripReportMo
     const group = sectionMap.get(idx)!;
     const budgetLak = toFiniteNumber(cat.allocatedAmount) * toFiniteNumber(cat.rateSnapshot ?? 1);
     const actualLak = actualByCategory.get(cat.id) ?? 0;
-    group.rows.push({ categoryName: cat.categoryName, subItem: cat.subItem ?? null, budgetLak, actualLak });
+    const currency = cat.currency || "LAK";
+    const budgetNative = toFiniteNumber(cat.allocatedAmount);
+    const nativeRate = convert.rateOf(currency);
+    const actualNative = currency === "LAK" || nativeRate <= 0 ? actualLak : actualLak / nativeRate;
+    group.rows.push({
+      categoryName: cat.categoryName,
+      subItem: cat.subItem ?? null,
+      budgetLak,
+      actualLak,
+      currency,
+      budgetNative,
+      actualNative,
+    });
     group.budgetLak += budgetLak;
     group.actualLak += actualLak;
   }

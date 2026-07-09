@@ -159,10 +159,10 @@ describe("buildTripExcel — overseas accommodation conversion (rendered)", () =
     expect(overseasRow).not.toBeNull();
     expect(String(overseasRow!.getCell(2).value)).toContain(`${OVERSEAS_ACCOM_USD}$`);
     expect(String(overseasRow!.getCell(2).value)).not.toContain("₭");
-    // Budget LAK = (accommodationRateUsd × nights) × USD rate.
-    expect(overseasRow!.getCell(3).value).toBe(
-      Math.round(OVERSEAS_ACCOM_USD * NIGHTS * USD_RATE),
-    );
+    // A USD accommodation rate is recorded in the USD sub-column (col 5) as the
+    // native amount — never converted into the LAK column (col 3).
+    expect(overseasRow!.getCell(3).value).toBeNull();
+    expect(overseasRow!.getCell(5).value).toBe(OVERSEAS_ACCOM_USD * NIGHTS);
 
     // DOMESTIC fallback participant (no overseas row for their level): the rate
     // stays in LAK ("₭") with NO USD conversion applied.

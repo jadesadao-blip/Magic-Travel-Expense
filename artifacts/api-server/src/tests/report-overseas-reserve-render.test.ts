@@ -217,11 +217,18 @@ describe("buildTripExcel — overseas reserve (Section V) rendering", () => {
     const ws = wb.getWorksheet(PLAN_SHEET)!;
     expect(ws).toBeTruthy();
 
-    // Col 3 = budget LAK, col 6 = actual LAK.
+    // A USD reserve is now recorded in the USD sub-column only — never converted
+    // into the LAK column. Budget group: cols 3=LAK, 4=FCY, 5=USD. Actual group:
+    // cols 6=LAK, 7=FCY, 8=USD.
     const reserveRow = findRowByContent(ws, "RESV");
     expect(reserveRow).not.toBeNull();
-    expect(reserveRow!.getCell(3).value).toBe(RESERVE_USD * USD_RATE);
-    expect(reserveRow!.getCell(6).value).toBe(RESERVE_ACTUAL_LAK);
+    expect(reserveRow!.getCell(3).value).toBeNull();
+    expect(reserveRow!.getCell(5).value).toBe(RESERVE_USD);
+    expect(reserveRow!.getCell(6).value).toBeNull();
+    // Actual native = attributed actual LAK back-converted at the USD rate.
+    expect(reserveRow!.getCell(8).value).toBe(
+      Math.round((RESERVE_ACTUAL_LAK / USD_RATE) * 100) / 100,
+    );
   });
 
   it("path 2: falls back to advancesByCurrency, printing each advance's amountLak as budget and 0 actual", async () => {
@@ -236,12 +243,19 @@ describe("buildTripExcel — overseas reserve (Section V) rendering", () => {
     // data row.
     const usdRow = findRowByContent(ws, "ເງິນແຮ", "USD");
     expect(usdRow).not.toBeNull();
-    expect(usdRow!.getCell(3).value).toBe(ADVANCE_USD_LAK);
-    expect(usdRow!.getCell(6).value).toBe(0);
+    // USD advance goes to the USD budget sub-column (native amount), LAK null.
+    expect(usdRow!.getCell(3).value).toBeNull();
+    expect(usdRow!.getCell(5).value).toBe(300);
+    expect(usdRow!.getCell(6).value).toBeNull();
+    expect(usdRow!.getCell(8).value).toBe(0);
 
     const vndRow = findRowByContent(ws, "ເງິນແຮ", "VND");
     expect(vndRow).not.toBeNull();
-    expect(vndRow!.getCell(3).value).toBe(ADVANCE_VND_LAK);
-    expect(vndRow!.getCell(6).value).toBe(0);
+    // The trip's FCY is VND (Vietnam), so the VND advance lands in the FCY
+    // sub-column (budget col 4) as its native amount, LAK col empty.
+    expect(vndRow!.getCell(3).value).toBeNull();
+    expect(vndRow!.getCell(4).value).toBe(5_000_000);
+    expect(vndRow!.getCell(6).value).toBeNull();
+    expect(vndRow!.getCell(7).value).toBe(0);
   });
 });

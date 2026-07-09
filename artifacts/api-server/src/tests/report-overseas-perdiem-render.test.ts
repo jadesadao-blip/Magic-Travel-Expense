@@ -178,9 +178,11 @@ describe("buildTripExcel — overseas USD per-diem (rendered)", () => {
     expect(String(memberRow!.getCell(2).value)).not.toContain("₭");
     // No domestic president reduction overseas.
     expect(String(memberRow!.getCell(2).value)).not.toContain("%");
-    // Budget LAK = USD per-diem total × USD rate (full rate, no 0.7).
-    expect(memberRow!.getCell(3).value).toBe(
-      Math.round(MEMBER_MEAL_USD * DAYS * USD_RATE),
+    // USD per-diem is recorded in the USD sub-column (col 5) as the native
+    // amount — never converted into the LAK column (col 3).
+    expect(memberRow!.getCell(3).value).toBeNull();
+    expect(memberRow!.getCell(5).value).toBe(
+      Math.round(MEMBER_MEAL_USD * DAYS * 100) / 100,
     );
 
     // President (male): full overseas rate, USD-formatted, converted to LAK.
@@ -189,8 +191,9 @@ describe("buildTripExcel — overseas USD per-diem (rendered)", () => {
     expect(String(presidentRow!.getCell(2).value)).toContain("$");
     expect(String(presidentRow!.getCell(2).value)).not.toContain("₭");
     expect(String(presidentRow!.getCell(2).value)).not.toContain("%");
-    expect(presidentRow!.getCell(3).value).toBe(
-      Math.round(PRES_MEAL_USD * DAYS * USD_RATE),
+    expect(presidentRow!.getCell(3).value).toBeNull();
+    expect(presidentRow!.getCell(5).value).toBe(
+      Math.round(PRES_MEAL_USD * DAYS * 100) / 100,
     );
   });
 });

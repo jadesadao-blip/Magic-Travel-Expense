@@ -244,8 +244,14 @@ describe("buildTripExcel — overseas airfare/visa budget conversion (rendered)"
     // Section I — USD international airfare: budget = allocated × USD rate.
     const intlRow = findRowByContent(ws, "INTL");
     expect(intlRow).not.toBeNull();
-    expect(intlRow!.getCell(3).value).toBe(AIRFARE_INTL_USD * USD_RATE);
-    expect(intlRow!.getCell(6).value).toBe(AIRFARE_INTL_ACTUAL_LAK);
+    // USD airfare goes to the USD sub-columns only (budget col 5, actual col 8);
+    // the LAK columns stay empty.
+    expect(intlRow!.getCell(3).value).toBeNull();
+    expect(intlRow!.getCell(5).value).toBe(AIRFARE_INTL_USD);
+    expect(intlRow!.getCell(6).value).toBeNull();
+    expect(intlRow!.getCell(8).value).toBe(
+      Math.round((AIRFARE_INTL_ACTUAL_LAK / USD_RATE) * 100) / 100,
+    );
 
     // Section I — LAK domestic airfare: budget stays in LAK (NO USD inflation).
     const domRow = findRowByContent(ws, "DOM");
@@ -256,7 +262,12 @@ describe("buildTripExcel — overseas airfare/visa budget conversion (rendered)"
     // Section IV — USD visa: budget = allocated × USD rate.
     const visaRow = findRowByContent(ws, "VISA");
     expect(visaRow).not.toBeNull();
-    expect(visaRow!.getCell(3).value).toBe(VISA_USD * USD_RATE);
-    expect(visaRow!.getCell(6).value).toBe(VISA_ACTUAL_LAK);
+    // USD visa also lands in the USD sub-columns only.
+    expect(visaRow!.getCell(3).value).toBeNull();
+    expect(visaRow!.getCell(5).value).toBe(VISA_USD);
+    expect(visaRow!.getCell(6).value).toBeNull();
+    expect(visaRow!.getCell(8).value).toBe(
+      Math.round((VISA_ACTUAL_LAK / USD_RATE) * 100) / 100,
+    );
   });
 });

@@ -177,9 +177,11 @@ describe("buildTripExcel — overseas female-with-president per-diem (rendered)"
     expect(String(femaleRow!.getCell(2).value)).not.toContain("₭");
     // The reduction is printed as a "*70%" adjustment in the formula.
     expect(String(femaleRow!.getCell(2).value)).toContain("*70%");
-    // Budget LAK = (mealRateUsd × 70% × days) × USD rate.
-    expect(femaleRow!.getCell(3).value).toBe(
-      Math.round(MEMBER_MEAL_USD * FEMALE_MULTIPLIER * DAYS * USD_RATE),
+    // USD per-diem is recorded in the USD sub-column (col 5) as the native
+    // amount — never converted into the LAK column (col 3).
+    expect(femaleRow!.getCell(3).value).toBeNull();
+    expect(femaleRow!.getCell(5).value).toBe(
+      Math.round(MEMBER_MEAL_USD * FEMALE_MULTIPLIER * DAYS * 100) / 100,
     );
 
     // MALE non-president on the SAME trip: full 100% overseas rate, no reduction.
@@ -189,9 +191,10 @@ describe("buildTripExcel — overseas female-with-president per-diem (rendered)"
     expect(String(maleRow!.getCell(2).value)).not.toContain("₭");
     // No reduction for a man even though an L8 president is present.
     expect(String(maleRow!.getCell(2).value)).not.toContain("%");
-    // Budget LAK = full USD per-diem total × USD rate (no 0.7).
-    expect(maleRow!.getCell(3).value).toBe(
-      Math.round(MEMBER_MEAL_USD * DAYS * USD_RATE),
+    // Full USD per-diem total recorded in the USD sub-column, LAK col empty.
+    expect(maleRow!.getCell(3).value).toBeNull();
+    expect(maleRow!.getCell(5).value).toBe(
+      Math.round(MEMBER_MEAL_USD * DAYS * 100) / 100,
     );
   });
 });

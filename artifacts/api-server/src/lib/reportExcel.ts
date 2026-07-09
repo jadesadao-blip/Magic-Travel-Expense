@@ -61,6 +61,28 @@ const THIN: Partial<ExcelJS.Borders> = {
   right: { style: "thin", color: { argb: "FFB0B0B0" } },
 };
 
+/**
+ * Places a single amount into ONLY the currency column it was actually paid in.
+ * The plan and certificate tables both have three currency sub-columns
+ * (LAK | FCY | USD). An amount must land in exactly one of them — it must never
+ * be converted and written across all three at once (the previous behaviour,
+ * which the accounting team flagged as wrong). Returns which sub-column to use
+ * (offset 0 = LAK, 1 = FCY, 2 = USD) and the value/format for that column.
+ * Any currency that is neither USD nor the trip's FCY falls back to the LAK
+ * column using the LAK-equivalent figure so the amount is never dropped.
+ */
+function currencySlot(
+  fcy: string,
+  currency: string,
+  nativeAmount: number,
+  lakAmount: number,
+): { offset: 0 | 1 | 2; value: number; numFmt: string } {
+  if (currency === "USD") return { offset: 2, value: nativeAmount, numFmt: FCY_FMT };
+  if (currency !== "LAK" && currency === fcy)
+    return { offset: 1, value: nativeAmount, numFmt: FCY_FMT };
+  return { offset: 0, value: lakAmount, numFmt: LAK_FMT };
+}
+
 function stripRoman(name: string): string {
   return (name ?? "").replace(/^(VI|IV|V|III|II|I)\.\s*/, "").trim();
 }
@@ -162,36 +184,55 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
   }
 
   // ── Row builders ────────────────────────────────────────────────────────────
-  const tot = { bL: 0, bF: 0, bU: 0, aL: 0, aF: 0, aU: 0, rL: 0, rF: 0, rU: 0 };
+  // Per-column running totals for the 9 currency cells: budget/actual/remaining
+  // (groups of 3) × LAK/FCY/USD. Each data row contributes to exactly ONE column
+  // within each group (the currency it was paid in), so the column totals stay
+  // meaningful instead of triple-counting a converted figure.
+  const tot = [0, 0, 0, 0, 0, 0, 0, 0, 0];
 
-  const triple = (row: ExcelJS.Row, start: number, lak: number): void => {
-    const f = convert.fromLak(lak, fcy);
-    const u = convert.fromLak(lak, "USD");
-    const set = (c: number, v: number, numFmt: string) => {
-      const cell = row.getCell(c);
-      cell.value = numFmt === LAK_FMT ? Math.round(v) : fmt(v);
-      cell.numFmt = numFmt;
+  const placeGroup = (
+    row: ExcelJS.Row,
+    start: number,
+    currency: string,
+    nativeAmount: number,
+    lakAmount: number,
+  ): { offset: number; value: number } => {
+    const slot = currencySlot(fcy, currency, nativeAmount, lakAmount);
+    for (let i = 0; i < 3; i++) {
+      const cell = row.getCell(start + i);
       cell.border = THIN;
-    };
-    set(start, lak, LAK_FMT);
-    set(start + 1, f, FCY_FMT);
-    set(start + 2, u, FCY_FMT);
+      if (i === slot.offset) {
+        cell.value = slot.numFmt === LAK_FMT ? Math.round(slot.value) : fmt(slot.value);
+        cell.numFmt = slot.numFmt;
+      } else {
+        cell.value = null;
+      }
+    }
+    return { offset: slot.offset, value: slot.value };
   };
 
-  const dataRow = (idx: string | number, content: string, budgetLak: number, actualLak: number, note = ""): void => {
-    const remLak = budgetLak - actualLak;
-    const row = ws.addRow([idx, content, 0, 0, 0, 0, 0, 0, 0, 0, 0, note]);
-    triple(row, 3, budgetLak);
-    triple(row, 6, actualLak);
-    triple(row, 9, remLak);
+  const dataRow = (
+    idx: string | number,
+    content: string,
+    currency: string,
+    budgetNative: number,
+    actualNative: number,
+    budgetLak: number,
+    actualLak: number,
+    note = "",
+  ): void => {
+    const row = ws.addRow([idx, content, null, null, null, null, null, null, null, null, null, note]);
+    const b = placeGroup(row, 3, currency, budgetNative, budgetLak);
+    const a = placeGroup(row, 6, currency, actualNative, actualLak);
+    const r = placeGroup(row, 9, currency, budgetNative - actualNative, budgetLak - actualLak);
+    tot[b.offset] += b.value;
+    tot[3 + a.offset] += a.value;
+    tot[6 + r.offset] += r.value;
     row.getCell(1).alignment = { horizontal: "center" };
     row.getCell(1).border = THIN;
     row.getCell(2).alignment = { wrapText: true };
     row.getCell(2).border = THIN;
     row.getCell(12).border = THIN;
-    tot.bL += budgetLak; tot.bF += convert.fromLak(budgetLak, fcy); tot.bU += convert.fromLak(budgetLak, "USD");
-    tot.aL += actualLak; tot.aF += convert.fromLak(actualLak, fcy); tot.aU += convert.fromLak(actualLak, "USD");
-    tot.rL += remLak; tot.rF += convert.fromLak(remLak, fcy); tot.rU += convert.fromLak(remLak, "USD");
   };
 
   const sectionHeader = (roman: string, title: string): void => {
@@ -212,9 +253,11 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
   sectionHeader("I", "ຄ່າປີ້ຍົນໄປ-ກັບ");
   const secI = getSection(1);
   if (secI && secI.rows.length > 0) {
-    secI.rows.forEach((r, i) => dataRow(i + 1, r.subItem || stripRoman(r.categoryName), r.budgetLak, r.actualLak));
+    secI.rows.forEach((r, i) =>
+      dataRow(i + 1, r.subItem || stripRoman(r.categoryName), r.currency, r.budgetNative, r.actualNative, r.budgetLak, r.actualLak),
+    );
   } else {
-    participants.forEach((p, i) => dataRow(i + 1, `${p.fullName} (ໄປ-ກັບ)`, 0, 0));
+    participants.forEach((p, i) => dataRow(i + 1, `${p.fullName} (ໄປ-ກັບ)`, "LAK", 0, 0, 0, 0));
   }
 
   // Section II — Per-diem (computed per participant)
@@ -223,45 +266,50 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
     const budgetLak =
       p.perDiemCurrency === "USD" ? p.perDiemTotal * convert.rateOf("USD") : p.perDiemTotal;
     const content = `${p.fullName} (${levelLabel(p.levelNumber, p.levelName, p.role)}) ເດີນທາງ ${fmtDate(trip.startDate)}–${fmtDate(trip.endDate)} ${p.perDiemFormula}`;
-    dataRow(i + 1, content, budgetLak, budgetLak);
+    dataRow(i + 1, content, p.perDiemCurrency, p.perDiemTotal, p.perDiemTotal, budgetLak, budgetLak);
   });
 
   // Section III — Accommodation (computed per participant/room)
   sectionHeader("III", "ຄ່າທີ່ພັກ ຂອງພະນັກງານ");
   participants.forEach((p, i) => {
     const accomLak = p.accommodationPerNightLak * nights;
+    const accomNative = p.accommodationRateNative * nights;
     const rateStr =
       p.accommodationCurrency === "USD"
         ? `${p.accommodationRateNative}$`
         : `${Math.round(p.accommodationRateNative).toLocaleString()}₭`;
     const content = `${p.fullName} ເດີນທາງ ${fmtDate(trip.startDate)}–${fmtDate(trip.endDate)}, ອັດຕາ 1ມື້=${rateStr} × ${nights}ຄືນ`;
-    dataRow(i + 1, content, accomLak, accomLak);
+    dataRow(i + 1, content, p.accommodationCurrency, accomNative, accomNative, accomLak, accomLak);
   });
 
   // Section IV — Visa (from budget categories)
   sectionHeader("IV", "ຄ່າວີຊ່າ");
   const secIV = getSection(4);
   if (secIV && secIV.rows.length > 0) {
-    secIV.rows.forEach((r, i) => dataRow(i + 1, r.subItem || stripRoman(r.categoryName), r.budgetLak, r.actualLak));
+    secIV.rows.forEach((r, i) =>
+      dataRow(i + 1, r.subItem || stripRoman(r.categoryName), r.currency, r.budgetNative, r.actualNative, r.budgetLak, r.actualLak),
+    );
   }
 
   // Section V — Reserve / ເງິນແຮ (from budget categories, else advances)
   sectionHeader("V", "ເງິນແຮ");
   const secV = getSection(5);
   if (secV && secV.rows.length > 0) {
-    secV.rows.forEach((r, i) => dataRow(i + 1, r.subItem || stripRoman(r.categoryName), r.budgetLak, r.actualLak));
+    secV.rows.forEach((r, i) =>
+      dataRow(i + 1, r.subItem || stripRoman(r.categoryName), r.currency, r.budgetNative, r.actualNative, r.budgetLak, r.actualLak),
+    );
   } else if (advancesByCurrency.length > 0) {
     advancesByCurrency.forEach((a, i) =>
-      dataRow(i + 1, `ເງິນແຮ ${a.currency} ${fmt(a.amount).toLocaleString()}`, a.amountLak, 0),
+      dataRow(i + 1, `ເງິນແຮ ${a.currency} ${fmt(a.amount).toLocaleString()}`, a.currency, a.amount, 0, a.amountLak, 0),
     );
   }
 
   // ── Total row ───────────────────────────────────────────────────────────────
   const totalRow = ws.addRow([
     "", "ລວມທັງໝົດ",
-    Math.round(tot.bL), fmt(tot.bF), fmt(tot.bU),
-    Math.round(tot.aL), fmt(tot.aF), fmt(tot.aU),
-    Math.round(tot.rL), fmt(tot.rF), fmt(tot.rU),
+    Math.round(tot[0]), fmt(tot[1]), fmt(tot[2]),
+    Math.round(tot[3]), fmt(tot[4]), fmt(tot[5]),
+    Math.round(tot[6]), fmt(tot[7]), fmt(tot[8]),
     "",
   ]);
   totalRow.eachCell((cell, c) => {
@@ -372,7 +420,7 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
 }
 
 function buildCertificateSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
-  const { fcy, convert, noBillExpenses } = model;
+  const { fcy, noBillExpenses } = model;
   const LAST_COL = 7;
   const ws = wb.addWorksheet("ໃບຢັ້ງຢືນ (ບໍ່ມີໃບບິນ)");
 
@@ -388,27 +436,23 @@ function buildCertificateSheet(wb: ExcelJS.Workbook, model: TripReportModel): vo
   headerStyle(ws, head);
   head.eachCell((cell) => (cell.border = THIN));
 
+  // Per-currency column totals (LAK | FCY | USD) plus a LAK-equivalent grand
+  // total used only for the "amount in words" line.
+  const totCert = [0, 0, 0];
   let totalLak = 0;
   if (noBillExpenses.length === 0) {
     const r = ws.addRow(["", "ບໍ່ມີລາຍການທີ່ບໍ່ມີໃບບິນ", "", "", "", "", ""]);
     ws.mergeCells(r.number, 2, r.number, LAST_COL);
   } else {
     noBillExpenses.forEach((e, i) => {
-      const lak = e.amountLak;
-      totalLak += lak;
-      const r = ws.addRow([
-        i + 1,
-        e.description,
-        e.remark ?? "",
-        Math.round(lak),
-        fmt(convert.fromLak(lak, fcy)),
-        fmt(convert.fromLak(lak, "USD")),
-        e.currency,
-      ]);
+      totalLak += e.amountLak;
+      const slot = currencySlot(fcy, e.currency, e.amountPaid, e.amountLak);
+      totCert[slot.offset] += slot.value;
+      const r = ws.addRow([i + 1, e.description, e.remark ?? "", null, null, null, e.currency]);
+      const col = 4 + slot.offset; // 4 = LAK, 5 = FCY, 6 = USD
+      r.getCell(col).value = slot.numFmt === LAK_FMT ? Math.round(slot.value) : fmt(slot.value);
+      r.getCell(col).numFmt = slot.numFmt;
       r.getCell(1).alignment = { horizontal: "center" };
-      r.getCell(4).numFmt = LAK_FMT;
-      r.getCell(5).numFmt = FCY_FMT;
-      r.getCell(6).numFmt = FCY_FMT;
       for (let c = 1; c <= LAST_COL; c++) r.getCell(c).border = THIN;
     });
   }
@@ -417,9 +461,9 @@ function buildCertificateSheet(wb: ExcelJS.Workbook, model: TripReportModel): vo
     "",
     "ລວມທັງໝົດ",
     "",
-    Math.round(totalLak),
-    fmt(convert.fromLak(totalLak, fcy)),
-    fmt(convert.fromLak(totalLak, "USD")),
+    Math.round(totCert[0]),
+    fmt(totCert[1]),
+    fmt(totCert[2]),
     "",
   ]);
   totalRow.eachCell((cell, c) => {

@@ -164,8 +164,10 @@ describe("buildTripExcel — AIDC plan / certificate sheets", () => {
 
     const row = findRowByContent(ws, "ເງິນແຮ USD");
     expect(row).not.toBeNull();
-    // Column 3 is the budget LAK column.
-    expect(row!.getCell(3).value).toBe(9_000_000);
+    // A USD advance is recorded in the USD budget sub-column (col 5) as its
+    // native amount; the LAK column (col 3) stays empty.
+    expect(row!.getCell(3).value).toBeNull();
+    expect(row!.getCell(5).value).toBe(500);
   });
 
   it("computes remaining (budget − actual) per row", async () => {
@@ -176,7 +178,15 @@ describe("buildTripExcel — AIDC plan / certificate sheets", () => {
           roman: "IV",
           title: "ຄ່າວີຊ່າ",
           rows: [
-            { categoryName: "IV. ຄ່າວີຊ່າ", subItem: "VISA-FEE-X", budgetLak: 10_000_000, actualLak: 12_000_000 },
+            {
+              categoryName: "IV. ຄ່າວີຊ່າ",
+              subItem: "VISA-FEE-X",
+              currency: "LAK",
+              budgetNative: 10_000_000,
+              actualNative: 12_000_000,
+              budgetLak: 10_000_000,
+              actualLak: 12_000_000,
+            },
           ],
           budgetLak: 10_000_000,
           actualLak: 12_000_000,
@@ -205,7 +215,10 @@ describe("buildTripExcel — AIDC plan / certificate sheets", () => {
 
     const totalRow = findRowByContent(ws, "ລວມທັງໝົດ");
     expect(totalRow).not.toBeNull();
-    expect(totalRow!.getCell(3).value).toBe(9_000_000);
+    // The lone USD advance is summed into the USD budget column (col 5), so the
+    // LAK total column (col 3) is 0.
+    expect(totalRow!.getCell(3).value).toBe(0);
+    expect(totalRow!.getCell(5).value).toBe(500);
   });
 
   it("surfaces no-bill expenses in the certificate sheet with the correct total", async () => {

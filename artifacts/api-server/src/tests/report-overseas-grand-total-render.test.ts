@@ -212,35 +212,44 @@ describe("buildTripExcel — grand-total row reconciliation", () => {
     expect(totalRow).not.toBeNull();
     const totalRowNumber = totalRow!.number;
 
-    // Sum cols 3 (budget LAK), 6 (actual LAK), 9 (remaining LAK) across every
-    // emitted section data row. Data rows carry a numeric LAK budget cell; section
-    // headers and the table header carry text there, so they're skipped. The
-    // total row itself is excluded by stopping above its row number.
-    let sumBudget = 0;
-    let sumActual = 0;
-    let sumRemaining = 0;
+    // Each data row now records its amount in ONLY the currency sub-column it was
+    // paid in, so the grand-total must reconcile per column. Sum every emitted
+    // section data row across all nine currency cells (budget 3-5, actual 6-8,
+    // remaining 9-11); non-paid cells are null and count as 0. A data row is any
+    // row with a numeric value in one of its budget sub-columns (3-5); section
+    // headers and the table header carry text there, so they're skipped.
+    const COLS = [3, 4, 5, 6, 7, 8, 9, 10, 11];
+    const sums: Record<number, number> = {};
+    for (const c of COLS) sums[c] = 0;
     let dataRowCount = 0;
     ws.eachRow((row) => {
       if (row.number >= totalRowNumber) return;
-      const budget = row.getCell(3).value;
-      if (typeof budget !== "number") return;
-      const actual = row.getCell(6).value;
-      const remaining = row.getCell(9).value;
-      sumBudget += budget;
-      sumActual += typeof actual === "number" ? actual : 0;
-      sumRemaining += typeof remaining === "number" ? remaining : 0;
+      const isData = [3, 4, 5].some((c) => typeof row.getCell(c).value === "number");
+      if (!isData) return;
       dataRowCount += 1;
+      for (const c of COLS) {
+        const v = row.getCell(c).value;
+        if (typeof v === "number") sums[c] += v;
+      }
     });
 
     // Sanity: the four sections (airfare + per-diem + accommodation + reserve)
     // each emit at least one row, so we're genuinely summing across sections.
     expect(dataRowCount).toBeGreaterThanOrEqual(4);
 
-    expect(totalRow!.getCell(3).value).toBe(sumBudget);
-    expect(totalRow!.getCell(6).value).toBe(sumActual);
-    expect(totalRow!.getCell(9).value).toBe(sumRemaining);
+    // The total row reconciles column-by-column (2-decimal rounding tolerance).
+    for (const c of COLS) {
+      const total = totalRow!.getCell(c).value;
+      expect(typeof total).toBe("number");
+      expect(total as number).toBeCloseTo(sums[c], 1);
+    }
 
-    // Remaining must reconcile as budget − actual at the grand-total level too.
-    expect(totalRow!.getCell(9).value).toBe(sumBudget - sumActual);
+    // Remaining reconciles as budget − actual within each currency column.
+    for (let i = 0; i < 3; i++) {
+      const budget = totalRow!.getCell(3 + i).value as number;
+      const actual = totalRow!.getCell(6 + i).value as number;
+      const remaining = totalRow!.getCell(9 + i).value as number;
+      expect(remaining).toBeCloseTo(budget - actual, 1);
+    }
   });
 });
