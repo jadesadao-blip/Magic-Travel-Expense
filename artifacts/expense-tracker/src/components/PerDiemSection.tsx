@@ -23,8 +23,34 @@ interface PerDiemSectionProps {
   tripId: number;
 }
 
-function formatMoney(val: number) {
-  return new Intl.NumberFormat("en-LA", { maximumFractionDigits: 0 }).format(val) + " ₭";
+function currencySymbol(c: string): string {
+  const m: Record<string, string> = {
+    LAK: "₭", USD: "$", THB: "฿", EUR: "€", CNY: "¥", VND: "₫",
+  };
+  return m[c] ?? c;
+}
+
+function fmtCur(val: number, currency: string): string {
+  const decimals = ["LAK", "VND", "KRW", "JPY"].includes(currency) ? 0 : 2;
+  const n = new Intl.NumberFormat("en-US", { maximumFractionDigits: decimals, minimumFractionDigits: 0 }).format(val);
+  return currency === "LAK" ? `${n} ₭` : `${currencySymbol(currency)}${n}`;
+}
+
+/** Per-diem records store USD magnitude in amountLak for overseas allowances. */
+function recordCurrency(rateSource: string): string {
+  return rateSource === "OVERSEAS_ALLOWANCE" ? "USD" : "LAK";
+}
+
+/** Sum record amounts grouped by their native currency (LAK vs USD). */
+function totalsByCurrency(records: { amountLak: number; rateSource: string }[]): { currency: string; total: number }[] {
+  const map = new Map<string, number>();
+  for (const r of records) {
+    const cur = recordCurrency(r.rateSource);
+    map.set(cur, (map.get(cur) ?? 0) + r.amountLak);
+  }
+  return Array.from(map.entries())
+    .map(([currency, total]) => ({ currency, total }))
+    .sort((a, b) => (a.currency === "LAK" ? 1 : b.currency === "LAK" ? -1 : a.currency.localeCompare(b.currency)));
 }
 
 export default function PerDiemSection({ tripId }: PerDiemSectionProps) {
@@ -105,7 +131,7 @@ export default function PerDiemSection({ tripId }: PerDiemSectionProps) {
   if (isLoading) {
     return (
       <div className="space-y-3">
-        <h3 className="font-bold">Per Diem</h3>
+        <h3 className="font-bold">{t.cardPerDiem.title}</h3>
         <Skeleton className="h-20 w-full" />
       </div>
     );
@@ -114,7 +140,7 @@ export default function PerDiemSection({ tripId }: PerDiemSectionProps) {
   if (isError) {
     return (
       <div className="space-y-3" data-testid="per-diem-error">
-        <h3 className="font-bold">Per Diem</h3>
+        <h3 className="font-bold">{t.cardPerDiem.title}</h3>
         <div className="bg-destructive/10 border border-destructive/30 rounded-xl p-4 text-center">
           <p className="text-sm text-destructive font-medium">{t.cardPerDiem.loadFailTitle}</p>
           <p className="text-xs text-muted-foreground mt-1">{t.cardPerDiem.loadFailHint}</p>
@@ -141,7 +167,7 @@ export default function PerDiemSection({ tripId }: PerDiemSectionProps) {
   return (
     <div className="space-y-3" data-testid="per-diem-section">
       <div className="flex items-center justify-between">
-        <h3 className="font-bold">Per Diem</h3>
+        <h3 className="font-bold">{t.cardPerDiem.title}</h3>
         {data.enabled && (
           <Button
             size="sm"
@@ -182,8 +208,10 @@ export default function PerDiemSection({ tripId }: PerDiemSectionProps) {
               <UserCheck className="w-4 h-4 text-primary" />
               <span className="text-sm font-medium">{t.cardPerDiem.totalLabel}</span>
             </div>
-            <span className="font-num font-bold tabular-nums text-primary" data-testid="per-diem-total">
-              {formatMoney(data.totalLak)}
+            <span className="font-num font-bold tabular-nums text-primary flex flex-wrap justify-end gap-x-2" data-testid="per-diem-total">
+              {totalsByCurrency(data.byUser.flatMap((u) => u.records)).map((c) => (
+                <span key={c.currency}>{fmtCur(c.total, c.currency)}</span>
+              ))}
             </span>
           </div>
 
@@ -216,8 +244,10 @@ export default function PerDiemSection({ tripId }: PerDiemSectionProps) {
                         {t.cardPerDiem.dayCount(user.records.length)}
                       </span>
                     </div>
-                    <span className="font-num font-bold tabular-nums text-sm">
-                      {formatMoney(user.totalLak)}
+                    <span className="font-num font-bold tabular-nums text-sm flex flex-wrap justify-end gap-x-2">
+                      {totalsByCurrency(user.records).map((c) => (
+                        <span key={c.currency}>{fmtCur(c.total, c.currency)}</span>
+                      ))}
                     </span>
                   </button>
 
@@ -310,13 +340,13 @@ export default function PerDiemSection({ tripId }: PerDiemSectionProps) {
                                 }}
                                 data-testid={`per-diem-rate-${rec.id}`}
                               >
-                                {new Intl.NumberFormat("en-LA", { maximumFractionDigits: 0 }).format(rec.rateUsed)}
+                                {fmtCur(rec.rateUsed, recordCurrency(rec.rateSource))}
                               </button>
                             )}
 
                             {/* Amount */}
-                            <span className="text-right font-num font-bold text-sm tabular-nums">
-                              {formatMoney(rec.amountLak)}
+                            <span className="text-right font-num font-bold text-sm tabular-nums" data-testid={`per-diem-amount-${rec.id}`}>
+                              {fmtCur(rec.amountLak, recordCurrency(rec.rateSource))}
                             </span>
                           </div>
                         );

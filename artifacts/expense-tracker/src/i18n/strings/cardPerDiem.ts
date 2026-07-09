@@ -1,5 +1,6 @@
 /** cardPerDiem UI copy. Filled by i18n conversion. */
 export const cardPerDiemLo = {
+  title: "Per Diem",
   generateSuccessTitle: "ສ້າງຂໍ້ມູນ per diem ສຳເລັດ",
   generateSuccessDesc: (n: number) => `ສ້າງ ${n} ລາຍການ`,
   generateFailDesc: "ບໍ່ສາມາດສ້າງ per diem ໄດ້",
@@ -22,6 +23,7 @@ export const cardPerDiemLo = {
 };
 export type CardPerDiemStrings = typeof cardPerDiemLo;
 export const cardPerDiemEn: CardPerDiemStrings = {
+  title: "Per Diem",
   generateSuccessTitle: "Per diem generated successfully",
   generateSuccessDesc: (n: number) => `Generated ${n} records`,
   generateFailDesc: "Could not generate per diem",
