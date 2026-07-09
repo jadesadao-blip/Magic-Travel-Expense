@@ -1123,6 +1123,10 @@ components:
         currency:
           type: string
           default: LAK
+        attachments:
+          type: array
+          items:
+            $ref: "#/components/schemas/AttachmentInput"
 
     CategoryUpdate:
       type: object

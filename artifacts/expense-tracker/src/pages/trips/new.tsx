@@ -53,7 +53,7 @@ import BudgetCategoryBlock from "./BudgetCategoryBlock";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import ParticipantSelector from "./ParticipantSelector";
-import type { CategoryBlock, SubItem, Participant, EmployeeOption } from "./tripTypes";
+import type { CategoryBlock, SubItem, Participant, EmployeeOption, CategoryAttachment } from "./tripTypes";
 import { parseCurrencyInput, formatCurrencyDisplay, formatCurrencyBlur, emptyBlock, emptySubItem } from "./currencyFormat";
 import { DESTINATION_LIST, getCountryCodePreview, localizeDestination } from "@/constants/destinations";
 import { LAO_PROVINCES } from "@/constants/laoProvinces";
@@ -651,11 +651,15 @@ export default function TripNew() {
       if (Array.isArray(data.categories) && data.categories.length > 0) {
         // Group flat rows by categoryName → blocks
         const grouped = new Map<string, SubItem[]>();
+        // Pre-trip supporting documents are block-level; collect them per
+        // category so an edit shows the existing files (add/replace/remove).
+        const attachmentsByName = new Map<string, CategoryAttachment[]>();
         for (const c of data.categories as Array<{
           categoryName?: string;
           subItem?: string;
           allocatedAmount?: number;
           currency?: string;
+          attachments?: CategoryAttachment[];
         }>) {
           const name =
             c.categoryName && categoryNames.includes(c.categoryName)
@@ -675,12 +679,17 @@ export default function TripNew() {
               ? (c.currency as BudgetCurrency)
               : "LAK",
           });
+          if (c.attachments && c.attachments.length > 0) {
+            const existing = attachmentsByName.get(name) ?? [];
+            attachmentsByName.set(name, [...existing, ...c.attachments]);
+          }
         }
         setBlocks(
           Array.from(grouped.entries()).map(([name, subItems]) => ({
             id: crypto.randomUUID(),
             categoryName: name,
             subItems,
+            attachments: attachmentsByName.get(name),
           })),
         );
       }

@@ -30,7 +30,7 @@ import {
   generatePerDiemExpenses,
   deletePerDiemExpenses,
 } from "../lib/perDiemExpenseGenerator";
-import { generatePreTripExpenses, linkPreTripAttachments } from "../lib/preTripExpenseGenerator";
+import { generatePreTripExpenses, linkPreTripAttachments, capturePreTripAttachments } from "../lib/preTripExpenseGenerator";
 import { calculateTripSettlement } from "../services/settlementCalculator";
 import { buildTripLedger } from "../services/ledgerBuilder";
 import {
@@ -657,6 +657,15 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
   // The lock is released automatically when the transaction commits/rolls back.
   // If two concurrent requests race, the second finds the lock contended and
   // we surface a 409 via a sentinel error code.
+  // Attachments carried on the edited flight/accommodation/visa category rows,
+  // keyed by the newly-inserted budget row id. Populated inside the transaction
+  // (once the replacement categories have ids) and re-linked to the regenerated
+  // pre-trip expenses after commit. Mirrors the create flow.
+  const preTripAttachmentPlan: {
+    categoryId: number;
+    attachments: { fileType: string; fileUrl: string }[];
+  }[] = [];
+
   let updated: typeof tripsTable.$inferSelect;
   try {
     [updated] = await db.transaction(async (tx) => {
@@ -698,20 +707,34 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
               | { userId?: number | null; userName?: string | null }[]
               | null,
           );
-          await tx.insert(budgetCategoriesTable).values(
-            replaceCategories.map((c) => {
-              const currency = c.currency ?? "LAK";
-              return {
-                tripId: txUpdated.id,
-                categoryName: c.categoryName,
-                subItem: c.subItem ?? null,
-                participantUserId: resolveParticipantUserId(c.subItem),
-                allocatedAmount: c.allocatedAmount,
-                currency,
-                rateSnapshot: lakRate(currency, rates),
-              };
-            }),
-          );
+          const insertedCategories = await tx
+            .insert(budgetCategoriesTable)
+            .values(
+              replaceCategories.map((c) => {
+                const currency = c.currency ?? "LAK";
+                return {
+                  tripId: txUpdated.id,
+                  categoryName: c.categoryName,
+                  subItem: c.subItem ?? null,
+                  participantUserId: resolveParticipantUserId(c.subItem),
+                  allocatedAmount: c.allocatedAmount,
+                  currency,
+                  rateSnapshot: lakRate(currency, rates),
+                };
+              }),
+            )
+            .returning({ id: budgetCategoriesTable.id });
+          // INSERT ... RETURNING preserves VALUES order, so the returned ids
+          // line up with replaceCategories by index (mirrors the create flow).
+          replaceCategories.forEach((c, idx) => {
+            const inserted = insertedCategories[idx];
+            if (inserted && c.attachments && c.attachments.length > 0) {
+              preTripAttachmentPlan.push({
+                categoryId: inserted.id,
+                attachments: c.attachments,
+              });
+            }
+          });
         }
       }
 
@@ -735,9 +758,22 @@ router.patch("/trips/:tripId", requireAuth, async (req, res): Promise<void> => {
   if (isPlanMutation && updated.status === "ACTIVE") {
     await deletePerDiemExpenses(updated.id);
     await generatePerDiemExpenses(updated.id);
-    // Re-sync the auto-deducted flight/accommodation/visa "already paid" rows
-    // from the edited plan (delete + regenerate is handled internally).
-    await generatePreTripExpenses(updated.id);
+    // Only re-sync the auto-deducted flight/accommodation/visa "already paid"
+    // rows when the plan's categories were actually replaced — that is the only
+    // edit that changes the pre-trip budget rows (and their supporting docs).
+    // Destination/date-only edits leave the pre-trip categories untouched, so
+    // regenerating there would needlessly churn expenses (and their attachments).
+    if (replaceCategories != null) {
+      // delete + regenerate is handled internally, which also clears the
+      // previous attachment rows so nothing is orphaned.
+      await generatePreTripExpenses(updated.id);
+      // Re-link the supporting documents from the edited plan (add/replace/remove
+      // is expressed by what the client sends: the full keep-list re-links, an
+      // empty list clears).
+      if (preTripAttachmentPlan.length > 0) {
+        await linkPreTripAttachments(updated.id, preTripAttachmentPlan);
+      }
+    }
   }
 
   const categories = await db
@@ -948,7 +984,15 @@ router.post("/trips/:tripId/status", requireAuth, async (req, res): Promise<void
       // Idempotent: participants that already have an auto row are skipped.
       if (currentStatus === "DRAFT" && status === "ACTIVE") {
         await generatePerDiemExpenses(txUpdated.id, tx);
+        // Preserve any supporting documents already linked to the pre-trip
+        // expenses (e.g. a trip that was previously ACTIVE and reset to DRAFT):
+        // capture them BEFORE regeneration deletes the old rows, then re-link
+        // by category id (categories are unchanged in a status transition).
+        const preservedPreTrip = await capturePreTripAttachments(txUpdated.id, tx);
         await generatePreTripExpenses(txUpdated.id, tx);
+        if (preservedPreTrip.length > 0) {
+          await linkPreTripAttachments(txUpdated.id, preservedPreTrip, tx);
+        }
       }
 
       // When transitioning to CLEARED, create (or replace) a settlement record.
