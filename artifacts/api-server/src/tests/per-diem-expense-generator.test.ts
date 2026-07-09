@@ -132,6 +132,7 @@ vi.mock("../constants/destinations", () => ({
 import {
   generatePerDiemExpenses,
   deletePerDiemExpenses,
+  PER_DIEM_REMARK,
 } from "../lib/perDiemExpenseGenerator";
 
 // ---------------------------------------------------------------------------
@@ -623,6 +624,14 @@ describe("deletePerDiemExpenses()", () => {
     expect(eqSecondArgs).toContain(true);
 
     expect(ormMocks.and).toHaveBeenCalledTimes(1);
+  });
+
+  it("scopes the DELETE to the per-diem remark so pre-trip rows are preserved", async () => {
+    await deletePerDiemExpenses(42);
+
+    const eqCalls = ormMocks.eq.mock.calls;
+    const eqSecondArgs = eqCalls.map((call) => call[1]);
+    expect(eqSecondArgs).toContain(PER_DIEM_REMARK);
   });
 
   it("does not error and still issues a DELETE when no matching rows exist", async () => {

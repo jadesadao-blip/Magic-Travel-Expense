@@ -21,6 +21,7 @@ import { checkMigrateProdCoverage } from "./check-migrate-prod-coverage";
 import { backfill as backfillFlightVisaParticipantId } from "./backfill-flight-visa-participant-id";
 import { backfill as backfillBudgetRowParticipantId } from "./backfill-budget-row-participant-id";
 import { backfill as backfillPerDiemTravellerCategory } from "./backfill-perdiem-traveller-category";
+import { backfill as backfillPreTripExpenses } from "./backfill-pretrip-expenses";
 
 // ── 1. Stale-row cleanup ───────────────────────────────────────────────────────
 
@@ -270,7 +271,7 @@ async function main() {
   console.log("\n💰 Step 4/4 — Advance Cash Sub-categories");
   await seedAdvanceCashSubCategories();
 
-  console.log("\n🩹 Step 5/7 — Flight/visa budget-row participant_user_id backfill");
+  console.log("\n🩹 Step 5/8 — Flight/visa budget-row participant_user_id backfill");
   const flightVisa = await backfillFlightVisaParticipantId();
   console.log(
     `  ✓ Flight/visa backfill: ${flightVisa.rowsStamped} row(s) stamped, ` +
@@ -287,14 +288,14 @@ async function main() {
     }
   }
 
-  console.log("\n🩹 Step 6/7 — Per-diem & per-person budget-row participant_user_id backfill");
+  console.log("\n🩹 Step 6/8 — Per-diem & per-person budget-row participant_user_id backfill");
   const budgetRowIds = await backfillBudgetRowParticipantId();
   console.log(
     `  ✓ Budget-row backfill: ${budgetRowIds.rowsStamped} row(s) stamped, ` +
       `${budgetRowIds.rowsLeftNull} left null (shared/guest/ambiguous)`,
   );
 
-  console.log("\n🩹 Step 7/7 — Per-diem traveller-category backfill");
+  console.log("\n🩹 Step 7/8 — Per-diem traveller-category backfill");
   const perDiemCategory = await backfillPerDiemTravellerCategory();
   console.log(
     `  ✓ Per-diem category backfill: ${perDiemCategory.rowsUpdated} row(s) re-pointed, ` +
@@ -311,6 +312,13 @@ async function main() {
       );
     }
   }
+
+  console.log("\n🩹 Step 8/8 — Pre-trip (flight/accommodation/visa) deduction backfill");
+  const preTrip = await backfillPreTripExpenses();
+  console.log(
+    `  ✓ Pre-trip backfill: ${preTrip.rowsInserted} row(s) inserted across ` +
+      `${preTrip.tripsBackfilled}/${preTrip.tripsScanned} trip(s)`,
+  );
 
   console.log("\n═══════════════════════════════════════════════════════");
   console.log("  ✅  All seeds complete — safe to serve traffic");
