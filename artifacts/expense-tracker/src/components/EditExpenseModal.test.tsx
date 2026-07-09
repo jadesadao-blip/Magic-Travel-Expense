@@ -134,8 +134,8 @@ function makeExpense(expenseDate: string): Expense {
   } as unknown as Expense;
 }
 
-function renderModal(expense: Expense) {
-  return render(
+async function renderModal(expense: Expense) {
+  const result = render(
     <EditExpenseModal
       trip={trip}
       expense={expense}
@@ -143,6 +143,11 @@ function renderModal(expense: Expense) {
       onOpenChange={() => {}}
     />,
   );
+  // The modal opens in the read-only detail view; click the pencil to reveal
+  // the edit form (date/remark inputs, save & delete buttons).
+  const user = userEvent.setup();
+  await user.click(screen.getByTestId("button-edit-expense"));
+  return result;
 }
 
 beforeEach(() => {
@@ -155,18 +160,18 @@ beforeEach(() => {
 });
 
 describe("EditExpenseModal date field — initial population (TZ=America/New_York)", () => {
-  it("pre-fills the date input with the stored date without shifting the calendar day", () => {
-    renderModal(makeExpense("2026-01-15"));
+  it("pre-fills the date input with the stored date without shifting the calendar day", async () => {
+    await renderModal(makeExpense("2026-01-15"));
 
     const dateInput = screen.getByTestId("input-date") as HTMLInputElement;
     expect(dateInput.value).toBe("2026-01-15");
   });
 
-  it("pre-fills the date input correctly for several representative dates", () => {
+  it("pre-fills the date input correctly for several representative dates", async () => {
     const cases = ["2026-01-01", "2026-06-18", "2026-12-31"];
 
     for (const dateStr of cases) {
-      const { unmount } = renderModal(makeExpense(dateStr));
+      const { unmount } = await renderModal(makeExpense(dateStr));
       const dateInput = screen.getByTestId("input-date") as HTMLInputElement;
       expect(dateInput.value).toBe(dateStr);
       unmount();
@@ -177,7 +182,7 @@ describe("EditExpenseModal date field — initial population (TZ=America/New_Yor
 describe("EditExpenseModal — delete flow", () => {
   it("shows the delete-confirm dialog after clicking the delete button", async () => {
     const user = userEvent.setup();
-    renderModal(makeExpense("2026-01-15"));
+    await renderModal(makeExpense("2026-01-15"));
 
     expect(screen.queryByTestId("button-delete-confirm")).toBeNull();
     expect(screen.queryByTestId("button-delete-cancel")).toBeNull();
@@ -190,7 +195,7 @@ describe("EditExpenseModal — delete flow", () => {
 
   it("does NOT call useDeleteExpense when the user cancels after the confirm dialog appears", async () => {
     const user = userEvent.setup();
-    renderModal(makeExpense("2026-01-15"));
+    await renderModal(makeExpense("2026-01-15"));
 
     await user.click(screen.getByTestId("button-delete-expense"));
     expect(screen.getByTestId("button-delete-cancel")).toBeTruthy();
@@ -203,7 +208,7 @@ describe("EditExpenseModal — delete flow", () => {
 
   it("calls useDeleteExpense with the correct expenseId when the user confirms", async () => {
     const user = userEvent.setup();
-    renderModal(makeExpense("2026-01-15"));
+    await renderModal(makeExpense("2026-01-15"));
 
     await user.click(screen.getByTestId("button-delete-expense"));
     await user.click(screen.getByTestId("button-delete-confirm"));
@@ -222,7 +227,7 @@ describe("EditExpenseModal date field — save round-trip (TZ=America/New_York)"
    */
   it("sends the date as a plain YYYY-MM-DD string (no ISO timestamp conversion)", async () => {
     const user = userEvent.setup();
-    renderModal(makeExpense("2026-01-15"));
+    await renderModal(makeExpense("2026-01-15"));
 
     const dateInput = screen.getByTestId("input-date") as HTMLInputElement;
     fireEvent.change(dateInput, { target: { value: "2026-03-20" } });
@@ -238,7 +243,7 @@ describe("EditExpenseModal date field — save round-trip (TZ=America/New_York)"
 
   it("sends the correct UTC date when the user changes the date to 2026-03-20", async () => {
     const user = userEvent.setup();
-    renderModal(makeExpense("2026-01-15"));
+    await renderModal(makeExpense("2026-01-15"));
 
     const dateInput = screen.getByTestId("input-date") as HTMLInputElement;
     expect(dateInput.value).toBe("2026-01-15");
@@ -260,7 +265,7 @@ describe("EditExpenseModal date field — save round-trip (TZ=America/New_York)"
 
   it("sends January 15 in the payload when the original date is kept unchanged (UTC-5 regression guard)", async () => {
     const user = userEvent.setup();
-    renderModal(makeExpense("2026-01-15"));
+    await renderModal(makeExpense("2026-01-15"));
 
     const dateInput = screen.getByTestId("input-date") as HTMLInputElement;
     expect(dateInput.value).toBe("2026-01-15");
@@ -290,7 +295,7 @@ describe("EditExpenseModal date field — save round-trip (TZ=America/New_York)"
       vi.clearAllMocks();
       mocks.updateFn.mockResolvedValue({});
 
-      const { unmount } = renderModal(makeExpense("2026-01-15"));
+      const { unmount } = await renderModal(makeExpense("2026-01-15"));
 
       const dateInput = screen.getByTestId("input-date") as HTMLInputElement;
       fireEvent.change(dateInput, { target: { value: input } });
@@ -320,27 +325,27 @@ describe("EditExpenseModal — legacy dash-only remark stripping", () => {
     } as unknown as Expense;
   }
 
-  it("does NOT pre-fill the note input with a legacy '----' placeholder", () => {
-    renderModal(makeNoBillExpense("----"));
+  it("does NOT pre-fill the note input with a legacy '----' placeholder", async () => {
+    await renderModal(makeNoBillExpense("----"));
     const remarkInput = screen.getByTestId("input-remark") as HTMLInputElement;
     expect(remarkInput.value).toBe("");
   });
 
-  it("strips dash-only placeholders of any length (e.g. '--')", () => {
-    renderModal(makeNoBillExpense("--"));
+  it("strips dash-only placeholders of any length (e.g. '--')", async () => {
+    await renderModal(makeNoBillExpense("--"));
     const remarkInput = screen.getByTestId("input-remark") as HTMLInputElement;
     expect(remarkInput.value).toBe("");
   });
 
-  it("keeps a genuine note value intact", () => {
-    renderModal(makeNoBillExpense("Real reason"));
+  it("keeps a genuine note value intact", async () => {
+    await renderModal(makeNoBillExpense("Real reason"));
     const remarkInput = screen.getByTestId("input-remark") as HTMLInputElement;
     expect(remarkInput.value).toBe("Real reason");
   });
 
   it("does not re-save '----' when editing an entry that had the legacy placeholder", async () => {
     const user = userEvent.setup();
-    renderModal(makeNoBillExpense("----"));
+    await renderModal(makeNoBillExpense("----"));
 
     // Provide a fresh note so the no-bill required-note validation passes.
     const remarkInput = screen.getByTestId("input-remark") as HTMLInputElement;
@@ -371,7 +376,7 @@ describe("EditExpenseModal — budget warning toast", () => {
       },
     });
 
-    renderModal(makeExpense("2026-01-15"));
+    await renderModal(makeExpense("2026-01-15"));
     await user.click(screen.getByTestId("button-save-expense"));
 
     await waitFor(() => {
@@ -401,7 +406,7 @@ describe("EditExpenseModal — budget warning toast", () => {
       },
     });
 
-    renderModal(makeExpense("2026-01-15"));
+    await renderModal(makeExpense("2026-01-15"));
     await user.click(screen.getByTestId("button-save-expense"));
 
     await waitFor(() => {
@@ -417,7 +422,7 @@ describe("EditExpenseModal — budget warning toast", () => {
     const user = userEvent.setup();
     mocks.updateFn.mockResolvedValue({});
 
-    renderModal(makeExpense("2026-01-15"));
+    await renderModal(makeExpense("2026-01-15"));
     await user.click(screen.getByTestId("button-save-expense"));
 
     // Wait for the success toast to confirm the save path ran.
@@ -436,7 +441,7 @@ describe("EditExpenseModal — budget warning toast", () => {
     const user = userEvent.setup();
     mocks.updateFn.mockResolvedValue({ budgetWarning: null });
 
-    renderModal(makeExpense("2026-01-15"));
+    await renderModal(makeExpense("2026-01-15"));
     await user.click(screen.getByTestId("button-save-expense"));
 
     await waitFor(() => {
@@ -461,7 +466,7 @@ describe("EditExpenseModal — budget warning toast", () => {
       },
     });
 
-    renderModal(makeExpense("2026-01-15"));
+    await renderModal(makeExpense("2026-01-15"));
     await user.click(screen.getByTestId("button-save-expense"));
 
     await waitFor(() => {
@@ -486,7 +491,7 @@ describe("EditExpenseModal — budget warning toast", () => {
       },
     });
 
-    renderModal(makeExpense("2026-01-15"));
+    await renderModal(makeExpense("2026-01-15"));
     await user.click(screen.getByTestId("button-save-expense"));
 
     await waitFor(() => {
@@ -515,7 +520,7 @@ describe("EditExpenseModal — budget warning toast", () => {
       },
     });
 
-    renderModal(makeExpense("2026-01-15"));
+    await renderModal(makeExpense("2026-01-15"));
     await user.click(screen.getByTestId("button-save-expense"));
 
     await waitFor(() => {

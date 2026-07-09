@@ -155,8 +155,8 @@ function makeExpense(overrides: Partial<Expense> = {}): Expense {
   } as unknown as Expense;
 }
 
-function renderModal(expense: Expense = makeExpense()) {
-  return render(
+async function renderModal(expense: Expense = makeExpense()) {
+  const result = render(
     <EditExpenseModal
       trip={trip}
       expense={expense}
@@ -164,6 +164,11 @@ function renderModal(expense: Expense = makeExpense()) {
       onOpenChange={() => {}}
     />,
   );
+  // The modal opens in the read-only detail view; click the pencil to reveal
+  // the edit form (save button) that these tests exercise.
+  const user = userEvent.setup();
+  await user.click(screen.getByTestId("button-edit-expense"));
+  return result;
 }
 
 beforeEach(() => {
@@ -183,7 +188,7 @@ describe("EditExpenseModal — double-tap Save guard", () => {
       }),
     );
 
-    renderModal();
+    await renderModal();
 
     const saveButton = screen.getByTestId("button-save-expense");
     expect(saveButton).not.toBeDisabled();
@@ -224,7 +229,7 @@ describe("EditExpenseModal — double-tap Save guard", () => {
       }),
     );
 
-    renderModal();
+    await renderModal();
 
     const saveButton = screen.getByTestId("button-save-expense");
     expect(saveButton).not.toBeDisabled();
@@ -252,7 +257,7 @@ describe("EditExpenseModal — double-tap Save guard", () => {
       }),
     );
 
-    renderModal();
+    await renderModal();
     await user.click(screen.getByTestId("button-save-expense"));
 
     await waitFor(() => {
@@ -280,7 +285,7 @@ describe("EditExpenseModal — save failure error messages", () => {
     const user = userEvent.setup();
     mocks.updateFn.mockRejectedValueOnce({ status: 500, data: { error: "Server exploded" } });
 
-    renderModal();
+    await renderModal();
     await user.click(screen.getByTestId("button-save-expense"));
 
     await waitFor(() => {
@@ -298,7 +303,7 @@ describe("EditExpenseModal — save failure error messages", () => {
     const user = userEvent.setup();
     mocks.updateFn.mockRejectedValueOnce({ status: 500 });
 
-    renderModal();
+    await renderModal();
     await user.click(screen.getByTestId("button-save-expense"));
 
     await waitFor(() => {
@@ -319,7 +324,7 @@ describe("EditExpenseModal — save failure error messages", () => {
       data: { code: "CONCURRENT_LOCK" },
     });
 
-    renderModal();
+    await renderModal();
     await user.click(screen.getByTestId("button-save-expense"));
 
     await waitFor(() => {
@@ -336,7 +341,7 @@ describe("EditExpenseModal — save failure error messages", () => {
     const user = userEvent.setup();
     mocks.updateFn.mockRejectedValueOnce({ status: 409, data: { code: "OTHER" } });
 
-    renderModal();
+    await renderModal();
     await user.click(screen.getByTestId("button-save-expense"));
 
     await waitFor(() => {
@@ -353,7 +358,7 @@ describe("EditExpenseModal — save failure error messages", () => {
     const user = userEvent.setup();
     mocks.updateFn.mockRejectedValueOnce(new TypeError("Failed to fetch"));
 
-    renderModal();
+    await renderModal();
     await user.click(screen.getByTestId("button-save-expense"));
 
     await waitFor(() => {
@@ -369,7 +374,7 @@ describe("EditExpenseModal — save failure error messages", () => {
 
 describe("EditExpenseModal — delete-expense failure error toast", () => {
   async function triggerDelete(user: ReturnType<typeof userEvent.setup>) {
-    renderModal();
+    await renderModal();
     await user.click(screen.getByTestId("button-delete-expense"));
     await user.click(screen.getByTestId("button-delete-confirm"));
   }

@@ -652,7 +652,7 @@ export default function TripSummary() {
                   <div className="flex items-center justify-between gap-2 px-1">
                     <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
                       {t.tripSummary.dayLabel(day.dayNumber)}
-                      <span className="ml-1.5 normal-case font-normal text-muted-foreground/70">{format(parseLocalDate(day.date), "dd/MM/yyyy")}</span>
+                      {day.date && <span className="ml-1.5 normal-case font-normal text-muted-foreground/70">{format(parseLocalDate(day.date), "dd/MM/yyyy")}</span>}
                     </span>
                     <span className="text-xs font-num font-semibold tabular-nums text-muted-foreground flex flex-wrap justify-end gap-x-2">
                       {dayByCurrency.map((c) => (

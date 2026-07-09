@@ -41,12 +41,6 @@ function formatMoney(val: number): string {
   );
 }
 
-function formatRate(val: number): string {
-  return new Intl.NumberFormat("en-LA", { maximumFractionDigits: 0 }).format(
-    val,
-  );
-}
-
 // ---------------------------------------------------------------------------
 // Controlled spies — defined before vi.mock so the factory closures capture them.
 // ---------------------------------------------------------------------------
@@ -232,8 +226,21 @@ describe("PerDiemSection — total summary card", () => {
     });
   });
 
-  it("renders the total LAK formatted with formatMoney", () => {
-    renderSection(makeSummary({ totalLak: 450_000 }));
+  it("renders the total LAK formatted with formatMoney (summed from records)", () => {
+    // The total is now derived by summing record amounts per currency
+    // (totalsByCurrency), not read from summary.totalLak.
+    renderSection(
+      makeSummary({
+        byUser: [
+          makeByUser({
+            records: [
+              makeRecord({ id: 1, amountLak: 150_000 }),
+              makeRecord({ id: 2, amountLak: 300_000, expenseDate: "2026-03-16" }),
+            ],
+          }),
+        ],
+      }),
+    );
     const totalEl = screen.getByTestId("per-diem-total");
     expect(totalEl.textContent).toBe(formatMoney(450_000));
   });
@@ -261,8 +268,19 @@ describe("PerDiemSection — user row (collapsed)", () => {
     expect(screen.getByText("Alice")).toBeInTheDocument();
   });
 
-  it("renders the user total in the user row", () => {
-    renderSection(makeSummary({ byUser: [makeByUser({ totalLak: 300_000 })] }));
+  it("renders the user total in the user row (summed from records)", () => {
+    renderSection(
+      makeSummary({
+        byUser: [
+          makeByUser({
+            records: [
+              makeRecord({ id: 1, amountLak: 150_000 }),
+              makeRecord({ id: 2, amountLak: 150_000, expenseDate: "2026-03-16" }),
+            ],
+          }),
+        ],
+      }),
+    );
     const userRow = screen.getByTestId("per-diem-user-1");
     expect(userRow.textContent).toContain(formatMoney(300_000));
   });
@@ -392,32 +410,32 @@ describe("PerDiemSection — day-row rate values", () => {
     });
   });
 
-  it("renders rateUsed formatted (no ₭ suffix) inside the rate button", () => {
+  it("renders rateUsed formatted with the LAK currency suffix inside the rate button", () => {
     renderSection(makeSummary({ byUser: [makeByUser({ records: [makeRecord({ id: 30, rateUsed: 150_000 })] })] }));
     expandUser("1");
 
     const rateBtn = screen.getByTestId("per-diem-rate-30");
-    expect(rateBtn.textContent).toBe(formatRate(150_000));
+    expect(rateBtn.textContent).toBe(formatMoney(150_000));
   });
 
-  it("renders rateUsed = 0 as '0' in the rate button", () => {
+  it("renders rateUsed = 0 as '0 ₭' in the rate button", () => {
     renderSection(makeSummary({ byUser: [makeByUser({ records: [makeRecord({ id: 31, rateUsed: 0 })] })] }));
     expandUser("1");
 
     const rateBtn = screen.getByTestId("per-diem-rate-31");
-    expect(rateBtn.textContent).toBe(formatRate(0));
+    expect(rateBtn.textContent).toBe(formatMoney(0));
   });
 
   it("each record has its own rate button with independent rateUsed", () => {
     const records = [
       makeRecord({ id: 32, rateUsed: 100_000 }),
-      makeRecord({ id: 33, rateUsed: 80_000 }),
+      makeRecord({ id: 33, rateUsed: 80_000, expenseDate: "2026-03-16" }),
     ];
     renderSection(makeSummary({ byUser: [makeByUser({ records })] }));
     expandUser("1");
 
-    expect(screen.getByTestId("per-diem-rate-32").textContent).toBe(formatRate(100_000));
-    expect(screen.getByTestId("per-diem-rate-33").textContent).toBe(formatRate(80_000));
+    expect(screen.getByTestId("per-diem-rate-32").textContent).toBe(formatMoney(100_000));
+    expect(screen.getByTestId("per-diem-rate-33").textContent).toBe(formatMoney(80_000));
   });
 });
 

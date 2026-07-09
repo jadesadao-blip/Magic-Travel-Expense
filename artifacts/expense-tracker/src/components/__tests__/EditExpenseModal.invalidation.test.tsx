@@ -149,8 +149,8 @@ const expense: Expense = {
   attachments: [],
 } as unknown as Expense;
 
-function renderModal() {
-  return render(
+async function renderModal() {
+  const result = render(
     <EditExpenseModal
       trip={trip}
       expense={expense}
@@ -158,6 +158,11 @@ function renderModal() {
       onOpenChange={() => {}}
     />,
   );
+  // The modal opens in the read-only detail view; click the pencil to reveal
+  // the edit form (save/delete/rate controls) that these tests exercise.
+  const user = userEvent.setup();
+  await user.click(screen.getByTestId("button-edit-expense"));
+  return result;
 }
 
 beforeEach(() => {
@@ -170,7 +175,7 @@ beforeEach(() => {
 describe("EditExpenseModal — query invalidation after edit", () => {
   it("invalidates the trip summary query key after a successful update", async () => {
     const user = userEvent.setup();
-    renderModal();
+    await renderModal();
 
     await user.click(screen.getByTestId("button-save-expense"));
 
@@ -183,7 +188,7 @@ describe("EditExpenseModal — query invalidation after edit", () => {
 
   it("invalidates the trip timeline query key after a successful update", async () => {
     const user = userEvent.setup();
-    renderModal();
+    await renderModal();
 
     await user.click(screen.getByTestId("button-save-expense"));
 
@@ -196,7 +201,7 @@ describe("EditExpenseModal — query invalidation after edit", () => {
 
   it("invalidates the trip query key after a successful update", async () => {
     const user = userEvent.setup();
-    renderModal();
+    await renderModal();
 
     await user.click(screen.getByTestId("button-save-expense"));
 
@@ -209,7 +214,7 @@ describe("EditExpenseModal — query invalidation after edit", () => {
 
   it("invalidates the dashboard query key after a successful update", async () => {
     const user = userEvent.setup();
-    renderModal();
+    await renderModal();
 
     await user.click(screen.getByTestId("button-save-expense"));
 
@@ -224,7 +229,7 @@ describe("EditExpenseModal — query invalidation after edit", () => {
     const user = userEvent.setup();
     mocks.updateFn.mockRejectedValue({ status: 500, data: { error: "server error" } });
 
-    renderModal();
+    await renderModal();
 
     await user.click(screen.getByTestId("button-save-expense"));
 
@@ -241,7 +246,7 @@ describe("EditExpenseModal — query invalidation after edit", () => {
 describe("EditExpenseModal — query invalidation after delete", () => {
   it("invalidates the trip summary query key after a successful delete", async () => {
     const user = userEvent.setup();
-    renderModal();
+    await renderModal();
 
     await user.click(screen.getByTestId("button-delete-expense"));
     await user.click(screen.getByTestId("button-delete-confirm"));
@@ -255,7 +260,7 @@ describe("EditExpenseModal — query invalidation after delete", () => {
 
   it("invalidates the trip timeline query key after a successful delete", async () => {
     const user = userEvent.setup();
-    renderModal();
+    await renderModal();
 
     await user.click(screen.getByTestId("button-delete-expense"));
     await user.click(screen.getByTestId("button-delete-confirm"));
@@ -269,7 +274,7 @@ describe("EditExpenseModal — query invalidation after delete", () => {
 
   it("invalidates the trip query key after a successful delete", async () => {
     const user = userEvent.setup();
-    renderModal();
+    await renderModal();
 
     await user.click(screen.getByTestId("button-delete-expense"));
     await user.click(screen.getByTestId("button-delete-confirm"));
@@ -283,7 +288,7 @@ describe("EditExpenseModal — query invalidation after delete", () => {
 
   it("invalidates the dashboard query key after a successful delete", async () => {
     const user = userEvent.setup();
-    renderModal();
+    await renderModal();
 
     await user.click(screen.getByTestId("button-delete-expense"));
     await user.click(screen.getByTestId("button-delete-confirm"));
@@ -297,7 +302,7 @@ describe("EditExpenseModal — query invalidation after delete", () => {
 
   it("does NOT call invalidateQueries when the user cancels the delete", async () => {
     const user = userEvent.setup();
-    renderModal();
+    await renderModal();
 
     await user.click(screen.getByTestId("button-delete-expense"));
     await user.click(screen.getByTestId("button-delete-cancel"));

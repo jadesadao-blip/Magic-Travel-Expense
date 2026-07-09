@@ -143,6 +143,10 @@ describe("EditExpenseModal accommodation occupant picker — participant name re
       <EditExpenseModal trip={accomTrip} expense={expense} open={true} onOpenChange={() => {}} />,
     );
 
+    // The modal opens in read-only detail view; click the pencil to reveal the
+    // edit form (which contains the accommodation occupant picker).
+    await user.click(screen.getByTestId("button-edit-expense"));
+
     // Open the occupant picker dropdown.
     await user.click(screen.getByTestId("occupants-trigger"));
 

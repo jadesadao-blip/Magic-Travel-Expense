@@ -176,8 +176,8 @@ function makeLAKExpense(): Expense {
   } as unknown as Expense;
 }
 
-function renderModal(trip: TripDetail, expense: Expense) {
-  return render(
+async function renderModal(trip: TripDetail, expense: Expense) {
+  const result = render(
     <EditExpenseModal
       trip={trip}
       expense={expense}
@@ -185,6 +185,11 @@ function renderModal(trip: TripDetail, expense: Expense) {
       onOpenChange={() => {}}
     />,
   );
+  // The modal opens in the read-only detail view; click the pencil to reveal
+  // the edit form (rate warning + save button) that these tests exercise.
+  const user = userEvent.setup();
+  await user.click(screen.getByTestId("button-edit-expense"));
+  return result;
 }
 
 beforeEach(() => {
@@ -197,21 +202,21 @@ beforeEach(() => {
 });
 
 describe("EditExpenseModal zero-rate validation — edit flow", () => {
-  it("shows the inline no-rate-warning when the expense currency has no trip rate (missing rate)", () => {
-    renderModal(noRateTrip, makeTHBExpense());
+  it("shows the inline no-rate-warning when the expense currency has no trip rate (missing rate)", async () => {
+    await renderModal(noRateTrip, makeTHBExpense());
 
     expect(screen.getByTestId("no-rate-warning")).toBeInTheDocument();
   });
 
-  it("shows the inline no-rate-warning when the trip rate for the expense currency is zero", () => {
-    renderModal(zeroRateTrip, makeTHBExpense({ exchangeRate: 0 }));
+  it("shows the inline no-rate-warning when the trip rate for the expense currency is zero", async () => {
+    await renderModal(zeroRateTrip, makeTHBExpense({ exchangeRate: 0 }));
 
     expect(screen.getByTestId("no-rate-warning")).toBeInTheDocument();
   });
 
   it("does NOT call the update-expense mutation when there is no rate for the expense currency", async () => {
     const user = userEvent.setup();
-    renderModal(noRateTrip, makeTHBExpense());
+    await renderModal(noRateTrip, makeTHBExpense());
 
     await user.click(screen.getByTestId("button-save-expense"));
 
@@ -220,7 +225,7 @@ describe("EditExpenseModal zero-rate validation — edit flow", () => {
 
   it("does NOT call the update-expense mutation when the trip rate for the expense currency is zero", async () => {
     const user = userEvent.setup();
-    renderModal(zeroRateTrip, makeTHBExpense({ exchangeRate: 0 }));
+    await renderModal(zeroRateTrip, makeTHBExpense({ exchangeRate: 0 }));
 
     await user.click(screen.getByTestId("button-save-expense"));
 
@@ -229,7 +234,7 @@ describe("EditExpenseModal zero-rate validation — edit flow", () => {
 
   it("shows a destructive toast when saving is blocked by a missing exchange rate", async () => {
     const user = userEvent.setup();
-    renderModal(noRateTrip, makeTHBExpense());
+    await renderModal(noRateTrip, makeTHBExpense());
 
     await user.click(screen.getByTestId("button-save-expense"));
 
@@ -238,15 +243,15 @@ describe("EditExpenseModal zero-rate validation — edit flow", () => {
     );
   });
 
-  it("does NOT show the no-rate-warning when the expense currency has a positive trip rate", () => {
-    renderModal(ratedTrip, makeTHBExpense({ exchangeRate: 130 }));
+  it("does NOT show the no-rate-warning when the expense currency has a positive trip rate", async () => {
+    await renderModal(ratedTrip, makeTHBExpense({ exchangeRate: 130 }));
 
     expect(screen.queryByTestId("no-rate-warning")).not.toBeInTheDocument();
   });
 
   it("calls the update-expense mutation when the expense currency has a positive trip rate", async () => {
     const user = userEvent.setup();
-    renderModal(ratedTrip, makeTHBExpense({ exchangeRate: 130 }));
+    await renderModal(ratedTrip, makeTHBExpense({ exchangeRate: 130 }));
 
     await user.click(screen.getByTestId("button-save-expense"));
 
@@ -261,7 +266,7 @@ describe("EditExpenseModal zero-rate validation — edit flow", () => {
 
   it("saves a LAK expense successfully even when the trip has no foreign-currency rates configured", async () => {
     const user = userEvent.setup();
-    renderModal(noRateTrip, makeLAKExpense());
+    await renderModal(noRateTrip, makeLAKExpense());
 
     expect(screen.queryByTestId("no-rate-warning")).not.toBeInTheDocument();
 

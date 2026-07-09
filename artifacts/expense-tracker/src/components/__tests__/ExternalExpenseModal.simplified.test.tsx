@@ -189,7 +189,12 @@ describe("ExternalExpenseModal — simplified 7-item structure", () => {
     renderModal("LAK");
 
     const chip = screen.getAllByTestId(/^chip-type-/)[0];
-    const chipLabel = chip.textContent ?? "";
+    // The modal stores the stable type KEY (from the chip's testid), not the
+    // localized chip label, as the expense category.
+    const chipKey = (chip.getAttribute("data-testid") ?? "").replace(
+      "chip-type-",
+      "",
+    );
     fireEvent.click(chip);
     fireEvent.change(screen.getByTestId("input-external-description"), {
       target: { value: "Burger King" },
@@ -204,7 +209,7 @@ describe("ExternalExpenseModal — simplified 7-item structure", () => {
       expect.objectContaining({
         tripId: 7,
         data: expect.objectContaining({
-          category: chipLabel,
+          category: chipKey,
           remark: "Burger King",
           currency: "LAK",
           exchangeRate: 1,

@@ -7,7 +7,7 @@
  *  - When PerDiemSection throws during render, the per-diem fallback heading
  *    ("ບໍ່ສາມາດສະແດງຄ່າເບ້ຍລ້ຽງໄດ້") appears in the per-diem slot.
  *  - The secondary fallback description line is also rendered.
- *  - The balance card (ເງິນທັງໝົດ / ຈ່າຍໄປແລ້ວ) is still visible.
+ *  - The withdrawal summary card (ເບີກ / ຈ່າຍໄປແລ້ວ) is still visible.
  *  - The category summary table heading (ສະຫຼຸບຕາມໝວດໝູ່) is still visible.
  *  - When PerDiemSection renders without error, neither fallback message is shown.
  *
@@ -172,7 +172,7 @@ describe("TripSummary — per-diem ErrorBoundary containment", () => {
 
     render(<TripSummary />);
 
-    expect(screen.getByText("ເງິນທັງໝົດ")).toBeInTheDocument();
+    expect(screen.getByText("ເບີກ")).toBeInTheDocument();
     expect(screen.getByText("ຈ່າຍໄປແລ້ວ")).toBeInTheDocument();
   });
 

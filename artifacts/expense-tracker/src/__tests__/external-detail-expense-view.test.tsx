@@ -22,7 +22,7 @@
 
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
 vi.mock("lucide-react", () => ({
@@ -217,8 +217,9 @@ describe("ExternalTripDetail — read-only expense detail view", () => {
 
     fireEvent.click(screen.getByTestId("row-expense-501"));
 
-    const amount = screen.getByTestId("detail-amount").textContent ?? "";
+    const dialog = screen.getByTestId("dialog-expense-detail");
+    const amount = within(dialog).getByTestId("detail-amount").textContent ?? "";
     expect(amount).toContain("USD 50");
-    expect(screen.getByText("≈ ₭1,000,000")).toBeTruthy();
+    expect(within(dialog).getByText("≈ ₭1,000,000")).toBeTruthy();
   });
 });
