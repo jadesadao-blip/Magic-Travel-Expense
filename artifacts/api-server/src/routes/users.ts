@@ -372,10 +372,87 @@ router.post("/admin/users/create", requireAuth, requireAdmin, async (req: Reques
 
   // Check DB for duplicate first (fast, avoids unnecessary Clerk call)
   const [existingDb] = await db
-    .select({ id: usersTable.id })
+    .select({ id: usersTable.id, status: usersTable.status, clerkUserId: usersTable.clerkUserId })
     .from(usersTable)
     .where(ilike(usersTable.email, normalizedEmail));
   if (existingDb) {
+    // A previously deleted (soft-deleted → DEACTIVATED) account can be re-created
+    // by an admin with the same email: reactivate the existing record. This reuses
+    // the existing Clerk account (its email is still registered) and preserves all
+    // historical references (expenses, trips, etc.). Active/pending emails still block.
+    if (existingDb.status === "DEACTIVATED") {
+      const reNameParts = resolvedFullName.split(/\s+/);
+      const reClerkFirstName = firstNameStr || reNameParts[0] || resolvedFullName;
+      const reClerkLastName = lastNameStr || reNameParts.slice(1).join(" ") || undefined;
+      // Refresh the Clerk account's credentials/name to the new values.
+      try {
+        if (existingDb.clerkUserId) {
+          await clerkClient.users.updateUser(existingDb.clerkUserId, {
+            password,
+            firstName: reClerkFirstName,
+            lastName: reClerkLastName,
+            skipPasswordChecks: false,
+          });
+        }
+      } catch (err: unknown) {
+        const clerkErr = err as {
+          status?: number;
+          clerkError?: boolean;
+          errors?: Array<{ code?: string; message?: string; longMessage?: string }>;
+        };
+        if (clerkErr.clerkError || clerkErr.status === 422 || clerkErr.status === 400) {
+          const firstErr = clerkErr.errors?.[0];
+          const code = firstErr?.code ?? "";
+          if (code.includes("password") || code.includes("pwned") || code.includes("weak")) {
+            res.status(400).json({ error: firstErr?.longMessage ?? firstErr?.message ?? msg(req, MSG_PASSWORD_REJECTED) });
+          } else {
+            res.status(400).json({ error: firstErr?.longMessage ?? firstErr?.message ?? msg(req, MSG_ACCOUNT_CREATION_FAILED) });
+          }
+          return;
+        }
+        throw err;
+      }
+
+      await db
+        .update(usersTable)
+        .set({
+          fullName: resolvedFullName,
+          firstName: firstNameStr || null,
+          lastName: lastNameStr || null,
+          nickName: nickNameStr || null,
+          gender: typeof gender === "string" ? gender : "UNSPECIFIED",
+          role,
+          status: "ACTIVE",
+          employeeLevelId: levelId,
+          department: typeof department === "string" && department.trim() ? department.trim() : null,
+        })
+        .where(eq(usersTable.id, existingDb.id));
+
+      const [reactivated] = await db
+        .select({
+          id: usersTable.id,
+          clerkUserId: usersTable.clerkUserId,
+          employeeCode: usersTable.employeeCode,
+          fullName: usersTable.fullName,
+          firstName: usersTable.firstName,
+          lastName: usersTable.lastName,
+          nickName: usersTable.nickName,
+          gender: usersTable.gender,
+          email: usersTable.email,
+          role: usersTable.role,
+          status: usersTable.status,
+          department: usersTable.department,
+          position: usersTable.position,
+          createdAt: usersTable.createdAt,
+          employeeLevelId: usersTable.employeeLevelId,
+          levelName: employeeLevelsTable.levelName,
+        })
+        .from(usersTable)
+        .leftJoin(employeeLevelsTable, eq(usersTable.employeeLevelId, employeeLevelsTable.id))
+        .where(eq(usersTable.id, existingDb.id));
+      res.status(201).json(reactivated);
+      return;
+    }
     res.status(409).json({ error: msg(req, MSG_EMAIL_ALREADY_EXISTS) });
     return;
   }
