@@ -156,6 +156,23 @@ function createTripBody(overrides: Record<string, unknown> = {}) {
   };
 }
 
+/**
+ * A `replaceCategories` payload for the PATCH plan-edit route. Mirrors the
+ * create-time category shape; the route deletes ALL budget rows and re-inserts
+ * exactly what is passed here, so callers must send the FULL desired plan.
+ */
+function replaceCategoriesBody(
+  categories: { categoryName: string; allocatedAmount: number; currency?: string }[],
+) {
+  return {
+    replaceCategories: categories.map((c) => ({
+      categoryName: c.categoryName,
+      allocatedAmount: c.allocatedAmount,
+      currency: c.currency ?? "LAK",
+    })),
+  };
+}
+
 /** Create an ACTIVE trip through the real POST route and track it for cleanup. */
 async function createActiveTrip(): Promise<number> {
   state.currentClerkUserId = CLERK_OWNER;
@@ -388,5 +405,116 @@ describe("prepaid deductions survive a real end-to-end plan edit", () => {
     expect(reserve).toBeDefined();
     expect(reserve!.spentAmount).toBe(0);
     expect(barPct(reserve!.spentAmount, reserve!.allocatedAmountLak)).toBe(0);
+  });
+
+  it("replaceCategories edit re-syncs pre-trip deductions to the NEW amounts, no duplicates, reserve untouched", async () => {
+    const tripId = await createActiveTrip();
+
+    // Prove the create-time batch exists at the original amounts first.
+    const before = await preTripExpenses(tripId);
+    expect(before).toHaveLength(3);
+    expect(before.map((r) => Number(r.amountLak)).sort((a, b) => a - b)).toEqual([
+      VISA_LAK,
+      ACCOM_LAK,
+      FLIGHT_LAK,
+    ]);
+
+    // New allocations for every pre-trip category (raise flight, lower
+    // accommodation, raise visa). This is the branch that intentionally
+    // regenerates the pre-trip deductions from the replaced plan.
+    const NEW_FLIGHT_LAK = 900_000;
+    const NEW_ACCOM_LAK = 120_000;
+    const NEW_VISA_LAK = 275_000;
+    const NEW_PRE_TRIP_TOTAL_LAK = NEW_FLIGHT_LAK + NEW_ACCOM_LAK + NEW_VISA_LAK;
+
+    state.currentClerkUserId = CLERK_OWNER;
+    const res = await request(app)
+      .patch(`/api/trips/${tripId}`)
+      .send(
+        replaceCategoriesBody([
+          { categoryName: FLIGHT_NAME, allocatedAmount: NEW_FLIGHT_LAK },
+          { categoryName: ACCOM_NAME, allocatedAmount: NEW_ACCOM_LAK },
+          { categoryName: VISA_NAME, allocatedAmount: NEW_VISA_LAK },
+          { categoryName: PER_DIEM_NAME, allocatedAmount: 0 },
+          { categoryName: RESERVE_NAME, allocatedAmount: RESERVE_LAK },
+        ]),
+      );
+    expect(res.status).toBe(200);
+
+    // Exactly one pre-trip deduction per pre-trip category (no duplicates, no
+    // stale rows) at the NEW amounts.
+    const after = await preTripExpenses(tripId);
+    expect(after).toHaveLength(3);
+    const afterAmounts = after.map((r) => Number(r.amountLak)).sort((a, b) => a - b);
+    expect(afterAmounts).toEqual([NEW_ACCOM_LAK, NEW_VISA_LAK, NEW_FLIGHT_LAK].sort((a, b) => a - b));
+    expect(afterAmounts.reduce((s, n) => s + n, 0)).toBe(NEW_PRE_TRIP_TOTAL_LAK);
+    // Old amounts are fully gone — no leftover rows from the previous batch.
+    expect(afterAmounts).not.toContain(FLIGHT_LAK);
+    expect(afterAmounts).not.toContain(ACCOM_LAK);
+    expect(afterAmounts).not.toContain(VISA_LAK);
+
+    // One deduction per replaced pre-trip category id (proves no duplicates
+    // charged to the same category).
+    const cats = await db
+      .select()
+      .from(budgetCategoriesTable)
+      .where(eq(budgetCategoriesTable.tripId, tripId));
+    for (const [name, amount] of [
+      [FLIGHT_NAME, NEW_FLIGHT_LAK],
+      [ACCOM_NAME, NEW_ACCOM_LAK],
+      [VISA_NAME, NEW_VISA_LAK],
+    ] as const) {
+      const cat = cats.find((c) => c.categoryName === name);
+      expect(cat, `category ${name} present`).toBeDefined();
+      const rows = await autoExpensesForCategory(tripId, cat!.id);
+      const preTripRows = rows.filter((r) => r.remark === PRE_TRIP_REMARK);
+      expect(preTripRows).toHaveLength(1);
+      expect(Number(preTripRows[0].amountLak)).toBe(amount);
+    }
+
+    // Reserve still never auto-deducted after a category replacement.
+    const reserveId = await reserveCategoryId(tripId);
+    expect(await autoExpensesForCategory(tripId, reserveId)).toHaveLength(0);
+  });
+
+  it("replaceCategories that removes a pre-trip category drops its stale deduction, reserve untouched", async () => {
+    const tripId = await createActiveTrip();
+    expect(await preTripExpenses(tripId)).toHaveLength(3);
+
+    // Replace the plan, dropping the visa category entirely and keeping flight +
+    // accommodation (with a changed flight amount). The removed category must
+    // leave NO stale pre-trip deduction behind.
+    const NEW_FLIGHT_LAK = 650_000;
+    state.currentClerkUserId = CLERK_OWNER;
+    const res = await request(app)
+      .patch(`/api/trips/${tripId}`)
+      .send(
+        replaceCategoriesBody([
+          { categoryName: FLIGHT_NAME, allocatedAmount: NEW_FLIGHT_LAK },
+          { categoryName: ACCOM_NAME, allocatedAmount: ACCOM_LAK },
+          { categoryName: PER_DIEM_NAME, allocatedAmount: 0 },
+          { categoryName: RESERVE_NAME, allocatedAmount: RESERVE_LAK },
+        ]),
+      );
+    expect(res.status).toBe(200);
+
+    // Only two pre-trip deductions remain (flight + accommodation); the removed
+    // visa category left no stale row.
+    const after = await preTripExpenses(tripId);
+    expect(after).toHaveLength(2);
+    const afterAmounts = after.map((r) => Number(r.amountLak)).sort((a, b) => a - b);
+    expect(afterAmounts).toEqual([ACCOM_LAK, NEW_FLIGHT_LAK].sort((a, b) => a - b));
+    expect(afterAmounts).not.toContain(VISA_LAK);
+
+    // No pre-trip deduction charged to a since-removed visa category name.
+    const cats = await db
+      .select()
+      .from(budgetCategoriesTable)
+      .where(eq(budgetCategoriesTable.tripId, tripId));
+    expect(cats.find((c) => c.categoryName === VISA_NAME)).toBeUndefined();
+
+    // Reserve still never auto-deducted after removing a pre-trip category.
+    const reserveId = await reserveCategoryId(tripId);
+    expect(await autoExpensesForCategory(tripId, reserveId)).toHaveLength(0);
   });
 });
