@@ -961,6 +961,7 @@ export default function EditExpenseModal({ trip, expense, open, onOpenChange, ca
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) { setDeleteConfirm(false); onOpenChange(false); } }}>
       <DialogContent
+        data-testid="edit-expense-modal"
         className="max-w-lg max-h-[92dvh] overflow-y-auto p-0 border border-border bg-card"
         onPointerDownOutside={(e) => e.preventDefault()}
         onInteractOutside={(e) => e.preventDefault()}

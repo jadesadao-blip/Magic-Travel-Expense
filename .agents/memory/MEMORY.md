@@ -96,3 +96,4 @@
 - [Summary per-currency footer reconcile](summary-currency-subtotal-reconcile.md) — category table row cells & currencySubtotals footer must share the zero-rate fallback (raw kip when allocatedAmount===0) or zero-budget cats drop from the grand total.
 - [Running a single Playwright e2e test](playwright-single-test-run.md) — detached bash runs get reaped & workflow limit blocks configureWorkflow (even updates); use a self-sufficient describe + `timeout 103 npx playwright test -g` foreground.
 - [Summary-page e2e text locators](summary-e2e-text-locators.md) — hidden PrintableReport duplicates labels (use testids) + getByText substring-matches money in ≈ lines (use exact:true); run long Playwright via workflow, bash reaps setsid too.
+- [EditExpenseModal is view-first](edit-expense-view-first.md) — row click opens read-only detail; e2e must click button-edit-expense before edit selectors; older edit-expense specs still assume direct edit.

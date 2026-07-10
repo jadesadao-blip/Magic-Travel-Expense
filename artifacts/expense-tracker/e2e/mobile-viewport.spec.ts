@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import * as path from "path";
 import * as os from "os";
+import type { Locator } from "@playwright/test";
 import { signInAs } from "./session";
 import { apiFetch, createTrip, toIso } from "./helpers";
 import { t } from "./i18n";
@@ -29,6 +30,39 @@ import { t } from "./i18n";
 
 const EMPLOYEE_EMAIL = "magic.employee@example.com";
 const FINANCE_EMAIL = "magic.finance@example.com";
+
+const PHONE_HEIGHT = 844;
+
+/**
+ * Shared smoke assertion for any dialog at phone size (390×844):
+ *   1. The dialog itself must fit inside the viewport (height ≤ 844, top ≥ 0).
+ *   2. The primary action button must be reachable — after scrolling it into
+ *      view it must land fully inside the visible viewport.
+ *
+ * This is the regression guard for the shared dialog component
+ * (src/components/ui/dialog.tsx): if a future change to its classes (or to an
+ * individual dialog's className) removes the max-height/overflow containment,
+ * the action button gets pushed off-screen and these assertions fail.
+ */
+async function expectDialogActionReachable(
+  dialog: Locator,
+  action: Locator,
+): Promise<void> {
+  await expect(dialog).toBeVisible();
+
+  const box = await dialog.boundingBox();
+  expect(box, "dialog bounding box").not.toBeNull();
+  expect(box!.height).toBeLessThanOrEqual(PHONE_HEIGHT);
+  expect(box!.y).toBeGreaterThanOrEqual(0);
+
+  await action.scrollIntoViewIfNeeded();
+  await expect(action).toBeVisible();
+
+  const actionBox = await action.boundingBox();
+  expect(actionBox, "action button bounding box").not.toBeNull();
+  expect(actionBox!.y).toBeGreaterThanOrEqual(0);
+  expect(actionBox!.y + actionBox!.height).toBeLessThanOrEqual(PHONE_HEIGHT);
+}
 
 const EMPLOYEE_STATE = path.join(
   os.tmpdir(),
@@ -376,6 +410,135 @@ test.describe("Mobile viewport layout (390×844)", () => {
       await expect(advancesTab).toContainText(t.nav.advances);
       await expect(exportTab).toContainText(t.nav.exportBatch);
       await expect(excelTab).toContainText(t.nav.exportExcel);
+    });
+  });
+
+  // ─── 6: Dialog smoke check — action buttons must stay on-screen ───────────
+  //
+  // Opens the most-used dialogs at 390×844 and asserts, for each, that the
+  // dialog fits the viewport and its primary action button is reachable.
+  // The exchange dialog is covered separately by describe #4 above.
+
+  test.describe("Dialog smoke check at phone size", () => {
+    // Self-sufficient auth state so this describe can run standalone via
+    // `--grep` without depending on other describes' beforeAll ordering.
+    const SMOKE_STATE = path.join(
+      os.tmpdir(),
+      "mobile-viewport-dialog-smoke-state.json",
+    );
+
+    test.use({ storageState: SMOKE_STATE });
+
+    let tripId: number;
+    let tripName: string;
+    let expenseId: number;
+
+    test.beforeAll(async ({ browser }) => {
+      const ctx = await browser.newContext({
+        storageState: { cookies: [], origins: [] },
+      });
+      const page = await ctx.newPage();
+      await signInAs(page, EMPLOYEE_EMAIL);
+      await ctx.storageState({ path: SMOKE_STATE });
+      await page.goto("/", { waitUntil: "domcontentloaded" });
+
+      const created = await createTrip(page, {
+        prefix: "E2E DialogSmoke",
+        navigate: false,
+      });
+      tripId = created.tripId;
+      tripName = created.tripName;
+
+      // Seed one expense so the edit dialog has a row to open against.
+      const tripRes = await apiFetch<{
+        categories: Array<{ id: number }>;
+      }>(page, "GET", `/trips/${tripId}`);
+      expect(tripRes.status).toBe(200);
+      const categoryId = tripRes.json!.categories[0].id;
+
+      const expRes = await apiFetch(
+        page,
+        "POST",
+        `/trips/${tripId}/expenses`,
+        {
+          expenseDate: toIso(0),
+          description: "Dialog smoke expense",
+          amountPaid: 50_000,
+          currency: "LAK",
+          exchangeRate: 1,
+          categoryId,
+        },
+      );
+      expect(expRes.status).toBe(201);
+
+      const timeline = await apiFetch<
+        Array<{ expenses: Array<{ id: number }> }>
+      >(page, "GET", `/trips/${tripId}/timeline`);
+      expect(timeline.status).toBe(200);
+      const expenses = timeline.json!.flatMap((d) => d.expenses);
+      expect(expenses.length).toBeGreaterThan(0);
+      expenseId = expenses[0].id;
+
+      await ctx.close();
+    });
+
+    test.afterAll(async ({ browser }) => {
+      const ctx = await browser.newContext({ storageState: SMOKE_STATE });
+      const page = await ctx.newPage();
+      await page.goto("/", { waitUntil: "domcontentloaded" });
+      await apiFetch(page, "DELETE", `/trips/${tripId}`);
+      await ctx.close();
+    });
+
+    test("add-expense dialog fits the viewport and its save button is reachable", async ({
+      page,
+    }) => {
+      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+      await expect(
+        page.getByRole("heading", { name: tripName }),
+      ).toBeVisible();
+
+      // The global FAB is rendered regardless of trip status (see helpers.ts).
+      await page.getByTestId("fab-add-expense-global").click();
+
+      await expectDialogActionReachable(
+        page.getByTestId("add-expense-sheet"),
+        page.getByTestId("button-save-expense"),
+      );
+    });
+
+    test("edit-expense dialog fits the viewport and its save button is reachable", async ({
+      page,
+    }) => {
+      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+
+      // Clicking a row opens the read-only detail view first; the pencil
+      // button flips it to the edit form.
+      await page.getByTestId(`expense-row-${expenseId}`).click();
+      await page.getByTestId("button-edit-expense").click();
+      await expect(page.getByText(t.modalEdit.editTitle)).toBeVisible();
+
+      await expectDialogActionReachable(
+        page.getByTestId("edit-expense-modal"),
+        page.getByTestId("button-save-expense"),
+      );
+    });
+
+    test("create-trip dialog fits the viewport and its primary action is reachable", async ({
+      page,
+    }) => {
+      await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+      await expect(page.getByTestId("btn-new-trip")).toBeVisible({
+        timeout: 45_000,
+      });
+      await page.getByTestId("btn-new-trip").click();
+
+      await expectDialogActionReachable(
+        page.getByTestId("create-trip-modal"),
+        page.getByRole("button", {
+          name: t.modalCreateTrip.choiceManualTitle,
+        }),
+      );
     });
   });
 });

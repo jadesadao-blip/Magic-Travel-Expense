@@ -97,7 +97,7 @@ export default function CreateTripModal({ open, onOpenChange }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-sm mx-auto rounded-2xl p-0 overflow-hidden border border-border">
+      <DialogContent data-testid="create-trip-modal" className="max-w-sm mx-auto rounded-2xl p-0 overflow-hidden border border-border">
         <DialogHeader className="px-5 pt-5 pb-3">
           {step !== "choice" && (
             <button
