@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import * as path from "path";
 import * as os from "os";
 import { signInAs } from "./session";
-import { apiFetch, createTrip } from "./helpers";
+import { apiFetch, createTrip, toIso } from "./helpers";
 import { t } from "./i18n";
 
 /**
@@ -193,11 +193,15 @@ test.describe("Mobile viewport layout (390×844)", () => {
 
       // The dialog must be height-constrained to the viewport (was previously
       // unconstrained, so the tall form pushed the save button off-screen with
-      // no way to scroll).
-      const box = await dialog.boundingBox();
-      expect(box).not.toBeNull();
-      expect(box!.height).toBeLessThanOrEqual(844);
-      expect(box!.y).toBeGreaterThanOrEqual(0);
+      // no way to scroll).  Retry until the open animation / async content
+      // (live-rate hint) settles — a mid-animation boundingBox can transiently
+      // report a negative y.
+      await expect(async () => {
+        const box = await dialog.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.height).toBeLessThanOrEqual(844);
+        expect(box!.y).toBeGreaterThanOrEqual(0);
+      }).toPass({ timeout: 10_000 });
 
       // The form content overflows the constrained dialog at 390×844, so the
       // dialog itself must scroll internally.
@@ -224,7 +228,121 @@ test.describe("Mobile viewport layout (390×844)", () => {
     });
   });
 
-  // ─── 5: Bottom tab bar — shortened Lao labels ─────────────────────────────
+  // ─── 5: Exchange dialog (EDIT) — same constraints as the add dialog ───────
+
+  test.describe("Exchange dialog (edit) at phone size", () => {
+    // Self-sufficient auth state so this describe can run standalone via
+    // `--grep` without depending on any other describe's beforeAll ordering.
+    const EDIT_EXCHANGE_STATE = path.join(
+      os.tmpdir(),
+      "mobile-viewport-edit-exchange-state.json",
+    );
+
+    test.use({ storageState: EDIT_EXCHANGE_STATE });
+
+    let tripId: number;
+    let tripName: string;
+    const note = `E2E-MOBILE-EDIT-${Date.now()}`;
+
+    test.beforeAll(async ({ browser }) => {
+      const ctx = await browser.newContext({
+        storageState: { cookies: [], origins: [] },
+      });
+      const page = await ctx.newPage();
+      await signInAs(page, EMPLOYEE_EMAIL);
+      await ctx.storageState({ path: EDIT_EXCHANGE_STATE });
+      await page.goto("/", { waitUntil: "domcontentloaded" });
+      // "ເງິນແຮ" (advance cash) is the trigger for ExchangeLogCard to render.
+      const created = await createTrip(page, {
+        prefix: "E2E MobileEditExchange",
+        navigate: false,
+        categories: [{ categoryName: "ເງິນແຮ", allocatedAmount: 500_000 }],
+      });
+      tripId = created.tripId;
+      tripName = created.tripName;
+      const res = await apiFetch(page, "POST", `/trips/${tripId}/status`, {
+        status: "ACTIVE",
+      });
+      expect(res.status).toBe(200);
+
+      // Seed an exchange log via the API so the row's edit button exists
+      // (100 USD → 2,500,000 VND at 25,000 — passes the ±2% cross-check).
+      const createdLog = await apiFetch(
+        page,
+        "POST",
+        `/trips/${tripId}/exchange-logs`,
+        {
+          direction: "OUT",
+          exchangeDate: toIso(0),
+          fromCurrency: "USD",
+          fromAmount: 100,
+          toCurrency: "VND",
+          toAmount: 2_500_000,
+          exchangeRate: 25_000,
+          notes: note,
+        },
+      );
+      expect(createdLog.status).toBe(201);
+      await ctx.close();
+    });
+
+    test("edit dialog fits the viewport, scrolls internally, and the save button is reachable", async ({
+      page,
+    }) => {
+      // Instant fake live rate so the form settles without the real network call.
+      await page.route("**/api/live-rate**", (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ rate: 25000, fetchedAt: Date.now() }),
+        }),
+      );
+
+      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+      await expect(page.getByRole("heading", { name: tripName })).toBeVisible();
+
+      // The seeded log row must be present; hover so the pencil button shows,
+      // then open the edit dialog.
+      const row = page.getByText(`· ${note}`);
+      await expect(row).toBeVisible({ timeout: 15_000 });
+      await row.hover();
+      await page.getByTitle(t.common.edit).click();
+
+      const dialog = page.getByTestId("exchange-log-edit-dialog");
+      await expect(dialog).toBeVisible();
+
+      // The dialog must be height-constrained to the 844px viewport so the
+      // tall edit form cannot push the save button off-screen.  Retry until
+      // the open animation / async content settles — a mid-animation
+      // boundingBox can transiently report a negative y.
+      await expect(async () => {
+        const box = await dialog.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.height).toBeLessThanOrEqual(844);
+        expect(box!.y).toBeGreaterThanOrEqual(0);
+      }).toPass({ timeout: 10_000 });
+
+      // The form content overflows the constrained dialog at 390×844, so the
+      // dialog itself must scroll internally.
+      const isScrollable = await dialog.evaluate(
+        (el) => el.scrollHeight > el.clientHeight,
+      );
+      expect(isScrollable).toBe(true);
+
+      // The save button must be reachable by scrolling and land inside the
+      // visible viewport. Scope to the edit dialog: the add form reuses the
+      // same exchange-log-submit testid.
+      const save = dialog.getByTestId("exchange-log-submit");
+      await save.scrollIntoViewIfNeeded();
+      await expect(save).toBeVisible();
+      const saveBox = await save.boundingBox();
+      expect(saveBox).not.toBeNull();
+      expect(saveBox!.y).toBeGreaterThanOrEqual(0);
+      expect(saveBox!.y + saveBox!.height).toBeLessThanOrEqual(844);
+    });
+  });
+
+  // ─── 6: Bottom tab bar — shortened Lao labels ─────────────────────────────
 
   test.describe("Bottom tab bar labels", () => {
     test.use({ storageState: FINANCE_STATE });
