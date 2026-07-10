@@ -46,6 +46,9 @@ const STORAGE_STATE_PATH = path.join(
 
 // Reserve category name that `isAdvanceCashCategory` matches exactly.
 const RESERVE_CATEGORY = "ເງິນແຮ";
+// A second reserve category — `isAdvanceCashCategory` also matches the "V."
+// section prefix. Used for the mixed-currency collapse test.
+const RESERVE_CATEGORY_V = "V. ເງິນແຮສຳຮອງ";
 // A regular, non-reserve category so trips still have ordinary spend.
 const REGULAR_CATEGORY = "ອາຫານ";
 
@@ -58,14 +61,35 @@ function formatMoney(val: number): string {
   );
 }
 
+// Foreign-currency formatting mirrors summary.tsx `fmtOrig`:
+//   getCurrencySymbol(cur) + Intl.NumberFormat("en-US", { max: 2, min: 0 })
+// USD uses the "$" symbol and up to 2 decimals (trailing zeros trimmed).
+function fmtUsd(val: number): string {
+  return (
+    "$" +
+    new Intl.NumberFormat("en-US", {
+      maximumFractionDigits: 2,
+      minimumFractionDigits: 0,
+    }).format(val)
+  );
+}
+
 /**
  * Create a trip with the given categories and return its id. Trips are created
  * in DRAFT status; the summary page and the expense POST route both allow DRAFT.
+ *
+ * Categories may carry a non-LAK `currency`; the server snapshots the matching
+ * rate from `exchangeRates` (rateSnapshot) so allocatedAmountLak = amount×rate.
  */
 async function createTrip(
   page: Page,
   prefix: string,
-  categories: Array<{ categoryName: string; allocatedAmount: number }>,
+  categories: Array<{
+    categoryName: string;
+    allocatedAmount: number;
+    currency?: string;
+  }>,
+  exchangeRates: Array<{ currency: string; rate: number }> = [],
 ): Promise<number> {
   const res = await apiFetch<{ id: number }>(page, "POST", "/trips", {
     tripName: `${prefix} ${Date.now()}`,
@@ -73,7 +97,7 @@ async function createTrip(
     startDate: toIso(-10),
     endDate: toIso(10),
     baseCurrency: "LAK",
-    exchangeRates: [],
+    exchangeRates,
     categories,
   });
   expect(res.status).toBe(201);
@@ -239,12 +263,195 @@ test.describe("Reserve remaining figure on trip summary", () => {
         waitUntil: "domcontentloaded",
       });
 
-      // The total budget card must render so we know the page loaded — then the
-      // reserve card must be absent (guarded on summary.reserveRemaining === null).
-      await expect(
-        page.getByText(t.tripSummary.totalBudget).first(),
-      ).toBeVisible({ timeout: 15_000 });
+      // The withdrawal summary card must render so we know the page loaded —
+      // then the reserve card must be absent (guarded on
+      // summary.reserveRemaining === null). Note: asserting on the
+      // totalBudget TEXT is unreliable — the hidden PrintableReport also
+      // contains it, and getByText().first() can resolve to that hidden node.
+      await expect(page.getByTestId("withdrawal-summary-card")).toBeVisible({
+        timeout: 15_000,
+      });
       await expect(page.getByTestId("reserve-remaining-card")).toHaveCount(0);
+    } finally {
+      try {
+        await apiFetch(page, "DELETE", `/trips/${tripId}`);
+      } catch {
+        // context may already be closed
+      }
+    }
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // Test 4: foreign-currency (USD) reserve, under-spent → "ສົ່ງຄືນ" with the
+  // USD headline amount plus the "≈ <kip>" approximation line.
+  //
+  // computeReserveRemaining's FCY branch derives an effective rate from
+  // budgetLak / budgetOrig, then remainingOrig = remainingLak / rate:
+  //   budget  $100 @ ₭20,000  → budgetLak 2,000,000
+  //   spend   ₭500,000        → remainingLak 1,500,000 → remainingOrig $75
+  // ───────────────────────────────────────────────────────────────────────────
+
+  test("shows the USD headline and kip approximation when a USD reserve is under-spent", async ({
+    page,
+  }) => {
+    const tripId = await createTrip(
+      page,
+      "Reserve USD Under E2E",
+      [
+        { categoryName: REGULAR_CATEGORY, allocatedAmount: 5_000_000 },
+        {
+          categoryName: RESERVE_CATEGORY,
+          allocatedAmount: 100,
+          currency: "USD",
+        },
+      ],
+      [{ currency: "USD", rate: 20_000 }],
+    );
+
+    try {
+      const ids = await getCategoryIdsByName(page, tripId);
+      const reserveId = ids.get(RESERVE_CATEGORY)!;
+      // Spend ₭500,000 of the ₭2,000,000 reserve → remaining ₭1,500,000 = $75.
+      await addExpense(page, tripId, reserveId, 500_000, "ໃຊ້ເງິນແຮ USD");
+
+      await page.goto(`/trips/${tripId}/summary`, {
+        waitUntil: "domcontentloaded",
+      });
+
+      const card = page.getByTestId("reserve-remaining-card");
+      await expect(card).toBeVisible({ timeout: 15_000 });
+      await expect(card.getByText(t.tripSummary.reserveReturn)).toBeVisible();
+      await expect(
+        card.getByText(t.tripSummary.reserveShortfall),
+      ).toHaveCount(0);
+
+      // Headline is the FOREIGN-currency remaining, not kip.
+      await expect(page.getByTestId("reserve-remaining-value")).toHaveText(
+        fmtUsd(75),
+      );
+      // The ≈ kip approximation line accompanies the FCY headline.
+      await expect(
+        card.getByText(`≈ ${formatMoney(1_500_000)}`),
+      ).toBeVisible();
+      // The reserve-budget breakdown also renders in USD.
+      await expect(card.getByText(fmtUsd(100), { exact: true })).toBeVisible();
+      // Reserve spent stays in kip in the breakdown grid. exact:true so this
+      // never substring-matches the "≈ 1,500,000 ₭" approximation line.
+      await expect(
+        card.getByText(formatMoney(500_000), { exact: true }),
+      ).toBeVisible();
+    } finally {
+      try {
+        await apiFetch(page, "DELETE", `/trips/${tripId}`);
+      } catch {
+        // context may already be closed
+      }
+    }
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // Test 5: foreign-currency (USD) reserve, over-spent → "ເງິນບໍ່ພໍ" with the
+  // ABSOLUTE USD shortfall and the ≈ kip line (also absolute).
+  //   budget  $100 @ ₭20,000  → budgetLak 2,000,000
+  //   spend   ₭2,500,000      → remainingLak −500,000 → remainingOrig −$25
+  // ───────────────────────────────────────────────────────────────────────────
+
+  test("shows the absolute USD shortfall and kip approximation when a USD reserve is over-spent", async ({
+    page,
+  }) => {
+    const tripId = await createTrip(
+      page,
+      "Reserve USD Over E2E",
+      [
+        { categoryName: REGULAR_CATEGORY, allocatedAmount: 5_000_000 },
+        {
+          categoryName: RESERVE_CATEGORY,
+          allocatedAmount: 100,
+          currency: "USD",
+        },
+      ],
+      [{ currency: "USD", rate: 20_000 }],
+    );
+
+    try {
+      const ids = await getCategoryIdsByName(page, tripId);
+      const reserveId = ids.get(RESERVE_CATEGORY)!;
+      // Spend ₭2,500,000 of the ₭2,000,000 reserve → remaining −₭500,000 = −$25.
+      await addExpense(page, tripId, reserveId, 2_500_000, "ໃຊ້ເງິນແຮ USD ເກີນ");
+
+      await page.goto(`/trips/${tripId}/summary`, {
+        waitUntil: "domcontentloaded",
+      });
+
+      const card = page.getByTestId("reserve-remaining-card");
+      await expect(card).toBeVisible({ timeout: 15_000 });
+      await expect(card.getByText(t.tripSummary.reserveShortfall)).toBeVisible();
+      await expect(card.getByText(t.tripSummary.reserveReturn)).toHaveCount(0);
+
+      // Headline shows the ABSOLUTE foreign-currency shortfall.
+      await expect(page.getByTestId("reserve-remaining-value")).toHaveText(
+        fmtUsd(25),
+      );
+      // ≈ kip approximation is also the absolute value.
+      await expect(card.getByText(`≈ ${formatMoney(500_000)}`)).toBeVisible();
+    } finally {
+      try {
+        await apiFetch(page, "DELETE", `/trips/${tripId}`);
+      } catch {
+        // context may already be closed
+      }
+    }
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // Test 6: reserve categories in MIXED currencies (USD + LAK) collapse to LAK.
+  // computeReserveRemaining sets currency="LAK" when reserve categories span
+  // more than one currency, so the card renders the kip figure with NO ≈ line.
+  //   "ເງິນແຮ"  $100 @ ₭20,000 → ₭2,000,000
+  //   "V. …"    ₭1,000,000
+  //   spend     ₭500,000       → remaining ₭2,500,000 (rendered as kip)
+  // ───────────────────────────────────────────────────────────────────────────
+
+  test("collapses to a kip figure without the approximation line when reserve currencies are mixed", async ({
+    page,
+  }) => {
+    const tripId = await createTrip(
+      page,
+      "Reserve Mixed E2E",
+      [
+        { categoryName: REGULAR_CATEGORY, allocatedAmount: 5_000_000 },
+        {
+          categoryName: RESERVE_CATEGORY,
+          allocatedAmount: 100,
+          currency: "USD",
+        },
+        { categoryName: RESERVE_CATEGORY_V, allocatedAmount: 1_000_000 },
+      ],
+      [{ currency: "USD", rate: 20_000 }],
+    );
+
+    try {
+      const ids = await getCategoryIdsByName(page, tripId);
+      const reserveId = ids.get(RESERVE_CATEGORY)!;
+      // Spend ₭500,000 of the combined ₭3,000,000 reserve → remaining ₭2,500,000.
+      await addExpense(page, tripId, reserveId, 500_000, "ໃຊ້ເງິນແຮປະສົມ");
+
+      await page.goto(`/trips/${tripId}/summary`, {
+        waitUntil: "domcontentloaded",
+      });
+
+      const card = page.getByTestId("reserve-remaining-card");
+      await expect(card).toBeVisible({ timeout: 15_000 });
+      await expect(card.getByText(t.tripSummary.reserveReturn)).toBeVisible();
+
+      // Mixed currencies → the headline falls back to kip…
+      await expect(page.getByTestId("reserve-remaining-value")).toHaveText(
+        formatMoney(2_500_000),
+      );
+      // …and the ≈ approximation line must NOT render (fcy === false).
+      await expect(card.getByText(/≈/)).toHaveCount(0);
+      // No dollar amount anywhere in the card either.
+      await expect(card.getByText(/\$/)).toHaveCount(0);
     } finally {
       try {
         await apiFetch(page, "DELETE", `/trips/${tripId}`);

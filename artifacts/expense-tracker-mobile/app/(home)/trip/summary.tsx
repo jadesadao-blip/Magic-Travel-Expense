@@ -10,7 +10,7 @@ import {
   type Expense,
 } from "@workspace/api-client-react";
 import { AddExpenseSheet } from "@/components/AddExpenseSheet";
-import { formatLocalDate, parseLocalDate } from "@/utils/date";
+import { formatLocalDate } from "@/utils/date";
 import { formatRecordedBy } from "@/utils/participantName";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
@@ -32,41 +32,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useI18n } from "@/i18n";
 
-const DETAIL_MAX_HEIGHT = 400;
 const ANIM_DURATION = 220;
-
-function CollapsiblePanel({
-  visible,
-  children,
-  style,
-}: {
-  visible: boolean;
-  children: React.ReactNode;
-  style?: object;
-}) {
-  const anim = useRef(new Animated.Value(visible ? 1 : 0)).current;
-
-  useEffect(() => {
-    Animated.timing(anim, {
-      toValue: visible ? 1 : 0,
-      duration: ANIM_DURATION,
-      useNativeDriver: false,
-    }).start();
-  }, [visible]);
-
-  const maxHeight = anim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, DETAIL_MAX_HEIGHT],
-  });
-
-  return (
-    <Animated.View
-      style={[{ overflow: "hidden", maxHeight, opacity: anim }, style]}
-    >
-      {children}
-    </Animated.View>
-  );
-}
 
 function AnimatedChevron({
   expanded,
@@ -173,7 +139,6 @@ export default function TripSummaryScreen() {
       enabled: !isCleared,
     },
   });
-  const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
   const [expandedDays, setExpandedDays] = useState<Set<number>>(new Set());
   const [dayActiveCategory, setDayActiveCategory] = useState<Map<number, string>>(new Map());
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
@@ -229,18 +194,6 @@ export default function TripSummaryScreen() {
 
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
   const s = makeStyles(colors);
-
-  function toggleExpand(id: number) {
-    setExpandedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
-  }
 
   function toggleDay(dayNumber: number) {
     setExpandedDays((prev) => {
