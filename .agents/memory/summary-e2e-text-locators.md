@@ -9,7 +9,11 @@ Two locator traps on `/trips/:id/summary` web e2e specs:
    print-only `PrintableReport` containing the same labels (e.g. total budget
    "ງົບປະມານລວມ (Total Budget)"). `page.getByText(label).first()` can resolve to
    that *hidden* node and fail `toBeVisible()`. Assert page-load via a stable
-   testid (e.g. `withdrawal-summary-card`) instead of label text.
+   testid (e.g. `withdrawal-summary-card`) instead of label text, or scope
+   text assertions to `data-testid="trip-summary-content"` (the visible page
+   wrapper). PrintableReport stays always-mounted on purpose — receipt images
+   must be pre-loaded for the print snapshot — so hidden duplicate text will
+   never go away; scoping is the permanent rule.
 
 2. **getByText is substring-matching.** A kip amount like "500,000 ₭" also
    matches inside the FCY approximation line "≈ 1,500,000 ₭". Always pass

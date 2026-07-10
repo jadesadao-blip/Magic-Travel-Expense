@@ -91,7 +91,16 @@ test.describe("Expense flow", () => {
 
       await page.goto(`/trips/${tripId}/summary`, { waitUntil: "domcontentloaded" });
       await expect(page.getByRole("heading", { name: t.tripSummary.title })).toBeVisible();
-      await expect(page.getByText(new RegExp(EXPENSE_AMOUNT_TEXT)).first()).toBeVisible();
+      // Scope to the visible summary content: the page also renders a hidden
+      // PrintableReport containing the same amounts, and an unscoped
+      // getByText(...).first() can resolve to that hidden node and fail
+      // toBeVisible().
+      await expect(
+        page
+          .getByTestId("trip-summary-content")
+          .getByText(new RegExp(EXPENSE_AMOUNT_TEXT))
+          .first(),
+      ).toBeVisible();
 
       await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
       await page.waitForURL("**/dashboard", { timeout: 45_000 });

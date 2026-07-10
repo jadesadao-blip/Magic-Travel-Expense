@@ -82,26 +82,34 @@ test("per-diem ErrorBoundary catches a render failure and keeps the balance card
 
     await page.goto(`/trips/${tripId}/summary`, { waitUntil: "domcontentloaded" });
 
+    // All text assertions are scoped to the visible summary wrapper: the page
+    // also renders a hidden PrintableReport that duplicates summary labels,
+    // and unscoped getByText(...).first() can resolve to a hidden node and
+    // fail toBeVisible(). Page-load / card-intact checks use stable testids
+    // instead of label text (the old "ງົບປະມານລວມ" balance-card label no longer
+    // exists — the card was redesigned into the withdrawal summary card).
+    const content = page.getByTestId("trip-summary-content");
+
     // Wait for the balance card to confirm the page loaded past the skeleton.
-    await expect(page.getByText(t.tripSummary.totalBudget, { exact: true }).first()).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId("withdrawal-summary-card")).toBeVisible({ timeout: 45_000 });
 
     // ── Fallback in the per-diem slot ──────────────────────────────────────
     // The per-diem section may resolve slightly after the balance card, so
     // give it up to 15 s for the ErrorBoundary fallback to appear.
     await expect(
-      page.getByText(t.tripSummary.perDiemErrorTitle)
+      content.getByText(t.tripSummary.perDiemErrorTitle)
     ).toBeVisible({ timeout: 15_000 });
 
     await expect(
-      page.getByText(t.tripSummary.perDiemErrorDesc)
+      content.getByText(t.tripSummary.perDiemErrorDesc)
     ).toBeVisible({ timeout: 15_000 });
 
     // ── Balance card still intact ──────────────────────────────────────────
-    await expect(page.getByText(t.tripSummary.totalBudget, { exact: true }).first()).toBeVisible();
-    await expect(page.getByText(t.tripSummary.spent, { exact: true }).first()).toBeVisible();
+    await expect(page.getByTestId("withdrawal-summary-card")).toBeVisible();
+    await expect(content.getByText(t.tripSummary.spent, { exact: true }).first()).toBeVisible();
 
     // ── Category summary table still intact ───────────────────────────────
-    await expect(page.getByText(t.tripSummary.categorySummary, { exact: true })).toBeVisible();
+    await expect(content.getByText(t.tripSummary.categorySummary, { exact: true })).toBeVisible();
   } finally {
     try {
       await apiFetch(page, "DELETE", `/trips/${tripId}`);

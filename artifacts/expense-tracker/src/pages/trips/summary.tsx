@@ -263,7 +263,7 @@ export default function TripSummary() {
 
   return (
     <ErrorBoundary resetKey={location}>
-      <div className="space-y-6 pb-20 print:hidden">
+      <div className="space-y-6 pb-20 print:hidden" data-testid="trip-summary-content">
         {/* Header */}
         <div className="flex items-center gap-3">
           <button onClick={() => setLocation(`/trips/${tripId}`)} className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-muted">
@@ -771,7 +771,12 @@ export default function TripSummary() {
         </div>
       </div>
 
-      {/* Printable Report */}
+      {/* Printable Report — always mounted (hidden on screen, shown via CSS at
+          print time) so receipt images stay pre-loaded for the print snapshot.
+          NOTE for e2e specs: its text duplicates visible labels/amounts, and
+          Playwright getByText matches hidden nodes too — scope summary-page
+          text assertions to data-testid="trip-summary-content" (or a more
+          specific testid) instead of using unscoped getByText(...).first(). */}
       <PrintableReport summary={summary} trip={trip ?? null} />
     </ErrorBoundary>
   );
