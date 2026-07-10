@@ -47,6 +47,16 @@ async function createExpenseViaUi(
   return expenses[0].id;
 }
 
+async function openEditForm(page: Page, expenseId: number): Promise<void> {
+  await page.getByTestId(`expense-row-${expenseId}`).click();
+
+  const editButton = page.getByTestId("button-edit-expense");
+  await expect(editButton).toBeVisible();
+  await editButton.click();
+
+  await expect(page.getByText(t.modalEdit.editTitle)).toBeVisible();
+}
+
 test.describe("Edit expense", () => {
   test.use({ storageState: STORAGE_STATE_PATH });
 
@@ -75,9 +85,7 @@ test.describe("Edit expense", () => {
       );
 
       await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
-      await page.getByTestId(`expense-row-${expenseId}`).click();
-
-      await expect(page.getByText(t.modalEdit.editTitle)).toBeVisible();
+      await openEditForm(page, expenseId);
 
       const saveButton = page.getByTestId("button-save-expense");
       await expect(saveButton).toBeVisible();
@@ -130,9 +138,7 @@ test.describe("Edit expense", () => {
       );
 
       await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
-      await page.getByTestId(`expense-row-${expenseId}`).click();
-
-      await expect(page.getByText(t.modalEdit.editTitle)).toBeVisible();
+      await openEditForm(page, expenseId);
 
       await page.getByTestId("tab-nobill").click();
 
@@ -178,9 +184,7 @@ test.describe("Edit expense", () => {
       );
 
       await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
-      await page.getByTestId(`expense-row-${expenseId}`).click();
-
-      await expect(page.getByText(t.modalEdit.editTitle)).toBeVisible();
+      await openEditForm(page, expenseId);
 
       await page.getByTestId("tab-nobill").click();
       await page.getByTestId("input-remark").fill("");
@@ -217,9 +221,7 @@ test.describe("Edit expense", () => {
       );
 
       await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
-      await page.getByTestId(`expense-row-${expenseId}`).click();
-
-      await expect(page.getByText(t.modalEdit.editTitle)).toBeVisible();
+      await openEditForm(page, expenseId);
 
       const saveButton = page.getByTestId("button-save-expense");
       await expect(saveButton).toBeVisible();
@@ -272,9 +274,7 @@ test.describe("Edit expense", () => {
       );
 
       await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
-      await page.getByTestId(`expense-row-${expenseId}`).click();
-
-      await expect(page.getByText(t.modalEdit.editTitle)).toBeVisible();
+      await openEditForm(page, expenseId);
 
       const saveButton = page.getByTestId("button-save-expense");
       await expect(saveButton).toBeVisible();
@@ -332,8 +332,7 @@ test.describe("Edit expense", () => {
 
       await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
 
-      await page.getByTestId(`expense-row-${expenseIdA}`).click();
-      await expect(page.getByText(t.modalEdit.editTitle)).toBeVisible();
+      await openEditForm(page, expenseIdA);
       await expect(page.getByTestId("button-save-expense")).toBeVisible();
 
       await expect(page.getByTestId("input-description")).toHaveValue(
@@ -347,8 +346,7 @@ test.describe("Edit expense", () => {
         timeout: 10_000,
       });
 
-      await page.getByTestId(`expense-row-${expenseIdB}`).click();
-      await expect(page.getByText(t.modalEdit.editTitle)).toBeVisible();
+      await openEditForm(page, expenseIdB);
       await expect(page.getByTestId("button-save-expense")).toBeVisible();
 
       await expect(page.getByTestId("input-description")).toHaveValue(
