@@ -2882,7 +2882,7 @@ export default function TripDetail() {
 
       {/* ── Settlement / Clearing Dialog ── */}
       <Dialog open={clearDialogOpen} onOpenChange={setClearDialogOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-md" data-testid="clear-trip-dialog">
           <DialogHeader>
             <DialogTitle>{t.tripDetail.clearTripTitle}</DialogTitle>
             <DialogDescription>

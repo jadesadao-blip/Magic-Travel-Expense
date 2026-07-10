@@ -30,6 +30,7 @@ import { t } from "./i18n";
 
 const EMPLOYEE_EMAIL = "magic.employee@example.com";
 const FINANCE_EMAIL = "magic.finance@example.com";
+const ADMIN_EMAIL = "magic.admin@example.com";
 
 const PHONE_HEIGHT = 844;
 
@@ -538,6 +539,240 @@ test.describe("Mobile viewport layout (390×844)", () => {
         page.getByRole("button", {
           name: t.modalCreateTrip.choiceManualTitle,
         }),
+      );
+    });
+  });
+
+  // ─── 7: Settlement / clearing dialog — action button must stay on-screen ──
+  //
+  // The clearing dialog only renders for a finance-capable role on an
+  // APPROVED trip, so this describe signs in as ADMIN (isFinance+isManager),
+  // seeds a trip, and drives it PLANNED → ACTIVE → SUBMITTED → APPROVED via
+  // the API before opening the dialog.
+
+  test.describe("Settlement dialog at phone size", () => {
+    // Self-sufficient auth state so this describe can run standalone via
+    // `--grep` without depending on other describes' beforeAll ordering.
+    const SETTLE_STATE = path.join(
+      os.tmpdir(),
+      "mobile-viewport-settlement-admin-state.json",
+    );
+
+    test.use({ storageState: SETTLE_STATE });
+
+    let tripId: number;
+    let tripName: string;
+
+    test.beforeAll(async ({ browser }) => {
+      const ctx = await browser.newContext({
+        storageState: { cookies: [], origins: [] },
+      });
+      const page = await ctx.newPage();
+      await signInAs(page, ADMIN_EMAIL);
+      await ctx.storageState({ path: SETTLE_STATE });
+      await page.goto("/", { waitUntil: "domcontentloaded" });
+
+      const created = await createTrip(page, {
+        prefix: "E2E SettleDialogSmoke",
+        navigate: false,
+      });
+      tripId = created.tripId;
+      tripName = created.tripName;
+
+      // Drive the trip to APPROVED so btn-clear-trip renders for ADMIN.
+      for (const status of ["ACTIVE", "SUBMITTED", "APPROVED"] as const) {
+        const res = await apiFetch(page, "POST", `/trips/${tripId}/status`, {
+          status,
+        });
+        expect(res.status, `${status} transition should succeed`).toBe(200);
+      }
+      await ctx.close();
+    });
+
+    test.afterAll(async ({ browser }) => {
+      const ctx = await browser.newContext({ storageState: SETTLE_STATE });
+      const page = await ctx.newPage();
+      await page.goto("/", { waitUntil: "domcontentloaded" });
+      // ADMIN may delete a trip at APPROVED status.
+      await apiFetch(page, "DELETE", `/trips/${tripId}`);
+      await ctx.close();
+    });
+
+    test("clearing dialog fits the viewport and the confirm button is reachable", async ({
+      page,
+    }) => {
+      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+      await expect(page.getByRole("heading", { name: tripName })).toBeVisible({
+        timeout: 45_000,
+      });
+
+      await expect(page.getByTestId("btn-clear-trip")).toBeVisible({
+        timeout: 15_000,
+      });
+      await page.getByTestId("btn-clear-trip").click();
+
+      await expectDialogActionReachable(
+        page.getByTestId("clear-trip-dialog"),
+        page.getByTestId("btn-confirm-clear"),
+      );
+
+      // Selecting a bank transfer adds an extra reference input — the confirm
+      // button must remain reachable with the taller form.
+      await page.getByTestId("select-payment-method").click();
+      await page
+        .getByRole("option", { name: t.status.payment.BANK_TRANSFER })
+        .click();
+      await expect(
+        page.getByTestId("clear-bank-reference-input"),
+      ).toBeVisible();
+
+      await expectDialogActionReachable(
+        page.getByTestId("clear-trip-dialog"),
+        page.getByTestId("btn-confirm-clear"),
+      );
+    });
+  });
+
+  // ─── 8: External share dialog — remove buttons must stay on-screen ────────
+  //
+  // The share dialog only renders on the external plan detail page for the
+  // plan owner. Like external.spec.ts, this describe signs in as a regular
+  // employee and intercepts the /api/me + external-trip endpoints so the app
+  // renders the external shell with a controlled, deliberately long share
+  // list (the dialog has no fixed footer — the last row's remove button is
+  // its bottom-most action).
+
+  test.describe("External share dialog at phone size", () => {
+    const SHARE_STATE = path.join(
+      os.tmpdir(),
+      "mobile-viewport-share-state.json",
+    );
+
+    test.use({ storageState: SHARE_STATE });
+
+    const SHARE_TRIP_ID = 88_888;
+
+    const externalUser = {
+      id: 1,
+      fullName: "External E2E User",
+      department: "ບຸກຄົນພາຍນອກ",
+      isExternal: true,
+      status: "ACTIVE",
+      needsProfileUpdate: false,
+      role: "EMPLOYEE",
+    };
+
+    const detailPayload = {
+      trip: {
+        id: SHARE_TRIP_ID,
+        tripName: "E2E Share Dialog Trip",
+        destination: "Bangkok",
+        startDate: "2026-05-01",
+        endDate: "2026-05-03",
+        baseCurrency: "LAK",
+        exchangeRates: [],
+        permission: "OWNER",
+        isOwner: true,
+      },
+      activities: [],
+      expenses: [],
+      summary: {
+        plannedTotal: 0,
+        actualTotal: 0,
+        byActivity: [],
+        byCategory: [],
+        currencyTotals: [],
+      },
+    };
+
+    // Owner row + 9 members: enough rows that the un-scrolled list would
+    // overflow 844px if the dialog ever lost its max-height containment.
+    const LAST_SHARE_USER_ID = 110;
+    const shares = [
+      {
+        userId: 1,
+        userName: "External E2E User",
+        email: "owner@example.com",
+        avatarUrl: null,
+        department: "ບຸກຄົນພາຍນອກ",
+        permission: "OWNER",
+        isOwner: true,
+        joinedAt: "2026-05-01T00:00:00.000Z",
+      },
+      ...Array.from({ length: 9 }, (_, i) => ({
+        userId: 102 + i,
+        userName: `Share Member ${i + 1}`,
+        email: `member${i + 1}@example.com`,
+        avatarUrl: null,
+        department: null,
+        permission: i % 2 === 0 ? "VIEW" : "EDIT",
+        isOwner: false,
+        joinedAt: "2026-05-01T00:00:00.000Z",
+      })),
+    ];
+
+    test.beforeAll(async ({ browser }) => {
+      const ctx = await browser.newContext({
+        storageState: { cookies: [], origins: [] },
+      });
+      const page = await ctx.newPage();
+      await signInAs(page, EMPLOYEE_EMAIL);
+      await ctx.storageState({ path: SHARE_STATE });
+      await ctx.close();
+    });
+
+    test("share dialog fits the viewport and the last remove button is reachable", async ({
+      page,
+    }) => {
+      await page.route("**/api/me", (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(externalUser),
+        }),
+      );
+      await page.route("**/api/external/trips", (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify([]),
+        }),
+      );
+      await page.route(`**/api/external/trips/${SHARE_TRIP_ID}`, (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(detailPayload),
+        }),
+      );
+      await page.route(
+        `**/api/external/trips/${SHARE_TRIP_ID}/shares`,
+        (route) =>
+          route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify(shares),
+          }),
+      );
+
+      await page.goto(`/external/trips/${SHARE_TRIP_ID}`, {
+        waitUntil: "domcontentloaded",
+      });
+      await expect(page.getByText("E2E Share Dialog Trip")).toBeVisible({
+        timeout: 20_000,
+      });
+
+      await page.getByTestId("button-share-plan").click();
+
+      const dialog = page.getByTestId("dialog-share");
+      await expect(dialog).toBeVisible();
+      await expect(
+        dialog.getByTestId(`share-row-${LAST_SHARE_USER_ID}`),
+      ).toBeAttached();
+
+      await expectDialogActionReachable(
+        dialog,
+        dialog.getByTestId(`button-remove-share-${LAST_SHARE_USER_ID}`),
       );
     });
   });
