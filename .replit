@@ -34,10 +34,6 @@ args = "check-api-server"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "api-server-check"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
 args = "check-expense-tracker-mobile"
 
 [[workflows.workflow.tasks]]
@@ -120,17 +116,6 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "pnpm --filter @workspace/api-server run check"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "api-server-check"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/api-server check"
 
 [workflows.workflow.metadata]
 isValidation = true

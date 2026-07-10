@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import * as path from "path";
 import * as os from "os";
 import { signInAs } from "./session";
-import { createTrip } from "./helpers";
+import { apiFetch, createTrip } from "./helpers";
 import { t } from "./i18n";
 
 /**
@@ -134,7 +134,97 @@ test.describe("Mobile viewport layout (390×844)", () => {
     });
   });
 
-  // ─── 4: Bottom tab bar — shortened Lao labels ─────────────────────────────
+  // ─── 4: Exchange dialog — scroll containment & reachable save button ──────
+
+  test.describe("Exchange dialog (add) at phone size", () => {
+    // Self-sufficient auth state so this describe can run standalone via
+    // `--grep` without depending on the first describe's beforeAll ordering.
+    const EXCHANGE_STATE = path.join(
+      os.tmpdir(),
+      "mobile-viewport-exchange-state.json",
+    );
+
+    test.use({ storageState: EXCHANGE_STATE });
+
+    let tripId: number;
+    let tripName: string;
+
+    test.beforeAll(async ({ browser }) => {
+      const ctx = await browser.newContext({
+        storageState: { cookies: [], origins: [] },
+      });
+      const page = await ctx.newPage();
+      await signInAs(page, EMPLOYEE_EMAIL);
+      await ctx.storageState({ path: EXCHANGE_STATE });
+      await page.goto("/", { waitUntil: "domcontentloaded" });
+      // "ເງິນແຮ" (advance cash) is the trigger for ExchangeLogCard to render.
+      const created = await createTrip(page, {
+        prefix: "E2E MobileExchange",
+        navigate: false,
+        categories: [{ categoryName: "ເງິນແຮ", allocatedAmount: 500_000 }],
+      });
+      tripId = created.tripId;
+      tripName = created.tripName;
+      const res = await apiFetch(page, "POST", `/trips/${tripId}/status`, {
+        status: "ACTIVE",
+      });
+      expect(res.status).toBe(200);
+      await ctx.close();
+    });
+
+    test("dialog fits the viewport, scrolls internally, and the save button is reachable", async ({
+      page,
+    }) => {
+      // Instant fake live rate so the form settles without the real network call.
+      await page.route("**/api/live-rate**", (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ rate: 25000, fetchedAt: Date.now() }),
+        }),
+      );
+
+      await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
+      await expect(page.getByRole("heading", { name: tripName })).toBeVisible();
+
+      await page.getByTestId("btn-add-exchange").click();
+      const dialog = page.getByTestId("exchange-log-dialog");
+      await expect(dialog).toBeVisible();
+
+      // The dialog must be height-constrained to the viewport (was previously
+      // unconstrained, so the tall form pushed the save button off-screen with
+      // no way to scroll).
+      const box = await dialog.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.height).toBeLessThanOrEqual(844);
+      expect(box!.y).toBeGreaterThanOrEqual(0);
+
+      // The form content overflows the constrained dialog at 390×844, so the
+      // dialog itself must scroll internally.
+      const isScrollable = await dialog.evaluate(
+        (el) => el.scrollHeight > el.clientHeight,
+      );
+      expect(isScrollable).toBe(true);
+
+      // The save button must be reachable by scrolling and land inside the
+      // visible viewport.
+      const save = page.getByTestId("exchange-log-submit");
+      await save.scrollIntoViewIfNeeded();
+      await expect(save).toBeVisible();
+      const saveBox = await save.boundingBox();
+      expect(saveBox).not.toBeNull();
+      expect(saveBox!.y).toBeGreaterThanOrEqual(0);
+      expect(saveBox!.y + saveBox!.height).toBeLessThanOrEqual(844);
+
+      // Pinch-zoom must no longer be locked by the viewport meta tag.
+      const metaContent = await page
+        .locator('meta[name="viewport"]')
+        .getAttribute("content");
+      expect(metaContent ?? "").not.toContain("maximum-scale");
+    });
+  });
+
+  // ─── 5: Bottom tab bar — shortened Lao labels ─────────────────────────────
 
   test.describe("Bottom tab bar labels", () => {
     test.use({ storageState: FINANCE_STATE });
