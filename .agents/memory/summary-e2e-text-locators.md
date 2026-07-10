@@ -23,6 +23,14 @@ Two locator traps on `/trips/:id/summary` web e2e specs:
 **How to apply:** any new summary-page Playwright assertion on money strings or
 shared labels — prefer testids, and use `exact: true` on `getByText` amounts.
 
+Trap 1 is now lint-enforced: `e2e/lint-summary-gettext-scope.mjs` (part of the
+web `check` script, after `lint-no-hardcoded-lao.mjs`) flags unscoped
+`page.getByText(` lexically between a `.goto(".../summary")` and the next
+other-goto/test boundary. Scoped chains (`card.getByText`,
+`page.getByTestId(...).getByText`) pass; genuinely safe lines can carry a
+`// summary-print-safe: why` marker (same line or line above). Shared
+comment-stripping/spec-walking helpers live in `e2e/lint-utils.mjs`.
+
 Also: long Playwright runs must go through a workflow (`configureWorkflow` with
 `outputType: "console"` + tee to a logfile); both plain `nohup &` and
 `setsid nohup &` background jobs are reaped by the bash tool session.

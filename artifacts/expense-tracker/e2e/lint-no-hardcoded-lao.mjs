@@ -21,9 +21,10 @@
  *
  * Exit code 0 = clean, 1 = violations found (or a usage error).
  */
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join, relative } from "node:path";
+import { stripComments, findSpecs } from "./lint-utils.mjs";
 
 const E2E_DIR = dirname(fileURLToPath(import.meta.url));
 const REPO_LABEL_ROOT = join(E2E_DIR, "..");
@@ -50,133 +51,6 @@ const TRIGGERS = [
   /:has-text\s*\(/,
 ];
 
-/**
- * Walk the file once and return, per line, the source text with comments
- * removed (string contents are preserved so we can inspect literals) plus
- * whether that line carried an `// i18n-data` allow marker.
- *
- * @param {string} src
- * @returns {{ code: string, hadMarker: boolean }[]}
- */
-function stripComments(src) {
-  /** @type {{ code: string, hadMarker: boolean }[]} */
-  const lines = [];
-  let code = "";
-  let hadMarker = false;
-  let i = 0;
-  let state = "code"; // code | line-comment | block-comment | sq | dq | tpl
-  let comment = "";
-
-  const pushLine = () => {
-    lines.push({ code, hadMarker });
-    code = "";
-    hadMarker = false;
-    comment = "";
-  };
-
-  while (i < src.length) {
-    const ch = src[i];
-    const next = src[i + 1];
-
-    if (ch === "\n") {
-      if (state === "line-comment") {
-        if (ALLOW_MARKER.test(comment)) hadMarker = true;
-        state = "code";
-      }
-      pushLine();
-      i++;
-      continue;
-    }
-
-    switch (state) {
-      case "code":
-        if (ch === "/" && next === "/") {
-          state = "line-comment";
-          comment = "//";
-          i += 2;
-        } else if (ch === "/" && next === "*") {
-          state = "block-comment";
-          comment = "/*";
-          i += 2;
-        } else if (ch === "'") {
-          state = "sq";
-          code += ch;
-          i++;
-        } else if (ch === '"') {
-          state = "dq";
-          code += ch;
-          i++;
-        } else if (ch === "`") {
-          state = "tpl";
-          code += ch;
-          i++;
-        } else {
-          code += ch;
-          i++;
-        }
-        break;
-
-      case "line-comment":
-        comment += ch;
-        i++;
-        break;
-
-      case "block-comment":
-        comment += ch;
-        if (ch === "*" && next === "/") {
-          comment += "/";
-          if (ALLOW_MARKER.test(comment)) hadMarker = true;
-          state = "code";
-          i += 2;
-        } else {
-          i++;
-        }
-        break;
-
-      case "sq":
-      case "dq":
-      case "tpl": {
-        code += ch;
-        const quote = state === "sq" ? "'" : state === "dq" ? '"' : "`";
-        if (ch === "\\") {
-          // keep escaped char verbatim
-          if (next !== undefined) {
-            code += next;
-            i += 2;
-          } else {
-            i++;
-          }
-        } else if (ch === quote) {
-          state = "code";
-          i++;
-        } else {
-          i++;
-        }
-        break;
-      }
-    }
-  }
-
-  if (state === "line-comment" && ALLOW_MARKER.test(comment)) hadMarker = true;
-  pushLine();
-  return lines;
-}
-
-/** @param {string} dir @returns {Promise<string[]>} */
-async function findSpecs(dir) {
-  const entries = await readdir(dir, { withFileTypes: true });
-  const out = [];
-  for (const entry of entries) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      out.push(...(await findSpecs(full)));
-    } else if (entry.isFile() && entry.name.endsWith(".spec.ts")) {
-      out.push(full);
-    }
-  }
-  return out;
-}
-
 async function main() {
   const specs = (await findSpecs(E2E_DIR)).sort();
   /** @type {{ file: string, line: number, text: string }[]} */
@@ -184,7 +58,7 @@ async function main() {
 
   for (const file of specs) {
     const src = await readFile(file, "utf8");
-    const lines = stripComments(src);
+    const lines = stripComments(src, ALLOW_MARKER);
     for (let idx = 0; idx < lines.length; idx++) {
       const { code, hadMarker } = lines[idx];
       if (!LAO.test(code)) continue;
