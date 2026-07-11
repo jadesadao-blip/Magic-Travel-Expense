@@ -140,8 +140,9 @@ export default function ExternalExpenseModal({
   const [timeSlot, setTimeSlot] = useState<TimeSlot | null>(null);
   const [expenseDate, setExpenseDate] = useState(todayInput());
   const [amountPaid, setAmountPaid] = useState("");
-  // Currency is fixed to the trip's own currency (auto-applied); external users
-  // never pick it. The exchange rate is applied silently from the trip's rates.
+  // Currency defaults to the trip's base currency; when the plan has more than
+  // one usable currency (base + LAK + rated currencies) a compact picker lets
+  // the user switch, and the exchange rate follows from the trip's rate table.
   const [currency, setCurrency] = useState("LAK");
   const [exchangeRate, setExchangeRate] = useState("1");
   const [description, setDescription] = useState("");

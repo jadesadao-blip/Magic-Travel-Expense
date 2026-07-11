@@ -502,7 +502,9 @@ describe("TripNew recompute effect — overseas (USD, DB meal rate, female 70% r
     ).toBeNull();
   });
 
-  it("keeps overseas accommodation room amounts blank/manual and preserves typed totals when a participant is ADDED", async () => {
+  // Long multi-step chain (dates → dest → employees → block → typed totals);
+  // takes >30s under full-suite parallel load, so give it extra headroom.
+  it("keeps overseas accommodation room amounts blank/manual and preserves typed totals when a participant is ADDED", { timeout: 90_000 }, async () => {
     renderForm();
     await setDates("10/06/2026", "12/06/2026"); // 2 nights
 
