@@ -131,6 +131,7 @@ const existingExpense: ExternalExpense = {
   attachments: [],
   recordedBy: null,
   recordedByUser: null,
+  paymentMethod: null,
 };
 
 const expenseWithAttachments: ExternalExpense = {

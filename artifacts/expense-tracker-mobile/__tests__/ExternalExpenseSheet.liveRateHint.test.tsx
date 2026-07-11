@@ -163,6 +163,7 @@ function makeExpense(over: Partial<ExternalExpense>): ExternalExpense {
     attachments: [],
     recordedBy: null,
     recordedByUser: null,
+    paymentMethod: null,
   };
   return { ...base, ...over };
 }
