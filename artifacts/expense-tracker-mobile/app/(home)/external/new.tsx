@@ -99,6 +99,10 @@ export default function ExternalTripNew() {
   // Cash brought, entered per configured currency (base + additional). Keyed
   // by currency code; values are display strings with thousands separators.
   const [cashAmounts, setCashAmounts] = useState<Record<string, string>>({});
+  // Optional credit card: when enabled, its per-currency spending limit is
+  // captured alongside the cash and stored as the plan's credit budget.
+  const [hasCreditCard, setHasCreditCard] = useState(false);
+  const [creditAmounts, setCreditAmounts] = useState<Record<string, string>>({});
   const [currencyNudgeDismissed, setCurrencyNudgeDismissed] = useState(false);
 
   const flagOpacity = useRef(new Animated.Value(0)).current;
@@ -280,12 +284,15 @@ export default function ExternalTripNew() {
       if (Number.isFinite(n) && n > 0) cashEntries.push({ currency: code, amount: n });
     }
     const hasCash = (cashAmounts[budgetCurrency] ?? "").trim() !== "";
+    const hasCreditEntry =
+      hasCreditCard &&
+      Object.values(creditAmounts).some((v) => v.replace(/,/g, "").trim() !== "");
     const rateNum = isForeign ? Number(budgetRate.replace(/,/g, "")) : 1;
-    // A foreign rate is required whenever total cash would be converted to kip;
-    // otherwise the value is silently dropped.
+    // A foreign rate is required whenever total cash (or a credit limit) would
+    // be converted to kip; otherwise the value is silently dropped.
     if (
       isForeign &&
-      hasCash &&
+      (hasCash || hasCreditEntry) &&
       (!Number.isFinite(rateNum) || rateNum <= 0)
     ) {
       showAlert(t.errorTitle, t.errorRate);
@@ -317,6 +324,23 @@ export default function ExternalTripNew() {
     // equivalent from these rows using the submitted rates. When the base
     // currency is foreign without a usable rate its cash row is blocked above,
     // so every submitted entry always has a matching rate (LAK is 1:1).
+
+    // Credit limit rows are entered per currency (base + extras); the server
+    // derives the kip-equivalent total from the plan's exchange rates.
+    const creditRows: { currency: string; amount: number }[] = [];
+    if (hasCreditCard) {
+      for (const code of cashCurrencies) {
+        const raw = (creditAmounts[code] ?? "").replace(/,/g, "").trim();
+        if (raw === "") continue;
+        const n = Number(raw);
+        if (!Number.isFinite(n) || n <= 0) {
+          showAlert(t.errorTitle, t.invalidBudget);
+          return;
+        }
+        creditRows.push({ currency: code, amount: n });
+      }
+    }
+
     try {
       const res = await createTrip({
         data: {
@@ -328,6 +352,7 @@ export default function ExternalTripNew() {
           // store, so the plan always has a displayable kip equivalent.
           ...(sendRate ? { baseCurrency: budgetCurrency } : {}),
           ...(cashEntries.length > 0 ? { cashAmounts: cashEntries } : {}),
+          ...(creditRows.length > 0 ? { creditCardAmounts: creditRows } : {}),
           ...(rateRows.length > 0 ? { exchangeRates: rateRows } : {}),
         },
       });
@@ -606,6 +631,60 @@ export default function ExternalTripNew() {
               </View>
             ))}
             <Text style={s.cardSubtitle}>{t.totalCashHint}</Text>
+          </View>
+
+          {/* Optional credit card with a per-currency spending limit */}
+          <View style={s.field}>
+            <Pressable
+              style={s.toggleRow}
+              onPress={() => setHasCreditCard((v) => !v)}
+              testID="external-credit-card-toggle"
+            >
+              <View style={[s.checkbox, hasCreditCard && s.checkboxOn]}>
+                {hasCreditCard && (
+                  <Feather name="check" size={13} color={colors.primaryForeground} />
+                )}
+              </View>
+              <Text style={s.label}>{t.creditCardToggle}</Text>
+            </Pressable>
+            {hasCreditCard && (
+              <View style={{ gap: 8 }}>
+                {Array.from(
+                  new Set([budgetCurrency, ...extraCurrencies.map((r) => r.currency)]),
+                ).map((code) => (
+                  <View key={code} style={s.row}>
+                    <TextInput
+                      style={[s.input, { flex: 1 }]}
+                      value={creditAmounts[code] ?? ""}
+                      onChangeText={(v) =>
+                        setCreditAmounts((prev) => ({
+                          ...prev,
+                          [code]: v.replace(/[^0-9.]/g, ""),
+                        }))
+                      }
+                      onBlur={() =>
+                        setCreditAmounts((prev) => ({
+                          ...prev,
+                          [code]: formatThousands(prev[code] ?? ""),
+                        }))
+                      }
+                      placeholder={t.totalCashPlaceholder}
+                      placeholderTextColor={colors.mutedForeground}
+                      keyboardType="decimal-pad"
+                      testID={
+                        code === budgetCurrency
+                          ? "external-credit-limit"
+                          : `external-credit-limit-${code}`
+                      }
+                    />
+                    <View style={s.cashSymbol}>
+                      <Text style={s.cashSymbolText}>{getCurrencySymbol(code)}</Text>
+                    </View>
+                  </View>
+                ))}
+                <Text style={s.cardSubtitle}>{t.creditLimitHint}</Text>
+              </View>
+            )}
           </View>
         </View>
 
@@ -968,6 +1047,25 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       width: 44,
       alignItems: "center",
       justifyContent: "center",
+    },
+    toggleRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      paddingVertical: 2,
+    },
+    checkbox: {
+      width: 20,
+      height: 20,
+      borderRadius: 5,
+      borderWidth: 1.5,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    checkboxOn: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
     },
     cashSymbolText: {
       fontFamily: "NotoSansLao_500Medium",

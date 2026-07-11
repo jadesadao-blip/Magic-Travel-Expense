@@ -94,6 +94,8 @@ interface Props {
   tripEndDate: string;
   baseCurrency: string;
   exchangeRates: ExternalExchangeRate[];
+  /** Whether the plan has a credit card — shows the Cash/Credit payment chips. */
+  hasCreditCard?: boolean;
   expense?: ExternalExpense | null;
   onClose: () => void;
 }
@@ -105,6 +107,7 @@ export function ExternalExpenseSheet({
   tripEndDate,
   baseCurrency,
   exchangeRates,
+  hasCreditCard = false,
   expense,
   onClose,
 }: Props) {
@@ -146,6 +149,11 @@ export function ExternalExpenseSheet({
   const [amountPaid, setAmountPaid] = useState("");
   const [currency, setCurrency] = useState("LAK");
   const [exchangeRate, setExchangeRate] = useState("1");
+  // How the expense was paid. Credit-card spending is always charged in the
+  // card's own (base) currency, so picking Credit locks the currency field.
+  const [paymentMethod, setPaymentMethod] = useState<"CASH" | "CREDIT_CARD">(
+    "CASH",
+  );
   const [description, setDescription] = useState("");
   const [attachments, setAttachments] = useState<AttItem[]>([]);
   // Attachment currently opened full-size in the receipt viewer (tap a thumb).
@@ -188,6 +196,9 @@ export function ExternalExpenseSheet({
       setAmountPaid(String(expense.amountPaid));
       setCurrency(expense.currency);
       setExchangeRate(String(expense.exchangeRate));
+      setPaymentMethod(
+        expense.paymentMethod === "CREDIT_CARD" ? "CREDIT_CARD" : "CASH",
+      );
       setDescription(expense.remark ?? "");
       // The saved rate is the historical rate this expense was recorded at;
       // treat it as a manual value so incoming live rates don't overwrite it.
@@ -215,6 +226,7 @@ export function ExternalExpenseSheet({
       setTimeSlot(null);
       setExpenseDate(todayString());
       setAmountPaid("");
+      setPaymentMethod("CASH");
       setDescription("");
       // Currency defaults to the trip's own currency so external users never
       // have to pick it each time; the live rate for that currency is applied.
@@ -239,6 +251,17 @@ export function ExternalExpenseSheet({
     setViewerAttachment(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, expense]);
+
+  // Credit-card charges settle in the card's own currency (the trip's base
+  // currency), so switching to Credit locks the currency selection to it.
+  function applyPaymentMethod(next: "CASH" | "CREDIT_CARD") {
+    setPaymentMethod(next);
+    if (next === "CREDIT_CARD") {
+      const target =
+        baseCurrency && baseCurrency.trim() !== "" ? baseCurrency : "LAK";
+      if (currency !== target) applyCurrency(target);
+    }
+  }
 
   function applyCurrency(next: string) {
     setCurrency(next);
@@ -465,6 +488,9 @@ export function ExternalExpenseSheet({
       exchangeRate: rate,
       remark: description.trim() || null,
       attachments: attachments.map((a) => a.attachment),
+      // Only plans with a credit card track a funding source; everywhere else
+      // the field stays untouched (server keeps its default / stored value).
+      ...(hasCreditCard ? { paymentMethod } : {}),
     };
 
     try {
@@ -696,22 +722,71 @@ export function ExternalExpenseSheet({
               </View>
             </View>
 
-            <View style={s.field}>
-              <Text style={s.label}>{t.currencyLabel}</Text>
-              <View style={s.chipWrap}>
-                {currencyOptions.map((c) => (
+            {hasCreditCard && (
+              <View style={s.field}>
+                <Text style={s.label}>{t.paymentMethodLabel}</Text>
+                <View style={s.chipWrap}>
                   <Pressable
-                    key={c}
-                    style={[s.chip, currency === c && s.chipActive]}
-                    onPress={() => applyCurrency(c)}
-                    testID={`external-currency-${c}`}
+                    style={[s.chip, paymentMethod === "CASH" && s.chipActive]}
+                    onPress={() => applyPaymentMethod("CASH")}
+                    testID="chip-pay-cash"
                   >
-                    <Text style={[s.chipText, currency === c && s.chipTextActive]}>
-                      {getCurrencySymbol(c)} {c}
+                    <Text
+                      style={[
+                        s.chipText,
+                        paymentMethod === "CASH" && s.chipTextActive,
+                      ]}
+                    >
+                      {t.payCash}
                     </Text>
                   </Pressable>
-                ))}
+                  <Pressable
+                    style={[
+                      s.chip,
+                      paymentMethod === "CREDIT_CARD" && s.chipActive,
+                    ]}
+                    onPress={() => applyPaymentMethod("CREDIT_CARD")}
+                    testID="chip-pay-credit"
+                  >
+                    <Text
+                      style={[
+                        s.chipText,
+                        paymentMethod === "CREDIT_CARD" && s.chipTextActive,
+                      ]}
+                    >
+                      {t.payCredit}
+                    </Text>
+                  </Pressable>
+                </View>
               </View>
+            )}
+
+            <View style={s.field}>
+              <Text style={s.label}>{t.currencyLabel}</Text>
+              {paymentMethod === "CREDIT_CARD" ? (
+                // Credit charges are always in the card's (base) currency, so
+                // the picker is replaced by a locked read-only value.
+                <View style={s.lockedCurrencyRow} testID="external-currency-locked">
+                  <Feather name="lock" size={13} color={colors.mutedForeground} />
+                  <Text style={s.lockedCurrencyText}>
+                    {getCurrencySymbol(currency)} {currency}
+                  </Text>
+                </View>
+              ) : (
+                <View style={s.chipWrap}>
+                  {currencyOptions.map((c) => (
+                    <Pressable
+                      key={c}
+                      style={[s.chip, currency === c && s.chipActive]}
+                      onPress={() => applyCurrency(c)}
+                    >
+                      <Text style={[s.chipText, currency === c && s.chipTextActive]}>
+                        {getCurrencySymbol(c)} {c}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
             </View>
 
             {currency !== "LAK" && (
@@ -900,6 +975,23 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       color: colors.mutedForeground,
     },
     chipTextActive: { color: colors.primaryForeground },
+    lockedCurrencyRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderRadius: colors.radius,
+      backgroundColor: colors.secondary,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignSelf: "flex-start",
+    },
+    lockedCurrencyText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 13,
+      color: colors.foreground,
+    },
     nudge: {
       flexDirection: "row",
       alignItems: "flex-start",

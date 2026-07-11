@@ -29,6 +29,7 @@ keeps totals reconcilable with cash on hand.
 `trip.effectiveRates ?? trip.exchangeRates ?? []` and
 `summary.cashBalances ?? []` so older cached payloads don't crash. The expense
 currency picker and rate application must read effective rates, never the raw
-configured rates. Credit-card expenses (web only — mobile has no paymentMethod)
-are locked to the base currency. Employee exchange machinery
+configured rates. Credit-card expenses (web AND mobile — Cash/Credit chips shown
+only when the plan has creditCardAmounts) are locked to the base currency; the
+client sends paymentMethod only for credit-card plans. Employee exchange machinery
 (exchange_logs/weighted rates) is completely separate — do not mix.

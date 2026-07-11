@@ -572,6 +572,19 @@ export default function ExternalTripDetail() {
   // card's "N% left". Null when there is no baseline to divide by.
   const pctLeft = planBaseline > 0 ? Math.round((remaining / planBaseline) * 100) : null;
 
+  // Funding-source split: expenses recorded as CREDIT_CARD draw on the card's
+  // limit; everything else (including legacy rows with no payment method)
+  // counts as cash. Only shown when the plan actually has a credit card.
+  const hasCreditCard =
+    (trip.creditCardAmounts != null && trip.creditCardAmounts.length > 0) ||
+    (trip.totalCredit != null && trip.totalCredit > 0);
+  const creditSpent = expenses
+    .filter((e) => e.paymentMethod === "CREDIT_CARD")
+    .reduce((sum, e) => sum + e.amountLak, 0);
+  const cashSpent = summary.actualTotal - creditSpent;
+  const cashBudget = trip.totalCash ?? 0;
+  const creditBudget = trip.totalCredit ?? 0;
+
   const canEdit = trip.permission !== "VIEW";
   const isOwner = trip.isOwner;
 
@@ -956,7 +969,72 @@ export default function ExternalTripDetail() {
                 </Text>
               </View>
             )}
+          {hasCreditCard && (
+            <View style={s.totalCashRow}>
+              <Text style={s.muted}>{t.creditLimitDisplay}</Text>
+              <View style={{ alignItems: "flex-end", flexShrink: 1, minWidth: 0 }}>
+                {trip.creditCardAmounts && trip.creditCardAmounts.length > 0 && (
+                  <Text
+                    style={s.totalCashValue}
+                    testID="text-credit-limit-breakdown"
+                  >
+                    {trip.creditCardAmounts
+                      .map((c) => fmtForeignAmount(c.currency, c.amount))
+                      .join(" · ")}
+                  </Text>
+                )}
+                {creditBudget > 0 && (
+                  <Text style={s.muted} testID="text-total-credit">
+                    {t.approxKip(Math.round(creditBudget).toLocaleString("en-US"))}
+                  </Text>
+                )}
+              </View>
+            </View>
+          )}
         </View>
+
+        {/* Cash vs credit funding split — only when the plan has a credit card */}
+        {hasCreditCard && (
+          <View style={s.card} testID="card-funding-split">
+            <Text style={s.cardTitle}>{t.fundingSplitTitle}</Text>
+            <View style={s.summaryRow}>
+              <View style={s.summaryCard}>
+                <Text style={s.summaryLabel}>{t.totalCashDisplay}</Text>
+                <Text style={s.fundingValue} testID="text-cash-spent">
+                  {t.fundingSpent(fmtMoneyInline(cashSpent))}
+                </Text>
+                {cashBudget > 0 && (
+                  <Text
+                    style={[
+                      s.muted,
+                      cashSpent > cashBudget && { color: colors.destructive },
+                    ]}
+                    testID="text-cash-remaining"
+                  >
+                    {t.fundingRemaining(fmtMoneyInline(cashBudget - cashSpent))}
+                  </Text>
+                )}
+              </View>
+              <View style={s.summaryCard}>
+                <Text style={s.summaryLabel}>{t.creditLimitDisplay}</Text>
+                <Text style={s.fundingValue} testID="text-credit-spent">
+                  {t.fundingSpent(fmtMoneyInline(creditSpent))}
+                </Text>
+                {creditBudget > 0 && (
+                  <Text
+                    style={[
+                      s.muted,
+                      creditSpent > creditBudget && { color: colors.destructive },
+                    ]}
+                    testID="text-credit-remaining"
+                  >
+                    {t.fundingRemaining(fmtMoneyInline(creditBudget - creditSpent))}
+                  </Text>
+                )}
+              </View>
+            </View>
+          </View>
+        )}
 
         {/* Cash exchanges + per-currency cash balances */}
         <ExternalExchangeCard
@@ -1065,6 +1143,7 @@ export default function ExternalTripDetail() {
         tripEndDate={trip.endDate}
         baseCurrency={trip.baseCurrency}
         exchangeRates={trip.effectiveRates ?? trip.exchangeRates ?? []}
+        hasCreditCard={hasCreditCard}
         expense={editingExpense}
         onClose={() => setExpenseSheetOpen(false)}
       />
@@ -2430,6 +2509,11 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
     totalCashValue: {
       fontFamily: "NotoSansLao_700Bold",
       fontSize: 14,
+      color: colors.foreground,
+    },
+    fundingValue: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 13,
       color: colors.foreground,
     },
     expenseAmount: {
