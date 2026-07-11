@@ -102,3 +102,4 @@
 - [EditExpenseModal is view-first](edit-expense-view-first.md) — row click opens read-only detail; e2e must click button-edit-expense before edit selectors; older edit-expense specs still assume direct edit.
 - [Duplicate e2e validation contention](duplicate-e2e-validation-contention.md) — never keep a spec-specific Playwright validation command alongside the full suite; concurrent fleets starve the dev server → all locators time out.
 - [Mobile external-detail e2e mocks](mobile-external-detail-e2e-mocks.md) — mock `/api/me` (not /api/users/me) + include summary.currencyTotals or the screen redirects/ErrorBoundaries; copy edit-plan-cancel.spec.ts helper.
+- [Excel import left out](excel-import-decision.md) — user decided (Jul 2026) NOT to offer .xlsx expense import; do not rebuild unless asked; recover from git history if revisited.
