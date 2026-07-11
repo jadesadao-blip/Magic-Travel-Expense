@@ -29,7 +29,6 @@ import { tripParticipantLo, tripParticipantEn } from "./tripParticipant";
 import { modalExpenseLo, modalExpenseEn } from "./modalExpense";
 import { modalEditLo, modalEditEn } from "./modalEdit";
 import { modalCreateTripLo, modalCreateTripEn } from "./modalCreateTrip";
-import { modalImportLo, modalImportEn } from "./modalImport";
 import { modalMiscLo, modalMiscEn } from "./modalMisc";
 import { adminCategoriesLo, adminCategoriesEn } from "./adminCategories";
 import { adminUsersLo, adminUsersEn } from "./adminUsers";
@@ -48,7 +47,6 @@ import { pageFinanceExportLo, pageFinanceExportEn } from "./pageFinanceExport";
 import { libLedgerLo, libLedgerEn } from "./libLedger";
 import { libParticipantLo, libParticipantEn } from "./libParticipant";
 import { libUtilsLo, libUtilsEn } from "./libUtils";
-import { libExcelLo, libExcelEn } from "./libExcel";
 import { externalLo, externalEn } from "./external";
 
 export const strings = {
@@ -73,7 +71,6 @@ export const strings = {
     modalExpense: modalExpenseLo,
     modalEdit: modalEditLo,
     modalCreateTrip: modalCreateTripLo,
-    modalImport: modalImportLo,
     modalMisc: modalMiscLo,
     adminCategories: adminCategoriesLo,
     adminUsers: adminUsersLo,
@@ -92,7 +89,6 @@ export const strings = {
     libLedger: libLedgerLo,
     libParticipant: libParticipantLo,
     libUtils: libUtilsLo,
-    libExcel: libExcelLo,
     external: externalLo,
   },
   en: {
@@ -116,7 +112,6 @@ export const strings = {
     modalExpense: modalExpenseEn,
     modalEdit: modalEditEn,
     modalCreateTrip: modalCreateTripEn,
-    modalImport: modalImportEn,
     modalMisc: modalMiscEn,
     adminCategories: adminCategoriesEn,
     adminUsers: adminUsersEn,
@@ -135,7 +130,6 @@ export const strings = {
     libLedger: libLedgerEn,
     libParticipant: libParticipantEn,
     libUtils: libUtilsEn,
-    libExcel: libExcelEn,
     external: externalEn,
   },
 };

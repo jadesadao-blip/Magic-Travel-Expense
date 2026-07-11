@@ -54,7 +54,7 @@ describe("parseLocalDate — timezone-shift guard for formatDate helpers", () =>
     });
   });
 
-  describe("date arithmetic for excelImport fallback date generation", () => {
+  describe("date arithmetic for fallback date generation from date-only strings", () => {
     /**
      * The old code did:
      *   const d = new Date(startDate);       // UTC midnight → wrong local day

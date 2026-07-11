@@ -1,21 +1,5 @@
-/** modalMisc UI copy. Shared by ReassignCategoryModal + GlobalAddExpense. */
+/** modalMisc UI copy. Used by GlobalAddExpense. */
 export const modalMiscLo = {
-  // ReassignCategoryModal
-  reassignTitle: "ປ່ຽນໝວດໝູ່",
-  categoryLabel: "ໝວດໝູ່",
-  selectCategoryPlaceholder: "ເລືອກໝວດໝູ່",
-  selectCategoryRequired: "ກະລຸນາເລືອກໝວດໝູ່",
-  reassignSuccessDesc: "ປ່ຽນໝວດໝູ່ແລ້ວ.",
-  saveFailedDesc: "ບໍ່ສາມາດບັນທຶກໄດ້.",
-  deleteSuccessTitle: "ລຶບສຳເລັດ",
-  deleteSuccessDesc: "ລຶບລາຍຈ່າຍແລ້ວ.",
-  deleteFailedDesc: "ບໍ່ສາມາດລຶບໄດ້.",
-  savingEllipsis: "ກຳລັງບັນທຶກ...",
-  deletingEllipsis: "ກຳລັງລຶບ...",
-  deleteThisExpense: "ລຶບລາຍຈ່າຍນີ້",
-  confirmDeleteTitle: "ຢືນຢັນການລຶບ",
-  deleteConfirmBefore: "ທ່ານຕ້ອງການລຶບລາຍຈ່າຍ",
-  deleteConfirmAfter: "ແທ້ບໍ? ການກະທຳນີ້ບໍ່ສາມາດຍົກເລີກໄດ້.",
   // GlobalAddExpense
   notAllowedTitle: "ບໍ່ໄດ້ຮັບອະນຸຍາດ",
   notAllowedDesc:
@@ -31,21 +15,6 @@ export const modalMiscLo = {
 };
 export type ModalMiscStrings = typeof modalMiscLo;
 export const modalMiscEn: ModalMiscStrings = {
-  reassignTitle: "Change category",
-  categoryLabel: "Category",
-  selectCategoryPlaceholder: "Select a category",
-  selectCategoryRequired: "Please select a category",
-  reassignSuccessDesc: "Category changed.",
-  saveFailedDesc: "Could not save.",
-  deleteSuccessTitle: "Deleted",
-  deleteSuccessDesc: "Expense deleted.",
-  deleteFailedDesc: "Could not delete.",
-  savingEllipsis: "Saving...",
-  deletingEllipsis: "Deleting...",
-  deleteThisExpense: "Delete this expense",
-  confirmDeleteTitle: "Confirm deletion",
-  deleteConfirmBefore: "Do you want to delete the expense",
-  deleteConfirmAfter: "? This action cannot be undone.",
   notAllowedTitle: "Not allowed",
   notAllowedDesc:
     "You can only add expenses to trips you own or where you are an EDITOR.",
