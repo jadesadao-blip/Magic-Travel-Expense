@@ -303,6 +303,13 @@ test.describe("Budget warning rows (per-participant breakdown)", () => {
         //   SUB_ITEM_B: actual=90,000   alloc=80,000  pct=12.5%
         await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
         await page.getByTestId(`expense-row-${expenseId}`).click();
+
+        // Row click opens the read-only detail view first; click the pencil
+        // button to switch into edit mode.
+        const editButton = page.getByTestId("button-edit-expense");
+        await expect(editButton).toBeVisible();
+        await editButton.click();
+
         await expect(page.getByText(t.modalEdit.editTitle)).toBeVisible({
           timeout: 10_000,
         });

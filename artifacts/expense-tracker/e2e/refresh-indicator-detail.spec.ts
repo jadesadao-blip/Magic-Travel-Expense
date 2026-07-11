@@ -162,6 +162,13 @@ test.describe("RefreshIndicator + useRefetchIndicator — trip detail page", () 
       // EditExpenseModal.onSuccess calls invalidateQueries(getGetTripQueryKey),
       // which triggers the background refetch that drives both indicators.
       await page.getByTestId(`expense-row-${expenseId}`).click();
+
+      // Row click opens the read-only detail view first; click the pencil
+      // button to switch into edit mode.
+      const editButton = page.getByTestId("button-edit-expense");
+      await expect(editButton).toBeVisible();
+      await editButton.click();
+
       await expect(page.getByText(t.modalEdit.editTitle)).toBeVisible();
 
       const saveButton = page.getByTestId("button-save-expense");

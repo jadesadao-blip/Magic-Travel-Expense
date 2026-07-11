@@ -165,6 +165,13 @@ test.describe("Occupant Select-All button", () => {
       // Open the Edit modal for that expense.
       await page.goto(`/trips/${tripId}`, { waitUntil: "domcontentloaded" });
       await page.getByTestId(`expense-row-${expenseId}`).click();
+
+      // Row click opens the read-only detail view first; click the pencil
+      // button to switch into edit mode.
+      const editButton = page.getByTestId("button-edit-expense");
+      await expect(editButton).toBeVisible();
+      await editButton.click();
+
       await expect(page.getByText(t.modalEdit.editTitle)).toBeVisible({ timeout: 10_000 });
       await expect(page.getByTestId("button-save-expense")).toBeVisible();
 
