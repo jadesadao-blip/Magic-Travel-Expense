@@ -393,6 +393,7 @@ export default function BatchExportPage() {
           <div className="grid grid-cols-2 gap-3">
             <button
               type="button"
+              data-testid="button-download-excel"
               onClick={handleDownload}
               disabled={isDownloading || isDownloadingPdf || hasZeroTrips}
               className="h-11 rounded-xl bg-primary text-primary-foreground font-bold text-sm flex items-center justify-center gap-2 hover:bg-primary/90 active:scale-95 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
@@ -410,6 +411,7 @@ export default function BatchExportPage() {
             </button>
             <button
               type="button"
+              data-testid="button-download-pdf"
               onClick={handleDownloadPdf}
               disabled={isDownloading || isDownloadingPdf || hasZeroTrips}
               className="h-11 rounded-xl border border-primary text-primary font-bold text-sm flex items-center justify-center gap-2 hover:bg-primary/10 active:scale-95 transition-all disabled:opacity-60 disabled:cursor-not-allowed"

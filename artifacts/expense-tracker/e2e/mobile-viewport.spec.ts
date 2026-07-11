@@ -776,4 +776,97 @@ test.describe("Mobile viewport layout (390×844)", () => {
       );
     });
   });
+
+  // ─── 9: Batch-export page — no horizontal overflow, export tappable ───────
+  //
+  // The batch-export page has no dialog, so it needs its own page-level check:
+  // nothing on it (filters, preview card, download buttons) may overflow the
+  // 390px viewport horizontally, and the primary Excel export button must be
+  // enabled and fully tappable inside the visible viewport.
+
+  test.describe("Batch-export page at phone size", () => {
+    // Self-sufficient auth state so this describe can run standalone via
+    // `--grep` without depending on other describes' beforeAll ordering.
+    const EXPORT_STATE = path.join(
+      os.tmpdir(),
+      "mobile-viewport-batch-export-state.json",
+    );
+
+    test.use({ storageState: EXPORT_STATE });
+
+    test.beforeAll(async ({ browser }) => {
+      const ctx = await browser.newContext({
+        storageState: { cookies: [], origins: [] },
+      });
+      const page = await ctx.newPage();
+      // Batch export is FINANCE/ADMIN-only.
+      await signInAs(page, FINANCE_EMAIL);
+      await ctx.storageState({ path: EXPORT_STATE });
+      await ctx.close();
+    });
+
+    test("page has no horizontal overflow and the export button is tappable", async ({
+      page,
+    }) => {
+      // Deterministic non-zero preview so the download buttons are enabled
+      // regardless of what trips exist in the test database.
+      await page.route("**/api/export/excel/preview**", (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            tripCount: 3,
+            expenseCount: 12,
+            dateRange: { from: "2026-01-01", to: "2026-06-30" },
+            statuses: [],
+          }),
+        }),
+      );
+
+      await page.goto("/batch-export", { waitUntil: "domcontentloaded" });
+
+      const excelButton = page.getByTestId("button-download-excel");
+      const pdfButton = page.getByTestId("button-download-pdf");
+      await expect(excelButton).toBeVisible({ timeout: 20_000 });
+      await expect(pdfButton).toBeVisible();
+
+      // Preview settled → count-labelled button, both actions enabled.
+      await expect(excelButton).toContainText(
+        t.pageBatchExport.downloadExcelCount(3),
+      );
+      await expect(excelButton).toBeEnabled();
+
+      // 1. No horizontal overflow anywhere on the page: the document must not
+      //    be wider than the 390px viewport (a wide table/filter row would
+      //    push scrollWidth past clientWidth).
+      const overflow = await page.evaluate(() => {
+        const doc = document.documentElement;
+        return {
+          scrollWidth: doc.scrollWidth,
+          clientWidth: doc.clientWidth,
+          bodyScrollWidth: document.body.scrollWidth,
+        };
+      });
+      expect(
+        overflow.scrollWidth,
+        "documentElement.scrollWidth must not exceed the viewport",
+      ).toBeLessThanOrEqual(overflow.clientWidth);
+      expect(
+        overflow.bodyScrollWidth,
+        "body.scrollWidth must not exceed the viewport",
+      ).toBeLessThanOrEqual(overflow.clientWidth);
+
+      // 2. The primary export action must be tappable: after scrolling it
+      //    into view it must sit fully inside the 390×844 viewport and meet
+      //    the 44px Apple-HIG touch-target height.
+      await excelButton.scrollIntoViewIfNeeded();
+      const box = await excelButton.boundingBox();
+      expect(box, "excel button bounding box").not.toBeNull();
+      expect(box!.height).toBeGreaterThanOrEqual(44);
+      expect(box!.y).toBeGreaterThanOrEqual(0);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(PHONE_HEIGHT);
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+    });
+  });
 });

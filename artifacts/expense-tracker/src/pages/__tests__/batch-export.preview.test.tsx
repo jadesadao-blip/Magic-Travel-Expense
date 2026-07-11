@@ -203,7 +203,10 @@ describe("BatchExportPage — live preview panel", () => {
     fireEvent.click(screen.getByRole("button", { name: "ຮ່າງ" }));
 
     // After the 400ms debounce, a new request fires and the count updates.
-    expect(await screen.findByText("2", {}, { timeout: 3000 })).toBeInTheDocument();
+    // Generous timeout: under full-suite parallel load (6 workers) the
+    // debounce + fetch + re-render chain can exceed the 3s that suffices
+    // in an isolated run.
+    expect(await screen.findByText("2", {}, { timeout: 10_000 })).toBeInTheDocument();
     expect(
       fetchSpy.mock.calls.some(([input]) => String(input).includes("status=DRAFT")),
     ).toBe(true);
