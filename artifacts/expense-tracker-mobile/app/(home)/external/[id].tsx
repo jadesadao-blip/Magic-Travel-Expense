@@ -1166,6 +1166,7 @@ export default function ExternalTripDetail() {
                 style={({ pressed }) => [s.cancelBtn, pressed && { opacity: 0.8 }]}
                 onPress={() => setEditPlanOpen(false)}
                 disabled={savingPlan}
+                testID="external-edit-plan-cancel"
               >
                 <Text style={s.cancelBtnText}>{t.cancel}</Text>
               </Pressable>

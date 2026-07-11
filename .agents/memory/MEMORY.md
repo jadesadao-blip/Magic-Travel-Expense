@@ -98,3 +98,4 @@
 - [Summary-page e2e text locators](summary-e2e-text-locators.md) — hidden PrintableReport duplicates labels (use testids) + getByText substring-matches money in ≈ lines (use exact:true); run long Playwright via workflow, bash reaps setsid too.
 - [EditExpenseModal is view-first](edit-expense-view-first.md) — row click opens read-only detail; e2e must click button-edit-expense before edit selectors; older edit-expense specs still assume direct edit.
 - [Duplicate e2e validation contention](duplicate-e2e-validation-contention.md) — never keep a spec-specific Playwright validation command alongside the full suite; concurrent fleets starve the dev server → all locators time out.
+- [Mobile external-detail e2e mocks](mobile-external-detail-e2e-mocks.md) — mock `/api/me` (not /api/users/me) + include summary.currencyTotals or the screen redirects/ErrorBoundaries; copy edit-plan-cancel.spec.ts helper.
