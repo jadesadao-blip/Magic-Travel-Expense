@@ -314,6 +314,10 @@ async function main() {
   await run("trips.total_cash column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "total_cash" double precision`);
   // migration 0017 — per-currency cash-brought breakdown (external plans)
   await run("trips.cash_amounts column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "cash_amounts" jsonb`);
+  // migration 0018 — credit-card funding source (external plans)
+  await run("trips.credit_card_amounts column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "credit_card_amounts" jsonb`);
+  await run("trips.total_credit column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "total_credit" double precision`);
+  await run("daily_expenses.payment_method column", `ALTER TABLE "daily_expenses" ADD COLUMN IF NOT EXISTS "payment_method" text`);
 
   // ── migration 0012 — trip reminder dedupe columns ───────────────────────────
   await run("trips.start_reminder_sent_at column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "start_reminder_sent_at" timestamp with time zone`);

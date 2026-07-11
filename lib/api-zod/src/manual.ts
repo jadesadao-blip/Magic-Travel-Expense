@@ -120,6 +120,10 @@ const ExternalActivityInput = zod.object({
 // Time-of-day slot an external expense is recorded for: morning / noon / night.
 export const ExternalTimeSlot = zod.enum(["morning", "noon", "night"]);
 
+// Funding source an external expense was paid with. Legacy rows (null) count
+// as CASH everywhere.
+export const ExternalPaymentMethod = zod.enum(["CASH", "CREDIT_CARD"]);
+
 export const CreateExternalTripBody = zod.object({
   tripName: zod.string().min(1),
   destination: zod.string().nullish(),
@@ -134,6 +138,9 @@ export const CreateExternalTripBody = zod.object({
   // Per-currency breakdown of the cash brought. When present the server
   // derives totalCash from it (rejecting currencies without a usable rate).
   cashAmounts: zod.array(ExternalCashAmount).nullish(),
+  // Per-currency credit-card limit breakdown (same shape/rules as cashAmounts).
+  // Omitted or null/empty = no credit card on the plan.
+  creditCardAmounts: zod.array(ExternalCashAmount).nullish(),
 });
 
 export const CreateExternalTripResponse = zod.object({
@@ -151,6 +158,9 @@ export const UpdateExternalTripBody = zod.object({
   // Per-currency breakdown of the cash brought. Empty array or null clears
   // both the breakdown and the derived totalCash.
   cashAmounts: zod.array(ExternalCashAmount).nullish(),
+  // Per-currency credit-card limit breakdown. Field-presence semantics match
+  // cashAmounts: omitted = keep as-is; empty array or null = remove the card.
+  creditCardAmounts: zod.array(ExternalCashAmount).nullish(),
   tripName: zod.string().min(1).optional(),
   destination: zod.string().nullish(),
   startDate: zod.string().optional(),
@@ -179,6 +189,10 @@ export const ExternalTripListItem = zod.object({
   // Per-currency breakdown of the cash brought. Null on legacy trips that only
   // carry the single totalCash figure.
   cashAmounts: zod.array(ExternalCashAmount).nullable(),
+  // Per-currency credit-card limit breakdown + its derived LAK total. Null on
+  // plans without a credit card.
+  creditCardAmounts: zod.array(ExternalCashAmount).nullable(),
+  totalCredit: zod.number().nullable(),
   // LAK per 1 unit of the trip's base currency. Null when the base currency is
   // LAK or no matching rate is configured; callers then treat amounts as LAK.
   baseRate: zod.number().nullable(),
@@ -221,6 +235,8 @@ export const ExternalExpense = zod.object({
   remark: zod.string().nullable(),
   dayNumber: zod.number().int().nullable(),
   timeSlot: ExternalTimeSlot.nullable(),
+  // Funding source (CASH/CREDIT_CARD). Null on legacy rows — treat as CASH.
+  paymentMethod: ExternalPaymentMethod.nullable(),
   attachments: zod.array(ExternalAttachment),
   // Who logged this expense — surfaced as "Recorded by" (avatar + name) in the
   // detail view. Null on older rows recorded before this was captured.
@@ -257,6 +273,10 @@ export const GetExternalTripResponse = zod.object({
     // Per-currency breakdown of the cash brought. Null on legacy trips that
     // only carry the single totalCash figure.
     cashAmounts: zod.array(ExternalCashAmount).nullable(),
+    // Per-currency credit-card limit breakdown + its derived LAK total. Null
+    // on plans without a credit card.
+    creditCardAmounts: zod.array(ExternalCashAmount).nullable(),
+    totalCredit: zod.number().nullable(),
     // Trip owner (the traveller) — shown in the detail header. ownerAvatarUrl is
     // the object-storage path; clients load it via GET /users/:id/avatar.
     ownerId: zod.number(),
@@ -316,6 +336,9 @@ export const CreateExternalExpenseBody = zod.object({
   remark: zod.string().nullish(),
   dayNumber: zod.number().int().positive().nullish(),
   timeSlot: ExternalTimeSlot.nullish(),
+  // CASH (default when omitted/null) or CREDIT_CARD; the server rejects
+  // CREDIT_CARD when the plan has no credit card configured.
+  paymentMethod: ExternalPaymentMethod.nullish(),
   attachments: zod.array(ExternalAttachmentInput).optional(),
 });
 
@@ -333,6 +356,9 @@ export const UpdateExternalExpenseBody = zod.object({
   remark: zod.string().nullish(),
   dayNumber: zod.number().int().positive().nullish(),
   timeSlot: ExternalTimeSlot.nullish(),
+  // CASH (default when omitted/null) or CREDIT_CARD; the server rejects
+  // CREDIT_CARD when the plan has no credit card configured.
+  paymentMethod: ExternalPaymentMethod.nullish(),
   attachments: zod.array(ExternalAttachmentInput).optional(),
 });
 

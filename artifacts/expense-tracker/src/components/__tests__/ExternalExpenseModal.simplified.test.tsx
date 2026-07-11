@@ -25,6 +25,11 @@
  * currencies) a compact picker appears next to Amount instead
  * (select-external-currency). Both variants are covered below.
  *
+ * NOTE on payment method: when the plan has a credit card configured
+ * (hasCreditCard prop), a Cash/Credit chip pair (chip-pay-cash /
+ * chip-pay-credit) appears between Amount and Save. Plans WITHOUT a card keep
+ * the exact 7-item shape — the chips must be absent there.
+ *
  * NOTE: this is EXTERNAL-ONLY. The employee ExpenseEntryModal / EditExpenseModal
  * keep scan + currency + rate and are intentionally untouched.
  *
@@ -147,6 +152,7 @@ import ExternalExpenseModal from "@/components/ExternalExpenseModal";
 function renderModal(
   baseCurrency = "LAK",
   exchangeRates: { currency: string; rate: number }[] = [],
+  extraProps: Partial<React.ComponentProps<typeof ExternalExpenseModal>> = {},
 ) {
   return render(
     <ExternalExpenseModal
@@ -158,6 +164,7 @@ function renderModal(
       expense={null}
       open
       onOpenChange={vi.fn()}
+      {...extraProps}
     />,
   );
 }
@@ -280,5 +287,121 @@ describe("ExternalExpenseModal — simplified 7-item structure", () => {
     expect(screen.queryByTestId("input-external-remark")).toBeNull();
     // No live-rate hint / "use live rate" affordance.
     expect(screen.queryByTestId("button-external-use-live-rate")).toBeNull();
+  });
+
+  it("hides the payment-method chips when the plan has no credit card", () => {
+    renderModal();
+    expect(screen.queryByTestId("chip-pay-cash")).toBeNull();
+    expect(screen.queryByTestId("chip-pay-credit")).toBeNull();
+  });
+
+  it("shows Cash/Credit chips between Amount and Save when the plan has a credit card, defaulting to Cash", async () => {
+    mocks.create.mockResolvedValue({});
+    renderModal("LAK", [], { hasCreditCard: true });
+
+    const cash = screen.getByTestId("chip-pay-cash");
+    const credit = screen.getByTestId("chip-pay-credit");
+    const amount = screen.getByTestId("input-external-amount");
+    const save = screen.getByTestId("button-external-save-expense");
+    // DOM order: Amount → chips → Save.
+    expect(
+      amount.compareDocumentPosition(cash) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      credit.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    // Untouched form submits paymentMethod: CASH (the default).
+    fireEvent.click(screen.getAllByTestId(/^chip-type-/)[0]);
+    fireEvent.change(amount, { target: { value: "45000" } });
+    fireEvent.click(save);
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ paymentMethod: "CASH" }),
+      }),
+    );
+  });
+
+  it("submits paymentMethod: CREDIT_CARD when the Credit chip is picked", async () => {
+    mocks.create.mockResolvedValue({});
+    renderModal("LAK", [], { hasCreditCard: true });
+
+    fireEvent.click(screen.getAllByTestId(/^chip-type-/)[0]);
+    fireEvent.change(screen.getByTestId("input-external-amount"), {
+      target: { value: "45000" },
+    });
+    fireEvent.click(screen.getByTestId("chip-pay-credit"));
+    fireEvent.click(screen.getByTestId("button-external-save-expense"));
+
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ paymentMethod: "CREDIT_CARD" }),
+      }),
+    );
+  });
+
+  it("seeds the chips from a saved CREDIT_CARD expense in edit mode", async () => {
+    mocks.update.mockResolvedValue({});
+    renderModal("LAK", [], {
+      hasCreditCard: true,
+      expense: {
+        id: 42,
+        category: "food",
+        dayNumber: 1,
+        timeSlot: null,
+        expenseDate: "2026-01-01",
+        amountPaid: 10000,
+        amountLak: 10000,
+        currency: "LAK",
+        exchangeRate: 1,
+        remark: null,
+        paymentMethod: "CREDIT_CARD",
+        attachments: [],
+      } as never,
+    });
+
+    fireEvent.click(screen.getByTestId("button-external-save-expense"));
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1));
+    expect(mocks.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        expenseId: 42,
+        data: expect.objectContaining({ paymentMethod: "CREDIT_CARD" }),
+      }),
+    );
+  });
+
+  it("forces paymentMethod back to CASH when the plan's card was removed", async () => {
+    mocks.update.mockResolvedValue({});
+    // hasCreditCard: false but the saved expense says CREDIT_CARD — the edit
+    // must heal it to CASH (server rejects CREDIT_CARD without a card).
+    renderModal("LAK", [], {
+      hasCreditCard: false,
+      expense: {
+        id: 43,
+        category: "food",
+        dayNumber: 1,
+        timeSlot: null,
+        expenseDate: "2026-01-01",
+        amountPaid: 10000,
+        amountLak: 10000,
+        currency: "LAK",
+        exchangeRate: 1,
+        remark: null,
+        paymentMethod: "CREDIT_CARD",
+        attachments: [],
+      } as never,
+    });
+
+    expect(screen.queryByTestId("chip-pay-credit")).toBeNull();
+    fireEvent.click(screen.getByTestId("button-external-save-expense"));
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1));
+    expect(mocks.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        expenseId: 43,
+        data: expect.objectContaining({ paymentMethod: "CASH" }),
+      }),
+    );
   });
 });

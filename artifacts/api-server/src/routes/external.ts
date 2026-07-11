@@ -321,6 +321,23 @@ router.post(
       totalCashLak = derived.totalLak;
     }
 
+    // Credit-card limit breakdown: same server-derived-total contract as cash.
+    const creditCardAmounts =
+      data.creditCardAmounts && data.creditCardAmounts.length > 0
+        ? data.creditCardAmounts
+        : null;
+    let totalCreditLak: number | null = null;
+    if (creditCardAmounts) {
+      const derived = deriveCashTotalLak(creditCardAmounts, rates);
+      if ("missingCurrency" in derived) {
+        res.status(422).json({
+          error: `No exchange rate configured for ${derived.missingCurrency}; add a rate before recording a credit limit in that currency`,
+        });
+        return;
+      }
+      totalCreditLak = derived.totalLak;
+    }
+
     const MAX_CODE_RETRIES = 3;
 
     try {
@@ -346,6 +363,8 @@ router.post(
               exchangeRates: rates,
               totalCash: totalCashLak,
               cashAmounts,
+              creditCardAmounts,
+              totalCredit: totalCreditLak,
               // No employee model: no per-diem, no participants.
               perDiemEnabled: false,
               participants: null,
@@ -530,6 +549,8 @@ router.get(
             actualTotalLak: actualMap.get(t.id) ?? 0,
             totalCash: toFiniteOrNull(t.totalCash),
             cashAmounts: t.cashAmounts ?? null,
+            creditCardAmounts: t.creditCardAmounts ?? null,
+            totalCredit: toFiniteOrNull(t.totalCredit),
             baseRate,
             expenseCount: countMap.get(t.id) ?? 0,
             currencyTotals: currencyTotalsMap.get(t.id) ?? [],
@@ -664,6 +685,8 @@ router.get(
         remark: e.remark ?? null,
         dayNumber: e.dayNumber ?? null,
         timeSlot: (e.timeSlot as "morning" | "noon" | "night" | null) ?? null,
+        paymentMethod:
+          (e.paymentMethod as "CASH" | "CREDIT_CARD" | null) ?? null,
         attachments: attMap.get(e.id) ?? [],
         recordedBy: e.recordedBy ?? null,
         recordedByUser:
@@ -728,6 +751,8 @@ router.get(
           exchangeRates: trip.exchangeRates ?? [],
           totalCash: toFiniteOrNull(trip.totalCash),
           cashAmounts: trip.cashAmounts ?? null,
+          creditCardAmounts: trip.creditCardAmounts ?? null,
+          totalCredit: toFiniteOrNull(trip.totalCredit),
           ownerId: trip.ownerId,
           ownerName: owner?.fullName ?? "",
           ownerAvatarUrl: owner?.avatarUrl ?? null,
@@ -815,6 +840,8 @@ router.patch(
       exchangeRates?: typeof body.data.exchangeRates;
       totalCash?: number | null;
       cashAmounts?: { currency: string; amount: number }[] | null;
+      creditCardAmounts?: { currency: string; amount: number }[] | null;
+      totalCredit?: number | null;
       tripName?: string;
       destination?: string | null;
       startDate?: string;
@@ -872,6 +899,50 @@ router.patch(
       }
       tripUpdates.totalCash = derived.totalLak;
     }
+
+    // Credit-card limit: same field-presence semantics as cashAmounts —
+    // omitted = keep as-is, null/empty = remove the card, non-empty = replace
+    // and re-derive the stored kip total with the effective rates.
+    let removingCreditCard = false;
+    if (body.data.creditCardAmounts !== undefined) {
+      const entries = body.data.creditCardAmounts ?? [];
+      if (entries.length === 0) {
+        tripUpdates.creditCardAmounts = null;
+        tripUpdates.totalCredit = null;
+        // Invariant: an expense may only say CREDIT_CARD while the plan has a
+        // card. Removing the card normalizes any stale CREDIT_CARD expenses
+        // back to CASH (below) so the stored rows never contradict the plan.
+        removingCreditCard = Boolean(
+          trip.creditCardAmounts && trip.creditCardAmounts.length > 0,
+        );
+      } else {
+        const derived = deriveCashTotalLak(entries, effectiveRates);
+        if ("missingCurrency" in derived) {
+          res.status(422).json({
+            error: `No exchange rate configured for ${derived.missingCurrency}; add a rate before recording a credit limit in that currency`,
+          });
+          return;
+        }
+        tripUpdates.creditCardAmounts = entries;
+        tripUpdates.totalCredit = derived.totalLak;
+      }
+    } else if (
+      body.data.exchangeRates !== undefined &&
+      trip.creditCardAmounts &&
+      trip.creditCardAmounts.length > 0
+    ) {
+      // Rates changed but the credit breakdown didn't: restate its derived kip
+      // total, rejecting a rate update that would strand a breakdown currency
+      // without a usable rate (same invariant as cashAmounts).
+      const derived = deriveCashTotalLak(trip.creditCardAmounts, effectiveRates);
+      if ("missingCurrency" in derived) {
+        res.status(422).json({
+          error: `The credit limit was recorded in ${derived.missingCurrency}; keep a rate for it (or update the credit limit) before removing the rate`,
+        });
+        return;
+      }
+      tripUpdates.totalCredit = derived.totalLak;
+    }
     if (body.data.tripName !== undefined)
       tripUpdates.tripName = body.data.tripName;
     if (body.data.destination !== undefined)
@@ -886,6 +957,22 @@ router.patch(
         .update(tripsTable)
         .set(tripUpdates)
         .where(eq(tripsTable.id, trip.id));
+    }
+
+    if (removingCreditCard) {
+      // The plan no longer has a card — flip every live CREDIT_CARD expense
+      // back to CASH so stored rows never claim a funding source that no
+      // longer exists (the expense guard only protects future writes).
+      await db
+        .update(dailyExpensesTable)
+        .set({ paymentMethod: "CASH" })
+        .where(
+          and(
+            eq(dailyExpensesTable.tripId, trip.id),
+            eq(dailyExpensesTable.paymentMethod, "CREDIT_CARD"),
+            isNull(dailyExpensesTable.deletedAt),
+          ),
+        );
     }
 
     res.json(ExternalMutationResponse.parse({ success: true }));
@@ -1078,6 +1165,20 @@ router.post(
       return;
     }
 
+    // CREDIT_CARD is only meaningful on plans that actually have a credit
+    // card configured; reject it otherwise so balances can't reference a
+    // funding source that doesn't exist.
+    const paymentMethod = data.paymentMethod ?? "CASH";
+    if (
+      paymentMethod === "CREDIT_CARD" &&
+      !(trip.creditCardAmounts && trip.creditCardAmounts.length > 0)
+    ) {
+      res.status(422).json({
+        error: "This plan has no credit card; add a credit limit before recording credit-card expenses",
+      });
+      return;
+    }
+
     const [expense] = await db
       .insert(dailyExpensesTable)
       .values({
@@ -1095,6 +1196,7 @@ router.post(
         remark: data.remark ?? null,
         dayNumber: data.dayNumber ?? null,
         timeSlot: data.timeSlot ?? null,
+        paymentMethod,
         recordedBy: req.appUser!.fullName,
         recordedByUserId: req.appUser!.id,
       })
@@ -1183,6 +1285,23 @@ router.patch(
       }
     }
 
+    // Payment method: omitted = keep the stored value; null normalizes to
+    // CASH. CREDIT_CARD requires the plan to actually have a credit card.
+    let paymentMethodUpdate: string | undefined = undefined;
+    if (data.paymentMethod !== undefined) {
+      const next = data.paymentMethod ?? "CASH";
+      if (
+        next === "CREDIT_CARD" &&
+        !(trip.creditCardAmounts && trip.creditCardAmounts.length > 0)
+      ) {
+        res.status(422).json({
+          error: "This plan has no credit card; add a credit limit before recording credit-card expenses",
+        });
+        return;
+      }
+      paymentMethodUpdate = next;
+    }
+
     await db
       .update(dailyExpensesTable)
       .set({
@@ -1202,6 +1321,9 @@ router.patch(
         ...(data.remark !== undefined ? { remark: data.remark ?? null } : {}),
         ...(data.dayNumber !== undefined ? { dayNumber: data.dayNumber ?? null } : {}),
         ...(data.timeSlot !== undefined ? { timeSlot: data.timeSlot ?? null } : {}),
+        ...(paymentMethodUpdate !== undefined
+          ? { paymentMethod: paymentMethodUpdate }
+          : {}),
       })
       .where(eq(dailyExpensesTable.id, existing.id));
 

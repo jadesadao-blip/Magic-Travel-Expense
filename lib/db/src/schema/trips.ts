@@ -58,6 +58,12 @@ export const tripsTable = pgTable(
     // totalCash stays the derived LAK-equivalent of this breakdown (converted
     // with the trip's rates at write time). Null when never set / legacy trips.
     cashAmounts: jsonb("cash_amounts").$type<TripCashAmount[]>(),
+    // External-mode only: per-currency credit-card spending limit, mirroring
+    // cashAmounts. Null when the plan has no credit card.
+    creditCardAmounts: jsonb("credit_card_amounts").$type<TripCashAmount[]>(),
+    // Derived LAK-equivalent of creditCardAmounts (same write-time conversion
+    // contract as totalCash/cashAmounts). Null when no credit card.
+    totalCredit: doublePrecision("total_credit"),
     planEdited: boolean("plan_edited").notNull().default(false),
     perDiemEnabled: boolean("per_diem_enabled").notNull().default(true),
     projectCode: varchar("project_code", { length: 20 }).unique(),

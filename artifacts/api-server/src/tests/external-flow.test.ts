@@ -494,6 +494,7 @@ vi.mock("@workspace/db", () => {
       "exchangeRate",
       "description",
       "remark",
+      "paymentMethod",
     ]),
     attachmentsTable: makeTable("attachmentsTable", [
       "id",
@@ -769,6 +770,289 @@ describe("external-user trip flow", () => {
       expect(res.body.error).toMatch(/already exists/i);
       // No trip should have been persisted.
       expect(state.store.tripsTable).toHaveLength(0);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Credit-card funding + Cash/Credit payment method
+  // -------------------------------------------------------------------------
+
+  describe("credit-card funding + paymentMethod", () => {
+    const TRIP_WITH_CARD = {
+      ...VALID_TRIP,
+      creditCardAmounts: [
+        { currency: "LAK", amount: 1_000_000 },
+        { currency: "USD", amount: 50 },
+      ],
+    };
+
+    async function createTripWithCard() {
+      const res = await request(app)
+        .post("/api/external/trips")
+        .send(TRIP_WITH_CARD);
+      expect(res.status).toBe(200);
+      return res.body.id as number;
+    }
+
+    it("persists creditCardAmounts on create and derives totalCredit in kip", async () => {
+      await createTripWithCard();
+
+      const [trip] = state.store.tripsTable;
+      expect(trip.creditCardAmounts).toEqual(TRIP_WITH_CARD.creditCardAmounts);
+      // 1,000,000 LAK + 50 USD × 20000 = 2,000,000 LAK
+      expect(trip.totalCredit).toBe(2_000_000);
+    });
+
+    it("stores null (not []) when creditCardAmounts is omitted or empty on create", async () => {
+      await request(app)
+        .post("/api/external/trips")
+        .send({ ...VALID_TRIP, creditCardAmounts: [] });
+
+      const [trip] = state.store.tripsTable;
+      expect(trip.creditCardAmounts ?? null).toBeNull();
+      expect(trip.totalCredit ?? null).toBeNull();
+    });
+
+    it("rejects (422, no trip) a credit limit in a currency with no usable rate", async () => {
+      const res = await request(app)
+        .post("/api/external/trips")
+        .send({
+          ...VALID_TRIP,
+          creditCardAmounts: [{ currency: "EUR", amount: 100 }],
+        });
+
+      expect(res.status).toBe(422);
+      expect(state.store.tripsTable).toHaveLength(0);
+    });
+
+    it("adds a card to an existing plan via PATCH and re-derives totalCredit", async () => {
+      const createRes = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = createRes.body.id as number;
+
+      const res = await request(app)
+        .patch(`/api/external/trips/${tripId}`)
+        .send({ creditCardAmounts: [{ currency: "USD", amount: 100 }] });
+
+      expect(res.status).toBe(200);
+      const trip = state.store.tripsTable.find((t) => t.id === tripId)!;
+      expect(trip.creditCardAmounts).toEqual([
+        { currency: "USD", amount: 100 },
+      ]);
+      expect(trip.totalCredit).toBe(2_000_000); // 100 × 20000
+    });
+
+    it("removes the card (nulls breakdown + total) when PATCH sends an empty array", async () => {
+      const tripId = await createTripWithCard();
+
+      const res = await request(app)
+        .patch(`/api/external/trips/${tripId}`)
+        .send({ creditCardAmounts: [] });
+
+      expect(res.status).toBe(200);
+      const trip = state.store.tripsTable.find((t) => t.id === tripId)!;
+      expect(trip.creditCardAmounts).toBeNull();
+      expect(trip.totalCredit).toBeNull();
+    });
+
+    it("leaves the stored card untouched when PATCH omits creditCardAmounts", async () => {
+      const tripId = await createTripWithCard();
+
+      const res = await request(app)
+        .patch(`/api/external/trips/${tripId}`)
+        .send({ destination: "Vientiane" });
+
+      expect(res.status).toBe(200);
+      const trip = state.store.tripsTable.find((t) => t.id === tripId)!;
+      expect(trip.creditCardAmounts).toEqual(TRIP_WITH_CARD.creditCardAmounts);
+      expect(trip.totalCredit).toBe(2_000_000);
+    });
+
+    it("saves a CREDIT_CARD expense on a plan that has a card", async () => {
+      const tripId = await createTripWithCard();
+
+      const res = await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Hotel",
+          expenseDate: "2026-03-02",
+          amountPaid: 300_000,
+          currency: "LAK",
+          paymentMethod: "CREDIT_CARD",
+        });
+
+      expect(res.status).toBe(200);
+      const [exp] = state.store.dailyExpensesTable;
+      expect(exp.paymentMethod).toBe("CREDIT_CARD");
+    });
+
+    it("defaults paymentMethod to CASH when the field is omitted", async () => {
+      const tripId = await createTripWithCard();
+
+      const res = await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Taxi",
+          expenseDate: "2026-03-02",
+          amountPaid: 50_000,
+          currency: "LAK",
+        });
+
+      expect(res.status).toBe(200);
+      const [exp] = state.store.dailyExpensesTable;
+      expect(exp.paymentMethod).toBe("CASH");
+    });
+
+    it("rejects (422, no row) a CREDIT_CARD expense on a plan WITHOUT a card", async () => {
+      const createRes = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = createRes.body.id as number;
+
+      const res = await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Hotel",
+          expenseDate: "2026-03-02",
+          amountPaid: 300_000,
+          currency: "LAK",
+          paymentMethod: "CREDIT_CARD",
+        });
+
+      expect(res.status).toBe(422);
+      expect(state.store.dailyExpensesTable).toHaveLength(0);
+    });
+
+    it("switches an expense between CASH and CREDIT_CARD via PATCH", async () => {
+      const tripId = await createTripWithCard();
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Taxi",
+          expenseDate: "2026-03-02",
+          amountPaid: 50_000,
+          currency: "LAK",
+        });
+      const expenseId = state.store.dailyExpensesTable[0].id as number;
+
+      const res = await request(app)
+        .patch(`/api/external/expenses/${expenseId}`)
+        .send({ paymentMethod: "CREDIT_CARD" });
+
+      expect(res.status).toBe(200);
+      expect(state.store.dailyExpensesTable[0].paymentMethod).toBe(
+        "CREDIT_CARD",
+      );
+    });
+
+    it("rejects (422) switching an expense to CREDIT_CARD when the plan has no card", async () => {
+      const createRes = await request(app)
+        .post("/api/external/trips")
+        .send(VALID_TRIP);
+      const tripId = createRes.body.id as number;
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Taxi",
+          expenseDate: "2026-03-02",
+          amountPaid: 50_000,
+          currency: "LAK",
+        });
+      const expenseId = state.store.dailyExpensesTable[0].id as number;
+
+      const res = await request(app)
+        .patch(`/api/external/expenses/${expenseId}`)
+        .send({ paymentMethod: "CREDIT_CARD" });
+
+      expect(res.status).toBe(422);
+      expect(state.store.dailyExpensesTable[0].paymentMethod).not.toBe(
+        "CREDIT_CARD",
+      );
+    });
+
+    it("normalizes existing CREDIT_CARD expenses to CASH when the card is removed", async () => {
+      const tripId = await createTripWithCard();
+      // One credit expense, one cash expense — only the credit one may change.
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Hotel",
+          expenseDate: "2026-03-02",
+          amountPaid: 300_000,
+          currency: "LAK",
+          paymentMethod: "CREDIT_CARD",
+        });
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Taxi",
+          expenseDate: "2026-03-03",
+          amountPaid: 50_000,
+          currency: "LAK",
+          paymentMethod: "CASH",
+        });
+
+      const res = await request(app)
+        .patch(`/api/external/trips/${tripId}`)
+        .send({ creditCardAmounts: [] });
+
+      expect(res.status).toBe(200);
+      // No stored row may claim a funding source the plan no longer has.
+      const methods = state.store.dailyExpensesTable.map(
+        (e) => e.paymentMethod,
+      );
+      expect(methods).toEqual(["CASH", "CASH"]);
+    });
+
+    it("heals a stale CREDIT_CARD expense back to CASH after the card is removed", async () => {
+      const tripId = await createTripWithCard();
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Hotel",
+          expenseDate: "2026-03-02",
+          amountPaid: 300_000,
+          currency: "LAK",
+          paymentMethod: "CREDIT_CARD",
+        });
+      const expenseId = state.store.dailyExpensesTable[0].id as number;
+
+      // Card removed from the plan; the stored expense still says CREDIT_CARD.
+      await request(app)
+        .patch(`/api/external/trips/${tripId}`)
+        .send({ creditCardAmounts: [] });
+
+      // The web modal heals by sending CASH explicitly — must succeed.
+      const res = await request(app)
+        .patch(`/api/external/expenses/${expenseId}`)
+        .send({ paymentMethod: "CASH" });
+
+      expect(res.status).toBe(200);
+      expect(state.store.dailyExpensesTable[0].paymentMethod).toBe("CASH");
+    });
+
+    it("surfaces creditCardAmounts/totalCredit and per-expense paymentMethod in the detail view", async () => {
+      const tripId = await createTripWithCard();
+      await request(app)
+        .post(`/api/external/trips/${tripId}/expenses`)
+        .send({
+          category: "Hotel",
+          expenseDate: "2026-03-02",
+          amountPaid: 300_000,
+          currency: "LAK",
+          paymentMethod: "CREDIT_CARD",
+        });
+
+      const res = await request(app).get(`/api/external/trips/${tripId}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.trip.creditCardAmounts).toEqual(
+        TRIP_WITH_CARD.creditCardAmounts,
+      );
+      expect(res.body.trip.totalCredit).toBe(2_000_000);
+      expect(res.body.expenses).toHaveLength(1);
+      expect(res.body.expenses[0].paymentMethod).toBe("CREDIT_CARD");
     });
   });
 

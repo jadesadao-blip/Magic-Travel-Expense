@@ -350,4 +350,49 @@ describe("PATCH /api/external/trips/:tripId — frozen-expense rate contract", (
     expect(res.body.error).toMatch(/USD/);
     expect(state.updateCalls).toHaveLength(0);
   });
+
+  // -------------------------------------------------------------------------
+  // Credit-card breakdown invariant: same contract as cashAmounts — whenever
+  // creditCardAmounts is stored, totalCredit must stay freshly derivable from
+  // it under the trip's current rate table.
+  // -------------------------------------------------------------------------
+
+  it("re-derives totalCredit from the stored credit breakdown when only rates change", async () => {
+    state.tripRow = makeTripRow({
+      creditCardAmounts: [{ currency: "USD", amount: 50 }],
+      totalCredit: 1_050_000, // 50 USD × old 21000
+    });
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ exchangeRates: NEW_RATES });
+
+    expect(res.status).toBe(200);
+    expect(state.updateCalls).toHaveLength(1);
+    expect(state.updateCalls[0].table).toBe("tripsTable");
+    // The kip figure is restated with the NEW USD rate (50 × 22000).
+    expect(state.updateCalls[0].values).toMatchObject({
+      exchangeRates: NEW_RATES,
+      totalCredit: 1_100_000,
+    });
+    // The breakdown itself is untouched.
+    expect(state.updateCalls[0].values.creditCardAmounts).toBeUndefined();
+  });
+
+  it("rejects (422, no write) a rate update that strands a stored credit currency without a rate", async () => {
+    state.tripRow = makeTripRow({
+      creditCardAmounts: [{ currency: "USD", amount: 50 }],
+      totalCredit: 1_050_000,
+    });
+
+    // New table drops USD entirely — the stored USD credit limit could no
+    // longer be converted, so the update must fail instead of going stale.
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ exchangeRates: [{ currency: "THB", rate: 650 }] });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error).toMatch(/USD/);
+    expect(state.updateCalls).toHaveLength(0);
+  });
 });

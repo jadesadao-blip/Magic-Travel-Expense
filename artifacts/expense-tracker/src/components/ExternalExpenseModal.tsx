@@ -87,6 +87,9 @@ interface Props {
   tripEndDate: string;
   baseCurrency: string;
   exchangeRates: ExternalExchangeRate[];
+  /** Whether the plan has a credit card configured — shows the Cash/Credit
+   *  payment-method chips. Legacy expenses without a method count as Cash. */
+  hasCreditCard?: boolean;
   expense?: ExternalExpense | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -100,6 +103,7 @@ export default function ExternalExpenseModal({
   tripEndDate,
   baseCurrency,
   exchangeRates,
+  hasCreditCard = false,
   expense,
   open,
   onOpenChange,
@@ -146,6 +150,11 @@ export default function ExternalExpenseModal({
   const [currency, setCurrency] = useState("LAK");
   const [exchangeRate, setExchangeRate] = useState("1");
   const [description, setDescription] = useState("");
+  // How the expense was paid. Defaults to CASH; only selectable when the plan
+  // has a credit card (the server rejects CREDIT_CARD otherwise).
+  const [paymentMethod, setPaymentMethod] = useState<"CASH" | "CREDIT_CARD">(
+    "CASH",
+  );
   const [attachments, setAttachments] = useState<AttItem[]>([]);
   const [uploading, setUploading] = useState(false);
   const [noRateWarning, setNoRateWarning] = useState(false);
@@ -175,6 +184,10 @@ export default function ExternalExpenseModal({
       setCurrency(expense.currency);
       setExchangeRate(String(expense.exchangeRate));
       setDescription(expense.remark ?? "");
+      // Legacy expenses have no stored payment method — they count as Cash.
+      setPaymentMethod(
+        expense.paymentMethod === "CREDIT_CARD" ? "CREDIT_CARD" : "CASH",
+      );
       // The saved rate is the historical rate this expense was recorded at;
       // treat it as a manual value so incoming live rates don't overwrite it.
       manualRateRef.current = true;
@@ -200,6 +213,7 @@ export default function ExternalExpenseModal({
       setExpenseDate(todayInput());
       setAmountPaid("");
       setDescription("");
+      setPaymentMethod("CASH");
       // Currency defaults to the trip's own currency so external users never
       // have to pick it; the trip's live rate for that currency is applied.
       const initCur =
@@ -363,6 +377,10 @@ export default function ExternalExpenseModal({
       exchangeRate: rate,
       remark: description.trim() || null,
       attachments: attachments.map((a) => a.attachment),
+      // Only send CREDIT_CARD when the plan actually has a card; otherwise
+      // always send CASH so an edit on a plan whose card was removed heals
+      // the expense back to cash instead of tripping the server guard.
+      paymentMethod: hasCreditCard ? paymentMethod : ("CASH" as const),
     };
 
     try {
@@ -579,6 +597,41 @@ export default function ExternalExpenseModal({
               )}
             </div>
           </div>
+
+          {/* 6b. Payment method — Cash vs Credit card, shown ONLY when the
+              plan has a credit card configured. Plans without a card keep the
+              pinned 7-item form shape unchanged. */}
+          {hasCreditCard && (
+            <div className="space-y-2">
+              <Label>{t.external.paymentMethodLabel}</Label>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  data-testid="chip-pay-cash"
+                  onClick={() => setPaymentMethod("CASH")}
+                  className={`flex-1 h-10 rounded-xl border text-sm font-medium transition-colors ${
+                    paymentMethod === "CASH"
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border hover:bg-muted"
+                  }`}
+                >
+                  {t.external.payCash}
+                </button>
+                <button
+                  type="button"
+                  data-testid="chip-pay-credit"
+                  onClick={() => setPaymentMethod("CREDIT_CARD")}
+                  className={`flex-1 h-10 rounded-xl border text-sm font-medium transition-colors ${
+                    paymentMethod === "CREDIT_CARD"
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border hover:bg-muted"
+                  }`}
+                >
+                  {t.external.payCredit}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         <DialogFooter>

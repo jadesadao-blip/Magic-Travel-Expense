@@ -121,6 +121,10 @@ export default function ExternalTripNew() {
   // Cash brought, entered per configured currency (base + additional). Keyed
   // by currency code; values are display strings with thousands separators.
   const [cashAmounts, setCashAmounts] = useState<Record<string, string>>({});
+  // Optional credit card: when enabled, its per-currency spending limit is
+  // entered with the same row pattern as cash. Only submitted when enabled.
+  const [hasCreditCard, setHasCreditCard] = useState(false);
+  const [creditAmounts, setCreditAmounts] = useState<Record<string, string>>({});
   const [currencyNudgeDismissed, setCurrencyNudgeDismissed] = useState(
     () =>
       typeof window !== "undefined" &&
@@ -145,6 +149,10 @@ export default function ExternalTripNew() {
 
   function setCashFor(code: string, value: string) {
     setCashAmounts((prev) => ({ ...prev, [code]: formatLiveNumber(value) }));
+  }
+
+  function setCreditFor(code: string, value: string) {
+    setCreditAmounts((prev) => ({ ...prev, [code]: formatLiveNumber(value) }));
   }
 
   // Domestic (within-Laos) plans always preview the Lao flag; international
@@ -270,13 +278,26 @@ export default function ExternalTripNew() {
       const n = Number(raw.replace(/,/g, ""));
       if (Number.isFinite(n) && n > 0) cashEntries.push({ currency: code, amount: n });
     }
+    // Credit-card limit rows follow the exact same parsing rules as cash.
+    const creditEntries: { currency: string; amount: number }[] = [];
+    if (hasCreditCard) {
+      for (const code of cashCurrencies) {
+        const raw = (creditAmounts[code] ?? "").trim();
+        if (raw === "") continue;
+        const n = Number(raw.replace(/,/g, ""));
+        if (Number.isFinite(n) && n > 0)
+          creditEntries.push({ currency: code, amount: n });
+      }
+    }
     const hasCash = (cashAmounts[budgetCurrency] ?? "").trim() !== "";
+    const hasCreditInBase =
+      hasCreditCard && (creditAmounts[budgetCurrency] ?? "").trim() !== "";
     const rateNum = isForeign ? Number(budgetRate.replace(/,/g, "")) : 1;
-    // A foreign rate is required whenever total cash would be converted to kip;
-    // otherwise the value is silently dropped.
+    // A foreign rate is required whenever total cash (or a credit limit) would
+    // be converted to kip; otherwise the value is silently dropped.
     if (
       isForeign &&
-      hasCash &&
+      (hasCash || hasCreditInBase) &&
       (!Number.isFinite(rateNum) || rateNum <= 0)
     ) {
       toast({ variant: "destructive", title: t.external.rateMustBePositive });
@@ -322,6 +343,9 @@ export default function ExternalTripNew() {
           // store, so the plan always has a displayable kip equivalent.
           ...(sendRate ? { baseCurrency: budgetCurrency } : {}),
           ...(cashEntries.length > 0 ? { cashAmounts: cashEntries } : {}),
+          ...(creditEntries.length > 0
+            ? { creditCardAmounts: creditEntries }
+            : {}),
           ...(rateRows.length > 0 ? { exchangeRates: rateRows } : {}),
         },
       });
@@ -646,6 +670,55 @@ export default function ExternalTripNew() {
           <p className="text-xs text-muted-foreground">
             {t.external.totalCashHint}
           </p>
+        </div>
+
+        {/* Optional credit card with a per-currency spending limit */}
+        <div className="space-y-2 border-t border-border pt-4">
+          <label className="flex items-center gap-2 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              data-testid="checkbox-credit-card"
+              checked={hasCreditCard}
+              onChange={(e) => setHasCreditCard(e.target.checked)}
+              className="h-4 w-4 rounded border-border accent-primary"
+            />
+            <span className="text-sm font-medium">
+              {t.external.creditCardToggle}
+            </span>
+          </label>
+          {hasCreditCard && (
+            <div className="space-y-2">
+              <Label>{t.external.creditLimitLabel}</Label>
+              {cashCurrencies.map((code) => (
+                <div key={code} className="flex items-center gap-2">
+                  <Input
+                    data-testid={
+                      code === budgetCurrency
+                        ? "input-credit-limit"
+                        : `input-credit-limit-${code}`
+                    }
+                    value={creditAmounts[code] ?? ""}
+                    onChange={(e) => setCreditFor(code, e.target.value)}
+                    onBlur={() =>
+                      setCreditAmounts((prev) => ({
+                        ...prev,
+                        [code]: formatThousands(prev[code] ?? ""),
+                      }))
+                    }
+                    placeholder={t.external.totalCashPlaceholder}
+                    inputMode="decimal"
+                    className="flex-1"
+                  />
+                  <span className="text-sm text-muted-foreground w-16 text-center">
+                    {getCurrencySymbol(code)} {code}
+                  </span>
+                </div>
+              ))}
+              <p className="text-xs text-muted-foreground">
+                {t.external.creditLimitHint}
+              </p>
+            </div>
+          )}
         </div>
       </div>
 

@@ -986,7 +986,11 @@ export interface CreateExternalTripBody {
   totalCash?: number | null;
   /** @nullable */
   cashAmounts?: ExternalCashAmount[] | null;
+  /** @nullable */
+  creditCardAmounts?: ExternalCashAmount[] | null;
 }
+
+export type ExternalPaymentMethod = "CASH" | "CREDIT_CARD";
 
 export interface CreateExternalTripResponse {
   id: number;
@@ -1015,6 +1019,10 @@ export interface ExternalTripListItem {
   totalCash: number | null;
   /** @nullable */
   cashAmounts: ExternalCashAmount[] | null;
+  /** @nullable */
+  creditCardAmounts: ExternalCashAmount[] | null;
+  /** @nullable */
+  totalCredit: number | null;
   /** @nullable */
   baseRate: number | null;
   expenseCount: number;
@@ -1061,6 +1069,8 @@ export interface ExternalExpense {
   dayNumber: number | null;
   /** @nullable */
   timeSlot: ExternalTimeSlot | null;
+  /** @nullable */
+  paymentMethod: ExternalPaymentMethod | null;
   attachments: ExternalAttachment[];
   /** @nullable */
   recordedBy: string | null;
@@ -1092,6 +1102,10 @@ export interface ExternalTripDetail {
   totalCash: number | null;
   /** @nullable */
   cashAmounts: ExternalCashAmount[] | null;
+  /** @nullable */
+  creditCardAmounts: ExternalCashAmount[] | null;
+  /** @nullable */
+  totalCredit: number | null;
   ownerId: number;
   ownerName: string;
   /** @nullable */
@@ -1175,6 +1189,8 @@ export interface CreateExternalExpenseBody {
   dayNumber?: number | null;
   /** @nullable */
   timeSlot?: ExternalTimeSlot | null;
+  /** @nullable */
+  paymentMethod?: ExternalPaymentMethod | null;
   attachments?: ExternalAttachmentInput[];
 }
 
@@ -1192,6 +1208,8 @@ export interface UpdateExternalExpenseBody {
   dayNumber?: number | null;
   /** @nullable */
   timeSlot?: ExternalTimeSlot | null;
+  /** @nullable */
+  paymentMethod?: ExternalPaymentMethod | null;
   attachments?: ExternalAttachmentInput[];
 }
 
@@ -1201,6 +1219,8 @@ export interface UpdateExternalTripBody {
   totalCash?: number | null;
   /** @nullable */
   cashAmounts?: ExternalCashAmount[] | null;
+  /** @nullable */
+  creditCardAmounts?: ExternalCashAmount[] | null;
   tripName?: string;
   /** @nullable */
   destination?: string | null;

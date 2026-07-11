@@ -161,6 +161,16 @@ export default function ExternalTripDetail() {
   const [editCashAmountsInitial, setEditCashAmountsInitial] = useState<
     Record<string, string>
   >({});
+  // Credit-card limit rows (same shape as the cash rows). The toggle mirrors
+  // whether the plan carries a credit card; unchecking clears it on save.
+  const [editHasCreditCard, setEditHasCreditCard] = useState(false);
+  const [editHasCreditCardInitial, setEditHasCreditCardInitial] = useState(false);
+  const [editCreditAmounts, setEditCreditAmounts] = useState<
+    Record<string, string>
+  >({});
+  const [editCreditAmountsInitial, setEditCreditAmountsInitial] = useState<
+    Record<string, string>
+  >({});
 
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<ExternalExpense | null>(
@@ -249,6 +259,19 @@ export default function ExternalTripDetail() {
     setEditCashAmounts(seeded);
     setEditCashAmountsInitial(seeded);
 
+    // Credit-card limit rows: seeded from the stored per-currency breakdown.
+    const seededCredit: Record<string, string> = {};
+    if (trip.creditCardAmounts && trip.creditCardAmounts.length > 0) {
+      for (const c of trip.creditCardAmounts) {
+        seededCredit[c.currency] = formatAmountInput(String(c.amount));
+      }
+    }
+    const hasCard = Object.keys(seededCredit).length > 0;
+    setEditHasCreditCard(hasCard);
+    setEditHasCreditCardInitial(hasCard);
+    setEditCreditAmounts(seededCredit);
+    setEditCreditAmountsInitial(seededCredit);
+
     setEditPlanOpen(true);
   }
 
@@ -280,6 +303,7 @@ export default function ExternalTripDetail() {
       endDate?: string;
       exchangeRates?: ExternalExchangeRate[];
       cashAmounts?: { currency: string; amount: number }[];
+      creditCardAmounts?: { currency: string; amount: number }[];
     } = {};
     const name = editPlanName.trim();
     if (name !== trip.tripName) payload.tripName = name;
@@ -325,6 +349,48 @@ export default function ExternalTripDetail() {
       );
     if (cashChanged || (ratesChanged && cashEntries.length > 0)) {
       payload.cashAmounts = cashEntries;
+    }
+
+    // Credit-card limit rows: same field-presence contract as cash. Unchecking
+    // the toggle (or blanking all rows) sends [] which clears the stored card.
+    const creditEntries: { currency: string; amount: number }[] = [];
+    if (editHasCreditCard) {
+      for (const code of editCreditRowCurrencies) {
+        const raw = parseAmountInput(editCreditAmounts[code] ?? "");
+        if (raw === "") continue;
+        const n = Number(raw);
+        if (!Number.isFinite(n) || n <= 0) {
+          toast({ variant: "destructive", title: t.external.amountMustBePositive });
+          return;
+        }
+        const rate =
+          code === "LAK"
+            ? 1
+            : draftRates.find((r) => r.currency === code)?.rate ?? 0;
+        if (!(rate > 0)) {
+          toast({ variant: "destructive", title: t.external.rateInvalidFor(code) });
+          return;
+        }
+        creditEntries.push({ currency: code, amount: n });
+      }
+    }
+    const creditToggleChanged = editHasCreditCard !== editHasCreditCardInitial;
+    const creditChanged =
+      creditToggleChanged ||
+      JSON.stringify(
+        editCreditRowCurrencies.map((c) => [
+          c,
+          parseAmountInput(editCreditAmounts[c] ?? ""),
+        ]),
+      ) !==
+        JSON.stringify(
+          editCreditRowCurrencies.map((c) => [
+            c,
+            parseAmountInput(editCreditAmountsInitial[c] ?? ""),
+          ]),
+        );
+    if (creditChanged || (ratesChanged && creditEntries.length > 0)) {
+      payload.creditCardAmounts = creditEntries;
     }
 
     if (Object.keys(payload).length === 0) {
@@ -476,6 +542,15 @@ export default function ExternalTripDetail() {
       (c) => (editCashAmounts[c] ?? "").trim() !== "",
     ),
   ].filter((code, i, arr) => arr.indexOf(code) === i);
+  // Credit-limit rows follow the same currency list, plus any currency already
+  // carrying a seeded credit value.
+  const editCreditRowCurrencies = [
+    trip.baseCurrency,
+    ...draftRates.map((r) => r.currency),
+    ...Object.keys(editCreditAmounts).filter(
+      (c) => (editCreditAmounts[c] ?? "").trim() !== "",
+    ),
+  ].filter((code, i, arr) => arr.indexOf(code) === i);
   // For external users, recording spend IS the plan — there is no separate
   // activity budget. When no activities carry a planned amount, the "Plan"
   // figure falls back to the cash the traveler brought, so the summary shows a
@@ -494,6 +569,19 @@ export default function ExternalTripDetail() {
 
   const canEdit = trip.permission !== "VIEW";
   const isOwner = trip.isOwner;
+
+  // Funding-source split: expenses recorded as CREDIT_CARD draw on the card's
+  // limit; everything else (including legacy rows with no payment method)
+  // counts as cash. Only shown when the plan actually has a credit card.
+  const hasCreditCard =
+    (trip.creditCardAmounts != null && trip.creditCardAmounts.length > 0) ||
+    (trip.totalCredit != null && trip.totalCredit > 0);
+  const creditSpent = expenses
+    .filter((e) => e.paymentMethod === "CREDIT_CARD")
+    .reduce((s, e) => s + e.amountLak, 0);
+  const cashSpent = summary.actualTotal - creditSpent;
+  const cashBudget = trip.totalCash ?? 0;
+  const creditBudget = trip.totalCredit ?? 0;
 
   // When the plan's budget is in a foreign currency, show amounts in that
   // currency first with the kip (₭) equivalent underneath. All amounts are
@@ -917,7 +1005,100 @@ export default function ExternalTripDetail() {
             </div>
           </div>
         )}
+        {hasCreditCard && (
+          <div className="flex items-start justify-between gap-2 pt-2 border-t border-border">
+            <p className="text-xs text-muted-foreground pt-0.5">
+              {t.external.creditLimitDisplay}
+            </p>
+            <div className="flex flex-col items-end gap-1">
+              {trip.creditCardAmounts != null &&
+                trip.creditCardAmounts.length > 0 && (
+                  <div
+                    data-testid="text-credit-limit-breakdown"
+                    className="flex flex-wrap justify-end gap-1.5"
+                  >
+                    {trip.creditCardAmounts.map((c) => (
+                      <span
+                        key={c.currency}
+                        className="inline-flex items-center rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground"
+                      >
+                        {c.currency === "LAK"
+                          ? fmtMoneyInline(c.amount)
+                          : fmtForeignAmount(c.currency, c.amount)}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              {trip.totalCredit != null && trip.totalCredit > 0 && (
+                <p
+                  data-testid="text-total-credit"
+                  className="text-sm font-semibold whitespace-nowrap"
+                >
+                  {fmtMoneyInline(trip.totalCredit)}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* Cash vs credit-card split balances */}
+      {hasCreditCard && (
+        <div
+          data-testid="card-funding-split"
+          className="rounded-2xl border border-border bg-card p-5 space-y-3"
+        >
+          <h2 className="text-sm font-bold">{t.external.fundingSplitTitle}</h2>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-xl border border-border p-3 space-y-1">
+              <p className="text-xs font-medium text-muted-foreground">
+                {t.external.payCash}
+              </p>
+              <p
+                data-testid="text-cash-spent"
+                className="text-sm font-semibold"
+              >
+                {t.external.fundingSpent(fmtMoneyInline(cashSpent))}
+              </p>
+              {cashBudget > 0 && (
+                <p
+                  data-testid="text-cash-remaining"
+                  className={`text-sm font-semibold ${
+                    cashBudget - cashSpent < 0 ? "text-destructive" : ""
+                  }`}
+                >
+                  {t.external.fundingRemaining(
+                    fmtMoneyInline(cashBudget - cashSpent),
+                  )}
+                </p>
+              )}
+            </div>
+            <div className="rounded-xl border border-border p-3 space-y-1">
+              <p className="text-xs font-medium text-muted-foreground">
+                {t.external.payCredit}
+              </p>
+              <p
+                data-testid="text-credit-spent"
+                className="text-sm font-semibold"
+              >
+                {t.external.fundingSpent(fmtMoneyInline(creditSpent))}
+              </p>
+              {creditBudget > 0 && (
+                <p
+                  data-testid="text-credit-remaining"
+                  className={`text-sm font-semibold ${
+                    creditBudget - creditSpent < 0 ? "text-destructive" : ""
+                  }`}
+                >
+                  {t.external.fundingRemaining(
+                    fmtMoneyInline(creditBudget - creditSpent),
+                  )}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Exchange rates badge row */}
       {trip.exchangeRates.length > 0 && (
@@ -1023,6 +1204,7 @@ export default function ExternalTripDetail() {
         tripEndDate={trip.endDate}
         baseCurrency={trip.baseCurrency}
         exchangeRates={trip.exchangeRates}
+        hasCreditCard={hasCreditCard}
         expense={editingExpense}
         open={expenseModalOpen}
         onOpenChange={setExpenseModalOpen}
@@ -1582,6 +1764,51 @@ export default function ExternalTripDetail() {
                       </span>
                     </div>
                   ))}
+                </div>
+
+                {/* Credit card limit, same row pattern as cash */}
+                <div className="space-y-2">
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      data-testid="checkbox-edit-credit-card"
+                      checked={editHasCreditCard}
+                      onChange={(e) => setEditHasCreditCard(e.target.checked)}
+                      className="h-4 w-4 rounded border-border accent-primary"
+                    />
+                    <span className="text-sm font-medium">
+                      {t.external.creditCardToggle}
+                    </span>
+                  </label>
+                  {editHasCreditCard && (
+                    <>
+                      <Label>{t.external.creditLimitLabel}</Label>
+                      {editCreditRowCurrencies.map((code) => (
+                        <div key={code} className="flex items-center gap-2">
+                          <Input
+                            data-testid={
+                              code === trip.baseCurrency
+                                ? "input-edit-credit-limit"
+                                : `input-edit-credit-limit-${code}`
+                            }
+                            value={editCreditAmounts[code] ?? ""}
+                            onChange={(e) =>
+                              setEditCreditAmounts((prev) => ({
+                                ...prev,
+                                [code]: formatAmountInput(e.target.value),
+                              }))
+                            }
+                            placeholder={t.external.totalCashPlaceholder}
+                            inputMode="decimal"
+                            className="flex-1"
+                          />
+                          <span className="text-sm text-muted-foreground w-12 text-center">
+                            {code}
+                          </span>
+                        </div>
+                      ))}
+                    </>
+                  )}
                 </div>
 
                 {/* Exchange rates editor */}

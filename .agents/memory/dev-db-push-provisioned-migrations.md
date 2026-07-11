@@ -16,3 +16,9 @@ This is why snapshots only exist for 0000-0006 and 0007/0008 are manual push-mir
 dev DB (use the idempotent `ALTER TABLE ... ADD COLUMN IF NOT EXISTS ...` from the migration via
 `executeSql`). Verify with an `information_schema.columns` query. The migration file still matters
 for fresh/prod DBs, so keep it and the journal entry.
+
+**Don't forget the journal:** a new `00NN_*.sql` file is invisible to `migrate()` (and to the
+schema-drift test in `migrations.test.ts` and the trip-reminders e2e fresh-DB tests) until it has
+an entry in `lib/db/drizzle/meta/_journal.json`. Creating the SQL + dev ALTER + migrate-prod.ts
+but skipping the journal entry makes everything look fine locally while fresh-DB tests fail with
+"column does not exist". Always add the journal entry (next `idx`, matching `tag`) in the same edit.

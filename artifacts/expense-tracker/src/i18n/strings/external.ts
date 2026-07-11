@@ -202,6 +202,23 @@ export const externalLo = {
   totalCashHint: "ເງິນສົດທັງໝົດທີ່ນຳໄປ (ທຽບເທົ່າ ₭)",
   totalCashDisplay: "ເງິນທີ່ເອົາໄປ",
 
+  // Credit card funding
+  creditCardToggle: "ມີບັດເຄຣດິດ",
+  creditLimitLabel: "ວົງເງິນບັດເຄຣດິດ",
+  creditLimitHint: "ວົງເງິນທີ່ໃຊ້ໄດ້ຂອງບັດເຄຣດິດ (ທຽບເທົ່າ ₭)",
+  creditLimitDisplay: "ວົງເງິນບັດເຄຣດິດ",
+  removeCreditCard: "ເອົາບັດເຄຣດິດອອກ",
+
+  // Payment method (expense modal)
+  paymentMethodLabel: "ຊຳລະດ້ວຍ",
+  payCash: "ເງິນສົດ",
+  payCredit: "ບັດເຄຣດິດ",
+
+  // Funding-source split balances (detail page)
+  fundingSplitTitle: "ຍອດຄົງເຫຼືອຕາມແຫຼ່ງເງິນ",
+  fundingSpent: (amount: string) => `ໃຊ້ໄປ: ${amount}`,
+  fundingRemaining: (amount: string) => `ເຫຼືອ: ${amount}`,
+
   // Time-of-day slots
   slotLabel: "ຊ່ວງເວລາ",
   slotMorning: "ເຊົ້າ",
@@ -500,6 +517,23 @@ export const externalEn: ExternalStrings = {
   totalCashPlaceholder: "0",
   totalCashHint: "Total cash you're bringing (Kip ₭ equivalent)",
   totalCashDisplay: "Cash brought",
+
+  // Credit card funding
+  creditCardToggle: "I have a credit card",
+  creditLimitLabel: "Credit card limit",
+  creditLimitHint: "Spending limit available on the credit card (Kip ₭ equivalent)",
+  creditLimitDisplay: "Credit card limit",
+  removeCreditCard: "Remove credit card",
+
+  // Payment method (expense modal)
+  paymentMethodLabel: "Paid with",
+  payCash: "Cash",
+  payCredit: "Credit card",
+
+  // Funding-source split balances (detail page)
+  fundingSplitTitle: "Balance by funding source",
+  fundingSpent: (amount: string) => `Spent: ${amount}`,
+  fundingRemaining: (amount: string) => `Left: ${amount}`,
 
   // Time-of-day slots
   slotLabel: "Time of day",
