@@ -48,6 +48,21 @@ function fmtAmount(n: number): string {
   return n.toLocaleString("en", { maximumFractionDigits: 2 });
 }
 
+/**
+ * When a 422 means "this exchange is the only rate source for a currency that
+ * still has expenses" (code EXCHANGE_RATE_IN_USE), return the affected
+ * currencies as a display string; otherwise null.
+ */
+function rateInUseCurrencies(err: ApiError): string | null {
+  const data = err.data as
+    | { code?: string; currencies?: string[] }
+    | null;
+  if (data?.code !== "EXCHANGE_RATE_IN_USE") return null;
+  return Array.isArray(data.currencies) && data.currencies.length > 0
+    ? data.currencies.join(", ")
+    : "?";
+}
+
 /** Derived rate shown as "1 FROM = X TO", rounded to a readable precision. */
 function fmtRate(rate: number): string {
   if (!(rate > 0) || !Number.isFinite(rate)) return "—";
@@ -207,12 +222,17 @@ export default function ExternalExchangeCard({
       setFormOpen(false);
       setEditing(null);
     } catch (err) {
-      // 422 = the from-currency has no usable LAK rate, so the exchange's kip
-      // value (and the derived rate chain) cannot be computed.
+      // 422 with EXCHANGE_RATE_IN_USE = the edit would strand expenses in a
+      // currency whose only rate source is this exchange; other 422s = the
+      // from-currency has no usable LAK rate, so the exchange's kip value
+      // (and the derived rate chain) cannot be computed.
       if (err instanceof ApiError && err.status === 422) {
+        const strand = rateInUseCurrencies(err);
         toast({
           variant: "destructive",
-          title: t.external.exchangeNoRateFrom(fromCurrency),
+          title: strand
+            ? t.external.exchangeRateInUse(strand)
+            : t.external.exchangeNoRateFrom(fromCurrency),
         });
       } else {
         toast({ variant: "destructive", title: t.external.exchangeSaveFail });
@@ -225,8 +245,19 @@ export default function ExternalExchangeCard({
     try {
       await deleteExchange.mutateAsync({ exchangeId: id });
       await refresh();
-    } catch {
-      toast({ variant: "destructive", title: t.external.exchangeDeleteFail });
+    } catch (err) {
+      // 422 = deleting would strand expenses recorded in a currency whose
+      // only rate source is this exchange.
+      const strand =
+        err instanceof ApiError && err.status === 422
+          ? rateInUseCurrencies(err)
+          : null;
+      toast({
+        variant: "destructive",
+        title: strand
+          ? t.external.exchangeRateInUse(strand)
+          : t.external.exchangeDeleteFail,
+      });
     }
   }
 

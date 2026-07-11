@@ -21,6 +21,10 @@
  *  - summary.cashBalances = cash brought − given + received − cash spend;
  *    CREDIT_CARD spend does not reduce cash.
  *  - Edit cannot let an exchange justify its own from-currency rate (422).
+ *  - Deleting or re-pointing an exchange that is the ONLY rate source for a
+ *    currency with existing (non-deleted) expenses is blocked (422 with
+ *    code EXCHANGE_RATE_IN_USE), including chained losses; soft-deleted
+ *    expenses and configured-rate currencies don't block.
  *  - Access control mirrors expenses: stranger 404 (no existence leak),
  *    VIEW-only collaborator 403, EDIT collaborator allowed; PATCH/DELETE 404
  *    on a missing exchange id.
@@ -374,6 +378,7 @@ vi.mock("@workspace/db", () => {
       "activityId",
       "expenseDate",
       "deletedAt",
+      "currency",
     ]),
     attachmentsTable: makeTable("attachmentsTable", [
       "id",
@@ -798,6 +803,172 @@ describe("external cash exchanges", () => {
       const res = await request(app).delete(`/api/external/exchanges/${x.id}`);
       expect(res.status).toBe(403);
       expect(state.store.externalExchangesTable).toHaveLength(1);
+    });
+  });
+
+  // ----- Stranded-currency guard (EXCHANGE_RATE_IN_USE) -----------------------
+
+  describe("stranding guard: mutations can't remove a currency's only rate source", () => {
+    function seedExpense(row: Row) {
+      state.store.dailyExpensesTable.push({
+        id: (state.seq.dailyExpensesTable =
+          (state.seq.dailyExpensesTable ?? 0) + 1),
+        tripId: TRIP_ID,
+        activityId: null,
+        expenseDate: "2026-03-02",
+        deletedAt: null,
+        category: "Food",
+        description: "Lunch",
+        amountPaid: 100,
+        exchangeRate: 588,
+        amountLak: 58800,
+        paymentMethod: "CASH",
+        recordedBy: null,
+        recordedByUserId: null,
+        ...row,
+      });
+    }
+
+    it("blocks DELETE when expenses exist in the exchanged currency (422)", async () => {
+      const x = seedExchange({
+        fromCurrency: "USD",
+        amountGiven: 100,
+        toCurrency: "THB",
+        amountReceived: 3500,
+      });
+      seedExpense({ currency: "THB" });
+      const res = await request(app).delete(`/api/external/exchanges/${x.id}`);
+      expect(res.status).toBe(422);
+      expect(res.body.code).toBe("EXCHANGE_RATE_IN_USE");
+      expect(res.body.currencies).toEqual(["THB"]);
+      expect(res.body.error).toContain("THB");
+      expect(state.store.externalExchangesTable).toHaveLength(1);
+    });
+
+    it("allows DELETE when the only expenses in that currency are soft-deleted", async () => {
+      const x = seedExchange({
+        fromCurrency: "USD",
+        amountGiven: 100,
+        toCurrency: "THB",
+        amountReceived: 3500,
+      });
+      seedExpense({
+        currency: "THB",
+        deletedAt: new Date("2026-03-04T00:00:00Z"),
+      });
+      const res = await request(app).delete(`/api/external/exchanges/${x.id}`);
+      expect(res.status).toBe(200);
+      expect(state.store.externalExchangesTable).toHaveLength(0);
+    });
+
+    it("allows DELETE when the currency still has a configured rate", async () => {
+      // THB is in the plan's configured exchangeRates, so the derived rate
+      // disappearing still leaves a usable (configured) rate.
+      state.store.tripsTable[0].exchangeRates = [
+        { currency: "USD", rate: 20000 },
+        { currency: "THB", rate: 600 },
+      ];
+      const x = seedExchange({
+        fromCurrency: "USD",
+        amountGiven: 100,
+        toCurrency: "THB",
+        amountReceived: 3500,
+      });
+      seedExpense({ currency: "THB" });
+      const res = await request(app).delete(`/api/external/exchanges/${x.id}`);
+      expect(res.status).toBe(200);
+      expect(state.store.externalExchangesTable).toHaveLength(0);
+    });
+
+    it("allows DELETE when another exchange still provides the rate", async () => {
+      const x = seedExchange({
+        fromCurrency: "USD",
+        amountGiven: 100,
+        toCurrency: "THB",
+        amountReceived: 3500,
+      });
+      seedExchange({
+        fromCurrency: "USD",
+        amountGiven: 50,
+        toCurrency: "THB",
+        amountReceived: 1700,
+      });
+      seedExpense({ currency: "THB" });
+      const res = await request(app).delete(`/api/external/exchanges/${x.id}`);
+      expect(res.status).toBe(200);
+      expect(state.store.externalExchangesTable).toHaveLength(1);
+    });
+
+    it("blocks DELETE on a chained loss (USD→THB removal strands VND expenses)", async () => {
+      const first = seedExchange({
+        fromCurrency: "USD",
+        amountGiven: 100,
+        toCurrency: "THB",
+        amountReceived: 3500,
+      });
+      seedExchange({
+        fromCurrency: "THB",
+        amountGiven: 1000,
+        toCurrency: "VND",
+        amountReceived: 750000,
+      });
+      seedExpense({ currency: "VND" });
+      const res = await request(app).delete(
+        `/api/external/exchanges/${first.id}`,
+      );
+      expect(res.status).toBe(422);
+      expect(res.body.code).toBe("EXCHANGE_RATE_IN_USE");
+      expect(res.body.currencies).toEqual(["VND"]);
+      expect(state.store.externalExchangesTable).toHaveLength(2);
+    });
+
+    it("blocks PATCH that re-points the only rate source away from a spent currency", async () => {
+      const x = seedExchange({
+        fromCurrency: "USD",
+        amountGiven: 100,
+        toCurrency: "THB",
+        amountReceived: 3500,
+      });
+      seedExpense({ currency: "THB" });
+      const res = await request(app)
+        .patch(`/api/external/exchanges/${x.id}`)
+        .send({ toCurrency: "VND", amountReceived: 750000 });
+      expect(res.status).toBe(422);
+      expect(res.body.code).toBe("EXCHANGE_RATE_IN_USE");
+      expect(res.body.currencies).toEqual(["THB"]);
+      expect(state.store.externalExchangesTable[0].toCurrency).toBe("THB");
+    });
+
+    it("allows PATCH that only fixes the amounts (rate stays usable)", async () => {
+      const x = seedExchange({
+        fromCurrency: "USD",
+        amountGiven: 100,
+        toCurrency: "THB",
+        amountReceived: 3500,
+      });
+      seedExpense({ currency: "THB" });
+      const res = await request(app)
+        .patch(`/api/external/exchanges/${x.id}`)
+        .send({ amountGiven: 110, amountReceived: 3850 });
+      expect(res.status).toBe(200);
+      expect(state.store.externalExchangesTable[0]).toMatchObject({
+        amountGiven: 110,
+        amountReceived: 3850,
+      });
+    });
+
+    it("allows DELETE when expenses exist only in unaffected currencies", async () => {
+      const x = seedExchange({
+        fromCurrency: "USD",
+        amountGiven: 100,
+        toCurrency: "THB",
+        amountReceived: 3500,
+      });
+      seedExpense({ currency: "USD" });
+      seedExpense({ currency: "LAK" });
+      const res = await request(app).delete(`/api/external/exchanges/${x.id}`);
+      expect(res.status).toBe(200);
+      expect(state.store.externalExchangesTable).toHaveLength(0);
     });
   });
 

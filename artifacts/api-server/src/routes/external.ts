@@ -251,6 +251,45 @@ function computeEffectiveRates(
   }));
 }
 
+/**
+ * Currencies that would lose their usable effective rate if the trip's
+ * exchange set changed from `before` to `after`, restricted to currencies
+ * that still have non-deleted expenses recorded in them. Editing or deleting
+ * an exchange that is the only rate source for such a currency would strand
+ * those expenses — their kip totals would silently fall back — so callers
+ * block the mutation (422) when this returns a non-empty list. Chained losses
+ * are covered too: removing USD→THB also kills a THB→VND derived rate, so VND
+ * expenses count as stranded.
+ */
+async function strandedExpenseCurrencies(
+  trip: typeof tripsTable.$inferSelect,
+  before: ExchangeRow[],
+  after: ExchangeRow[],
+): Promise<string[]> {
+  const configured = (trip.exchangeRates ?? []) as ExchangeRate[];
+  const ratesBefore = computeEffectiveRates(configured, before);
+  const ratesAfter = computeEffectiveRates(configured, after);
+  const usableAfter = new Set(
+    ratesAfter.filter((r) => r.rate > 0).map((r) => r.currency),
+  );
+  const lost = ratesBefore
+    .filter((r) => r.rate > 0 && !usableAfter.has(r.currency))
+    .map((r) => r.currency)
+    .filter((c) => c !== "LAK");
+  if (lost.length === 0) return [];
+  const rows = await db
+    .select({ currency: dailyExpensesTable.currency })
+    .from(dailyExpensesTable)
+    .where(
+      and(
+        eq(dailyExpensesTable.tripId, trip.id),
+        isNull(dailyExpensesTable.deletedAt),
+        inArray(dailyExpensesTable.currency, lost),
+      ),
+    );
+  return Array.from(new Set(rows.map((r) => r.currency).filter(Boolean))).sort() as string[];
+}
+
 /** Load a trip's exchanges (oldest first) and compute its effective rates. */
 async function effectiveRatesForTrip(
   trip: typeof tripsTable.$inferSelect,
@@ -1717,17 +1756,19 @@ router.patch(
       return;
     }
 
+    const all = await db
+      .select()
+      .from(externalExchangesTable)
+      .where(eq(externalExchangesTable.tripId, trip.id))
+      .orderBy(asc(externalExchangesTable.id));
+    const others = all.filter((x) => x.id !== existing.id);
+
     // Validate the from-currency against rates derived WITHOUT this row —
     // an exchange must never justify its own from-currency's rate.
     if (fromCurrency !== "LAK") {
-      const others = await db
-        .select()
-        .from(externalExchangesTable)
-        .where(eq(externalExchangesTable.tripId, trip.id))
-        .orderBy(asc(externalExchangesTable.id));
       const rates = computeEffectiveRates(
         (trip.exchangeRates ?? []) as ExchangeRate[],
-        others.filter((x) => x.id !== existing.id),
+        others,
       );
       if (!rates.some((r) => r.currency === fromCurrency && r.rate > 0)) {
         res.status(422).json({
@@ -1735,6 +1776,29 @@ router.patch(
         });
         return;
       }
+    }
+
+    // The edit must not strand expenses recorded in a currency whose only
+    // rate source is this exchange (e.g. re-pointing the only USD→THB
+    // exchange to VND while THB expenses exist).
+    const updated: ExchangeRow = {
+      ...existing,
+      fromCurrency,
+      toCurrency,
+      amountGiven: body.data.amountGiven ?? existing.amountGiven,
+      amountReceived: body.data.amountReceived ?? existing.amountReceived,
+    };
+    const stranded = await strandedExpenseCurrencies(trip, all, [
+      ...others,
+      updated,
+    ]);
+    if (stranded.length > 0) {
+      res.status(422).json({
+        error: `Cannot change this exchange: expenses are recorded in ${stranded.join(", ")} and rely on it for their rate. Edit or re-map those expenses first.`,
+        code: "EXCHANGE_RATE_IN_USE",
+        currencies: stranded,
+      });
+      return;
     }
 
     await db
@@ -1787,6 +1851,29 @@ router.delete(
       "Exchange not found",
     );
     if (!trip) return;
+
+    // Block the delete when this exchange is the only rate source for a
+    // currency that still has expenses recorded in it — removing it would
+    // strand those expenses without a usable rate and their kip totals would
+    // silently fall back.
+    const all = await db
+      .select()
+      .from(externalExchangesTable)
+      .where(eq(externalExchangesTable.tripId, trip.id))
+      .orderBy(asc(externalExchangesTable.id));
+    const stranded = await strandedExpenseCurrencies(
+      trip,
+      all,
+      all.filter((x) => x.id !== existing.id),
+    );
+    if (stranded.length > 0) {
+      res.status(422).json({
+        error: `Cannot delete this exchange: expenses are recorded in ${stranded.join(", ")} and rely on it for their rate. Edit or re-map those expenses first.`,
+        code: "EXCHANGE_RATE_IN_USE",
+        currencies: stranded,
+      });
+      return;
+    }
 
     await db
       .delete(externalExchangesTable)

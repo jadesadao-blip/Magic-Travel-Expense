@@ -237,6 +237,8 @@ export const externalLo = {
   exchangeInvalidAmounts: "ກະລຸນາໃສ່ຈຳນວນເງິນທັງສອງຝັ່ງ (ຫຼາຍກວ່າ 0)",
   exchangeNoRateFrom: (currency: string) =>
     `ບໍ່ສາມາດຄິດໄລ່ອັດຕາຂອງ ${currency} — ກະລຸນາຕັ້ງອັດຕາກ່ອນ`,
+  exchangeRateInUse: (currencies: string) =>
+    `ຍັງມີລາຍຈ່າຍໃນສະກຸນເງິນ ${currencies} ທີ່ອາໄສອັດຕາຈາກການແລກປ່ຽນນີ້ — ກະລຸນາແກ້ໄຂລາຍຈ່າຍເຫຼົ່ານັ້ນກ່ອນ`,
   cashBalancesTitle: "ເງິນສົດຄົງເຫຼືອ",
 
   // Time-of-day slots
@@ -572,6 +574,8 @@ export const externalEn: ExternalStrings = {
   exchangeInvalidAmounts: "Enter both amounts (greater than 0)",
   exchangeNoRateFrom: (currency: string) =>
     `No usable rate for ${currency} — set a rate first`,
+  exchangeRateInUse: (currencies: string) =>
+    `Expenses recorded in ${currencies} rely on this exchange for their rate — edit those expenses first`,
   cashBalancesTitle: "Cash on hand",
 
   // Time-of-day slots

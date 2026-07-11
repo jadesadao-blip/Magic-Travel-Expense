@@ -57,6 +57,21 @@ function fmtRate(rate: number): string {
 }
 
 /**
+ * When a 422 means "this exchange is the only rate source for a currency that
+ * still has expenses" (code EXCHANGE_RATE_IN_USE), return the affected
+ * currencies as a display string; otherwise null.
+ */
+function rateInUseCurrencies(err: ApiError): string | null {
+  const data = err.data as
+    | { code?: string; currencies?: string[] }
+    | null;
+  if (data?.code !== "EXCHANGE_RATE_IN_USE") return null;
+  return Array.isArray(data.currencies) && data.currencies.length > 0
+    ? data.currencies.join(", ")
+    : "?";
+}
+
+/**
  * Cash exchange card for external plans (mobile): per-currency cash balances,
  * the list of recorded exchanges, and a minimal add/edit form (from, given,
  * to, received — the rate is always derived, never typed).
@@ -210,10 +225,17 @@ export function ExternalExchangeCard({
       setFormOpen(false);
       setEditing(null);
     } catch (err) {
-      // 422 = the from-currency has no usable LAK rate, so the exchange's kip
-      // value (and the derived rate chain) cannot be computed.
+      // 422 with EXCHANGE_RATE_IN_USE = the edit would strand expenses in a
+      // currency whose only rate source is this exchange; other 422s = the
+      // from-currency has no usable LAK rate, so the exchange's kip value
+      // (and the derived rate chain) cannot be computed.
       if (err instanceof ApiError && err.status === 422) {
-        showAlert(t.exchangeNoRateFrom(fromCurrency));
+        const strand = rateInUseCurrencies(err);
+        showAlert(
+          strand
+            ? t.exchangeRateInUse(strand)
+            : t.exchangeNoRateFrom(fromCurrency),
+        );
       } else {
         showAlert(t.exchangeSaveFail);
       }
@@ -225,8 +247,14 @@ export function ExternalExchangeCard({
       try {
         await deleteExchange({ exchangeId: id });
         await refresh();
-      } catch {
-        showAlert(t.exchangeDeleteFail);
+      } catch (err) {
+        // 422 = deleting would strand expenses recorded in a currency whose
+        // only rate source is this exchange.
+        const strand =
+          err instanceof ApiError && err.status === 422
+            ? rateInUseCurrencies(err)
+            : null;
+        showAlert(strand ? t.exchangeRateInUse(strand) : t.exchangeDeleteFail);
       }
     });
   }
