@@ -59,10 +59,12 @@ function ensureSpace(ctx: DrawCtx, needed: number): void {
 }
 
 // Helvetica / HelveticaBold are StandardFonts using WinAnsi encoding, which
-// THROWS on any code point outside Latin-1 (e.g. the Lao Unicode block). Detect
-// any such character so those strings can fall back to the embedded Noto Sans
-// Lao font (ctx.font), which covers Latin + Lao and never throws on Lao glyphs.
-const NON_LATIN1 = /[^\u0000-\u00FF]/;
+// THROWS on any code point outside Latin-1 (e.g. the Lao Unicode block). Match
+// any character at or above U+0100 (i.e. beyond Latin-1) so those strings can
+// fall back to the embedded Noto Sans Lao font (ctx.font), which covers Latin +
+// Lao and never throws on Lao glyphs. Surrogates (astral chars) are ≥ U+D800 so
+// they are included too.
+const NON_LATIN1 = /[\u0100-\uFFFF]/;
 
 // Returns a font guaranteed to encode `text`. If `preferred` is the WinAnsi bold
 // font and the text contains non-Latin-1 characters, fall back to the Lao-capable
