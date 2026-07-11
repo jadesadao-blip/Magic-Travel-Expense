@@ -40,6 +40,10 @@ import { DESTINATION_LIST } from "../src/constants/destinations";
  *     expense form's payload
  *   ✓ expense currency picker offers a currency available only via exchange
  *   ✓ cash-balance chips update again after spending in the exchanged currency
+ *   ✓ editing an exchange (pencil) → row amounts + derived rate update and
+ *     balances recompute after the PATCH invalidation
+ *   ✓ deleting an exchange (trash + confirm) → row disappears, balances
+ *     revert, and the exchange-only currency leaves the expense picker
  */
 
 const EMPLOYEE_EMAIL = "magic.employee@example.com";
@@ -283,6 +287,52 @@ async function setupMocks(
     });
   });
 
+  // Edit / delete a recorded exchange. The card invalidates the trip query
+  // after either mutation, so the follow-up GET re-derives effective rates
+  // and cash balances from the mutated state — exactly like the server.
+  await page.route("**/api/external/exchanges/*", (route) => {
+    const method = route.request().method();
+    const id = Number(route.request().url().split("/").pop());
+    if (method === "PATCH") {
+      const body = JSON.parse(route.request().postData() ?? "{}") as Partial<{
+        fromCurrency: string;
+        amountGiven: number;
+        toCurrency: string;
+        amountReceived: number;
+      }>;
+      const x = state.exchanges.find((e) => e.id === id);
+      if (!x) {
+        route.fulfill({
+          status: 404,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "Exchange not found" }),
+        });
+        return;
+      }
+      x.fromCurrency = body.fromCurrency ?? x.fromCurrency;
+      x.toCurrency = body.toCurrency ?? x.toCurrency;
+      x.amountGiven = body.amountGiven ?? x.amountGiven;
+      x.amountReceived = body.amountReceived ?? x.amountReceived;
+      x.rate = x.amountGiven > 0 ? x.amountReceived / x.amountGiven : 0;
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ success: true }),
+      });
+      return;
+    }
+    if (method === "DELETE") {
+      state.exchanges = state.exchanges.filter((e) => e.id !== id);
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ success: true }),
+      });
+      return;
+    }
+    route.continue();
+  });
+
   // Record an expense: append to state and remember the raw payload so tests
   // can assert which exchangeRate the form actually applied.
   await page.route(`**/api/external/trips/${TRIP_ID}/expenses`, (route) => {
@@ -454,5 +504,93 @@ test.describe("External trip: cash exchange flow (web)", () => {
     await expect(page.getByRole("option", { name: /THB/ })).toBeVisible();
     await expect(page.getByRole("option", { name: /USD/ })).toBeVisible();
     await expect(page.getByRole("option", { name: /LAK/ })).toBeVisible();
+  });
+
+  test("editing an exchange updates the row, derived rate, and cash balances", async ({
+    page,
+  }) => {
+    // Seeded: 100 USD → 3,500 THB (rate 35). Edit to 200 USD → 7,400 THB
+    // (rate 37) and confirm the row, its derived rate, and the balance chips
+    // all reflect the PATCHed amounts after the query invalidation.
+    await setupMocks(page, [{ currency: "USD", rate: 20_000 }], seedExchange);
+    await openDetailPage(page);
+
+    const row = page.getByTestId("row-exchange-501");
+    await expect(row).toBeVisible();
+    await expect(page.getByTestId("balance-USD")).toContainText("900");
+    await expect(page.getByTestId("balance-THB")).toContainText("3,500");
+
+    // Pencil → the form opens pre-filled with the exchange's current values.
+    await page.getByTestId("button-edit-exchange-501").click();
+    await expect(page.getByTestId("form-exchange")).toBeVisible();
+    await expect(page.getByTestId("select-exchange-from")).toContainText("USD");
+    await expect(page.getByTestId("select-exchange-to")).toContainText("THB");
+    await expect(page.getByTestId("input-exchange-given")).toHaveValue("100");
+    await expect(page.getByTestId("input-exchange-received")).toHaveValue(
+      "3,500",
+    );
+
+    // Change both amounts; the live derived-rate line tracks the new values.
+    await page.getByTestId("input-exchange-given").fill("200");
+    await page.getByTestId("input-exchange-received").fill("7400");
+    await expect(page.getByTestId("text-exchange-derived-rate")).toHaveText(
+      t.external.exchangeDerivedRate("USD", "THB", "37"),
+    );
+
+    // Save → PATCH → invalidation → refetch returns the mutated state.
+    await page.getByTestId("button-save-exchange").click();
+    await expect(page.getByTestId("form-exchange")).not.toBeVisible({
+      timeout: 10_000,
+    });
+
+    // Row and its derived rate update in place (same id, new amounts).
+    await expect(row).toContainText("200 USD", { timeout: 10_000 });
+    await expect(row).toContainText("7,400 THB");
+    await expect(page.getByTestId("exchange-rate-501")).toHaveText(
+      t.external.exchangeDerivedRate("USD", "THB", "37"),
+    );
+
+    // Balances recompute: USD 1,000 − 200 = 800; THB = 7,400.
+    await expect(page.getByTestId("balance-USD")).toContainText("800", {
+      timeout: 10_000,
+    });
+    await expect(page.getByTestId("balance-THB")).toContainText("7,400");
+  });
+
+  test("deleting an exchange removes the row, reverts balances, and drops the exchange-only currency from the expense picker", async ({
+    page,
+  }) => {
+    // No configured THB rate — THB exists ONLY through the seeded exchange,
+    // so deleting it must also remove THB from the expense currency picker.
+    await setupMocks(page, [{ currency: "USD", rate: 20_000 }], seedExchange);
+    await openDetailPage(page);
+
+    const row = page.getByTestId("row-exchange-501");
+    await expect(row).toBeVisible();
+    await expect(page.getByTestId("balance-USD")).toContainText("900");
+    await expect(page.getByTestId("balance-THB")).toContainText("3,500");
+
+    // Trash → window.confirm dialog → accept.
+    page.once("dialog", (dialog) => {
+      expect(dialog.message()).toBe(t.external.exchangeDeleteConfirm);
+      dialog.accept();
+    });
+    await page.getByTestId("button-delete-exchange-501").click();
+
+    // Row disappears and balances revert to the brought cash only.
+    await expect(row).not.toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(t.external.exchangeNoExchanges)).toBeVisible();
+    await expect(page.getByTestId("balance-USD")).toContainText("1,000", {
+      timeout: 10_000,
+    });
+    await expect(page.getByTestId("balance-THB")).not.toBeVisible();
+
+    // THB had no configured rate, so with the exchange gone it must leave
+    // the expense currency picker entirely.
+    await page.getByTestId("button-add-external-expense").click();
+    await expect(page.getByTestId("select-external-currency")).toBeVisible();
+    await page.getByTestId("select-external-currency").click();
+    await expect(page.getByRole("option", { name: /USD/ })).toBeVisible();
+    await expect(page.getByRole("option", { name: /THB/ })).not.toBeVisible();
   });
 });
