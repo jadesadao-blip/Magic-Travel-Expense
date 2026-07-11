@@ -136,6 +136,7 @@ export const UpdateExternalTripBody = zod.object({
   exchangeRates: zod.array(ExternalExchangeRate).optional(),
   totalCash: zod.number().nonnegative().finite().nullish(),
   tripName: zod.string().min(1).optional(),
+  destination: zod.string().nullish(),
   startDate: zod.string().optional(),
   endDate: zod.string().optional(),
 });

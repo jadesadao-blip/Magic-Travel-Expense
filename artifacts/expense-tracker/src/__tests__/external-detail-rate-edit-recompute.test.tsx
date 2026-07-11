@@ -53,6 +53,25 @@ vi.mock("lucide-react", () => ({
   Users: () => null,
   Eye: () => null,
   MoreVertical: () => null,
+  ChevronDown: () => null,
+  ChevronUp: () => null,
+}));
+
+// ── Select: lightweight stub (radix Select is unnecessary here) ───────────────
+
+vi.mock("@/components/ui/select", () => ({
+  Select: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
+  SelectTrigger: ({
+    children,
+    ...props
+  }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
+    <button type="button" {...props}>{children}</button>
+  ),
+  SelectValue: ({ children }: { children?: React.ReactNode }) => (
+    <span>{children}</span>
+  ),
+  SelectContent: () => null,
+  SelectItem: () => null,
 }));
 
 vi.mock("@/components/ui/dialog", () => ({
@@ -64,7 +83,6 @@ vi.mock("@/components/ui/dialog", () => ({
     <p>{children}</p>
   ),
   DialogTitle: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
-  DialogDescription: ({ children }: { children: React.ReactNode }) => <p>{children}</p>,
   DialogFooter: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 
@@ -183,11 +201,12 @@ describe("ExternalTripDetail — foreign display recomputes when the base rate i
     expect(screen.getByTestId("text-planned-total-kip").textContent).toContain("52,800,000");
 
     // Traveler edits the USD base rate 16,500 → 13,200 mid-trip.
-    fireEvent.click(screen.getByTestId("button-edit-exchange-rates"));
+    fireEvent.click(screen.getByTestId("button-edit-trip"));
+    fireEvent.click(screen.getByTestId("button-edit-plan"));
     fireEvent.change(screen.getByTestId("input-rate-USD"), {
       target: { value: "13200" },
     });
-    fireEvent.click(screen.getByTestId("button-save-rates"));
+    fireEvent.click(screen.getByTestId("button-save-plan"));
 
     await waitFor(() => {
       expect(mockUpdateTrip).toHaveBeenCalled();
@@ -210,11 +229,12 @@ describe("ExternalTripDetail — foreign display recomputes when the base rate i
 
     const kipBefore = screen.getByTestId("text-planned-total-kip").textContent;
 
-    fireEvent.click(screen.getByTestId("button-edit-exchange-rates"));
+    fireEvent.click(screen.getByTestId("button-edit-trip"));
+    fireEvent.click(screen.getByTestId("button-edit-plan"));
     fireEvent.change(screen.getByTestId("input-rate-USD"), {
       target: { value: "10000" },
     });
-    fireEvent.click(screen.getByTestId("button-save-rates"));
+    fireEvent.click(screen.getByTestId("button-save-plan"));
 
     // 52,800,000 / 10,000 = 5,280 USD
     await waitFor(() => {

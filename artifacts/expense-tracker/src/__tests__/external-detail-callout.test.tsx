@@ -40,6 +40,25 @@ vi.mock("lucide-react", () => ({
   Users: () => null,
   Eye: () => null,
   MoreVertical: () => null,
+  ChevronDown: () => null,
+  ChevronUp: () => null,
+}));
+
+// ── Select: lightweight stub (radix Select is unnecessary here) ───────────────
+
+vi.mock("@/components/ui/select", () => ({
+  Select: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
+  SelectTrigger: ({
+    children,
+    ...props
+  }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
+    <button type="button" {...props}>{children}</button>
+  ),
+  SelectValue: ({ children }: { children?: React.ReactNode }) => (
+    <span>{children}</span>
+  ),
+  SelectContent: () => null,
+  SelectItem: () => null,
 }));
 
 // ── Dialog: simple pass-through so content renders inline (no portal) ─────────
@@ -69,9 +88,6 @@ vi.mock("@/components/ui/dialog", () => ({
   DialogTitle: ({ children }: { children: React.ReactNode }) => (
     <h2>{children}</h2>
   ),
-  DialogDescription: ({ children }: { children: React.ReactNode }) => (
-    <p>{children}</p>
-  ),
   DialogFooter: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
@@ -88,6 +104,7 @@ vi.mock("@/components/ui/input", () => ({
 // ── ExternalExpenseModal: not needed for this test ────────────────────────────
 
 vi.mock("@/components/ExternalExpenseModal", () => ({ default: () => null }));
+vi.mock("@/components/ExternalShareDialog", () => ({ default: () => null }));
 
 // ── Toast: stub ───────────────────────────────────────────────────────────────
 
@@ -125,6 +142,8 @@ function makeTripData(expenses: Array<{ id: number; currency: string }>) {
         { currency: "USD", rate: 20_000 },
         { currency: "THB", rate: 580 },
       ],
+      permission: "OWNER",
+      isOwner: true,
     },
     activities: [],
     expenses: expenses.map((e) => ({
@@ -192,8 +211,8 @@ function renderDetail() {
 }
 
 function openRatesDialog() {
-  const btn = screen.getByTestId("button-edit-exchange-rates");
-  fireEvent.click(btn);
+  fireEvent.click(screen.getByTestId("button-edit-trip"));
+  fireEvent.click(screen.getByTestId("button-edit-plan"));
 }
 
 // ── tests ─────────────────────────────────────────────────────────────────────

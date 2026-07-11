@@ -762,13 +762,17 @@ router.patch(
       return;
     }
 
-    // Editable fields: rate table, total cash, trip name, and travel dates.
-    // Already-recorded expenses keep their frozen exchangeRate/amountLak (no
-    // restatement); new rates apply solely to expenses recorded afterwards.
+    // Editable fields: rate table, total cash, trip name, destination, and
+    // travel dates. Already-recorded expenses keep their frozen
+    // exchangeRate/amountLak (no restatement); new rates apply solely to
+    // expenses recorded afterwards. Changing the destination intentionally
+    // does NOT regenerate the trip/project code — the code is frozen at
+    // creation time.
     const tripUpdates: {
       exchangeRates?: typeof body.data.exchangeRates;
       totalCash?: number | null;
       tripName?: string;
+      destination?: string | null;
       startDate?: string;
       endDate?: string;
     } = {};
@@ -778,6 +782,8 @@ router.patch(
       tripUpdates.totalCash = body.data.totalCash ?? null;
     if (body.data.tripName !== undefined)
       tripUpdates.tripName = body.data.tripName;
+    if (body.data.destination !== undefined)
+      tripUpdates.destination = body.data.destination ?? null;
     if (newStart !== undefined)
       tripUpdates.startDate = toDateOnly(newStart);
     if (newEnd !== undefined)

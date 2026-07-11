@@ -42,6 +42,28 @@ vi.mock("lucide-react", () => ({
   FileText: () => null,
   ImageIcon: () => null,
   RefreshCw: () => null,
+  Users: () => null,
+  Eye: () => null,
+  MoreVertical: () => null,
+  ChevronDown: () => null,
+  ChevronUp: () => null,
+}));
+
+// ── Select: lightweight stub (radix Select is unnecessary here) ───────────────
+
+vi.mock("@/components/ui/select", () => ({
+  Select: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
+  SelectTrigger: ({
+    children,
+    ...props
+  }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
+    <button type="button" {...props}>{children}</button>
+  ),
+  SelectValue: ({ children }: { children?: React.ReactNode }) => (
+    <span>{children}</span>
+  ),
+  SelectContent: () => null,
+  SelectItem: () => null,
 }));
 
 // ── Dialog: pass-through so content renders inline (no portal) ────────────────
@@ -67,9 +89,6 @@ vi.mock("@/components/ui/dialog", () => ({
   DialogTitle: ({ children }: { children: React.ReactNode }) => (
     <h2>{children}</h2>
   ),
-  DialogDescription: ({ children }: { children: React.ReactNode }) => (
-    <p>{children}</p>
-  ),
   DialogFooter: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
@@ -93,6 +112,8 @@ vi.mock("@/components/ExternalExpenseModal", () => ({
     return null;
   },
 }));
+
+vi.mock("@/components/ExternalShareDialog", () => ({ default: () => null }));
 
 // ── Toast: stub ───────────────────────────────────────────────────────────────
 
@@ -150,6 +171,8 @@ function currentTripData() {
       endDate: "2026-05-05",
       baseCurrency: "LAK",
       exchangeRates: tripStore.exchangeRates,
+      permission: "OWNER",
+      isOwner: true,
     },
     activities: [],
     expenses: [],
@@ -233,13 +256,15 @@ describe("ExternalTripDetail — refreshed rates reach ExternalExpenseModal", ()
       20_000,
     );
 
-    // Open the rate editor and bump USD 20,000 → 21,500.
-    fireEvent.click(screen.getByTestId("button-edit-exchange-rates"));
+    // Open the edit-plan dialog (header Edit → chooser → Edit plan) and bump
+    // USD 20,000 → 21,500.
+    fireEvent.click(screen.getByTestId("button-edit-trip"));
+    fireEvent.click(screen.getByTestId("button-edit-plan"));
     const usdInput = screen.getByDisplayValue("20000");
     fireEvent.change(usdInput, { target: { value: "21500" } });
 
     // Save — persists to the store and invalidates (re-render with fresh data).
-    fireEvent.click(screen.getByTestId("button-save-rates"));
+    fireEvent.click(screen.getByTestId("button-save-plan"));
 
     await waitFor(() => {
       expect(mockUpdateTrip).toHaveBeenCalled();
@@ -257,7 +282,8 @@ describe("ExternalTripDetail — refreshed rates reach ExternalExpenseModal", ()
   it("hands a newly added currency to the modal after a save", async () => {
     render(<ExternalTripDetail />);
 
-    fireEvent.click(screen.getByTestId("button-edit-exchange-rates"));
+    fireEvent.click(screen.getByTestId("button-edit-trip"));
+    fireEvent.click(screen.getByTestId("button-edit-plan"));
 
     fireEvent.change(screen.getByTestId("input-new-rate-currency"), {
       target: { value: "EUR" },
@@ -267,7 +293,7 @@ describe("ExternalTripDetail — refreshed rates reach ExternalExpenseModal", ()
     });
     fireEvent.click(screen.getByTestId("button-add-rate"));
 
-    fireEvent.click(screen.getByTestId("button-save-rates"));
+    fireEvent.click(screen.getByTestId("button-save-plan"));
 
     await waitFor(() => {
       expect(latestModalRates()).toEqual(

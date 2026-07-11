@@ -1348,6 +1348,39 @@ describe("external-user trip flow", () => {
       ]);
     });
 
+    it("updates the destination without regenerating the frozen trip code", async () => {
+      const tripId = await createTrip();
+      const tripRow = state.store.tripsTable.find((t) => t.id === tripId)!;
+      const frozenCode = tripRow.projectCode;
+
+      const res = await request(app)
+        .patch(`/api/external/trips/${tripId}`)
+        .send({ destination: "Bangkok, Thailand" });
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+
+      // Persisted on the trip row, code untouched.
+      expect(tripRow.destination).toBe("Bangkok, Thailand");
+      expect(tripRow.projectCode).toBe(frozenCode);
+
+      // Surfaced by the detail endpoint.
+      const detail = await request(app).get(`/api/external/trips/${tripId}`);
+      expect(detail.status).toBe(200);
+      expect(detail.body.trip.destination).toBe("Bangkok, Thailand");
+    });
+
+    it("clears the destination when given null and leaves other fields alone", async () => {
+      const tripId = await createTrip();
+      const res = await request(app)
+        .patch(`/api/external/trips/${tripId}`)
+        .send({ destination: null });
+      expect(res.status).toBe(200);
+
+      const tripRow = state.store.tripsTable.find((t) => t.id === tripId)!;
+      expect(tripRow.destination).toBeNull();
+      expect(tripRow.tripName).toBe("Field Research");
+    });
+
     it("does not restate already-recorded expenses (only future ones use the new rate)", async () => {
       const tripId = await createTrip();
       const transportId = state.store.activitiesTable[0].id;

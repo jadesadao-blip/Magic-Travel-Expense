@@ -11,6 +11,7 @@ import {
   getCurrencyOptions,
   getDefaultRate,
   getCurrencySymbol,
+  DEFAULT_RATE_TABLE,
 } from "@workspace/currency";
 import type { ComponentType } from "react";
 import LA from "country-flag-icons/react/3x2/LA";
@@ -41,7 +42,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { useI18n } from "@/i18n";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 
 /** Key used to remember the currency nudge dismissal across sessions. */
 const CURRENCY_NUDGE_KEY = "external.nudge.currency.dismissed";
@@ -111,6 +112,12 @@ export default function ExternalTripNew() {
   const [endDate, setEndDate] = useState(todayInput());
   const [budgetCurrency, setBudgetCurrency] = useState("LAK");
   const [budgetRate, setBudgetRate] = useState("");
+  // Extra (non-base) currencies the trip will also use, each with its own
+  // editable rate. All rows are submitted alongside the base currency's rate so
+  // every configured currency is offered when recording expenses.
+  const [extraCurrencies, setExtraCurrencies] = useState<
+    { currency: string; rate: string }[]
+  >([]);
   const [totalCash, setTotalCash] = useState("");
   const [currencyNudgeDismissed, setCurrencyNudgeDismissed] = useState(
     () =>
@@ -152,6 +159,63 @@ export default function ExternalTripNew() {
       const def = getDefaultRate(next);
       setBudgetRate(def > 0 ? formatThousands(String(def)) : "");
     }
+    // Never keep a duplicate extra row for the newly-picked base currency.
+    setExtraCurrencies((prev) => prev.filter((c) => c.currency !== next));
+  }
+
+  // Full pool of currencies offered for extra rows: destination currency and
+  // the base set first (via getCurrencyOptions), then every other currency in
+  // the built-in rate table. LAK is excluded — it's always available at 1:1.
+  const extraCurrencyPool = [
+    ...currencyOptions,
+    ...Object.keys(DEFAULT_RATE_TABLE),
+  ].filter((code, i, arr) => code !== "LAK" && arr.indexOf(code) === i);
+
+  function extraChoicesFor(index: number): string[] {
+    const used = new Set([
+      budgetCurrency,
+      ...extraCurrencies.filter((_, i) => i !== index).map((c) => c.currency),
+    ]);
+    return extraCurrencyPool.filter(
+      (code) => !used.has(code) || code === extraCurrencies[index]?.currency,
+    );
+  }
+
+  function addExtraCurrency() {
+    const used = new Set([
+      budgetCurrency,
+      ...extraCurrencies.map((c) => c.currency),
+    ]);
+    const next = extraCurrencyPool.find((code) => !used.has(code));
+    if (!next) return;
+    const def = getDefaultRate(next);
+    setExtraCurrencies((prev) => [
+      ...prev,
+      { currency: next, rate: def > 0 ? formatThousands(String(def)) : "" },
+    ]);
+  }
+
+  function changeExtraCurrency(index: number, next: string) {
+    const def = getDefaultRate(next);
+    setExtraCurrencies((prev) =>
+      prev.map((row, i) =>
+        i === index
+          ? { currency: next, rate: def > 0 ? formatThousands(String(def)) : "" }
+          : row,
+      ),
+    );
+  }
+
+  function changeExtraRate(index: number, value: string) {
+    setExtraCurrencies((prev) =>
+      prev.map((row, i) =>
+        i === index ? { ...row, rate: formatLiveNumber(value) } : row,
+      ),
+    );
+  }
+
+  function removeExtraCurrency(index: number) {
+    setExtraCurrencies((prev) => prev.filter((_, i) => i !== index));
   }
 
   // When the destination changes such that the previously-picked currency is no
@@ -188,6 +252,28 @@ export default function ExternalTripNew() {
 
     const sendRate = isForeign && Number.isFinite(rateNum) && rateNum > 0;
 
+    // Every extra currency row must carry a valid positive rate.
+    const extraRates: { currency: string; rate: number }[] = [];
+    for (const row of extraCurrencies) {
+      const n = Number(row.rate.replace(/,/g, ""));
+      if (!Number.isFinite(n) || n <= 0) {
+        toast({
+          variant: "destructive",
+          title: t.external.rateInvalidFor(row.currency),
+        });
+        return;
+      }
+      if (row.currency !== budgetCurrency) {
+        extraRates.push({ currency: row.currency, rate: n });
+      }
+    }
+
+    // Base currency's rate first (when foreign), then the extra rows.
+    const rateRows = [
+      ...(sendRate ? [{ currency: budgetCurrency, rate: rateNum }] : []),
+      ...extraRates,
+    ];
+
     // Total cash is entered in the selected budget currency; store it in kip so
     // it stays comparable to expenses regardless of the currency it was typed in.
     const cashRaw =
@@ -208,9 +294,7 @@ export default function ExternalTripNew() {
           // store, so the plan always has a displayable kip equivalent.
           ...(sendRate ? { baseCurrency: budgetCurrency } : {}),
           ...(totalCashLak != null ? { totalCash: totalCashLak } : {}),
-          ...(sendRate
-            ? { exchangeRates: [{ currency: budgetCurrency, rate: rateNum }] }
-            : {}),
+          ...(rateRows.length > 0 ? { exchangeRates: rateRows } : {}),
         },
       });
       await qc.invalidateQueries({ queryKey: getListExternalTripsQueryKey() });
@@ -424,6 +508,68 @@ export default function ExternalTripNew() {
             {t.external.budgetCurrencyHint}
           </p>
         )}
+
+        {/* Additional currencies, each with its own editable rate */}
+        <div className="space-y-2 border-t border-border pt-4">
+          <div>
+            <Label>{t.external.additionalCurrenciesLabel}</Label>
+            <p className="text-xs text-muted-foreground">
+              {t.external.additionalCurrenciesHint}
+            </p>
+          </div>
+          {extraCurrencies.map((row, idx) => (
+            <div key={idx} className="flex items-center gap-2">
+              <Select
+                value={row.currency}
+                onValueChange={(v) => changeExtraCurrency(idx, v)}
+              >
+                <SelectTrigger
+                  data-testid={`select-extra-currency-${idx}`}
+                  className="w-32 shrink-0"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {extraChoicesFor(idx).map((code) => (
+                    <SelectItem key={code} value={code}>
+                      {code} ({getCurrencySymbol(code)})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <span className="text-xs text-muted-foreground shrink-0">
+                1 {row.currency} =
+              </span>
+              <Input
+                data-testid={`input-extra-rate-${idx}`}
+                value={row.rate}
+                onChange={(e) => changeExtraRate(idx, e.target.value)}
+                placeholder={t.external.ratePlaceholder}
+                inputMode="decimal"
+                className="flex-1"
+              />
+              <span className="text-xs text-muted-foreground shrink-0">₭</span>
+              <button
+                type="button"
+                onClick={() => removeExtraCurrency(idx)}
+                data-testid={`button-remove-extra-currency-${idx}`}
+                className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={addExtraCurrency}
+            data-testid="button-add-currency"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
+          >
+            <Plus className="h-4 w-4" />
+            {t.external.addCurrency}
+          </button>
+        </div>
+
         {!currencyNudgeDismissed && (
           <div
             data-testid="nudge-currency"

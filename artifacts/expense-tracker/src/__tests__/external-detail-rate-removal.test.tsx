@@ -41,6 +41,25 @@ vi.mock("lucide-react", () => ({
   Users: () => null,
   Eye: () => null,
   MoreVertical: () => null,
+  ChevronDown: () => null,
+  ChevronUp: () => null,
+}));
+
+// ── Select: lightweight stub (radix Select is unnecessary here) ───────────────
+
+vi.mock("@/components/ui/select", () => ({
+  Select: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
+  SelectTrigger: ({
+    children,
+    ...props
+  }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
+    <button type="button" {...props}>{children}</button>
+  ),
+  SelectValue: ({ children }: { children?: React.ReactNode }) => (
+    <span>{children}</span>
+  ),
+  SelectContent: () => null,
+  SelectItem: () => null,
 }));
 
 // ── Dialog: simple pass-through so content renders inline (no portal) ─────────
@@ -65,9 +84,6 @@ vi.mock("@/components/ui/dialog", () => ({
   ),
   DialogTitle: ({ children }: { children: React.ReactNode }) => (
     <h2>{children}</h2>
-  ),
-  DialogDescription: ({ children }: { children: React.ReactNode }) => (
-    <p>{children}</p>
   ),
   DialogFooter: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
@@ -174,7 +190,8 @@ vi.mock("@workspace/api-client-react", () => ({
 import ExternalTripDetail from "@/pages/external/detail";
 
 function openRatesDialog() {
-  fireEvent.click(screen.getByTestId("button-edit-exchange-rates"));
+  fireEvent.click(screen.getByTestId("button-edit-trip"));
+  fireEvent.click(screen.getByTestId("button-edit-plan"));
 }
 
 function rateInputExists(currency: string): boolean {

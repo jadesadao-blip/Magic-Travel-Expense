@@ -276,6 +276,16 @@ export const externalLo = {
   editPlanFail: "ອັບເດດແຜນບໍ່ສຳເລັດ",
   editPlanEndBeforeStart: "ວັນທີສິ້ນສຸດຕ້ອງຫຼັງ ຫຼື ເທົ່າກັບວັນທີເລີ່ມ",
 
+  // Edit / Delete chooser (header "Edit" button)
+  editChooserTitle: "ຈັດການແຜນ",
+  editChooserDesc: "ທ່ານຕ້ອງການເຮັດຫຍັງກັບແຜນນີ້?",
+
+  // Multi-currency rows (create form + edit dialog)
+  additionalCurrenciesLabel: "ສະກຸນເງິນເພີ່ມເຕີມ",
+  additionalCurrenciesHint:
+    "ເພີ່ມສະກຸນເງິນອື່ນທີ່ຈະໃຊ້ໃນການເດີນທາງ ພ້ອມອັດຕາແລກປ່ຽນຂອງແຕ່ລະສະກຸນ",
+  addCurrency: "ເພີ່ມສະກຸນເງິນ",
+
   // Detail header
   travellerLabel: "ຜູ້ເດີນທາງ",
   sharedWith: "ແບ່ງປັນກັບ",
@@ -564,6 +574,16 @@ export const externalEn: ExternalStrings = {
   editPlanSuccess: "Plan updated successfully",
   editPlanFail: "Could not update plan",
   editPlanEndBeforeStart: "End date must be on or after the start date",
+
+  // Edit / Delete chooser (header "Edit" button)
+  editChooserTitle: "Manage plan",
+  editChooserDesc: "What would you like to do with this plan?",
+
+  // Multi-currency rows (create form + edit dialog)
+  additionalCurrenciesLabel: "Additional currencies",
+  additionalCurrenciesHint:
+    "Add other currencies you'll use on this trip, each with its own exchange rate",
+  addCurrency: "Add currency",
 
   // Detail header
   travellerLabel: "Traveller",

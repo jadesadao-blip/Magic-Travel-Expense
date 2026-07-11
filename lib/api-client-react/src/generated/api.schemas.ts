@@ -1189,6 +1189,8 @@ export interface UpdateExternalTripBody {
   /** @nullable */
   totalCash?: number | null;
   tripName?: string;
+  /** @nullable */
+  destination?: string | null;
   startDate?: string;
   endDate?: string;
 }
