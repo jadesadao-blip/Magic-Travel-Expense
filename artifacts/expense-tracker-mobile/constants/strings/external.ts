@@ -249,6 +249,13 @@ export const externalLo = {
   shareAdded: "ເພີ່ມຜູ້ໃຊ້ສຳເລັດ",
   shareRemoved: "ລຶບຜູ້ໃຊ້ສຳເລັດ",
 
+  // Edit plan info (name + dates) — owner only
+  editPlanButton: "ແກ້ໄຂຂໍ້ມູນແຜນ",
+  editPlanTitle: "ແກ້ໄຂຂໍ້ມູນການເດີນທາງ",
+  editPlanSuccess: "ອັບເດດແຜນສຳເລັດ",
+  editPlanFail: "ອັບເດດແຜນບໍ່ສຳເລັດ",
+  editPlanEndBeforeStart: "ວັນທີສິ້ນສຸດຕ້ອງຫຼັງ ຫຼື ເທົ່າກັບວັນທີເລີ່ມ",
+
   // Delete trip (from list)
   deleteTripLabel: "ລຶບການເດີນທາງ",
   deleteTripConfirmTitle: "ລຶບການເດີນທາງ?",
@@ -503,6 +510,13 @@ export const externalEn: ExternalStrings = {
   shareRemoveFailed: "Could not remove",
   shareAdded: "Person added",
   shareRemoved: "Person removed",
+
+  // Edit plan info (name + dates) — owner only
+  editPlanButton: "Edit plan info",
+  editPlanTitle: "Edit trip info",
+  editPlanSuccess: "Plan updated successfully",
+  editPlanFail: "Could not update plan",
+  editPlanEndBeforeStart: "End date must be on or after the start date",
 
   // Delete trip (from list)
   deleteTripLabel: "Delete trip",

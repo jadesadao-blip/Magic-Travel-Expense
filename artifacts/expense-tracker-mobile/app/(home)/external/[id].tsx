@@ -100,6 +100,13 @@ export default function ExternalTripDetail() {
     useRemapExternalCurrency();
   const { mutateAsync: deleteTrip } = useDeleteTrip();
 
+  // Edit plan info (name + dates) — owner only
+  const [editPlanOpen, setEditPlanOpen] = useState(false);
+  const [editPlanName, setEditPlanName] = useState("");
+  const [editPlanStart, setEditPlanStart] = useState("");
+  const [editPlanEnd, setEditPlanEnd] = useState("");
+  const [savingPlan, setSavingPlan] = useState(false);
+
   const [expenseSheetOpen, setExpenseSheetOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<ExternalExpense | null>(null);
   // Read-only detail view: reopen a recorded expense to see its details and
@@ -278,6 +285,41 @@ export default function ExternalTripDetail() {
         showAlert(t.errorTitle, t.deleteFailed);
       }
     }, { confirmText: t.delete, cancelText: t.cancel, destructive: true });
+  }
+
+  function openEditPlan() {
+    setEditPlanName(trip.tripName);
+    setEditPlanStart(trip.startDate.includes("T") ? trip.startDate.split("T")[0] : trip.startDate);
+    setEditPlanEnd(trip.endDate.includes("T") ? trip.endDate.split("T")[0] : trip.endDate);
+    setEditPlanOpen(true);
+  }
+
+  async function handleSavePlan() {
+    if (!editPlanName.trim()) {
+      showAlert(t.errorTitle, t.errorNameRequired);
+      return;
+    }
+    if (!editPlanStart || !editPlanEnd) {
+      showAlert(t.errorTitle, t.errorDateRequired);
+      return;
+    }
+    if (editPlanEnd < editPlanStart) {
+      showAlert(t.errorTitle, t.editPlanEndBeforeStart);
+      return;
+    }
+    setSavingPlan(true);
+    try {
+      await updateTrip({
+        tripId,
+        data: { tripName: editPlanName.trim(), startDate: editPlanStart, endDate: editPlanEnd },
+      });
+      setEditPlanOpen(false);
+      await refresh();
+    } catch {
+      showAlert(t.errorTitle, t.editPlanFail);
+    } finally {
+      setSavingPlan(false);
+    }
   }
 
   function handleDeleteTrip(tripName: string) {
@@ -646,6 +688,16 @@ export default function ExternalTripDetail() {
                 <Feather name="eye" size={12} color={colors.mutedForeground} />
                 <Text style={s.viewOnlyBadgeText}>{t.viewOnly}</Text>
               </View>
+            )}
+            {isOwner && (
+              <Pressable
+                style={({ pressed }) => [s.editRatesBtn, pressed && { opacity: 0.8 }]}
+                onPress={openEditPlan}
+                testID="external-edit-plan-btn"
+              >
+                <Feather name="edit-2" size={14} color={colors.foreground} />
+                <Text style={s.editRatesBtnText}>{t.editPlanButton}</Text>
+              </Pressable>
             )}
             {isOwner && (
               <Pressable
@@ -1043,6 +1095,100 @@ export default function ExternalTripDetail() {
         fileType={viewerAttachment?.fileType ?? null}
         onClose={() => setViewerAttachment(null)}
       />
+
+      {/* Edit plan info (name + dates) — owner only */}
+      <Modal
+        visible={editPlanOpen}
+        animationType="slide"
+        transparent
+        onRequestClose={() => !savingPlan && setEditPlanOpen(false)}
+        testID="modal-edit-plan"
+      >
+        <View style={s.modalOverlay}>
+          <View style={[s.modalSheet, { paddingBottom: insets.bottom + 16 }]}>
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>{t.editPlanTitle}</Text>
+              <Pressable
+                onPress={() => !savingPlan && setEditPlanOpen(false)}
+                hitSlop={8}
+                testID="external-edit-plan-close"
+              >
+                <Feather name="x" size={20} color={colors.mutedForeground} />
+              </Pressable>
+            </View>
+
+            <View style={{ gap: 14 }}>
+              <View style={{ gap: 6 }}>
+                <Text style={s.summaryLabel}>{t.nameLabel}</Text>
+                <TextInput
+                  style={[s.input, { height: 42 }]}
+                  value={editPlanName}
+                  onChangeText={setEditPlanName}
+                  placeholder={t.namePlaceholder}
+                  placeholderTextColor={colors.mutedForeground}
+                  editable={!savingPlan}
+                  testID="external-edit-plan-name"
+                />
+              </View>
+
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <View style={{ flex: 1, gap: 6 }}>
+                  <Text style={s.summaryLabel}>{t.startDateLabel}</Text>
+                  <TextInput
+                    style={[s.input, { height: 42 }]}
+                    value={editPlanStart}
+                    onChangeText={setEditPlanStart}
+                    placeholder={t.datePlaceholder}
+                    placeholderTextColor={colors.mutedForeground}
+                    keyboardType="numbers-and-punctuation"
+                    editable={!savingPlan}
+                    testID="external-edit-plan-start"
+                  />
+                </View>
+                <View style={{ flex: 1, gap: 6 }}>
+                  <Text style={s.summaryLabel}>{t.endDateLabel}</Text>
+                  <TextInput
+                    style={[s.input, { height: 42 }]}
+                    value={editPlanEnd}
+                    onChangeText={setEditPlanEnd}
+                    placeholder={t.datePlaceholder}
+                    placeholderTextColor={colors.mutedForeground}
+                    keyboardType="numbers-and-punctuation"
+                    editable={!savingPlan}
+                    testID="external-edit-plan-end"
+                  />
+                </View>
+              </View>
+            </View>
+
+            <View style={s.modalFooter}>
+              <Pressable
+                style={({ pressed }) => [s.cancelBtn, pressed && { opacity: 0.8 }]}
+                onPress={() => setEditPlanOpen(false)}
+                disabled={savingPlan}
+              >
+                <Text style={s.cancelBtnText}>{t.cancel}</Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [
+                  s.saveRatesBtn,
+                  pressed && { opacity: 0.85 },
+                  savingPlan && { opacity: 0.6 },
+                ]}
+                onPress={handleSavePlan}
+                disabled={savingPlan}
+                testID="external-edit-plan-save"
+              >
+                {savingPlan ? (
+                  <ActivityIndicator size="small" color={colors.primaryForeground} />
+                ) : (
+                  <Text style={s.saveRatesBtnText}>{t.save}</Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Remap-currency picker modal */}
       <Modal

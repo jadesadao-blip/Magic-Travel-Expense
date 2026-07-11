@@ -14,3 +14,4 @@ Jest module mocks are total — any un-mocked export called at render time throw
 - Files affected: `TripDetail.status-history`, `TripDetail.status-transition`, `TripDetail.transitionStatus.invalidation`, `TripDetail.delete.invalidation`, `TripDetail.listInvalidation` (and any future TripDetail* test).
 - Pattern used for storage hooks: `getGetStorageObjectQueryKey: (path: string) => ["storage-object", path]` and `useGetStorageObject: () => ({ data: undefined, isLoading: false, isError: false })`.
 - Same pattern applies to web vitest tests (web tests need `getGetSettlementPreviewQueryKey` in their mocks when that fn is added to invalidation callbacks).
+- Also applies to UI-component mocks, not just api-client: when a page starts using a new export from a mocked module (e.g. `DialogDescription` from `@/components/ui/dialog`), every test file mocking that module must add the export or vitest throws `No "X" export is defined on the mock` for all tests in the file.
