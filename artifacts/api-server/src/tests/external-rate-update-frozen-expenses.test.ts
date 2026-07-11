@@ -306,4 +306,48 @@ describe("PATCH /api/external/trips/:tripId — frozen-expense rate contract", (
     expect(res.status).toBe(403);
     expect(state.updateCalls).toHaveLength(0);
   });
+
+  // -------------------------------------------------------------------------
+  // Cash-breakdown invariant: whenever cashAmounts is stored, totalCash must
+  // stay freshly derivable from it under the trip's current rate table.
+  // -------------------------------------------------------------------------
+
+  it("re-derives totalCash from the stored cash breakdown when only rates change", async () => {
+    state.tripRow = makeTripRow({
+      cashAmounts: [{ currency: "USD", amount: 100 }],
+      totalCash: 2_100_000, // 100 USD × old 21000
+    });
+
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ exchangeRates: NEW_RATES });
+
+    expect(res.status).toBe(200);
+    expect(state.updateCalls).toHaveLength(1);
+    expect(state.updateCalls[0].table).toBe("tripsTable");
+    // The kip figure is restated with the NEW USD rate (100 × 22000).
+    expect(state.updateCalls[0].values).toMatchObject({
+      exchangeRates: NEW_RATES,
+      totalCash: 2_200_000,
+    });
+    // The breakdown itself is untouched.
+    expect(state.updateCalls[0].values.cashAmounts).toBeUndefined();
+  });
+
+  it("rejects (422, no write) a rate update that strands a stored cash currency without a rate", async () => {
+    state.tripRow = makeTripRow({
+      cashAmounts: [{ currency: "USD", amount: 100 }],
+      totalCash: 2_100_000,
+    });
+
+    // New table drops USD entirely — the stored USD cash could no longer be
+    // converted, so the update must fail instead of keeping a stale total.
+    const res = await request(app)
+      .patch(PATCH_ROUTE)
+      .send({ exchangeRates: [{ currency: "THB", rate: 650 }] });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error).toMatch(/USD/);
+    expect(state.updateCalls).toHaveLength(0);
+  });
 });

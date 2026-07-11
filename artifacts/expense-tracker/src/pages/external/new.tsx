@@ -118,7 +118,9 @@ export default function ExternalTripNew() {
   const [extraCurrencies, setExtraCurrencies] = useState<
     { currency: string; rate: string }[]
   >([]);
-  const [totalCash, setTotalCash] = useState("");
+  // Cash brought, entered per configured currency (base + additional). Keyed
+  // by currency code; values are display strings with thousands separators.
+  const [cashAmounts, setCashAmounts] = useState<Record<string, string>>({});
   const [currencyNudgeDismissed, setCurrencyNudgeDismissed] = useState(
     () =>
       typeof window !== "undefined" &&
@@ -131,8 +133,19 @@ export default function ExternalTripNew() {
       window.localStorage.setItem(CURRENCY_NUDGE_KEY, "1");
   }
 
-  const currencySymbol = getCurrencySymbol(budgetCurrency);
   const isForeign = budgetCurrency !== "LAK";
+
+  // One cash row per configured currency: the base currency first, then every
+  // additional currency row. Amounts typed for currencies that later get
+  // removed are kept in state but never submitted (rows derive from this list).
+  const cashCurrencies = [
+    budgetCurrency,
+    ...extraCurrencies.map((c) => c.currency),
+  ].filter((code, i, arr) => arr.indexOf(code) === i);
+
+  function setCashFor(code: string, value: string) {
+    setCashAmounts((prev) => ({ ...prev, [code]: formatLiveNumber(value) }));
+  }
 
   // Domestic (within-Laos) plans always preview the Lao flag; international
   // plans map the selected country label to its ISO code. Both are shown as a
@@ -152,6 +165,17 @@ export default function ExternalTripNew() {
 
   // Apply a foreign currency, seeding the editable rate from the default table.
   function selectBudgetCurrency(next: string) {
+    if (next === budgetCurrency) return;
+    // The base cash field's typed value follows the base-currency switch (the
+    // visible input keeps its text), unless the target currency already has
+    // its own amount from a previous visit.
+    setCashAmounts((prev) => {
+      const moving = (prev[budgetCurrency] ?? "").trim();
+      if (moving === "" || (prev[next] ?? "").trim() !== "") return prev;
+      const copy = { ...prev, [next]: prev[budgetCurrency] };
+      delete copy[budgetCurrency];
+      return copy;
+    });
     setBudgetCurrency(next);
     if (next === "LAK") {
       setBudgetRate("");
@@ -237,7 +261,16 @@ export default function ExternalTripNew() {
       toast({ variant: "destructive", title: t.external.validateDates });
       return;
     }
-    const hasCash = totalCash.trim() !== "";
+    // Parse the per-currency cash rows: only currently-configured currencies
+    // are submitted, and blank/zero rows are dropped.
+    const cashEntries: { currency: string; amount: number }[] = [];
+    for (const code of cashCurrencies) {
+      const raw = (cashAmounts[code] ?? "").trim();
+      if (raw === "") continue;
+      const n = Number(raw.replace(/,/g, ""));
+      if (Number.isFinite(n) && n > 0) cashEntries.push({ currency: code, amount: n });
+    }
+    const hasCash = (cashAmounts[budgetCurrency] ?? "").trim() !== "";
     const rateNum = isForeign ? Number(budgetRate.replace(/,/g, "")) : 1;
     // A foreign rate is required whenever total cash would be converted to kip;
     // otherwise the value is silently dropped.
@@ -274,15 +307,10 @@ export default function ExternalTripNew() {
       ...extraRates,
     ];
 
-    // Total cash is entered in the selected budget currency; store it in kip so
-    // it stays comparable to expenses regardless of the currency it was typed in.
-    const cashRaw =
-      totalCash.trim() === "" ? null : Number(totalCash.replace(/,/g, ""));
-    const totalCashLak =
-      cashRaw != null && Number.isFinite(cashRaw) && cashRaw > 0
-        ? cashRaw * rateNum
-        : null;
-
+    // Cash is entered per currency; the server derives the stored kip
+    // equivalent from these rows using the submitted rates. When the base
+    // currency is foreign without a usable rate its cash row is blocked above,
+    // so every submitted entry always has a matching rate (LAK is 1:1).
     try {
       const res = await createTrip.mutateAsync({
         data: {
@@ -293,7 +321,7 @@ export default function ExternalTripNew() {
           // Only mark a foreign base currency when we also have a valid rate to
           // store, so the plan always has a displayable kip equivalent.
           ...(sendRate ? { baseCurrency: budgetCurrency } : {}),
-          ...(totalCashLak != null ? { totalCash: totalCashLak } : {}),
+          ...(cashEntries.length > 0 ? { cashAmounts: cashEntries } : {}),
           ...(rateRows.length > 0 ? { exchangeRates: rateRows } : {}),
         },
       });
@@ -589,22 +617,32 @@ export default function ExternalTripNew() {
 
         {/* Total cash brought */}
         <div className="space-y-2">
-          <Label htmlFor="totalCash">{t.external.totalCashLabel}</Label>
-          <div className="flex items-center gap-2">
-            <Input
-              id="totalCash"
-              data-testid="input-total-cash"
-              value={totalCash}
-              onChange={(e) => setTotalCash(formatLiveNumber(e.target.value))}
-              onBlur={() => setTotalCash((v) => formatThousands(v))}
-              placeholder={t.external.totalCashPlaceholder}
-              inputMode="decimal"
-              className="flex-1"
-            />
-            <span className="text-sm text-muted-foreground w-10 text-center">
-              {currencySymbol}
-            </span>
-          </div>
+          <Label>{t.external.totalCashLabel}</Label>
+          {cashCurrencies.map((code) => (
+            <div key={code} className="flex items-center gap-2">
+              <Input
+                data-testid={
+                  code === budgetCurrency
+                    ? "input-total-cash"
+                    : `input-total-cash-${code}`
+                }
+                value={cashAmounts[code] ?? ""}
+                onChange={(e) => setCashFor(code, e.target.value)}
+                onBlur={() =>
+                  setCashAmounts((prev) => ({
+                    ...prev,
+                    [code]: formatThousands(prev[code] ?? ""),
+                  }))
+                }
+                placeholder={t.external.totalCashPlaceholder}
+                inputMode="decimal"
+                className="flex-1"
+              />
+              <span className="text-sm text-muted-foreground w-16 text-center">
+                {getCurrencySymbol(code)} {code}
+              </span>
+            </div>
+          ))}
           <p className="text-xs text-muted-foreground">
             {t.external.totalCashHint}
           </p>

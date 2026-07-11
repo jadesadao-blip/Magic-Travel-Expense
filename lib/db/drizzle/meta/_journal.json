@@ -127,6 +127,13 @@
       "when": 1751126400000,
       "tag": "0016_external_currency_day_slot",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1751212800000,
+      "tag": "0017_trips_cash_amounts",
+      "breakpoints": true
     }
   ]
 }

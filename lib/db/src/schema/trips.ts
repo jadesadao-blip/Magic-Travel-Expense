@@ -16,6 +16,8 @@ import { z } from "zod/v4";
 import { usersTable } from "./users";
 
 export type TripExchangeRate = { currency: string; rate: number };
+/** Per-currency cash-brought entry on external trips (amount in `currency`). */
+export type TripCashAmount = { currency: string; amount: number };
 export type TripParticipant = {
   userId: number | null;
   userName: string;
@@ -51,6 +53,11 @@ export const tripsTable = pgTable(
     // External-mode only: total cash the traveller physically brought on the
     // trip (ຈຳນວນເງິນທັງໝົດທີ່ເອົາໄປ). Nullable — never set for employee trips.
     totalCash: doublePrecision("total_cash"),
+    // External-mode only: per-currency breakdown of the cash brought, e.g.
+    // [{ currency: "USD", amount: 500 }, { currency: "THB", amount: 2000 }].
+    // totalCash stays the derived LAK-equivalent of this breakdown (converted
+    // with the trip's rates at write time). Null when never set / legacy trips.
+    cashAmounts: jsonb("cash_amounts").$type<TripCashAmount[]>(),
     planEdited: boolean("plan_edited").notNull().default(false),
     perDiemEnabled: boolean("per_diem_enabled").notNull().default(true),
     projectCode: varchar("project_code", { length: 20 }).unique(),

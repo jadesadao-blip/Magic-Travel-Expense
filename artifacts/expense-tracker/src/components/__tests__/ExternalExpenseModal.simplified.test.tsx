@@ -14,11 +14,16 @@
  *   6. ຈຳນວນ / Amount (currency auto)      → input-external-amount + text-external-currency
  *   7. ບັນທຶກ / Save                        → button-external-save-expense
  *
- * Everything else was removed: the scan-receipt button, the currency re-select
- * <Select>, the manual exchange-rate field, the separate remark field, and the
- * live-rate hint. This test mounts the real component and asserts BOTH the
- * presence of the seven items (in DOM order) AND the absence of every removed
- * control, so a regression that re-introduces any of them fails loudly.
+ * Everything else was removed: the scan-receipt button, the manual
+ * exchange-rate field, the separate remark field, and the live-rate hint.
+ * This test mounts the real component and asserts BOTH the presence of the
+ * seven items (in DOM order) AND the absence of every removed control, so a
+ * regression that re-introduces any of them fails loudly.
+ *
+ * NOTE on currency: item 6's currency is plain text when the plan only has one
+ * usable currency; when the plan has more than one (base + LAK + rated
+ * currencies) a compact picker appears next to Amount instead
+ * (select-external-currency). Both variants are covered below.
  *
  * NOTE: this is EXTERNAL-ONLY. The employee ExpenseEntryModal / EditExpenseModal
  * keep scan + currency + rate and are intentionally untouched.
@@ -69,8 +74,25 @@ vi.mock("@/components/ui/label", () => ({
   ),
 }));
 
-vi.mock("@/components/ui/select", () => ({
-  Select: ({
+// Radix Select stub rendered as a native <select>. The trigger's data-testid
+// is lifted onto the <select> so each picker (day, currency) keeps its own
+// testid, and only <SelectContent> children become <option>s.
+vi.mock("@/components/ui/select", () => {
+  const SelectTrigger = ({ children }: { children?: React.ReactNode }) => (
+    <>{children}</>
+  );
+  const SelectValue = () => null;
+  const SelectContent = ({ children }: { children: React.ReactNode }) => (
+    <>{children}</>
+  );
+  const SelectItem = ({
+    value,
+    children,
+  }: {
+    value: string;
+    children: React.ReactNode;
+  }) => <option value={value}>{children}</option>;
+  const Select = ({
     value,
     onValueChange,
     children,
@@ -78,26 +100,30 @@ vi.mock("@/components/ui/select", () => ({
     value: string;
     onValueChange: (v: string) => void;
     children: React.ReactNode;
-  }) => (
-    <select
-      data-testid="select-external-day"
-      value={value}
-      onChange={(e) => onValueChange(e.target.value)}
-    >
-      {children}
-    </select>
-  ),
-  SelectTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  SelectValue: () => null,
-  SelectContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  SelectItem: ({
-    value,
-    children,
-  }: {
-    value: string;
-    children: React.ReactNode;
-  }) => <option value={value}>{children}</option>,
-}));
+  }) => {
+    let testId: string | undefined;
+    const options: React.ReactNode[] = [];
+    React.Children.forEach(children, (c) => {
+      if (!React.isValidElement(c)) return;
+      if (c.type === SelectTrigger) {
+        const id = (c.props as Record<string, unknown>)["data-testid"];
+        if (typeof id === "string") testId = id;
+      } else if (c.type === SelectContent) {
+        options.push((c.props as { children?: React.ReactNode }).children);
+      }
+    });
+    return (
+      <select
+        data-testid={testId}
+        value={value}
+        onChange={(e) => onValueChange(e.target.value)}
+      >
+        {options}
+      </select>
+    );
+  };
+  return { Select, SelectTrigger, SelectValue, SelectContent, SelectItem };
+});
 
 const mockToast = vi.fn();
 vi.mock("@/hooks/use-toast", () => ({
@@ -118,13 +144,16 @@ vi.mock("@workspace/api-client-react", () => ({
 
 import ExternalExpenseModal from "@/components/ExternalExpenseModal";
 
-function renderModal(baseCurrency = "LAK") {
+function renderModal(
+  baseCurrency = "LAK",
+  exchangeRates: { currency: string; rate: number }[] = [],
+) {
   return render(
     <ExternalExpenseModal
       tripId={7}
       tripStartDate="2026-01-01"
       tripEndDate="2026-01-05"
-      exchangeRates={[{ currency: "USD", rate: 20000 }] as never}
+      exchangeRates={exchangeRates as never}
       baseCurrency={baseCurrency}
       expense={null}
       open
@@ -179,9 +208,25 @@ describe("ExternalExpenseModal — simplified 7-item structure", () => {
     }
   });
 
-  it("auto-shows the trip currency next to Amount without a currency picker", () => {
-    renderModal("USD");
-    expect(screen.getByTestId("text-external-currency")).toHaveTextContent("USD");
+  it("auto-shows the trip currency as plain text when it is the only option", () => {
+    // LAK base with no configured rates → exactly one usable currency.
+    renderModal("LAK");
+    expect(screen.getByTestId("text-external-currency")).toHaveTextContent("LAK");
+    expect(screen.queryByTestId("select-external-currency")).toBeNull();
+  });
+
+  it("shows a currency picker when the plan has more than one usable currency", () => {
+    // USD base → LAK is always offered too, so a picker replaces the label.
+    renderModal("USD", [{ currency: "USD", rate: 20000 }]);
+    const picker = screen.getByTestId("select-external-currency");
+    expect(picker).toBeInTheDocument();
+    expect(screen.queryByTestId("text-external-currency")).toBeNull();
+    // Defaults to the trip's base currency; both USD and LAK are offered.
+    expect(picker).toHaveValue("USD");
+    const options = Array.from(picker.querySelectorAll("option")).map(
+      (o) => o.getAttribute("value"),
+    );
+    expect(options).toEqual(["USD", "LAK"]);
   });
 
   it("saves the Type chip as category and the Description as remark (submit-path)", async () => {

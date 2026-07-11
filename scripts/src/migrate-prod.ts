@@ -312,6 +312,8 @@ async function main() {
 
   // ── external-mode trip field: total cash brought ────────────────────────────
   await run("trips.total_cash column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "total_cash" double precision`);
+  // migration 0017 — per-currency cash-brought breakdown (external plans)
+  await run("trips.cash_amounts column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "cash_amounts" jsonb`);
 
   // ── migration 0012 — trip reminder dedupe columns ───────────────────────────
   await run("trips.start_reminder_sent_at column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "start_reminder_sent_at" timestamp with time zone`);

@@ -7,13 +7,13 @@
  * The external create-trip form is intentionally minimal: basics + the money
  * brought. There are NO activity/planned-budget inputs at create time (those
  * moved to the trip detail page). The only foreign-currency amount entered here
- * is "total cash brought", which is stored in Kip (LAK) at the rate the user
- * provides. A missing/invalid rate must block submission (the app forbids silent
- * 1:1 conversions).
+ * is "total cash brought", sent as per-currency cashAmounts rows; the server
+ * derives the stored Kip (LAK) total from the trip's rates. A missing/invalid
+ * rate must block submission (the app forbids silent 1:1 conversions).
  *
  * Covered
- *   ✓ LAK (default): total cash stored as-is, no exchangeRates sent
- *   ✓ foreign currency: total cash × rate stored as LAK, rate seeded on the trip
+ *   ✓ LAK (default): cashAmounts carries the raw LAK row, no exchangeRates sent
+ *   ✓ foreign currency: cashAmounts carries the foreign row, rate seeded on the trip
  *   ✓ foreign currency with cash but no valid rate: submission blocked
  *
  * @vitest-environment jsdom
@@ -136,19 +136,20 @@ describe("ExternalTripNew — budget currency selector", () => {
     mutateAsyncSpy.mockResolvedValue({ id: 7 });
   });
 
-  it("stores LAK cash as-is and sends no exchangeRates", async () => {
+  it("sends the LAK cash row as-is and no exchangeRates", async () => {
     render(<ExternalTripNew />);
     fillBaseForm("500000");
     fireEvent.click(screen.getByTestId("button-submit-external-trip"));
 
     await vi.waitFor(() => expect(mutateAsyncSpy).toHaveBeenCalledTimes(1));
     const body = mutateAsyncSpy.mock.calls[0][0].data;
-    expect(body.totalCash).toBe(500000);
+    expect(body.cashAmounts).toEqual([{ currency: "LAK", amount: 500000 }]);
+    expect(body.totalCash).toBeUndefined();
     expect(body.activities).toBeUndefined();
     expect(body.exchangeRates).toBeUndefined();
   });
 
-  it("converts foreign total cash to LAK and seeds the trip rate", async () => {
+  it("sends the foreign cash row and seeds the trip rate", async () => {
     render(<ExternalTripNew />);
     fillBaseForm("100");
     fireEvent.click(screen.getByTestId("select-item-USD"));
@@ -159,7 +160,8 @@ describe("ExternalTripNew — budget currency selector", () => {
 
     await vi.waitFor(() => expect(mutateAsyncSpy).toHaveBeenCalledTimes(1));
     const body = mutateAsyncSpy.mock.calls[0][0].data;
-    expect(body.totalCash).toBe(2_000_000);
+    expect(body.cashAmounts).toEqual([{ currency: "USD", amount: 100 }]);
+    expect(body.totalCash).toBeUndefined();
     expect(body.baseCurrency).toBe("USD");
     expect(body.exchangeRates).toEqual([{ currency: "USD", rate: 20000 }]);
   });
@@ -234,7 +236,7 @@ describe("ExternalTripNew — budget currency selector", () => {
 
     await vi.waitFor(() => expect(mutateAsyncSpy).toHaveBeenCalledTimes(1));
     const body = mutateAsyncSpy.mock.calls[0][0].data;
-    expect(body.totalCash).toBe(22000);
+    expect(body.cashAmounts).toEqual([{ currency: "USD", amount: 1 }]);
     expect(body.exchangeRates).toEqual([{ currency: "USD", rate: 22000 }]);
   });
 });

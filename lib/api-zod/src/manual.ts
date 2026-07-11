@@ -103,6 +103,14 @@ const ExternalExchangeRate = zod.object({
   rate: zod.number().positive().finite(),
 });
 
+// Per-currency "cash brought" entry: the amount is in `currency` units (NOT a
+// kip equivalent). The server derives trips.total_cash (LAK) from these rows
+// using the trip's configured rates at write time.
+const ExternalCashAmount = zod.object({
+  currency: zod.string().min(1),
+  amount: zod.number().positive().finite(),
+});
+
 const ExternalActivityInput = zod.object({
   name: zod.string().min(1),
   plannedAmount: zod.number().nonnegative().finite().nullish(),
@@ -121,7 +129,11 @@ export const CreateExternalTripBody = zod.object({
   exchangeRates: zod.array(ExternalExchangeRate).optional(),
   activities: zod.array(ExternalActivityInput).optional(),
   // Total cash the traveller physically brought on the trip (LAK equivalent).
+  // Legacy single-figure field; ignored when cashAmounts is provided.
   totalCash: zod.number().nonnegative().finite().nullish(),
+  // Per-currency breakdown of the cash brought. When present the server
+  // derives totalCash from it (rejecting currencies without a usable rate).
+  cashAmounts: zod.array(ExternalCashAmount).nullish(),
 });
 
 export const CreateExternalTripResponse = zod.object({
@@ -134,7 +146,11 @@ export const UpdateExternalTripParams = zod.object({
 
 export const UpdateExternalTripBody = zod.object({
   exchangeRates: zod.array(ExternalExchangeRate).optional(),
+  // Legacy single-figure cash field; ignored when cashAmounts is provided.
   totalCash: zod.number().nonnegative().finite().nullish(),
+  // Per-currency breakdown of the cash brought. Empty array or null clears
+  // both the breakdown and the derived totalCash.
+  cashAmounts: zod.array(ExternalCashAmount).nullish(),
   tripName: zod.string().min(1).optional(),
   destination: zod.string().nullish(),
   startDate: zod.string().optional(),
@@ -160,6 +176,9 @@ export const ExternalTripListItem = zod.object({
   // Cash the traveller brought, stored as a LAK-equivalent (divide by baseRate
   // to show it in the trip's base currency). Null when never set.
   totalCash: zod.number().nullable(),
+  // Per-currency breakdown of the cash brought. Null on legacy trips that only
+  // carry the single totalCash figure.
+  cashAmounts: zod.array(ExternalCashAmount).nullable(),
   // LAK per 1 unit of the trip's base currency. Null when the base currency is
   // LAK or no matching rate is configured; callers then treat amounts as LAK.
   baseRate: zod.number().nullable(),
@@ -235,6 +254,9 @@ export const GetExternalTripResponse = zod.object({
     baseCurrency: zod.string(),
     exchangeRates: zod.array(ExternalExchangeRate),
     totalCash: zod.number().nullable(),
+    // Per-currency breakdown of the cash brought. Null on legacy trips that
+    // only carry the single totalCash figure.
+    cashAmounts: zod.array(ExternalCashAmount).nullable(),
     // Trip owner (the traveller) — shown in the detail header. ownerAvatarUrl is
     // the object-storage path; clients load it via GET /users/:id/avatar.
     ownerId: zod.number(),

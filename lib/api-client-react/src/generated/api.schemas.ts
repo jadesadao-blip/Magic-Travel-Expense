@@ -968,6 +968,11 @@ export interface ExternalActivityInput {
   dayNumber?: number | null;
 }
 
+export interface ExternalCashAmount {
+  currency: string;
+  amount: number;
+}
+
 export interface CreateExternalTripBody {
   tripName: string;
   /** @nullable */
@@ -979,6 +984,8 @@ export interface CreateExternalTripBody {
   activities?: ExternalActivityInput[];
   /** @nullable */
   totalCash?: number | null;
+  /** @nullable */
+  cashAmounts?: ExternalCashAmount[] | null;
 }
 
 export interface CreateExternalTripResponse {
@@ -1006,6 +1013,8 @@ export interface ExternalTripListItem {
   actualTotalLak: number;
   /** @nullable */
   totalCash: number | null;
+  /** @nullable */
+  cashAmounts: ExternalCashAmount[] | null;
   /** @nullable */
   baseRate: number | null;
   expenseCount: number;
@@ -1081,6 +1090,8 @@ export interface ExternalTripDetail {
   exchangeRates: ExternalExchangeRate[];
   /** @nullable */
   totalCash: number | null;
+  /** @nullable */
+  cashAmounts: ExternalCashAmount[] | null;
   ownerId: number;
   ownerName: string;
   /** @nullable */
@@ -1188,6 +1199,8 @@ export interface UpdateExternalTripBody {
   exchangeRates?: ExternalExchangeRate[];
   /** @nullable */
   totalCash?: number | null;
+  /** @nullable */
+  cashAmounts?: ExternalCashAmount[] | null;
   tripName?: string;
   /** @nullable */
   destination?: string | null;

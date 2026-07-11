@@ -165,7 +165,7 @@ describe("ExternalTripNew — additional currencies at create time", () => {
 
     await vi.waitFor(() => expect(mutateAsyncSpy).toHaveBeenCalledTimes(1));
     const body = mutateAsyncSpy.mock.calls[0][0].data;
-    expect(body.totalCash).toBe(500_000);
+    expect(body.cashAmounts).toEqual([{ currency: "LAK", amount: 500_000 }]);
     expect(body.baseCurrency).toBeUndefined();
     expect(body.exchangeRates).toEqual([{ currency: "USD", rate: 22_000 }]);
   });

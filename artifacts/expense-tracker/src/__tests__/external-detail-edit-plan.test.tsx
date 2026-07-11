@@ -16,7 +16,7 @@
  *   ✓ chooser → edit-plan dialog opens prefilled (name, cash suffix, rates)
  *   ✓ changing the destination sends only { destination }
  *   ✓ switching to domestic + picking a province sends the province
- *   ✓ changing total cash sends only { totalCash } (LAK base → stored as-is)
+ *   ✓ changing total cash sends only { cashAmounts } (per-currency rows)
  *   ✓ saving with no changes performs no PATCH and just closes the dialog
  *
  * @vitest-environment jsdom
@@ -314,7 +314,7 @@ describe("ExternalTripDetail — Edit chooser + merged edit-plan dialog", () => 
     });
   });
 
-  it("sends only { totalCash } when just the cash figure changes (LAK base stays 1:1)", async () => {
+  it("sends only { cashAmounts } when just the cash figure changes (LAK base)", async () => {
     render(<ExternalTripDetail />);
     openEditPlanDialog();
 
@@ -326,7 +326,7 @@ describe("ExternalTripDetail — Edit chooser + merged edit-plan dialog", () => 
     await waitFor(() => expect(updateTripSpy).toHaveBeenCalledTimes(1));
     expect(updateTripSpy.mock.calls[0][0]).toEqual({
       tripId: 42,
-      data: { totalCash: 750_000 },
+      data: { cashAmounts: [{ currency: "LAK", amount: 750_000 }] },
     });
   });
 

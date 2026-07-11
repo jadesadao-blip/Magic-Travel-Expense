@@ -268,6 +268,29 @@ async function requireTripEditor(
 // Trips
 // ---------------------------------------------------------------------------
 
+/**
+ * Derive the LAK-equivalent total of a per-currency cash breakdown using the
+ * given rate table (LAK is always 1:1). Returns null with the offending
+ * currency when a non-LAK entry has no usable positive rate — the caller must
+ * reject the request rather than silently storing a corrupt 1:1 conversion.
+ */
+function deriveCashTotalLak(
+  cashAmounts: { currency: string; amount: number }[],
+  exchangeRates: { currency: string; rate: number }[],
+): { totalLak: number } | { missingCurrency: string } {
+  const rateMap = new Map<string, number>([["LAK", 1]]);
+  for (const r of exchangeRates) {
+    if (Number.isFinite(r.rate) && r.rate > 0) rateMap.set(r.currency, r.rate);
+  }
+  let totalLak = 0;
+  for (const entry of cashAmounts) {
+    const rate = rateMap.get(entry.currency);
+    if (rate == null || rate <= 0) return { missingCurrency: entry.currency };
+    totalLak += entry.amount * rate;
+  }
+  return { totalLak };
+}
+
 router.post(
   "/external/trips",
   requireAuth,
@@ -280,6 +303,23 @@ router.post(
     }
     const data = parsed.data;
     const rates = data.exchangeRates ?? [];
+
+    // Per-currency cash breakdown: the server (not the client) derives the
+    // stored kip figure from the breakdown so the two can never drift apart.
+    // Falls back to the legacy single totalCash figure when no breakdown sent.
+    const cashAmounts =
+      data.cashAmounts && data.cashAmounts.length > 0 ? data.cashAmounts : null;
+    let totalCashLak: number | null = data.totalCash ?? null;
+    if (cashAmounts) {
+      const derived = deriveCashTotalLak(cashAmounts, rates);
+      if ("missingCurrency" in derived) {
+        res.status(422).json({
+          error: `No exchange rate configured for ${derived.missingCurrency}; add a rate before recording cash in that currency`,
+        });
+        return;
+      }
+      totalCashLak = derived.totalLak;
+    }
 
     const MAX_CODE_RETRIES = 3;
 
@@ -304,7 +344,8 @@ router.post(
               // External trips are immediately active: no draft/approval lifecycle.
               status: "ACTIVE",
               exchangeRates: rates,
-              totalCash: data.totalCash ?? null,
+              totalCash: totalCashLak,
+              cashAmounts,
               // No employee model: no per-diem, no participants.
               perDiemEnabled: false,
               participants: null,
@@ -488,6 +529,7 @@ router.get(
             plannedTotal: plannedMap.get(t.id) ?? 0,
             actualTotalLak: actualMap.get(t.id) ?? 0,
             totalCash: toFiniteOrNull(t.totalCash),
+            cashAmounts: t.cashAmounts ?? null,
             baseRate,
             expenseCount: countMap.get(t.id) ?? 0,
             currencyTotals: currencyTotalsMap.get(t.id) ?? [],
@@ -685,6 +727,7 @@ router.get(
           baseCurrency: trip.baseCurrency,
           exchangeRates: trip.exchangeRates ?? [],
           totalCash: toFiniteOrNull(trip.totalCash),
+          cashAmounts: trip.cashAmounts ?? null,
           ownerId: trip.ownerId,
           ownerName: owner?.fullName ?? "",
           ownerAvatarUrl: owner?.avatarUrl ?? null,
@@ -771,6 +814,7 @@ router.patch(
     const tripUpdates: {
       exchangeRates?: typeof body.data.exchangeRates;
       totalCash?: number | null;
+      cashAmounts?: { currency: string; amount: number }[] | null;
       tripName?: string;
       destination?: string | null;
       startDate?: string;
@@ -778,8 +822,56 @@ router.patch(
     } = {};
     if (body.data.exchangeRates !== undefined)
       tripUpdates.exchangeRates = body.data.exchangeRates;
-    if (body.data.totalCash !== undefined)
+
+    // Cash brought: the per-currency breakdown is authoritative when present —
+    // the server derives the stored kip figure from it (using the incoming
+    // rates when they are being updated in the same request, else the stored
+    // ones) so breakdown and total can never drift apart. The legacy single
+    // totalCash figure is honored only when no breakdown is sent, and clears
+    // any stored breakdown so a stale one is never displayed alongside it.
+    const effectiveRates =
+      body.data.exchangeRates !== undefined
+        ? body.data.exchangeRates
+        : ((trip.exchangeRates ?? []) as { currency: string; rate: number }[]);
+    if (body.data.cashAmounts !== undefined) {
+      const entries = body.data.cashAmounts ?? [];
+      if (entries.length === 0) {
+        tripUpdates.cashAmounts = null;
+        tripUpdates.totalCash = null;
+      } else {
+        const derived = deriveCashTotalLak(entries, effectiveRates);
+        if ("missingCurrency" in derived) {
+          res.status(422).json({
+            error: `No exchange rate configured for ${derived.missingCurrency}; add a rate before recording cash in that currency`,
+          });
+          return;
+        }
+        tripUpdates.cashAmounts = entries;
+        tripUpdates.totalCash = derived.totalLak;
+      }
+    } else if (body.data.totalCash !== undefined) {
       tripUpdates.totalCash = body.data.totalCash ?? null;
+      tripUpdates.cashAmounts = null;
+    } else if (
+      body.data.exchangeRates !== undefined &&
+      trip.cashAmounts &&
+      trip.cashAmounts.length > 0
+    ) {
+      // Rates changed but the breakdown didn't: restate the derived kip total
+      // with the new rates so the stored figure stays consistent with the
+      // breakdown. Invariant: whenever cashAmounts is stored, totalCash must
+      // be freshly derivable from it — so a rate update that would strand a
+      // breakdown currency without a usable rate is rejected instead of
+      // silently keeping a stale total.
+      const derived = deriveCashTotalLak(trip.cashAmounts, effectiveRates);
+      if ("missingCurrency" in derived) {
+        res.status(422).json({
+          error: `Cash was recorded in ${derived.missingCurrency}; keep a rate for it (or update the cash breakdown) before removing the rate`,
+        });
+        return;
+      }
+      tripUpdates.totalCash = derived.totalLak;
+    }
     if (body.data.tripName !== undefined)
       tripUpdates.tripName = body.data.tripName;
     if (body.data.destination !== undefined)

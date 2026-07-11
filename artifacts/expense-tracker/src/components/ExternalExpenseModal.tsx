@@ -112,6 +112,18 @@ export default function ExternalExpenseModal({
   const updateExpense = useUpdateExternalExpense();
 
   const rateMap = useMemo(() => buildRateMap(exchangeRates), [exchangeRates]);
+
+  // Currencies the user may record an expense in: the trip's base currency
+  // first, then LAK, then every other currency with a usable configured rate.
+  // In edit mode the expense's saved currency is kept selectable even if its
+  // rate was removed (save stays blocked by the no-rate guard until fixed).
+  const currencyOptions = useMemo(() => {
+    const base =
+      baseCurrency && baseCurrency.trim() !== "" ? baseCurrency : "LAK";
+    const opts = [base, "LAK", ...rateMap.keys()];
+    if (expense) opts.push(expense.currency);
+    return opts.filter((c, i, arr) => arr.indexOf(c) === i);
+  }, [baseCurrency, rateMap, expense]);
   const dayCount = useMemo(
     () => tripDayCount(tripStartDate, tripEndDate),
     [tripStartDate, tripEndDate],
@@ -228,6 +240,27 @@ export default function ExternalExpenseModal({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rateMap]);
+
+  /** Switch the expense currency, applying the trip's live rate for it. */
+  function handleCurrencyChange(next: string) {
+    setCurrency(next);
+    // A picked currency always uses the trip's configured rate — never a
+    // stale saved one — so clear the manual-rate hold from edit mode.
+    manualRateRef.current = false;
+    if (next === "LAK") {
+      setExchangeRate("1");
+      setNoRateWarning(false);
+      return;
+    }
+    const r = rateMap.get(next);
+    if (r != null && r > 0) {
+      setExchangeRate(String(r));
+      setNoRateWarning(false);
+    } else {
+      setExchangeRate("1");
+      setNoRateWarning(true);
+    }
+  }
 
   function isAllowedFile(f: File): boolean {
     return f.type.startsWith("image/") || f.type.toLowerCase().includes("pdf");
@@ -502,10 +535,12 @@ export default function ExternalExpenseModal({
             />
           </div>
 
-          {/* 6. Amount — currency fixed to the trip's default currency */}
+          {/* 6. Amount — currency defaults to the trip's own currency; when the
+              plan has more than one usable currency a picker is shown so the
+              expense can be recorded in any of them. */}
           <div className="space-y-2">
             <Label htmlFor="ext-amount">{t.external.amountLabel}</Label>
-            <div className="relative">
+            <div className="flex items-center gap-2">
               <Input
                 id="ext-amount"
                 data-testid="input-external-amount"
@@ -515,14 +550,32 @@ export default function ExternalExpenseModal({
                 }
                 inputMode="decimal"
                 placeholder="0"
-                className="pr-16"
+                className="flex-1"
               />
-              <span
-                data-testid="text-external-currency"
-                className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm font-medium text-muted-foreground"
-              >
-                {getCurrencySymbol(currency)} {currency}
-              </span>
+              {currencyOptions.length > 1 ? (
+                <Select value={currency} onValueChange={handleCurrencyChange}>
+                  <SelectTrigger
+                    data-testid="select-external-currency"
+                    className="w-32 shrink-0"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {currencyOptions.map((c) => (
+                      <SelectItem key={c} value={c}>
+                        {getCurrencySymbol(c)} {c}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <span
+                  data-testid="text-external-currency"
+                  className="shrink-0 text-sm font-medium text-muted-foreground"
+                >
+                  {getCurrencySymbol(currency)} {currency}
+                </span>
+              )}
             </div>
           </div>
         </div>
