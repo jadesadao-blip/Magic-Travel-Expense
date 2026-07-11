@@ -1,0 +1,165 @@
+/**
+ * Regression test for the production PDF export crash on Lao text.
+ *
+ * Bug: buildTripPdf drew the reserve-section label ("ສົ່ງຄືນ (LAK)" /
+ * "ເງິນບໍ່ພໍ (LAK)") with the WinAnsi-encoded Helvetica-Bold StandardFont, which
+ * throws `WinAnsi cannot encode "\u0eaa"` on any Lao code point.
+ *
+ * Unlike the other reportPdf suites, this test uses the REAL pdf-lib, @pdf-lib/
+ * fontkit and the real embedded Noto Sans Lao font file so the WinAnsi encoder is
+ * actually exercised. Only the data sources (DB, tripData, reportModel) are
+ * mocked. The assertion is simply that buildTripPdf resolves with PDF bytes
+ * instead of throwing.
+ */
+
+import type { DbMockModule } from "./helpers/dbMock";
+import { describe, it, expect, vi } from "vitest";
+
+const state = vi.hoisted(() => ({
+  remainingLak: -500000, // negative => shortfall => Lao "ເງິນບໍ່ພໍ (LAK)" bold label
+}));
+
+vi.mock("@workspace/db", () => ({
+  db: {
+    select: (_fields?: unknown) => ({
+      from: (table: any) => {
+        if (table.__table === "trips") {
+          return {
+            innerJoin: () => ({
+              where: () =>
+                Promise.resolve([
+                  {
+                    trip: {
+                      id: 1,
+                      ownerId: 1,
+                      tripName: "ການເດີນທາງທົດສອບ",
+                      destination: "ນະຄອນຫຼວງວຽງຈັນ",
+                      startDate: "2026-01-01",
+                      endDate: "2026-01-05",
+                      baseCurrency: "LAK",
+                      status: "ACTIVE",
+                      projectCode: "TEST",
+                    },
+                    ownerName: "ອາລີ",
+                  },
+                ]),
+            }),
+          };
+        }
+        if (table.__table === "budgetCategories") {
+          return { where: () => ({ orderBy: () => Promise.resolve([]) }) };
+        }
+        if (table.__table === "dailyExpenses") {
+          return { leftJoin: () => ({ where: () => ({ orderBy: () => Promise.resolve([]) }) }) };
+        }
+        if (table.__table === "exchangeLogs") {
+          return { where: () => ({ orderBy: () => Promise.resolve([]) }) };
+        }
+        if (table.__table === "tripStatusHistory") {
+          return { where: () => ({ orderBy: () => Promise.resolve([]) }) };
+        }
+        if (table.__table === "tripSettlements") {
+          return { where: () => ({ limit: () => Promise.resolve([]) }) };
+        }
+        return { where: () => Promise.resolve([]) };
+      },
+    }),
+  },
+  tripsTable: { __table: "trips" },
+  usersTable: { __table: "users" },
+  budgetCategoriesTable: { __table: "budgetCategories" },
+  activitiesTable: {},
+  dailyExpensesTable: { __table: "dailyExpenses" },
+  exchangeLogsTable: { __table: "exchangeLogs" },
+  tripStatusHistoryTable: { __table: "tripStatusHistory" },
+  tripSettlementsTable: { __table: "tripSettlements" },
+  advanceCashRecordsTable: { __table: "advanceCashRecords" },
+  attachmentsTable: { __name: "attachmentsTable" },
+  employeeLevelsTable: { __name: "employeeLevelsTable" },
+  masterCategoriesTable: { __name: "masterCategoriesTable" },
+  advanceCashSubCategoriesTable: { __name: "advanceCashSubCategoriesTable" },
+  overseasAllowancesTable: { __name: "overseasAllowancesTable" },
+  perDiemRecordsTable: { __name: "perDiemRecordsTable" },
+  tripCollaboratorsTable: { __name: "tripCollaboratorsTable" },
+  tripTemplatesTable: { __name: "tripTemplatesTable" },
+  tripCodeSequencesTable: { __name: "tripCodeSequencesTable" },
+  exchangeRateCacheTable: { __name: "exchangeRateCacheTable" },
+  exportLogsTable: { __name: "exportLogsTable" },
+  notificationsTable: { __name: "notificationsTable" },
+  aiJobsTable: { __name: "aiJobsTable" },
+  companySettingsTable: { __name: "companySettingsTable" },
+  externalExchangesTable: {},
+} satisfies DbMockModule));
+
+vi.mock("drizzle-orm", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("drizzle-orm")>();
+  return {
+    ...actual,
+    eq: (..._args: unknown[]) => ({ __op: "eq" }),
+    and: (..._args: unknown[]) => ({ __op: "and" }),
+    asc: (col: unknown) => ({ __order: "asc", col }),
+    isNull: (..._args: unknown[]) => ({ __op: "isNull" }),
+    inArray: (..._args: unknown[]) => ({ __op: "inArray" }),
+  };
+});
+
+vi.mock("../lib/tripData", () => ({
+  spentByCategories: async () => new Map<number, number>(),
+}));
+
+vi.mock("../lib/reportModel", () => ({
+  buildTripReportModel: async () => ({
+    participants: [],
+    advancesByCurrency: [],
+    multiCurrencyLedger: [],
+    ledgerCurrencies: [],
+    reserveRemaining: {
+      budgetLak: 1000000,
+      spentLak: 1500000,
+      remainingLak: state.remainingLak,
+    },
+    convert: {
+      rateOf: (currency: string) => (currency === "USD" ? 22000 : currency === "LAK" ? 1 : 0),
+      toLak: (amount: number, currency: string) => amount * (currency === "USD" ? 22000 : 1),
+      fromLak: (amountLak: number, currency: string) => amountLak / (currency === "USD" ? 22000 : 1),
+    },
+  }),
+}));
+
+// NOTE: pdf-lib and @pdf-lib/fontkit are intentionally NOT mocked here so the
+// real WinAnsi encoder is exercised. `fs` is mocked only to serve the REAL Noto
+// Sans Lao font bytes (which live at artifacts/api-server/fonts/, resolved via
+// ../fonts from the bundled dist/ at runtime — not present under src/).
+vi.mock("fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("fs")>();
+  const path = await import("path");
+  const url = await import("url");
+  const fontPath = path.join(
+    path.dirname(url.fileURLToPath(import.meta.url)),
+    "../../fonts/NotoSansLao-VF.ttf",
+  );
+  const fontBytes = actual.readFileSync(fontPath);
+  const readFileSync = (p: unknown, ...rest: unknown[]) =>
+    typeof p === "string" && p.endsWith(".ttf")
+      ? fontBytes
+      : (actual.readFileSync as any)(p, ...rest);
+  return { ...actual, default: { ...actual, readFileSync }, readFileSync };
+});
+
+import { buildTripPdf } from "../lib/reportPdf";
+
+describe("buildTripPdf — Lao text in bold reserve label (WinAnsi regression)", () => {
+  it("renders a shortfall reserve (Lao bold label) without throwing", async () => {
+    state.remainingLak = -500000; // "ເງິນບໍ່ພໍ (LAK)"
+    const bytes = await buildTripPdf(1);
+    expect(bytes).toBeInstanceOf(Uint8Array);
+    expect(bytes.length).toBeGreaterThan(0);
+  });
+
+  it("renders a positive reserve (Lao bold 'ສົ່ງຄືນ' label) without throwing", async () => {
+    state.remainingLak = 500000; // "ສົ່ງຄືນ (LAK)" — contains \u0eaa that crashed prod
+    const bytes = await buildTripPdf(1);
+    expect(bytes).toBeInstanceOf(Uint8Array);
+    expect(bytes.length).toBeGreaterThan(0);
+  });
+});

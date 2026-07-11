@@ -58,15 +58,30 @@ function ensureSpace(ctx: DrawCtx, needed: number): void {
   }
 }
 
+// Helvetica / HelveticaBold are StandardFonts using WinAnsi encoding, which
+// THROWS on any code point outside Latin-1 (e.g. the Lao Unicode block). Detect
+// any such character so those strings can fall back to the embedded Noto Sans
+// Lao font (ctx.font), which covers Latin + Lao and never throws on Lao glyphs.
+const NON_LATIN1 = /[^\u0000-\u00FF]/;
+
+// Returns a font guaranteed to encode `text`. If `preferred` is the WinAnsi bold
+// font and the text contains non-Latin-1 characters, fall back to the Lao-capable
+// regular font (ctx.font) so rendering never crashes.
+function safeFont(ctx: DrawCtx, text: string, preferred: PDFFont): PDFFont {
+  if (preferred !== ctx.font && NON_LATIN1.test(text ?? "")) return ctx.font;
+  return preferred;
+}
+
 function drawText(ctx: DrawCtx, text: string, x: number, opts: {
   size?: number;
   font?: PDFFont;
   color?: ReturnType<typeof rgb>;
 } = {}): void {
   const size = opts.size ?? 10;
-  const font = opts.font ?? ctx.font;
+  const str = text ?? "";
+  const font = safeFont(ctx, str, opts.font ?? ctx.font);
   const color = opts.color ?? rgb(0, 0, 0);
-  ctx.page.drawText(text ?? "", { x, y: ctx.y, size, font, color });
+  ctx.page.drawText(str, { x, y: ctx.y, size, font, color });
 }
 
 function drawLine(ctx: DrawCtx, x1: number, y: number, x2: number, color = rgb(0.7, 0.7, 0.7)): void {
