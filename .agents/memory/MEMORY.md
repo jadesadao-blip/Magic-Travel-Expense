@@ -97,3 +97,4 @@
 - [Running a single Playwright e2e test](playwright-single-test-run.md) — detached bash runs get reaped & workflow limit blocks configureWorkflow (even updates); use a self-sufficient describe + `timeout 103 npx playwright test -g` foreground.
 - [Summary-page e2e text locators](summary-e2e-text-locators.md) — hidden PrintableReport duplicates labels (use testids) + getByText substring-matches money in ≈ lines (use exact:true); run long Playwright via workflow, bash reaps setsid too.
 - [EditExpenseModal is view-first](edit-expense-view-first.md) — row click opens read-only detail; e2e must click button-edit-expense before edit selectors; older edit-expense specs still assume direct edit.
+- [Duplicate e2e validation contention](duplicate-e2e-validation-contention.md) — never keep a spec-specific Playwright validation command alongside the full suite; concurrent fleets starve the dev server → all locators time out.

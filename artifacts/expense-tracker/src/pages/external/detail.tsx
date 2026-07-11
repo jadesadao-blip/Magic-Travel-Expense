@@ -650,7 +650,10 @@ export default function ExternalTripDetail() {
                 {trip.destination}
               </span>
             )}
-            <span className="flex items-center gap-1.5">
+            <span
+              className="flex items-center gap-1.5"
+              data-testid="text-trip-dates"
+            >
               <Calendar className="h-3.5 w-3.5" />
               {fmtDate(trip.startDate)} – {fmtDate(trip.endDate)}
             </span>
