@@ -2,38 +2,43 @@ import { test, expect } from "@playwright/test";
 import * as path from "path";
 import * as os from "os";
 import { signInAs } from "./session";
+import { DESTINATION_LIST } from "../src/constants/destinations";
 
 /**
- * E2E coverage for the "Edit plan info" dialog on the external trip detail page.
+ * E2E coverage for the merged "Edit plan info" dialog on the external trip
+ * detail page (artifacts/expense-tracker/src/pages/external/detail.tsx).
  *
  * WHY THESE TESTS EXIST
  * ─────────────────────
- * Task #84 added an owner-only ··· dropdown with an "Edit plan info" item that
- * opens a dialog allowing the owner to change the trip name, start date, and
- * end date.  No automated e2e test covered the happy path, the date-order
- * validation guard, or the non-owner hidden state.
+ * The edit-plan dialog was merged with the exchange-rate editor: one dialog
+ * now edits name, destination (Radix Select inside a Dialog), dates, total
+ * cash, and the exchange-rate list.  The header "Edit" button opens an
+ * Edit/Delete chooser dialog first.  Unit tests cover this with mocked Radix
+ * Select/Dialog components, so portal/pointer-interaction regressions (Select
+ * dropdown inside a Dialog portal, native date inputs, rate-row editing)
+ * would slip through — a real-browser run is the only thing that catches
+ * them.
  *
  * Strategy
  * --------
  * We sign in as a regular employee once (beforeAll, saved to storageState),
  * then per-test we:
  *   1. Intercept GET /api/me to return isExternal:true.
- *   2. Intercept GET /api/external/trips/:id to return a fake trip whose
- *      name/dates we control via closure variables (currentName, currentStart,
- *      currentEnd).
- *   3. Intercept PATCH /api/external/trips/:id to update those variables from
- *      the request body and return { ok: true }.
- *   4. Navigate to /external/trips/:id.
- *
- * After save the component invalidates the trip query → fresh GET → updated
- * name/dates appear in the UI, just as in production.
+ *   2. Intercept the external trips endpoints with a *stateful* mock: POST
+ *      /api/external/trips builds the trip state from the submitted payload,
+ *      and PATCH /api/external/trips/:id mutates it, so the React Query
+ *      invalidate → refetch cycle renders updated data exactly as in
+ *      production.
+ *   3. Drive the real UI: the create form (including the extra-currency row),
+ *      the Edit → Edit plan chooser, and the merged dialog.
  *
  * Covered
- *   ✓ owner sees "Edit plan info" item in the ··· dropdown
- *   ✓ dialog pre-populates with current trip name and dates
- *   ✓ saving updated name/dates updates the page header and date badge
- *   ✓ end date before start date is blocked client-side (toast, no PATCH)
- *   ✓ non-owner does not see the ··· dropdown menu
+ *   ✓ full journey: create a plan with an extra currency, open Edit → Edit
+ *     plan, change destination + total cash + a rate, save → header text,
+ *     rate badge, and cash line all update
+ *   ✓ dialog pre-populates name, dates, destination, total cash, and rates
+ *   ✓ end date before start date is blocked client-side (no PATCH)
+ *   ✓ non-owner sees neither the Edit button nor the chooser
  */
 
 const EMPLOYEE_EMAIL = "magic.employee@example.com";
@@ -44,31 +49,47 @@ const STORAGE_STATE_PATH = path.join(
 
 const TRIP_ID = 77_777;
 
+/** Canonical destination entries (labels come from the shared constant, never hardcoded). */
+const THAILAND = DESTINATION_LIST.find((d) => d.code === "TH")!;
+const VIETNAM = DESTINATION_LIST.find((d) => d.code === "VN")!;
+
+type RateRow = { currency: string; rate: number };
+
 type TripState = {
   tripName: string;
+  destination: string | null;
   startDate: string;
   endDate: string;
+  baseCurrency: string;
+  exchangeRates: RateRow[];
+  totalCash: number | null;
 };
 
-function makeTripPayload(state: TripState, isOwner: boolean) {
+function makeTripPayload(
+  state: TripState,
+  opts: { isOwner: boolean; permission: "OWNER" | "EDIT" | "VIEW" },
+) {
   return {
     trip: {
       id: TRIP_ID,
       tripName: state.tripName,
-      destination: "Bangkok",
+      destination: state.destination,
       startDate: state.startDate,
       endDate: state.endDate,
-      baseCurrency: "LAK",
-      exchangeRates: [],
-      isOwner,
+      baseCurrency: state.baseCurrency,
+      exchangeRates: state.exchangeRates,
+      totalCash: state.totalCash,
+      permission: opts.permission,
+      isOwner: opts.isOwner,
     },
     activities: [],
     expenses: [],
     summary: {
-      plannedTotal: 5_000_000,
-      actualTotal: 2_000_000,
+      plannedTotal: 0,
+      actualTotal: 0,
       byActivity: [],
       byCategory: [],
+      currencyTotals: [],
     },
   };
 }
@@ -83,7 +104,7 @@ const EXTERNAL_USER = {
   role: "EMPLOYEE",
 };
 
-test.describe("External trip: edit plan info dialog (web)", () => {
+test.describe("External trip: merged edit-plan dialog (web)", () => {
   test.use({ storageState: STORAGE_STATE_PATH });
 
   test.beforeAll(async ({ browser }) => {
@@ -97,18 +118,24 @@ test.describe("External trip: edit plan info dialog (web)", () => {
   });
 
   /**
-   * Wire the API mocks for every test.
+   * Wire the stateful API mocks.
    *
-   * `state` is mutated by the PATCH handler so a subsequent GET (triggered by
-   * React Query invalidation) returns the updated trip.
+   * `state` is initialised from `initialState`, replaced by the POST handler
+   * (create form), and mutated by the PATCH handler (edit dialog), so a
+   * subsequent GET (triggered by React Query invalidation) always returns the
+   * current state — just like the real backend.
    */
   async function setupMocks(
     page: Parameters<typeof signInAs>[0],
     initialState: TripState,
-    isOwner: boolean,
+    opts: { isOwner: boolean; permission: "OWNER" | "EDIT" | "VIEW" } = {
+      isOwner: true,
+      permission: "OWNER",
+    },
   ) {
-    const state: TripState = { ...initialState };
+    let state: TripState = { ...initialState };
     let patchCount = 0;
+    let lastPatchBody: Record<string, unknown> | null = null;
 
     await page.route("**/api/me", (route) =>
       route.fulfill({
@@ -119,15 +146,42 @@ test.describe("External trip: edit plan info dialog (web)", () => {
     );
 
     await page.route("**/api/external/trips", (route) => {
-      if (route.request().method() !== "GET") {
-        route.continue();
+      const method = route.request().method();
+      if (method === "POST") {
+        let body: Record<string, unknown> = {};
+        try {
+          body = JSON.parse(route.request().postData() ?? "{}") as Record<
+            string,
+            unknown
+          >;
+        } catch {
+          // ignore parse failures
+        }
+        state = {
+          tripName: (body.tripName as string) ?? "Untitled",
+          destination: (body.destination as string | null) ?? null,
+          startDate: (body.startDate as string) ?? "2026-08-01",
+          endDate: (body.endDate as string) ?? "2026-08-05",
+          baseCurrency: (body.baseCurrency as string) ?? "LAK",
+          exchangeRates: (body.exchangeRates as RateRow[]) ?? [],
+          totalCash: (body.totalCash as number | null) ?? null,
+        };
+        route.fulfill({
+          status: 201,
+          contentType: "application/json",
+          body: JSON.stringify({ id: TRIP_ID }),
+        });
         return;
       }
-      route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify([]),
-      });
+      if (method === "GET") {
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify([]),
+        });
+        return;
+      }
+      route.continue();
     });
 
     await page.route(`**/api/external/trips/${TRIP_ID}`, (route) => {
@@ -137,22 +191,32 @@ test.describe("External trip: edit plan info dialog (web)", () => {
         route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify(makeTripPayload(state, isOwner)),
+          body: JSON.stringify(makeTripPayload(state, opts)),
         });
         return;
       }
 
       if (method === "PATCH") {
         patchCount += 1;
-        let body: Partial<TripState> = {};
+        let body: Record<string, unknown> = {};
         try {
-          body = JSON.parse(route.request().postData() ?? "{}") as Partial<TripState>;
+          body = JSON.parse(route.request().postData() ?? "{}") as Record<
+            string,
+            unknown
+          >;
         } catch {
           // ignore parse failures
         }
-        if (body.tripName !== undefined) state.tripName = body.tripName;
-        if (body.startDate !== undefined) state.startDate = body.startDate;
-        if (body.endDate !== undefined) state.endDate = body.endDate;
+        lastPatchBody = body;
+        if (body.tripName !== undefined) state.tripName = body.tripName as string;
+        if (body.destination !== undefined)
+          state.destination = body.destination as string | null;
+        if (body.startDate !== undefined) state.startDate = body.startDate as string;
+        if (body.endDate !== undefined) state.endDate = body.endDate as string;
+        if (body.exchangeRates !== undefined)
+          state.exchangeRates = body.exchangeRates as RateRow[];
+        if (body.totalCash !== undefined)
+          state.totalCash = body.totalCash as number | null;
         route.fulfill({
           status: 200,
           contentType: "application/json",
@@ -164,19 +228,27 @@ test.describe("External trip: edit plan info dialog (web)", () => {
       route.continue();
     });
 
-    return { patchCount: () => patchCount };
+    return {
+      patchCount: () => patchCount,
+      lastPatchBody: () => lastPatchBody,
+      getState: () => state,
+    };
   }
 
-  async function openDetailPage(page: Parameters<typeof signInAs>[0], tripName: string) {
+  async function openDetailPage(
+    page: Parameters<typeof signInAs>[0],
+    tripName: string,
+  ) {
     await page.goto(`/external/trips/${TRIP_ID}`, {
       waitUntil: "domcontentloaded",
     });
     await expect(page.getByText(tripName)).toBeVisible({ timeout: 20_000 });
   }
 
+  /** Header "Edit" button → chooser dialog → "Edit plan info" → merged dialog. */
   async function openEditPlanDialog(page: Parameters<typeof signInAs>[0]) {
-    await page.getByTestId("button-trip-menu").click();
-    await expect(page.getByTestId("button-edit-plan")).toBeVisible({
+    await page.getByTestId("button-edit-trip").click();
+    await expect(page.getByTestId("dialog-edit-chooser")).toBeVisible({
       timeout: 5_000,
     });
     await page.getByTestId("button-edit-plan").click();
@@ -187,140 +259,196 @@ test.describe("External trip: edit plan info dialog (web)", () => {
 
   // ── tests ────────────────────────────────────────────────────────────────────
 
-  test("owner sees Edit plan info item in the ··· dropdown", async ({
+  test("create a plan with an extra currency, then edit destination + total cash + rate and see the header/badges update", async ({
     page,
   }) => {
-    await setupMocks(
-      page,
-      { tripName: "Plan Edit Test", startDate: "2026-05-01", endDate: "2026-05-05" },
-      true,
-    );
-    await openDetailPage(page, "Plan Edit Test");
-
-    // The ··· menu button must be present for owners.
-    const menuBtn = page.getByTestId("button-trip-menu");
-    await expect(menuBtn).toBeVisible();
-
-    // Opening the menu reveals the Edit plan info item.
-    await menuBtn.click();
-    await expect(page.getByTestId("button-edit-plan")).toBeVisible({
-      timeout: 5_000,
+    const mocks = await setupMocks(page, {
+      tripName: "placeholder",
+      destination: null,
+      startDate: "2026-08-01",
+      endDate: "2026-08-05",
+      baseCurrency: "LAK",
+      exchangeRates: [],
+      totalCash: null,
     });
-  });
 
-  test("dialog pre-populates with current trip name and dates", async ({
-    page,
-  }) => {
-    await setupMocks(
-      page,
-      { tripName: "My Bangkok Trip", startDate: "2026-06-10", endDate: "2026-06-15" },
-      true,
-    );
-    await openDetailPage(page, "My Bangkok Trip");
+    // ── 1. Create the plan through the real form ─────────────────────────────
+    await page.goto("/external/trips/new", { waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("input-external-trip-name")).toBeVisible({
+      timeout: 20_000,
+    });
+
+    await page.getByTestId("input-external-trip-name").fill("E2E Edit Plan Trip");
+    await page.getByTestId("input-external-start-date").fill("2026-08-01");
+    await page.getByTestId("input-external-end-date").fill("2026-08-05");
+
+    // Destination: real Radix Select on the create form.
+    await page.getByTestId("select-external-destination").click();
+    await page
+      .getByRole("option", { name: new RegExp(THAILAND.labelEn) })
+      .click();
+
+    // Extra currency row: add and pin it to USD with an explicit rate.
+    await page.getByTestId("button-add-currency").click();
+    await expect(page.getByTestId("select-extra-currency-0")).toBeVisible();
+    await page.getByTestId("select-extra-currency-0").click();
+    await page.getByRole("option", { name: /USD/ }).click();
+    await page.getByTestId("input-extra-rate-0").fill("21000");
+
+    // Total cash (in the base currency, LAK here).
+    await page.getByTestId("input-total-cash").fill("5000000");
+
+    await page.getByTestId("button-submit-external-trip").click();
+
+    // Redirect to the detail page of the created trip.
+    await expect(page).toHaveURL(new RegExp(`/external/trips/${TRIP_ID}`), {
+      timeout: 15_000,
+    });
+    await expect(
+      page.locator("h1").filter({ hasText: "E2E Edit Plan Trip" }),
+    ).toBeVisible({ timeout: 20_000 });
+
+    // Header shows the created destination, rate badge, and cash line.
+    await expect(page.getByText(THAILAND.label)).toBeVisible();
+    await expect(page.getByText("1 USD = 21,000 ₭")).toBeVisible();
+    await expect(page.getByTestId("text-total-cash")).toContainText("5,000,000");
+
+    // ── 2. Edit → Edit plan: destination + total cash + rate ─────────────────
     await openEditPlanDialog(page);
 
-    // Name field must show the current trip name.
-    const nameInput = page.getByTestId("input-edit-plan-name");
-    await expect(nameInput).toHaveValue("My Bangkok Trip");
-
-    // Date fields must show the current start/end dates.
-    const startInput = page.getByTestId("input-edit-plan-start");
-    const endInput = page.getByTestId("input-edit-plan-end");
-    await expect(startInput).toHaveValue("2026-06-10");
-    await expect(endInput).toHaveValue("2026-06-15");
-  });
-
-  test("saving updated name and dates updates the page header", async ({
-    page,
-  }) => {
-    const mocks = await setupMocks(
-      page,
-      { tripName: "Original Trip Name", startDate: "2026-07-01", endDate: "2026-07-05" },
-      true,
+    // Pre-populated fields reflect the created plan.
+    await expect(page.getByTestId("input-edit-plan-name")).toHaveValue(
+      "E2E Edit Plan Trip",
     );
-    await openDetailPage(page, "Original Trip Name");
+    await expect(page.getByTestId("select-edit-destination")).toContainText(
+      THAILAND.label,
+    );
+    await expect(page.getByTestId("input-rate-USD")).toHaveValue("21000");
 
-    // Header date strip shows the original range before the edit.
-    await expect(page.getByTestId("text-trip-dates")).toContainText(
-      "01 Jul 2026 – 05 Jul 2026",
+    // Change the destination via the Radix Select rendered inside the Dialog
+    // portal — the exact interaction the mocked unit tests cannot exercise.
+    await page.getByTestId("select-edit-destination").click();
+    await page
+      .getByRole("option", { name: new RegExp(VIETNAM.labelEn) })
+      .click();
+    await expect(page.getByTestId("select-edit-destination")).toContainText(
+      VIETNAM.label,
     );
 
-    await openEditPlanDialog(page);
+    // Change the total cash.
+    await page.getByTestId("input-edit-total-cash").fill("8000000");
 
-    // Update the trip name.
-    const nameInput = page.getByTestId("input-edit-plan-name");
-    await nameInput.clear();
-    await nameInput.fill("Updated Trip Name");
+    // Change the USD rate in the inline rate list.
+    await page.getByTestId("input-rate-USD").fill("22000");
 
-    // Also update the end date.
-    const endInput = page.getByTestId("input-edit-plan-end");
-    await endInput.fill("2026-07-10");
-
-    // Save.
     await page.getByTestId("button-save-plan").click();
 
-    // Dialog must close.
+    // Dialog closes, exactly one PATCH with the changed fields.
     await expect(page.getByTestId("dialog-edit-plan")).toBeHidden({
       timeout: 10_000,
     });
+    expect(mocks.patchCount()).toBe(1);
+    const patch = mocks.lastPatchBody()!;
+    expect(patch.destination).toBe(VIETNAM.label);
+    expect(patch.totalCash).toBe(8_000_000);
+    expect(patch.exchangeRates).toEqual([{ currency: "USD", rate: 22000 }]);
 
-    // The page h1 must now show the new trip name.
-    await expect(page.locator("h1").filter({ hasText: "Updated Trip Name" })).toBeVisible({
+    // ── 3. Header/badges reflect the saved edit after refetch ────────────────
+    await expect(page.getByText(VIETNAM.label)).toBeVisible({
       timeout: 10_000,
     });
-
-    // The header date strip must reflect the new end date after the
-    // invalidate → refetch → render cycle.
-    await expect(page.getByTestId("text-trip-dates")).toContainText(
-      "01 Jul 2026 – 10 Jul 2026",
+    await expect(page.getByText(THAILAND.label)).not.toBeVisible();
+    await expect(page.getByText("1 USD = 22,000 ₭")).toBeVisible({
+      timeout: 10_000,
+    });
+    await expect(page.getByTestId("text-total-cash")).toContainText(
+      "8,000,000",
       { timeout: 10_000 },
     );
-
-    // Exactly one PATCH must have been sent.
-    expect(mocks.patchCount()).toBe(1);
   });
 
-  test("end date before start date fires a toast and does not send a PATCH", async ({
+  test("dialog pre-populates name, dates, destination, total cash, and rate rows", async ({
     page,
   }) => {
-    const mocks = await setupMocks(
-      page,
-      { tripName: "Date Order Test", startDate: "2026-08-10", endDate: "2026-08-15" },
-      true,
+    await setupMocks(page, {
+      tripName: "Prepop Trip",
+      destination: THAILAND.label,
+      startDate: "2026-06-10",
+      endDate: "2026-06-15",
+      baseCurrency: "LAK",
+      exchangeRates: [{ currency: "USD", rate: 21_500 }],
+      totalCash: 3_000_000,
+    });
+    await openDetailPage(page, "Prepop Trip");
+    await openEditPlanDialog(page);
+
+    await expect(page.getByTestId("input-edit-plan-name")).toHaveValue(
+      "Prepop Trip",
     );
+    await expect(page.getByTestId("input-edit-plan-start")).toHaveValue(
+      "2026-06-10",
+    );
+    await expect(page.getByTestId("input-edit-plan-end")).toHaveValue(
+      "2026-06-15",
+    );
+    await expect(page.getByTestId("select-edit-destination")).toContainText(
+      THAILAND.label,
+    );
+    await expect(page.getByTestId("input-edit-total-cash")).toHaveValue(
+      /^3,?000,?000$/,
+    );
+    await expect(page.getByTestId("input-rate-USD")).toHaveValue("21500");
+  });
+
+  test("end date before start date is blocked client-side and sends no PATCH", async ({
+    page,
+  }) => {
+    const mocks = await setupMocks(page, {
+      tripName: "Date Order Test",
+      destination: null,
+      startDate: "2026-08-10",
+      endDate: "2026-08-15",
+      baseCurrency: "LAK",
+      exchangeRates: [],
+      totalCash: null,
+    });
     await openDetailPage(page, "Date Order Test");
     await openEditPlanDialog(page);
 
     // Set end date before start date.
-    const endInput = page.getByTestId("input-edit-plan-end");
-    await endInput.fill("2026-08-05"); // earlier than start 2026-08-10
+    await page.getByTestId("input-edit-plan-end").fill("2026-08-05");
 
-    // Save button is not disabled (only disabled for blank fields) — click it.
+    // Save is enabled (only blank fields disable it) — click it.
     const saveBtn = page.getByTestId("button-save-plan");
     await expect(saveBtn).toBeEnabled();
     await saveBtn.click();
 
-    // Dialog must remain open because the validation rejected the save.
+    // Dialog must stay open because the validation rejected the save.
     await expect(page.getByTestId("dialog-edit-plan")).toBeVisible({
       timeout: 3_000,
     });
-
-    // No PATCH should have been sent.
     expect(mocks.patchCount()).toBe(0);
   });
 
-  test("non-owner does not see the ··· dropdown menu", async ({ page }) => {
+  test("non-owner does not see the Edit button (no chooser reachable)", async ({
+    page,
+  }) => {
     await setupMocks(
       page,
-      { tripName: "Read-only Trip", startDate: "2026-09-01", endDate: "2026-09-03" },
-      false,
+      {
+        tripName: "Read-only Trip",
+        destination: null,
+        startDate: "2026-09-01",
+        endDate: "2026-09-03",
+        baseCurrency: "LAK",
+        exchangeRates: [],
+        totalCash: null,
+      },
+      { isOwner: false, permission: "VIEW" },
     );
     await openDetailPage(page, "Read-only Trip");
 
-    // The ··· menu button must NOT be rendered for non-owners.
-    await expect(page.getByTestId("button-trip-menu")).not.toBeVisible();
-
-    // The view-only badge should be shown instead.
+    await expect(page.getByTestId("button-edit-trip")).not.toBeVisible();
     await expect(page.getByTestId("badge-view-only")).toBeVisible();
   });
 });

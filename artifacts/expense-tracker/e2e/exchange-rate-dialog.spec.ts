@@ -4,13 +4,14 @@ import * as os from "os";
 import { signInAs } from "./session";
 
 /**
- * E2E coverage for the exchange-rate editor dialog on the external trip detail
- * page (`/external/trips/:id`).
+ * E2E coverage for exchange-rate editing on the external trip detail page
+ * (`/external/trips/:id`).  Rates are edited inside the merged "Edit plan"
+ * dialog, opened directly via the pencil button on the rates badge row.
  *
  * Validation logic under test (web dialog):
  *   - Clearing a rate input makes the per-field error label visible
  *     (`error-rate-{currency}`) and disables the Save button
- *     (`button-save-rates`).
+ *     (`button-save-plan`).
  *   - Typing a valid positive number removes the error label and re-enables
  *     the Save button.
  *   - A successful save round-trip closes the dialog.
@@ -20,11 +21,11 @@ import { signInAs } from "./session";
  * so the server's guards are never reached).
  *
  * testIDs used:
- *   button-edit-exchange-rates  — opens the dialog
- *   dialog-exchange-rates       — the dialog root element
- *   input-rate-{currency}       — editable rate field for each currency
- *   error-rate-{currency}       — per-field error label (visible when invalid)
- *   button-save-rates           — Save button (disabled when any rate invalid)
+ *   button-edit-exchange-rates-badge — opens the merged edit-plan dialog
+ *   dialog-edit-plan                 — the dialog root element
+ *   input-rate-{currency}            — editable rate field for each currency
+ *   error-rate-{currency}            — per-field error label (rendered when invalid)
+ *   button-save-plan                 — Save button (disabled when any rate invalid)
  */
 
 const EMPLOYEE_EMAIL = "magic.employee@example.com";
@@ -45,6 +46,9 @@ const MOCK_TRIP_RESPONSE = {
     endDate: "2026-06-10",
     baseCurrency: "LAK",
     exchangeRates: [{ currency: "USD", rate: 18500 }],
+    totalCash: null,
+    permission: "OWNER",
+    isOwner: true,
   },
   activities: [],
   expenses: [],
@@ -53,6 +57,7 @@ const MOCK_TRIP_RESPONSE = {
     actualTotal: 0,
     byActivity: [],
     byCategory: [],
+    currencyTotals: [],
   },
 };
 
@@ -134,16 +139,16 @@ test.describe("Exchange rate dialog — web", () => {
       page.getByText(MOCK_TRIP_RESPONSE.trip.tripName),
     ).toBeVisible({ timeout: 10_000 });
 
-    await page.getByTestId("button-edit-exchange-rates").click();
+    await page.getByTestId("button-edit-exchange-rates-badge").click();
 
-    const dialog = page.getByTestId("dialog-exchange-rates");
+    const dialog = page.getByTestId("dialog-edit-plan");
     await expect(dialog).toBeVisible({ timeout: 5_000 });
 
     const rateInput = dialog.getByTestId("input-rate-USD");
     await expect(rateInput).toBeVisible();
 
     const errorLabel = dialog.getByTestId("error-rate-USD");
-    const saveBtn = dialog.getByTestId("button-save-rates");
+    const saveBtn = dialog.getByTestId("button-save-plan");
 
     await expect(errorLabel).toBeHidden();
     await expect(saveBtn).toBeEnabled();
@@ -172,14 +177,14 @@ test.describe("Exchange rate dialog — web", () => {
       page.getByText(MOCK_TRIP_RESPONSE.trip.tripName),
     ).toBeVisible({ timeout: 10_000 });
 
-    await page.getByTestId("button-edit-exchange-rates").click();
+    await page.getByTestId("button-edit-exchange-rates-badge").click();
 
-    const dialog = page.getByTestId("dialog-exchange-rates");
+    const dialog = page.getByTestId("dialog-edit-plan");
     await expect(dialog).toBeVisible({ timeout: 5_000 });
 
     const rateInput = dialog.getByTestId("input-rate-USD");
     const errorLabel = dialog.getByTestId("error-rate-USD");
-    const saveBtn = dialog.getByTestId("button-save-rates");
+    const saveBtn = dialog.getByTestId("button-save-plan");
 
     await rateInput.fill("0");
 
@@ -239,15 +244,15 @@ test.describe("Exchange rate dialog — web", () => {
       page.getByText(MOCK_TRIP_RESPONSE.trip.tripName),
     ).toBeVisible({ timeout: 10_000 });
 
-    await page.getByTestId("button-edit-exchange-rates").click();
+    await page.getByTestId("button-edit-exchange-rates-badge").click();
 
-    const dialog = page.getByTestId("dialog-exchange-rates");
+    const dialog = page.getByTestId("dialog-edit-plan");
     await expect(dialog).toBeVisible({ timeout: 5_000 });
 
     const rateInput = dialog.getByTestId("input-rate-USD");
     await rateInput.fill("20000");
 
-    const saveBtn = dialog.getByTestId("button-save-rates");
+    const saveBtn = dialog.getByTestId("button-save-plan");
     await expect(saveBtn).toBeEnabled();
     await saveBtn.click();
 

@@ -368,6 +368,7 @@ export default function ExternalTripNew() {
         <div
           className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center transition-opacity duration-500"
           aria-hidden="true"
+          data-testid="flag-watermark"
         >
           <FlagIcon
             code={selectedCode}

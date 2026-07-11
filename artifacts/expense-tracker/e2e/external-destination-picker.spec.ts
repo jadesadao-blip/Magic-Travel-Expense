@@ -183,9 +183,12 @@ test.describe("External create-trip: destination picker (web)", () => {
     await setupMocks(page);
     await openNewTripForm(page);
 
-    // The faded background (aria-hidden wrapper containing the large flag SVG)
-    // must not be present until a destination is chosen.
-    const bg = page.locator('[aria-hidden="true"]').filter({ has: page.locator("svg") });
+    // The faded background flag watermark (aria-hidden wrapper containing the
+    // large flag SVG) must not be present until a destination is chosen.
+    // Scoped by testid: the page also renders an unrelated decorative
+    // aria-hidden background (TravelBackground), so a bare [aria-hidden]
+    // locator would be ambiguous.
+    const bg = page.getByTestId("flag-watermark").filter({ has: page.locator("svg") });
     await expect(bg).toHaveCount(0);
 
     // Select the destination.
