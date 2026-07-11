@@ -16,10 +16,15 @@ Rule: when a mobile e2e spec fakes an external user + trip via `page.route`:
 3. Owner-only controls (edit-plan/share/delete) key off `trip.isOwner`;
    `trip.permission === "VIEW"` hides edit controls and shows
    `external-view-only-badge`.
+4. Playwright `toBeDisabled()` ignores `aria-disabled="true"` on a plain
+   `<div>` (RNW Pressable default); the Pressable needs
+   `accessibilityRole="button"` (→ role="button" on web) for the assertion
+   to work. Metro in CI mode does NOT hot-reload component edits — restart
+   the expo workflow before re-running the spec.
 
-**Why:** hit both failure modes writing `edit-plan-cancel.spec.ts`; the older
-`exchange-rate-dialog.spec.ts` still has the stale `/api/users/me` mock and
-fails for the same reasons (follow-up proposed).
+**Why:** hit both failure modes writing `edit-plan-cancel.spec.ts`;
+`exchange-rate-dialog.spec.ts` had the stale `/api/users/me` mock plus the
+missing role — both fixed, spec green again.
 
 **How to apply:** copy the mock helper from
 `artifacts/expense-tracker-mobile/e2e/edit-plan-cancel.spec.ts`, not from

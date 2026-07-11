@@ -1386,6 +1386,7 @@ export default function ExternalTripDetail() {
                 ]}
                 onPress={handleSaveRates}
                 disabled={savingRates || hasInvalidRate}
+                accessibilityRole="button"
                 testID="external-save-rates"
               >
                 <Text style={s.saveRatesBtnText}>

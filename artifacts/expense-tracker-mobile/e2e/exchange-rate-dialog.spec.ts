@@ -13,7 +13,7 @@ import { describeMetroOnly } from "./helpers";
  *     the Save button.
  *
  * The test does NOT require an actual external user. Instead it:
- *   1. Intercepts GET /api/users/me to return { isExternal: true, ... } so the
+ *   1. Intercepts GET /api/me to return { isExternal: true, ... } so the
  *      home-layout guard permits navigation into the external screen.
  *   2. Intercepts GET /api/external/trips/:id to return a deterministic mock
  *      trip with one USD exchange rate.
@@ -63,6 +63,9 @@ const MOCK_TRIP_RESPONSE = {
     actualTotal: 0,
     byActivity: [],
     byCategory: [],
+    // The detail screen maps over this unconditionally — omitting it
+    // crashes the screen into the ErrorBoundary.
+    currencyTotals: [],
   },
 };
 
@@ -74,7 +77,9 @@ const MOCK_TRIP_RESPONSE = {
 async function installExternalMocks(
   page: import("@playwright/test").Page,
 ): Promise<void> {
-  await page.route("**/api/users/me", (route) => {
+  // NOTE: the mobile api-client fetches the profile at `/api/me` (see
+  // lib/api-client-react generated client), NOT `/api/users/me`.
+  await page.route("**/api/me", (route) => {
     route.fulfill({
       status: 200,
       contentType: "application/json",
