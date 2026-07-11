@@ -96,7 +96,9 @@ export default function ExternalTripNew() {
   >([]);
   // Index of the extra-currency row whose currency picker is open (null = closed).
   const [extraPickerIndex, setExtraPickerIndex] = useState<number | null>(null);
-  const [totalCash, setTotalCash] = useState("");
+  // Cash brought, entered per configured currency (base + additional). Keyed
+  // by currency code; values are display strings with thousands separators.
+  const [cashAmounts, setCashAmounts] = useState<Record<string, string>>({});
   const [currencyNudgeDismissed, setCurrencyNudgeDismissed] = useState(false);
 
   const flagOpacity = useRef(new Animated.Value(0)).current;
@@ -112,11 +114,33 @@ export default function ExternalTripNew() {
   const selectedCode =
     destType === "domestic" ? "LA" : selectedDest?.code ?? null;
   const currencyOptions = getCurrencyOptions(selectedCode);
-  const currencySymbol = getCurrencySymbol(budgetCurrency);
   const isForeign = budgetCurrency !== "LAK";
+
+  // One cash row per configured currency: the base currency first, then every
+  // additional currency row. Amounts typed for currencies that later get
+  // removed are kept in state but never submitted (rows derive from this list).
+  const cashCurrencies = [
+    budgetCurrency,
+    ...extraCurrencies.map((c) => c.currency),
+  ].filter((code, i, arr) => arr.indexOf(code) === i);
+
+  function setCashFor(code: string, value: string) {
+    setCashAmounts((prev) => ({ ...prev, [code]: formatLiveNumber(value) }));
+  }
 
   // Apply a foreign currency, seeding the editable rate from the default table.
   function selectBudgetCurrency(next: string) {
+    if (next === budgetCurrency) return;
+    // The base cash field's typed value follows the base-currency switch (the
+    // visible input keeps its text), unless the target currency already has
+    // its own amount from a previous visit.
+    setCashAmounts((prev) => {
+      const moving = (prev[budgetCurrency] ?? "").trim();
+      if (moving === "" || (prev[next] ?? "").trim() !== "") return prev;
+      const copy = { ...prev, [next]: prev[budgetCurrency] };
+      delete copy[budgetCurrency];
+      return copy;
+    });
     setBudgetCurrency(next);
     if (next === "LAK") {
       setBudgetRate("");
@@ -246,7 +270,16 @@ export default function ExternalTripNew() {
       showAlert(t.errorTitle, t.editPlanEndBeforeStart);
       return;
     }
-    const hasCash = totalCash.trim() !== "";
+    // Parse the per-currency cash rows: only currently-configured currencies
+    // are submitted, and blank/zero rows are dropped.
+    const cashEntries: { currency: string; amount: number }[] = [];
+    for (const code of cashCurrencies) {
+      const raw = (cashAmounts[code] ?? "").trim();
+      if (raw === "") continue;
+      const n = Number(raw.replace(/,/g, ""));
+      if (Number.isFinite(n) && n > 0) cashEntries.push({ currency: code, amount: n });
+    }
+    const hasCash = (cashAmounts[budgetCurrency] ?? "").trim() !== "";
     const rateNum = isForeign ? Number(budgetRate.replace(/,/g, "")) : 1;
     // A foreign rate is required whenever total cash would be converted to kip;
     // otherwise the value is silently dropped.
@@ -280,15 +313,10 @@ export default function ExternalTripNew() {
       ...extraRates,
     ];
 
-    // Total cash is entered in the selected budget currency; store it in kip so
-    // it stays comparable to expenses regardless of the currency it was typed in.
-    const cashRaw =
-      totalCash.trim() === "" ? null : Number(totalCash.replace(/,/g, ""));
-    const totalCashLak =
-      cashRaw != null && Number.isFinite(cashRaw) && cashRaw > 0
-        ? cashRaw * rateNum
-        : null;
-
+    // Cash is entered per currency; the server derives the stored kip
+    // equivalent from these rows using the submitted rates. When the base
+    // currency is foreign without a usable rate its cash row is blocked above,
+    // so every submitted entry always has a matching rate (LAK is 1:1).
     try {
       const res = await createTrip({
         data: {
@@ -299,7 +327,7 @@ export default function ExternalTripNew() {
           // Only mark a foreign base currency when we also have a valid rate to
           // store, so the plan always has a displayable kip equivalent.
           ...(sendRate ? { baseCurrency: budgetCurrency } : {}),
-          ...(totalCashLak != null ? { totalCash: totalCashLak } : {}),
+          ...(cashEntries.length > 0 ? { cashAmounts: cashEntries } : {}),
           ...(rateRows.length > 0 ? { exchangeRates: rateRows } : {}),
         },
       });
@@ -546,24 +574,37 @@ export default function ExternalTripNew() {
             </View>
           )}
 
-          {/* Total cash brought */}
+          {/* Total cash brought, one row per configured currency */}
           <View style={s.field}>
             <Text style={s.label}>{t.totalCashLabel}</Text>
-            <View style={s.row}>
-              <TextInput
-                style={[s.input, { flex: 1 }]}
-                value={totalCash}
-                onChangeText={(v) => setTotalCash(v.replace(/[^0-9.]/g, ""))}
-                onBlur={() => setTotalCash((v) => formatThousands(v))}
-                placeholder={t.totalCashPlaceholder}
-                placeholderTextColor={colors.mutedForeground}
-                keyboardType="decimal-pad"
-                testID="external-total-cash"
-              />
-              <View style={s.cashSymbol}>
-                <Text style={s.cashSymbolText}>{currencySymbol}</Text>
+            {cashCurrencies.map((code) => (
+              <View key={code} style={s.row}>
+                <TextInput
+                  style={[s.input, { flex: 1 }]}
+                  value={cashAmounts[code] ?? ""}
+                  onChangeText={(v) => setCashFor(code, v)}
+                  onBlur={() =>
+                    setCashAmounts((prev) => ({
+                      ...prev,
+                      [code]: formatThousands(prev[code] ?? ""),
+                    }))
+                  }
+                  placeholder={t.totalCashPlaceholder}
+                  placeholderTextColor={colors.mutedForeground}
+                  keyboardType="decimal-pad"
+                  testID={
+                    code === budgetCurrency
+                      ? "external-total-cash"
+                      : `external-total-cash-${code}`
+                  }
+                />
+                <View style={s.cashSymbol}>
+                  <Text style={s.cashSymbolText}>
+                    {getCurrencySymbol(code)} {code}
+                  </Text>
+                </View>
               </View>
-            </View>
+            ))}
             <Text style={s.cardSubtitle}>{t.totalCashHint}</Text>
           </View>
         </View>

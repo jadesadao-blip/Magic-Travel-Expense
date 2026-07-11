@@ -73,3 +73,5 @@ shows ₭0 and remaining goes negative immediately.
 **How to apply:** this logic exists on BOTH `expense-tracker/src/pages/external/detail.tsx`
 (web) and `expense-tracker-mobile/app/(home)/external/[id].tsx` (mobile). A change
 to one must be mirrored in the other — the architect flags divergence.
+
+**Currency picker parity note:** the mobile ExternalExpenseSheet picker now matches web — base + LAK + rated currencies only (plus the saved currency in edit mode). Unrated currencies are unreachable via the picker in create mode, so no-rate warning tests must drive the scenario through an unrated BASE currency chip (base is always offered) or edit mode; the sheet also seeds the no-rate warning on open when the base currency itself has no configured rate.

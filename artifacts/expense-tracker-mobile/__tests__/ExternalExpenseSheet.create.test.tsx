@@ -120,7 +120,10 @@ async function flushPromises() {
   await Promise.resolve();
 }
 
-function renderSheet(): ReactTestRenderer {
+// The picker only offers the base currency, LAK, and currencies with a
+// configured rate — so no-rate scenarios are driven through a foreign BASE
+// currency that has no rate (the base chip is always offered).
+function renderSheet(baseCurrency = "LAK"): ReactTestRenderer {
   let tree!: ReactTestRenderer;
   act(() => {
     tree = create(
@@ -130,7 +133,7 @@ function renderSheet(): ReactTestRenderer {
         tripStartDate="2026-01-01"
         tripEndDate="2026-01-05"
         exchangeRates={[{ currency: "THB", rate: 600 }]}
-        baseCurrency="LAK"
+        baseCurrency={baseCurrency}
         expense={null}
         onClose={mockOnClose}
       />,
@@ -531,14 +534,18 @@ describe("ExternalExpenseSheet — create", () => {
   });
 
   it("shows a no-rate warning when a chip currency has no trip rate", () => {
-    // The trip only has a THB rate; selecting USD (which has no rate) should
-    // show the inline warning so the user knows the rate is a placeholder.
-    const tree = renderSheet();
+    // The trip's base currency is USD but only a THB rate is configured;
+    // selecting the USD base chip (always offered) must show the inline
+    // warning so the user knows the rate is a placeholder.
+    const tree = renderSheet("USD");
 
-    // No warning initially (LAK is selected).
+    // USD is the default (trip currency) and has no rate — the warning is
+    // already showing on open. Switching to LAK must clear it…
+    expect(tree.root.findByProps({ testID: "external-rate-warning" })).toBeTruthy();
+    selectCurrency(tree, "₭ LAK");
     expect(() => tree.root.findByProps({ testID: "external-rate-warning" })).toThrow();
 
-    // Select USD — not in exchangeRates, so warning must appear.
+    // …and re-selecting USD — not in exchangeRates — must bring it back.
     selectCurrency(tree, "$ USD");
 
     const warningNode = tree.root.findByProps({ testID: "external-rate-warning" });
@@ -550,7 +557,7 @@ describe("ExternalExpenseSheet — create", () => {
   it("clears the no-rate warning once the user edits the rate field", () => {
     // After the warning appears, typing in the rate field means the user has
     // acknowledged and corrected it — the warning should disappear.
-    const tree = renderSheet();
+    const tree = renderSheet("USD");
 
     selectCurrency(tree, "$ USD");
     expect(tree.root.findByProps({ testID: "external-rate-warning" })).toBeTruthy();
@@ -713,10 +720,10 @@ describe("ExternalExpenseSheet — create", () => {
   });
 
   it("blocks the create call when the chosen currency has no trip rate", async () => {
-    // The trip only has a THB rate; the user picks USD which has none. The
-    // rate falls back to the 1 placeholder — saving at that silent 1:1 would
-    // corrupt the trip totals, so the save must be blocked with an alert.
-    const tree = renderSheet();
+    // The base currency USD has no configured rate; picking its chip falls
+    // back to the 1 placeholder — saving at that silent 1:1 would corrupt the
+    // trip totals, so the save must be blocked with an alert.
+    const tree = renderSheet("USD");
 
     typeText(tree, "external-input-category", "Taxi");
     selectCurrency(tree, "$ USD");
@@ -733,9 +740,9 @@ describe("ExternalExpenseSheet — create", () => {
   });
 
   it("creates the expense once the user enters a manual rate for an unsupported currency", async () => {
-    // USD has no trip rate, but typing a real rate by hand clears the warning
-    // and lets the expense through at that rate — never the silent 1:1.
-    const tree = renderSheet();
+    // The USD base has no trip rate, but typing a real rate by hand clears
+    // the warning and lets the expense through at that rate — never 1:1.
+    const tree = renderSheet("USD");
 
     typeText(tree, "external-input-category", "Taxi");
     selectCurrency(tree, "$ USD");
@@ -756,9 +763,10 @@ describe("ExternalExpenseSheet — create", () => {
   });
 
   it("does not let a new expense save at 1:1 when its currency's rate was removed", async () => {
-    // Models the post-removal state: the rate editor deleted THB's rate, so the
-    // sheet now receives an empty rate list. Selecting THB must not slip the
-    // expense through at the 1:1 placeholder.
+    // Models the post-removal state: the rate editor deleted the THB base
+    // currency's rate, so the sheet receives an empty rate list. The base chip
+    // is still offered — selecting it must not slip the expense through at
+    // the 1:1 placeholder.
     let tree!: ReactTestRenderer;
     act(() => {
       tree = create(
@@ -768,7 +776,7 @@ describe("ExternalExpenseSheet — create", () => {
           tripStartDate="2026-01-01"
           tripEndDate="2026-01-05"
           exchangeRates={[]}
-          baseCurrency="LAK"
+          baseCurrency="THB"
           expense={null}
           onClose={mockOnClose}
         />,

@@ -140,11 +140,14 @@ export default function ExternalTripDetail() {
   const [editDestination, setEditDestination] = useState("");
   const [destPickerVisible, setDestPickerVisible] = useState(false);
   const [provincePickerVisible, setProvincePickerVisible] = useState(false);
-  // Total cash entered in the trip's base currency; the initial display string
-  // is kept so the LAK value is only restated when the user actually changes
-  // the cash figure (or the base rate) — avoids float drift on untouched saves.
-  const [editTotalCash, setEditTotalCash] = useState("");
-  const [editTotalCashInitial, setEditTotalCashInitial] = useState("");
+  // Cash brought, entered per configured currency. Keyed by currency code;
+  // values are display strings with thousands separators. The initial snapshot
+  // is kept so the breakdown is only re-sent when the user actually changes a
+  // cash figure (or the rates) — avoids float drift on untouched saves.
+  const [editCashAmounts, setEditCashAmounts] = useState<Record<string, string>>({});
+  const [editCashAmountsInitial, setEditCashAmountsInitial] = useState<
+    Record<string, string>
+  >({});
   const [savingPlan, setSavingPlan] = useState(false);
 
   const [expenseSheetOpen, setExpenseSheetOpen] = useState(false);
@@ -344,15 +347,23 @@ export default function ExternalTripDetail() {
     }
     setExpenseCurrencyCounts(counts);
 
-    // Total cash shown in the base currency (converted from the stored LAK)
-    const baseRate = baseRateFrom(rates);
-    let cashStr = "";
-    if (trip.totalCash != null) {
+    // Cash rows: seed from the stored per-currency breakdown when present.
+    // Legacy trips only carry the derived LAK figure — show it as a single
+    // base-currency row (converted from the stored LAK) like before.
+    const seeded: Record<string, string> = {};
+    if (trip.cashAmounts && trip.cashAmounts.length > 0) {
+      for (const c of trip.cashAmounts) {
+        seeded[c.currency] = formatLiveNumber(String(c.amount));
+      }
+    } else if (trip.totalCash != null) {
+      const baseRate = baseRateFrom(rates);
       const inBase = baseRate > 0 ? trip.totalCash / baseRate : trip.totalCash;
-      cashStr = formatLiveNumber(String(Math.round(inBase * 100) / 100));
+      seeded[trip.baseCurrency] = formatLiveNumber(
+        String(Math.round(inBase * 100) / 100),
+      );
     }
-    setEditTotalCash(cashStr);
-    setEditTotalCashInitial(cashStr);
+    setEditCashAmounts(seeded);
+    setEditCashAmountsInitial(seeded);
 
     setEditPlanOpen(true);
   }
@@ -384,7 +395,7 @@ export default function ExternalTripDetail() {
       startDate?: string;
       endDate?: string;
       exchangeRates?: ExternalExchangeRate[];
-      totalCash?: number | null;
+      cashAmounts?: { currency: string; amount: number }[];
     } = {};
     const name = editPlanName.trim();
     if (name !== trip.tripName) payload.tripName = name;
@@ -400,27 +411,44 @@ export default function ExternalTripDetail() {
       JSON.stringify(trip.exchangeRates.map((r) => [r.currency, r.rate]));
     if (ratesChanged) payload.exchangeRates = draftRates;
 
-    // Total cash: restate the stored LAK value only when the user changed the
-    // cash figure or the base currency's rate (avoids float drift otherwise).
-    const cashRaw = editTotalCash.replace(/,/g, "").trim();
-    const cashChanged = editTotalCash !== editTotalCashInitial;
-    const newBaseRate = baseRateFrom(draftRates);
-    const baseRateChanged = newBaseRate !== baseRateFrom(trip.exchangeRates);
-    if (cashChanged || (baseRateChanged && cashRaw !== "")) {
-      if (cashRaw === "") {
-        payload.totalCash = null;
-      } else {
-        const cashNum = Number(cashRaw);
-        if (!Number.isFinite(cashNum) || cashNum <= 0) {
-          showAlert(t.errorTitle, t.invalidBudget);
-          return;
-        }
-        if (newBaseRate <= 0) {
-          showAlert(t.errorTitle, t.rateInvalidFor(trip.baseCurrency));
-          return;
-        }
-        payload.totalCash = cashNum * newBaseRate;
+    // Cash rows: send the per-currency breakdown only when the user changed a
+    // cash figure, or when rates changed while cash exists (so the server can
+    // restate the derived kip total with the new rates). Blank rows are
+    // dropped; all rows blank sends [] which clears the stored cash.
+    const cashEntries: { currency: string; amount: number }[] = [];
+    for (const code of editCashRowCurrencies) {
+      const raw = (editCashAmounts[code] ?? "").replace(/,/g, "").trim();
+      if (raw === "") continue;
+      const n = Number(raw);
+      if (!Number.isFinite(n) || n <= 0) {
+        showAlert(t.errorTitle, t.invalidBudget);
+        return;
       }
+      const rate =
+        code === "LAK"
+          ? 1
+          : draftRates.find((r) => r.currency === code)?.rate ?? 0;
+      if (!(rate > 0)) {
+        showAlert(t.errorTitle, t.rateInvalidFor(code));
+        return;
+      }
+      cashEntries.push({ currency: code, amount: n });
+    }
+    const cashChanged =
+      JSON.stringify(
+        editCashRowCurrencies.map((c) => [
+          c,
+          (editCashAmounts[c] ?? "").replace(/,/g, "").trim(),
+        ]),
+      ) !==
+      JSON.stringify(
+        editCashRowCurrencies.map((c) => [
+          c,
+          (editCashAmountsInitial[c] ?? "").replace(/,/g, "").trim(),
+        ]),
+      );
+    if (cashChanged || (ratesChanged && cashEntries.length > 0)) {
+      payload.cashAmounts = cashEntries;
     }
 
     if (Object.keys(payload).length === 0) {
@@ -512,6 +540,19 @@ export default function ExternalTripDetail() {
   }
 
   const { trip, expenses, summary } = data;
+
+  // Cash rows shown in the edit dialog: one per currency the plan knows about —
+  // the base currency, every draft-rate currency (rows react to rates added or
+  // removed inside the dialog), plus any currency already carrying a seeded
+  // cash value (so a stored amount never becomes invisible/uneditable).
+  const editCashRowCurrencies = [
+    trip.baseCurrency,
+    ...draftRates.map((r) => r.currency),
+    ...Object.keys(editCashAmounts).filter(
+      (c) => (editCashAmounts[c] ?? "").trim() !== "",
+    ),
+  ].filter((code, i, arr) => arr.indexOf(code) === i);
+
   const selectedEditDest =
     editDestType === "international"
       ? DESTINATION_LIST.find((d) => d.label === editDestination) ?? null
@@ -1371,19 +1412,30 @@ export default function ExternalTripDetail() {
 
                 <View style={{ gap: 6 }}>
                   <Text style={s.summaryLabel}>{t.totalCashLabel}</Text>
-                  <View style={s.destPickerRow}>
-                    <TextInput
-                      style={[s.input, { flex: 1, height: 42 }]}
-                      value={editTotalCash}
-                      onChangeText={(v) => setEditTotalCash(formatLiveNumber(v))}
-                      keyboardType="decimal-pad"
-                      placeholder={t.totalCashPlaceholder}
-                      placeholderTextColor={colors.mutedForeground}
-                      editable={!savingPlan}
-                      testID="external-edit-plan-total-cash"
-                    />
-                    <Text style={s.rateCurrencyLabel}>{trip.baseCurrency}</Text>
-                  </View>
+                  {editCashRowCurrencies.map((code) => (
+                    <View key={code} style={s.destPickerRow}>
+                      <TextInput
+                        style={[s.input, { flex: 1, height: 42 }]}
+                        value={editCashAmounts[code] ?? ""}
+                        onChangeText={(v) =>
+                          setEditCashAmounts((prev) => ({
+                            ...prev,
+                            [code]: formatLiveNumber(v),
+                          }))
+                        }
+                        keyboardType="decimal-pad"
+                        placeholder={t.totalCashPlaceholder}
+                        placeholderTextColor={colors.mutedForeground}
+                        editable={!savingPlan}
+                        testID={
+                          code === trip.baseCurrency
+                            ? "external-edit-plan-total-cash"
+                            : `external-edit-plan-total-cash-${code}`
+                        }
+                      />
+                      <Text style={s.rateCurrencyLabel}>{code}</Text>
+                    </View>
+                  ))}
                 </View>
 
                 {/* Exchange rates (inline editor) */}

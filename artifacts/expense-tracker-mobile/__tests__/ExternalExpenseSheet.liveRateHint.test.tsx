@@ -91,6 +91,7 @@ import { external as t } from "../constants/strings/external";
 function renderSheet(
   rates: ExternalExchangeRate[],
   expense: ExternalExpense | null = null,
+  baseCurrency = "LAK",
 ): ReactTestRenderer {
   let tree!: ReactTestRenderer;
   act(() => {
@@ -101,7 +102,7 @@ function renderSheet(
         tripStartDate="2026-01-01"
         tripEndDate="2026-01-05"
         exchangeRates={rates}
-        baseCurrency="LAK"
+        baseCurrency={baseCurrency}
         expense={expense}
         onClose={mockOnClose}
       />,
@@ -227,7 +228,9 @@ describe("ExternalExpenseSheet — live rate hint", () => {
   });
 
   it("does NOT show the hint when the currency has no live rate", () => {
-    const tree = renderSheet([{ currency: "THB", rate: 700 }]);
+    // The picker only offers unrated currencies via the base chip, so make
+    // USD the base currency; it has no configured rate.
+    const tree = renderSheet([{ currency: "THB", rate: 700 }], null, "USD");
     // USD has no configured rate: the no-rate warning path applies, not the hint.
     selectCurrency(tree, "$ USD");
     expect(tree.root.findByProps({ testID: "external-rate-warning" })).toBeTruthy();

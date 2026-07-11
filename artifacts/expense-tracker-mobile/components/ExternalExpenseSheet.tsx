@@ -47,10 +47,6 @@ import {
   parseAmountInput,
 } from "@workspace/currency";
 
-const CURRENCY_OPTIONS = [
-  "LAK", "THB", "USD", "VND", "CNY", "EUR", "SGD", "KRW", "JPY", "MYR", "GBP",
-];
-
 /** Number of days in a trip, inclusive of start and end. */
 function tripDayCount(start: string, end: string): number {
   const s = new Date(`${start.split("T")[0]}T00:00:00`).getTime();
@@ -131,13 +127,17 @@ export function ExternalExpenseSheet({
     () => tripDayCount(tripStartDate, tripEndDate),
     [tripStartDate, tripEndDate],
   );
-  // Currency picker offers the standard list plus any currency the trip owner
-  // configured a rate for (e.g. the destination country's own currency).
+  // Currencies the user may record an expense in: the trip's base currency
+  // first, then LAK, then every other currency with a usable configured rate.
+  // In edit mode the expense's saved currency is kept selectable even if its
+  // rate was removed (save stays blocked by the no-rate guard until fixed).
   const currencyOptions = useMemo(() => {
-    const set = new Set<string>(CURRENCY_OPTIONS);
-    for (const r of exchangeRates) set.add(r.currency);
-    return [...set];
-  }, [exchangeRates]);
+    const base =
+      baseCurrency && baseCurrency.trim() !== "" ? baseCurrency : "LAK";
+    const opts = [base, "LAK", ...rateMap.keys()];
+    if (expense) opts.push(expense.currency);
+    return opts.filter((c, i, arr) => arr.indexOf(c) === i);
+  }, [baseCurrency, rateMap, expense]);
 
   const [category, setCategory] = useState("");
   const [dayNumber, setDayNumber] = useState<number | null>(1);

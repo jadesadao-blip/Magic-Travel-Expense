@@ -100,7 +100,10 @@ import type { ExternalExchangeRate } from "@workspace/api-client-react";
 // given exchange rates. Critically, `visible`, `tripId`, and `expense` stay
 // constant across re-renders so the seeding useEffect (deps [visible, expense])
 // does NOT re-run and wipe the entered amount — isolating the rateMap behaviour.
-function renderSheet(rates: ExternalExchangeRate[]): ReactTestRenderer {
+function renderSheet(
+  rates: ExternalExchangeRate[],
+  baseCurrency = "LAK",
+): ReactTestRenderer {
   let tree!: ReactTestRenderer;
   act(() => {
     tree = create(
@@ -110,7 +113,7 @@ function renderSheet(rates: ExternalExchangeRate[]): ReactTestRenderer {
         tripStartDate="2026-01-01"
         tripEndDate="2026-01-05"
         exchangeRates={rates}
-        baseCurrency="LAK"
+        baseCurrency={baseCurrency}
         expense={null}
         onClose={mockOnClose}
       />,
@@ -119,7 +122,11 @@ function renderSheet(rates: ExternalExchangeRate[]): ReactTestRenderer {
   return tree;
 }
 
-function updateRates(tree: ReactTestRenderer, rates: ExternalExchangeRate[]) {
+function updateRates(
+  tree: ReactTestRenderer,
+  rates: ExternalExchangeRate[],
+  baseCurrency = "LAK",
+) {
   act(() => {
     tree.update(
       <ExternalExpenseSheet
@@ -128,7 +135,7 @@ function updateRates(tree: ReactTestRenderer, rates: ExternalExchangeRate[]) {
         tripStartDate="2026-01-01"
         tripEndDate="2026-01-05"
         exchangeRates={rates}
-        baseCurrency="LAK"
+        baseCurrency={baseCurrency}
         expense={null}
         onClose={mockOnClose}
       />,
@@ -246,9 +253,10 @@ describe("ExternalExpenseSheet — live rate refresh on an open sheet", () => {
   });
 
   it("derives a rate for a currency that only gains one in the updated props", () => {
-    // Open with only a THB rate; USD has no trip rate yet. Selecting USD shows
-    // the no-rate warning and resets the rate to 1.
-    const tree = renderSheet([{ currency: "THB", rate: 600 }]);
+    // The picker only offers unrated currencies via the base chip, so the
+    // trip's base is USD with no trip rate yet. Selecting USD shows the
+    // no-rate warning and resets the rate to 1.
+    const tree = renderSheet([{ currency: "THB", rate: 600 }], "USD");
     typeText(tree, "external-input-amount", "50");
     selectCurrency(tree, "$ USD");
 
@@ -256,10 +264,14 @@ describe("ExternalExpenseSheet — live rate refresh on an open sheet", () => {
     expect(tree.root.findByProps({ testID: "external-rate-warning" })).toBeTruthy();
 
     // A USD rate is now configured on the trip and arrives via props.
-    updateRates(tree, [
-      { currency: "THB", rate: 600 },
-      { currency: "USD", rate: 21_000 },
-    ]);
+    updateRates(
+      tree,
+      [
+        { currency: "THB", rate: 600 },
+        { currency: "USD", rate: 21_000 },
+      ],
+      "USD",
+    );
 
     // Re-selecting USD derives the freshly available rate from the rebuilt map.
     selectCurrency(tree, "$ USD");

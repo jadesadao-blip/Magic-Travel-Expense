@@ -289,7 +289,7 @@ describe("ExternalTripNew — foreign rate gate", () => {
     );
   });
 
-  it("converts total cash to kip when a valid foreign rate is entered", async () => {
+  it("submits the per-currency cash row when a valid foreign rate is entered", async () => {
     const tree = renderNew();
 
     typeText(tree, "external-trip-name", "Bangkok Valid Rate Trip");
@@ -311,8 +311,9 @@ describe("ExternalTripNew — foreign rate gate", () => {
         startDate: "2026-04-02",
         endDate: "2026-04-02",
         baseCurrency: "USD",
-        // 500 USD × 21,000 = 10,500,000 kip
-        totalCash: 10_500_000,
+        // The typed amount is sent per currency; the server derives the kip
+        // total (500 USD × 21,000 = 10,500,000 kip) from the submitted rate.
+        cashAmounts: [{ currency: "USD", amount: 500 }],
         exchangeRates: [{ currency: "USD", rate: 21000 }],
       },
     });
@@ -338,14 +339,15 @@ describe("ExternalTripNew — foreign rate gate", () => {
     await pressAsync(tree, "external-submit-trip");
 
     expect(mockCreateTrip).toHaveBeenCalledTimes(1);
-    // Raw kip figure stored as-is (no × rate), and no currency/rate keys.
+    // Raw kip figure submitted as a LAK cash row (no × rate), and no
+    // currency/rate keys.
     expect(mockCreateTrip).toHaveBeenCalledWith({
       data: {
         tripName: "Vientiane Kip Trip",
         destination: null,
         startDate: "2026-04-02",
         endDate: "2026-04-02",
-        totalCash: 2_500_000,
+        cashAmounts: [{ currency: "LAK", amount: 2_500_000 }],
       },
     });
 
