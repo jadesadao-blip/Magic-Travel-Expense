@@ -152,6 +152,7 @@ vi.mock("@workspace/db", () => ({
   notificationsTable: { __name: "notificationsTable" },
   aiJobsTable: { __name: "aiJobsTable" },
   companySettingsTable: { __name: "companySettingsTable" },
+  externalExchangesTable: {},
 } satisfies DbMockModule));
 
 // Mock the object storage service to avoid real GCS calls.

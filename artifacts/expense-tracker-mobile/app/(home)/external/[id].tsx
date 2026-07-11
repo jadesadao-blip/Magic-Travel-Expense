@@ -29,6 +29,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { showAlert, showConfirm, showMenu } from "@/utils/alert";
+import { ExternalExchangeCard } from "@/components/ExternalExchangeCard";
 import { ExternalExpenseSheet } from "@/components/ExternalExpenseSheet";
 import { ExternalShareSheet } from "@/components/ExternalShareSheet";
 import { ReceiptViewerModal } from "@/components/ReceiptViewerModal";
@@ -916,6 +917,18 @@ export default function ExternalTripDetail() {
             )}
         </View>
 
+        {/* Cash exchanges + per-currency cash balances */}
+        <ExternalExchangeCard
+          tripId={tripId}
+          canEdit={canEdit}
+          baseCurrency={trip.baseCurrency}
+          destination={trip.destination}
+          exchanges={data?.exchanges ?? []}
+          effectiveRates={trip.effectiveRates ?? trip.exchangeRates ?? []}
+          cashAmounts={trip.cashAmounts}
+          cashBalances={summary.cashBalances ?? []}
+        />
+
       {/* Expenses */}
       <View style={s.card}>
         <Text style={s.cardTitle}>{t.expensesTitle(expenses.length)}</Text>
@@ -1010,7 +1023,7 @@ export default function ExternalTripDetail() {
         tripStartDate={trip.startDate}
         tripEndDate={trip.endDate}
         baseCurrency={trip.baseCurrency}
-        exchangeRates={trip.exchangeRates}
+        exchangeRates={trip.effectiveRates ?? trip.exchangeRates ?? []}
         expense={editingExpense}
         onClose={() => setExpenseSheetOpen(false)}
       />

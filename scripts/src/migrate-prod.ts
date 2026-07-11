@@ -319,6 +319,26 @@ async function main() {
   await run("trips.total_credit column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "total_credit" double precision`);
   await run("daily_expenses.payment_method column", `ALTER TABLE "daily_expenses" ADD COLUMN IF NOT EXISTS "payment_method" text`);
 
+  // ── migration 0019 — external_exchanges table (cash exchanges on external plans) ──
+  await run("external_exchanges table", `
+    CREATE TABLE IF NOT EXISTS "external_exchanges" (
+      "id" serial PRIMARY KEY NOT NULL,
+      "trip_id" integer NOT NULL,
+      "from_currency" text NOT NULL,
+      "amount_given" double precision NOT NULL,
+      "to_currency" text NOT NULL,
+      "amount_received" double precision NOT NULL,
+      "created_at" timestamp with time zone DEFAULT now() NOT NULL
+    )
+  `);
+  await run("external_exchanges fk trip_id", `
+    DO $$ BEGIN
+      ALTER TABLE "external_exchanges" ADD CONSTRAINT "external_exchanges_trip_id_trips_id_fk"
+        FOREIGN KEY ("trip_id") REFERENCES "public"."trips"("id") ON DELETE cascade ON UPDATE no action;
+    EXCEPTION WHEN duplicate_object THEN null; END $$
+  `);
+  await run("idx external_exchanges.trip_id", `CREATE INDEX IF NOT EXISTS "external_exchanges_trip_id_idx" ON "external_exchanges" USING btree ("trip_id")`);
+
   // ── migration 0012 — trip reminder dedupe columns ───────────────────────────
   await run("trips.start_reminder_sent_at column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "start_reminder_sent_at" timestamp with time zone`);
   await run("trips.end_reminder_sent_at column", `ALTER TABLE "trips" ADD COLUMN IF NOT EXISTS "end_reminder_sent_at" timestamp with time zone`);

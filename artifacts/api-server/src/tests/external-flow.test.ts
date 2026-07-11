@@ -502,6 +502,15 @@ vi.mock("@workspace/db", () => {
       "fileType",
       "fileUrl",
     ]),
+    externalExchangesTable: makeTable("externalExchangesTable", [
+      "id",
+      "tripId",
+      "fromCurrency",
+      "amountGiven",
+      "toCurrency",
+      "amountReceived",
+      "createdAt",
+    ]),
 
     budgetCategoriesTable: {},
     usersTable: makeTable("usersTable", [

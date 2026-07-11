@@ -1108,6 +1108,9 @@ export interface ExternalTripDetail {
   endDate: string;
   baseCurrency: string;
   exchangeRates: ExternalExchangeRate[];
+  /** Configured rates merged with exchange-derived rates (LAK per 1 unit);
+      derived rates take precedence for currencies actually exchanged into. */
+  effectiveRates: ExternalExchangeRate[];
   /** @nullable */
   totalCash: number | null;
   /** @nullable */
@@ -1155,12 +1158,28 @@ export interface ExternalTripSummary {
   byActivity: ExternalSummaryRow[];
   byCategory: ExternalSummaryRow[];
   currencyTotals: ExternalCurrencyTotal[];
+  /** Per-currency cash on hand: brought − exchanged away + exchanged into −
+      cash (non-credit) spend. Empty when no cash and no exchanges exist. */
+  cashBalances: ExternalCurrencyTotal[];
+}
+
+/** A recorded cash exchange; `rate` is derived (amountReceived/amountGiven). */
+export interface ExternalExchangeRecord {
+  id: number;
+  tripId: number;
+  fromCurrency: string;
+  amountGiven: number;
+  toCurrency: string;
+  amountReceived: number;
+  rate: number;
+  createdAt: string;
 }
 
 export interface GetExternalTripResponse {
   trip: ExternalTripDetail;
   activities: ExternalActivity[];
   expenses: ExternalExpense[];
+  exchanges: ExternalExchangeRecord[];
   summary: ExternalTripSummary;
 }
 
@@ -1245,4 +1264,22 @@ export interface ExternalMutationResponse {
 export interface RemapExternalCurrencyBody {
   fromCurrency: string;
   toCurrency: string;
+}
+
+export interface CreateExternalExchangeBody {
+  fromCurrency: string;
+  amountGiven: number;
+  toCurrency: string;
+  amountReceived: number;
+}
+
+export interface CreateExternalExchangeResponse {
+  id: number;
+}
+
+export interface UpdateExternalExchangeBody {
+  fromCurrency?: string;
+  amountGiven?: number;
+  toCurrency?: string;
+  amountReceived?: number;
 }

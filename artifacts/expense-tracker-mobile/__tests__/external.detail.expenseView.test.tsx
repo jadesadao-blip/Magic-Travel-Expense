@@ -58,6 +58,19 @@ const mockTripData = {
 };
 
 jest.mock("@workspace/api-client-react", () => ({
+  useCreateExternalExchange: () => ({
+    mutateAsync: jest.fn().mockResolvedValue({}),
+    isPending: false,
+  }),
+  useUpdateExternalExchange: () => ({
+    mutateAsync: jest.fn().mockResolvedValue({}),
+    isPending: false,
+  }),
+  useDeleteExternalExchange: () => ({
+    mutateAsync: jest.fn().mockResolvedValue({}),
+    isPending: false,
+  }),
+  ApiError: class MockApiError extends Error {},
   useGetStorageObject: () => ({ data: undefined, isLoading: false, isError: false }),
   getGetStorageObjectQueryKey: (p: string) => ["storage-object", p],
   useGetExternalTrip: () => ({

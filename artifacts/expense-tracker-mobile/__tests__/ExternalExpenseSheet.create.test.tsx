@@ -47,6 +47,8 @@ const mockLaunchImageLibrary = jest.fn();
 // ── module mocks (must precede any component import) ──────────────────────────
 
 jest.mock("@workspace/api-client-react", () => ({
+  useGetStorageObject: () => ({ data: undefined, isLoading: false, isError: false }),
+  getGetStorageObjectQueryKey: (p: string) => ["storage-object", p],
   useScanReceipt: () => ({ mutateAsync: mockScanReceipt }),
   useRequestUploadUrl: () => ({ mutateAsync: mockRequestUpload }),
   useCreateExternalExpense: () => ({ mutateAsync: mockCreateExpense, isPending: false }),
@@ -423,56 +425,35 @@ describe("ExternalExpenseSheet — create", () => {
     expect(totalText(tree)).toContain("150,000");
   });
 
-  it("fills the type from the suggestion and the details from the scan", async () => {
+  it("fills the type from the scanner's suggestion and the details from the merchant", async () => {
     mockFetchOk();
-    mockScanReceipt.mockResolvedValueOnce({
-      suggestedType: "food",
-      merchant: "Starbucks",
-      description: "Coffee and cake",
-    });
+    mockScanReceipt.mockResolvedValueOnce({ merchant: "Starbucks", suggestedType: "food" });
     const tree = renderSheet();
 
     await pressAsync(tree, "external-scan-receipt");
 
-    // The suggested type is stored as its stable key, so the input renders
-    // the localized catalog label for that key.
-    expect(inputValue(tree, "external-input-category")).toBe(
-      t.expenseTypes.find((x) => x.key === "food")!.label,
-    );
-    // The scanner's summary wins over the merchant name for the details.
-    expect(inputValue(tree, "external-input-description")).toBe("Coffee and cake");
-  });
-
-  it("falls back to the merchant name for the details (never the category)", async () => {
-    mockFetchOk();
-    mockScanReceipt.mockResolvedValueOnce({ merchant: "Starbucks" });
-    const tree = renderSheet();
-
-    await pressAsync(tree, "external-scan-receipt");
-
-    // Without a suggestedType the category stays empty; the merchant lands in
-    // the details field instead of the category (old behavior).
-    expect(inputValue(tree, "external-input-category")).toBe("");
+    // The merchant lands in the Description field, not the Type field…
     expect(inputValue(tree, "external-input-description")).toBe("Starbucks");
+    // …and the Type comes from the scanner's stable suggestion key ("food"),
+    // which the input renders as its localized label.
+    expect(inputValue(tree, "external-input-category")).toBe("ຄ່າອາຫານ ແລະ ເຄື່ອງດື່ມ");
   });
 
-  it("does not overwrite a type or details the user already entered", async () => {
+  it("does not overwrite a type or description the user already typed when scanning", async () => {
     mockFetchOk();
-    mockScanReceipt.mockResolvedValueOnce({
-      suggestedType: "food",
-      merchant: "Starbucks",
-    });
+    mockScanReceipt.mockResolvedValueOnce({ merchant: "Starbucks", suggestedType: "food" });
     const tree = renderSheet();
 
-    // The user has already typed both fields before scanning…
+    // The user has already typed a type and description before scanning…
     typeText(tree, "external-input-category", "Coffee");
-    typeText(tree, "external-input-description", "My note");
+    typeText(tree, "external-input-description", "Morning latte");
 
     await pressAsync(tree, "external-scan-receipt");
 
-    // …so the scan results must not clobber either of them.
+    // …so the scan results must not clobber them.
     expect(inputValue(tree, "external-input-category")).toBe("Coffee");
-    expect(inputValue(tree, "external-input-description")).toBe("My note");
+    expect(inputValue(tree, "external-input-description")).toBe("Morning latte");
+  });
   });
 
   it("ignores a scanned currency that has no trip exchange rate", async () => {

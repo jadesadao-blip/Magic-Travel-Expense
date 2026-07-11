@@ -187,6 +187,19 @@ function currentTripData() {
 }
 
 vi.mock("@workspace/api-client-react", () => ({
+  useCreateExternalExchange: () => ({
+    mutateAsync: vi.fn().mockResolvedValue({}),
+    isPending: false,
+  }),
+  useUpdateExternalExchange: () => ({
+    mutateAsync: vi.fn().mockResolvedValue({}),
+    isPending: false,
+  }),
+  useDeleteExternalExchange: () => ({
+    mutateAsync: vi.fn().mockResolvedValue({}),
+    isPending: false,
+  }),
+  ApiError: class MockApiError extends Error {},
   useGetExternalTrip: () => {
     // A state bump forces this hook to re-read the mutable store, mimicking the
     // query refetch that runs after invalidation.

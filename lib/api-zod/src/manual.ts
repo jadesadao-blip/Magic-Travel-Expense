@@ -250,6 +250,51 @@ export const ExternalExpense = zod.object({
     .nullable(),
 });
 
+// A recorded cash exchange on an external plan: "gave X of currency A,
+// received Y of currency B". The rate is always derived from the two amounts
+// (never typed): `rate` = amountReceived / amountGiven (units of toCurrency
+// per 1 unit of fromCurrency), for display like "1 USD = 1.35 SGD".
+export const ExternalExchangeRecord = zod.object({
+  id: zod.number(),
+  tripId: zod.number(),
+  fromCurrency: zod.string(),
+  amountGiven: zod.number(),
+  toCurrency: zod.string(),
+  amountReceived: zod.number(),
+  rate: zod.number(),
+  createdAt: zod.string(),
+});
+
+export const CreateExternalExchangeParams = zod.object({
+  tripId: zod.coerce.number(),
+});
+
+export const CreateExternalExchangeBody = zod.object({
+  fromCurrency: zod.string().min(1),
+  amountGiven: zod.number().positive().finite(),
+  toCurrency: zod.string().min(1),
+  amountReceived: zod.number().positive().finite(),
+});
+
+export const CreateExternalExchangeResponse = zod.object({
+  id: zod.number(),
+});
+
+export const UpdateExternalExchangeParams = zod.object({
+  exchangeId: zod.coerce.number(),
+});
+
+export const UpdateExternalExchangeBody = zod.object({
+  fromCurrency: zod.string().min(1).optional(),
+  amountGiven: zod.number().positive().finite().optional(),
+  toCurrency: zod.string().min(1).optional(),
+  amountReceived: zod.number().positive().finite().optional(),
+});
+
+export const DeleteExternalExchangeParams = zod.object({
+  exchangeId: zod.coerce.number(),
+});
+
 export const ExternalSummaryRow = zod.object({
   key: zod.string(),
   plannedAmount: zod.number().nullable(),
@@ -269,6 +314,11 @@ export const GetExternalTripResponse = zod.object({
     endDate: zod.string(),
     baseCurrency: zod.string(),
     exchangeRates: zod.array(ExternalExchangeRate),
+    // Configured rates merged with exchange-derived rates (LAK per 1 unit).
+    // For a currency the traveller actually exchanged into, the derived
+    // volume-weighted rate takes precedence over any configured rate — spend
+    // in that currency must convert at the rate the traveller actually got.
+    effectiveRates: zod.array(ExternalExchangeRate),
     totalCash: zod.number().nullable(),
     // Per-currency breakdown of the cash brought. Null on legacy trips that
     // only carry the single totalCash figure.
@@ -288,12 +338,18 @@ export const GetExternalTripResponse = zod.object({
   }),
   activities: zod.array(ExternalActivity),
   expenses: zod.array(ExternalExpense),
+  // Cash exchanges recorded on this plan, oldest first.
+  exchanges: zod.array(ExternalExchangeRecord),
   summary: zod.object({
     plannedTotal: zod.number(),
     actualTotal: zod.number(),
     byActivity: zod.array(ExternalSummaryRow),
     byCategory: zod.array(ExternalSummaryRow),
     currencyTotals: zod.array(ExternalCurrencyTotal),
+    // Per-currency cash on hand: cash brought − exchanged away + exchanged
+    // into − cash (non-credit) spend, per currency. Negative values surface
+    // data-entry problems rather than being hidden.
+    cashBalances: zod.array(ExternalCurrencyTotal),
   }),
 });
 

@@ -14,6 +14,7 @@ import {
   dailyExpensesTable,
   attachmentsTable,
   usersTable,
+  externalExchangesTable,
 } from "@workspace/db";
 import {
   CreateExternalTripBody,
@@ -34,6 +35,12 @@ import {
   UpdateExternalExpenseBody,
   DeleteExternalExpenseParams,
   ExternalMutationResponse,
+  CreateExternalExchangeParams,
+  CreateExternalExchangeBody,
+  CreateExternalExchangeResponse,
+  UpdateExternalExchangeParams,
+  UpdateExternalExchangeBody,
+  DeleteExternalExchangeParams,
   RemapExternalCurrencyParams,
   RemapExternalCurrencyBody,
   ExternalShareParams,
@@ -199,6 +206,145 @@ function lakRate(currency: string, rates: ExchangeRate[]): number {
   if (!currency || currency === "LAK") return 1;
   const r = rates.find((e) => e.currency === currency);
   return r && r.rate > 0 ? r.rate : 1;
+}
+
+type ExchangeRow = typeof externalExchangesTable.$inferSelect;
+
+/**
+ * Merge the trip's configured rates with rates derived from actual cash
+ * exchanges (LAK per 1 unit). Exchanges are replayed oldest-first with a live
+ * rate map so chains work (USD→SGD, then SGD→MYR): each exchange converts the
+ * given side to kip at the current effective rate of the from-currency, and
+ * the to-currency's rate becomes the volume-weighted average
+ * sum(givenLak)/sum(received) across all exchanges into it. A derived rate
+ * REPLACES any configured rate for that currency — spend in an exchanged
+ * currency must count at the rate the traveller actually got, never a stale
+ * configured one. Exchanges whose from-currency has no usable rate are skipped
+ * (their to-currency simply gains no derived rate).
+ */
+function computeEffectiveRates(
+  configured: ExchangeRate[],
+  exchanges: ExchangeRow[],
+): ExchangeRate[] {
+  const map = new Map<string, number>();
+  for (const r of configured) {
+    if (Number.isFinite(r.rate) && r.rate > 0) map.set(r.currency, r.rate);
+  }
+  const sums = new Map<string, { givenLak: number; received: number }>();
+  const ordered = [...exchanges].sort((a, b) => a.id - b.id);
+  for (const x of ordered) {
+    const given = toFiniteNumber(x.amountGiven);
+    const received = toFiniteNumber(x.amountReceived);
+    if (!(given > 0) || !(received > 0)) continue;
+    const fromRate = x.fromCurrency === "LAK" ? 1 : map.get(x.fromCurrency);
+    if (fromRate == null || fromRate <= 0) continue;
+    if (x.toCurrency === "LAK") continue; // kip needs no rate entry
+    const s = sums.get(x.toCurrency) ?? { givenLak: 0, received: 0 };
+    s.givenLak += given * fromRate;
+    s.received += received;
+    sums.set(x.toCurrency, s);
+    map.set(x.toCurrency, s.givenLak / s.received);
+  }
+  return Array.from(map.entries()).map(([currency, rate]) => ({
+    currency,
+    rate,
+  }));
+}
+
+/** Load a trip's exchanges (oldest first) and compute its effective rates. */
+async function effectiveRatesForTrip(
+  trip: typeof tripsTable.$inferSelect,
+): Promise<ExchangeRate[]> {
+  const exchanges = await db
+    .select()
+    .from(externalExchangesTable)
+    .where(eq(externalExchangesTable.tripId, trip.id))
+    .orderBy(asc(externalExchangesTable.id));
+  return computeEffectiveRates(
+    (trip.exchangeRates ?? []) as ExchangeRate[],
+    exchanges,
+  );
+}
+
+/**
+ * Per-currency cash on hand: cash brought − amounts exchanged away + amounts
+ * received in exchanges − cash (non-credit) spend. Legacy trips that only
+ * carry the single derived-LAK totalCash figure are shown as one base-currency
+ * bucket (converted back with the configured base rate) so the balance stays
+ * in the currency the traveller thinks in. Returns [] when the plan has no
+ * cash configured and no exchanges — a balance list of pure negative spend
+ * would only confuse.
+ */
+function computeCashBalances(
+  trip: typeof tripsTable.$inferSelect,
+  exchanges: ExchangeRow[],
+  expenseRows: { paymentMethod: string | null; currency: string | null; amountPaid: unknown }[],
+): { currency: string; amount: number }[] {
+  const bal = new Map<string, number>();
+  const cashAmounts = trip.cashAmounts ?? [];
+  if (cashAmounts.length > 0) {
+    for (const c of cashAmounts) {
+      bal.set(c.currency, (bal.get(c.currency) ?? 0) + toFiniteNumber(c.amount));
+    }
+  } else if (toFiniteNumber(trip.totalCash) > 0) {
+    const configured = (trip.exchangeRates ?? []) as ExchangeRate[];
+    const baseRate =
+      trip.baseCurrency === "LAK"
+        ? 1
+        : (configured.find((r) => r.currency === trip.baseCurrency)?.rate ?? 0);
+    if (baseRate > 0) {
+      bal.set(trip.baseCurrency, toFiniteNumber(trip.totalCash) / baseRate);
+    } else {
+      bal.set("LAK", toFiniteNumber(trip.totalCash));
+    }
+  }
+  if (bal.size === 0 && exchanges.length === 0) return [];
+  for (const x of exchanges) {
+    bal.set(
+      x.fromCurrency,
+      (bal.get(x.fromCurrency) ?? 0) - toFiniteNumber(x.amountGiven),
+    );
+    bal.set(
+      x.toCurrency,
+      (bal.get(x.toCurrency) ?? 0) + toFiniteNumber(x.amountReceived),
+    );
+  }
+  for (const e of expenseRows) {
+    if ((e.paymentMethod ?? "CASH") === "CREDIT_CARD") continue;
+    const cur = e.currency ?? "LAK";
+    bal.set(cur, (bal.get(cur) ?? 0) - toFiniteNumber(e.amountPaid));
+  }
+  return Array.from(bal.entries())
+    .map(([currency, amount]) => ({ currency, amount }))
+    .sort((a, b) => a.currency.localeCompare(b.currency));
+}
+
+/** Serialize an exchange row for API output (rate derived, never stored). */
+function serializeExchange(x: ExchangeRow): {
+  id: number;
+  tripId: number;
+  fromCurrency: string;
+  amountGiven: number;
+  toCurrency: string;
+  amountReceived: number;
+  rate: number;
+  createdAt: string;
+} {
+  const given = toFiniteNumber(x.amountGiven);
+  const received = toFiniteNumber(x.amountReceived);
+  return {
+    id: x.id,
+    tripId: x.tripId,
+    fromCurrency: x.fromCurrency,
+    amountGiven: given,
+    toCurrency: x.toCurrency,
+    amountReceived: received,
+    rate: given > 0 ? received / given : 0,
+    createdAt:
+      x.createdAt instanceof Date
+        ? x.createdAt.toISOString()
+        : String(x.createdAt),
+  };
 }
 
 /**
@@ -615,6 +761,17 @@ router.get(
       )
       .orderBy(desc(dailyExpensesTable.expenseDate), desc(dailyExpensesTable.id));
 
+    const exchangeRows = await db
+      .select()
+      .from(externalExchangesTable)
+      .where(eq(externalExchangesTable.tripId, trip.id))
+      .orderBy(asc(externalExchangesTable.id));
+    const effectiveRates = computeEffectiveRates(
+      (trip.exchangeRates ?? []) as ExchangeRate[],
+      exchangeRows,
+    );
+    const cashBalances = computeCashBalances(trip, exchangeRows, expenseRows);
+
     const expenseIds = expenseRows.map((e) => e.id);
     const attMap = new Map<
       number,
@@ -759,6 +916,7 @@ router.get(
           endDate: trip.endDate,
           baseCurrency: trip.baseCurrency,
           exchangeRates: trip.exchangeRates ?? [],
+          effectiveRates,
           totalCash: toFiniteOrNull(trip.totalCash),
           cashAmounts: trip.cashAmounts ?? null,
           creditCardAmounts: trip.creditCardAmounts ?? null,
@@ -771,12 +929,14 @@ router.get(
         },
         activities: activitiesOut,
         expenses,
+        exchanges: exchangeRows.map(serializeExchange),
         summary: {
           plannedTotal,
           actualTotal,
           byActivity,
           byCategory,
           currencyTotals,
+          cashBalances,
         },
       }),
     );
@@ -1164,7 +1324,10 @@ router.post(
       activityId = activity.id;
     }
 
-    const rates = (trip.exchangeRates ?? []) as ExchangeRate[];
+    // Effective rates (configured + exchange-derived) so expenses can be
+    // recorded in currencies the traveller exchanged into, at the rate they
+    // actually got.
+    const rates = await effectiveRatesForTrip(trip);
     const exchangeRate = data.exchangeRate ?? lakRate(data.currency, rates);
     const amountLak = data.amountPaid * exchangeRate;
 
@@ -1269,7 +1432,9 @@ router.patch(
     if (!trip) return;
     const data = body.data;
 
-    const rates = (trip.exchangeRates ?? []) as ExchangeRate[];
+    // Effective rates (configured + exchange-derived) — same contract as the
+    // create route so edits into an exchanged currency convert correctly.
+    const rates = await effectiveRatesForTrip(trip);
     const currency = data.currency ?? existing.currency;
     const amountPaid = data.amountPaid ?? Number(existing.amountPaid);
     const exchangeRate =
@@ -1426,6 +1591,206 @@ router.delete(
         attachments.map((a) => a.fileUrl),
       );
     }
+
+    res.json(ExternalMutationResponse.parse({ success: true }));
+  },
+);
+
+// ---------------------------------------------------------------------------
+// Cash exchanges
+// ---------------------------------------------------------------------------
+
+/**
+ * POST /external/trips/:tripId/exchanges
+ *
+ * Record a cash exchange: "gave amountGiven of fromCurrency, received
+ * amountReceived of toCurrency". The rate is always derived from the two
+ * amounts. The from-currency must have a usable effective rate (base/LAK/
+ * configured/previously exchanged) — otherwise the received currency's kip
+ * value can't be derived and every downstream total would corrupt.
+ */
+router.post(
+  "/external/trips/:tripId/exchanges",
+  requireAuth,
+  async (req, res): Promise<void> => {
+    const params = CreateExternalExchangeParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const body = CreateExternalExchangeBody.safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ error: body.error.message });
+      return;
+    }
+    const trip = await requireTripEditor(
+      params.data.tripId,
+      req.appUser!.id,
+      res,
+    );
+    if (!trip) return;
+
+    const fromCurrency = body.data.fromCurrency.trim().toUpperCase();
+    const toCurrency = body.data.toCurrency.trim().toUpperCase();
+    if (fromCurrency === toCurrency) {
+      res.status(400).json({
+        error: "Exchange currencies must differ",
+      });
+      return;
+    }
+
+    const rates = await effectiveRatesForTrip(trip);
+    const fromUsable =
+      fromCurrency === "LAK" ||
+      rates.some((r) => r.currency === fromCurrency && r.rate > 0);
+    if (!fromUsable) {
+      res.status(422).json({
+        error: `No usable rate for ${fromCurrency}; add it to the plan's exchange rates first`,
+      });
+      return;
+    }
+
+    const [row] = await db
+      .insert(externalExchangesTable)
+      .values({
+        tripId: trip.id,
+        fromCurrency,
+        amountGiven: body.data.amountGiven,
+        toCurrency,
+        amountReceived: body.data.amountReceived,
+      })
+      .returning();
+
+    res.json(CreateExternalExchangeResponse.parse({ id: row.id }));
+  },
+);
+
+/**
+ * PATCH /external/exchanges/:exchangeId
+ *
+ * Edit a recorded exchange (typo fixes). Same access conventions as expenses:
+ * 404 when the exchange (or access to its trip) doesn't exist, 403 view-only.
+ */
+router.patch(
+  "/external/exchanges/:exchangeId",
+  requireAuth,
+  async (req, res): Promise<void> => {
+    const params = UpdateExternalExchangeParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const body = UpdateExternalExchangeBody.safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ error: body.error.message });
+      return;
+    }
+
+    const [existing] = await db
+      .select()
+      .from(externalExchangesTable)
+      .where(eq(externalExchangesTable.id, params.data.exchangeId));
+    if (!existing) {
+      res.status(404).json({ error: "Exchange not found" });
+      return;
+    }
+    const trip = await requireTripEditor(
+      existing.tripId,
+      req.appUser!.id,
+      res,
+      "Exchange not found",
+    );
+    if (!trip) return;
+
+    const fromCurrency = (
+      body.data.fromCurrency ?? existing.fromCurrency
+    )
+      .trim()
+      .toUpperCase();
+    const toCurrency = (body.data.toCurrency ?? existing.toCurrency)
+      .trim()
+      .toUpperCase();
+    if (fromCurrency === toCurrency) {
+      res.status(400).json({
+        error: "Exchange currencies must differ",
+      });
+      return;
+    }
+
+    // Validate the from-currency against rates derived WITHOUT this row —
+    // an exchange must never justify its own from-currency's rate.
+    if (fromCurrency !== "LAK") {
+      const others = await db
+        .select()
+        .from(externalExchangesTable)
+        .where(eq(externalExchangesTable.tripId, trip.id))
+        .orderBy(asc(externalExchangesTable.id));
+      const rates = computeEffectiveRates(
+        (trip.exchangeRates ?? []) as ExchangeRate[],
+        others.filter((x) => x.id !== existing.id),
+      );
+      if (!rates.some((r) => r.currency === fromCurrency && r.rate > 0)) {
+        res.status(422).json({
+          error: `No usable rate for ${fromCurrency}; add it to the plan's exchange rates first`,
+        });
+        return;
+      }
+    }
+
+    await db
+      .update(externalExchangesTable)
+      .set({
+        fromCurrency,
+        toCurrency,
+        ...(body.data.amountGiven !== undefined
+          ? { amountGiven: body.data.amountGiven }
+          : {}),
+        ...(body.data.amountReceived !== undefined
+          ? { amountReceived: body.data.amountReceived }
+          : {}),
+      })
+      .where(eq(externalExchangesTable.id, existing.id));
+
+    res.json(ExternalMutationResponse.parse({ success: true }));
+  },
+);
+
+/**
+ * DELETE /external/exchanges/:exchangeId
+ *
+ * Remove a recorded exchange. Derived rates and cash balances recompute at
+ * read time, so no other rows need touching (already-recorded expenses keep
+ * the rate they were stored with).
+ */
+router.delete(
+  "/external/exchanges/:exchangeId",
+  requireAuth,
+  async (req, res): Promise<void> => {
+    const params = DeleteExternalExchangeParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+
+    const [existing] = await db
+      .select()
+      .from(externalExchangesTable)
+      .where(eq(externalExchangesTable.id, params.data.exchangeId));
+    if (!existing) {
+      res.status(404).json({ error: "Exchange not found" });
+      return;
+    }
+    const trip = await requireTripEditor(
+      existing.tripId,
+      req.appUser!.id,
+      res,
+      "Exchange not found",
+    );
+    if (!trip) return;
+
+    await db
+      .delete(externalExchangesTable)
+      .where(eq(externalExchangesTable.id, existing.id));
 
     res.json(ExternalMutationResponse.parse({ success: true }));
   },

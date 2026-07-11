@@ -171,6 +171,19 @@ function makeTripData(expenses: Array<{ id: number; currency: string }>) {
 }
 
 vi.mock("@workspace/api-client-react", () => ({
+  useCreateExternalExchange: () => ({
+    mutateAsync: vi.fn().mockResolvedValue({}),
+    isPending: false,
+  }),
+  useUpdateExternalExchange: () => ({
+    mutateAsync: vi.fn().mockResolvedValue({}),
+    isPending: false,
+  }),
+  useDeleteExternalExchange: () => ({
+    mutateAsync: vi.fn().mockResolvedValue({}),
+    isPending: false,
+  }),
+  ApiError: class MockApiError extends Error {},
   useGetExternalTrip: () => ({
     data: mockTripData ?? undefined,
     isLoading: false,

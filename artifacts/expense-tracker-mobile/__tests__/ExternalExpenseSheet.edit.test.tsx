@@ -42,6 +42,8 @@ const mockLaunchImageLibrary = jest.fn();
 // ── module mocks (must precede any component import) ──────────────────────────
 
 jest.mock("@workspace/api-client-react", () => ({
+  useGetStorageObject: () => ({ data: undefined, isLoading: false, isError: false }),
+  getGetStorageObjectQueryKey: (p: string) => ["storage-object", p],
   useScanReceipt: () => ({ mutateAsync: mockScanReceipt }),
   useRequestUploadUrl: () => ({ mutateAsync: mockRequestUpload }),
   useCreateExternalExpense: () => ({ mutateAsync: mockCreateExpense, isPending: false }),
@@ -309,8 +311,8 @@ describe("ExternalExpenseSheet — edit", () => {
         currency: "USD",
         exchangeRate: 21_000,
         activityId: null,
-        // Edit mode seeds the details field from the saved remark, so an
-        // unchanged edit round-trips it instead of nulling it out.
+        // The Description field is seeded from the saved remark in edit mode
+        // and submitted back, so editing other fields preserves it.
         remark: "First night",
         dayNumber: 1,
         timeSlot: null,

@@ -12,6 +12,8 @@ import type {
 import type {
   AddExternalShareBody,
   CreateExternalActivityBody,
+  CreateExternalExchangeBody,
+  CreateExternalExchangeResponse,
   CreateExternalExpenseBody,
   CreateExternalTripBody,
   CreateExternalTripResponse,
@@ -22,6 +24,7 @@ import type {
   ListExternalTripsResponse,
   RemapExternalCurrencyBody,
   UpdateExternalActivityBody,
+  UpdateExternalExchangeBody,
   UpdateExternalExpenseBody,
   UpdateExternalShareBody,
   UpdateExternalTripBody,
@@ -725,6 +728,126 @@ export const useDeleteExternalExpense = <
   { expenseId: number },
   TContext
 > => useMutation(getDeleteExternalExpenseMutationOptions(options));
+
+// ── POST /external/trips/:tripId/exchanges ───────────────────────────────────
+
+export const createExternalExchange = async (
+  tripId: number,
+  createExternalExchangeBody: CreateExternalExchangeBody,
+  options?: RequestInit
+): Promise<CreateExternalExchangeResponse> =>
+  customFetch<CreateExternalExchangeResponse>(
+    `/api/external/trips/${tripId}/exchanges`,
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(createExternalExchangeBody),
+    }
+  );
+
+export const useCreateExternalExchange = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createExternalExchange>>,
+    TError,
+    { tripId: number; data: BodyType<CreateExternalExchangeBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createExternalExchange>>,
+  TError,
+  { tripId: number; data: BodyType<CreateExternalExchangeBody> },
+  TContext
+> => {
+  const { mutation: mutationOptions, request: requestOptions } = options ?? {};
+  return useMutation({
+    mutationFn: ({ tripId, data }) =>
+      createExternalExchange(tripId, data, requestOptions),
+    ...mutationOptions,
+  });
+};
+
+// ── PATCH /external/exchanges/:exchangeId ────────────────────────────────────
+
+export const updateExternalExchange = async (
+  exchangeId: number,
+  updateExternalExchangeBody: UpdateExternalExchangeBody,
+  options?: RequestInit
+): Promise<ExternalMutationResponse> =>
+  customFetch<ExternalMutationResponse>(
+    `/api/external/exchanges/${exchangeId}`,
+    {
+      ...options,
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(updateExternalExchangeBody),
+    }
+  );
+
+export const useUpdateExternalExchange = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateExternalExchange>>,
+    TError,
+    { exchangeId: number; data: BodyType<UpdateExternalExchangeBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateExternalExchange>>,
+  TError,
+  { exchangeId: number; data: BodyType<UpdateExternalExchangeBody> },
+  TContext
+> => {
+  const { mutation: mutationOptions, request: requestOptions } = options ?? {};
+  return useMutation({
+    mutationFn: ({ exchangeId, data }) =>
+      updateExternalExchange(exchangeId, data, requestOptions),
+    ...mutationOptions,
+  });
+};
+
+// ── DELETE /external/exchanges/:exchangeId ───────────────────────────────────
+
+export const deleteExternalExchange = async (
+  exchangeId: number,
+  options?: RequestInit
+): Promise<ExternalMutationResponse> =>
+  customFetch<ExternalMutationResponse>(
+    `/api/external/exchanges/${exchangeId}`,
+    { ...options, method: "DELETE" }
+  );
+
+export const useDeleteExternalExchange = <
+  TError = ErrorType<ErrorEnvelope>,
+  TContext = unknown
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteExternalExchange>>,
+    TError,
+    { exchangeId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteExternalExchange>>,
+  TError,
+  { exchangeId: number },
+  TContext
+> => {
+  const { mutation: mutationOptions, request: requestOptions } = options ?? {};
+  return useMutation({
+    mutationFn: ({ exchangeId }) =>
+      deleteExternalExchange(exchangeId, requestOptions),
+    ...mutationOptions,
+  });
+};
 
 // ── GET /external/trips/:tripId/shares ───────────────────────────────────────
 

@@ -157,6 +157,19 @@ function currentTripData() {
 }
 
 vi.mock("@workspace/api-client-react", () => ({
+  useCreateExternalExchange: () => ({
+    mutateAsync: vi.fn().mockResolvedValue({}),
+    isPending: false,
+  }),
+  useUpdateExternalExchange: () => ({
+    mutateAsync: vi.fn().mockResolvedValue({}),
+    isPending: false,
+  }),
+  useDeleteExternalExchange: () => ({
+    mutateAsync: vi.fn().mockResolvedValue({}),
+    isPending: false,
+  }),
+  ApiError: class MockApiError extends Error {},
   useGetExternalTrip: () => {
     const [, force] = React.useState(0);
     bumpRender = () => force((n) => n + 1);

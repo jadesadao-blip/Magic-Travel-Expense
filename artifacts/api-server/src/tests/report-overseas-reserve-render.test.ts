@@ -158,6 +158,7 @@ vi.mock("@workspace/db", () => ({
   exportLogsTable: { __name: "exportLogsTable" },
   notificationsTable: { __name: "notificationsTable" },
   aiJobsTable: { __name: "aiJobsTable" },
+  externalExchangesTable: {},
 } satisfies DbMockModule));
 
 import { buildTripExcel } from "../lib/reportExcel";

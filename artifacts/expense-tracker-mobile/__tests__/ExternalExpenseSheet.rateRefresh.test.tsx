@@ -34,6 +34,8 @@ const mockScanReceipt = jest.fn();
 // ── module mocks (must precede any component import) ──────────────────────────
 
 jest.mock("@workspace/api-client-react", () => ({
+  useGetStorageObject: () => ({ data: undefined, isLoading: false, isError: false }),
+  getGetStorageObjectQueryKey: (p: string) => ["storage-object", p],
   useScanReceipt: () => ({ mutateAsync: mockScanReceipt }),
   useRequestUploadUrl: () => ({ mutateAsync: mockRequestUpload }),
   useCreateExternalExpense: () => ({ mutateAsync: mockCreateExpense, isPending: false }),

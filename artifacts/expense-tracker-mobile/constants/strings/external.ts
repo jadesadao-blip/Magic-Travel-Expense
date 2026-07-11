@@ -177,6 +177,26 @@ export const externalLo = {
   totalCashHint: "ເງິນສົດທັງໝົດທີ່ນຳໄປ (ທຽບເທົ່າ ₭)",
   totalCashDisplay: "ເງິນທີ່ເອົາໄປ",
 
+  // Cash exchange card (detail page)
+  exchangeCardTitle: "ແລກປ່ຽນເງິນສົດ",
+  exchangeAddBtn: "ແລກເງິນ",
+  exchangeFromLabel: "ຈາກສະກຸນເງິນ",
+  exchangeToLabel: "ໄປສະກຸນເງິນ",
+  exchangeGivenLabel: "ຈຳນວນທີ່ຈ່າຍ",
+  exchangeReceivedLabel: "ຈຳນວນທີ່ໄດ້ຮັບ",
+  exchangeDerivedRate: (from: string, to: string, rate: string) =>
+    `1 ${from} = ${rate} ${to}`,
+  exchangeNoExchanges: "ຍັງບໍ່ມີການແລກປ່ຽນ",
+  exchangeSaveSuccess: "ບັນທຶກການແລກປ່ຽນສຳເລັດ",
+  exchangeSaveFail: "ບັນທຶກການແລກປ່ຽນບໍ່ສຳເລັດ",
+  exchangeDeleteConfirm: "ລຶບການແລກປ່ຽນນີ້?",
+  exchangeDeleteFail: "ລຶບການແລກປ່ຽນບໍ່ສຳເລັດ",
+  exchangeSameCurrency: "ສະກຸນເງິນຕົ້ນທາງ ແລະ ປາຍທາງຕ້ອງຕ່າງກັນ",
+  exchangeInvalidAmounts: "ກະລຸນາໃສ່ຈຳນວນເງິນທັງສອງຝັ່ງ (ຫຼາຍກວ່າ 0)",
+  exchangeNoRateFrom: (currency: string) =>
+    `ບໍ່ສາມາດຄິດໄລ່ອັດຕາຂອງ ${currency} — ກະລຸນາຕັ້ງອັດຕາກ່ອນ`,
+  cashBalancesTitle: "ເງິນສົດຄົງເຫຼືອ",
+
   // Trip card money rows (base currency, with ≈ Kip line)
   cardSpent: "ໃຊ້ໄປ",
   cardRemaining: "ຍັງເຫຼືອ",
@@ -452,6 +472,26 @@ export const externalEn: ExternalStrings = {
   totalCashPlaceholder: "0",
   totalCashHint: "Total cash you're bringing (Kip ₭ equivalent)",
   totalCashDisplay: "Cash brought",
+
+  // Cash exchange card (detail page)
+  exchangeCardTitle: "Exchange cash",
+  exchangeAddBtn: "Exchange",
+  exchangeFromLabel: "From currency",
+  exchangeToLabel: "To currency",
+  exchangeGivenLabel: "Amount given",
+  exchangeReceivedLabel: "Amount received",
+  exchangeDerivedRate: (from: string, to: string, rate: string) =>
+    `1 ${from} = ${rate} ${to}`,
+  exchangeNoExchanges: "No exchanges yet",
+  exchangeSaveSuccess: "Exchange saved",
+  exchangeSaveFail: "Could not save the exchange",
+  exchangeDeleteConfirm: "Delete this exchange?",
+  exchangeDeleteFail: "Could not delete the exchange",
+  exchangeSameCurrency: "From and to currencies must differ",
+  exchangeInvalidAmounts: "Enter both amounts (greater than 0)",
+  exchangeNoRateFrom: (currency: string) =>
+    `No usable rate for ${currency} — set a rate first`,
+  cashBalancesTitle: "Cash on hand",
 
   // Trip card money rows (base currency, with ≈ Kip line)
   cardSpent: "Spent",

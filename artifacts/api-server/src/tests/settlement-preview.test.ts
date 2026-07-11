@@ -256,6 +256,7 @@ vi.mock("@workspace/db", () => ({
   notificationsTable: { __table: "notifications" },
   aiJobsTable: { __name: "aiJobsTable" },
   companySettingsTable: { __name: "companySettingsTable" },
+  externalExchangesTable: {},
 } satisfies DbMockModule));
 
 // ---------------------------------------------------------------------------

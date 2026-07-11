@@ -8,13 +8,19 @@ expense are the same action**, so the external record-expense form is stripped t
 the bare minimum. Employee expense forms are unrelated and must NOT be touched.
 
 External record-expense form is EXACTLY 7 items in order: (1) photo/file upload
-(up to 5); (2) Day; (3) Time slot; (4) Type chips; (5)
-Description; (6) Amount; (7) Save. Currency is **fixed to the trip's base
-currency** (no picker) and the exchange rate is applied silently from the trip's
-rate map — there is NO currency re-select and NO manual-rate field. There is also
-NO scan-receipt BUTTON, NO activity dropdown, NO with/without-bill toggle, NO
-separate remark field, and NO separate calendar date field — the date is derived
-from the selected Day number (`addDaysISO(tripStart, day-1)`).
+(up to 5, with auto-scan of the first attachment: scan fills amount/currency/
+date, Type from the scanner's `suggestedType` key, Description from
+`description ?? merchant` — never clobbering user input); (2) Day; (3) Time
+slot; (4) Type chips; (5) Description; (6) Amount; (7) Save. Currency defaults
+to the trip's base currency and offers a small picker limited to the trip's
+**effective rates** (base + LAK + currencies with a derivable rate, incl. rates
+derived from cash exchanges) — still NO manual-rate field; the rate is applied
+silently from the effective rate map. There is NO activity dropdown, NO
+with/without-bill toggle, NO separate remark field, and NO separate calendar
+date field — the date is derived from the selected Day number
+(`addDaysISO(tripStart, day-1)`). NOTE (mobile unit tests): the Type input
+renders the **localized label** for a type key, so assertions must expect the
+Lao label, not the key.
 
 ## Auto-scan prefill (web+mobile parity)
 

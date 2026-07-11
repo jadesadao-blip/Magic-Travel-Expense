@@ -131,6 +131,11 @@ export default function ExternalExpenseModal({
     if (expense) opts.push(expense.currency);
     return opts.filter((c, i, arr) => arr.indexOf(c) === i);
   }, [baseCurrency, rateMap, expense]);
+  // Credit-card spending always happens in the trip's base currency (the card
+  // is a base-currency funding source), so the picker is locked while the
+  // Credit payment method is selected.
+  const effectiveBase =
+    baseCurrency && baseCurrency.trim() !== "" ? baseCurrency : "LAK";
   const dayCount = useMemo(
     () => tripDayCount(tripStartDate, tripEndDate),
     [tripStartDate, tripEndDate],
@@ -648,7 +653,7 @@ export default function ExternalExpenseModal({
                 placeholder="0"
                 className="flex-1"
               />
-              {currencyOptions.length > 1 ? (
+              {currencyOptions.length > 1 && paymentMethod !== "CREDIT_CARD" ? (
                 <Select value={currency} onValueChange={handleCurrencyChange}>
                   <SelectTrigger
                     data-testid="select-external-currency"
@@ -697,7 +702,12 @@ export default function ExternalExpenseModal({
                 <button
                   type="button"
                   data-testid="chip-pay-credit"
-                  onClick={() => setPaymentMethod("CREDIT_CARD")}
+                  onClick={() => {
+                    setPaymentMethod("CREDIT_CARD");
+                    // Card spend is recorded in the base currency only.
+                    if (currency !== effectiveBase)
+                      handleCurrencyChange(effectiveBase);
+                  }}
                   className={`flex-1 h-10 rounded-xl border text-sm font-medium transition-colors ${
                     paymentMethod === "CREDIT_CARD"
                       ? "border-primary bg-primary/10 text-primary"

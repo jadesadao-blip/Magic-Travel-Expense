@@ -13,6 +13,7 @@ import {
   type ExternalExchangeRate,
 } from "@workspace/api-client-react";
 import { BudgetBar } from "@/components/BudgetBar";
+import ExternalExchangeCard from "@/components/ExternalExchangeCard";
 import ExternalExpenseModal from "@/components/ExternalExpenseModal";
 import ExternalShareDialog from "@/components/ExternalShareDialog";
 import { Input } from "@/components/ui/input";
@@ -1100,6 +1101,18 @@ export default function ExternalTripDetail() {
         </div>
       )}
 
+      {/* Cash exchanges + per-currency cash balances */}
+      <ExternalExchangeCard
+        tripId={tripId}
+        canEdit={canEdit}
+        baseCurrency={trip.baseCurrency}
+        destination={trip.destination}
+        exchanges={data?.exchanges ?? []}
+        effectiveRates={trip.effectiveRates ?? trip.exchangeRates ?? []}
+        cashAmounts={trip.cashAmounts}
+        cashBalances={summary.cashBalances ?? []}
+      />
+
       {/* Exchange rates badge row */}
       {trip.exchangeRates.length > 0 && (
         <div className="flex flex-wrap gap-2">
@@ -1203,7 +1216,7 @@ export default function ExternalTripDetail() {
         tripStartDate={trip.startDate}
         tripEndDate={trip.endDate}
         baseCurrency={trip.baseCurrency}
-        exchangeRates={trip.exchangeRates}
+        exchangeRates={trip.effectiveRates ?? trip.exchangeRates ?? []}
         hasCreditCard={hasCreditCard}
         expense={editingExpense}
         open={expenseModalOpen}

@@ -21,3 +21,4 @@ export * from "./tripCodeSequences";
 export * from "./companySettings";
 export * from "./tripCollaborators";
 export * from "./exportLogs";
+export * from "./externalExchanges";

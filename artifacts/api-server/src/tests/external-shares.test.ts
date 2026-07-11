@@ -371,6 +371,15 @@ vi.mock("@workspace/db", () => {
       "expenseDate",
       "deletedAt",
     ]),
+    externalExchangesTable: makeTable("externalExchangesTable", [
+      "id",
+      "tripId",
+      "fromCurrency",
+      "amountGiven",
+      "toCurrency",
+      "amountReceived",
+      "createdAt",
+    ]),
 
     budgetCategoriesTable: {},
     tripTemplatesTable: {},
