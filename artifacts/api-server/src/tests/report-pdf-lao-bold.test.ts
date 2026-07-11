@@ -127,26 +127,54 @@ vi.mock("../lib/reportModel", () => ({
 }));
 
 // NOTE: pdf-lib and @pdf-lib/fontkit are intentionally NOT mocked here so the
-// real WinAnsi encoder is exercised. `fs` is mocked only to serve the REAL Noto
+// real font encoders are exercised. `fs` is mocked only to serve the REAL Noto
 // Sans Lao font bytes (which live at artifacts/api-server/fonts/, resolved via
-// ../fonts from the bundled dist/ at runtime — not present under src/).
+// ../fonts from the bundled dist/ at runtime — not present under src/). Each
+// .ttf request is served by basename so the regular VF and the static Bold
+// files stay distinct.
 vi.mock("fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("fs")>();
   const path = await import("path");
   const url = await import("url");
-  const fontPath = path.join(
+  const fontsDir = path.join(
     path.dirname(url.fileURLToPath(import.meta.url)),
-    "../../fonts/NotoSansLao-VF.ttf",
+    "../../fonts",
   );
-  const fontBytes = actual.readFileSync(fontPath);
   const readFileSync = (p: unknown, ...rest: unknown[]) =>
     typeof p === "string" && p.endsWith(".ttf")
-      ? fontBytes
+      ? actual.readFileSync(path.join(fontsDir, path.basename(p)))
       : (actual.readFileSync as any)(p, ...rest);
   return { ...actual, default: { ...actual, readFileSync }, readFileSync };
 });
 
 import { buildTripPdf } from "../lib/reportPdf";
+import zlib from "zlib";
+
+// Extracts all /BaseFont names from the PDF, inflating FlateDecode object
+// streams so subset font names (e.g. "NotoSansLao-Bold-1234") are visible.
+function extractBaseFonts(bytes: Uint8Array): string[] {
+  const buf = Buffer.from(bytes);
+  const s = buf.toString("latin1");
+  const names = new Set<string>();
+  const scan = (t: string) => {
+    const r = /\/BaseFont\s*\/([A-Za-z0-9+-]+)/g;
+    let x: RegExpExecArray | null;
+    while ((x = r.exec(t))) names.add(x[1]);
+  };
+  scan(s);
+  const re = /stream\r?\n/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(s))) {
+    const start = m.index + m[0].length;
+    const end = s.indexOf("endstream", start);
+    try {
+      scan(zlib.inflateSync(buf.subarray(start, end)).toString("latin1"));
+    } catch {
+      /* not a flate stream */
+    }
+  }
+  return [...names];
+}
 
 describe("buildTripPdf — Lao text in bold reserve label (WinAnsi regression)", () => {
   it("renders a shortfall reserve (Lao bold label) without throwing", async () => {
@@ -161,5 +189,14 @@ describe("buildTripPdf — Lao text in bold reserve label (WinAnsi regression)",
     const bytes = await buildTripPdf(1);
     expect(bytes).toBeInstanceOf(Uint8Array);
     expect(bytes.length).toBeGreaterThan(0);
+  });
+
+  it("embeds Noto Sans Lao Bold so bold Lao labels render truly bold (no Helvetica)", async () => {
+    state.remainingLak = 500000; // Lao bold label "ສົ່ງຄືນ (LAK)" is drawn
+    const bytes = await buildTripPdf(1);
+    const fonts = extractBaseFonts(bytes);
+    expect(fonts.some((f) => f.includes("NotoSansLao-Bold"))).toBe(true);
+    expect(fonts.some((f) => f.includes("NotoSansLao-Regular"))).toBe(true);
+    expect(fonts.some((f) => f.includes("Helvetica"))).toBe(false);
   });
 });

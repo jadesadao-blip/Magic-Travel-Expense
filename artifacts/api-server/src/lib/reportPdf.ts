@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import {
   db,
@@ -22,6 +22,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Noto Sans Lao supports both Latin and Lao Unicode characters, replacing
 // Helvetica (Latin-1 only) for all regular-weight text rendering.
 const NOTO_SANS_LAO_PATH = path.join(__dirname, "../fonts/NotoSansLao-VF.ttf");
+// Static bold weight — used for all bold text (headings, labels, totals) so
+// Lao text renders truly bold instead of falling back to regular weight.
+const NOTO_SANS_LAO_BOLD_PATH = path.join(__dirname, "../fonts/NotoSansLao-Bold.ttf");
 
 function fmt(n: number): string {
   return n.toLocaleString("en-US", { maximumFractionDigits: 0 });
@@ -58,22 +61,10 @@ function ensureSpace(ctx: DrawCtx, needed: number): void {
   }
 }
 
-// Helvetica / HelveticaBold are StandardFonts using WinAnsi encoding, which
-// THROWS on any code point outside Latin-1 (e.g. the Lao Unicode block). Match
-// any character at or above U+0100 (i.e. beyond Latin-1) so those strings can
-// fall back to the embedded Noto Sans Lao font (ctx.font), which covers Latin +
-// Lao and never throws on Lao glyphs. Surrogates (astral chars) are ≥ U+D800 so
-// they are included too.
-const NON_LATIN1 = /[\u0100-\uFFFF]/;
-
-// Returns a font guaranteed to encode `text`. If `preferred` is the WinAnsi bold
-// font and the text contains non-Latin-1 characters, fall back to the Lao-capable
-// regular font (ctx.font) so rendering never crashes.
-function safeFont(ctx: DrawCtx, text: string, preferred: PDFFont): PDFFont {
-  if (preferred !== ctx.font && NON_LATIN1.test(text ?? "")) return ctx.font;
-  return preferred;
-}
-
+// Both embedded fonts (Noto Sans Lao regular + bold) cover Basic Latin AND the
+// Lao Unicode block, so bold Lao headings/labels render truly bold and no
+// WinAnsi fallback is needed. (Previously bold text used HelveticaBold, which
+// throws on Lao code points and forced a regular-weight fallback.)
 function drawText(ctx: DrawCtx, text: string, x: number, opts: {
   size?: number;
   font?: PDFFont;
@@ -81,7 +72,7 @@ function drawText(ctx: DrawCtx, text: string, x: number, opts: {
 } = {}): void {
   const size = opts.size ?? 10;
   const str = text ?? "";
-  const font = safeFont(ctx, str, opts.font ?? ctx.font);
+  const font = opts.font ?? ctx.font;
   const color = opts.color ?? rgb(0, 0, 0);
   ctx.page.drawText(str, { x, y: ctx.y, size, font, color });
 }
@@ -103,7 +94,7 @@ function sectionHeader(ctx: DrawCtx, title: string): void {
     x: MARGIN + 6,
     y: ctx.y - 12,
     size: 10,
-    font: ctx.font,
+    font: ctx.bold,
     color: rgb(1, 1, 1),
   });
   ctx.y -= 26;
@@ -155,10 +146,11 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
   // destinations, descriptions, category names and remarks all render correctly.
   const notoFontBytes = fs.readFileSync(NOTO_SANS_LAO_PATH);
   const regularFont = await doc.embedFont(notoFontBytes, { subset: true });
-  // Helvetica Bold is used only for hardcoded English labels and section headers.
-  // Every Lao-bearing string is drawn with the embedded Noto Sans Lao font
-  // (regular weight); Helvetica Bold is WinAnsi-only and throws on Lao code points.
-  const boldFont = await doc.embedFont(StandardFonts.HelveticaBold);
+  // Noto Sans Lao Bold (static weight) covers Latin + Lao, so bold headings,
+  // labels and totals render truly bold for both scripts (HelveticaBold is
+  // WinAnsi-only and would throw on Lao code points).
+  const notoBoldBytes = fs.readFileSync(NOTO_SANS_LAO_BOLD_PATH);
+  const boldFont = await doc.embedFont(notoBoldBytes, { subset: true });
 
   const firstPage = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
   const pages: PDFPage[] = [firstPage];
@@ -177,7 +169,7 @@ export async function buildTripPdf(tripId: number): Promise<Uint8Array> {
     x: MARGIN,
     y: ctx.y,
     size: 16,
-    font: regularFont,
+    font: boldFont,
     color: rgb(0.1, 0.1, 0.4),
   });
   ctx.y -= 22;
@@ -487,6 +479,8 @@ export async function buildBatchPdf(
   merged.registerFontkit(fontkit);
   const notoFontBytes = fs.readFileSync(NOTO_SANS_LAO_PATH);
   const coverFont = await merged.embedFont(notoFontBytes, { subset: true });
+  const coverBoldBytes = fs.readFileSync(NOTO_SANS_LAO_BOLD_PATH);
+  const coverBoldFont = await merged.embedFont(coverBoldBytes, { subset: true });
 
   // ── Cover page ──────────────────────────────────────────────────────────────
   const cover = merged.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
@@ -495,7 +489,7 @@ export async function buildBatchPdf(
     x: MARGIN,
     y: cy,
     size: 26,
-    font: coverFont,
+    font: coverBoldFont,
     color: rgb(0.1, 0.1, 0.4),
   });
   cy -= 16;
