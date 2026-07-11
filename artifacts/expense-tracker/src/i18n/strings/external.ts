@@ -269,6 +269,13 @@ export const externalLo = {
   cardRemaining: "ຍັງເຫຼືອ",
   pctLeft: (pct: number) => `ເຫຼືອ ${pct}%`,
 
+  // Edit plan info dialog (owner only)
+  editPlanButton: "ແກ້ໄຂຂໍ້ມູນແຜນ",
+  editPlanTitle: "ແກ້ໄຂຂໍ້ມູນການເດີນທາງ",
+  editPlanSuccess: "ອັບເດດແຜນສຳເລັດ",
+  editPlanFail: "ອັບເດດແຜນບໍ່ສຳເລັດ",
+  editPlanEndBeforeStart: "ວັນທີສິ້ນສຸດຕ້ອງຫຼັງ ຫຼື ເທົ່າກັບວັນທີເລີ່ມ",
+
   // Detail header
   travellerLabel: "ຜູ້ເດີນທາງ",
   sharedWith: "ແບ່ງປັນກັບ",
@@ -550,6 +557,13 @@ export const externalEn: ExternalStrings = {
   cardSpent: "Spent",
   cardRemaining: "Remaining",
   pctLeft: (pct: number) => `${pct}% left`,
+
+  // Edit plan info dialog (owner only)
+  editPlanButton: "Edit plan info",
+  editPlanTitle: "Edit trip info",
+  editPlanSuccess: "Plan updated successfully",
+  editPlanFail: "Could not update plan",
+  editPlanEndBeforeStart: "End date must be on or after the start date",
 
   // Detail header
   travellerLabel: "Traveller",

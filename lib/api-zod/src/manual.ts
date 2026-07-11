@@ -135,6 +135,9 @@ export const UpdateExternalTripParams = zod.object({
 export const UpdateExternalTripBody = zod.object({
   exchangeRates: zod.array(ExternalExchangeRate).optional(),
   totalCash: zod.number().nonnegative().finite().nullish(),
+  tripName: zod.string().min(1).optional(),
+  startDate: zod.string().optional(),
+  endDate: zod.string().optional(),
 });
 
 export const ExternalSharePermission = zod.enum(["OWNER", "EDIT", "VIEW"]);

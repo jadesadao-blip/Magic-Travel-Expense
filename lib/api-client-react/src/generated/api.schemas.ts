@@ -1188,6 +1188,9 @@ export interface UpdateExternalTripBody {
   exchangeRates?: ExternalExchangeRate[];
   /** @nullable */
   totalCash?: number | null;
+  tripName?: string;
+  startDate?: string;
+  endDate?: string;
 }
 
 export interface ExternalMutationResponse {

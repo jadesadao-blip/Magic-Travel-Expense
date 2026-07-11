@@ -22,9 +22,11 @@ import { formatExternalExpenseType } from "@/lib/externalExpenseTypes";
 import { storageUrl } from "@/lib/storage";
 import { getFlagImageUrl, getCountryCodePreview } from "@/constants/destinations";
 import UserAvatar from "@/components/UserAvatar";
+import { Label } from "@/components/ui/label";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -130,6 +132,12 @@ export default function ExternalTripDetail() {
 
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
+  // Edit plan info (name + dates) dialog — owner only
+  const [editPlanOpen, setEditPlanOpen] = useState(false);
+  const [editPlanName, setEditPlanName] = useState("");
+  const [editPlanStart, setEditPlanStart] = useState("");
+  const [editPlanEnd, setEditPlanEnd] = useState("");
+
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<ExternalExpense | null>(
     null,
@@ -162,6 +170,39 @@ export default function ExternalTripDetail() {
   async function refresh() {
     await qc.invalidateQueries({ queryKey: getGetExternalTripQueryKey(tripId) });
     await qc.invalidateQueries({ queryKey: getListExternalTripsQueryKey() });
+  }
+
+  function openEditPlan() {
+    setEditPlanName(trip.tripName);
+    setEditPlanStart(trip.startDate.split("T")[0]);
+    setEditPlanEnd(trip.endDate.split("T")[0]);
+    setEditPlanOpen(true);
+  }
+
+  async function handleSavePlan() {
+    if (!editPlanName.trim()) {
+      toast({ variant: "destructive", title: t.external.validateName });
+      return;
+    }
+    if (!editPlanStart || !editPlanEnd) {
+      toast({ variant: "destructive", title: t.external.validateDates });
+      return;
+    }
+    if (editPlanEnd < editPlanStart) {
+      toast({ variant: "destructive", title: t.external.editPlanEndBeforeStart });
+      return;
+    }
+    try {
+      await updateTrip.mutateAsync({
+        tripId,
+        data: { tripName: editPlanName.trim(), startDate: editPlanStart, endDate: editPlanEnd },
+      });
+      setEditPlanOpen(false);
+      await refresh();
+      toast({ title: t.external.editPlanSuccess });
+    } catch {
+      toast({ variant: "destructive", title: t.external.editPlanFail });
+    }
   }
 
   function openRatesDialog(currentRates: ExternalExchangeRate[]) {
@@ -665,6 +706,14 @@ export default function ExternalTripDetail() {
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  data-testid="button-edit-plan"
+                  className="gap-2"
+                  onSelect={openEditPlan}
+                >
+                  <Pencil className="h-4 w-4" />
+                  {t.external.editPlanButton}
+                </DropdownMenuItem>
                 <DropdownMenuItem
                   data-testid="button-delete-trip"
                   className="text-destructive focus:text-destructive gap-2"
@@ -1372,6 +1421,78 @@ export default function ExternalTripDetail() {
               </DialogFooter>
             </>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit plan info (name + dates) — owner only */}
+      <Dialog open={editPlanOpen} onOpenChange={setEditPlanOpen}>
+        <DialogContent className="max-w-sm" data-testid="dialog-edit-plan">
+          <DialogHeader>
+            <DialogTitle>{t.external.editPlanTitle}</DialogTitle>
+            <DialogDescription className="sr-only">
+              {t.external.editPlanTitle}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <Label htmlFor="edit-plan-name">{t.external.tripNameLabel}</Label>
+              <Input
+                id="edit-plan-name"
+                data-testid="input-edit-plan-name"
+                value={editPlanName}
+                onChange={(e) => setEditPlanName(e.target.value)}
+                placeholder={t.external.tripNameLabel}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <Label htmlFor="edit-plan-start">{t.external.startDateLabel}</Label>
+                <Input
+                  id="edit-plan-start"
+                  type="date"
+                  data-testid="input-edit-plan-start"
+                  value={editPlanStart}
+                  onChange={(e) => setEditPlanStart(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-plan-end">{t.external.endDateLabel}</Label>
+                <Input
+                  id="edit-plan-end"
+                  type="date"
+                  data-testid="input-edit-plan-end"
+                  value={editPlanEnd}
+                  onChange={(e) => setEditPlanEnd(e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <button
+              type="button"
+              onClick={() => setEditPlanOpen(false)}
+              className="flex-1 h-10 rounded-xl border border-border text-sm font-medium hover:bg-muted transition-all"
+            >
+              {t.external.cancel}
+            </button>
+            <button
+              type="button"
+              onClick={handleSavePlan}
+              disabled={
+                !editPlanName.trim() ||
+                !editPlanStart ||
+                !editPlanEnd ||
+                updateTrip.isPending
+              }
+              data-testid="button-save-plan"
+              className="flex-1 h-10 rounded-xl bg-primary text-primary-foreground text-sm font-bold flex items-center justify-center gap-2 hover:bg-primary/90 transition-all disabled:opacity-50"
+            >
+              {updateTrip.isPending && (
+                <span className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+              )}
+              {t.external.save}
+            </button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

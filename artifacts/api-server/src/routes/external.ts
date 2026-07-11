@@ -745,14 +745,43 @@ router.patch(
       return;
     }
 
-    // Only the rate table and total-cash figure are editable here.
+    // Validate date ordering when both are being updated.
+    const newStart = body.data.startDate;
+    const newEnd = body.data.endDate;
+    if (newStart !== undefined && newEnd !== undefined && newEnd < newStart) {
+      res.status(422).json({ error: "End date must be on or after the start date" });
+      return;
+    }
+    // If only one date changes, check it against the stored counterpart.
+    if (newEnd !== undefined && newStart === undefined && newEnd < trip.startDate.split("T")[0]) {
+      res.status(422).json({ error: "End date must be on or after the start date" });
+      return;
+    }
+    if (newStart !== undefined && newEnd === undefined && trip.endDate.split("T")[0] < newStart) {
+      res.status(422).json({ error: "End date must be on or after the start date" });
+      return;
+    }
+
+    // Editable fields: rate table, total cash, trip name, and travel dates.
     // Already-recorded expenses keep their frozen exchangeRate/amountLak (no
     // restatement); new rates apply solely to expenses recorded afterwards.
-    const tripUpdates: { exchangeRates?: typeof body.data.exchangeRates; totalCash?: number | null } = {};
+    const tripUpdates: {
+      exchangeRates?: typeof body.data.exchangeRates;
+      totalCash?: number | null;
+      tripName?: string;
+      startDate?: string;
+      endDate?: string;
+    } = {};
     if (body.data.exchangeRates !== undefined)
       tripUpdates.exchangeRates = body.data.exchangeRates;
     if (body.data.totalCash !== undefined)
       tripUpdates.totalCash = body.data.totalCash ?? null;
+    if (body.data.tripName !== undefined)
+      tripUpdates.tripName = body.data.tripName;
+    if (newStart !== undefined)
+      tripUpdates.startDate = toDateOnly(newStart);
+    if (newEnd !== undefined)
+      tripUpdates.endDate = toDateOnly(newEnd);
 
     if (Object.keys(tripUpdates).length > 0) {
       await db
