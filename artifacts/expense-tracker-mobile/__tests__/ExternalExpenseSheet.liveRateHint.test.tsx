@@ -34,8 +34,6 @@ jest.mock("@workspace/api-client-react", () => ({
   useUpdateExternalExpense: () => ({ mutateAsync: mockUpdateExpense, isPending: false }),
   getGetExternalTripQueryKey: (id: number) => ["external-trip", id],
   getListExternalTripsQueryKey: () => ["external-trips"],
-  useGetStorageObject: () => ({ data: undefined, isLoading: false, isError: false }),
-  getGetStorageObjectQueryKey: (path: string) => ["storage-object", path],
 }));
 
 jest.mock("@tanstack/react-query", () => ({
