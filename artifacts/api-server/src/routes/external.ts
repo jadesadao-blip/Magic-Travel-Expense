@@ -302,6 +302,16 @@ router.post(
       return;
     }
     const data = parsed.data;
+
+    // Reject inverted travel dates outright (mirrors the PATCH guard) so a
+    // plan can never be created with an end date before its start date.
+    if (toDateOnly(data.endDate) < toDateOnly(data.startDate)) {
+      res
+        .status(422)
+        .json({ error: "End date must be on or after the start date" });
+      return;
+    }
+
     const rates = data.exchangeRates ?? [];
 
     // Per-currency cash breakdown: the server (not the client) derives the

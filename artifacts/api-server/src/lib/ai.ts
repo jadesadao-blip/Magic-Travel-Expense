@@ -49,7 +49,24 @@ export type ReceiptScan = {
   date: string | null;
   currency: string | null;
   merchant: string | null;
+  suggestedType: string | null;
+  description: string | null;
 };
+
+/**
+ * Stable expense-type keys the scanner may suggest. Must stay in sync with the
+ * external expense-type catalogs on web/mobile ("drinks" is merged into
+ * "food", so it is intentionally absent).
+ */
+const SUGGESTED_TYPE_KEYS = new Set([
+  "transport",
+  "food",
+  "accommodation",
+  "admission",
+  "shopping",
+  "souvenirs",
+  "other",
+]);
 
 export async function scanReceipt(objectPath: string): Promise<ReceiptScan> {
   const { buffer, contentType } = await downloadObjectBuffer(objectPath);
@@ -60,19 +77,21 @@ export async function scanReceipt(objectPath: string): Promise<ReceiptScan> {
       ? contentType
       : "image/jpeg";
 
-  const prompt = `You are an OCR assistant for travel expense receipts. Your ONLY goal is to find the GRAND TOTAL amount paid.
+  const prompt = `You are an OCR assistant for travel expense receipts. Your PRIMARY goal is to find the GRAND TOTAL amount paid.
 
 FOCUS ON: The grand total / total amount / amount due / ຍອດລວມ / ເງິນທັງໝົດ — typically the largest bolded number near the bottom of the receipt.
-IGNORE completely: store name, merchant address, individual line items, sub-totals, VAT breakdown, service charges, tips, discounts, tax lines. Do not let VAT or tax numbers confuse the total.
+IGNORE completely for the amount: store name, merchant address, individual line items, sub-totals, VAT breakdown, service charges, tips, discounts, tax lines. Do not let VAT or tax numbers confuse the total.
 
 Extract:
 - amount: the GRAND TOTAL as a plain number only (no commas, no dots as thousand separators, no currency symbols). If you see a tax-inclusive total, prefer that. Return null if no clear total is found.
 - date: the receipt date in strict YYYY-MM-DD format. Null if not found.
 - currency: 3-letter ISO code inferred from symbols or text (₭/ກີບ=LAK, ฿=THB, $=USD, ¥/元=CNY, ₫=VND). Null if unclear.
 - merchant: the store or merchant name. Null if not found.
+- suggestedType: classify the expense into EXACTLY ONE of these keys: "transport" (taxi, bus, fuel, parking, tolls, flights), "food" (restaurants, cafes, meals, drinks, groceries), "accommodation" (hotels, guesthouses), "admission" (tickets, entrance fees, attractions), "shopping" (general goods, clothes, electronics), "souvenirs" (gifts, local specialties), "other" (anything else). Null if the receipt content is unclear.
+- description: a short one-line summary of what was purchased, in the receipt's own language when readable (e.g. "ອາຫານທ່ຽງ 3 ຄົນ", "Taxi from airport"). Max ~60 characters. Null if nothing meaningful can be said.
 
 Respond ONLY with valid JSON — no markdown, no explanation:
-{"amount": number|null, "date": "YYYY-MM-DD"|null, "currency": string|null, "merchant": string|null}`;
+{"amount": number|null, "date": "YYYY-MM-DD"|null, "currency": string|null, "merchant": string|null, "suggestedType": string|null, "description": string|null}`;
 
   const response = await ai.models.generateContent({
     model: "gemini-2.5-flash",
@@ -95,11 +114,26 @@ Respond ONLY with valid JSON — no markdown, no explanation:
       : parsed.amount != null && !Number.isNaN(Number(parsed.amount))
         ? Number(parsed.amount)
         : null;
+  const suggestedTypeRaw =
+    typeof parsed.suggestedType === "string"
+      ? parsed.suggestedType.trim().toLowerCase()
+      : null;
   return {
     amount,
     date: typeof parsed.date === "string" ? parsed.date : null,
     currency: typeof parsed.currency === "string" ? parsed.currency : null,
     merchant: typeof parsed.merchant === "string" ? parsed.merchant : null,
+    suggestedType:
+      suggestedTypeRaw !== null && SUGGESTED_TYPE_KEYS.has(suggestedTypeRaw)
+        ? // Normalize any stray legacy suggestion to the merged category
+          suggestedTypeRaw
+        : suggestedTypeRaw === "drinks"
+          ? "food"
+          : null,
+    description:
+      typeof parsed.description === "string" && parsed.description.trim() !== ""
+        ? parsed.description.trim().slice(0, 120)
+        : null,
   };
 }
 

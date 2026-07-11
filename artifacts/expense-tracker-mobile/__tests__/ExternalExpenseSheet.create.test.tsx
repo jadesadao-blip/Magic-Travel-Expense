@@ -14,9 +14,10 @@
  *   ✓ saving invalidates the trip + list caches and closes the sheet
  *   ✓ a successful scan fills amount, currency, derived rate, and date
  *   ✓ the kip total reflects the scanned amount × derived rate
- *   ✓ the merchant fills the category only when it is empty (no overwrite)
- *   ✓ a scanned currency with no trip rate resets the rate to 1 (not stale)
- *   ✓ a scanned currency absent from CURRENCY_OPTIONS resets the rate to 1
+ *   ✓ the suggested type fills the category and the merchant/description fills
+ *     the details field, only when they are empty (no overwrite)
+ *   ✓ a scanned currency with no trip rate is ignored (currency/rate unchanged)
+ *   ✓ a scanned currency absent from CURRENCY_OPTIONS is ignored
  *   ✓ shows a no-rate warning when a chip currency has no trip rate
  *   ✓ the no-rate warning disappears once the user edits the rate field
  *   ✓ no warning shown when a currency with a configured rate is selected
@@ -52,6 +53,8 @@ jest.mock("@workspace/api-client-react", () => ({
   useUpdateExternalExpense: () => ({ mutateAsync: mockUpdateExpense, isPending: false }),
   getGetExternalTripQueryKey: (id: number) => ["external-trip", id],
   getListExternalTripsQueryKey: () => ["external-trips"],
+  useGetStorageObject: () => ({ data: undefined, isLoading: false, isError: false }),
+  getGetStorageObjectQueryKey: (path: string) => ["storage-object", path],
 }));
 
 jest.mock("@tanstack/react-query", () => ({
@@ -420,36 +423,65 @@ describe("ExternalExpenseSheet — create", () => {
     expect(totalText(tree)).toContain("150,000");
   });
 
-  it("fills the category from the merchant only when it is empty", async () => {
+  it("fills the type from the suggestion and the details from the scan", async () => {
+    mockFetchOk();
+    mockScanReceipt.mockResolvedValueOnce({
+      suggestedType: "food",
+      merchant: "Starbucks",
+      description: "Coffee and cake",
+    });
+    const tree = renderSheet();
+
+    await pressAsync(tree, "external-scan-receipt");
+
+    // The suggested type is stored as its stable key, so the input renders
+    // the localized catalog label for that key.
+    expect(inputValue(tree, "external-input-category")).toBe(
+      t.expenseTypes.find((x) => x.key === "food")!.label,
+    );
+    // The scanner's summary wins over the merchant name for the details.
+    expect(inputValue(tree, "external-input-description")).toBe("Coffee and cake");
+  });
+
+  it("falls back to the merchant name for the details (never the category)", async () => {
     mockFetchOk();
     mockScanReceipt.mockResolvedValueOnce({ merchant: "Starbucks" });
     const tree = renderSheet();
 
     await pressAsync(tree, "external-scan-receipt");
 
-    expect(inputValue(tree, "external-input-category")).toBe("Starbucks");
+    // Without a suggestedType the category stays empty; the merchant lands in
+    // the details field instead of the category (old behavior).
+    expect(inputValue(tree, "external-input-category")).toBe("");
+    expect(inputValue(tree, "external-input-description")).toBe("Starbucks");
   });
 
-  it("does not overwrite a category the user already typed when scanning", async () => {
+  it("does not overwrite a type or details the user already entered", async () => {
     mockFetchOk();
-    mockScanReceipt.mockResolvedValueOnce({ merchant: "Starbucks" });
+    mockScanReceipt.mockResolvedValueOnce({
+      suggestedType: "food",
+      merchant: "Starbucks",
+    });
     const tree = renderSheet();
 
-    // The user has already typed a category before scanning…
+    // The user has already typed both fields before scanning…
     typeText(tree, "external-input-category", "Coffee");
+    typeText(tree, "external-input-description", "My note");
 
     await pressAsync(tree, "external-scan-receipt");
 
-    // …so the scanned merchant must not clobber it.
+    // …so the scan results must not clobber either of them.
     expect(inputValue(tree, "external-input-category")).toBe("Coffee");
+    expect(inputValue(tree, "external-input-description")).toBe("My note");
   });
 
-  it("resets the rate to 1 when the scanned currency has no trip exchange rate", async () => {
+  it("ignores a scanned currency that has no trip exchange rate", async () => {
     // The sheet's exchangeRates only contains THB (rate 600). The user has
     // previously selected THB so the rate field shows "600". When the scan
     // returns "USD" — which is in CURRENCY_OPTIONS but absent from
-    // exchangeRates — applyCurrency must not silently keep 600; it must
-    // reset to 1 so the kip total stays honest and the user can correct it.
+    // exchangeRates — the scan must NOT adopt it (mirrors the web modal):
+    // adopting a currency with no usable rate would silently fall back to a
+    // 1:1 conversion and corrupt the kip total.
     mockFetchOk();
     mockScanReceipt.mockResolvedValueOnce({ amount: 50, currency: "usd" });
     const tree = renderSheet();
@@ -460,19 +492,18 @@ describe("ExternalExpenseSheet — create", () => {
 
     await pressAsync(tree, "external-scan-receipt");
 
-    // The currency is applied but there is no trip rate for USD, so the rate
-    // falls back to 1 instead of carrying over the stale THB rate.
-    expect(inputValue(tree, "external-input-rate")).toBe("1");
-    // The kip total must reflect 50 × 1 = 50, not 50 × 600.
-    expect(totalText(tree)).toContain("50");
-    expect(totalText(tree)).not.toContain("30,000");
+    // USD has no trip rate, so the currency and rate stay on THB/600; only
+    // the amount is prefilled. Kip total: 50 × 600 = 30,000.
+    expect(inputValue(tree, "external-input-rate")).toBe("600");
+    expect(inputValue(tree, "external-input-amount")).toBe("50");
+    expect(totalText(tree)).toContain("30,000");
   });
 
-  it("resets the rate to 1 when the scanned currency is not in CURRENCY_OPTIONS at all", async () => {
+  it("ignores a scanned currency that is not in CURRENCY_OPTIONS at all", async () => {
     // An AI model may return an exotic or misrecognised currency code (e.g.
     // "XYZ") that isn't listed in CURRENCY_OPTIONS and therefore has no entry
-    // in rateMap. applyCurrency must still produce a deterministic, sane rate
-    // (1) rather than leaving whatever rate happened to be in state before.
+    // in rateMap. The scan must leave the user's currency selection untouched
+    // rather than switching the form to an unusable currency.
     mockFetchOk();
     mockScanReceipt.mockResolvedValueOnce({ amount: 100, currency: "xyz" });
     const tree = renderSheet();
@@ -483,30 +514,42 @@ describe("ExternalExpenseSheet — create", () => {
 
     await pressAsync(tree, "external-scan-receipt");
 
-    // The exotic code is uppercased and set as the currency state, but since
-    // it has no trip rate the exchange rate must reset to 1.
-    expect(inputValue(tree, "external-input-rate")).toBe("1");
-    // Kip total: 100 × 1 = 100.
-    expect(totalText(tree)).toContain("100");
-    expect(totalText(tree)).not.toContain("60,000");
+    // The exotic code is discarded; THB/600 stay selected and the scanned
+    // amount converts with the real rate: 100 × 600 = 60,000.
+    expect(inputValue(tree, "external-input-rate")).toBe("600");
+    expect(totalText(tree)).toContain("60,000");
   });
 
-  it("renders the rate input and shows 1 after scanning an exotic currency code", async () => {
+  it("keeps LAK (no rate input) after scanning an exotic currency code", async () => {
     // Regression guard: the rate input is conditionally rendered only when
-    // `currency !== "LAK"`. An exotic code like "XYZ" sets currency to "XYZ"
-    // (not in CURRENCY_OPTIONS, not a known trip rate), so the rate field must
-    // still appear — otherwise the user has no way to correct the conversion.
+    // `currency !== "LAK"`. Scanning an exotic code like "XYZ" from the
+    // default LAK state must keep LAK selected — so no rate input appears and
+    // the scanned amount is treated as kip directly.
     mockFetchOk();
     mockScanReceipt.mockResolvedValueOnce({ amount: 75, currency: "xyz" });
     const tree = renderSheet();
 
     await pressAsync(tree, "external-scan-receipt");
 
-    // The rate input must be in the tree (throws if absent).
-    const rateInput = tree.root.findByProps({ testID: "external-input-rate" });
-    expect(rateInput).toBeTruthy();
-    // And its value must be the safe fallback of "1".
-    expect(rateInput.props.value).toBe("1");
+    // Still LAK: the rate input must NOT be rendered…
+    expect(() => tree.root.findByProps({ testID: "external-input-rate" })).toThrow();
+    // …and the amount lands as plain kip.
+    expect(inputValue(tree, "external-input-amount")).toBe("75");
+    expect(totalText(tree)).toContain("75");
+  });
+
+  it("does not overwrite an amount the user already entered", async () => {
+    mockFetchOk();
+    mockScanReceipt.mockResolvedValueOnce({ amount: 250, currency: "thb" });
+    const tree = renderSheet();
+
+    // The user typed an amount before attaching/scanning the receipt…
+    typeText(tree, "external-input-amount", "9999");
+
+    await pressAsync(tree, "external-scan-receipt");
+
+    // …so the scanned amount must not clobber it (display is comma-grouped).
+    expect(inputValue(tree, "external-input-amount")).toBe("9,999");
   });
 
   it("shows a no-rate warning when a chip currency has no trip rate", () => {

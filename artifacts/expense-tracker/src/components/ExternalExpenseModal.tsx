@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   useRequestUploadUrl,
+  useScanReceipt,
   useCreateExternalExpense,
   useUpdateExternalExpense,
   getGetExternalTripQueryKey,
@@ -29,6 +30,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { useI18n } from "@/i18n";
 import { externalExpenseTypeKey } from "@/lib/externalExpenseTypes";
+import { storageUrl } from "@/lib/storage";
 import {
   getCurrencySymbol,
   formatAmountInput,
@@ -112,6 +114,7 @@ export default function ExternalExpenseModal({
   const { toast } = useToast();
   const { t } = useI18n();
   const requestUpload = useRequestUploadUrl();
+  const scanReceipt = useScanReceipt();
   const createExpense = useCreateExternalExpense();
   const updateExpense = useUpdateExternalExpense();
 
@@ -157,9 +160,16 @@ export default function ExternalExpenseModal({
   );
   const [attachments, setAttachments] = useState<AttItem[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const [noRateWarning, setNoRateWarning] = useState(false);
+  // Full-size preview of an in-form image attachment (tap a thumbnail).
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
   const attachInputRef = useRef<HTMLInputElement>(null);
+  // True when the expense already had attachments at the moment the modal was
+  // opened (edit mode). The auto-scan only fires for the very first file of a
+  // fresh, empty form — never when re-editing an expense that has receipts.
+  const hadAttachmentsOnOpen = useRef(false);
 
   const isEdit = !!expense;
 
@@ -194,11 +204,14 @@ export default function ExternalExpenseModal({
       setAttachments(
         expense.attachments.map((a) => ({
           attachment: { fileType: a.fileType, fileUrl: a.fileUrl },
-          previewUrl: a.fileUrl,
+          // Saved receipts are served through the API storage route (the raw
+          // object path is not reachable from the app's base path).
+          previewUrl: storageUrl(a.fileUrl),
           isPdf: a.fileType.toLowerCase().includes("pdf"),
           fileName: t.external.attachedFile,
         })),
       );
+      hadAttachmentsOnOpen.current = expense.attachments.length > 0;
       // If the currency this expense was recorded in no longer has a configured
       // rate on the trip (the owner removed it), block save until the currency
       // has a valid rate — never let a foreign expense keep an unvalidated rate.
@@ -232,7 +245,9 @@ export default function ExternalExpenseModal({
       }
       manualRateRef.current = false;
       setAttachments([]);
+      hadAttachmentsOnOpen.current = false;
     }
+    setLightboxUrl(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, expense]);
 
@@ -306,6 +321,11 @@ export default function ExternalExpenseModal({
     const toUpload = allowed.slice(0, room);
     if (toUpload.length === 0) return;
 
+    // The auto-scan fires only for the very first receipt of a fresh, empty
+    // form — mirroring the mobile sheet — so a scan never clobbers values the
+    // user (or a previous scan) already filled in.
+    const wasEmpty = attachments.length === 0 && !hadAttachmentsOnOpen.current;
+
     const uploaded: AttItem[] = [];
     setUploading(true);
     try {
@@ -333,6 +353,49 @@ export default function ExternalExpenseModal({
       toast({ variant: "destructive", title: t.external.uploadFail });
     } finally {
       setUploading(false);
+    }
+    if (wasEmpty && uploaded.length > 0) {
+      await runScan(uploaded[0].attachment.fileUrl);
+    }
+  }
+
+  /** OCR the freshly uploaded receipt and prefill any still-empty fields. */
+  async function runScan(objectPath: string) {
+    setScanning(true);
+    try {
+      const scan = await scanReceipt.mutateAsync({ data: { objectPath } });
+      // Never clobber an amount the user already typed before attaching.
+      if (scan.amount != null) {
+        const scanned = String(scan.amount);
+        setAmountPaid((prev) => (prev.trim() === "" ? scanned : prev));
+      }
+      // Only adopt the scanned currency when the trip can actually convert it
+      // (base currency, LAK, or a configured rate) — otherwise the picker
+      // would show a currency that blocks saving with no way to fix the rate.
+      if (scan.currency) {
+        const cur = scan.currency.toUpperCase();
+        const r = rateMap.get(cur);
+        if (cur === "LAK" || (r != null && r > 0)) handleCurrencyChange(cur);
+      }
+      if (scan.date) setExpenseDate(scan.date);
+      if (scan.suggestedType) {
+        const suggested = scan.suggestedType;
+        setCategory((prev) => prev || suggested);
+      }
+      const detail = scan.description ?? scan.merchant;
+      if (detail) setDescription((prev) => prev || detail);
+      toast({
+        title: t.external.scanSuccess,
+        description: t.external.scanSuccessDesc,
+      });
+    } catch {
+      toast({
+        variant: "destructive",
+        title: t.external.scanFail,
+        description: t.external.scanFailDesc,
+      });
+    } finally {
+      setScanning(false);
     }
   }
 
@@ -398,7 +461,8 @@ export default function ExternalExpenseModal({
     }
   }
 
-  const busy = createExpense.isPending || updateExpense.isPending || uploading;
+  const busy =
+    createExpense.isPending || updateExpense.isPending || uploading || scanning;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -435,10 +499,10 @@ export default function ExternalExpenseModal({
             {t.external.attachmentsHint(attachments.length, MAX_ATTACHMENTS)}
           </p>
 
-          {uploading && (
+          {(uploading || scanning) && (
             <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
               <span className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
-              {t.external.uploading}
+              {scanning ? t.external.scanning : t.external.uploading}
             </div>
           )}
 
@@ -447,17 +511,30 @@ export default function ExternalExpenseModal({
               {attachments.map((a, i) => (
                 <div
                   key={i}
-                  className="relative w-16 h-16 rounded-lg border border-border overflow-hidden bg-muted flex items-center justify-center"
+                  className="relative w-16 h-16 rounded-lg border border-border overflow-hidden bg-muted"
                 >
-                  {a.isPdf ? (
-                    <FileText className="h-6 w-6 text-muted-foreground" />
-                  ) : (
-                    <img
-                      src={a.previewUrl}
-                      alt={a.fileName}
-                      className="w-full h-full object-cover"
-                    />
-                  )}
+                  {/* Tap the thumbnail to preview: images open the in-form
+                      lightbox, PDFs open in a new tab. */}
+                  <button
+                    type="button"
+                    data-testid={`form-attachment-${i}`}
+                    onClick={() =>
+                      a.isPdf
+                        ? window.open(a.previewUrl, "_blank", "noopener")
+                        : setLightboxUrl(a.previewUrl)
+                    }
+                    className="w-full h-full flex items-center justify-center"
+                  >
+                    {a.isPdf ? (
+                      <FileText className="h-6 w-6 text-muted-foreground" />
+                    ) : (
+                      <img
+                        src={a.previewUrl}
+                        alt={a.fileName}
+                        className="w-full h-full object-cover"
+                      />
+                    )}
+                  </button>
                   <button
                     type="button"
                     onClick={() => removeAttachment(i)}
@@ -651,6 +728,27 @@ export default function ExternalExpenseModal({
           </button>
         </DialogFooter>
       </DialogContent>
+
+      {/* Full-size preview of an in-form image attachment */}
+      <Dialog
+        open={lightboxUrl !== null}
+        onOpenChange={(o) => {
+          if (!o) setLightboxUrl(null);
+        }}
+      >
+        <DialogContent
+          className="max-w-3xl p-2"
+          data-testid="dialog-form-receipt-lightbox"
+        >
+          {lightboxUrl && (
+            <img
+              src={lightboxUrl}
+              alt=""
+              className="max-h-[80vh] w-full rounded-lg object-contain"
+            />
+          )}
+        </DialogContent>
+      </Dialog>
     </Dialog>
   );
 }

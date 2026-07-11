@@ -8,13 +8,31 @@ expense are the same action**, so the external record-expense form is stripped t
 the bare minimum. Employee expense forms are unrelated and must NOT be touched.
 
 External record-expense form is EXACTLY 7 items in order: (1) photo/file upload
-(up to 5, plain — no scan); (2) Day; (3) Time slot; (4) Type chips; (5)
+(up to 5); (2) Day; (3) Time slot; (4) Type chips; (5)
 Description; (6) Amount; (7) Save. Currency is **fixed to the trip's base
 currency** (no picker) and the exchange rate is applied silently from the trip's
 rate map — there is NO currency re-select and NO manual-rate field. There is also
-NO scan-receipt button, NO activity dropdown, NO with/without-bill toggle, NO
+NO scan-receipt BUTTON, NO activity dropdown, NO with/without-bill toggle, NO
 separate remark field, and NO separate calendar date field — the date is derived
 from the selected Day number (`addDaysISO(tripStart, day-1)`).
+
+## Auto-scan prefill (web+mobile parity)
+
+The FIRST attached image triggers an automatic OCR scan (no button) that
+prefills Type/Description/Amount/date — but ONLY into fields that are still
+empty. **Never overwrite a user-typed value, and in edit mode the saved/seeded
+amount counts as a user value** (guards use the functional setState form:
+`setX(prev => prev === "" ? scanned : prev)`). A scanned currency is adopted
+only if it is LAK or has a configured trip rate (both platforms) — otherwise
+it is ignored to avoid the corrupt 1:1 fallback. Mobile gallery uploads pass
+doScan=false (never scan); scan fires only when the attachment list was empty
+before the upload (`wasEmpty`). In-form thumbnails are tappable to open a
+full-size preview; expense detail images open in the viewer too.
+
+Type chips: "Food" and "Drinks" are merged into one "Food & Drinks" chip
+(key `food`); legacy stored key `drinks` is aliased to it at display time.
+End date must be >= start date for external plans: validated client-side
+(web+mobile) AND server-side (422).
 
 **Field→column mapping (non-obvious):** the "Type" chip writes `category`; the
 "Description" text writes `remark`. The create payload sends `activityId: null`

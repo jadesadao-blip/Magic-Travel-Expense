@@ -1589,6 +1589,12 @@ components:
           type: ["string", "null"]
         merchant:
           type: ["string", "null"]
+        suggestedType:
+          type: ["string", "null"]
+          description: Stable external expense-type key (e.g. transport, food) suggested from the receipt contents
+        description:
+          type: ["string", "null"]
+          description: Short one-line summary of what was purchased
 
     PlanParseInput:
       type: object

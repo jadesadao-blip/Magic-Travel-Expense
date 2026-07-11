@@ -1152,7 +1152,9 @@ export const ScanReceiptResponse = zod.object({
   "amount": zod.number().nullable(),
   "date": zod.string().nullable(),
   "currency": zod.string().nullable(),
-  "merchant": zod.string().nullish()
+  "merchant": zod.string().nullish(),
+  "suggestedType": zod.string().nullish(),
+  "description": zod.string().nullish()
 })
 
 

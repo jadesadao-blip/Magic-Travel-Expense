@@ -690,6 +690,22 @@ describe("external-user trip flow", () => {
       expect(state.store.tripsTable).toHaveLength(0);
     });
 
+    it("returns 422 when the end date is before the start date", async () => {
+      const res = await request(app)
+        .post("/api/external/trips")
+        .send({ ...VALID_TRIP, startDate: "2026-03-05", endDate: "2026-03-01" });
+      expect(res.status).toBe(422);
+      expect(state.store.tripsTable).toHaveLength(0);
+    });
+
+    it("accepts a single-day trip (end date equal to start date)", async () => {
+      const res = await request(app)
+        .post("/api/external/trips")
+        .send({ ...VALID_TRIP, startDate: "2026-03-01", endDate: "2026-03-01" });
+      expect(res.status).toBe(200);
+      expect(state.store.tripsTable).toHaveLength(1);
+    });
+
     it("creates a USD-budget trip with comma-formatted rate and persists activities in LAK", async () => {
       // Mirrors the exact user scenario: USD budget, rate 22,000 (already
       // parsed on the client to 22000), amounts pre-converted to LAK.

@@ -28,6 +28,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { ReceiptViewerModal } from "@/components/ReceiptViewerModal";
 import { showAlert } from "@/utils/alert";
 import { todayString } from "@/utils/date";
 import { withInFlightGuard } from "@/utils/withInFlightGuard";
@@ -145,7 +146,10 @@ export function ExternalExpenseSheet({
   const [amountPaid, setAmountPaid] = useState("");
   const [currency, setCurrency] = useState("LAK");
   const [exchangeRate, setExchangeRate] = useState("1");
+  const [description, setDescription] = useState("");
   const [attachments, setAttachments] = useState<AttItem[]>([]);
+  // Attachment currently opened full-size in the receipt viewer (tap a thumb).
+  const [viewerAttachment, setViewerAttachment] = useState<AttItem | null>(null);
   const [uploading, setUploading] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [noRateWarning, setNoRateWarning] = useState(false);
@@ -184,6 +188,7 @@ export function ExternalExpenseSheet({
       setAmountPaid(String(expense.amountPaid));
       setCurrency(expense.currency);
       setExchangeRate(String(expense.exchangeRate));
+      setDescription(expense.remark ?? "");
       // The saved rate is the historical rate this expense was recorded at;
       // treat it as a manual value so incoming live rates don't overwrite it.
       manualRateRef.current = true;
@@ -210,6 +215,7 @@ export function ExternalExpenseSheet({
       setTimeSlot(null);
       setExpenseDate(todayString());
       setAmountPaid("");
+      setDescription("");
       // Currency defaults to the trip's own currency so external users never
       // have to pick it each time; the live rate for that currency is applied.
       const initCur =
@@ -230,6 +236,7 @@ export function ExternalExpenseSheet({
       setAttachments([]);
       hadAttachmentsOnOpen.current = false;
     }
+    setViewerAttachment(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, expense]);
 
@@ -341,10 +348,29 @@ export function ExternalExpenseSheet({
     setScanning(true);
     try {
       const scan = await scanReceipt({ data: { objectPath } });
-      if (scan.amount != null) setAmountPaid(String(scan.amount));
-      if (scan.currency) applyCurrency(scan.currency.toUpperCase());
+      // Never clobber an amount the user already typed before attaching.
+      if (scan.amount != null) {
+        const scanned = String(scan.amount);
+        setAmountPaid((prev) => (prev.trim() === "" ? scanned : prev));
+      }
+      // Only adopt the scanned currency when the trip can actually convert it
+      // (LAK or a configured rate) — mirrors the web modal, so a scanned
+      // currency without a usable rate never silently falls back to 1:1.
+      if (scan.currency) {
+        const cur = scan.currency.toUpperCase();
+        const r = rateMap.get(cur);
+        if (cur === "LAK" || (r != null && r > 0)) applyCurrency(cur);
+      }
       if (scan.date) setExpenseDate(scan.date);
-      if (scan.merchant) setCategory((prev) => prev || scan.merchant!);
+      // Prefill the expense type from the scanner's suggestion (a stable type
+      // key that matches the chips); never clobber a type the user picked.
+      if (scan.suggestedType) {
+        const suggested = scan.suggestedType;
+        setCategory((prev) => prev || suggested);
+      }
+      // Details: prefer the scanner's summary, fall back to the merchant name.
+      const detail = scan.description ?? scan.merchant;
+      if (detail) setDescription((prev) => prev || detail);
     } catch {
       showAlert(t.scanFailed);
     } finally {
@@ -437,7 +463,7 @@ export function ExternalExpenseSheet({
       amountPaid: paid,
       currency,
       exchangeRate: rate,
-      remark: null,
+      remark: description.trim() || null,
       attachments: attachments.map((a) => a.attachment),
     };
 
@@ -529,11 +555,18 @@ export function ExternalExpenseSheet({
               <View style={s.thumbRow}>
                 {attachments.map((a, i) => (
                   <View key={i} style={s.thumb}>
-                    {a.isPdf ? (
-                      <Feather name="file-text" size={22} color={colors.mutedForeground} />
-                    ) : (
-                      <Image source={{ uri: a.previewUrl }} style={s.thumbImg} />
-                    )}
+                    {/* Tap a thumbnail to view the receipt full-size. */}
+                    <Pressable
+                      style={s.thumbPress}
+                      onPress={() => setViewerAttachment(a)}
+                      testID={`thumbnail-view-${i}`}
+                    >
+                      {a.isPdf ? (
+                        <Feather name="file-text" size={22} color={colors.mutedForeground} />
+                      ) : (
+                        <Image source={{ uri: a.previewUrl }} style={s.thumbImg} />
+                      )}
+                    </Pressable>
                     <Pressable
                       style={s.thumbRemove}
                       onPress={() => removeAttachment(i)}
@@ -636,6 +669,18 @@ export function ExternalExpenseSheet({
               />
             </View>
 
+            <View style={s.field}>
+              <Text style={s.label}>{t.descLabel}</Text>
+              <TextInput
+                style={s.input}
+                value={description}
+                onChangeText={setDescription}
+                placeholder={t.descPlaceholder}
+                placeholderTextColor={colors.mutedForeground}
+                testID="external-input-description"
+              />
+            </View>
+
             <View style={s.row}>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={s.label}>{t.amountLabel}</Text>
@@ -728,6 +773,13 @@ export function ExternalExpenseSheet({
           </ScrollView>
         </View>
       </KeyboardAvoidingView>
+
+      {/* Full-size receipt preview for a tapped in-form thumbnail */}
+      <ReceiptViewerModal
+        objectPath={viewerAttachment ? viewerAttachment.attachment.fileUrl : null}
+        fileType={viewerAttachment?.attachment.fileType}
+        onClose={() => setViewerAttachment(null)}
+      />
     </Modal>
   );
 }
@@ -792,6 +844,12 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       alignItems: "center",
       justifyContent: "center",
       overflow: "hidden",
+    },
+    thumbPress: {
+      width: "100%",
+      height: "100%",
+      alignItems: "center",
+      justifyContent: "center",
     },
     thumbImg: { width: "100%", height: "100%" },
     thumbRemove: {

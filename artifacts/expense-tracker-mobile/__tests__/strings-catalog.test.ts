@@ -152,10 +152,6 @@ const SHARED_LEAF_ALLOWLIST: readonly LeafAllowlistEntry[] = [
     reason: "Identifier key used as a lookup code in the API — not a display string, intentionally the same in both locales.",
   },
   {
-    path: "external.activitySuggestions.6.key",
-    reason: "Identifier key used as a lookup code in the API — not a display string, intentionally the same in both locales.",
-  },
-  {
     path: "external.expenseTypes.0.key",
     reason: "Identifier key used as a lookup code — not a display string, intentionally the same in both locales.",
   },
@@ -181,10 +177,6 @@ const SHARED_LEAF_ALLOWLIST: readonly LeafAllowlistEntry[] = [
   },
   {
     path: "external.expenseTypes.6.key",
-    reason: "Identifier key used as a lookup code — not a display string, intentionally the same in both locales.",
-  },
-  {
-    path: "external.expenseTypes.7.key",
     reason: "Identifier key used as a lookup code — not a display string, intentionally the same in both locales.",
   },
   {

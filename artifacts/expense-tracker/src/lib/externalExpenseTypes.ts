@@ -17,6 +17,13 @@ export interface ExternalExpenseType {
 /** Historical label spellings that no longer appear in the catalogs. */
 const LEGACY_ALIASES: Record<string, string> = {
   "ຄ່າຊອບປິ້ງ": "shopping",
+  // "Drinks" was merged into "Food & Drinks" (key "food"); stored rows may
+  // still hold the retired key or the old labels of either category.
+  drinks: "food",
+  "ຄ່າເຄື່ອງດື່ມ": "food",
+  Drinks: "food",
+  "ຄ່າອາຫານ": "food",
+  Food: "food",
 };
 
 const KNOWN_KEYS = new Set(externalLo.expenseTypes.map((t) => t.key));

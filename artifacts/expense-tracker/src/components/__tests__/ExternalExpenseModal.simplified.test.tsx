@@ -140,6 +140,7 @@ vi.mock("@tanstack/react-query", () => ({
 }));
 
 vi.mock("@workspace/api-client-react", () => ({
+  useScanReceipt: () => ({ mutateAsync: vi.fn().mockResolvedValue({}) }),
   useRequestUploadUrl: () => ({ mutateAsync: vi.fn().mockResolvedValue({}) }),
   useCreateExternalExpense: () => ({ mutateAsync: mocks.create, isPending: false }),
   useUpdateExternalExpense: () => ({ mutateAsync: mocks.update, isPending: false }),

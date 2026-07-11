@@ -269,6 +269,14 @@ export default function ExternalTripNew() {
       toast({ variant: "destructive", title: t.external.validateDates });
       return;
     }
+    // YYYY-MM-DD strings compare correctly lexicographically.
+    if (endDate < startDate) {
+      toast({
+        variant: "destructive",
+        title: t.external.validateEndBeforeStart,
+      });
+      return;
+    }
     // Parse the per-currency cash rows: only currently-configured currencies
     // are submitted, and blank/zero rows are dropped.
     const cashEntries: { currency: string; amount: number }[] = [];

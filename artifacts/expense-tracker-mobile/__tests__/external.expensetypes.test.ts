@@ -29,6 +29,12 @@ describe("externalExpenseTypeKey", () => {
     expect(externalExpenseTypeKey("ຄ່າຊອບປິ້ງ")).toBe("shopping");
   });
 
+  it("maps the retired drinks category (key and labels) to food", () => {
+    expect(externalExpenseTypeKey("drinks")).toBe("food");
+    expect(externalExpenseTypeKey("ຄ່າເຄື່ອງດື່ມ")).toBe("food");
+    expect(externalExpenseTypeKey("Drinks")).toBe("food");
+  });
+
   it("maps legacy English labels to their keys", () => {
     expect(externalExpenseTypeKey("Transport")).toBe("transport");
     expect(externalExpenseTypeKey("Souvenirs")).toBe("souvenirs");
@@ -49,8 +55,13 @@ describe("formatExternalExpenseType", () => {
   });
 
   it("renders a legacy Lao label in English when EN is active", () => {
-    expect(formatExternalExpenseType(externalEn.expenseTypes, "ຄ່າເຄື່ອງດື່ມ")).toBe("Drinks");
+    expect(formatExternalExpenseType(externalEn.expenseTypes, "ຄ່າເຄື່ອງດື່ມ")).toBe("Food & Drinks");
     expect(formatExternalExpenseType(externalEn.expenseTypes, "ຄ່າຊອບປິ້ງ")).toBe("Shopping");
+  });
+
+  it("renders retired drinks rows under the merged Food & Drinks label", () => {
+    expect(formatExternalExpenseType(externalLo.expenseTypes, "drinks")).toBe("ຄ່າອາຫານ ແລະ ເຄື່ອງດື່ມ");
+    expect(formatExternalExpenseType(externalEn.expenseTypes, "drinks")).toBe("Food & Drinks");
   });
 
   it("keeps free-typed categories as-is in both locales", () => {

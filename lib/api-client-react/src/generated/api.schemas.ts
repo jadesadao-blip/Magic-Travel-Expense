@@ -638,6 +638,16 @@ export interface ReceiptScanResult {
   currency: string | null;
   /** @nullable */
   merchant?: string | null;
+  /**
+   * Stable external expense-type key (e.g. transport, food) suggested from the receipt contents
+   * @nullable
+   */
+  suggestedType?: string | null;
+  /**
+   * Short one-line summary of what was purchased
+   * @nullable
+   */
+  description?: string | null;
 }
 
 export interface PlanParseInput {

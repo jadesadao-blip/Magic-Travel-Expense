@@ -241,6 +241,11 @@ export default function ExternalTripNew() {
       showAlert(t.errorTitle, t.errorDateRequired);
       return;
     }
+    // YYYY-MM-DD strings compare correctly lexicographically.
+    if (endDate < startDate) {
+      showAlert(t.errorTitle, t.editPlanEndBeforeStart);
+      return;
+    }
     const hasCash = totalCash.trim() !== "";
     const rateNum = isForeign ? Number(budgetRate.replace(/,/g, "")) : 1;
     // A foreign rate is required whenever total cash would be converted to kip;
