@@ -28,7 +28,8 @@ import { t } from "./i18n";
  *   3. PATCH /api/external/trips/:id → counted; a cancel must send zero.
  *
  * testIDs used:
- *   external-edit-plan-btn     — owner-only entry point on the detail header
+ *   external-edit-btn          — owner-only entry point on the detail header
+ *   external-chooser-edit-plan — chooser entry that opens the edit-plan modal
  *   external-edit-plan-name    — trip name input inside the modal
  *   external-edit-plan-start   — start date input (YYYY-MM-DD)
  *   external-edit-plan-end     — end date input (YYYY-MM-DD)
@@ -170,9 +171,10 @@ describeMetroOnly("Edit plan modal cancel — mobile", () => {
     await expect(page.getByText(HEADER_DATES)).toBeVisible({ timeout: 10_000 });
 
     // Owner entry point must be visible; open the dialog.
-    const editBtn = page.getByTestId("external-edit-plan-btn");
+    const editBtn = page.getByTestId("external-edit-btn");
     await expect(editBtn).toBeVisible({ timeout: 10_000 });
     await editBtn.click();
+    await page.getByTestId("external-chooser-edit-plan").click();
 
     // Dialog pre-populates with the current trip name and dates.
     const nameInput = page.getByTestId("external-edit-plan-name");
@@ -203,6 +205,7 @@ describeMetroOnly("Edit plan modal cancel — mobile", () => {
     // Reopening the dialog re-seeds the ORIGINAL values — the discarded draft
     // must not leak back into the fields.
     await editBtn.click();
+    await page.getByTestId("external-chooser-edit-plan").click();
     await expect(nameInput).toBeVisible({ timeout: 5_000 });
     await expect(nameInput).toHaveValue(TRIP_NAME);
     await expect(startInput).toHaveValue(TRIP_START);
@@ -221,8 +224,7 @@ describeMetroOnly("Edit plan modal cancel — mobile", () => {
     await expect(badge).toContainText(t.external.viewOnly);
 
     // …and every owner-only control is absent.
-    await expect(page.getByTestId("external-edit-plan-btn")).toBeHidden();
+    await expect(page.getByTestId("external-edit-btn")).toBeHidden();
     await expect(page.getByTestId("external-share-btn")).toBeHidden();
-    await expect(page.getByTestId("external-delete-trip-btn")).toBeHidden();
   });
 });

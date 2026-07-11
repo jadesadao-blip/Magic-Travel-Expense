@@ -26,10 +26,11 @@ import { describeMetroOnly } from "./helpers";
  *      the trip without the USD rate so the expense-edit sheet detects the gap.
  *
  * testIDs used:
- *   external-edit-rates-btn          — opens the rate editor modal
+ *   external-edit-btn                — opens the Edit/Delete chooser
+ *   external-chooser-edit-plan       — chooser entry that opens the edit-plan modal (rates inside)
  *   external-remove-rate-{currency}  — trash button per currency row
  *   external-rate-input-{currency}   — rate value input per currency row
- *   external-save-rates              — Save button inside the modal
+ *   external-edit-plan-save          — Save button inside the modal
  *   external-edit-expense-{id}       — edit pencil button per expense row
  *   external-rate-warning            — no-rate warning inside the expense sheet
  */
@@ -222,7 +223,8 @@ describeMetroOnly("Rate-removal confirmation — mobile", (_ctx) => {
     await page.goto(`/external/${MOCK_TRIP_ID}`, { waitUntil: "domcontentloaded" });
     await expect(page.getByText("Rate Removal E2E Trip")).toBeVisible({ timeout: 15_000 });
 
-    await page.getByTestId("external-edit-rates-btn").click();
+    await page.getByTestId("external-edit-btn").click();
+    await page.getByTestId("external-chooser-edit-plan").click();
     const rateInput = page.getByTestId("external-rate-input-USD");
     await expect(rateInput).toBeVisible({ timeout: 5_000 });
 
@@ -247,7 +249,8 @@ describeMetroOnly("Rate-removal confirmation — mobile", (_ctx) => {
     await page.goto(`/external/${MOCK_TRIP_ID}`, { waitUntil: "domcontentloaded" });
     await expect(page.getByText("Rate Removal E2E Trip")).toBeVisible({ timeout: 15_000 });
 
-    await page.getByTestId("external-edit-rates-btn").click();
+    await page.getByTestId("external-edit-btn").click();
+    await page.getByTestId("external-chooser-edit-plan").click();
     const rateInput = page.getByTestId("external-rate-input-USD");
     await expect(rateInput).toBeVisible({ timeout: 5_000 });
 
@@ -267,7 +270,8 @@ describeMetroOnly("Rate-removal confirmation — mobile", (_ctx) => {
     await page.goto(`/external/${MOCK_TRIP_ID}`, { waitUntil: "domcontentloaded" });
     await expect(page.getByText("Rate Removal E2E Trip")).toBeVisible({ timeout: 15_000 });
 
-    await page.getByTestId("external-edit-rates-btn").click();
+    await page.getByTestId("external-edit-btn").click();
+    await page.getByTestId("external-chooser-edit-plan").click();
     const rateInput = page.getByTestId("external-rate-input-USD");
     await expect(rateInput).toBeVisible({ timeout: 5_000 });
 
@@ -287,7 +291,8 @@ describeMetroOnly("Rate-removal confirmation — mobile", (_ctx) => {
     await page.goto(`/external/${MOCK_TRIP_ID}`, { waitUntil: "domcontentloaded" });
     await expect(page.getByText("Rate Removal E2E Trip")).toBeVisible({ timeout: 15_000 });
 
-    await page.getByTestId("external-edit-rates-btn").click();
+    await page.getByTestId("external-edit-btn").click();
+    await page.getByTestId("external-chooser-edit-plan").click();
     const rateInput = page.getByTestId("external-rate-input-USD");
     await expect(rateInput).toBeVisible({ timeout: 5_000 });
 
@@ -298,9 +303,9 @@ describeMetroOnly("Rate-removal confirmation — mobile", (_ctx) => {
     await page.getByTestId("external-remove-rate-USD").click();
     await expect(rateInput).toBeHidden({ timeout: 3_000 });
 
-    await page.getByTestId("external-save-rates").click();
+    await page.getByTestId("external-edit-plan-save").click();
 
-    await expect(page.getByTestId("external-edit-rates-btn")).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByTestId("external-edit-btn")).toBeVisible({ timeout: 5_000 });
 
     await page.getByTestId(`external-edit-expense-${MOCK_EXPENSE_ID}`).click();
 
@@ -328,12 +333,13 @@ describeMetroOnly("Empty-rates save — mobile", (_ctx) => {
       page.getByText(MOCK_TRIP_EMPTY_RESPONSE.trip.tripName),
     ).toBeVisible({ timeout: 15_000 });
 
-    await page.getByTestId("external-edit-rates-btn").click();
+    await page.getByTestId("external-edit-btn").click();
+    await page.getByTestId("external-chooser-edit-plan").click();
 
     const rateInput = page.getByTestId("external-rate-input-USD");
     await expect(rateInput).toBeVisible({ timeout: 5_000 });
 
-    const saveBtn = page.getByTestId("external-save-rates");
+    const saveBtn = page.getByTestId("external-edit-plan-save");
     await expect(saveBtn).not.toBeDisabled();
 
     await page.getByTestId("external-remove-rate-USD").click();
@@ -360,7 +366,8 @@ describeMetroOnly("Empty-rates save — mobile", (_ctx) => {
       page.getByText(MOCK_TRIP_EMPTY_RESPONSE.trip.tripName),
     ).toBeVisible({ timeout: 15_000 });
 
-    await page.getByTestId("external-edit-rates-btn").click();
+    await page.getByTestId("external-edit-btn").click();
+    await page.getByTestId("external-chooser-edit-plan").click();
 
     const rateInput = page.getByTestId("external-rate-input-USD");
     await expect(rateInput).toBeVisible({ timeout: 5_000 });
@@ -374,7 +381,7 @@ describeMetroOnly("Empty-rates save — mobile", (_ctx) => {
     await page.getByTestId("external-remove-rate-USD").click();
     await expect(rateInput).toBeHidden({ timeout: 3_000 });
 
-    await page.getByTestId("external-save-rates").click();
+    await page.getByTestId("external-edit-plan-save").click();
 
     const patchRequest = await patchBodyPromise;
     const body = JSON.parse(patchRequest.postData() ?? "{}") as {
@@ -382,7 +389,7 @@ describeMetroOnly("Empty-rates save — mobile", (_ctx) => {
     };
     expect(body).toMatchObject({ exchangeRates: [] });
 
-    await expect(page.getByTestId("external-save-rates")).toBeHidden({
+    await expect(page.getByTestId("external-edit-plan-save")).toBeHidden({
       timeout: 5_000,
     });
   });

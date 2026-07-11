@@ -59,6 +59,8 @@ jest.mock("@workspace/api-client-react", () => ({
         startDate: "2026-04-01",
         endDate: "2026-04-05",
         baseCurrency: "LAK",
+        permission: "OWNER",
+        isOwner: true,
         exchangeRates: [
           { currency: "USD", rate: 20_000 },
           { currency: "THB", rate: 580 },
@@ -125,6 +127,10 @@ jest.mock("@/components/ExternalExpenseSheet", () => ({
     mockExpenseSheetProps.push(props);
     return null;
   },
+}));
+
+jest.mock("@/components/ExternalShareSheet", () => ({
+  ExternalShareSheet: () => null,
 }));
 
 jest.mock("@/utils/date", () => ({
@@ -195,12 +201,12 @@ function typeText(tree: ReactTestRenderer, testID: string, value: string) {
 }
 
 function isSaveButtonPresent(tree: ReactTestRenderer): boolean {
-  return tree.root.findAllByProps({ testID: "external-save-rates" }).length > 0;
+  return tree.root.findAllByProps({ testID: "external-edit-plan-save" }).length > 0;
 }
 
 function isSaveButtonDisabled(tree: ReactTestRenderer): boolean {
   return (
-    tree.root.findByProps({ testID: "external-save-rates" }).props.disabled ===
+    tree.root.findByProps({ testID: "external-edit-plan-save" }).props.disabled ===
     true
   );
 }
@@ -218,7 +224,8 @@ describe("ExternalTripDetail — exchange rate save flow", () => {
     const tree = renderDetail();
 
     // Open the rates modal (starts with USD + THB already loaded from trip data)
-    press(tree, "external-edit-rates-btn");
+    press(tree, "external-edit-btn");
+    press(tree, "external-chooser-edit-plan");
 
     // Add a new EUR rate
     typeText(tree, "external-new-rate-currency", "EUR");
@@ -226,7 +233,7 @@ describe("ExternalTripDetail — exchange rate save flow", () => {
     press(tree, "external-add-rate");
 
     // Save
-    await pressAsync(tree, "external-save-rates");
+    await pressAsync(tree, "external-edit-plan-save");
 
     expect(mockUpdateTrip).toHaveBeenCalledWith({
       tripId: 7,
@@ -246,12 +253,13 @@ describe("ExternalTripDetail — exchange rate save flow", () => {
   it("removing an existing rate calls updateTrip without that currency", async () => {
     const tree = renderDetail();
 
-    press(tree, "external-edit-rates-btn");
+    press(tree, "external-edit-btn");
+    press(tree, "external-chooser-edit-plan");
 
     // Remove THB
     press(tree, "external-remove-rate-THB");
 
-    await pressAsync(tree, "external-save-rates");
+    await pressAsync(tree, "external-edit-plan-save");
 
     const call = mockUpdateTrip.mock.calls[0][0] as {
       tripId: number;
@@ -267,12 +275,13 @@ describe("ExternalTripDetail — exchange rate save flow", () => {
   it("editing an existing rate value calls updateTrip with the new value", async () => {
     const tree = renderDetail();
 
-    press(tree, "external-edit-rates-btn");
+    press(tree, "external-edit-btn");
+    press(tree, "external-chooser-edit-plan");
 
     // Change USD rate from 20,000 to 21,500
     typeText(tree, "external-rate-input-USD", "21500");
 
-    await pressAsync(tree, "external-save-rates");
+    await pressAsync(tree, "external-edit-plan-save");
 
     expect(mockUpdateTrip).toHaveBeenCalledWith({
       tripId: 7,
@@ -287,12 +296,17 @@ describe("ExternalTripDetail — exchange rate save flow", () => {
   it("modal closes and queries are invalidated after a successful save", async () => {
     const tree = renderDetail();
 
-    press(tree, "external-edit-rates-btn");
+    press(tree, "external-edit-btn");
+    press(tree, "external-chooser-edit-plan");
 
     // The save button must be visible while the modal is open
     expect(isSaveButtonPresent(tree)).toBe(true);
 
-    await pressAsync(tree, "external-save-rates");
+    // The merged edit-plan modal sends a diff-only payload, so make a rate
+    // change to ensure the mutation actually fires.
+    typeText(tree, "external-rate-input-USD", "21500");
+
+    await pressAsync(tree, "external-edit-plan-save");
 
     // After a successful save the modal closes (save button gone from tree)
     expect(isSaveButtonPresent(tree)).toBe(false);
@@ -304,10 +318,14 @@ describe("ExternalTripDetail — exchange rate save flow", () => {
 
     const tree = renderDetail();
 
-    press(tree, "external-edit-rates-btn");
+    press(tree, "external-edit-btn");
+    press(tree, "external-chooser-edit-plan");
     expect(isSaveButtonPresent(tree)).toBe(true);
 
-    await pressAsync(tree, "external-save-rates");
+    // Diff-only payload: change a rate so the mutation fires (and fails).
+    typeText(tree, "external-rate-input-USD", "21500");
+
+    await pressAsync(tree, "external-edit-plan-save");
 
     // Alert must fire to tell the user what went wrong
     expect(mockShowAlert).toHaveBeenCalled();
@@ -322,7 +340,8 @@ describe("ExternalTripDetail — exchange rate save flow", () => {
   it("invalid rate value (zero) prevents the rate from being added to the draft", async () => {
     const tree = renderDetail();
 
-    press(tree, "external-edit-rates-btn");
+    press(tree, "external-edit-btn");
+    press(tree, "external-chooser-edit-plan");
 
     // Attempt to add a rate with value 0 (invalid)
     typeText(tree, "external-new-rate-currency", "SGD");
@@ -343,7 +362,8 @@ describe("ExternalTripDetail — exchange rate save flow", () => {
     const tree = renderDetail();
 
     // Open the rates modal (USD + THB pre-loaded from trip data)
-    press(tree, "external-edit-rates-btn");
+    press(tree, "external-edit-btn");
+    press(tree, "external-chooser-edit-plan");
 
     // Save is enabled while every rate is valid
     expect(isSaveButtonDisabled(tree)).toBe(false);
@@ -355,7 +375,7 @@ describe("ExternalTripDetail — exchange rate save flow", () => {
     expect(isSaveButtonDisabled(tree)).toBe(true);
 
     // Even if the press handler is invoked, the update must NOT fire
-    await pressAsync(tree, "external-save-rates");
+    await pressAsync(tree, "external-edit-plan-save");
     expect(mockUpdateTrip).not.toHaveBeenCalled();
 
     // The user is warned instead of silently persisting a zero rate
@@ -365,7 +385,8 @@ describe("ExternalTripDetail — exchange rate save flow", () => {
   it("setting an existing rate to zero disables save and prevents the update", async () => {
     const tree = renderDetail();
 
-    press(tree, "external-edit-rates-btn");
+    press(tree, "external-edit-btn");
+    press(tree, "external-chooser-edit-plan");
     expect(isSaveButtonDisabled(tree)).toBe(false);
 
     // Set the existing USD rate to 0 (invalid)
@@ -373,14 +394,15 @@ describe("ExternalTripDetail — exchange rate save flow", () => {
 
     expect(isSaveButtonDisabled(tree)).toBe(true);
 
-    await pressAsync(tree, "external-save-rates");
+    await pressAsync(tree, "external-edit-plan-save");
     expect(mockUpdateTrip).not.toHaveBeenCalled();
   });
 
   it("duplicate currency is rejected and the existing rate is preserved", async () => {
     const tree = renderDetail();
 
-    press(tree, "external-edit-rates-btn");
+    press(tree, "external-edit-btn");
+    press(tree, "external-chooser-edit-plan");
 
     // Attempt to add USD again (already in the draft list)
     typeText(tree, "external-new-rate-currency", "USD");
@@ -390,8 +412,12 @@ describe("ExternalTripDetail — exchange rate save flow", () => {
     // showAlert must fire with the duplicate warning
     expect(mockShowAlert).toHaveBeenCalled();
 
+    // Diff-only payload: change THB so the save actually fires, then assert
+    // the USD rate is still the original (the duplicate attempt was dropped).
+    typeText(tree, "external-rate-input-THB", "600");
+
     // Save — must still send the original USD rate (not the duplicate attempt)
-    await pressAsync(tree, "external-save-rates");
+    await pressAsync(tree, "external-edit-plan-save");
 
     const call = mockUpdateTrip.mock.calls[0][0] as {
       data: { exchangeRates: Array<{ currency: string; rate: number }> };
@@ -404,10 +430,11 @@ describe("ExternalTripDetail — exchange rate save flow", () => {
   it("cancel closes the modal without calling updateTrip", () => {
     const tree = renderDetail();
 
-    press(tree, "external-edit-rates-btn");
+    press(tree, "external-edit-btn");
+    press(tree, "external-chooser-edit-plan");
     expect(isSaveButtonPresent(tree)).toBe(true);
 
-    press(tree, "external-cancel-rates");
+    press(tree, "external-edit-plan-cancel");
 
     expect(mockUpdateTrip).not.toHaveBeenCalled();
     expect(isSaveButtonPresent(tree)).toBe(false);

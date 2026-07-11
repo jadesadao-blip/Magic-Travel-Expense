@@ -68,6 +68,8 @@ jest.mock("@workspace/api-client-react", () => ({
         startDate: "2026-04-01",
         endDate: "2026-04-05",
         baseCurrency: "LAK",
+        permission: "OWNER",
+        isOwner: true,
         exchangeRates: [
           { currency: "USD", rate: 20_000 },
           { currency: "THB", rate: 580 },
@@ -160,6 +162,10 @@ jest.mock("@/components/ExternalExpenseSheet", () => ({
   ExternalExpenseSheet: () => null,
 }));
 
+jest.mock("@/components/ExternalShareSheet", () => ({
+  ExternalShareSheet: () => null,
+}));
+
 jest.mock("@/utils/date", () => ({
   parseLocalDate: (v: string) => new Date(`${v}T00:00:00`),
 }));
@@ -226,7 +232,8 @@ describe("ExternalTripDetail — guarded rate removal", () => {
 
   it("prompts for confirmation when removing a rate referenced by expenses", () => {
     const tree = renderDetail();
-    press(tree, "external-edit-rates-btn");
+    press(tree, "external-edit-btn");
+    press(tree, "external-chooser-edit-plan");
 
     // USD is referenced by two expenses → removal must show the menu first
     press(tree, "external-remove-rate-USD");
@@ -240,7 +247,8 @@ describe("ExternalTripDetail — guarded rate removal", () => {
   it("removes the rate when 'Remove anyway' is chosen", () => {
     menuChoice = "remove";
     const tree = renderDetail();
-    press(tree, "external-edit-rates-btn");
+    press(tree, "external-edit-btn");
+    press(tree, "external-chooser-edit-plan");
 
     expect(rateInputExists(tree, "USD")).toBe(true);
 
@@ -253,7 +261,8 @@ describe("ExternalTripDetail — guarded rate removal", () => {
   it("keeps the rate when the menu is cancelled", () => {
     menuChoice = "cancel";
     const tree = renderDetail();
-    press(tree, "external-edit-rates-btn");
+    press(tree, "external-edit-btn");
+    press(tree, "external-chooser-edit-plan");
 
     expect(rateInputExists(tree, "USD")).toBe(true);
 
@@ -266,7 +275,8 @@ describe("ExternalTripDetail — guarded rate removal", () => {
 
   it("removes an unused rate immediately without prompting", () => {
     const tree = renderDetail();
-    press(tree, "external-edit-rates-btn");
+    press(tree, "external-edit-btn");
+    press(tree, "external-chooser-edit-plan");
 
     expect(rateInputExists(tree, "THB")).toBe(true);
 

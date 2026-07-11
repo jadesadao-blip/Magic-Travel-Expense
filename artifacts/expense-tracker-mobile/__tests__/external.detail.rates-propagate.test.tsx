@@ -59,6 +59,8 @@ jest.mock("@workspace/api-client-react", () => ({
         startDate: "2026-04-01",
         endDate: "2026-04-05",
         baseCurrency: "LAK",
+        permission: "OWNER",
+        isOwner: true,
         // Read from the mutable store so a re-render reflects saved rates.
         exchangeRates: tripStore.exchangeRates,
       },
@@ -123,6 +125,10 @@ jest.mock("@/components/ExternalExpenseSheet", () => ({
     mockExpenseSheetProps.push(props);
     return null;
   },
+}));
+
+jest.mock("@/components/ExternalShareSheet", () => ({
+  ExternalShareSheet: () => null,
 }));
 
 jest.mock("@/utils/date", () => ({
@@ -218,9 +224,10 @@ describe("ExternalTripDetail — saved rates propagate to the expense sheet", ()
     ]);
 
     // Open the rate editor and bump USD 20,000 → 21,500.
-    press(tree, "external-edit-rates-btn");
+    press(tree, "external-edit-btn");
+    press(tree, "external-chooser-edit-plan");
     typeText(tree, "external-rate-input-USD", "21500");
-    await pressAsync(tree, "external-save-rates");
+    await pressAsync(tree, "external-edit-plan-save");
 
     // Open the expense sheet (same render the user would do after saving).
     press(tree, "external-add-expense");
@@ -238,11 +245,12 @@ describe("ExternalTripDetail — saved rates propagate to the expense sheet", ()
   it("passes a newly added currency rate to the expense sheet after a save", async () => {
     const tree = renderDetail();
 
-    press(tree, "external-edit-rates-btn");
+    press(tree, "external-edit-btn");
+    press(tree, "external-chooser-edit-plan");
     typeText(tree, "external-new-rate-currency", "EUR");
     typeText(tree, "external-new-rate-value", "22000");
     press(tree, "external-add-rate");
-    await pressAsync(tree, "external-save-rates");
+    await pressAsync(tree, "external-edit-plan-save");
 
     press(tree, "external-add-expense");
 
@@ -258,9 +266,10 @@ describe("ExternalTripDetail — saved rates propagate to the expense sheet", ()
   it("drops a removed currency from the rates handed to the expense sheet", async () => {
     const tree = renderDetail();
 
-    press(tree, "external-edit-rates-btn");
+    press(tree, "external-edit-btn");
+    press(tree, "external-chooser-edit-plan");
     press(tree, "external-remove-rate-THB");
-    await pressAsync(tree, "external-save-rates");
+    await pressAsync(tree, "external-edit-plan-save");
 
     press(tree, "external-add-expense");
 

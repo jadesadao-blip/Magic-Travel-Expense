@@ -224,9 +224,10 @@ describe("ExternalTripDetail — foreign display recomputes when the base rate i
     expect(textOf(tree, "external-planned-total-kip")).toContain("52,800,000");
 
     // Traveler edits the USD base rate 16,500 → 13,200 mid-trip.
-    press(tree, "external-edit-rates-btn");
+    press(tree, "external-edit-btn");
+    press(tree, "external-chooser-edit-plan");
     typeText(tree, "external-rate-input-USD", "13200");
-    await pressAsync(tree, "external-save-rates");
+    await pressAsync(tree, "external-edit-plan-save");
 
     expect(mockUpdateTrip).toHaveBeenCalled();
     expect(mockInvalidateQueries).toHaveBeenCalled();
@@ -245,9 +246,10 @@ describe("ExternalTripDetail — foreign display recomputes when the base rate i
 
     const kipBefore = textOf(tree, "external-planned-total-kip");
 
-    press(tree, "external-edit-rates-btn");
+    press(tree, "external-edit-btn");
+    press(tree, "external-chooser-edit-plan");
     typeText(tree, "external-rate-input-USD", "10000");
-    await pressAsync(tree, "external-save-rates");
+    await pressAsync(tree, "external-edit-plan-save");
 
     // 52,800,000 / 10,000 = 5,280 USD
     expect(textOf(tree, "external-planned-total")).toContain("5,280");

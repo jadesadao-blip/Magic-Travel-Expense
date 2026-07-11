@@ -8,7 +8,7 @@ import { describeMetroOnly } from "./helpers";
  * Validation logic under test (mobile modal):
  *   - Clearing a rate input makes the per-field error label visible
  *     (`external-rate-error-{currency}`) and disables the Save button
- *     (`external-save-rates`).
+ *     (`external-edit-plan-save`).
  *   - Typing a valid positive number removes the error label and re-enables
  *     the Save button.
  *
@@ -20,10 +20,11 @@ import { describeMetroOnly } from "./helpers";
  *   3. Intercepts PATCH /api/external/trips/:id to return 200 for the save.
  *
  * testIDs used:
- *   external-edit-rates-btn         — opens the modal
+ *   external-edit-btn               — opens the Edit/Delete chooser
+ *   external-chooser-edit-plan      — chooser entry that opens the edit-plan modal
  *   external-rate-input-{currency}  — editable rate field for each currency
  *   external-rate-error-{currency}  — per-field error label (visible when invalid)
- *   external-save-rates             — Save button (disabled when any rate invalid)
+ *   external-edit-plan-save         — Save button (disabled when any rate invalid)
  */
 
 const MOCK_TRIP_ID = 9901;
@@ -54,6 +55,8 @@ const MOCK_TRIP_RESPONSE = {
     startDate: "2026-06-01",
     endDate: "2026-06-10",
     baseCurrency: "LAK",
+    permission: "OWNER",
+    isOwner: true,
     exchangeRates: [{ currency: "USD", rate: 18500 }],
   },
   activities: [],
@@ -133,13 +136,14 @@ describeMetroOnly("Exchange rate modal — mobile", (ctx) => {
       timeout: 15_000,
     });
 
-    await page.getByTestId("external-edit-rates-btn").click();
+    await page.getByTestId("external-edit-btn").click();
+    await page.getByTestId("external-chooser-edit-plan").click();
 
     const rateInput = page.getByTestId("external-rate-input-USD");
     await expect(rateInput).toBeVisible({ timeout: 5_000 });
 
     const errorLabel = page.getByTestId("external-rate-error-USD");
-    const saveBtn = page.getByTestId("external-save-rates");
+    const saveBtn = page.getByTestId("external-edit-plan-save");
 
     await expect(errorLabel).toBeHidden();
     await expect(saveBtn).not.toBeDisabled();
@@ -176,13 +180,14 @@ describeMetroOnly("Exchange rate modal — mobile", (ctx) => {
       timeout: 15_000,
     });
 
-    await page.getByTestId("external-edit-rates-btn").click();
+    await page.getByTestId("external-edit-btn").click();
+    await page.getByTestId("external-chooser-edit-plan").click();
 
     const rateInput = page.getByTestId("external-rate-input-USD");
     await expect(rateInput).toBeVisible({ timeout: 5_000 });
 
     const errorLabel = page.getByTestId("external-rate-error-USD");
-    const saveBtn = page.getByTestId("external-save-rates");
+    const saveBtn = page.getByTestId("external-edit-plan-save");
 
     await rateInput.fill("0");
 

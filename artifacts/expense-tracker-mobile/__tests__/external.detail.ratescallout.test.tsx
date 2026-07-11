@@ -63,6 +63,8 @@ jest.mock("@workspace/api-client-react", () => ({
         startDate: "2026-04-01",
         endDate: "2026-04-05",
         baseCurrency: "LAK",
+        permission: "OWNER",
+        isOwner: true,
         exchangeRates: [
           { currency: "USD", rate: 20_000 },
           { currency: "THB", rate: 580 },
@@ -129,6 +131,10 @@ jest.mock("@/components/ExternalExpenseSheet", () => ({
     mockExpenseSheetProps.push(props);
     return null;
   },
+}));
+
+jest.mock("@/components/ExternalShareSheet", () => ({
+  ExternalShareSheet: () => null,
 }));
 
 jest.mock("@/utils/date", () => ({
@@ -228,7 +234,8 @@ describe("ExternalTripDetail — rate-change callout", () => {
     const tree = renderDetail();
 
     // Open the rates modal
-    press(tree, "external-edit-rates-btn");
+    press(tree, "external-edit-btn");
+    press(tree, "external-chooser-edit-plan");
 
     // Callout container must be visible (RN Modal may duplicate tree paths,
     // so we assert presence rather than an exact count of 1).
@@ -256,7 +263,8 @@ describe("ExternalTripDetail — rate-change callout", () => {
     ];
 
     const tree = renderDetail();
-    press(tree, "external-edit-rates-btn");
+    press(tree, "external-edit-btn");
+    press(tree, "external-chooser-edit-plan");
 
     expect(findCallout(tree)).toHaveLength(0);
   });
@@ -265,7 +273,8 @@ describe("ExternalTripDetail — rate-change callout", () => {
     mockExpenses = [];
 
     const tree = renderDetail();
-    press(tree, "external-edit-rates-btn");
+    press(tree, "external-edit-btn");
+    press(tree, "external-chooser-edit-plan");
 
     expect(findCallout(tree)).toHaveLength(0);
   });
@@ -280,7 +289,8 @@ describe("ExternalTripDetail — rate-change callout", () => {
     ];
 
     const tree = renderDetail();
-    press(tree, "external-edit-rates-btn");
+    press(tree, "external-edit-btn");
+    press(tree, "external-chooser-edit-plan");
 
     const callouts = findCallout(tree);
     expect(callouts.length).toBeGreaterThan(0);
@@ -315,7 +325,8 @@ describe("ExternalTripDetail — rate-change callout", () => {
     act(() => tree.update(<ExternalTripDetail />));
 
     // Only now is the rates modal opened — count must include the new expense.
-    press(tree, "external-edit-rates-btn");
+    press(tree, "external-edit-btn");
+    press(tree, "external-chooser-edit-plan");
 
     const callouts = findCallout(tree);
     expect(callouts.length).toBeGreaterThan(0);
@@ -341,7 +352,8 @@ describe("ExternalTripDetail — rate-change callout", () => {
     mockExpenses = [makeExpense(1, "LAK"), makeExpense(2, "THB")];
     act(() => tree.update(<ExternalTripDetail />));
 
-    press(tree, "external-edit-rates-btn");
+    press(tree, "external-edit-btn");
+    press(tree, "external-chooser-edit-plan");
 
     const callouts = findCallout(tree);
     expect(callouts.length).toBeGreaterThan(0);

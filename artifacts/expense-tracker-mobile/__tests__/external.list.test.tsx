@@ -36,6 +36,7 @@ jest.mock("@workspace/api-client-react", () => ({
     refetch: mockRefetch,
   }),
   useDeleteTrip: () => ({ mutateAsync: jest.fn().mockResolvedValue(undefined) }),
+  useGetCurrentUser: () => ({ data: undefined, isLoading: false, isError: false }),
 }));
 
 jest.mock("@tanstack/react-query", () => ({
@@ -120,6 +121,7 @@ const TRIPS = [
     endDate: "2026-02-05",
     baseCurrency: "LAK",
     plannedTotal: 5_000_000,
+    totalCash: 5_000_000,
     actualTotalLak: 3_200_000,
     expenseCount: 4,
     currencyTotals: [],
@@ -132,6 +134,7 @@ const TRIPS = [
     endDate: "2026-03-12",
     baseCurrency: "LAK",
     plannedTotal: 2_000_000,
+    totalCash: 2_000_000,
     actualTotalLak: 0,
     expenseCount: 0,
     currencyTotals: [],

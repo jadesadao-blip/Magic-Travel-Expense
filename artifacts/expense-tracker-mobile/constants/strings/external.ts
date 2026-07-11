@@ -34,6 +34,8 @@ export const externalLo = {
   namePlaceholder: "ເຊັ່ນ: ປະຊຸມທີ່ບາງກອກ",
   destinationLabel: "ປາຍທາງ",
   destinationPlaceholder: "ປາຍທາງ (ບໍ່ບັງຄັບ)",
+  destinationDomestic: "ເດີນທາງພາຍໃນປະເທດ",
+  selectProvince: "ເລືອກແຂວງ...",
   startDateLabel: "ວັນທີເລີ່ມ *",
   endDateLabel: "ວັນທີສິ້ນສຸດ *",
   datePlaceholder: "YYYY-MM-DD",
@@ -130,6 +132,7 @@ export const externalLo = {
   rateSaveFailed: "ບັນທຶກອັດຕາບໍ່ສຳເລັດ",
   duplicateCurrency: "ສະກຸນເງິນນີ້ມີຢູ່ແລ້ວ",
   invalidRate: "ອັດຕາຕ້ອງຫຼາຍກວ່າ 0",
+  rateInvalidFor: (currency: string) => `ອັດຕາຂອງ ${currency} ບໍ່ຖືກຕ້ອງ`,
   removeRateInUseConfirm: (count: number, currency: string) =>
     `ລຶບອັດຕາ ${currency}? ມີ ${count} ລາຍຈ່າຍທີ່ໃຊ້ສະກຸນເງິນນີ້.\n\nຫາກລຶບ, ລາຍຈ່າຍເຫຼົ່ານີ້ຈະບໍ່ມີອັດຕາ ແລະ ທ່ານຈຳເປັນຕ້ອງໃສ່ອັດຕາດ້ວຍຕົນເອງທຸກຄັ້ງທີ່ແກ້ໄຂ. ພິຈາລະນາປ່ຽນອັດຕາໃໝ່ແທນການລຶບ.`,
   removeRateAnyway: "ລຶບຕໍ່ໄປ",
@@ -256,6 +259,17 @@ export const externalLo = {
   editPlanFail: "ອັບເດດແຜນບໍ່ສຳເລັດ",
   editPlanEndBeforeStart: "ວັນທີສິ້ນສຸດຕ້ອງຫຼັງ ຫຼື ເທົ່າກັບວັນທີເລີ່ມ",
 
+  // Edit / Delete chooser (header "Edit" button)
+  edit: "ແກ້ໄຂ",
+  editChooserTitle: "ຈັດການແຜນ",
+  editChooserDesc: "ທ່ານຕ້ອງການເຮັດຫຍັງກັບແຜນນີ້?",
+
+  // Multi-currency rows (create form + edit dialog)
+  additionalCurrenciesLabel: "ສະກຸນເງິນເພີ່ມເຕີມ",
+  additionalCurrenciesHint:
+    "ເພີ່ມສະກຸນເງິນອື່ນທີ່ຈະໃຊ້ໃນການເດີນທາງ ພ້ອມອັດຕາແລກປ່ຽນຂອງແຕ່ລະສະກຸນ",
+  addCurrency: "ເພີ່ມສະກຸນເງິນ",
+
   // Delete trip (from list)
   deleteTripLabel: "ລຶບການເດີນທາງ",
   deleteTripConfirmTitle: "ລຶບການເດີນທາງ?",
@@ -296,6 +310,8 @@ export const externalEn: ExternalStrings = {
   namePlaceholder: "e.g. Meeting in Bangkok",
   destinationLabel: "Destination",
   destinationPlaceholder: "Destination (optional)",
+  destinationDomestic: "Within Laos (domestic)",
+  selectProvince: "Select province...",
   startDateLabel: "Start date *",
   endDateLabel: "End date *",
   datePlaceholder: "YYYY-MM-DD",
@@ -392,6 +408,7 @@ export const externalEn: ExternalStrings = {
   rateSaveFailed: "Could not save rates",
   duplicateCurrency: "This currency is already listed",
   invalidRate: "Rate must be greater than 0",
+  rateInvalidFor: (currency: string) => `The rate for ${currency} is invalid`,
   removeRateInUseConfirm: (count: number, currency: string) =>
     `Remove ${currency} rate? ${count} expense${count === 1 ? "" : "s"} use this currency.\n\nIf you remove it, those expenses will have no rate on file and you will need to enter the rate manually each time you edit one. Consider updating the rate value instead.`,
   removeRateAnyway: "Remove anyway",
@@ -517,6 +534,17 @@ export const externalEn: ExternalStrings = {
   editPlanSuccess: "Plan updated successfully",
   editPlanFail: "Could not update plan",
   editPlanEndBeforeStart: "End date must be on or after the start date",
+
+  // Edit / Delete chooser (header "Edit" button)
+  edit: "Edit",
+  editChooserTitle: "Manage plan",
+  editChooserDesc: "What would you like to do with this plan?",
+
+  // Multi-currency rows (create form + edit dialog)
+  additionalCurrenciesLabel: "Additional currencies",
+  additionalCurrenciesHint:
+    "Add other currencies you'll use on this trip, each with its own exchange rate",
+  addCurrency: "Add currency",
 
   // Delete trip (from list)
   deleteTripLabel: "Delete trip",

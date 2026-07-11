@@ -15,6 +15,7 @@ import React, { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  FlatList,
   Image,
   Modal,
   Platform,
@@ -23,6 +24,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  TouchableOpacity,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -34,11 +36,34 @@ import { useColors } from "@/hooks/useColors";
 import { parseLocalDate } from "@/utils/date";
 import { useI18n } from "@/i18n";
 import { formatExternalExpenseType } from "@/utils/externalExpenseTypes";
-import { getCountryCode, getFlagImageUrl } from "@/constants/destinations";
+import { DESTINATION_LIST, getCountryCode, getFlagImageUrl } from "@/constants/destinations";
+import { LAO_PROVINCES } from "@/constants/laoProvinces";
 import UserAvatar from "@/components/UserAvatar";
 
 function fmtLak(n: number): string {
   return `₭${Math.round(n).toLocaleString("en-US")}`;
+}
+
+/**
+ * Live-format a numeric field as the user types: insert thousands separators in
+ * the integer part while preserving an in-progress decimal (trailing dot, any
+ * number of decimal digits). Strips any non-numeric characters and collapses
+ * multiple dots so the comma/decimal mark always renders immediately rather than
+ * only on blur.
+ */
+function formatLiveNumber(value: string): string {
+  let cleaned = value.replace(/[^0-9.]/g, "");
+  const firstDot = cleaned.indexOf(".");
+  if (firstDot !== -1) {
+    cleaned =
+      cleaned.slice(0, firstDot + 1) +
+      cleaned.slice(firstDot + 1).replace(/\./g, "");
+  }
+  if (cleaned === "") return "";
+  const [intPart, decPart] = cleaned.split(".");
+  const intFormatted =
+    intPart === "" ? "0" : Number(intPart).toLocaleString("en-US");
+  return cleaned.includes(".") ? `${intFormatted}.${decPart ?? ""}` : intFormatted;
 }
 
 function fmtForeignAmount(currency: string, amount: number): string {
@@ -100,11 +125,25 @@ export default function ExternalTripDetail() {
     useRemapExternalCurrency();
   const { mutateAsync: deleteTrip } = useDeleteTrip();
 
-  // Edit plan info (name + dates) — owner only
+  // Edit / Delete chooser opened from the labeled header "Edit" button.
+  const [editChooserVisible, setEditChooserVisible] = useState(false);
+
+  // Edit plan dialog (name, destination, dates, total cash, exchange rates)
   const [editPlanOpen, setEditPlanOpen] = useState(false);
   const [editPlanName, setEditPlanName] = useState("");
   const [editPlanStart, setEditPlanStart] = useState("");
   const [editPlanEnd, setEditPlanEnd] = useState("");
+  const [editDestType, setEditDestType] = useState<"international" | "domestic">(
+    "international",
+  );
+  const [editDestination, setEditDestination] = useState("");
+  const [destPickerVisible, setDestPickerVisible] = useState(false);
+  const [provincePickerVisible, setProvincePickerVisible] = useState(false);
+  // Total cash entered in the trip's base currency; the initial display string
+  // is kept so the LAK value is only restated when the user actually changes
+  // the cash figure (or the base rate) — avoids float drift on untouched saves.
+  const [editTotalCash, setEditTotalCash] = useState("");
+  const [editTotalCashInitial, setEditTotalCashInitial] = useState("");
   const [savingPlan, setSavingPlan] = useState(false);
 
   const [expenseSheetOpen, setExpenseSheetOpen] = useState(false);
@@ -119,8 +158,7 @@ export default function ExternalTripDetail() {
   } | null>(null);
   const [shareModalOpen, setShareModalOpen] = useState(false);
 
-  // Exchange rate editor state
-  const [ratesModalOpen, setRatesModalOpen] = useState(false);
+  // Exchange rate editor state (edited inline in the edit-plan modal)
   const [draftRates, setDraftRates] = useState<ExternalExchangeRate[]>([]);
   const [draftRateInputs, setDraftRateInputs] = useState<Record<string, string>>({});
   const [newCurrency, setNewCurrency] = useState("");
@@ -151,22 +189,10 @@ export default function ExternalTripDetail() {
     });
   }
 
-  function openRatesModal(currentRates: ExternalExchangeRate[]) {
-    const rates = currentRates.map((r) => ({ ...r }));
-    setDraftRates(rates);
-    setDraftRateInputs(
-      Object.fromEntries(rates.map((r) => [r.currency, String(r.rate)])),
-    );
-    setNewCurrency("");
-    setNewRate("");
-    const counts: Record<string, number> = {};
-    for (const e of data?.expenses ?? []) {
-      if (e.currency && e.currency !== "LAK") {
-        counts[e.currency] = (counts[e.currency] ?? 0) + 1;
-      }
-    }
-    setExpenseCurrencyCounts(counts);
-    setRatesModalOpen(true);
+  /** Rate for 1 unit of the trip's base currency in LAK, from a rate list. */
+  function baseRateFrom(rates: ExternalExchangeRate[]): number {
+    if (trip.baseCurrency === "LAK") return 1;
+    return rates.find((r) => r.currency === trip.baseCurrency)?.rate ?? 0;
   }
 
   function handleAddDraftRate() {
@@ -260,22 +286,6 @@ export default function ExternalTripDetail() {
     );
   }
 
-  async function handleSaveRates() {
-    for (const r of draftRates) {
-      if (!Number.isFinite(r.rate) || r.rate <= 0) {
-        showAlert(t.errorTitle, t.invalidRate);
-        return;
-      }
-    }
-    try {
-      await updateTrip({ tripId, data: { exchangeRates: draftRates } });
-      setRatesModalOpen(false);
-      await refresh();
-    } catch {
-      showAlert(t.errorTitle, t.rateSaveFailed);
-    }
-  }
-
   function handleDeleteExpense(id: number) {
     showConfirm(t.deleteExpenseConfirm, undefined, async () => {
       try {
@@ -287,10 +297,62 @@ export default function ExternalTripDetail() {
     }, { confirmText: t.delete, cancelText: t.cancel, destructive: true });
   }
 
+  function selectEditDestination(label: string) {
+    setEditDestType("international");
+    setEditDestination(label);
+    setDestPickerVisible(false);
+  }
+
+  function selectEditDomestic() {
+    setEditDestType("domestic");
+    setEditDestination("");
+    setDestPickerVisible(false);
+    setProvincePickerVisible(true);
+  }
+
+  function clearEditDestination() {
+    setEditDestType("international");
+    setEditDestination("");
+  }
+
   function openEditPlan() {
     setEditPlanName(trip.tripName);
     setEditPlanStart(trip.startDate.includes("T") ? trip.startDate.split("T")[0] : trip.startDate);
     setEditPlanEnd(trip.endDate.includes("T") ? trip.endDate.split("T")[0] : trip.endDate);
+
+    // Destination — domestic (Lao province) vs international country
+    const dest = trip.destination ?? "";
+    setEditDestType(
+      dest && LAO_PROVINCES.includes(dest) ? "domestic" : "international",
+    );
+    setEditDestination(dest);
+
+    // Exchange rate draft (edited inline in this modal)
+    const rates = trip.exchangeRates.map((r) => ({ ...r }));
+    setDraftRates(rates);
+    setDraftRateInputs(
+      Object.fromEntries(rates.map((r) => [r.currency, String(r.rate)])),
+    );
+    setNewCurrency("");
+    setNewRate("");
+    const counts: Record<string, number> = {};
+    for (const e of data?.expenses ?? []) {
+      if (e.currency && e.currency !== "LAK") {
+        counts[e.currency] = (counts[e.currency] ?? 0) + 1;
+      }
+    }
+    setExpenseCurrencyCounts(counts);
+
+    // Total cash shown in the base currency (converted from the stored LAK)
+    const baseRate = baseRateFrom(rates);
+    let cashStr = "";
+    if (trip.totalCash != null) {
+      const inBase = baseRate > 0 ? trip.totalCash / baseRate : trip.totalCash;
+      cashStr = formatLiveNumber(String(Math.round(inBase * 100) / 100));
+    }
+    setEditTotalCash(cashStr);
+    setEditTotalCashInitial(cashStr);
+
     setEditPlanOpen(true);
   }
 
@@ -307,12 +369,66 @@ export default function ExternalTripDetail() {
       showAlert(t.errorTitle, t.editPlanEndBeforeStart);
       return;
     }
+    for (const r of draftRates) {
+      if (!Number.isFinite(r.rate) || r.rate <= 0) {
+        showAlert(t.errorTitle, t.rateInvalidFor(r.currency));
+        return;
+      }
+    }
+
+    // Only send the fields the user actually changed.
+    const payload: {
+      tripName?: string;
+      destination?: string | null;
+      startDate?: string;
+      endDate?: string;
+      exchangeRates?: ExternalExchangeRate[];
+      totalCash?: number | null;
+    } = {};
+    const name = editPlanName.trim();
+    if (name !== trip.tripName) payload.tripName = name;
+    const origDest = trip.destination ?? "";
+    if (editDestination !== origDest) payload.destination = editDestination || null;
+    const origStart = trip.startDate.includes("T") ? trip.startDate.split("T")[0] : trip.startDate;
+    const origEnd = trip.endDate.includes("T") ? trip.endDate.split("T")[0] : trip.endDate;
+    if (editPlanStart !== origStart) payload.startDate = editPlanStart;
+    if (editPlanEnd !== origEnd) payload.endDate = editPlanEnd;
+
+    const ratesChanged =
+      JSON.stringify(draftRates.map((r) => [r.currency, r.rate])) !==
+      JSON.stringify(trip.exchangeRates.map((r) => [r.currency, r.rate]));
+    if (ratesChanged) payload.exchangeRates = draftRates;
+
+    // Total cash: restate the stored LAK value only when the user changed the
+    // cash figure or the base currency's rate (avoids float drift otherwise).
+    const cashRaw = editTotalCash.replace(/,/g, "").trim();
+    const cashChanged = editTotalCash !== editTotalCashInitial;
+    const newBaseRate = baseRateFrom(draftRates);
+    const baseRateChanged = newBaseRate !== baseRateFrom(trip.exchangeRates);
+    if (cashChanged || (baseRateChanged && cashRaw !== "")) {
+      if (cashRaw === "") {
+        payload.totalCash = null;
+      } else {
+        const cashNum = Number(cashRaw);
+        if (!Number.isFinite(cashNum) || cashNum <= 0) {
+          showAlert(t.errorTitle, t.invalidBudget);
+          return;
+        }
+        if (newBaseRate <= 0) {
+          showAlert(t.errorTitle, t.rateInvalidFor(trip.baseCurrency));
+          return;
+        }
+        payload.totalCash = cashNum * newBaseRate;
+      }
+    }
+
+    if (Object.keys(payload).length === 0) {
+      setEditPlanOpen(false);
+      return;
+    }
     setSavingPlan(true);
     try {
-      await updateTrip({
-        tripId,
-        data: { tripName: editPlanName.trim(), startDate: editPlanStart, endDate: editPlanEnd },
-      });
+      await updateTrip({ tripId, data: payload });
       setEditPlanOpen(false);
       await refresh();
     } catch {
@@ -395,6 +511,10 @@ export default function ExternalTripDetail() {
   }
 
   const { trip, expenses, summary } = data;
+  const selectedEditDest =
+    editDestType === "international"
+      ? DESTINATION_LIST.find((d) => d.label === editDestination) ?? null
+      : null;
   const planBaseline =
     summary.plannedTotal > 0
       ? summary.plannedTotal
@@ -692,11 +812,11 @@ export default function ExternalTripDetail() {
             {isOwner && (
               <Pressable
                 style={({ pressed }) => [s.editRatesBtn, pressed && { opacity: 0.8 }]}
-                onPress={openEditPlan}
-                testID="external-edit-plan-btn"
+                onPress={() => setEditChooserVisible(true)}
+                testID="external-edit-btn"
               >
                 <Feather name="edit-2" size={14} color={colors.foreground} />
-                <Text style={s.editRatesBtnText}>{t.editPlanButton}</Text>
+                <Text style={s.editRatesBtnText}>{t.edit}</Text>
               </Pressable>
             )}
             {isOwner && (
@@ -707,26 +827,6 @@ export default function ExternalTripDetail() {
               >
                 <Feather name="users" size={14} color={colors.foreground} />
                 <Text style={s.editRatesBtnText}>{t.share}</Text>
-              </Pressable>
-            )}
-            {canEdit && (
-              <Pressable
-                style={({ pressed }) => [s.editRatesBtn, pressed && { opacity: 0.8 }]}
-                onPress={() => openRatesModal(trip.exchangeRates)}
-                testID="external-edit-rates-btn"
-              >
-                <Feather name="refresh-cw" size={14} color={colors.foreground} />
-                <Text style={s.editRatesBtnText}>{t.editRates}</Text>
-              </Pressable>
-            )}
-            {isOwner && (
-              <Pressable
-                style={({ pressed }) => [s.deleteTripBtn, pressed && { opacity: 0.8 }]}
-                onPress={() => handleDeleteTrip(trip.tripName)}
-                testID="external-delete-trip-btn"
-              >
-                <Feather name="trash-2" size={14} color={colors.destructive} />
-                <Text style={s.deleteTripBtnText}>{t.deleteTripLabel}</Text>
               </Pressable>
             )}
           </View>
@@ -1117,49 +1217,263 @@ export default function ExternalTripDetail() {
               </Pressable>
             </View>
 
-            <View style={{ gap: 14 }}>
-              <View style={{ gap: 6 }}>
-                <Text style={s.summaryLabel}>{t.nameLabel}</Text>
-                <TextInput
-                  style={[s.input, { height: 42 }]}
-                  value={editPlanName}
-                  onChangeText={setEditPlanName}
-                  placeholder={t.namePlaceholder}
-                  placeholderTextColor={colors.mutedForeground}
-                  editable={!savingPlan}
-                  testID="external-edit-plan-name"
-                />
-              </View>
+            <ScrollView
+              style={{ maxHeight: 460 }}
+              keyboardShouldPersistTaps="handled"
+            >
+              <View style={{ gap: 14 }}>
+                <View style={{ gap: 6 }}>
+                  <Text style={s.summaryLabel}>{t.nameLabel}</Text>
+                  <TextInput
+                    style={[s.input, { height: 42 }]}
+                    value={editPlanName}
+                    onChangeText={setEditPlanName}
+                    placeholder={t.namePlaceholder}
+                    placeholderTextColor={colors.mutedForeground}
+                    editable={!savingPlan}
+                    testID="external-edit-plan-name"
+                  />
+                </View>
 
-              <View style={{ flexDirection: "row", gap: 10 }}>
-                <View style={{ flex: 1, gap: 6 }}>
-                  <Text style={s.summaryLabel}>{t.startDateLabel}</Text>
-                  <TextInput
-                    style={[s.input, { height: 42 }]}
-                    value={editPlanStart}
-                    onChangeText={setEditPlanStart}
-                    placeholder={t.datePlaceholder}
-                    placeholderTextColor={colors.mutedForeground}
-                    keyboardType="numbers-and-punctuation"
-                    editable={!savingPlan}
-                    testID="external-edit-plan-start"
-                  />
+                <View style={{ gap: 6 }}>
+                  <Text style={s.summaryLabel}>{t.destinationLabel}</Text>
+                  <Pressable
+                    style={({ pressed }) => [
+                      s.input,
+                      s.destPickerRow,
+                      { height: 42 },
+                      pressed && { opacity: 0.7 },
+                    ]}
+                    onPress={() => !savingPlan && setDestPickerVisible(true)}
+                    testID="external-edit-plan-destination"
+                    accessibilityRole="button"
+                  >
+                    {editDestType === "domestic" ? (
+                      <>
+                        <Text style={s.flagInRow}>🇱🇦</Text>
+                        <Text
+                          style={[s.destPickerText, { color: colors.foreground }]}
+                          numberOfLines={1}
+                        >
+                          {t.destinationDomestic}
+                        </Text>
+                        <Pressable
+                          onPress={clearEditDestination}
+                          hitSlop={8}
+                          style={{ marginLeft: "auto" }}
+                          accessibilityLabel="Clear destination"
+                        >
+                          <Feather name="x" size={16} color={colors.mutedForeground} />
+                        </Pressable>
+                      </>
+                    ) : selectedEditDest ? (
+                      <>
+                        <Text style={s.flagInRow}>{selectedEditDest.emoji}</Text>
+                        <Text
+                          style={[s.destPickerText, { color: colors.foreground }]}
+                          numberOfLines={1}
+                        >
+                          {selectedEditDest.label}
+                        </Text>
+                        <Pressable
+                          onPress={clearEditDestination}
+                          hitSlop={8}
+                          style={{ marginLeft: "auto" }}
+                          accessibilityLabel="Clear destination"
+                        >
+                          <Feather name="x" size={16} color={colors.mutedForeground} />
+                        </Pressable>
+                      </>
+                    ) : editDestination ? (
+                      <Text
+                        style={[s.destPickerText, { color: colors.foreground }]}
+                        numberOfLines={1}
+                      >
+                        {editDestination}
+                      </Text>
+                    ) : (
+                      <Text style={[s.destPickerText, { color: colors.mutedForeground }]}>
+                        {t.destinationPlaceholder}
+                      </Text>
+                    )}
+                  </Pressable>
+                  {editDestType === "domestic" && (
+                    <Pressable
+                      style={({ pressed }) => [
+                        s.input,
+                        s.destPickerRow,
+                        { height: 42 },
+                        pressed && { opacity: 0.7 },
+                      ]}
+                      onPress={() => !savingPlan && setProvincePickerVisible(true)}
+                      testID="external-edit-plan-province"
+                      accessibilityRole="button"
+                    >
+                      <Text
+                        style={[
+                          s.destPickerText,
+                          {
+                            color: editDestination
+                              ? colors.foreground
+                              : colors.mutedForeground,
+                          },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {editDestination || t.selectProvince}
+                      </Text>
+                      <Feather name="chevron-down" size={16} color={colors.mutedForeground} />
+                    </Pressable>
+                  )}
                 </View>
-                <View style={{ flex: 1, gap: 6 }}>
-                  <Text style={s.summaryLabel}>{t.endDateLabel}</Text>
-                  <TextInput
-                    style={[s.input, { height: 42 }]}
-                    value={editPlanEnd}
-                    onChangeText={setEditPlanEnd}
-                    placeholder={t.datePlaceholder}
-                    placeholderTextColor={colors.mutedForeground}
-                    keyboardType="numbers-and-punctuation"
-                    editable={!savingPlan}
-                    testID="external-edit-plan-end"
-                  />
+
+                <View style={{ flexDirection: "row", gap: 10 }}>
+                  <View style={{ flex: 1, gap: 6 }}>
+                    <Text style={s.summaryLabel}>{t.startDateLabel}</Text>
+                    <TextInput
+                      style={[s.input, { height: 42 }]}
+                      value={editPlanStart}
+                      onChangeText={setEditPlanStart}
+                      placeholder={t.datePlaceholder}
+                      placeholderTextColor={colors.mutedForeground}
+                      keyboardType="numbers-and-punctuation"
+                      editable={!savingPlan}
+                      testID="external-edit-plan-start"
+                    />
+                  </View>
+                  <View style={{ flex: 1, gap: 6 }}>
+                    <Text style={s.summaryLabel}>{t.endDateLabel}</Text>
+                    <TextInput
+                      style={[s.input, { height: 42 }]}
+                      value={editPlanEnd}
+                      onChangeText={setEditPlanEnd}
+                      placeholder={t.datePlaceholder}
+                      placeholderTextColor={colors.mutedForeground}
+                      keyboardType="numbers-and-punctuation"
+                      editable={!savingPlan}
+                      testID="external-edit-plan-end"
+                    />
+                  </View>
+                </View>
+
+                <View style={{ gap: 6 }}>
+                  <Text style={s.summaryLabel}>{t.totalCashLabel}</Text>
+                  <View style={s.destPickerRow}>
+                    <TextInput
+                      style={[s.input, { flex: 1, height: 42 }]}
+                      value={editTotalCash}
+                      onChangeText={(v) => setEditTotalCash(formatLiveNumber(v))}
+                      keyboardType="decimal-pad"
+                      placeholder={t.totalCashPlaceholder}
+                      placeholderTextColor={colors.mutedForeground}
+                      editable={!savingPlan}
+                      testID="external-edit-plan-total-cash"
+                    />
+                    <Text style={s.rateCurrencyLabel}>{trip.baseCurrency}</Text>
+                  </View>
+                </View>
+
+                {/* Exchange rates (inline editor) */}
+                <View style={{ gap: 6 }}>
+                  <Text style={s.summaryLabel}>{t.ratesTitle}</Text>
+                  <Text style={s.modalSubtitle}>{t.ratesSubtitle}</Text>
+
+                  {Object.keys(expenseCurrencyCounts).length > 0 && (
+                    <View style={s.impactCallout} testID="external-rates-impact-callout">
+                      <Text style={s.impactTitle}>{t.ratesImpactTitle}</Text>
+                      {Object.entries(expenseCurrencyCounts).map(([currency, count]) => (
+                        <Text key={currency} style={s.impactRow}>
+                          {t.ratesImpactRow(count, currency)}
+                        </Text>
+                      ))}
+                    </View>
+                  )}
+
+                  {draftRates.length === 0 && (
+                    <Text style={[s.muted, { textAlign: "center", paddingVertical: 16 }]}>
+                      {t.noRates}
+                    </Text>
+                  )}
+                  {draftRates.map((r) => {
+                    const rawInput = draftRateInputs[r.currency] ?? "";
+                    const fieldInvalid = !isRateStringValid(rawInput);
+                    return (
+                      <View key={r.currency}>
+                        <View style={s.rateRow}>
+                          <Text style={s.rateCurrencyLabel}>{r.currency}</Text>
+                          <Text style={s.rateEquals}>1 {r.currency} =</Text>
+                          <TextInput
+                            style={[
+                              s.input,
+                              { flex: 1, height: 40 },
+                              fieldInvalid && { borderColor: colors.destructive },
+                            ]}
+                            value={rawInput}
+                            onChangeText={(v) =>
+                              handleEditDraftRate(r.currency, v.replace(/[^0-9.]/g, ""))
+                            }
+                            keyboardType="decimal-pad"
+                            placeholder={t.ratePlaceholder}
+                            placeholderTextColor={colors.mutedForeground}
+                            editable={!savingPlan}
+                            testID={`external-rate-input-${r.currency}`}
+                          />
+                          <Text style={s.rateKipLabel}>₭</Text>
+                          <Pressable
+                            style={s.iconAction}
+                            onPress={() => handleRemoveDraftRate(r.currency)}
+                            hitSlop={6}
+                            testID={`external-remove-rate-${r.currency}`}
+                          >
+                            <Feather name="trash-2" size={15} color={colors.destructive} />
+                          </Pressable>
+                        </View>
+                        {fieldInvalid && (
+                          <Text
+                            style={s.rateError}
+                            testID={`external-rate-error-${r.currency}`}
+                          >
+                            {t.invalidRate}
+                          </Text>
+                        )}
+                      </View>
+                    );
+                  })}
+
+                  {/* Add new rate */}
+                  <View style={s.addRateRow}>
+                    <TextInput
+                      style={[s.input, { width: 72, height: 42 }]}
+                      value={newCurrency}
+                      onChangeText={(v) =>
+                        setNewCurrency(v.replace(/[^a-zA-Z]/g, "").toUpperCase())
+                      }
+                      placeholder="USD"
+                      placeholderTextColor={colors.mutedForeground}
+                      maxLength={5}
+                      autoCapitalize="characters"
+                      testID="external-new-rate-currency"
+                    />
+                    <TextInput
+                      style={[s.input, { flex: 1, height: 42 }]}
+                      value={newRate}
+                      onChangeText={(v) => setNewRate(v.replace(/[^0-9.]/g, ""))}
+                      keyboardType="decimal-pad"
+                      placeholder={t.ratePlaceholder}
+                      placeholderTextColor={colors.mutedForeground}
+                      testID="external-new-rate-value"
+                    />
+                    <Pressable
+                      style={({ pressed }) => [s.addRateBtn, pressed && { opacity: 0.8 }]}
+                      onPress={handleAddDraftRate}
+                      testID="external-add-rate"
+                    >
+                      <Feather name="plus" size={18} color={colors.primaryForeground} />
+                    </Pressable>
+                  </View>
                 </View>
               </View>
-            </View>
+            </ScrollView>
 
             <View style={s.modalFooter}>
               <Pressable
@@ -1174,10 +1488,11 @@ export default function ExternalTripDetail() {
                 style={({ pressed }) => [
                   s.saveRatesBtn,
                   pressed && { opacity: 0.85 },
-                  savingPlan && { opacity: 0.6 },
+                  (savingPlan || savingRates || hasInvalidRate) && { opacity: 0.6 },
                 ]}
                 onPress={handleSavePlan}
-                disabled={savingPlan}
+                disabled={savingPlan || savingRates || hasInvalidRate}
+                accessibilityRole="button"
                 testID="external-edit-plan-save"
               >
                 {savingPlan ? (
@@ -1247,153 +1562,233 @@ export default function ExternalTripDetail() {
         </View>
       </Modal>
 
-      {/* Exchange rate editor modal */}
+      {/* Edit / Delete chooser (header "Edit" button) */}
       <Modal
-        visible={ratesModalOpen}
-        animationType="slide"
+        visible={editChooserVisible}
+        animationType="fade"
         transparent
-        onRequestClose={() => setRatesModalOpen(false)}
+        onRequestClose={() => setEditChooserVisible(false)}
+        testID="modal-edit-chooser"
       >
         <View style={s.modalOverlay}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setEditChooserVisible(false)}
+          />
           <View style={[s.modalSheet, { paddingBottom: insets.bottom + 16 }]}>
-            {/* Header */}
             <View style={s.modalHeader}>
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={s.modalTitle}>{t.ratesTitle}</Text>
-                <Text style={s.modalSubtitle}>{t.ratesSubtitle}</Text>
+                <Text style={s.modalTitle}>{t.editChooserTitle}</Text>
+                <Text style={s.modalSubtitle}>{t.editChooserDesc}</Text>
               </View>
               <Pressable
-                onPress={() => setRatesModalOpen(false)}
+                onPress={() => setEditChooserVisible(false)}
                 hitSlop={8}
-                testID="external-close-rates-modal"
+                testID="external-edit-chooser-close"
               >
                 <Feather name="x" size={20} color={colors.mutedForeground} />
               </Pressable>
             </View>
-
-            {Object.keys(expenseCurrencyCounts).length > 0 && (
-              <View style={s.impactCallout} testID="external-rates-impact-callout">
-                <Text style={s.impactTitle}>{t.ratesImpactTitle}</Text>
-                {Object.entries(expenseCurrencyCounts).map(([currency, count]) => (
-                  <Text key={currency} style={s.impactRow}>
-                    {t.ratesImpactRow(count, currency)}
-                  </Text>
-                ))}
-              </View>
-            )}
-
-            <ScrollView
-              style={{ maxHeight: 320 }}
-              keyboardShouldPersistTaps="handled"
+            <Pressable
+              style={({ pressed }) => [s.chooserBtn, pressed && { opacity: 0.7 }]}
+              onPress={() => {
+                setEditChooserVisible(false);
+                openEditPlan();
+              }}
+              testID="external-chooser-edit-plan"
             >
-              {draftRates.length === 0 && (
-                <Text style={[s.muted, { textAlign: "center", paddingVertical: 16 }]}>
-                  {t.noRates}
-                </Text>
-              )}
-              {draftRates.map((r) => {
-                const rawInput = draftRateInputs[r.currency] ?? "";
-                const fieldInvalid = !isRateStringValid(rawInput);
-                return (
-                  <View key={r.currency}>
-                    <View style={s.rateRow}>
-                      <Text style={s.rateCurrencyLabel}>{r.currency}</Text>
-                      <Text style={s.rateEquals}>1 {r.currency} =</Text>
-                      <TextInput
-                        style={[
-                          s.input,
-                          { flex: 1, height: 40 },
-                          fieldInvalid && { borderColor: colors.destructive },
-                        ]}
-                        value={rawInput}
-                        onChangeText={(v) =>
-                          handleEditDraftRate(r.currency, v.replace(/[^0-9.]/g, ""))
-                        }
-                        keyboardType="decimal-pad"
-                        placeholder={t.ratePlaceholder}
-                        placeholderTextColor={colors.mutedForeground}
-                        testID={`external-rate-input-${r.currency}`}
+              <Feather name="edit-2" size={16} color={colors.foreground} />
+              <Text style={s.chooserBtnText}>{t.editPlanButton}</Text>
+            </Pressable>
+            <Pressable
+              style={({ pressed }) => [s.chooserBtn, pressed && { opacity: 0.7 }]}
+              onPress={() => {
+                setEditChooserVisible(false);
+                handleDeleteTrip(trip.tripName);
+              }}
+              testID="external-chooser-delete-trip"
+            >
+              <Feather name="trash-2" size={16} color={colors.destructive} />
+              <Text style={[s.chooserBtnText, { color: colors.destructive }]}>
+                {t.deleteTripLabel}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Destination picker (edit plan) */}
+      <Modal
+        visible={destPickerVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setDestPickerVisible(false)}
+      >
+        <View style={s.modalOverlay}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setDestPickerVisible(false)}
+          />
+          <View style={[s.modalSheet, { paddingBottom: insets.bottom + 16 }]}>
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>{t.destinationLabel}</Text>
+              <Pressable
+                onPress={() => setDestPickerVisible(false)}
+                hitSlop={8}
+                testID="external-close-dest-picker"
+              >
+                <Feather name="x" size={20} color={colors.mutedForeground} />
+              </Pressable>
+            </View>
+            <FlatList
+              data={DESTINATION_LIST}
+              keyExtractor={(item) => item.code}
+              style={s.pickerList}
+              ListHeaderComponent={
+                <>
+                  <TouchableOpacity
+                    style={[
+                      s.pickerItem,
+                      editDestType === "domestic" && {
+                        backgroundColor: colors.primary + "18",
+                      },
+                    ]}
+                    onPress={selectEditDomestic}
+                    activeOpacity={0.7}
+                    testID="external-destination-domestic"
+                  >
+                    <Text style={s.pickerItemEmoji}>🇱🇦</Text>
+                    <Text
+                      style={[
+                        s.pickerItemLabel,
+                        editDestType === "domestic" && {
+                          color: colors.primary,
+                          fontFamily: "NotoSansLao_700Bold",
+                        },
+                      ]}
+                    >
+                      {t.destinationDomestic}
+                    </Text>
+                    {editDestType === "domestic" && (
+                      <Feather
+                        name="check"
+                        size={16}
+                        color={colors.primary}
+                        style={{ marginLeft: "auto" }}
                       />
-                      <Text style={s.rateKipLabel}>₭</Text>
-                      <Pressable
-                        style={s.iconAction}
-                        onPress={() => handleRemoveDraftRate(r.currency)}
-                        hitSlop={6}
-                        testID={`external-remove-rate-${r.currency}`}
-                      >
-                        <Feather name="trash-2" size={15} color={colors.destructive} />
-                      </Pressable>
-                    </View>
-                    {fieldInvalid && (
-                      <Text
-                        style={s.rateError}
-                        testID={`external-rate-error-${r.currency}`}
-                      >
-                        {t.invalidRate}
-                      </Text>
                     )}
-                  </View>
-                );
-              })}
-            </ScrollView>
+                  </TouchableOpacity>
+                  <View style={{ height: 1, backgroundColor: colors.border }} />
+                </>
+              }
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  style={[
+                    s.pickerItem,
+                    item.label === editDestination && {
+                      backgroundColor: colors.primary + "18",
+                    },
+                  ]}
+                  onPress={() => selectEditDestination(item.label)}
+                  activeOpacity={0.7}
+                >
+                  <Text style={s.pickerItemEmoji}>{item.emoji}</Text>
+                  <Text
+                    style={[
+                      s.pickerItemLabel,
+                      item.label === editDestination && {
+                        color: colors.primary,
+                        fontFamily: "NotoSansLao_700Bold",
+                      },
+                    ]}
+                  >
+                    {item.label}
+                  </Text>
+                  {item.label === editDestination && (
+                    <Feather
+                      name="check"
+                      size={16}
+                      color={colors.primary}
+                      style={{ marginLeft: "auto" }}
+                    />
+                  )}
+                </TouchableOpacity>
+              )}
+              ItemSeparatorComponent={() => (
+                <View style={{ height: 1, backgroundColor: colors.border }} />
+              )}
+            />
+          </View>
+        </View>
+      </Modal>
 
-            {/* Add new rate */}
-            <View style={s.addRateRow}>
-              <TextInput
-                style={[s.input, { width: 72, height: 42 }]}
-                value={newCurrency}
-                onChangeText={(v) =>
-                  setNewCurrency(v.replace(/[^a-zA-Z]/g, "").toUpperCase())
-                }
-                placeholder="USD"
-                placeholderTextColor={colors.mutedForeground}
-                maxLength={5}
-                autoCapitalize="characters"
-                testID="external-new-rate-currency"
-              />
-              <TextInput
-                style={[s.input, { flex: 1, height: 42 }]}
-                value={newRate}
-                onChangeText={(v) => setNewRate(v.replace(/[^0-9.]/g, ""))}
-                keyboardType="decimal-pad"
-                placeholder={t.ratePlaceholder}
-                placeholderTextColor={colors.mutedForeground}
-                testID="external-new-rate-value"
-              />
+      {/* Province picker (domestic destination, edit plan) */}
+      <Modal
+        visible={provincePickerVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setProvincePickerVisible(false)}
+      >
+        <View style={s.modalOverlay}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setProvincePickerVisible(false)}
+          />
+          <View style={[s.modalSheet, { paddingBottom: insets.bottom + 16 }]}>
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>{t.selectProvince}</Text>
               <Pressable
-                style={({ pressed }) => [s.addRateBtn, pressed && { opacity: 0.8 }]}
-                onPress={handleAddDraftRate}
-                testID="external-add-rate"
+                onPress={() => setProvincePickerVisible(false)}
+                hitSlop={8}
+                testID="external-close-province-picker"
               >
-                <Feather name="plus" size={18} color={colors.primaryForeground} />
+                <Feather name="x" size={20} color={colors.mutedForeground} />
               </Pressable>
             </View>
-
-            {/* Footer actions */}
-            <View style={s.modalFooter}>
-              <Pressable
-                style={({ pressed }) => [s.cancelBtn, pressed && { opacity: 0.8 }]}
-                onPress={() => setRatesModalOpen(false)}
-                testID="external-cancel-rates"
-              >
-                <Text style={s.cancelBtnText}>{t.cancel}</Text>
-              </Pressable>
-              <Pressable
-                style={({ pressed }) => [
-                  s.saveRatesBtn,
-                  pressed && { opacity: 0.9 },
-                  (savingRates || hasInvalidRate) && { opacity: 0.5 },
-                ]}
-                onPress={handleSaveRates}
-                disabled={savingRates || hasInvalidRate}
-                accessibilityRole="button"
-                testID="external-save-rates"
-              >
-                <Text style={s.saveRatesBtnText}>
-                  {savingRates ? "..." : t.saveRates}
-                </Text>
-              </Pressable>
-            </View>
+            <FlatList
+              data={LAO_PROVINCES}
+              keyExtractor={(item) => item}
+              style={s.pickerList}
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  style={[
+                    s.pickerItem,
+                    item === editDestination && {
+                      backgroundColor: colors.primary + "18",
+                    },
+                  ]}
+                  onPress={() => {
+                    setEditDestination(item);
+                    setProvincePickerVisible(false);
+                  }}
+                  activeOpacity={0.7}
+                  testID={`external-province-item-${item}`}
+                >
+                  <Text
+                    style={[
+                      s.pickerItemLabel,
+                      item === editDestination && {
+                        color: colors.primary,
+                        fontFamily: "NotoSansLao_700Bold",
+                      },
+                    ]}
+                  >
+                    {item}
+                  </Text>
+                  {item === editDestination && (
+                    <Feather
+                      name="check"
+                      size={16}
+                      color={colors.primary}
+                      style={{ marginLeft: "auto" }}
+                    />
+                  )}
+                </TouchableOpacity>
+              )}
+              ItemSeparatorComponent={() => (
+                <View style={{ height: 1, backgroundColor: colors.border }} />
+              )}
+            />
           </View>
         </View>
       </Modal>
@@ -2145,6 +2540,53 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontFamily: "NotoSansLao_400Regular",
       fontSize: 12,
       color: colors.mutedForeground,
+    },
+    destPickerRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    destPickerText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 14,
+      flexShrink: 1,
+    },
+    flagInRow: {
+      fontSize: 18,
+    },
+    pickerList: {
+      flexGrow: 0,
+      maxHeight: 420,
+    },
+    pickerItem: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+    },
+    pickerItemEmoji: {
+      fontSize: 24,
+    },
+    pickerItemLabel: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 15,
+      color: colors.foreground,
+      flex: 1,
+    },
+    chooserBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      paddingVertical: 14,
+      paddingHorizontal: 4,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    chooserBtnText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 15,
+      color: colors.foreground,
     },
   });
 }
