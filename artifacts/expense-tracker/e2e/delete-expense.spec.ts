@@ -51,6 +51,13 @@ test.describe("Delete expense", () => {
 
       await page.locator("button").filter({ hasText: description }).click();
 
+      // The modal is view-first: the read-only detail opens on row click and
+      // the delete button only exists in edit mode, so enter edit mode first.
+      await expect(page.getByTestId("button-edit-expense")).toBeVisible({
+        timeout: 10_000,
+      });
+      await page.getByTestId("button-edit-expense").click();
+
       await expect(page.getByTestId("button-delete-expense")).toBeVisible({
         timeout: 10_000,
       });

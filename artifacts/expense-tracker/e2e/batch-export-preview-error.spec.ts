@@ -60,12 +60,14 @@ test.describe("Batch export preview error and retry", () => {
   });
 
   test("HTTP 500 shows preview-error block with server-error hint", async ({ page }) => {
-    // Respond with a 500 so the component throws `new Error("HTTP 500")`.
+    // Respond with a 500 and an empty JSON body so the component throws
+    // `new Error("HTTP 500")` (it prefers a server-provided `error` message
+    // when present, which would bypass the /^HTTP 5/ hint branch).
     await page.route("**/api/export/excel/preview**", (route) =>
       route.fulfill({
         status: 500,
         contentType: "application/json",
-        body: JSON.stringify({ error: "Internal Server Error" }),
+        body: JSON.stringify({}),
       }),
     );
 

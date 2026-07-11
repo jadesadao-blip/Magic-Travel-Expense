@@ -11,10 +11,6 @@ import { t } from "./i18n";
 const daySectionRe = (n: number) =>
   new RegExp(t.external.daySection(n, "").split("—")[0].trim());
 
-/** Matches "ມື°ທີ N —" (with separator) so day 1 never matches day 10, 11, … */
-const daySectionWithSepRe = (n: number) =>
-  new RegExp(t.external.daySection(n, "").replace(/\s*$/, ""));
-
 /** Matches the day-subtotal label together with a specific formatted amount. */
 const daySubtotalRe = (amount: string) =>
   new RegExp(t.external.daySubtotal(amount));
@@ -29,9 +25,14 @@ const otherGroupRe = () =>
  *
  * WHY THESE TESTS EXIST
  * ─────────────────────
- * The day-split toggle, per-activity budget bars, and expense-grouped-by-day
- * views were added to the external trip flow but had no automated e2e coverage.
- * A regression in any of these areas would not be caught before shipping.
+ * The overall budget bar and expense-grouped-by-day views on the external
+ * trip detail page had no automated e2e coverage. A regression in any of
+ * these areas would not be caught before shipping.
+ *
+ * NOTE: earlier tests for the day-split *planning* UI (toggle on the new-trip
+ * form, per-day activity sections, per-activity budget bars, day-picker
+ * re-assignment) were removed when the external flow was redesigned so that
+ * recording an expense IS the activity — that UI no longer exists.
  *
  * Strategy
  * --------
@@ -41,18 +42,8 @@ const otherGroupRe = () =>
  *      external shell instead of the employee dashboard.
  *   2. Intercept GET /api/external/trips and /api/external/trips/:id to return
  *      controlled fake data via closure variables.
- *   3. Intercept POST/PATCH as needed to capture request bodies and return
- *      controlled responses.
  *
  * Covered
- *   ✓ day-split toggle appears once dates are filled in
- *   ✓ enabling the toggle shows per-day activity sections on the new-trip form
- *   ✓ submitting with day-split sends dayNumber in the activities payload
- *   ✓ detail view renders day-split sections when activities carry dayNumber
- *   ✓ activities appear under the correct day section header
- *   ✓ budget bar renders for an activity with a planned budget (normal color)
- *   ✓ budget bar is amber (≥80% used) when actual is between 80–99% of planned
- *   ✓ budget bar is red (over budget) when actual exceeds planned
  *   ✓ overall budget bar reflects the trip-level planned vs actual totals
  *   ✓ expenses are grouped by day with a day-group header and subtotal
  *   ✓ an expense outside the trip date range lands in the "Other" group
@@ -122,6 +113,7 @@ function makeDetailPayload(
       actualTotal,
       byActivity: [],
       byCategory: [],
+      currencyTotals: [],
     },
   };
 }
@@ -130,7 +122,6 @@ function makeDetailPayload(
 async function setupMocks(
   page: Parameters<typeof signInAs>[0],
   detailPayload: ReturnType<typeof makeDetailPayload>,
-  capturePost?: (body: unknown) => void,
 ) {
   await page.route("**/api/me", (route) =>
     route.fulfill({
@@ -146,19 +137,6 @@ async function setupMocks(
         status: 200,
         contentType: "application/json",
         body: JSON.stringify([]),
-      });
-      return;
-    }
-    if (route.request().method() === "POST") {
-      let body: unknown = {};
-      try {
-        body = JSON.parse(route.request().postData() ?? "{}");
-      } catch { /* ignore */ }
-      capturePost?.(body);
-      route.fulfill({
-        status: 201,
-        contentType: "application/json",
-        body: JSON.stringify({ id: TRIP_ID }),
       });
       return;
     }
@@ -187,14 +165,6 @@ async function setupMocks(
   });
 }
 
-/** Navigate to the new-trip form and wait for the heading. */
-async function openNewForm(page: Parameters<typeof signInAs>[0]) {
-  await page.goto("/external/new", { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible({
-    timeout: 20_000,
-  });
-}
-
 /** Navigate to the detail page and wait for the trip name. */
 async function openDetailPage(page: Parameters<typeof signInAs>[0]) {
   await page.goto(`/external/trips/${TRIP_ID}`, {
@@ -216,222 +186,6 @@ test.describe("External trip: day-split planning and budget bars (web)", () => {
     await signInAs(page, EMPLOYEE_EMAIL);
     await ctx.storageState({ path: STORAGE_STATE_PATH });
     await ctx.close();
-  });
-
-  // ── new-trip form: day-split toggle ──────────────────────────────────────────
-
-  test("day-split toggle is visible when the form loads (default dates pre-filled)", async ({
-    page,
-  }) => {
-    // The form initialises startDate/endDate to today, so hasDates=true from
-    // the first render and the toggle must be present without any user input.
-    const emptyPayload = makeDetailPayload([], []);
-    await setupMocks(page, emptyPayload);
-    await openNewForm(page);
-
-    await expect(page.getByTestId("toggle-split-by-day")).toBeVisible({
-      timeout: 3_000,
-    });
-  });
-
-  test("enabling day-split shows per-day sections on the new-trip form", async ({
-    page,
-  }) => {
-    const emptyPayload = makeDetailPayload([], []);
-    await setupMocks(page, emptyPayload);
-    await openNewForm(page);
-
-    // Set a 3-day trip (Day 1, Day 2, Day 3).
-    await page.getByTestId("input-external-start-date").fill("2026-05-01");
-    await page.getByTestId("input-external-end-date").fill("2026-05-03");
-
-    // Enable split-by-day.
-    await page.getByTestId("toggle-split-by-day").click();
-
-    // Day sections must now be visible in the form.
-    // The daySection string is "ມື້ທີ 1 — ..." (lo locale)
-    await expect(page.getByText(daySectionRe(1))).toBeVisible({ timeout: 3_000 });
-    await expect(page.getByText(daySectionRe(2))).toBeVisible({ timeout: 3_000 });
-    await expect(page.getByText(daySectionRe(3))).toBeVisible({ timeout: 3_000 });
-  });
-
-  test("14-day trip renders all 14 day sections when split-by-day is enabled", async ({
-    page,
-  }) => {
-    const emptyPayload = makeDetailPayload([], []);
-    await setupMocks(page, emptyPayload);
-    await openNewForm(page);
-
-    // Set a 14-day trip (2026-05-01 → 2026-05-14 inclusive = 14 days).
-    await page.getByTestId("input-external-start-date").fill("2026-05-01");
-    await page.getByTestId("input-external-end-date").fill("2026-05-14");
-
-    // Enable split-by-day.
-    await page.getByTestId("toggle-split-by-day").click();
-
-    // All 14 day-section headers must be present. Checking every day confirms
-    // the form does not truncate at 7 or any other arbitrary limit.
-    // Use daySectionWithSepRe(N) (includes the "—" separator) so day 1 does
-    // not accidentally match day 10, 11, 12, 13, or 14.
-    for (let day = 1; day <= 14; day++) {
-      await expect(
-        page.getByText(daySectionWithSepRe(day)).first(),
-      ).toBeVisible({ timeout: 3_000 });
-    }
-  });
-
-  test("submitting with day-split enabled includes dayNumber in the activities payload", async ({
-    page,
-  }) => {
-    let capturedBody: unknown = null;
-    const emptyPayload = makeDetailPayload([], []);
-    await setupMocks(page, emptyPayload, (body) => {
-      capturedBody = body;
-    });
-    await openNewForm(page);
-
-    // Fill trip basics.
-    await page.getByTestId("input-external-trip-name").fill("Day-Split Conf");
-    await page.getByTestId("input-external-start-date").fill("2026-05-01");
-    await page.getByTestId("input-external-end-date").fill("2026-05-02");
-
-    // Enable day-split.
-    await page.getByTestId("toggle-split-by-day").click();
-
-    // Wait for day sections to render, then fill activity for Day 1.
-    await expect(page.getByText(daySectionRe(1))).toBeVisible({ timeout: 3_000 });
-    await page.getByTestId("input-activity-name-0").fill("Hotel");
-    await page.getByTestId("input-activity-amount-0").fill("2000000");
-
-    // Submit.
-    await page.getByTestId("button-submit-external-trip").click();
-
-    // Wait for POST to be captured (navigation to detail page).
-    await expect(page.getByText(/Day-Split Conf|E2E Day-Split Trip/)).toBeVisible({
-      timeout: 15_000,
-    });
-
-    // The activities in the payload must include dayNumber.
-    expect(capturedBody).not.toBeNull();
-    const data = (capturedBody as { data: { activities: Array<{ name: string; dayNumber: number | null }> } }).data;
-    const hotelActivity = data.activities.find((a) => a.name === "Hotel");
-    expect(hotelActivity).toBeDefined();
-    expect(hotelActivity!.dayNumber).toBe(1);
-  });
-
-  // ── detail view: day-split section rendering ──────────────────────────────────
-
-  test("detail view renders day-split section headers when activities have dayNumber", async ({
-    page,
-  }) => {
-    const payload = makeDetailPayload(
-      [
-        { id: 301, name: "Hotel", plannedAmount: 3_000_000, actualLak: 1_500_000, dayNumber: 1 },
-        { id: 302, name: "Meals", plannedAmount: 800_000, actualLak: 400_000, dayNumber: 2 },
-      ],
-      [],
-    );
-    await setupMocks(page, payload);
-    await openDetailPage(page);
-
-    // Both day-section headers must be visible.
-    await expect(page.getByText(daySectionRe(1))).toBeVisible({ timeout: 5_000 });
-    await expect(page.getByText(daySectionRe(2))).toBeVisible({ timeout: 5_000 });
-  });
-
-  test("activities appear under the correct day section header", async ({
-    page,
-  }) => {
-    const payload = makeDetailPayload(
-      [
-        { id: 301, name: "Hotel", plannedAmount: 3_000_000, actualLak: 1_500_000, dayNumber: 1 },
-        { id: 302, name: "Boat Tour", plannedAmount: 600_000, actualLak: 600_000, dayNumber: 2 },
-      ],
-      [],
-    );
-    await setupMocks(page, payload);
-    await openDetailPage(page);
-
-    // Check Day 1 section contains "Hotel".
-    const day1Section = page.locator("div").filter({ hasText: daySectionRe(1) }).first();
-    await expect(day1Section.getByTestId("row-activity-301")).toBeVisible({
-      timeout: 5_000,
-    });
-
-    // Check Day 2 section contains "Boat Tour".
-    const day2Section = page.locator("div").filter({ hasText: daySectionRe(2) }).first();
-    await expect(day2Section.getByTestId("row-activity-302")).toBeVisible({
-      timeout: 5_000,
-    });
-  });
-
-  // ── budget bars: color states ─────────────────────────────────────────────────
-
-  test("budget bar for an activity within budget uses the primary (normal) color class", async ({
-    page,
-  }) => {
-    // 50% used — normal, primary color.
-    const payload = makeDetailPayload(
-      [
-        { id: 401, name: "Transport", plannedAmount: 2_000_000, actualLak: 1_000_000, dayNumber: 1 },
-      ],
-      [],
-    );
-    await setupMocks(page, payload);
-    await openDetailPage(page);
-
-    await expect(page.getByTestId("row-activity-401")).toBeVisible({
-      timeout: 5_000,
-    });
-    const fill = page.getByTestId("budget-bar-fill-activity-401");
-    await expect(fill).toBeVisible();
-    await expect(fill).toHaveClass(/bg-primary/);
-    await expect(fill).not.toHaveClass(/bg-amber-500/);
-    await expect(fill).not.toHaveClass(/bg-destructive/);
-  });
-
-  test("budget bar turns amber when actual spend reaches 80% of planned", async ({
-    page,
-  }) => {
-    // 85% used — warning amber.
-    const payload = makeDetailPayload(
-      [
-        { id: 402, name: "Meals", plannedAmount: 1_000_000, actualLak: 850_000, dayNumber: 1 },
-      ],
-      [],
-    );
-    await setupMocks(page, payload);
-    await openDetailPage(page);
-
-    await expect(page.getByTestId("row-activity-402")).toBeVisible({
-      timeout: 5_000,
-    });
-    const fill = page.getByTestId("budget-bar-fill-activity-402");
-    await expect(fill).toBeVisible();
-    await expect(fill).toHaveClass(/bg-amber-500/);
-    await expect(fill).not.toHaveClass(/bg-destructive/);
-  });
-
-  test("budget bar turns red when actual spend exceeds planned budget", async ({
-    page,
-  }) => {
-    // 120% used — over budget red.
-    const payload = makeDetailPayload(
-      [
-        { id: 403, name: "Shopping", plannedAmount: 500_000, actualLak: 600_000, dayNumber: 1 },
-      ],
-      [],
-    );
-    await setupMocks(page, payload);
-    await openDetailPage(page);
-
-    await expect(page.getByTestId("row-activity-403")).toBeVisible({
-      timeout: 5_000,
-    });
-    const fill = page.getByTestId("budget-bar-fill-activity-403");
-    await expect(fill).toBeVisible();
-    await expect(fill).toHaveClass(/bg-destructive/);
-    await expect(fill).not.toHaveClass(/bg-amber-500/);
   });
 
   test("overall budget bar renders with primary color when under budget", async ({
@@ -560,106 +314,5 @@ test.describe("External trip: day-split planning and budget bars (web)", () => {
 
     // The i18n key for "Other" group is t.external.otherGroup
     await expect(page.getByText(otherGroupRe())).toBeVisible();
-  });
-
-  // ── day re-assignment ─────────────────────────────────────────────────────────
-
-  test("re-assigning a General activity to Day 1 via the day-picker saves and moves it to the Day 1 section", async ({
-    page,
-  }) => {
-    const GENERAL_ACTIVITY_ID = 901;
-    const DAY1_ANCHOR_ID = 902;
-
-    // currentPayload is mutated by the PATCH mock so the subsequent GET
-    // re-fetch returns the post-edit state.
-    let currentPayload = makeDetailPayload(
-      [
-        { id: GENERAL_ACTIVITY_ID, name: "General Task", plannedAmount: 1_000_000, actualLak: 0, dayNumber: null },
-        { id: DAY1_ANCHOR_ID, name: "Day 1 Hotel", plannedAmount: 2_000_000, actualLak: 0, dayNumber: 1 },
-      ],
-      [],
-    );
-
-    // Mock /api/me so the app renders the external shell.
-    await page.route("**/api/me", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(EXTERNAL_USER),
-      }),
-    );
-
-    // Mock the external trips list (needed for routing guard).
-    await page.route("**/api/external/trips", (route) => {
-      if (route.request().method() !== "GET") { route.continue(); return; }
-      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
-    });
-
-    // Mock the trip detail — always serves currentPayload so the POST-save
-    // re-fetch automatically gets the updated state.
-    await page.route(`**/api/external/trips/${TRIP_ID}`, (route) => {
-      if (route.request().method() === "GET") {
-        route.fulfill({
-          status: 200,
-          contentType: "application/json",
-          body: JSON.stringify(currentPayload),
-        });
-        return;
-      }
-      route.continue();
-    });
-
-    // Mock the activity PATCH — update currentPayload so the next GET returns
-    // the activity in Day 1.
-    await page.route(`**/api/external/activities/${GENERAL_ACTIVITY_ID}`, (route) => {
-      if (route.request().method() === "PATCH") {
-        currentPayload = makeDetailPayload(
-          [
-            { id: GENERAL_ACTIVITY_ID, name: "General Task", plannedAmount: 1_000_000, actualLak: 0, dayNumber: 1 },
-            { id: DAY1_ANCHOR_ID, name: "Day 1 Hotel", plannedAmount: 2_000_000, actualLak: 0, dayNumber: 1 },
-          ],
-          [],
-        );
-        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
-        return;
-      }
-      route.continue();
-    });
-
-    await openDetailPage(page);
-
-    // ── initial state: 901 in General, 902 in Day 1 ──────────────────────────
-    const generalSection = page.getByTestId("activity-section-general");
-    const day1Section = page.getByTestId("activity-section-day-1");
-
-    await expect(generalSection).toBeVisible({ timeout: 5_000 });
-    await expect(generalSection.getByTestId(`row-activity-${GENERAL_ACTIVITY_ID}`)).toBeVisible();
-    await expect(day1Section).toBeVisible();
-    await expect(day1Section.getByTestId(`row-activity-${DAY1_ANCHOR_ID}`)).toBeVisible();
-
-    // ── open edit for the General activity ───────────────────────────────────
-    await page.getByTestId(`button-edit-activity-${GENERAL_ACTIVITY_ID}`).click();
-
-    // The day-picker `<select>` appears only when hasDaySplit is true (it is).
-    const dayPicker = page.getByTestId(`select-activity-day-${GENERAL_ACTIVITY_ID}`);
-    await expect(dayPicker).toBeVisible({ timeout: 3_000 });
-
-    // Picker starts on the "General" option (empty value).
-    await expect(dayPicker).toHaveValue("");
-
-    // Select Day 1 (option value "1").
-    await dayPicker.selectOption("1");
-
-    // ── save ─────────────────────────────────────────────────────────────────
-    await page.getByTestId(`button-save-activity-${GENERAL_ACTIVITY_ID}`).click();
-
-    // ── post-save state: General section gone, activity now in Day 1 ─────────
-    // React Query invalidates the cache → GET re-fetches → returns updated payload.
-    await expect(generalSection).toBeHidden({ timeout: 10_000 });
-    await expect(day1Section).toBeVisible();
-    await expect(day1Section.getByTestId(`row-activity-${GENERAL_ACTIVITY_ID}`)).toBeVisible({
-      timeout: 10_000,
-    });
-    await expect(day1Section.getByTestId(`row-activity-${DAY1_ANCHOR_ID}`)).toBeVisible();
   });
 });
