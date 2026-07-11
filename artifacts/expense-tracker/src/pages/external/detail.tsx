@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useLocation, useRoute } from "wouter";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useRoute, useSearch } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useGetExternalTrip,
@@ -194,6 +194,21 @@ export default function ExternalTripDetail() {
   const [expenseCurrencyCounts, setExpenseCurrencyCounts] = useState<Record<string, number>>({});
   const [pendingRemoveCurrency, setPendingRemoveCurrency] = useState<string | null>(null);
   const [remapStep, setRemapStep] = useState<"pick" | null>(null);
+
+  // Auto-open the edit-plan dialog when arriving from the list's three-dot
+  // menu deep link (…?edit=plan). Runs once after the trip loads, cleans the
+  // query string, and respects the same owner-only gating as the header
+  // "Edit" button — a non-owner deep link just lands on the plain detail page.
+  const searchString = useSearch();
+  const autoEditHandled = useRef(false);
+  useEffect(() => {
+    if (autoEditHandled.current || !data) return;
+    if (new URLSearchParams(searchString).get("edit") !== "plan") return;
+    autoEditHandled.current = true;
+    setLocation(`/external/trips/${tripId}`, { replace: true });
+    if (data.trip.isOwner) openEditPlan();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, searchString]);
 
   function isRateStringValid(s: string): boolean {
     if (!s.trim()) return false;

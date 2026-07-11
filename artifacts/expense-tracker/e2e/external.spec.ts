@@ -315,4 +315,136 @@ test.describe("External trip: day-split planning and budget bars (web)", () => {
     // The i18n key for "Other" group is t.external.otherGroup
     await expect(page.getByText(otherGroupRe())).toBeVisible();
   });
+
+  // ── list three-dot menu: edit plan ──────────────────────────────────────────
+
+  /** One list-item row matching the ExternalTripListItem contract. */
+  function makeListItem(overrides: { isOwner: boolean; permission: string }) {
+    return {
+      id: TRIP_ID,
+      tripName: "E2E Day-Split Trip",
+      destination: "Bangkok",
+      startDate: "2026-05-01",
+      endDate: "2026-05-03",
+      baseCurrency: "LAK",
+      plannedTotal: 0,
+      actualTotalLak: 0,
+      totalCash: null,
+      cashAmounts: null,
+      creditCardAmounts: null,
+      totalCredit: null,
+      baseRate: null,
+      expenseCount: 0,
+      currencyTotals: [],
+      ...overrides,
+    };
+  }
+
+  /** Same wiring as setupMocks but with a non-empty trips list. */
+  async function setupListMocks(
+    page: Parameters<typeof signInAs>[0],
+    listItem: ReturnType<typeof makeListItem>,
+    detailPayload: ReturnType<typeof makeDetailPayload>,
+  ) {
+    await page.route("**/api/me", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(EXTERNAL_USER),
+      }),
+    );
+    await page.route("**/api/external/trips", (route) => {
+      if (route.request().method() === "GET") {
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify([listItem]),
+        });
+        return;
+      }
+      route.continue();
+    });
+    await page.route(`**/api/external/trips/${TRIP_ID}`, (route) => {
+      if (route.request().method() === "GET") {
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(detailPayload),
+        });
+        return;
+      }
+      route.continue();
+    });
+  }
+
+  test("owner: list three-dot menu offers edit-plan and opens the full edit dialog", async ({
+    page,
+  }) => {
+    const payload = makeDetailPayload([], []);
+    await setupListMocks(
+      page,
+      makeListItem({ isOwner: true, permission: "OWNER" }),
+      payload,
+    );
+
+    await page.goto("/external", { waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId(`card-external-trip-${TRIP_ID}`)).toBeVisible({
+      timeout: 20_000,
+    });
+
+    await page.getByTestId(`btn-trip-menu-${TRIP_ID}`).click();
+    const editItem = page.getByTestId(`btn-edit-trip-${TRIP_ID}`);
+    await expect(editItem).toBeVisible();
+    await expect(editItem).toContainText(t.external.editPlanButton);
+    // Delete stays right below it.
+    await expect(page.getByTestId(`btn-delete-trip-${TRIP_ID}`)).toBeVisible();
+
+    await editItem.click();
+
+    // Lands on the detail page with the SAME full edit-plan dialog open,
+    // seeded from the trip, and the ?edit=plan marker cleaned from the URL.
+    const dialog = page.getByTestId("dialog-edit-plan");
+    await expect(dialog).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId("input-edit-plan-name")).toHaveValue(
+      "E2E Day-Split Trip",
+    );
+    await expect(page).toHaveURL(
+      new RegExp(`/external/trips/${TRIP_ID}(?!.*edit=plan)`),
+    );
+  });
+
+  test("non-owner: no menu on the card and a deep link never opens the edit dialog", async ({
+    page,
+  }) => {
+    const payload = makeDetailPayload([], []);
+    const viewerPayload = {
+      ...payload,
+      trip: { ...payload.trip, isOwner: false, permission: "VIEW" },
+    };
+    await setupListMocks(
+      page,
+      makeListItem({ isOwner: false, permission: "VIEW" }),
+      viewerPayload,
+    );
+
+    await page.goto("/external", { waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId(`card-external-trip-${TRIP_ID}`)).toBeVisible({
+      timeout: 20_000,
+    });
+    // The three-dot menu (edit + delete) is owner-only, same as the detail
+    // page's header Edit button.
+    await expect(page.getByTestId(`btn-trip-menu-${TRIP_ID}`)).toHaveCount(0);
+
+    // Even a hand-typed deep link must not open the edit dialog.
+    await page.goto(`/external/trips/${TRIP_ID}?edit=plan`, {
+      waitUntil: "domcontentloaded",
+    });
+    await expect(page.getByText("E2E Day-Split Trip")).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByTestId("dialog-edit-plan")).toHaveCount(0);
+    await expect(page).toHaveURL(
+      new RegExp(`/external/trips/${TRIP_ID}(?!.*edit=plan)`),
+    );
+  });
 });

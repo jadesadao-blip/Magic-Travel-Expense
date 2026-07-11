@@ -101,6 +101,7 @@ vi.mock("@/hooks/use-toast", () => ({
 vi.mock("wouter", () => ({
   useRoute: () => [true, { id: "42" }],
   useLocation: () => ["/external/trips/42", vi.fn()],
+  useSearch: () => "",
 }));
 
 // invalidateQueries triggers a re-render so the page re-reads the mutable store,

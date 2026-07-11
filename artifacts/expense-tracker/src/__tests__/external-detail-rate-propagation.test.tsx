@@ -126,6 +126,7 @@ vi.mock("@/hooks/use-toast", () => ({
 vi.mock("wouter", () => ({
   useRoute: () => [true, { id: "42" }],
   useLocation: () => ["/external/trips/42", vi.fn()],
+  useSearch: () => "",
 }));
 
 // ── react-query: invalidateQueries triggers a re-render of the page ──────────

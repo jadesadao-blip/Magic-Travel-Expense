@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import {
   useListExternalTrips,
   useDeleteTrip,
   getListExternalTripsQueryKey,
 } from "@workspace/api-client-react";
 import type { ExternalTripListItem } from "@workspace/api-client-react";
-import { Plane, Plus, Calendar, MapPin, MoreVertical, Trash2 } from "lucide-react";
+import { Plane, Plus, Calendar, MapPin, MoreVertical, Pencil, Trash2 } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { getFlagImageUrl, getCountryCodePreview } from "@/constants/destinations";
 import { useQueryClient } from "@tanstack/react-query";
@@ -108,6 +108,7 @@ export default function ExternalTripsList() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const { mutateAsync: deleteTrip, isPending: isDeleting } = useDeleteTrip();
+  const [, setLocation] = useLocation();
 
   const [tripToDelete, setTripToDelete] = useState<ExternalTripListItem | null>(null);
 
@@ -278,6 +279,16 @@ export default function ExternalTripsList() {
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
+                    <DropdownMenuItem
+                      data-testid={`btn-edit-trip-${trip.id}`}
+                      className="gap-2"
+                      onSelect={() =>
+                        setLocation(`/external/trips/${trip.id}?edit=plan`)
+                      }
+                    >
+                      <Pencil className="h-4 w-4" />
+                      {t.external.editPlanButton}
+                    </DropdownMenuItem>
                     <DropdownMenuItem
                       data-testid={`btn-delete-trip-${trip.id}`}
                       className="text-destructive focus:text-destructive gap-2"
