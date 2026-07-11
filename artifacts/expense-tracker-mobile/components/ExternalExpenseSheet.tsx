@@ -704,6 +704,7 @@ export function ExternalExpenseSheet({
                     key={c}
                     style={[s.chip, currency === c && s.chipActive]}
                     onPress={() => applyCurrency(c)}
+                    testID={`external-currency-${c}`}
                   >
                     <Text style={[s.chipText, currency === c && s.chipTextActive]}>
                       {getCurrencySymbol(c)} {c}

@@ -36,3 +36,5 @@ If the SECOND `beforeAll` (sign-in) navigates to `${METRO_ORIGIN}/sign-in` (as i
 Any test body or seed function that calls `apiFetch(page, ...)` (which uses `page.evaluate(() => fetch('/api/...'))`) will throw "Failed to parse URL from /api/trips" when `page` is at `about:blank`. Playwright sets `page` to `about:blank` even when `test.use({ storageState: ... })` is set — the storage state loads at context creation, but no navigation happens automatically.
 
 Fix: add `await page.goto("/", { waitUntil: "domcontentloaded" });` before the FIRST `apiFetch` call in any test body or seeding function. This applies even to PATH B tests (web app) that don't need Metro.
+
+**METRO_PORT is not always 8082:** the expo workflow's start.sh binds Metro to the artifact-assigned `PORT` env (e.g. 8099), while `helpers.ts`/`playwright.config.ts` default to 8082. When running Metro specs manually, check the expo workflow log for `PORT env = '...'` and pass `METRO_PORT=<that port>` or every test skips with "Metro not running".
