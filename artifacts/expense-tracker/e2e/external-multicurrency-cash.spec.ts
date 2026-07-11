@@ -47,6 +47,10 @@ import { t } from "./i18n";
  *     server's clear signal), the detail page drops the cash line + chips,
  *     and the plan-baseline figure falls back to 0 (bar hidden) instead of
  *     keeping a stale kip total
+ *   ✓ unchecking the credit-card toggle in edit-plan sends
+ *     creditCardAmounts: [] (the same clear signal), and the detail page
+ *     drops the credit-limit line, chips and the cash/credit funding split
+ *     instead of keeping a stale credit limit
  */
 
 const EMPLOYEE_EMAIL = "magic.employee@example.com";
@@ -96,6 +100,8 @@ type TripState = {
   exchangeRates: RateRow[];
   cashAmounts: CashRow[] | null;
   totalCash: number | null;
+  creditCardAmounts: CashRow[] | null;
+  totalCredit: number | null;
   expenses: ExpenseRow[];
 };
 
@@ -132,7 +138,8 @@ function makeDetailPayload(state: TripState) {
       exchangeRates: state.exchangeRates,
       effectiveRates: state.exchangeRates,
       cashAmounts: state.cashAmounts,
-      creditCardAmounts: null,
+      creditCardAmounts: state.creditCardAmounts,
+      totalCredit: state.totalCredit,
       totalCash: state.totalCash,
       permission: "OWNER",
       isOwner: true,
@@ -195,6 +202,8 @@ test.describe("External trip: multi-currency cash flow (web)", () => {
       exchangeRates: [],
       cashAmounts: null,
       totalCash: null,
+      creditCardAmounts: null,
+      totalCredit: null,
       expenses: [],
     };
     let lastCreateBody: Record<string, unknown> | null = null;
@@ -235,6 +244,8 @@ test.describe("External trip: multi-currency cash flow (web)", () => {
           cashAmounts: cash && cash.length > 0 ? cash : null,
           totalCash:
             cash && cash.length > 0 ? deriveTotalCashLak(cash, rates) : null,
+          creditCardAmounts: null,
+          totalCredit: null,
           expenses: [],
         };
         route.fulfill({
@@ -297,6 +308,19 @@ test.describe("External trip: multi-currency cash flow (web)", () => {
             state.cashAmounts,
             state.exchangeRates,
           );
+        }
+        if (body.creditCardAmounts !== undefined) {
+          const entries = (body.creditCardAmounts as CashRow[]) ?? [];
+          if (entries.length === 0) {
+            state.creditCardAmounts = null;
+            state.totalCredit = null;
+          } else {
+            state.creditCardAmounts = entries;
+            state.totalCredit = deriveTotalCashLak(
+              entries,
+              state.exchangeRates,
+            );
+          }
         }
         route.fulfill({
           status: 200,
@@ -543,6 +567,8 @@ test.describe("External trip: multi-currency cash flow (web)", () => {
         { currency: "THB", amount: 2000 },
       ],
       totalCash: 7_690_000,
+      creditCardAmounts: null,
+      totalCredit: null,
       expenses: [],
     });
 
@@ -619,5 +645,108 @@ test.describe("External trip: multi-currency cash flow (web)", () => {
     // instead of silently keeping the stale 7,690,000 kip figure.
     await expect(page.getByTestId("text-planned-total")).toHaveText("USD 0");
     await expect(page.getByTestId("budget-bar-overall")).toHaveCount(0);
+  });
+
+  test("unchecking the credit-card toggle PATCHes creditCardAmounts: [] and removes the credit limit + funding split", async ({
+    page,
+  }) => {
+    // Seed a trip that already carries a stored credit-card limit alongside
+    // its cash, the way the server would return it: USD base with cash
+    // (USD 300 → 6,450,000 ₭) and a USD 500 credit limit (→ 10,750,000 ₭).
+    const mocks = await setupMocks(page, {
+      tripName: "E2E Clear Card Trip",
+      destination: null,
+      startDate: "2026-08-01",
+      endDate: "2026-08-05",
+      baseCurrency: "USD",
+      exchangeRates: [{ currency: "USD", rate: USD_RATE }],
+      cashAmounts: [{ currency: "USD", amount: 300 }],
+      totalCash: 6_450_000,
+      creditCardAmounts: [{ currency: "USD", amount: 500 }],
+      totalCredit: 10_750_000,
+      expenses: [],
+    });
+
+    await page.goto(`/external/trips/${TRIP_ID}`, {
+      waitUntil: "domcontentloaded",
+    });
+    await expect(
+      page.locator("h1").filter({ hasText: "E2E Clear Card Trip" }),
+    ).toBeVisible({ timeout: 20_000 });
+
+    // Precondition: the credit-limit line (label + chip + kip figure) and the
+    // cash/credit funding-split card are rendered from the stored limit.
+    await expect(
+      page.getByText(t.external.creditLimitDisplay, { exact: true }),
+    ).toBeVisible();
+    const creditBreakdown = page.getByTestId("text-credit-limit-breakdown");
+    await expect(creditBreakdown).toContainText("USD 500");
+    await expect(page.getByTestId("text-total-credit")).toContainText(
+      "₭10,750,000",
+    );
+    await expect(page.getByTestId("card-funding-split")).toBeVisible();
+
+    // ── Uncheck the credit-card toggle in the edit-plan dialog ──────────────
+    await page.getByTestId("button-edit-trip").click();
+    await expect(page.getByTestId("dialog-edit-chooser")).toBeVisible({
+      timeout: 5_000,
+    });
+    await page.getByTestId("button-edit-plan").click();
+    await expect(page.getByTestId("dialog-edit-plan")).toBeVisible({
+      timeout: 5_000,
+    });
+
+    // The toggle is seeded checked and the limit row carries the stored 500.
+    const cardToggle = page.getByTestId("checkbox-edit-credit-card");
+    await expect(cardToggle).toBeChecked();
+    await expect(page.getByTestId("input-edit-credit-limit")).toHaveValue(
+      "500",
+    );
+
+    await cardToggle.uncheck();
+    // Unchecking hides the limit rows entirely — no blanking needed.
+    await expect(page.getByTestId("input-edit-credit-limit")).toHaveCount(0);
+
+    await page.getByTestId("button-save-plan").click();
+    await expect(page.getByTestId("dialog-edit-plan")).toBeHidden({
+      timeout: 10_000,
+    });
+
+    // The PATCH carries the explicit clear signal — an EMPTY creditCardAmounts
+    // list (the server nulls the stored breakdown and derived kip limit on
+    // []). Nothing else changed, so no other plan fields ride along — in
+    // particular the untouched cash breakdown must NOT be resent.
+    const patch = mocks.lastPatchBody()!;
+    expect(patch.creditCardAmounts).toEqual([]);
+    expect(patch.cashAmounts).toBeUndefined();
+    expect(patch.exchangeRates).toBeUndefined();
+    expect(patch.tripName).toBeUndefined();
+
+    // Mock state mirrors the server contract: both stored fields are nulled,
+    // while the cash side is untouched.
+    expect(mocks.getState().creditCardAmounts).toBeNull();
+    expect(mocks.getState().totalCredit).toBeNull();
+    expect(mocks.getState().cashAmounts).toEqual([
+      { currency: "USD", amount: 300 },
+    ]);
+
+    // Refetched detail: the credit-limit line is gone — no label, no chip,
+    // no stale kip limit — and the funding-split card disappears with it.
+    await expect(
+      page.getByText(t.external.creditLimitDisplay, { exact: true }),
+    ).toBeHidden({ timeout: 10_000 });
+    await expect(page.getByTestId("text-credit-limit-breakdown")).toHaveCount(
+      0,
+    );
+    await expect(page.getByTestId("text-total-credit")).toHaveCount(0);
+    await expect(page.getByTestId("card-funding-split")).toHaveCount(0);
+
+    // The cash line survives untouched.
+    await expect(page.getByTestId("text-total-cash-breakdown")).toContainText(
+      "USD 300",
+    );
+    await expect(page.getByTestId("text-total-cash")).toContainText(
+      "₭6,450,000",
+    );
   });
 });
