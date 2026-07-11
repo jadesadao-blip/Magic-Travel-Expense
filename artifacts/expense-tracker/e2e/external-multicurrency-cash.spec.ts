@@ -43,6 +43,10 @@ import { t } from "./i18n";
  *   ✓ expense modal on a USD-base plan offers USD/LAK/THB in the currency
  *     picker; recording a LAK expense sends currency LAK at rate 1 and the
  *     expense row + totals render in kip
+ *   ✓ blanking EVERY cash row in edit-plan sends cashAmounts: [] (the
+ *     server's clear signal), the detail page drops the cash line + chips,
+ *     and the plan-baseline figure falls back to 0 (bar hidden) instead of
+ *     keeping a stale kip total
  */
 
 const EMPLOYEE_EMAIL = "magic.employee@example.com";
@@ -178,8 +182,11 @@ test.describe("External trip: multi-currency cash flow (web)", () => {
    * POST /expenses appends an expense row — so every GET after a React Query
    * invalidation renders the current state exactly as in production.
    */
-  async function setupMocks(page: Parameters<typeof signInAs>[0]) {
-    let state: TripState = {
+  async function setupMocks(
+    page: Parameters<typeof signInAs>[0],
+    initialState?: TripState,
+  ) {
+    let state: TripState = initialState ?? {
       tripName: "placeholder",
       destination: null,
       startDate: "2026-08-01",
@@ -513,5 +520,104 @@ test.describe("External trip: multi-currency cash flow (web)", () => {
     await expect(page.getByTestId("expense-amount-1")).toContainText(
       "₭50,000",
     );
+  });
+
+  test("clearing every cash row PATCHes cashAmounts: [] and removes the stored cash + baseline fallback", async ({
+    page,
+  }) => {
+    // Seed a trip that already carries a multi-currency cash breakdown, the
+    // way the server would return it: USD base + THB, cash in both, and the
+    // derived kip total (300 × 21,500 + 2,000 × 620 = 7,690,000).
+    const mocks = await setupMocks(page, {
+      tripName: "E2E Clear Cash Trip",
+      destination: null,
+      startDate: "2026-08-01",
+      endDate: "2026-08-05",
+      baseCurrency: "USD",
+      exchangeRates: [
+        { currency: "USD", rate: USD_RATE },
+        { currency: "THB", rate: THB_RATE },
+      ],
+      cashAmounts: [
+        { currency: "USD", amount: 300 },
+        { currency: "THB", amount: 2000 },
+      ],
+      totalCash: 7_690_000,
+      expenses: [],
+    });
+
+    await page.goto(`/external/trips/${TRIP_ID}`, {
+      waitUntil: "domcontentloaded",
+    });
+    await expect(
+      page.locator("h1").filter({ hasText: "E2E Clear Cash Trip" }),
+    ).toBeVisible({ timeout: 20_000 });
+
+    // Precondition: the cash line, breakdown chips and kip total are shown,
+    // and — with no activity budgets — the plan baseline IS the cash total
+    // (7,690,000 ₭ = USD 357.67 at the base rate), so the budget bar renders.
+    await expect(
+      page.getByText(t.external.totalCashDisplay, { exact: true }),
+    ).toBeVisible();
+    const breakdown = page.getByTestId("text-total-cash-breakdown");
+    await expect(breakdown).toContainText("USD 300");
+    await expect(breakdown).toContainText("THB 2,000");
+    await expect(page.getByTestId("text-total-cash")).toContainText(
+      "₭7,690,000",
+    );
+    await expect(page.getByTestId("text-planned-total")).toHaveText(
+      "USD 357.67",
+    );
+    await expect(page.getByTestId("budget-bar-overall")).toBeVisible();
+
+    // ── Blank ALL cash rows in the edit-plan dialog ──────────────────────────
+    await page.getByTestId("button-edit-trip").click();
+    await expect(page.getByTestId("dialog-edit-chooser")).toBeVisible({
+      timeout: 5_000,
+    });
+    await page.getByTestId("button-edit-plan").click();
+    await expect(page.getByTestId("dialog-edit-plan")).toBeVisible({
+      timeout: 5_000,
+    });
+
+    // Rows are seeded from the stored breakdown; blank them both.
+    await expect(page.getByTestId("input-edit-total-cash")).toHaveValue("300");
+    await expect(page.getByTestId("input-edit-total-cash-THB")).toHaveValue(
+      /^2,?000$/,
+    );
+    await page.getByTestId("input-edit-total-cash").fill("");
+    await page.getByTestId("input-edit-total-cash-THB").fill("");
+
+    await page.getByTestId("button-save-plan").click();
+    await expect(page.getByTestId("dialog-edit-plan")).toBeHidden({
+      timeout: 10_000,
+    });
+
+    // The PATCH carries the explicit clear signal — an EMPTY cashAmounts list
+    // (the server nulls both the breakdown and the derived kip total on []).
+    // Nothing else changed, so no other plan fields ride along.
+    const patch = mocks.lastPatchBody()!;
+    expect(patch.cashAmounts).toEqual([]);
+    expect(patch.exchangeRates).toBeUndefined();
+    expect(patch.totalCash).toBeUndefined();
+    expect(patch.tripName).toBeUndefined();
+
+    // Mock state mirrors the server contract: both stored fields are nulled.
+    expect(mocks.getState().cashAmounts).toBeNull();
+    expect(mocks.getState().totalCash).toBeNull();
+
+    // Refetched detail: the whole cash line is gone — no label, no chips, no
+    // stale kip total left behind.
+    await expect(
+      page.getByText(t.external.totalCashDisplay, { exact: true }),
+    ).toBeHidden({ timeout: 10_000 });
+    await expect(page.getByTestId("text-total-cash-breakdown")).toHaveCount(0);
+    await expect(page.getByTestId("text-total-cash")).toHaveCount(0);
+
+    // Plan-baseline fallback: with the cash cleared (and no activity budgets)
+    // the baseline drops to 0 — shown as USD 0, with the budget bar hidden —
+    // instead of silently keeping the stale 7,690,000 kip figure.
+    await expect(page.getByTestId("text-planned-total")).toHaveText("USD 0");
+    await expect(page.getByTestId("budget-bar-overall")).toHaveCount(0);
   });
 });
