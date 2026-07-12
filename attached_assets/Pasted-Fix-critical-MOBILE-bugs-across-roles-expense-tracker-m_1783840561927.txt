@@ -1,0 +1,47 @@
+Fix critical MOBILE bugs across roles (expense-tracker-mobile).
+
+━━━ 1. 404 PAGE NOT FOUND (President & Employee) ━━━
+President and Employee users hit "404 Page Not Found — 
+Did you forget to add the page to the router?" when 
+navigating via the bottom tabs.
+- The bottom-tab routes point to screens that don't exist 
+  in Expo Router. Find WHICH tab(s)/route(s) 404 and add 
+  the missing screen files / register the routes.
+- Every bottom tab for EVERY role must open a real working 
+  screen — no 404 anywhere.
+- Test each role (Employee, President, Finance, Admin, 
+  Super Admin): tap EVERY tab → confirm no 404.
+
+━━━ 2. PROFILE + LOG OUT missing (Finance & others) ━━━
+Finance (and any role missing it) has NO profile manager 
+and NO way to log out.
+- Add a Settings/Profile screen reachable from the tab bar 
+  (or header avatar) for ALL roles, with:
+  • Profile info (name, avatar upload/edit)
+  • Language toggle
+  • A clear LOG OUT button → signs out → returns to 
+    sign-in screen.
+- EVERY role must be able to log out from mobile.
+
+━━━ 3. EXTERNAL USER mobile — bring to parity with web ━━━
+The external simplifications/redesign were done on WEB but 
+the MOBILE external screens are unchanged. Apply the same 
+to mobile:
+- Simplified create-trip (basics + total cash brought)
+- Activity/Expense modal: day, time slot (ເຊົ້າ/ສວຍ/ກາງຄືນ), 
+  type chips, details, amount, photo upload — NO scan 
+  receipt / activity dropdown / remark / exchange-rate 
+  field
+- Day sections + time-slot sub-sections with icons
+- Expense summary: tags, colored amount, recorded-by, day 
+  subtotal in the trip's currency
+- i18n type tags (EN/Lao), amount thousand separators, 
+  destination currency + default rates
+
+VERIFY on mobile per role: no 404 on any tab, everyone can 
+reach Profile + Log out, and external users see the updated 
+screens.
+
+Report: which routes were missing (404 cause), what you 
+added for profile/logout, and the external mobile parity 
+changes.
