@@ -222,4 +222,42 @@ describe("buildTripExcel — AIDC plan / certificate sheets", () => {
 
     expect(findRowByContent(ws, "ບໍ່ມີລາຍການທີ່ບໍ່ມີໃບບິນ")).not.toBeNull();
   });
+
+  it("names a Lao-capable font on every bold/italic cell so Lao emphasis matches the PDF", async () => {
+    state.model = makeModel({
+      noBillExpenses: [
+        {
+          date: "2026-02-03",
+          description: "Taxi (no receipt)",
+          categoryName: null,
+          amountPaid: 1_000_000,
+          currency: "LAK",
+          amountLak: 1_000_000,
+          isNoBill: true,
+          remark: "Driver",
+        },
+      ],
+    });
+
+    const buf = await buildTripExcel(1);
+    const wb = await loadWorkbook(buf);
+
+    for (const sheetName of [PLAN_SHEET, CERT_SHEET]) {
+      const ws = wb.getWorksheet(sheetName)!;
+      let styledCells = 0;
+      ws.eachRow((row) => {
+        row.eachCell({ includeEmpty: false }, (cell) => {
+          const f = cell.font;
+          if (f && (f.bold || f.italic)) {
+            styledCells++;
+            expect(f.name, `${sheetName} row ${row.number} cell ${cell.address}`).toBe(
+              "Noto Sans Lao",
+            );
+          }
+        });
+      });
+      // Sanity: each sheet actually has bold Lao headings to check.
+      expect(styledCells).toBeGreaterThan(0);
+    }
+  });
 });

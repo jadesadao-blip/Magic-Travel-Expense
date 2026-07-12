@@ -16,6 +16,13 @@ export interface BatchExcelFilters {
   to?: string;
 }
 
+// Lao-capable font named on every styled (bold/italic/colored) cell so Lao
+// headings and labels keep true bold emphasis in spreadsheet viewers, matching
+// the PDF export's embedded Noto Sans Lao Bold. Noto Sans Lao also covers
+// Basic Latin, so English text renders unchanged. Viewers without the font
+// installed substitute a Lao-capable fallback while preserving the bold flag.
+const LAO_FONT = "Noto Sans Lao";
+
 function fmt(n: number | null | undefined): number {
   return Math.round((n ?? 0) * 100) / 100;
 }
@@ -28,7 +35,7 @@ function fmtDate(d: string | Date | null | undefined): string {
 
 function headerStyle(worksheet: ExcelJS.Worksheet, row: ExcelJS.Row): void {
   row.eachCell((cell) => {
-    cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    cell.font = { name: LAO_FONT, bold: true, color: { argb: "FFFFFFFF" } };
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF2E3859" } };
     cell.alignment = { horizontal: "center", vertical: "middle" };
     cell.border = {
@@ -127,7 +134,7 @@ function addCompanyHeader(
     ws.mergeCells(row.number, 1, row.number, lastCol);
     const cell = row.getCell(1);
     cell.alignment = align;
-    if (bold) cell.font = { bold: true };
+    if (bold) cell.font = { name: LAO_FONT, bold: true };
   };
 
   merged("ສາທາລະນະລັດ ປະຊາທິປະໄຕ ປະຊາຊົນລາວ", center, true);
@@ -149,7 +156,7 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
   // Project / task lines
   const projRow = ws.addRow([`ໂຄງການ: ${projectCode || "-"}`]);
   ws.mergeCells(projRow.number, 1, projRow.number, LAST_COL);
-  projRow.getCell(1).font = { bold: true };
+  projRow.getCell(1).font = { name: LAO_FONT, bold: true };
 
   const taskRow = ws.addRow([
     `ໜ້າວຽກ: ເດີນທາງ${destination || "-"} ໃນວັນທີ ${fmtDate(trip.startDate)} – ${fmtDate(trip.endDate)}`,
@@ -159,7 +166,7 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
   const titleRow = ws.addRow(["ແຜນງົບປະມານ ແລະ ສະສາງ"]);
   ws.mergeCells(titleRow.number, 1, titleRow.number, LAST_COL);
   titleRow.getCell(1).alignment = { horizontal: "center" };
-  titleRow.getCell(1).font = { bold: true, size: 13 };
+  titleRow.getCell(1).font = { name: LAO_FONT, bold: true, size: 13 };
   ws.addRow([]);
 
   // ── Two-row table header ────────────────────────────────────────────────────
@@ -174,7 +181,7 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
   ws.mergeCells(t, 12, t + 1, 12); // note
   for (const row of [top, sub]) {
     row.eachCell((cell) => {
-      cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+      cell.font = { name: LAO_FONT, bold: true, color: { argb: "FFFFFFFF" } };
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF2E3859" } };
       cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
       cell.border = THIN;
@@ -240,9 +247,9 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
       row.getCell(c).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE8EBF5" } };
       row.getCell(c).border = THIN;
     }
-    row.getCell(1).font = { bold: true };
+    row.getCell(1).font = { name: LAO_FONT, bold: true };
     row.getCell(1).alignment = { horizontal: "center" };
-    row.getCell(2).font = { bold: true };
+    row.getCell(2).font = { name: LAO_FONT, bold: true };
   };
 
   const getSection = (i: number) => sections.find((s) => s.index === i);
@@ -308,7 +315,7 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
     "",
   ]);
   totalRow.eachCell((cell, c) => {
-    cell.font = { bold: true };
+    cell.font = { name: LAO_FONT, bold: true };
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD7DCEC" } };
     cell.border = THIN;
     if (c === 3 || c === 6 || c === 9) cell.numFmt = LAK_FMT;
@@ -319,8 +326,8 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
   ws.addRow([]);
   const rr = ws.addRow(["VI", "ເງິນແຮ (ສົ່ງຄືນ / ເງິນບໍ່ພໍ)"]);
   ws.mergeCells(rr.number, 2, rr.number, LAST_COL);
-  rr.getCell(1).font = { bold: true };
-  rr.getCell(2).font = { bold: true };
+  rr.getCell(1).font = { name: LAO_FONT, bold: true };
+  rr.getCell(2).font = { name: LAO_FONT, bold: true };
 
   if (reserveRemaining) {
     const isShortfall = reserveRemaining.remainingLak < 0;
@@ -334,7 +341,7 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
     ];
     for (const [label, value] of reserveRows) {
       const r = ws.addRow(["", label, value]);
-      r.getCell(2).font = { bold: true };
+      r.getCell(2).font = { name: LAO_FONT, bold: true };
       r.getCell(3).numFmt = LAK_FMT;
     }
   } else {
@@ -349,7 +356,7 @@ function buildPlanSheet(wb: ExcelJS.Workbook, model: TripReportModel): void {
   sig.getCell(1).alignment = { horizontal: "center" };
   sig.getCell(5).alignment = { horizontal: "center" };
   sig.getCell(9).alignment = { horizontal: "center" };
-  sig.font = { bold: true };
+  sig.font = { name: LAO_FONT, bold: true };
 
   // ── Column widths ───────────────────────────────────────────────────────────
   ws.getColumn(1).width = 14;
@@ -369,7 +376,7 @@ function buildCertificateSheet(wb: ExcelJS.Workbook, model: TripReportModel): vo
   const titleRow = ws.addRow(["ໃບຢັ້ງຢືນການຈ່າຍເງິນທີ່ບໍ່ມີໃບບິນ"]);
   ws.mergeCells(titleRow.number, 1, titleRow.number, LAST_COL);
   titleRow.getCell(1).alignment = { horizontal: "center" };
-  titleRow.getCell(1).font = { bold: true, size: 13 };
+  titleRow.getCell(1).font = { name: LAO_FONT, bold: true, size: 13 };
   ws.addRow([]);
 
   const head = ws.addRow(["ລ/ດ", "ລາຍການ", "ພາກສ່ວນ/ຕຳແໜ່ງ", "LAK", fcy, "USD", "ໝາຍເຫດ"]);
@@ -407,7 +414,7 @@ function buildCertificateSheet(wb: ExcelJS.Workbook, model: TripReportModel): vo
     "",
   ]);
   totalRow.eachCell((cell, c) => {
-    cell.font = { bold: true };
+    cell.font = { name: LAO_FONT, bold: true };
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD7DCEC" } };
     cell.border = THIN;
     if (c === 4) cell.numFmt = LAK_FMT;
@@ -416,7 +423,7 @@ function buildCertificateSheet(wb: ExcelJS.Workbook, model: TripReportModel): vo
 
   const wordsRow = ws.addRow([`ຂຽນເປັນໂຕໜັງສື: ${lakInWords(totalLak)}`]);
   ws.mergeCells(wordsRow.number, 1, wordsRow.number, LAST_COL);
-  wordsRow.getCell(1).font = { italic: true };
+  wordsRow.getCell(1).font = { name: LAO_FONT, italic: true };
 
   ws.addRow([]);
   ws.addRow([]);
@@ -424,7 +431,7 @@ function buildCertificateSheet(wb: ExcelJS.Workbook, model: TripReportModel): vo
   sig.getCell(1).alignment = { horizontal: "center" };
   sig.getCell(3).alignment = { horizontal: "center" };
   sig.getCell(6).alignment = { horizontal: "center" };
-  sig.font = { bold: true };
+  sig.font = { name: LAO_FONT, bold: true };
 
   ws.getColumn(1).width = 6;
   ws.getColumn(2).width = 34;
@@ -502,7 +509,7 @@ export async function buildBatchExcel(filters: BatchExcelFilters = {}): Promise<
     sr.getCell(9).numFmt = "#,##0";
     sr.getCell(10).numFmt = "#,##0";
     if (balance < 0) {
-      sr.getCell(10).font = { color: { argb: "FFCC0000" } };
+      sr.getCell(10).font = { name: LAO_FONT, color: { argb: "FFCC0000" } };
     }
 
     // Per-trip expenses sheet — name capped at 31 chars (Excel limit)
@@ -526,7 +533,7 @@ export async function buildBatchExcel(filters: BatchExcelFilters = {}): Promise<
     ];
     for (const [label, value] of tripInfoRows) {
       const row = wsTrip.addRow([label, value]);
-      row.getCell(1).font = { bold: true };
+      row.getCell(1).font = { name: LAO_FONT, bold: true };
       row.getCell(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF0F2F8" } };
       row.getCell(2).numFmt = typeof value === "number" ? "#,##0" : "@";
     }
@@ -560,7 +567,7 @@ export async function buildBatchExcel(filters: BatchExcelFilters = {}): Promise<
       r.getCell(6).numFmt = "#,##0.00";
       r.getCell(7).numFmt = "#,##0";
       if (exp.budgetAmount != null) r.getCell(8).numFmt = "#,##0";
-      if (exp.isNoBill) r.getCell(9).font = { color: { argb: "FFCC6600" } };
+      if (exp.isNoBill) r.getCell(9).font = { name: LAO_FONT, color: { argb: "FFCC6600" } };
     }
 
     autoFitColumns(wsTrip);
