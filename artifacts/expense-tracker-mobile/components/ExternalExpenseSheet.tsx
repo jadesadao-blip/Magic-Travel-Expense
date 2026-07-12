@@ -488,10 +488,16 @@ export function ExternalExpenseSheet({
       exchangeRate: rate,
       remark: description.trim() || null,
       attachments: attachments.map((a) => a.attachment),
-      // Only send CREDIT_CARD while the plan still has a card; otherwise send
-      // an explicit CASH so an edit on a plan whose card was removed heals the
-      // expense back to cash instead of leaving a stale CREDIT_CARD row.
-      paymentMethod: hasCreditCard ? paymentMethod : ("CASH" as const),
+      // Only send CREDIT_CARD while the plan still has a card. When the plan
+      // has no card, creates omit the field entirely (the pinned card-less
+      // form shape); edits still send an explicit CASH so an edit on a plan
+      // whose card was removed heals the expense back to cash instead of
+      // leaving a stale CREDIT_CARD row.
+      ...(hasCreditCard
+        ? { paymentMethod }
+        : isEdit
+          ? { paymentMethod: "CASH" as const }
+          : {}),
     };
 
     try {
