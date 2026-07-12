@@ -82,6 +82,7 @@ interface MockState {
   created: boolean;
   createBody: Record<string, unknown> | null;
   totalCash: number | null;
+  cashAmounts: { currency: string; amount: number }[] | null;
   creditCardAmounts: { currency: string; amount: number }[] | null;
   totalCredit: number | null;
   expenses: MockExpense[];
@@ -107,7 +108,7 @@ function buildDetailResponse(state: MockState) {
       exchangeRates: [{ currency: BASE_CURRENCY, rate: RATE }],
       effectiveRates: [{ currency: BASE_CURRENCY, rate: RATE }],
       totalCash: state.totalCash,
-      cashAmounts: null,
+      cashAmounts: state.cashAmounts,
       creditCardAmounts: state.creditCardAmounts,
       totalCredit: state.totalCredit,
       ownerId: 1,
@@ -151,6 +152,7 @@ async function installMocks(page: Page): Promise<MockState> {
     created: false,
     createBody: null,
     totalCash: null,
+    cashAmounts: null,
     creditCardAmounts: null,
     totalCredit: null,
     expenses: [],
@@ -174,19 +176,20 @@ async function installMocks(page: Page): Promise<MockState> {
       const body = route.request().postDataJSON() as Record<string, unknown>;
       state.created = true;
       state.createBody = body;
-      // The create form sends the per-currency cash breakdown; the server
-      // derives the stored kip total from it (Σ amount × its rate).
+      // The create form sends ONLY the per-currency cash breakdown (the
+      // legacy single `totalCash` figure is never sent since the
+      // cash-breakdown change); the server stores the rows and derives the
+      // kip total from them (Σ amount × its rate).
       const cashRows =
         (body.cashAmounts as { currency: string; amount: number }[]) ?? null;
-      state.totalCash =
-        (body.totalCash as number | undefined) ??
-        (cashRows && cashRows.length > 0
-          ? cashRows.reduce(
-              (sum, r) =>
-                sum + r.amount * (r.currency === BASE_CURRENCY ? RATE : 1),
-              0,
-            )
-          : null);
+      state.cashAmounts = cashRows && cashRows.length > 0 ? cashRows : null;
+      state.totalCash = state.cashAmounts
+        ? state.cashAmounts.reduce(
+            (sum, r) =>
+              sum + r.amount * (r.currency === BASE_CURRENCY ? RATE : 1),
+            0,
+          )
+        : null;
       state.creditCardAmounts =
         (body.creditCardAmounts as { currency: string; amount: number }[]) ??
         null;
@@ -322,6 +325,8 @@ describeMetroOnly("External credit card — mobile", () => {
     expect(state.createBody?.cashAmounts).toEqual([
       { currency: BASE_CURRENCY, amount: CASH_USD },
     ]);
+    // The legacy single-figure key must never come back.
+    expect(state.createBody).not.toHaveProperty("totalCash");
     expect(state.createBody?.creditCardAmounts).toEqual([
       { currency: BASE_CURRENCY, amount: CREDIT_LIMIT_USD },
     ]);

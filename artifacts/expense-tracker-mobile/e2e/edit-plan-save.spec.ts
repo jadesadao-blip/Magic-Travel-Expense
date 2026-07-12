@@ -202,9 +202,14 @@ async function openDetail(page: Page) {
 }
 
 async function openEditDialog(page: Page) {
-  const editBtn = page.getByTestId("external-edit-plan-btn");
+  // The detail header's Edit button opens a chooser menu; "Edit plan info"
+  // inside it opens the edit-plan dialog.
+  const editBtn = page.getByTestId("external-edit-btn");
   await expect(editBtn).toBeVisible({ timeout: 10_000 });
   await editBtn.click();
+  const editPlanItem = page.getByTestId("external-chooser-edit-plan");
+  await expect(editPlanItem).toBeVisible({ timeout: 5_000 });
+  await editPlanItem.click();
   await expect(page.getByTestId("external-edit-plan-name")).toBeVisible({
     timeout: 5_000,
   });
