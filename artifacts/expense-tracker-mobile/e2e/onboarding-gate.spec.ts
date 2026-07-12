@@ -188,6 +188,18 @@ describeMetroOnly(
       await setStatus("PENDING");
       await openApp(page);
 
+      // Step 1: the account-type choice renders first (mirrors the web
+      // onboarding). Both options must be offered to a self-signup.
+      await expect(
+        page.getByText(t.onboarding.accountTypeTitle).first(),
+      ).toBeVisible({ timeout: 20_000 });
+      await expect(
+        page.getByTestId("onboarding-choose-external"),
+      ).toBeVisible({ timeout: 10_000 });
+
+      // Choosing Employee advances to the profile form.
+      await page.getByTestId("onboarding-choose-employee").click();
+
       // Title confirms the gate (not the tabs, not the pending screen) shows.
       await expect(page.getByText(t.onboarding.title).first()).toBeVisible({
         timeout: 20_000,
@@ -213,6 +225,12 @@ describeMetroOnly(
       await resetToIncompleteProfile();
       await setStatus("PENDING");
       await openApp(page);
+
+      // Step 1: pick the Employee account type to reach the profile form.
+      await expect(
+        page.getByTestId("onboarding-choose-employee"),
+      ).toBeVisible({ timeout: 20_000 });
+      await page.getByTestId("onboarding-choose-employee").click();
 
       const nameInput = page.getByTestId("onboarding-fullname-input");
       await expect(nameInput).toBeVisible({ timeout: 20_000 });

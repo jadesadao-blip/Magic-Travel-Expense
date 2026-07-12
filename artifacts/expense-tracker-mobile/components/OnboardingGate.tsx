@@ -32,6 +32,15 @@ import { showAlert } from "@/utils/alert";
 const ONBOARDING_PLACEHOLDER = "ຜູ້ໃຊ້ໃໝ່";
 
 /**
+ * Department marker for external/personal accounts. Must stay in sync with
+ * EXTERNAL_DEPT in the API server (constants/external.ts) and the web
+ * onboarding page (`artifacts/expense-tracker/src/pages/onboarding.tsx`).
+ */
+const EXTERNAL_DEPT = "ບຸກຄົນພາຍນອກ";
+
+type AccountType = "EMPLOYEE" | "EXTERNAL";
+
+/**
  * Mirrors the web `needsOnboarding` (App.tsx): a user must supply a real name,
  * and — unless they are the President, who sits above all departments — a
  * department, before they can use the app.
@@ -64,26 +73,34 @@ export default function OnboardingGate() {
   const { data: user } = useGetCurrentUser();
   const { mutateAsync: updateUser, isPending } = useUpdateCurrentUser();
 
+  const [accountType, setAccountType] = useState<AccountType | null>(null);
   const [fullName, setFullName] = useState("");
   const [department, setDepartment] = useState("");
 
+  // The President sits above all departments, so they are never asked to
+  // pick one — providing a name is enough to complete onboarding. They also
+  // skip the account-type choice: a President is always an employee.
   const isPresident = user?.role === "PRESIDENT";
 
   useEffect(() => {
     if (user) {
       setFullName(user.fullName === ONBOARDING_PLACEHOLDER ? "" : (user.fullName ?? ""));
-      setDepartment(user.department ?? "");
+      setDepartment(user.department && user.department !== EXTERNAL_DEPT ? user.department : "");
     }
   }, [user]);
 
-  const canSave = fullName.trim().length > 0 && (isPresident || !!department);
+  const effectiveType: AccountType | null = isPresident ? "EMPLOYEE" : accountType;
+  const isExternalChoice = effectiveType === "EXTERNAL";
+
+  const canSave =
+    fullName.trim().length > 0 && (isPresident || isExternalChoice || !!department);
 
   const handleSave = async () => {
     if (!fullName.trim()) {
       showAlert(strings.nameRequired);
       return;
     }
-    if (!isPresident && !department) {
+    if (!isPresident && !isExternalChoice && !department) {
       showAlert(strings.departmentRequired);
       return;
     }
@@ -91,7 +108,9 @@ export default function OnboardingGate() {
       const updated = await updateUser({
         data: isPresident
           ? { fullName: fullName.trim() }
-          : { fullName: fullName.trim(), department },
+          : isExternalChoice
+            ? { fullName: fullName.trim(), department: EXTERNAL_DEPT }
+            : { fullName: fullName.trim(), department },
       });
       queryClient.setQueryData(getGetCurrentUserQueryKey(), updated);
       queryClient.invalidateQueries({ queryKey: getGetCurrentUserQueryKey() });
@@ -113,6 +132,54 @@ export default function OnboardingGate() {
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const s = styles(colors);
 
+  // Step 1: account-type choice (skipped for the President).
+  if (effectiveType === null) {
+    return (
+      <View style={s.container}>
+        <ScrollView
+          contentContainerStyle={[s.content, { paddingTop: topPad + 40, paddingBottom: insets.bottom + 40 }]}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={s.iconWrap}>
+            <Feather name="user-check" size={28} color={colors.primary} />
+          </View>
+          <Text style={s.title}>{strings.accountTypeTitle}</Text>
+          <Text style={s.subtitle}>{strings.accountTypeSubtitle}</Text>
+
+          <Pressable
+            style={({ pressed }) => [s.choiceCard, pressed && { opacity: 0.85 }]}
+            onPress={() => setAccountType("EMPLOYEE")}
+            testID="onboarding-choose-employee"
+          >
+            <View style={[s.choiceIconWrap, { backgroundColor: `${colors.primary}1A` }]}>
+              <Feather name="briefcase" size={20} color={colors.primary} />
+            </View>
+            <View style={s.choiceTextWrap}>
+              <Text style={s.choiceTitle}>{strings.employeeOption}</Text>
+              <Text style={s.choiceDesc}>{strings.employeeOptionDesc}</Text>
+            </View>
+            <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
+          </Pressable>
+
+          <Pressable
+            style={({ pressed }) => [s.choiceCard, pressed && { opacity: 0.85 }]}
+            onPress={() => setAccountType("EXTERNAL")}
+            testID="onboarding-choose-external"
+          >
+            <View style={[s.choiceIconWrap, { backgroundColor: "#F59E0B1A" }]}>
+              <Feather name="user" size={20} color="#F59E0B" />
+            </View>
+            <View style={s.choiceTextWrap}>
+              <Text style={s.choiceTitle}>{strings.externalOption}</Text>
+              <Text style={s.choiceDesc}>{strings.externalOptionDesc}</Text>
+            </View>
+            <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
+          </Pressable>
+        </ScrollView>
+      </View>
+    );
+  }
+
   return (
     <KeyboardAvoidingView
       style={s.container}
@@ -130,6 +197,23 @@ export default function OnboardingGate() {
         <Text style={s.subtitle}>{strings.subtitle}</Text>
 
         <View style={s.card}>
+          {!isPresident && (
+            <Pressable
+              style={({ pressed }) => [s.backBtn, pressed && { opacity: 0.7 }]}
+              onPress={() => setAccountType(null)}
+              testID="onboarding-back"
+            >
+              <Feather name="chevron-left" size={14} color={colors.mutedForeground} />
+              <Text style={s.backBtnText}>
+                {strings.backToAccountType}
+                {" — "}
+                <Text style={s.backBtnTypeText}>
+                  {isExternalChoice ? strings.externalOption : strings.employeeOption}
+                </Text>
+              </Text>
+            </Pressable>
+          )}
+
           <Text style={s.fieldLabel}>{strings.fullNameLabel}</Text>
           <TextInput
             style={s.input}
@@ -140,7 +224,7 @@ export default function OnboardingGate() {
             testID="onboarding-fullname-input"
           />
 
-          {!isPresident && (
+          {!isPresident && !isExternalChoice && (
             <>
               <View style={{ height: 14 }} />
               <Text style={s.fieldLabel}>{strings.departmentLabel}</Text>
@@ -211,6 +295,58 @@ function styles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>
       borderWidth: 1,
       borderColor: colors.border,
       padding: 20,
+    },
+    choiceCard: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 14,
+      backgroundColor: colors.card,
+      borderRadius: colors.radiusCard,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 18,
+      marginBottom: 12,
+    },
+    choiceIconWrap: {
+      width: 44,
+      height: 44,
+      borderRadius: 12,
+      alignItems: "center",
+      justifyContent: "center",
+      flexShrink: 0,
+    },
+    choiceTextWrap: {
+      flex: 1,
+      minWidth: 0,
+    },
+    choiceTitle: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 14,
+      color: colors.foreground,
+    },
+    choiceDesc: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      marginTop: 2,
+      lineHeight: 18,
+    },
+    backBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      marginBottom: 16,
+      alignSelf: "flex-start",
+    },
+    backBtnText: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+    },
+    backBtnTypeText: {
+      fontFamily: "NotoSansLao_700Bold",
+      fontSize: 12,
+      color: colors.foreground,
     },
     fieldLabel: {
       fontFamily: "NotoSansLao_700Bold",
