@@ -82,7 +82,7 @@ async function setupMocks(
         body: JSON.stringify({ id: 99999 }),
       });
     }
-    route.continue();
+    return route.continue();
   });
 
   const rates =

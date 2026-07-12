@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import * as path from "path";
 import * as os from "os";
 import { signInAs } from "./session";
@@ -62,7 +62,7 @@ const STORAGE_STATE_PATH = path.join(
  * all subsequent spinner/timestamp assertions to that container so we don't
  * accidentally match unrelated SVGs or spans elsewhere on the page.
  */
-function getHeadingContainer(page: Parameters<typeof test.use>[0] extends { page: infer P } ? P : never) {
+function getHeadingContainer(page: Page) {
   return page
     .getByRole("heading", { name: t.tripsList.title, level: 1 })
     .locator("xpath=..");

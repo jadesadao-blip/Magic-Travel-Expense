@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import * as path from "path";
 import * as os from "os";
 import { signInAs } from "./session";
@@ -56,7 +56,7 @@ const PNG_1X1 = Buffer.from(
  * no-receipt expense, and return the trip ID and the resolved expense objects.
  * Sign-in is already handled by the shared storageState from beforeAll.
  */
-async function setupTripWithExpenses(page: Parameters<Parameters<typeof test>[1]>[0]) {
+async function setupTripWithExpenses(page: Page) {
   // Ensure the employee profile is complete so the app does not redirect to
   // /onboarding before reaching the trip page.  Idempotent.
   await apiFetch(page, "PATCH", "/me", { department: "Finance" });
