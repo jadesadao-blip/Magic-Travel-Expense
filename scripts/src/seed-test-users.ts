@@ -18,6 +18,7 @@
 
 import { createClerkClient } from "@clerk/backend";
 import { db, usersTable } from "@workspace/db";
+import { EXTERNAL_DEPT } from "@workspace/external";
 import { eq } from "drizzle-orm";
 
 const clerk = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY! });
@@ -62,7 +63,7 @@ const TEST_USERS = [
     firstName: "ທົດສອບ",
     lastName: "ພາຍນອກ",
     role: "EMPLOYEE" as const,
-    department: "ບຸກຄົນພາຍນອກ",
+    department: EXTERNAL_DEPT,
   },
   {
     // Dedicated user for the mobile pending-approval-gate e2e spec. Seeded with

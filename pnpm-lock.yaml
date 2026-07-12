@@ -112,6 +112,9 @@ importers:
       '@workspace/db':
         specifier: workspace:*
         version: link:../../lib/db
+      '@workspace/external':
+        specifier: workspace:*
+        version: link:../../lib/external
       '@workspace/integrations-gemini-ai':
         specifier: workspace:*
         version: link:../../lib/integrations-gemini-ai
@@ -381,6 +384,9 @@ importers:
       '@workspace/dates':
         specifier: workspace:*
         version: link:../../lib/dates
+      '@workspace/external':
+        specifier: workspace:*
+        version: link:../../lib/external
       '@workspace/perdiem-rules':
         specifier: workspace:*
         version: link:../../lib/perdiem-rules
@@ -949,6 +955,12 @@ importers:
         specifier: ^0.31.10
         version: 0.31.10
 
+  lib/external:
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 25.6.2
+
   lib/integrations-gemini-ai:
     dependencies:
       '@google/genai':
@@ -985,6 +997,9 @@ importers:
       '@workspace/db':
         specifier: workspace:*
         version: link:../lib/db
+      '@workspace/external':
+        specifier: workspace:*
+        version: link:../lib/external
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.2(@types/pg@8.20.0)(pg@8.20.0)

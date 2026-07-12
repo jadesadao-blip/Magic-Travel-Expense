@@ -71,6 +71,7 @@
     "@workspace/budget": "workspace:*",
     "@workspace/currency": "workspace:*",
     "@workspace/dates": "workspace:*",
+    "@workspace/external": "workspace:*",
     "@workspace/perdiem-rules": "workspace:*",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",

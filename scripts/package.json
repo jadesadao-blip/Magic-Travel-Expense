@@ -28,6 +28,7 @@
     "@clerk/backend": "^1.33.1",
     "@workspace/api-server": "workspace:*",
     "@workspace/db": "workspace:*",
+    "@workspace/external": "workspace:*",
     "drizzle-orm": "catalog:"
   },
   "devDependencies": {

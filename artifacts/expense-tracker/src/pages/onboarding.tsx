@@ -19,6 +19,9 @@ import {
 } from "@/components/ui/select";
 import { BadgeCheck, Briefcase, UserRound, ChevronLeft, ChevronRight } from "lucide-react";
 import { useI18n } from "@/i18n";
+// Department marker for external/personal accounts — shared with the API
+// server and admin/users.tsx via @workspace/external so it can never drift.
+import { EXTERNAL_DEPT } from "@workspace/external";
 
 const DEPARTMENTS = [
   { value: "President Assistant", label: "President Assistant" },
@@ -34,10 +37,6 @@ const DEPARTMENTS = [
   { value: "Legal", label: "Legal" },
   { value: "Digital studio", label: "Digital studio" },
 ];
-
-// Department marker for external/personal accounts. Must stay in sync with
-// EXTERNAL_DEPT in the API server (constants/external.ts) and admin/users.tsx.
-const EXTERNAL_DEPT = "ບຸກຄົນພາຍນອກ";
 
 type AccountType = "EMPLOYEE" | "EXTERNAL";
 

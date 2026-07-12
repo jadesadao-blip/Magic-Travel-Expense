@@ -27,6 +27,9 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
+// Special department value for non-employee outsiders; they carry no employee
+// level. Shared with onboarding.tsx and the API server via @workspace/external.
+import { EXTERNAL_DEPT } from "@workspace/external";
 
 interface EmployeeLevel {
   id: number;
@@ -186,9 +189,6 @@ const DEPARTMENTS = [
   { value: "Legal", label: "Legal" },
   { value: "Digital studio", label: "Digital studio" },
 ];
-
-// Special department value for non-employee outsiders; they carry no employee level.
-const EXTERNAL_DEPT = "ບຸກຄົນພາຍນອກ";
 
 const EMPTY_CREATE = { fullName: "", firstName: "", lastName: "", nickName: "", gender: "UNSPECIFIED" as Gender, email: "", password: "", role: "EMPLOYEE" as AssignableRole, employeeLevelId: null as number | null, department: "" };
 
