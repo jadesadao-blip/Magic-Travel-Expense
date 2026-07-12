@@ -24,7 +24,7 @@ regressions:
   `text-total-cash` never renders.
 
 **Why:** these specs were verified stale by isolated runs + testid greps after
-a Task-#130 validation run showed 66 failures; the other ~60 were a cascade
+a full e2e validation run showed 66 failures; the other ~60 were a cascade
 (dev server died mid-run → `ERR_CONNECTION_REFUSED`, 0ms failures in unrelated
 specs), likely aggravated by the 2-minute timeouts piling up.
 

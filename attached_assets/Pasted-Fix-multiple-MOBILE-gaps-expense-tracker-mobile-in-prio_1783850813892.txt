@@ -1,0 +1,51 @@
+Fix multiple MOBILE gaps (expense-tracker-mobile), in 
+priority order. ⛔ Don't break working features.
+
+━━━ FIX 1 (CRITICAL / SECURITY): Dev-login must NOT ship 
+to production ━━━
+The sign-in screen has DEV role-login buttons (EMPLOYEE/
+PRESIDENT/FINANCE/ADMIN/SUPER_ADMIN) that let anyone log 
+in as any role with one tap.
+- Gate these behind __DEV__ / a dev-only env flag so they 
+  NEVER appear in a production build.
+- Confirm: in a production build the dev-role panel is 
+  completely gone; in development it still shows.
+
+━━━ FIX 2: Avatar upload (Profile) ━━━
+Profile avatar is currently display-only on mobile.
+- Add photo upload/change for the avatar in BOTH:
+  • internal Settings profile (settings.tsx)
+  • external profile (external/profile.tsx)
+- Tap avatar → pick from camera/gallery → upload → saves 
+  and displays. Reuse the existing image-upload/storage 
+  used for receipts.
+
+━━━ FIX 3: Manual expense split (Employee) ━━━
+The mobile record-expense sheet only supports EQUAL split. 
+Add MANUAL amount-based split like the web:
+- When splitting across travellers, allow entering a 
+  custom amount per person (not just equal).
+- Send the per-person split details to the server the same 
+  way web does. (components/AddExpenseSheet.tsx)
+
+━━━ FIX 4: Per-diem dedicated view (Employee) ━━━
+Mobile shows per-diems only as locked auto rows in the 
+timeline. Add a dedicated Per-Diem section on the trip 
+detail (like web's PerDiemSection):
+- Show per-diem per participant (rate × days, currency), 
+  clearly grouped, matching web.
+
+━━━ FIX 5: Advances ledger (Employee) ━━━
+Advances are view-only on mobile (only in settlement 
+summary). Add a proper advance-cash / disbursements view 
+on the trip detail, matching web:
+- List advance cash records (amount, currency, date, 
+  giver, notes) with the running reserve balance.
+
+━━━ VERIFY ━━━
+Test each role on mobile: dev-login hidden in prod build; 
+avatar upload works (internal + external); manual split 
+works; per-diem section shows; advances ledger shows. No 
+regressions to existing screens.
+
+Report files changed per fix and confirm each works.

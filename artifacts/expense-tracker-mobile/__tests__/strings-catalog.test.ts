@@ -128,6 +128,14 @@ const SHARED_LEAF_ALLOWLIST: readonly LeafAllowlistEntry[] = [
     reason: "ISO date format placeholder — universally understood, not localised.",
   },
   {
+    path: "addExpense.splitAmountPlaceholder",
+    reason: "Numeric input placeholder ('0') — digits are universal, not localised.",
+  },
+  {
+    path: "perDiem.title",
+    reason: "'Per Diem' — the term used untranslated in both locales, mirroring the web app's cardPerDiem.title.",
+  },
+  {
     path: "external.activitySuggestions.0.key",
     reason: "Identifier key used as a lookup code in the API — not a display string, intentionally the same in both locales.",
   },

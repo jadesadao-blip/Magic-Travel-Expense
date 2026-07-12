@@ -20,6 +20,8 @@ import { externalLo, externalEn } from "./external";
 import { batchExportLo, batchExportEn } from "./batchExport";
 import { addExpenseLo, addExpenseEn } from "./addExpense";
 import { navLo, navEn } from "./nav";
+import { perDiemLo, perDiemEn } from "./perDiem";
+import { ledgerLo, ledgerEn } from "./ledger";
 import { onboardingLo, onboardingEn } from "./onboarding";
 import { pendingLo, pendingEn } from "./pending";
 
@@ -50,6 +52,8 @@ export const strings = {
     batchExport: batchExportLo,
     addExpense: addExpenseLo,
     nav: navLo,
+    perDiem: perDiemLo,
+    ledger: ledgerLo,
     onboarding: onboardingLo,
     pending: pendingLo,
   },
@@ -66,6 +70,8 @@ export const strings = {
     batchExport: batchExportEn,
     addExpense: addExpenseEn,
     nav: navEn,
+    perDiem: perDiemEn,
+    ledger: ledgerEn,
     onboarding: onboardingEn,
     pending: pendingEn,
   },
@@ -88,5 +94,7 @@ export { external } from "./external";
 export { batchExport } from "./batchExport";
 export { addExpense } from "./addExpense";
 export { nav } from "./nav";
+export { perDiem } from "./perDiem";
+export { ledger } from "./ledger";
 export { onboarding } from "./onboarding";
 export { pending } from "./pending";

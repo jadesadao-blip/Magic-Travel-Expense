@@ -2,8 +2,11 @@ import { useClerk } from "@clerk/expo";
 import {
   useGetCurrentUser,
   useUpdateCurrentUser,
+  useRequestUploadUrl,
   getGetCurrentUserQueryKey,
+  customFetch,
 } from "@workspace/api-client-react";
+import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
@@ -21,7 +24,8 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { showConfirm } from "@/utils/alert";
+import { showAlert, showConfirm, showMenu } from "@/utils/alert";
+import UserAvatar from "@/components/UserAvatar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { SkeletonBone } from "@/components/SkeletonBone";
@@ -170,6 +174,10 @@ export default function SettingsScreen() {
 
   const { data: user, isLoading, isError } = useGetCurrentUser();
   const { mutateAsync: updateUser, isPending } = useUpdateCurrentUser();
+  const { mutateAsync: requestUpload } = useRequestUploadUrl();
+
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+  const [avatarUploading, setAvatarUploading] = useState(false);
 
   const [editing, setEditing] = useState(false);
   const [fullName, setFullName] = useState("");
@@ -228,6 +236,70 @@ export default function SettingsScreen() {
     });
     queryClient.invalidateQueries({ queryKey: getGetCurrentUserQueryKey() });
     setEditing(false);
+  };
+
+  const handlePickAvatar = () => {
+    showMenu(settings.photoSourceTitle, undefined, [
+      { text: settings.takePhoto, onPress: () => pickAvatarFrom("camera") },
+      { text: settings.chooseFromGallery, onPress: () => pickAvatarFrom("gallery") },
+      { text: settings.cancel, style: "cancel" },
+    ]);
+  };
+
+  const pickAvatarFrom = async (source: "camera" | "gallery") => {
+    let result: ImagePicker.ImagePickerResult;
+    if (source === "camera") {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) {
+        showAlert(settings.cameraPermissionTitle, settings.cameraPermissionMessage);
+        return;
+      }
+      result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ["images"],
+        quality: 0.8,
+      });
+    } else {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        showAlert(settings.cameraPermissionTitle, settings.galleryPermissionMessage);
+        return;
+      }
+      result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        quality: 0.8,
+      });
+    }
+    if (result.canceled || !result.assets?.[0]) return;
+    const asset = result.assets[0];
+    const uri = asset.uri;
+    const mimeType = asset.mimeType ?? "image/jpeg";
+
+    setAvatarPreview(uri);
+    setAvatarUploading(true);
+    try {
+      const fileResp = await fetch(uri);
+      const blob = await fileResp.blob();
+      const fileName = uri.split("/").pop() ?? "avatar.jpg";
+      const { uploadURL, objectPath } = await requestUpload({
+        data: { name: fileName, size: blob.size, contentType: mimeType },
+      });
+      await fetch(uploadURL, {
+        method: "PUT",
+        body: blob,
+        headers: { "Content-Type": mimeType },
+      });
+      await customFetch("/me/avatar", {
+        method: "POST",
+        body: JSON.stringify({ objectPath }),
+      });
+      await queryClient.invalidateQueries({ queryKey: getGetCurrentUserQueryKey() });
+      showAlert(settings.photoSaved);
+    } catch {
+      setAvatarPreview(null);
+      showAlert(settings.uploadFailed);
+    } finally {
+      setAvatarUploading(false);
+    }
   };
 
   const handleSignOut = () => {
@@ -302,12 +374,25 @@ export default function SettingsScreen() {
       >
         <View style={s.profileCard}>
           <View style={s.avatarWrap}>
-            <View style={s.avatar}>
-              <Text style={s.avatarText}>
-                {(user?.fullName ?? "?").charAt(0).toUpperCase()}
-              </Text>
-            </View>
-            <View style={s.onlineDot} />
+            <UserAvatar
+              userId={user?.id}
+              name={user?.fullName ?? "?"}
+              hasAvatar={!!user?.avatarUrl}
+              previewUri={avatarPreview}
+              size={80}
+            />
+            <Pressable
+              style={({ pressed }) => [s.cameraBtn, pressed && { opacity: 0.85 }]}
+              onPress={handlePickAvatar}
+              disabled={avatarUploading}
+              testID="profile-avatar-upload"
+            >
+              {avatarUploading ? (
+                <ActivityIndicator size="small" color={colors.primaryForeground} />
+              ) : (
+                <Feather name="camera" size={14} color={colors.primaryForeground} />
+              )}
+            </Pressable>
           </View>
           <Text style={s.userName} testID="profile-header-name">
             {genderTitle(user?.gender, settings) ? (
@@ -649,6 +734,19 @@ function styles(colors: ReturnType<typeof import("@/hooks/useColors").useColors>
       borderRadius: 9,
       backgroundColor: colors.success,
       borderWidth: 3,
+      borderColor: colors.card,
+    },
+    cameraBtn: {
+      position: "absolute",
+      bottom: -2,
+      right: -2,
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      backgroundColor: colors.primary,
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 2,
       borderColor: colors.card,
     },
     avatarText: {

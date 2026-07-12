@@ -170,6 +170,10 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
   const [roomOccupants, setRoomOccupants] = useState<RoomOccupant[]>(
     expense?.roomOccupants?.map((o) => ({ userId: o.userId ?? null, userName: o.userName })) ?? []
   );
+  // Manual amount split: when enabled the user types each person's share and
+  // the expense is submitted with splitMethod "CUSTOM" + explicit splitDetails.
+  const [customSplit, setCustomSplit] = useState(false);
+  const [splitAmounts, setSplitAmounts] = useState<Record<string, string>>({});
 
   const [receiptLightboxVisible, setReceiptLightboxVisible] = useState(false);
 
@@ -253,6 +257,14 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
     });
   }
 
+  function occupantKey(o: RoomOccupant): string {
+    return o.userId != null ? `u${o.userId}` : o.userName;
+  }
+
+  function setSplitAmount(o: RoomOccupant, value: string) {
+    setSplitAmounts((prev) => ({ ...prev, [occupantKey(o)]: value }));
+  }
+
   function toggleSelectAllOccupants() {
     setRoomOccupants((prev) =>
       prev.length === allParticipants.length
@@ -277,6 +289,8 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
     setRemark("");
     setFocusedField(null);
     setRoomOccupants([]);
+    setCustomSplit(false);
+    setSplitAmounts({});
     setLiveRate(null);
     setRateLastUpdated(null);
     setSecondsAgo(0);
@@ -414,6 +428,47 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
       return;
     }
 
+    // Build CUSTOM split details when the user typed manual per-person amounts.
+    const useCustomSplit =
+      customSplit && showOccupantPicker && roomOccupants.length > 0;
+    let splitDetails:
+      | { userId: number | null; userName: string; allocatedRate: number; allocatedAmountLak: number }[]
+      | undefined;
+    if (useCustomSplit) {
+      const total = Number(amount);
+      const shares = roomOccupants.map((o) => ({
+        occupant: o,
+        share: Number(splitAmounts[occupantKey(o)] ?? ""),
+      }));
+      if (shares.some(({ share }) => isNaN(share) || share < 0)) {
+        showAlert(addExpense.errorTitle, addExpense.amountInvalid);
+        return;
+      }
+      const sum = shares.reduce((acc, { share }) => acc + share, 0);
+      if (Math.abs(sum - total) > 0.01) {
+        showAlert(
+          addExpense.errorTitle,
+          addExpense.splitSumMismatch(
+            sum.toLocaleString("en-US"),
+            total.toLocaleString("en-US")
+          )
+        );
+        return;
+      }
+      const rate =
+        isEditMode && expense
+          ? expense.exchangeRate
+          : currency === trip.baseCurrency
+            ? 1
+            : (liveRate ?? 1);
+      splitDetails = shares.map(({ occupant, share }) => ({
+        userId: occupant.userId,
+        userName: occupant.userName,
+        allocatedRate: total > 0 ? share / total : 0,
+        allocatedAmountLak: Math.round(share * rate * 100) / 100,
+      }));
+    }
+
     try {
       let budgetWarning: { categoryName: string; allocatedLak: number; actualLak: number; overagePercent: number } | undefined;
 
@@ -438,7 +493,12 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
             isNoBill,
             remark: remark.trim() || undefined,
             roomOccupants: showOccupantPicker && roomOccupants.length > 0 ? roomOccupants : null,
-            splitMethod: isPersonPickSelected && roomOccupants.length > 0 ? "EQUAL" : undefined,
+            splitMethod: useCustomSplit
+              ? "CUSTOM"
+              : isPersonPickSelected && roomOccupants.length > 0
+                ? "EQUAL"
+                : undefined,
+            splitDetails,
             attachments: updatedAttachments,
           },
         });
@@ -458,7 +518,12 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
             isNoBill,
             remark: remark.trim() || undefined,
             roomOccupants: showOccupantPicker && roomOccupants.length > 0 ? roomOccupants : null,
-            splitMethod: isPersonPickSelected && roomOccupants.length > 0 ? "EQUAL" : undefined,
+            splitMethod: useCustomSplit
+              ? "CUSTOM"
+              : isPersonPickSelected && roomOccupants.length > 0
+                ? "EQUAL"
+                : undefined,
+            splitDetails,
             attachments: objectPath
               ? [{ fileType: "image/jpeg", fileUrl: objectPath }]
               : [],
@@ -1046,6 +1111,87 @@ export function AddExpenseSheet({ visible, trip, onClose, expense }: Props) {
                 })}
               </View>
             )}
+            {roomOccupants.length > 0 && (
+              <View style={s.splitSection}>
+                <Text style={s.label}>{addExpense.splitMethodLabel}</Text>
+                <View style={s.splitToggleRow}>
+                  <Pressable
+                    testID="split-method-equal"
+                    accessibilityState={{ selected: !customSplit }}
+                    style={[s.splitToggleBtn, !customSplit && s.splitToggleBtnActive]}
+                    onPress={() => setCustomSplit(false)}
+                  >
+                    <Text
+                      style={[s.splitToggleText, !customSplit && s.splitToggleTextActive]}
+                    >
+                      {addExpense.splitEqual}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    testID="split-method-custom"
+                    accessibilityState={{ selected: customSplit }}
+                    style={[s.splitToggleBtn, customSplit && s.splitToggleBtnActive]}
+                    onPress={() => setCustomSplit(true)}
+                  >
+                    <Text
+                      style={[s.splitToggleText, customSplit && s.splitToggleTextActive]}
+                    >
+                      {addExpense.splitCustom}
+                    </Text>
+                  </Pressable>
+                </View>
+                {customSplit && (
+                  <View style={s.splitRows}>
+                    {roomOccupants.map((o) => (
+                      <View key={occupantKey(o)} style={s.splitRow}>
+                        <Text style={s.splitName} numberOfLines={1}>
+                          {formatParticipantName({
+                            userName: o.userName,
+                            gender: allParticipants.find(
+                              (p) =>
+                                (o.userId != null && p.userId === o.userId) ||
+                                p.userName === o.userName
+                            )?.gender,
+                            nickName: allParticipants.find(
+                              (p) =>
+                                (o.userId != null && p.userId === o.userId) ||
+                                p.userName === o.userName
+                            )?.nickName,
+                          })}
+                        </Text>
+                        <TextInput
+                          testID={`split-amount-${o.userName}`}
+                          style={[
+                            s.input,
+                            s.splitInput,
+                            focusedField === `split-${occupantKey(o)}` && s.inputFocused,
+                          ]}
+                          value={splitAmounts[occupantKey(o)] ?? ""}
+                          onChangeText={(v) => setSplitAmount(o, v)}
+                          placeholder={addExpense.splitAmountPlaceholder}
+                          placeholderTextColor={colors.mutedForeground}
+                          selectionColor={colors.primary}
+                          keyboardType="numeric"
+                          onFocus={() => setFocusedField(`split-${occupantKey(o)}`)}
+                          onBlur={() => setFocusedField(null)}
+                        />
+                      </View>
+                    ))}
+                    <Text style={s.splitRemaining} testID="split-remaining">
+                      {addExpense.splitRemaining(
+                        (
+                          (Number(amount) || 0) -
+                          roomOccupants.reduce(
+                            (acc, o) => acc + (Number(splitAmounts[occupantKey(o)]) || 0),
+                            0
+                          )
+                        ).toLocaleString("en-US")
+                      )}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            )}
           </View>
         )}
 
@@ -1390,6 +1536,60 @@ function makeStyles(colors: ReturnType<typeof import("@/hooks/useColors").useCol
       fontFamily: "NotoSansLao_400Regular",
       fontSize: 13,
       color: colors.mutedForeground,
+    },
+    splitSection: {
+      marginTop: 12,
+    },
+    splitToggleRow: {
+      flexDirection: "row",
+      gap: 8,
+    },
+    splitToggleBtn: {
+      flex: 1,
+      paddingVertical: 8,
+      borderRadius: colors.radius,
+      backgroundColor: colors.secondary,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: "center",
+    },
+    splitToggleBtnActive: {
+      backgroundColor: colors.primary + "1A",
+      borderColor: colors.primary,
+    },
+    splitToggleText: {
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 13,
+      color: colors.foreground,
+    },
+    splitToggleTextActive: {
+      color: colors.primary,
+    },
+    splitRows: {
+      marginTop: 10,
+      gap: 8,
+    },
+    splitRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+    },
+    splitName: {
+      flex: 1,
+      minWidth: 0,
+      fontFamily: "NotoSansLao_500Medium",
+      fontSize: 13,
+      color: colors.foreground,
+    },
+    splitInput: {
+      width: 130,
+      textAlign: "right",
+    },
+    splitRemaining: {
+      fontFamily: "NotoSansLao_400Regular",
+      fontSize: 12,
+      color: colors.mutedForeground,
+      textAlign: "right",
     },
   });
 }

@@ -37,6 +37,7 @@ let mockUser: Record<string, unknown> = {};
 jest.mock("@workspace/api-client-react", () => ({
   useGetCurrentUser: () => ({ data: mockUser, isLoading: false, isError: false }),
   useUpdateCurrentUser: () => ({ mutateAsync: mockUpdateUser, isPending: false }),
+  useRequestUploadUrl: () => ({ mutateAsync: jest.fn(), isPending: false }),
   getGetCurrentUserQueryKey: () => ["current-user"],
 }));
 

@@ -57,6 +57,13 @@ export const addExpenseLo = {
   noRateTitle: "ບໍ່ພົບອັດຕາແລກປ່ຽນ",
   noRateDesc: (currency: string) =>
     `ໂຫຼດອັດຕາ ${currency} ບໍ່ໄດ້ — ກະລຸນາລໍຖ້າສັກຄູ່ ຫຼື ລອງໃໝ່`,
+  splitMethodLabel: "ວິທີແບ່ງ",
+  splitEqual: "ແບ່ງເທົ່າກັນ",
+  splitCustom: "ກຳນົດເອງ",
+  splitAmountPlaceholder: "0",
+  splitSumMismatch: (sum: string, total: string) =>
+    `ຍອດແບ່ງ (${sum}) ບໍ່ເທົ່າກັບຍອດລວມ (${total})`,
+  splitRemaining: (remaining: string) => `ຍັງເຫຼືອ: ${remaining}`,
 };
 
 export type AddExpenseStrings = typeof addExpenseLo;
@@ -119,6 +126,13 @@ export const addExpenseEn: AddExpenseStrings = {
   noRateTitle: "Exchange rate unavailable",
   noRateDesc: (currency: string) =>
     `Couldn't load a rate for ${currency} — please wait a moment or try again`,
+  splitMethodLabel: "Split method",
+  splitEqual: "Split equally",
+  splitCustom: "Custom amounts",
+  splitAmountPlaceholder: "0",
+  splitSumMismatch: (sum: string, total: string) =>
+    `Split total (${sum}) doesn't match the amount (${total})`,
+  splitRemaining: (remaining: string) => `Remaining: ${remaining}`,
 };
 
 /** Backward-compatible default export (Lao). */

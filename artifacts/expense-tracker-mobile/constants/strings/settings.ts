@@ -57,6 +57,15 @@ export const settingsLo = {
   security: "ຄວາມປອດໄພ",
   securitySub: "ປ່ຽນລະຫັດຜ່ານ",
   comingSoon: "ກຳລັງພັດທະນາ",
+  changePhoto: "ປ່ຽນຮູບ",
+  photoSourceTitle: "ເລືອກຮູບໂປຣໄຟລ໌",
+  takePhoto: "ຖ່າຍຮູບ",
+  chooseFromGallery: "ເລືອກຈາກຄັງຮູບ",
+  uploadFailed: "ອັບໂຫຼດບໍ່ສຳເລັດ",
+  photoSaved: "ບັນທຶກຮູບສຳເລັດ",
+  cameraPermissionTitle: "ບໍ່ໄດ້ຮັບອານຸຍາດ",
+  cameraPermissionMessage: "ກະລຸນາອານຸຍາດໃຊ້ກ້ອງ",
+  galleryPermissionMessage: "ກະລຸນາອານຸຍາດເຂົ້າເຖິງຄັງຮູບ",
 };
 
 export type SettingsStrings = typeof settingsLo;
@@ -119,6 +128,15 @@ export const settingsEn: SettingsStrings = {
   security: "Security",
   securitySub: "Change password",
   comingSoon: "Coming soon",
+  changePhoto: "Change photo",
+  photoSourceTitle: "Choose profile photo",
+  takePhoto: "Take photo",
+  chooseFromGallery: "Choose from gallery",
+  uploadFailed: "Upload failed",
+  photoSaved: "Photo saved",
+  cameraPermissionTitle: "Permission denied",
+  cameraPermissionMessage: "Please allow camera access",
+  galleryPermissionMessage: "Please allow photo library access",
 };
 
 /** Backward-compatible default export (Lao). */

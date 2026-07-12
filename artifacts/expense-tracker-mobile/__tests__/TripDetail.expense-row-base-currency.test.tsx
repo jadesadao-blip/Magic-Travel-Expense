@@ -127,6 +127,12 @@ let mockCurrentTimeline: Array<{
 // ── module mocks (must precede any component import) ──────────────────────────
 
 jest.mock("@workspace/api-client-react", () => ({
+  useGetTripPerDiem: () => ({ data: undefined, isLoading: false, isError: false, refetch: jest.fn() }),
+  getGetTripPerDiemQueryKey: (id: number) => ["trip-per-diem", id],
+  useGeneratePerDiem: () => ({ mutate: jest.fn(), isPending: false }),
+  usePatchPerDiemRecord: () => ({ mutate: jest.fn(), isPending: false }),
+  useListExchangeLogs: () => ({ data: undefined, isLoading: false }),
+  getListExchangeLogsQueryKey: (id: number) => ["exchange-logs", id],
   useGetTrip: () => ({ data: mockCurrentTrip, isLoading: false, refetch: jest.fn() }),
   useGetTripTimeline: () => ({
     data: mockCurrentTimeline,

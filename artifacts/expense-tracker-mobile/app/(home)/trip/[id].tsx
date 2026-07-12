@@ -41,6 +41,8 @@ import { AddExpenseSheet } from "@/components/AddExpenseSheet";
 import { AndroidActionSheet } from "@/components/AndroidActionSheet";
 import { TripDetailSkeleton } from "@/components/TripDetailSkeleton";
 import { ReceiptViewerModal } from "@/components/ReceiptViewerModal";
+import { PerDiemSection } from "@/components/PerDiemSection";
+import { TripLedgerCard } from "@/components/TripLedgerCard";
 import { useI18n } from "@/i18n";
 
 const HINT_KEY = "hint_longpress_expense_shown";
@@ -1635,6 +1637,14 @@ export default function TripDetailScreen() {
             </ScrollView>
           </View>
         )}
+
+        <View style={{ paddingHorizontal: 16, marginBottom: 20 }}>
+          <PerDiemSection tripId={tripId} />
+        </View>
+
+        <View style={{ paddingHorizontal: 16, marginBottom: 20 }}>
+          <TripLedgerCard trip={trip} timeline={timeline} />
+        </View>
 
         <View style={{ paddingHorizontal: 16 }}>
           <Text style={s.sectionTitle}>{tripDetail.timeline}</Text>

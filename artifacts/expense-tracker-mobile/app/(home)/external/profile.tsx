@@ -20,7 +20,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useClerk } from "@clerk/expo";
-import { showAlert, showConfirm } from "@/utils/alert";
+import { showAlert, showConfirm, showMenu } from "@/utils/alert";
 import { useColors } from "@/hooks/useColors";
 import { useI18n } from "@/i18n";
 import UserAvatar from "@/components/UserAvatar";
@@ -59,16 +59,37 @@ export default function ExternalProfileScreen() {
     if (user) setFullName(user.fullName ?? "");
   }, [user]);
 
-  async function handlePickAvatar() {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      showAlert(t.uploadFailed);
-      return;
+  function handlePickAvatar() {
+    showMenu(t.photoSourceTitle, undefined, [
+      { text: t.takePhoto, onPress: () => pickAvatarFrom("camera") },
+      { text: t.chooseFromGallery, onPress: () => pickAvatarFrom("gallery") },
+      { text: t.cancel, style: "cancel" },
+    ]);
+  }
+
+  async function pickAvatarFrom(source: "camera" | "gallery") {
+    let result: ImagePicker.ImagePickerResult;
+    if (source === "camera") {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) {
+        showAlert(t.cameraPermissionTitle, t.cameraPermissionMessage);
+        return;
+      }
+      result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ["images"],
+        quality: 0.8,
+      });
+    } else {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        showAlert(t.cameraPermissionTitle, t.galleryPermissionMessage);
+        return;
+      }
+      result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        quality: 0.8,
+      });
     }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      quality: 0.8,
-    });
     if (result.canceled || !result.assets?.[0]) return;
     const asset = result.assets[0];
     const uri = asset.uri;
