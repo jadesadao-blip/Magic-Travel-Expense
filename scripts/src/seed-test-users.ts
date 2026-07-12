@@ -91,6 +91,24 @@ const TEST_USERS = [
     role: "EMPLOYEE" as const,
     department: "HR and Administration",
   },
+  {
+    // Dedicated user for the WEB signup→onboarding→pending-approval e2e spec
+    // (artifacts/expense-tracker/e2e/signup-onboarding-pending.spec.ts). Seeded
+    // with a COMPLETE profile so it is clean by default; the spec resets it at
+    // runtime to an INCOMPLETE profile (placeholder name + empty department)
+    // and flips its status to PENDING via the admin API to replay a fresh
+    // self-signup, then completes the two-step onboarding (Employee AND
+    // External paths) and verifies the account STAYS PENDING on the approval
+    // screen until an admin activates it. Kept separate from
+    // magic.onboarding (owned by the mobile onboarding-gate spec) so the two
+    // suites can never corrupt each other's profile/status state when run
+    // concurrently.
+    email: "magic.webonboarding@example.com",
+    firstName: "ທົດສອບ",
+    lastName: "ລົງທະບຽນເວັບ",
+    role: "EMPLOYEE" as const,
+    department: "HR and Administration",
+  },
 ];
 
 async function seedUser(def: (typeof TEST_USERS)[number]) {
