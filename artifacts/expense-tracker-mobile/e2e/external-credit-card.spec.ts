@@ -17,6 +17,9 @@ import { t } from "./i18n";
  *     `paymentMethod: "CREDIT_CARD"`.
  *   ✓ After saving a credit expense, credit spent/remaining move while the
  *     cash side stays untouched.
+ *   ✓ Edit-plan dialog: the credit-card toggle + per-currency limit rows are
+ *     seeded from the stored breakdown; adding a card PATCHes
+ *     `creditCardAmounts`, unchecking the toggle PATCHes `[]` to clear it.
  *
  * Strategy (same as edit-plan-cancel.spec.ts): no real backend data. Stateful
  * route intercepts fake:
@@ -83,6 +86,7 @@ interface MockState {
   totalCredit: number | null;
   expenses: MockExpense[];
   expenseBodies: Record<string, unknown>[];
+  patchBodies: Record<string, unknown>[];
 }
 
 function buildDetailResponse(state: MockState) {
@@ -151,6 +155,7 @@ async function installMocks(page: Page): Promise<MockState> {
     totalCredit: null,
     expenses: [],
     expenseBodies: [],
+    patchBodies: [],
   };
 
   // NOTE: the mobile api-client fetches the profile at `/api/me` (see
@@ -169,7 +174,19 @@ async function installMocks(page: Page): Promise<MockState> {
       const body = route.request().postDataJSON() as Record<string, unknown>;
       state.created = true;
       state.createBody = body;
-      state.totalCash = (body.totalCash as number | undefined) ?? null;
+      // The create form sends the per-currency cash breakdown; the server
+      // derives the stored kip total from it (Σ amount × its rate).
+      const cashRows =
+        (body.cashAmounts as { currency: string; amount: number }[]) ?? null;
+      state.totalCash =
+        (body.totalCash as number | undefined) ??
+        (cashRows && cashRows.length > 0
+          ? cashRows.reduce(
+              (sum, r) =>
+                sum + r.amount * (r.currency === BASE_CURRENCY ? RATE : 1),
+              0,
+            )
+          : null);
       state.creditCardAmounts =
         (body.creditCardAmounts as { currency: string; amount: number }[]) ??
         null;
@@ -191,11 +208,30 @@ async function installMocks(page: Page): Promise<MockState> {
   });
 
   await page.route(`**/api/external/trips/${MOCK_TRIP_ID}`, (route) => {
-    if (route.request().method() === "GET") {
+    const method = route.request().method();
+    if (method === "GET") {
       route.fulfill({
         status: 200,
         contentType: "application/json",
         body: JSON.stringify(buildDetailResponse(state)),
+      });
+    } else if (method === "PATCH" || method === "PUT") {
+      // Edit-plan save. Mirror the server's field-presence contract: only the
+      // fields carried in the body change; `creditCardAmounts: []` clears the
+      // stored card (and its derived kip total).
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      state.patchBodies.push(body);
+      if ("creditCardAmounts" in body) {
+        const rows = body.creditCardAmounts as
+          | { currency: string; amount: number }[]
+          | null;
+        state.creditCardAmounts = rows && rows.length > 0 ? rows : null;
+        state.totalCredit = deriveTotalCredit(state.creditCardAmounts);
+      }
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true }),
       });
     } else {
       route.continue();
@@ -283,7 +319,9 @@ describeMetroOnly("External credit card — mobile", () => {
       .poll(() => state.created, { timeout: 10_000 })
       .toBe(true);
     expect(state.createBody?.baseCurrency).toBe(BASE_CURRENCY);
-    expect(state.createBody?.totalCash).toBe(CASH_USD * RATE);
+    expect(state.createBody?.cashAmounts).toEqual([
+      { currency: BASE_CURRENCY, amount: CASH_USD },
+    ]);
     expect(state.createBody?.creditCardAmounts).toEqual([
       { currency: BASE_CURRENCY, amount: CREDIT_LIMIT_USD },
     ]);
@@ -384,5 +422,66 @@ describeMetroOnly("External credit card — mobile", () => {
     });
     await expect(page.getByTestId("chip-pay-cash")).toBeHidden();
     await expect(page.getByTestId("chip-pay-credit")).toBeHidden();
+  });
+
+  test("edit-plan dialog: add a credit card, then remove it via the toggle", async ({
+    page,
+  }) => {
+    const state = await installMocks(page);
+    // Pre-existing plan with cash but no credit card yet.
+    state.created = true;
+    state.totalCash = CASH_USD * RATE;
+
+    await page.goto(`/external/${MOCK_TRIP_ID}`, {
+      waitUntil: "domcontentloaded",
+    });
+    await expect(page.getByText(TRIP_NAME)).toBeVisible({ timeout: 15_000 });
+
+    // ---- 1. Open the edit dialog and switch the credit card on ------------
+    await page.getByTestId("external-edit-btn").click();
+    await page.getByTestId("external-chooser-edit-plan").click();
+    const toggle = page.getByTestId("external-edit-credit-card-toggle");
+    await expect(toggle).toBeVisible({ timeout: 10_000 });
+    // No card stored → the limit rows start hidden.
+    await expect(page.getByTestId("external-edit-credit-limit")).toBeHidden();
+    await toggle.click();
+    const limitInput = page.getByTestId("external-edit-credit-limit");
+    await expect(limitInput).toBeVisible();
+    await limitInput.fill(String(CREDIT_LIMIT_USD));
+    await page.getByTestId("external-edit-plan-save").click();
+
+    // The PATCH carries the per-currency limit; the detail refetch now shows
+    // the credit row + funding split.
+    await expect
+      .poll(() => state.patchBodies.length, { timeout: 10_000 })
+      .toBe(1);
+    expect(state.patchBodies[0].creditCardAmounts).toEqual([
+      { currency: BASE_CURRENCY, amount: CREDIT_LIMIT_USD },
+    ]);
+    await expect(page.getByTestId("text-credit-limit-breakdown")).toHaveText(
+      `${BASE_CURRENCY} ${CREDIT_LIMIT_USD}`,
+      { timeout: 10_000 },
+    );
+    await expect(page.getByTestId("card-funding-split")).toBeVisible();
+
+    // ---- 2. Reopen: the toggle is seeded on with the stored limit ---------
+    await page.getByTestId("external-edit-btn").click();
+    await page.getByTestId("external-chooser-edit-plan").click();
+    const seededInput = page.getByTestId("external-edit-credit-limit");
+    await expect(seededInput).toBeVisible({ timeout: 10_000 });
+    await expect(seededInput).toHaveValue(String(CREDIT_LIMIT_USD));
+
+    // ---- 3. Uncheck the toggle → PATCH sends [] to clear the card ---------
+    await page.getByTestId("external-edit-credit-card-toggle").click();
+    await expect(seededInput).toBeHidden();
+    await page.getByTestId("external-edit-plan-save").click();
+
+    await expect
+      .poll(() => state.patchBodies.length, { timeout: 10_000 })
+      .toBe(2);
+    expect(state.patchBodies[1].creditCardAmounts).toEqual([]);
+    await expect(page.getByTestId("card-funding-split")).toBeHidden({
+      timeout: 10_000,
+    });
   });
 });

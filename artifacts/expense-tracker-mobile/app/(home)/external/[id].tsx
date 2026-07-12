@@ -635,9 +635,8 @@ export default function ExternalTripDetail() {
       (c) => (editCashAmounts[c] ?? "").trim() !== "",
     ),
   ].filter((code, i, arr) => arr.indexOf(code) === i);
-
-  // Credit-limit rows follow the same shape: base + rate currencies + any
-  // currency already carrying a seeded credit value.
+  // Credit-limit rows follow the same currency list, plus any currency already
+  // carrying a seeded credit value.
   const editCreditRowCurrencies = [
     trip.baseCurrency,
     ...draftRates.map((r) => r.currency),
@@ -1610,7 +1609,8 @@ export default function ExternalTripDetail() {
                   ))}
                 </View>
 
-                {/* Credit card limit, same row pattern as cash */}
+                {/* Optional credit card with a per-currency spending limit,
+                    same row pattern as cash */}
                 <View style={{ gap: 6 }}>
                   <Pressable
                     style={s.toggleRow}
@@ -1630,7 +1630,7 @@ export default function ExternalTripDetail() {
                     <Text style={s.summaryLabel}>{t.creditCardToggle}</Text>
                   </Pressable>
                   {editHasCreditCard && (
-                    <>
+                    <View style={{ gap: 6 }}>
                       <Text style={s.summaryLabel}>{t.creditLimitLabel}</Text>
                       {editCreditRowCurrencies.map((code) => (
                         <View key={code} style={s.destPickerRow}>
@@ -1657,7 +1657,7 @@ export default function ExternalTripDetail() {
                         </View>
                       ))}
                       <Text style={s.modalSubtitle}>{t.creditLimitHint}</Text>
-                    </>
+                    </View>
                   )}
                 </View>
 
@@ -2843,7 +2843,7 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       flexDirection: "row",
       alignItems: "center",
       gap: 10,
-      paddingVertical: 2,
+      paddingVertical: 4,
     },
     checkbox: {
       width: 20,

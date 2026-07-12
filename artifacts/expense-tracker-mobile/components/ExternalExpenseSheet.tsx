@@ -488,9 +488,10 @@ export function ExternalExpenseSheet({
       exchangeRate: rate,
       remark: description.trim() || null,
       attachments: attachments.map((a) => a.attachment),
-      // Only plans with a credit card track a funding source; everywhere else
-      // the field stays untouched (server keeps its default / stored value).
-      ...(hasCreditCard ? { paymentMethod } : {}),
+      // Only send CREDIT_CARD while the plan still has a card; otherwise send
+      // an explicit CASH so an edit on a plan whose card was removed heals the
+      // expense back to cash instead of leaving a stale CREDIT_CARD row.
+      paymentMethod: hasCreditCard ? paymentMethod : ("CASH" as const),
     };
 
     try {
