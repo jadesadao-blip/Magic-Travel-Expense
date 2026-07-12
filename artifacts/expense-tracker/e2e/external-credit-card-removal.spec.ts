@@ -396,8 +396,15 @@ test.describe("External trip: credit-card removal heals expenses to cash (web)",
 
     const cardToggle = page.getByTestId("checkbox-edit-credit-card");
     await expect(cardToggle).toBeChecked();
+    // The limit input is seeded from the stored per-currency breakdown
+    // (mirrors the mobile edit dialog's seeding contract).
+    await expect(page.getByTestId("input-edit-credit-limit")).toHaveValue(
+      "2,000,000",
+    );
     await cardToggle.uncheck();
     await expect(cardToggle).not.toBeChecked();
+    // Unchecking hides the limit rows entirely.
+    await expect(page.getByTestId("input-edit-credit-limit")).toHaveCount(0);
 
     await page.getByTestId("button-save-plan").click();
     await expect(page.getByTestId("dialog-edit-plan")).toBeHidden({
