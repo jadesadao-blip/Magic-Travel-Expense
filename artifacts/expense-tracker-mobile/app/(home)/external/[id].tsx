@@ -11,7 +11,7 @@ import type { ExternalExpense, ExternalExchangeRate } from "@workspace/api-clien
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -114,7 +114,7 @@ export default function ExternalTripDetail() {
   const queryClient = useQueryClient();
   const s = makeStyles(colors);
 
-  const params = useLocalSearchParams<{ id: string }>();
+  const params = useLocalSearchParams<{ id: string; edit?: string }>();
   const tripId = params.id ? Number(params.id) : 0;
 
   const { data, isLoading, isError, refetch } = useGetExternalTrip(tripId);
@@ -183,6 +183,21 @@ export default function ExternalTripDetail() {
   const hasInvalidRate = draftRates.some(
     (r) => !isRateStringValid(draftRateInputs[r.currency] ?? ""),
   );
+
+  // Auto-open the edit-plan dialog when arriving from the list's long-press
+  // menu deep link (…?edit=plan) — mirrors the web detail page. Runs once
+  // after the trip loads, clears the param, and respects the same owner-only
+  // gating as the header "Edit" button: a non-owner deep link just lands on
+  // the plain detail page.
+  const autoEditHandled = useRef(false);
+  useEffect(() => {
+    if (autoEditHandled.current || !data) return;
+    if (params.edit !== "plan") return;
+    autoEditHandled.current = true;
+    router.setParams({ edit: undefined });
+    if (data.trip.isOwner) openEditPlan();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, params.edit]);
 
   async function refresh() {
     await queryClient.invalidateQueries({

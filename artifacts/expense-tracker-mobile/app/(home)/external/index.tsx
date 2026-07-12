@@ -111,7 +111,27 @@ export default function ExternalTripsList() {
     ]);
   }
 
+  // Owner-only long-press menu on a plan card: jump straight into the full
+  // plan editor (deep link the detail screen auto-opens via ?edit=plan, same
+  // as the web list's three-dot menu) or delete the plan. Non-owners never
+  // get here — onLongPress is only wired for cards with isOwner.
   function handleLongPress(tripId: number, tripName: string) {
+    showMenu(tripName, undefined, [
+      {
+        text: t.editPlanButton,
+        onPress: () =>
+          router.push(`/(home)/external/${tripId}?edit=plan` as never),
+      },
+      {
+        text: t.deleteTripLabel,
+        style: "destructive",
+        onPress: () => confirmDelete(tripId, tripName),
+      },
+      { text: t.cancel, style: "cancel" },
+    ]);
+  }
+
+  function confirmDelete(tripId: number, tripName: string) {
     if (Platform.OS === "web") {
       if (globalThis.confirm(`${t.deleteTripConfirmTitle}\n\n${t.deleteTripConfirmDesc(tripName)}`)) {
         performDelete(tripId, tripName);

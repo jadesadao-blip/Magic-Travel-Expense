@@ -55,8 +55,10 @@ jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
+const mockShowMenu = jest.fn();
 jest.mock("@/utils/alert", () => ({
   showConfirm: jest.fn(),
+  showMenu: (...args: unknown[]) => mockShowMenu(...args),
 }));
 
 jest.mock("@/utils/date", () => ({
@@ -125,6 +127,7 @@ const TRIPS = [
     actualTotalLak: 3_200_000,
     expenseCount: 4,
     currencyTotals: [],
+    isOwner: true,
   },
   {
     id: 12,
@@ -138,6 +141,7 @@ const TRIPS = [
     actualTotalLak: 0,
     expenseCount: 0,
     currencyTotals: [],
+    isOwner: false,
   },
 ];
 
@@ -223,6 +227,61 @@ describe("ExternalTripsList", () => {
     press(tree, "external-retry");
 
     expect(mockRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  // ── owner-only long-press menu (edit shortcut) ─────────────────────────────
+
+  function longPress(tree: ReactTestRenderer, testID: string) {
+    const onLongPress = tree.root.findByProps({ testID }).props
+      .onLongPress as (() => void) | undefined;
+    expect(onLongPress).toBeDefined();
+    act(() => onLongPress!());
+  }
+
+  it("long-pressing an OWNED trip card opens a menu with an edit-plan option", () => {
+    const tree = renderList();
+
+    longPress(tree, "external-trip-card-11");
+
+    expect(mockShowMenu).toHaveBeenCalledTimes(1);
+    const [title, , buttons] = mockShowMenu.mock.calls[0] as [
+      string,
+      undefined,
+      Array<{ text: string; style?: string; onPress?: () => void }>,
+    ];
+    expect(title).toBe("Bangkok Conference");
+    // Menu offers edit-plan + delete + cancel
+    expect(buttons.map((b) => b.text)).toEqual([
+      "ແກ້ໄຂຂໍ້ມູນແຜນ",
+      "ລຶບການເດີນທາງ",
+      "ຍົກເລີກ",
+    ]);
+  });
+
+  it("choosing the edit option deep-links to the detail route with ?edit=plan", () => {
+    const tree = renderList();
+
+    longPress(tree, "external-trip-card-11");
+
+    const buttons = mockShowMenu.mock.calls[0][2] as Array<{
+      text: string;
+      onPress?: () => void;
+    }>;
+    const editButton = buttons.find((b) => b.text === "ແກ້ໄຂຂໍ້ມູນແຜນ");
+    expect(editButton).toBeDefined();
+    act(() => editButton!.onPress!());
+
+    expect(mockPush).toHaveBeenCalledWith("/(home)/external/11?edit=plan");
+  });
+
+  it("a NON-owned trip card has no long-press shortcut at all", () => {
+    const tree = renderList();
+
+    const card = tree.root.findByProps({ testID: "external-trip-card-12" });
+    expect(card.props.onLongPress).toBeUndefined();
+
+    // And the menu was never opened.
+    expect(mockShowMenu).not.toHaveBeenCalled();
   });
 
   it("keeps showing cached trips when a background refetch fails", () => {
